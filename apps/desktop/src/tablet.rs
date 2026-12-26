@@ -41,10 +41,25 @@ use crate::theme::*;
 
 /// Width of the menu.
 const RAIL: f32 = 88.0;
+/// Between two entries of the menu.
+const ENTRY_GAP: f32 = 2.0;
+/// Height of the button in the menu that changes the own callsign.
+const CALLSIGN_HEIGHT: f32 = 52.0;
 /// Below this width an app beside this one leaves too little room, and the layout for a phone is used.
 const NARROWEST: f32 = 740.0;
 /// The same for a window on a computer.
 const NARROWEST_WINDOW: f32 = 640.0;
+
+/// Height of an entry of the menu on a tablet. All of them fit on a low one too, together with the button for the callsign.
+fn entry_height(room: f32, entries: usize, callsign: bool) -> f32 {
+    // Above and below the entries, and the gaps, also those around the empty space in the middle.
+    let entries = entries as f32;
+    let mut rest = 10.0 + entries * ENTRY_GAP;
+    if callsign {
+        rest += CALLSIGN_HEIGHT + ENTRY_GAP;
+    }
+    ((room - rest) / entries).clamp(52.0, 68.0)
+}
 
 /// Height of the line above each screen.
 pub fn head_height() -> f32 {
@@ -86,7 +101,7 @@ pub struct Tablet {
     /// The name of the selected memory can be changed.
     memory: bool,
     /// Opens as soon as the page behind it is there.
-    wanted: Option<Sheet>,
+    pub wanted: Option<Sheet>,
     /// The map of the contacts fills the screen.
     pub contact_map: bool,
     /// The value of the receiver that is being changed, on a computer.
@@ -126,6 +141,8 @@ pub enum Sheet {
     WebPages,
     Plan,
     AddRadio,
+    /// The radios that others share.
+    SharedRadios,
     /// The address of a radio that is there already.
     EditRadio,
     /// What can be done with this radio.
@@ -188,7 +205,7 @@ impl Tablet {
 
     /// Whether the sheet to connect a radio is open.
     pub fn adds_radio(&self) -> bool {
-        self.sheet == Some(Sheet::AddRadio)
+        matches!(self.sheet, Some(Sheet::AddRadio | Sheet::SharedRadios))
     }
 
     /// Whether the sheet to change the address of a radio is open.
@@ -560,14 +577,27 @@ impl Station {
             Some(Dialog::Question | Dialog::Reports | Dialog::ReportsOff) | None => return,
         };
         self.dialog = None;
-        let sheet = sheet.or(self.tablet.wanted.take());
+        let sheet = self.tablet.wanted.take().or(sheet);
         (self.tablet.page, self.tablet.sheet) = (Some(page), sheet);
     }
 
     /// The menu with all screens.
     fn rail(&self, cx: &mut Context<Self>) -> Stateful<Div> {
-        // All ten fit on a low tablet too.
-        let height = sized(((self.window.1 - 30.0) / 10.0).clamp(52.0, 68.0), 56.0);
+        let screens = [
+            ("Listen", "listen", Screen::Receive),
+            ("Satellites", "sat", Screen::Satellites),
+            ("Logbook", "log", Screen::Logbook),
+            ("QSL cards", "qsl", Screen::Cards),
+            ("Scan", "spec", Screen::Scan),
+            ("SSTV", "sstv", Screen::Sstv),
+            ("Propagation", "map", Screen::Propagation),
+        ];
+        // Beside the waterfall it is a part of the Listen screen.
+        let sends = !self.has_columns();
+        // And Recordings, Search and Settings.
+        let entries = screens.len() + 3 + usize::from(sends);
+        let several = self.has_several_callsigns();
+        let height = sized(entry_height(self.window.1, entries, several), 56.0);
         let entry = |label: &'static str, picture: &'static str, on: bool| {
             let color = match on {
                 true => hue().text_strong,
@@ -591,16 +621,7 @@ impl Station {
                 .child(label)
         };
         let page = self.tablet.page;
-        let screens = [
-            ("Listen", "listen", Screen::Receive),
-            ("Satellites", "sat", Screen::Satellites),
-            ("Logbook", "log", Screen::Logbook),
-            ("QSL cards", "qsl", Screen::Cards),
-            ("Scan", "spec", Screen::Scan),
-            ("SSTV", "sstv", Screen::Sstv),
-            ("Propagation", "map", Screen::Propagation),
-        ]
-        .map(|(label, picture, screen)| {
+        let screens = screens.map(|(label, picture, screen)| {
             entry(label, picture, page.is_none() && self.screen == screen).on_click(Self::act(
                 cx,
                 move |s| {
@@ -625,7 +646,7 @@ impl Station {
             .px(px(tight(6.0)))
             .pt(px(tight(4.0)))
             .pb(px(tight(6.0)))
-            .gap(px(2.0))
+            .gap(px(ENTRY_GAP))
             .overflow_y_scroll()
             .border_r_1()
             .border_color(rgb(hue().header))
@@ -634,8 +655,7 @@ impl Station {
                 entry("Recordings", "folder", page == Some(Page::Recordings))
                     .on_click(Self::act(cx, Self::show_recordings)),
             )
-            // Beside the waterfall it is a part of the Listen screen.
-            .when(!self.has_columns(), |d| {
+            .when(sends, |d| {
                 d.child(
                     entry("Transmit", "tx", transmit)
                         .on_click(Self::act(cx, |s| s.show(Screen::Transmit))),
@@ -666,10 +686,7 @@ impl Station {
                         .child(format!("{} UTC", &clock()[..5])),
                 )
             })
-            .children(
-                self.has_several_callsigns()
-                    .then(|| self.callsign_button(cx)),
-            )
+            .children(several.then(|| self.callsign_button(cx)))
             .child(entry("Search", "zoom", false).on_click(search))
             .child(
                 entry("Settings", "dsp", page == Some(Page::Settings))
@@ -700,7 +717,7 @@ impl Station {
             .id("callsign in use")
             .relative()
             .flex_none()
-            .h(px(sized(52.0, 44.0)))
+            .h(px(sized(CALLSIGN_HEIGHT, 44.0)))
             .items_center()
             .justify_center()
             .rounded(px(tight(12.0)))
@@ -1102,6 +1119,7 @@ impl Station {
             Sheet::WebPages => (Stands::BelowRight("web pages"), 320.0, self.pages_sheet(cx)),
             Sheet::Plan => (Stands::Middle, 560.0, self.plan_sheet(cx)),
             Sheet::AddRadio => (Stands::Middle, 520.0, self.add_radio_sheet(cx)),
+            Sheet::SharedRadios => (Stands::Middle, 640.0, self.shared_radios_sheet(cx)),
             Sheet::EditRadio => (Stands::Middle, 520.0, self.edit_radio_sheet(cx)),
             Sheet::Pane(device) => {
                 let content = self.pane_sheet(device, cx)?;
@@ -1295,6 +1313,25 @@ mod tests {
         assert!(!is_tablet(size(px(600.0), px(932.0))));
     }
 
+    #[test]
+    fn the_menu_fits_on_a_low_tablet() {
+        let needed = |room, callsign| {
+            let button = if callsign {
+                CALLSIGN_HEIGHT + ENTRY_GAP
+            } else {
+                0.0
+            };
+            10.0 + 11.0 * (entry_height(room, 11, callsign) + ENTRY_GAP) + button
+        };
+        // An Android tablet of 1280 by 800, without the bars of the system, and an iPad mini.
+        for room in [716.0, 700.0] {
+            for callsign in [false, true] {
+                assert!(needed(room, callsign) <= room + 0.1);
+            }
+        }
+        assert_eq!(entry_height(1000.0, 11, false), 68.0);
+    }
+
     #[gpui::test]
     fn every_sheet_can_be_pressed(cx: &mut gpui::TestAppContext) {
         let mut app = Running::start(cx, Device::Ipad);
@@ -1318,6 +1355,7 @@ mod tests {
             (Screen::Propagation, None, Sheet::WebPages),
             (Screen::Receive, Some(Page::Recordings), Sheet::Plan),
             (Screen::Receive, Some(Page::Settings), Sheet::AddRadio),
+            (Screen::Receive, Some(Page::Settings), Sheet::SharedRadios),
         ] {
             app.press(120, |s| {
                 s.show(screen);
