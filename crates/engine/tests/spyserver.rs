@@ -63,15 +63,15 @@ fn receives_from_a_server_that_can_be_tuned() {
     engine.set_gain(Gain::Step(7));
     engine.set_gain(Gain::Auto);
     engine.disconnect();
-    std::thread::sleep(Duration::from_millis(200));
-    let gains: Vec<u32> = asked
-        .lock()
-        .unwrap()
-        .iter()
-        .filter(|a| a.0 == 2)
-        .map(|a| a.1)
-        .collect();
-    assert_eq!(gains, [7, 5], "the gain is as it was");
+    let gains = || -> Vec<u32> {
+        let asked = asked.lock().unwrap();
+        asked.iter().filter(|a| a.0 == 2).map(|a| a.1).collect()
+    };
+    let start = Instant::now();
+    while gains().len() < 2 && start.elapsed() < Duration::from_secs(5) {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(gains(), [7, 5], "the gain is as it was");
 }
 
 #[test]

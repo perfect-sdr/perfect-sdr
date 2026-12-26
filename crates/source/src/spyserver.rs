@@ -63,6 +63,9 @@ const IQ_16: u32 = 101;
 const IQ_24: u32 = 102;
 const IQ_FLOAT: u32 = 103;
 
+/// A server that needs longer to close the connection is not waited for.
+const GOODBYE: Duration = Duration::from_millis(500);
+
 /// The filters of the app divide by this, and no lower rate leaves room for broadcast stations.
 const STEP: u32 = 240_000;
 const LOWEST_RATE: u32 = 480_000;
@@ -138,6 +141,7 @@ pub fn connect(address: &str) -> io::Result<Receiver> {
             frequency: None,
             usual_gain: state.gain,
             gain_changed: false,
+            gain_was_used: false,
             is_on: false,
         }),
     })
@@ -330,6 +334,18 @@ impl Device {
     }
 }
 
+impl SpyControl {
+    /// Waits until the server has read everything. If samples are still under way when a connection is closed, Windows
+    /// breaks it off, and the server never sees the last commands.
+    fn let_it_arrive(&mut self) {
+        let limit = Instant::now() + GOODBYE;
+        let _ = self.stream.shutdown(Shutdown::Write);
+        let _ = self.stream.set_read_timeout(Some(GOODBYE));
+        let mut rest = [0; 65_536];
+        while Instant::now() < limit && self.stream.read(&mut rest).is_ok_and(|n| n > 0) {}
+    }
+}
+
 /// What can change at any time.
 #[derive(Clone, Copy, Debug)]
 struct State {
@@ -496,6 +512,7 @@ struct SpyControl {
     /// The gain that the owner or somebody else has chosen.
     usual_gain: u32,
     gain_changed: bool,
+    gain_was_used: bool,
     is_on: bool,
 }
 
@@ -558,6 +575,7 @@ impl Control for SpyControl {
             Gain::Step(step) => (step as u32).min(self.device.highest_gain),
         };
         self.gain_changed = gain != Gain::Auto;
+        self.gain_was_used = true;
         self.set(GAIN, step)
     }
 
@@ -570,6 +588,10 @@ impl Control for SpyControl {
     fn close(&mut self) {
         if self.gain_changed {
             let _ = self.set_gain(Gain::Auto);
+        }
+        // Also a gain that was given back just before may still be on its way.
+        if self.gain_was_used {
+            self.let_it_arrive();
         }
         let _ = self.stream.shutdown(Shutdown::Both);
     }
