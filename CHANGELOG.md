@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.25.1](https://github.com/perfect-sdr/perfect-sdr/compare/v0.25.0...v0.25.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **ios:** keep the button for another receiver in view with three receivers ([26e519d](https://github.com/perfect-sdr/perfect-sdr/commit/26e519d68dd5bb72511b0ac8096ce97b9ebb4250))
+
 ## [0.25.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.24.0...v0.25.0) (2026-12-26)
 
 
