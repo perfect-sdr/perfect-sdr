@@ -4298,7 +4298,7 @@ dependencies = [
 
 [[package]]
 name = "perfect-sdr"
-version = "0.26.1"
+version = "0.26.2"
 dependencies = [
  "base64 0.22.1",
  "block2 0.6.2",
