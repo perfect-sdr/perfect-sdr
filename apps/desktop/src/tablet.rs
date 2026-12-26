@@ -507,7 +507,8 @@ impl Station {
     pub fn has_columns(&self) -> bool {
         // The keyboard on the screen makes the window lower, but nobody turned it.
         let height = self.window.1 + f32::from(self.tablet.edges.bottom);
-        desk() || tablet() && self.window.0 > height
+        // Asked of the main window, because a window of its own may have been drawn last.
+        self.tablet.on && (!fits_ipad() || self.window.0 > height)
     }
 
     fn is_upright(&self) -> bool {

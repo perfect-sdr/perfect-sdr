@@ -24,7 +24,7 @@ fn draws_every_screen_and_page(cx: &mut TestAppContext) {
                 Device::Computer | Device::Ipad if screen == Screen::Transmit => Screen::Receive,
                 _ => screen,
             };
-            assert_eq!(app.look(|s| s.screen), shown);
+            assert_eq!(app.look(|s| s.screen), shown, "{device:?}");
         }
         for page in PAGES {
             app.call("show", json!({"window": "settings", "page": page}));
