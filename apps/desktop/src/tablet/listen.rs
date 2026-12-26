@@ -119,6 +119,7 @@ impl Station {
         let columns = self.has_columns();
         let narrow = upright || columns || self.receivers.len() > 3;
         let small = self.window.0 < wide(900.0);
+        let numbers = upright || columns && !desk() && self.receivers.len() > 2;
         let chips: Vec<_> = self
             .receivers
             .iter()
@@ -142,7 +143,7 @@ impl Station {
                     .child(bold((i + 1).to_string()))
                     // The large digits below say it too.
                     .when(
-                        !upright || on && (!small || self.receivers.len() < 3),
+                        !numbers || on && (!small || self.receivers.len() < 3),
                         |d| d.child(text),
                     )
                     .children(sound.map(|picture| icon(picture, wide(17.0), color)));
@@ -171,13 +172,19 @@ impl Station {
         self.head(None, cx)
             .child(
                 row()
-                    .id("receivers")
                     .flex_1()
                     .min_w_0()
                     .gap(px(tight(8.0)))
-                    .overflow_x_scroll()
-                    .children(chips)
-                    .child(add)
+                    .child(
+                        row()
+                            .id("receivers")
+                            .min_w_0()
+                            .gap(px(tight(8.0)))
+                            .overflow_x_scroll()
+                            .children(chips),
+                    )
+                    // Many receivers must not push it out.
+                    .child(add.flex_none())
                     .children(self.info("Choose receiver", cx)),
             )
             .child(
