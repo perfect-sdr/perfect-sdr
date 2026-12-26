@@ -30,8 +30,8 @@ part can also have a window of its own.
 
 ### iPad
 
-The menu with all screens is at the left, and the values below the waterfall are also the buttons. It works in landscape and
-upright.
+The menu with all screens is at the left. In landscape the receiver, the waterfall, the log and transmit are beside each
+other, as on a computer. Upright the receiver is below the waterfall. Its values are also the buttons.
 
 ![Listen on the iPad with two radios](docs/screens/ipad-listen.png)
 
@@ -115,9 +115,10 @@ Swipe over the waterfall to move along the band, zoom with two fingers, tap a si
 the menu. Recordings and pictures are in the Files app, under On My iPad or On My iPhone, Perfect SDR. The radio has to be in the network: on
 USB is not possible, and neither are parts in windows of their own.
 
-An iPad has a menu with all screens at the left, and works in landscape and upright. While you listen, the values below the
-waterfall are also the buttons: tap one, such as Mode or Squelch, and its settings open above it. Beside each other with
-another app the iPad shows the layout of the phone.
+An iPad has a menu with all screens at the left, and works in landscape and upright. While you listen, the values of the
+receiver are also the buttons: tap one, such as Mode or Squelch, and its settings open next to it. In landscape the log and
+transmit are beside the waterfall, and the buttons above it open and close each part. Beside each other with another app the
+iPad shows the layout of the phone.
 
 A phone has five places in the bar at the bottom: Listen, Satellites, Logbook, Tools and Settings. While you listen, everything
 opens over the lower half of the picture: tap the name of the radio for radios and receivers, the star for saved frequencies, the
