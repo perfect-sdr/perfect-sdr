@@ -482,7 +482,7 @@ impl Station {
         let morse = place.mode == Mode::Cw;
         let testing = self.is_testing();
         let large = self.has_room();
-        let gap = if large { 14.0 } else { 8.0 };
+        let gap = if large { sized(11.0, 14.0) } else { 8.0 };
         let more = chip("sending", "\u{22ef}", false);
         let head = row()
             .flex_none()
@@ -673,11 +673,7 @@ impl Station {
             .max_h(px(sized(170.0, 150.0)))
             .justify_center()
             .gap(px(14.0))
-            .h(px(if large {
-                sized(116.0, 92.0)
-            } else {
-                sized(84.0, 60.0)
-            }))
+            .h(px(sized(84.0, 60.0)))
             .rounded(px(10.0))
             .cursor_pointer()
             .bg(rgb(match state.is_some() {
