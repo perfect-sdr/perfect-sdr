@@ -108,3 +108,31 @@ fn stays_in_the_band_of_the_owner() {
         "the gain belongs to the owner"
     );
 }
+
+/// The samples are made faster than the server sends them, but what is empty then is no part of the band.
+#[test]
+fn shows_only_the_part_of_the_band_that_arrives() {
+    let server = Server {
+        station: STATION,
+        rate: 96_000,
+        range: (24_000_000, 1_800_000_000),
+        fixed: None,
+    };
+    let (address, _) = server.start();
+    let (engine, _audio) = Engine::start(Settings {
+        mode: Mode::Nfm,
+        ..Default::default()
+    });
+    engine.set_frequency(STATION);
+    engine.connect(&address);
+    let status = wait(&engine, "the station", hears);
+    assert!(status.settings.sample_rate > 400_000);
+    engine.take_spectra();
+    std::thread::sleep(Duration::from_millis(500));
+    let frame = engine.take_spectra().pop().expect("a spectrum");
+    assert!((95_000..97_500).contains(&frame.sample_rate));
+    let mut levels = frame.levels;
+    levels.sort_by(f32::total_cmp);
+    let (quiet, usual) = (levels[levels.len() / 10], levels[levels.len() / 2]);
+    assert!(usual - quiet < 15.0, "{quiet} {usual}");
+}

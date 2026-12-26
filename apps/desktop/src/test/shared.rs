@@ -59,6 +59,36 @@ fn finds_and_hears_a_public_radio(cx: &mut TestAppContext) {
     });
 }
 
+/// A radio that sends less than the app works with still has its own noise, and not that of the empty rest.
+#[gpui::test]
+fn lists_the_signals_of_a_narrow_radio(cx: &mut TestAppContext) {
+    let server = spy::Server {
+        station: 145.5e6,
+        rate: 96_000,
+        range: (24_000_000, 1_700_000_000),
+        fixed: None,
+    };
+    let (address, _) = server.start();
+    let mut app = Running::start(cx, Device::Computer);
+    app.look(|s| s.directory.fill(&list(&address, 145.5e6)));
+    app.call("radio", json!({"action": "connect", "radio": address}));
+    app.until("the level above the noise is wrong", |s| {
+        let all = s["receivers"].as_array().unwrap();
+        all.iter().any(|r| {
+            let above = r["above_noise_db"].as_f64();
+            r["selected"] == true && above.is_some_and(|db| (15.0..60.0).contains(&db))
+        })
+    });
+    let signals = app.call("signals", json!({}));
+    let first = &signals["signals"][0];
+    let hz = first["frequency_hz"].as_f64().unwrap();
+    assert!((hz - 145.5e6).abs() < 6e3, "{signals}");
+    assert!(
+        first["above_noise_db"].as_f64().unwrap() < 60.0,
+        "{signals}"
+    );
+}
+
 #[gpui::test]
 fn stays_where_the_owner_allows(cx: &mut TestAppContext) {
     let server = spy::Server {

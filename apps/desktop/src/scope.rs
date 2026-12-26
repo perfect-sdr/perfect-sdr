@@ -438,7 +438,9 @@ impl Scope {
     }
 
     pub fn push(&mut self, frame: SpectrumFrame) {
-        let mut sorted: Vec<f32> = frame.levels.iter().step_by(8).copied().collect();
+        // A few hundred are enough, and a narrow band has no more.
+        let step = (frame.levels.len() / 512).max(1);
+        let mut sorted: Vec<f32> = frame.levels.iter().step_by(step).copied().collect();
         sorted.sort_by(f32::total_cmp);
         // Not the middle: a few broadcast stations can fill more than half of the band.
         let quiet = sorted[sorted.len() * 3 / 10];

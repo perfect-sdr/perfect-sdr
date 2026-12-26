@@ -244,9 +244,26 @@ pub struct Status {
 #[derive(Clone, Debug)]
 pub struct SpectrumFrame {
     pub center: f64,
+    /// Width of the received band in Hz, which can be less than the sample rate of the radio.
     pub sample_rate: u32,
     /// Level of each bin in dB, lowest frequency first.
     pub levels: Vec<f32>,
+}
+
+impl SpectrumFrame {
+    /// Keeps the middle part of this width. Some receivers send less than the sample rate has room for, and the empty
+    /// rest would be taken for very low noise.
+    fn narrow(&mut self, width: f64) {
+        let (rate, count) = (f64::from(self.sample_rate), self.levels.len());
+        // The same number on both sides, so that the center stays in the middle.
+        let cut = ((1.0 - width / rate) / 2.0 * count as f64).round().max(0.0) as usize;
+        if cut == 0 || cut * 2 >= count {
+            return;
+        }
+        self.levels.truncate(count - cut);
+        self.levels.drain(..cut);
+        self.sample_rate = (rate * self.levels.len() as f64 / count as f64).round() as u32;
+    }
 }
 
 /// Compares the samples that arrive with the sample rate.
@@ -1303,16 +1320,19 @@ impl Worker {
         }
         if !settling {
             let (center, sample_rate) = (self.settings.center, self.settings.sample_rate);
+            let received = self.settings.received();
             self.spectrum.process(samples, |levels| {
                 let mut queue = lock(&self.shared.spectra);
                 if queue.len() == SPECTRUM_QUEUE {
                     queue.pop_front();
                 }
-                queue.push_back(SpectrumFrame {
+                let mut frame = SpectrumFrame {
                     center,
                     sample_rate,
                     levels,
-                });
+                };
+                frame.narrow(received);
+                queue.push_back(frame);
             });
         }
         if std::mem::take(&mut self.has_gap) {
