@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.26.1](https://github.com/perfect-sdr/perfect-sdr/compare/v0.26.0...v0.26.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **desktop:** bring back the mode of a memory saved with a QO-100 frequency ([b73077e](https://github.com/perfect-sdr/perfect-sdr/commit/b73077e2d03eb684c3ff170f8e0c3a0d1b068aa5))
+* **engine:** measure the noise only in the part of the band a network radio sends ([10971d5](https://github.com/perfect-sdr/perfect-sdr/commit/10971d5ea7aed3223b9cb25f1049e0316f8fe407))
+
 ## [0.26.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.25.1...v0.26.0) (2026-12-26)
 
 
