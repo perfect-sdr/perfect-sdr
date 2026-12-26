@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.24.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.23.0...v0.24.0) (2026-12-26)
+
+
+### Features
+
+* **source:** connect to SpyServer radios on the internet ([5f0eec7](https://github.com/perfect-sdr/perfect-sdr/commit/5f0eec723716701bafda497ef52f531d02cc33a9))
+
+
+### Bug Fixes
+
+* **desktop:** show the whole menu on a low tablet ([039d770](https://github.com/perfect-sdr/perfect-sdr/commit/039d7703cfe9eea04fccd6e20661e8caea4457ec))
+
 ## [0.23.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.22.1...v0.23.0) (2026-12-26)
 
 
