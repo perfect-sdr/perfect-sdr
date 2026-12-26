@@ -116,8 +116,8 @@ the menu. Recordings and pictures are in the Files app, under On My iPad or On M
 USB is not possible, and neither are parts in windows of their own.
 
 An iPad has a menu with all screens at the left, and works in landscape and upright. While you listen, the values of the
-receiver are also the buttons: tap one, such as Mode or Squelch, and its settings open next to it. In landscape the log and
-transmit are beside the waterfall, and the buttons above it open and close each part. Beside each other with another app the
+receiver are also the buttons: tap one, such as Mode or Squelch, and its settings open next to it. In landscape transmit and
+the log are beside the waterfall, and the buttons above it open and close each part. Beside each other with another app the
 iPad shows the layout of the phone.
 
 A phone has five places in the bar at the bottom: Listen, Satellites, Logbook, Tools and Settings. While you listen, everything
@@ -447,7 +447,7 @@ The microphone can only be switched on by hand, in the app.
 | Find out what a signal is | Right mouse button on it, What is this signal? |
 | More | Right mouse button in the spectrum |
 | Next receiver, mute, stop, log a contact | Tab, M, Space, Ctrl+L |
-| Make room for the waterfall | Receiver, Log and Transmit at the upper right of the Listen screen open and close the parts beside it |
+| Make room for the waterfall | Receiver, Transmit and Log at the upper right of the Listen screen open and close the parts beside it |
 | Record how you would sound | Ctrl+Enter (Cmd+Enter on a Mac) on the Listen screen, also while you type a contact. Again or Escape stops |
 | Explain a control | Settings, Help, Show info buttons |
 | See the version | Settings, About, or `perfect-sdr --version` |
@@ -485,7 +485,7 @@ each screen. A new screen or tool starts from `receiver()` or `current()`, says 
 with one by itself, as the scan does, and never takes "the first" or "the last" one. What runs in the background names its
 screen with `At::On`, because another one may be open.
 
-The desktop app has one full screen per job: Receive, Scan, Satellites, Propagation, SSTV, Logbook, QSL cards; the log and the transmitter are also parts of Receive (`tablet/beside.rs`). They are in the menu at
+The desktop app has one full screen per job: Receive, Scan, Satellites, Propagation, SSTV, Logbook, QSL cards; the transmitter and the log are parts of Receive (`tablet/beside.rs`). The screens are in the menu at
 the left with Recordings, Search and Settings, and the radios keep playing when the screen changes. In `apps/desktop/src`, `station.rs` holds the state and what the controls
 do. `screen.rs` draws the window. `tablet.rs` and the files in `tablet` lay out the screens for the computer and the iPad: both have the
 same menu, `desk.rs` and `desk_screens.rs` hold what only a computer has, and `tight`, `wide` and `letters` in `theme.rs` make sizes smaller for

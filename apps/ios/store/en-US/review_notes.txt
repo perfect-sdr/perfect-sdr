@@ -6,7 +6,7 @@ Perfect SDR is a radio receiver app. It normally needs an RTL-SDR stick on a com
 
 What the app asks for:
 - Local network: to reach the receiver, or a network drive for sync. Not needed for the sample.
-- Microphone: only when you press "Speak a test" on the test transmitter (Tools on the iPhone, Transmit on the iPad). The voice goes into a recording on the device.
+- Microphone: only when you press "Speak a test" on the test transmitter (under Tools on the iPhone; on the iPad in the part Transmit of the Listen screen, or under Transmit in the menu when it is held upright). The voice goes into a recording on the device.
 - Sound in the background: people listen to the radio while they use other apps or the screen is off.
 
 The app cannot transmit. The test transmitter and the QO-100 screen only write a recording to the device, to check one's own signal. No radio receives anything from them.

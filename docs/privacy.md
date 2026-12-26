@@ -10,7 +10,7 @@ statistics. Only if you switch it on, the app sends reports of errors and crashe
 Your callsign, your place, the logbook, memories, settings, recordings, pictures, the error log and the error reports are files
 on your device. You can delete them at any time. On an iPhone or iPad they are removed with the app, except for what you have copied elsewhere.
 
-- **Microphone:** used only while you speak a test on the Transmit screen. The sound goes into a recording on your device.
+- **Microphone:** used only while you speak a test with the test transmitter. The sound goes into a recording on your device.
 - **Local network:** used to reach the radios, transceivers and network drives that you enter or choose.
 
 ## What the app loads from the internet
