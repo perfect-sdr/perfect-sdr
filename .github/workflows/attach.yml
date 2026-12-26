@@ -1,0 +1,39 @@
+name: Attach the downloads
+
+# Adds the downloads for one kind of computer to a version. The first ones publish it. It only becomes the latest version in
+# release.yml, once all downloads are there: links and older apps look at the latest version, and expect each file in it.
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: Tag of the version, such as v1.2.3
+        type: string
+        required: true
+      artifact:
+        description: Name of the artifact with the downloads
+        type: string
+        required: true
+
+permissions: {}
+
+jobs:
+  attach:
+    name: Attach
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.artifact }}
+          path: dist
+      - run: |
+          gh release upload "$TAG" --clobber -- dist/*
+          if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true ]; then
+            gh release edit "$TAG" --draft=false --latest=false
+          fi
