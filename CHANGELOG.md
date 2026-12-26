@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.25.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.24.0...v0.25.0) (2026-12-26)
+
+
+### Features
+
+* **desktop:** show the contacts and the card of the callsign in use ([867946e](https://github.com/perfect-sdr/perfect-sdr/commit/867946ecc7505546e8ef62e4390228a9638ce1dc))
+* **ios:** put the receiver, the log and transmit beside the waterfall on an iPad on its side ([c04b4ef](https://github.com/perfect-sdr/perfect-sdr/commit/c04b4ef43d08d8df04865f7d25d76d1325e2907a))
+
+
+### Bug Fixes
+
+* **desktop:** keep the shift of a repeater while a part is open in its own window ([c04b4ef](https://github.com/perfect-sdr/perfect-sdr/commit/c04b4ef43d08d8df04865f7d25d76d1325e2907a))
+* **source:** give a shared radio its gain back on Windows too ([89e827c](https://github.com/perfect-sdr/perfect-sdr/commit/89e827cac377f25c161378ab58a9a81985de4b6c))
+
 ## [0.24.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.23.0...v0.24.0) (2026-12-26)
 
 
