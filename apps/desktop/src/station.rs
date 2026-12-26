@@ -2657,7 +2657,8 @@ impl Station {
     pub fn jump_with(&mut self, frequency: f64, mode: Mode) {
         self.close_over();
         self.jump(frequency);
-        if self.receiver().is_some_and(|r| r.frequency == frequency) {
+        let arrives = self.at_radio(frequency);
+        if self.receiver().is_some_and(|r| r.frequency == arrives) {
             self.set_mode(mode);
         }
     }

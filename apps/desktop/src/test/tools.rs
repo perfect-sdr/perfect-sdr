@@ -198,6 +198,25 @@ fn memories_can_be_changed_and_tuned(cx: &mut TestAppContext) {
     );
 }
 
+/// A memory of QO-100 can hold the frequency of the satellite, which reaches the radio through the converter.
+#[gpui::test]
+fn a_memory_of_qo100_brings_its_mode_back(cx: &mut TestAppContext) {
+    let mut app = Running::start(cx, Device::Computer);
+    app.call("satellite", json!({"satellite": "QO-100"}));
+    app.call("set", json!({"values": {"LNB, MHz": "10057.5"}}));
+    let new = app.call(
+        "memory",
+        json!({"action": "add", "name": "Beacon", "frequency_hz": 10_489.5e6, "mode": "CW"}),
+    );
+    app.call("receiver", json!({"frequency_hz": 145.6e6, "mode": "NFM"}));
+    app.call("memory", json!({"action": "tune", "id": new["id"]}));
+    let state = app.state();
+    let mut receivers = state["receivers"].as_array().unwrap().iter();
+    let selected = receivers.find(|r| r["selected"] == true).unwrap();
+    assert_eq!(selected["frequency_hz"], 432e6);
+    assert_eq!(selected["mode"], "CW");
+}
+
 #[gpui::test]
 fn recordings_can_be_planned(cx: &mut TestAppContext) {
     let mut app = Running::start(cx, Device::Computer);
