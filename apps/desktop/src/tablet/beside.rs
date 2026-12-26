@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
 
-//! What a contact needs beside the waterfall of the Listen screen: the log, and below it the transmitter.
+//! What a contact needs beside the waterfall of the Listen screen: the transmitter, and below it the log.
 //! One hears a station, answers it and writes it down without leaving the screen.
 
-use gpui::{Context, Div, Stateful, div, prelude::*, px, rgb};
+use gpui::{Context, Div, Stateful, div, prelude::*, px, relative, rgb};
 use perfect_sdr_logbook::band_of;
 
 use super::quick_log::{LINE, TYPED, short};
@@ -95,6 +95,11 @@ impl Station {
         self.tablet.keyboard > 150.0
     }
 
+    /// Whether the window is high enough for everything in both parts.
+    fn has_room(&self) -> bool {
+        self.window.1 >= sized(900.0, 780.0)
+    }
+
     /// Shows a part of the Listen screen.
     pub fn open_beside(&mut self, name: &'static str) {
         let module = match name {
@@ -133,8 +138,8 @@ impl Station {
         let testing = self.is_testing();
         let parts = [
             ("Receiver", "dsp", RECEIVER, self.has_receiver_part()),
-            ("Log", "log", LOG, self.has_beside(LOG)),
             ("Transmit", "tx", SEND, self.has_beside(SEND)),
+            ("Log", "log", LOG, self.has_beside(LOG)),
         ];
         let buttons = parts.map(|(label, picture, name, on)| {
             let red = name == SEND && testing;
@@ -169,7 +174,7 @@ impl Station {
             .children(buttons)
     }
 
-    /// The third column: the log, and below it the transmitter.
+    /// The third column: the transmitter, and below it the log.
     pub(super) fn beside(&self, cx: &mut Context<Self>) -> Option<[AnyElement; 2]> {
         let (mut log, mut send) = (self.has_beside(LOG), self.has_beside(SEND));
         if !log && !send {
@@ -187,16 +192,16 @@ impl Station {
         }
         let button = button.then(|| {
             let morse = self.sending_place().mode == Mode::Cw;
-            card().flex_none().child(self.send_button(morse, cx))
+            card().flex_none().child(self.send_button(morse, false, cx))
         });
         let parts = column()
             .flex_none()
             .w(px(self.extent(Part::Beside)))
             .min_h_0()
             .gap(px(8.0))
-            .children(log.then(|| self.log_part(cx)))
+            .children(button)
             .children(send.then(|| self.send_part(log, cx)))
-            .children(button);
+            .children(log.then(|| self.log_part(cx)));
         let border = self.border(Border::Part(Part::Beside), cx);
         Some([border.into_any_element(), parts.into_any_element()])
     }
@@ -206,7 +211,7 @@ impl Station {
         let since = self.tablet.quick.since.filter(|_| typed);
         let low = self.is_covered();
         // In a low window the transmitter needs the place of the last contacts.
-        let roomy = self.window.1 >= sized(900.0, 780.0) || !self.has_beside(SEND);
+        let roomy = self.has_room() || !self.has_beside(SEND);
         let head = row()
             .flex_none()
             .gap(px(8.0))
@@ -231,7 +236,7 @@ impl Station {
             );
         card()
             .flex_1()
-            .min_h(px(if low { 0.0 } else { sized(364.0, 290.0) }))
+            .min_h(px(if low { 0.0 } else { sized(350.0, 290.0) }))
             .child(head)
             .child(self.log_place(cx))
             .child(
@@ -472,10 +477,12 @@ impl Station {
     }
 
     /// The transmitter. Whatever the state is, the large button is the last thing of it.
-    fn send_part(&self, below: bool, cx: &mut Context<Self>) -> Div {
+    fn send_part(&self, shares: bool, cx: &mut Context<Self>) -> Div {
         let place = self.sending_place();
         let morse = place.mode == Mode::Cw;
         let testing = self.is_testing();
+        let large = self.has_room();
+        let gap = if large { 14.0 } else { 8.0 };
         let more = chip("sending", "\u{22ef}", false);
         let head = row()
             .flex_none()
@@ -490,8 +497,16 @@ impl Station {
             .whitespace_nowrap()
             .child(
                 div()
-                    .text_size(px(sized(34.0, 28.0)))
-                    .line_height(px(sized(40.0, 32.0)))
+                    .text_size(px(if large {
+                        sized(48.0, 40.0)
+                    } else {
+                        sized(34.0, 28.0)
+                    }))
+                    .line_height(px(if large {
+                        sized(56.0, 46.0)
+                    } else {
+                        sized(40.0, 32.0)
+                    }))
                     .font_family(theme().numbers.clone())
                     .text_color(rgb(hue().text_strong))
                     .child(mhz(place.hz)),
@@ -531,7 +546,7 @@ impl Station {
             .id("send values")
             .min_h_0()
             .overflow_y_scroll()
-            .gap(px(8.0))
+            .gap(px(gap))
             .child(column().flex_none().child(digits).child(about))
             .children(way)
             .when(self.receiver().is_none(), |d| {
@@ -562,7 +577,7 @@ impl Station {
             .min_h(px(170.0))
             .overflow_hidden()
             .p(px(tight(14.0)))
-            .gap(px(8.0))
+            .gap(px(gap))
             .rounded(px(tight(14.0)))
             .bg(rgb(hue().panel))
             .border_1()
@@ -570,10 +585,14 @@ impl Station {
                 true => hue().transmit,
                 false => hue().panel,
             }))
-            .when(!below, |d| d.flex_1())
+            .map(|d| match shares {
+                // The larger part. The log keeps the height it needs.
+                true => d.h(relative(0.54)),
+                false => d.flex_1(),
+            })
             .child(head)
             .child(self.scrolls("send values", values, cx))
-            .child(self.send_button(morse, cx))
+            .child(self.send_button(morse, large, cx))
     }
 
     fn voice_lines(&self, cx: &mut Context<Self>) -> [Div; 2] {
@@ -626,7 +645,7 @@ impl Station {
         ]
     }
 
-    fn send_button(&self, morse: bool, cx: &mut Context<Self>) -> Stateful<Div> {
+    fn send_button(&self, morse: bool, large: bool, cx: &mut Context<Self>) -> Stateful<Div> {
         let state = self.test_now();
         let (label, about) = match state {
             Some((seconds, _)) => {
@@ -645,12 +664,20 @@ impl Station {
                 },
             ),
         };
+        let more = if large { 1.25 } else { 1.0 };
         row()
             .id("send")
-            .flex_none()
+            // It takes the room that is left, down to the edge.
+            .flex_grow(1.0)
+            .flex_shrink_0()
+            .max_h(px(sized(170.0, 150.0)))
             .justify_center()
             .gap(px(14.0))
-            .h(px(sized(84.0, 60.0)))
+            .h(px(if large {
+                sized(116.0, 92.0)
+            } else {
+                sized(84.0, 60.0)
+            }))
             .rounded(px(10.0))
             .cursor_pointer()
             .bg(rgb(match state.is_some() {
@@ -658,14 +685,14 @@ impl Station {
                 false => hue().transmit_ready,
             }))
             .text_color(rgb(hue().text_strong))
-            .child(icon("tx", sized(32.0, 24.0), hue().text_strong))
+            .child(icon("tx", sized(32.0, 24.0) * more, hue().text_strong))
             .child(
                 column()
                     .whitespace_nowrap()
                     .child(
                         bold(label)
-                            .text_size(px(sized(21.0, 17.0)))
-                            .line_height(px(sized(28.0, 22.0))),
+                            .text_size(px(sized(21.0, 17.0) * more))
+                            .line_height(px(sized(28.0, 22.0) * more)),
                     )
                     .child(div().text_size(px(small())).child(about)),
             )

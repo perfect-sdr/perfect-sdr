@@ -22,7 +22,7 @@ The signals, callsigns and contacts in these pictures are made up; `--samples` s
 One screen for each job in the menu at the left, and up to four radios at once, each with its own spectrum and waterfall. Every
 part can also have a window of its own.
 
-![Listen on the desktop: the receiver, the waterfalls of two radios, and the log with the transmitter below it](docs/screens/desktop-receive.png)
+![Listen on the desktop: the receiver, the waterfalls of two radios, and the transmitter with the log below it](docs/screens/desktop-receive.png)
 
 | Satellites | Logbook | SSTV |
 |---|---|---|
@@ -30,7 +30,7 @@ part can also have a window of its own.
 
 ### iPad
 
-The menu with all screens is at the left. In landscape the receiver, the waterfall, the log and transmit are beside each
+The menu with all screens is at the left. In landscape the receiver, the waterfall, transmit and the log are beside each
 other, as on a computer. Upright the receiver is below the waterfall. Its values are also the buttons.
 
 ![Listen on the iPad with two radios](docs/screens/ipad-listen.png)
