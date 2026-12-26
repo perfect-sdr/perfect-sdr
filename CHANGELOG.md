@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.26.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.25.1...v0.26.0) (2026-12-26)
+
+
+### Features
+
+* **desktop:** put transmit above the log and give it more room ([dac4d4d](https://github.com/perfect-sdr/perfect-sdr/commit/dac4d4d1e3fae3b73561c848bc4b6fcd2718760a))
+
 ## [0.25.1](https://github.com/perfect-sdr/perfect-sdr/compare/v0.25.0...v0.25.1) (2026-12-26)
 
 
