@@ -186,6 +186,21 @@ fn callsigns_are_the_same_on_every_device(cx: &mut TestAppContext) {
     };
     desk.call("set", to.clone());
     until(&mut desk, &["Q2XYZ", "Q1ABC"], "JO62");
+    // It has them anyway. The phone can only get what has arrived in the folder, and nothing is copied while it waits.
+    let arrived = || {
+        let files = std::fs::read_dir(shared.join("Perfect SDR/settings"));
+        files.into_iter().flatten().flatten().any(|file| {
+            std::fs::read_to_string(file.path()).is_ok_and(|text| text.contains("Q1ABC"))
+        })
+    };
+    for _ in 0..200 {
+        if arrived() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        desk.wait(2.0);
+    }
+    assert!(arrived(), "nothing in the shared folder");
     phone.call("set", to);
     until(&mut phone, &["Q2XYZ", "Q1ABC"], "JO62");
     // Changing to another one does not mix the places.
