@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.26.2](https://github.com/perfect-sdr/perfect-sdr/compare/v0.26.1...v0.26.2) (2026-12-26)
+
+
+### Bug Fixes
+
+* **ios:** fit the shift of a repeater into the transmit part ([b44a4de](https://github.com/perfect-sdr/perfect-sdr/commit/b44a4de24776f89c5724958a34c95d551bef44c6))
+
 ## [0.26.1](https://github.com/perfect-sdr/perfect-sdr/compare/v0.26.0...v0.26.1) (2026-12-26)
 
 
