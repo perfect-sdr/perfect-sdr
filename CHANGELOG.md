@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.46.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.45.1...v0.46.0) (2026-12-27)
+
+
+### Features
+
+* **desktop:** show the spectrum of a transceiver and follow satellites with it ([8619f6f](https://github.com/perfect-sdr/perfect-sdr/commit/8619f6fede85fb0540e8dea22f727e40d581be07))
+
 ## [0.45.1](https://github.com/perfect-sdr/perfect-sdr/compare/v0.45.0...v0.45.1) (2026-12-27)
 
 
