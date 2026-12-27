@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.43.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.42.0...v0.43.0) (2026-12-27)
+
+
+### Features
+
+* **desktop:** call and answer in FT8 and FT4 ([381f4ed](https://github.com/perfect-sdr/perfect-sdr/commit/381f4ed25b585129ce41ef8a7cfdca8119bb1de5))
+
+
+### Bug Fixes
+
+* **dsp:** make no stations of what strong FT8 and FT4 signals leave behind ([c487e44](https://github.com/perfect-sdr/perfect-sdr/commit/c487e443543fee0779d79c3a54380c2fa531bc1a))
+
 ## [0.42.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.41.0...v0.42.0) (2026-12-27)
 
 
