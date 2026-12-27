@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.37.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.36.0...v0.37.0) (2026-12-27)
+
+
+### Features
+
+* **desktop:** show what a DX spot is worth for the logbook, and turn the antenna to it ([713014d](https://github.com/perfect-sdr/perfect-sdr/commit/713014dd15b06ee4e3baaa5613c42549a0c3511f))
+
 ## [0.36.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.35.0...v0.36.0) (2026-12-27)
 
 
