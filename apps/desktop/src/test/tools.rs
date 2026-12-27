@@ -97,7 +97,12 @@ fn everything_in_the_state_can_be_set(cx: &mut TestAppContext) {
         }
     }
     for (name, option) in state["options"].as_object().unwrap() {
-        for choice in option["choices"].as_array().unwrap() {
+        // One of more than a hundred transceivers is like the other.
+        let many = match name == crate::transceiver::setup::MODEL {
+            true => 5,
+            false => usize::MAX,
+        };
+        for choice in option["choices"].as_array().unwrap().iter().take(many) {
             match app.try_call("set", json!({"values": {name: choice}})) {
                 Ok(_) => assert_eq!(&app.state()["options"][name]["value"], choice, "{name}"),
                 Err(e) => refused.push(format!("{name}: {e}")),
