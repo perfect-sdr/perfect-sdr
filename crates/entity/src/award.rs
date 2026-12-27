@@ -6,6 +6,7 @@ mod condition;
 mod file;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::hash::{BuildHasherDefault, Hasher};
 
 pub use condition::Condition;
 
@@ -416,6 +417,43 @@ files![
     "rda",
 ];
 
+/// Mixes keys quickly. The words come from the person's own log, so nobody can make them collide on purpose.
+#[derive(Default)]
+struct Quick(u64);
+
+impl Hasher for Quick {
+    fn write(&mut self, bytes: &[u8]) {
+        for part in bytes.chunks(8) {
+            let mut word = [0; 8];
+            word[..part.len()].copy_from_slice(part);
+            self.write_u64(u64::from_le_bytes(word));
+        }
+    }
+
+    fn write_u64(&mut self, word: u64) {
+        self.0 = (self.0.rotate_left(5) ^ word).wrapping_mul(0x517c_c1b7_2722_0a95);
+    }
+
+    fn write_usize(&mut self, word: usize) {
+        self.write_u64(word as u64);
+    }
+
+    fn write_isize(&mut self, word: isize) {
+        self.write_u64(word as u64);
+    }
+
+    fn write_u8(&mut self, byte: u8) {
+        self.write_u64(u64::from(byte));
+    }
+
+    fn finish(&self) -> u64 {
+        // The table looks at the upper bits too.
+        self.0 ^ self.0 >> 32
+    }
+}
+
+type Quickly = BuildHasherDefault<Quick>;
+
 /// A contact that counts for a thing.
 struct Hit<'a> {
     /// The place of the thing in [`Found::keys`].
@@ -799,7 +837,7 @@ impl Award {
         let (mut keys, mut is_known): (Vec<String>, Vec<bool>) = Default::default();
         let mut places: HashMap<String, usize> = HashMap::new();
         // The same words stand in the log a thousand times.
-        let mut seen: HashMap<(Kind, String), Option<usize>> = HashMap::new();
+        let mut seen: HashMap<(Kind, String), Option<usize>, Quickly> = HashMap::default();
         let mut hits = Vec::new();
         let days = self.days(filter);
         let confirm = Proofs::of(&self.confirm);

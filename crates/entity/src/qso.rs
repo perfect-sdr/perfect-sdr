@@ -350,6 +350,9 @@ fn japan_area(prefecture: &str) -> Option<&'static str> {
 
 /// The references in a field, which can have several with commas between, and the state behind an @.
 fn references(text: &str) -> Vec<String> {
+    if text.is_empty() {
+        return Vec::new();
+    }
     let one = |t: &str| {
         t.split('@')
             .next()
@@ -527,19 +530,15 @@ impl Qso {
     pub fn keys(&self, kind: Kind) -> Vec<String> {
         let field = |name: &str| references(self.contact.get(name));
         // Logs without the newer fields of ADIF have them in the two for everything.
-        let sig = |name: &str, own: &str, program: &str| {
-            let mut all = field(name);
-            let of = |part: &str| {
-                self.contact
-                    .get(&format!("{own}{part}"))
-                    .trim()
-                    .to_uppercase()
-            };
-            if all.is_empty() && of("SIG") == program {
-                all = references(&of("SIG_INFO"));
+        let sig = |name: &str, [sig, info]: [&str; 2], program: &str| {
+            let all = field(name);
+            let is_there = |t: &str| t.trim().eq_ignore_ascii_case(program);
+            match all.is_empty() && is_there(self.contact.get(sig)) {
+                true => field(info),
+                false => all,
             }
-            all
         };
+        let (theirs, own) = (["SIG", "SIG_INFO"], ["MY_SIG", "MY_SIG_INFO"]);
         // Digits of a number of Japan, if it has so many.
         let japan = |fits: fn(&str) -> Option<&str>| {
             let is_there = self.entity == Some(339);
@@ -565,15 +564,15 @@ impl Qso {
             }
             Kind::Grid => self.grids(false, 4),
             Kind::Iota => field("IOTA"),
-            Kind::Pota => sig("POTA_REF", "", "POTA"),
-            Kind::Sota => sig("SOTA_REF", "", "SOTA"),
-            Kind::Wwff => sig("WWFF_REF", "", "WWFF"),
+            Kind::Pota => sig("POTA_REF", theirs, "POTA"),
+            Kind::Sota => sig("SOTA_REF", theirs, "SOTA"),
+            Kind::Wwff => sig("WWFF_REF", theirs, "WWFF"),
             Kind::Dok => field("DARC_DOK"),
             Kind::Prefix => prefix(self.contact.get("CALL")).into_iter().collect(),
             Kind::Call => field("CALL"),
-            Kind::OwnPota => sig("MY_POTA_REF", "MY_", "POTA"),
-            Kind::OwnSota => sig("MY_SOTA_REF", "MY_", "SOTA"),
-            Kind::OwnWwff => sig("MY_WWFF_REF", "MY_", "WWFF"),
+            Kind::OwnPota => sig("MY_POTA_REF", own, "POTA"),
+            Kind::OwnSota => sig("MY_SOTA_REF", own, "SOTA"),
+            Kind::OwnWwff => sig("MY_WWFF_REF", own, "WWFF"),
             Kind::OwnGrid => self.grids(true, 4),
             Kind::CqCountry => self.cq_country.iter().cloned().collect(),
             // The wards of Tokyo are cities for this, those of the others belong to their city.

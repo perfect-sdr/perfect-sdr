@@ -536,10 +536,18 @@ fn counts_a_large_log_fast() {
                 ),
                 ("STATE", states[i % 4].into()),
                 ("CNTY", "MA,Middlesex".into()),
-                ("LOTW_QSL_RCVD", if i % 3 == 0 { "Y" } else { "N" }.into()),
+                (
+                    "LOTW_QSL_RCVD",
+                    if i.is_multiple_of(3) { "Y" } else { "N" }.into(),
+                ),
                 (
                     "CREDIT_GRANTED",
-                    if i % 9 == 0 { "DXCC:lotw,WAS_BAND" } else { "" }.into(),
+                    if i.is_multiple_of(9) {
+                        "DXCC:lotw,WAS_BAND"
+                    } else {
+                        ""
+                    }
+                    .into(),
                 ),
             ] {
                 c.set(name, &value);
