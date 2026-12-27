@@ -64,6 +64,13 @@ fn speaks_other_languages(cx: &mut TestAppContext) {
             for page in PAGES {
                 app.call("show", json!({"window": "settings", "page": page}));
             }
+            for way in crate::remote_page::WAYS {
+                app.call("set", json!({"values": {crate::remote_page::WAY: way}}));
+                app.call(
+                    "show",
+                    json!({"window": "settings", "page": crate::remote::PAGE}),
+                );
+            }
             for window in [
                 "radios",
                 "recordings",

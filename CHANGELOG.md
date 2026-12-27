@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.56.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.55.0...v0.56.0) (2026-12-27)
+
+
+### Features
+
+* **desktop:** give remote access a place of its own in Settings ([588c54c](https://github.com/perfect-sdr/perfect-sdr/commit/588c54cb6dd2a08ca54674d53f60e6fce7db1e80))
+
 ## [0.55.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.54.0...v0.55.0) (2026-12-27)
 
 

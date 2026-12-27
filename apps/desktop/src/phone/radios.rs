@@ -256,9 +256,11 @@ impl Station {
             if self.phone.connecting == Some(device) {
                 self.phone.connecting = None;
                 self.texts.insert(NEW, String::new());
-                if self.dialog == Some(Dialog::Radios) || self.tablet.adds_radio() {
+                if self.dialog == Some(Dialog::Radios)
+                    || self.tablet.adds_radio()
+                    || self.is_remote_open()
+                {
                     self.directory.open = false;
-                    self.distant.open = false;
                     self.texts.insert(crate::remote::PASSWORD, String::new());
                     self.dialog = None;
                     self.tablet.leave();
@@ -277,14 +279,15 @@ impl Station {
         if self.directory.open {
             return self.shared_page(cx);
         }
-        if self.distant.open {
-            return self.remote_page(cx);
-        }
         let mut content = Vec::new();
         let connected: Vec<_> = self
             .radios
             .iter()
-            .filter(|r| r.device != PLAYED && self.phone.connecting != Some(r.device))
+            .filter(|r| {
+                r.device != PLAYED
+                    && (is_remote(self.address(r.device))
+                        || self.phone.connecting != Some(r.device))
+            })
             .collect();
         if !connected.is_empty() {
             content.push(caption("Connected").into_any_element());
@@ -298,7 +301,12 @@ impl Station {
                         .range()
                         .map(|(low, high)| format!("{} to {} MHz", low / 1e6, high / 1e6));
                     let parts = [
-                        Some(shown_address(self.address(device))),
+                        is_remote(self.address(device)).then(|| "Remote station".into()),
+                        Some(
+                            shown_address(self.address(device))
+                                .trim_start_matches("station://")
+                                .to_string(),
+                        ),
                         range,
                         Some(radio.info()),
                     ];
@@ -329,17 +337,17 @@ impl Station {
         }
         content.push(caption("Add a radio").into_any_element());
         content.push(remark(KINDS).pt(px(4.0)).into_any_element());
-        let attempt = self.phone.connecting.and_then(|d| self.radio(d));
-        let problem = attempt.and_then(|r| r.problem());
+        let attempt = self.radio_attempt();
+        let problem = attempt.clone().flatten();
         content.push(self.address_box(problem.is_some(), cx).into_any_element());
-        if let Some(problem) = problem {
+        if let Some(problem) = &problem {
             content.push(
                 div()
                     .flex_none()
                     .px(px(SIDES))
                     .pt(px(8.0))
                     .text_color(rgb(hue().transmit_text))
-                    .child(problem.to_string())
+                    .child(problem.clone())
                     .into_any_element(),
             );
         }
@@ -348,9 +356,10 @@ impl Station {
                 .into_any_element(),
         );
         content.push(self.deed_line("Public radios", "On the internet", cx, Self::open_directory));
+        content.push(caption("Somewhere else").into_any_element());
         content.push(self.deed_line(
             crate::remote::PAGE,
-            "With a password",
+            "A radio at home",
             cx,
             Self::show_remote,
         ));
@@ -520,10 +529,23 @@ impl Station {
             .on_click(Self::act(cx, |s| s.edit(NEW)))
     }
 
+    pub fn tried_radio(&self) -> Option<usize> {
+        self.phone.connecting
+    }
+
     /// What is wrong with the radio that is being connected, or nothing if it only takes time.
     pub fn attempt(&self) -> Option<Option<String>> {
         let radio = self.phone.connecting.and_then(|d| self.radio(d))?;
         Some(radio.problem().map(|p| p.to_string()))
+    }
+
+    /// The same for the pages with the radios, where a remote station has no place.
+    pub fn radio_attempt(&self) -> Option<Option<String>> {
+        let device = self.phone.connecting?;
+        match is_remote(self.address(device)) {
+            true => None,
+            false => self.attempt(),
+        }
     }
 
     /// Every address that can be connected without typing it, and what is known about it.
@@ -547,7 +569,8 @@ impl Station {
             all.retain(|a| a.0 != stick.address);
             all.insert(0, (stick.address.clone(), format!("{}, USB", stick.name)));
         }
-        all.retain(|a| !is_open(&a.0));
+        // Those stand on their own page.
+        all.retain(|a| !is_open(&a.0) && !is_remote(&a.0));
         all
     }
 
@@ -599,7 +622,7 @@ impl Station {
 
 impl Radio {
     /// Whether signals arrive from a real radio.
-    fn is_connected(&self) -> bool {
+    pub fn is_connected(&self) -> bool {
         matches!(&self.source, Source::Live { status, .. } if status.connection == Connection::Connected)
     }
 }

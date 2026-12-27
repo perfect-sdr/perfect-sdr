@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 
 use super::on_air::{allow, listen};
 use super::{Device, Running};
-use crate::remote::{ADDRESS, DATA, PASSWORD};
+use crate::remote::{ADDRESS, DATA, PAGE, PASSWORD};
 use crate::sharing::{MAY_SEND, ON};
 use crate::station::Station;
 
@@ -177,6 +177,80 @@ fn the_page_connects_on_every_device(cx: &mut TestAppContext) {
         app.call("receiver", json!({"frequency_hz": 145.5e6, "mode": "NFM"}));
         app.until("the station is not heard", hears);
     }
+}
+
+/// The page is a part of the settings, all ways from outside are in sight at once, and each has what it needs.
+#[gpui::test]
+fn every_way_from_outside_is_on_the_page(cx: &mut TestAppContext) {
+    use crate::dialogs::{Item, PAGES, items};
+    use crate::remote_page::{NETBIRD, OPEN_PORT, OWN_SERVER, TAILSCALE, WAY, WAYS};
+    use crate::tailscale::{ACCOUNT, SERVER};
+    assert!(PAGES.contains(&PAGE));
+    assert_eq!(WAYS, [TAILSCALE, NETBIRD, OWN_SERVER, OPEN_PORT]);
+    let has = |way: &str, name: &str| items(PAGE, way).iter().any(|i| i.0 == name);
+    for way in WAYS {
+        assert!(has(way, WAY) && has(way, "Steps") && has(way, crate::remote_page::STATIONS));
+        assert_eq!(has(way, ACCOUNT), [TAILSCALE, OWN_SERVER].contains(way));
+        assert_eq!(has(way, SERVER), *way == OWN_SERVER);
+    }
+    for device in Device::ALL {
+        let mut app = Running::start(cx, device);
+        for way in WAYS {
+            app.look(|s| {
+                s.show_remote();
+                s.set_option(WAY, way);
+                assert!(s.is_remote_open(), "{device:?}");
+            });
+            app.wait(0.2);
+            // The buttons that lead to a page on the web.
+            for (name, item) in items(PAGE, way) {
+                if let Item::State(_, deed) = item
+                    && ["NetBird app", "Headscale", "Guide to remote access"].contains(&name)
+                {
+                    app.look(|s| {
+                        let (_, run) = deed(s).unwrap();
+                        run(s);
+                    });
+                    app.wait(0.2);
+                    assert!(app.cx.opened_url().unwrap().starts_with("https://"));
+                }
+            }
+        }
+    }
+}
+
+/// A station that was used before stays on the page, apart from the radios, until it is removed.
+#[gpui::test]
+fn a_station_is_no_radio_of_this_device(cx: &mut TestAppContext) {
+    let (_shack, address) = shack();
+    let mut app = Running::start(cx, Device::Iphone);
+    app.call(
+        "radio",
+        json!({"action": "connect", "radio": address, "password": SECRET}),
+    );
+    app.call("receiver", json!({"frequency_hz": 145.5e6, "mode": "NFM"}));
+    app.until("the station is not heard", hears);
+    let device = app.look(|s| {
+        let is_it = |r: &&crate::station::Radio| s.address(r.device) == address;
+        let radio = s.radios.iter().find(is_it).unwrap();
+        assert!(radio.name().ends_with(", remote"), "{}", radio.name());
+        assert_eq!(s.remote_in_use(), 1);
+        radio.device
+    });
+    app.look(|s| {
+        s.disconnect(device);
+        assert_eq!(s.remote_in_use(), 0);
+        assert!(s.addresses_before().iter().all(|a| a.0 != address));
+        let known = s.known_stations();
+        assert!(known.len() == 1 && known[0].is_saved && known[0].address == address);
+        // Its password is known, so one press is enough.
+        s.use_station(&address);
+    });
+    app.until("it does not come back", hears);
+    app.look(|s| {
+        s.forget_address(&address);
+        assert!(s.known_stations().is_empty());
+    });
 }
 
 /// Somebody turns the radio at the station, and the app goes along.

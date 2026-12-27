@@ -54,6 +54,7 @@ mod reader;
 mod ready;
 mod records;
 mod remote;
+mod remote_page;
 mod report;
 mod rewind;
 mod ribbon;
