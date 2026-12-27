@@ -585,6 +585,11 @@ pub enum Slider {
     /// How little of the band is shown.
     Zoom,
     Speed,
+    /// Of the sound of an alarm, and of the voice that reads it.
+    Alarm,
+    Speech,
+    SpeechSpeed,
+    SpeechPitch,
 }
 
 impl Slider {
@@ -610,6 +615,10 @@ impl Slider {
             Self::Position => "Place in the recording",
             Self::Zoom => "Zoom",
             Self::Speed => "Speed of the waterfall",
+            Self::Alarm => cluster::ways::SOUND_LEVEL,
+            Self::Speech => cluster::ways::SPEECH_LEVEL,
+            Self::SpeechSpeed => cluster::ways::SPEECH_SPEED,
+            Self::SpeechPitch => cluster::ways::SPEECH_PITCH,
         };
         name.into()
     }
@@ -729,7 +738,8 @@ pub const FORM: [&str; 12] = [
 pub const SENT_MHZ: &str = "Sent on MHz";
 
 /// Switches that are on at the start.
-pub const ON: [&str; 33] = [
+pub const ON: [&str; 34] = [
+    cluster::ways::NOTIFY,
     crate::ft8::send::LOG,
     crate::lookup::ITSELF,
     "Controls",
@@ -1167,6 +1177,10 @@ impl Station {
             ])
             .into_iter()
             .chain(rotor::TEXTS.map(|name| (name, String::new())))
+            .chain(cluster::alarms::TEXTS.map(|name| (name, String::new())))
+            .chain(cluster::nodes::TEXTS.map(|name| (name, String::new())))
+            .chain(cluster::ways::TEXTS.map(|(name, text)| (name, text.into())))
+            .chain(cluster::mail::TEXTS.map(|(name, text)| (name, text.into())))
             .collect(),
             opens_full: start.config.main.as_ref().is_some_and(|p| p.full),
             config: start.config,
@@ -1222,7 +1236,10 @@ impl Station {
                 (Slider::PassTime, 50.0),
                 (Slider::Main, 100.0),
                 (Slider::Radio, 50.0),
-            ]),
+            ])
+            .into_iter()
+            .chain(cluster::ways::LEVELS)
+            .collect(),
             editing: None,
             options: HashMap::from([
                 ("Delay", "Normal"),
@@ -1295,6 +1312,10 @@ impl Station {
             .chain(rotor::OPTIONS)
             .chain(crate::digital::OPTIONS)
             .chain(crate::sstv_send::OPTIONS)
+            .chain(cluster::alarms::OPTIONS)
+            .chain(cluster::nodes::OPTIONS)
+            .chain(cluster::ways::OPTIONS)
+            .chain(cluster::mail::OPTIONS)
             .collect(),
             choices: HashMap::new(),
             records,
@@ -2291,6 +2312,7 @@ impl Station {
         self.radios.clear();
         self.transceiver.close();
         self.write_spots();
+        self.close_alerts();
         self.antenna.close();
     }
 

@@ -9,7 +9,11 @@
 pub mod alarms;
 pub mod facts;
 pub mod list;
+pub mod mail;
 pub mod map;
+pub mod nodes;
+pub mod parts;
+pub mod ways;
 
 use std::collections::VecDeque;
 use std::path::PathBuf;
@@ -237,7 +241,10 @@ pub fn entries(name: &str) -> Option<Vec<&'static str>> {
         SET => Station::filter_names(),
         AGE => AGES.map(|a| a.0).to_vec(),
         PLAN => Region::ALL.map(Region::label).to_vec(),
-        _ => return None,
+        _ => {
+            let own = alarms::entries(name).or_else(|| nodes::entries(name));
+            return own.or_else(|| ways::entries(name));
+        }
     })
 }
 
@@ -327,6 +334,8 @@ pub struct Servers {
     pub reporter: String,
     pub web: String,
     pub wwff: String,
+    /// The newest list of nodes.
+    pub nodes: String,
 }
 
 impl Default for Servers {
@@ -341,6 +350,7 @@ impl Default for Servers {
             reporter: of(web::REPORTER),
             web: of(web::HAMQTH),
             wwff: of(web::WWFF),
+            nodes: of(nodes::NEWEST),
         }
     }
 }
@@ -371,6 +381,7 @@ pub struct Cluster {
     pub maps: map::Maps,
     pub list: list::List,
     pub alerts: alarms::Alerts,
+    pub book: nodes::Book,
     /// Whether the files were read, and when the spots were written the last time.
     read: bool,
     written: (f64, u64),
@@ -439,9 +450,9 @@ impl Station {
             return;
         }
         let now = now();
-        if !self.cluster.read {
-            self.read_kept();
-        }
+        self.know_kept();
+        self.follow_alerts(now);
+        self.follow_book(now);
         if let Some(region) = Region::ALL
             .into_iter()
             .find(|r| r.label() == self.option(PLAN))
@@ -496,6 +507,13 @@ impl Station {
         }
     }
 
+    /// Whoever changes something needs what is there already.
+    fn know_kept(&mut self) {
+        if !self.cluster.read {
+            self.read_kept();
+        }
+    }
+
     /// Reads the own filters, alarms and nodes, and the spots from before the last start.
     fn read_kept(&mut self) {
         self.cluster.read = true;
@@ -516,7 +534,10 @@ impl Station {
 
     /// Writes the own filters, alarms and nodes after a change.
     pub fn write_kept(&mut self) {
-        let text = text::write(&self.cluster.kept);
+        let mut kept = self.cluster.kept.clone();
+        // One that was only just added.
+        kept.nodes.retain(|n| !n.address.is_empty());
+        let text = text::write(&kept);
         let done = kept_file().map(|f| config::write_private(&f, &text));
         if let Some(Err(e)) = done {
             self.say(format!("The filters and alarms could not be saved: {e}"));
@@ -556,12 +577,14 @@ impl Station {
             Rule {
                 title: "Tell me about".into(),
                 calls: watched,
+                ways: self.quick_ways(),
                 ..Rule::default()
             },
             Rule {
                 title: "New countries".into(),
                 on: self.is_on(COUNTRIES),
                 wants: country,
+                ways: self.quick_ways(),
                 ..Rule::default()
             },
         ];
@@ -842,11 +865,7 @@ impl Station {
             None if self.text("Callsign").trim().is_empty() => {
                 ("Your callsign is missing in the settings".into(), true)
             }
-            None | Some(State::Connecting) => ("Connecting".into(), false),
-            Some(State::SigningIn) => ("Signing in".into(), false),
-            Some(State::Connected) => ("Connected".into(), false),
-            Some(State::Waiting(why)) => (format!("Tries again soon: {why}"), true),
-            Some(State::Refused(why)) => (why, true),
+            state => Self::state_words(state.unwrap_or(State::Connecting)),
         }
     }
 
@@ -1026,7 +1045,7 @@ impl Station {
         call: &str,
         comment: &str,
     ) -> Result<String, String> {
-        let node = self.cluster.nodes.first().ok_or("The DX cluster is off")?;
+        let node = self.talking_node()?;
         let tuned = self.seen_at(At::On(Screen::Receive), |s| Some(s.on_air(s.receiver()?)));
         let hz = hz
             .or(tuned)
@@ -1053,8 +1072,7 @@ impl Station {
     }
 
     pub fn send_cluster_line(&mut self, line: &str) -> Result<(), String> {
-        let node = self.cluster.nodes.first().ok_or("The DX cluster is off")?;
-        node.send(line)
+        self.talking_node()?.send(line)
     }
 
     pub fn send_typed_line(&mut self) {
@@ -1095,9 +1113,26 @@ impl Station {
                 Do(Self::open_cluster),
             ),
         ];
+        let alarms: Vec<Entry> = vec![
+            ("Alarms", "bell", ways::PAGE, Do(Self::open_alarms)),
+            ("Add an alarm", "plus", ways::PAGE, Do(Self::add_alarm)),
+            (
+                "Silence for 15 min",
+                "mute",
+                ways::SILENCE,
+                Do(|s| s.silence("15 min")),
+            ),
+            (
+                "Turn alarms on again",
+                "sound",
+                ways::SILENCE,
+                Do(|s| s.silence(ways::NOT_SILENT)),
+            ),
+        ];
         vec![
             self.pictures("Sources of spots", sources, cx),
             self.pictures("Spots", deeds, cx),
+            self.pictures("Alarms", alarms, cx),
         ]
     }
 }

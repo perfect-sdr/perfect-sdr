@@ -7,14 +7,11 @@ use gpui::{Context, Div, div, px, rgb};
 use super::*;
 use crate::choice::At;
 use crate::cluster::{
-    ADDRESS, AGE, ALARM, BAND, CALL, COMMANDS, COMMENT, COUNTRIES, FIND, LINE, LISTED, MODE, NODES,
-    ON_SCOPE, POTA, PROGRAM, REPORTER, SKIMMERS, SOURCE, SWITCH, TURN, WORTH, age,
+    AGE, ALARM, BAND, CALL, COMMENT, COUNTRIES, FIND, LISTED, MODE, ON_SCOPE, POTA, PROGRAM,
+    REPORTER, SKIMMERS, SOURCE, SWITCH, TURN, WORTH, age,
 };
 use crate::screen::mhz;
 use crate::words::prelude::*;
-
-/// So many lines of the node are shown.
-const LINES: usize = 14;
 
 impl Station {
     pub(super) fn spots_wide(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
@@ -35,7 +32,9 @@ impl Station {
                             .gap(px(tight(8.0)))
                             .child(square(color, 11.0).rounded(px(2.0)))
                             .child(dim(format!("A click tunes {name}")))
-                    })),
+                    }))
+                    .children(self.connection_heading().map(dim))
+                    .child(self.alarm_words()),
             )
             .child(self.sheet_button(
                 "send spot",
@@ -90,7 +89,7 @@ impl Station {
     }
 
     /// What a source does at the moment, below its switch.
-    fn source_words((words, wrong): (String, bool)) -> Div {
+    pub(super) fn source_words((words, wrong): (String, bool)) -> Div {
         div()
             .flex_none()
             .text_size(px(small()))
@@ -105,22 +104,19 @@ impl Station {
     fn spots_card(&self, cx: &mut Context<Self>) -> Div {
         let mut parts: Vec<AnyElement> = vec![
             above("Sources").into_any_element(),
-            self.switch_row(SWITCH, SWITCH, cx).into_any_element(),
+            self.cluster_switch(cx).into_any_element(),
         ];
         if self.is_on(SWITCH) {
-            parts.push(Self::source_words(self.cluster_words()).into_any_element());
+            let states = self.node_states().into_iter();
+            parts.extend(states.map(|s| Self::source_words(s).into_any_element()));
             parts.push(self.switch_row(SKIMMERS, SKIMMERS, cx).into_any_element());
         }
         let connection = line()
             .id("connection")
             .relative()
             .cursor_pointer()
-            .child(div().flex_1().child("Node and commands"))
-            .child(
-                dim(format!("{} {MORE}", self.text(ADDRESS)))
-                    .min_w_0()
-                    .truncate(),
-            );
+            .child(div().flex_1().child("Nodes, signing in and commands"))
+            .child(dim(MORE).flex_none());
         parts.push(
             self.sheet_button("connection", Sheet::Cluster, connection, cx)
                 .into_any_element(),
@@ -155,6 +151,7 @@ impl Station {
         );
         let rare = self.switch_row("New countries", COUNTRIES, cx);
         parts.push(rare.into_any_element());
+        parts.extend(self.alarm_block(cx));
         parts.push(above("Listen screen").into_any_element());
         parts.push(self.switch_row(ON_SCOPE, ON_SCOPE, cx).into_any_element());
         let list = column()
@@ -221,6 +218,7 @@ impl Station {
                 .border_b_1()
                 .border_color(rgb(hue().line))
                 .cursor_pointer()
+                .when(self.has_rung(spot), |d| d.bg(clear(hue().wanted, 0x22)))
                 .hover(|d| d.bg(rgb(hue().button)))
                 .on_click(Self::act(cx, move |s| s.hear_spot(&taken)))
             })
@@ -322,43 +320,6 @@ impl Station {
             .child(self.scrolls("heard by", list, cx))
     }
 
-    /// The node one is connected to, and what it says.
-    pub(super) fn cluster_sheet(&self, cx: &mut Context<Self>) -> Div {
-        let used = self.text(ADDRESS).trim();
-        let nodes = NODES.map(|(name, address)| {
-            chip(address, name, used == address)
-                .on_click(Self::act(cx, move |s| s.choose_node(address)))
-        });
-        let mut lines = self.cluster_lines();
-        let said = lines.split_off(lines.len().saturating_sub(LINES));
-        let on = self.is_on(SWITCH);
-        column()
-            .child(self.sheet_head("Connection to the cluster", cx))
-            .child(self.switch_row(SWITCH, SWITCH, cx))
-            .child(Self::source_words(self.cluster_words()))
-            .child(wrap(nodes))
-            .child(self.named_field("Address of the node", ADDRESS, "name:port", cx))
-            .child(self.named_field("Commands after signing in", COMMANDS, "None", cx))
-            .when(!said.is_empty(), |d| {
-                d.child(
-                    column()
-                        .p(px(tight(10.0)))
-                        .rounded(px(tight(10.0)))
-                        .bg(rgb(hue().input))
-                        .overflow_hidden()
-                        .text_size(px(small()))
-                        .children(said.into_iter().map(|l| div().whitespace_nowrap().child(l))),
-                )
-            })
-            .when(on, |d| {
-                d.child(self.named_field("Send a command", LINE, "sh/dx 20", cx))
-                    .child(
-                        chip("send line", "Send command", false)
-                            .on_click(Self::act(cx, Self::send_typed_line)),
-                    )
-            })
-    }
-
     pub(super) fn send_spot_sheet(&self, cx: &mut Context<Self>) -> Div {
         let tuned = self.seen_at(At::On(Screen::Receive), |s| Some(s.on_air(s.receiver()?)));
         let place = tuned.map_or("No receiver".into(), |hz| format!("{} MHz", mhz(hz)));
@@ -385,10 +346,5 @@ impl Station {
                 chip("send spot", "Send to everybody", MAIN)
                     .on_click(Self::act(cx, Self::send_typed_spot)),
             )
-    }
-
-    pub fn choose_node(&mut self, address: &'static str) {
-        self.texts.insert(ADDRESS, address.into());
-        self.unsaved = true;
     }
 }

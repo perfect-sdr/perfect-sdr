@@ -18,6 +18,7 @@ use perfect_sdr_logbook::{
 };
 
 use crate::card::{Design, Facts};
+use crate::cluster::ways::AlarmFile;
 use crate::files::{self, Folder};
 use crate::own::{OF_CONTACT, made_as};
 use crate::panels::GROUPS;
@@ -386,6 +387,8 @@ pub enum FileWish {
     CardPicture,
     /// For SSTV.
     PictureToSend,
+    /// The alarms for DX spots, or a sound for one.
+    Alarms(AlarmFile),
 }
 
 /// What a question in the middle of the window is about.
@@ -961,6 +964,12 @@ impl Station {
             | FileWish::CardPicture
             | FileWish::PictureToSend => choose(Choice::Open),
             FileWish::SyncFolder => choose(Choice::Folder),
+            FileWish::Alarms(AlarmFile::Save) => {
+                let path = std::env::temp_dir().join("alarms.toml");
+                self.save_alarms(&path)?;
+                choose(Choice::Save(&path))
+            }
+            FileWish::Alarms(_) => choose(Choice::Open),
             FileWish::Export => {
                 let path = std::env::temp_dir().join(self.export_name());
                 self.export_file(&path, self.only_logged_as())?;
@@ -990,6 +999,9 @@ impl Station {
                 self.or_say(result);
             }
             FileWish::SyncFolder => self.use_sync_folder(&path),
+            // The system has saved it already.
+            FileWish::Alarms(AlarmFile::Save) => self.say("The alarms are saved"),
+            FileWish::Alarms(file) => self.use_alarm_file(file, &path),
         }
     }
 
@@ -1013,6 +1025,7 @@ impl Station {
     fn choose_on_desktop(&mut self, wish: FileWish, cx: &mut Context<Self>) {
         let folder = files::folder(Folder::Documents).unwrap_or_default();
         match wish {
+            FileWish::Alarms(file) => self.choose_alarm_file(file, cx),
             FileWish::Import | FileWish::Restore | FileWish::RestoreExactly => {
                 let paths = cx.prompt_for_paths(PathPromptOptions {
                     files: true,

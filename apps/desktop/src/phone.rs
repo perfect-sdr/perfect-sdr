@@ -34,6 +34,7 @@ mod scan;
 mod settings;
 mod signal;
 mod sky;
+mod spot_alarms;
 mod spots;
 mod tape;
 pub mod tools;
@@ -117,6 +118,11 @@ enum Page {
     /// Sources and filters of the DX spots, and the band map.
     SpotOptions,
     SpotMap,
+    /// The alarms for spots and one of them, the nodes of the cluster and one of them.
+    SpotAlarms,
+    SpotAlarm,
+    SpotNodes,
+    SpotNode,
     PictureTune,
     PictureMode,
     /// The spectrum of the radio this screen works with.
@@ -152,6 +158,8 @@ impl Page {
             Page::ScanBand => "scan band",
             Page::ScanRun => "scan found",
             Page::SpotOptions => "spot options",
+            Page::SpotAlarm => "spot alarm",
+            Page::SpotNode => "spot node",
             Page::PictureTune => "picture tune",
             Page::AirBand => "propagation band",
             Page::Recordings => "recordings",
@@ -278,6 +286,8 @@ impl Station {
             Some(Page::Settings) => "Settings",
             Some(Page::Recordings) => "Recordings",
             Some(Page::AirMap) => "Map",
+            Some(Page::SpotAlarms) => "Alarms",
+            Some(Page::SpotNodes) => "Nodes",
             Some(Page::ScanRun) => "Scan",
             None if self.phone.page == Page::Home => "Tools",
             None => home,
@@ -480,6 +490,10 @@ impl Station {
             Page::ScanOptions => self.scan_options(cx),
             Page::SpotOptions => self.spot_options(cx),
             Page::SpotMap => self.spot_map(cx),
+            Page::SpotAlarms => self.spot_alarms_page(cx),
+            Page::SpotAlarm => self.spot_alarm_page(cx),
+            Page::SpotNodes => self.spot_nodes_page(cx),
+            Page::SpotNode => self.spot_node_page(cx),
             Page::PictureTune => self.picture_tune(cx),
             Page::PictureMode => self.picture_mode_page(cx),
             Page::Signal => self.spectrum_page(area, cx),

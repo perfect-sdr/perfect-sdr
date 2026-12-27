@@ -89,6 +89,8 @@ fn is_kept(name: &str) -> bool {
         && !ADDRESSES.contains(&name)
         && ![crate::phone::NEW, crate::phone::PORT].contains(&name)
         && !sync::SECRETS.contains(&name)
+        && !crate::cluster::alarms::TYPED.contains(&name)
+        && !crate::cluster::nodes::TYPED.contains(&name)
         && !crate::online_logs::texts().any(|t| t == name)
         && !crate::transceiver::panel::TYPED.contains(&name)
         && name != layouts::NAME

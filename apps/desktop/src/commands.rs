@@ -9,6 +9,7 @@
 mod log_commands;
 mod measure;
 mod online_logs;
+mod spot_alarms;
 mod spots;
 
 use std::path::PathBuf;
@@ -1188,7 +1189,7 @@ const CHANGED_CONTACT: &[(&str, &str, &str)] = contact_arguments!(
 );
 
 /// The switches that are off at the start; [`ON`] has the others.
-const OFF: [&str; 50] = [
+const OFF: [&str; 60] = [
     crate::tailscale::ON,
     crate::sharing::ON,
     crate::sharing::MAY_SEND,
@@ -1206,6 +1207,16 @@ const OFF: [&str; 50] = [
     cluster::WEB,
     cluster::WWFF,
     cluster::alarms::CLEAR,
+    cluster::ways::SPEAK,
+    cluster::ways::MAIL,
+    cluster::ways::LIGHT,
+    cluster::ways::NETWORK,
+    cluster::ways::SPELL,
+    cluster::ways::PHONETIC,
+    cluster::mail::TOKEN,
+    cluster::nodes::NEXT,
+    cluster::nodes::MINE,
+    cluster::nodes::PERSON,
     crate::transmit::ON_AIR,
     crate::ft8::READ,
     crate::ft8::REPORT,
@@ -1241,7 +1252,11 @@ const OFF: [&str; 50] = [
     sound::SWAPPED,
 ];
 
-pub const SLIDERS: [(&str, Slider); 11] = [
+pub const SLIDERS: [(&str, Slider); 15] = [
+    (cluster::ways::SOUND_LEVEL, Slider::Alarm),
+    (cluster::ways::SPEECH_LEVEL, Slider::Speech),
+    (cluster::ways::SPEECH_SPEED, Slider::SpeechSpeed),
+    (cluster::ways::SPEECH_PITCH, Slider::SpeechPitch),
     (transceiver::send::LEVEL, Slider::Radio),
     (sound::MAIN, Slider::Main),
     ("Noise reduction", Slider::Reduction),

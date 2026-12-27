@@ -193,9 +193,38 @@ impl Playback {
     }
 }
 
+/// Sounds of the app itself that can be played over each other. More would only be noise.
+const CLIPS: usize = 4;
+
+/// A short sound that is played once, in both ears.
+struct Clip {
+    samples: Vec<f32>,
+    rate: u32,
+    position: f64,
+}
+
+impl Clip {
+    /// Adds it to the output; `false` once it is over.
+    fn mix_into(&mut self, output: &mut [f32], channels: usize, output_rate: u32) -> bool {
+        let step = f64::from(self.rate) / f64::from(output_rate);
+        for frame in output.chunks_exact_mut(channels) {
+            let place = self.position as usize;
+            let Some(&from) = self.samples.get(place) else {
+                return false;
+            };
+            let to = self.samples.get(place + 1).copied().unwrap_or(0.0);
+            let sample = from + (to - from) * self.position.fract() as f32;
+            frame.iter_mut().take(2).for_each(|x| *x += sample);
+            self.position += step;
+        }
+        true
+    }
+}
+
 /// Plays any number of radios together. Each keeps its own reserve and its own speed.
 struct Mixer {
     radios: Vec<Playback>,
+    clips: Vec<Clip>,
     tap: Option<Producer<f32>>,
     tone: Tone,
     test: Option<Test>,
@@ -232,6 +261,7 @@ impl Mixer {
     fn new(sound: Sound) -> Self {
         Self {
             radios: Vec::new(),
+            clips: Vec::new(),
             tap: None,
             tone: Tone::new(sound, AUDIO_RATE),
             test: None,
@@ -272,6 +302,9 @@ impl Mixer {
         {
             self.aim = None;
         }
+        let rate = self.rate;
+        self.clips
+            .retain_mut(|c| c.mix_into(output, channels, rate));
         self.tone.process(output, channels);
         if let Some(test) = &mut self.test
             && !test.mix_into(output, channels)
@@ -412,6 +445,27 @@ impl AudioOutput {
     pub fn test(&self) {
         let mut mixer = lock(&self.mixer);
         mixer.test = Some(Test::new(mixer.rate));
+    }
+
+    /// Plays these samples once over the radios, also if there is none. They count so many a second.
+    pub fn play(&self, samples: Vec<f32>, rate: u32) {
+        if rate == 0 {
+            return;
+        }
+        let mut mixer = lock(&self.mixer);
+        if mixer.clips.len() == CLIPS {
+            mixer.clips.remove(0);
+        }
+        mixer.clips.push(Clip {
+            samples,
+            rate,
+            position: 0.0,
+        });
+    }
+
+    /// Ends what [`AudioOutput::play`] plays.
+    pub fn hush(&self) {
+        lock(&self.mixer).clips.clear();
     }
 
     /// Plays a tone that is the higher the more dB these are, until it gets `None`.
@@ -653,6 +707,35 @@ mod tests {
 
         mixer.fill(&mut out, 1);
         assert!((out[900] - 0.75).abs() < 1e-3, "one speaker plays both");
+    }
+
+    #[test]
+    fn plays_a_sound_once_over_the_radios() {
+        let mut mixer = Mixer::new(Sound::default());
+        let clip = |samples, rate| Clip {
+            samples,
+            rate,
+            position: 0.0,
+        };
+        // Without a radio, at half the speed of the sound card.
+        mixer
+            .clips
+            .push(clip(vec![0.5; AUDIO_RATE as usize / 200], AUDIO_RATE / 2));
+        let mut out = vec![0.0; 2 * AUDIO_RATE as usize / 200];
+        mixer.fill(&mut out, 2);
+        assert!(out.iter().all(|x| (x - 0.5).abs() < 1e-3));
+        mixer.fill(&mut out, 2);
+        assert!((out[10] - 0.5).abs() < 1e-3);
+        mixer.fill(&mut out, 2);
+        assert!(mixer.clips.is_empty() && out.iter().all(|x| x.abs() < 1e-3));
+
+        let (mut tx, rx) = rtrb::RingBuffer::new(AUDIO_RATE as usize);
+        (0..AUDIO_RATE / 2).for_each(|_| tx.push(0.25).unwrap());
+        mixer.radios.push(Playback::new(rx, AUDIO_RATE));
+        mixer.clips.push(clip(vec![0.5; 480], AUDIO_RATE));
+        let mut out = vec![0.0; 480];
+        mixer.fill(&mut out, 1);
+        assert!((out[400] - 0.75).abs() < 1e-3, "{}", out[400]);
     }
 
     #[test]

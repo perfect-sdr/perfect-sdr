@@ -17,7 +17,7 @@ use crate::station::{Screen, date_at, now};
 use crate::tablet::quick_log;
 
 /// Asks for the callsign, sends these spots, and passes on every line that comes.
-fn node(spots: &'static str) -> (String, Receiver<String>) {
+pub(super) fn node(spots: &'static str) -> (String, Receiver<String>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap().to_string();
     let (sender, heard) = channel();
@@ -40,7 +40,7 @@ fn node(spots: &'static str) -> (String, Receiver<String>) {
 }
 
 /// Gives everybody this answer and passes on what was asked for.
-fn service(answer: String) -> (String, Receiver<String>) {
+pub(super) fn service(answer: String) -> (String, Receiver<String>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = format!("http://{}", listener.local_addr().unwrap());
     let (sender, asked) = channel();
@@ -79,7 +79,11 @@ fn known(app: &mut Running, count: usize) -> Value {
 
 /// Lets the app go on until this is there, but not for ever.
 #[track_caller]
-fn waits<T>(app: &mut Running, what: &str, mut look: impl FnMut(&mut Running) -> Option<T>) -> T {
+pub(super) fn waits<T>(
+    app: &mut Running,
+    what: &str,
+    mut look: impl FnMut(&mut Running) -> Option<T>,
+) -> T {
     let limit = Instant::now() + Duration::from_secs(120);
     loop {
         std::thread::sleep(Duration::from_millis(20));
@@ -102,7 +106,7 @@ fn alarm(app: &mut Running) -> String {
 }
 
 #[track_caller]
-fn hears(heard: &Receiver<String>, wanted: &str) {
+pub(super) fn hears(heard: &Receiver<String>, wanted: &str) {
     let limit = Instant::now() + Duration::from_secs(60);
     let left = || limit.saturating_duration_since(Instant::now());
     while heard.recv_timeout(left()).expect(wanted) != wanted {}

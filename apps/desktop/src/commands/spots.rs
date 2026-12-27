@@ -26,8 +26,24 @@ pub const TOOL: Tool = tool(
             "string",
             "list (default), connect or disconnect (the DX cluster), tune (to the station in call), turn (the antenna to the station in call), send (tells \
              everybody on the cluster about a station, only for one that is really heard), command (a line for the \
-             node) or clear",
+             node) or clear. Alarms: alarms (lists them), save_alarm (definition; with title it changes that one), delete_alarm, \
+             switch_alarm, copy_alarm, move_alarm (title), silence (minutes 0, 15 or 60, without it until 0 comes), test_alarms (line: which would ring and why), \
+             test_way (tells a test in the ways that are set on the page Alarms of the settings), test_mail. Nodes: nodes (lists them), save_node (definition, password), delete_node, move_node, \
+             choose_node, connect_node_too (title or address), load_nodes (the newest list)",
         ),
+        ("title", "string", "The title of an alarm or a node"),
+        (
+            "definition",
+            "string",
+            "An alarm or a node in TOML, as the actions alarms and nodes return them",
+        ),
+        (
+            "to",
+            "string",
+            "For move_alarm and move_node: up (default) or down",
+        ),
+        ("minutes", "number", "For silence"),
+        ("password", "string", "For save_node. It is never returned"),
         ("call", "string", "For tune, turn and send: the callsign"),
         (
             "frequency_hz",
@@ -69,6 +85,9 @@ pub const TOOL: Tool = tool(
 
 impl Station {
     pub(super) fn spots_command(&mut self, given: &Given) -> Result<Value, String> {
+        if let Some(answer) = self.alarm_command(given)? {
+            return Ok(answer);
+        }
         for (argument, name) in [
             ("band", BAND),
             ("mode", MODE),

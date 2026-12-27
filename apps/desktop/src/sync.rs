@@ -16,6 +16,7 @@ use perfect_sdr_engine::full_address;
 use perfect_sdr_sync::{Addresses, Client, Copier, Drive, Folder, Remote, SignIn, WebDav, looks};
 use serde_json::{Value, json};
 
+use crate::cluster::{mail, nodes};
 use crate::config::{self, Config};
 use crate::journal;
 use crate::mcp;
@@ -43,13 +44,17 @@ pub const PLACES: &[&str] = &[HERE, FOLDER, SERVER, GOOGLE];
 /// The text that is never shown, never told to other programs and not in the settings file.
 pub const PASSWORD: &str = "Server password";
 /// All texts of this kind.
-pub const SECRETS: [&str; 6] = [
+pub const SECRETS: [&str; 10] = [
     PASSWORD,
     transceiver::PASSWORD,
     mcp::PASSWORD,
     crate::lookup::KEY,
     crate::lookup::PASSWORD,
     remote::PASSWORD,
+    nodes::PASSWORD,
+    nodes::USUAL_PASSWORD,
+    nodes::EDIT_PASSWORD,
+    mail::PASSWORD,
 ];
 /// The texts that say where the data goes.
 const FIELDS: [&str; 4] = ["Sync folder", "Server address", "Server user", PASSWORD];
@@ -180,6 +185,11 @@ struct Accounts {
     qrz: String,
     /// Of remote stations, by address.
     stations: BTreeMap<String, String>,
+    /// Of nodes of the DX cluster, by address, and for all others.
+    nodes: BTreeMap<String, String>,
+    node: String,
+    /// For alarms by e-mail.
+    mail: String,
     /// Lasting access to the files of the app in Google Drive.
     google: String,
 }
@@ -200,18 +210,21 @@ impl Accounts {
         let text = std::fs::read_to_string(path).unwrap_or_default();
         let all: Value = serde_json::from_str(&text).unwrap_or_default();
         let text = |name: &str| all[name].as_str().unwrap_or("").to_string();
+        let by_address = |name: &str| {
+            let all = all[name].as_object().into_iter().flatten();
+            all.filter_map(|(address, p)| Some((address.clone(), p.as_str()?.to_string())))
+                .collect()
+        };
         Self {
             password: text("server_password"),
             transceiver: text("transceiver_password"),
             mcp: text("mcp_password"),
             hamqth: text("hamqth_key"),
             qrz: text("qrz_password"),
-            stations: all["stations"]
-                .as_object()
-                .into_iter()
-                .flatten()
-                .filter_map(|(address, p)| Some((address.clone(), p.as_str()?.to_string())))
-                .collect(),
+            stations: by_address("stations"),
+            nodes: by_address("nodes"),
+            node: text("node_password"),
+            mail: text("mail_password"),
             google: text("google"),
         }
     }
@@ -221,7 +234,8 @@ impl Accounts {
             "server_password": self.password, "transceiver_password": self.transceiver,
             "mcp_password": self.mcp, "google": self.google,
             "hamqth_key": self.hamqth, "qrz_password": self.qrz,
-            "stations": self.stations,
+            "stations": self.stations, "nodes": self.nodes, "node_password": self.node,
+            "mail_password": self.mail,
         })
         .to_string();
         config::write_private(path, &text)
@@ -473,6 +487,13 @@ impl Station {
         self.texts.insert(crate::lookup::KEY, key);
         self.texts.insert(crate::lookup::PASSWORD, password);
         self.distant.passwords = self.shared.accounts.stations.clone();
+        self.cluster.book.passwords = self.shared.accounts.nodes.clone();
+        for (name, password) in [
+            (nodes::USUAL_PASSWORD, self.shared.accounts.node.clone()),
+            (mail::PASSWORD, self.shared.accounts.mail.clone()),
+        ] {
+            self.texts.insert(name, password);
+        }
         if Accounts::path().is_some_and(|p| had_own_server(&p)) {
             self.forget_own_server();
         }
@@ -588,6 +609,9 @@ impl Station {
             hamqth: self.text(crate::lookup::KEY).into(),
             qrz: self.text(crate::lookup::PASSWORD).into(),
             stations: self.distant.passwords.clone(),
+            nodes: self.cluster.book.passwords.clone(),
+            node: self.text(nodes::USUAL_PASSWORD).into(),
+            mail: self.text(mail::PASSWORD).into(),
             google: self.shared.accounts.google.clone(),
         };
         if self.shared.accounts != accounts {
@@ -1035,6 +1059,9 @@ mod tests {
             qrz: "f".into(),
             google: "c".into(),
             stations: BTreeMap::from([("station://shack.local:7388".into(), "e".into())]),
+            nodes: BTreeMap::from([("dx.example:7300".into(), "g".into())]),
+            node: "h".into(),
+            mail: "i".into(),
         };
         accounts.save(&path).unwrap();
         accounts.save(&path).unwrap();
