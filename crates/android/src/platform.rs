@@ -159,6 +159,8 @@ impl AndroidPlatform {
         match self.app.input_events_iter() {
             Ok(mut events) => {
                 while events.next(|event| match event {
+                    // Android passes it on to the screen reader.
+                    InputEvent::MotionEvent(event) if is_hover(event) => InputStatus::Unhandled,
                     InputEvent::MotionEvent(event) => {
                         touches(event, state.scale(), &mut inputs);
                         InputStatus::Handled
@@ -211,6 +213,14 @@ fn tell<T>(slot: &Cell<Option<T>>, call: impl FnOnce(&mut T)) {
         let newer = slot.take();
         slot.set(newer.or(Some(told)));
     }
+}
+
+/// A finger that explores the screen while TalkBack is on, or a mouse.
+fn is_hover(event: &MotionEvent) -> bool {
+    matches!(
+        event.action(),
+        MotionAction::HoverEnter | MotionAction::HoverMove | MotionAction::HoverExit
+    )
 }
 
 fn touches(event: &MotionEvent, scale: f32, inputs: &mut Vec<PlatformInput>) {

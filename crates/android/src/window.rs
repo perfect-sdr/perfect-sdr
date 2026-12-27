@@ -10,12 +10,13 @@ use std::time::Duration;
 
 use android_activity::AndroidApp;
 use futures_channel::oneshot;
+use gpui::accesskit::TreeUpdate;
 use gpui::{
-    Bounds, Capslock, DevicePixels, DispatchEventResult, DisplayId, Edges, GpuSpecs, Modifiers,
-    Pixels, PlatformAtlas, PlatformDisplay, PlatformInput, PlatformInputHandler, PlatformWindow,
-    Point, PromptButton, PromptLevel, RequestFrameOptions, Scene, Size, WindowAppearance,
-    WindowBackgroundAppearance, WindowBounds, WindowControlArea, WindowInsets, WindowVisibility,
-    px, size,
+    A11yCallbacks, Bounds, Capslock, DevicePixels, DispatchEventResult, DisplayId, Edges, GpuSpecs,
+    Modifiers, Pixels, PlatformAtlas, PlatformDisplay, PlatformInput, PlatformInputHandler,
+    PlatformWindow, Point, PromptButton, PromptLevel, RequestFrameOptions, Scene, Size,
+    WindowAppearance, WindowBackgroundAppearance, WindowBounds, WindowControlArea, WindowInsets,
+    WindowVisibility, px, size,
 };
 use gpui_renderer_wgpu::{GpuContext, WgpuRenderer, WgpuSurfaceConfig};
 use ndk::native_window::NativeWindow;
@@ -25,6 +26,7 @@ use raw_window_handle::{
 };
 
 use crate::java;
+use crate::reader::Reader;
 
 /// Something GPUI wants to be told. It may set another one while it is told.
 struct Callback<T>(Cell<Option<T>>);
@@ -94,6 +96,7 @@ pub struct State {
     on_insets: Callback<Box<dyn FnMut(WindowInsets)>>,
     on_viewport: Callback<Told>,
     on_appearance: Callback<Told>,
+    reader: Reader,
 }
 
 impl State {
@@ -124,6 +127,7 @@ impl State {
             on_insets: Callback::default(),
             on_viewport: Callback::default(),
             on_appearance: Callback::default(),
+            reader: Reader::default(),
         };
         let insets = state.find_insets();
         state.insets.replace(insets);
@@ -222,6 +226,10 @@ impl State {
     }
 
     pub fn set_active(&self, active: bool) {
+        // Somebody may come back from the settings, where TalkBack was switched on.
+        if active {
+            self.reader.look(&self.app);
+        }
         if self.active.replace(active) != active {
             self.on_active.with(|told| told(active));
         }
@@ -451,6 +459,12 @@ impl PlatformWindow for AndroidWindow {
     }
     fn gpu_specs(&self) -> Option<GpuSpecs> {
         self.0.renderer.borrow().gpu_specs()
+    }
+    fn a11y_init(&self, callbacks: A11yCallbacks) {
+        self.0.reader.set(&self.0.app, callbacks);
+    }
+    fn a11y_tree_update(&self, tree: TreeUpdate) {
+        self.0.reader.update(tree);
     }
     fn update_ime_position(&self, _: Bounds<Pixels>) {}
     fn insets(&self) -> WindowInsets {

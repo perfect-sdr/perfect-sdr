@@ -45,6 +45,8 @@ gpui_platform = { version = "0.3", features = ["font-kit"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 gpui_renderer_wgpu = "0.3"
 gpui_platform_ios = "0.3"
+# The one that goes with the AccessKit of GPUI.
+accesskit_android = { version = "0.7.5", features = ["embedded-dex"] }
 android-activity = { version = "0.6", features = ["native-activity"] }
 jni = "0.22"
 ndk = { version = "0.9", default-features = false }

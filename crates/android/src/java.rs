@@ -169,6 +169,29 @@ pub fn copy(app: &AndroidApp, text: &str) {
     });
 }
 
+/// Whether a screen reader is running that says what is under the finger, such as TalkBack.
+pub fn is_explored(app: &AndroidApp) -> bool {
+    with(app, |env, activity| {
+        let name = env.new_string("accessibility")?;
+        let manager = env
+            .call_method(
+                activity,
+                jni_str!("getSystemService"),
+                jni_sig!("(Ljava/lang/String;)Ljava/lang/Object;"),
+                &[JValue::Object(&name)],
+            )?
+            .l()?;
+        env.call_method(
+            &manager,
+            jni_str!("isTouchExplorationEnabled"),
+            jni_sig!("()Z"),
+            &[],
+        )?
+        .z()
+    })
+    .unwrap_or(false)
+}
+
 /// Opens an address in the app that is made for it, such as the browser.
 pub fn open(app: &AndroidApp, address: &str) {
     with(app, |env, activity| {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
-//! What GPUI 0.3 has not got on Android yet: a window, fingers, the keyboard and the clipboard.
+//! What GPUI 0.3 has not got on Android yet: a window, fingers, the keyboard, the clipboard and
+//! TalkBack.
 //!
 //! The app is one native library in a `NativeActivity`. Android calls `android_main` in a thread of its own, and that thread
 //! is the main thread of GPUI. It sleeps in the looper until there is an event, a task or the next picture of the display.
@@ -10,6 +11,7 @@
 mod java;
 mod keys;
 mod platform;
+mod reader;
 mod tasks;
 mod window;
 

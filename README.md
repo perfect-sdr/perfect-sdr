@@ -663,9 +663,8 @@ lists. Escape closes what is open and then gives the keys back to the radio, whe
 above the screen keeps the keyboard until it is closed. Ctrl+K finds any function by its name.
 
 Screen readers get the names, the values and what is switched on, in the language of the app: Narrator and NVDA on Windows, VoiceOver
-on a Mac, and Orca on Linux. The frequency of a receiver is one value that the arrow keys change. A spectrum, a waterfall and a map are
-only named, because they are pictures. VoiceOver on an iPhone and an iPad and TalkBack on Android cannot read the app yet: GPUI, which
-draws it, has no connection to them.
+on a Mac, TalkBack on Android, and Orca on Linux. The frequency of a receiver is one value that the arrow keys change. A spectrum, a
+waterfall and a map are only named, because they are pictures. VoiceOver on an iPhone and an iPad cannot read the app yet.
 
 ### Control by Claude and other assistants (MCP)
 
