@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.51.1](https://github.com/perfect-sdr/perfect-sdr/compare/v0.51.0...v0.51.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* wait for the network in a way that cannot crash on Windows ([ff9ee1b](https://github.com/perfect-sdr/perfect-sdr/commit/ff9ee1bd10699632ea50a5b4976881950a6ca826))
+
 ## [0.51.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.50.0...v0.51.0) (2026-12-27)
 
 
