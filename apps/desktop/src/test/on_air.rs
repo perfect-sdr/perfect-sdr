@@ -15,7 +15,7 @@ use crate::transmit::ON_AIR;
 
 const TEXT: &str = "CQ CQ DE Q0AAA Q0AAA K";
 
-fn sending(state: &Value) -> &Value {
+pub fn sending(state: &Value) -> &Value {
     &state["test_transmission"]
 }
 

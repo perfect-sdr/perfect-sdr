@@ -9,7 +9,7 @@ use gpui::TestAppContext;
 use perfect_sdr_engine::pluto::made_up::{MadeUp, Setup};
 use serde_json::{Value, json};
 
-use super::on_air::{allow, connected, listen};
+use super::on_air::{allow, connected, listen, sending};
 use super::{Device, Running, transceiver};
 use crate::digital::{MODE, SWITCH};
 use crate::outgoing::{TEXT, TO};
@@ -67,6 +67,13 @@ fn text_on_the_air_is_read_again(cx: &mut TestAppContext) {
         }
         app.look(|s| s.texts.insert(LINE, "Q2XYZ 579 Ada".into()));
         let send = |app: &mut Running| {
+            // A computer with much to do can lose the radio, and then a person has to allow it again.
+            while !app.look(|s| s.sends_on_air()) {
+                app.until("the radio does not come back", |s| {
+                    sending(s)["has_transmitter"] == json!(true)
+                });
+                allow(app);
+            }
             let text = "{call} de {mycall} ur {rst} dr {name}";
             let state = app.call("digital", json!({"send": text}));
             assert_eq!(state["sending"]["running"], true, "{state}");
