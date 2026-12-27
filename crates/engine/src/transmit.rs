@@ -93,7 +93,7 @@ impl SoundFeed {
         self.is_voice
     }
 
-    /// Adds sound. Unless some comes at least once a second, also silence, the transmission ends with an error.
+    /// Adds sound. What comes too late leaves a gap of silence, so keep about 0.2 seconds ahead. Unless some comes at least once a second, also silence, the transmission ends with an error.
     pub fn push(&self, sound: &[f32]) {
         let mut feed = lock(&self.feed);
         feed.sound.extend(sound);
@@ -853,38 +853,56 @@ mod tests {
         let feed = SoundFeed::tones();
         let plan = on_air(&engine, 435.1e6, Mode::Usb, Message::Stream(feed.clone()));
         let sent = Transmission::start(plan, 1.0).unwrap();
-        let mut sound = tone(1_000.0, 20.0).into_iter();
-        let mut play = |seconds: f32| {
-            for _ in 0..(seconds * 50.0) as usize {
-                feed.push(&sound.by_ref().take(PIECE).collect::<Vec<_>>());
-                std::thread::sleep(Duration::from_millis(20));
+        // By the clock and a little ahead, because a busy computer sleeps longer than it is told.
+        let playing = Arc::new(AtomicBool::new(true));
+        let player = std::thread::spawn({
+            let (feed, playing) = (feed.clone(), playing.clone());
+            move || {
+                let (began, mut pushed) = (Instant::now(), 0.0);
+                let mut sound = tone(1_000.0, 60.0).into_iter();
+                while playing.load(Relaxed) {
+                    while pushed < began.elapsed().as_secs_f32() + 0.2 {
+                        feed.push(&sound.by_ref().take(PIECE).collect::<Vec<_>>());
+                        pushed += PIECE as f32 / AUDIO_RATE as f32;
+                    }
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+            }
+        });
+        // Level and frequency of the last 10 ms on the air, as soon as they are right.
+        let on_the_air = |what: &str, right: &dyn Fn(f32, f32) -> bool| {
+            let limit = Instant::now() + Duration::from_secs(20);
+            loop {
+                std::thread::sleep(Duration::from_millis(50));
+                let signal = radio.take_aired();
+                let end = &signal[signal.len().saturating_sub(9_600)..];
+                let level = (end.iter().map(|x| x.norm_sqr()).sum::<f32>() / 9_600.0).sqrt();
+                let turn: f32 = end.windows(2).map(|x| (x[1] * x[0].conj()).arg()).sum();
+                let hz = turn / 9_599.0 / std::f32::consts::TAU * 960e3;
+                if end.len() == 9_600 && right(level, hz) {
+                    return level;
+                }
+                assert!(Instant::now() < limit, "{what}: {level} {hz}");
             }
         };
-        play(0.5);
-        let level = |signal: &[Complex32]| {
-            let end = &signal[signal.len() - 9_600..];
-            (end.iter().map(|x| x.norm_sqr()).sum::<f32>() / end.len() as f32).sqrt()
-        };
-        let loud = level(&radio.take_aired());
+        let loud = on_the_air("loud", &|level, hz| {
+            level > 0.27 && (hz - 1_000.0).abs() < 60.0
+        });
         sent.set_power(-20.0);
         // A little beside: the radio itself stays where it is.
         sent.set_frequency(435.102e6);
         radio.take_commands();
-        play(0.5);
-        let commands = radio.take_commands();
-        let moves = |c: &String| c.contains("WRITE") && c.contains("altvoltage1 frequency");
-        assert!(!commands.iter().any(moves), "{commands:?}");
-        let signal = radio.take_aired();
-        let quiet = level(&signal);
-        assert!((quiet / loud - 0.1).abs() < 0.02, "{quiet} {loud}");
         // 1 kHz in the upper sideband, 2 kHz higher.
-        let end = &signal[signal.len() - 9_600..];
-        let turn: f32 = end.windows(2).map(|x| (x[1] * x[0].conj()).arg()).sum();
-        let hz = turn / (end.len() - 1) as f32 / std::f32::consts::TAU * 960e3;
-        assert!((hz - 3_000.0).abs() < 60.0, "{hz}");
+        on_the_air("quiet", &|level, hz| {
+            (level / loud - 0.1).abs() < 0.02 && (hz - 3_000.0).abs() < 60.0
+        });
+        let moves = |c: &String| c.contains("WRITE") && c.contains("altvoltage1 frequency");
+        let commands = radio.take_commands();
+        assert!(!commands.iter().any(moves), "{commands:?}");
         sent.set_frequency(435.3e6);
-        play(0.3);
-        assert!(radio.take_commands().iter().any(moves));
+        until("it moves", || radio.take_commands().iter().any(moves));
+        playing.store(false, Relaxed);
+        player.join().unwrap();
         feed.end();
         assert_eq!(finish(&sent), Ok(None));
         assert!(radio.is_silent());
