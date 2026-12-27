@@ -24,12 +24,10 @@ fn is_over(state: &Value) -> bool {
     state["sending_text"]["running"] == json!(false)
 }
 
-/// Sends until all of this was read. A computer with much to do leaves gaps in the made-up signal, so the parts may be
-/// read at different times.
+/// Sends until one of these was read. A computer with much to do leaves gaps in the made-up signal.
 #[track_caller]
 fn is_read(app: &mut Running, send: impl Fn(&mut Running), wanted: &[&str]) -> Value {
     let mut last = Value::Null;
-    let mut missing = wanted.to_vec();
     for _ in 0..12 {
         app.call("digital", json!({"clear": true}));
         send(app);
@@ -37,14 +35,13 @@ fn is_read(app: &mut Running, send: impl Fn(&mut Running), wanted: &[&str]) -> V
         for _ in 0..20 {
             app.wait(0.05);
             last = app.call("digital", json!({}));
-            let all = format!("{} {}", last["text"], last["packets"]).to_uppercase();
-            missing.retain(|w| !all.contains(w));
-            if missing.is_empty() {
+            let all = last["text"].to_string().to_uppercase();
+            if wanted.iter().any(|w| all.contains(w)) {
                 return last;
             }
         }
     }
-    panic!("{missing:?} is not in {last:#}");
+    panic!("{wanted:?} is not in {last:#}");
 }
 
 fn key(app: &mut Running, text: &str) {
@@ -82,44 +79,41 @@ fn text_on_the_air_is_read_again(cx: &mut TestAppContext) {
                 "{words}"
             );
         };
-        let wanted = ["Q2XYZ DE", "Q0AAA UR", "579 DR ADA", "MORE TEXT"];
+        // Whether every letter is right is tested without the time that this takes, in `outgoing.rs` of the app.
+        let wanted = ["Q2XYZ", "Q0AAA", "579", "ADA", "MORE", "TEXT"];
         is_read(&mut app, send, &wanted);
         app.until("the carrier stays", |_| radio.is_silent());
     }
 }
 
 #[gpui::test]
-fn packets_on_the_air_are_read_again(cx: &mut TestAppContext) {
+fn packets_go_on_the_air(cx: &mut TestAppContext) {
     let radio = MadeUp::start(Setup::default()).unwrap();
     let mut app = connected(cx, &radio);
     listen(&mut app, 144.8e6, "NFM");
     let aprs = "Packet 1200, APRS";
     app.call("digital", json!({"on": true, "mode": aprs}));
     assert!(allow(&mut app));
-    let send = |app: &mut Running| {
-        app.call("digital", json!({"send": "hello there", "to": "q2xyz-7"}));
+    // That packets like these can be read is tested where they are made.
+    let send = |app: &mut Running, what: Value| {
+        radio.take_aired();
+        let state = app.call("digital", what)["sending"].clone();
+        assert_eq!(state["running"], true, "{state}");
+        app.until("it does not end", is_over);
+        let aired = radio.take_aired();
+        assert!(aired.iter().any(|x| x.norm() > 0.01));
+        state["last_packet"].as_str().unwrap().to_string()
     };
-    let read = is_read(&mut app, send, &["HELLO THERE"]);
-    let first = &read["packets"][0];
-    assert_eq!(first["from"], "Q0AAA");
-    let raw = first["raw"].as_str().unwrap();
-    assert!(
-        raw.contains("WIDE1-1") && raw.contains(":Q2XYZ-7  :hello there{"),
-        "{raw}"
-    );
+    let raw = send(&mut app, json!({"send": "hello there", "to": "q2xyz-7"}));
+    assert_eq!(raw, "Q0AAA>APZPSD,WIDE1-1::Q2XYZ-7  :hello there{1");
 
     // Without a place there is nothing to tell.
     app.look(|s| s.texts.insert("Grid locator", String::new()));
-    app.wait(0.2);
-    assert!(app.try_call("digital", json!({"position": true})).is_err());
+    let place = json!({"position": true, "send": "at home"});
+    assert!(app.try_call("digital", place.clone()).is_err());
     app.call("set", json!({"values": {"Grid locator": "JO62"}}));
-    app.wait(0.2);
-    let send = |app: &mut Running| {
-        app.call("digital", json!({"position": true, "send": "at home"}));
-    };
-    let read = is_read(&mut app, send, &["AT HOME"]);
-    let north = read["packets"][0]["latitude"].as_f64().unwrap();
-    assert!((north - 52.5).abs() < 0.01, "{north}");
+    let raw = send(&mut app, place);
+    assert_eq!(raw, "Q0AAA>APZPSD,WIDE1-1:!5230.00N/01300.00E-at home");
 
     app.call("digital", json!({"mode": "Packet 9600"}));
     assert!(app.try_call("digital", json!({"send": "x"})).is_err());

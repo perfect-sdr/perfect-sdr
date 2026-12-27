@@ -189,6 +189,8 @@ pub struct Outgoing {
     pub is_open: bool,
     /// The length of what is typed, and the tick at which it changed.
     typing: (usize, u64),
+    /// The last packet, as programs for APRS write it.
+    packet: Option<String>,
     /// Of the last APRS message.
     number: u32,
 }
@@ -575,7 +577,9 @@ impl Station {
         };
         let packet = Packet::broadcast(own, to, via, content);
         let sound = packet::sound(way, &packet, hz);
-        self.send_load("Packet".into(), Load::Sound(sound), Screen::Receive)
+        self.send_load("Packet".into(), Load::Sound(sound), Screen::Receive)?;
+        self.outgoing.packet = Some(packet.line());
+        Ok(())
     }
 
     /// Sends the own place with APRS.
@@ -840,6 +844,7 @@ impl Station {
             "what": self.outgoing.run.as_ref().map(|r| &r.what),
             "text": self.outgoing.said,
             "letters_left": self.letters_left(),
+            "last_packet": self.outgoing.packet,
             "on_the_air": self.outgoing_way() != Way::Test,
             "status": self.outgoing_words(),
         })
@@ -901,6 +906,9 @@ fn writing(load: Load, sink: Sink) -> Writer {
 
 #[cfg(test)]
 mod tests {
+    use perfect_sdr_dsp::Complex32;
+    use perfect_sdr_dsp::digital::Receiver;
+
     use super::*;
 
     #[test]
@@ -924,36 +932,52 @@ mod tests {
         assert!(bare("").is_err() && bare("Q1ABCDEFG").is_err());
     }
 
+    /// Takes sound out until there are so many seconds or it ends, however long that takes.
+    fn take(output: &mut rtrb::Consumer<f32>, seconds: f64) -> Vec<Complex32> {
+        let (mut sound, count) = (Vec::new(), (seconds * 48_000.0) as usize);
+        while sound.len() < count {
+            // Asked first, because the last sound may come just before the end.
+            let is_over = output.is_abandoned();
+            match output.pop() {
+                Ok(x) => sound.push(Complex32::new(x, 0.0)),
+                Err(_) if is_over => break,
+                Err(_) => std::thread::sleep(Duration::from_millis(1)),
+            }
+        }
+        sound
+    }
+
     #[test]
     fn a_text_goes_on_while_somebody_types() {
-        let mode = DigitalMode::from_label("PSK125").unwrap();
-        let load = Load::Text {
-            mode,
-            hz: 1_500.0,
-            is_mirrored: false,
-            text: "a".into(),
-        };
-        let (input, mut output) = rtrb::RingBuffer::new(AHEAD);
-        let writer = writing(load, Sink::Live(input));
-        writer.lock().holds = true;
-        let mut take = |seconds: f64| {
-            let (mut count, wanted) = (0, (seconds * 48_000.0) as usize);
-            for _ in 0..2_000 {
-                while count < wanted && output.pop().is_ok() {
-                    count += 1;
-                }
-                if count == wanted || output.is_abandoned() {
-                    break;
-                }
-                std::thread::sleep(Duration::from_millis(2));
-            }
-            count == wanted
-        };
-        // Much longer than the letter alone.
-        assert!(take(5.0));
-        assert!(writer.lock().sender.push("bcd"));
-        writer.lock().holds = false;
-        assert!(!take(30.0));
-        assert!(writer.lock().is_done && writer.lock().is_closed);
+        // The lower sideband turns the signal around once more.
+        for (name, is_mirrored) in [("PSK125", false), ("RTTY 75", false), ("RTTY 75", true)] {
+            let mode = DigitalMode::from_label(name).unwrap();
+            let load = Load::Text {
+                mode,
+                hz: 1_500.0,
+                is_mirrored,
+                text: "CQ DE Q1ABC".into(),
+            };
+            let (input, mut output) = rtrb::RingBuffer::new(AHEAD);
+            let writer = writing(load, Sink::Live(input));
+            writer.lock().holds = true;
+            // Longer than the text alone.
+            let mut sound = take(&mut output, 6.0);
+            assert_eq!(sound.len(), 6 * 48_000, "{name}");
+            assert!(writer.lock().sender.push("\nAND MORE TEXT"));
+            writer.lock().holds = false;
+            let rest = take(&mut output, 60.0);
+            assert!(rest.len() < 60 * 48_000, "{name} does not end");
+            assert!(writer.lock().is_done && writer.lock().is_closed);
+            sound.extend(rest);
+            sound.resize(sound.len() + 24_000, Complex32::default());
+
+            let hz = if is_mirrored { -1_500.0 } else { 1_500.0 };
+            let mut receiver = Receiver::new(mode, hz, false);
+            sound.chunks(960).for_each(|part| receiver.process(part));
+            let text = &receiver.reading().text;
+            assert!(text.contains("CQ DE Q1ABC"), "{name}: {text}");
+            assert!(text.contains("AND MORE TEXT"), "{name}: {text}");
+        }
     }
 }
