@@ -58,6 +58,7 @@ impl Station {
         let keyboard = window.insets().ime.bottom;
         self.typing.covered = keyboard > mark;
         // Behind what covers the screen nothing has to move.
+        self.renew_functions(cx);
         let covered = self.dialog.is_some() || self.search.is_open() || self.tablet.covers();
         insets.bottom = if covered { mark } else { keyboard.max(mark) };
         let wood = if theme().frame == Frame::Wood {

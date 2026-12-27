@@ -183,6 +183,8 @@ pub struct Search {
     open: bool,
     text: String,
     functions: Vec<Function>,
+    /// The functions are to be collected with the next picture of the main window.
+    is_old: bool,
     /// What fits the text, the best first.
     hits: Vec<Function>,
     chosen: usize,
@@ -361,7 +363,7 @@ impl Station {
     }
 
     /// Everything the app can do now, that of the present screen first.
-    pub fn functions(&mut self, cx: &mut Context<Self>) -> Vec<Function> {
+    fn functions(&mut self, cx: &mut Context<Self>) -> Vec<Function> {
         *self.search.found.borrow_mut() = Some(Vec::new());
         let (screen, tabs) = (self.screen, self.tabs.clone());
         let others = Screen::ALL.into_iter().filter(|s| *s != screen);
@@ -743,13 +745,28 @@ impl Station {
         all
     }
 
+    /// Collects the functions if somebody waits for them. Only for the time in which the window is drawn: GPUI never frees
+    /// the memory of buttons that are built at another time.
+    pub fn renew_functions(&mut self, cx: &mut Context<Self>) {
+        if std::mem::take(&mut self.search.is_old) {
+            self.search.functions = self.functions(cx);
+            self.search.look();
+        }
+    }
+
+    /// The next picture brings the functions as they are then.
+    pub fn want_functions(&mut self) {
+        self.search.is_old = true;
+    }
+
     pub fn open_search(&mut self, cx: &mut Context<Self>) {
         (self.dialog, self.question, self.popup) = (None, None, None);
         (self.menu, self.hint, self.editing) = (None, None, None);
         self.end_change();
         self.tablet.close();
         self.entry.clear();
-        self.search.functions = self.functions(cx);
+        self.want_functions();
+        cx.notify();
         self.search.text.clear();
         self.search.look();
         self.search.open = true;
@@ -1008,13 +1025,8 @@ impl Station {
     }
 
     /// The same for other programs: finds functions, or runs the one with this name.
-    pub fn search_command(
-        &mut self,
-        text: &str,
-        run: Option<String>,
-        cx: &mut Context<Self>,
-    ) -> Result<Value, String> {
-        let functions = self.functions(cx);
+    pub fn search_command(&mut self, text: &str, run: Option<String>) -> Result<Value, String> {
+        let functions = self.search.functions.clone();
         if let Some(name) = run {
             let hits = find(&functions, &[], &name);
             let wanted = |f: &&Function| f.name.eq_ignore_ascii_case(name.trim());

@@ -1325,6 +1325,12 @@ pub fn run(
         });
     }
     let monitors = monitors(cx);
+    if tool == "search" {
+        station
+            .update(cx, |s, _| s.want_functions())
+            .map_err(gone)?;
+        window.draw(cx).clear(cx);
+    }
 
     station
         .update(cx, |s, _| {
@@ -1704,7 +1710,7 @@ impl Station {
             "show" => self.show_command(given)?,
             "search" => {
                 let text = given.text("text")?.unwrap_or_default();
-                return self.search_command(&text, given.text("run")?, cx);
+                return self.search_command(&text, given.text("run")?);
             }
             "window" => self.window_command(given)?,
             "satellite" => {
