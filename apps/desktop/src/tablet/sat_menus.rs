@@ -259,13 +259,15 @@ impl Station {
             self.sheet_button(key, sheet, pill(key, format!("{name} {DOWN}"), open), cx)
                 .into_any_element()
         };
-        vec![
+        let rotator = self.rotator_button(cx).map(|b| b.into_any_element());
+        let menus = [
             menu("follows", "Radio follows", Sheet::Follows, cx),
             menu("passes", "Passes", Sheet::Passes, cx),
             menu("pass recording", "Recording", Sheet::PassRecording, cx),
             menu("orbits", "Orbit data", Sheet::Orbits, cx),
             menu("on map", "On the map", Sheet::OnMap, cx),
-        ]
+        ];
+        rotator.into_iter().chain(menus).collect()
     }
 
     /// A line that does something and closes the menu.

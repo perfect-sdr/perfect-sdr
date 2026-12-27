@@ -21,8 +21,9 @@ use crate::sync;
 use crate::tablet::quick_log;
 use crate::themes;
 
-/// Switches that start the same way every time, so that nothing is recorded or opened to others by itself.
-const NEVER: [&str; 5] = [
+/// Switches that start the same way every time, so that nothing is recorded, moved or opened to others by itself.
+const NEVER: [&str; 6] = [
+    crate::rotor::FOLLOW,
     qo100::AIM,
     "Record audio",
     "Record spectrum",
@@ -40,7 +41,8 @@ const ELSEWHERE: [&str; 5] = [
 ];
 
 /// Filters of the logbook, which would hide contacts after a start, and what was looked for.
-const PASSING: [&str; 14] = [
+const PASSING: [&str; 15] = [
+    crate::rotor::TURN,
     crate::address::FIND,
     crate::shared::FIND,
     quick_log::LINE,

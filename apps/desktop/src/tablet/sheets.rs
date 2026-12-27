@@ -448,6 +448,11 @@ impl Station {
         column()
             .child(columns(3, entries))
             .children(self.transceiver_parts(cx))
+            .child(
+                chip("rotator", format!("Antenna rotator {MORE}"), false)
+                    .h(px(tight(44.0)))
+                    .on_click(Self::act(cx, |s| s.tablet.open(Sheet::Rotator))),
+            )
     }
 
     /// How the app and a transceiver follow each other.

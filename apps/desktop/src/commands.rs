@@ -795,6 +795,32 @@ const TOOLS: &[Tool] = &[
         ],
     ),
     tool(
+        "rotator",
+        false,
+        "Turns the antenna with a rotator. Set it up with set: Rotator type, Rotator address and the ends of the rotator. \
+         Only turn it if the person asked for it, because somebody may stand at the antenna. Directions are in degrees, \
+         clockwise from north. New values show in the state a moment later.",
+        &[
+            (
+                "action",
+                "string",
+                "state (default), connect, disconnect, stop, park, long_path (turns around), contact (turns to the contact \
+                 that is typed or chosen in the logbook), follow (follows the chosen satellite) or stay (ends that)",
+            ),
+            ("azimuth", "number", "Turns the antenna there, in degrees"),
+            (
+                "elevation",
+                "number",
+                "In degrees, only together with azimuth. Default: as it is",
+            ),
+            (
+                "grid",
+                "string",
+                "Turns the antenna to this grid locator instead, such as JN58",
+            ),
+        ],
+    ),
+    tool(
         "memory",
         false,
         "Saves a frequency in the memories, changes, tunes to or deletes one. The memories are in state with all=true.",
@@ -855,7 +881,10 @@ const CHANGED_CONTACT: &[(&str, &str, &str)] = contact_arguments!(
 );
 
 /// The switches that are off at the start; [`ON`] has the others.
-const OFF: [&str; 26] = [
+const OFF: [&str; 29] = [
+    crate::rotor::SWITCH,
+    crate::rotor::FOLLOW,
+    crate::rotor::PARK_AFTER,
     crate::tablet::ALL_COLUMNS,
     qo100::AIM,
     journal::SWITCH,
@@ -1046,7 +1075,7 @@ pub fn run(
                 // Tools that belong to a screen work with its receiver, the others with that of the open screen.
                 let at = match tool {
                     "scan" => At::On(Screen::Scan),
-                    "satellite" => At::On(Screen::Satellites),
+                    "satellite" | "rotator" => At::On(Screen::Satellites),
                     "transceiver" => At::On(Screen::Receive),
                     _ => At::Main,
                 };
@@ -1489,6 +1518,12 @@ impl Station {
                 let action = given.text("action")?;
                 let frequency = given.number("frequency_hz")?;
                 return self.transceiver_command(action.as_deref(), frequency, mode);
+            }
+            "rotator" => {
+                let action = given.text("action")?;
+                let azimuth = given.number("azimuth")?;
+                let (elevation, grid) = (given.number("elevation")?, given.text("grid")?);
+                return self.rotator_command(action.as_deref(), azimuth, elevation, grid);
             }
             "sync" => {
                 match given.text("action")?.as_deref() {
@@ -2335,6 +2370,7 @@ impl Station {
             "schedule": self.schedule_state(),
             "sstv": self.picture_state(),
             "transceiver": self.transceiver_state(),
+            "rotator": self.rotator_state(),
             "screen": self.screen.label(),
             "card_editor": self.cards.open,
             "window": self.opened().map(|d| match d {

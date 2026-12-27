@@ -90,6 +90,7 @@ const MENUS: [(&str, &[Line]); 8] = [
             Do("Transceiver\u{2026}", "", |s| {
                 s.open_settings("Transceiver")
             }),
+            Do("Rotator\u{2026}", "", |s| s.open_settings("Rotator")),
             Gap,
             Do("Back 10 s", "", |s| {
                 if s.has_receiver() {

@@ -400,6 +400,8 @@ impl Station {
         ] {
             add(host(self.text(name).trim()).unwrap_or_default(), instead);
         }
+        let rotator = self.rotator_host().and_then(host);
+        add(rotator.unwrap_or_default(), "(rotator)");
         for radio in &self.config.radios {
             match radio.address.strip_prefix("usb:") {
                 Some(serial) => add(serial, "(serial)"),

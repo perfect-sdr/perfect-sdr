@@ -284,6 +284,23 @@ Follow transceiver keeps the radio and the selected receiver together: turn the 
 and the radio does, or both. Connecting never changes what the radio is tuned to. With a satellite, the radio gets the
 frequency with the Doppler shift.
 
+### Antenna rotator
+
+The app turns an antenna to a satellite, to a station in your logbook, or to a direction you type. Set it up in Settings, Antenna
+rotator. Once it is connected, the button Antenna on the Satellites screen has everything to move it.
+
+- **On a USB or serial cable, or through a serial server in the network:** controllers that speak Yaesu GS-232A or GS-232B, EasyComm I,
+  II or III, or SPID Rot2Prog. Many controllers of other makers and homemade ones imitate one of these.
+- **Through a program:** `rotctld` of [Hamlib](https://hamlib.github.io), which knows most of the others, for example for a
+  Green Heron RT-21 `rotctld -m 405 -r /dev/ttyUSB0`, or PstRotator with its UDP control switched on. Neither has a login, so use them only in a trusted
+  network.
+
+Phones and tablets reach the rotator through the network. **Follow the satellite** goes to where the satellite rises three minutes early, keeps
+the antenna on it and can park it afterwards. Before each pass the app works out whether the antenna gets there best straight, turned
+around with the elevation beyond 90°, or through the overlap, so that it does not have to go all the way around in the middle of a pass.
+It never goes beyond the ends you enter for your rotator. Turning it by hand or pressing Stop ends the following, and after
+a start of the app it is always off.
+
 ### Parts in windows of their own
 
 Every part, for example a waterfall, the satellite map or the receivers, can be taken out of the main window: with the
@@ -483,6 +500,7 @@ The microphone can only be switched on by hand, in the app.
 | `crates/source` | Receivers, behind the traits `SampleStream` and `Control`. `rtl_usb` for sticks on USB, `rtl_tcp` and `spyserver` for the network |
 | `crates/engine` | Connection, tuning, scanning, audio output, the microphone, recordings, test transmissions and the threads. Everything an interface needs |
 | `crates/rig` | Frequency and mode of a transceiver, through rigctld or the network port of an Icom. Cannot transmit |
+| `crates/rotor` | Turns an antenna: Yaesu, EasyComm, SPID, rotctld, PstRotator, and the best way through a pass |
 | `crates/logbook` | Contacts, how they are kept on the disk, and ADIF files |
 | `crates/sync` | Copies those files between devices: a shared folder, WebDAV, Google Drive |
 | `apps/desktop` | The app for computers, the iPad and the iPhone: the GPUI interface and the settings file |

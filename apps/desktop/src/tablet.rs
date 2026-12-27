@@ -18,6 +18,7 @@ mod logbook;
 pub mod qsl;
 pub mod quick_log;
 mod recordings;
+mod rotator;
 mod sat_menus;
 mod sat_page;
 mod satellites;
@@ -156,6 +157,8 @@ pub enum Sheet {
     LogModes,
     /// Working together with a transceiver on the cable.
     Transceiver,
+    /// Turning the antenna.
+    Rotator,
     /// Microphone and limits of the transmitter.
     Sending,
 }
@@ -1082,6 +1085,13 @@ impl Station {
                     .child(self.sheet_head("Transceiver", cx))
                     .children(self.transceiver_parts(cx));
                 (Stands::BelowRight("more"), 400.0, content)
+            }
+            Sheet::Rotator => {
+                let stands = match self.tablet.opener {
+                    "rotator" => Stands::BelowRight("rotator"),
+                    _ => Stands::BelowRight("more"),
+                };
+                (stands, 380.0, self.rotator_sheet(cx))
             }
             Sheet::Mode => (
                 self.above_one_of(&["Mode", "Filter"]),

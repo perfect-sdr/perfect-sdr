@@ -43,6 +43,7 @@ use crate::propagation::Propagation;
 use crate::qo100::{self, Transponder};
 use crate::records::{Ask, Contact, FileWish, Memory, Records};
 use crate::rewind;
+use crate::rotor;
 use crate::sample;
 use crate::scan::Scan;
 use crate::schedule::{self, Schedule};
@@ -812,6 +813,8 @@ pub struct Station {
     pub updates: Updates,
     /// The radio beside the computer, see `transceiver.rs`.
     pub transceiver: Transceiver,
+    /// What turns the antenna, see `rotor.rs`.
+    pub antenna: rotor::Antenna,
     pub contacts: Vec<Contact>,
     /// Position of the selected contact.
     pub contact: usize,
@@ -1043,7 +1046,10 @@ impl Station {
                 (transceiver::PASSWORD, String::new()),
                 (mcp::PASSWORD, String::new()),
                 (mcp::ALLOWED, String::new()),
-            ]),
+            ])
+            .into_iter()
+            .chain(rotor::TEXTS.map(|name| (name, String::new())))
+            .collect(),
             opens_full: start.config.main.as_ref().is_some_and(|p| p.full),
             config: start.config,
             written: None,
@@ -1135,12 +1141,16 @@ impl Station {
                 ("Card state", "All"),
                 (own::LOGGED_AS, "All"),
                 (crate::records::PILE, "To make"),
-            ]),
+            ])
+            .into_iter()
+            .chain(rotor::OPTIONS)
+            .collect(),
             choices: HashMap::new(),
             records,
             shared: Sync::default(),
             updates: Updates::new(),
             transceiver: Transceiver::default(),
+            antenna: Default::default(),
             cards: Cards::default(),
             own: Owns::default(),
             contacts: Vec::new(),
@@ -1359,6 +1369,7 @@ impl Station {
         self.at(At::On(Screen::Scan), Self::follow_scan);
         self.at(At::On(Screen::Satellites), Self::follow_satellites);
         self.at(At::On(Screen::Receive), Self::follow_transceiver);
+        self.follow_rotator();
         self.at(At::On(Screen::Satellites), Self::note_transponder);
         self.at(At::On(self.talking_screen()), Self::follow_transponder);
         self.follow_propagation(cx);
@@ -2069,6 +2080,7 @@ impl Station {
         self.keep_unfinished_pictures(None);
         self.radios.clear();
         self.transceiver.close();
+        self.antenna.close();
     }
 
     /// Notes the real radios and their receivers in the settings.
@@ -3256,6 +3268,7 @@ impl Station {
                         cards::NAME => self.card_name_typed(),
                         _ if schedule::FIELDS.contains(&field) => self.add_typed_plan(),
                         transmit::TEXT => self.send_morse(),
+                        rotor::TURN => self.turn_antenna_as_typed(),
                         _ if let Some(device) = ADDRESSES.iter().position(|a| *a == field) => {
                             self.connect(device)
                         }

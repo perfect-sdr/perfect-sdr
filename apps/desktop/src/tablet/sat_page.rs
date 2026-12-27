@@ -211,6 +211,7 @@ impl Station {
             .child(way)
             .child(div().flex_1())
             .children(parts)
+            .children(self.rotator_button(cx))
             .child(self.radio_button(cx))
             .when(roomy, |d| {
                 d.child(

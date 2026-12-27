@@ -45,6 +45,7 @@ mod records;
 mod report;
 mod rewind;
 mod ribbon;
+mod rotor;
 mod sample;
 mod satellites;
 mod scan;

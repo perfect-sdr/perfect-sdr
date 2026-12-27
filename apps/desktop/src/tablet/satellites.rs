@@ -89,6 +89,7 @@ impl Station {
             .head(Some("Satellites"), cx)
             .child(self.radio_button(cx))
             .child(div().flex_1())
+            .children(self.rotator_button(cx))
             .child(self.sheet_button(
                 "passes",
                 Sheet::Passes,

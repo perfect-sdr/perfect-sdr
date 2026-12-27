@@ -10,6 +10,7 @@ mod cards;
 mod everywhere;
 mod own;
 mod radio;
+mod rotator;
 mod shared;
 mod sync;
 mod tools;

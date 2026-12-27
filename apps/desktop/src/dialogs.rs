@@ -21,6 +21,7 @@ use crate::passes;
 use crate::qo100;
 use crate::records::{self, FileWish};
 use crate::rewind;
+use crate::rotor;
 use crate::schedule;
 use crate::screen::mhz;
 use crate::search;
@@ -56,10 +57,11 @@ pub enum Item {
 /// Label of a button and what it does.
 pub type Deed = (&'static str, fn(&mut Station));
 
-pub const PAGES: [&str; 15] = [
+pub const PAGES: [&str; 16] = [
     "Station",
     "Radios",
     "Transceiver",
+    rotor::PAGE,
     "Audio",
     "Display",
     "Satellites",
@@ -145,6 +147,7 @@ fn all_items(page: &str, way: &str) -> Vec<(&'static str, Item)> {
             items.push((transceiver::FOLLOW, Options));
             items
         }
+        rotor::PAGE => rotor::settings(way),
         "Audio" => vec![
             (sound::SPEAKER, Devices),
             (
@@ -838,6 +841,7 @@ impl Station {
         }
         self.option(match page {
             "Transceiver" => transceiver::WAY,
+            rotor::PAGE => rotor::TYPE,
             _ => sync::PLACE,
         })
     }
@@ -883,6 +887,7 @@ impl Station {
                  with the number of your radio first, for example: rigctld -m 3073 -r /dev/ttyUSB0 for an IC-7300. \
                  The app cannot transmit with it."
             }
+            (rotor::PAGE, way) => rotor::note(way),
             ("Station", _) => {
                 "The place is used for satellites and distances. The callsign and the place are written into new contacts, and \
                  stay on this device until you switch on sync or share a logbook."
@@ -1167,6 +1172,10 @@ impl Station {
             sync::PLACE => sync::PLACES,
             transceiver::WAY => transceiver::WAYS,
             transceiver::FOLLOW => transceiver::FOLLOWS,
+            rotor::TYPE => rotor::TYPES,
+            rotor::BAUD => rotor::BAUDS,
+            rotor::AXES => rotor::AXES_ALL,
+            rotor::STEP => rotor::STEPS,
             "AGC" => &["Off", "Fast", "Medium", "Slow"],
             "Hours ahead" => &["2 h", "3 h", "4 h", "6 h"],
             "Satellites shown" => &["All", "Amateur", "Weather"],

@@ -24,6 +24,7 @@ pub const SETTINGS: [(&str, &[(&str, &str)]); 4] = [
             ("Correction and radio settings", "Radios"),
             ("Sound", "Audio"),
             ("Transceiver", "Transceiver"),
+            ("Antenna rotator", crate::rotor::PAGE),
             ("Transmit", "Transmit"),
         ],
     ),
@@ -117,6 +118,10 @@ impl Station {
                 true => "On".into(),
                 false => "Off".into(),
             },
+            crate::rotor::PAGE => match self.is_on(crate::rotor::SWITCH) {
+                true => "On".into(),
+                false => "Off".into(),
+            },
             _ => String::new(),
         }
     }
@@ -159,6 +164,14 @@ impl Station {
                         s.phone.page = Page::Functions;
                     }));
                 }
+                if page == crate::rotor::PAGE {
+                    content.push(self.deed_line("Turn the antenna", "", cx, |s| {
+                        s.show(Screen::Satellites);
+                        s.tabs.insert(Screen::Satellites, crate::rotor::PAGE);
+                        s.phone.back = vec![Page::Settings];
+                        s.phone.page = Page::Functions;
+                    }));
+                }
             }
         }
         self.rolls("settings", title, content, cx)
@@ -178,9 +191,9 @@ impl Station {
             .into_any_element()
     }
 
-    /// What the ribbon has for the transceiver on a larger screen, one group below the other.
+    /// What the ribbon has for the transceiver or the rotator on a larger screen, one group below the other.
     pub fn functions_page(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let title = self.small_title("Transceiver", None, cx);
+        let title = self.small_title(self.tab(), None, cx);
         let groups = self.ribbon_groups(cx);
         let groups = groups.into_iter().map(|g| g.into_any_element());
         self.rolls("functions", title, groups, cx)

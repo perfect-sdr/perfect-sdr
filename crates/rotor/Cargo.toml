@@ -1,0 +1,13 @@
+[package]
+name = "perfect-sdr-rotor"
+description = "Turns antennas: controllers for rotators on a serial port or in the network, and the way through a satellite pass."
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# Phones and tablets have no serial ports.
+[target.'cfg(not(any(target_os = "ios", target_os = "android")))'.dependencies]
+serial2.workspace = true
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+serial2 = { workspace = true, features = ["unix"] }

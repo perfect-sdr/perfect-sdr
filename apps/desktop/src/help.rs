@@ -1212,7 +1212,10 @@ const TEXTS: &[(&str, &str)] = &[
 ];
 
 pub fn text(key: &str) -> &'static str {
-    let mut all = TEXTS.iter().chain(crate::scan::HELP);
+    let mut all = TEXTS
+        .iter()
+        .chain(crate::scan::HELP)
+        .chain(crate::rotor::HELP);
     all.find(|t| t.0 == key).map_or("", |t| t.1)
 }
 

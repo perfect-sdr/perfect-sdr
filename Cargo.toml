@@ -18,11 +18,13 @@ perfect-sdr-engine = { path = "crates/engine" }
 perfect-sdr-logbook = { path = "crates/logbook" }
 perfect-sdr-entity = { path = "crates/entity" }
 perfect-sdr-rig = { path = "crates/rig" }
+perfect-sdr-rotor = { path = "crates/rotor" }
 perfect-sdr-sync = { path = "crates/sync" }
 perfect-sdr-android = { path = "crates/android" }
 num-complex = "0.4"
 rustfft = "6"
 rtrb = "0.3"
+serial2 = "0.2.41"
 sgp4 = { version = "2.4", default-features = false, features = ["std"] }
 claxon = "0.4"
 cpal = { version = "0.18", features = ["pulseaudio"] }

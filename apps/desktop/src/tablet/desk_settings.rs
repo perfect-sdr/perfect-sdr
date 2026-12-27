@@ -153,7 +153,8 @@ const ABOUT: &[(&str, &str)] = &[
 ];
 
 fn about(name: &str) -> &'static str {
-    ABOUT.iter().find(|a| a.0 == name).map_or("", |a| a.1)
+    let mut all = ABOUT.iter().chain(crate::rotor::ABOUT);
+    all.find(|a| a.0 == name).map_or("", |a| a.1)
 }
 
 /// Settings that belong together, in a frame.

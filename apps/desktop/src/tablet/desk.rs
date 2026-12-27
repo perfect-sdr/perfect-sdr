@@ -138,7 +138,8 @@ impl Station {
         let sheet = |key: &'static str, name, sheet: Sheet, cx: &mut Context<Self>| {
             let on = open == Some(sheet)
                 || sheet == Sheet::View && open == Some(Sheet::Windows)
-                || sheet == Sheet::More && open == Some(Sheet::Transceiver);
+                || sheet == Sheet::More
+                    && matches!(open, Some(Sheet::Transceiver | Sheet::Rotator));
             let button = pill(key, format!("{name} {DOWN}"), on);
             self.sheet_button(key, sheet, button, cx)
         };
@@ -625,8 +626,12 @@ impl Station {
         if cfg!(target_os = "linux") {
             lines.push(deed("Screenshot", "shot", cx, |s| s.photo = true));
         }
-        let transceiver = entry("Transceiver", "key").child(dim(MORE)).border_b_0();
+        let transceiver = entry("Transceiver", "key").child(dim(MORE));
         lines.push(transceiver.on_click(Self::act(cx, |s| s.tablet.open(Sheet::Transceiver))));
+        let rotator = entry("Antenna rotator", "dish")
+            .child(dim(MORE))
+            .border_b_0();
+        lines.push(rotator.on_click(Self::act(cx, |s| s.tablet.open(Sheet::Rotator))));
         column()
             .child(self.sheet_head("More", cx))
             .child(column().children(lines))
