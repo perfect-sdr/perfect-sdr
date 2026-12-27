@@ -34,6 +34,10 @@ const MISSING: f64 = 1.5;
 const RIGHT: f32 = 0.42;
 /// The highest doubt with which a guessed message is believed, see [`Found`].
 const DOUBT: f32 = 0.115;
+/// A guessed message is shaky if more bits than this were received the other way round, or if it is so many seconds late or
+/// early. What a strong signal leaves behind after it was taken out looks like that.
+const WRONG: usize = 30;
+const ODD: f64 = 1.2;
 /// The reference width in Hz for the strength of a signal.
 const REFERENCE: f64 = 2_500.0;
 /// Bits of a message that are certain if somebody expected is called.
@@ -130,6 +134,12 @@ impl Decoder {
                 let Some(message) = Message::read(bits, &self.book) else {
                     continue;
                 };
+                let late = (place.at - lead - START).abs();
+                let is_shaky = read.guessed && (read.wrong > WRONG || late > ODD);
+                // What is made of noise names stations that nobody has heard.
+                if is_shaky && !message.calls().any(|call| self.book.knows(call)) {
+                    continue;
+                }
                 let strength = take_out(self.protocol, &mut sound, &read.word, place);
                 message.calls().for_each(|call| self.book.add(call));
                 if found.contains_key(&bits) {

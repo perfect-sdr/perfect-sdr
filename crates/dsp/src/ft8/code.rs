@@ -110,6 +110,10 @@ pub struct Found {
     pub word: Word,
     /// Certainty of the bits that were received the other way round, as part of that of all.
     pub doubt: f32,
+    /// How many bits were received the other way round, however certain they were.
+    pub wrong: usize,
+    /// Whether it comes from [`guess`], which always finds something.
+    pub guessed: bool,
 }
 
 impl Found {
@@ -117,10 +121,14 @@ impl Found {
         let message = word.message()?;
         let all: f32 = bits.iter().map(|b| b.abs()).sum();
         let doubt = against(&word, bits) / all.max(f32::MIN_POSITIVE);
+        let is_wrong = |(i, b): &(usize, &f32)| (**b > 0.0) != word.get(*i);
+        let wrong = bits.iter().enumerate().filter(is_wrong).count();
         Some(Self {
             message,
             word,
             doubt,
+            wrong,
+            guessed: false,
         })
     }
 }
@@ -243,7 +251,11 @@ pub fn guess(bits: &[f32; LENGTH]) -> Option<Found> {
             word.add(&rows[k]);
         }
     }
-    Found::new(word, bits)
+    let found = Found::new(word, bits)?;
+    Some(Found {
+        guessed: true,
+        ..found
+    })
 }
 
 #[cfg(test)]

@@ -43,6 +43,12 @@ impl Callbook {
         self.known.push_back((hash, call.into()));
     }
 
+    /// Whether this callsign was heard before.
+    pub fn knows(&self, call: &str) -> bool {
+        let hash = hash(call);
+        hash.is_some() && self.known.iter().any(|(h, _)| Some(*h) == hash)
+    }
+
     /// The callsign to the first `bits` of a hash.
     fn find(&self, value: u32, bits: u32) -> Call {
         let fits = |(h, _): &&(u32, String)| h >> (22 - bits) == value;

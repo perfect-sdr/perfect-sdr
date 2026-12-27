@@ -107,6 +107,37 @@ fn reads_many_at_once() {
     assert!(texts(&found).iter().all(|t| expected.contains(&&**t)));
 }
 
+/// Strong signals leave something behind when they are taken out. In these slots it was once read as stations that do not
+/// exist.
+#[test]
+fn makes_no_stations_of_what_is_left() {
+    let signals = [
+        ("CQ Q1ABC JO62", 700.0),
+        ("Q0OWN Q2DEF -07", 1_100.0),
+        ("Q5TUV Q3GHI KP20", 1_500.0),
+        ("CQ DX Q4JKL PM95", 1_900.0),
+        ("Q3GHI Q5TUV RR73", 2_300.0),
+    ];
+    for seed in [9_173, 9_329] {
+        let mut noise = Noise::new(seed);
+        for _ in 0..5 {
+            noise.even();
+        }
+        let mut slot: Vec<f32> = (0..94_800).map(|_| noise.next()).collect();
+        for (text, hz) in signals {
+            let message = Message::parse(text).unwrap();
+            let sound = sound(Protocol::Ft4, &message, hz, RATE).unwrap();
+            let start = ((LEAD + START) * f64::from(RATE)) as usize;
+            slot[start..]
+                .iter_mut()
+                .zip(sound)
+                .for_each(|(to, x)| *to += 3.0 * x);
+        }
+        let found = Decoder::new(Protocol::Ft4).decode(&slot, LEAD);
+        assert_eq!(texts(&found), signals.map(|s| s.0), "{seed}");
+    }
+}
+
 /// The limits that the authors of the protocol name are -21 dB for FT8 and -17.5 dB for FT4, where half of all is read.
 #[test]
 fn reads_weak_signals() {

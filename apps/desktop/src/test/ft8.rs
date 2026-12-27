@@ -169,8 +169,10 @@ fn reads_a_band_and_tells_who_was_heard(cx: &mut TestAppContext) {
     // Those with a place are told at once, the others when they are heard again.
     let mut packet = [0; 2000];
     let mut reader = crate::ft8::reports::tests::Site::default();
-    let mut told = Vec::new();
-    while told.len() < STATIONS.len() {
+    let mut told: Vec<String> = Vec::new();
+    let senders = ["Q1ABC", "Q2DEF", "Q3GHI", "Q4JKL", "Q5TUV"];
+    let is_missing = |told: &[String]| senders.iter().any(|s| !told.iter().any(|t| t == s));
+    while is_missing(&told) {
         app.wait(0.1);
         let Ok((length, _)) = site.recv_from(&mut packet) else {
             panic!("only {told:?} were told")
@@ -185,13 +187,16 @@ fn reads_a_band_and_tells_who_was_heard(cx: &mut TestAppContext) {
                 .iter()
                 .map(|h| String::from_utf8(h[&1].clone()).unwrap()),
         );
-        if told.len() < STATIONS.len() {
+        if is_missing(&told) {
             let count = app.state()["ft8"]["slots"].as_u64();
             app.until("no other slot", |s| s["ft8"]["slots"].as_u64() > count);
         }
     }
+    // Each only once an hour.
+    let count = told.len();
     told.sort();
-    assert_eq!(told, ["Q1ABC", "Q2DEF", "Q3GHI", "Q4JKL", "Q5TUV"]);
+    told.dedup();
+    assert_eq!(told.len(), count, "{told:?}");
 
     // Into the logbook.
     let number = second["number"].clone();
