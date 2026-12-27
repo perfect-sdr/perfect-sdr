@@ -48,8 +48,8 @@ pub use perfect_sdr_dsp::qo100::{Lock as BeaconLock, Report as TransponderReport
 pub use perfect_sdr_dsp::sstv::{Mode as PictureMode, Picture};
 use perfect_sdr_dsp::{AUDIO_RATE, Complex32, Demodulator, OffsetFilter, Spectrum};
 pub use perfect_sdr_dsp::{Agc, Mode, Notch, Processing, Window};
+pub use perfect_sdr_source::devices as usb;
 pub use perfect_sdr_source::file::{Tape, address as file_address};
-pub use perfect_sdr_source::rtl_usb as usb;
 use perfect_sdr_source::{Control, Reach, SampleStream};
 pub use perfect_sdr_source::{DIRECT_BELOW, Gain, Rate, ReceiverInfo};
 pub use perfect_sdr_source::{WEB_PAGE, full_address, spyserver};
@@ -65,7 +65,7 @@ use transponder::{Lookout, Reception};
 pub const SAMPLE_RATES: [u32; 3] = [960_000, 1_920_000, 2_400_000];
 
 /// Lowest and highest frequency in Hz of all supported receivers. One of them may reach less, see [`ReceiverInfo`].
-pub const RANGE: (f64, f64) = (0.1e6, 1800e6);
+pub const RANGE: (f64, f64) = (0.1e6, 6000e6);
 
 /// Of a receiver that belongs to somebody else, a higher rate is only used when it was chosen by hand. The network of its
 /// owner has to carry it.

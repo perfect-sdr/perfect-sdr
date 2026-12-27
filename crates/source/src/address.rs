@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use dns_lookup::{AddrInfoHints, getaddrinfo};
 
-use crate::{file, rtl_tcp, rtl_usb, spyserver};
+use crate::{devices, file, rtl_tcp, spyserver};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(4);
 
@@ -21,7 +21,7 @@ pub const WEB_PAGE: &str =
 /// such as sticks on USB, stay as they are.
 pub fn full_address(address: &str) -> String {
     let address = address.trim();
-    if rtl_usb::is_address(address) || file::is_address(address) {
+    if devices::is_address(address) || file::is_address(address) {
         return address.into();
     }
     let (scheme, found) = match spyserver::without_scheme(address) {

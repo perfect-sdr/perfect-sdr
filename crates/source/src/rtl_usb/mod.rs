@@ -18,6 +18,7 @@ use num_complex::Complex32;
 use nusb::transfer::{Bulk, ControlIn, ControlOut, ControlType, In, Recipient, TransferError};
 use nusb::{DeviceInfo, Endpoint, ErrorKind, Interface, MaybeFuture};
 
+use crate::devices::Stick;
 use crate::{
     Control, DIRECT_BELOW, Gain, R82XX_GAINS, Receiver, ReceiverInfo, SampleStream, level,
 };
@@ -37,13 +38,6 @@ const BLOCKS: usize = 32;
 const SILENCE: Duration = Duration::from_secs(2);
 /// How often a waiting read looks whether it should end.
 const PATIENCE: Duration = Duration::from_millis(100);
-
-/// A stick that is plugged in.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Stick {
-    pub name: String,
-    pub address: String,
-}
 
 /// The sticks that are plugged in, also those another program uses.
 pub fn list() -> Vec<Stick> {
@@ -93,12 +87,6 @@ fn name(info: &DeviceInfo) -> String {
     } else {
         format!("{maker} {product}")
     }
-}
-
-/// Whether an address means a stick on USB: `usb` or `usb:SERIAL`.
-pub fn is_address(address: &str) -> bool {
-    let address = address.trim();
-    address == "usb" || address.starts_with("usb:")
 }
 
 fn matches(info: &DeviceInfo, address: &str) -> bool {

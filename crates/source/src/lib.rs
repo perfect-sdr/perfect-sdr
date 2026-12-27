@@ -6,7 +6,19 @@
 //! [`SampleStream`] and [`Control`]. [`connect`] picks the kind of receiver by its address.
 
 mod address;
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+mod airspy;
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+mod airspyhf;
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+mod balance;
+pub mod devices;
 pub mod file;
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+mod hackrf;
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+mod level;
+mod offers;
 mod resample;
 pub mod rtl_tcp;
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
@@ -15,6 +27,8 @@ pub mod rtl_usb;
 #[path = "no_usb.rs"]
 pub mod rtl_usb;
 pub mod spyserver;
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+mod usb;
 
 use std::io;
 
@@ -22,13 +36,13 @@ use num_complex::Complex32;
 
 pub use address::{WEB_PAGE, full_address};
 
-/// Connects to `usb`, `usb:SERIAL`, `file:PATH`, `sdr://HOST:PORT` of a SpyServer or the address of an `rtl_tcp` server.
+/// Connects to `usb`, `usb:SERIAL`, the address of another receiver in [`devices::list`], `file:PATH`, `sdr://HOST:PORT` of a SpyServer or the address of an `rtl_tcp` server.
 pub fn connect(address: &str) -> io::Result<Receiver> {
     if file::is_address(address) {
         return file::connect(address);
     }
-    if rtl_usb::is_address(address) {
-        return rtl_usb::connect(address);
+    if devices::is_address(address) {
+        return devices::connect(address);
     }
     if spyserver::is_address(address) {
         return spyserver::connect(address);

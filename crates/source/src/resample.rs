@@ -68,17 +68,120 @@ impl Resampler {
         while at + self.taps <= self.kept.len() {
             let filter = &self.filters[self.phase * self.taps..][..self.taps];
             let samples = &self.kept[at..at + self.taps];
-            let sum = samples
-                .iter()
-                .zip(filter)
-                .fold(Complex32::ZERO, |sum, (x, k)| sum + x * k);
-            output.push(sum);
+            output.push(sum(samples, filter));
             self.phase += self.down;
             at += self.phase / self.up;
             self.phase %= self.up;
         }
         // It may go on behind the end of what has arrived, but never by a whole filter.
         self.kept.drain(..at.min(self.kept.len()));
+    }
+}
+
+/// The sum of all products. In groups, so that the compiler can work on several at once.
+fn sum(samples: &[Complex32], filter: &[f32]) -> Complex32 {
+    const GROUP: usize = 8;
+    let (samples, last_samples) = samples.as_chunks::<GROUP>();
+    let (filter, last_filter) = filter.as_chunks::<GROUP>();
+    let (mut re, mut im) = ([0.0f32; GROUP], [0.0f32; GROUP]);
+    for (x, k) in samples.iter().zip(filter) {
+        for i in 0..GROUP {
+            re[i] += x[i].re * k[i];
+            im[i] += x[i].im * k[i];
+        }
+    }
+    let first = Complex32::new(re.iter().sum(), im.iter().sum());
+    let last = last_samples.iter().zip(last_filter);
+    last.fold(first, |sum, (x, k)| sum + x * k)
+}
+
+/// One side of a filter that halves the band, without its middle, which is 0.5, and without the zeros at every second
+/// place. From the outside to the middle. `pass` is the part of the incoming rate that is needed on each side of 0 Hz.
+pub(crate) fn half_band(pass: f64) -> Vec<f32> {
+    // 80 dB, as above.
+    let length = 72.0 / (14.36 * (0.5 - 2.0 * pass));
+    let pairs = (length / 4.0).ceil() as usize + 1;
+    let reach = 2.0 * pairs as f64;
+    let side = (0..pairs).map(|i| {
+        let t = reach - 1.0 - 2.0 * i as f64;
+        0.5 * sinc(0.5 * t) * window(t / reach)
+    });
+    let side: Vec<f64> = side.collect();
+    // Together with the other side it is as much as the middle.
+    let sum: f64 = side.iter().sum();
+    side.iter().map(|x| (x * 0.25 / sum) as f32).collect()
+}
+
+/// Halves the sample rate. Only good for the middle of the band, where nothing of the outer part must appear.
+struct Half {
+    /// See [`half_band`].
+    side: Vec<f32>,
+    kept: Vec<Complex32>,
+}
+
+impl Half {
+    fn new(pass: f64) -> Self {
+        let side = half_band(pass);
+        Self {
+            kept: vec![Complex32::ZERO; 4 * side.len() - 2],
+            side,
+        }
+    }
+
+    fn process(&mut self, input: &[Complex32], output: &mut Vec<Complex32>) {
+        self.kept.extend_from_slice(input);
+        let taps = 4 * self.side.len() - 1;
+        let mut at = 0;
+        while at + taps <= self.kept.len() {
+            let samples = &self.kept[at..at + taps];
+            let mut sum = samples[taps / 2] * 0.5;
+            for (i, k) in self.side.iter().enumerate() {
+                sum += (samples[2 * i] + samples[taps - 1 - 2 * i]) * k;
+            }
+            output.push(sum);
+            at += 2;
+        }
+        self.kept.drain(..at);
+    }
+}
+
+/// Makes a lower rate of a high one. As long as there is much too much, the rate is halved with short filters.
+pub(crate) struct Narrower {
+    halves: Vec<Half>,
+    rest: Resampler,
+    buffers: [Vec<Complex32>; 2],
+}
+
+impl Narrower {
+    pub fn new(from: u32, to: u32) -> Self {
+        let (mut from, to) = (u64::from(from), u64::from(to));
+        let mut halves = Vec::new();
+        while from.is_multiple_of(2) && from >= 3 * to {
+            halves.push(Half::new(0.5 * to as f64 / from as f64));
+            from /= 2;
+        }
+        Self {
+            halves,
+            rest: Resampler::new(from, to),
+            buffers: Default::default(),
+        }
+    }
+
+    /// Adds the new samples to `output`.
+    pub fn process(&mut self, input: &[Complex32], output: &mut Vec<Complex32>) {
+        let [done, next] = &mut self.buffers;
+        done.clear();
+        let mut halves = self.halves.iter_mut();
+        let Some(first) = halves.next() else {
+            return self.rest.process(input, output);
+        };
+        first.process(input, done);
+        for half in halves {
+            next.clear();
+            half.process(done, next);
+            std::mem::swap(done, next);
+        }
+        self.rest.process(done, output);
     }
 }
 
@@ -126,10 +229,21 @@ mod tests {
     /// Level of a tone after the change, and of everything else, in dB.
     fn measured(from: u64, to: u64, hz: f64) -> (f64, f64) {
         let mut resampler = Resampler::new(from, to);
+        measured_with(from, to, hz, |input, output| {
+            resampler.process(input, output)
+        })
+    }
+
+    fn measured_with(
+        from: u64,
+        to: u64,
+        hz: f64,
+        mut change: impl FnMut(&[Complex32], &mut Vec<Complex32>),
+    ) -> (f64, f64) {
         let mut output = Vec::new();
         // In blocks of an odd size, as they come from a network.
         for block in tone(from as f64, hz, from as usize / 20).chunks(1237) {
-            resampler.process(block, &mut output);
+            change(block, &mut output);
         }
         let expected = to as f64 / 20.0;
         assert!((output.len() as f64 - expected).abs() < 100.0);
@@ -170,5 +284,37 @@ mod tests {
         // It would appear at another place.
         let (_, rest) = measured(2_500_000, 2_400_000, 1_220_000.0);
         assert!(rest < -55.0, "{rest}");
+    }
+
+    #[test]
+    fn narrows_in_steps() {
+        for (from, to) in [
+            (4_800_000, 960_000),
+            (4_800_000, 2_400_000),
+            (10_000_000, 1_920_000),
+            (10_000_000, 960_000),
+            (12_000_000, 960_000),
+        ] {
+            let measured = |hz: f64| {
+                let mut narrower = Narrower::new(from, to);
+                let (from, to) = (u64::from(from), u64::from(to));
+                measured_with(from, to, hz, |input, output| {
+                    narrower.process(input, output)
+                })
+            };
+            for part in [-0.42, 0.0, 0.2, 0.42] {
+                let (level, rest) = measured(f64::from(to) * part);
+                assert!(level.abs() < 0.2, "{from} to {to} at {part}: {level}");
+                assert!(rest < -70.0, "{from} to {to} at {part}: {rest}");
+            }
+            // From outside, where halving would put it into the band.
+            for away in [0.52, 0.8, 1.1, 1.9, 2.4] {
+                let hz = f64::from(to) * away;
+                if hz < f64::from(from) / 2.0 {
+                    let (_, rest) = measured(hz);
+                    assert!(rest < -55.0, "{from} to {to} at {away}: {rest}");
+                }
+            }
+        }
     }
 }
