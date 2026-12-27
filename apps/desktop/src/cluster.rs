@@ -299,6 +299,9 @@ pub struct Cluster {
     filled: String,
     /// The band on the map and the part of it that is shown, from and to in Hz.
     part: Option<(usize, f64, f64)>,
+    /// Every alarm so far. On the screen another message can take its place at once.
+    #[cfg(test)]
+    pub rung: Vec<String>,
     /// Where the map was drawn last.
     place: Rc<Cell<Bounds<Pixels>>>,
 }
@@ -313,6 +316,8 @@ impl Default for Cluster {
             servers: [web::POTA.into(), web::REPORTER.into()],
             filled: String::new(),
             part: None,
+            #[cfg(test)]
+            rung: Vec::new(),
             place: Rc::default(),
         }
     }
@@ -534,6 +539,8 @@ impl Station {
             }));
         }
         for (title, text) in told {
+            #[cfg(test)]
+            self.cluster.rung.push(format!("{title}. {text}"));
             self.say(format!("{title}. {text}"));
             self.watch.news.push(SystemNotification {
                 tag: format!("spot {title}").into(),

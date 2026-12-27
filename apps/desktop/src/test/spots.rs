@@ -5,7 +5,7 @@
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
 use std::sync::mpsc::{Receiver, channel};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gpui::{Modifiers, TestAppContext, point, px};
 use serde_json::{Value, json};
@@ -77,10 +77,35 @@ fn known(app: &mut Running, count: usize) -> Value {
     panic!("{:#}", app.call("spots", json!({})));
 }
 
+/// Lets the app go on until this is there, but not for ever.
+#[track_caller]
+fn waits<T>(app: &mut Running, what: &str, mut look: impl FnMut(&mut Running) -> Option<T>) -> T {
+    let limit = Instant::now() + Duration::from_secs(120);
+    loop {
+        std::thread::sleep(Duration::from_millis(20));
+        app.wait(0.25);
+        if let Some(found) = look(app) {
+            return found;
+        }
+        if Instant::now() > limit {
+            panic!("{what} did not come: {:#}", app.call("spots", json!({})));
+        }
+    }
+}
+
+/// The first alarm.
+#[track_caller]
+fn alarm(app: &mut Running) -> String {
+    waits(app, "the alarm", |app| {
+        app.look(|s| s.cluster.rung.first().cloned())
+    })
+}
+
 #[track_caller]
 fn hears(heard: &Receiver<String>, wanted: &str) {
-    let limit = Duration::from_secs(20);
-    while heard.recv_timeout(limit).expect(wanted) != wanted {}
+    let limit = Instant::now() + Duration::from_secs(60);
+    let left = || limit.saturating_duration_since(Instant::now());
+    while heard.recv_timeout(left()).expect(wanted) != wanted {}
 }
 
 const SPOTS: &str = "DX de Q2XYZ:     14025.0  Q1DX         CW up 2\r\n\
@@ -103,15 +128,7 @@ fn connected(cx: &mut TestAppContext, device: Device) -> (Running, Receiver<Stri
 #[gpui::test]
 fn a_cluster_brings_spots(cx: &mut TestAppContext) {
     let (mut app, heard) = connected(cx, Device::Computer);
-    // The alarm is told for a few seconds.
-    let told = |s: &mut crate::station::Station| s.notice.as_ref().map(|n| n.0.clone());
-    let notice = loop {
-        std::thread::sleep(Duration::from_millis(20));
-        app.wait(0.25);
-        if let Some(notice) = app.look(told).filter(|n| n.contains("Q3")) {
-            break notice;
-        }
-    };
+    let notice = alarm(&mut app);
     assert!(notice.contains("Q3ABC on 20 m"), "{notice}");
     // Without asking for them there are none of the automatic receivers.
     let state = known(&mut app, 3);
@@ -285,17 +302,11 @@ fn who_hears_me_is_listed(cx: &mut TestAppContext) {
         let values = json!({"Callsign": "Q0ABC", "PSK Reporter": "Who hears me"});
         app.call("set", json!({"values": values}));
         app.call("show", json!({"screen": "DX spots"}));
-        let question = loop {
-            app.wait(0.3);
-            if let Ok(question) = asked.recv_timeout(Duration::from_millis(20)) {
-                break question;
-            }
-        };
+        let question = waits(&mut app, "the question", |_| asked.try_recv().ok());
         assert!(question.contains("Q0ABC"), "{question}");
-        while app.look(|s| s.cluster.spots.heard_by.is_empty()) {
-            std::thread::sleep(Duration::from_millis(20));
-            app.wait(0.3);
-        }
+        waits(&mut app, "the report", |app| {
+            app.look(|s| (!s.cluster.spots.heard_by.is_empty()).then_some(()))
+        });
         let state = app.call("spots", json!({}));
         assert_eq!(state["who_hears_me"][0]["receiver"], "Q3XYZ");
         assert_eq!(state["known"], 0);
@@ -409,14 +420,7 @@ fn what_is_new_for_the_logbook_shows(cx: &mut TestAppContext) {
         });
         app.call("set", json!({"values": values}));
         app.call("show", json!({"screen": "DX spots"}));
-        let told = |s: &mut crate::station::Station| s.notice.as_ref().map(|n| n.0.clone());
-        let notice = loop {
-            std::thread::sleep(Duration::from_millis(20));
-            app.wait(0.25);
-            if let Some(notice) = app.look(told).filter(|n| n.contains("MHz")) {
-                break notice;
-            }
-        };
+        let notice = alarm(&mut app);
         assert!(notice.contains("JA0XYZ on 20 m"), "{notice}");
         assert!(notice.contains("Japan"), "{notice}");
         let state = known(&mut app, 6);
