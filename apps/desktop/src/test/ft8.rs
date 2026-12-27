@@ -2,18 +2,24 @@
 
 //! Reads FT8 with the whole app: from made-up stations, and from a radio on the network that sends real signals.
 
+use std::cell::RefCell;
 use std::f64::consts::TAU;
 use std::io::{Read, Write};
 use std::net::{TcpListener, UdpSocket};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use gpui::TestAppContext;
+use perfect_sdr_dsp::Complex32;
 use perfect_sdr_engine::ft8::{Message, Protocol, START, sound};
+use perfect_sdr_engine::pluto::made_up::{MadeUp, Setup, Sky};
 use serde_json::{Value, json};
 
 use super::{Device, Running};
+use crate::ft8::send::CALL;
 use crate::ft8::{READ, REPORT, SHOWN};
 use crate::station::{Screen, now};
+use crate::transmit::{ON_AIR, REPEATER};
 
 /// The dial frequency of the made-up band. A usual one of FT4 on a band that every stick receives.
 const DIAL: f64 = 144.17e6;
@@ -288,4 +294,236 @@ fn does_not_read_after_a_start(cx: &mut TestAppContext) {
         again.look(|s| (s.is_on(READ), s.is_on(REPORT))),
         (false, true)
     );
+}
+
+/// What the other station sends, and in which slot of FT4.
+type Said = Arc<Mutex<Option<(u64, String)>>>;
+
+fn slot_now() -> (u64, f64) {
+    let slots = now() / Protocol::Ft4.slot();
+    (slots as u64, slots.fract() * Protocol::Ft4.slot())
+}
+
+/// What the antenna hears: some noise, and the other station by the clock of this computer.
+fn sky(said: Said, tone: f64) -> Sky {
+    let mut last = String::new();
+    let mut sound_of = Vec::new();
+    let mut time = 0.0;
+    let mut seed = 1u32;
+    Box::new(move |rate, center, count| {
+        // The blocks come evenly, but not exactly.
+        if (now() - time).abs() > 0.2 {
+            time = now();
+        }
+        let begin = time;
+        time += count as f64 / f64::from(rate);
+        let said = said.lock().unwrap().clone();
+        let place = said.map(|(slot, text)| {
+            if text != last {
+                let message = Message::parse(&text).unwrap();
+                // Slow, and drawn out below.
+                sound_of = sound(Protocol::Ft4, &message, tone, 48_000).unwrap();
+                last = text;
+            }
+            begin - slot as f64 * Protocol::Ft4.slot() - START
+        });
+        let shift = (DIAL - center) / f64::from(rate);
+        (0..count)
+            .map(|i| {
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                let noise = (seed >> 16) as f32 / 65_536.0 - 0.5;
+                let at = place.map_or(-1.0, |p| (p + i as f64 / f64::from(rate)) * 48_000.0);
+                let x = match at >= 0.0 {
+                    true => sound_of.get(at as usize).copied().unwrap_or(0.0),
+                    false => 0.0,
+                };
+                let turn = (begin * f64::from(rate)).round() + i as f64;
+                let (sin, cos) = ((turn * shift).fract() * TAU).sin_cos();
+                Complex32::new(
+                    x * 0.05 * cos as f32 + noise * 0.01,
+                    x * 0.05 * sin as f32 - noise * 0.01,
+                )
+            })
+            .collect()
+    })
+}
+
+/// A whole contact in FT4 on the air of a made-up Pluto: a call, an answer, both reports and the end.
+#[gpui::test]
+fn calls_and_makes_a_whole_contact(cx: &mut TestAppContext) {
+    let said = Said::default();
+    let radio = MadeUp::start(Setup {
+        echo: 0.5,
+        sky: Some(sky(said.clone(), 900.0)),
+        ..Setup::default()
+    })
+    .unwrap();
+    let mut app = Running::start(cx, Device::Computer);
+    app.call("show", json!({"screen": "FT8"}));
+    // Without a callsign nobody can call.
+    let refused = app.try_call("ft8", json!({"action": "call"})).unwrap_err();
+    assert!(refused.contains("callsign"), "{refused}");
+    let own = json!({"values": {"Callsign": "Q0OWN", "Grid locator": "KN41"}});
+    app.call("set", own);
+    app.call(
+        "radio",
+        json!({"action": "connect", "radio": radio.address()}),
+    );
+    app.until("no transmitter", |s| {
+        s["test_transmission"]["has_transmitter"] == json!(true)
+    });
+    // The way of a repeater on the Listen screen is not for this one.
+    app.look(|s| s.send_there(REPEATER));
+    app.call(
+        "ft8",
+        json!({"action": "start", "mode": "FT4", "frequency_hz": DIAL}),
+    );
+    app.look(|s| s.toggle(ON_AIR));
+    app.wait(0.1);
+    assert!(app.look(|s| s.sends_on_air()));
+    assert!(radio.is_silent());
+
+    let answer = app.call("ft8", json!({"action": "call", "tone_hz": 1_800.0}));
+    let sending = &answer["sending"];
+    assert_eq!(
+        (&sending["running"], &sending["message"]),
+        (&json!(true), &json!("CQ Q0OWN KN41"))
+    );
+    // The other station answers what it hears in the slot after ours, and says it again if we do.
+    let talk = [
+        ("CQ Q0OWN KN41", "Q0OWN Q1ABC JO62"),
+        ("Q1ABC Q0OWN RR73", "Q0OWN Q1ABC 73"),
+        ("Q1ABC Q0OWN ", "Q0OWN Q1ABC R-05"),
+    ];
+    let sent = RefCell::new(Vec::<String>::new());
+    app.until("it does not end", |s| {
+        let sending = &s["ft8"]["sending"];
+        if sending["now"] == json!(true) {
+            let ours = sending["message"].as_str().unwrap();
+            let theirs = talk.iter().find(|t| ours.starts_with(t.0)).unwrap().1;
+            *said.lock().unwrap() = Some((slot_now().0 + 1, theirs.into()));
+            let mut sent = sent.borrow_mut();
+            if sent.last().is_none_or(|last| last != ours) {
+                sent.push(ours.into());
+            }
+        }
+        sending["running"] == json!(false)
+    });
+    app.until("it goes on", |_| radio.is_silent());
+    let sent = sent.into_inner();
+    let steps = ["CQ Q0OWN KN41", "Q1ABC Q0OWN ", "Q1ABC Q0OWN RR73"];
+    let is_step = |(sent, step): (&String, &str)| sent.starts_with(step);
+    assert!(
+        sent.len() == 3 && sent.iter().zip(steps).all(is_step),
+        "{sent:?}"
+    );
+
+    // The own signal came back, so it was in its slot and at its place.
+    let answer = app.call("ft8", json!({"count": 100}));
+    let heard = answer["heard"].as_array().unwrap();
+    let ours: Vec<_> = heard.iter().filter(|h| h["from"] == "Q0OWN").collect();
+    // A busy computer may miss some of what this radio hears.
+    assert!(!ours.is_empty(), "{answer:#}");
+    for own in ours {
+        assert!(own["late_s"].as_f64().unwrap().abs() < 0.8, "{own}");
+        assert!(
+            (own["tone_hz"].as_f64().unwrap() - 1_800.0).abs() < 15.0,
+            "{own}"
+        );
+    }
+    let entry = app.look(|s| {
+        let all: Vec<_> = s.contacts.iter().filter(|c| c.call == "Q1ABC").collect();
+        assert_eq!(all.len(), 1);
+        s.entry(&all[0].id).unwrap()
+    });
+    assert_eq!((entry.get("SUBMODE"), entry.get("BAND")), ("FT4", "2m"));
+    assert_eq!(
+        (entry.get("RST_RCVD"), entry.get("GRIDSQUARE")),
+        ("-05", "JO62")
+    );
+    assert!(!entry.get("RST_SENT").is_empty());
+
+    // Escape ends it in the middle of a message, and no other one follows.
+    app.call("ft8", json!({"action": "call"}));
+    app.until("it does not call", |s| {
+        s["ft8"]["sending"]["now"] == json!(true) && !radio.is_silent()
+    });
+    app.call("input", json!({"action": "key", "text": "escape"}));
+    app.until("it goes on", |s| {
+        radio.is_silent() && s["ft8"]["sending"]["running"] == json!(false)
+    });
+    assert!(app.look(|s| s.sends_on_air()));
+
+    // The same if the switch is turned off, which ends what is on the air.
+    app.call("ft8", json!({"action": "call"}));
+    app.until("it does not call", |_| !radio.is_silent());
+    app.look(|s| s.toggle(ON_AIR));
+    app.until("it goes on", |s| {
+        radio.is_silent() && s["ft8"]["sending"]["running"] == json!(false)
+    });
+}
+
+/// Without a transmitter one message goes into a recording, on every device, and nothing into the logbook.
+#[gpui::test]
+fn tries_a_message_in_a_recording(cx: &mut TestAppContext) {
+    for device in [Device::Computer, Device::Iphone] {
+        let mut app = Running::start(cx, device);
+        let own = json!({"values": {"Callsign": "Q0OWN", "Grid locator": "KN41", CALL: "DX"}});
+        app.call("set", own);
+        app.call("show", json!({"screen": "FT8"}));
+        let start = json!({"action": "start", "mode": "FT4", "frequency_hz": 14.08e6});
+        let heard = app.call("ft8", start);
+        let missing = app.try_call("ft8", json!({"action": "answer", "number": 999_999}));
+        assert!(missing.unwrap_err().contains("gone"));
+        let before = app.look(|s| s.contacts.len());
+
+        let answer = app.call("ft8", json!({"action": "call"}));
+        assert_eq!(answer["sending"]["message"], "CQ DX Q0OWN KN41");
+        let first = heard["heard"].as_array().unwrap();
+        let first = first.iter().find(|h| h["cq"] == true).unwrap();
+        // The answer takes the place of the call.
+        let number = first["number"].clone();
+        let answer = app.call("ft8", json!({"action": "answer", "number": number}));
+        let message = answer["sending"]["message"].as_str().unwrap();
+        let from = first["from"].as_str().unwrap();
+        assert_eq!(message, format!("{from} Q0OWN KN41"));
+        app.until("it does not end", |s| {
+            s["ft8"]["sending"]["running"] == json!(false)
+        });
+        assert!(app.look(|s| s.last_test()).is_some(), "{device:?}");
+        assert_eq!(app.look(|s| s.contacts.len()), before);
+
+        app.call("ft8", json!({"action": "call"}));
+        app.call("ft8", json!({"action": "stop_sending"}));
+        assert!(!app.look(|s| s.is_ft8_sending()));
+        // Nothing is sent without listening.
+        app.call("ft8", json!({"action": "call"}));
+        app.call("ft8", json!({"action": "stop"}));
+        app.until("it goes on", |s| {
+            s["ft8"]["sending"]["running"] == json!(false)
+        });
+    }
+}
+
+/// A click beside the callsigns moves the own signal there.
+#[gpui::test]
+fn a_click_moves_the_own_tone(cx: &mut TestAppContext) {
+    let mut app = Running::start(cx, Device::Computer);
+    app.call("show", json!({"screen": "FT8"}));
+    app.look(|s| s.read_ft8_at(14.074e6));
+    app.wait(0.3);
+    let places = app.look(|s| s.ft8.places());
+    let right = places
+        .iter()
+        .map(|p| f32::from(p.0.right()))
+        .fold(0.0, f32::max);
+    let y = f32::from(places[0].0.center().y);
+    let mut tones = Vec::new();
+    for x in [right + 10.0, right + 30.0] {
+        app.call("input", json!({"action": "click", "x": x, "y": y}));
+        let state = app.state();
+        tones.push(state["ft8"]["sending"]["tone_hz"].as_f64().unwrap());
+    }
+    assert!(tones[0] < tones[1] || tones[1] == 2_700.0, "{tones:?}");
+    assert!(tones[0] > 1_500.0, "{tones:?}");
 }

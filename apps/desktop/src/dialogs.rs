@@ -1255,6 +1255,7 @@ dim(crate::phone::KINDS)
             "Band" => &["All", "HF", "2 m", "70 cm", "Other"],
             crate::ft8::PROTOCOL => crate::ft8::PROTOCOLS,
             crate::ft8::SHOWN => crate::ft8::SHOWN_CHOICES,
+            crate::ft8::send::CALL => crate::ft8::send::CALLS,
             "Contact mode" => &["All", "FM", "SSB", "CW"],
             records::PILE => &["To make", "Sent", "Received", "All"],
             own::LOGGED_AS => return own::logged(),

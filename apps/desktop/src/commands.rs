@@ -472,12 +472,14 @@ const TOOLS: &[Tool] = &[
          The clock of the computer must be right. start begins at frequency_hz or where the receiver is, in USB: usual are \
          14.074 MHz for FT8 and 14.08 for FT4. A slot lasts 15 or 7.5 seconds. list gives the newest messages first, with \
          after only those that came since. log writes the sender of a message into the logbook. The option FT8 messages, \
-         see set, leaves some out. Nothing is sent.",
+         see set, leaves some out. call calls everybody (the option FT8 call to: who shall answer) and answer replies to \
+         the message with that number. The rest of the contact follows by itself, sending in the state shows it. It stays \
+         a test in a recording until a person has switched on \"Send on the air\" in the app.",
         &[
             (
                 "action",
                 "string",
-                "list (default), start, stop, clear or log",
+                "list (default), start, stop, clear, log, call, answer or stop_sending",
             ),
             ("mode", "string", "FT8 or FT4"),
             (
@@ -485,7 +487,16 @@ const TOOLS: &[Tool] = &[
                 "number",
                 "Where the receiver is tuned, the dial frequency in USB",
             ),
-            ("number", "number", "For log: the number of the message"),
+            (
+                "number",
+                "number",
+                "For log and answer: the number of the message",
+            ),
+            (
+                "tone_hz",
+                "number",
+                "Where the own signal lies in the channel, 300 to 2700. Default: where nobody is",
+            ),
             (
                 "after",
                 "number",
@@ -1549,6 +1560,9 @@ impl Station {
                     None => None,
                 };
                 let place = (mode, given.number("frequency_hz")?);
+                if let Some(hz) = given.number("tone_hz")? {
+                    self.set_ft8_tone(hz);
+                }
                 let whole = |name| Ok::<_, String>(given.whole(name)?.map(|n| n as u64));
                 let count = given.whole("count")?.unwrap_or(50);
                 let list = (whole("number")?, whole("after")?, count);

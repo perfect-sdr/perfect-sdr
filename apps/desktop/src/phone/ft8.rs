@@ -5,9 +5,11 @@
 use gpui::{AnyElement, Context, SharedString, div, prelude::*, px, rgb};
 
 use super::kit::*;
+use crate::ft8::send::{CALL, CALLS, LOG};
 use crate::ft8::{DRAWN, Heard, PROTOCOL, PROTOCOLS, READ, REPORT, SHOWN, SHOWN_CHOICES, places};
 use crate::station::*;
 use crate::theme::*;
+use crate::transmit::ON_AIR;
 
 /// Lines that a phone draws.
 const LINES: usize = DRAWN / 3;
@@ -64,6 +66,11 @@ impl Station {
                 None
             }
         };
+        if self.is_ft8_sending() {
+            let [title, about] = self.ft8_sending_words();
+            let sent = entry("ft8 sent").child(two_lines(title, about));
+            content.push(sent.into_any_element());
+        }
         content.push(shown.into_any_element());
         let lines: Vec<_> = self.ft8_heard().take(LINES).cloned().collect();
         if lines.is_empty() {
@@ -74,6 +81,27 @@ impl Station {
             content.push(remark(words).into_any_element());
         }
         content.extend(lines.iter().map(|h| self.heard_entry(h, cx)));
+        content.push(caption("Send").into_any_element());
+        let calls = CALLS.iter().map(|c| {
+            chip(*c, *c, self.option(CALL) == *c)
+                .on_click(Self::act(cx, move |s| s.set_option(CALL, c)))
+        });
+        let calls = segments(calls.collect::<Vec<_>>());
+        content.push(
+            row()
+                .flex_none()
+                .px(px(SIDES))
+                .child(self.label("Who shall answer a call", CALL, cx).flex_1())
+                .children(self.info("FT8 sending", cx))
+                .into_any_element(),
+        );
+        content.push(calls.into_any_element());
+        if self.has_transmitter() || self.sends_on_air() {
+            content.push(self.switch_line(ON_AIR, ON_AIR, cx));
+            let power = self.power_words();
+            content.push(self.sheet_slider("Power", Slider::Power, power, cx));
+        }
+        content.push(self.switch_line("Log finished contacts", LOG, cx));
         content.push(caption("PSK Reporter").into_any_element());
         content.push(
             entry(REPORT)
@@ -84,14 +112,29 @@ impl Station {
         );
         content.extend(self.which_receiver(cx));
         let reads = self.is_on(READ);
-        let mut foot = vec![
-            large_button(READ, if reads { "Stop" } else { "Read" }, !reads)
-                .on_click(Self::act(cx, Self::read_ft8)),
-        ];
-        if self.ft8_chosen().is_some_and(|h| h.call.is_some()) {
-            let add = large_button("log heard", "Add to logbook", true);
-            foot.push(add.on_click(Self::act(cx, Self::log_chosen)));
-        }
+        let is_known = self.ft8_chosen().is_some_and(|h| h.call.is_some());
+        let foot = match (self.is_ft8_sending(), is_known) {
+            (true, _) => vec![
+                large_button("call ft8", "Stop sending", true)
+                    .on_click(Self::act(cx, Self::press_ft8_call)),
+            ],
+            (_, true) => vec![
+                large_button("log heard", "Add to logbook", false)
+                    .on_click(Self::act(cx, Self::log_chosen)),
+                large_button("answer ft8", "Answer", true)
+                    .on_click(Self::act(cx, Self::press_ft8_answer)),
+            ],
+            _ => {
+                let read = large_button(READ, if reads { "Stop" } else { "Read" }, !reads)
+                    .on_click(Self::act(cx, Self::read_ft8));
+                let call = large_button("call ft8", "Call CQ", false)
+                    .on_click(Self::act(cx, Self::press_ft8_call));
+                match reads {
+                    true => vec![read, call],
+                    false => vec![read],
+                }
+            }
+        };
         let Some(waterfall) = beside else {
             let page = self.rolls("ft8", title, content, cx);
             return self.with_foot(page, foot, cx);

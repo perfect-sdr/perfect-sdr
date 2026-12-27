@@ -551,6 +551,11 @@ of this screen is tuned to its usual frequency and reading begins. It goes on wi
 - Signals down to about 20 dB below the noise are read, also several on top of each other.
 - All stations send at the same moments, so the clock of the computer has to be right to about a second. The screen says so if it
   is not. Recordings of FT8 can be read too, there the app finds the moments by the signals.
+- "Call CQ" calls everybody, "Answer" replies to the chosen message. The rest of the contact goes on by itself, from the reports
+  to the goodbye, and is then written into the logbook. After eight times without an answer it ends, and Escape ends it at once.
+- The own signal lies where nobody was heard. A click on a free place of the waterfall moves it.
+- Sending needs a radio that can transmit and the switch "Send on the air", which is off at every start. Until then one message
+  goes into a recording.
 - **Report to PSK Reporter** tells [pskreporter.info](https://pskreporter.info) every five minutes who you hear, with your callsign
   and grid locator. It is off until you switch it on, and recordings are never reported.
 
@@ -596,7 +601,7 @@ In this folder Claude Code finds it by itself (`.mcp.json`), elsewhere:
 claude mcp add --transport http perfect-sdr http://127.0.0.1:7373/mcp
 ```
 
-An assistant can read the state, update the app, scan bands, use radios, receivers, screens, switches and options, search and change the logbook and the memories, find and run every function that Ctrl+K knows, look at SSTV pictures, read FT8 and FT4, measure and record the sound of
+An assistant can read the state, update the app, scan bands, use radios, receivers, screens, switches and options, search and change the logbook and the memories, find and run every function that Ctrl+K knows, look at SSTV pictures, read, call and answer in FT8 and FT4, measure and record the sound of
 each side, measure and identify signals, and take pictures of the window (only on Linux). For everything else it can click and type in the window.
 Without a password any program on this computer can connect while it is on. With an **MCP password** they have to send it, and
 **Add to Claude Code** copies a command that does. No web page can connect, and no other computer unless you allow it: enter its

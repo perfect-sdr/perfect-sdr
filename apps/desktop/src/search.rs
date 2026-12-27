@@ -413,6 +413,18 @@ impl Station {
             all.push(Function::new(name, "FT8", "FT8 bands", Kind::Do, run));
         }
 
+        let sending: [(&str, fn(&mut Self)); 2] = [
+            ("Call CQ in FT8 or FT4", Self::press_ft8_call),
+            ("Answer the chosen FT8 message", Self::press_ft8_answer),
+        ];
+        for (name, press) in sending {
+            let run = move |s: &mut Self| {
+                s.show(Screen::Ft8);
+                press(s);
+            };
+            all.push(Function::new(name, "FT8", "FT8 sending", Kind::Do, run));
+        }
+
         // Things to do that are only beside a list, in a menu or on a key.
         let more: [Extra; 17] = [
             ("Look up callsign", "Awards", "Look up", |s| {

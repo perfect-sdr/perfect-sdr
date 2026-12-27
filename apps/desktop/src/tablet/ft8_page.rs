@@ -6,6 +6,7 @@ use gpui::{Context, Div, SharedString, Stateful, div, prelude::*, px, rgb};
 
 use super::*;
 use crate::borders::{Border, Part};
+use crate::ft8::send::{CALL, CALLS, LOG};
 use crate::ft8::{DRAWN, Heard, PROTOCOL, READ, REPORT, SHOWN, SHOWN_CHOICES, Worked, places};
 use crate::screen::mhz;
 
@@ -78,6 +79,7 @@ impl Station {
             .min_h_0()
             .gap(px(tight(8.0)))
             .child(self.ft8_list(cx))
+            .child(self.ft8_sender(cx))
             .child(self.ft8_details(cx));
         let upright = self.is_upright();
         let body = div()
@@ -226,6 +228,48 @@ impl Station {
             .on_click(Self::act(cx, move |s| s.choose_heard(id)))
     }
 
+    /// What is sent, and the button for a call.
+    fn ft8_sender(&self, cx: &mut Context<Self>) -> Div {
+        let runs = self.is_ft8_sending();
+        let [title, about] = self.ft8_sending_words();
+        let (picture, label) = match runs {
+            true => ("stop", "Stop sending"),
+            false => ("play", "Call CQ"),
+        };
+        let button = pictured("call ft8", picture, label, runs)
+            .on_click(Self::act(cx, Self::press_ft8_call));
+        let calls = CALLS.iter().map(|c| (*c, *c));
+        let to = Self::segments(CALL, calls, Some(self.option(CALL)), cx, |s, c| {
+            s.set_option(CALL, c)
+        });
+        let words = column()
+            .flex_1()
+            .min_w_0()
+            .child(headline(title).truncate())
+            .child(dim(about).truncate());
+        let whom = row()
+            .flex_none()
+            .child(self.label("Call to", CALL, cx).flex_1())
+            .child(to);
+        let log = row()
+            .flex_none()
+            .child(self.label("Log finished contacts", LOG, cx).flex_1())
+            .child(checkbox(LOG, self.is_on(LOG)).on_click(Self::act(cx, |s| s.toggle(LOG))));
+        card()
+            .flex_none()
+            .gap(px(tight(8.0)))
+            .child(
+                row()
+                    .gap(px(tight(10.0)))
+                    .child(words)
+                    .children(self.info("FT8 sending", cx))
+                    .child(button),
+            )
+            .child(whom)
+            .children(self.air_rows(cx))
+            .child(log)
+    }
+
     /// Who sent the message that is chosen, and what can be done with it.
     fn ft8_details(&self, cx: &mut Context<Self>) -> Div {
         let report = row()
@@ -238,8 +282,11 @@ impl Station {
             return card().flex_none().py(px(tight(8.0))).child(report);
         };
         let [title, about] = self.heard_words(heard);
-        let add = pictured("log heard", "log", "Add to logbook", true)
+        let add = pictured("log heard", "log", "Add to logbook", false)
             .on_click(Self::act(cx, Self::log_chosen));
+        let answer = pictured("answer ft8", "play", "Answer", true)
+            .on_click(Self::act(cx, Self::press_ft8_answer));
+        let is_known = heard.call.is_some();
         card()
             .flex_none()
             .gap(px(tight(8.0)))
@@ -247,9 +294,14 @@ impl Station {
                 row()
                     .gap(px(tight(10.0)))
                     .child(headline(title).flex_1().min_w_0().truncate())
-                    .children(heard.call.is_some().then_some(add)),
+                    .children(is_known.then_some(answer)),
             )
-            .child(dim(about))
+            .child(
+                row()
+                    .gap(px(tight(10.0)))
+                    .child(dim(about).flex_1().min_w_0())
+                    .children(is_known.then_some(add)),
+            )
             .child(report)
     }
 }

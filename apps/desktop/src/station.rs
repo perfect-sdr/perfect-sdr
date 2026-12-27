@@ -699,7 +699,8 @@ pub const FORM: [&str; 12] = [
 pub const SENT_MHZ: &str = "Sent on MHz";
 
 /// Switches that are on at the start.
-pub const ON: [&str; 32] = [
+pub const ON: [&str; 33] = [
+    crate::ft8::send::LOG,
     crate::lookup::ITSELF,
     "Controls",
     beside::LOG,
@@ -1227,6 +1228,7 @@ impl Station {
                 ("Contact mode", "All"),
                 (crate::ft8::PROTOCOL, "FT8"),
                 (crate::ft8::SHOWN, "All"),
+                (crate::ft8::send::CALL, "All"),
                 ("Card state", "All"),
                 (own::LOGGED_AS, "All"),
                 (crate::records::PILE, "To make"),
@@ -3486,6 +3488,9 @@ impl Station {
         }
         // Both also while a callsign is typed.
         let pressed = event.keystroke.key.as_str();
+        if pressed == "escape" && self.is_ft8_sending() {
+            return self.stop_ft8();
+        }
         if pressed == "escape" && self.is_on_air() {
             return self.stop_sending();
         }

@@ -1,0 +1,503 @@
+// SPDX-License-Identifier: MPL-2.0
+
+//! Calls and answers in FT8 and FT4. A contact goes on by itself from message to message, but each begins with a press.
+//!
+//! What is sent goes through [`Station::send_message`], so it stays in a recording until sending on the air is allowed.
+
+use perfect_sdr_engine::Message as Sent;
+use perfect_sdr_engine::ft8::{Contact, Message, Protocol, START, Step, sound};
+use serde_json::{Value, json};
+
+use super::{Heard, READ, now};
+use crate::choice::At;
+use crate::station::*;
+
+/// The switch: whether a finished contact is written down without a press.
+pub const LOG: &str = "Log FT8 contacts";
+/// The option: who shall answer.
+pub const CALL: &str = "FT8 call to";
+pub const CALLS: &[&str] = &["All", "DX", "POTA", "SOTA"];
+
+pub const HELP: &[(&str, &str)] = &[
+    (
+        "FT8 sending",
+        "Call CQ calls everybody, Answer goes to the sender of the chosen message. What follows is sent by itself until the contact is complete. It ends after eight times without an answer. The tone lies where nobody was heard; a click on a free place of the waterfall moves it. Until \"Send on the air\" is on, one message goes into a recording.",
+    ),
+    (
+        CALL,
+        "Who shall answer your call: everybody, only stations far away (DX), or with POTA and SOTA a sign that you call from a park or a summit.",
+    ),
+    (
+        LOG,
+        "Writes a contact into the logbook as soon as both stations have the report of the other. Tests are not written down.",
+    ),
+];
+
+/// A message is sent so often without an answer.
+const MOST: u32 = 8;
+/// The tones that every transmitter lets through, and the one to begin the search for a free place with.
+const SENT: (f64, f64) = (300.0, 2_700.0);
+const USUAL: f64 = 1_500.0;
+/// Free space on both sides of a signal, in Hz.
+const APART: f64 = 15.0;
+/// Before everything that is sent there is silence for the filters, in seconds.
+const LEAD: f64 = 0.1;
+/// If less than this is missing at the end, it was sent to the end.
+const SHORT: f64 = 0.7;
+/// A signal that begins in the middle rises within so many samples.
+const RISE: usize = 480;
+/// Of finished sound.
+const RATE: u32 = 48_000;
+
+/// How far into a slot one waits for what was read in the slot before, and until when it is worth it to begin.
+fn waits(protocol: Protocol) -> (f64, f64) {
+    match protocol {
+        Protocol::Ft8 => (1.5, 2.5),
+        Protocol::Ft4 => (0.9, 1.3),
+    }
+}
+
+/// The number of the slot at this time, and the seconds since its beginning.
+fn slot_at(protocol: Protocol, time: f64) -> (u64, f64) {
+    let number = (time / protocol.slot()).floor();
+    (number as u64, time - number * protocol.slot())
+}
+
+#[derive(Default)]
+pub struct Sending {
+    run: Option<Run>,
+    /// The lowest tone of the own signal in Hz, once there is one.
+    tone: Option<f64>,
+}
+
+/// A contact, or the wish for one.
+struct Run {
+    contact: Contact,
+    protocol: Protocol,
+    /// Where the receiver stands.
+    dial: f64,
+    /// Whether the slots with even numbers are ours.
+    even: bool,
+    /// The last slot in which something was sent, and how often without an answer.
+    last: Option<u64>,
+    tries: u32,
+    /// Whether the other station waits for a message.
+    owed: bool,
+    /// When what is being sent ends.
+    out: Option<f64>,
+    on_air: bool,
+    /// When the other station was first heard for us, or answered.
+    since: Option<f64>,
+}
+
+/// The sound of a message that begins at [`START`] of its slot, when so many seconds of the slot are over.
+fn part(whole: &[f32], into: f64) -> Vec<f32> {
+    let wait = START - LEAD - into;
+    let samples = (wait.abs() * f64::from(RATE)) as usize;
+    let mut part = match wait >= 0.0 {
+        true => vec![0.0; samples],
+        false => Vec::new(),
+    };
+    let from = if wait < 0.0 { samples } else { 0 };
+    let from = from.min(whole.len());
+    let rise = |i: usize| match from {
+        0 => 1.0,
+        _ => (i as f32 / RISE as f32).min(1.0),
+    };
+    let loud = whole[from..].iter().enumerate();
+    part.extend(loud.map(|(i, x)| x * 0.95 * rise(i)));
+    part
+}
+
+/// The place nearest to the usual tone in which nobody is.
+fn free_tone(used: &[f64], width: f64) -> f64 {
+    let room = |tone: f64| {
+        let nearest = used.iter().map(|u| (u - tone).abs());
+        nearest.fold(f64::INFINITY, f64::min)
+    };
+    let steps = ((SENT.1 - SENT.0) / 10.0) as usize;
+    let mut all: Vec<f64> = (0..=steps).map(|i| SENT.0 + i as f64 * 10.0).collect();
+    all.sort_by(|a, b| (a - USUAL).abs().total_cmp(&(b - USUAL).abs()));
+    let free = all.iter().find(|t| room(**t) >= width + APART);
+    let widest = || all.iter().max_by(|a, b| room(**a).total_cmp(&room(**b)));
+    free.or_else(widest).copied().unwrap_or(USUAL)
+}
+
+impl Station {
+    pub fn is_ft8_sending(&self) -> bool {
+        self.ft8.sending.run.is_some()
+    }
+
+    /// Whether what is on its way now is of this screen.
+    fn is_ft8_out(&self) -> bool {
+        let run = self.ft8.sending.run.as_ref();
+        self.is_testing() && run.is_some_and(|r| r.out.is_some())
+    }
+
+    /// The own signal, lowest tone and width in Hz, for the waterfall.
+    pub(super) fn ft8_own_tone(&self) -> Option<(f64, f64)> {
+        let tone = self.ft8.sending.tone?;
+        Some((tone, self.ft8_protocol().width()))
+    }
+
+    /// Puts the own signal there. Outside of what transmitters let through it goes to the edge.
+    pub fn set_ft8_tone(&mut self, hz: f64) {
+        self.ft8.sending.tone = Some(hz.clamp(SENT.0, SENT.1).round());
+    }
+
+    /// Looks for a place in which nobody was heard in the last minute.
+    pub fn find_ft8_tone(&mut self) {
+        let recent = now() - 60.0;
+        let heard = self.ft8.heard.iter().rev();
+        let used: Vec<f64> = heard
+            .take_while(|h| h.start > recent)
+            .map(|h| f64::from(h.tone))
+            .collect();
+        let tone = free_tone(&used, self.ft8_protocol().width());
+        self.ft8.sending.tone = Some(tone);
+    }
+
+    /// The own callsign and place, or why nobody can be called.
+    fn ft8_own(&self) -> Result<(String, String), String> {
+        let call = self.text("Callsign").trim().to_uppercase();
+        let grid = self.text("Grid locator").trim().to_uppercase();
+        if call.is_empty() || grid.len() < 4 {
+            return Err("Type your callsign and grid locator in Settings first".into());
+        }
+        Ok((call, grid))
+    }
+
+    /// Calls everybody.
+    pub fn call_ft8(&mut self) -> Result<(), String> {
+        let (own, grid) = self.ft8_own()?;
+        let word = Some(self.option(CALL)).filter(|w| *w != CALLS[0]);
+        self.begin_ft8(Contact::cq(&own, &grid, word), None)
+    }
+
+    /// Answers the sender of a message.
+    pub fn answer_ft8(&mut self, id: u64) -> Result<(), String> {
+        let (own, grid) = self.ft8_own()?;
+        let heard = self.ft8.heard.iter().find(|h| h.id == id).cloned();
+        let heard = heard.ok_or("This message is gone")?;
+        let dial = self.ft8_dial().ok_or("Connect a radio first")?;
+        if heard.protocol != self.ft8_protocol() || (heard.dial - dial).abs() > NEAR {
+            return Err("This station was heard on another frequency".into());
+        }
+        let contact = Contact::answer(&own, &grid, &heard.message, heard.snr);
+        let contact = contact.ok_or("Nobody else sent this message")?;
+        self.begin_ft8(contact, Some(&heard))
+    }
+
+    /// The button of the chosen message, and that for a call.
+    pub fn press_ft8_answer(&mut self) {
+        let result = match self.ft8.chosen {
+            Some(id) => self.answer_ft8(id),
+            None => Err("Choose a message first".into()),
+        };
+        self.say_ft8(result);
+    }
+
+    pub fn press_ft8_call(&mut self) {
+        if self.is_ft8_sending() {
+            return self.stop_ft8();
+        }
+        let result = self.call_ft8();
+        self.say_ft8(result);
+    }
+
+    fn say_ft8(&mut self, result: Result<(), String>) {
+        if let Err(why) = result {
+            self.say(why);
+        }
+    }
+
+    fn ft8_dial(&self) -> Option<f64> {
+        let rx = self.receivers.get(self.selected_on(Screen::Ft8))?;
+        Some(rx.received())
+    }
+
+    fn begin_ft8(&mut self, contact: Contact, to: Option<&Heard>) -> Result<(), String> {
+        let protocol = self.ft8_protocol();
+        let dial = self.ft8_dial().ok_or("Connect a radio first")?;
+        let message = contact.message().ok_or("This contact is over")?;
+        if sound(protocol, &message, USUAL, 12_000).is_none() {
+            return Err(format!("\"{message}\" cannot be sent in FT8 or FT4"));
+        }
+        if self.is_testing() && !self.is_ft8_out() {
+            return Err("Something is being sent already".into());
+        }
+        self.stop_ft8();
+        if !self.is_on(READ) {
+            self.read_ft8();
+        }
+        if self.ft8.sending.tone.is_none() {
+            self.find_ft8_tone();
+        }
+        // The other station listens while it does not send. A call begins as soon as it can.
+        let even = match to {
+            Some(heard) => !slot_at(heard.protocol, heard.start + 1.0)
+                .0
+                .is_multiple_of(2),
+            None => {
+                let (number, into) = slot_at(protocol, now());
+                let is_late = into > START;
+                (number + u64::from(is_late)).is_multiple_of(2)
+            }
+        };
+        self.ft8.sending.run = Some(Run {
+            since: to.map(|h| h.start),
+            contact,
+            protocol,
+            dial,
+            even,
+            last: None,
+            tries: 0,
+            owed: true,
+            out: None,
+            on_air: false,
+        });
+        Ok(())
+    }
+
+    /// Ends calling and answering, and what is being sent for it at once.
+    pub fn stop_ft8(&mut self) {
+        if self.is_ft8_out() {
+            self.stop_sending();
+        }
+        self.end_ft8();
+    }
+
+    /// Nothing more follows. What is complete is written down.
+    fn end_ft8(&mut self) {
+        let Some(run) = self.ft8.sending.run.take() else {
+            return;
+        };
+        if !run.on_air || !run.contact.is_complete() || !self.is_on(LOG) {
+            return;
+        }
+        let Some(call) = run.contact.with().map(str::to_string) else {
+            return;
+        };
+        let words = |db: Option<i32>| db.map_or(String::new(), |db| format!("{db:+03}"));
+        let (sent, received) = run.contact.reports();
+        let grid = match run.contact.their_grid() {
+            Some(grid) => grid.to_string(),
+            None => self.ft8_grid(&call),
+        };
+        let shift = self.ft8_shift();
+        let result = self.log_ft8(super::Done {
+            call,
+            grid,
+            start: run.since.unwrap_or_else(now),
+            protocol: run.protocol,
+            frequency: run.dial + shift + self.ft8.sending.tone.unwrap_or(USUAL),
+            sent: words(sent),
+            received: words(received),
+        });
+        self.tell(result);
+    }
+
+    /// Looks whether somebody answered. Gets what was read in a slot, before it is in the list.
+    pub(super) fn hear_ft8_answer(&mut self, slot: &perfect_sdr_engine::Slot, start: f64) {
+        let own = self.text("Callsign").trim().to_uppercase();
+        let Some(run) = &mut self.ft8.sending.run else {
+            return;
+        };
+        let is_ours = slot_at(run.protocol, start + 1.0).0.is_multiple_of(2) == run.even;
+        if slot.protocol != run.protocol || is_ours || (slot.frequency - run.dial).abs() > NEAR {
+            return;
+        }
+        // If several answer, the strongest is the first.
+        let mut all: Vec<_> = slot.decodes.iter().collect();
+        all.sort_by(|a, b| b.snr.total_cmp(&a.snr));
+        for decode in all {
+            let is_new = run.contact.hear(&decode.message, decode.snr);
+            let with = run.contact.with();
+            if decode.message.is_for(&own) && decode.message.from() == with && with.is_some() {
+                run.owed = true;
+                run.since.get_or_insert(start);
+            }
+            if is_new {
+                run.tries = 0;
+            }
+        }
+    }
+
+    /// Sends what is next when its slot begins. Runs with every tick.
+    pub(super) fn follow_ft8_sending(&mut self) {
+        let time = now();
+        let (reads, allowed) = (self.is_on(READ), self.sends_on_air());
+        let (dial, protocol) = (self.ft8_dial(), self.ft8_protocol());
+        let busy = self.is_testing();
+        let read = self.ft8.last.map(|l| l.0);
+        let Some(run) = &mut self.ft8.sending.run else {
+            return;
+        };
+        if let Some(until) = run.out {
+            if busy {
+                return;
+            }
+            run.out = None;
+            let (cut, tested) = (time < until - SHORT, !run.on_air);
+            run.contact.sent();
+            if tested {
+                self.ft8.sending.run = None;
+                return self.say(
+                    "The message is in the recordings. \"Send on the air\" lets it leave the antenna",
+                );
+            }
+            // Whoever ended it does not want the next one either.
+            if cut {
+                return self.end_ft8();
+            }
+        }
+        let moved = dial.is_none_or(|d| (d - run.dial).abs() > NEAR) || protocol != run.protocol;
+        if moved || !reads || (run.on_air && !allowed) || run.contact.step() == Step::Done {
+            return self.end_ft8();
+        }
+        let (number, into) = slot_at(run.protocol, time);
+        let (wait, latest) = waits(run.protocol);
+        let is_ours = number.is_multiple_of(2) == run.even;
+        if busy || !is_ours || run.last == Some(number) || into > latest {
+            return;
+        }
+        // The answer to the last message may still be read.
+        let before = (number - 1) as f64 * run.protocol.slot();
+        if into < wait && read.is_none_or(|r| r < before - 1.0) {
+            return;
+        }
+        // The goodbye is only said again if the other station asks again.
+        if run.contact.step() == Step::Received && run.last.is_some() && !run.owed {
+            return self.end_ft8();
+        }
+        if run.tries >= MOST {
+            let who = run.contact.with().map(str::to_string);
+            self.end_ft8();
+            return self.say(match who {
+                Some(call) => format!("{call} does not answer"),
+                None => "Nobody answered".into(),
+            });
+        }
+        let Some(message) = run.contact.message() else {
+            return self.end_ft8();
+        };
+        if let Err(why) = self.send_ft8(&message, protocol, into) {
+            self.end_ft8();
+            return self.say(why);
+        }
+        if let Some(run) = &mut self.ft8.sending.run {
+            run.last = Some(number);
+            run.tries += 1;
+            run.owed = false;
+            run.on_air = allowed;
+            let slot = number as f64 * run.protocol.slot();
+            run.out = Some(slot + START + run.protocol.length());
+        }
+    }
+
+    fn send_ft8(&mut self, message: &Message, protocol: Protocol, into: f64) -> Result<(), String> {
+        let tone = self.ft8.sending.tone.unwrap_or(USUAL);
+        let whole = sound(protocol, message, tone, RATE).ok_or("This cannot be sent")?;
+        self.at(At::On(Screen::Ft8), |s| {
+            if s.receiver().is_none_or(|r| r.mode != Mode::Usb) {
+                return Err("FT8 and FT4 are sent in USB, choose it first".into());
+            }
+            s.send_message(Sent::Sound(part(&whole, into).into()))
+        })
+    }
+
+    /// What is or would be sent, and when.
+    pub fn ft8_sending_words(&self) -> [String; 2] {
+        let tone = match self.ft8.sending.tone {
+            Some(tone) => format!("{tone:.0} Hz"),
+            None => "a free tone".into(),
+        };
+        let Some(run) = &self.ft8.sending.run else {
+            let about = match self.sends_on_air() {
+                true => format!("On the air at {tone}"),
+                false => format!("Into a recording, at {tone}"),
+            };
+            return ["Nothing is being sent".into(), about];
+        };
+        let message = run.contact.message().map(|m| m.to_string());
+        let message = message.unwrap_or_default();
+        if self.is_ft8_out() {
+            let how = match self.is_on_air() {
+                true => "On the air",
+                false => "Into a recording",
+            };
+            return [message, format!("{how} now, at {tone}")];
+        }
+        let (number, into) = slot_at(run.protocol, now());
+        let is_ours = number.is_multiple_of(2) == run.even && into < waits(run.protocol).1;
+        let slots = match number.is_multiple_of(2) == run.even {
+            _ if is_ours && run.last != Some(number) => 0.0,
+            true => 2.0,
+            false => 1.0,
+        };
+        let left = (slots * run.protocol.slot() - into).max(0.0).ceil();
+        [message, format!("In {left:.0} s at {tone}")]
+    }
+
+    pub(super) fn ft8_sending_state(&self) -> Value {
+        let run = self.ft8.sending.run.as_ref();
+        let words = self.ft8_sending_words();
+        json!({
+            "running": run.is_some(),
+            "message": run.and_then(|r| r.contact.message()).map(|m| m.to_string()),
+            "with": run.and_then(|r| r.contact.with()),
+            "now": self.is_ft8_out(),
+            "on_the_air": self.sends_on_air(),
+            "tries": run.map(|r| r.tries),
+            "tone_hz": self.ft8.sending.tone,
+            "status": words[1],
+        })
+    }
+
+    /// Where the frequency on the air lies above the received one, with a converter.
+    pub(super) fn ft8_shift(&self) -> f64 {
+        let rx = self.receivers.get(self.selected_on(Screen::Ft8));
+        rx.map_or(0.0, |rx| self.on_air(rx) - rx.received())
+    }
+}
+
+/// The receiver may move by so many Hz during a contact.
+const NEAR: f64 = 20.0;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finds_a_place_where_nobody_is() {
+        assert_eq!(free_tone(&[], 50.0), 1_500.0);
+        let tone = free_tone(&[1_480.0, 1_560.0, 1_400.0], 50.0);
+        assert!(
+            [1_480.0, 1_560.0, 1_400.0]
+                .iter()
+                .all(|u: &f64| (u - tone).abs() >= 65.0)
+        );
+        assert!((tone - 1_500.0).abs() < 200.0, "{tone}");
+        // In a full band it is still inside.
+        let full: Vec<f64> = (0..300).map(|i| f64::from(i) * 10.0).collect();
+        assert!((SENT.0..=SENT.1).contains(&free_tone(&full, 50.0)));
+    }
+
+    #[test]
+    fn a_late_message_begins_in_the_middle() {
+        let whole = vec![1.0; 48_000];
+        let early = part(&whole, 0.1);
+        assert_eq!(early.len(), 48_000 + 14_400);
+        assert!(early[..14_399].iter().all(|x| *x == 0.0) && early[14_400] > 0.9);
+        let late = part(&whole, 0.9);
+        assert_eq!((late.len(), late[0]), (24_000, 0.0));
+        assert!(late[RISE] > 0.9);
+        assert!(part(&whole, 5.0).is_empty());
+    }
+
+    #[test]
+    fn slots_begin_with_the_minute() {
+        assert_eq!(slot_at(Protocol::Ft8, 61.0), (4, 1.0));
+        assert_eq!(slot_at(Protocol::Ft4, 61.0), (8, 1.0));
+    }
+}

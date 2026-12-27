@@ -3,10 +3,11 @@
 //! The FT8 screen: everybody who is heard in FT8 or FT4 at once, as a list and on a waterfall of the channel.
 //!
 //! The engine reads the messages at the frequency of this screen's receiver, also while another screen is open and
-//! without sound. Reading is off at every start.
+//! without sound. Reading is off at every start. Calls and answers are in [`send`].
 
 pub mod reports;
 mod sample;
+pub mod send;
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
@@ -86,6 +87,17 @@ pub enum Worked {
     Same,
 }
 
+/// A contact that is to be written down. A report that is not known is empty.
+struct Done {
+    call: String,
+    grid: String,
+    start: f64,
+    protocol: Protocol,
+    frequency: f64,
+    sent: String,
+    received: String,
+}
+
 /// A message, with what the screen shows of it.
 #[derive(Clone, Debug)]
 pub struct Heard {
@@ -146,6 +158,7 @@ pub struct Ft8 {
     /// The middle of how late the stations of the last slots were.
     late: Option<f32>,
     pub reports: Reports,
+    pub sending: send::Sending,
     sample: Option<Sample>,
 }
 
@@ -179,6 +192,7 @@ impl Default for Ft8 {
             last: None,
             late: None,
             reports: Reports::default(),
+            sending: send::Sending::default(),
             sample: None,
         }
     }
@@ -276,7 +290,7 @@ impl Station {
         if !self.is_on(READ) {
             self.ft8.sample = None;
             self.ft8.last = None;
-            return;
+            return self.stop_ft8();
         }
         let (mut slots, mut rows) = (Vec::new(), Vec::new());
         let device = self.ft8_radio().map(|r| r.device);
@@ -300,6 +314,7 @@ impl Station {
         for slot in slots {
             self.take_slot(slot);
         }
+        self.follow_ft8_sending();
         // Contacts can come from other devices too.
         if self.ticks.is_multiple_of(80) {
             self.look_up_worked();
@@ -390,14 +405,14 @@ impl Station {
         let own = self.text("Callsign").trim().to_uppercase();
         let home = Location::from_grid(self.text("Grid locator"));
         // Through a converter it is somewhere else on the air.
-        let rx = self.receivers.get(self.selected_on(Screen::Ft8));
-        let shift = rx.map_or(0.0, |rx| self.on_air(rx) - rx.received());
+        let shift = self.ft8_shift();
         // A recording was sent at another time, and nobody sent the samples.
         let is_live = self
             .ft8_radio()
             .is_some_and(|r| !r.is_sample() && !r.is_recording());
         self.ft8.slots += 1;
         self.ft8.last = Some((start, slot.decodes.len()));
+        self.hear_ft8_answer(&slot, start);
         if slot.decodes.len() >= AGREE && is_live {
             let mut late: Vec<f32> = slot.decodes.iter().map(|d| d.late).collect();
             late.sort_by(f32::total_cmp);
@@ -527,24 +542,37 @@ impl Station {
         let heard = heard.ok_or("This message is gone")?;
         let call = heard.call.clone();
         let call = call.ok_or("Nobody knows who sent this message")?;
-        let (date, time) = (date_at(heard.start), clock_at(heard.start));
+        self.log_ft8(Done {
+            grid: self.ft8_grid(&call),
+            start: heard.start,
+            protocol: heard.protocol,
+            frequency: heard.frequency,
+            sent: heard.report(),
+            received: self.report_from(&call).unwrap_or_default(),
+            call,
+        })
+    }
+
+    fn log_ft8(&mut self, done: Done) -> Result<String, String> {
+        let call = done.call;
+        let (date, time) = (date_at(done.start), clock_at(done.start));
         let entry = {
             let mut entry = self.new_entry(&call);
             entry.set("QSO_DATE", &date.replace('-', ""));
             entry.set("TIME_ON", &time.replace(':', ""));
-            entry.set_mode(heard.protocol.name());
-            entry.set_frequency(heard.frequency.round());
-            entry.set("GRIDSQUARE", &self.ft8_grid(&call));
-            entry.set("RST_SENT", &heard.report());
-            entry.set("RST_RCVD", &self.report_from(&call).unwrap_or_default());
+            entry.set_mode(done.protocol.name());
+            entry.set_frequency(done.frequency.round());
+            entry.set("GRIDSQUARE", &done.grid);
+            entry.set("RST_SENT", &done.sent);
+            entry.set("RST_RCVD", &done.received);
             entry
         };
         let words = |time: f64| format!("{} {}", date_at(time), &clock_at(time)[..5]);
-        let around = words(heard.start - SAME)..=words(heard.start + SAME);
-        let band = heard.band();
+        let around = words(done.start - SAME)..=words(done.start + SAME);
+        let band = band_words(done.frequency);
         let is_same = |c: &crate::records::Contact| {
             let before = (c.call.as_str(), c.band.as_str(), c.mode.as_str());
-            before == (call.as_str(), band.as_str(), heard.protocol.name())
+            before == (call.as_str(), band.as_str(), done.protocol.name())
                 && around.contains(&format!("{} {}", c.date, c.time))
         };
         if self.contacts.iter().any(is_same) {
@@ -647,6 +675,7 @@ impl Station {
     pub fn ft8_waterfall(&self, cx: &mut Context<Self>) -> Stateful<gpui::Div> {
         let (scope, places) = (self.ft8.scope.clone(), self.ft8.notes.clone());
         let (notes, starts) = self.ft8_notes();
+        let own = self.ft8_own_tone();
         let look = self.ft8_radio().map(|radio| {
             let rx = self.receivers.get(self.selected_on(Screen::Ft8));
             let dial = rx.map_or(radio.center, |r| r.received());
@@ -669,6 +698,10 @@ impl Station {
                         let Some(look) = look else { return };
                         let mut scope = scope.borrow_mut();
                         scope.paint(bounds, &look, window, cx);
+                        if let Some((tone, width)) = own {
+                            let dial = look.center - TONES.1 / 2.0;
+                            scope.paint_place(dial + tone, width, window, cx);
+                        }
                         *places.borrow_mut() = scope.paint_notes(&notes, &starts, window, cx);
                     },
                 )
@@ -686,8 +719,18 @@ impl Station {
             let near = bounds.dilate(gpui::px(3.0));
             near.contains(&place).then_some(*id)
         });
-        if let Some(id) = found {
-            self.choose_heard(id);
+        let hz = self.ft8.scope.borrow().hz_at(place);
+        match (found, hz, self.ft8_radio().map(|r| r.device)) {
+            (Some(id), ..) => self.choose_heard(id),
+            (None, Some(hz), Some(_)) => {
+                let rx = self.receivers.get(self.selected_on(Screen::Ft8));
+                let tone = rx.map(|rx| hz - rx.received());
+                // The signal lies around the place that was touched.
+                if let Some(tone) = tone {
+                    self.set_ft8_tone(tone - self.ft8_protocol().width() / 2.0);
+                }
+            }
+            _ => {}
         }
     }
 
@@ -706,6 +749,7 @@ impl Station {
             "messages": self.ft8.heard.len(),
             "reported": self.ft8.reports.sent,
             "report_problem": self.ft8.reports.problem(),
+            "sending": self.ft8_sending_state(),
         })
     }
 
@@ -757,13 +801,19 @@ impl Station {
             "stop" if on => self.toggle(READ),
             "stop" => {}
             "clear" => self.clear_ft8(),
+            "call" => self.call_ft8()?,
+            "answer" => {
+                let number = number.ok_or("number is missing, it is in the list")?;
+                self.answer_ft8(number)?;
+            }
+            "stop_sending" => self.stop_ft8(),
             "log" => {
                 let number = number.ok_or("number is missing, it is in the list")?;
                 return Ok(json!({"message": self.log_heard(number)?}));
             }
             other => {
                 return Err(format!(
-                    "There is no action \"{other}\". Possible: list, start, stop, clear, log"
+                    "There is no action \"{other}\". Possible: list, start, stop, clear, log, call, answer, stop_sending"
                 ));
             }
         }

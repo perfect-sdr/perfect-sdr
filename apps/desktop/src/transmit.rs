@@ -251,7 +251,7 @@ impl Station {
     /// Without a receiver there is nothing to send on the frequency of.
     pub fn sending_way(&self) -> &'static str {
         match self.receiver() {
-            _ if !self.has_columns() => SAME,
+            _ if !self.has_columns() || self.place() == Screen::Ft8 => SAME,
             None => OTHER,
             Some(_) => self.option(WAY),
         }

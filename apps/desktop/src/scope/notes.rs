@@ -4,7 +4,7 @@
 
 use std::time::Instant;
 
-use gpui::{App, Bounds, Pixels, TextAlign, Window, point, px, rgb, size};
+use gpui::{App, Bounds, Pixels, Point, TextAlign, Window, point, px, rgb, size};
 
 use super::{GUTTER, Pen, SCALE, Scope};
 use crate::theme::*;
@@ -41,6 +41,48 @@ impl Scope {
         self.push_row(frame);
         if let Some(row) = self.rows.back_mut() {
             row.time = time;
+        }
+    }
+
+    /// The frequency at a place of the waterfall that was painted last.
+    pub fn hz_at(&self, place: Point<Pixels>) -> Option<f64> {
+        let x = f32::from(place.x - self.bounds.origin.x) - GUTTER;
+        let width = f32::from(self.bounds.size.width) - GUTTER - self.levels;
+        let (center, span) = self.seen;
+        let is_inside = self.bounds.contains(&place) && width > 0.0 && (0.0..width).contains(&x);
+        is_inside.then(|| center + (f64::from(x / width) - 0.5) * span)
+    }
+
+    /// Marks where the own signal goes, over spectrum and waterfall.
+    pub fn paint_place(&self, hz: f64, width: f64, window: &mut Window, cx: &mut App) {
+        let (w, h) = (
+            f32::from(self.bounds.size.width),
+            f32::from(self.bounds.size.height),
+        );
+        let room = w - GUTTER - self.levels;
+        let (center, span) = self.seen;
+        let x_of = |hz: f64| GUTTER + ((hz - center) / span + 0.5) as f32 * room;
+        let (from, to) = (x_of(hz), x_of(hz + width));
+        if room < 40.0 || from < GUTTER || to > GUTTER + room {
+            return;
+        }
+        let mut pen = Pen {
+            left: f32::from(self.bounds.origin.x),
+            top: f32::from(self.bounds.origin.y),
+            window,
+            cx,
+        };
+        let above = (h * self.part).round();
+        pen.rect(from, 0.0, to - from, above, clear(hue().accent, 0x30));
+        for x in [from - 1.0, to] {
+            pen.rect(x, 0.0, 1.0, above, rgb(hue().accent));
+            pen.rect(
+                x,
+                above + SCALE,
+                1.0,
+                h - above - SCALE,
+                clear(hue().accent, 0x80),
+            );
         }
     }
 
