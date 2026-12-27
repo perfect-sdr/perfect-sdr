@@ -525,6 +525,7 @@ impl Station {
                 .cursor_pointer()
                 .child(icon(picture, 23.0, color))
                 .child(name)
+                .pressed(tab == open)
                 .on_click(Self::act(cx, move |s| s.open_tab(tab)))
         });
         let tabs: Vec<_> = tabs.collect();
