@@ -70,3 +70,68 @@ fn run(inbox: &Receiver<Order>, shared: &Mutex<Reading>) {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use perfect_sdr_dsp::AUDIO_RATE;
+    use perfect_sdr_dsp::morse::key;
+
+    use super::*;
+
+    /// Where a station is heard that is tuned exactly, in Hz.
+    const PITCH: f64 = 700.0;
+
+    /// The sound of a station that sends this at 20 words per minute, received at `hz`.
+    fn station(text: &str, hz: f64) -> Vec<Order> {
+        let step = std::f64::consts::TAU * PITCH / f64::from(AUDIO_RATE);
+        let mut sound: Vec<f32> = (key(text, 20.0).iter().enumerate())
+            .map(|(i, down)| down * 0.1 * (i as f64 * step).sin() as f32)
+            .collect();
+        sound.resize(sound.len() + AUDIO_RATE as usize, 0.0);
+        (sound.chunks(960))
+            .map(|block| Order::Sound(block.to_vec(), hz))
+            .collect()
+    }
+
+    /// What is written down after all of this.
+    fn written(orders: Vec<Order>) -> String {
+        let (sender, inbox) = std::sync::mpsc::channel();
+        for order in orders {
+            sender.send(order).unwrap();
+        }
+        drop(sender);
+        let shared = Mutex::default();
+        run(&inbox, &shared);
+        shared.into_inner().unwrap().text.trim().to_owned()
+    }
+
+    #[test]
+    fn another_station_begins_a_new_line() {
+        let mut orders = station("PARIS TEST", 7_030_000.0);
+        orders.extend(station("LONDON", 7_035_000.0));
+        assert_eq!(written(orders), "PARIS TEST\nLONDON");
+    }
+
+    #[test]
+    fn fine_tuning_stays_on_the_line() {
+        let mut orders = station("PARIS TEST", 7_030_000.0);
+        orders.extend(station("LONDON", 7_030_100.0));
+        assert_eq!(written(orders), "PARIS TEST LONDON");
+    }
+
+    #[test]
+    fn the_end_of_the_sound_ends_the_line() {
+        let mut orders = station("PARIS TEST", 7_030_000.0);
+        orders.push(Order::End);
+        orders.extend(station("LONDON", 7_030_000.0));
+        assert_eq!(written(orders), "PARIS TEST\nLONDON");
+    }
+
+    #[test]
+    fn clearing_forgets_what_came_before() {
+        let mut orders = station("PARIS TEST", 7_030_000.0);
+        orders.push(Order::Clear);
+        orders.extend(station("LONDON", 7_030_000.0));
+        assert_eq!(written(orders), "LONDON");
+    }
+}
