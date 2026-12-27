@@ -7,5 +7,7 @@ publish.workspace = true
 
 [dependencies]
 perfect-sdr-wait.workspace = true
+regex.workspace = true
 roxmltree.workspace = true
 serde_json.workspace = true
+toml.workspace = true
