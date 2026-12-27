@@ -16,6 +16,7 @@ mod pictures;
 mod play;
 mod sample;
 pub mod scan;
+mod slots;
 mod telegraph;
 mod transmit;
 mod transponder;
@@ -41,6 +42,7 @@ use file::{Early, Recorder};
 pub use file::{Format, Recorded};
 use history::{Block, History, Past, Replay, value};
 use pace::Pace;
+pub use perfect_sdr_dsp::ft8;
 pub use perfect_sdr_dsp::identify::{Finding, Guess, Kind as SignalKind, LEAST_SNR};
 pub use perfect_sdr_dsp::morse::Reading as MorseReading;
 use perfect_sdr_dsp::qo100::Heard;
@@ -59,6 +61,8 @@ pub use pictures::ReceivedPicture;
 use pictures::{Order, Television};
 pub use play::{Band, band_in, has_two_channels, play, seconds_of};
 pub use sample::{SAMPLE_FREQUENCY, SAMPLE_NAME, sample_recording};
+use slots::Slots;
+pub use slots::{Slot, SlotChannel};
 use telegraph::Telegraph;
 pub use transmit::{Aerial, Message, SendPlan, SendState, SoundFeed, Transmission, Way};
 use transponder::{Lookout, Reception};
@@ -320,6 +324,7 @@ enum Command {
     PictureMode(Option<PictureMode>),
     PictureChannel(Option<PictureChannel>),
     ClearMorse,
+    Slots(Option<SlotChannel>),
     Examine(Option<(f64, f64)>),
     History(Duration, Duration),
     Rewind(Option<Instant>),
@@ -335,6 +340,7 @@ struct Shared {
     record_error: Mutex<Option<String>>,
     pictures: Arc<pictures::Shared>,
     morse: Arc<Mutex<MorseReading>>,
+    slots: Arc<Mutex<VecDeque<Slot>>>,
     transponder: Arc<Mutex<Option<TransponderReport>>>,
     examination: Arc<examine::Shared>,
     tape: Mutex<Option<Tape>>,
@@ -388,6 +394,7 @@ impl Engine {
             replay: None,
             television: Television::start(shared.pictures.clone()),
             telegraph: Telegraph::start(shared.morse.clone()),
+            slots: None,
             picture_mode: None,
             picture_channel: None,
             picture_demod: None,
@@ -535,6 +542,16 @@ impl Engine {
     /// Forgets the text of [`Engine::morse`].
     pub fn clear_morse(&self) {
         self.send(Command::ClearMorse);
+    }
+
+    /// Reads FT8 or FT4 on this channel, `None` stops it. As for pictures, the radio does not move for it.
+    pub fn read_slots(&self, channel: Option<SlotChannel>) {
+        self.send(Command::Slots(channel));
+    }
+
+    /// What was read since the last call in slots that are complete, oldest first. Empty slots are in it too.
+    pub fn take_slots(&self) -> Vec<Slot> {
+        lock(&self.shared.slots).drain(..).collect()
     }
 
     /// Finds out what kind of signal is between two frequencies in Hz. This takes a few seconds; the answer is in
@@ -811,6 +828,8 @@ struct Worker {
     replay: Option<Replay>,
     television: Television,
     telegraph: Telegraph,
+    /// What reads FT8 or FT4, where, and the receiver for it while the channel is in the band.
+    slots: Option<(Slots, SlotChannel, Option<Demodulator>)>,
     picture_mode: Option<PictureMode>,
     /// `None` looks for pictures in what is heard.
     picture_channel: Option<PictureChannel>,
@@ -976,6 +995,7 @@ impl Worker {
             }
             Command::PictureChannel(channel) => self.picture_channel = channel,
             Command::ClearMorse => self.telegraph.give(telegraph::Order::Clear),
+            Command::Slots(channel) => self.use_slots(channel),
             Command::Transponder(beacon) => self.beacon = beacon,
             Command::Examine(part) => {
                 let (shared, settings) = (&self.shared.examination, &self.settings);
@@ -1037,6 +1057,48 @@ impl Worker {
             }
             None => demodulator(&settings),
         });
+    }
+
+    /// Begins to read slots on a channel, or goes on with another one.
+    fn use_slots(&mut self, channel: Option<SlotChannel>) {
+        let old = self.slots.take();
+        let Some(channel) = channel else { return };
+        self.slots = Some(match old {
+            Some(old) if old.1 == channel => old,
+            old => {
+                let shared = || Slots::start(self.shared.slots.clone());
+                let slots = old.map_or_else(shared, |(slots, ..)| slots);
+                slots.give(slots::Order::Channel(channel.clone()));
+                (slots, channel, None)
+            }
+        });
+        self.tune_slots(true);
+    }
+
+    /// Brings the receiver for slots up to date.
+    fn tune_slots(&mut self, is_new: bool) {
+        let Some((_, channel, demod)) = &mut self.slots else {
+            return;
+        };
+        let settings = Settings {
+            frequency: channel.frequency,
+            mode: Mode::Usb,
+            processing: Processing {
+                width: Some(ft8::TONES.1),
+                ..Default::default()
+            },
+            squelch_db: None,
+            ..self.settings.clone()
+        };
+        let offset = settings.frequency - settings.center;
+        *demod = match demod.take().filter(|_| !is_new) {
+            _ if offset.abs() > settings.reach() => None,
+            Some(mut demod) => {
+                demod.set_offset(offset);
+                Some(demod)
+            }
+            None => Some(demodulator(&settings)),
+        };
     }
 
     /// Keeps the watch over the transponder up to date.
@@ -1228,6 +1290,7 @@ impl Worker {
             self.finish(Kind::Signal, file);
         }
         self.tune_pictures(rate_changed);
+        self.tune_slots(rate_changed);
         let new = &self.settings;
         let Some(control) = self.session.as_mut().and_then(|s| s.control.as_mut()) else {
             return;
@@ -1357,6 +1420,15 @@ impl Worker {
                 false => sound.to_vec(),
             };
             self.television.give(Order::Sound(sound, watched));
+        }
+        if let Some((slots, _, Some(demod))) = &mut self.slots {
+            self.unheard.clear();
+            demod.process(samples, &mut self.unheard);
+            // While settling it is the sound of another frequency.
+            let part = if settling { 0.0 } else { 1.0 };
+            let sound = demod.plain().iter().map(|x| x * part).collect();
+            let is_recording = self.fixed.is_some();
+            slots.give(slots::Order::Sound(sound, SystemTime::now(), is_recording));
         }
         if !settling && self.examiner.as_mut().is_some_and(|e| !e.give(samples)) {
             self.examiner = None;
