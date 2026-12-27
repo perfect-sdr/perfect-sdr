@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.28.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.27.0...v0.28.0) (2026-12-27)
+
+
+### Features
+
+* **desktop:** give the signal more room than the picture on the SSTV screen ([4109f3a](https://github.com/perfect-sdr/perfect-sdr/commit/4109f3af6b5f30d07a0dc8b4e13184b05919d659))
+
 ## [0.27.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.26.2...v0.27.0) (2026-12-27)
 
 
