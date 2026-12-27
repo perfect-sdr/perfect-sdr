@@ -835,6 +835,7 @@ pub struct Station {
     pub history: Vec<(f64, Mode, f64)>,
 
     pub sky: Sky,
+    pub awards: crate::awards::Awards,
     /// Satellites that can be added.
     pub catalog: Catalog,
     pub finder: Finder,
@@ -1154,6 +1155,7 @@ impl Station {
             defaults: Defaults::default(),
             history: Vec::new(),
             sky: Sky::new(),
+            awards: crate::awards::Awards::default(),
             catalog: Catalog::default(),
             finder: Finder::default(),
             directory: Directory::default(),

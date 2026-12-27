@@ -5,6 +5,7 @@
 mod address;
 mod anonymous;
 mod atlas;
+mod awards;
 mod borders;
 mod card;
 mod cards;

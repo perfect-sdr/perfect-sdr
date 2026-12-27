@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: MPL-2.0
+
+name = "World Wide Flora and Fauna, hunter"
+short = "WWFF hunter"
+about = "Nature areas that you have worked. WWFF counts the logs of the stations there, so no confirmation is needed."
+link = "https://wwff.co/awards/global-awards"
+counts = "wwff"
+need = 10
+levels = [44, 88, 132, 176, 220, 264, 308, 352, 396, 444, 544, 644, 744, 844, 944]
+list = "WWFF"

@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: MPL-2.0
+
+name = "Worked ITU Zones"
+short = "WITUZ"
+about = "Contacts with 70 zones of the ITU on 80, 40, 20, 15 and 10 m. The award is from the RSGB."
+link = "https://rsgb.org/main/operating/amateur-radio-awards/rsgb-hf-awards/"
+counts = "itu_zone"
+need = 70
+numbers = 75
+bands = ["80 m", "40 m", "20 m", "15 m", "10 m"]
+satellites = "no"
+confirm = ["card", "LoTW"]
+credit = "WITUZ"

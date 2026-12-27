@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: MPL-2.0
+
+name = "Parks on the Air, activator"
+short = "POTA activator"
+about = "Parks from which you have made at least 10 contacts on one day in UTC."
+link = "https://parksontheair.com"
+counts = "own_pota"
+contacts = 10
+per_day = true
+list = "POTA"

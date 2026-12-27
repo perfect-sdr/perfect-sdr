@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: MPL-2.0
+
+name = "Worked All Europe"
+short = "WAE"
+about = "The countries of Europe in the list of the DARC, in which some islands count for themselves. The classes also need points for bands, see the rules."
+link = "https://www.darc.de/en/der-club/referate/committee-dx/diplome/"
+counts = "european"
+confirm = ["card", "LoTW", "eQSL", "DCL"]
+credit = "WAE"

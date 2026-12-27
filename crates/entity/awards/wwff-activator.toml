@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: MPL-2.0
+
+name = "World Wide Flora and Fauna, activator"
+short = "WWFF activator"
+about = "Nature areas from which you have made at least 44 contacts, also over several days. 11 are needed."
+link = "https://wwff.co/awards/global-awards"
+counts = "own_wwff"
+contacts = 44
+need = 11
+levels = [22, 33, 44, 55, 66, 77, 88, 99, 110]
+list = "WWFF"

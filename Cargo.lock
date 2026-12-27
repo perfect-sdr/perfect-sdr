@@ -4320,6 +4320,7 @@ dependencies = [
  "perfect-sdr-android",
  "perfect-sdr-dsp",
  "perfect-sdr-engine",
+ "perfect-sdr-entity",
  "perfect-sdr-logbook",
  "perfect-sdr-orbit",
  "perfect-sdr-propagation",
@@ -4372,6 +4373,16 @@ dependencies = [
  "perfect-sdr-dsp",
  "perfect-sdr-source",
  "rtrb",
+]
+
+[[package]]
+name = "perfect-sdr-entity"
+version = "0.0.0"
+dependencies = [
+ "perfect-sdr-logbook",
+ "roxmltree",
+ "serde_json",
+ "toml 1.2.3+spec-1.1.0",
 ]
 
 [[package]]

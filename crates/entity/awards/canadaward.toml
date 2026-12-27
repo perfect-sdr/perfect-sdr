@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: MPL-2.0
+
+name = "Canadaward"
+short = "Canadaward"
+about = "All provinces and territories of Canada. The award is from Radio Amateurs of Canada."
+link = "https://www.rac.ca/operating/rac-operating-awards/"
+counts = "state"
+need = 13
+within = [1]
+confirm = ["card", "LoTW"]
+credit = "CANADAWARD"
+
+[items]
+NS = "Nova Scotia"
+QC = "Quebec"
+ON = "Ontario"
+MB = "Manitoba"
+SK = "Saskatchewan"
+AB = "Alberta"
+BC = "British Columbia"
+NT = "Northwest Territories"
+NB = "New Brunswick"
+NL = "Newfoundland and Labrador"
+YT = "Yukon"
+PE = "Prince Edward Island"
+NU = "Nunavut"

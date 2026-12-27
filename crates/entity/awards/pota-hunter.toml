@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: MPL-2.0
+
+name = "Parks on the Air, hunter"
+short = "POTA hunter"
+about = "Parks that you have worked. Parks on the Air counts the logs of the stations in the parks, so no confirmation is needed."
+link = "https://parksontheair.com"
+counts = "pota"
+need = 10
+levels = [20, 30, 40, 50, 75, 100, 200, 300, 400, 500, 1000]
+list = "POTA"

@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: MPL-2.0
+
+name = "Grid squares"
+short = "Grids"
+about = "A collection of all grid squares such as JO40, on every band."
+link = "https://www.arrl.org/grid-squares"
+counts = "grid"
+confirm = ["card", "LoTW"]

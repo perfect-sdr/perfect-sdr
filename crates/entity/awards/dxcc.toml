@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: MPL-2.0
+
+name = "DX Century Club"
+short = "DXCC"
+about = "Contacts with 100 countries of the DXCC list. Choose a band or a kind of mode to see the awards for it."
+link = "https://www.arrl.org/dxcc"
+counts = "entity"
+need = 100
+levels = [150, 200, 250, 300, 325, 331, 340]
+confirm = ["card", "LoTW"]
+credit = "DXCC"
+since = "1945-11-15"

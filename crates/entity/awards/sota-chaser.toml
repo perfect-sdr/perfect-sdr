@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: MPL-2.0
+
+name = "Summits on the Air, chaser"
+short = "SOTA chaser"
+about = "Points for summits that you have worked, once a day for each. Load the list of summits to count them. 1000 points make a Shack Sloth."
+link = "https://www.sota.org.uk"
+counts = "sota"
+points = true
+need = 1000
+list = "SOTA"

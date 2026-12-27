@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: MPL-2.0
+
+name = "Worked All Continents"
+short = "WAC"
+about = "Contacts with all six continents. The award is from the IARU."
+link = "https://www.iaru.org/on-the-air/worked-all-continents/"
+counts = "continent"
+need = 6
+confirm = ["card", "LoTW"]
+credit = "WAC"
+
+[items]
+AF = "Africa"
+AS = "Asia"
+EU = "Europe"
+NA = "North America"
+OC = "Oceania"
+SA = "South America"

@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: MPL-2.0
+
+name = "Worked All Zones"
+short = "WAZ"
+about = "Contacts with all 40 zones of CQ. Large countries have several, so check the zone of stations there."
+link = "https://cq-amateur-radio.com/cq_awards/cq_waz_awards/index_cq_waz_award.html"
+counts = "cq_zone"
+need = 40
+numbers = 40
+confirm = ["card", "LoTW", "eQSL"]
+credit = "CQWAZ"
+since = "1945-11-15"

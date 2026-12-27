@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: MPL-2.0
+
+name = "Worked All Prefixes"
+short = "WPX"
+about = "400 different prefixes, such as DL0 or W4. The award is from CQ."
+link = "https://cq-amateur-radio.com/cq_awards/cq_wpx_awards/cq_wpx_awards.html"
+counts = "prefix"
+need = 400
+levels = [450, 500, 550, 600, 750, 1000, 1500, 2000]
+confirm = ["card", "LoTW", "eQSL"]
+credit = "CQWPX"

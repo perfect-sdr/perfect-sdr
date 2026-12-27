@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: MPL-2.0
+
+name = "Summits on the Air, activator"
+short = "SOTA activator"
+about = "Summits from which you have made at least 4 contacts on one day in UTC."
+link = "https://www.sota.org.uk"
+counts = "own_sota"
+contacts = 4
+per_day = true
+list = "SOTA"

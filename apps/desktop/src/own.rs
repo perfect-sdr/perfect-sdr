@@ -305,6 +305,7 @@ impl Station {
 
     /// Finds the callsigns by which the logbook can be filtered: the own ones, and others that are in it.
     pub fn list_logged(&mut self) {
+        self.awards.forget();
         let own = self.own_callsigns();
         let own = own.iter().map(|o| capitals(o.call()));
         let mut calls: Vec<String> = Vec::new();

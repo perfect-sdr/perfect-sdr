@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: MPL-2.0
+
+name = "United States Counties"
+short = "USA-CA"
+about = "500 counties of the USA. The callbook or the log must have the county."
+link = "https://cq-amateur-radio.com/cq_awards/cq_usa_ca_awards/cq_usa_ca_awards.html"
+counts = "county"
+need = 500
+levels = [1000, 1500, 2000, 2500, 3000, 3077]
+within = [291, 6, 110]
+confirm = ["card", "LoTW", "eQSL"]
+credit = "USACA"

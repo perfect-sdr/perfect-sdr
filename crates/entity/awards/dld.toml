@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: MPL-2.0
+
+name = "Deutschland-Diplom"
+short = "DLD"
+about = "Local clubs of the DARC, each with a number that is called DOK. The callbook or the log must have it."
+link = "https://www.darc.de/en/der-club/referate/committee-dx/diplome/dld-deutschland-award/"
+counts = "dok"
+need = 100
+levels = [200, 300, 400, 500, 600, 700, 800, 900, 1000]
+confirm = ["card", "LoTW", "eQSL", "DCL"]
+credit = "DLD"

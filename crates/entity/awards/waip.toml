@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: MPL-2.0
+
+name = "Worked All Italian Provinces"
+short = "WAIP"
+about = "60 provinces of Italy. The award is from the ARI."
+link = "https://www.ari.it"
+counts = "state"
+need = 60
+within = [248, 225]
+confirm = ["card", "LoTW"]
+credit = "WAIP"

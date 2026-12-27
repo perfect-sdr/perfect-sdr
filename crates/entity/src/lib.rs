@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: MPL-2.0
+
+//! Who a callsign belongs to, and what a logbook is worth.
+//!
+//! [`Countries`] finds the DXCC entity, the zones and the place of a callsign. [`Worked`] says what of it was worked and
+//! confirmed before, for example to color spots. [`Award`] is read from a file and counts what a logbook has of it.
+//! [`Person`] is what a callbook knows about somebody. Nothing here reads files or asks the internet.
+
+mod award;
+mod country;
+mod lists;
+mod person;
+mod qso;
+mod way;
+mod worked;
+
+pub use award::{Award, Cell, Filter, Satellites, Score, Tally, built_in};
+pub use country::{Countries, Entity, Place, prefix};
+pub use lists::{Known, List};
+pub use person::{HamQth, Person, Qrz, read_hamqth, read_qrz};
+pub use qso::{BANDS, Class, Kind, Proof, Qso, SATELLITE, band_name};
+pub use way::{Way, way};
+pub use worked::{Standing, Status, Worked};

@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: MPL-2.0
+
+name = "Islands on the Air"
+short = "IOTA"
+about = "Groups of islands, such as EU-005 for Great Britain. 100 are needed."
+link = "https://www.iota-world.org"
+counts = "iota"
+need = 100
+levels = [200, 300, 400, 500, 600, 700, 800, 900, 1000]
+confirm = ["card"]
+credit = "IOTA"
+list = "IOTA"

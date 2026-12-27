@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: MPL-2.0
+
+name = "VHF/UHF Century Club"
+short = "VUCC"
+about = "Grid squares such as JO40, with an award for each band from 6 m on and one for satellites."
+link = "https://www.arrl.org/vucc"
+counts = "grid"
+confirm = ["card", "LoTW"]
+credit = "VUCC"
+since = "1983-01-01"
+
+[band_need]
+"6 m" = 100
+"2 m" = 100
+"1.25 m" = 50
+"70 cm" = 50
+"33 cm" = 25
+"23 cm" = 25
+"13 cm" = 10
+"9 cm" = 5
+"6 cm" = 5
+"3 cm" = 5
+Satellite = 100
