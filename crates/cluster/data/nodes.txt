@@ -1,0 +1,74 @@
+# Public nodes that DX spots can be read from.
+#
+# title | country | host:port | software | skimmers
+#
+# Software is DXSpider, CC Cluster, AR-Cluster or - for other services. "skimmers" at the end says that the node is
+# known to pass on the spots of automatic receivers. Lines with # are comments.
+#
+# Collected on 2026-12-27 from what these pages say. No node was asked whether it answers.
+#   https://www.ng3k.com/Misc/cluster.html (says it was changed on 2026-11-23)
+#   Announcements of nodes on https://www.dxwatch.com on 2026-12-26 (the block "From announcements")
+#   https://forum.hamalert.org and https://www.reversebeacon.net for the services at the end
+
+Germany | Germany | dx.da0bcc.de:7300 | DXSpider
+England | England | dxspider.co.uk:7300 | DXSpider | skimmers
+England 2 | England | dxc.hamserve.uk:7300 | DXSpider | skimmers
+Spain | Spain | dxfun.com:8000 | DXSpider
+
+# Europe
+Belgium, Kortrijk | Belgium | on0dxk.dyndns.org:8000 | DXSpider
+Belgium, Limburg | Belgium | nolcluster.on8ar.eu:7300 | AR-Cluster
+Bulgaria, Sofia | Bulgaria | cluster.lz7aa.com:7300 | CC Cluster | skimmers
+Denmark, Odense | Denmark | oz5bbs.dk:8000 | DXSpider
+England, West Sussex | England | 81.149.0.149:7300 | CC Cluster
+France, Gaillac | France | cluster.f1led.fr:7300 | DXSpider
+Ireland, Mayo | Ireland | ei7mre.ath.cx:7300 | DXSpider
+Italy, Battipaglia | Italy | ik8hjc.dyndns.org:8000 | DXSpider
+Italy, Limbiate | Italy | ik2duw.homepc.it:7300 | DXSpider
+Italy, Lucca | Italy | ik5pwj-6.dyndns.org:8000 | DXSpider
+Italy, Naples | Italy | dx.iz8mbw.net:7300 | DXSpider
+Italy, Ravenna | Italy | ik4icz-5.dyndns.org:7300 | CC Cluster | skimmers
+Netherlands, Emmen | Netherlands | 77.174.195.163:7388 | DXSpider
+Netherlands, Ermelo | Netherlands | pa1rbz.dyndns.org:9000 | DXSpider
+Netherlands, Rotterdam | Netherlands | dxc.pi4cc.nl:8000 | -
+Russia, Obninsk | Russia | dx.feerc.ru:8000 | -
+Slovenia, Cerkno | Slovenia | s50clx.si:41112 | DXSpider | skimmers
+Spain, Madrid | Spain | ea4ure.com:7300 | DXSpider
+Ukraine, Kyiv | Ukraine | dx.net.ua:7300 | DXSpider
+
+# North America
+Canada, Calgary | Canada | dx.middlebrook.ca:8000 | DXSpider
+Canada, Moncton | Canada | www.ve9sc.com:6300 | DXSpider
+USA, Alabama | United States | k4zr.no-ip.org:7300 | DXSpider
+USA, California, Castro Valley | United States | w6cua.no-ip.org:7300 | AR-Cluster
+USA, California, Hemet | United States | n7od.pentux.net:7300 | DXSpider
+USA, California, Nipomo | United States | n6ws.no-ip.org:7300 | DXSpider
+USA, California, San Jose | United States | spottedham.com:7300 | DXSpider
+USA, California, Santa Barbara | United States | ucsbdx.ece.ucsb.edu:7300 | DXSpider
+USA, Connecticut | United States | cluster.n2wq.com:7373 | CC Cluster
+USA, Florida | United States | dxc.n4zkf.com:7373 | CC Cluster
+USA, Illinois, Bensenville | United States | dxc.f2f.us:7300 | DXSpider
+USA, Illinois, Lisle | United States | dx.svs.com:7300 | DXSpider
+USA, Illinois, Marshall | United States | dxc.ai9t.com:7300 | AR-Cluster
+USA, Indiana | United States | dxc.w9pa.net:7373 | AR-Cluster | skimmers
+USA, Iowa | United States | k0wl.ddns.net:7373 | AR-Cluster
+USA, Kentucky | United States | nd4x.com:7373 | CC Cluster
+USA, Maryland, Abingdon | United States | dxc.wb3ffv.us:7300 | DXSpider
+USA, Maryland, Glenwood | United States | w3lpl.net:7373 | AR-Cluster | skimmers
+USA, Massachusetts, Marlborough | United States | dx.w1nr.net:23 | DXSpider
+USA, Massachusetts, Peru | United States | k1ttt.net:7373 | AR-Cluster
+USA, Texas | United States | dxc.wa9pie.net:8000 | DXSpider
+USA, Virginia | United States | dxc.w4mya.us:7373 | CC Cluster | skimmers
+
+# Asia and Oceania
+Malaysia, Kuala Lumpur | Malaysia | 9m2pju.hamradio.my:7300 | DXSpider
+New Zealand, Waikanae | New Zealand | zl2arn.ddns.net:7300 | DXSpider
+
+# From announcements
+Italy, Rimini | Italy | ik4pkl.ddns.net:7300 | DXSpider
+Poland | Poland | dxcluster.pl:7300 | DXSpider
+
+# Services that are no DX cluster. HamAlert wants its own user name and password and sends only what one asked it for.
+Reverse Beacon Network, CW and RTTY | Worldwide | telnet.reversebeacon.net:7000 | - | skimmers
+Reverse Beacon Network, FT8 | Worldwide | telnet.reversebeacon.net:7001 | - | skimmers
+HamAlert | Worldwide | hamalert.org:7300 | -

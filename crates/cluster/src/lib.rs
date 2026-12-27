@@ -9,16 +9,20 @@
 //! Frequencies are in Hz, times are UTC in seconds since 1970.
 
 mod bands;
+mod bulletin;
 mod filter;
 mod line;
 mod node;
+mod nodes;
 mod spot;
 mod spots;
 pub mod web;
 
-pub use bands::{BANDS, Band, band_at, guess_mode};
+pub use bands::{BANDS, Band, Region, band_at, guess_mode, guess_mode_in, region, set_region};
+pub use bulletin::{Bulletin, Topic, read_bulletin};
 pub use filter::{Alarm, Filter, Kind};
-pub use line::read_line;
-pub use node::{Login, Node, State};
+pub use line::{qsx_in, read_line};
+pub use node::{COMMENT_MOST, First, Login, Node, Person, State};
+pub use nodes::{KnownNode, NODES_FILE, Software, built_in, read_nodes};
 pub use spot::{Program, Source, Spot, is_call, reference_in};
 pub use spots::Spots;
