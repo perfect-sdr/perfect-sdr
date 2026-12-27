@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.45.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.44.1...v0.45.0) (2026-12-27)
+
+
+### Features
+
+* **desktop:** send FT8 and FT4 with a transceiver ([c87a8d1](https://github.com/perfect-sdr/perfect-sdr/commit/c87a8d19ba781268c3e279ede5b0c30bea4325ce))
+
 ## [0.44.1](https://github.com/perfect-sdr/perfect-sdr/compare/v0.44.0...v0.44.1) (2026-12-27)
 
 
