@@ -10,16 +10,15 @@ use std::sync::mpsc::{Receiver as Inbox, TryRecvError, channel};
 use std::time::Duration;
 
 use perfect_sdr_engine::{
-    Access, FoundStation, Quality, find_stations, full_address, is_remote, remote_address,
+    Access, FoundStation, Quality, divide, find_stations, full_address, is_remote, remote_address,
 };
 use serde_json::{Value, json};
 
 use crate::config;
 use crate::station::*;
-use crate::tablet::Sheet;
 
 /// What the page is called everywhere.
-pub const PAGE: &str = "Remote station";
+pub const PAGE: &str = "Remote access";
 /// The fields of the page.
 pub const ADDRESS: &str = "Remote station address";
 pub const PASSWORD: &str = "Remote station password";
@@ -28,15 +27,13 @@ pub const DATA: &str = "Remote station data";
 pub const AMOUNTS: &[&str] = &["Low", "Normal", "High"];
 
 pub const ABOUT: &str = "A remote station is a computer beside a radio, with Share this radio switched on or with the \
-    program perfect-sdr-station. It shows its password. From outside it is reached through Tailscale, another VPN or \
-    an open port.";
+    program perfect-sdr-station. It receives there and sends you the sound and the waterfall, encrypted. All accounts \
+    and servers here are your own.";
 /// Answers in the own network come at once or not at all.
 const WAIT: Duration = Duration::from_millis(1200);
 
 #[derive(Default)]
 pub struct Remote {
-    /// Whether the page is open on a phone, which has no sheets.
-    pub open: bool,
     /// Passwords by address. They are kept in the file with the other passwords, see `sync.rs`.
     pub passwords: BTreeMap<String, String>,
     pub found: Vec<FoundStation>,
@@ -46,6 +43,7 @@ pub struct Remote {
     pub sharing: crate::sharing::Sharing,
     /// How often each radio was turned at its station, as far as this app has followed.
     turned: HashMap<usize, u64>,
+    pub together: crate::together::Together,
 }
 
 impl Remote {
@@ -66,7 +64,7 @@ impl Remote {
     /// What is said above the list.
     pub fn words(&self) -> &'static str {
         match self.found.len() {
-            _ if !self.tail.found.is_empty() => "Your stations",
+            _ if !self.tail.found.is_empty() => "In this network and in your Tailscale account",
             _ if self.is_searching() => "Looking for stations in this network",
             0 if self.searched => "No station was found in this network",
             _ => "In this network",
@@ -83,22 +81,22 @@ fn whole(typed: &str) -> String {
     }
 }
 
+/// The address of the station alone, whichever of its radios is meant.
+pub fn station_of(address: &str) -> String {
+    divide(&full_address(address)).0.into()
+}
+
 impl Station {
     /// Opens the page, wherever the app is, and looks for stations.
     pub fn show_remote(&mut self) {
-        self.dialog = Some(Dialog::Radios);
-        self.tablet.wanted = Some(Sheet::Remote);
-        self.directory.open = false;
-        self.distant.open = !self.tablet.on;
+        self.tablet.sheet = None;
         self.editing = None;
+        self.open_settings(PAGE);
         self.find_remote();
     }
 
     pub fn is_remote_open(&self) -> bool {
-        match self.tablet.on {
-            true => self.tablet.sheet == Some(Sheet::Remote),
-            false => self.distant.open,
-        }
+        self.page == PAGE && self.opened() == Some(Dialog::Settings)
     }
 
     pub fn find_remote(&mut self) {
@@ -123,7 +121,7 @@ impl Station {
 
     /// Fills in the address of a station from the list. Its password may be known already.
     pub fn choose_remote(&mut self, address: &str) {
-        let known = self.distant.passwords.get(&full_address(address));
+        let known = self.distant.passwords.get(&station_of(address));
         let known = known.cloned().unwrap_or_default();
         self.texts.insert(ADDRESS, address.into());
         self.editing = None;
@@ -153,16 +151,15 @@ impl Station {
         if config::host_and_port(&address).is_none() || !is_remote(&address) {
             return Err("This is no address. Write it like 192.168.1.20 or shack.local".into());
         }
-        let known = self.distant.passwords.get(&address);
+        let station = station_of(&address);
+        let known = self.distant.passwords.get(&station);
         let password = password.map(str::trim).filter(|p| !p.is_empty());
         let is_new = password.is_some_and(|p| known.is_none_or(|k| k != p));
         if password.is_none() && known.is_none() {
             return Err("The remote station needs its password".into());
         }
         if let Some(password) = password.filter(|_| is_new) {
-            self.distant
-                .passwords
-                .insert(address.clone(), password.into());
+            self.distant.passwords.insert(station, password.into());
         }
         self.connect_again(&address);
         Ok(())
@@ -185,7 +182,7 @@ impl Station {
             password: self
                 .distant
                 .passwords
-                .get(&full_address(address))
+                .get(&station_of(address))
                 .cloned()
                 .unwrap_or_default(),
             quality: Quality::ALL[amount.unwrap_or(1)],
@@ -196,12 +193,12 @@ impl Station {
 
     /// The password goes along when a station gets another address.
     pub fn move_password(&mut self, old: &str, new: &str) {
-        if let Some(password) = self.distant.passwords.remove(&full_address(old)) {
-            self.distant.passwords.insert(full_address(new), password);
+        if let Some(password) = self.distant.passwords.remove(&station_of(old)) {
+            self.distant.passwords.insert(station_of(new), password);
         }
     }
 
-    /// Nothing of a station stays when it is forgotten.
+    /// Nothing of a station stays when it is forgotten. If it is only one of its radios, the others still need it.
     pub fn forget_password(&mut self, address: &str) {
         self.distant.passwords.remove(&full_address(address));
     }
@@ -210,6 +207,10 @@ impl Station {
     pub fn follow_remote(&mut self) {
         self.follow_tailscale();
         self.follow_sharing();
+        self.follow_together();
+        if self.is_remote_open() && !self.distant.was_searched() {
+            self.find_remote();
+        }
         if let Some(coming) = &self.distant.coming {
             match coming.try_recv() {
                 Ok(found) => {
@@ -258,7 +259,7 @@ impl Station {
             .iter()
             .map(|f| json!({"name": f.name, "address": f.address, "password_known": self.distant.passwords.contains_key(&f.address)}))
             .collect();
-        json!({"searching": self.distant.is_searching(), "stations": found, "tailscale": self.tailscale_json(), "sharing": self.sharing_json()})
+        json!({"searching": self.distant.is_searching(), "stations": found, "in_use": self.together_json(), "tailscale": self.tailscale_json(), "sharing": self.sharing_json()})
     }
 }
 
@@ -281,6 +282,10 @@ mod tests {
         for typed in ["shack.local", " Shack.local:7388 ", "station://shack.local"] {
             assert_eq!(whole(typed), "station://shack.local:7388");
         }
+        assert_eq!(
+            station_of("station://Shack.local?radio=usb-1"),
+            whole("shack.local")
+        );
         assert_eq!(whole("10.0.0.2:99"), "station://10.0.0.2:99");
         assert_eq!(whole("fd00::1"), "station://[fd00::1]:7388");
         assert!(!is_remote(&whole("sdr://a")));

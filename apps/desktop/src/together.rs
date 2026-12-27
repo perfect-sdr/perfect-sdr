@@ -1,0 +1,240 @@
+// SPDX-License-Identifier: MPL-2.0
+
+//! A station that several devices use at the same time, and that may have several radios.
+//!
+//! Everybody has a frequency of their own inside of the band that a radio receives. One device moves the band, and another
+//! one can take that over. What is only here: the radios below their station, who moves the band, and the message about it.
+
+use std::collections::{BTreeMap, HashMap};
+
+use gpui::{Context, Div, Stateful, px, rgb};
+use perfect_sdr_engine::{RadioName, Share, StationInfo, full_address, is_remote, with_radio};
+use serde_json::{Value, json};
+
+use crate::phone::kit::two_lines;
+use crate::remote::station_of;
+use crate::station::*;
+use crate::theme::*;
+use crate::words::prelude::*;
+
+/// The deed in the search.
+pub const TAKE: &str = "Take over the band";
+
+#[derive(Default)]
+pub struct Together {
+    /// The radios of the stations that were in use since the start.
+    radios: BTreeMap<String, Vec<RadioName>>,
+    /// What each radio said last about who moves its band.
+    known: HashMap<usize, Share>,
+    /// The message that takes over the band of this radio when it is pressed.
+    offer: Option<(String, usize)>,
+}
+
+impl Station {
+    fn station_info(&self, device: usize) -> Option<&StationInfo> {
+        match &self.radio(device)?.source {
+            Source::Live { status, .. } if is_remote(self.address(device)) => {
+                status.station.as_ref()
+            }
+            _ => None,
+        }
+    }
+
+    fn shared_band(&self, device: usize) -> Option<&Share> {
+        self.station_info(device)?.share.as_ref()
+    }
+
+    /// Whether the page lists the radios of this station one by one.
+    pub fn has_more_radios(&self, station: &str) -> bool {
+        let known = self.distant.together.radios.get(station);
+        known.is_some_and(|radios| radios.len() > 1)
+    }
+
+    /// Notes what the stations say, and tells if somebody else moves the band. Runs with every refresh.
+    pub fn follow_together(&mut self) {
+        let mut offer = None;
+        let devices: Vec<usize> = self.radios.iter().map(|r| r.device).collect();
+        self.distant
+            .together
+            .known
+            .retain(|device, _| devices.contains(device));
+        for device in devices {
+            let Some(info) = self.station_info(device) else {
+                continue;
+            };
+            let (share, radios) = (info.share.clone(), info.radios.clone());
+            let together = &mut self.distant.together;
+            if !radios.is_empty() {
+                let station = station_of(&self.texts[ADDRESSES[device]]);
+                together.radios.insert(station, radios);
+            }
+            let Some(share) = share else { continue };
+            let holder = share.holder.clone().unwrap_or_default();
+            let last = together.known.insert(device, share.clone());
+            let was_refused = share.refused > last.as_ref().map_or(0, |l| l.refused);
+            let was_taken = last.is_some_and(|l| l.holds) && !share.holds;
+            if !share.holds && !holder.is_empty() && (was_refused || was_taken) {
+                offer = Some((device, holder));
+            }
+        }
+        if let Some((device, holder)) = offer {
+            let words =
+                format!("{holder} moves the band of this radio. Press here to take it over");
+            self.say(words.clone());
+            self.distant.together.offer = Some((words, device));
+        }
+    }
+
+    /// The message was pressed. That closes it, and does what it offers.
+    pub fn press_notice(&mut self) {
+        let notice = self.notice.take();
+        self.audio_error = None;
+        if let Some((words, device)) = self.distant.together.offer.take()
+            && notice.is_some_and(|n| n.0 == words)
+        {
+            let _ = self.take_band(device);
+        }
+    }
+
+    /// From now on this device moves the band of the radio, and nobody else.
+    pub fn take_band(&mut self, device: usize) -> Result<(), &'static str> {
+        let share = self.shared_band(device);
+        let share = share.ok_or("Only the band of a remote station can be taken over")?;
+        if share.holds {
+            return Err("This device already moves the band");
+        }
+        if let Some(Source::Live { engine, .. }) = self.radio(device).map(|r| &r.source) {
+            engine.take_band();
+        }
+        Ok(())
+    }
+
+    /// The same for the receiver in use.
+    pub fn take_band_here(&mut self) {
+        let Some(device) = self.current().map(|r| r.device) else {
+            return;
+        };
+        if let Err(why) = self.take_band(device) {
+            self.say(why);
+        }
+    }
+
+    /// The radio in use that is this one of a station.
+    fn device_of_radio(&self, station: &str, radio: &str) -> Option<usize> {
+        let wanted = with_radio(station, radio);
+        let is_it = |r: &&Radio| {
+            let address = full_address(self.address(r.device));
+            // Without a name in the address the station has chosen one.
+            address == wanted
+                || address == station
+                    && self
+                        .station_info(r.device)
+                        .is_some_and(|i| i.radio == radio)
+        };
+        self.radios.iter().find(is_it).map(|r| r.device)
+    }
+
+    /// What stands below a station: its radios if there are several, and who moves the band if it is shared.
+    pub fn station_radios(
+        &self,
+        i: usize,
+        station: &str,
+        cx: &mut Context<Self>,
+    ) -> Vec<Stateful<Div>> {
+        let line = |place: usize| {
+            row()
+                .id(gpui::SharedString::from(format!("station {i} {place}")))
+                .w_full()
+                .min_h(px(tap(46.0)))
+                .pl(px(34.0))
+                .pr(px(12.0))
+                .gap(px(12.0))
+                .rounded(px(9.0))
+                .bg(rgb(hue().button))
+        };
+        let deed = |place: usize, label: &'static str| {
+            let id = gpui::SharedString::from(format!("station deed {i} {place}"));
+            button(id, label, false).flex_none()
+        };
+        let mut lines = Vec::new();
+        let radios = self.distant.together.radios.get(station);
+        for (place, radio) in radios.into_iter().flatten().enumerate() {
+            if !self.has_more_radios(station) {
+                break;
+            }
+            let device = self.device_of_radio(station, &radio.id);
+            let about = match device.and_then(|d| self.radio(d)) {
+                Some(radio) => match radio.problem() {
+                    Some(problem) => problem,
+                    None if radio.is_connected() => "In use",
+                    None => "Connecting",
+                },
+                None => "Not in use",
+            };
+            let address = with_radio(station, &radio.id);
+            let label = match device {
+                Some(_) => "Disconnect",
+                None => "Connect",
+            };
+            let name = crate::words::raw(&radio.name);
+            let deed = deed(place, label).named(format!("{label}, {name}"));
+            lines.push(
+                line(place)
+                    .child(two_lines(name, about))
+                    .child(deed.on_click(Self::act(cx, move |s| match device {
+                        Some(device) => s.disconnect(device),
+                        None => s.use_station(&address),
+                    }))),
+            );
+        }
+        for radio in &self.radios {
+            let device = radio.device;
+            if station_of(self.address(device)) != station {
+                continue;
+            }
+            let Some(share) = self.shared_band(device).filter(|s| s.guests > 1) else {
+                continue;
+            };
+            let words = match (&share.holder, share.holds) {
+                (Some(holder), false) => format!("{holder} moves the band"),
+                _ => "This device moves the band".into(),
+            };
+            let about = format!("{} devices use {}", share.guests, radio.name());
+            let deed = (!share.holds).then(|| {
+                deed(100 + device, TAKE).on_click(Self::act(cx, move |s| {
+                    let _ = s.take_band(device);
+                }))
+            });
+            lines.push(
+                line(100 + device)
+                    .child(two_lines(words, about))
+                    .children(deed),
+            );
+        }
+        lines
+    }
+
+    /// The stations in use, for `remote_stations`.
+    pub fn together_json(&self) -> Vec<Value> {
+        let devices = self.radios.iter().map(|r| r.device);
+        let told = devices.filter_map(|device| {
+            let info = self.station_info(device)?;
+            let station = station_of(self.address(device));
+            let radios: Vec<Value> = (info.radios.iter())
+                .map(|r| json!({"name": r.name, "address": with_radio(&station, &r.id), "in_use": self.device_of_radio(&station, &r.id).is_some()}))
+                .collect();
+            let share = info.share.clone().unwrap_or_default();
+            Some(json!({
+                "radio": device,
+                "station": info.name,
+                "version": info.version,
+                "radios": radios,
+                "devices": share.guests,
+                "this_one_moves_the_band": share.holds,
+                "band_moved_by": share.holder,
+                "band_is_fixed_because": share.fixed,
+            }))
+        });
+        told.collect()
+    }
+}

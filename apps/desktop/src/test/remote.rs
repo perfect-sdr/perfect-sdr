@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 
 use super::on_air::{allow, listen};
 use super::{Device, Running};
-use crate::remote::{ADDRESS, DATA, PASSWORD};
+use crate::remote::{ADDRESS, DATA, PAGE, PASSWORD};
 use crate::sharing::{MAY_SEND, ON};
 use crate::station::Station;
 
@@ -37,9 +37,8 @@ fn shack() -> (Shack, String) {
         listen: Ipv4Addr::LOCALHOST.into(),
         port: 0,
         findable: false,
-        radio: server.start().0,
-        transceiver: None,
-        tailnet: None,
+        radios: vec![server.start().0],
+        ..Config::default()
     })
     .unwrap();
     let address = format!("station://{}", shack.address());
@@ -179,6 +178,80 @@ fn the_page_connects_on_every_device(cx: &mut TestAppContext) {
     }
 }
 
+/// The page is a part of the settings, all ways from outside are in sight at once, and each has what it needs.
+#[gpui::test]
+fn every_way_from_outside_is_on_the_page(cx: &mut TestAppContext) {
+    use crate::dialogs::{Item, PAGES, items};
+    use crate::remote_page::{NETBIRD, OPEN_PORT, OWN_SERVER, TAILSCALE, WAY, WAYS};
+    use crate::tailscale::{ACCOUNT, SERVER};
+    assert!(PAGES.contains(&PAGE));
+    assert_eq!(WAYS, [TAILSCALE, NETBIRD, OWN_SERVER, OPEN_PORT]);
+    let has = |way: &str, name: &str| items(PAGE, way).iter().any(|i| i.0 == name);
+    for way in WAYS {
+        assert!(has(way, WAY) && has(way, "Steps") && has(way, crate::remote_page::STATIONS));
+        assert_eq!(has(way, ACCOUNT), [TAILSCALE, OWN_SERVER].contains(way));
+        assert_eq!(has(way, SERVER), *way == OWN_SERVER);
+    }
+    for device in Device::ALL {
+        let mut app = Running::start(cx, device);
+        for way in WAYS {
+            app.look(|s| {
+                s.show_remote();
+                s.set_option(WAY, way);
+                assert!(s.is_remote_open(), "{device:?}");
+            });
+            app.wait(0.2);
+            // The buttons that lead to a page on the web.
+            for (name, item) in items(PAGE, way) {
+                if let Item::State(_, deed) = item
+                    && ["NetBird app", "Headscale", "Guide to remote access"].contains(&name)
+                {
+                    app.look(|s| {
+                        let (_, run) = deed(s).unwrap();
+                        run(s);
+                    });
+                    app.wait(0.2);
+                    assert!(app.cx.opened_url().unwrap().starts_with("https://"));
+                }
+            }
+        }
+    }
+}
+
+/// A station that was used before stays on the page, apart from the radios, until it is removed.
+#[gpui::test]
+fn a_station_is_no_radio_of_this_device(cx: &mut TestAppContext) {
+    let (_shack, address) = shack();
+    let mut app = Running::start(cx, Device::Iphone);
+    app.call(
+        "radio",
+        json!({"action": "connect", "radio": address, "password": SECRET}),
+    );
+    app.call("receiver", json!({"frequency_hz": 145.5e6, "mode": "NFM"}));
+    app.until("the station is not heard", hears);
+    let device = app.look(|s| {
+        let is_it = |r: &&crate::station::Radio| s.address(r.device) == address;
+        let radio = s.radios.iter().find(is_it).unwrap();
+        assert!(radio.name().ends_with(", remote"), "{}", radio.name());
+        assert_eq!(s.remote_in_use(), 1);
+        radio.device
+    });
+    app.look(|s| {
+        s.disconnect(device);
+        assert_eq!(s.remote_in_use(), 0);
+        assert!(s.addresses_before().iter().all(|a| a.0 != address));
+        let known = s.known_stations();
+        assert!(known.len() == 1 && known[0].is_saved && known[0].address == address);
+        // Its password is known, so one press is enough.
+        s.use_station(&address);
+    });
+    app.until("it does not come back", hears);
+    app.look(|s| {
+        s.forget_address(&address);
+        assert!(s.known_stations().is_empty());
+    });
+}
+
 /// Somebody turns the radio at the station, and the app goes along.
 #[gpui::test]
 fn follows_a_radio_that_is_turned_at_its_station(cx: &mut TestAppContext) {
@@ -292,7 +365,7 @@ fn shares_the_radio_with_one_switch(cx: &mut TestAppContext) {
     let used = (0..100).any(|_| {
         app.wait(0.1);
         let told = app.call("remote_stations", json!({"search": false}));
-        let name = told["sharing"]["used_by"].as_str();
+        let name = told["sharing"]["used_by"][0].as_str();
         name.is_some_and(|name| name.starts_with("Perfect SDR on"))
     });
     assert!(used, "nobody came");
@@ -321,6 +394,89 @@ fn shares_the_radio_with_one_switch(cx: &mut TestAppContext) {
     assert!(back, "the radio does not come back");
 }
 
+/// Two devices at one station that has two radios: the page shows them, and the band can be taken over.
+#[gpui::test]
+fn shares_a_station_and_takes_over_the_band(cx: &mut TestAppContext) {
+    use perfect_sdr_engine::{Access, Engine, Settings};
+    let server = || {
+        let server = spy::Server {
+            station: 145.5e6,
+            rate: 2_400_000,
+            range: (24_000_000, 1_700_000_000),
+            fixed: None,
+        };
+        server.start().0
+    };
+    let shack = Shack::start(&Config {
+        password: SECRET.into(),
+        listen: Ipv4Addr::LOCALHOST.into(),
+        port: 0,
+        findable: false,
+        radios: vec![server(), server()],
+        ..Config::default()
+    })
+    .unwrap();
+    let address = format!("station://{}", shack.address());
+    let (other, _audio) = Engine::start(Settings::default());
+    other.set_access(Access {
+        password: SECRET.into(),
+        name: "Other".into(),
+        ..Default::default()
+    });
+    other.set_frequency(145.5e6);
+    other.connect(&address);
+    let mut app = Running::start(cx, Device::Computer);
+    let ready = (0..100).any(|_| {
+        app.wait(0.1);
+        other.status().station.is_some_and(|s| s.share.is_some())
+    });
+    assert!(ready, "the other device does not get in");
+
+    let connect =
+        |address: &str| json!({"action": "connect", "radio": address, "password": SECRET});
+    app.call("radio", connect(&address));
+    app.until("the radio is not there", |s| {
+        s["radios"].to_string().contains("SpyServer")
+    });
+    app.call("receiver", json!({"frequency_hz": 435e6, "mode": "NFM"}));
+    let said = (0..100).any(|_| {
+        app.wait(0.1);
+        app.look(|s| {
+            s.notice
+                .as_ref()
+                .is_some_and(|n| n.0.starts_with("Other moves"))
+        })
+    });
+    assert!(said, "nothing is said about the other device");
+    let used = app.call("remote_stations", json!({"search": false}))["in_use"][0].clone();
+    assert_eq!(used["band_moved_by"], "Other");
+    assert_eq!(used["radios"].as_array().unwrap().len(), 2, "{used}");
+    app.look(Station::press_notice);
+    let moved = (0..100).any(|_| {
+        app.wait(0.1);
+        (other.status().settings.center - 435e6).abs() < 2e6
+    });
+    assert!(moved, "the band does not move");
+    app.until("the own frequency is not kept", |s| {
+        s["receivers"].to_string().contains("435000000")
+    });
+
+    // The other radio of the station is one more in the app, with the same password.
+    let second = used["radios"][1]["address"].as_str().unwrap();
+    app.call("radio", json!({"action": "connect", "radio": second}));
+    let both = (0..100).any(|_| {
+        app.wait(0.1);
+        let told = app.call("remote_stations", json!({"search": false}));
+        told["in_use"].as_array().unwrap().len() == 2
+    });
+    assert!(both, "the second radio is not used");
+    app.look(|s| {
+        s.show_remote();
+        assert_eq!(s.known_stations().len(), 1);
+    });
+    app.wait(0.3);
+}
+
 /// With a radio that transmits at the station. The person there allows it first, and the one with the app after that.
 #[gpui::test]
 fn sends_with_the_radio_of_the_station(cx: &mut TestAppContext) {
@@ -330,7 +486,7 @@ fn sends_with_the_radio_of_the_station(cx: &mut TestAppContext) {
         listen: Ipv4Addr::LOCALHOST.into(),
         port: 0,
         findable: false,
-        radio: radio.address(),
+        radios: vec![radio.address()],
         ..Config::default()
     })
     .unwrap();

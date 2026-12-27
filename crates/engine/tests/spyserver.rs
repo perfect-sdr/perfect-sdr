@@ -74,6 +74,37 @@ fn receives_from_a_server_that_can_be_tuned() {
     assert_eq!(gains(), [7, 5], "the gain is as it was");
 }
 
+/// Otherwise the filters and the volume control would keep it, and there would be no sound until the next start.
+#[test]
+fn hears_again_after_broken_samples() {
+    let server = Server {
+        station: STATION,
+        rate: 2_400_000,
+        range: (24_000_000, 1_800_000_000),
+        fixed: None,
+    };
+    let (address, _) = server.start_broken();
+    let (engine, mut audio) = Engine::start(Settings {
+        mode: Mode::Nfm,
+        ..Default::default()
+    });
+    engine.set_frequency(STATION);
+    engine.connect(&address);
+    wait(&engine, "the station", hears);
+    std::thread::sleep(Duration::from_millis(800));
+    while audio.pop().is_ok() {}
+    let limit = Instant::now() + Duration::from_secs(10);
+    let mut loudest = 0.0f32;
+    while loudest < 0.01 {
+        assert!(Instant::now() < limit, "it stays silent");
+        std::thread::sleep(Duration::from_millis(100));
+        while let Ok(x) = audio.pop() {
+            assert!(x.is_finite());
+            loudest = loudest.max(x.abs());
+        }
+    }
+}
+
 #[test]
 fn stays_in_the_band_of_the_owner() {
     let server = Server {

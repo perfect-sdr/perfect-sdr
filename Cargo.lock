@@ -5152,7 +5152,7 @@ dependencies = [
 
 [[package]]
 name = "perfect-sdr"
-version = "0.55.0"
+version = "0.57.1"
 dependencies = [
  "base64 0.22.1",
  "block2 0.6.2",
@@ -5345,6 +5345,8 @@ dependencies = [
  "perfect-sdr-tailnet",
  "perfect-sdr-wait",
  "rtrb",
+ "rustix",
+ "serde_json",
  "toml 1.2.3+spec-1.1.0",
 ]
 

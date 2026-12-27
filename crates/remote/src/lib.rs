@@ -15,14 +15,23 @@ mod door;
 mod find;
 mod link;
 mod message;
+mod office;
+mod plan;
 mod secret;
 mod sound;
 
 pub use door::{Door, Way, dial, dial_by};
 pub use find::{Found, find};
 pub use link::{Link, Mouth};
-pub use message::{About, Message, Order, Report, Sender, Sent, State, Steer, View, Wanted, What};
-pub use perfect_sdr_source::station::{DEFAULT_PORT, SCHEME, is_address, without_scheme};
+pub use message::{
+    About, Answer, Ask, Message, Order, PIECE, Piece, RadioName, Report, Sender, Sent, Share,
+    State, Steer, View, Wanted, What,
+};
+pub use office::{Office, TOO_OLD};
+pub use perfect_sdr_source::station::{
+    DEFAULT_PORT, SCHEME, divide, is_address, radio_name, with_radio, without_scheme,
+};
+pub use plan::{LONGEST_PLAN, MOST_CHANNELS, Plan, PlanChannel, Repeat, When};
 pub use secret::{SHORTEST_PASSWORD, new_password};
 pub use sound::{BLOCK, Decoder, Encoder, Wave};
 

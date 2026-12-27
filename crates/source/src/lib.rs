@@ -12,6 +12,8 @@ mod airspy;
 mod airspyhf;
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 mod balance;
+#[cfg(test)]
+mod broken;
 pub mod devices;
 pub mod file;
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]

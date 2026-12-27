@@ -13,7 +13,8 @@ use std::time::{Duration, Instant};
 
 use perfect_sdr_dsp::Mode;
 use perfect_sdr_remote::{
-    About, Decoder, Link, Message, Mouth, Quality, Sender, State, View, Wanted, Way, dial_by,
+    About, Decoder, Link, Message, Mouth, Quality, RadioName, Sender, Share, State, View, Wanted,
+    Way, dial_by, divide,
 };
 
 use crate::history::value;
@@ -34,6 +35,18 @@ pub struct Access {
     /// What the station calls this device.
     pub name: String,
     pub way: Option<OtherWay>,
+}
+
+/// What a station has told about itself.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct StationInfo {
+    pub name: String,
+    pub version: String,
+    /// Which of its radios this is, as it stands in addresses.
+    pub radio: String,
+    /// All it has. Older stations have one and do not say it.
+    pub radios: Vec<RadioName>,
+    pub share: Option<Share>,
 }
 
 /// Another way to a station than the usual one, see `dial_by` in `crates/remote`.
@@ -57,6 +70,7 @@ pub(crate) enum Heard {
     Open(Mouth),
     /// Sound that was made large again, the level and whether the squelch is open.
     Sound(Vec<f32>, f32, bool),
+    About(About),
     State(Box<State>),
     View(View),
 }
@@ -79,15 +93,23 @@ pub(crate) fn follow(
     stop: &AtomicBool,
     again: &AtomicBool,
 ) {
+    // The station knows by it who comes back after the line was broken.
+    let device = this_device();
     while !stop.load(Relaxed) {
         let known = lock(access).clone();
         let way = known.way.as_ref().map(|way| &*way.0);
         let about = About {
             name: known.name.clone(),
-            version: String::new(),
+            radio: divide(address).1.into(),
+            device,
+            shares: true,
+            ..Default::default()
         };
         let (error, useful) = match dial_by(address, &known.password, about, way) {
-            Ok((link, _)) => listen(link, events, stop),
+            Ok((link, about)) => {
+                let _ = events.send(Event::Remote(Heard::About(about)));
+                listen(link, events, stop)
+            }
             Err(e) => (e.to_string(), e.kind() != io::ErrorKind::PermissionDenied),
         };
         let goes_on = useful && again.load(Relaxed);
@@ -102,6 +124,15 @@ pub(crate) fn follow(
             }
         }
     }
+}
+
+/// A number that no other line has.
+fn this_device() -> u64 {
+    use std::hash::{BuildHasher, Hasher};
+    // Each of these begins with other random numbers.
+    let random = std::hash::RandomState::new().build_hasher().finish();
+    // It has to survive in programs that know numbers only as floating point.
+    random >> 12 | 1
 }
 
 /// Passes on what the station says until the line ends. Returns why, and whether it is worth to come again.
@@ -121,7 +152,8 @@ fn listen(mut link: Link, events: &SyncSender<Event>, stop: &AtomicBool) -> (Str
                 Heard::Sound(sound, report.level_db, report.open)
             }
             Ok(Message::View(view)) => Heard::View(view),
-            Ok(Message::State(state)) => Heard::State(Box::new(state)),
+            Ok(Message::About(about)) => Heard::About(about),
+            Ok(Message::State(state)) => Heard::State(state),
             Ok(Message::Goodbye(why)) => return (why, false),
             Ok(_) => continue,
             Err(e) => return (e.to_string(), true),
@@ -190,6 +222,13 @@ impl Worker {
         }
     }
 
+    pub(crate) fn take_band(&self) {
+        let talk = self.session.as_ref().and_then(|s| s.talk.as_ref());
+        if let Some(mouth) = talk.and_then(|t| t.mouth.as_ref()) {
+            mouth.say(Message::Take);
+        }
+    }
+
     pub(crate) fn heard_from_station(&mut self, heard: Heard) {
         match heard {
             Heard::Open(mouth) => {
@@ -200,6 +239,17 @@ impl Worker {
                     });
                 }
                 self.ask_station();
+            }
+            Heard::About(about) => {
+                let mut status = lock(&self.shared.status);
+                let share = status.station.take().and_then(|s| s.share);
+                status.station = Some(StationInfo {
+                    name: about.name,
+                    version: about.version,
+                    radio: about.radio,
+                    radios: about.radios,
+                    share,
+                });
             }
             Heard::State(state) => self.station_is(*state),
             Heard::Sound(sound, level_db, open) => self.play_from_station(sound, level_db, open),
@@ -241,9 +291,16 @@ impl Worker {
         status.settings = settings.clone();
         status.turned += u64::from(turned);
         status.delivery = state.delivery;
+        if let Some(station) = &mut status.station {
+            station.share = state.share;
+        }
         let has_radio = state.receiver.is_some();
         if has_radio {
-            status.receiver = state.receiver;
+            // Everywhere it can be told from a radio of this device.
+            status.receiver = state.receiver.map(|mut r| {
+                r.name += ", remote";
+                r
+            });
         }
         drop(status);
         let sender = state

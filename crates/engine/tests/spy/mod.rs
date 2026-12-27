@@ -36,13 +36,23 @@ fn message(kind: u32, body: &[u8]) -> Vec<u8> {
 impl Server {
     /// Starts it and returns its address.
     pub fn start(self) -> (String, Asked) {
+        self.run(false)
+    }
+
+    /// The same, but half a second after somebody has come it once sends samples that are no numbers or far too large.
+    #[allow(dead_code, reason = "not every test needs it")]
+    pub fn start_broken(self) -> (String, Asked) {
+        self.run(true)
+    }
+
+    fn run(self, is_broken: bool) -> (String, Asked) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = format!("sdr://{}", listener.local_addr().unwrap());
         let asked = Asked::default();
         let all = asked.clone();
         std::thread::spawn(move || {
             while let Ok((mut socket, _)) = listener.accept() {
-                let _ = self.serve(&mut socket, &all);
+                let _ = self.serve(&mut socket, &all, is_broken);
             }
         });
         (address, asked)
@@ -70,7 +80,7 @@ impl Server {
         message(1, &bytes(&state))
     }
 
-    fn serve(&self, socket: &mut TcpStream, asked: &Asked) -> std::io::Result<()> {
+    fn serve(&self, socket: &mut TcpStream, asked: &Asked, is_broken: bool) -> std::io::Result<()> {
         let device = [
             3,
             1,
@@ -91,6 +101,7 @@ impl Server {
         socket.write_all(&self.state(None, center))?;
         let (mut carrier, mut tone, mut seed) = (0.0f64, 0.0f64, 1u32);
         let mut time = Instant::now();
+        let (began, mut was_broken) = (Instant::now(), false);
         loop {
             let mut head = [0; 8];
             match arrives(&socket, Duration::from_millis(1))
@@ -144,6 +155,11 @@ impl Server {
                     };
                     block.push((128.0 + signal + noise) as u8);
                 }
+            }
+            if is_broken && began.elapsed() > Duration::from_millis(500) && !was_broken {
+                was_broken = true;
+                let wrong = [f32::NAN, f32::INFINITY, 1e38, -1e38].map(f32::to_le_bytes);
+                socket.write_all(&message(103, &wrong.as_flattened().repeat(2_000)))?;
             }
             // Lifted by 20 dB, in parts that are not longer than a message may be.
             for part in block.chunks(65_536) {

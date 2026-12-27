@@ -15,7 +15,7 @@ use perfect_sdr_tailnet::{STATION, Settings, State};
 use serde_json::{Value, json};
 
 use crate::station::*;
-use crate::{config, remote, tailscale};
+use crate::{config, files, remote, tailscale};
 
 /// The switch, the line with how it goes, and the one with the password.
 pub const ON: &str = "Share this radio";
@@ -124,9 +124,12 @@ impl Station {
             listen,
             port,
             findable: !cfg!(test),
-            radio,
+            radios: vec![radio],
             transceiver: None,
             tailnet,
+            // Apart from those of this app, because other devices can delete them.
+            recordings: (files::folder(files::Folder::Music).ok()).map(|f| f.join("Station")),
+            plans: config::folder().map(|f| f.join("station-recordings.json")),
         })
     }
 
@@ -169,12 +172,12 @@ impl Station {
             return;
         };
         if self.distant.sharing.now.is_none() && self.distant.sharing.problem.is_none() {
-            if let Some(device) = self.device_of(&wanted.radio)
+            if let Some(device) = self.device_of(&wanted.radios[0])
                 && self.radio(device).is_some_and(|r| r.running)
             {
                 self.set_running(device, false);
             }
-            self.distant.sharing.back = Some(wanted.radio.clone());
+            self.distant.sharing.back = Some(wanted.radios[0].clone());
             match Shack::start(&wanted) {
                 Ok(shack) => {
                     self.distant.sharing.asked = true;
@@ -212,9 +215,10 @@ impl Station {
                 false => "Not shared".into(),
             };
         };
-        let used = match station.guest() {
-            Some(name) => format!("Used by {name}"),
-            None => format!("Waits at port {}", station.address().port()),
+        let guests = station.guests().join(", ");
+        let used = match !guests.is_empty() {
+            true => format!("Used by {guests}"),
+            false => format!("Waits at port {}", station.address().port()),
         };
         match self.sharing_tailnet() {
             Some(State::SignIn(_)) => "Sign in to reach it from outside".into(),
@@ -248,7 +252,7 @@ impl Station {
             "on": self.is_on(ON),
             "state": self.sharing_words(),
             "others_may_transmit": self.is_on(MAY_SEND),
-            "used_by": self.distant.sharing.station().and_then(Shack::guest),
+            "used_by": self.distant.sharing.station().map(Shack::guests).unwrap_or_default(),
             "waiting_for_person_at": page,
         })
     }

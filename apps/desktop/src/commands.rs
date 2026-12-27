@@ -370,12 +370,21 @@ const TOOLS: &[Tool] = &[
         true,
         "Remote stations in this network: computers beside a radio that run perfect-sdr-station. If searching is true, ask \
          again in a second. Connect one with radio, its address and its password. One outside of the network is not \
-         found, but can be connected by its address. The option Remote station data says how much it sends. \
+         found, but can be connected by its address. The option Remote station data says how much it sends. The settings page Remote access shows all of it, with the ways from outside: Tailscale, NetBird, Headscale and an open port. \
          Those of the user's own Tailscale account are in the list too once its switch Tailscale is on and the person has \
          signed in at waiting_for_person_at. The switch Share this radio makes this computer such a station; its password only \
          stands in the app. Whether other devices may transmit with it is switched on by a person only. With a station whose radio can \
-         transmit, transmit and digital work as with a radio here, once a person has allowed it at the station and in the app.",
+         transmit, transmit and digital work as with a radio here, once a person has allowed it at the station and in the app. \
+         Several devices can use one radio of a station, each on a frequency of its own inside of the received band. One of them \
+         moves the band: in_use tells which, and what other radios the station has, each with its address. Tuning outside \
+         of the band is refused for the others. take_band takes that over, and the other device is told, so ask the \
+         person before.",
         &[
+            (
+                "take_band",
+                "string",
+                "A radio from in_use whose band this device moves from now on",
+            ),
             (
                 "search",
                 "boolean",
@@ -1672,6 +1681,10 @@ impl Station {
                     Some("Sign in") => self.tailscale_sign_in(),
                     Some("Sign out") => self.tailscale_sign_out(),
                     Some(_) => return Err("tailscale is Sign in or Sign out".into()),
+                }
+                if let Some(radio) = given.text("take_band")?.filter(|r| !r.is_empty()) {
+                    let device = self.connected(Some(radio))?;
+                    self.take_band(device)?;
                 }
                 return Ok(self.remote_json(search.unwrap_or(!self.distant.was_searched())));
             }

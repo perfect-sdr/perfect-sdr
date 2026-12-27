@@ -10,6 +10,7 @@ use crate::phone::tools::SETTINGS;
 use crate::phone::{NEW, PORT, shown_address};
 use crate::words::{self, prelude::*};
 use crate::{config, shared, themes, usb};
+use perfect_sdr_engine::is_remote;
 
 /// Up to so many choices stand beside each other. More are in a list.
 const FEW: usize = 5;
@@ -178,6 +179,9 @@ impl Station {
                 .child(self.label(name, name, cx))
                 .child(self.callsign_list(cx))
                 .into_any_element(),
+            Item::Stations => self.wide_setting(name, self.station_list(cx), cx),
+            Item::Ways => self.wide_setting(name, self.way_list(cx), cx),
+            Item::Steps => self.wide_setting(name, self.way_steps(), cx),
             Item::Corrections => self.wide_setting(name, self.corrections(cx), cx),
             Item::Level => line()
                 .child(self.label(name, name, cx).flex_1())
@@ -242,6 +246,9 @@ impl Station {
             let kind = match () {
                 () if radio.is_sample() => "Sample signals".to_string(),
                 () if usb::is_address(self.address(device)) => "USB".to_string(),
+                () if is_remote(self.address(device)) => {
+                    format!("Remote station, {}", shown_address(self.address(device)))
+                }
                 () => shown_address(self.address(device)),
             };
             let range = radio
@@ -288,7 +295,22 @@ impl Station {
                         .on_click(Self::act(cx, |s| s.tablet.open(Sheet::AddRadio))),
                 )
                 .child(self.shared_button(cx).ml(px(tight(10.0))))
-                .child(self.remote_button(cx).ml(px(tight(10.0))))
+                .into_any_element(),
+        );
+        rows.push(
+            line()
+                .id("remote access")
+                .min_h(px(tight(58.0)))
+                .cursor_pointer()
+                .child(two_lines(
+                    crate::remote::PAGE,
+                    "A radio at home, used from anywhere",
+                ))
+                .child(dim(MORE).flex_none())
+                .on_click(Self::act(cx, |s| {
+                    s.give_up();
+                    s.show_remote();
+                }))
                 .into_any_element(),
         );
         if desk() {
@@ -421,7 +443,7 @@ impl Station {
     }
 
     pub(super) fn add_radio_sheet(&self, cx: &mut Context<Self>) -> Div {
-        let attempt = self.attempt();
+        let attempt = self.radio_attempt();
         let label = match attempt {
             Some(None) => "Connecting",
             _ => "Connect",
@@ -467,12 +489,7 @@ impl Station {
             .child(dim(crate::phone::KINDS))
             .child(self.address_fields(cx))
             .children(problem)
-            .child(
-                row()
-                    .gap(px(tight(10.0)))
-                    .child(self.shared_button(cx))
-                    .child(self.remote_button(cx)),
-            )
+            .child(row().gap(px(tight(10.0))).child(self.shared_button(cx)))
             .when(!offers.is_empty(), |d| {
                 d.child(above("Used before"))
                     .child(column().children(offers))
@@ -491,17 +508,6 @@ impl Station {
                 s.editing = None;
                 s.tablet.open(Sheet::SharedRadios);
                 s.load_shared();
-            }))
-    }
-
-    /// Leads to a station somewhere else.
-    fn remote_button(&self, cx: &mut Context<Self>) -> Stateful<Div> {
-        chip("remote station", "", false)
-            .h(px(tight(44.0)))
-            .child(crate::remote::PAGE)
-            .on_click(Self::act(cx, |s| {
-                s.give_up();
-                s.show_remote();
             }))
     }
 

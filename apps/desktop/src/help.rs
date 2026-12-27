@@ -1117,8 +1117,40 @@ const TEXTS: &[(&str, &str)] = &[
     ),
     ("Now", "Starts a recording right away."),
     (
-        "Remote station",
+        "Remote access",
         "Uses a radio that is somewhere else. A computer beside it runs perfect-sdr-station, receives there and sends the sound and the waterfall, encrypted and only to those who know its password.",
+    ),
+    (
+        "Take over the band",
+        "Several devices can use the radio of a remote station at the same time, each on a frequency of its own. One of them moves the received band. This makes it this device, and the other one is told.",
+    ),
+    (
+        "Choose or add a station",
+        "Your stations: those in this network, those in your Tailscale account, and those you have used before. The password stays on this device.",
+    ),
+    (
+        "Way from outside",
+        "How this device reaches your station when you are not at home. All four are free of charge from us, and every account or server belongs to you. At home none of them is needed.",
+    ),
+    (
+        "Steps",
+        "What has to be done once for the way you chose above.",
+    ),
+    (
+        "NetBird app",
+        "NetBird does the same as Tailscale, but only through its own app on this device and at the station.",
+    ),
+    (
+        "Headscale",
+        "A free program for a server of your own that takes the place of Tailscale. It is made by others.",
+    ),
+    (
+        "Guide to remote access",
+        "Everything about remote stations in detail, also for a Raspberry Pi.",
+    ),
+    (
+        "Password for other devices",
+        "Type it once on each device that uses this radio.",
     ),
     (
         "Remote station address",

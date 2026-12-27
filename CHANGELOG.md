@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.57.1](https://github.com/perfect-sdr/perfect-sdr/compare/v0.57.0...v0.57.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* **radio:** survive what a broken radio on the network sends ([ec9b356](https://github.com/perfect-sdr/perfect-sdr/commit/ec9b356e174ca6793f5db4de23ccc6784aad86e2))
+* **rotator:** ignore a direction that is no number ([fbd1ea9](https://github.com/perfect-sdr/perfect-sdr/commit/fbd1ea9b043f1fa21ba6bc4ba32c6c1463d44a63))
+* start on a new Windows computer ([d5c448a](https://github.com/perfect-sdr/perfect-sdr/commit/d5c448ab135dd81473bb78f97d048e84d03d575c))
+* **transmit:** switch a Pluto off after the network broke ([cac8131](https://github.com/perfect-sdr/perfect-sdr/commit/cac8131e100ca52a6f85b7e6db48b5471c06c355))
+
+## [0.57.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.56.0...v0.57.0) (2026-12-27)
+
+
+### Features
+
+* let several devices use several radios of a station at once ([f501750](https://github.com/perfect-sdr/perfect-sdr/commit/f501750380b61f1a867335c4cf4bea64c45213cd))
+
+## [0.56.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.55.0...v0.56.0) (2026-12-27)
+
+
+### Features
+
+* **desktop:** give remote access a place of its own in Settings ([588c54c](https://github.com/perfect-sdr/perfect-sdr/commit/588c54cb6dd2a08ca54674d53f60e6fce7db1e80))
+
 ## [0.55.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.54.0...v0.55.0) (2026-12-27)
 
 

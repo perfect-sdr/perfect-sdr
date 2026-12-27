@@ -69,6 +69,10 @@ pub fn full_address(address: &str) -> String {
             Err(_) => address.into(),
         };
     }
+    let (home, radio) = station::divide(address);
+    if station::is_address(home) && !radio.is_empty() {
+        return station::with_radio(&full_address(home), &station::radio_name(radio));
+    }
     let (scheme, found) = match scheme(address) {
         Some((scheme, rest)) => {
             let port = SCHEMES.iter().find(|s| s.0 == scheme).map_or(0, |s| s.1);
@@ -203,6 +207,15 @@ mod tests {
         assert_eq!(full_address("tci://pc:40001"), "tci://pc:40001");
         for address in ["station://Shack.local", " STATION://shack.local:7388/"] {
             assert_eq!(full_address(address), "station://shack.local:7388");
+            let second = format!("{address}?radio=usb:0001");
+            let whole = "station://shack.local:7388?radio=usb-0001";
+            assert_eq!(full_address(&second), whole);
+            assert_eq!(full_address(whole), whole);
+            assert_eq!(
+                station::divide(whole),
+                ("station://shack.local:7388", "usb-0001")
+            );
+            assert_eq!(station::parts(whole).unwrap(), ("shack.local".into(), 7388));
         }
         for same in [
             "pluto://radio.local?rx=3",

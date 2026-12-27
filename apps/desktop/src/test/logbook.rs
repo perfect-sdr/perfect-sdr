@@ -429,3 +429,38 @@ fn a_child_presses_all_the_tools(cx: &mut TestAppContext) {
         }
     }
 }
+
+/// People move their whole log this way, and some did not get everything back from other programs.
+#[gpui::test]
+fn everything_comes_back_from_a_file(cx: &mut TestAppContext) {
+    let mut app = started(cx, Device::Computer);
+    let adif = "<EOH><CALL:5>Q1ABC<QSO_DATE:8>20261220<TIME_ON:6>120001<BAND:3>20m<FREQ:6>14.074<MODE:3>FT8\
+        <STATION_CALLSIGN:5>Q9OWN<MY_GRIDSQUARE:6>JN58td<COMMENT:12>a <EOR> & b\n<APP_OTHER_ID:2>17<EOR>\
+        <CALL:5>Q2XYZ<QSO_DATE:8>20200229<BAND:2>2m<MODE:2>FM<LOTW_QSL_RCVD:1>Y<EOR>\
+        <CALL:5>Q3AAA<BAND:2>2m<MODE:2>FM<EOR>";
+    let words = logbook(&mut app, json!({"action": "import", "adif": adif}));
+    assert!(words.to_string().contains("1 without"), "{words}");
+    log(&mut app, "Q4BBB", 14.2e6, "USB");
+    let before = fields(&mut app, "");
+    assert_eq!(
+        before.len(),
+        3,
+        "the one without a date is no contact of 1970"
+    );
+    // The place of a callsign that the app did not know came with the contacts.
+    let own = before.iter().find(|c| c["CALL"] == "Q1ABC").unwrap();
+    assert_eq!(own["MY_GRIDSQUARE"], "JN58td");
+    assert!(app.look(|_| crate::own::logged().contains(&"Q9OWN")));
+
+    for format in ["ADIF", "ADIF as XML"] {
+        let done = logbook(&mut app, json!({"action": "export", "format": format}));
+        let file = done["files"][0].clone();
+        let all = app.call("contacts", json!({}))["contacts"].clone();
+        for contact in all.as_array().unwrap() {
+            app.call("contact", json!({"id": contact["id"], "action": "delete"}));
+        }
+        assert_eq!(fields(&mut app, "").len(), 0);
+        logbook(&mut app, json!({"action": "import", "file": file}));
+        assert_eq!(fields(&mut app, ""), before, "{format}");
+    }
+}

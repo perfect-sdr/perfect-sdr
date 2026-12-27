@@ -482,7 +482,9 @@ fn run(
         }
         signal.clear();
         modulator.process(&sound, &mut signal);
-        goal.send(&signal, wishes)?;
+        if let Err(e) = goal.send(&signal, wishes) {
+            return Err(goal.give_up(e));
+        }
         seconds += sound.len() as f64 / f64::from(AUDIO_RATE);
         let mut state = lock(state);
         state.level = match origin.is_live() {
@@ -496,7 +498,9 @@ fn run(
     if wishes.stop.load(Relaxed) != CUT || matches!(goal, Goal::File { .. }) {
         signal.clear();
         modulator.process(&vec![0.0; TAIL], &mut signal);
-        goal.send(&signal, wishes)?;
+        if let Err(e) = goal.send(&signal, wishes) {
+            return Err(goal.give_up(e));
+        }
     }
     let file = goal.end(wishes)?;
     match problem {
@@ -573,11 +577,16 @@ impl Goal {
                 while wishes.stop.load(Relaxed) != CUT && radio.left() > 0.0 {
                     std::thread::sleep(TURN);
                 }
-                let stopped = radio.sending.stop();
-                stopped.map(|()| None).map_err(|e| {
-                    format!("The radio may still be sending, switch it off by hand: {e}")
-                })
+                radio.switch_off().map(|()| None)
             }
+        }
+    }
+
+    /// After an error. That the radio could not be switched off matters more than what went wrong before.
+    fn give_up(self, problem: String) -> String {
+        match self {
+            Self::File { .. } => problem,
+            Self::Radio(mut radio) => radio.switch_off().err().unwrap_or(problem),
         }
     }
 }
@@ -625,6 +634,11 @@ impl Radio {
             began: None,
             sent: 0.0,
         })
+    }
+
+    fn switch_off(&mut self) -> Result<(), String> {
+        let stopped = self.sending.stop();
+        stopped.map_err(|e| format!("The radio may still be sending, switch it off by hand: {e}"))
     }
 
     /// How many seconds the radio goes on with what it has.
@@ -854,6 +868,28 @@ mod tests {
             assert!((all - own).abs() < 1e-3, "{rate}: {}", all - own);
         }
         assert!(Raise::new(1_000_000).is_none());
+    }
+
+    #[test]
+    fn says_when_the_radio_could_not_be_switched_off() {
+        let (radio, engine, _sound) = connect(Setup::default(), 435e6);
+        let message = Message::Sound(tone(1_000.0, 10.0).into());
+        let sent = Transmission::start(on_air(&engine, 435e6, Mode::Usb, message), 1.0).unwrap();
+        until("it sends", || sent.state().seconds > 0.2);
+        radio.break_line();
+        let problem = finish(&sent).unwrap_err();
+        assert!(problem.contains("may still be sending"), "{problem}");
+        assert!(!radio.is_silent());
+        radio.mend_line();
+        until("it is switched off", || radio.is_silent());
+        // The receiver comes back by itself, and then it can send again.
+        until("connected again", || {
+            engine.status().connection == Connection::Connected && engine.aerial().is_some()
+        });
+        let message = Message::Sound(tone(1_000.0, 0.2).into());
+        let sent = Transmission::start(on_air(&engine, 435e6, Mode::Usb, message), 1.0).unwrap();
+        assert_eq!(finish(&sent), Ok(None));
+        assert!(radio.is_silent());
     }
 
     #[test]
