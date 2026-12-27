@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.42.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.41.0...v0.42.0) (2026-12-27)
+
+
+### Features
+
+* use a remote station with sound, encrypted and with a password ([67a1f01](https://github.com/perfect-sdr/perfect-sdr/commit/67a1f01b30468ded56040f9a5595beca080e20c7))
+
 ## [0.41.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.40.0...v0.41.0) (2026-12-27)
 
 
