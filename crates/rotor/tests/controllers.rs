@@ -248,12 +248,7 @@ fn rotctld(heard: &mut Vec<u8>, motors: &mut Motors) -> Vec<u8> {
 }
 
 fn setup(protocol: Protocol, address: &str, limits: Limits) -> Setup {
-    Setup {
-        protocol,
-        address: address.into(),
-        baud: 9600,
-        limits,
-    }
+    Setup::new(protocol, address, limits)
 }
 
 #[track_caller]

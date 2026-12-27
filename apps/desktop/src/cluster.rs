@@ -1080,21 +1080,13 @@ impl Station {
 
     /// Whether a rotator could turn to a spot now.
     pub fn may_turn(&self) -> bool {
-        self.antenna.status.connection == perfect_sdr_rotor::Connection::Connected
+        self.can_turn_antenna()
     }
 
     /// Turns the antenna to a station, as well as its place is known.
     pub fn turn_to_spot(&mut self, spot: &Spot) -> Result<(), String> {
-        let countries = self.countries();
-        let country = countries.find(&spot.call).map(|p| Location {
-            latitude: p.latitude,
-            longitude: p.longitude,
-            height: 0.0,
-        });
         // Never the locator of whoever heard it, which can be on another continent.
-        let place = Location::from_grid(&spot.grid).or(country);
-        let place = place.ok_or(format!("Nobody knows where {} is", spot.call))?;
-        self.turn_antenna_to(&place)?;
+        self.turn_antenna_to_station(&spot.call, &spot.grid, false)?;
         self.say(format!("The antenna turns to {}", spot.call));
         Ok(())
     }

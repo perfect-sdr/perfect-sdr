@@ -13,6 +13,38 @@ use crate::{Error, Result, lost};
 /// How long one attempt to read waits.
 const WAIT: Duration = Duration::from_millis(40);
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Parity {
+    #[default]
+    None,
+    Even,
+    Odd,
+}
+
+/// How a serial port is used, beside its speed.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Serial {
+    /// 7 or 8.
+    pub data_bits: u8,
+    pub parity: Parity,
+    /// 1 or 2.
+    pub stop_bits: u8,
+    pub dtr: bool,
+    pub rts: bool,
+}
+
+impl Default for Serial {
+    fn default() -> Self {
+        Self {
+            data_bits: 8,
+            parity: Parity::None,
+            stop_bits: 1,
+            dtr: true,
+            rts: true,
+        }
+    }
+}
+
 trait Wire: Read + Write + Send {}
 impl<T: Read + Write + Send> Wire for T {}
 

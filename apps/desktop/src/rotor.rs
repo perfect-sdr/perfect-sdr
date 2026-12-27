@@ -353,13 +353,11 @@ impl Station {
             address => address,
         };
         Ok(Setup {
-            protocol,
-            address: address.into(),
             baud: self
                 .option(BAUD)
                 .parse()
                 .unwrap_or_else(|_| protocol.usual_baud()),
-            limits: self.rotator_limits()?,
+            ..Setup::new(protocol, address, self.rotator_limits()?)
         })
     }
 
@@ -538,6 +536,47 @@ impl Station {
         let home = self.sky.home();
         let home = home.ok_or("Enter the grid locator of your station first")?;
         self.turn_antenna(bearing(&home, place), None)
+    }
+
+    /// Turns it to a station, as well as its place is known: by its locator, or by the country of its callsign.
+    /// `long` is the way around the back of the earth.
+    pub fn turn_antenna_to_station(
+        &mut self,
+        call: &str,
+        grid: &str,
+        long: bool,
+    ) -> Result<(), String> {
+        let place = self.place_of_station(call, grid)?;
+        let home = self.sky.home();
+        let home = home.ok_or("Enter the grid locator of your station first")?;
+        let turn = if long { 180.0 } else { 0.0 };
+        self.turn_antenna((bearing(&home, &place) + turn).rem_euclid(360.0), None)
+    }
+
+    /// Where a station is, as well as that is known.
+    pub fn place_of_station(&self, call: &str, grid: &str) -> Result<Location, String> {
+        if let Some(place) = Location::from_grid(grid.trim()) {
+            return Ok(place);
+        }
+        let call = call.trim().to_uppercase();
+        // From an earlier contact, which is what the other station said itself.
+        let earlier = self.contacts.iter().filter(|c| c.call == call);
+        let mut earlier = earlier.filter_map(|c| Location::from_grid(c.grid.trim()));
+        if let Some(place) = earlier.next().or_else(|| self.place_in_callbook(&call)) {
+            return Ok(place);
+        }
+        let countries = self.countries();
+        let country = countries.find(&call).map(|p| Location {
+            latitude: p.latitude,
+            longitude: p.longitude,
+            height: 0.0,
+        });
+        country.ok_or(format!("Nobody knows where {call} is"))
+    }
+
+    /// Whether a rotator could turn now.
+    pub fn can_turn_antenna(&self) -> bool {
+        self.antenna.status.connection == Connection::Connected
     }
 
     /// Turns it by so many degrees, without going beyond an end.

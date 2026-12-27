@@ -1028,6 +1028,18 @@ impl Station {
         }
     }
 
+    /// Where a station is, if a callbook was asked and says it.
+    pub fn place_in_callbook(&self, call: &str) -> Option<Location> {
+        let found = self.found_person(call)?;
+        let person = Some(&found.person).filter(|p| p.call == call)?;
+        let place = person.place.or(grid_place(&person.grid));
+        place.map(|(latitude, longitude)| Location {
+            latitude,
+            longitude,
+            height: 0.0,
+        })
+    }
+
     /// Who is calling, in one line for the place where contacts are typed: name, country, and whether it is a new one.
     pub fn who_words(&self, call: &str) -> String {
         if !is_call(call) {

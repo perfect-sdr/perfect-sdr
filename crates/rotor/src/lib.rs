@@ -10,8 +10,10 @@
 
 mod limits;
 mod line;
+mod log;
 mod programs;
 mod route;
+mod server;
 mod spid;
 mod text;
 
@@ -21,15 +23,17 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 pub use limits::{Aim, Limits};
-pub use line::{is_serial, serial_ports};
+pub use line::{Parity, Serial, is_serial, serial_ports};
+pub use log::{Class, Entry};
 pub use programs::{PST_PORT, ROTCTLD_PORT};
 pub use route::{Route, Sight, Way};
+pub use server::{Order, Seen, Server, Speaks};
 pub use spid::PORT as SPID_PORT;
 
 use line::Line;
 
 /// Time between two looks at the rotator.
-const POLL: Duration = Duration::from_millis(500);
+pub const POLL: Duration = Duration::from_millis(500);
 /// Time until a lost connection is tried again.
 const PAUSE: Duration = Duration::from_secs(4);
 /// A rotator that has not moved for this long stands.
@@ -88,6 +92,33 @@ pub struct Setup {
     /// Only for serial ports.
     pub baud: u32,
     pub limits: Limits,
+    pub serial: Serial,
+    /// The controller of the elevation, if it is another one, on a port of its own.
+    pub elevation_address: Option<String>,
+    /// What the controller says is this much less than the compass direction and the real elevation, in degrees.
+    /// A controller whose 0 is in the south has 180.
+    pub offset: (f64, f64),
+    /// Time between two looks at the rotator.
+    pub poll: Duration,
+    /// How fast the motors are, in degrees a second.
+    pub speed: (f64, f64),
+}
+
+impl Setup {
+    /// With everything as it usually is.
+    pub fn new(protocol: Protocol, address: impl Into<String>, limits: Limits) -> Self {
+        Self {
+            protocol,
+            address: address.into(),
+            baud: protocol.usual_baud(),
+            limits,
+            serial: Serial::default(),
+            elevation_address: None,
+            offset: (0.0, 0.0),
+            poll: POLL,
+            speed: (3.0, 2.0),
+        }
+    }
 }
 
 #[derive(Clone, PartialEq, Debug, Default)]
@@ -243,6 +274,18 @@ impl Rotor {
     pub fn park(&self) -> std::result::Result<(), String> {
         self.ask(Wish::Park)
     }
+
+    /// Sends something as it is typed, for example to calibrate. What comes back is in the [`Self::log`].
+    pub fn send(&self, _text: &str) -> std::result::Result<(), String> {
+        Err("This rotator takes no commands".into())
+    }
+
+    /// What was sent and received, the oldest first.
+    pub fn log(&self) -> Vec<Entry> {
+        Vec::new()
+    }
+
+    pub fn clear_log(&self) {}
 
     /// What the controller did not want to do since the last call.
     pub fn take_rejected(&self) -> Option<String> {
