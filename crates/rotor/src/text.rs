@@ -8,12 +8,12 @@
 use std::time::{Duration, Instant};
 
 use crate::line::Line;
-use crate::{Aim, Error, Link, Protocol, Reading, Result, lost};
+use crate::{Aim, Axes, Error, Link, Protocol, Reading, Result, lost};
 
 /// How long a controller may take to answer.
-const PATIENCE: Duration = Duration::from_millis(900);
+pub(crate) const PATIENCE: Duration = Duration::from_millis(900);
 /// Many controllers start anew when their serial port is opened, and hear nothing meanwhile.
-const START: Duration = Duration::from_secs(4);
+pub(crate) const START: Duration = Duration::from_secs(4);
 
 /// All numbers behind one of these marks. The two series of Yaesu answer "+0120+0045" and "AZ=120EL=045".
 fn numbers(text: &str, marks: &[char]) -> Vec<f64> {
@@ -29,9 +29,36 @@ fn numbers(text: &str, marks: &[char]) -> Vec<f64> {
     found
 }
 
+/// Asks again and again until a controller that has just begun to work answers.
+pub(crate) fn first<T>(mut look: impl FnMut() -> Result<Option<T>>) -> Result<Option<T>> {
+    let end = Instant::now() + START;
+    loop {
+        match look()? {
+            None if Instant::now() < end => {}
+            found => return Ok(found),
+        }
+    }
+}
+
+/// A position from a controller that has to answer. One lost answer is no reason to give up.
+pub(crate) fn surely<T>(mut look: impl FnMut() -> Result<Option<T>>) -> Result<T> {
+    for _ in 0..3 {
+        if let Some(found) = look()? {
+            return Ok(found);
+        }
+    }
+    Err(silence())
+}
+
+pub(crate) fn silence() -> Error {
+    lost("the controller does not answer")
+}
+
 pub struct Yaesu {
     line: Line,
     elevation: bool,
+    /// It has no wire back, or an old one that only listens.
+    silent: bool,
 }
 
 /// Position in the answer of a GS-232, once it is complete.
@@ -65,18 +92,16 @@ fn yaesu_angle(azimuth: f64) -> u32 {
 }
 
 impl Yaesu {
-    pub fn connect(line: Line, elevation: bool) -> Result<Self> {
-        let mut link = Self { line, elevation };
-        let end = Instant::now() + START;
-        loop {
-            match link.look()? {
-                Some(_) => return Ok(link),
-                None if Instant::now() > end => {
-                    return Err(lost("the controller does not answer"));
-                }
-                None => {}
-            }
+    pub fn connect(line: Line, elevation: bool, silent: bool) -> Result<Self> {
+        let mut link = Self {
+            line,
+            elevation,
+            silent,
+        };
+        if !silent {
+            first(|| link.look())?.ok_or_else(silence)?;
         }
+        Ok(link)
     }
 
     fn look(&mut self) -> Result<Option<Reading>> {
@@ -91,30 +116,32 @@ impl Yaesu {
     }
 
     fn tell(&mut self, command: &str) -> Result<()> {
-        let refused = |a: &[u8]| a.contains(&b'?').then_some(());
-        let command = format!("{command}\r");
         // The answer to a command that worked is nothing but the end of a line, and not all give it.
-        let wait = Duration::from_millis(150);
-        match self.line.ask(command.as_bytes(), wait, refused)? {
-            Some(()) => Err(Error::Rejected),
-            None => Ok(()),
-        }
+        self.line
+            .tell(format!("{command}\r").as_bytes(), |a| a.contains(&b'?'))
     }
 }
 
 impl Link for Yaesu {
+    fn line(&mut self) -> Option<&mut Line> {
+        Some(&mut self.line)
+    }
+
     fn read(&mut self) -> Result<Option<Reading>> {
-        for _ in 0..3 {
-            if let Some(reading) = self.look()? {
-                return Ok(Some(reading));
-            }
+        if self.silent {
+            return Ok(None);
         }
-        Err(lost("the controller does not answer"))
+        surely(|| self.look()).map(Some)
+    }
+
+    /// Only the direction has speeds.
+    fn set_speed(&mut self, step: u8) -> Result<()> {
+        self.tell(&format!("X{step}"))
     }
 
     fn turn(&mut self, to: Aim) -> Result<()> {
         let azimuth = yaesu_angle(to.azimuth);
-        match to.elevation {
+        match to.elevation.filter(|_| self.elevation) {
             Some(e) => {
                 let e = e.round().max(0.0);
                 self.tell(&format!("W{azimuth:03} {e:03.0}"))
@@ -126,16 +153,12 @@ impl Link for Yaesu {
     fn stop(&mut self) -> Result<()> {
         self.tell("S")
     }
-
-    fn park(&mut self) -> Result<()> {
-        Err(Error::Rejected)
-    }
 }
 
 pub struct EasyComm {
     line: Line,
     protocol: Protocol,
-    elevation: bool,
+    axes: Axes,
     /// It has told where it is at least once.
     tells: bool,
     /// Unanswered questions since the last answer.
@@ -151,15 +174,17 @@ fn word(text: &str, name: &str) -> Option<f64> {
     words.find_map(|w| number(w).filter(|n: &f64| n.is_finite()))
 }
 
-fn easycomm_position(answer: &[u8], elevation: bool) -> Option<Reading> {
+fn easycomm_position(answer: &[u8], axes: Axes) -> Option<Reading> {
     let text = String::from_utf8_lossy(answer);
-    let up = word(&text, "EL");
-    if elevation && up.is_none() {
-        return None;
-    }
     Some(Reading {
-        azimuth: word(&text, "AZ")?,
-        elevation: up.filter(|_| elevation),
+        azimuth: match axes {
+            Axes::Elevation => 0.0,
+            _ => word(&text, "AZ")?,
+        },
+        elevation: match axes {
+            Axes::Azimuth => None,
+            _ => Some(word(&text, "EL")?),
+        },
         fault: None,
     })
 }
@@ -177,31 +202,32 @@ fn fault(register: u32) -> &'static str {
 }
 
 impl EasyComm {
-    pub fn connect(line: Line, protocol: Protocol, elevation: bool) -> Result<Self> {
+    pub fn connect(line: Line, protocol: Protocol, axes: Axes) -> Result<Self> {
         let mut link = Self {
             line,
             protocol,
-            elevation,
+            axes,
             tells: false,
             silent: 0,
         };
         if protocol != Protocol::EasyComm1 {
-            let end = Instant::now() + START;
-            while !link.tells && Instant::now() < end {
-                link.look()?;
-            }
+            first(|| link.look())?;
             // The third version always answers. The second need not, so it may still turn.
             if !link.tells && protocol == Protocol::EasyComm3 {
-                return Err(lost("the controller does not answer"));
+                return Err(silence());
             }
         }
         Ok(link)
     }
 
     fn look(&mut self) -> Result<Option<Reading>> {
-        let elevation = self.elevation;
-        let question: &[u8] = if elevation { b"AZ EL\n" } else { b"AZ\n" };
-        let read = |a: &[u8]| easycomm_position(a, elevation);
+        let axes = self.axes;
+        let question: &[u8] = match axes {
+            Axes::Azimuth => b"AZ\n",
+            Axes::Elevation => b"EL\n",
+            Axes::Both => b"AZ EL\n",
+        };
+        let read = |a: &[u8]| easycomm_position(a, axes);
         let answer = self.line.ask(question, PATIENCE, read)?;
         self.tells |= answer.is_some();
         Ok(answer)
@@ -216,6 +242,10 @@ impl EasyComm {
 }
 
 impl Link for EasyComm {
+    fn line(&mut self) -> Option<&mut Line> {
+        Some(&mut self.line)
+    }
+
     fn read(&mut self) -> Result<Option<Reading>> {
         if !self.tells {
             return Ok(None);
@@ -243,6 +273,7 @@ impl Link for EasyComm {
             (Protocol::EasyComm1, e) => {
                 format!("AZ{azimuth:.1} EL{:.1} UP0 FM DN0 FM", e.unwrap_or(0.0))
             }
+            (_, Some(e)) if self.axes == Axes::Elevation => format!("EL{e:.1}"),
             (_, Some(e)) => format!("AZ{azimuth:.1} EL{e:.1}"),
             (_, None) => format!("AZ{azimuth:.1}"),
         };
@@ -252,8 +283,11 @@ impl Link for EasyComm {
     fn stop(&mut self) -> Result<()> {
         match self.protocol {
             Protocol::EasyComm1 => Err(Error::Rejected),
-            _ if self.elevation => self.line.send(b"SA SE\n"),
-            _ => self.line.send(b"SA\n"),
+            _ => self.line.send(match self.axes {
+                Axes::Azimuth => b"SA\n",
+                Axes::Elevation => b"SE\n",
+                Axes::Both => b"SA SE\n",
+            }),
         }
     }
 
@@ -296,7 +330,7 @@ mod tests {
 
     #[test]
     fn reads_easycomm() {
-        let read = |text: &str| easycomm_position(text.as_bytes(), true);
+        let read = |text: &str| easycomm_position(text.as_bytes(), Axes::Both);
         let reading = read("AZ120.5 EL45.0\n").unwrap();
         assert_eq!((reading.azimuth, reading.elevation), (120.5, Some(45.0)));
         assert_eq!(read("AZ=12.0 EL=3.0\r\n").unwrap().azimuth, 12.0);

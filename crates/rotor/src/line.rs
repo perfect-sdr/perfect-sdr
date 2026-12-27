@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 use perfect_sdr_wait::Patient;
 
+use crate::log::Log;
 use crate::{Error, Result, lost};
 
 /// How long one attempt to read waits.
@@ -48,7 +49,10 @@ impl Default for Serial {
 trait Wire: Read + Write + Send {}
 impl<T: Read + Write + Send> Wire for T {}
 
-pub struct Line(Box<dyn Wire>);
+pub struct Line {
+    wire: Box<dyn Wire>,
+    log: Log,
+}
 
 /// Whether an address means a serial port of this computer and not one in the network.
 pub fn is_serial(address: &str) -> bool {
@@ -138,20 +142,42 @@ pub fn connect(address: &str, usual: Option<u16>) -> Result<TcpStream> {
 }
 
 #[cfg(not(any(target_os = "ios", target_os = "android")))]
-fn open_serial(name: &str, baud: u32) -> Result<Line> {
-    let mut port = serial2::SerialPort::open(name, baud).map_err(|e| match e.kind() {
+fn open_serial(name: &str, baud: u32, serial: &Serial) -> Result<Box<dyn Wire>> {
+    use serial2::{CharSize, SerialPort, Settings, StopBits};
+    let settings = |mut settings: Settings| {
+        settings.set_raw();
+        settings.set_baud_rate(baud)?;
+        settings.set_char_size(match serial.data_bits {
+            7 => CharSize::Bits7,
+            _ => CharSize::Bits8,
+        });
+        settings.set_parity(match serial.parity {
+            Parity::None => serial2::Parity::None,
+            Parity::Even => serial2::Parity::Even,
+            Parity::Odd => serial2::Parity::Odd,
+        });
+        settings.set_stop_bits(match serial.stop_bits {
+            2 => StopBits::Two,
+            _ => StopBits::One,
+        });
+        Ok(settings)
+    };
+    let mut port = SerialPort::open(name, settings).map_err(|e| match e.kind() {
         ErrorKind::PermissionDenied => lost(format!("{name} may not be used by you or is in use")),
         ErrorKind::NotFound => lost(format!("{name} is not there")),
         _ => lost(format!("{name}: {e}")),
     })?;
+    // Not every port has these two wires, and most controllers do without them.
+    let _ = port.set_dtr(serial.dtr);
+    let _ = port.set_rts(serial.rts);
     port.set_read_timeout(WAIT).map_err(lost)?;
     port.set_write_timeout(Duration::from_secs(3))
         .map_err(lost)?;
-    Ok(Line(Box::new(port)))
+    Ok(Box::new(port))
 }
 
 #[cfg(any(target_os = "ios", target_os = "android"))]
-fn open_serial(_: &str, _: u32) -> Result<Line> {
+fn open_serial(_: &str, _: u32, _: &Serial) -> Result<Box<dyn Wire>> {
     Err(Error::Refused(
         "This device has no serial ports. Use the address of a rotator in the network".into(),
     ))
@@ -159,26 +185,36 @@ fn open_serial(_: &str, _: u32) -> Result<Line> {
 
 impl Line {
     /// Opens a serial port, or the network if the address looks like that.
-    pub fn open(address: &str, baud: u32, usual: Option<u16>) -> Result<Self> {
+    pub fn open(
+        address: &str,
+        baud: u32,
+        serial: &Serial,
+        usual: Option<u16>,
+        log: Log,
+    ) -> Result<Self> {
         let address = address.trim();
-        if is_serial(address) {
-            return open_serial(address, baud);
-        }
-        let stream = connect(address, usual)?;
-        Ok(Self(Box::new(Patient { stream, wait: WAIT })))
+        let wire = match is_serial(address) {
+            true => open_serial(address, baud, serial)?,
+            false => {
+                let stream = connect(address, usual)?;
+                Box::new(Patient { stream, wait: WAIT })
+            }
+        };
+        Ok(Self { wire, log })
     }
 
     pub fn send(&mut self, bytes: &[u8]) -> Result<()> {
-        self.0
+        self.log.sent(bytes);
+        self.wire
             .write_all(bytes)
-            .and_then(|()| self.0.flush())
+            .and_then(|()| self.wire.flush())
             .map_err(lost)
     }
 
     /// Adds what has arrived. Returns whether there was something.
     fn receive(&mut self, into: &mut Vec<u8>) -> Result<bool> {
         let mut part = [0; 256];
-        match self.0.read(&mut part) {
+        match self.wire.read(&mut part) {
             Ok(0) => Err(lost("the connection was closed")),
             Ok(n) => {
                 into.extend(&part[..n]);
@@ -197,11 +233,16 @@ impl Line {
     }
 
     /// Takes everything that is still on its way from before.
-    pub fn clear(&mut self) -> Result<Vec<u8>> {
+    fn clear(&mut self) -> Result<()> {
         let mut old = Vec::new();
         // Something that never stops talking must not hold this forever.
-        while old.len() < 4096 && self.receive(&mut old)? {}
-        Ok(old)
+        let end = Instant::now() + Duration::from_millis(300);
+        let mut more = Ok(true);
+        while more == Ok(true) && old.len() < 4096 && Instant::now() < end {
+            more = self.receive(&mut old);
+        }
+        self.log.received(&old);
+        more.map(|_| ())
     }
 
     /// Asks and waits until `read` understands what has come. `None` if it does not in this time.
@@ -215,14 +256,43 @@ impl Line {
         self.send(question)?;
         let end = Instant::now() + patience;
         let mut answer = Vec::new();
+        let mut result = Ok(None);
+        while matches!(result, Ok(None)) && Instant::now() < end && answer.len() < 4096 {
+            result = match self.receive(&mut answer) {
+                Ok(true) => Ok(read(&answer)),
+                Ok(false) => Ok(None),
+                Err(e) => Err(e),
+            };
+        }
+        self.log.received(&answer);
+        result
+    }
+
+    /// Sends a command that may be refused. Not all controllers say that it worked, so silence is good enough.
+    pub fn tell(&mut self, command: &[u8], refused: impl Fn(&[u8]) -> bool) -> Result<()> {
+        let wait = Duration::from_millis(150);
+        match self.ask(command, wait, |a| refused(a).then_some(()))? {
+            Some(()) => Err(Error::Rejected),
+            None => Ok(()),
+        }
+    }
+
+    /// Sends what a person has typed, and waits for the answer only to have it in the record.
+    pub fn raw(&mut self, bytes: &[u8]) -> Result<()> {
+        self.clear()?;
+        self.send(bytes)?;
+        let end = Instant::now() + Duration::from_millis(1000);
+        let mut answer = Vec::new();
+        let mut last = Ok(false);
         while Instant::now() < end && answer.len() < 4096 {
-            if self.receive(&mut answer)?
-                && let Some(result) = read(&answer)
-            {
-                return Ok(Some(result));
+            last = self.receive(&mut answer);
+            // Nothing more comes after a pause.
+            if last.is_err() || (last == Ok(false) && !answer.is_empty()) {
+                break;
             }
         }
-        Ok(None)
+        self.log.received(&answer);
+        last.map(|_| ())
     }
 }
 

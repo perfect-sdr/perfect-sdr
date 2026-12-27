@@ -2,6 +2,11 @@
 
 //! Every way to a rotator, tried with a made-up one that turns and notes what it is told.
 
+#[path = "controllers/makers.rs"]
+mod makers;
+#[path = "controllers/setups.rs"]
+mod setups;
+
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream, UdpSocket};
 use std::sync::{Arc, Mutex};
@@ -27,6 +32,8 @@ struct Motors {
     since: Instant,
     told: Vec<String>,
     broken: bool,
+    /// Degrees a second.
+    pace: f64,
 }
 
 type Shared = Arc<Mutex<Motors>>;
@@ -39,11 +46,12 @@ impl Motors {
             since: Instant::now(),
             told: Vec::new(),
             broken: false,
+            pace: 60.0,
         }))
     }
 
     fn look(&mut self) -> [f64; 2] {
-        let step = self.since.elapsed().as_secs_f64() * 60.0;
+        let step = self.since.elapsed().as_secs_f64() * self.pace;
         self.since = Instant::now();
         for (now, goal) in self.now.iter_mut().zip(self.goal) {
             *now += (goal - *now).clamp(-step, step);

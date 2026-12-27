@@ -3,11 +3,15 @@
 //! The controllers Rot2Prog and MD-01 of SPID, after their "ROT2PROG Protocol Documentation" version 2.0.
 //!
 //! Every command has 13 bytes and every answer 12. Older controllers do not answer when they are told to turn.
+//!
+//! The older Rot1Prog only knows the direction, in whole degrees, and its answers have 5 bytes. It is written down in "SPID
+//! Rot1Prog and Rot2Prog Protocol" at <https://ryeng.name/blog/3>.
 
 use std::time::Duration;
 
 use crate::line::Line;
-use crate::{Aim, Error, Link, Reading, Result, lost};
+use crate::text::{first, silence, surely};
+use crate::{Aim, Axes, Link, Reading, Result};
 
 /// The port of an MD-01 in the network.
 pub const PORT: u16 = 23;
@@ -73,47 +77,60 @@ fn answer(bytes: &[u8]) -> Option<Answer> {
 
 pub struct Spid {
     line: Line,
-    elevation: bool,
+    axes: Axes,
     steps: [u8; 2],
+    /// Where the direction is, which a command for the elevation has to repeat.
+    azimuth: f64,
 }
 
 impl Spid {
-    pub fn connect(line: Line, elevation: bool) -> Result<Self> {
+    pub fn connect(line: Line, axes: Axes) -> Result<Self> {
         let mut link = Self {
             line,
-            elevation,
+            axes,
             steps: [10; 2],
+            azimuth: 0.0,
         };
         // The first look also tells the steps, without which it would turn to a wrong place.
         link.read()?;
         Ok(link)
     }
+
+    fn look(&mut self) -> Result<Option<Reading>> {
+        let question = command([0; 10], POSITION);
+        let Some(found) = self.line.ask(&question, PATIENCE, answer)? else {
+            return Ok(None);
+        };
+        for (steps, new) in self.steps.iter_mut().zip(found.steps) {
+            if (1..=10).contains(&new) {
+                *steps = new;
+            }
+        }
+        self.azimuth = found.azimuth;
+        Ok(Some(Reading {
+            azimuth: found.azimuth,
+            elevation: (self.axes != Axes::Azimuth).then_some(found.elevation),
+            fault: None,
+        }))
+    }
 }
 
 impl Link for Spid {
+    fn line(&mut self) -> Option<&mut Line> {
+        Some(&mut self.line)
+    }
+
     fn read(&mut self) -> Result<Option<Reading>> {
-        for _ in 0..3 {
-            let question = command([0; 10], POSITION);
-            let Some(found) = self.line.ask(&question, PATIENCE, answer)? else {
-                continue;
-            };
-            for (steps, new) in self.steps.iter_mut().zip(found.steps) {
-                if (1..=10).contains(&new) {
-                    *steps = new;
-                }
-            }
-            return Ok(Some(Reading {
-                azimuth: found.azimuth,
-                elevation: self.elevation.then_some(found.elevation),
-                fault: None,
-            }));
-        }
-        Err(lost("the controller does not answer"))
+        surely(|| self.look()).map(Some)
     }
 
     fn turn(&mut self, to: Aim) -> Result<()> {
+        let azimuth = match self.axes {
+            Axes::Elevation => self.azimuth,
+            _ => to.azimuth,
+        };
         let mut angles = [0; 10];
-        angles[..5].copy_from_slice(&angle(to.azimuth, self.steps[0]));
+        angles[..5].copy_from_slice(&angle(azimuth, self.steps[0]));
         angles[5..].copy_from_slice(&angle(to.elevation.unwrap_or(0.0), self.steps[1]));
         self.line.send(&command(angles, TURN))
     }
@@ -121,10 +138,79 @@ impl Link for Spid {
     fn stop(&mut self) -> Result<()> {
         self.line.send(&command([0; 10], STOP))
     }
+}
 
-    fn park(&mut self) -> Result<()> {
-        Err(Error::Rejected)
+/// The three digits of a Rot1Prog. They are whole degrees, and the fourth digit is not used.
+fn whole_angle(degrees: f64) -> [u8; 10] {
+    let value = (degrees + FIRST).round() as u32;
+    let digit = |place: u32| b'0' + (value / place % 10) as u8;
+    [digit(100), digit(10), digit(1), b'0', 0, 0, 0, 0, 0, 0]
+}
+
+/// The last whole answer of a Rot1Prog.
+fn whole_answer(bytes: &[u8]) -> Option<f64> {
+    bytes.windows(5).rev().find_map(|w| {
+        let digits = &w[1..4];
+        let good = w[0] == b'W' && w[4] == b' ' && digits.iter().all(|d| *d < 10);
+        good.then(|| {
+            let value = digits.iter().fold(0.0, |sum, d| sum * 10.0 + f64::from(*d));
+            value - FIRST
+        })
+    })
+}
+
+pub struct Rot1Prog {
+    line: Line,
+}
+
+impl Rot1Prog {
+    pub fn connect(line: Line) -> Result<Self> {
+        let mut link = Self { line };
+        first(|| link.look())?.ok_or_else(silence)?;
+        Ok(link)
     }
+
+    fn look(&mut self) -> Result<Option<Reading>> {
+        let question = command([0; 10], POSITION);
+        let found = self.line.ask(&question, PATIENCE, whole_answer)?;
+        Ok(found.map(Reading::of_azimuth))
+    }
+}
+
+impl Link for Rot1Prog {
+    fn line(&mut self) -> Option<&mut Line> {
+        Some(&mut self.line)
+    }
+
+    fn read(&mut self) -> Result<Option<Reading>> {
+        surely(|| self.look()).map(Some)
+    }
+
+    fn turn(&mut self, to: Aim) -> Result<()> {
+        self.line.send(&command(whole_angle(to.azimuth), TURN))
+    }
+
+    fn stop(&mut self) -> Result<()> {
+        self.line.send(&command([0; 10], STOP))
+    }
+}
+
+/// Bytes as a person types them, such as "57 00 1f 20".
+pub fn bytes_of(text: &str) -> Option<Vec<u8>> {
+    let mut bytes = Vec::new();
+    for word in text.split([' ', ',']).filter(|w| !w.is_empty()) {
+        let word = word.trim_start_matches("0x");
+        let good = word.bytes().all(|b| b.is_ascii_hexdigit());
+        // One digit alone is a byte, but three are a mistake.
+        if !good || (word.len() != 1 && word.len() % 2 == 1) || word.is_empty() {
+            return None;
+        }
+        for start in (0..word.len()).step_by(2) {
+            let part = &word[start..word.len().min(start + 2)];
+            bytes.push(u8::from_str_radix(part, 16).ok()?);
+        }
+    }
+    (!bytes.is_empty()).then_some(bytes)
 }
 
 #[cfg(test)]
@@ -151,5 +237,31 @@ mod tests {
         assert_eq!(found.steps, [2, 2]);
         assert!(answer(b"W3823\x0a3605\x0a").is_none());
         assert!(answer(b"Wxxxx\x0a3605\x0a ").is_none());
+    }
+
+    /// The examples of the description of the older controller.
+    #[test]
+    fn speaks_like_a_rot1prog() {
+        assert_eq!(
+            command(whole_angle(123.0), TURN),
+            [0x57, 0x34, 0x38, 0x33, 0x30, 0, 0, 0, 0, 0, 0, 0x2f, 0x20]
+        );
+        assert_eq!(whole_answer(&[0x57, 3, 7, 2, 0x20]), Some(12.0));
+        assert_eq!(whole_answer(&[0x57, 3, 7, 2]), None);
+        // The longer answer of the newer controllers is none.
+        assert_eq!(
+            whole_answer(b"W\x03\x07\x02\x05\x02\x03\x09\x04\x00\x02 "),
+            None
+        );
+    }
+
+    #[test]
+    fn reads_typed_bytes() {
+        let there = Some(vec![0x57, 0, 0x1f, 0x20]);
+        assert_eq!(bytes_of("57 00 1f 20"), there);
+        assert_eq!(bytes_of("0x57,0, 1F20"), there);
+        for wrong in ["", "W", "5 7g", "123", "0x"] {
+            assert_eq!(bytes_of(wrong), None, "{wrong}");
+        }
     }
 }

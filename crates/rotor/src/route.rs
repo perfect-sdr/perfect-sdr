@@ -4,13 +4,12 @@
 //!
 //! A satellite that crosses the stop of the rotator would make it turn all the way back in the middle of the pass, and one
 //! that passes nearly overhead is faster than it can turn. So every way that the rotator has is tried beforehand with a
-//! rotator of usual speed, and the one that keeps the antenna closest to the satellite is taken.
+//! rotator of the same speed, and the one that keeps the antenna closest to the satellite is taken.
 
 use crate::{Aim, Limits};
 
-/// Degrees per second a usual rotator turns.
-const ACROSS: f64 = 3.0;
-const UP: f64 = 2.0;
+/// A slower one would never get anywhere, in degrees a second.
+const SLOWEST: f64 = 0.05;
 /// A more complicated way has to be better by this factor, and by this many degrees.
 const WORTH: f64 = 0.8;
 const NOTICEABLE: f64 = 0.5;
@@ -39,7 +38,7 @@ pub enum Way {
 pub struct Route {
     points: Vec<(f64, Aim)>,
     pub way: Way,
-    /// By how many degrees the antenna misses the satellite at the worst moment, with a rotator of usual speed.
+    /// By how many degrees the antenna misses the satellite at the worst moment, with a rotator of this speed.
     pub worst: f64,
 }
 
@@ -78,8 +77,9 @@ fn joined(limits: &Limits, start: f64, aims: impl Iterator<Item = (f64, f64, f64
 }
 
 impl Route {
-    /// Finds the best way. The sights are in the order of their time; there is none without any.
-    pub fn plan(sights: &[Sight], limits: &Limits) -> Option<Self> {
+    /// Finds the best way for a rotator that turns this many degrees a second, across and up. The sights are in the order
+    /// of their time; there is none without any.
+    pub fn plan(sights: &[Sight], limits: &Limits, speed: (f64, f64)) -> Option<Self> {
         let (first, last) = (sights.first()?, sights.last()?);
         let mut ways = Vec::new();
         for start in Self::starts(limits, first.azimuth) {
@@ -114,7 +114,7 @@ impl Route {
         let mut best: Option<(f64, Self)> = None;
         for (way, mut route) in ways {
             route.way = way;
-            let cost = route.try_out(sights, limits);
+            let cost = route.try_out(sights, limits, speed);
             let better = best.as_ref().is_none_or(|(least, b)| {
                 // Of two equal ones the first is simpler. A second start of the same way needs no such lead.
                 match b.way == way {
@@ -137,9 +137,10 @@ impl Route {
         all
     }
 
-    /// Lets a usual rotator follow and notes the worst moment. Returns how bad the way is: a short gap counts, and so does
+    /// Lets a rotator of this speed follow and notes the worst moment. Returns how bad the way is: a short gap counts, and so does
     /// a small error for a long time.
-    fn try_out(&mut self, sights: &[Sight], limits: &Limits) -> f64 {
+    fn try_out(&mut self, sights: &[Sight], limits: &Limits, speed: (f64, f64)) -> f64 {
+        let (fast_across, fast_up) = (speed.0.max(SLOWEST), speed.1.max(SLOWEST));
         let Some(&(mut before, mut at)) = self.points.first() else {
             return 0.0;
         };
@@ -148,10 +149,10 @@ impl Route {
             let passed = time - before;
             before = *time;
             let (across, up) = at.turn_to(aim);
-            at.azimuth += across.clamp(-ACROSS * passed, ACROSS * passed);
+            at.azimuth += across.clamp(-fast_across * passed, fast_across * passed);
             at.elevation = at
                 .elevation
-                .map(|e| e + up.clamp(-UP * passed, UP * passed));
+                .map(|e| e + up.clamp(-fast_up * passed, fast_up * passed));
             let missed = match limits.elevation {
                 Some(_) => between(at.looks(), (sight.azimuth, sight.elevation)),
                 None => turn(at.azimuth, sight.azimuth).abs(),
@@ -193,6 +194,8 @@ impl Route {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const USUAL: (f64, f64) = (3.0, 2.0);
 
     fn limits(left: f64, right: f64, highest: f64) -> Limits {
         Limits {
@@ -236,7 +239,7 @@ mod tests {
 
     #[test]
     fn follows_an_easy_pass_directly() {
-        let route = Route::plan(&pass(180.0, 40.0), &limits(0.0, 360.0, 180.0)).unwrap();
+        let route = Route::plan(&pass(180.0, 40.0), &limits(0.0, 360.0, 180.0), USUAL).unwrap();
         assert_eq!(route.way, Way::Straight);
         assert!(route.worst < 1.0, "{}", route.worst);
         let top = route.at(300.0);
@@ -251,11 +254,11 @@ mod tests {
     fn a_pass_over_the_stop_is_flipped() {
         let north = pass(0.0, 40.0);
         // Without going over the top the rotator has to turn back once.
-        let plain = Route::plan(&north, &limits(0.0, 360.0, 90.0)).unwrap();
+        let plain = Route::plan(&north, &limits(0.0, 360.0, 90.0), USUAL).unwrap();
         assert!(plain.worst > 60.0, "{}", plain.worst);
         assert!(largest_step(&plain) > 300.0);
 
-        let route = Route::plan(&north, &limits(0.0, 360.0, 180.0)).unwrap();
+        let route = Route::plan(&north, &limits(0.0, 360.0, 180.0), USUAL).unwrap();
         assert_eq!(route.way, Way::Flipped);
         assert!(route.worst < 2.0, "{}", route.worst);
         assert!(largest_step(&route) < 5.0);
@@ -266,24 +269,24 @@ mod tests {
 
     #[test]
     fn the_overlap_is_used_where_there_is_one() {
-        let route = Route::plan(&pass(0.0, 40.0), &limits(0.0, 450.0, 180.0)).unwrap();
+        let route = Route::plan(&pass(0.0, 40.0), &limits(0.0, 450.0, 180.0), USUAL).unwrap();
         assert_eq!(route.way, Way::Straight);
         assert!(route.at(0.0).azimuth < 360.0 && route.at(600.0).azimuth > 360.0);
         assert!(route.worst < 2.0);
         // A stop in the south is no hindrance for a pass in the north.
-        let route = Route::plan(&pass(0.0, 40.0), &limits(-180.0, 180.0, 90.0)).unwrap();
+        let route = Route::plan(&pass(0.0, 40.0), &limits(-180.0, 180.0, 90.0), USUAL).unwrap();
         assert!(route.worst < 2.0);
     }
 
     #[test]
     fn a_pass_overhead_goes_over_the_top() {
         for side in [90.0, 200.0] {
-            let route = Route::plan(&fast(side, 86.0), &limits(0.0, 360.0, 180.0)).unwrap();
+            let route = Route::plan(&fast(side, 86.0), &limits(0.0, 360.0, 180.0), USUAL).unwrap();
             assert_eq!(route.way, Way::Over, "{side}");
             assert!(route.worst < 5.0, "{side}: {}", route.worst);
             assert!(largest_step(&route) < 1.0, "{side}");
         }
-        let plain = Route::plan(&fast(90.0, 86.0), &limits(0.0, 360.0, 90.0)).unwrap();
+        let plain = Route::plan(&fast(90.0, 86.0), &limits(0.0, 360.0, 90.0), USUAL).unwrap();
         assert_eq!(plain.way, Way::Straight);
         assert!(plain.worst > 10.0, "{}", plain.worst);
     }
@@ -303,7 +306,8 @@ mod tests {
         ] {
             for side in (0..360).step_by(30) {
                 for highest in [3.0, 30.0, 70.0, 89.9] {
-                    let route = Route::plan(&pass(f64::from(side), highest), &limits).unwrap();
+                    let route =
+                        Route::plan(&pass(f64::from(side), highest), &limits, USUAL).unwrap();
                     for time in 0..1200 {
                         let aim = route.at(f64::from(time) / 2.0);
                         assert!(aim.azimuth >= limits.left && aim.azimuth <= limits.right);
@@ -317,6 +321,6 @@ mod tests {
                 }
             }
         }
-        assert!(Route::plan(&[], &limits(0.0, 360.0, 90.0)).is_none());
+        assert!(Route::plan(&[], &limits(0.0, 360.0, 90.0), USUAL).is_none());
     }
 }

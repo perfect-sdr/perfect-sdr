@@ -10,26 +10,34 @@ use std::time::{Duration, Instant};
 use perfect_sdr_wait::arrives;
 
 use crate::line::{connect, host_and_port};
-use crate::{Aim, Error, Link, Reading, Result, lost};
+use crate::log::Log;
+use crate::{Aim, Axes, Error, Link, Reading, Result, lost};
 
 pub const ROTCTLD_PORT: u16 = 4533;
 pub const PST_PORT: u16 = 12000;
 
 /// Hamlib itself waits for a slow controller and tries several times.
 const TIMEOUT: Duration = Duration::from_secs(6);
+/// How long the answer to a typed command may take.
+const TYPED: Duration = Duration::from_secs(2);
 
 pub struct Rotctld {
     stream: BufReader<TcpStream>,
-    elevation: bool,
+    axes: Axes,
+    /// Where the direction is, which a command for the elevation has to repeat.
+    azimuth: f64,
+    log: Log,
 }
 
 impl Rotctld {
-    pub fn connect(address: &str, elevation: bool) -> Result<Self> {
+    pub fn connect(address: &str, axes: Axes, log: Log) -> Result<Self> {
         let stream = connect(address, Some(ROTCTLD_PORT))?;
         stream.set_read_timeout(Some(TIMEOUT)).map_err(lost)?;
         let mut link = Self {
             stream: BufReader::new(stream),
-            elevation,
+            axes,
+            azimuth: 0.0,
+            log,
         };
         link.read()?;
         Ok(link)
@@ -37,7 +45,9 @@ impl Rotctld {
 
     fn line(&mut self) -> Result<String> {
         let mut line = String::new();
-        match self.stream.read_line(&mut line) {
+        let read = self.stream.read_line(&mut line);
+        self.log.received(line.as_bytes());
+        match read {
             Ok(0) => Err(lost("rotctld has closed the connection")),
             Ok(_) => Ok(line.trim().to_string()),
             Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {
@@ -47,12 +57,23 @@ impl Rotctld {
         }
     }
 
+    /// Whether something has come, or comes in this time.
+    fn has_more(&self, wait: Duration) -> bool {
+        !self.stream.buffer().is_empty() || arrives(self.stream.get_ref(), wait).is_ok()
+    }
+
+    fn send(&mut self, bytes: &[u8]) -> Result<()> {
+        // The rest of an answer that nobody waited for.
+        while self.has_more(Duration::ZERO) {
+            self.line()?;
+        }
+        self.log.sent(bytes);
+        self.stream.get_mut().write_all(bytes).map_err(lost)
+    }
+
     /// Sends a command and returns the first line of the answer.
     fn ask(&mut self, command: &str) -> Result<String> {
-        let stream = self.stream.get_mut();
-        stream
-            .write_all(format!("{command}\n").as_bytes())
-            .map_err(lost)?;
+        self.send(format!("{command}\n").as_bytes())?;
         let answer = self.line()?;
         match answer.strip_prefix("RPRT ") {
             None | Some("0") => Ok(answer),
@@ -79,16 +100,24 @@ impl Link for Rotctld {
                 .filter(|n| n.is_finite())
                 .ok_or_else(|| lost("this is no rotctld"))
         };
+        self.azimuth = number(&first)?;
         Ok(Some(Reading {
-            azimuth: number(&first)?,
-            elevation: self.elevation.then_some(number(&second)?),
+            azimuth: self.azimuth,
+            elevation: match self.axes {
+                Axes::Azimuth => None,
+                _ => Some(number(&second)?),
+            },
             fault: None,
         }))
     }
 
     fn turn(&mut self, to: Aim) -> Result<()> {
         let elevation = to.elevation.unwrap_or(0.0);
-        self.ask(&format!("P {:.1} {elevation:.1}", to.azimuth))
+        let azimuth = match self.axes {
+            Axes::Elevation => self.azimuth,
+            _ => to.azimuth,
+        };
+        self.ask(&format!("P {azimuth:.1} {elevation:.1}"))
             .map(|_| ())
     }
 
@@ -99,16 +128,27 @@ impl Link for Rotctld {
     fn park(&mut self) -> Result<()> {
         self.ask("K").map(|_| ())
     }
+
+    fn raw(&mut self, bytes: &[u8]) -> Result<()> {
+        self.send(bytes)?;
+        let mut wait = TYPED;
+        while self.has_more(wait) {
+            self.line()?;
+            wait = Duration::from_millis(100);
+        }
+        Ok(())
+    }
 }
 
 pub struct PstRotator {
     socket: UdpSocket,
     there: SocketAddr,
-    elevation: bool,
+    axes: Axes,
+    log: Log,
 }
 
 impl PstRotator {
-    pub fn connect(address: &str, elevation: bool) -> Result<Self> {
+    pub fn connect(address: &str, axes: Axes, log: Log) -> Result<Self> {
         let (host, port) = host_and_port(address, Some(PST_PORT))?;
         let back = port
             .checked_add(1)
@@ -126,17 +166,34 @@ impl PstRotator {
         let mut link = Self {
             socket,
             there,
-            elevation,
+            axes,
+            log,
         };
         link.read()?;
         Ok(link)
     }
 
     fn tell(&self, content: &str) -> Result<()> {
-        let sent = self
-            .socket
-            .send_to(format!("<PST>{content}</PST>").as_bytes(), self.there);
+        self.send(format!("<PST>{content}</PST>").as_bytes())
+    }
+
+    fn send(&self, bytes: &[u8]) -> Result<()> {
+        self.log.sent(bytes);
+        let sent = self.socket.send_to(bytes, self.there);
         sent.map(|_| ()).map_err(|_| Self::silent())
+    }
+
+    /// The next answer, if one comes in this time.
+    fn hear(&self, wait: Duration) -> Option<String> {
+        let mut bytes = [0; 512];
+        // An error only means that nothing listens there at the moment.
+        let come = arrives(&self.socket, wait);
+        let (count, _) = come
+            .and_then(|()| self.socket.recv_from(&mut bytes))
+            .ok()
+            .filter(|(_, from)| from.ip() == self.there.ip())?;
+        self.log.received(&bytes[..count]);
+        Some(String::from_utf8_lossy(&bytes[..count]).into_owned())
     }
 
     fn silent() -> Error {
@@ -148,17 +205,9 @@ impl PstRotator {
             self.tell(&format!("{name}?"))?;
             let end = Instant::now() + Duration::from_millis(700);
             while Instant::now() < end {
-                let mut bytes = [0; 512];
-                // An error only means that nothing listens there at the moment.
-                let come = arrives(&self.socket, Duration::from_millis(100));
-                let Ok((count, from)) = come.and_then(|()| self.socket.recv_from(&mut bytes))
-                else {
+                let Some(text) = self.hear(Duration::from_millis(100)) else {
                     continue;
                 };
-                if from.ip() != self.there.ip() {
-                    continue;
-                }
-                let text = String::from_utf8_lossy(&bytes[..count]);
                 let value = text.split(['\r', '\n']).find_map(|l| {
                     l.trim()
                         .strip_prefix(name)?
@@ -179,25 +228,29 @@ impl PstRotator {
 impl Link for PstRotator {
     fn read(&mut self) -> Result<Option<Reading>> {
         Ok(Some(Reading {
-            azimuth: self.ask("AZ")?,
-            elevation: match self.elevation {
-                true => Some(self.ask("EL")?),
-                false => None,
+            azimuth: match self.axes {
+                Axes::Elevation => 0.0,
+                _ => self.ask("AZ")?,
+            },
+            elevation: match self.axes {
+                Axes::Azimuth => None,
+                _ => Some(self.ask("EL")?),
             },
             fault: None,
         }))
     }
 
     fn turn(&mut self, to: Aim) -> Result<()> {
-        // It finds the way around the stop by itself.
-        let azimuth = to.azimuth.rem_euclid(360.0);
-        let up = to
-            .elevation
-            .map(|e| format!("<ELEVATION>{e:.1}</ELEVATION>"));
-        self.tell(&format!(
-            "<TRACK>0</TRACK><AZIMUTH>{azimuth:.1}</AZIMUTH>{}",
-            up.unwrap_or_default()
-        ))
+        let mut content = String::from("<TRACK>0</TRACK>");
+        if self.axes != Axes::Elevation {
+            // It finds the way around the stop by itself.
+            let azimuth = to.azimuth.rem_euclid(360.0);
+            content += &format!("<AZIMUTH>{azimuth:.1}</AZIMUTH>");
+        }
+        if let Some(e) = to.elevation {
+            content += &format!("<ELEVATION>{e:.1}</ELEVATION>");
+        }
+        self.tell(&content)
     }
 
     fn stop(&mut self) -> Result<()> {
@@ -206,5 +259,14 @@ impl Link for PstRotator {
 
     fn park(&mut self) -> Result<()> {
         self.tell("<PARK>1</PARK>")
+    }
+
+    fn raw(&mut self, bytes: &[u8]) -> Result<()> {
+        self.send(bytes)?;
+        let mut wait = TYPED;
+        while self.hear(wait).is_some() {
+            wait = Duration::from_millis(100);
+        }
+        Ok(())
     }
 }

@@ -86,6 +86,22 @@ impl Limits {
             .min_by(|a, b| way(a).total_cmp(&way(b)))
     }
 
+    /// The same for an antenna that works to both sides: the place for this direction or for the opposite one, whichever is
+    /// nearer.
+    pub fn nearest_of_both(&self, azimuth: f64, from: Option<f64>) -> Option<f64> {
+        let front = self.nearest(azimuth, from);
+        let back = self.nearest(azimuth + 180.0, from);
+        // Without knowing where it is there is no nearer one.
+        let Some(from) = from.or(front) else {
+            return back;
+        };
+        let way = |a: f64| (a - from).abs();
+        match (front, back) {
+            (Some(front), Some(back)) if way(back) < way(front) - 1e-9 => Some(back),
+            (front, back) => front.or(back),
+        }
+    }
+
     /// The end that is closest to a direction that the rotator does not reach.
     pub(crate) fn closest_end(&self, azimuth: f64) -> f64 {
         let beside = |end: f64| ((azimuth - end + 180.0).rem_euclid(360.0) - 180.0).abs();
@@ -150,6 +166,11 @@ mod tests {
         right: 450.0,
         elevation: Some((0.0, 180.0)),
     };
+    const FULL: Limits = Limits {
+        left: 0.0,
+        right: 360.0,
+        elevation: None,
+    };
     const SOUTH: Limits = Limits {
         left: -180.0,
         right: 180.0,
@@ -194,6 +215,25 @@ mod tests {
         assert_eq!(SOUTH.aim(10.0, Some(50.0), None).unwrap().elevation, None);
         assert_eq!(narrow.closest_end(350.0), 20.0);
         assert_eq!(narrow.closest_end(230.0), 200.0);
+    }
+
+    #[test]
+    fn an_antenna_that_works_to_both_sides_turns_less() {
+        let turn = |from: f64, to| FULL.nearest_of_both(to, Some(from));
+        assert_eq!(turn(10.0, 200.0), Some(20.0));
+        assert_eq!(turn(10.0, 90.0), Some(90.0));
+        assert_eq!(turn(20.0, 109.0), Some(109.0));
+        assert_eq!(turn(350.0, 100.0), Some(280.0));
+        // Both are the same way, so the front it is.
+        assert_eq!(turn(180.0, 90.0), Some(90.0));
+        assert_eq!(FULL.nearest_of_both(200.0, None), Some(200.0));
+        // One of them is out of reach.
+        let half = Limits {
+            right: 180.0,
+            ..FULL
+        };
+        assert_eq!(half.nearest_of_both(300.0, None), Some(120.0));
+        assert_eq!(half.nearest_of_both(300.0, Some(10.0)), Some(120.0));
     }
 
     #[test]

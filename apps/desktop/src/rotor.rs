@@ -509,7 +509,14 @@ impl Station {
                 pass,
                 times,
                 limits,
-                route: Route::plan(&sights, &limits)?,
+                route: Route::plan(
+                    &sights,
+                    &limits,
+                    self.antenna
+                        .rotor
+                        .as_ref()
+                        .map_or((3.0, 2.0), |r| r.0.speed),
+                )?,
             });
         }
         Some(self.antenna.plan.as_ref()?.route.at(now + AHEAD))
