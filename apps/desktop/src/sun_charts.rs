@@ -12,7 +12,7 @@ use crate::propagation::head;
 use crate::station::*;
 use crate::theme::*;
 use crate::windows::Module;
-use crate::words::prelude::*;
+use crate::words::{self, prelude::*};
 
 const HOUR: f64 = 3600.0;
 const DAY: f64 = 24.0 * HOUR;
@@ -77,6 +77,8 @@ fn small_text(b: &mut Brush, text: &str, at: (f32, f32), align: TextAlign) {
 fn reading(b: &mut Brush, x: f32, lines: &[String]) {
     let (w, h) = b.size;
     b.rect(x, 0.0, 1.0, h - FOOT, clear(hue().text_strong, 0x80));
+    // The width is that of the words that are shown.
+    let lines: Vec<_> = lines.iter().map(|l| words::t(l.clone())).collect();
     let wide = lines.iter().map(|l| l.chars().count()).max().unwrap_or(0) as f32 * 6.6 + 16.0;
     let high = lines.len() as f32 * 15.0 + 8.0;
     let left = match x > w / 2.0 {
@@ -90,20 +92,25 @@ fn reading(b: &mut Brush, x: f32, lines: &[String]) {
     }
 }
 
-/// Days below a chart, as many as there is room for.
+/// Days below a chart, as many as there is room for, or hours if it shows only a few of them.
 fn days(b: &mut Brush, (from, to): (f64, f64), top: f32) {
     let (w, h) = b.size;
     let wide = w - LEFT - RIGHT;
-    let count = ((to - from) / DAY).max(1.0);
+    let unit = if to - from > 36.0 * HOUR { DAY } else { HOUR };
+    let count = ((to - from) / unit).max(1.0);
     let every = (count * 52.0 / f64::from(wide.max(1.0))).ceil().max(1.0);
     let x = |t: f64| LEFT + ((t - from) / (to - from)) as f32 * wide;
-    let mut day = (from / DAY).ceil() * DAY;
-    while day < to {
-        b.rect(x(day), top, 1.0, h - FOOT - top, rgb(hue().line));
-        if x(day) + 34.0 < w {
-            small_text(b, &date_at(day)[5..], (x(day), h - 5.0), TextAlign::Left);
+    let mut time = (from / unit).ceil() * unit;
+    while time < to {
+        b.rect(x(time), top, 1.0, h - FOOT - top, rgb(hue().line));
+        if x(time) + 34.0 < w {
+            let text = match unit == DAY {
+                true => date_at(time)[5..].to_string(),
+                false => clock_at(time)[..5].to_string(),
+            };
+            small_text(b, &text, (x(time), h - 5.0), TextAlign::Left);
         }
-        day += every * DAY;
+        time += every * unit;
     }
 }
 

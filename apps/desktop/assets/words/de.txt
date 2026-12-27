@@ -3324,6 +3324,7 @@
 "Summits from which you have made at least 4 contacts on one day in UTC." = "Gipfel, von denen du an einem Tag in UTC mindestens 4 Kontakte gemacht hast."
 "Summits on the Air, activator" = "Summits on the Air, Aktivierer"
 "Summits on the Air, chaser" = "Summits on the Air, Jäger"
+"Sun" = "Sonne"
 "Sun and magnetic field" = "Sonne und Magnetfeld"
 "Sun, 30 days" = "Sonne, 30 Tage"
 "Sun, magnetic field and forecasts." = "Sonne, Magnetfeld und Vorhersagen."

@@ -3324,6 +3324,7 @@
 "Summits from which you have made at least 4 contacts on one day in UTC." = "UTC'ye göre bir günde en az 4 görüşme yaptığın zirveler."
 "Summits on the Air, activator" = "Summits on the Air, aktivatör"
 "Summits on the Air, chaser" = "Summits on the Air, avcı"
+"Sun" = "Güneş"
 "Sun and magnetic field" = "Güneş ve manyetik alan"
 "Sun, 30 days" = "Güneş, 30 gün"
 "Sun, magnetic field and forecasts." = "Güneş, manyetik alan ve tahminler."
