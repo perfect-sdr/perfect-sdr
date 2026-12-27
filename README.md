@@ -219,8 +219,8 @@ the CubeSats AO-73, AO-91, JO-97 and SONATE-2.
 
 **Listen** at a signal opens a page made for it: pictures for SSTV, the frequency to send on, a microphone test and the log for
 repeaters and transponders, recording for the rest. The button at the upper left leads back, and the
-radio to what it received before, unless it is recording. This is on computers; an iPad and an
-iPhone have the satellites that came with the app and the favorites synced from a computer.
+radio to what it received before, unless it is recording. This is on computers. The list of all satellites is on phones and
+tablets too: under the passes, **All satellites** or **Add satellite**.
 
 Tick a pass in the list and it is recorded by itself, from rise to set; **Record every pass** under Recording does that for all of them.
 The receiver of the Satellites screen is tuned to the satellite and goes back afterwards. **Record as** chooses sound, spectrum or
@@ -540,7 +540,7 @@ python3 scripts/check_licenses.py
 - When signals are identified, weak AM can look like a bare carrier, and weak data is often only recognized as data. Signals of sample radios cannot be identified.
 - When you rewind, a satellite that moves fast is heard with the Doppler shift of now, so it can be a little off the frequency. Sample radios have no past.
 - Levels of a real radio are relative to its full scale (dB, not dBm), and the S-meter is not calibrated.
-- Only the eleven satellites named above. Their frequencies are part of the app and can be out of date.
+- The frequencies of the eleven satellites named above are part of the app and can be out of date.
 - How LEILA's siren on QO-100 sounds exactly is not published: the app listens for any two tones that take turns evenly.
 - Only the screen of QO-100 shows the frequencies of the satellite. The spectrum of the other screens shows those that arrive at the
   radio, around 740 MHz, and is not moved by the drift.

@@ -3,7 +3,8 @@
 //! Every satellite that sends something, and the favorites among them.
 //!
 //! Names, frequencies and first orbits come from the database of SatNOGS (https://db.satnogs.org, CC BY-SA 4.0). They are
-//! loaded all at once when the Satellites screen of a computer is used, and kept for a week. Nothing about the user is sent.
+//! loaded all at once when their list is shown, on a computer with the Satellites screen, and kept for a week. Nothing about
+//! the user is sent.
 //!
 //! Each favorite is one line of the settings, `set.Satellite NUMBER`, so that it also reaches the other devices: what the
 //! satellite is called and sends on, or [`OUT`].
@@ -125,6 +126,12 @@ impl Entry {
         format!("{} MHz", all.join(", "))
     }
 
+    /// What one can do with it, and where, below its name.
+    pub fn about(&self) -> String {
+        let place = if self.fixed { ", fixed" } else { "" };
+        format!("{}{place}, {}", ways(self.sends), self.bands())
+    }
+
     fn is_one_of(&self, only: Only) -> bool {
         match only {
             Only::All => true,
@@ -179,6 +186,11 @@ impl Catalog {
         found.sort_by_key(|f| f.0);
         found.into_iter().map(|f| f.1.clone()).collect()
     }
+}
+
+/// What hams call it: whether one can only listen or also send.
+pub fn ways(sends: bool) -> &'static str {
+    if sends { "RX+TX" } else { "RX" }
 }
 
 /// Letters and digits only: "AO 91", "ao-91" and "AO91" are the same.
@@ -525,6 +537,20 @@ impl Station {
         }
     }
 
+    /// What is said above the list if it shows so many.
+    pub fn catalog_note(&self, found: usize) -> String {
+        match () {
+            _ if self.catalog.is_loading() => {
+                "Loading all satellites. These came with the app.".into()
+            }
+            _ if let Some(problem) = &self.catalog.problem => {
+                format!("Only those that came with the app are here. {problem}.")
+            }
+            _ if found == 0 => "No satellite fits.".into(),
+            _ => format!("{found} satellites, from SatNOGS DB (CC BY-SA 4.0)"),
+        }
+    }
+
     /// The satellites that fit; without the internet those that came with the app.
     pub fn all_satellites(&self, text: &str, only: Only) -> Vec<Arc<Entry>> {
         if !self.catalog.all.is_empty() {
@@ -648,6 +674,39 @@ mod tests {
             assert_eq!(s.satellites_wanted().len(), before);
         });
         app.wait(0.2);
+    }
+
+    #[gpui::test]
+    fn phones_and_tablets_have_every_satellite(cx: &mut gpui::TestAppContext) {
+        for device in [
+            Device::Iphone,
+            Device::IphoneOnItsSide,
+            Device::Ipad,
+            Device::IpadUpright,
+        ] {
+            let mut app = Running::start(cx, device);
+            app.fill();
+            app.look(|s| {
+                // As if they had just been loaded.
+                s.catalog.all = all().into_iter().map(Arc::new).collect();
+                s.look_for_satellite();
+                s.texts.insert(FIND, "fuji".into());
+            });
+            app.wait(0.2);
+            app.look(|s| s.texts.insert(FIND, String::new()));
+            // Whatever is in the list or beside it.
+            app.press(29, |s| s.look_for_satellite());
+            app.look(|s| {
+                let entry = s.all_satellites("FO-99", Only::Talk).remove(0);
+                if !s.is_favorite(entry.number) {
+                    s.star_entry(&entry);
+                }
+                s.open_entry(&entry);
+                assert_eq!(SATELLITES[s.tracked].number, 424_242, "{device:?}");
+                assert!(s.satellites_wanted().contains(&s.tracked), "{device:?}");
+            });
+            app.wait(0.2);
+        }
     }
 
     #[gpui::test]

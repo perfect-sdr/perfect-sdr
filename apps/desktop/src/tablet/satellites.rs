@@ -112,7 +112,10 @@ impl Station {
             .children(self.info("Doppler", cx));
         let upright = self.is_upright();
         let listening = self.tablet.listening && self.has_receiver_here();
-        let list = self.pass_list(cx);
+        let list = match self.tablet.every {
+            true => self.satellite_list(cx),
+            false => self.pass_list(cx),
+        };
         let map = self.wide_map(listening, cx);
         let map = match listening {
             true => map.flex_grow(0.8).flex_basis(px(0.0)),
@@ -277,6 +280,13 @@ impl Station {
             .when(!always.is_empty() && !desk(), |d| {
                 d.child(above("Always there").pt(px(tight(9.0))))
                     .children(always)
+            })
+            .when(!desk(), |d| {
+                let add = chip("add satellite", "+ Add satellite", false);
+                d.child(
+                    add.mt(px(tight(8.0)))
+                        .on_click(Self::act(cx, Self::look_for_satellite)),
+                )
             });
         column()
             .flex_none()

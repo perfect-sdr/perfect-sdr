@@ -8,7 +8,7 @@ use gpui::{Context, Div, div, prelude::*, px, rgb, uniform_list};
 
 use super::satellites::wait;
 use super::*;
-use crate::catalog::{self, Entry, Only};
+use crate::catalog::{self, Entry, Only, ways};
 use crate::orbit::{self, Outlook, SATELLITES};
 use crate::passes;
 use crate::qo100;
@@ -16,11 +16,6 @@ use crate::windows::Module;
 
 /// The window has room for the passes beside the numbers below the map.
 const ROOMY: f32 = 1700.0;
-
-/// What hams call it: whether one can only listen or also send.
-fn ways(sends: bool) -> &'static str {
-    if sends { "RX+TX" } else { "RX" }
-}
 
 impl Station {
     pub(super) fn is_roomy(&self) -> bool {
@@ -38,11 +33,14 @@ impl Station {
     }
 
     /// The favorites, or all satellites that send something.
-    fn satellite_list(&self, cx: &mut Context<Self>) -> Div {
+    pub(super) fn satellite_list(&self, cx: &mut Context<Self>) -> Div {
         let every = self.tablet.every;
         let choice = Self::segments(
             "which satellites",
-            [(false, "Favorites"), (true, "All satellites")],
+            [
+                (false, if desk() { "Favorites" } else { "Passes" }),
+                (true, "All satellites"),
+            ],
             Some(every),
             cx,
             |s, all| match all {
@@ -147,16 +145,7 @@ impl Station {
     fn every_satellite(&self, part: Div, cx: &mut Context<Self>) -> Div {
         let text = self.text(catalog::FIND).trim();
         let found = self.all_satellites(text, self.tablet.only);
-        let note = match () {
-            _ if self.catalog.is_loading() => {
-                "Loading all satellites. These came with the app.".to_string()
-            }
-            _ if let Some(problem) = &self.catalog.problem => {
-                format!("Only those that came with the app are here. {problem}.")
-            }
-            _ if found.is_empty() => "No satellite fits.".into(),
-            _ => format!("{} satellites, from SatNOGS DB (CC BY-SA 4.0)", found.len()),
-        };
+        let note = self.catalog_note(found.len());
         let only = Self::segments(
             "only",
             [
@@ -189,8 +178,6 @@ impl Station {
     fn entry_line(&self, entry: &Arc<Entry>, cx: &mut Context<Self>) -> AnyElement {
         let chosen = SATELLITES[self.tracked].number == entry.number;
         let (open, star) = (entry.clone(), entry.clone());
-        let place = if entry.fixed { ", fixed" } else { "" };
-        let about = format!("{}{place}, {}", ways(entry.sends), entry.bands());
         line()
             .id(("entry", entry.number as usize))
             .w_full()
@@ -198,7 +185,7 @@ impl Station {
             .cursor_pointer()
             .px(px(9.0))
             .when(chosen, |d| d.bg(rgb(hue().button)).rounded(px(7.0)))
-            .child(two_lines(entry.name.clone(), about))
+            .child(two_lines(entry.name.clone(), entry.about()))
             .child(
                 self.star_mark(self.is_favorite(entry.number))
                     .on_click(cx.listener(move |s, _: &gpui::ClickEvent, _, cx| {
@@ -216,10 +203,13 @@ impl Station {
 
     /// Shows all satellites, ready to type a name.
     pub fn look_for_satellite(&mut self) {
+        self.texts.insert(catalog::FIND, String::new());
+        if self.phone.on {
+            return self.open_all_satellites();
+        }
         self.show(Screen::Satellites);
         self.leave_signal();
         self.tablet.every = true;
-        self.texts.insert(catalog::FIND, String::new());
         self.edit(catalog::FIND);
     }
 

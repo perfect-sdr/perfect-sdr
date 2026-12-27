@@ -11,6 +11,7 @@ use gpui::{
     prelude::*, px, relative, rgb, rgba,
 };
 
+use crate::catalog::Only;
 use crate::choice::At;
 use crate::orbit::SATELLITES;
 use crate::station::*;
@@ -51,6 +52,8 @@ pub struct Phone {
     sheet: Option<Sheet>,
     /// Whether every pass is listed, and not only the next ones.
     all_passes: bool,
+    /// Which of all satellites are listed.
+    only: Only,
     /// Which of the saved frequencies are listed.
     saved: usize,
     /// The test transmitter shows Morse code and not the voice.
@@ -86,6 +89,8 @@ enum Page {
     /// The later passes of the satellite.
     Passes,
     SkyOptions,
+    /// Every satellite that sends something.
+    SkyAll,
     /// The parts of QO-100.
     Dish,
     Beacon,
@@ -252,6 +257,7 @@ impl Station {
             Some(Page::Home) => home,
             Some(Page::Satellite) => SATELLITES[self.tracked].name,
             Some(Page::SatelliteMap | Page::ContactMap) => "Map",
+            Some(Page::SkyAll) => "All",
             Some(Page::Tools) => "Tools",
             Some(Page::Settings) => "Settings",
             Some(Page::Recordings) => "Recordings",
@@ -428,6 +434,7 @@ impl Station {
             Page::SatelliteMap => self.satellite_map(cx),
             Page::Passes => self.passes_page(cx),
             Page::SkyOptions => self.sky_options(cx),
+            Page::SkyAll => self.sky_all(cx),
             Page::Dish => self.qo100_part("Dish", Module::Dish, area, cx),
             Page::Beacon => self.qo100_part("Beacon", Module::Beacon, area, cx),
             Page::Talk => self.qo100_part("Talk", Module::Talk, area, cx),

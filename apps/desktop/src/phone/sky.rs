@@ -2,13 +2,16 @@
 
 //! The satellites: what is overhead and what comes next, a page for each of them, the map, and QO-100, which stands still.
 
+use std::sync::Arc;
+
 use gpui::{
     AnyElement, Context, Div, SharedString, Stateful, TextAlign, div, prelude::*, px, relative,
-    rgb, rgba,
+    rgb, rgba, uniform_list,
 };
 
 use super::Page;
 use super::kit::*;
+use crate::catalog::{self, Entry, Only};
 use crate::draw::drawing;
 use crate::orbit::{self, Outlook, Pass, SATELLITES};
 use crate::passes;
@@ -47,6 +50,8 @@ fn moment(time: f64) -> String {
 
 /// Passes in the list until somebody wants to see more, so that what is below them stays in reach.
 const NEXT: usize = 6;
+/// Height of a line in the list of all satellites.
+const LINE: f32 = 62.0;
 /// So many degrees are shown on the map until somebody changes it.
 const WIDE: f32 = 78.0;
 
@@ -189,7 +194,95 @@ impl Station {
                     .into_any_element(),
             );
         }
+        content.push(caption("More").into_any_element());
+        content.push(
+            entry("all satellites")
+                .child(two_lines(
+                    "All satellites",
+                    "Find one and make it a favorite",
+                ))
+                .child(more(""))
+                .on_click(Self::act(cx, |s| s.open_page(Page::SkyAll)))
+                .into_any_element(),
+        );
         self.rolls("satellites", title, content, cx)
+    }
+
+    /// Whether the list of all satellites is open, for which it has to be loaded.
+    pub fn lists_all_satellites(&self) -> bool {
+        self.phone.on && self.phone.page == Page::SkyAll
+    }
+
+    pub fn open_all_satellites(&mut self) {
+        self.show(Screen::Satellites);
+        self.open_page(Page::SkyAll);
+    }
+
+    /// Every satellite that sends something, to look at one or to make it a favorite.
+    pub fn sky_all(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let title = self.small_title("All satellites", None, cx);
+        let only = [
+            (Only::All, "All"),
+            (Only::Talk, "RX+TX"),
+            (Only::Pictures, "SSTV"),
+            (Only::Weather, "Weather"),
+            (Only::Fixed, "Fixed"),
+        ]
+        .map(|(only, name)| {
+            chip(name, name, self.phone.only == only)
+                .on_click(Self::act(cx, move |s| s.phone.only = only))
+        });
+        let found = self.all_satellites(self.text(catalog::FIND).trim(), self.phone.only);
+        let note = self.catalog_note(found.len());
+        let rows = uniform_list(
+            "all satellites",
+            found.len(),
+            cx.processor(
+                move |this: &mut Self, range: std::ops::Range<usize>, _, cx| {
+                    let shown = found.get(range).unwrap_or_default();
+                    shown.iter().map(|e| this.any_satellite(e, cx)).collect()
+                },
+            ),
+        );
+        column()
+            .flex_1()
+            .min_h_0()
+            .child(title)
+            .child(self.typing_line("Name or number", catalog::FIND, "Such as AO-91", cx))
+            .child(strip("only satellites", only))
+            .child(remark(note))
+            .child(rows.flex_1().min_h_0())
+            .into_any_element()
+    }
+
+    fn any_satellite(&self, it: &Arc<Entry>, cx: &mut Context<Self>) -> AnyElement {
+        let (open, star) = (it.clone(), it.clone());
+        let (picture, color) = match self.is_favorite(it.number) {
+            true => ("starred", glow()),
+            false => ("star", hue().text_dim),
+        };
+        entry(("any satellite", it.number as usize))
+            .h(px(LINE))
+            .child(two_lines(it.name.clone(), it.about()))
+            .child(
+                row()
+                    .id("star")
+                    .flex_none()
+                    .justify_center()
+                    .size(px(HIGH))
+                    .child(icon(picture, 21.0, color))
+                    .on_click(cx.listener(move |s, _: &gpui::ClickEvent, _, cx| {
+                        cx.stop_propagation();
+                        s.star_entry(&star);
+                        cx.notify();
+                    })),
+            )
+            .on_click(Self::act(cx, move |s| {
+                s.editing = None;
+                s.open_entry(&open);
+                s.open_page(Page::Satellite);
+            }))
+            .into_any_element()
     }
 
     /// Everything about one satellite.

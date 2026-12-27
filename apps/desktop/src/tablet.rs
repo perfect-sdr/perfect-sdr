@@ -92,7 +92,7 @@ pub struct Tablet {
     /// Where its receiver was before.
     stay: Option<sat_page::Stay>,
     /// The list has all satellites and not only the favorites, and which of them.
-    every: bool,
+    pub every: bool,
     only: crate::catalog::Only,
     /// The form for a contact is open.
     pub writing: bool,

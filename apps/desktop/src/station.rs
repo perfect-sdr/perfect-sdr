@@ -1485,7 +1485,11 @@ impl Station {
             if !wanted.contains(&self.tracked) {
                 wanted.push(self.tracked);
             }
-            if self.tablet.on && crate::theme::desk() && self.screen == Screen::Satellites {
+            if self.lists_all_satellites()
+                || self.tablet.on
+                    && self.screen == Screen::Satellites
+                    && (crate::theme::desk() || self.tablet.every)
+            {
                 self.load_catalog();
             }
             match self.sky.follow(now, home, &wanted, every) {
