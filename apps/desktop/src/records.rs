@@ -386,6 +386,8 @@ pub enum FileWish {
     CardPicture,
     /// For SSTV.
     PictureToSend,
+    /// Callsigns with names, see `lookup/offline.rs`.
+    Callbook,
 }
 
 /// What a question in the middle of the window is about.
@@ -959,6 +961,7 @@ impl Station {
             | FileWish::RestoreExactly
             | FileWish::Recording
             | FileWish::CardPicture
+            | FileWish::Callbook
             | FileWish::PictureToSend => choose(Choice::Open),
             FileWish::SyncFolder => choose(Choice::Folder),
             FileWish::Export => {
@@ -990,6 +993,10 @@ impl Station {
                 self.or_say(result);
             }
             FileWish::SyncFolder => self.use_sync_folder(&path),
+            FileWish::Callbook => {
+                let result = self.use_callbook_file(&path);
+                self.or_say(result);
+            }
         }
     }
 
@@ -1064,6 +1071,30 @@ impl Station {
                             Ok(Err(e)) => this.say(format!("No window to choose a file: {e}")),
                             _ => return,
                         }
+                        cx.notify();
+                    });
+                })
+                .detach();
+            }
+            FileWish::Callbook => {
+                let paths = cx.prompt_for_paths(PathPromptOptions {
+                    files: true,
+                    directories: false,
+                    multiple: false,
+                    prompt: Some(t("Use this file")),
+                });
+                cx.spawn(async move |this, cx| {
+                    let chosen = paths.await;
+                    let _ = this.update(cx, |this, cx| {
+                        let result = match chosen {
+                            Ok(Ok(Some(paths))) => match paths.first() {
+                                Some(path) => this.use_callbook_file(path),
+                                None => Ok(()),
+                            },
+                            Ok(Err(e)) => Err(format!("No window to choose a file: {e}")),
+                            _ => return,
+                        };
+                        this.or_say(result);
                         cx.notify();
                     });
                 })

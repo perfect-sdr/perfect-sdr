@@ -1168,6 +1168,7 @@ impl Station {
             ])
             .into_iter()
             .chain(rotor::TEXTS.map(|name| (name, String::new())))
+            .chain(crate::lookup::texts())
             .collect(),
             opens_full: start.config.main.as_ref().is_some_and(|p| p.full),
             config: start.config,
@@ -1293,6 +1294,7 @@ impl Station {
             .chain(rotor::OPTIONS)
             .chain(crate::digital::OPTIONS)
             .chain(crate::sstv_send::OPTIONS)
+            .chain(crate::lookup::options())
             .collect(),
             choices: HashMap::new(),
             records,
@@ -2137,6 +2139,7 @@ impl Station {
         match name {
             words::CHOICE => self.use_language(),
             own::LOGGED_AS => self.choose_shown(),
+            crate::lookup::WAY => self.choose_old_service(),
             "Speed" => {
                 let time = self.row_time();
                 self.radios
@@ -3499,6 +3502,7 @@ impl Station {
                         log_tools::HEARD => self.add_contest_line(),
                         own::NEW => self.add_typed_callsign(),
                         crate::lookup::FIND => self.look_up_typed(),
+                        crate::lookup::TEST => self.try_callbook(),
                         address::FIND => self.find_address(),
                         crate::phone::NEW | crate::phone::PORT => self.connect_typed(),
                         layouts::NAME => self.save_typed_layout(),
@@ -3552,6 +3556,7 @@ impl Station {
                     | cluster::CALL
                     | cluster::ALARM
                     | crate::lookup::FIND
+                    | crate::lookup::TEST
                     | crate::outgoing::TO
             ) {
                 *text = perfect_sdr_logbook::capitals(text);

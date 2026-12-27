@@ -326,6 +326,7 @@ impl Station {
             .on_click(Self::act(cx, |s| s.edit("Call")));
         let mut content = vec![call.into_any_element()];
         content.extend((!changing).then(|| self.known_line(cx)).flatten());
+        content.extend((!changing).then(|| self.who_line(cx)).flatten());
         let own = self.form_callsigns().into_iter().map(|(call, on)| {
             let chosen = call.clone();
             chip(SharedString::from(format!("own {call}")), call, on)

@@ -10,7 +10,7 @@ const TEXTS: &[(&str, &str)] = &[
     ),
     (
         "Look up",
-        "Type a callsign to see its country, zones, distance and bearing, and with a callbook also name and place. It also tells whether the country would be new for you.",
+        "Type a callsign to see its country, zones, distance and bearing, and with a callbook also name, address, license and more. It also tells what would be new for you and on which bands you worked the station and its country.",
     ),
     (
         "Award",
@@ -30,8 +30,8 @@ const TEXTS: &[(&str, &str)] = &[
         "Who is behind a callsign: where the app asks for name and place, and the lists of countries and awards.",
     ),
     (
-        "Callbook service",
-        "HamQTH is free and needs a key from your profile there. QRZ.com needs your user and password, and their subscription for grids and zones. Without one of them the country file on this device still tells country, zones and direction.",
+        "Callbooks",
+        "Where the app asks who is behind a callsign. Switch on as many as you want and put the best one at the top: the first one that knows something wins, and the next ones fill in what is missing. Click one to see what it needs. The country file is always the last.",
     ),
     (
         "HamQTH key",
@@ -43,16 +43,48 @@ const TEXTS: &[(&str, &str)] = &[
         "The password of your account at QRZ.com. It is kept on this device only and sent only there.",
     ),
     (
-        "Look up while logging",
-        "Asks the callbook as soon as you have typed a callsign for a contact, and fills in name, grid and what awards need. What you typed yourself is never changed.",
+        "QRZCQ user",
+        "Your callsign or user name at QRZCQ.com. Their premium is needed to look up callsigns.",
     ),
     (
-        "Try the callbook",
-        "Looks up your own callsign to see whether the callbook answers.",
+        "QRZCQ password",
+        "The password of your account at QRZCQ.com. It is kept on this device only and sent only there.",
+    ),
+    (
+        "HamCall user",
+        "The user name of your account at HamCall.net.",
+    ),
+    (
+        "HamCall password",
+        "The password of your account at HamCall.net. It is kept on this device only and sent only there.",
+    ),
+    (
+        "Test the callbooks",
+        "Type any callsign to see what every callbook answers, word by word and without your keys and passwords. Without a callsign it takes your own.",
+    ),
+    (
+        "Look up while logging",
+        "Asks the callbooks as soon as you have typed a callsign for a contact, and fills in name, grid, address and what awards need. What you typed yourself is never changed. If this is off, a click on the line that says who it is does the same for one callsign.",
+    ),
+    (
+        "Comment from the last contact",
+        "Writes the comment of your last contact with a callsign into the next one, so that you know what you talked about.",
+    ),
+    (
+        "Pictures of stations",
+        "Loads the picture that somebody has put into a callbook as soon as the card opens. Pictures can be on any server, which then sees your internet address. If this is off, there is a button on the card.",
+    ),
+    (
+        "Lookup card beside lists",
+        "Shows who is behind a callsign beside the DX spots, if the window is wide enough. A click on a spot fills it in. Without it the card opens over the screen.",
+    ),
+    (
+        "Fields to fill in",
+        "Only empty fields leaves everything that is there. All fields replaces what is in the contacts by what the callbooks say, also names and grids that you typed. Everything is saved in a file before.",
     ),
     (
         "Complete the logbook",
-        "Asks the callbook about every contact without a name or grid and fills in what is missing. It asks slowly, because these servers are run by few people. You can go on working meanwhile.",
+        "Asks the callbooks about every contact without a name or grid and fills in what is missing. With all fields it goes through all contacts. A backup is saved before. It asks slowly, because these servers are run by few people. You can go on working meanwhile.",
     ),
     (
         "Country file",

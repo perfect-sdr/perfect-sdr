@@ -442,10 +442,7 @@ impl Station {
 
         // Things to do that are only beside a list, in a menu or on a key.
         let more: [Extra; 24] = [
-            ("Look up callsign", "Awards", "Look up", |s| {
-                s.show(Screen::Awards);
-                s.edit(crate::lookup::FIND);
-            }),
+            ("Look up callsign", "Awards", "Look up", Self::open_look_up),
             (
                 "Sample signals",
                 "Recordings",
@@ -744,6 +741,21 @@ impl Station {
                         };
                         let name = "Add a callsign";
                         all.push(Function::new(name, &group, own::LIST, Kind::Do, run));
+                    }
+                    Item::Callbooks => {
+                        all.extend(self.sources_listed().into_iter().map(|(source, on)| {
+                            let verb = if on { "Do not use" } else { "Use" };
+                            let name = format!("{verb} {}", source.label());
+                            let run = move |s: &mut Self| s.switch_source(source);
+                            Function::new(name, &group, crate::lookup::ORDER, Kind::Do, run)
+                        }));
+                    }
+                    Item::CallbookTest => {
+                        let run = move |s: &mut Self| {
+                            s.open_settings(page);
+                            s.edit(crate::lookup::TEST);
+                        };
+                        all.push(Function::new(name, &group, name, Kind::Do, run));
                     }
                     // The sliders are found among all the others.
                     Item::Heading

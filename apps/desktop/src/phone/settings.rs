@@ -105,6 +105,15 @@ impl Station {
                             .into_any_element(),
                     );
                 }
+                Item::Callbooks | Item::CallbookTest => {
+                    content.push(caption(name).into_any_element());
+                    let list = match item {
+                        Item::Callbooks => self.callbook_list(cx),
+                        _ => self.callbook_test(cx),
+                    };
+                    let list = div().flex_none().px(px(SIDES)).py(px(8.0)).child(list);
+                    content.push(list.into_any_element());
+                }
                 Item::Corrections => content.extend(self.correction_lines(cx)),
                 Item::Level => content.push(
                     column()

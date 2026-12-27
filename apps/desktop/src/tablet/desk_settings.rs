@@ -502,6 +502,14 @@ impl Station {
                 below = true;
                 self.callsign_list(cx)
             }
+            Item::Callbooks => {
+                below = true;
+                self.callbook_list(cx)
+            }
+            Item::CallbookTest => {
+                below = true;
+                self.callbook_test(cx)
+            }
             Item::Corrections => {
                 below = true;
                 self.corrections(cx).max_w(px(560.0))

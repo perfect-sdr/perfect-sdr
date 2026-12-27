@@ -423,6 +423,8 @@ impl Station {
         add(self.text("Server user"), "(user)");
         add(self.text(transceiver::USER), "(user)");
         add(self.text(crate::lookup::USER), "(user)");
+        add(self.text(crate::lookup::QRZCQ_USER), "(user)");
+        add(self.text(crate::lookup::HAMCALL_USER), "(user)");
         for (name, instead) in [
             ("Server address", "(server)"),
             (transceiver::ADDRESS, "(transceiver)"),

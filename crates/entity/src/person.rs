@@ -440,7 +440,12 @@ pub fn write_way(contact: &mut Contact, home: Option<(f64, f64)>, how: How) {
         return;
     };
     let way = way(here, there);
+    // Through a satellite the antenna pointed at the sky.
+    let sky = contact.get("PROP_MODE") == "SAT";
     for (name, value) in [("DISTANCE", way.km), ("ANT_AZ", way.bearing % 360.0)] {
+        if sky && name == "ANT_AZ" {
+            continue;
+        }
         if how == How::All || contact.get(name).is_empty() {
             contact.set(name, &format!("{value:.0}"));
         }

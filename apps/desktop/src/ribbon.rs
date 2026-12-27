@@ -1389,7 +1389,7 @@ impl Station {
                     (
                         "Callbook",
                         "home",
-                        lookup::WAY,
+                        lookup::ORDER,
                         Do(|s| s.open_settings(lookup::PAGE)),
                     ),
                     (

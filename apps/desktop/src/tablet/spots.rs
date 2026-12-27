@@ -70,7 +70,8 @@ impl Station {
             .items_stretch()
             .gap(px(tight(10.0)))
             .child(list)
-            .child(map);
+            .child(map)
+            .children(self.person_beside(cx));
         let controls = self.spots_card(cx);
         let body = div()
             .flex()
@@ -155,6 +156,9 @@ impl Station {
         );
         let rare = self.switch_row("New countries", COUNTRIES, cx);
         parts.push(rare.into_any_element());
+        parts.push(above("Beside the list").into_any_element());
+        let beside = crate::lookup::BESIDE;
+        parts.push(self.switch_row(beside, beside, cx).into_any_element());
         parts.push(above("Listen screen").into_any_element());
         parts.push(self.switch_row(ON_SCOPE, ON_SCOPE, cx).into_any_element());
         let list = column()
@@ -222,7 +226,10 @@ impl Station {
                 .border_color(rgb(hue().line))
                 .cursor_pointer()
                 .hover(|d| d.bg(rgb(hue().button)))
-                .on_click(Self::act(cx, move |s| s.hear_spot(&taken)))
+                .on_click(Self::act(cx, move |s| {
+                    s.look_up_beside(&taken.call);
+                    s.hear_spot(&taken)
+                }))
             })
             .collect();
         let empty = rows.is_empty().then(|| self.why_no_spots());

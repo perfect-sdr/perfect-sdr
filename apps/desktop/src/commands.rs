@@ -776,17 +776,66 @@ const TOOLS: &[Tool] = &[
     tool(
         "lookup",
         false,
-        "Tells who is behind a callsign: country, zones, distance and bearing at once, and name and place from the \
-         callbook in the settings (options and texts of the settings page Callbook). If asking is true the answer of the \
-         callbook is still on its way; call it again a second later. standing says whether a contact on the band and in \
-         the mode of the selected receiver would be new. complete_logbook starts or stops filling in contacts without a \
-         name or grid.",
+        "Tells who is behind a callsign: country, zones, distance and bearing at once, and what the logbook and the \
+         callbooks know: name, address, e-mail, web page, license, clubs, grid and more. If asking is true, answers are \
+         still on their way; call it again a second later. standing and standing_of say what a contact on the band and in \
+         the mode of the selected receiver would bring, callsign_worked and country_worked on which bands there were \
+         contacts. Without a callsign it can set the callbooks, test them and complete contacts. A callsign is only sent \
+         to the callbooks that are on.",
         &[
             ("callsign", "string", "For example DL0XYZ"),
             (
+                "again",
+                "boolean",
+                "true asks the callbooks again, also if they have answered before",
+            ),
+            (
+                "show",
+                "boolean",
+                "true opens the card of the callsign on the screen",
+            ),
+            (
+                "list",
+                "boolean",
+                "true lists the callbooks with their state, in their order",
+            ),
+            (
+                "callbooks",
+                "string",
+                "Those to use, in their order, the first one wins: Your logbook, HamQTH, QRZ.com, QRZCQ, HamCall.net, \
+                 callook.info, List of Canada, List of the USA, Your callbook file. None switches all off. Their users and \
+                 keys are texts of the settings page Callbook",
+            ),
+            (
+                "load",
+                "string",
+                "Loads List of Canada or List of the USA onto this device, or stops that",
+            ),
+            (
+                "callbook_file",
+                "string",
+                "Path of a table with callsigns and names that becomes Your callbook file",
+            ),
+            (
+                "test",
+                "string",
+                "A callsign for which every callbook is asked. The answers come word by word with list a second later, \
+                 without keys and passwords",
+            ),
+            (
+                "complete",
+                "array",
+                "Ids of contacts to complete from the callbooks. A backup is saved before",
+            ),
+            (
                 "complete_logbook",
                 "boolean",
-                "true asks about all contacts without a name or grid, slowly; false stops that",
+                "true completes all contacts without a name or grid, with fields all every contact; slowly. false stops it",
+            ),
+            (
+                "fields",
+                "string",
+                "For complete and complete_logbook: empty fills in only empty fields, all replaces what is there",
             ),
         ],
     ),
@@ -1261,6 +1310,7 @@ pub fn switches() -> impl Iterator<Item = &'static str> {
         .chain(crate::online_logs::switches())
         .chain(modules::switches())
         .chain(crate::members::switches())
+        .chain(crate::lookup::switches())
 }
 
 /// Finds something by its name, no matter how it is capitalised, and says what there is if it is unknown.
@@ -1889,24 +1939,7 @@ impl Station {
                 }
             }
             "scan" => return self.scan_command(given),
-            "lookup" => {
-                let call = given.text("callsign")?;
-                let complete = given.truth("complete_logbook")?;
-                if complete.is_some_and(|c| c != self.is_completing()) {
-                    self.complete_logbook();
-                }
-                let Some(call) = call else {
-                    if complete.is_none() {
-                        return Err("lookup needs a callsign".into());
-                    }
-                    return Ok(json!({
-                        "completing": self.is_completing(), "progress": self.completing_words(),
-                        "callbook": self.callbook_words(),
-                    }));
-                };
-                self.look_up(&call)?;
-                return Ok(self.lookup_state(&call));
-            }
+            "lookup" => return self.lookup_command(given.0),
             "awards" => {
                 let band = given.text("band")?;
                 let bands = awards::bands();

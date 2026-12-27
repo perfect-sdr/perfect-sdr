@@ -11,6 +11,7 @@ mod digital;
 mod everywhere;
 mod ft8;
 mod logbook;
+mod lookup;
 mod on_air;
 mod online_logs;
 mod outgoing;
