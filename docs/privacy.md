@@ -55,6 +55,9 @@ All of this is off until you set it up.
 - **Sync** copies the logbook, memories and some settings, with your callsign and place among them, to a folder, a server of your
   own, iCloud Drive or Google Drive, whichever you choose. Nothing of it goes to the developer. [What is copied](sync.md). To stop,
   choose "This device" in Settings, Sync, and delete the files where they were kept.
+- **Online logs**: LoTW, eQSL, QRZ, Club Log, HRDLog, HamQTH or a Wavelog server of your own get your contacts with the callsign and
+  locator of the other station and yours, once you have entered your access and switched sending on or pressed "Send all". Names,
+  addresses and notes about others go only to your own Wavelog. The rules of the service apply to what is there. [What is sent](online-logs.md).
 - **Radios and transceivers** in your network get the commands to tune them, and a transceiver also the user name and password
   you have entered for it.
 

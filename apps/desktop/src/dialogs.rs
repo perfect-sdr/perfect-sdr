@@ -15,6 +15,7 @@ use crate::correct;
 use crate::help;
 use crate::journal;
 use crate::mcp;
+use crate::online_logs;
 use crate::orbit;
 use crate::own;
 use crate::passes;
@@ -57,7 +58,7 @@ pub enum Item {
 /// Label of a button and what it does.
 pub type Deed = (&'static str, fn(&mut Station));
 
-pub const PAGES: [&str; 16] = [
+pub const PAGES: [&str; 17] = [
     "Station",
     "Radios",
     "Transceiver",
@@ -69,6 +70,7 @@ pub const PAGES: [&str; 16] = [
     "Recording",
     "Transmit",
     "Sync",
+    online_logs::PAGE,
     "Keyboard",
     "Control",
     journal::PAGE,
@@ -364,6 +366,7 @@ fn all_items(page: &str, way: &str) -> Vec<(&'static str, Item)> {
                 ),
             ),
         ],
+        online_logs::PAGE => online_logs::items(way),
         journal::PAGE => vec![
             (
                 "Errors",
@@ -842,6 +845,7 @@ impl Station {
         self.option(match page {
             "Transceiver" => transceiver::WAY,
             rotor::PAGE => rotor::TYPE,
+            online_logs::PAGE => online_logs::WHICH,
             _ => sync::PLACE,
         })
     }
@@ -864,6 +868,7 @@ impl Station {
                 "The log and the reports stay on this device. With Send error reports on, the reports go to the developer: the \
                  error, the version of the app and the system, without callsign, place, names, files and addresses."
             }
+            (online_logs::PAGE, way) => online_logs::note(way),
             ("Sync", sync::HERE) => "Everything stays on this device.",
             ("Sync", sync::ICLOUD) => {
                 "Keeps the files in the folder Perfect SDR in your iCloud Drive."
@@ -1170,6 +1175,7 @@ impl Station {
             transmit::WAY => &[transmit::SAME, transmit::REPEATER, transmit::OTHER],
             transmit::SPEED => &["12 wpm", "16 wpm", "20 wpm", "25 wpm"],
             sync::PLACE => sync::PLACES,
+            online_logs::WHICH => return online_logs::labels(),
             transceiver::WAY => transceiver::WAYS,
             transceiver::FOLLOW => transceiver::FOLLOWS,
             rotor::TYPE => rotor::TYPES,

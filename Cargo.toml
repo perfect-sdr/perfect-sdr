@@ -22,6 +22,7 @@ perfect-sdr-rig = { path = "crates/rig" }
 perfect-sdr-rotor = { path = "crates/rotor" }
 perfect-sdr-sync = { path = "crates/sync" }
 perfect-sdr-android = { path = "crates/android" }
+perfect-sdr-upload = { path = "crates/upload" }
 num-complex = "0.4"
 rustfft = "6"
 rtrb = "0.3"

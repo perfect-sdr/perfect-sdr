@@ -153,7 +153,10 @@ const ABOUT: &[(&str, &str)] = &[
 ];
 
 fn about(name: &str) -> &'static str {
-    let mut all = ABOUT.iter().chain(crate::rotor::ABOUT);
+    let mut all = ABOUT
+        .iter()
+        .chain(crate::rotor::ABOUT)
+        .chain(crate::online_logs::ABOUT);
     all.find(|a| a.0 == name).map_or("", |a| a.1)
 }
 

@@ -13,7 +13,6 @@ use crate::orbit;
 use crate::own::made_as;
 use crate::records::{Contact, PILE};
 use crate::station::*;
-use crate::sync;
 use crate::theme::*;
 use crate::windows::Module;
 
@@ -40,7 +39,7 @@ impl Station {
     ) -> Stateful<Div> {
         let editing = self.editing == Some(name);
         let text = match name {
-            _ if sync::SECRETS.contains(&name) => "•".repeat(self.text(name).chars().count()),
+            _ if is_secret(name) => "•".repeat(self.text(name).chars().count()),
             _ => self.text(name).to_string(),
         };
         let blank = text.is_empty() && !editing;

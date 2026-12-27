@@ -209,6 +209,8 @@ pub struct Records {
     designs: Kept,
     /// Another device has changed them.
     new_designs: bool,
+    /// Goes up whenever the lists were made again.
+    pub changes: u64,
 }
 
 impl Records {
@@ -226,8 +228,15 @@ impl Records {
             settings: open("settings", device),
             designs: open("designs", device),
             new_designs: false,
+            changes: 0,
             memories,
         }
+    }
+
+    /// All contacts with their ids.
+    pub fn entries(&self) -> impl Iterator<Item = (&str, Entry)> {
+        let all = self.contacts.iter().flat_map(Store::all);
+        all.map(|(id, f)| (id, Entry { fields: f.clone() }))
     }
 
     /// What is wrong with the logbook, if anything.
@@ -419,6 +428,7 @@ impl Station {
 
     /// Makes the lists for the screen again. The selected contact stays selected.
     pub fn list_records(&mut self) {
+        self.records.changes += 1;
         let selected = self.contacts.get(self.contact).map(|c| c.id.clone());
         let mut contacts: Vec<Contact> = match &self.records.contacts {
             Ok(store) => store.all().map(|(id, f)| Contact::new(id, f)).collect(),

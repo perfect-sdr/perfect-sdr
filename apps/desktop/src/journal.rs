@@ -365,6 +365,9 @@ impl Station {
             add(self.text(name), "(secret)");
         }
         add(self.shared.google_access(), "(secret)");
+        for (text, instead) in self.online.private() {
+            add(text, instead);
+        }
         add(self.text("Callsign"), "(callsign)");
         add(self.text(own::NEW), "(callsign)");
         for own in self.own_callsigns() {

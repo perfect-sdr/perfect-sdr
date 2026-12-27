@@ -35,6 +35,7 @@ use crate::keep::Defaults;
 use crate::layouts;
 use crate::mcp;
 use crate::measure::Measuring;
+use crate::online_logs::{self, OnlineLogs};
 use crate::orbit::{SATELLITES, Sky};
 use crate::own::{self, Owns};
 use crate::passes::{self, Watch};
@@ -716,6 +717,12 @@ fn on_at_start() -> impl Iterator<Item = &'static str> {
 /// What can be recorded: the sound and the raw signal.
 pub const RECORDINGS: [&str; 2] = ["Record audio", "Record spectrum"];
 
+/// Whether this text is never shown as it is.
+pub fn is_secret(name: &str) -> bool {
+    let mut all = sync::SECRETS.into_iter().chain(online_logs::SECRETS);
+    all.any(|s| s == name)
+}
+
 /// The choice that leaves something to the theme.
 pub const FROM_THEME: &str = "From theme";
 
@@ -814,6 +821,7 @@ pub struct Station {
     pub records: Records,
     /// Sync with the other devices, see `sync.rs`.
     pub shared: Sync,
+    pub online: OnlineLogs,
     /// Newer versions of the app, see `update.rs`.
     pub updates: Updates,
     /// The radio beside the computer, see `transceiver.rs`.
@@ -1133,6 +1141,7 @@ impl Station {
                 (transmit::SPEED, "20 wpm"),
                 (transmit::WAY, transmit::SAME),
                 (sync::PLACE, sync::HERE),
+                (online_logs::WHICH, "LoTW"),
                 (transceiver::WAY, transceiver::HAMLIB),
                 (transceiver::FOLLOW, "Off"),
                 ("AGC", "Medium"),
@@ -1168,6 +1177,7 @@ impl Station {
             choices: HashMap::new(),
             records,
             shared: Sync::default(),
+            online: OnlineLogs::default(),
             updates: Updates::new(),
             transceiver: Transceiver::default(),
             antenna: Default::default(),
@@ -1236,6 +1246,7 @@ impl Station {
         station.restore();
         station.start_sound();
         station.load_accounts();
+        station.load_online_logs();
         station.follow_journal();
         station.list_records();
         if start.mcp.is_some() || station.config.mcp {
@@ -1417,6 +1428,7 @@ impl Station {
         if self.ticks.is_multiple_of(80) {
             self.follow_records();
             self.follow_sync();
+            self.follow_online_logs();
             self.share_designs();
             self.follow_journal();
             self.follow_access();

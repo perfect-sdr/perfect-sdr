@@ -12,6 +12,7 @@ on a Mac and `%APPDATA%\perfect-sdr` on Windows.
 | `designs/DEVICE.jsonl` | Own card designs for all devices that were changed on this device, only with sync |
 | `cards-shared.json` | How each card design was when this device and the others last agreed, only with sync |
 | `accounts.json` | Passwords for sync, the transceiver and control through MCP, and access for sync. Never copied |
+| `online-logs.json` | Access to the online logs and how far they are, see [online-logs.md](online-logs.md). Never copied |
 | `error-reports.json` | Reports of errors, those that wait and those that were sent, see [errors.md](errors.md) |
 | `errors.txt`, `errors-old.txt` | The error log, see [errors.md](errors.md). On an iPad it is in the Files app |
 | `cards/` | Your own designs of QSL cards, see [cards/README.md](../cards/README.md). On an iPad they are in the Files app, in Cards beside Themes |

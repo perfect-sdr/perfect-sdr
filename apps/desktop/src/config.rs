@@ -359,6 +359,25 @@ pub fn is_same(a: &str, b: &str) -> bool {
     a == b || full_address(a) == full_address(b)
 }
 
+/// Writes a file that only this user may read. It is never there with only a part of its content.
+pub fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
+    use std::io::Write;
+    if let Some(folder) = path.parent() {
+        std::fs::create_dir_all(folder)?;
+    }
+    let new = path.with_extension(format!("{}.new", std::process::id()));
+    let _ = std::fs::remove_file(&new);
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let mut file = options.open(&new)?;
+    file.write_all(text.as_bytes())?;
+    perfect_sdr_logbook::settle(&file)?;
+    drop(file);
+    std::fs::rename(&new, path)
+}
+
 /// The home folder of the person. Tests have one of their own, so that they never touch real settings and contacts.
 pub fn home() -> Option<PathBuf> {
     #[cfg(test)]

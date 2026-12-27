@@ -31,6 +31,7 @@ mod mcp;
 mod measure;
 mod menus;
 mod morse;
+mod online_logs;
 mod orbit;
 mod orbit_data;
 mod own;

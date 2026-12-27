@@ -1405,6 +1405,12 @@ impl Station {
                     vec![
                         ("Sync", "cloud", "Sync", Do(|s| s.open_settings("Sync"))),
                         ("Backup", "data", "Backup", Do(Self::save_backup)),
+                        (
+                            "Online logs",
+                            "out",
+                            "Online logs",
+                            Do(|s| s.open_settings("Online logs")),
+                        ),
                     ],
                     cx,
                 ),

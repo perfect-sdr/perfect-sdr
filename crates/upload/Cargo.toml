@@ -1,0 +1,13 @@
+[package]
+name = "perfect-sdr-upload"
+description = "Sends contacts to online logbooks and fetches which of them were confirmed there"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+perfect-sdr-logbook.workspace = true
+perfect-sdr-sync.workspace = true
+roxmltree.workspace = true
+serde_json.workspace = true
+ureq.workspace = true

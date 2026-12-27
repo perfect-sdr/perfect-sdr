@@ -6,6 +6,7 @@
 //! `input`, which clicks and types in the window like a hand, so nothing in the app is out of reach.
 
 mod measure;
+mod online_logs;
 mod spots;
 
 use std::path::PathBuf;
@@ -106,6 +107,7 @@ pub fn tools() -> impl Iterator<Item = &'static Tool> {
 const TOOLS: &[Tool] = &[
     measure::TOOL,
     spots::TOOL,
+    online_logs::TOOL,
     tool(
         "state",
         true,
@@ -935,7 +937,9 @@ const OUTPUTS: [&str; 3] = ["both", "left", "right"];
 
 pub fn switches() -> impl Iterator<Item = &'static str> {
     let more = OFF.into_iter().filter(|s| !ON.contains(s));
-    ON.into_iter().chain(more)
+    ON.into_iter()
+        .chain(more)
+        .chain(crate::online_logs::switches())
 }
 
 /// Finds something by its name, no matter how it is capitalised, and says what there is if it is unknown.
@@ -1532,6 +1536,7 @@ impl Station {
                 let (elevation, grid) = (given.number("elevation")?, given.text("grid")?);
                 return self.rotator_command(action.as_deref(), azimuth, elevation, grid);
             }
+            "online_logs" => return self.online_logs_command(given),
             "sync" => {
                 match given.text("action")?.as_deref() {
                     None | Some("state") => {}
@@ -2432,7 +2437,7 @@ impl Station {
         texts.retain(|name, _| !cards::TYPED.contains(name));
         // Where somebody lives is nothing for a report.
         texts.remove(crate::address::FIND);
-        for name in sync::SECRETS {
+        for name in sync::SECRETS.into_iter().chain(crate::online_logs::SECRETS) {
             if let Some(text) = texts.get_mut(name).filter(|t| !t.is_empty()) {
                 *text = "(set)".into();
             }

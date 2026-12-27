@@ -404,7 +404,7 @@ impl Station {
         }
 
         // Things to do that are only beside a list, in a menu or on a key.
-        let more: [Extra; 13] = [
+        let more: [Extra; 15] = [
             (
                 "Sample signals",
                 "Recordings",
@@ -441,6 +441,18 @@ impl Station {
                 s.show(Screen::Cards);
                 s.open_card_editor()
             }),
+            (
+                "Send to all online logs",
+                "Logbook",
+                "Send to all online logs",
+                Self::send_everywhere,
+            ),
+            (
+                "Fetch from all online logs",
+                "Logbook",
+                "Fetch from all online logs",
+                Self::fetch_everywhere,
+            ),
             ("Open theme folder", "Look", "Theme", |s| {
                 s.open_themes = true
             }),

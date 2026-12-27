@@ -16,6 +16,7 @@ pub const SETTINGS: [(&str, &[(&str, &str)]); 4] = [
         &[
             ("Callsign and place", "Station"),
             ("Sync and backup", "Sync"),
+            ("Online logs", "Online logs"),
         ],
     ),
     (
@@ -114,6 +115,7 @@ impl Station {
                 parts.join(", ")
             }
             "Sync" => self.sync_short().0,
+            "Online logs" => self.online_short(),
             "Display" => self.option("Theme").into(),
             "Recording" => self.option("Audio format").into(),
             "Transmit" => self.microphone_name(),

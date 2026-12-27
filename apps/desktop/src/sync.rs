@@ -196,26 +196,12 @@ impl Accounts {
     }
 
     fn save(&self, path: &Path) -> std::io::Result<()> {
-        use std::io::Write;
         let text = json!({
             "server_password": self.password, "transceiver_password": self.transceiver,
             "mcp_password": self.mcp, "google": self.google,
         })
         .to_string();
-        if let Some(folder) = path.parent() {
-            std::fs::create_dir_all(folder)?;
-        }
-        let new = path.with_extension(format!("{}.new", std::process::id()));
-        let _ = std::fs::remove_file(&new);
-        let mut options = std::fs::OpenOptions::new();
-        options.write(true).create_new(true);
-        #[cfg(unix)]
-        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-        let mut file = options.open(&new)?;
-        file.write_all(text.as_bytes())?;
-        perfect_sdr_logbook::settle(&file)?;
-        drop(file);
-        std::fs::rename(&new, path)
+        config::write_private(path, &text)
     }
 }
 

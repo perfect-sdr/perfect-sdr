@@ -353,6 +353,12 @@ text file: see [cards/README.md](cards/README.md).
 contacts there, or take all that wait: **Save** makes pictures, **Print** puts them into a PDF file, four in real size (14 by 9 cm) on an A4
 page, and opens it with your PDF program, and **Mark sent** notes that they went out.
 
+### Online logs
+
+Settings > Online logs sends your contacts to LoTW (with TQSL on a computer), eQSL, QRZ, Club Log, HRDLog, Wavelog, Cloudlog and
+HamQTH, and fetches what was confirmed. Each of your callsigns has its own access, and contacts wait while there is no connection:
+[docs/online-logs.md](docs/online-logs.md).
+
 ### Sync between devices
 
 Settings > Sync brings the logbook, the memories, your station and the look of the app to the same state on all your devices:
@@ -520,6 +526,7 @@ The microphone can only be switched on by hand, in the app.
 | `crates/rig` | Frequency and mode of a transceiver, through rigctld or the network port of an Icom. Cannot transmit |
 | `crates/rotor` | Turns an antenna: Yaesu, EasyComm, SPID, rotctld, PstRotator, and the best way through a pass |
 | `crates/logbook` | Contacts, how they are kept on the disk, and ADIF files |
+| `crates/upload` | Sends contacts to online logbooks and fetches confirmations |
 | `crates/sync` | Copies those files between devices: a shared folder, WebDAV, Google Drive |
 | `apps/desktop` | The app for computers, the iPad and the iPhone: the GPUI interface and the settings file |
 | `crates/android` | The part of GPUI for Android: window, touches, keys, clipboard |

@@ -1216,7 +1216,8 @@ pub fn text(key: &str) -> &'static str {
         .iter()
         .chain(crate::scan::HELP)
         .chain(crate::rotor::HELP)
-        .chain(crate::cluster::HELP);
+        .chain(crate::cluster::HELP)
+        .chain(crate::online_logs::HELP);
     all.find(|t| t.0 == key).map_or("", |t| t.1)
 }
 

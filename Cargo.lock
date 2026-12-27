@@ -4329,6 +4329,7 @@ dependencies = [
  "perfect-sdr-rotor",
  "perfect-sdr-source",
  "perfect-sdr-sync",
+ "perfect-sdr-upload",
  "resvg",
  "ring",
  "rmcp",
@@ -4452,6 +4453,17 @@ dependencies = [
  "serde_json",
  "ureq",
  "zbus 5.19.0",
+]
+
+[[package]]
+name = "perfect-sdr-upload"
+version = "0.0.0"
+dependencies = [
+ "perfect-sdr-logbook",
+ "perfect-sdr-sync",
+ "roxmltree",
+ "serde_json",
+ "ureq",
 ]
 
 [[package]]

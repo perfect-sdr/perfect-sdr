@@ -8,6 +8,7 @@
 mod awards;
 mod cards;
 mod everywhere;
+mod online_logs;
 mod own;
 mod radio;
 mod rotator;

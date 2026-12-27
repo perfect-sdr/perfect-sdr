@@ -161,6 +161,9 @@ const MENUS: [(&str, &[Line]); 8] = [
                 s.edit("Search");
             }),
             Do("Sync\u{2026}", "", |s| s.open_settings("Sync")),
+            Do("Online logs\u{2026}", "", |s| {
+                s.open_settings("Online logs")
+            }),
         ],
     ),
     (
