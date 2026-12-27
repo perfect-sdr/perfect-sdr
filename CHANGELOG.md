@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.31.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.30.0...v0.31.0) (2026-12-27)
+
+
+### Features
+
+* **rotor:** turn the antenna to satellites, stations and typed directions ([14b31f5](https://github.com/perfect-sdr/perfect-sdr/commit/14b31f5ed5291d18fd5e4b3389c2a292e786453e))
+
 ## [0.30.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.29.1...v0.30.0) (2026-12-27)
 
 
