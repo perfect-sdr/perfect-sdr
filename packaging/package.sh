@@ -20,6 +20,13 @@ cargo about generate --locked --fail -c packaging/about.toml --manifest-path app
   --target "$(rustc -vV | sed -n 's/^host: //p')" -o "dist/$name/LICENSES/libraries.txt" packaging/licenses.hbs
 
 if [ "${OS:-}" = Windows_NT ]; then
+  # See .cargo/config.toml.
+  for one in "$program" "$station"; do
+    if grep -qai 'vcruntime140' "target/release/$one"; then
+      echo "$one would not start on a new computer, because it needs the runtime of Visual C++" >&2
+      exit 1
+    fi
+  done
   cp "target/release/$program" "target/release/$station" "dist/$name/"
   cd dist
   7z a -bso0 "$name.zip" "$name"

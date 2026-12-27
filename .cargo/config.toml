@@ -1,0 +1,4 @@
+# The programs for Windows bring the runtime of Visual C++ with them. A new computer does not have it, and Windows would
+# only say that VCRUNTIME140.dll is missing.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]
