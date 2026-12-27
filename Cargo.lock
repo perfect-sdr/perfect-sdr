@@ -5224,8 +5224,10 @@ name = "perfect-sdr-cluster"
 version = "0.0.0"
 dependencies = [
  "perfect-sdr-wait",
+ "regex",
  "roxmltree",
  "serde_json",
+ "toml 1.2.3+spec-1.1.0",
 ]
 
 [[package]]

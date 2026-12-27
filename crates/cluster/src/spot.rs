@@ -20,16 +20,19 @@ pub enum Source {
     Web,
     /// The list of World Wide Flora and Fauna.
     Wwff,
+    /// A contact in the logbook of the user.
+    Own,
 }
 
 impl Source {
-    pub const ALL: [Source; 6] = [
+    pub const ALL: [Source; 7] = [
         Source::Cluster,
         Source::Skimmer,
         Source::Pota,
         Source::Reporter,
         Source::Web,
         Source::Wwff,
+        Source::Own,
     ];
 
     pub fn label(self) -> &'static str {
@@ -40,6 +43,7 @@ impl Source {
             Source::Reporter => "PSK Reporter",
             Source::Web => "Web cluster",
             Source::Wwff => "WWFF",
+            Source::Own => "My log",
         }
     }
 }
@@ -91,6 +95,10 @@ pub struct Spot {
     pub raw: String,
     /// Above the noise, in dB.
     pub level: Option<i32>,
+    /// How many different stations heard it there in the last half hour. [`crate::Spots`] counts them.
+    pub spotters: u16,
+    /// Only skimmers heard it, and they may have misread the callsign. [`crate::Spots`] finds that out.
+    pub doubtful: bool,
 }
 
 impl Spot {
