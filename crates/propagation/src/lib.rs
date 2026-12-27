@@ -10,10 +10,14 @@
 
 pub mod around;
 pub mod beacons;
+pub mod cycle;
+pub mod flares;
+pub mod grid;
 pub mod reports;
 pub mod space;
 pub mod sun;
 mod verdict;
+pub mod vhf;
 
 pub use verdict::{Verdict, verdict};
 
