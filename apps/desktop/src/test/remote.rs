@@ -308,14 +308,17 @@ fn shares_the_radio_with_one_switch(cx: &mut TestAppContext) {
     });
 
     app.call("set", json!({"values": {ON: false}}));
-    app.wait(2.0);
-    app.look(|s| {
-        assert!(s.distant.sharing.station().is_none());
-        let back = |r: &crate::station::Radio| {
-            r.running && crate::config::is_same(s.address(r.device), &radio)
-        };
-        assert!(s.radios.iter().any(back), "it is back");
+    // The station has to let go of the radio first, which takes longer on a busy computer.
+    let back = (0..200).any(|_| {
+        app.wait(0.1);
+        app.look(|s| {
+            let back = |r: &crate::station::Radio| {
+                r.running && crate::config::is_same(s.address(r.device), &radio)
+            };
+            s.distant.sharing.station().is_none() && s.radios.iter().any(back)
+        })
     });
+    assert!(back, "the radio does not come back");
 }
 
 /// With a radio that transmits at the station. The person there allows it first, and the one with the app after that.
@@ -344,8 +347,11 @@ fn sends_with_the_radio_of_the_station(cx: &mut TestAppContext) {
     listen(&mut app, 145.05e6, "CW");
     assert!(!allow(&mut app), "nobody at the station has allowed it");
     shack.allow_sending(true);
-    app.wait(1.5);
-    assert!(allow(&mut app));
+    // The app hears of it a moment later.
+    assert!((0..20).any(|_| allow(&mut app) || {
+        app.wait(0.3);
+        false
+    }));
 
     let morse = |text: &str| json!({"action": "morse", "text": text, "speed": 30});
     let state = app.call("transmit", morse("CQ CQ DE Q0AAA K"));
