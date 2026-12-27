@@ -6,6 +6,8 @@ use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::time::Duration;
 
+use perfect_sdr_wait::arrives;
+
 use crate::definition::{Control, Kind, When, known, like};
 use crate::link::{Link, Portrait};
 use crate::{Error, RadioMode, Result, host_and_port, lost};
@@ -423,14 +425,14 @@ impl Link for Rigctld {
         }
         let first = self.ask(text)?;
         let mut answer = vec![first];
-        let limit = |link: &Self, time| link.stream.get_ref().set_read_timeout(Some(time));
-        limit(self, std::time::Duration::from_millis(150)).map_err(lost)?;
+        let wait = std::time::Duration::from_millis(150);
         let mut line = String::new();
-        while self.stream.read_line(&mut line).is_ok_and(|n| n > 0) {
+        while (!self.stream.buffer().is_empty() || arrives(self.stream.get_ref(), wait).is_ok())
+            && self.stream.read_line(&mut line).is_ok_and(|n| n > 0)
+        {
             answer.push(line.trim().into());
             line.clear();
         }
-        limit(self, TIMEOUT).map_err(lost)?;
         Ok(answer.join("\n"))
     }
 

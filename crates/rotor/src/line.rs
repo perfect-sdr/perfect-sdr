@@ -6,6 +6,8 @@ use std::io::{ErrorKind, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::time::{Duration, Instant};
 
+use perfect_sdr_wait::Patient;
+
 use crate::{Error, Result, lost};
 
 /// How long one attempt to read waits.
@@ -131,8 +133,7 @@ impl Line {
             return open_serial(address, baud);
         }
         let stream = connect(address, usual)?;
-        stream.set_read_timeout(Some(WAIT)).map_err(lost)?;
-        Ok(Self(Box::new(stream)))
+        Ok(Self(Box::new(Patient { stream, wait: WAIT })))
     }
 
     pub fn send(&mut self, bytes: &[u8]) -> Result<()> {

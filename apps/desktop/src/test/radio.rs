@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use gpui::TestAppContext;
+use perfect_sdr_wait::arrives;
 use serde_json::{Value, json};
 
 use super::{Device, Running};
@@ -26,13 +27,12 @@ fn radio() -> String {
             if socket.write_all(b"RTL0\0\0\0\x05\0\0\0\x1d").is_err() {
                 continue;
             }
-            let wait = Some(Duration::from_millis(1));
-            socket.set_read_timeout(wait).unwrap();
             let (mut rate, mut center, mut time) = (2.4e6, 100e6, Instant::now());
             let (mut carrier, mut tone, mut seed) = (0.0f64, 0.0f64, 1u32);
             loop {
                 let mut packet = [0; 5];
-                if socket.read_exact(&mut packet).is_ok() {
+                let come = arrives(&socket, Duration::from_millis(1));
+                if come.and_then(|()| socket.read_exact(&mut packet)).is_ok() {
                     let value = u32::from_be_bytes(packet[1..].try_into().unwrap()) as f64;
                     match packet[0] {
                         1 => center = value,

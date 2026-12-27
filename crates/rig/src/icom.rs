@@ -12,6 +12,8 @@ use std::io::ErrorKind;
 use std::net::{ToSocketAddrs, UdpSocket};
 use std::time::{Duration, Instant};
 
+use perfect_sdr_wait::arrives;
+
 use crate::wire::Wire;
 use crate::{Error, Result, Stop, host_and_port, lost};
 
@@ -188,10 +190,8 @@ impl Port {
     /// The next packet that matters, if one comes in this time. Answers the others.
     fn receive(&mut self, wait: Duration) -> Result<Option<Vec<u8>>> {
         let mut buffer = [0; 2048];
-        self.socket
-            .set_read_timeout(Some(wait.max(Duration::from_millis(1))))
-            .map_err(lost)?;
-        let length = match self.socket.recv(&mut buffer) {
+        let length = match arrives(&self.socket, wait).and_then(|()| self.socket.recv(&mut buffer))
+        {
             Ok(length) => length,
             Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {
                 return Ok(None);

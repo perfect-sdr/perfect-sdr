@@ -12,6 +12,7 @@ use std::time::Duration;
 use gpui::TestAppContext;
 use perfect_sdr_engine::Voice;
 use perfect_sdr_orbit::Location;
+use perfect_sdr_wait::arrives;
 use serde_json::{Value, json};
 
 use super::{Device, Running};
@@ -402,12 +403,10 @@ fn icom() -> (String, Arc<Mutex<Vec<Vec<u8>>>>) {
     let heard = told.clone();
     std::thread::spawn(move || {
         while let Ok((mut socket, _)) = listener.accept() {
-            socket
-                .set_read_timeout(Some(Duration::from_millis(40)))
-                .unwrap();
             let (mut rest, mut buffer, mut shows) = (Vec::new(), [0; 1024], false);
             loop {
-                match socket.read(&mut buffer) {
+                let come = arrives(&socket, Duration::from_millis(40));
+                match come.and_then(|()| socket.read(&mut buffer)) {
                     Ok(0) => break,
                     Ok(count) => rest.extend(&buffer[..count]),
                     Err(e) if matches!(e.kind(), WouldBlock | TimedOut) => {}

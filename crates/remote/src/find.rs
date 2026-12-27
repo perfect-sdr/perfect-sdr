@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use perfect_sdr_source::station::{DEFAULT_PORT, SCHEME};
+use perfect_sdr_wait::arrives;
 
 const QUESTION: &[u8] = b"PSDR remote station?";
 const ANSWER: &[u8] = b"PSDR remote station:";
@@ -29,7 +30,6 @@ impl Answerer {
     /// Listens at the same port as the station.
     pub fn start(station: SocketAddr, name: &str) -> io::Result<Self> {
         let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, station.port()))?;
-        socket.set_read_timeout(Some(Duration::from_millis(500)))?;
         let mut answer = ANSWER.to_vec();
         answer.extend(station.port().to_be_bytes());
         let name: String = name.chars().filter(|c| !c.is_control()).collect();
@@ -42,7 +42,8 @@ impl Answerer {
                 let mut heard = [0; 64];
                 while !stopped.load(Ordering::Relaxed) {
                     // Outside of the own network nobody has to know, and nobody can have others flooded with answers.
-                    if let Ok((length, from)) = socket.recv_from(&mut heard)
+                    let come = arrives(&socket, Duration::from_millis(500));
+                    if let Ok((length, from)) = come.and_then(|()| socket.recv_from(&mut heard))
                         && heard[..length] == *QUESTION
                         && is_near(from.ip())
                     {
@@ -90,9 +91,9 @@ fn ask(whom: &[SocketAddr], wait: Duration) -> io::Result<Vec<Found>> {
         if left.is_zero() {
             break;
         }
-        socket.set_read_timeout(Some(left))?;
         // Windows reports here that nobody listens at one of the addresses.
-        let Ok((length, from)) = socket.recv_from(&mut heard) else {
+        let come = arrives(&socket, left);
+        let Ok((length, from)) = come.and_then(|()| socket.recv_from(&mut heard)) else {
             continue;
         };
         if let Some(one) = read(&heard[..length], from.ip())

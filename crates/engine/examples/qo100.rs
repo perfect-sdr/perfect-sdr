@@ -12,6 +12,7 @@ use std::net::{TcpListener, TcpStream};
 use std::time::{Duration, Instant};
 
 use perfect_sdr_dsp::qo100::test_signal::{Station, Transponder};
+use perfect_sdr_wait::arrives;
 
 const BEACON: f64 = 739_750_000.0;
 
@@ -31,14 +32,15 @@ fn main() {
 
 fn serve(mut socket: TcpStream, drift: f64) -> std::io::Result<()> {
     socket.write_all(b"RTL0\0\0\0\x05\0\0\0\x1d")?;
-    socket.set_read_timeout(Some(Duration::from_millis(1)))?;
     let (mut rate, mut center) = (2_400_000, 0.0);
     let mut sky = Transponder::new(rate, 0.0, 45.0);
     let (mut started, mut anew) = (Instant::now(), true);
     let begin = Instant::now();
     loop {
         let mut packet = [0u8; 5];
-        match socket.read_exact(&mut packet) {
+        match arrives(&socket, Duration::from_millis(1))
+            .and_then(|()| socket.read_exact(&mut packet))
+        {
             Ok(()) => {
                 let value = u32::from_be_bytes(packet[1..].try_into().expect("four bytes"));
                 match packet[0] {

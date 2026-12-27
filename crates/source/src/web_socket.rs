@@ -11,6 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
+use perfect_sdr_wait::Patient;
 use tungstenite::error::Error;
 use tungstenite::{HandshakeError, Message, WebSocket};
 
@@ -23,7 +24,7 @@ const PATIENCE: Duration = Duration::from_millis(50);
 const SILENCE: Duration = Duration::from_secs(8);
 
 pub(crate) struct Connection {
-    socket: WebSocket<TcpStream>,
+    socket: WebSocket<Patient>,
     orders: Receiver<String>,
     closed: Arc<AtomicBool>,
 }
@@ -39,15 +40,18 @@ pub(crate) struct Orders {
 pub(crate) fn connect(host: &str, port: u16, path: &str) -> io::Result<(Connection, Orders)> {
     let stream = open(host, port)?;
     stream.set_nodelay(true)?;
-    stream.set_read_timeout(Some(ANSWER))?;
     stream.set_write_timeout(Some(ANSWER))?;
     let other = stream.try_clone()?;
+    let stream = Patient {
+        stream,
+        wait: ANSWER,
+    };
     let shown = match host.contains(':') {
         true => format!("[{host}]"),
         false => host.to_string(),
     };
     let address = format!("ws://{shown}:{port}{path}");
-    let (socket, _) = tungstenite::client(address, stream).map_err(|e| match e {
+    let (mut socket, _) = tungstenite::client(address, stream).map_err(|e| match e {
         HandshakeError::Interrupted(_) => io::Error::new(
             io::ErrorKind::TimedOut,
             "connected, but nobody answers as this kind of radio",
@@ -58,7 +62,7 @@ pub(crate) fn connect(host: &str, port: u16, path: &str) -> io::Result<(Connecti
             "there is something else at this address",
         ),
     })?;
-    socket.get_ref().set_read_timeout(Some(PATIENCE))?;
+    socket.get_mut().wait = PATIENCE;
     let (sender, orders) = channel();
     let closed = Arc::new(AtomicBool::new(false));
     Ok((

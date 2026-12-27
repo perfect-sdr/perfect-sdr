@@ -8,6 +8,7 @@ use std::net::TcpListener;
 use std::time::{Duration, Instant};
 
 use perfect_sdr_engine::{Connection, Engine, Progress, Settings, SignalKind};
+use perfect_sdr_wait::arrives;
 
 const DATA: f64 = 145_100_000.0;
 
@@ -18,9 +19,6 @@ fn server() -> String {
     std::thread::spawn(move || {
         let (mut socket, _) = listener.accept().unwrap();
         socket.write_all(b"RTL0\0\0\0\x05\0\0\0\x1d").unwrap();
-        socket
-            .set_read_timeout(Some(Duration::from_millis(1)))
-            .unwrap();
         let (mut rate, mut center) = (960_000.0, 0.0);
         let (mut phase, mut clock, mut bit) = (0.0f64, 0.0, 1.0);
         let mut state = 0x1234_5678_9abc_def1u64;
@@ -33,7 +31,9 @@ fn server() -> String {
         let (started, mut sent) = (Instant::now(), 0.0);
         loop {
             let mut packet = [0u8; 5];
-            match socket.read_exact(&mut packet) {
+            match arrives(&socket, Duration::from_millis(1))
+                .and_then(|()| socket.read_exact(&mut packet))
+            {
                 Ok(()) => {
                     let value = u32::from_be_bytes(packet[1..].try_into().unwrap()) as f64;
                     match packet[0] {

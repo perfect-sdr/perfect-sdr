@@ -8,6 +8,8 @@ use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use perfect_sdr_wait::arrives;
+
 pub struct Server {
     /// Where the station is, in Hz.
     pub station: f64,
@@ -87,12 +89,13 @@ impl Server {
         let mut center = self.fixed.unwrap_or(100_000_000);
         let (mut halvings, mut on) = (0, false);
         socket.write_all(&self.state(None, center))?;
-        socket.set_read_timeout(Some(Duration::from_millis(1)))?;
         let (mut carrier, mut tone, mut seed) = (0.0f64, 0.0f64, 1u32);
         let mut time = Instant::now();
         loop {
             let mut head = [0; 8];
-            match socket.read_exact(&mut head) {
+            match arrives(&socket, Duration::from_millis(1))
+                .and_then(|()| socket.read_exact(&mut head))
+            {
                 Ok(()) => {
                     let number = |b: &[u8]| u32::from_le_bytes(b[..4].try_into().unwrap());
                     let mut body = vec![0; number(&head[4..]) as usize];

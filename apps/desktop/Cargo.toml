@@ -66,5 +66,6 @@ gpui_platform = { workspace = true, features = ["wayland", "x11"] }
 gpui_renderer_wgpu.workspace = true
 
 [dev-dependencies]
+perfect-sdr-wait.workspace = true
 gpui = { workspace = true, features = ["test-support"] }
 tungstenite.workspace = true

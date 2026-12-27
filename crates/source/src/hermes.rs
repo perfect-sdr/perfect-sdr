@@ -17,6 +17,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use num_complex::Complex32;
+use perfect_sdr_wait::arrives;
 
 use crate::address::{addresses, split};
 use crate::offers::{self, Offer, offers};
@@ -150,12 +151,11 @@ fn ask(socket: &UdpSocket) -> io::Result<Board> {
     let mut question = [0; 63];
     question[..3].copy_from_slice(&[0xef, 0xfe, 2]);
     let mut answer = [0; PACKET];
-    socket.set_read_timeout(Some(ANSWER))?;
     for _ in 0..ATTEMPTS {
         socket.send(&question)?;
         let limit = Instant::now() + ANSWER;
         while Instant::now() < limit {
-            let Ok(length) = socket.recv(&mut answer) else {
+            let Ok(length) = arrives(socket, ANSWER).and_then(|()| socket.recv(&mut answer)) else {
                 break;
             };
             match answer[..length] {
@@ -242,7 +242,6 @@ impl Link {
 }
 
 fn start(socket: UdpSocket, board: Board) -> io::Result<Receiver> {
-    socket.set_read_timeout(Some(PATIENCE))?;
     let gains = board.gains();
     let step = HIGHEST_AUTO_STEP.min(gains.len() - 1);
     let offers = offers(&RATES, GOOD_PART);
@@ -374,11 +373,13 @@ impl SampleStream for HermesStream {
                 self.link.send(&mut shared, None)?;
             }
             drop(shared);
-            let length = match self.link.socket.recv(&mut self.packet) {
-                Ok(length) => length,
-                Err(e) if is_waiting(&e) => continue,
-                Err(e) => return Err(e),
-            };
+            let socket = &self.link.socket;
+            let length =
+                match arrives(socket, PATIENCE).and_then(|()| socket.recv(&mut self.packet)) {
+                    Ok(length) => length,
+                    Err(e) if is_waiting(&e) => continue,
+                    Err(e) => return Err(e),
+                };
             let packet = &self.packet[..length];
             let number = packet.get(4..HEAD).map(|n| {
                 let n = n.try_into().unwrap_or_default();
@@ -479,12 +480,12 @@ mod tests {
         std::thread::spawn(move || {
             let mut packet = [0; 2000];
             let limit = Instant::now() + Duration::from_secs(20);
-            socket
-                .set_read_timeout(Some(Duration::from_millis(1)))
-                .unwrap();
             let (mut listener, mut number, mut sample, mut gain) = (None, 0u32, 0usize, 0);
             while Instant::now() < limit {
-                while let Ok((length, from)) = socket.recv_from(&mut packet) {
+                let wait = Duration::from_millis(1);
+                while let Ok((length, from)) =
+                    arrives(&socket, wait).and_then(|()| socket.recv_from(&mut packet))
+                {
                     match (packet[2], length) {
                         (2, 63) => {
                             let mut answer = [0; 60];

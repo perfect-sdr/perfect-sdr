@@ -5027,6 +5027,7 @@ dependencies = [
  "perfect-sdr-sync",
  "perfect-sdr-tailnet",
  "perfect-sdr-upload",
+ "perfect-sdr-wait",
  "resvg",
  "ring",
  "rmcp",
@@ -5060,6 +5061,7 @@ dependencies = [
 name = "perfect-sdr-cluster"
 version = "0.0.0"
 dependencies = [
+ "perfect-sdr-wait",
  "roxmltree",
  "serde_json",
 ]
@@ -5083,6 +5085,7 @@ dependencies = [
  "perfect-sdr-dsp",
  "perfect-sdr-remote",
  "perfect-sdr-source",
+ "perfect-sdr-wait",
  "rtrb",
 ]
 
@@ -5100,6 +5103,7 @@ dependencies = [
 name = "perfect-sdr-logbook"
 version = "0.0.0"
 dependencies = [
+ "perfect-sdr-wait",
  "roxmltree",
  "rustix",
  "serde_json",
@@ -5128,6 +5132,7 @@ version = "0.0.0"
 dependencies = [
  "perfect-sdr-dsp",
  "perfect-sdr-source",
+ "perfect-sdr-wait",
  "ring",
  "serde_json",
  "socket2",
@@ -5138,6 +5143,7 @@ dependencies = [
 name = "perfect-sdr-rig"
 version = "0.0.0"
 dependencies = [
+ "perfect-sdr-wait",
  "roxmltree",
  "serialport",
  "toml 1.2.3+spec-1.1.0",
@@ -5147,6 +5153,7 @@ dependencies = [
 name = "perfect-sdr-rotor"
 version = "0.0.0"
 dependencies = [
+ "perfect-sdr-wait",
  "serial2",
 ]
 
@@ -5158,6 +5165,7 @@ dependencies = [
  "libloading",
  "num-complex",
  "nusb",
+ "perfect-sdr-wait",
  "roxmltree",
  "rustfft",
  "tungstenite",
@@ -5173,6 +5181,7 @@ dependencies = [
  "perfect-sdr-remote",
  "perfect-sdr-rig",
  "perfect-sdr-tailnet",
+ "perfect-sdr-wait",
  "rtrb",
  "toml 1.2.3+spec-1.1.0",
 ]
@@ -5210,6 +5219,13 @@ dependencies = [
  "roxmltree",
  "serde_json",
  "ureq",
+]
+
+[[package]]
+name = "perfect-sdr-wait"
+version = "0.0.0"
+dependencies = [
+ "rustix",
 ]
 
 [[package]]

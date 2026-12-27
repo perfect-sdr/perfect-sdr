@@ -26,6 +26,7 @@ perfect-sdr-tailnet = { path = "crates/tailnet" }
 perfect-sdr-station = { path = "apps/station" }
 perfect-sdr-android = { path = "crates/android" }
 perfect-sdr-upload = { path = "crates/upload" }
+perfect-sdr-wait = { path = "crates/wait" }
 num-complex = "0.4"
 rustfft = "6"
 rtrb = "0.3"

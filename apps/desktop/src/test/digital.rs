@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 
 use gpui::TestAppContext;
 use perfect_sdr_dsp::{Complex32, digital, packet};
+use perfect_sdr_wait::arrives;
 use serde_json::{Value, json};
 
 use super::{Device, Running};
@@ -32,13 +33,12 @@ pub fn radio(mut signals: Vec<(f64, Vec<Complex32>)>) -> String {
             if socket.write_all(b"RTL0\0\0\0\x05\0\0\0\x1d").is_err() {
                 continue;
             }
-            let wait = Some(Duration::from_millis(1));
-            socket.set_read_timeout(wait).unwrap();
             let (mut rate, mut center, mut time) = (2.4e6, 100e6, Instant::now());
             let (mut sent, mut seed) = (0usize, 1u32);
             loop {
                 let mut order = [0; 5];
-                if socket.read_exact(&mut order).is_ok() {
+                let come = arrives(&socket, Duration::from_millis(1));
+                if come.and_then(|()| socket.read_exact(&mut order)).is_ok() {
                     let value = f64::from(u32::from_be_bytes(order[1..].try_into().unwrap()));
                     match order[0] {
                         1 => center = value,

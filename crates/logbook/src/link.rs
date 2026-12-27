@@ -11,6 +11,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use perfect_sdr_wait::arrives;
+
 use crate::cabrillo::NOT_CLAIMED;
 use crate::contest::padded;
 use crate::{Contact, adif, band_of, fields};
@@ -395,14 +397,13 @@ impl Listener {
         }
         let socket = open(place).map_err(wrong)?;
         let wait = Duration::from_millis(200);
-        socket.set_read_timeout(Some(wait)).map_err(wrong)?;
         let address = socket.local_addr().map_err(wrong)?;
         let stop = Arc::new(AtomicBool::new(false));
         let (stopped, only_here) = (stop.clone(), !place.open);
         let listen = move || {
             let mut packet = vec![0; 65_536];
             while !stopped.load(Ordering::Relaxed) {
-                match socket.recv_from(&mut packet) {
+                match arrives(&socket, wait).and_then(|()| socket.recv_from(&mut packet)) {
                     // A group brings packets from the network whether they are wanted or not.
                     Ok((_, from)) if only_here && !is_own_address(from) => {}
                     Ok((length, _)) => {

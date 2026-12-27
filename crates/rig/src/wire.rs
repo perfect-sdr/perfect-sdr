@@ -7,6 +7,8 @@ use std::io::{ErrorKind, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::time::{Duration, Instant};
 
+use perfect_sdr_wait::arrives;
+
 use crate::{Error, Result, Stop, lost};
 
 /// A wire of a serial port that programs can switch. Many cables key the radio with one of them.
@@ -100,18 +102,8 @@ impl Wire for Tcp {
     }
 
     fn read(&mut self, into: &mut Vec<u8>, wait: Duration) -> Result<()> {
-        // Windows makes a short wait much longer, so without one it is not asked to wait at all.
-        let now = wait.is_zero();
-        match now {
-            true => self.0.set_nonblocking(true).map_err(lost)?,
-            false => self.0.set_read_timeout(Some(wait)).map_err(lost)?,
-        }
         let mut buffer = [0; 4096];
-        let read = self.0.read(&mut buffer);
-        if now {
-            self.0.set_nonblocking(false).map_err(lost)?;
-        }
-        match read {
+        match arrives(&self.0, wait).and_then(|()| self.0.read(&mut buffer)) {
             Ok(0) => Err(lost("the connection was closed")),
             Ok(count) => {
                 into.extend(&buffer[..count]);

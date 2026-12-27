@@ -11,6 +11,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use perfect_sdr_wait::arrives;
+
 use crate::{Spot, read_line};
 
 /// The port of most nodes.
@@ -259,7 +261,6 @@ impl Run {
 
     /// Signs in and reads until the connection breaks or nobody wants it any more.
     fn talk(&self, mut stream: TcpStream) -> Result<(), End> {
-        stream.set_read_timeout(Some(LOOK))?;
         stream.set_write_timeout(Some(PATIENCE))?;
         self.set(State::SigningIn);
         let mut telnet = Telnet::default();
@@ -271,7 +272,7 @@ impl Run {
         let mut inside = false;
         let mut buffer = [0; 4096];
         while !self.is_over() {
-            let count = match stream.read(&mut buffer) {
+            let count = match arrives(&stream, LOOK).and_then(|()| stream.read(&mut buffer)) {
                 Ok(0) => {
                     let why = match inside {
                         true => "The cluster closed the connection",

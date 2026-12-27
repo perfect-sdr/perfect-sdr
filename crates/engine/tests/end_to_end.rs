@@ -15,6 +15,7 @@ use perfect_sdr_engine::{
     Agc, AudioReceiver, Connection, Engine, Format, Gain, HEARD_STEP, Mode, Notch, PictureChannel,
     PictureMode, Processing, SPECTRUM_BINS, Settings, Status,
 };
+use perfect_sdr_wait::arrives;
 
 /// Connections are slow (a fifth of the samples) until number `good`. Returns the address and the connection count.
 fn slow_server(good: usize) -> (String, Arc<AtomicUsize>) {
@@ -73,13 +74,12 @@ fn takes_a_lower_rate_when_the_network_is_too_slow() {
     std::thread::spawn(move || {
         let (mut socket, _) = listener.accept().unwrap();
         socket.write_all(b"RTL0\0\0\0\x05\0\0\0\x1d").unwrap();
-        socket
-            .set_read_timeout(Some(Duration::from_millis(1)))
-            .unwrap();
         let (mut rate, mut time) = (0.0f64, Instant::now());
         loop {
             let mut packet = [0u8; 5];
-            match socket.read_exact(&mut packet) {
+            match arrives(&socket, Duration::from_millis(1))
+                .and_then(|()| socket.read_exact(&mut packet))
+            {
                 Ok(()) if packet[0] == 2 => {
                     rate = u32::from_be_bytes(packet[1..].try_into().unwrap()) as f64;
                 }
@@ -123,14 +123,13 @@ fn server(clients: usize, pitch: f64, commands: Sender<(u8, u32)>) -> String {
         for client in 1..=clients {
             let (mut socket, _) = listener.accept().unwrap();
             socket.write_all(b"RTL0\0\0\0\x05\0\0\0\x1d").unwrap();
-            socket
-                .set_read_timeout(Some(Duration::from_millis(1)))
-                .unwrap();
             let (mut rate, mut center, mut phase, mut tone) = (2_048_000.0, 0.0, 0.0f64, 0.0f64);
             let (started, mut sent) = (Instant::now(), 0.0);
             loop {
                 let mut packet = [0u8; 5];
-                match socket.read_exact(&mut packet) {
+                match arrives(&socket, Duration::from_millis(1))
+                    .and_then(|()| socket.read_exact(&mut packet))
+                {
                     Ok(()) => {
                         let value = u32::from_be_bytes(packet[1..].try_into().unwrap());
                         match packet[0] {
@@ -379,14 +378,13 @@ fn shortwave_server() -> String {
     std::thread::spawn(move || {
         let (mut socket, _) = listener.accept().unwrap();
         socket.write_all(b"RTL0\0\0\0\x05\0\0\0\x1d").unwrap();
-        socket
-            .set_read_timeout(Some(Duration::from_millis(1)))
-            .unwrap();
         let (mut center, mut input, mut sample) = (0.0, 0, 0u64);
         let start = Instant::now();
         loop {
             let mut packet = [0u8; 5];
-            match socket.read_exact(&mut packet) {
+            match arrives(&socket, Duration::from_millis(1))
+                .and_then(|()| socket.read_exact(&mut packet))
+            {
                 Ok(()) => {
                     let value = u32::from_be_bytes(packet[1..].try_into().unwrap());
                     match packet[0] {

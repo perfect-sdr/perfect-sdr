@@ -4,10 +4,11 @@
 //! program with TCI, and make up a carrier.
 
 use std::f64::consts::TAU;
-use std::net::{TcpListener, TcpStream, UdpSocket};
+use std::net::{TcpListener, UdpSocket};
 use std::time::{Duration, Instant};
 
 use gpui::TestAppContext;
+use perfect_sdr_wait::{Patient, arrives};
 use serde_json::{Value, json};
 use tungstenite::{Message, WebSocket};
 
@@ -74,8 +75,9 @@ fn web_radio(
     let address = listener.local_addr().unwrap().to_string();
     std::thread::spawn(move || {
         while let Ok((stream, _)) = listener.accept() {
-            let Ok(mut socket): Result<WebSocket<TcpStream>, _> = tungstenite::accept(stream)
-            else {
+            let wait = Duration::from_secs(10);
+            let stream = Patient { stream, wait };
+            let Ok(mut socket): Result<WebSocket<Patient>, _> = tungstenite::accept(stream) else {
                 continue;
             };
             for text in welcome {
@@ -85,8 +87,7 @@ fn web_radio(
                 };
                 socket.send(message).unwrap();
             }
-            let wait = Some(Duration::from_millis(1));
-            socket.get_ref().set_read_timeout(wait).unwrap();
+            socket.get_mut().wait = Duration::from_millis(1);
             let mut air = Air::new(rate);
             loop {
                 match socket.read() {
@@ -164,14 +165,13 @@ fn tci() -> String {
 fn hermes() -> String {
     let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
     let address = socket.local_addr().unwrap();
-    let wait = Some(Duration::from_millis(1));
-    socket.set_read_timeout(wait).unwrap();
     std::thread::spawn(move || {
         let (mut air, mut listener, mut number) = (Air::new(384e3), None, 0u32);
         let mut packet = [0; 2000];
         // The end of the test ends this too.
         loop {
-            if let Ok((length, from)) = socket.recv_from(&mut packet) {
+            let come = arrives(&socket, Duration::from_millis(1));
+            if let Ok((length, from)) = come.and_then(|()| socket.recv_from(&mut packet)) {
                 match (packet[2], length) {
                     (2, _) => {
                         let mut answer = [0; 60];

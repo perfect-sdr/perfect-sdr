@@ -6,6 +6,9 @@ license.workspace = true
 publish.workspace = true
 
 # Phones and tablets have no serial ports.
+[dependencies]
+perfect-sdr-wait.workspace = true
+
 [target.'cfg(not(any(target_os = "ios", target_os = "android")))'.dependencies]
 serial2.workspace = true
 

@@ -7,6 +7,8 @@ use std::io::{BufRead, BufReader, ErrorKind, Write};
 use std::net::{SocketAddr, TcpStream, ToSocketAddrs, UdpSocket};
 use std::time::{Duration, Instant};
 
+use perfect_sdr_wait::arrives;
+
 use crate::line::{connect, host_and_port};
 use crate::{Aim, Error, Link, Reading, Result, lost};
 
@@ -121,9 +123,6 @@ impl PstRotator {
         let there = (host.as_str(), port).to_socket_addrs().ok();
         let there = there.and_then(|mut all| all.find(SocketAddr::is_ipv4));
         let there = there.ok_or_else(|| lost(format!("{host} is unknown")))?;
-        socket
-            .set_read_timeout(Some(Duration::from_millis(100)))
-            .map_err(lost)?;
         let mut link = Self {
             socket,
             there,
@@ -151,7 +150,9 @@ impl PstRotator {
             while Instant::now() < end {
                 let mut bytes = [0; 512];
                 // An error only means that nothing listens there at the moment.
-                let Ok((count, from)) = self.socket.recv_from(&mut bytes) else {
+                let come = arrives(&self.socket, Duration::from_millis(100));
+                let Ok((count, from)) = come.and_then(|()| self.socket.recv_from(&mut bytes))
+                else {
                     continue;
                 };
                 if from.ip() != self.there.ip() {

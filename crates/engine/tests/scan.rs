@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 
 use perfect_sdr_engine::scan::{Order, Plan, Rules, Scanner, Stop};
 use perfect_sdr_engine::{Engine, Mode, Settings};
+use perfect_sdr_wait::arrives;
 
 /// FM channels, 8 kHz wide.
 const STATIONS: [f64; 4] = [430.1e6, 431.95e6, 433.5e6, 435.8e6];
@@ -21,15 +22,15 @@ fn server() -> String {
     std::thread::spawn(move || {
         let (mut socket, _) = listener.accept().unwrap();
         socket.write_all(b"RTL0\0\0\0\x05\0\0\0\x1d").unwrap();
-        let timeout = Some(Duration::from_millis(1));
-        socket.set_read_timeout(timeout).unwrap();
         let (mut rate, mut center, mut next) = (960e3, 0.0, None);
         let (started, mut sent, mut seed) = (Instant::now(), 0.0, 1u32);
         let mut phases = [0.0f32; STATIONS.len()];
         let mut tone = 0.0f32;
         loop {
             let mut packet = [0u8; 5];
-            match socket.read_exact(&mut packet) {
+            match arrives(&socket, Duration::from_millis(1))
+                .and_then(|()| socket.read_exact(&mut packet))
+            {
                 Ok(()) => {
                     let value = u32::from_be_bytes(packet[1..].try_into().unwrap()) as f64;
                     match packet[0] {
