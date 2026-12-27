@@ -28,6 +28,7 @@ mod logbook;
 mod mcp;
 mod measure;
 mod menus;
+mod morse;
 mod orbit;
 mod orbit_data;
 mod own;

@@ -52,6 +52,7 @@ impl Station {
         let top = self.listen_top(cx);
         let frequency = self.frequency_box(width, cx);
         let below = self.receiver().is_some().then(|| self.listen_buttons(cx));
+        let morse = self.morse_strip(chip("clear morse", "Clear", false), cx);
         if lies {
             let controls = column()
                 .id("beside")
@@ -63,6 +64,7 @@ impl Station {
                 .border_color(rgb(hue().edge))
                 .child(top)
                 .children(frequency)
+                .children(morse)
                 .children(below);
             return row()
                 .items_stretch()
@@ -78,6 +80,7 @@ impl Station {
             .child(top)
             .children(frequency)
             .child(signal)
+            .children(morse)
             .children(below)
             .into_any_element()
     }

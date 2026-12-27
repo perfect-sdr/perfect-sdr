@@ -7,8 +7,8 @@ A software-defined radio application for ham radio operators, written in Rust wi
 
 It receives with RTL-SDR sticks on USB or over the network, up to four at once, with a live spectrum and waterfall for each, and
 plays FM, AM, SSB and Morse code (CW). It records the sound and the raw signal, and can go back a minute to play a signal you
-missed. It shows where satellites are and when they pass, and follows their Doppler shift. It decodes SSTV pictures, scans whole
-bands, shows the shortwave conditions, and keeps a logbook with QSL cards, memories and your settings.
+missed. It shows where satellites are and when they pass, and follows their Doppler shift. It decodes SSTV pictures, writes down
+Morse code, scans whole bands, shows the shortwave conditions, and keeps a logbook with QSL cards, memories and your settings.
 
 It runs on Linux, macOS, Windows and Android, and on the iPad and the iPhone if you build it yourself. **It cannot send on the air**: the
 Transmit part of the Listen screen makes the signal you would send and records it, so that you can hear how you sound.
@@ -384,6 +384,17 @@ about three seconds and guesses the kind of signal:
 - It only looks at the shape of the signal. Nothing is decoded, and no content is shown.
 - It listens to the present. A box can also measure the past of a rewound waterfall, but not identify it.
 - If the app has a mode for it, "Listen in" tunes to the signal with that mode.
+
+### Morse code
+
+In CW the Listen screen writes down the Morse code you hear, below the waterfall, with its speed in words per minute.
+
+- It reads 6 to 50 words per minute, finds the speed by itself and copes with uneven keying by hand.
+- It follows the strongest tone in the filter. If several stations are heard, make the filter narrower.
+- The newest letters are gray while they may still change. Tuning to another station begins a new line.
+- `<SK>` is the end of a contact, `<KN>` means that only the called station shall answer, `<AS>` asks to wait, and `<HH>` is a
+  mistake of the sender.
+- Volume, squelch and noise reduction do not affect it. Very weak signals and crowded frequencies give wrong letters.
 
 ### SSTV pictures
 

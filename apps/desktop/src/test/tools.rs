@@ -2,6 +2,8 @@
 
 //! Uses the app through its tools and looks whether it did what it was asked to.
 
+use std::time::{Duration, Instant};
+
 use gpui::TestAppContext;
 use serde_json::{Value, json};
 
@@ -366,6 +368,40 @@ fn plays_and_records_a_band(cx: &mut TestAppContext) {
     app.call("recordings", json!({"action": "pause"}));
     app.call("recordings", json!({"action": "close"}));
     assert!(app.call("state", json!({}))["playing"].is_null());
+}
+
+/// In the sample recording somebody calls CQ, 70 kHz below the middle.
+#[gpui::test]
+fn writes_down_morse_code(cx: &mut TestAppContext) {
+    for device in [Device::Computer, Device::Iphone] {
+        let mut app = Running::start(cx, device);
+        app.call("recordings", json!({"action": "sample"}));
+        app.until("the sample does not play", |s| !s["playing"].is_null());
+        let error = app.try_call("morse", json!({})).unwrap_err();
+        assert!(error.contains("CW"), "{error}");
+        // A little beside the station, as by hand.
+        let tuned = json!({"frequency_hz": 145_430_080.0, "mode": "CW"});
+        app.call("receiver", tuned);
+        let limit = Instant::now() + Duration::from_secs(120);
+        let read = loop {
+            std::thread::sleep(Duration::from_millis(100));
+            app.wait(0.1);
+            let read = app.call("morse", json!({}));
+            if read["text"].as_str().unwrap().contains("PERFECT SDR") {
+                break read;
+            }
+            assert!(Instant::now() < limit, "{read}");
+        };
+        let speed = read["words_per_minute"].as_f64().unwrap_or(20.0);
+        assert!((speed - 20.0).abs() <= 1.0, "{read}");
+        app.look(|s| s.clear_morse());
+        let old = read["text"].as_str().unwrap().len();
+        let limit = Instant::now() + Duration::from_secs(10);
+        while app.call("morse", json!({}))["text"].as_str().unwrap().len() >= old {
+            assert!(Instant::now() < limit, "the text stays");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
 }
 
 /// The server answers programs on this computer, but no web page.

@@ -289,7 +289,7 @@ impl Demodulator {
     }
 
     /// The sound of the last block before squelch, gain and what is done against noise and whistles: for pictures and
-    /// data, which that would damage. Empty in WFM and CW.
+    /// data, which that would damage. Empty in WFM.
     pub fn plain(&self) -> &[f32] {
         &self.plain
     }
@@ -362,7 +362,7 @@ impl Demodulator {
         let start = output.len();
         self.detect(output);
         let audio = &mut output[start..];
-        if !matches!(self.mode, Mode::Wfm | Mode::Cw) {
+        if self.mode != Mode::Wfm {
             self.plain.extend_from_slice(audio);
         }
         match self.processing.notch {

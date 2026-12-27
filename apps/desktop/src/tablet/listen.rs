@@ -40,6 +40,7 @@ impl Station {
             .px(px(tight(12.0)))
             .pb(px(tight(10.0)))
             .child(self.panes(cx))
+            .children(self.morse(cx))
             .into_any_element();
         let deck = self.deck(cx).map(IntoElement::into_any_element);
         [head, panes].into_iter().chain(deck).collect()
@@ -62,9 +63,22 @@ impl Station {
             .px(px(12.0))
             .pb(px(10.0))
             .children(receiver.into_iter().flatten())
-            .child(column().flex_1().min_w_0().min_h_0().child(self.panes(cx)))
+            .child(
+                column()
+                    .flex_1()
+                    .min_w_0()
+                    .min_h_0()
+                    .child(self.panes(cx))
+                    .children(self.morse(cx)),
+            )
             .children(self.beside(cx).into_iter().flatten());
         vec![head, body.into_any_element()]
+    }
+
+    /// The text of Morse code, below the waterfall.
+    pub(super) fn morse(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let strip = self.morse_strip(chip("clear morse", "Clear", false), cx)?;
+        Some(strip.mt(px(8.0)).rounded(px(tight(14.0))))
     }
 
     /// The same as below the waterfall of an upright iPad, below each other.

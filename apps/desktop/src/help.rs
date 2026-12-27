@@ -340,6 +340,10 @@ const TEXTS: &[(&str, &str)] = &[
     ),
     ("Passes", "Coming passes over your station."),
     (
+        "Morse",
+        "Writes down the Morse code you hear in CW, with its speed in words per minute. The last letters are gray while they may still change. It reads the strongest tone in the filter, so make the filter narrower if several stations are heard. Click the text to see more of it.",
+    ),
+    (
         "SSTV picture",
         "The picture appears line by line while it is received, a full PD120 picture takes about two minutes. Slant is corrected by itself. Every picture is saved when it ends, also while another screen is open.",
     ),

@@ -54,6 +54,7 @@ impl Station {
                     .min_w_0()
                     .min_h_0()
                     .child(self.panes(cx))
+                    .children(self.morse(cx))
                     .children(table),
             )
             .children(self.beside(cx).into_iter().flatten());

@@ -791,6 +791,8 @@ pub struct Station {
     /// A picture of the main window is to be saved.
     pub photo: bool,
     pub pictures: crate::sstv::Pictures,
+    /// The strip with the text of Morse code was made larger.
+    pub morse_large: bool,
     /// Device of the radio that is being recorded, for each of [`RECORDINGS`].
     pub recording: [Option<usize>; 2],
     /// What is plugged in, looked up while the list of radios is open.
@@ -1074,6 +1076,7 @@ impl Station {
             open_recordings: false,
             photo: false,
             pictures: Default::default(),
+            morse_large: false,
             recording: [None; 2],
             tests: Default::default(),
             values: HashMap::from([

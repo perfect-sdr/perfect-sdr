@@ -16,6 +16,7 @@ mod pictures;
 mod play;
 mod sample;
 pub mod scan;
+mod telegraph;
 mod transmit;
 mod transponder;
 
@@ -41,6 +42,7 @@ pub use file::{Format, Recorded};
 use history::{Block, History, Past, Replay, value};
 use pace::Pace;
 pub use perfect_sdr_dsp::identify::{Finding, Guess, Kind as SignalKind, LEAST_SNR};
+pub use perfect_sdr_dsp::morse::Reading as MorseReading;
 use perfect_sdr_dsp::qo100::Heard;
 pub use perfect_sdr_dsp::qo100::{Lock as BeaconLock, Report as TransponderReport};
 pub use perfect_sdr_dsp::sstv::{Mode as PictureMode, Picture};
@@ -55,6 +57,7 @@ pub use pictures::ReceivedPicture;
 use pictures::{Order, Television};
 pub use play::{Band, band_in, has_two_channels, play, seconds_of};
 pub use sample::{SAMPLE_FREQUENCY, SAMPLE_NAME, sample_recording};
+use telegraph::Telegraph;
 pub use transmit::{Message, TestPlan, TestState, TestTransmission};
 use transponder::{Lookout, Reception};
 
@@ -314,6 +317,7 @@ enum Command {
     RecordLabel(String),
     PictureMode(Option<PictureMode>),
     PictureChannel(Option<PictureChannel>),
+    ClearMorse,
     Examine(Option<(f64, f64)>),
     History(Duration, Duration),
     Rewind(Option<Instant>),
@@ -328,6 +332,7 @@ struct Shared {
     heard: Mutex<Vec<f32>>,
     record_error: Mutex<Option<String>>,
     pictures: Arc<pictures::Shared>,
+    morse: Arc<Mutex<MorseReading>>,
     transponder: Arc<Mutex<Option<TransponderReport>>>,
     examination: Arc<examine::Shared>,
     tape: Mutex<Option<Tape>>,
@@ -379,6 +384,7 @@ impl Engine {
             lead: Duration::ZERO,
             replay: None,
             television: Television::start(shared.pictures.clone()),
+            telegraph: Telegraph::start(shared.morse.clone()),
             picture_mode: None,
             picture_channel: None,
             picture_demod: None,
@@ -516,6 +522,16 @@ impl Engine {
     /// The pictures that were finished since the last call, oldest first.
     pub fn take_pictures(&self) -> Vec<ReceivedPicture> {
         self.shared.pictures.take_finished()
+    }
+
+    /// The text of the Morse code that is heard in CW, no matter how loud it is played.
+    pub fn morse(&self) -> MorseReading {
+        lock(&self.shared.morse).clone()
+    }
+
+    /// Forgets the text of [`Engine::morse`].
+    pub fn clear_morse(&self) {
+        self.send(Command::ClearMorse);
     }
 
     /// Finds out what kind of signal is between two frequencies in Hz. This takes a few seconds; the answer is in
@@ -786,6 +802,7 @@ struct Worker {
     /// Plays the past instead of the present.
     replay: Option<Replay>,
     television: Television,
+    telegraph: Telegraph,
     picture_mode: Option<PictureMode>,
     /// `None` looks for pictures in what is heard.
     picture_channel: Option<PictureChannel>,
@@ -851,6 +868,7 @@ impl Worker {
             }
             Command::Disconnect => {
                 self.television.give(Order::End);
+                self.telegraph.give(telegraph::Order::End);
                 self.examiner = None;
                 self.session = None;
                 self.replay = None;
@@ -949,6 +967,7 @@ impl Worker {
                 }
             }
             Command::PictureChannel(channel) => self.picture_channel = channel,
+            Command::ClearMorse => self.telegraph.give(telegraph::Order::Clear),
             Command::Transponder(beacon) => self.beacon = beacon,
             Command::Examine(part) => {
                 let (shared, settings) = (&self.shared.examination, &self.settings);
@@ -967,6 +986,9 @@ impl Worker {
         let now = self.watched();
         if now.1 != mode || (now.0 - frequency).abs() > 3e3 {
             self.television.give(Order::End);
+        }
+        if before.mode == Mode::Cw && self.settings.mode != Mode::Cw {
+            self.telegraph.give(telegraph::Order::End);
         }
     }
 
@@ -1297,7 +1319,12 @@ impl Worker {
         if let Some(lookout) = &mut self.lookout {
             lookout.give(samples, settling);
         }
-        let (watched, _) = self.watched();
+        if self.demod.mode() == Mode::Cw && !settling && !self.demod.plain().is_empty() {
+            let sound = self.demod.plain().to_vec();
+            let order = telegraph::Order::Sound(sound, self.settings.frequency);
+            self.telegraph.give(order);
+        }
+        let (watched, mode) = self.watched();
         let sound = match (&mut self.picture_demod, self.picture_channel) {
             (_, None) => self.demod.plain(),
             // Its band is not received at the moment.
@@ -1308,7 +1335,7 @@ impl Worker {
                 demod.plain()
             }
         };
-        if !sound.is_empty() {
+        if !sound.is_empty() && mode != Mode::Cw {
             let sound = match settling {
                 true => vec![0.0; sound.len()],
                 false => sound.to_vec(),

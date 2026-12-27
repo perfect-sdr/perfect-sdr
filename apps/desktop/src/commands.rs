@@ -391,6 +391,22 @@ const TOOLS: &[Tool] = &[
         ],
     ),
     tool(
+        "morse",
+        false,
+        "The text of the Morse code that a radio hears while its receiver is in CW, with the speed. The newest letters may \
+         still change. A new line begins after tuning to another station. <SK> is the end of a contact, <KN> means that only \
+         the called station shall answer, <AS> is a request to wait and <HH> a mistake. Text without sense is mostly noise. \
+         Tune with receiver: the tone is found up to 250 Hz beside the frequency with the usual filter.",
+        &[
+            (
+                "radio",
+                "string",
+                "Its id from state. Default: the radio of the selected receiver",
+            ),
+            ("clear", "boolean", "Forget the text after this answer"),
+        ],
+    ),
+    tool(
         "sstv",
         false,
         "The SSTV picture that a radio is receiving or received last, as a picture and with its state, or a saved one. Pictures are found by themselves in NFM, AM, USB and LSB on every radio, whatever \
@@ -1252,6 +1268,10 @@ impl Station {
                 return Ok(state);
             }
             "measure" => return self.measure_command(given),
+            "morse" => {
+                let device = self.connected(given.text("radio")?)?;
+                return self.morse_command(device, given.truth("clear")? == Some(true));
+            }
             "public_radios" => {
                 self.load_shared();
                 let wanted = given.text("find")?.unwrap_or_default();
