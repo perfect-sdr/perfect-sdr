@@ -10,9 +10,11 @@
 mod clerk;
 pub mod config;
 mod disk;
+pub mod install;
 mod room;
 mod sdr;
 mod sending;
+mod sky;
 mod transceiver;
 
 use std::collections::HashSet;

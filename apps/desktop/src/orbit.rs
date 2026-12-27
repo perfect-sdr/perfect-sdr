@@ -152,7 +152,7 @@ const AMATEUR: &str = "List of amateur satellites";
 const WEATHER: &str = "List of weather satellites";
 const STATIONS: &str = "List of space stations";
 pub const CUBESATS: &str = "List of CubeSats";
-const QO100: &str = "QO-100";
+pub const QO100: &str = "QO-100";
 
 const fn channel(
     name: &'static str,
@@ -453,7 +453,7 @@ impl Sky {
             return self.download.is_some();
         }
         self.tried = now;
-        self.download = Some(Download::start(due));
+        self.download = Some(orbit_data::download(due));
         true
     }
 

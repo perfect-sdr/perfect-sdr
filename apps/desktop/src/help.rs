@@ -995,6 +995,14 @@ const TEXTS: &[(&str, &str)] = &[
         "The recordings never take more than this. There is always some space left on the disk for the computer itself.",
     ),
     (
+        "Passes at the station",
+        "The station records these satellites each time they pass, and follows their shift. Passes lower than Lowest pass in the settings are left out. It loads the orbits by itself.",
+    ),
+    (
+        "Shut down",
+        "Switches this computer off, so that it can be unplugged. The station finishes its recordings first.",
+    ),
+    (
         "When the station is full",
         "Stop records nothing more until there is space. Delete the oldest makes space, but never touches the ones with a star.",
     ),

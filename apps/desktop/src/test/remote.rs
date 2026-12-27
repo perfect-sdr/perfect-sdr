@@ -601,6 +601,24 @@ fn shares_nothing_that_is_not_there(cx: &mut TestAppContext) {
     });
 }
 
+#[gpui::test]
+fn switches_the_computer_of_the_station_off(cx: &mut TestAppContext) {
+    let mut app = Running::start(cx, Device::Computer);
+    let refused = app.try_call("shut_down", json!({})).unwrap_err();
+    assert!(refused.contains("fills the screen"), "{refused}");
+    let name = crate::at_station::SHUT_DOWN;
+    let is_found = |s: &Station| s.others().iter().any(|f| f.name == name);
+    assert!(!app.look(|s| is_found(s)));
+    app.look(|s| s.whole_screen = true);
+    assert!(app.look(|s| is_found(s)));
+    app.look(|s| s.ask_shut_down());
+    app.cx.run_until_parked();
+    app.station.update(&mut app.cx, |s, cx| s.answer_yes(cx));
+    let said = app.look(|s| s.notice.clone().unwrap().0);
+    assert_eq!(said, "The computer shuts down");
+    app.call("shut_down", json!({}));
+}
+
 /// The station records, and every device shows it, plays it and tidies up there.
 #[gpui::test]
 fn shows_what_the_station_has_recorded(cx: &mut TestAppContext) {
@@ -705,6 +723,22 @@ fn shows_what_the_station_has_recorded(cx: &mut TestAppContext) {
             "station_recordings",
             json!({"action": "remove", "id": plan["id"]}),
         );
+
+        // Every pass of a satellite, with the orbit that the app knows.
+        app.call("set", json!({"values": {"Grid locator": "KN41"}}));
+        let iss = json!({"action": "record", "satellite": "iss", "frequencies_hz": [145.825e6]});
+        app.call("station_recordings", iss);
+        let told_passes = until(&mut app, "no pass is planned", &|t| {
+            let plans = t["now"]["plans"].as_array().unwrap();
+            plans.len() == 1 && plans[0]["next"].is_number()
+        });
+        let plan = &told_passes["now"]["plans"][0];
+        assert_eq!(plan["when"]["satellite"], 25544, "{plan}");
+        assert_eq!(plan["channels"][0]["frequency"], 145.825e6, "{plan}");
+        app.look(Station::show_away);
+        app.wait(0.2);
+        let satellites = shown(&mut app, "Satellites");
+        hears(&mut app, &satellites);
 
         // Fetched, played, kept, and gone.
         let name = told["files"][0]["name"].as_str().unwrap().to_string();

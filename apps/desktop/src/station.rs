@@ -23,6 +23,7 @@ use perfect_sdr_engine::{
 use perfect_sdr_orbit::Location;
 
 use crate::address::{self, Finder};
+use crate::at_station::Here;
 use crate::away::{self, Away};
 use crate::borders::{Border, Pull};
 use crate::cards::{self, Cards};
@@ -810,6 +811,10 @@ pub struct Start {
     pub samples: bool,
     /// Port of the MCP server, if it runs even when it is off in the settings.
     pub mcp: Option<u16>,
+    /// The station that runs on this computer.
+    pub here: Option<Here>,
+    /// There is no desktop, only the app.
+    pub whole_screen: bool,
 }
 
 pub struct Station {
@@ -819,6 +824,8 @@ pub struct Station {
     /// The main window is to fill the screen but does not yet. The system does that later, or not at all while the
     /// screen is locked, which must not count as a wish for a normal window.
     pub opens_full: bool,
+    /// There is no desktop, only the app.
+    pub whole_screen: bool,
     /// Whether there are radios that make up their signals.
     pub samples: bool,
     pub radios: Vec<Radio>,
@@ -1171,6 +1178,7 @@ impl Station {
             .chain(rotor::TEXTS.map(|name| (name, String::new())))
             .collect(),
             opens_full: start.config.main.as_ref().is_some_and(|p| p.full),
+            whole_screen: start.whole_screen,
             config: start.config,
             written: None,
             samples: start.samples,
@@ -1379,6 +1387,9 @@ impl Station {
         station.restore();
         station.start_sound();
         station.load_accounts();
+        if let Some(here) = start.here {
+            station.know_station_here(here);
+        }
         station.load_online_logs();
         station.follow_journal();
         station.list_records();

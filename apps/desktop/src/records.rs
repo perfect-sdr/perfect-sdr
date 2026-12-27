@@ -406,6 +406,8 @@ pub enum Ask {
     DeleteMany(Vec<String>),
     /// Makes the logbook as it was in this file.
     Restore(PathBuf),
+    /// Switches the computer off.
+    ShutDown,
 }
 
 /// Largest ADIF file that is read; a million contacts are less.
@@ -807,6 +809,10 @@ impl Station {
                 ),
                 "Restore",
             ),
+            Some(Ask::ShutDown) => (
+                "Shut this computer down? It records nothing until it is switched on again.".into(),
+                crate::at_station::SHUT_DOWN,
+            ),
             None => (String::new(), "Close"),
         }
     }
@@ -826,6 +832,7 @@ impl Station {
             Some(Ask::ChangeMany(ids, name, value)) => self.change_many(&ids, &name, &value),
             Some(Ask::DeleteMany(ids)) => self.delete_many(&ids),
             Some(Ask::Restore(path)) => self.restore_file(&path, Restore::Exactly),
+            Some(Ask::ShutDown) => self.shut_down(),
             None => return,
         };
         self.tell(result);

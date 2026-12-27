@@ -366,6 +366,13 @@ const TOOLS: &[Tool] = &[
         ],
     ),
     tool(
+        "shut_down",
+        false,
+        "Switches off the computer this app runs on. Only where the app fills the screen of a station, on a computer without \
+         a desktop. The station finishes its recordings first.",
+        &[],
+    ),
+    tool(
         "station_recordings",
         false,
         "What a remote station records by itself, also while no app is connected: plans, files, and its disk. Adds and ends \
@@ -414,6 +421,17 @@ const TOOLS: &[Tool] = &[
             ("date", "string", "UTC date, as 2026-12-24. Default: today"),
             ("repeat", "string", "Once (default), Daily or Weekly"),
             ("record", "string", "Sound (default), Spectrum or Both"),
+            (
+                "satellite",
+                "string",
+                "For record: every pass of this satellite, with its Doppler shift, instead of a time. Its name as in \
+                 satellites. frequencies_hz then chooses one of its signals. Needs the grid locator",
+            ),
+            (
+                "lowest_pass",
+                "number",
+                "For record with a satellite: passes that stay lower than so many degrees are left out",
+            ),
             (
                 "only_signals",
                 "boolean",
@@ -1808,6 +1826,7 @@ impl Station {
                 let seconds = given.number("seconds")?;
                 return self.playback_command(action.as_deref(), file.as_deref(), seconds);
             }
+            "shut_down" => return self.shut_down().map(Value::from),
             "station_recordings" => {
                 let given = Value::Object(given.0.clone());
                 return self.away_command(&given);

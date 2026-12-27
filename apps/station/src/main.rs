@@ -4,11 +4,14 @@
 
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::Duration;
 
 use perfect_sdr_engine::{microphones, speakers, usb};
 use perfect_sdr_station::Station;
 use perfect_sdr_station::config::{self, Config};
+use perfect_sdr_station::install::{self, Wishes};
 use perfect_sdr_tailnet::State;
 
 const HELP: &str = "Usage: perfect-sdr-station [options]
@@ -22,6 +25,10 @@ a file with the settings and a password, and says where it is.
   --transmitting on|off
                   let those who use the station that runs transmit with its radio, or stop them. It is
                   off again after each start
+  --install       start with the computer from now on. On Linux run it with sudo; the app then also opens
+                  by itself when a screen is plugged in, unless you add --no-screen
+  --uninstall     do not start with the computer any more
+  --password      show the password
   --sounds        show the sound cards that can hear a transceiver, and those that lead to one
   --sticks        show the receivers on USB
   --version       show the version
@@ -58,6 +65,7 @@ fn run() -> Result<(), String> {
     let mut path: Option<PathBuf> = None;
     let mut tailscale = false;
     let mut transmitting = None;
+    let (mut installs, mut screen, mut shows_password) = (false, true, false);
     let mut arguments = std::env::args_os().skip(1);
     while let Some(argument) = arguments.next() {
         match argument.to_str() {
@@ -65,6 +73,20 @@ fn run() -> Result<(), String> {
                 path = Some(arguments.next().ok_or("--config needs a file")?.into());
             }
             Some("--tailscale") => tailscale = true,
+            Some("--install") => installs = true,
+            Some("--no-screen") => screen = false,
+            Some("--password") => shows_password = true,
+            Some("--uninstall") => {
+                println!("{}", install::uninstall()?);
+                return Ok(());
+            }
+            // For the service that shows the app.
+            Some("--has-screen") => {
+                return match install::has_free_screen() {
+                    true => Ok(()),
+                    false => Err("There is no screen, or it belongs to a desktop".into()),
+                };
+            }
             Some("--transmitting") => {
                 transmitting = match arguments.next().as_ref().and_then(|a| a.to_str()) {
                     Some("on") => Some(true),
@@ -103,6 +125,15 @@ fn run() -> Result<(), String> {
             }
         }
     }
+    if installs {
+        let wishes = Wishes {
+            screen,
+            tailscale,
+            config: path,
+        };
+        println!("{}", install::install(&wishes)?);
+        return Ok(());
+    }
     let _ = log::set_logger(&Lines);
     log::set_max_level(log::LevelFilter::Info);
     let path = path
@@ -125,6 +156,14 @@ fn run() -> Result<(), String> {
         config::switch_tailscale_on(&path)?;
     }
     let config = Config::load(&path)?;
+    if shows_password {
+        println!(
+            "Password: {}\nSettings: {}",
+            config.password,
+            path.display()
+        );
+        return Ok(());
+    }
     // Each start begins without the permission.
     config::permit(&path, false)?;
     let station = Station::start(&config)?;
@@ -137,10 +176,13 @@ fn run() -> Result<(), String> {
         config.name,
         station.address().port()
     );
-    // Ctrl+C or the system ends it. The radio and the app notice that their connections are closed.
+    // Ctrl+C or the system ends it. Recordings get a proper end first.
+    let ends = Arc::<AtomicBool>::default();
+    let told_to_end = ends.clone();
+    ctrlc::set_handler(move || told_to_end.store(true, Relaxed)).map_err(|e| e.to_string())?;
     let mut told = None;
     let permission = config::permission(&path);
-    loop {
+    while !ends.load(Relaxed) {
         let allowed = permission.exists();
         if allowed != station.allows_sending() {
             station.allow_sending(allowed);
@@ -169,4 +211,6 @@ fn run() -> Result<(), String> {
             told = Some(state);
         }
     }
+    drop(station);
+    Ok(())
 }

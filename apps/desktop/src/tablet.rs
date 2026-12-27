@@ -733,6 +733,10 @@ impl Station {
                 )
             })
             .children(several.then(|| self.callsign_button(cx)))
+            .children(self.whole_screen.then(|| {
+                entry(crate::at_station::SHUT_DOWN, "power", false)
+                    .on_click(Self::act(cx, |s| s.ask_shut_down()))
+            }))
             .child(entry("Search", "zoom", false).on_click(search))
             .child(
                 entry("Settings", "dsp", page == Some(Page::Settings))

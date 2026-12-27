@@ -287,6 +287,8 @@ impl Running {
                 mute: true,
                 samples,
                 mcp: None,
+                here: None,
+                whole_screen: false,
             };
             Station::new(start, window, cx)
         });

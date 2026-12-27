@@ -14,9 +14,11 @@ use std::time::{Duration, Instant};
 
 use gpui::{AnyElement, Context, Div, SharedString, div, px, rgb};
 use perfect_sdr_engine::Access;
+use perfect_sdr_orbit::Location;
 use perfect_sdr_remote::{About, Office, Plan, PlanChannel, When};
 use serde_json::{Value, json};
 
+use crate::orbit::{SATELLITES, Satellite};
 use crate::phone::kit::two_lines;
 use crate::phone::log::day_words;
 use crate::phone::tape::date_words;
@@ -87,6 +89,8 @@ struct Fetch {
 pub struct Away {
     /// The station whose recordings are shown. Nothing is this device.
     pub place: Option<String>,
+    /// Whether the satellites are shown, and which one is open.
+    satellites: Option<Option<usize>>,
     /// Which of its radios new plans are for. Empty is the first one.
     radio: String,
     line: Option<(String, Line)>,
@@ -336,6 +340,125 @@ impl Station {
         Ok(format!("Asking {}", self.away_name()))
     }
 
+    /// Has the station record a satellite each time it passes.
+    pub fn add_passes(
+        &mut self,
+        satellite: &Satellite,
+        channel: usize,
+        lowest: f64,
+    ) -> Result<String, String> {
+        let home = Location::from_grid(self.text("Grid locator"));
+        let home = home.ok_or("Enter your grid locator in the settings first")?;
+        let channel = satellite.channels.get(channel);
+        let channel = channel.ok_or("This satellite has no such signal")?;
+        // Pictures of weather satellites are too wide for the sound.
+        let raw = satellite.weather();
+        let plan = Plan {
+            id: 0,
+            name: satellite.name.into(),
+            radio: self.away.radio.clone(),
+            channels: vec![PlanChannel {
+                frequency: (channel.down * 1e6).round(),
+                mode: channel.receive_mode().demodulation(),
+                squelch_db: None,
+            }],
+            only_signals: false,
+            sound: !raw,
+            raw,
+            when: When::Passes {
+                satellite: satellite.number,
+                place: [home.latitude, home.longitude, home.height],
+                lowest,
+                coming: Vec::new(),
+            },
+            over: 0.0,
+        };
+        plan.check()?;
+        let mut with = plan.json();
+        // For a station without internet.
+        let file = crate::orbit_data::folder().map(|f| f.join(format!("{}.csv", satellite.number)));
+        if let Some(text) = file.and_then(|f| std::fs::read_to_string(f).ok()) {
+            with["orbit"] = json!(text);
+        }
+        self.ask_away("The station records every pass", "add", with);
+        Ok(format!("Asking {}", self.away_name()))
+    }
+
+    /// The plan of the chosen station for a signal of a satellite.
+    fn passes_plan(&self, satellite: &Satellite, mhz: f64) -> Option<u64> {
+        let plans = self.told()?.0["plans"].as_array()?;
+        let is_it = |p: &&Value| {
+            p["when"]["satellite"] == satellite.number
+                && p["channels"][0]["frequency"].as_f64() == Some((mhz * 1e6).round())
+        };
+        plans.iter().find(is_it)?["id"].as_u64()
+    }
+
+    /// The satellites to choose from, and the signals of the open one.
+    fn satellite_choice(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let open = self.away.satellites?;
+        let chip = |id: (&'static str, usize), label: SharedString, on: bool| {
+            button(id, label, on).flex_none().h(px(tap(32.0)))
+        };
+        let recorded = |s: &Satellite| {
+            let mut all = s.channels.iter();
+            all.any(|c| self.passes_plan(s, c.down).is_some())
+        };
+        // One that stands still has no passes.
+        let all = SATELLITES.iter().enumerate();
+        let all = all.filter(|(_, s)| s.name != crate::orbit::QO100 && !s.channels.is_empty());
+        let names: Vec<_> = all
+            .map(|(i, s)| {
+                let next = if open == Some(i) { None } else { Some(i) };
+                chip(("away satellite", i), raw(s.name), open == Some(i))
+                    .when(recorded(s), |d| {
+                        d.child(icon("rec", 14.0, hue().transmit_text))
+                    })
+                    .on_click(Self::act(cx, move |s| s.away.satellites = Some(next)))
+            })
+            .collect();
+        let line = || row().flex_wrap().gap(px(6.0));
+        let signals = open.map(|i| {
+            let satellite: &'static Satellite = &SATELLITES[i];
+            let mut told: Vec<f64> = Vec::new();
+            let mut chips = Vec::new();
+            for (n, channel) in satellite.channels.iter().enumerate() {
+                // Several uses of one frequency are one signal here.
+                if told.contains(&channel.down) {
+                    continue;
+                }
+                told.push(channel.down);
+                let plan = self.passes_plan(satellite, channel.down);
+                let label = format!("{:.4} {}", channel.down, channel.name);
+                chips.push(
+                    chip(("away signal", n), label.into(), plan.is_some()).on_click(Self::act(
+                        cx,
+                        move |s| match plan {
+                            Some(id) => {
+                                s.ask_away("The plan is deleted", "remove", json!({"id": id}))
+                            }
+                            None => {
+                                let lowest = s.lowest_pass();
+                                let result = s.add_passes(satellite, n, lowest);
+                                s.tell(result);
+                            }
+                        },
+                    )),
+                );
+            }
+            line().children(chips)
+        });
+        Some(
+            column()
+                .pb(px(8.0))
+                .gap(px(8.0))
+                .child(self.label("Record every pass", PASSES, cx))
+                .child(line().children(names))
+                .children(signals)
+                .into_any_element(),
+        )
+    }
+
     /// Has the station record what is heard now, until somebody ends it.
     pub fn record_away_now(&mut self) {
         let Some((frequency, mode)) = self.receiver().map(|r| (self.on_air(r), r.mode)) else {
@@ -555,7 +678,11 @@ impl Station {
                 format!("{} {}", mhz(hz), c["mode"].as_str().unwrap_or_default())
             })
             .collect();
-        let what = what.join(", ");
+        let mut what = what.join(", ");
+        let is_passes = plan["when"]["kind"] == "passes";
+        if is_passes {
+            what = format!("{}, {what}", plan["name"].as_str().unwrap_or_default());
+        }
         let running = &plan["running"];
         let problem = running["problem"].as_str();
         let about = match (running.is_object(), problem) {
@@ -570,14 +697,19 @@ impl Station {
                     _ => format!("Recording now, {files} files"),
                 }
             }
+            _ if plan["problem"].is_string() => {
+                plan["problem"].as_str().unwrap_or_default().to_string()
+            }
             _ => {
                 let start = plan["next"].as_f64().unwrap_or(0.0);
                 let repeat = match plan["when"]["kind"].as_str() {
                     Some("daily") => ", daily",
                     Some("weekly") => ", weekly",
+                    Some("passes") => ", every pass",
                     _ => "",
                 };
-                let minutes = plan["when"]["minutes"].as_u64().unwrap_or(0);
+                let end = plan["end"].as_f64().unwrap_or(start);
+                let minutes = ((end - start) / 60.0).ceil() as u64;
                 let day = date_words(&date_at(start), now());
                 let time = clock_at(start);
                 format!("{day} {} UTC, {minutes} min{repeat}", &time[..5])
@@ -753,8 +885,19 @@ impl Station {
                             false => s.show_schedule(),
                         })),
                 )
+                .child(
+                    button("passes away", "Satellites", self.away.satellites.is_some())
+                        .h(px(tap(34.0)))
+                        .on_click(Self::act(cx, |s| {
+                            s.away.satellites = match s.away.satellites {
+                                Some(_) => None,
+                                None => Some(None),
+                            }
+                        })),
+                )
                 .into_any_element(),
         );
+        lines.extend(self.satellite_choice(cx));
         let plans = told["plans"].as_array().into_iter().flatten();
         for (i, plan) in plans.enumerate() {
             lines.push(self.plan_line(i, plan, cx));
@@ -910,6 +1053,22 @@ impl Station {
         }
         match action {
             None | Some("list") => {}
+            Some("record") if !given["satellite"].is_null() => {
+                let wanted = &given["satellite"];
+                let is_it = |s: &&'static Satellite| match wanted.as_str() {
+                    Some(name) => s.name.eq_ignore_ascii_case(name.trim()),
+                    None => wanted.as_u64() == Some(s.number),
+                };
+                let satellite = SATELLITES.iter().find(is_it);
+                let satellite = satellite.ok_or("The app does not know this satellite")?;
+                let hz = given["frequencies_hz"][0].as_f64();
+                let is_near = |mhz: f64| hz.is_none_or(|hz| (mhz * 1e6 - hz).abs() < 5e3);
+                let channel = satellite.channels.iter().position(|c| is_near(c.down));
+                let channel = channel.ok_or("This satellite has no such signal")?;
+                let lowest = given["lowest_pass"].as_f64();
+                let lowest = lowest.unwrap_or_else(|| self.lowest_pass());
+                self.add_passes(satellite, channel, lowest)?;
+            }
             Some("record") => {
                 let heard = self.receiver().map(|r| (self.on_air(r), r.mode));
                 let all = given["frequencies_hz"].as_array().cloned();
@@ -1006,3 +1165,4 @@ impl Station {
 /// What the info buttons beside them explain.
 pub const LIMIT: &str = "Most space at the station";
 pub const FULL: &str = "When the station is full";
+pub const PASSES: &str = "Passes at the station";

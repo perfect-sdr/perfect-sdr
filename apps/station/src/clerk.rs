@@ -18,6 +18,7 @@ use serde_json::{Value, json};
 use crate::disk::{self, Disk};
 use crate::lock;
 use crate::room::{Room, Take, Taken};
+use crate::sky::Sky;
 
 /// The clock of a computer without a battery begins somewhere in the past. This program is younger than this.
 const SOME_TIME_AGO: f64 = 1_798_000_000.0;
@@ -157,6 +158,7 @@ pub struct Clerk {
     folder: PathBuf,
     rooms: Arc<Mutex<Vec<Room>>>,
     inner: Mutex<Inner>,
+    sky: Mutex<Sky>,
 }
 
 impl Clerk {
@@ -175,7 +177,13 @@ impl Clerk {
                 Err(e) => log::warn!("{}: {e}", path.display()),
             }
         }
+        // Beside the plans, where an app on the same computer has its orbits too.
+        let beside = path.as_ref().and_then(|p| p.parent());
+        let orbits = beside
+            .unwrap_or(&folder)
+            .join(perfect_sdr_orbit_data::FOLDER);
         Self {
+            sky: Mutex::new(Sky::new(orbits)),
             path,
             folder,
             rooms,
@@ -225,6 +233,10 @@ impl Clerk {
             }
         }
         self.look_at_space(inner, &folder);
+        let mut sky = lock(&self.sky);
+        if now > SOME_TIME_AGO {
+            sky.follow(&mut inner.book.plans, now);
+        }
         let mut due: Vec<(f64, Plan)> = Vec::new();
         // Without the right time nobody can say what is due.
         if now > SOME_TIME_AGO && inner.full.is_none() {
@@ -252,6 +264,7 @@ impl Clerk {
                     only_signals: plan.only_signals,
                     sound: plan.sound,
                     raw: plan.raw,
+                    flight: sky.flight(plan),
                 });
             room.record(takes.collect());
         }
@@ -260,6 +273,7 @@ impl Clerk {
             taken.insert(made.id, made);
         }
         drop(rooms);
+        drop(sky);
         for (start, plan) in &due {
             let entry = inner.running.entry(plan.id);
             let known = entry.or_insert_with(|| {
@@ -293,7 +307,7 @@ impl Clerk {
             }));
         }
         if now > SOME_TIME_AGO {
-            let gone = |plan: &Plan| plan.next(now).is_none();
+            let gone = |plan: &Plan| plan.next(now).is_none() && !plan.waits();
             for plan in inner.book.plans.iter().filter(|p| gone(p)) {
                 is_new = true;
                 // It had no chance to begin.
@@ -507,6 +521,7 @@ impl Clerk {
             .map(|r| json!({"id": r.id, "name": r.name}))
             .collect();
         let inner = lock(&self.inner);
+        let sky = lock(&self.sky);
         let now = now();
         let (folder, is_away) = self.place(&inner.book);
         let plans: Vec<Value> = (inner.book.plans.iter())
@@ -514,6 +529,7 @@ impl Clerk {
                 let mut told = plan.json();
                 let next = plan.next(now);
                 told["next"] = json!(next.map(|n| n.0));
+                told["problem"] = json!(sky.problem(plan));
                 told["end"] = json!(next.map(|n| n.1).filter(|e| e.is_finite()));
                 if let Some((start, made)) = inner.running.get(&plan.id) {
                     told["running"] = json!({
@@ -586,7 +602,17 @@ impl Clerk {
             // The clock of the app may go differently.
             *since = now;
         }
-        if plan.next(now).is_none() {
+        if let When::Passes {
+            satellite, coming, ..
+        } = &mut plan.when
+        {
+            // Worked out here, with the clock of the station.
+            coming.clear();
+            let mut sky = lock(&self.sky);
+            sky.learn(*satellite, with["orbit"].as_str().unwrap_or_default());
+            sky.follow(std::slice::from_mut(&mut plan), now);
+        }
+        if plan.next(now).is_none() && !plan.waits() {
             return Err("This time is over".into());
         }
         let rooms = lock(&self.rooms);

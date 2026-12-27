@@ -407,7 +407,7 @@ impl Station {
     }
 
     /// What has no button in the ribbon.
-    fn others(&self) -> Vec<Function> {
+    pub fn others(&self) -> Vec<Function> {
         let mut all = Vec::new();
         for screen in Screen::ALL {
             all.push(Function::new(
@@ -564,6 +564,16 @@ impl Station {
         all.extend(
             more.map(|(name, group, help, run)| Function::new(name, group, help, Kind::Do, run)),
         );
+        if self.whole_screen {
+            let name = crate::at_station::SHUT_DOWN;
+            all.push(Function::new(
+                name,
+                "Radio",
+                name,
+                Kind::Do,
+                Self::ask_shut_down,
+            ));
+        }
         for name in crate::log_tools::TABS {
             let run = move |s: &mut Self| s.open_log_tab(name);
             let title = format!("Logbook: {name}");

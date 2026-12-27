@@ -358,3 +358,88 @@ fn space_is_looked_after() {
     assert!(names.contains(&"new.flac".to_string()));
     assert!(sound.join("notes.txt").exists());
 }
+
+/// Elements of an orbit like that of the ISS, made for this moment.
+fn elements(now: f64) -> String {
+    let days = (now / 86_400.0).floor();
+    // The date from the days, see http://howardhinnant.github.io/date_algorithms.html.
+    let z = days as i64 + 719_468;
+    let era = z / 146_097;
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let (day, month) = (
+        doy - (153 * mp + 2) / 5 + 1,
+        if mp < 10 { mp + 3 } else { mp - 9 },
+    );
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    let seconds = now - days * 86_400.0;
+    let (hour, rest) = ((seconds / 3600.0) as u32, seconds % 3600.0);
+    let epoch = format!(
+        "{year:04}-{month:02}-{day:02}T{hour:02}:{:02}:{:09.6}",
+        (rest / 60.0) as u32,
+        rest % 60.0
+    );
+    format!(
+        "OBJECT_NAME,OBJECT_ID,EPOCH,MEAN_MOTION,ECCENTRICITY,INCLINATION,RA_OF_ASC_NODE,ARG_OF_PERICENTER,\
+         MEAN_ANOMALY,EPHEMERIS_TYPE,CLASSIFICATION_TYPE,NORAD_CAT_ID,ELEMENT_SET_NO,REV_AT_EPOCH,BSTAR,\
+         MEAN_MOTION_DOT,MEAN_MOTION_DDOT\r\nMADE UP,1998-067A,{epoch},15.49963127,.0006709,51.6325,84.3206,158.3556,\
+         201.7718,0,U,99001,999,60106,.92815E-4,.4839E-4,0\r\n"
+    )
+}
+
+#[test]
+fn records_when_a_satellite_passes() {
+    let shack = shack("passes");
+    let mut office = office(&shack.address);
+    let text = elements(now());
+    let orbit = perfect_sdr_orbit::Orbit::from_csv(&text).remove(0);
+    // It is right above this place now.
+    let below = orbit.at(now()).unwrap();
+    let passes = |place, lowest| When::Passes {
+        satellite: 99_001,
+        place,
+        lowest,
+        coming: Vec::new(),
+    };
+    let here = passes([below.latitude, below.longitude, 0.0], 30.0);
+    let mut with = plan("Made up", &[WHISTLE], here).json();
+    with["orbit"] = json!(text);
+    let added = office.ask("add", with).unwrap();
+    let told = until(&mut office, "the pass is not recorded", |t| {
+        t["plans"][0]["running"]["growing"][0].is_string()
+    });
+    let name = told["plans"][0]["running"]["growing"][0].as_str().unwrap();
+    assert!(
+        name.contains("145500000Hz") && name.contains("Made up"),
+        "{name}"
+    );
+    let coming = told["plans"][0]["when"]["coming"].as_array().unwrap();
+    assert!(coming.len() > 1, "{told}");
+    // Stopped, it waits for the next one.
+    office.ask("stop", json!({"id": added["id"]})).unwrap();
+    let told = until(&mut office, "it goes on", |t| {
+        t["plans"][0]["running"].is_null()
+    });
+    assert!(told["plans"][0]["next"].as_f64().unwrap() > now());
+
+    // The other side of the earth waits too, also after a restart.
+    let there = passes(
+        [
+            -below.latitude,
+            below.longitude - 180.0 * below.longitude.signum(),
+            0.0,
+        ],
+        0.0,
+    );
+    office
+        .ask("add", plan("Far", &[WHISTLE], there).json())
+        .unwrap();
+    let told = office.ask("overview", Value::Null).unwrap();
+    assert!(told["plans"][1]["next"].as_f64().unwrap() > now());
+    assert!(told["plans"][1]["problem"].is_null());
+    drop(office);
+    let kept = std::fs::read_to_string(shack.config.plans.as_ref().unwrap()).unwrap();
+    assert!(kept.contains("passes") && kept.contains("99001"));
+}

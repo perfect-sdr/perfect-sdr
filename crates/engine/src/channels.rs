@@ -48,6 +48,8 @@ pub(crate) struct Band {
 pub struct Listening {
     /// In Hz.
     pub frequency: f64,
+    /// How much higher the signal arrives now, because its sender moves. Following it does not begin another file.
+    pub shift: f64,
     pub mode: Mode,
     pub squelch_db: Option<f32>,
     pub processing: Processing,
@@ -267,7 +269,7 @@ impl Worker {
 
     fn receive(&mut self, band: &Band) {
         let to = &self.to;
-        let received = is_received(to.frequency, band.center, band.width, to.mode);
+        let received = is_received(to.frequency + to.shift, band.center, band.width, to.mode);
         let mut sound = Vec::new();
         let mut heard = None;
         if received {
@@ -277,7 +279,7 @@ impl Worker {
                 Some((_, demod)) => demod,
                 None => Demodulator::new(band.rate, to.mode),
             };
-            demod.set_offset(to.frequency - band.center);
+            demod.set_offset(to.frequency + to.shift - band.center);
             demod.set_squelch(to.squelch_db);
             demod.set_processing(to.processing);
             demod.process(&band.samples, &mut sound);

@@ -20,6 +20,7 @@ use perfect_sdr_remote::{
 
 use crate::lock;
 use crate::sending::{Desk, Progress};
+use crate::sky::Flight;
 
 /// Time between two looks at everything.
 const TURN: Duration = Duration::from_millis(20);
@@ -55,6 +56,8 @@ pub struct Take {
     pub sound: bool,
     /// The whole band.
     pub raw: bool,
+    /// The satellite that sends it.
+    pub flight: Option<Flight>,
 }
 
 /// How a [`Take`] goes.
