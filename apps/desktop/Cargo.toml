@@ -22,6 +22,7 @@ perfect-sdr-dsp.workspace = true
 perfect-sdr-engine.workspace = true
 perfect-sdr-entity.workspace = true
 perfect-sdr-logbook.workspace = true
+perfect-sdr-notify.workspace = true
 perfect-sdr-orbit.workspace = true
 perfect-sdr-propagation.workspace = true
 perfect-sdr-remote.workspace = true

@@ -254,7 +254,7 @@ fn parks_and_reports_are_asked_for(cx: &mut TestAppContext) {
          mode=\"FT8\" sNR=\"-12\"/></receptionReports>"
     ));
     let mut app = Running::start(cx, Device::Ipad);
-    app.look(|s| s.cluster.servers = [pota, reporter]);
+    app.look(|s| (s.cluster.servers.pota, s.cluster.servers.reporter) = (pota, reporter));
     app.wait(1.0);
     // Nothing is asked before it is turned on.
     assert!(parks.try_recv().is_err() && reports.try_recv().is_err());
@@ -298,7 +298,7 @@ fn who_hears_me_is_listed(cx: &mut TestAppContext) {
     ));
     for device in [Device::Computer, Device::Iphone] {
         let mut app = Running::start(cx, device);
-        app.look(|s| s.cluster.servers[1] = reporter.clone());
+        app.look(|s| s.cluster.servers.reporter = reporter.clone());
         let values = json!({"Callsign": "Q0ABC", "PSK Reporter": "Who hears me"});
         app.call("set", json!({"values": values}));
         app.call("show", json!({"screen": "DX spots"}));
@@ -361,7 +361,7 @@ fn the_band_map_is_zoomed_and_pressed(cx: &mut TestAppContext) {
     app.call("spots", json!({"band": "20 m"}));
     app.call("show", json!({"screen": "DX spots"}));
     app.wait(0.2);
-    let bounds = app.look(|s| s.cluster.map_bounds());
+    let bounds = app.look(|s| s.cluster.maps.bounds());
     assert!(bounds.size.height > px(400.0), "{bounds:?}");
     // The scale at the left is only a place, the names are beside it.
     let at = |part: f32| {

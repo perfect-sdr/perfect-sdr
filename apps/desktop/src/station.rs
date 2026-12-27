@@ -1288,6 +1288,8 @@ impl Station {
                 (cluster::SOURCE, "All"),
                 (cluster::AGE, "30 min"),
                 (cluster::WORTH, "All"),
+                (cluster::SET, "All"),
+                (cluster::PLAN, "Region 1"),
             ])
             .into_iter()
             .chain(rotor::OPTIONS)
@@ -2288,6 +2290,7 @@ impl Station {
         self.keep_unfinished_pictures(None);
         self.radios.clear();
         self.transceiver.close();
+        self.write_spots();
         self.antenna.close();
     }
 

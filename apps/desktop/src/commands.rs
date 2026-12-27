@@ -1188,7 +1188,7 @@ const CHANGED_CONTACT: &[(&str, &str, &str)] = contact_arguments!(
 );
 
 /// The switches that are off at the start; [`ON`] has the others.
-const OFF: [&str; 47] = [
+const OFF: [&str; 50] = [
     crate::tailscale::ON,
     crate::sharing::ON,
     crate::sharing::MAY_SEND,
@@ -1203,6 +1203,9 @@ const OFF: [&str; 47] = [
     cluster::SWITCH,
     cluster::SKIMMERS,
     cluster::POTA,
+    cluster::WEB,
+    cluster::WWFF,
+    cluster::alarms::CLEAR,
     crate::transmit::ON_AIR,
     crate::ft8::READ,
     crate::ft8::REPORT,

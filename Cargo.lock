@@ -5177,6 +5177,7 @@ dependencies = [
  "perfect-sdr-engine",
  "perfect-sdr-entity",
  "perfect-sdr-logbook",
+ "perfect-sdr-notify",
  "perfect-sdr-orbit",
  "perfect-sdr-propagation",
  "perfect-sdr-remote",

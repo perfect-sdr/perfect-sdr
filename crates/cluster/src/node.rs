@@ -295,6 +295,11 @@ impl Node {
         &self.login
     }
 
+    /// Whether this is a server of the Reverse Beacon Network, which has only what skimmers hear and takes no commands.
+    pub fn is_beacons(&self) -> bool {
+        Place::at(&self.login.address) == Place::Beacons
+    }
+
     pub fn state(&self) -> State {
         lock(&self.shared).state.clone()
     }
