@@ -100,10 +100,18 @@ impl Wire for Tcp {
     }
 
     fn read(&mut self, into: &mut Vec<u8>, wait: Duration) -> Result<()> {
-        let wait = wait.max(Duration::from_millis(1));
-        self.0.set_read_timeout(Some(wait)).map_err(lost)?;
+        // Windows makes a short wait much longer, so without one it is not asked to wait at all.
+        let now = wait.is_zero();
+        match now {
+            true => self.0.set_nonblocking(true).map_err(lost)?,
+            false => self.0.set_read_timeout(Some(wait)).map_err(lost)?,
+        }
         let mut buffer = [0; 4096];
-        match self.0.read(&mut buffer) {
+        let read = self.0.read(&mut buffer);
+        if now {
+            self.0.set_nonblocking(false).map_err(lost)?;
+        }
+        match read {
             Ok(0) => Err(lost("the connection was closed")),
             Ok(count) => {
                 into.extend(&buffer[..count]);

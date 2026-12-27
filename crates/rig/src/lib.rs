@@ -717,6 +717,7 @@ impl Worker {
             Some(order) => {
                 self.obey(order, state)?;
                 self.publish(state);
+                self.pass_on_sweep(state);
                 return Ok(());
             }
             None if self.step != Step::Frequency || Instant::now() >= self.next => {
@@ -727,10 +728,14 @@ impl Worker {
         }
         self.send_morse(state)?;
         self.link.idle()?;
+        self.pass_on_sweep(state);
+        Ok(())
+    }
+
+    fn pass_on_sweep(&mut self, state: &State) {
         if let Some(sweep) = self.link.sweep() {
             lock(state).sweep = Some(sweep);
         }
-        Ok(())
     }
 
     fn publish(&self, state: &State) {
