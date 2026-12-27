@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.44.1](https://github.com/perfect-sdr/perfect-sdr/compare/v0.44.0...v0.44.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* **desktop:** free the memory that every search for a function kept ([8d9ac63](https://github.com/perfect-sdr/perfect-sdr/commit/8d9ac6373fc1def8ceeb5b640f5f5b84148dfaf2))
+* **rig:** pass on the spectrum while other commands are waiting ([769d630](https://github.com/perfect-sdr/perfect-sdr/commit/769d6301ceb13adaf496503f8244244ce770bd40))
+
 ## [0.44.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.43.0...v0.44.0) (2026-12-27)
 
 
