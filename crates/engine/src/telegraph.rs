@@ -4,7 +4,9 @@
 
 use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
+use perfect_sdr_dsp::beacon::{Frame, Tones};
 use perfect_sdr_dsp::morse::{Decoder, Reading};
 
 use crate::lock;
@@ -22,17 +24,38 @@ pub(crate) enum Order {
     Clear,
 }
 
+/// The tones that were heard lately, for finding beacons.
+#[derive(Default)]
+pub(crate) struct Lately {
+    tones: Tones,
+    /// When the last sound came.
+    at: Option<Instant>,
+}
+
+impl Lately {
+    /// The frames, and how many seconds ago the last one ended.
+    pub fn frames(&self) -> (Vec<Frame>, f64) {
+        let ago = self.at.map_or(f64::INFINITY, |a| a.elapsed().as_secs_f64());
+        (self.tones.frames(), ago)
+    }
+
+    fn forget(&mut self) {
+        self.tones.clear();
+        self.at = None;
+    }
+}
+
 /// Runs until dropped.
 pub(crate) struct Telegraph {
     orders: SyncSender<Order>,
 }
 
 impl Telegraph {
-    pub fn start(shared: Arc<Mutex<Reading>>) -> Self {
+    pub fn start(shared: Arc<Mutex<Reading>>, lately: Arc<Mutex<Lately>>) -> Self {
         let (orders, inbox) = sync_channel(WAITING);
         std::thread::Builder::new()
             .name("sdr-morse".into())
-            .spawn(move || run(&inbox, &shared))
+            .spawn(move || run(&inbox, &shared, &lately))
             .expect("thread");
         Self { orders }
     }
@@ -46,7 +69,7 @@ impl Telegraph {
     }
 }
 
-fn run(inbox: &Receiver<Order>, shared: &Mutex<Reading>) {
+fn run(inbox: &Receiver<Order>, shared: &Mutex<Reading>, lately: &Mutex<Lately>) {
     let mut decoder = Decoder::new();
     let mut frequency = None;
     for order in inbox {
@@ -54,12 +77,18 @@ fn run(inbox: &Receiver<Order>, shared: &Mutex<Reading>) {
             Order::Sound(sound, hz) => {
                 if (hz - *frequency.get_or_insert(hz)).abs() > FAR {
                     decoder.retune();
+                    lock(lately).forget();
                     frequency = Some(hz);
                 }
+                let mut lately = lock(lately);
+                lately.tones.process(&sound);
+                lately.at = Some(Instant::now());
+                drop(lately);
                 decoder.process(&sound);
             }
             Order::End => {
                 decoder.retune();
+                lock(lately).forget();
                 frequency = None;
             }
             Order::Clear => decoder.clear(),
@@ -101,7 +130,7 @@ mod tests {
         }
         drop(sender);
         let shared = Mutex::default();
-        run(&inbox, &shared);
+        run(&inbox, &shared, &Mutex::default());
         shared.into_inner().unwrap().text.trim().to_owned()
     }
 
