@@ -10,6 +10,7 @@
 
 pub mod around;
 pub mod beacons;
+pub mod forecast;
 pub mod reports;
 pub mod space;
 pub mod sun;
