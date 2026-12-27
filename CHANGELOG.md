@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.54.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.53.1...v0.54.0) (2026-12-27)
+
+
+### Features
+
+* **android:** work with TalkBack ([4221f5a](https://github.com/perfect-sdr/perfect-sdr/commit/4221f5a2944bacc8c8cfe1f27202b6d0d7bfdbcc))
+
 ## [0.53.1](https://github.com/perfect-sdr/perfect-sdr/compare/v0.53.0...v0.53.1) (2026-12-27)
 
 
