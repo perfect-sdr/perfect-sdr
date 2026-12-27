@@ -27,7 +27,7 @@ use crate::AUDIO_RATE;
 
 pub use band::{Band, Station};
 pub use hell::{Column, ROWS};
-pub use make::{can_send, signal, sound};
+pub use make::{Sender, can_send, signal, sound};
 pub use receiver::{Reading, Receiver};
 
 /// Rate of the band in which signals are looked for.

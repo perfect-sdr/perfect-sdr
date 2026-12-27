@@ -9,9 +9,11 @@
 mod decoder;
 mod header;
 mod line;
+mod make;
 pub mod test_signal;
 
 pub use decoder::{Decoder, Picture};
+pub use make::sound;
 
 /// Tones in Hz.
 const SYNC: f64 = 1200.0;

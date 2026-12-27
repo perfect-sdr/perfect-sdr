@@ -133,7 +133,7 @@ impl Mt63 {
             let size = |i: usize| self.order[i].norm();
             let new = (0..self.order.len()).max_by(|a, b| size(*a).total_cmp(&size(*b)));
             if let Some(new) = new
-                && size(new) > 1.05 * size(self.best)
+                && size(new) > 1.25 * size(self.best)
             {
                 // The other half of the symbol belongs to the odd carriers and is as good.
                 self.best = new;

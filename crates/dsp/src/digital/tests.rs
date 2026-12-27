@@ -195,7 +195,9 @@ fn reads_all_signals_of_a_band() {
         let stations = reader.stations();
         assert_eq!(stations.len(), places.len(), "{label}: {stations:#?}");
         for ((station, hz), text) in stations.iter().zip(&places).zip(&texts) {
-            assert!((station.hz - hz).abs() < 12.0, "{label}: {station:?}");
+            // Wide signals are looked for in larger steps.
+            let near = (mode.width() / 8.0).max(12.0);
+            assert!((station.hz - hz).abs() < near, "{label}: {station:?}");
             let end = &text[text.len() - 12..];
             assert!(station.text.contains(end), "{label}: {station:?}");
         }
@@ -239,4 +241,62 @@ fn sends_only_what_a_mode_has() {
     let labels: std::collections::HashSet<_> = Mode::all().map(|m| m.label()).collect();
     assert_eq!(labels.len(), Mode::all().count());
     assert_eq!(Mode::default().label(), "PSK31");
+}
+
+/// Somebody types slowly: the pause is filled, and nothing of it is written on the other side.
+#[test]
+fn a_pause_while_typing_does_not_show() {
+    for label in [
+        "RTTY 45",
+        "PSK63",
+        "QPSK63",
+        "Olivia 8/500",
+        "Contestia 8/500",
+        "MFSK32",
+        "DominoEX 22",
+        "THOR 22",
+        "MT63-1000 short",
+    ] {
+        let mode = Mode::from_label(label).unwrap();
+        let mut sender = Sender::new(mode, 1_500.0, false);
+        assert!(sender.push("CQ DE Q1ABC") && sender.waiting() == 11);
+        let mut sound = Vec::new();
+        while sender.waiting() > 0 {
+            sound.extend(sender.take(4_800));
+        }
+        sound.extend(sender.take(5 * RATE as usize));
+        assert!(sender.push(" Q1ABC PSE K"));
+        sender.finish();
+        let last = sender.take(usize::MAX);
+        assert!(sender.take(10).is_empty());
+        sound.extend(last);
+        sound.extend(vec![0.0; RATE as usize]);
+        assert!(sound.iter().all(|x| x.abs() <= 1.001), "{label}");
+        // The upper sideband puts the tones above the dial.
+        let mut band = noise(sound.len(), 0.01, 5);
+        band.iter_mut().zip(&sound).for_each(|(x, s)| x.re += s);
+        let reading = read(mode, &band, 1_500.0, false);
+        let is_whole = reading.text.contains("CQ DE Q1ABC Q1ABC PSE K");
+        assert!(is_whole, "{label}: {reading:?}");
+    }
+}
+
+/// The lower sideband turns everything upside down, so it is made upside down before.
+#[test]
+fn a_mirrored_signal_is_right_in_the_lower_sideband() {
+    let mode = Mode::from_label("RTTY 45").unwrap();
+    let mut sender = Sender::new(mode, 2_210.0, true);
+    sender.push(TEXT);
+    sender.finish();
+    let mut band = noise(sender.take(usize::MAX).len() + 9_600, 0.01, 5);
+    let mut sender = Sender::new(mode, 2_210.0, true);
+    sender.push(TEXT);
+    sender.finish();
+    for (x, s) in band.iter_mut().zip(sender.take(usize::MAX)) {
+        x.re += s;
+    }
+    // What a receiver for the lower sideband sees below its dial.
+    band.iter_mut().for_each(|x| *x = x.conj());
+    let reading = read(mode, &band, -2_210.0, false);
+    assert!(reading.text.contains(&expected(mode)), "{reading:?}");
 }

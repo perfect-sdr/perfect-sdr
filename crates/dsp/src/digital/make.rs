@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 
-//! Makes the signals of all modes from text.
+//! Makes the signals of all modes from text, also while the text is still being written.
 
+use std::collections::VecDeque;
 use std::f64::consts::TAU;
 
 use num_complex::Complex32;
@@ -43,327 +44,697 @@ pub fn can_send(mode: Mode, c: char) -> bool {
 
 /// The sound of a signal whose middle is a tone of `hz`, at [`RATE`]. Never louder than 1.
 pub fn sound(mode: Mode, text: &str, hz: f64) -> Vec<f32> {
-    let signal = signal(mode, text);
-    let turn = |i: usize| {
-        Complex32::from_polar(
-            1.0,
-            (TAU * (hz * i as f64 / f64::from(RATE)).fract()) as f32,
-        )
-    };
-    let sound = signal.iter().enumerate().map(|(i, x)| (x * turn(i)).re);
-    sound.collect()
+    let mut sender = Sender::new(mode, hz, false);
+    if !sender.push(text) {
+        return Vec::new();
+    }
+    sender.finish();
+    sender.take(usize::MAX)
 }
 
 /// The signal around zero at [`RATE`], with what a receiver needs before and after the text. What cannot be sent is left
 /// out. Nothing is stronger than 1.
 pub fn signal(mode: Mode, text: &str) -> Vec<Complex32> {
-    let text: String = text.chars().filter(|c| can_send(mode, *c)).collect();
-    if text.trim().is_empty() {
+    let mut sender = Sender::new(mode, 0.0, false);
+    if !sender.push(text) {
         return Vec::new();
     }
-    // Lines end with a return and a new line in the old alphabets.
-    let bytes = |lines: &str| -> Vec<u8> {
-        text.replace('\n', lines)
-            .chars()
-            .map(|c| c as u32 as u8)
-            .collect()
-    };
-    match mode.kind() {
-        Kind::Rtty { baud, shift } => teletype(&bytes("\r\n"), baud, shift),
-        Kind::Psk { baud, has_four } => turns(&bytes("\r\n"), baud, has_four),
-        Kind::Mfsk { baud, tones } => {
-            let bits = tones.ilog2() as usize;
-            // The lowest tone first, to tune.
-            let mut list = vec![0; 8];
-            list.extend(coded(&bytes("\r\n"), bits).into_iter().map(|number| {
-                // The way back from the Gray code.
-                (1..bits).fold(number, |all, i| all ^ number >> i)
-            }));
-            tones_in_turn(&list, baud, baud, tones)
+    sender.finish();
+    sender.make(usize::MAX);
+    sender.ready.into()
+}
+
+/// Makes a signal while its text is still being written. As long as there is no next letter it sends what the mode has for
+/// that, so that receivers do not lose it.
+pub struct Sender {
+    mode: Mode,
+    hz: f64,
+    is_mirrored: bool,
+    maker: Box<dyn Maker + Send>,
+    letters: VecDeque<u8>,
+    is_over: bool,
+    is_done: bool,
+    has_begun: bool,
+    ready: VecDeque<Complex32>,
+    /// Samples that were taken.
+    taken: u64,
+}
+
+impl Sender {
+    /// `hz` is the tone in the middle of the signal. `is_mirrored` turns the signal upside down, as the lower sideband
+    /// does once more.
+    pub fn new(mode: Mode, hz: f64, is_mirrored: bool) -> Self {
+        Self {
+            mode,
+            hz,
+            is_mirrored,
+            maker: maker(mode),
+            letters: VecDeque::new(),
+            is_over: false,
+            is_done: false,
+            has_begun: false,
+            ready: VecDeque::new(),
+            taken: 0,
         }
+    }
+
+    /// Adds text, without what the mode has no sign for. Gives back whether there is anything to see in it.
+    pub fn push(&mut self, text: &str) -> bool {
+        let mut is_seen = false;
+        // Lines end with a return and a new line in the old alphabets.
+        let has_return = !matches!(
+            self.mode.kind(),
+            Kind::Olivia { .. } | Kind::Contestia { .. }
+        );
+        for c in text.chars().filter(|c| can_send(self.mode, *c)) {
+            is_seen |= !c.is_whitespace();
+            if c == '\n' && has_return {
+                self.letters.push_back(b'\r');
+            }
+            self.letters.push_back(c as u32 as u8);
+        }
+        is_seen
+    }
+
+    /// Letters that are not in the signal yet.
+    pub fn waiting(&self) -> usize {
+        self.letters.iter().filter(|l| **l != b'\r').count()
+    }
+
+    /// There will be no more text. The signal ends when all of it was sent.
+    pub fn finish(&mut self) {
+        self.is_over = true;
+    }
+
+    /// The next part of the sound at [`RATE`], less than `count` samples only at the end.
+    pub fn take(&mut self, count: usize) -> Vec<f32> {
+        self.make(count);
+        let count = count.min(self.ready.len());
+        let first = self.taken;
+        self.taken += count as u64;
+        let (hz, is_mirrored) = (self.hz, self.is_mirrored);
+        let part = self.ready.drain(..count).zip(first..);
+        part.map(|(x, i)| {
+            let x = if is_mirrored { x.conj() } else { x };
+            let turn = (hz * i as f64 / f64::from(RATE)).fract();
+            (x * Complex32::from_polar(1.0, (TAU * turn) as f32)).re
+        })
+        .collect()
+    }
+
+    fn make(&mut self, count: usize) {
+        let mut part = Vec::new();
+        while self.ready.len() < count && !self.is_done {
+            if !self.has_begun {
+                self.has_begun = true;
+                self.maker.begin(&mut part);
+            } else if self.is_over && self.letters.is_empty() {
+                self.is_done = true;
+                self.maker.end(&mut part);
+            } else {
+                self.maker.next(&mut self.letters, &mut part);
+            }
+            self.ready.extend(part.drain(..));
+        }
+    }
+}
+
+/// Makes the signal of a family of modes around zero, piece by piece.
+trait Maker {
+    /// What a receiver needs before the first letter.
+    fn begin(&mut self, to: &mut Vec<Complex32>);
+    /// The next letters, or what is sent while there are none.
+    fn next(&mut self, letters: &mut VecDeque<u8>, to: &mut Vec<Complex32>);
+    /// What pushes the last letter out of the receiver.
+    fn end(&mut self, to: &mut Vec<Complex32>);
+}
+
+fn maker(mode: Mode) -> Box<dyn Maker + Send> {
+    match mode.kind() {
+        Kind::Rtty { baud, shift } => Box::new(Teletype {
+            tone: Tone::new(2.0 * baud),
+            shift,
+            is_figures: false,
+        }),
+        Kind::Psk { baud, has_four } => Box::new(Turns {
+            clock: Clock::new(baud),
+            has_four,
+            last: 0,
+            phase: 0,
+            point: Complex32::default(),
+        }),
+        Kind::Mfsk { baud, tones } => Box::new(Steps {
+            tone: Tone::new(baud),
+            apart: baud,
+            tones,
+            coded: Coded::new(tones.ilog2() as usize),
+        }),
         Kind::Ifk {
             baud,
             is_double,
             has_code,
-        } => {
-            let digits: Vec<usize> = match has_code {
-                true => coded(&bytes("\r\n"), 4),
-                false => {
-                    let mut digits = vec![0, 0];
-                    for letter in bytes("\r\n") {
-                        let code = varicode::DOMINO[usize::from(letter)];
-                        digits.extend(code.iter().map(|d| usize::from(*d)));
-                    }
-                    // A letter ends where the next one begins.
-                    digits.extend([0, 0, 0]);
-                    digits
-                }
-            };
-            let mut tone = 0;
-            let mut list = vec![tone];
-            for digit in digits {
-                tone = (tone + digit + FURTHER) % TONES;
-                list.push(tone);
-            }
-            let apart = if is_double { 2.0 * baud } else { baud };
-            tones_in_turn(&list, baud, apart, TONES)
-        }
-        Kind::Olivia { tones, width } => blocks(&bytes("\n"), tones, width, block::OLIVIA),
-        Kind::Contestia { tones, width } => {
-            let codes = bytes("\n")
-                .into_iter()
-                .map(block::contestia)
-                .collect::<Vec<_>>();
-            blocks(&codes, tones, width, block::CONTESTIA)
-        }
-        Kind::Mt63 { width, is_long } => carriers(&bytes("\r\n"), width, is_long),
-        Kind::Hell { speed, way } => points(&text, speed, way),
+        } => Box::new(Further {
+            tone: Tone::new(baud),
+            apart: if is_double { 2.0 * baud } else { baud },
+            now: 0,
+            coded: has_code.then(|| Coded::new(4)),
+        }),
+        Kind::Olivia { tones, width } => Box::new(Blocks::new(tones, width, block::OLIVIA, |l| l)),
+        Kind::Contestia { tones, width } => Box::new(Blocks::new(
+            tones,
+            width,
+            block::CONTESTIA,
+            block::contestia,
+        )),
+        Kind::Mt63 { width, is_long } => Box::new(Carriers::new(width, is_long)),
+        Kind::Hell { speed, way } => Box::new(Points {
+            clock: Clock::new(speed * hell::HEIGHT as f64),
+            way,
+            phase: 0.0,
+            before: false,
+        }),
     }
-}
-
-/// The phase after each sample of a tone whose frequency changes.
-fn follow(count: usize, hz: impl Fn(f64) -> f64) -> Vec<Complex32> {
-    let mut phase = 0.0;
-    (0..count)
-        .map(|i| {
-            phase = (phase + hz(i as f64 / f64::from(RATE)) / f64::from(RATE)).fract();
-            Complex32::from_polar(1.0, (TAU * phase) as f32)
-        })
-        .collect()
 }
 
 fn samples(seconds: f64) -> usize {
     (seconds * f64::from(RATE)).round() as usize
 }
 
-fn tones_in_turn(list: &[usize], baud: f64, apart: f64, tones: usize) -> Vec<Complex32> {
-    let lowest = -((tones - 1) as f64) / 2.0;
-    follow(samples(list.len() as f64 / baud), |time| {
-        let place = ((time * baud) as usize).min(list.len() - 1);
-        (list[place] as f64 + lowest) * apart
-    })
+/// Gives every symbol its samples, so that no part of one is lost over a long time.
+struct Clock {
+    /// Symbols per second.
+    rate: f64,
+    count: u64,
 }
 
-fn teletype(text: &[u8], baud: f64, shift: f64) -> Vec<Complex32> {
-    let mut codes = vec![rtty::TO_LETTERS; 4];
-    let mut is_figures = false;
-    for letter in text {
+impl Clock {
+    fn new(rate: f64) -> Self {
+        Self { rate, count: 0 }
+    }
+
+    /// First sample of the present symbol.
+    fn start(&self) -> usize {
+        samples(self.count as f64 / self.rate)
+    }
+
+    /// Goes on by a symbol. For each of its samples there is how much of the symbol is over.
+    fn next(&mut self) -> impl Iterator<Item = f64> + use<> {
+        let (from, count, rate) = (self.start(), self.count as f64, self.rate);
+        self.count += 1;
+        (from..self.start()).map(move |i| (i as f64 / f64::from(RATE) * rate - count).max(0.0))
+    }
+}
+
+/// A tone whose frequency changes, but never its phase.
+struct Tone {
+    clock: Clock,
+    phase: f64,
+}
+
+impl Tone {
+    fn new(rate: f64) -> Self {
+        Self {
+            clock: Clock::new(rate),
+            phase: 0.0,
+        }
+    }
+
+    fn send(&mut self, hz: f64, to: &mut Vec<Complex32>) {
+        for _ in self.clock.next() {
+            self.phase = (self.phase + hz / f64::from(RATE)).fract();
+            to.push(Complex32::from_polar(1.0, (TAU * self.phase) as f32));
+        }
+    }
+}
+
+struct Teletype {
+    /// For halves of a bit, because the rest between two letters lasts one and a half.
+    tone: Tone,
+    shift: f64,
+    is_figures: bool,
+}
+
+impl Teletype {
+    fn halves(&mut self, count: usize, bit: bool, to: &mut Vec<Complex32>) {
+        let hz = if bit { 0.5 } else { -0.5 } * self.shift;
+        (0..count).for_each(|_| self.tone.send(hz, to));
+    }
+
+    fn code(&mut self, code: u8, to: &mut Vec<Complex32>) {
+        self.halves(2, false, to);
+        (0..5).for_each(|i| self.halves(2, code >> i & 1 == 1, to));
+        self.halves(3, true, to);
+    }
+}
+
+impl Maker for Teletype {
+    fn begin(&mut self, to: &mut Vec<Complex32>) {
+        self.halves(16, true, to);
+        (0..4).for_each(|_| self.code(rtty::TO_LETTERS, to));
+    }
+
+    fn next(&mut self, letters: &mut VecDeque<u8>, to: &mut Vec<Complex32>) {
+        let Some(letter) = letters.pop_front() else {
+            self.is_figures = false;
+            return self.code(rtty::TO_LETTERS, to);
+        };
         let letter = letter.to_ascii_uppercase();
         let place = |list: &[u8]| list.iter().position(|l| *l == letter);
-        let (own, other) = match is_figures {
+        let (own, other) = match self.is_figures {
             true => (rtty::FIGURES, rtty::LETTERS),
             false => (rtty::LETTERS, rtty::FIGURES),
         };
         if let Some(code) = place(own) {
-            codes.push(code as u8);
+            self.code(code as u8, to);
         } else if let Some(code) = place(other) {
-            is_figures = !is_figures;
-            codes.push(if is_figures {
-                rtty::TO_FIGURES
-            } else {
-                rtty::TO_LETTERS
-            });
-            codes.push(code as u8);
+            self.is_figures = !self.is_figures;
+            let change = match self.is_figures {
+                true => rtty::TO_FIGURES,
+                false => rtty::TO_LETTERS,
+            };
+            self.code(change, to);
+            self.code(code as u8, to);
         }
         if letter == b' ' {
             // Receivers fall back to letters after a space.
-            is_figures = false;
+            self.is_figures = false;
         }
     }
-    codes.extend([rtty::TO_LETTERS; 2]);
-    // Halves of a bit, because the rest between two letters lasts one and a half.
-    let mut halves = vec![true; 16];
-    for code in codes {
-        halves.extend([false; 2]);
-        halves.extend((0..10).map(|i| code >> (i / 2) & 1 == 1));
-        halves.extend([true; 3]);
+
+    fn end(&mut self, to: &mut Vec<Complex32>) {
+        (0..2).for_each(|_| self.code(rtty::TO_LETTERS, to));
+        self.halves(8, true, to);
     }
-    halves.extend([true; 8]);
-    follow(samples(halves.len() as f64 / 2.0 / baud), |time| {
-        let place = ((time * 2.0 * baud) as usize).min(halves.len() - 1);
-        if halves[place] {
-            shift / 2.0
-        } else {
-            -shift / 2.0
-        }
-    })
 }
 
-fn turns(text: &[u8], baud: f64, has_four: bool) -> Vec<Complex32> {
-    let mut bits = vec![false; 32];
-    for letter in text {
-        let code = varicode::PSK[usize::from(*letter) & 127];
-        let length = 16 - code.leading_zeros();
-        bits.extend((0..length).rev().map(|i| code >> i & 1 == 1));
-        bits.extend([false; 2]);
+struct Turns {
+    clock: Clock,
+    has_four: bool,
+    last: usize,
+    phase: u32,
+    point: Complex32,
+}
+
+impl Turns {
+    /// Goes from the present point to this one.
+    fn go(&mut self, point: Complex32, to: &mut Vec<Complex32>) {
+        let before = std::mem::replace(&mut self.point, point);
+        let samples = self.clock.next().map(|part| part as f32);
+        to.extend(samples.map(|part| before * pulse(part) + point * pulse(part - 1.0)));
     }
-    if has_four {
-        // The code gives the last bits back only after a while.
-        bits.extend([false; 40]);
-    }
-    bits.extend([true; 32]);
-    let mut last = 0usize;
-    let mut phase = 0u32;
-    let mut points: Vec<Complex32> = vec![Complex32::new(1.0, 0.0)];
-    for bit in bits {
-        last = (last << 1 | usize::from(bit)) & 31;
-        phase += match has_four {
-            true => u32::from(TURNS[last]),
+
+    fn bit(&mut self, bit: bool, to: &mut Vec<Complex32>) {
+        self.last = (self.last << 1 | usize::from(bit)) & 31;
+        self.phase += match self.has_four {
+            true => u32::from(TURNS[self.last]),
             false => 2 * u32::from(!bit),
         };
-        points.push(Complex32::i().powu(phase % 4));
+        self.phase %= 4;
+        self.go(Complex32::i().powu(self.phase), to);
     }
-    (0..samples((points.len() + 1) as f64 / baud))
-        .map(|i| {
-            let place = i as f64 / f64::from(RATE) * baud - 1.0;
-            let before = place.floor();
-            let part = |k: f64| {
-                let point = usize::try_from(k as i64).ok().and_then(|k| points.get(k));
-                point.map_or(Complex32::default(), |p| p * pulse((place - k) as f32))
-            };
-            part(before) + part(before + 1.0)
-        })
-        .collect()
 }
 
-/// The numbers of the symbols with `bits` bits, for a text in the MFSK varicode with everything that repairs errors.
-fn coded(text: &[u8], bits: usize) -> Vec<usize> {
-    let mut stream = Vec::new();
-    let mut push = |code: u16| {
-        let length = 16 - code.leading_zeros();
-        stream.extend((0..length).rev().map(|i| code >> i & 1 == 1));
-    };
-    // Zero has no meaning. Until its last time the receiver has found the beginning of the symbols.
-    for letter in [0; 8].iter().chain(text) {
-        push(varicode::MFSK[usize::from(*letter)]);
+impl Maker for Turns {
+    fn begin(&mut self, to: &mut Vec<Complex32>) {
+        self.go(Complex32::new(1.0, 0.0), to);
+        (0..32).for_each(|_| self.bit(false, to));
     }
-    // The first bit of a letter ends the one before.
-    push(varicode::MFSK[0]);
-    stream.extend(vec![false; FLUSH + length(bits) * bits * bits]);
-    let mut coder = Coder::default();
-    let mut pairs: Vec<bool> = stream.into_iter().flat_map(|b| coder.push(b)).collect();
-    pairs.resize(pairs.len().next_multiple_of(bits), false);
-    let mut interleaver = Interleaver::spread(bits, length(bits));
-    pairs
-        .chunks_exact_mut(bits)
-        .map(|symbol| {
-            interleaver.push(symbol);
-            symbol
-                .iter()
-                .fold(0, |all, bit| all << 1 | usize::from(*bit))
-        })
-        .collect()
-}
 
-fn blocks(text: &[u8], tones: usize, width: f64, rules: block::Rules) -> Vec<Complex32> {
-    let bits = tones.ilog2() as usize;
-    let mut list = Vec::new();
-    for part in text.chunks(bits) {
-        for symbol in 0..rules.length {
-            let mut number = 0;
-            for character in 0..bits {
-                let code = part.get(character).copied().unwrap_or(0);
-                let point = block::point(code, symbol, rules.length);
-                if (point > 0.0) != rules.turns(character, symbol) {
-                    number |= 1 << rules.bit(character, symbol, bits);
-                }
+    fn next(&mut self, letters: &mut VecDeque<u8>, to: &mut Vec<Complex32>) {
+        if let Some(letter) = letters.pop_front() {
+            let code = varicode::PSK[usize::from(letter) & 127];
+            let length = 16 - code.leading_zeros();
+            for i in (0..length).rev() {
+                self.bit(code >> i & 1 == 1, to);
             }
-            list.push(number ^ number >> 1);
+        }
+        (0..2).for_each(|_| self.bit(false, to));
+    }
+
+    fn end(&mut self, to: &mut Vec<Complex32>) {
+        if self.has_four {
+            // The code gives the last bits back only after a while.
+            (0..40).for_each(|_| self.bit(false, to));
+        }
+        (0..32).for_each(|_| self.bit(true, to));
+        self.go(Complex32::default(), to);
+    }
+}
+
+/// Makes the numbers of symbols from letters in the MFSK varicode, with everything that repairs errors.
+struct Coded {
+    bits: usize,
+    coder: Coder,
+    interleaver: Interleaver<bool>,
+    pairs: Vec<bool>,
+}
+
+impl Coded {
+    fn new(bits: usize) -> Self {
+        Self {
+            bits,
+            coder: Coder::default(),
+            interleaver: Interleaver::spread(bits, length(bits)),
+            pairs: Vec::new(),
         }
     }
-    let baud = width / tones as f64;
-    let lowest = -((tones - 1) as f64) / 2.0;
-    let count = samples((list.len() + 1) as f64 / baud);
-    let mut signal = vec![Complex32::default(); count];
-    let long = samples(2.0 / baud);
-    for (i, tone) in list.iter().enumerate() {
-        let start = samples(i as f64 / baud);
-        let hz = (*tone as f64 + lowest) * baud;
+
+    fn push(&mut self, bits: impl Iterator<Item = bool>) -> Vec<usize> {
+        for bit in bits {
+            self.pairs.extend(self.coder.push(bit));
+        }
+        let whole = self.pairs.len() / self.bits * self.bits;
+        let mut pairs: Vec<bool> = self.pairs.drain(..whole).collect();
+        let symbols = pairs.chunks_exact_mut(self.bits).map(|symbol| {
+            self.interleaver.push(symbol);
+            let bits = symbol.iter();
+            bits.fold(0, |all, bit| all << 1 | usize::from(*bit))
+        });
+        symbols.collect()
+    }
+
+    fn letter(&mut self, letter: u8) -> Vec<usize> {
+        let code = varicode::MFSK[usize::from(letter)];
+        let length = 16 - code.leading_zeros();
+        self.push((0..length).rev().map(|i| code >> i & 1 == 1))
+    }
+
+    /// Zero has no meaning. Until its last time the receiver has found the beginning of the symbols.
+    fn begin(&mut self) -> Vec<usize> {
+        (0..8).flat_map(|_| self.letter(0)).collect()
+    }
+
+    fn end(&mut self) -> Vec<usize> {
+        // The first bit of a letter ends the one before.
+        let mut all = self.letter(0);
+        let count = FLUSH + (length(self.bits) + 1) * self.bits * self.bits;
+        all.extend(self.push(std::iter::repeat_n(false, count)));
+        all
+    }
+}
+
+struct Steps {
+    tone: Tone,
+    apart: f64,
+    tones: usize,
+    coded: Coded,
+}
+
+impl Steps {
+    fn send(&mut self, numbers: Vec<usize>, to: &mut Vec<Complex32>) {
+        for number in numbers {
+            // The way back from the Gray code.
+            let tone = (1..self.coded.bits).fold(number, |all, i| all ^ number >> i);
+            let lowest = -((self.tones - 1) as f64) / 2.0;
+            self.tone.send((tone as f64 + lowest) * self.apart, to);
+        }
+    }
+}
+
+impl Maker for Steps {
+    fn begin(&mut self, to: &mut Vec<Complex32>) {
+        // The lowest tone first, to tune.
+        self.send(vec![0; 8], to);
+        let first = self.coded.begin();
+        self.send(first, to);
+    }
+
+    fn next(&mut self, letters: &mut VecDeque<u8>, to: &mut Vec<Complex32>) {
+        let numbers = self.coded.letter(letters.pop_front().unwrap_or(0));
+        self.send(numbers, to);
+    }
+
+    fn end(&mut self, to: &mut Vec<Complex32>) {
+        let last = self.coded.end();
+        self.send(last, to);
+    }
+}
+
+/// Every tone is so much further than the one before.
+struct Further {
+    tone: Tone,
+    apart: f64,
+    now: usize,
+    coded: Option<Coded>,
+}
+
+impl Further {
+    fn send(&mut self, digits: &[usize], to: &mut Vec<Complex32>) {
+        for digit in digits {
+            self.now = (self.now + digit + FURTHER) % TONES;
+            self.stay(to);
+        }
+    }
+
+    fn stay(&mut self, to: &mut Vec<Complex32>) {
+        let lowest = -((TONES - 1) as f64) / 2.0;
+        self.tone.send((self.now as f64 + lowest) * self.apart, to);
+    }
+}
+
+impl Maker for Further {
+    fn begin(&mut self, to: &mut Vec<Complex32>) {
+        self.stay(to);
+        let digits = self.coded.as_mut().map_or(vec![0; 2], Coded::begin);
+        self.send(&digits, to);
+    }
+
+    fn next(&mut self, letters: &mut VecDeque<u8>, to: &mut Vec<Complex32>) {
+        let letter = letters.pop_front().unwrap_or(0);
+        let digits = match &mut self.coded {
+            Some(coded) => coded.letter(letter),
+            None => {
+                let code = varicode::DOMINO[usize::from(letter)];
+                code.iter().map(|d| usize::from(*d)).collect()
+            }
+        };
+        self.send(&digits, to);
+    }
+
+    fn end(&mut self, to: &mut Vec<Complex32>) {
+        // A letter ends where the next one begins.
+        let digits = self.coded.as_mut().map_or(vec![0; 3], Coded::end);
+        self.send(&digits, to);
+    }
+}
+
+/// Puts signals above each other that are longer than a symbol.
+#[derive(Default)]
+struct Layers {
+    /// Begins with the present symbol.
+    sum: VecDeque<Complex32>,
+}
+
+impl Layers {
+    fn add(&mut self, late: usize, part: impl ExactSizeIterator<Item = Complex32>) {
+        let length = self.sum.len().max(late + part.len());
+        self.sum.resize(length, Complex32::default());
+        for (to, x) in self.sum.iter_mut().skip(late).zip(part) {
+            *to += x;
+        }
+    }
+
+    /// Nothing comes on top of the first `count` samples any more.
+    fn give(&mut self, count: usize, scale: f32, to: &mut Vec<Complex32>) {
+        let count = count.min(self.sum.len());
+        to.extend(self.sum.drain(..count).map(|x| {
+            let x = x * scale;
+            x / x.norm().max(1.0)
+        }));
+    }
+}
+
+/// How strong a symbol is that rises and falls over `long` samples.
+fn swell(k: usize, long: usize) -> f32 {
+    let place = (k as f32 + 0.5) / long as f32;
+    0.5 - 0.5 * (std::f32::consts::TAU * place).cos()
+}
+
+struct Blocks {
+    clock: Clock,
+    tones: usize,
+    rules: block::Rules,
+    translate: fn(u8) -> u8,
+    layers: Layers,
+}
+
+impl Blocks {
+    fn new(tones: usize, width: f64, rules: block::Rules, translate: fn(u8) -> u8) -> Self {
+        Self {
+            clock: Clock::new(width / tones as f64),
+            tones,
+            rules,
+            translate,
+            layers: Layers::default(),
+        }
+    }
+
+    fn tone(&mut self, tone: usize, to: &mut Vec<Complex32>) {
+        let (baud, i) = (self.clock.rate, self.clock.count);
+        let long = samples(2.0 / baud);
+        let hz = (tone as f64 - (self.tones - 1) as f64 / 2.0) * baud;
         // A turn by a quarter to either side, so that a repeated tone is not a steady carrier.
         let side = if (i * 7 + i / 3) % 2 == 0 {
             0.25
         } else {
             -0.25
         };
-        for (k, to) in signal.iter_mut().skip(start).take(long).enumerate() {
-            let place = (k as f32 + 0.5) / long as f32;
-            let level = 0.5 - 0.5 * (std::f32::consts::TAU * place).cos();
-            let time = k as f64 / f64::from(RATE) - 1.0 / baud;
-            let turn = TAU * (hz * time + side * i as f64).fract();
-            *to += Complex32::from_polar(level, turn as f32);
-        }
+        let first = (side * i as f64).fract();
+        self.layers.add(
+            0,
+            (0..long).map(|k| {
+                let time = k as f64 / f64::from(RATE) - 1.0 / baud;
+                let turn = TAU * (hz * time + first).fract();
+                Complex32::from_polar(swell(k, long), turn as f32)
+            }),
+        );
+        let count = self.clock.next().count();
+        self.layers.give(count, 1.0, to);
     }
-    normal(signal)
 }
 
-fn carriers(text: &[u8], width: f64, is_long: bool) -> Vec<Complex32> {
-    let length = if is_long { 64 } else { 32 };
-    let mut codes = vec![0u8; length / 2];
-    codes.extend(text.iter().map(|c| c & 127));
-    // Until the last letter is out completely.
-    codes.extend(vec![0; length + 4]);
-    let apart = width / CARRIERS as f64;
-    let baud = apart * 0.64;
-    let long = samples(2.0 / baud);
-    let mut signal = vec![Complex32::default(); samples((codes.len() + 3) as f64 / baud)];
-    for carrier in 0..CARRIERS {
-        let hz = (carrier as f64 - CARRIERS as f64 / 2.0) * apart;
-        let late = delay(carrier, is_long);
-        // Different phases keep the peaks low.
-        let mut phase = (carrier * carrier) as f64 / CARRIERS as f64 / 2.0;
-        let half = if carrier % 2 == 1 { 0.5 } else { 0.0 };
-        for symbol in 0..codes.len() {
-            let code = symbol.checked_sub(late).map_or(0, |i| codes[i]);
+impl Maker for Blocks {
+    fn begin(&mut self, _: &mut Vec<Complex32>) {}
+
+    fn next(&mut self, letters: &mut VecDeque<u8>, to: &mut Vec<Complex32>) {
+        let bits = self.tones.ilog2() as usize;
+        let count = bits.min(letters.len());
+        let part: Vec<u8> = letters.drain(..count).map(self.translate).collect();
+        for symbol in 0..self.rules.length {
+            let mut number = 0;
+            for character in 0..bits {
+                let code = part.get(character).copied().unwrap_or(0);
+                let point = block::point(code, symbol, self.rules.length);
+                if (point > 0.0) != self.rules.turns(character, symbol) {
+                    number |= 1 << self.rules.bit(character, symbol, bits);
+                }
+            }
+            self.tone(number ^ number >> 1, to);
+        }
+    }
+
+    fn end(&mut self, to: &mut Vec<Complex32>) {
+        self.layers.give(usize::MAX, 1.0, to);
+    }
+}
+
+/// So strong are all carriers of MT63 together at most, except for very few moments.
+const PEAK: f32 = 22.0;
+
+struct Carriers {
+    clock: Clock,
+    apart: f64,
+    is_long: bool,
+    /// The last letters, the newest first.
+    codes: VecDeque<u8>,
+    phases: Vec<f64>,
+    layers: Layers,
+}
+
+impl Carriers {
+    fn new(width: f64, is_long: bool) -> Self {
+        let apart = width / CARRIERS as f64;
+        Self {
+            clock: Clock::new(apart * 0.64),
+            apart,
+            is_long,
+            codes: VecDeque::new(),
+            // Different phases keep the peaks low.
+            phases: (0..CARRIERS)
+                .map(|c| (c * c) as f64 / CARRIERS as f64 / 2.0)
+                .collect(),
+            layers: Layers::default(),
+        }
+    }
+
+    fn length(&self) -> usize {
+        if self.is_long { 64 } else { 32 }
+    }
+
+    fn letter(&mut self, letter: u8, to: &mut Vec<Complex32>) {
+        self.codes.push_front(letter & 127);
+        self.codes.truncate(CARRIERS + 1);
+        let start = self.clock.start();
+        let long = samples(2.0 / self.clock.rate);
+        let half = samples((self.clock.count as f64 + 0.5) / self.clock.rate) - start;
+        for carrier in 0..CARRIERS {
+            let hz = (carrier as f64 - CARRIERS as f64 / 2.0) * self.apart;
+            let late = delay(carrier, self.is_long);
+            let code = self.codes.get(late).copied().unwrap_or(0);
+            let phase = &mut self.phases[carrier];
             if block::point(code, carrier, CARRIERS) < 0.0 {
-                phase += 0.5;
+                *phase = (*phase + 0.5).fract();
             }
-            let start = samples((symbol as f64 + half) / baud);
-            for (k, to) in signal.iter_mut().skip(start).take(long).enumerate() {
-                let place = (k as f32 + 0.5) / long as f32;
-                let level = 0.5 - 0.5 * (std::f32::consts::TAU * place).cos();
-                let turn = hz * (start + k) as f64 / f64::from(RATE) + phase;
-                *to += Complex32::from_polar(level, (TAU * turn.fract()) as f32);
+            let phase = *phase;
+            let late = if carrier % 2 == 1 { half } else { 0 };
+            self.layers.add(
+                late,
+                (0..long).map(|k| {
+                    let turn = hz * (start + late + k) as f64 / f64::from(RATE) + phase;
+                    Complex32::from_polar(swell(k, long), (TAU * turn.fract()) as f32)
+                }),
+            );
+        }
+        let count = self.clock.next().count();
+        self.layers.give(count, 1.0 / PEAK, to);
+    }
+}
+
+impl Maker for Carriers {
+    fn begin(&mut self, to: &mut Vec<Complex32>) {
+        (0..self.length() / 2).for_each(|_| self.letter(0, to));
+    }
+
+    fn next(&mut self, letters: &mut VecDeque<u8>, to: &mut Vec<Complex32>) {
+        self.letter(letters.pop_front().unwrap_or(0), to);
+    }
+
+    fn end(&mut self, to: &mut Vec<Complex32>) {
+        // Until the last letter is out completely.
+        (0..self.length() + 4).for_each(|_| self.letter(0, to));
+        self.layers.give(usize::MAX, 1.0 / PEAK, to);
+    }
+}
+
+struct Points {
+    clock: Clock,
+    way: hell::Way,
+    phase: f64,
+    before: bool,
+}
+
+impl Points {
+    fn letter(&mut self, letter: u8, to: &mut Vec<Complex32>) {
+        for point in hell::points(char::from(letter).encode_utf8(&mut [0; 4])) {
+            let (before, now) = (f64::from(self.before), f64::from(point));
+            self.before = point;
+            for part in self.clock.next() {
+                // How black it is, with soft edges.
+                let turn = 0.5 - 0.5 * (std::f64::consts::PI * (part / 0.3).min(1.0)).cos();
+                let level = before + (now - before) * turn;
+                to.push(match self.way {
+                    hell::Way::Carrier => Complex32::new(level as f32, 0.0),
+                    hell::Way::Shift(shift) => {
+                        let hz = shift * (0.5 - level);
+                        self.phase = (self.phase + hz / f64::from(RATE)).fract();
+                        Complex32::from_polar(1.0, (TAU * self.phase) as f32)
+                    }
+                });
             }
         }
     }
-    normal(signal)
 }
 
-/// The strongest place becomes 1.
-fn normal(mut signal: Vec<Complex32>) -> Vec<Complex32> {
-    let most = signal
-        .iter()
-        .map(|x| x.norm_sqr())
-        .fold(1e-12, f32::max)
-        .sqrt();
-    signal.iter_mut().for_each(|x| *x /= most);
-    signal
-}
+impl Maker for Points {
+    fn begin(&mut self, to: &mut Vec<Complex32>) {
+        self.letter(b' ', to);
+    }
 
-fn points(text: &str, speed: f64, way: hell::Way) -> Vec<Complex32> {
-    let points = hell::points(&format!(" {text}  "));
-    let rate = speed * hell::HEIGHT as f64;
-    let count = samples(points.len() as f64 / rate);
-    // How black it is, with soft edges.
-    let level = |time: f64| {
-        let place = time * rate;
-        let at = |i: f64| {
-            let point = usize::try_from(i as i64).ok().and_then(|i| points.get(i));
-            if point == Some(&true) && i >= 0.0 {
-                1.0
-            } else {
-                0.0
-            }
-        };
-        let (now, part) = (place.floor(), place.fract());
-        let before = at(now - 1.0);
-        let turn = 0.5 - 0.5 * (std::f64::consts::PI * (part / 0.3).min(1.0)).cos();
-        before + (at(now) - before) * turn
-    };
-    match way {
-        hell::Way::Carrier => (0..count)
-            .map(|i| Complex32::new(level(i as f64 / f64::from(RATE)) as f32, 0.0))
-            .collect(),
-        hell::Way::Shift(shift) => follow(count, |time| shift * (0.5 - level(time))),
+    fn next(&mut self, letters: &mut VecDeque<u8>, to: &mut Vec<Complex32>) {
+        self.letter(letters.pop_front().unwrap_or(b' '), to);
+    }
+
+    fn end(&mut self, to: &mut Vec<Complex32>) {
+        (0..2).for_each(|_| self.letter(b' ', to));
     }
 }
