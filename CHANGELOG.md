@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.51.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.50.0...v0.51.0) (2026-12-27)
+
+
+### Features
+
+* **desktop:** tell programs which packet was sent last ([ab82dd0](https://github.com/perfect-sdr/perfect-sdr/commit/ab82dd024b5c0c1f4f8b26da7b896cbf3107e9ae))
+
 ## [0.50.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.49.0...v0.50.0) (2026-12-27)
 
 
