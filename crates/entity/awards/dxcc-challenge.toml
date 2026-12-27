@@ -5,6 +5,7 @@ short = "DXCC Challenge"
 about = "Every country counts once on each band from 160 to 6 m, without 60 m. 1000 are needed."
 link = "https://www.arrl.org/dxcc"
 counts = "entity"
+deleted = "no"
 per_band = true
 need = 1000
 levels = [1500, 2000, 2500, 3000]

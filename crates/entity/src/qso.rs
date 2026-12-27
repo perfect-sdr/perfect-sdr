@@ -2,6 +2,8 @@
 
 //! A contact with everything that can count for an award.
 
+use std::borrow::Cow;
+
 use perfect_sdr_logbook::Contact;
 
 use crate::country::{Countries, prefix};
@@ -172,15 +174,23 @@ impl Proofs {
     pub fn iter(self) -> impl Iterator<Item = Proof> {
         Proof::ALL.into_iter().filter(move |p| self.has(*p))
     }
+
+    /// Whether they have one in common.
+    pub fn meets(self, other: Proofs) -> bool {
+        self.0 & other.0 != 0
+    }
 }
 
 /// What can be collected.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
 pub enum Kind {
     /// DXCC entities, by number.
+    #[default]
     Entity,
     /// The countries of the WAE award, by prefix.
     European,
+    /// The countries of CQ in the whole world, by prefix: those of DXCC, and some islands and places by themselves.
+    CqCountry,
     CqZone,
     ItuZone,
     Continent,
@@ -198,10 +208,19 @@ pub enum Kind {
     OwnSota,
     OwnWwff,
     OwnGrid,
+    /// Cities, districts and wards of Japan, by their JCC, JCG and Ku numbers, and all three together.
+    Jcc,
+    Jcg,
+    Ku,
+    Aja,
+    /// The ten call areas of Japan.
+    JapanArea,
+    /// What stands in a field of ADIF, which the award names.
+    Field,
 }
 
 impl Kind {
-    const NAMES: [(&'static str, Kind); 19] = [
+    const NAMES: [(&'static str, Kind); 26] = [
         ("entity", Kind::Entity),
         ("european", Kind::European),
         ("cq_zone", Kind::CqZone),
@@ -221,10 +240,27 @@ impl Kind {
         ("own_sota", Kind::OwnSota),
         ("own_wwff", Kind::OwnWwff),
         ("own_grid", Kind::OwnGrid),
+        ("cq_country", Kind::CqCountry),
+        ("jcc", Kind::Jcc),
+        ("jcg", Kind::Jcg),
+        ("ku", Kind::Ku),
+        ("aja", Kind::Aja),
+        ("japan_area", Kind::JapanArea),
+        ("field", Kind::Field),
     ];
 
     pub fn named(name: &str) -> Option<Self> {
         Self::NAMES.iter().find(|n| n.0 == name).map(|n| n.1)
+    }
+
+    /// The name in a file.
+    pub fn name(self) -> &'static str {
+        let own = Self::NAMES.iter().find(|n| n.1 == self);
+        own.map_or("", |n| n.0)
+    }
+
+    pub fn all_names() -> Vec<&'static str> {
+        Self::NAMES.map(|n| n.0).to_vec()
     }
 
     /// All names, for messages.
@@ -251,9 +287,65 @@ pub struct Qso {
     pub relayed: bool,
     pub entity: Option<u16>,
     european: Option<String>,
+    cq_country: Option<String>,
     cq: Option<u8>,
     itu: Option<u8>,
     continent: String,
+    proved: Proofs,
+    credits: Vec<Credit>,
+}
+
+/// An entry of the fields for credits, such as "DXCC:card&lotw".
+#[derive(Clone, Debug, PartialEq)]
+struct Credit {
+    name: String,
+    /// With what it was confirmed, if that is said.
+    proofs: Proofs,
+    granted: bool,
+}
+
+fn credits(text: &str, granted: bool) -> impl Iterator<Item = Credit> {
+    let one = move |t: &str| {
+        let (name, proofs) = t.split_once(':').unwrap_or((t, ""));
+        let proof = |t: &str| {
+            let named = |p: &Proof| p.label().eq_ignore_ascii_case(t.trim());
+            Proof::ALL.into_iter().find(named)
+        };
+        let proofs: Vec<Proof> = proofs.split('&').filter_map(proof).collect();
+        Credit {
+            name: name.trim().to_uppercase(),
+            proofs: Proofs::of(&proofs),
+            granted,
+        }
+    };
+    text.split(',').map(one).filter(|c| !c.name.is_empty())
+}
+
+/// The digits of a number in a text such as "JCC 0101" or "0101 Sapporo".
+fn first_number(text: &str) -> &str {
+    let start = text
+        .find(|c: char| c.is_ascii_digit())
+        .unwrap_or(text.len());
+    let rest = &text[start..];
+    let end = rest.find(|c: char| !c.is_ascii_digit());
+    &rest[..end.unwrap_or(rest.len())]
+}
+
+/// The call area of a prefecture, by its number. A station can have kept the callsign from another one.
+fn japan_area(prefecture: &str) -> Option<&'static str> {
+    Some(match prefecture.trim().parse::<u8>().ok()? {
+        1 => "8",
+        2..=7 => "7",
+        8 | 9 => "0",
+        10..=17 => "1",
+        18..=21 => "2",
+        22..=27 => "3",
+        28..=30 => "9",
+        31..=35 => "4",
+        36..=39 => "5",
+        40..=47 => "6",
+        _ => return None,
+    })
 }
 
 /// The references in a field, which can have several with commas between, and the state behind an @.
@@ -298,6 +390,14 @@ impl Qso {
         let continent = continent.unwrap_or_default().to_uppercase();
         let part = found.and_then(|p| p.part).filter(|p| p.continent == "EU");
         let european = part.or(whole.filter(|e| e.continent == "EU"));
+        let cq_country = match found.and_then(|p| p.part).or(whole) {
+            Some(country) => Some(country.prefix.clone()),
+            None => entity.map(|n| n.to_string()),
+        };
+        let proved = |p: &Proof| matches!(contact.get(p.field()).trim(), "Y" | "V" | "y" | "v");
+        let proved: Vec<Proof> = Proof::ALL.into_iter().filter(proved).collect();
+        let granted = credits(contact.get("CREDIT_GRANTED"), true);
+        let credits = granted.chain(credits(contact.get("CREDIT_SUBMITTED"), false));
         let way = contact.get("PROP_MODE").trim().to_uppercase();
         let digits = |name: &str, places: usize| {
             let text = contact.get(name).trim();
@@ -326,41 +426,96 @@ impl Qso {
                 .or(found.map(|p| p.itu))
                 .or(whole.map(|e| e.itu)),
             continent,
+            cq_country,
+            proved: Proofs::of(&proved),
+            credits: credits.collect(),
             contact,
         }
     }
 
     /// Whether the other station confirmed it in this way.
     pub fn has(&self, proof: Proof) -> bool {
-        matches!(
-            self.contact.get(proof.field()).trim(),
-            "Y" | "V" | "y" | "v"
-        )
+        self.proved.has(proof)
     }
 
     /// Whether it was confirmed in one of these ways.
     pub fn has_any(&self, proofs: Proofs) -> bool {
-        proofs.iter().any(|p| self.has(p))
+        self.proved.meets(proofs)
     }
 
     /// Whether an award whose credits begin like this was already given for it.
     pub fn has_credit(&self, award: &str) -> bool {
-        let granted = self.contact.get("CREDIT_GRANTED").to_uppercase();
-        granted.split(',').any(|c| {
-            let name = c.split(':').next().unwrap_or_default().trim();
-            name.strip_prefix(award)
-                .is_some_and(|rest| rest.is_empty() || rest.starts_with('_'))
+        self.granted(award).next().is_some()
+    }
+
+    /// Whether the sponsor gave credit for one of these confirmations, and said so.
+    pub(crate) fn has_credit_by(&self, award: &str, proofs: Proofs) -> bool {
+        self.granted(award).any(|c| c.proofs.meets(proofs))
+    }
+
+    fn granted(&self, award: &str) -> impl Iterator<Item = &Credit> {
+        self.credits.iter().filter(move |c| {
+            let rest = c.name.strip_prefix(award);
+            c.granted && rest.is_some_and(|r| r.is_empty() || r.starts_with('_'))
         })
     }
 
-    /// Whether credit for such an award was asked for or given. `field` is that of ADIF.
-    pub(crate) fn names_credit(&self, field: &str, credit: &str) -> bool {
-        let all = self.contact.get(field);
-        !all.is_empty()
-            && all.split(',').any(|c| {
-                let name = c.split(':').next().unwrap_or_default().trim();
-                name.eq_ignore_ascii_case(credit)
-            })
+    /// Whether credit was asked for or given at all.
+    pub(crate) fn has_credits(&self) -> bool {
+        !self.credits.is_empty()
+    }
+
+    /// Whether this credit was given, or asked for.
+    pub(crate) fn names_credit(&self, credit: &str, granted: bool) -> bool {
+        let same = |c: &Credit| c.granted == granted && c.name.eq_ignore_ascii_case(credit);
+        self.credits.iter().any(same)
+    }
+
+    /// A field as it counts: what follows from the callsign is there too, and the band is as the app writes it.
+    pub fn value(&self, field: &str) -> Cow<'_, str> {
+        let number = |n: Option<u8>| n.map_or(String::new(), |n| n.to_string());
+        match field {
+            "BAND" => self.band.unwrap_or_default().into(),
+            "MODE" => self.contact.mode().into(),
+            "CONT" => self.continent.as_str().into(),
+            "DXCC" => self.entity.map_or(String::new(), |n| n.to_string()).into(),
+            "CQZ" => number(self.cq).into(),
+            "ITUZ" => number(self.itu).into(),
+            _ => self.contact.get(field).into(),
+        }
+    }
+
+    /// Grid squares with 2, 4 or 6 places. Squares that are not known so exactly are left out.
+    pub fn grids(&self, own: bool, places: usize) -> Vec<String> {
+        let fields = match own {
+            true => ["MY_GRIDSQUARE", "MY_VUCC_GRIDS"],
+            false => ["GRIDSQUARE", "VUCC_GRIDS"],
+        };
+        let square = |t: String| {
+            let cut = t.get(..places)?;
+            let is = cut.bytes().enumerate().all(|(i, c)| match i {
+                0 | 1 => (b'A'..=b'R').contains(&c),
+                2 | 3 => c.is_ascii_digit(),
+                _ => (b'A'..=b'X').contains(&c),
+            });
+            is.then(|| cut.to_string())
+        };
+        let mut all: Vec<String> = fields
+            .into_iter()
+            .flat_map(|name| references(self.contact.get(name)))
+            .filter_map(square)
+            .collect();
+        all.sort();
+        all.dedup();
+        all
+    }
+
+    /// What stands in a field, in capitals. Commas and semicolons separate several.
+    pub fn listed(&self, field: &str) -> Vec<String> {
+        let text = self.value(field);
+        let one = |t: &str| t.trim().to_uppercase();
+        let all = text.split([',', ';']).map(one);
+        all.filter(|t| !t.is_empty() && t != "0").collect()
     }
 
     /// As 20261224.
@@ -385,18 +540,12 @@ impl Qso {
             }
             all
         };
-        let squares = |texts: Vec<String>| -> Vec<String> {
-            let square = |t: &String| {
-                let four = t.get(..4)?.to_string();
-                let b = four.as_bytes();
-                let is = b[..2].iter().all(|c| (b'A'..=b'R').contains(c))
-                    && b[2..].iter().all(u8::is_ascii_digit);
-                is.then_some(four)
-            };
-            let mut all: Vec<String> = texts.iter().filter_map(square).collect();
-            all.sort();
-            all.dedup();
-            all
+        // Digits of a number of Japan, if it has so many.
+        let japan = |fits: fn(&str) -> Option<&str>| {
+            let is_there = self.entity == Some(339);
+            let number = first_number(self.contact.get("CNTY"));
+            let found = is_there.then(|| fits(number)).flatten();
+            found.map(String::from).into_iter().collect()
         };
         let number = |n: Option<u8>| n.iter().map(u8::to_string).collect();
         match kind {
@@ -414,7 +563,7 @@ impl Qso {
                 let county = self.contact.get("CNTY").trim().to_uppercase();
                 Some(county).filter(|c| !c.is_empty()).into_iter().collect()
             }
-            Kind::Grid => squares([field("GRIDSQUARE"), field("VUCC_GRIDS")].concat()),
+            Kind::Grid => self.grids(false, 4),
             Kind::Iota => field("IOTA"),
             Kind::Pota => sig("POTA_REF", "", "POTA"),
             Kind::Sota => sig("SOTA_REF", "", "SOTA"),
@@ -425,7 +574,37 @@ impl Qso {
             Kind::OwnPota => sig("MY_POTA_REF", "MY_", "POTA"),
             Kind::OwnSota => sig("MY_SOTA_REF", "MY_", "SOTA"),
             Kind::OwnWwff => sig("MY_WWFF_REF", "MY_", "WWFF"),
-            Kind::OwnGrid => squares([field("MY_GRIDSQUARE"), field("MY_VUCC_GRIDS")].concat()),
+            Kind::OwnGrid => self.grids(true, 4),
+            Kind::CqCountry => self.cq_country.iter().cloned().collect(),
+            // The wards of Tokyo are cities for this, those of the others belong to their city.
+            Kind::Jcc => japan(|n| match n.len() {
+                4 => Some(n),
+                6 if n.starts_with("10") => Some(n),
+                6 => n.get(..4),
+                _ => None,
+            }),
+            Kind::Jcg => japan(|n| (n.len() == 5).then_some(n)),
+            Kind::Ku => japan(|n| (n.len() == 6 && !n.starts_with("10")).then_some(n)),
+            Kind::Aja => japan(|n| (4..=6).contains(&n.len()).then_some(n)),
+            Kind::JapanArea if self.entity != Some(339) => Vec::new(),
+            Kind::JapanArea => {
+                let place = [
+                    self.contact.get("STATE"),
+                    self.contact.get("CNTY").get(..2).unwrap_or(""),
+                ];
+                let area = place.into_iter().find_map(japan_area).map(String::from);
+                // 7K1 to 7N4 and 8J1 are written another way: the first four are all in area 1.
+                let of_call = || {
+                    let prefix = prefix(self.contact.get("CALL"))?;
+                    match prefix.as_bytes() {
+                        [b'7', b'K'..=b'N', ..] => Some("1".to_string()),
+                        [.., digit] if digit.is_ascii_digit() => Some((*digit as char).to_string()),
+                        _ => None,
+                    }
+                };
+                area.or_else(of_call).into_iter().collect()
+            }
+            Kind::Field => Vec::new(),
         }
     }
 }
@@ -481,6 +660,42 @@ pub(crate) mod test {
         assert_eq!(q.keys(Kind::Sota), Vec::<String>::new());
         let q = qso("CALL=W1AW GRIDSQUARE=fn31pr VUCC_GRIDS=FN31,FN32,XX99,F VUCC=1");
         assert_eq!(q.keys(Kind::Grid), ["FN31", "FN32"]);
+        assert_eq!(q.grids(false, 2), ["FN"]);
+        assert_eq!(q.grids(false, 6), ["FN31PR"]);
+    }
+
+    #[test]
+    fn knows_the_countries_of_cq() {
+        let of = |text: &str| qso(text).keys(Kind::CqCountry).join(" ");
+        assert_eq!(of("CALL=IT9ABC"), "IT9");
+        assert_eq!(qso("CALL=IT9ABC").keys(Kind::Entity), ["248"]);
+        assert_eq!(of("CALL=IG9A"), "IG9");
+        assert_eq!(of("CALL=I1ABC"), "I");
+        assert_eq!(of("CALL=W1AW"), "K");
+        assert_eq!(of("CALL=Y21AA DXCC=229"), "229");
+    }
+
+    #[test]
+    fn knows_the_numbers_of_japan() {
+        let of = |kind, text: &str| qso(text).keys(kind).join(" ");
+        assert_eq!(of(Kind::Jcc, "CALL=JA8ABC CNTY=0101"), "0101");
+        assert_eq!(of(Kind::Jcc, "CALL=JA8ABC CNTY=010102"), "0101");
+        assert_eq!(of(Kind::Jcc, "CALL=JA1ABC CNTY=100101"), "100101");
+        assert_eq!(of(Kind::Ku, "CALL=JA1ABC CNTY=100101"), "");
+        assert_eq!(of(Kind::Ku, "CALL=JA8ABC CNTY=JCC010102"), "010102");
+        assert_eq!(of(Kind::Jcg, "CALL=JA8ABC CNTY=01001"), "01001");
+        assert_eq!(of(Kind::Jcc, "CALL=JA8ABC CNTY=01001"), "");
+        assert_eq!(of(Kind::Aja, "CALL=JA8ABC CNTY=01001"), "01001");
+        assert_eq!(of(Kind::Jcc, "CALL=DL1ABC CNTY=0101"), "");
+        for (text, area) in [
+            ("CALL=JA3ABC", "3"),
+            ("CALL=7M4ABC", "1"),
+            ("CALL=JA1ABC STATE=01", "8"),
+            ("CALL=JA1ABC/3", "3"),
+            ("CALL=DL3ABC", ""),
+        ] {
+            assert_eq!(of(Kind::JapanArea, text), area, "{text}");
+        }
     }
 
     #[test]

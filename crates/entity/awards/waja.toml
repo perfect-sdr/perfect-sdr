@@ -7,7 +7,8 @@ link = "https://www.jarl.org/English/4_Library/A-4-2_Awards/Award_Main.htm"
 counts = "state"
 need = 47
 within = [339]
-confirm = ["card", "LoTW"]
+confirm = ["card", "LoTW", "eQSL"]
+since = "1952-07-29"
 credit = "WAJA"
 
 [items]
@@ -58,3 +59,11 @@ credit = "WAJA"
 "45" = "Miyazaki"
 "46" = "Kagoshima"
 "47" = "Okinawa"
+
+[[rows]]
+label = "QRP"
+where = ["TX_PWR at most 5"]
+
+[[rows]]
+label = "QRPp"
+where = ["TX_PWR at most 0.5"]
