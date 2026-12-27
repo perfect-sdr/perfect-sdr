@@ -6,6 +6,7 @@
 
 mod agc;
 mod demod;
+pub mod digital;
 mod fir;
 pub mod ft8;
 pub mod identify;
