@@ -139,6 +139,14 @@ const ABOUT: &[(&str, &str)] = &[
         "Lets assistants on this computer use the app.",
     ),
     (
+        crate::mcp::PASSWORD,
+        "Without one, any program on this computer can connect.",
+    ),
+    (
+        crate::mcp::ALLOWED,
+        "Addresses in your network. They need the password too.",
+    ),
+    (
         "Show info buttons",
         "A small i beside every control explains what it does.",
     ),

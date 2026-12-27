@@ -411,7 +411,7 @@ fn the_server_lets_no_web_page_in() {
     let port = free.local_addr().unwrap().port();
     drop(free);
     let (requests, mut asked) = mcp::requests();
-    let server = mcp::Server::start(port, requests).unwrap();
+    let server = mcp::Server::start(port, mcp::Access::default(), requests.clone()).unwrap();
     let answering = std::thread::spawn(move || {
         let request = asked.blocking_recv().unwrap();
         assert_eq!(request.tool, "state");
@@ -458,6 +458,60 @@ fn the_server_lets_no_web_page_in() {
         assert!((400..500).contains(&status), "{header:?}: {status} {text}");
     }
     drop(server);
+
+    // The next one gets the same port at once, and wants a password. Other computers could connect to it.
+    let (access, problem) = mcp::Access::new("a long password", "192.168.77.0/24");
+    assert_eq!(problem, None);
+    let server = mcp::Server::start(port, access, requests).unwrap();
+    assert!(server.access().is_open());
+    for wrong in [
+        &[][..],
+        &[("Authorization", "Bearer wrong")],
+        &[("Authorization", "a long password")],
+    ] {
+        let (status, text) = post(wrong, list.clone());
+        assert_eq!(status, 401, "{wrong:?}: {text}");
+        assert!(!text.contains("a long password"));
+    }
+    let right = ("Authorization", "Bearer a long password");
+    let (status, text) = post(&[right], list.clone());
+    assert_eq!(status, 200, "{text}");
+    // Not even with the password.
+    let (status, _) = post(&[right, ("Origin", "http://127.0.0.1")], list);
+    assert_eq!(status, 403);
+    drop(server);
+}
+
+/// An assistant neither sees the password nor decides who may connect.
+#[gpui::test]
+fn only_a_person_says_who_controls_the_app(cx: &mut TestAppContext) {
+    let mut app = Running::start(cx, Device::Computer);
+    for (name, value) in [(mcp::PASSWORD, "x"), (mcp::ALLOWED, "192.168.1.20")] {
+        assert!(
+            app.try_call("set", json!({"values": {name: value}}))
+                .is_err()
+        );
+        assert_eq!(app.look(|s| s.text(name).to_string()), "");
+    }
+    app.look(|s| {
+        s.texts.insert(mcp::ALLOWED, "192.168.1.20".into());
+        assert!(!s.access().0.is_open());
+        assert!(s.far_words().contains("password"), "{}", s.far_words());
+        s.make_mcp_password();
+        assert!(s.access().0.is_open());
+        s.copy_command();
+        let command = s.copy.clone().unwrap();
+        assert!(command.contains(s.text(mcp::PASSWORD)), "{command}");
+    });
+    let password = app.look(|s| s.text(mcp::PASSWORD).to_string());
+    assert_eq!(app.state()["texts"][mcp::PASSWORD], "(set)");
+    app.wait(5.0);
+    // Kept in the file that is never copied, and not in the settings.
+    let folder = crate::config::folder().unwrap();
+    let read = |name: &str| std::fs::read_to_string(folder.join(name)).unwrap();
+    assert!(read("accounts.json").contains(&password));
+    assert!(!read("desktop.conf").contains(&password));
+    assert!(read("desktop.conf").contains("192.168.1.20"));
 }
 
 #[gpui::test]

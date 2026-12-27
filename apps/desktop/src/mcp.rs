@@ -3,7 +3,8 @@
 //! Lets assistants such as Claude use the app through the Model Context Protocol.
 //!
 //! Off until it is switched on in the settings. It listens only on this computer, and refuses requests that a web
-//! page in a browser could send. What the tools do is in [`crate::commands`].
+//! page in a browser could send. Other computers can connect if a person names their addresses and sets a password,
+//! see [`access`]. What the tools do is in [`crate::commands`].
 
 use std::io::Write;
 use std::net::{Ipv4Addr, TcpListener};
@@ -12,8 +13,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use base64::Engine as _;
+use hyper::service::service_fn;
 use hyper_util::rt::TokioIo;
-use hyper_util::service::TowerToHyperService;
 use perfect_sdr_engine::Recording;
 use rmcp::model::*;
 use rmcp::service::RequestContext;
@@ -24,6 +25,12 @@ use serde_json::{Value, json};
 use tokio::sync::{mpsc, oneshot};
 
 use crate::commands::{self, Arguments, Outcome};
+
+mod access;
+mod page;
+
+use access::Guard;
+pub use access::{ALLOWED, Access, PASSWORD, new_password};
 
 /// 73 are the best regards in Morse code.
 pub const PORT: u16 = 7373;
@@ -43,25 +50,42 @@ pub fn requests() -> (Requests, mpsc::UnboundedReceiver<Request>) {
 
 /// Runs until dropped.
 pub struct Server {
-    _stop: oneshot::Sender<()>,
+    access: Access,
+    stop: Option<oneshot::Sender<()>>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+impl Drop for Server {
+    /// Waits until the port is free, because the next one may want it at once.
+    fn drop(&mut self) {
+        self.stop.take();
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
 }
 
 impl Server {
-    pub fn start(port: u16, requests: Requests) -> Result<Self, String> {
-        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port)).map_err(|e| e.to_string())?;
+    pub fn start(port: u16, access: Access, requests: Requests) -> Result<Self, String> {
+        let place = match access.is_open() {
+            true => Ipv4Addr::UNSPECIFIED,
+            false => Ipv4Addr::LOCALHOST,
+        };
+        let listener = TcpListener::bind((place, port)).map_err(|e| e.to_string())?;
         listener.set_nonblocking(true).map_err(|e| e.to_string())?;
         let (stop, stopped) = oneshot::channel();
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
             .map_err(|e| e.to_string())?;
-        std::thread::Builder::new()
+        let guard = Guard::new(access.clone());
+        let thread = std::thread::Builder::new()
             .name("mcp".into())
             .spawn(move || {
                 runtime.block_on(async {
                     tokio::select! {
                         _ = stopped => {}
-                        result = serve(listener, requests) => {
+                        result = serve(listener, guard, requests) => {
                             if let Err(e) = result {
                                 log::error!(target: "mcp", "{e}");
                             }
@@ -72,35 +96,62 @@ impl Server {
                 runtime.shutdown_background();
             })
             .map_err(|e| e.to_string())?;
-        Ok(Self { _stop: stop })
+        Ok(Self {
+            access,
+            stop: Some(stop),
+            thread: Some(thread),
+        })
+    }
+
+    /// Who may connect to it.
+    pub fn access(&self) -> &Access {
+        &self.access
     }
 }
 
-async fn serve(listener: TcpListener, requests: Requests) -> std::io::Result<()> {
+async fn serve(listener: TcpListener, guard: Guard, requests: Requests) -> std::io::Result<()> {
     let listener = tokio::net::TcpListener::from_std(listener)?;
     // The default accepts only local names as host. No web page has a reason to connect, so all are refused.
     let config = StreamableHttpServerConfig::default()
         .with_legacy_session_mode(false)
         .with_json_response(true)
         .enforce_origin_validation();
-    let service = StreamableHttpService::new(
-        move || {
+    let service = |config| {
+        let requests = requests.clone();
+        let handler = move || {
             Ok(Handler {
                 requests: requests.clone(),
             })
-        },
-        Arc::new(LocalSessionManager::default()),
-        config,
-    );
+        };
+        StreamableHttpService::new(handler, Arc::new(LocalSessionManager::default()), config)
+    };
+    // Other computers know this one by any name. They need the password, which no web page has.
+    let far = service(config.clone().disable_allowed_hosts());
+    let near = service(config);
+    let guard = Arc::new(guard);
     loop {
-        let (stream, _) = match listener.accept().await {
+        let (stream, from) = match listener.accept().await {
             Ok(accepted) => accepted,
             Err(_) => {
                 tokio::time::sleep(Duration::from_millis(100)).await;
                 continue;
             }
         };
-        let service = TowerToHyperService::new(service.clone());
+        let from = from.ip();
+        if !guard.may_connect(from) {
+            continue;
+        }
+        let service = if from.is_loopback() { &near } else { &far }.clone();
+        let guard = guard.clone();
+        let service = service_fn(move |request: hyper::Request<hyper::body::Incoming>| {
+            let (service, guard) = (service.clone(), guard.clone());
+            async move {
+                Ok::<_, std::convert::Infallible>(match guard.refuses(from, request.headers()) {
+                    Some(answer) => answer,
+                    None => service.handle(request).await,
+                })
+            }
+        });
         tokio::spawn(async move {
             // Fails when the other side goes away, which is not worth a word.
             let _ = hyper::server::conn::http1::Builder::new()

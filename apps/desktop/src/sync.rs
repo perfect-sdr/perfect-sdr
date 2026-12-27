@@ -18,6 +18,7 @@ use serde_json::{Value, json};
 
 use crate::config::{self, Config};
 use crate::journal;
+use crate::mcp;
 use crate::orbit_data::agent;
 use crate::own;
 use crate::scope::Palette;
@@ -41,7 +42,7 @@ pub const PLACES: &[&str] = &[HERE, FOLDER, SERVER, GOOGLE];
 /// The text that is never shown, never told to other programs and not in the settings file.
 pub const PASSWORD: &str = "Server password";
 /// All texts of this kind.
-pub const SECRETS: [&str; 2] = [PASSWORD, transceiver::PASSWORD];
+pub const SECRETS: [&str; 3] = [PASSWORD, transceiver::PASSWORD, mcp::PASSWORD];
 /// The texts that say where the data goes.
 const FIELDS: [&str; 4] = ["Sync folder", "Server address", "Server user", PASSWORD];
 
@@ -164,6 +165,8 @@ struct Accounts {
     password: String,
     /// For the network port of an Icom.
     transceiver: String,
+    /// For programs that control the app.
+    mcp: String,
     /// Lasting access to the files of the app in Google Drive.
     google: String,
 }
@@ -187,6 +190,7 @@ impl Accounts {
         Self {
             password: text("server_password"),
             transceiver: text("transceiver_password"),
+            mcp: text("mcp_password"),
             google: text("google"),
         }
     }
@@ -194,7 +198,8 @@ impl Accounts {
     fn save(&self, path: &Path) -> std::io::Result<()> {
         use std::io::Write;
         let text = json!({
-            "server_password": self.password, "transceiver_password": self.transceiver, "google": self.google,
+            "server_password": self.password, "transceiver_password": self.transceiver,
+            "mcp_password": self.mcp, "google": self.google,
         })
         .to_string();
         if let Some(folder) = path.parent() {
@@ -450,6 +455,8 @@ impl Station {
         self.texts.insert(PASSWORD, password);
         let password = self.shared.accounts.transceiver.clone();
         self.texts.insert(transceiver::PASSWORD, password);
+        let password = self.shared.accounts.mcp.clone();
+        self.texts.insert(mcp::PASSWORD, password);
         if Accounts::path().is_some_and(|p| had_own_server(&p)) {
             self.forget_own_server();
         }
@@ -561,6 +568,7 @@ impl Station {
         let accounts = Accounts {
             password: self.text(PASSWORD).into(),
             transceiver: self.text(transceiver::PASSWORD).into(),
+            mcp: self.text(mcp::PASSWORD).into(),
             google: self.shared.accounts.google.clone(),
         };
         if self.shared.accounts != accounts {
@@ -864,6 +872,8 @@ mod tests {
             "size.map",
             "view.Bandwidth",
             "set.Server password",
+            "set.MCP password",
+            "set.Computers that may connect",
             "set.Send error reports",
             "set.Keep data in",
             "set.Microphone",
@@ -998,6 +1008,7 @@ mod tests {
         let accounts = Accounts {
             password: "a \"b\"".into(),
             transceiver: "d".into(),
+            mcp: "e".into(),
             google: "c".into(),
         };
         accounts.save(&path).unwrap();

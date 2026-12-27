@@ -473,7 +473,10 @@ impl Station {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let editing = self.editing == Some(name);
-        let text = self.text(name).to_string();
+        let text = match crate::sync::SECRETS.contains(&name) {
+            true => "\u{2022}".repeat(self.text(name).chars().count()),
+            false => self.text(name).to_string(),
+        };
         let blank = text.is_empty() && !editing;
         entry(name)
             .relative()

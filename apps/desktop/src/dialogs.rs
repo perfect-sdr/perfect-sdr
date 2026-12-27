@@ -14,6 +14,7 @@ use crate::cards;
 use crate::correct;
 use crate::help;
 use crate::journal;
+use crate::mcp;
 use crate::orbit;
 use crate::own;
 use crate::passes;
@@ -333,6 +334,22 @@ fn all_items(page: &str, way: &str) -> Vec<(&'static str, Item)> {
                     s.serves().then_some(("Copy", Station::copy_address))
                 }),
             ),
+            (mcp::PASSWORD, Text("None")),
+            (
+                "New password",
+                State(
+                    |_| "Made up and copied".into(),
+                    |_| Some(("Make one", Station::make_mcp_password)),
+                ),
+            ),
+            (mcp::ALLOWED, Text("Such as 192.168.1.20")),
+            (
+                "Address for other computers",
+                State(Station::far_words, |s| {
+                    s.far_address()
+                        .map(|_| ("Copy", Station::copy_far_address as fn(&mut Station)))
+                }),
+            ),
             (
                 "Add to Claude Code",
                 State(
@@ -463,28 +480,6 @@ impl Station {
                 "Type a grid locator, such as JO40".into()
             }
             None => "This is not a grid locator".into(),
-        }
-    }
-
-    fn mcp_address(&self) -> String {
-        format!("http://127.0.0.1:{}/mcp", self.port)
-    }
-
-    fn copy_address(&mut self) {
-        self.copy = Some(self.mcp_address());
-    }
-
-    fn copy_command(&mut self) {
-        self.copy = Some(format!(
-            "claude mcp add --transport http perfect-sdr {}",
-            self.mcp_address()
-        ));
-    }
-
-    fn mcp_words(&self) -> String {
-        match self.serves() {
-            true => self.mcp_address(),
-            false => "Off".into(),
         }
     }
 
@@ -857,8 +852,9 @@ impl Station {
             ("Display" | "Keyboard", _) => "",
             ("About", _) => self.updates.by_hand(),
             ("Control", _) => {
-                "Lets Claude and other assistants on this computer use everything in the app. \
-                 Only you can switch the microphone on."
+                "Lets Claude and other assistants use everything in the app. Only you can switch the microphone on. Without \
+                 a password any program on this computer can connect. Other computers need the password, and their address \
+                 has to be above. What they send is not encrypted, so allow them only in a network you trust."
             }
             (journal::PAGE, _) => {
                 "The log and the reports stay on this device. With Send error reports on, the reports go to the developer: the \

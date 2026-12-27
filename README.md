@@ -435,7 +435,15 @@ claude mcp add --transport http perfect-sdr http://127.0.0.1:7373/mcp
 
 An assistant can read the state, update the app, scan bands, use radios, receivers, screens, switches and options, search and change the logbook and the memories, find and run every function that Ctrl+K knows, look at SSTV pictures, measure and record the sound of
 each side, measure and identify signals, and take pictures of the window (only on Linux). For everything else it can click and type in the window.
-There is no password: any program on this computer can connect while it is on, but no other computer and no web page.
+Without a password any program on this computer can connect while it is on. With an **MCP password** they have to send it, and
+**Add to Claude Code** copies a command that does. No web page can connect, and no other computer unless you allow it: enter its
+address, or that of your home network, such as `192.168.1.0/24`, under **Computers that may connect**, and choose a password with
+at least 12 letters. **New password** makes a good one up and copies it. Only private networks are accepted, because nothing is encrypted on the way:
+
+```bash
+claude mcp add --transport http perfect-sdr http://192.168.1.10:7373/mcp --header "Authorization: Bearer PASSWORD"
+```
+
 The microphone can only be switched on by hand, in the app.
 
 | Action | How |

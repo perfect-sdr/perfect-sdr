@@ -30,6 +30,7 @@ use crate::choice::At;
 use crate::config;
 use crate::dialogs::PAGES;
 use crate::journal;
+use crate::mcp;
 use crate::orbit::{Outlook, SATELLITES, Satellite};
 use crate::own;
 use crate::panels::{CHOICES, GROUPS};
@@ -2101,6 +2102,9 @@ impl Station {
             }
             if [sound::SPEAKER_NAME, sound::MICROPHONE_NAME].contains(&field) {
                 return Err("Set Speaker or Microphone instead".into());
+            }
+            if [mcp::PASSWORD, mcp::ALLOWED].contains(&field) {
+                return Err("Only the person can say in the app who may control it".into());
             }
             if ADDRESSES.contains(&field) {
                 return Err("Use radio with action=connect for addresses".into());

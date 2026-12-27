@@ -686,7 +686,19 @@ const TEXTS: &[(&str, &str)] = &[
     ),
     (
         "Control through MCP",
-        "Claude and other assistants can then see and use everything in this app. Only programs on this computer can connect.",
+        "Claude and other assistants can then see and use everything in this app. Programs on this computer can connect, others only if you allow it below.",
+    ),
+    (
+        "MCP password",
+        "Programs have to send it to control the app. Without one, any program on this computer can. It is kept on this computer only, in a file that only you can read.",
+    ),
+    (
+        "Computers that may connect",
+        "The addresses of other computers in your network, such as 192.168.1.20, with a comma between them, or a whole network such as 192.168.1.0/24. They also need the password, with 12 letters or more. Empty is only this computer.",
+    ),
+    (
+        "Address for other computers",
+        "What an assistant on another computer connects to. Its messages, also the password, are not encrypted on their way.",
     ),
     (
         "Address for MCP",

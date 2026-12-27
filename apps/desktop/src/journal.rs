@@ -361,7 +361,7 @@ impl Station {
                 all.push((text.to_string(), instead));
             }
         };
-        for name in [sync::PASSWORD, transceiver::PASSWORD] {
+        for name in sync::SECRETS {
             add(self.text(name), "(secret)");
         }
         add(self.shared.google_access(), "(secret)");

@@ -1040,6 +1040,8 @@ impl Station {
                 (transceiver::ADDRESS, String::new()),
                 (transceiver::USER, String::new()),
                 (transceiver::PASSWORD, String::new()),
+                (mcp::PASSWORD, String::new()),
+                (mcp::ALLOWED, String::new()),
             ]),
             opens_full: start.config.main.as_ref().is_some_and(|p| p.full),
             config: start.config,
@@ -1382,6 +1384,7 @@ impl Station {
             self.follow_sync();
             self.share_designs();
             self.follow_journal();
+            self.follow_access();
         }
         if let Some(page) = self.shared.open.take() {
             cx.open_url(&page);
@@ -1823,12 +1826,17 @@ impl Station {
         self.server.is_some()
     }
 
-    /// Starts or stops the server that lets other programs on this computer control the app.
-    fn serve(&mut self, on: bool) {
+    /// Who may connect to it.
+    pub fn served(&self) -> Option<&mcp::Access> {
+        self.server.as_ref().map(mcp::Server::access)
+    }
+
+    /// Starts or stops the server that lets other programs control the app.
+    pub fn serve(&mut self, on: bool) {
         self.server = None;
         // Several tests at once would want the same port, which the real app may have too.
         if on && !cfg!(test) {
-            match mcp::Server::start(self.port, self.requests.clone()) {
+            match mcp::Server::start(self.port, self.access().0, self.requests.clone()) {
                 Ok(server) => self.server = Some(server),
                 Err(e) => self.complain("mcp", format!("MCP on port {}: {e}", self.port)),
             }

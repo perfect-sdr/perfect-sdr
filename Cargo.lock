@@ -4307,6 +4307,7 @@ dependencies = [
  "gpui_platform",
  "gpui_platform_ios",
  "gpui_renderer_wgpu",
+ "http-body-util",
  "hyper",
  "hyper-util",
  "image",
