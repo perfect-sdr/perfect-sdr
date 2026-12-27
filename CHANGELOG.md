@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.48.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.47.0...v0.48.0) (2026-12-27)
+
+
+### Features
+
+* **desktop:** send digital modes, APRS, Morse code from ready texts and SSTV pictures ([324a45a](https://github.com/perfect-sdr/perfect-sdr/commit/324a45a5e31ac6f53fa908b26e695d75e15dd428))
+* **dsp:** make digital modes while a text is typed, and pictures ([751f197](https://github.com/perfect-sdr/perfect-sdr/commit/751f1973c8e0b3574f9cd1fcc8f94fa7189b428b))
+
 ## [0.47.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.46.1...v0.47.0) (2026-12-27)
 
 
