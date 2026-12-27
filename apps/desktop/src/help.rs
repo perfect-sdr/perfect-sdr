@@ -1311,7 +1311,8 @@ pub fn text(key: &str) -> &'static str {
         .chain(crate::ft8::send::HELP)
         .chain(crate::online_logs::HELP)
         .chain(crate::log_tools::HELP)
-        .chain(crate::transceiver::HELP);
+        .chain(crate::transceiver::HELP)
+        .chain(crate::digital::HELP);
     let found = all.find(|t| t.0 == key).map(|t| t.1);
     found.unwrap_or_else(|| crate::modules::help(key))
 }

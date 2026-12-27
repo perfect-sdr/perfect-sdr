@@ -17,6 +17,7 @@ mod config;
 mod controls;
 mod correct;
 mod dialogs;
+mod digital;
 mod draw;
 mod files;
 mod ft8;

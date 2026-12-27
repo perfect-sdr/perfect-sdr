@@ -41,6 +41,7 @@ impl Station {
             .pb(px(tight(10.0)))
             .child(self.panes(cx))
             .children(self.morse(cx))
+            .children(self.digital_text(cx))
             .into_any_element();
         let deck = self.deck(cx).map(IntoElement::into_any_element);
         [head, panes].into_iter().chain(deck).collect()
@@ -69,7 +70,8 @@ impl Station {
                     .min_w_0()
                     .min_h_0()
                     .child(self.panes(cx))
-                    .children(self.morse(cx)),
+                    .children(self.morse(cx))
+                    .children(self.digital_text(cx)),
             )
             .children(self.beside(cx).into_iter().flatten());
         vec![head, body.into_any_element()]
@@ -78,6 +80,12 @@ impl Station {
     /// The text of Morse code, below the waterfall.
     pub(super) fn morse(&self, cx: &mut Context<Self>) -> Option<Div> {
         let strip = self.morse_strip(chip("clear morse", "Clear", false), cx)?;
+        Some(strip.mt(px(8.0)).rounded(px(tight(14.0))))
+    }
+
+    /// What is read from data, below the waterfall too.
+    pub(super) fn digital_text(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let strip = self.digital_strip(chip, cx)?;
         Some(strip.mt(px(8.0)).rounded(px(tight(14.0))))
     }
 

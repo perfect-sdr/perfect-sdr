@@ -48,6 +48,7 @@ impl Station {
             column()
                 .child(self.sheet_head("Mode and filter", cx))
                 .child(columns(3, modes))
+                .child(self.switch_row(crate::digital::SWITCH, crate::digital::SWITCH, cx))
                 .child(
                     self.filter(rx, radio)
                         .relative()

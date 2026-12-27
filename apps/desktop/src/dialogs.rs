@@ -12,6 +12,7 @@ use perfect_sdr_engine::usb;
 use crate::card;
 use crate::cards;
 use crate::correct;
+use crate::digital;
 use crate::help;
 use crate::journal;
 use crate::mcp;
@@ -61,7 +62,7 @@ pub enum Item {
 /// Label of a button and what it does.
 pub type Deed = (&'static str, fn(&mut Station));
 
-pub const PAGES: [&str; 19] = [
+pub const PAGES: [&str; 20] = [
     "Station",
     modules::PAGE,
     "Radios",
@@ -74,6 +75,7 @@ pub const PAGES: [&str; 19] = [
     "Propagation",
     "Recording",
     "Transmit",
+    digital::PAGE,
     "Sync",
     online_logs::PAGE,
     "Keyboard",
@@ -187,6 +189,7 @@ fn all_items(page: &str, way: &str) -> Vec<(&'static str, Item)> {
             items
         }
         modules::PAGE => modules::settings(),
+        digital::PAGE => digital::settings(),
         "Audio" => vec![
             (sound::SPEAKER, Devices),
             (
@@ -950,6 +953,7 @@ dim(crate::phone::KINDS)
             }
             ("Transceiver", way) => transceiver::setup::note(way),
             (rotor::PAGE, way) => rotor::note(way),
+            (digital::PAGE, _) => digital::NOTE,
             ("Station", _) => {
                 "The place is used for satellites and distances. The callsign and the place are written into new contacts, and \
                  stay on this device until you switch on sync or share a logbook."
@@ -1245,6 +1249,7 @@ dim(crate::phone::KINDS)
             transceiver::setup::KEYING => transceiver::setup::KEYINGS,
             crate::remote::DATA => crate::remote::AMOUNTS,
             transceiver::FOLLOW => transceiver::FOLLOWS,
+            digital::MODE => return digital::modes(),
             rotor::TYPE => rotor::TYPES,
             rotor::BAUD => rotor::BAUDS,
             rotor::AXES => rotor::AXES_ALL,

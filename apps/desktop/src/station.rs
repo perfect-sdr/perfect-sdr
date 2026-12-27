@@ -836,6 +836,8 @@ pub struct Station {
     pub photo: bool,
     pub pictures: crate::sstv::Pictures,
     pub ft8: crate::ft8::Ft8,
+    /// What is read from data, see `digital.rs`.
+    pub digital: crate::digital::Desk,
     /// The strip with the text of Morse code was made larger.
     pub morse_large: bool,
     /// Device of the radio that is being recorded, for each of [`RECORDINGS`].
@@ -1161,6 +1163,7 @@ impl Station {
             photo: false,
             ft8: Default::default(),
             pictures: Default::default(),
+            digital: Default::default(),
             morse_large: false,
             recording: [None; 2],
             tests: Default::default(),
@@ -1242,6 +1245,7 @@ impl Station {
             ])
             .into_iter()
             .chain(rotor::OPTIONS)
+            .chain(crate::digital::OPTIONS)
             .collect(),
             choices: HashMap::new(),
             records,
@@ -1480,6 +1484,7 @@ impl Station {
         self.at(At::On(Screen::Satellites), Self::follow_satellites);
         self.at(At::On(Screen::Receive), Self::follow_transceiver);
         self.follow_rotator();
+        self.follow_digital(cx);
         self.at(At::On(Screen::Satellites), Self::note_transponder);
         self.at(At::On(self.talking_screen()), Self::follow_transponder);
         self.follow_propagation(cx);
@@ -2917,7 +2922,7 @@ impl Station {
         all.map(|(i, r)| Mark {
             number: i + 1,
             frequency: r.received(),
-            edges: r.edges(),
+            edges: self.digital_edges(r).unwrap_or(r.edges()),
             selected: i == self.selected(),
         })
         .collect()
@@ -3049,7 +3054,10 @@ impl Station {
             .0;
         // Fine enough for every mode, coarse enough to hit a channel.
         let mode = self.receiver().filter(|r| r.device == device);
-        let fine = mode.map_or(2.5e3, |r| r.mode.raster());
+        let fine = match self.picks_digital(device) {
+            true => 10.0,
+            false => mode.map_or(2.5e3, |r| r.mode.raster()),
+        };
         let raster = match radio.span {
             span if span > 1e6 && fine == 2.5e3 => 25e3,
             _ => fine,
@@ -3257,7 +3265,9 @@ impl Station {
             self.dragging = Some(Drag::Box);
         } else if self.on_edge(device, position) {
             self.dragging = Some(Drag::Edge(device));
-        } else if let Some(hz) = self.frequency_at(device, position) {
+        } else if let Some(hz) = self.frequency_at(device, position)
+            && let Some(hz) = self.pick_digital(device, hz)
+        {
             self.tune_radio(device, hz);
         }
     }

@@ -426,7 +426,7 @@ impl Station {
         }
 
         // Things to do that are only beside a list, in a menu or on a key.
-        let more: [Extra; 17] = [
+        let more: [Extra; 19] = [
             ("Look up callsign", "Awards", "Look up", |s| {
                 s.show(Screen::Awards);
                 s.edit(crate::lookup::FIND);
@@ -451,6 +451,18 @@ impl Station {
                 s.show_memories();
                 s.save_memory();
             }),
+            (
+                "Receive APRS",
+                "Digital modes",
+                "Receive APRS",
+                Self::receive_aprs,
+            ),
+            (
+                "Clear digital text",
+                "Digital modes",
+                crate::digital::SWITCH,
+                Self::clear_digital,
+            ),
             ("Tune up", "Frequency", "Tune up or down", |s| s.nudge(1.0)),
             ("Tune down", "Frequency", "Tune up or down", |s| {
                 s.nudge(-1.0)

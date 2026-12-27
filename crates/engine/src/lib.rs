@@ -8,6 +8,7 @@
 //! An interface sends commands through [`Engine`] and reads [`Status`] and the spectrum whenever it draws.
 
 mod audio;
+mod digital;
 mod examine;
 mod file;
 mod history;
@@ -37,15 +38,23 @@ pub use audio::{
     AudioOutput, AudioReceiver, Delay, Device as SoundDevice, Ear, Microphone, OutputState, Over,
     OverState, Playback, Recording, Side, Sound, Voice, Wish, microphones, use_no_devices,
 };
+use digital::Reader;
+pub use digital::{Digital, DigitalReading, HeardPacket, Work as DigitalWork};
 use examine::Examiner;
 pub use examine::{Examination, Examined, Progress};
 use file::{Early, Recorder};
 pub use file::{Format, Recorded};
 use history::{Block, History, Past, Replay, value};
 use pace::Pace;
+pub use perfect_sdr_dsp::digital::{
+    Mode as DigitalMode, ROWS as DIGITAL_ROWS, Station as DigitalStation,
+};
 pub use perfect_sdr_dsp::ft8;
 pub use perfect_sdr_dsp::identify::{Finding, Guess, Kind as SignalKind, LEAST_SNR};
 pub use perfect_sdr_dsp::morse::Reading as MorseReading;
+pub use perfect_sdr_dsp::packet::{
+    Kind as PacketKind, Report as PacketReport, Way as PacketWay, symbol_name,
+};
 use perfect_sdr_dsp::qo100::Heard;
 pub use perfect_sdr_dsp::qo100::{Lock as BeaconLock, Report as TransponderReport};
 pub use perfect_sdr_dsp::sstv::{Mode as PictureMode, Picture};
@@ -336,6 +345,8 @@ enum Command {
     PictureChannel(Option<PictureChannel>),
     ClearMorse,
     Slots(Option<SlotChannel>),
+    Digital(Option<Digital>),
+    ClearDigital,
     Examine(Option<(f64, f64)>),
     History(Duration, Duration),
     Rewind(Option<Instant>),
@@ -355,6 +366,8 @@ struct Shared {
     morse: Arc<Mutex<MorseReading>>,
     slots: Arc<Mutex<VecDeque<Slot>>>,
     slot_rows: Mutex<VecDeque<SpectrumFrame>>,
+    digital: Arc<Mutex<DigitalReading>>,
+    digital_plan: Mutex<Option<Digital>>,
     transponder: Arc<Mutex<Option<TransponderReport>>>,
     examination: Arc<examine::Shared>,
     tape: Mutex<Option<Tape>>,
@@ -412,6 +425,7 @@ impl Engine {
             telegraph: Telegraph::start(shared.morse.clone()),
             slots: None,
             slot_rows: Rows::new(),
+            digital: None,
             picture_mode: None,
             picture_channel: None,
             picture_demod: None,
@@ -584,6 +598,26 @@ impl Engine {
     /// The rows for a waterfall of the channel in which slots are read, one for each [`SLOT_ROW`] since the last call.
     pub fn take_slot_rows(&self) -> Vec<SpectrumFrame> {
         lock(&self.shared.slot_rows).drain(..).collect()
+    }
+
+    /// Reads text or packets near the frequency of the receiver, no matter in which mode that is. `None` ends it.
+    pub fn set_digital(&self, digital: Option<Digital>) {
+        // An interface may send the same all the time.
+        let mut sent = lock(&self.shared.digital_plan);
+        if *sent != digital {
+            *sent = digital;
+            self.send(Command::Digital(digital));
+        }
+    }
+
+    /// What [`Engine::set_digital`] has read so far. It stays after the end.
+    pub fn digital(&self) -> DigitalReading {
+        lock(&self.shared.digital).clone()
+    }
+
+    /// Forgets the text and the packets of [`Engine::digital`].
+    pub fn clear_digital(&self) {
+        self.send(Command::ClearDigital);
     }
 
     /// Finds out what kind of signal is between two frequencies in Hz. This takes a few seconds; the answer is in
@@ -878,6 +912,7 @@ struct Worker {
     slots: Option<(Slots, SlotChannel, Option<Demodulator>)>,
     /// Its waterfall.
     slot_rows: Rows,
+    digital: Option<Reader>,
     picture_mode: Option<PictureMode>,
     /// `None` looks for pictures in what is heard.
     picture_channel: Option<PictureChannel>,
@@ -950,6 +985,9 @@ impl Worker {
             Command::Disconnect => {
                 self.television.give(Order::End);
                 self.telegraph.give(telegraph::Order::End);
+                if let Some(digital) = &mut self.digital {
+                    digital.end();
+                }
                 self.examiner = None;
                 self.session = None;
                 self.replay = None;
@@ -1050,6 +1088,15 @@ impl Worker {
             Command::PictureChannel(channel) => self.picture_channel = channel,
             Command::ClearMorse => self.telegraph.give(telegraph::Order::Clear),
             Command::Slots(channel) => self.use_slots(channel),
+            Command::Digital(None) => self.digital = None,
+            Command::Digital(Some(plan)) => match &mut self.digital {
+                Some(digital) => digital.set(plan),
+                None => self.digital = Some(Reader::start(plan, self.shared.digital.clone())),
+            },
+            Command::ClearDigital => match &mut self.digital {
+                Some(digital) => digital.clear(),
+                None => *lock(&self.shared.digital) = DigitalReading::default(),
+            },
             Command::Transponder(beacon) => self.beacon = beacon,
             Command::Examine(part) => {
                 let (shared, settings) = (&self.shared.examination, &self.settings);
@@ -1477,6 +1524,11 @@ impl Worker {
             let sound = self.demod.plain().to_vec();
             let order = telegraph::Order::Sound(sound, self.settings.frequency);
             self.telegraph.give(order);
+        }
+        if let Some(digital) = self.digital.as_mut().filter(|_| !settling) {
+            let settings = &self.settings;
+            let (rate, center) = (settings.sample_rate, settings.center);
+            digital.give(samples, rate, center, settings.frequency);
         }
         let (watched, mode) = self.watched();
         let sound = match (&mut self.picture_demod, self.picture_channel) {

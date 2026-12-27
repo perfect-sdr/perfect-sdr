@@ -28,6 +28,7 @@ pub const SETTINGS: [(&str, &[(&str, &str)]); 4] = [
             ("Transceiver", "Transceiver"),
             ("Antenna rotator", crate::rotor::PAGE),
             ("Transmit", "Transmit"),
+            ("Digital modes", crate::digital::PAGE),
         ],
     ),
     (

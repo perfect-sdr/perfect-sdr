@@ -565,6 +565,30 @@ To read WAV recordings of single slots without the app:
 cargo run --release -p perfect-sdr-dsp --example ft8 -- recording.wav
 ```
 
+### Digital modes and APRS
+
+Many stations send text as tones instead of speaking. Turn on **Digital decoder** in the Mode menu or in Settings > Digital modes, and
+the text appears below the waterfall of the Listen screen. The sound stays as it is.
+
+| Modes | |
+| --- | --- |
+| RTTY | 45, 50, 75 and 100 baud, with 170 Hz and wider shifts |
+| PSK31, 63, 125, 250, 500 | also as QPSK |
+| Olivia, Contestia | for very weak signals, 4 to 64 tones |
+| MFSK, DominoEX, THOR, MT63 | |
+| Hell | drawn as a picture, because its letters are meant for the eye |
+| Packet radio (AX.25), APRS | 1200 and 9600 baud on VHF and UHF, 300 baud on shortwave |
+
+- In USB or LSB, click a signal in the waterfall to read it. It does not have to be exact: the decoder finds the middle and follows it.
+- **Whole band** reads all signals of the mode in the 40 kHz around the receiver at the same time. Click one to listen to it. A gray
+  line is likely another mode.
+- **Other sideband** is for a station that sends upside down.
+- **Receive APRS**, in the search (Ctrl+K), tunes to the APRS frequency of your region. It shows who is where, with distance and
+  direction from your station, speed, weather and messages.
+- Click the text to make it larger.
+
+JS8 is left out, because there is no description of it that may be used here.
+
 ### SSTV pictures
 
 Tune to a station that sends pictures, for example the ISS on 145.800 MHz in NFM. The SSTV screen draws each picture while it

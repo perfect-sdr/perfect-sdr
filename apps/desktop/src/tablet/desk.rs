@@ -55,6 +55,7 @@ impl Station {
                     .min_h_0()
                     .child(self.panes(cx))
                     .children(self.morse(cx))
+                    .children(self.digital_text(cx))
                     .children(table),
             )
             .children(self.beside(cx).into_iter().flatten());
@@ -267,7 +268,8 @@ impl Station {
                     chip(m.label(), m.label(), m == rx.mode)
                         .on_click(Self::act(cx, move |s| s.set_mode(m)))
                 });
-                columns(3, modes)
+                let digital = crate::digital::SWITCH;
+                columns(3, modes).child(self.switch_row(digital, digital, cx))
             }
             Some("Filter") => column()
                 .gap(px(6.0))

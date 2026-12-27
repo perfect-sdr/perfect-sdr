@@ -44,7 +44,7 @@ struct Place {
 
 enum Work {
     Text(Vec<Place>),
-    Picture(Hell),
+    Picture(Box<Hell>),
 }
 
 pub struct Receiver {
@@ -157,7 +157,7 @@ impl Receiver {
                 one(Box::new(Blocks::new(from, 0.0, tones, width, CONTESTIA)))
             }
             Kind::Mt63 { width, is_long } => one(Box::new(Mt63::new(from, 0.0, width, is_long))),
-            Kind::Hell { speed, way } => Work::Picture(Hell::new(from, 0.0, speed, way)),
+            Kind::Hell { speed, way } => Work::Picture(Box::new(Hell::new(from, 0.0, speed, way))),
         }
     }
 

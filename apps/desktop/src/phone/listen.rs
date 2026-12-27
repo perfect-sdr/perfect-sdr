@@ -53,6 +53,7 @@ impl Station {
         let frequency = self.frequency_box(width, cx);
         let below = self.receiver().is_some().then(|| self.listen_buttons(cx));
         let morse = self.morse_strip(chip("clear morse", "Clear", false), cx);
+        let digital = self.digital_strip(chip, cx);
         if lies {
             let controls = column()
                 .id("beside")
@@ -65,6 +66,7 @@ impl Station {
                 .child(top)
                 .children(frequency)
                 .children(morse)
+                .children(digital)
                 .children(below);
             return row()
                 .items_stretch()
@@ -81,6 +83,7 @@ impl Station {
             .children(frequency)
             .child(signal)
             .children(morse)
+            .children(digital)
             .children(below)
             .into_any_element()
     }
@@ -543,6 +546,7 @@ impl Station {
         });
         vec![
             chip_grid(modes.into(), 3),
+            self.switch_line(crate::digital::SWITCH, crate::digital::SWITCH, cx),
             self.sheet_slider("Filter", Slider::Width, self.width_words(), cx),
             self.noise_line("Noise reduction", "Reduction", Slider::Reduction, cx),
         ]

@@ -119,12 +119,14 @@ struct Branch {
 
 enum Work {
     Tones(Vec<Branch>),
-    Direct {
-        tuner: Tuner,
-        shape: DecimatingFir<f32>,
-        middle: f32,
-        link: Link,
-    },
+    Direct(Box<Direct>),
+}
+
+struct Direct {
+    tuner: Tuner,
+    shape: DecimatingFir<f32>,
+    middle: f32,
+    link: Link,
 }
 
 /// Reads all packets at one place of the band.
@@ -159,12 +161,12 @@ impl Reader {
                 let of = |place| branch(place, 260.0, 4_800.0, [100.0, -100.0], WEIGHTS.len());
                 Work::Tones(PLACES.map(of).into())
             }
-            Way::Fsk9600 => Work::Direct {
+            Way::Fsk9600 => Work::Direct(Box::new(Direct {
                 tuner: Tuner::new(from, hz, 9_000.0, from),
                 shape: DecimatingFir::new(lowpass_taps(from as f32, 5_200.0, 5_000.0), 1),
                 middle: 0.0,
                 link: Link::new(baud / from, true),
-            },
+            })),
         };
         Self {
             way,
@@ -187,7 +189,7 @@ impl Reader {
                     .iter_mut()
                     .for_each(|b| b.tuner.tune(hz + b.offset));
             }
-            Work::Direct { tuner, .. } => tuner.tune(hz),
+            Work::Direct(direct) => direct.tuner.tune(hz),
         }
     }
 
@@ -217,12 +219,13 @@ impl Reader {
                     }
                 }
             }
-            Work::Direct {
-                tuner,
-                shape,
-                middle,
-                link,
-            } => {
+            Work::Direct(direct) => {
+                let Direct {
+                    tuner,
+                    shape,
+                    middle,
+                    link,
+                } = &mut **direct;
                 tuner.process(input, &mut fresh);
                 let turns: Vec<f32> = fresh.into_iter().map(turn).collect();
                 let mut shaped = Vec::new();

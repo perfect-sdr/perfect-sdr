@@ -184,6 +184,15 @@ impl Band {
             })
             .collect();
         found.sort_by(|a, b| score[*b].total_cmp(&score[*a]));
+        // A strong signal has weak edges far around it, and they look like signals of their own.
+        let strong: Vec<usize> = found.iter().take(8).copied().collect();
+        found.retain(|i| {
+            strong.iter().all(|s| {
+                let far = s.abs_diff(*i) as f32 / width as f32;
+                let part = 10f32.powf(-(2.0 + far / 2.0).min(5.0));
+                s == i || score[*i] > part * score[*s]
+            })
+        });
         for i in found {
             let hz = ((i + places.start) as f64 - SIZE as f64 / 2.0) * place;
             let is_known = self.heard.iter().any(|h| {
