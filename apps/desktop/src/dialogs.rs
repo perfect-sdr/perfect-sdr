@@ -128,6 +128,12 @@ fn all_items(page: &str, way: &str) -> Vec<(&'static str, Item)> {
         "Radios" => vec![
             ("Reconnect by itself", Check),
             (crate::remote::DATA, Options),
+            (crate::tailscale::ON, Check),
+            (crate::tailscale::SERVER, Text("That of Tailscale")),
+            (
+                crate::tailscale::ACCOUNT,
+                State(Station::tailscale_words, Station::tailscale_deed),
+            ),
             ("Start with the program", Check),
             ("Correction", Corrections),
             (correct::KNOWN, Text("145.800")),

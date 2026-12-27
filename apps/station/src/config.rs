@@ -23,6 +23,8 @@ pub struct Config {
     pub radio: String,
     /// Used instead of `radio` if it is there.
     pub transceiver: Option<Transceiver>,
+    /// The private network it can also be reached through.
+    pub tailnet: Option<perfect_sdr_tailnet::Settings>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -43,6 +45,7 @@ impl Default for Config {
             findable: true,
             radio: "usb".into(),
             transceiver: None,
+            tailnet: None,
         }
     }
 }
@@ -68,7 +71,14 @@ impl Config {
     pub fn load(path: &Path) -> Result<Self, String> {
         let failed = |e: io::Error| format!("{}: {e}", path.display());
         match std::fs::read_to_string(path) {
-            Ok(text) => Self::read(&text).map_err(|e| format!("{}: {e}", path.display())),
+            Ok(text) => {
+                let mut config =
+                    Self::read(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+                if let Some(tailnet) = &mut config.tailnet {
+                    tailnet.file = path.with_file_name("station-tailscale.json");
+                }
+                Ok(config)
+            }
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
                 let config = Self::default();
                 config.save(path).map_err(failed)?;
@@ -115,6 +125,14 @@ findable = {}
 # \"sdr://host:port\" a SpyServer.
 radio = {}
 
+# true: the station can be reached from everywhere with your own Tailscale account, without opening a port. It shows a page
+# to sign in at the next start.
+tailscale = false
+# The https:// address of a Headscale server of your own, instead of Tailscale.
+tailscale_server = \"\"
+# A key from the settings of the account, instead of the page to sign in.
+tailscale_key = \"\"
+
 # A transceiver instead of the receiver. Its sound comes in through a sound card; perfect-sdr-station --sounds shows
 # the names to write here, and \"\" is the one the system uses.
 #[transceiver]
@@ -144,6 +162,9 @@ radio = {}
             "findable",
             "radio",
             "transceiver",
+            "tailscale",
+            "tailscale_server",
+            "tailscale_key",
         ];
         only(&table, &known)?;
         let config = Self {
@@ -169,6 +190,16 @@ radio = {}
                 Some(Value::Table(table)) => Some(Transceiver::read(table)?),
                 Some(_) => return Err("[transceiver] has to be a section".into()),
             },
+            tailnet: match table.get("tailscale") {
+                None | Some(Value::Boolean(false)) => None,
+                Some(Value::Boolean(true)) => Some(perfect_sdr_tailnet::Settings {
+                    file: "station-tailscale.json".into(),
+                    server: string(&table, "tailscale_server", "")?,
+                    name: perfect_sdr_tailnet::STATION.into(),
+                    key: string(&table, "tailscale_key", "")?,
+                }),
+                Some(_) => return Err("tailscale has to be true or false".into()),
+            },
         };
         config.check()?;
         Ok(config)
@@ -189,6 +220,25 @@ radio = {}
         }
         Ok(())
     }
+}
+
+/// Switches Tailscale on in the file, which is made if there is none.
+pub fn switch_tailscale_on(path: &Path) -> Result<(), String> {
+    Config::load(path)?;
+    let failed = |e: io::Error| format!("{}: {e}", path.display());
+    let text = std::fs::read_to_string(path).map_err(failed)?;
+    let mut lines: Vec<&str> = text.lines().collect();
+    let is_switch = |line: &&str| {
+        line.split('=')
+            .next()
+            .is_some_and(|n| n.trim() == "tailscale")
+    };
+    match lines.iter().position(|line| is_switch(line)) {
+        Some(place) => lines[place] = "tailscale = true",
+        // Behind a section it would belong to that.
+        None => lines.insert(0, "tailscale = true"),
+    }
+    std::fs::write(path, lines.join("\n") + "\n").map_err(failed)
 }
 
 impl Transceiver {
@@ -277,6 +327,26 @@ mod tests {
     }
 
     #[test]
+    fn tailscale_is_switched_on_in_the_file() {
+        let folder = std::env::temp_dir().join(format!("psdr-station-tail-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        let path = folder.join("station.toml");
+        assert_eq!(Config::load(&path).unwrap().tailnet, None);
+        switch_tailscale_on(&path).unwrap();
+        let config = Config::load(&path).unwrap();
+        let tailnet = config.tailnet.unwrap();
+        assert_eq!(tailnet.file, folder.join("station-tailscale.json"));
+        assert_eq!(tailnet.server, "");
+        // Older files do not have the line.
+        let old = "password = \"long enough\"\n[transceiver]\nsound = \"\"\n";
+        std::fs::write(&path, old).unwrap();
+        switch_tailscale_on(&path).unwrap();
+        let config = Config::load(&path).unwrap();
+        assert!(config.tailnet.is_some() && config.transceiver.is_some());
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
     fn names_with_quotes_survive() {
         let config = Config {
             name: "Ham \"shack\" \\ 1".into(),
@@ -305,6 +375,7 @@ mod tests {
             ("radio = \"\"", "empty"),
             ("radio = \"station://a\"", "another"),
             ("transceiver = 1", "section"),
+            ("tailscale = 1", "true or false"),
             ("[transceiver]\ncontrol = \"cat\"", "icom"),
             ("[transceiver]\nvolume_db = 99", "-60 to 60"),
             ("[transceiver]\nspeed = 1", "speed"),

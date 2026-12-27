@@ -18,4 +18,5 @@ perfect-sdr-dsp.workspace = true
 perfect-sdr-engine.workspace = true
 perfect-sdr-remote.workspace = true
 perfect-sdr-rig.workspace = true
+perfect-sdr-tailnet.workspace = true
 toml.workspace = true

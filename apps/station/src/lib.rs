@@ -9,7 +9,7 @@ pub mod config;
 mod sdr;
 mod transceiver;
 
-use std::net::SocketAddr;
+use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, TryRecvError, sync_channel};
@@ -19,6 +19,8 @@ use std::time::{Duration, Instant};
 use perfect_sdr_remote::{
     About, Door, Encoder, Message, Mouth, Quality, Report, State, View, Wanted,
 };
+
+use perfect_sdr_tailnet::Tailnet;
 
 use config::Config;
 use sdr::Sdr;
@@ -51,6 +53,7 @@ pub struct Station {
     address: SocketAddr,
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
+    tailnet: Option<Tailnet>,
 }
 
 impl Station {
@@ -64,6 +67,15 @@ impl Station {
         let door = Door::open(address, &config.password, about, config.findable)
             .map_err(|e| format!("The port {} cannot be used: {e}", config.port))?;
         let address = door.address();
+        let tailnet = config.tailnet.clone().map(Tailnet::start).transpose()?;
+        if let Some(tailnet) = &tailnet {
+            // Its guests come from this computer, so the door does not have to be open to others.
+            let near = match address.ip() {
+                ip if ip.is_unspecified() => Ipv4Addr::LOCALHOST.into(),
+                ip => ip,
+            };
+            tailnet.share((near, address.port()).into(), config.port);
+        }
         let stop = Arc::<AtomicBool>::default();
         let (stopped, config) = (stop.clone(), config.clone());
         let thread = std::thread::Builder::new()
@@ -81,7 +93,13 @@ impl Station {
             address,
             stop,
             thread: Some(thread),
+            tailnet,
         })
+    }
+
+    /// The private network it can also be reached through, if that was chosen.
+    pub fn tailnet(&self) -> Option<&Tailnet> {
+        self.tailnet.as_ref()
     }
 
     pub fn address(&self) -> SocketAddr {

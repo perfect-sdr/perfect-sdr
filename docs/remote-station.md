@@ -71,22 +71,76 @@ Remote station data says how much is sent:
 | Normal | Good | 12 times a second | about 40 kB |
 | High | Not compressed | Fine, 25 times a second | up to 300 kB |
 
-Assistants connect a station with the tool `radio` and find those in the network with `remote_stations`.
+Assistants connect a station with the tool `radio`, find them with `remote_stations`, and begin the sign-in at Tailscale with it.
+The page has to be opened by you.
 
 ## From outside
 
-Inside one network nothing has to be set up. From outside, use a VPN. Then the station is not visible to the internet:
+Inside one network nothing has to be set up. There are four ways to the station from elsewhere. In all of them the
+connection is encrypted between the app and the station, so nobody on the way can listen.
 
-- **A VPN in the router.** Many routers have WireGuard built in. Add the phone or laptop there, switch the VPN on when you
-  are away, and use the same address as at home.
-- **A VPN between the devices**, such as [Tailscale](https://tailscale.com) or [NetBird](https://netbird.io). It works without
-  any change to the router, also behind a mobile network. Install it on both sides and use the address it gives to
-  the computer beside the radio.
+### Tailscale, built in
 
-Without a VPN, forward one TCP port of the router to port 7388 of the computer. The password and the encryption are made
-for that, but every program that can be reached from the internet is a risk, so a VPN is the better way.
+The easiest one. It needs an account at [Tailscale](https://tailscale.com), which is free for personal use, and nothing else:
+no other app, no open port, no change to the router. It also works behind a mobile network. The account is yours, and
+Perfect SDR runs no server of its own for it.
 
-Stations are only listed in the same network. Through a VPN, type the address.
+1. Beside the radio, start the station once with `perfect-sdr-station --tailscale`. It prints the address of a page. Open that page
+   on any device and sign in. From then on the station does this by itself, also when it is started without the option.
+2. In the app, open Remote station, switch on Tailscale and press Sign in. The page opens in the browser. Sign in with the same
+   account.
+3. The station is in the list as "Through Tailscale". Choose it and type its password.
+
+The app and the station only become devices of your account. The rest of the computer or phone does not use Tailscale through
+them, and the other devices of your account reach nothing but the station's port. Tailscale asks for a new sign-in after
+180 days; for the station you can switch that off in the list of machines, under Disable key expiry. Sign out forgets the access on a
+device. In the account it stays in the list until you remove it there.
+
+The first connection takes a few seconds. Mostly the data then goes through the relays of Tailscale, which is enough for sound and
+waterfall.
+
+### Headscale, a server of your own
+
+[Headscale](https://headscale.net) does the same without the company. Type its address, which begins with `https://`, in Remote
+station under Server, and write it into `station.toml`:
+
+```toml
+tailscale = true
+tailscale_server = "https://headscale.example.org"
+tailscale_key = ""      # a pre-auth key, if you do not want to open a page
+```
+
+The page it shows contains the command that lets the device in. A certificate of your own counts if the system trusts it.
+
+### NetBird, or any other VPN
+
+[NetBird](https://netbird.io), with an account there or a server of your own, cannot be built into the app: it only exists as a program in
+another language. Its own app does the same in a few steps:
+
+1. Install NetBird on the computer beside the radio and run `netbird up`. Sign in on the page it shows.
+2. Install NetBird on the phone or laptop and sign in with the same account.
+3. In the app, open Remote station and type the name or the address that NetBird gives to the computer beside the radio, such as
+   `raspberrypi.netbird.cloud` or `100.92.10.3`.
+
+The app of Tailscale, ZeroTier and WireGuard work the same way. Many routers have WireGuard built in: add the phone there, switch
+it on when you are away, and use the same address as at home.
+
+### An open port
+
+Forward one TCP port of the router to port 7388 of the computer beside the radio, and type the public name or address of your
+network, with `:port` if it is not 7388. The password and the encryption are made for that, but every program that can be
+reached from the internet is a risk, so the other ways are better. Behind a mobile network, and with some providers, it is not
+possible at all.
+
+## On a Raspberry Pi
+
+A Raspberry Pi 4 or 5 with a 64-bit system is enough. Raspberry Pi OS Lite, which has no desktop, is fine.
+
+1. Download the file that ends with `linux-aarch64.deb` from the [releases](https://github.com/perfect-sdr/perfect-sdr/releases) and install it:
+   `sudo apt install ./perfect-sdr-*-linux-aarch64.deb`
+2. Plug in the stick, and start `perfect-sdr-station --tailscale`, or without the option if you do not need it from outside. Write
+   down the password it shows, and sign in on the page.
+3. Stop it with Ctrl+C and let it start with the computer, as [above](#start-it-with-the-computer).
 
 ## Password and encryption
 

@@ -370,12 +370,21 @@ const TOOLS: &[Tool] = &[
         true,
         "Remote stations in this network: computers beside a radio that run perfect-sdr-station. If searching is true, ask \
          again in a second. Connect one with radio, its address and its password. One outside of the network is not \
-         found, but can be connected by its address. The option Remote station data says how much it sends.",
-        &[(
-            "search",
-            "boolean",
-            "Look for them again. Default: only if that was not done yet",
-        )],
+         found, but can be connected by its address. The option Remote station data says how much it sends. \
+         Those of the user's own Tailscale account are in the list too once its switch Tailscale is on and the person has \
+         signed in at waiting_for_person_at.",
+        &[
+            (
+                "search",
+                "boolean",
+                "Look for them again. Default: only if that was not done yet",
+            ),
+            (
+                "tailscale",
+                "string",
+                "Sign in: switches it on and opens the page for the person. Sign out: forgets the access",
+            ),
+        ],
     ),
     tool(
         "public_radios",
@@ -1615,6 +1624,12 @@ impl Station {
             }
             "remote_stations" => {
                 let search = given.truth("search")?;
+                match given.text("tailscale")?.as_deref() {
+                    None | Some("") => {}
+                    Some("Sign in") => self.tailscale_sign_in(),
+                    Some("Sign out") => self.tailscale_sign_out(),
+                    Some(_) => return Err("tailscale is Sign in or Sign out".into()),
+                }
                 return Ok(self.remote_json(search.unwrap_or(!self.distant.was_searched())));
             }
             "digital" => {

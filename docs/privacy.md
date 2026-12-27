@@ -25,6 +25,7 @@ and your own account of a callbook, which gets each callsign that is looked up.
 | [NOAA](https://www.swpc.noaa.gov) and [wspr.live](https://wspr.live) | Space weather and reception reports | On the Propagation screen |
 | [GitHub](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement) | New versions. Not on iPhone and iPad | After the start and every six hours; can be switched off in Settings, About |
 | [HamQTH](https://www.hamqth.com/privacy) or [QRZ.com](https://www.qrz.com/page/privacy.html) | Name and place behind a callsign | Only with your key or account in Settings, Callbook: when you look up a callsign or log a contact |
+| [Tailscale](https://tailscale.com/privacy-policy) | Reaching your remote station from everywhere | Only when you switch it on for remote stations: it learns the name of the device and when it is connected. What you hear passes encrypted. A Headscale server of your own takes its place |
 | [Country Files](https://www.country-files.com), [IOTA](https://www.iota-world.org), [POTA](https://pota.app), [SOTA](https://www.sota.org.uk) and [WWFF](https://wwff.co) | Countries of callsigns; names of islands, parks and summits | Only when you press the button for it |
 
 Links in the app open in your browser. There the rules of the page you visit apply.

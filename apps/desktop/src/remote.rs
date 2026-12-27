@@ -41,6 +41,7 @@ pub struct Remote {
     pub found: Vec<FoundStation>,
     searched: bool,
     pub coming: Option<Inbox<Vec<FoundStation>>>,
+    pub tail: crate::tailscale::Tail,
     /// How often each radio was turned at its station, as far as this app has followed.
     turned: HashMap<usize, u64>,
 }
@@ -54,9 +55,16 @@ impl Remote {
         self.searched || self.is_searching()
     }
 
+    /// The stations of this network and those of the user's Tailscale account.
+    pub fn stations(&self) -> Vec<FoundStation> {
+        let near = self.found.iter().cloned();
+        near.chain(self.tail.stations()).collect()
+    }
+
     /// What is said above the list.
     pub fn words(&self) -> &'static str {
         match self.found.len() {
+            _ if !self.tail.found.is_empty() => "Your stations",
             _ if self.is_searching() => "Looking for stations in this network",
             0 if self.searched => "No station was found in this network",
             _ => "In this network",
@@ -82,6 +90,13 @@ impl Station {
         self.distant.open = !self.tablet.on;
         self.editing = None;
         self.find_remote();
+    }
+
+    pub fn is_remote_open(&self) -> bool {
+        match self.tablet.on {
+            true => self.tablet.sheet == Some(Sheet::Remote),
+            false => self.distant.open,
+        }
     }
 
     pub fn find_remote(&mut self) {
@@ -173,6 +188,7 @@ impl Station {
                 .unwrap_or_default(),
             quality: Quality::ALL[amount.unwrap_or(1)],
             name: format!("Perfect SDR on {}", system()),
+            way: Some(self.distant.tail.way()),
         }
     }
 
@@ -190,6 +206,7 @@ impl Station {
 
     /// Takes what was found, and follows a radio that somebody turned at its station. Runs with every refresh.
     pub fn follow_remote(&mut self) {
+        self.follow_tailscale();
         if let Some(coming) = &self.distant.coming {
             match coming.try_recv() {
                 Ok(found) => {
@@ -234,11 +251,11 @@ impl Station {
         }
         let found: Vec<Value> = self
             .distant
-            .found
+            .stations()
             .iter()
             .map(|f| json!({"name": f.name, "address": f.address, "password_known": self.distant.passwords.contains_key(&f.address)}))
             .collect();
-        json!({"searching": self.distant.is_searching(), "stations": found})
+        json!({"searching": self.distant.is_searching(), "stations": found, "tailscale": self.tailscale_json()})
     }
 }
 

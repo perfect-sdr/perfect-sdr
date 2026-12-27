@@ -1,0 +1,16 @@
+[package]
+name = "ts_tls_util"
+version = "0.8.1"
+edition = "2024"
+description = "TLS for the tailscale crate, with the certificates of the system"
+license = "BSD-3-Clause"
+repository = "https://github.com/tailscale/tailscale-rs"
+publish = false
+
+[dependencies]
+tokio = { version = "1", default-features = false }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+url = { version = "2", default-features = false }
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+rustls-platform-verifier = "0.7"

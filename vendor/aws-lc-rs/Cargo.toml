@@ -1,0 +1,15 @@
+[package]
+name = "aws-lc-rs"
+version = "1.20.0"
+edition = "2024"
+description = "Stands in for aws-lc-rs and passes everything on to ring"
+license = "MPL-2.0"
+publish = false
+
+[features]
+default = []
+aws-lc-sys = []
+prebuilt-nasm = []
+
+[dependencies]
+ring = "0.17"

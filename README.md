@@ -403,8 +403,9 @@ Leave the radio where the antenna is and listen from anywhere: `perfect-sdr-stat
 the downloads for computers, runs beside an SDR on USB or a transceiver with a sound card. It sends the sound and the waterfall to the app on
 any device, which tunes the radio. The connection is encrypted and needs a password.
 
-In the same network, Remote station in Settings, Radios, lists it. From outside it is reached through a VPN. 15 kB in a second are
-enough, so it also works in a mobile network. How to set it up is in [docs/remote-station.md](docs/remote-station.md).
+In the same network, Remote station in Settings, Radios, lists it. From outside, press Sign in and use your own
+Tailscale account: it is built into the app and the station, so there is no port to open and nothing else to install. A Headscale server of your
+own, NetBird, any other VPN or an open port work too. 15 kB in a second are enough for a mobile network. How to set it up is in [docs/remote-station.md](docs/remote-station.md).
 
 ### Parts in windows of their own
 
@@ -682,6 +683,7 @@ The microphone can only be switched on by hand, in the app.
 | `crates/engine` | Connection, tuning, scanning, audio output, the microphone, recordings, test transmissions and the threads. Everything an interface needs |
 | `crates/rig` | Transceivers: serial, network, rigctld, flrig, OmniRig. Each model is a file in `src/radios` |
 | `crates/remote` | The encrypted connection between the app and a remote station, and how stations are found in the network |
+| `crates/tailnet` | The user's own Tailscale or Headscale network, for reaching a remote station from everywhere |
 | `crates/rotor` | Turns an antenna: Yaesu, EasyComm, SPID, rotctld, PstRotator, and the best way through a pass |
 | `crates/entity` | Countries, zones and distances, 25 awards as files, what was worked before, and the answers of HamQTH and QRZ.com. Pure computation |
 | `crates/logbook` | Contacts, how they are kept on the disk, and ADIF files |

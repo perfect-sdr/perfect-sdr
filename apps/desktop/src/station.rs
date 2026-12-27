@@ -1122,6 +1122,7 @@ impl Station {
                 (crate::awards::AWARD, "dxcc".into()),
                 (remote::ADDRESS, String::new()),
                 (remote::PASSWORD, String::new()),
+                (crate::tailscale::SERVER, String::new()),
             ])
             .into_iter()
             .chain(rotor::TEXTS.map(|name| (name, String::new())))

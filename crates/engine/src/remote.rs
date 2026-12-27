@@ -6,14 +6,14 @@
 //! the last number it has done. Until it has done the newest one, its answer is about the past and does not count.
 
 use std::io;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::mpsc::SyncSender;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use perfect_sdr_dsp::Mode;
 use perfect_sdr_remote::{
-    About, Decoder, Link, Message, Mouth, Quality, State, View, Wanted, dial,
+    About, Decoder, Link, Message, Mouth, Quality, State, View, Wanted, Way, dial_by,
 };
 
 use crate::history::value;
@@ -32,6 +32,23 @@ pub struct Access {
     pub quality: Quality,
     /// What the station calls this device.
     pub name: String,
+    pub way: Option<OtherWay>,
+}
+
+/// Another way to a station than the usual one, see `dial_by` in `crates/remote`.
+#[derive(Clone)]
+pub struct OtherWay(pub Arc<Way>);
+
+impl std::fmt::Debug for OtherWay {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str("OtherWay")
+    }
+}
+
+impl PartialEq for OtherWay {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
 }
 
 pub(crate) enum Heard {
@@ -63,11 +80,12 @@ pub(crate) fn follow(
 ) {
     while !stop.load(Relaxed) {
         let known = lock(access).clone();
+        let way = known.way.as_ref().map(|way| &*way.0);
         let about = About {
-            name: known.name,
+            name: known.name.clone(),
             version: String::new(),
         };
-        let (error, useful) = match dial(address, &known.password, about) {
+        let (error, useful) = match dial_by(address, &known.password, about, way) {
             Ok((link, _)) => listen(link, events, stop),
             Err(e) => (e.to_string(), e.kind() != io::ErrorKind::PermissionDenied),
         };

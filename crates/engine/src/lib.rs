@@ -76,7 +76,7 @@ pub use perfect_sdr_source::{
 pub use pictures::ReceivedPicture;
 use pictures::{Order, Television};
 pub use play::{Band, band_in, has_two_channels, play, seconds_of};
-pub use remote::Access;
+pub use remote::{Access, OtherWay};
 pub use sample::{SAMPLE_FREQUENCY, SAMPLE_NAME, sample_recording};
 use slots::{Rows, SLOT_DRIFT, Slots};
 pub use slots::{SLOT_ROW, Slot, SlotChannel};

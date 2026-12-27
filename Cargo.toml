@@ -22,6 +22,7 @@ perfect-sdr-rig = { path = "crates/rig" }
 perfect-sdr-rotor = { path = "crates/rotor" }
 perfect-sdr-sync = { path = "crates/sync" }
 perfect-sdr-remote = { path = "crates/remote" }
+perfect-sdr-tailnet = { path = "crates/tailnet" }
 perfect-sdr-station = { path = "apps/station" }
 perfect-sdr-android = { path = "crates/android" }
 perfect-sdr-upload = { path = "crates/upload" }
@@ -65,6 +66,8 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 tokio = { version = "1", features = ["net", "rt", "sync", "time"] }
 ring = "0.17"
 spake2 = "0.4"
+tailscale = "0.8"
+url = "2"
 rustix = { version = "1", features = ["fs"] }
 zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
 roxmltree = "0.21"
@@ -76,8 +79,11 @@ log = "0.4"
 uuid = { version = "1", features = ["v4"] }
 resvg = { version = "0.49", default-features = false, features = ["text", "raster-images"] }
 
-# What GPUI cannot do on Linux yet; see CHANGES.md in both folders.
 [patch.crates-io]
+# For the crate tailscale; see CHANGES.md and lib.rs there.
+aws-lc-rs = { path = "vendor/aws-lc-rs" }
+ts_tls_util = { path = "vendor/ts_tls_util" }
+# What GPUI cannot do on Linux yet; see CHANGES.md in both folders.
 gpui_platform_linux = { path = "vendor/gpui_platform_linux" }
 gpui_renderer_wgpu = { path = "vendor/gpui_renderer_wgpu" }
 

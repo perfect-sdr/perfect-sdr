@@ -25,8 +25,13 @@ pub fn without_scheme(address: &str) -> Option<&str> {
         .then(|| rest.strip_suffix('/').unwrap_or(rest))
 }
 
-/// Opens the line to `station://host` or `station://host:port`.
+/// Host and port of `station://host` or `station://host:port`.
+pub fn parts(address: &str) -> io::Result<(String, u16)> {
+    split(without_scheme(address).unwrap_or(address), DEFAULT_PORT)
+}
+
+/// Opens the line to a station.
 pub fn dial(address: &str) -> io::Result<TcpStream> {
-    let (host, port) = split(without_scheme(address).unwrap_or(address), DEFAULT_PORT)?;
+    let (host, port) = parts(address)?;
     open(&host, port)
 }

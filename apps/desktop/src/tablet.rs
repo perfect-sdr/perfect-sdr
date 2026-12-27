@@ -80,7 +80,7 @@ pub struct Tablet {
     pub edges: Edges<Pixels>,
     pub keyboard: f32,
     page: Option<Page>,
-    sheet: Option<Sheet>,
+    pub sheet: Option<Sheet>,
     /// The button that opened it.
     opener: &'static str,
     /// Another moment of the pass is shown than the present one.

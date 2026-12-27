@@ -140,6 +140,10 @@ pub fn start() {
     std::panic::set_hook(Box::new(move |crash| {
         usual(crash);
         let thread = std::thread::current();
+        // When it is switched off, some of its tasks fall over each other. That harms nothing.
+        if thread.name() == Some("tailnet") {
+            return;
+        }
         let message = crash.payload_as_str().unwrap_or("no message");
         let place = crash.location().map_or(String::new(), |l| l.to_string());
         let trace = std::backtrace::Backtrace::force_capture().to_string();
@@ -368,6 +372,11 @@ impl Station {
             add(password, "(secret)");
         }
         add(self.text(remote::PASSWORD), "(secret)");
+        let own = self.text(crate::tailscale::SERVER);
+        add(host(own.trim()).unwrap_or_default(), "(server)");
+        if let Some(page) = self.tailscale_json()["waiting_for_person_at"].as_str() {
+            add(page, "(secret)");
+        }
         add(
             host(self.text(remote::ADDRESS).trim()).unwrap_or_default(),
             "(radio)",

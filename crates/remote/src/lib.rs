@@ -18,7 +18,7 @@ mod message;
 mod secret;
 mod sound;
 
-pub use door::{Door, dial};
+pub use door::{Door, Way, dial, dial_by};
 pub use find::{Found, find};
 pub use link::{Link, Mouth};
 pub use message::{About, Message, Report, State, View, Wanted};

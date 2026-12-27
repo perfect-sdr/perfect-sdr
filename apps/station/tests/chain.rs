@@ -36,6 +36,7 @@ fn station(radio: &str) -> (Station, String) {
         findable: false,
         radio: radio.into(),
         transceiver: None,
+        tailnet: None,
     })
     .unwrap();
     let address = format!("station://{}", station.address());
@@ -52,6 +53,7 @@ fn app(address: &str, password: &str, quality: Quality) -> (Engine, AudioReceive
         password: password.into(),
         quality,
         name: "Test".into(),
+        way: None,
     });
     engine.set_frequency(STATION);
     engine.connect(address);

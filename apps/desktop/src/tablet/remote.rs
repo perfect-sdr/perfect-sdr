@@ -6,8 +6,33 @@ use gpui::{Context, Div, div, prelude::*, px, rgb};
 
 use super::*;
 use crate::remote::{ABOUT, ADDRESS, DATA, PAGE, PASSWORD};
+use crate::tailscale;
 
 impl Station {
+    /// The own account, through which stations somewhere else are found and reached.
+    fn tailscale_part(&self, cx: &mut Context<Self>) -> Div {
+        let deed = self.tailscale_deed().map(|(label, deed)| {
+            chip("tailscale account", label, false)
+                .h(px(tight(44.0)))
+                .on_click(Self::act(cx, deed))
+        });
+        let account = line()
+            .child(two_lines(tailscale::ACCOUNT, self.tailscale_words()))
+            .children(deed);
+        let server = self.named_field(
+            "Server",
+            tailscale::SERVER,
+            "Empty for that of Tailscale",
+            cx,
+        );
+        column()
+            .gap(px(tight(8.0)))
+            .child(self.switch_row(tailscale::ON, tailscale::ON, cx))
+            .when(self.is_on(tailscale::ON), |d| {
+                d.child(account).child(server)
+            })
+    }
+
     pub(super) fn remote_sheet(&self, cx: &mut Context<Self>) -> Div {
         let attempt = self.attempt();
         let label = match attempt {
@@ -34,7 +59,7 @@ impl Station {
             );
         let rows: Vec<Div> = self
             .distant
-            .found
+            .stations()
             .iter()
             .enumerate()
             .map(|(i, station)| {
@@ -61,6 +86,7 @@ impl Station {
                     .child(again),
             )
             .child(column().children(rows))
+            .child(self.tailscale_part(cx))
             .child(self.named_field("Address", ADDRESS, "Such as 192.168.1.20", cx))
             .child(self.named_field("Password", PASSWORD, "The one the station shows", cx))
             .children(

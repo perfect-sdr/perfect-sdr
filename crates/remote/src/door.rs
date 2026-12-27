@@ -247,17 +247,34 @@ fn refused(why: &str) -> io::Error {
 /// Goes to the station at `station://host:port`. With [`io::ErrorKind::PermissionDenied`] there is no point in trying
 /// again before something is changed.
 pub fn dial(address: &str, password: &str, about: About) -> io::Result<(Link, About)> {
+    dial_by(address, password, about, None)
+}
+
+/// Another way to a host and port than the usual one, such as a private network inside of the app. `None` if it does not lead there.
+pub type Way = dyn Fn(&str, u16) -> Option<io::Result<TcpStream>> + Send + Sync;
+
+/// Like [`dial`], but tries this way first.
+pub fn dial_by(
+    address: &str,
+    password: &str,
+    about: About,
+    way: Option<&Way>,
+) -> io::Result<(Link, About)> {
     if password.trim().is_empty() {
         return Err(refused("the remote station needs its password"));
     }
-    let mut stream = station::dial(address).map_err(|e| match e.kind() {
-        io::ErrorKind::ConnectionRefused => {
-            let why =
-                "the computer answers, but no remote station runs there or it has another port";
-            io::Error::new(e.kind(), why)
-        }
-        _ => e,
-    })?;
+    let (host, port) = station::parts(address)?;
+    let other = way.and_then(|way| way(&host, port));
+    let mut stream = other
+        .unwrap_or_else(|| station::dial(address))
+        .map_err(|e| match e.kind() {
+            io::ErrorKind::ConnectionRefused => {
+                let why =
+                    "the computer answers, but no remote station runs there or it has another port";
+                io::Error::new(e.kind(), why)
+            }
+            _ => e,
+        })?;
     stream.set_nodelay(true)?;
     stream.set_read_timeout(Some(AT_THE_DOOR))?;
     stream.set_write_timeout(Some(AT_THE_DOOR))?;

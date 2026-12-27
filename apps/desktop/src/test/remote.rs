@@ -8,6 +8,7 @@ use gpui::{Modifiers, TestAppContext, point, px};
 use perfect_sdr_engine::FoundStation;
 use perfect_sdr_station::Station as Shack;
 use perfect_sdr_station::config::Config;
+use perfect_sdr_tailnet::{Found, STATION, State};
 use serde_json::{Value, json};
 
 use super::{Device, Running};
@@ -35,6 +36,7 @@ fn shack() -> (Shack, String) {
         findable: false,
         radio: server.start().0,
         transceiver: None,
+        tailnet: None,
     })
     .unwrap();
     let address = format!("station://{}", shack.address());
@@ -189,4 +191,50 @@ fn follows_a_radio_that_is_turned_at_its_station(cx: &mut TestAppContext) {
         s.follow_remote();
         assert_eq!(s.audible(device).unwrap().frequency, 7.1e6);
     });
+}
+
+/// Signing in is one button: it switches Tailscale on and opens the page. After that the station stands in the list.
+#[gpui::test]
+fn signs_in_to_tailscale_and_lists_what_is_there(cx: &mut TestAppContext) {
+    for device in Device::ALL {
+        let mut app = Running::start(cx, device);
+        app.look(Station::show_remote);
+        app.wait(0.2);
+        let told = app.call("remote_stations", json!({"search": false}));
+        assert_eq!(told["tailscale"]["on"], false);
+        assert_eq!(told["tailscale"]["state"], "Off");
+
+        let page = "https://login.example/a/1f2e3d";
+        app.look(|s| s.distant.tail.made_up = Some(State::SignIn(page.into())));
+        let told = app.call(
+            "remote_stations",
+            json!({"search": false, "tailscale": "Sign in"}),
+        );
+        assert_eq!(told["tailscale"]["on"], true);
+        assert_eq!(told["tailscale"]["waiting_for_person_at"], page);
+        app.wait(0.3);
+        assert_eq!(app.cx.opened_url().as_deref(), Some(page), "{device:?}");
+        // Whoever has the page could let another device in, so no report holds it.
+        assert!(app.look(|s| s.private().iter().any(|(text, _)| text == page)));
+
+        app.look(|s| {
+            s.distant.tail.made_up = Some(State::Ready([100, 64, 0, 1].into()));
+            s.distant.tail.found = vec![Found {
+                name: STATION.into(),
+                address: [100, 64, 0, 2].into(),
+            }];
+        });
+        app.wait(0.3);
+        let told = app.call("remote_stations", json!({"search": false}));
+        assert_eq!(told["tailscale"]["signed_in"], true);
+        assert_eq!(told["stations"][0]["address"], "station://100.64.0.2:7388");
+        assert_eq!(told["stations"][0]["name"], "Through Tailscale");
+
+        let out = json!({"search": false, "tailscale": "Sign out"});
+        let told = app.call("remote_stations", out);
+        assert_eq!(told["tailscale"]["on"], false);
+        assert_eq!(told["stations"], json!([]));
+        let wrong = json!({"tailscale": "Perhaps"});
+        assert!(app.try_call("remote_stations", wrong).is_err());
+    }
 }

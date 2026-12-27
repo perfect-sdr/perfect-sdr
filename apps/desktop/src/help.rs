@@ -1128,6 +1128,18 @@ const TEXTS: &[(&str, &str)] = &[
         "How much a remote station sends. Low needs about 15 kB in a second, Normal 40 kB, and High up to 300 kB for the best sound and the finest waterfall.",
     ),
     (
+        "Tailscale",
+        "Finds and reaches your station from everywhere through your own Tailscale account. This app becomes a device of it by itself, so you need no other app and no open port. Switch it on at the station too.",
+    ),
+    (
+        "Tailscale server",
+        "The address of your own Headscale server, beginning with https://. Leave it empty to use Tailscale.",
+    ),
+    (
+        "Tailscale account",
+        "Opens the page of Tailscale in your browser, where you let this device into your account. Signing out forgets that on this device.",
+    ),
+    (
         "Public radios",
         "Radios that people everywhere share through SpyServer. Each one can be used by a few listeners at a time. The owner decides what may be tuned and for how long, and sees your internet address. The list comes from airspy.com and is only loaded when you open it.",
     ),

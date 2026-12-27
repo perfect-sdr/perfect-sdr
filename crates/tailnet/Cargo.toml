@@ -1,0 +1,13 @@
+[package]
+name = "perfect-sdr-tailnet"
+description = "The way to a remote station through the user's own Tailscale account or Headscale server, without installing Tailscale. No interface."
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+log.workspace = true
+socket2.workspace = true
+tailscale.workspace = true
+tokio = { workspace = true, features = ["io-util"] }
+url.workspace = true

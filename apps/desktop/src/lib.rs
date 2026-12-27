@@ -72,6 +72,7 @@ mod stay;
 mod streets;
 mod sync;
 mod tablet;
+mod tailscale;
 mod talk;
 #[cfg(test)]
 mod test;

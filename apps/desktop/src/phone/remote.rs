@@ -7,6 +7,7 @@ use gpui::{Context, Div, div, prelude::*, px, rgb};
 use super::kit::*;
 use crate::remote::{ABOUT, ADDRESS, AMOUNTS, DATA, PASSWORD};
 use crate::station::*;
+use crate::tailscale;
 use crate::theme::*;
 
 impl Station {
@@ -14,7 +15,7 @@ impl Station {
         let attempt = self.attempt();
         let mut content = Vec::new();
         content.push(caption(self.distant.words()).into_any_element());
-        for (i, station) in self.distant.found.iter().enumerate() {
+        for (i, station) in self.distant.stations().into_iter().enumerate() {
             let address = station.address.clone();
             content.push(
                 entry(("found station", i))
@@ -28,6 +29,19 @@ impl Station {
             );
         }
         content.push(self.deed_line("Look again", "", cx, Self::find_remote));
+        content.push(self.switch_line(tailscale::ON, tailscale::ON, cx));
+        if self.is_on(tailscale::ON) {
+            content.push(remark(self.tailscale_words()).into_any_element());
+            content.extend(
+                self.tailscale_deed()
+                    .map(|(label, deed)| self.deed_line(label, "", cx, deed)),
+            );
+            content.push(
+                self.typing_line("Server", tailscale::SERVER, "That of Tailscale", cx)
+                    .into_any_element(),
+            );
+        }
+        content.push(caption("Station").into_any_element());
         let fields = [
             self.typing_line("Address", ADDRESS, "192.168.1.20", cx)
                 .into_any_element(),

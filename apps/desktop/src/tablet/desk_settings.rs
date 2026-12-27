@@ -64,6 +64,15 @@ const ABOUT: &[(&str, &str)] = &[
         "How much a remote station sends. Low is enough for a phone on the road.",
     ),
     (
+        crate::tailscale::ON,
+        "Reaches your station from everywhere through your own account.",
+    ),
+    (
+        crate::tailscale::SERVER,
+        "Only for a Headscale server of your own.",
+    ),
+    (crate::tailscale::ACCOUNT, "Lets this device in, once."),
+    (
         "Start with the program",
         "Connects the radios of last time when the app starts.",
     ),
