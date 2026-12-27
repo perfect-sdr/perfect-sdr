@@ -8,10 +8,10 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, sync_channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use perfect_sdr_dsp::ft8::{Decode, Decoder, Protocol, RATE, START};
-use perfect_sdr_dsp::{AUDIO_RATE, DecimatingFir, lowpass_taps};
+use perfect_sdr_dsp::ft8::{Decode, Decoder, Protocol, RATE, START, TONES};
+use perfect_sdr_dsp::{AUDIO_RATE, Complex32, DecimatingFir, Spectrum, Window, lowpass_taps};
 
-use crate::lock;
+use crate::{SpectrumFrame, lock};
 
 /// Blocks of sound that may wait while a slot is read, more than ten seconds.
 const WAITING: usize = 4096;
@@ -32,6 +32,16 @@ const LATE: f64 = 0.1;
 const WATCH: f64 = 2.0;
 /// Without new sound for this long a recording is over.
 const PAUSE: Duration = Duration::from_secs(1);
+
+/// Samples in a row of the waterfall. That is as long as a tone of FT8, so that every tone stands in one row.
+const ROW: usize = 1920;
+/// How long a row of the waterfall of a [`SlotChannel`] is.
+pub const SLOT_ROW: Duration = Duration::from_millis(160);
+/// Rows kept for an interface that is slow to fetch them.
+const ROWS: usize = 400;
+
+/// Reading goes on if the channel moves by no more than this, in Hz.
+pub(crate) const SLOT_DRIFT: f64 = 20.0;
 
 /// Where FT8 or FT4 is read.
 #[derive(Clone, Debug, PartialEq)]
@@ -54,6 +64,54 @@ pub struct Slot {
     /// Of the channel in Hz.
     pub frequency: f64,
     pub decodes: Vec<Decode>,
+}
+
+fn filter() -> DecimatingFir<f32> {
+    let taps = lowpass_taps(AUDIO_RATE as f32, 5_000.0, 1_500.0);
+    DecimatingFir::new(taps, (AUDIO_RATE / RATE) as usize)
+}
+
+/// The spectrum of the sound, fine enough to see every signal.
+pub(crate) struct Rows {
+    filter: DecimatingFir<f32>,
+    spectrum: Spectrum,
+    slow: Vec<f32>,
+    parts: Vec<Complex32>,
+}
+
+impl Rows {
+    pub fn new() -> Self {
+        let rate = 1.0 / SLOT_ROW.as_secs_f32();
+        Self {
+            filter: filter(),
+            spectrum: Spectrum::new(RATE, ROW, rate, Window::Hann),
+            slow: Vec::new(),
+            parts: Vec::new(),
+        }
+    }
+
+    /// Takes sound of a channel at [`AUDIO_RATE`].
+    pub fn push(&mut self, sound: &[f32], frequency: f64, rows: &Mutex<VecDeque<SpectrumFrame>>) {
+        self.slow.clear();
+        self.filter.process(sound, &mut self.slow);
+        self.parts.clear();
+        let parts = self.slow.iter().map(|x| Complex32::new(*x, 0.0));
+        self.parts.extend(parts);
+        let width = TONES.1;
+        let count = (width * ROW as f64 / f64::from(RATE)).round() as usize;
+        self.spectrum.process(&self.parts, |levels| {
+            let mut rows = lock(rows);
+            if rows.len() == ROWS {
+                rows.pop_front();
+            }
+            rows.push_back(SpectrumFrame {
+                center: frequency + width / 2.0,
+                sample_rate: width as u32,
+                // The lower half is the mirror of the upper one.
+                levels: levels[ROW / 2..ROW / 2 + count].to_vec(),
+            });
+        });
+    }
 }
 
 pub(crate) enum Order {
@@ -154,11 +212,10 @@ impl Reader {
     fn new(channel: SlotChannel) -> Self {
         let mut decoder = Decoder::new(channel.protocol);
         decoder.expect(&channel.own);
-        let taps = lowpass_taps(AUDIO_RATE as f32, 5_000.0, 1_500.0);
         Self {
             channel,
             decoder,
-            filter: DecimatingFir::new(taps, (AUDIO_RATE / RATE) as usize),
+            filter: filter(),
             sound: Vec::new(),
             end: 0.0,
             late: (f64::INFINITY, 0.0),
@@ -314,6 +371,27 @@ mod tests {
             protocol,
             own: "Q1ABC".into(),
         }
+    }
+
+    #[test]
+    fn shows_every_tone_where_it_is() {
+        let rows = Mutex::default();
+        let tone =
+            |i: usize| (i as f64 * 1_500.0 / f64::from(AUDIO_RATE) * std::f64::consts::TAU).sin();
+        let sound: Vec<f32> = (0..AUDIO_RATE as usize).map(|i| tone(i) as f32).collect();
+        let mut waterfall = Rows::new();
+        for block in sound.chunks(BLOCK) {
+            waterfall.push(block, 14_074_000.0, &rows);
+        }
+        let rows = lock(&rows);
+        assert_eq!(rows.len(), 6);
+        let row = &rows[3];
+        let low = row.center - f64::from(row.sample_rate) / 2.0;
+        assert_eq!(low, 14_074_000.0);
+        let strongest =
+            (0..row.levels.len()).max_by(|a, b| row.levels[*a].total_cmp(&row.levels[*b]));
+        let bin = f64::from(row.sample_rate) / row.levels.len() as f64;
+        assert_eq!(strongest.unwrap() as f64 * bin, 1_500.0);
     }
 
     /// The sound of a band from the beginning of a minute, with one message in each slot of the list.

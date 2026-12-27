@@ -61,8 +61,8 @@ pub use pictures::ReceivedPicture;
 use pictures::{Order, Television};
 pub use play::{Band, band_in, has_two_channels, play, seconds_of};
 pub use sample::{SAMPLE_FREQUENCY, SAMPLE_NAME, sample_recording};
-use slots::Slots;
-pub use slots::{Slot, SlotChannel};
+use slots::{Rows, SLOT_DRIFT, Slots};
+pub use slots::{SLOT_ROW, Slot, SlotChannel};
 use telegraph::Telegraph;
 pub use transmit::{Aerial, Message, SendPlan, SendState, SoundFeed, Transmission, Way};
 use transponder::{Lookout, Reception};
@@ -341,6 +341,7 @@ struct Shared {
     pictures: Arc<pictures::Shared>,
     morse: Arc<Mutex<MorseReading>>,
     slots: Arc<Mutex<VecDeque<Slot>>>,
+    slot_rows: Mutex<VecDeque<SpectrumFrame>>,
     transponder: Arc<Mutex<Option<TransponderReport>>>,
     examination: Arc<examine::Shared>,
     tape: Mutex<Option<Tape>>,
@@ -395,6 +396,7 @@ impl Engine {
             television: Television::start(shared.pictures.clone()),
             telegraph: Telegraph::start(shared.morse.clone()),
             slots: None,
+            slot_rows: Rows::new(),
             picture_mode: None,
             picture_channel: None,
             picture_demod: None,
@@ -552,6 +554,11 @@ impl Engine {
     /// What was read since the last call in slots that are complete, oldest first. Empty slots are in it too.
     pub fn take_slots(&self) -> Vec<Slot> {
         lock(&self.shared.slots).drain(..).collect()
+    }
+
+    /// The rows for a waterfall of the channel in which slots are read, one for each [`SLOT_ROW`] since the last call.
+    pub fn take_slot_rows(&self) -> Vec<SpectrumFrame> {
+        lock(&self.shared.slot_rows).drain(..).collect()
     }
 
     /// Finds out what kind of signal is between two frequencies in Hz. This takes a few seconds; the answer is in
@@ -830,6 +837,8 @@ struct Worker {
     telegraph: Telegraph,
     /// What reads FT8 or FT4, where, and the receiver for it while the channel is in the band.
     slots: Option<(Slots, SlotChannel, Option<Demodulator>)>,
+    /// Its waterfall.
+    slot_rows: Rows,
     picture_mode: Option<PictureMode>,
     /// `None` looks for pictures in what is heard.
     picture_channel: Option<PictureChannel>,
@@ -1063,8 +1072,16 @@ impl Worker {
     fn use_slots(&mut self, channel: Option<SlotChannel>) {
         let old = self.slots.take();
         let Some(channel) = channel else { return };
+        let is_near = |old: &SlotChannel| {
+            let far = (old.frequency - channel.frequency).abs() > SLOT_DRIFT;
+            (old.protocol, &old.own) == (channel.protocol, &channel.own) && !far
+        };
         self.slots = Some(match old {
-            Some(old) if old.1 == channel => old,
+            // The oscillator or the Doppler shift is followed, which must not disturb a slot.
+            Some((slots, old, demod)) if is_near(&old) => {
+                self.slots = Some((slots, channel, demod));
+                return self.tune_slots(false);
+            }
             old => {
                 let shared = || Slots::start(self.shared.slots.clone());
                 let slots = old.map_or_else(shared, |(slots, ..)| slots);
@@ -1421,12 +1438,14 @@ impl Worker {
             };
             self.television.give(Order::Sound(sound, watched));
         }
-        if let Some((slots, _, Some(demod))) = &mut self.slots {
+        if let Some((slots, channel, Some(demod))) = &mut self.slots {
             self.unheard.clear();
             demod.process(samples, &mut self.unheard);
             // While settling it is the sound of another frequency.
             let part = if settling { 0.0 } else { 1.0 };
-            let sound = demod.plain().iter().map(|x| x * part).collect();
+            let sound: Vec<f32> = demod.plain().iter().map(|x| x * part).collect();
+            let rows = &self.shared.slot_rows;
+            self.slot_rows.push(&sound, channel.frequency, rows);
             let is_recording = self.fixed.is_some();
             slots.give(slots::Order::Sound(sound, SystemTime::now(), is_recording));
         }
