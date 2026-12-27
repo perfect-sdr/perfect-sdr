@@ -931,19 +931,44 @@ const TOOLS: &[Tool] = &[
     tool(
         "transceiver",
         false,
-        "Reads and sets frequency and mode of the transceiver beside the computer, such as an Icom, Kenwood or Yaesu. \
-         Choose the way with set: Transceiver connection, Transceiver address, and for an Icom on the network Transceiver \
-         user and Transceiver password. The option Follow transceiver keeps it and the selected receiver on the same \
-         frequency. It cannot make the transceiver transmit. New values show in the state a moment later.",
+        "Controls the transceiver beside the computer, such as an Icom, Kenwood, Yaesu, Elecraft or Xiegu: frequency, mode, \
+         all controls it has, its own commands, and transmitting. Choose the way with set: Transceiver connection, then \
+         Transceiver model, port, address, user and password as the way needs them. The option Follow transceiver keeps it \
+         and the selected receiver on the same frequency. It transmits only after the person has switched on Allow \
+         transmitting in the app, which no program can do. New values show in the state a moment later.",
         &[
             (
                 "action",
                 "string",
-                "state (default), connect, disconnect, take_over (tunes the selected receiver like the transceiver) or \
-                 send (tunes the transceiver like the selected receiver)",
+                "state (default), connect, disconnect, take_over (tunes the selected receiver like the transceiver), \
+                 send (tunes the transceiver like the selected receiver), transmit (holds the key), stop (ends all \
+                 transmitting), morse (sends text with the keyer of the radio), command (sends command or runs macro), \
+                 save_macro or delete_macro",
             ),
             ("frequency_hz", "number", "Tunes the transceiver, in Hz"),
             ("mode", "string", "AM, NFM, WFM, USB, LSB or CW"),
+            (
+                "radio_mode",
+                "string",
+                "One of radio_modes in the answer, such as USB-D for digital modes",
+            ),
+            (
+                "control",
+                "string",
+                "One of controls in the answer, to be set to value",
+            ),
+            (
+                "value",
+                "string",
+                "A number, on, off or one of the choices. Nothing for a control that is done once",
+            ),
+            ("text", "string", "For morse"),
+            (
+                "command",
+                "string",
+                "As the manual of the radio has it: text such as FA; or bytes in hex for Icom and older Yaesu",
+            ),
+            ("macro", "string", "Name of a command that is kept"),
         ],
     ),
     tool(
@@ -1038,7 +1063,8 @@ const CHANGED_CONTACT: &[(&str, &str, &str)] = contact_arguments!(
 );
 
 /// The switches that are off at the start; [`ON`] has the others.
-const OFF: [&str; 39] = [
+const OFF: [&str; 40] = [
+    transceiver::send::ALLOWED,
     crate::rotor::SWITCH,
     crate::rotor::FOLLOW,
     crate::rotor::PARK_AFTER,
@@ -1080,7 +1106,8 @@ const OFF: [&str; 39] = [
     sound::SWAPPED,
 ];
 
-pub const SLIDERS: [(&str, Slider); 10] = [
+pub const SLIDERS: [(&str, Slider); 11] = [
+    (transceiver::send::LEVEL, Slider::Radio),
     (sound::MAIN, Slider::Main),
     ("Noise reduction", Slider::Reduction),
     ("Noise blanker", Slider::Blanker),
@@ -1760,9 +1787,17 @@ impl Station {
                     Some(name) => Some(find("mode", &name, Mode::ALL, |m| m.label())?),
                     None => None,
                 };
-                let action = given.text("action")?;
-                let frequency = given.number("frequency_hz")?;
-                return self.transceiver_command(action.as_deref(), frequency, mode);
+                return self.transceiver_command(transceiver::Wish {
+                    action: given.text("action")?,
+                    frequency: given.number("frequency_hz")?,
+                    mode,
+                    radio_mode: given.text("radio_mode")?,
+                    control: given.text("control")?,
+                    value: given.text("value")?,
+                    text: given.text("text")?,
+                    command: given.text("command")?,
+                    macro_name: given.text("macro")?,
+                });
             }
             "rotator" => {
                 let action = given.text("action")?;
@@ -2382,7 +2417,10 @@ impl Station {
                 .filter(|v| (0.01..=1000.0).contains(v))
                 .ok_or("The step must be 0.01 to 1000 kHz")?
                 * 1e3;
-        } else if let Some(kind) = [sound::SPEAKER, sound::MICROPHONE].into_iter().find(same) {
+        } else if let Some(kind) = [sound::SPEAKER, sound::MICROPHONE, transceiver::send::SOUND]
+            .into_iter()
+            .find(same)
+        {
             let wanted = value
                 .as_str()
                 .ok_or_else(|| format!("{kind} must be text"))?;
@@ -2396,8 +2434,14 @@ impl Station {
                     "Use own_callsign to add one, and contact for that of a contact".into(),
                 );
             }
-            if [sound::SPEAKER_NAME, sound::MICROPHONE_NAME].contains(&field) {
-                return Err("Set Speaker or Microphone instead".into());
+            if [
+                sound::SPEAKER_NAME,
+                sound::MICROPHONE_NAME,
+                transceiver::send::SOUND_NAME,
+            ]
+            .contains(&field)
+            {
+                return Err("Set Speaker, Microphone or Sound to the radio instead".into());
             }
             if [mcp::PASSWORD, mcp::ALLOWED].contains(&field) {
                 return Err("Only the person can say in the app who may control it".into());

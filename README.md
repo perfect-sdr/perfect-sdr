@@ -340,17 +340,26 @@ countries** tells you about every country that is not in your log yet.
 
 ### Transceiver
 
-The app can read and set the frequency and the mode of the radio beside your computer, and show its signal meter. It is under
-More on the Listen screen, and is set up in Settings, Transceiver. **It cannot make the radio transmit.**
+Controls a transceiver beside the computer: frequency, mode, meters and whatever else it has (volume, power, filter, AGC, split, second
+frequency, antenna tuner, Morse keyer). It is on the Listen screen under More, Transceiver, and is set up in Settings, Transceiver.
 
-- **Icom, Kenwood, Yaesu and several hundred others** on a USB or serial cable, through [Hamlib](https://hamlib.github.io). Install it
-  (on Ubuntu the package `libhamlib-utils`), look up the number of your radio with `rigctl -l`, and start its server, for example for an
-  IC-7300: `rigctld -m 3073 -r /dev/ttyUSB0`. Leave the address empty if it runs on the same computer. rigctld has no login, so use it
-  only in a trusted network.
-- **Icom radios with a network port**, such as IC-705, IC-7610, IC-9700 and IC-905, without another program. Switch on network
-  control in the menu of the radio and set up a user there. The radio serves one program at a time.
+- **USB or serial cable**: Icom, Kenwood, Yaesu, Elecraft, Xiegu, Ten-Tec and others, more than 120 models. Choose the model and the
+  port. No other program is needed. On Linux your user has to be in the group that may use serial ports (`dialout` or `uucp`).
+- **Network**: radios with a network port of their own, and every other model whose serial port is offered on the network, for example by
+  `ser2net` on a Raspberry Pi. Works from phones and tablets too.
+- **Icom network**: IC-705, IC-7610, IC-9700, IC-905 and others with network control. Set up a user in the menu of the radio.
+- **[Hamlib](https://hamlib.github.io)**: start its server with the number of your radio, for example
+  `rigctld -m 3073 -r /dev/ttyUSB0`. Leave the address empty if it runs on the same computer. rigctld has no login, so use it only in a
+  network you trust.
+- **flrig**, and **OmniRig** on Windows, if one of them already controls your radio.
 
-Follow transceiver keeps the radio and the selected receiver together: turn the knob and the app goes along, click in the spectrum
+Another radio is a file: see [the radio files](crates/rig/src/radios/README.md).
+
+**Transmitting** is off after every start. Switch on Allow transmitting to key the radio, speak through it or send Morse code with its
+keyer. The radio is let go when the connection breaks, the app hangs, or the longest transmission is over. You need a licence for the
+frequency you send on.
+
+Macros keep commands from the manual of the radio under a name. Follow transceiver keeps the radio and the selected receiver together: turn the knob and the app goes along, click in the spectrum
 and the radio does, or both. Connecting never changes what the radio is tuned to. With a satellite, the radio gets the
 frequency with the Doppler shift.
 
@@ -615,7 +624,7 @@ The microphone can only be switched on by hand, in the app.
 | `crates/cluster` | Who is on the air where: DX cluster over telnet, answers of POTA and PSK Reporter, filters and alarms |
 | `crates/source` | Receivers, behind the traits `SampleStream` and `Control`. `rtl_usb`, `airspy`, `airspyhf` and `hackrf` on USB, `sdrplay` and `soapy` through installed libraries, `rtl_tcp`, `spyserver`, `kiwi`, `hermes` and `tci` for the network |
 | `crates/engine` | Connection, tuning, scanning, audio output, the microphone, recordings, test transmissions and the threads. Everything an interface needs |
-| `crates/rig` | Frequency and mode of a transceiver, through rigctld or the network port of an Icom. Cannot transmit |
+| `crates/rig` | Transceivers: serial, network, rigctld, flrig, OmniRig. Each model is a file in `src/radios` |
 | `crates/rotor` | Turns an antenna: Yaesu, EasyComm, SPID, rotctld, PstRotator, and the best way through a pass |
 | `crates/entity` | Countries, zones and distances, 25 awards as files, what was worked before, and the answers of HamQTH and QRZ.com. Pure computation |
 | `crates/logbook` | Contacts, how they are kept on the disk, and ADIF files |

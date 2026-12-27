@@ -624,7 +624,7 @@ impl Station {
                             ..choice(key, name, entry, name)
                         }));
                     }
-                    Item::Text(_) => {
+                    Item::Text(_) | Item::Ports(_) => {
                         let run = move |s: &mut Self| {
                             s.open_settings(page);
                             s.edit(name);
@@ -665,6 +665,18 @@ impl Station {
                 }
             }
         }
+
+        all.push(Function::new(
+            "Transceiver controls",
+            "Transceiver",
+            "Transceiver controls",
+            Kind::Do,
+            Self::open_transceiver,
+        ));
+        let radio = self.transceiver_functions().into_iter();
+        all.extend(radio.map(|(name, run)| {
+            Function::new(name, "Transceiver", "Transceiver controls", Kind::Do, run)
+        }));
 
         // Whatever programs can set and has not been found yet.
         all.extend(switches().map(|name| match name {

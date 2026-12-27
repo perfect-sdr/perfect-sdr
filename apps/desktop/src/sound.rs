@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 
 use crate::station::*;
 use crate::theme::*;
+use crate::transceiver::send;
 use crate::transmit;
 
 pub const SPEAKER: &str = "Speaker";
@@ -37,6 +38,7 @@ pub struct Output {
 fn name_of(kind: &str) -> &'static str {
     match kind {
         MICROPHONE => MICROPHONE_NAME,
+        send::SOUND => send::SOUND_NAME,
         _ => SPEAKER_NAME,
     }
 }
@@ -67,7 +69,9 @@ impl Station {
                 * match self.is_on(transmit::LOWER) {
                     // On its own frequency the voice would come back at full strength.
                     true if self.is_speaking() && self.hears_itself_close() => 0.0,
-                    true if self.is_speaking() || self.hears_itself_close() => 0.1,
+                    true if self.is_speaking() || self.is_over() || self.hears_itself_close() => {
+                        0.1
+                    }
                     _ => 1.0,
                 },
             low_cut: hertz(self.option(LOW_CUT)),
@@ -80,7 +84,7 @@ impl Station {
     /// Opens the speaker once the settings are known.
     pub fn start_sound(&mut self) {
         // Up to version 0.11 there were two words to choose from that meant nothing.
-        for kind in [SPEAKER, MICROPHONE] {
+        for kind in [SPEAKER, MICROPHONE, send::SOUND] {
             if !self.text(kind).contains(':') {
                 self.texts.insert(kind, String::new());
                 self.texts.insert(name_of(kind), String::new());
@@ -139,7 +143,13 @@ impl Station {
     /// is unplugged.
     pub fn device_choices(&self, kind: &'static str) -> Vec<(String, String)> {
         let chosen = self.text(kind);
-        let mut all = vec![(String::new(), DEFAULT.to_string())];
+        // The loudspeaker of the computer is no radio.
+        let nothing = if kind == send::SOUND {
+            "Not chosen"
+        } else {
+            DEFAULT
+        };
+        let mut all = vec![(String::new(), nothing.to_string())];
         let there = self.devices(kind).iter();
         all.extend(there.map(|d| (d.id.clone(), d.name.clone())));
         if all.iter().all(|d| d.0 != chosen) {

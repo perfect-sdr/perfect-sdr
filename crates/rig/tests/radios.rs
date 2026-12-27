@@ -810,7 +810,7 @@ fn every_radio_connects() {
         .collect();
     std::thread::scope(|scope| {
         for part in all.chunks(all.len().div_ceil(16)) {
-            scope.spawn(move || part.iter().for_each(|d| connects(d)));
+            scope.spawn(move || part.iter().for_each(connects));
         }
     });
 }

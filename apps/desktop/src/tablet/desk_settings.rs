@@ -74,6 +74,34 @@ const ABOUT: &[(&str, &str)] = &[
         crate::transceiver::FOLLOW,
         "Which of the two changes the frequency of the other.",
     ),
+    (
+        crate::transceiver::setup::MODEL,
+        "Radios with the same commands work too: choose the most similar one.",
+    ),
+    (
+        crate::transceiver::setup::PORT,
+        "Where the cable is plugged in.",
+    ),
+    (
+        crate::transceiver::setup::CIV,
+        "Only for Icom and Xiegu, and only if it was changed in the menu of the radio.",
+    ),
+    (
+        crate::transceiver::send::ALLOWED,
+        "Off after every start. Without it the app never makes the radio transmit.",
+    ),
+    (
+        crate::transceiver::setup::KEYING,
+        "What makes the radio transmit. RTS and DTR are wires of the serial port.",
+    ),
+    (
+        crate::transceiver::send::SOUND,
+        "The sound card that leads to the radio, often called USB Audio CODEC.",
+    ),
+    (
+        crate::transceiver::send::LEVEL,
+        "So loud that the ALC of the radio only just moves.",
+    ),
     // Sound
     ("Speaker", "Where the sound of all radios comes out."),
     ("Main volume", "On top of the volume of each receiver."),
@@ -427,6 +455,10 @@ impl Station {
                 below = true;
                 self.device_list(name, cx)
             }
+            Item::Ports(empty) => {
+                below = true;
+                self.port_list(empty, cx)
+            }
             Item::Callsigns => {
                 below = true;
                 self.callsign_list(cx)
@@ -764,6 +796,7 @@ mod tests {
             crate::own::SEVERAL,
             crate::sync::FOLDER,
             crate::sync::SERVER,
+            crate::transceiver::setup::CABLE,
         ];
         let there = |name: &str| {
             crate::dialogs::PAGES.iter().any(|page| {

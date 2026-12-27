@@ -116,6 +116,7 @@ fn everything_in_the_state_can_be_set(cx: &mut TestAppContext) {
     }
     refused.dedup();
     let known = [
+        crate::transceiver::send::ALLOWED,
         "Control through MCP",
         "Record audio",
         "Record spectrum",

@@ -4,6 +4,7 @@
 
 mod device;
 mod microphone;
+mod over;
 mod tone;
 
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
@@ -21,6 +22,7 @@ pub type AudioReceiver = rtrb::Consumer<f32>;
 use device::Host;
 pub use device::{Device, use_no_devices};
 pub(crate) use microphone::Microphone;
+pub use over::{Over, OverState, Voice};
 pub use tone::Sound;
 use tone::{Aim, Test, Tone};
 

@@ -20,6 +20,7 @@ mod shared;
 mod spots;
 mod sync;
 mod tools;
+mod transceiver;
 
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;

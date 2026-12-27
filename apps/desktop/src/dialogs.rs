@@ -45,6 +45,8 @@ pub enum Item {
     Slide(Slider),
     /// The speakers or microphones, see `sound.rs`.
     Devices,
+    /// The serial ports, see `transceiver/setup.rs`. With an example.
+    Ports(&'static str),
     /// The own callsigns, see `own.rs`.
     Callsigns,
     /// How far off each radio is, see `correct.rs`.
@@ -129,27 +131,7 @@ fn all_items(page: &str, way: &str) -> Vec<(&'static str, Item)> {
                 State(Station::calibrate_words, Station::calibrate_deed),
             ),
         ],
-        "Transceiver" => {
-            let mut items = vec![
-                (transceiver::SWITCH, Check),
-                (transceiver::WAY, Options),
-                (
-                    transceiver::ADDRESS,
-                    Text(match way {
-                        transceiver::ICOM => "192.168.1.20",
-                        _ => "localhost:4532",
-                    }),
-                ),
-            ];
-            if way == transceiver::ICOM {
-                items.extend([
-                    (transceiver::USER, Text("")),
-                    (transceiver::PASSWORD, Text("")),
-                ]);
-            }
-            items.push((transceiver::FOLLOW, Options));
-            items
-        }
+        "Transceiver" => transceiver::setup::items(way),
         rotor::PAGE => rotor::settings(way),
         crate::lookup::PAGE => {
             let mut items = vec![(crate::lookup::WAY, Options)];
@@ -959,15 +941,7 @@ dim(crate::phone::KINDS)
                 "Data provided by HamQTH.com, which is free. Register there, make a key under Apps and API keys in your \
                  profile, and enter it here. Only the callsign you look up is sent there, with your key."
             }
-            ("Transceiver", transceiver::ICOM) => {
-                "For Icom radios with a network port, such as IC-705, IC-7610, IC-9700 and IC-905. Switch on network control in \
-                 the menu of the radio and set up a user there. Not tried on a real radio yet. The app cannot transmit with it."
-            }
-            ("Transceiver", _) => {
-                "For Icom, Kenwood, Yaesu and many others on a USB or serial cable. Install Hamlib and start its program rigctld \
-                 with the number of your radio first, for example: rigctld -m 3073 -r /dev/ttyUSB0 for an IC-7300. \
-                 The app cannot transmit with it."
-            }
+            ("Transceiver", way) => transceiver::setup::note(way),
             (rotor::PAGE, way) => rotor::note(way),
             ("Station", _) => {
                 "The place is used for satellites and distances. The callsign and the place are written into new contacts, and \
@@ -1064,6 +1038,7 @@ dim(crate::phone::KINDS)
                                 .child(format!("{:.0} %", self.value(slider))),
                         ),
                     Item::Devices => self.device_list(name, cx),
+                    Item::Ports(empty) => self.port_list(empty, cx),
                     Item::Callsigns => self.callsign_list(cx),
                     Item::Corrections => self.corrections(cx),
                     Item::Level => self.output_meter(),
@@ -1253,11 +1228,14 @@ dim(crate::phone::KINDS)
             transmit::SPEED => &["12 wpm", "16 wpm", "20 wpm", "25 wpm"],
             sync::PLACE => sync::PLACES,
             online_logs::WHICH => return online_logs::labels(),
-            transceiver::WAY => transceiver::WAYS,
             crate::lookup::WAY => crate::lookup::WAYS,
             crate::awards::SHOWN => crate::awards::SHOWN_CHOICES,
             crate::awards::BAND => return crate::awards::bands(),
             crate::awards::MODE => return crate::awards::modes(),
+            transceiver::WAY => return transceiver::setup::ways(),
+            transceiver::setup::MODEL => return transceiver::setup::models(),
+            transceiver::setup::SPEED => transceiver::setup::SPEEDS,
+            transceiver::setup::KEYING => transceiver::setup::KEYINGS,
             transceiver::FOLLOW => transceiver::FOLLOWS,
             rotor::TYPE => rotor::TYPES,
             rotor::BAUD => rotor::BAUDS,
@@ -1342,14 +1320,14 @@ dim(crate::phone::KINDS)
         } else {
             rows
         };
-        // A long list scrolls where rows are high.
+        // A long list scrolls.
         let room = f32::from(window.viewport_size().height) - 120.0;
-        let height =
-            (rows.len() as f32 * tap(24.0) + 8.0).min(if touch() { room } else { f32::MAX });
+        let height = (rows.len() as f32 * tap(24.0) + 8.0).min(room);
+        let scrolls = touch() || height == room;
         let (x, y) = Self::inside(popup.position, 150.0, height, window);
         let content = column()
             .id("list")
-            .when(touch(), |d| d.h(px(height)).overflow_y_scroll())
+            .when(scrolls, |d| d.h(px(height)).overflow_y_scroll())
             .when(tablet(), |d| d.rounded(px(tight(14.0))))
             .occlude()
             .absolute()

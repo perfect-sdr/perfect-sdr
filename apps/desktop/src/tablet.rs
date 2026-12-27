@@ -1100,7 +1100,8 @@ impl Station {
             Sheet::Transceiver => {
                 let content = column()
                     .child(self.sheet_head("Transceiver", cx))
-                    .children(self.transceiver_parts(cx));
+                    .children(self.transceiver_parts(cx))
+                    .children(self.transceiver_controls(cx));
                 (Stands::BelowRight("more"), 400.0, content)
             }
             Sheet::Rotator => {

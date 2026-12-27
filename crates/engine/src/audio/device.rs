@@ -17,7 +17,7 @@ pub fn use_no_devices() {
     NO_DEVICES.store(true, Ordering::Relaxed);
 }
 
-fn no_devices() -> bool {
+pub(super) fn no_devices() -> bool {
     NO_DEVICES.load(Ordering::Relaxed)
 }
 

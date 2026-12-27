@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: MPL-2.0
+
+//! The texts of the info buttons for everything a transceiver can do.
+
+use super::{send, setup};
+
+pub const HELP: &[(&str, &str)] = &[
+    (
+        "Transmitting",
+        "Makes your radio transmit. Everything here works only while Allow transmitting is on.",
+    ),
+    (
+        "Transceiver transmit",
+        "Holds the key of the radio, which sends what its own microphone hears. Press again to let it go. It also ends after the \
+         longest time that is set under Transmit in the settings.",
+    ),
+    (
+        "Transceiver speak",
+        "Sends your voice from the microphone of this device through the radio. Press again to end it.",
+    ),
+    (
+        "Transceiver stop",
+        "Ends everything that is being sent, at once.",
+    ),
+    (
+        "Transceiver controls",
+        "What the connected radio can do by itself: its modes, switches and values, and your macros. A macro is a command from the \
+         manual of the radio that you keep under a name.",
+    ),
+    (
+        setup::MODEL,
+        "The radio on the cable or in the network. If yours is not in the list, take the most similar one of the same maker, or \
+         put a file for it into the folder of own radio files.",
+    ),
+    (
+        setup::PORT,
+        "The serial port of the cable. Many radios show two on one USB cable; the first is usually the one for commands. Plug the \
+         cable out and in again to see which one it is.",
+    ),
+    (
+        setup::SPEED,
+        "By itself tries the usual speeds of the radio. Choose one only if that does not work, the same as in its menu.",
+    ),
+    (
+        setup::CIV,
+        "The address of an Icom or Xiegu radio on its bus, as 94 for an IC-7300. Empty is the usual one of the model.",
+    ),
+    (
+        send::ALLOWED,
+        "Lets the app make your radio transmit, for example for your voice, Morse code or digital modes. It is off after every start, \
+         and only you can switch it on, not a program that controls the app. You need a licence for the frequency you send on.",
+    ),
+    (
+        setup::KEYING,
+        "Command tells the radio over its connection to transmit. RTS and DTR do it with a wire of the serial port, as older \
+         interfaces need it. With VOX the radio hears the sound and does it by itself, which has to be switched on in its menu.",
+    ),
+    (
+        setup::KEY_PORT,
+        "The serial port with the RTS or DTR wire, if it is another one than that of the radio.",
+    ),
+    (
+        send::SOUND,
+        "The sound card that leads into the radio: the one inside the radio, which appears with its USB cable, or an interface \
+         between them. Nothing that is to be sent ever comes out of another loudspeaker.",
+    ),
+    (
+        send::LEVEL,
+        "How loud the sound for the radio is. Turn it up until the ALC of the radio begins to move and then a little back. Too loud \
+         makes a broad and ugly signal.",
+    ),
+];

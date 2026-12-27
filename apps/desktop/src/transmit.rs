@@ -308,7 +308,7 @@ impl Station {
     }
 
     /// How much louder the voice becomes: nothing at the left, as it is in the middle, ten times at the right.
-    fn microphone_gain(&self) -> f32 {
+    pub fn microphone_gain(&self) -> f32 {
         match self.value(Slider::Microphone) {
             0.0 => 0.0,
             value => 10f32.powf(value / 50.0 - 1.0),

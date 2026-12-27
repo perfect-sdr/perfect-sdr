@@ -4,10 +4,18 @@
 //! mode together with those of the selected receiver.
 //!
 //! The switch "Transceiver" and the settings say what should be; [`Station::follow_transceiver`] makes it so.
-//! Nothing here can make the radio transmit, see `crates/rig`.
+//! What makes the radio transmit is in `transceiver/send.rs`, which connection it is in `transceiver/setup.rs`.
+
+mod help;
+pub mod panel;
+pub mod send;
+pub mod setup;
+
+pub use help::HELP;
+use std::path::PathBuf;
 
 use gpui::{Context, Div, Stateful, div, prelude::*, px, rgb};
-use perfect_sdr_rig::{self as rig, Address, Connection, Rig, Status};
+use perfect_sdr_rig::{self as rig, Address, Connection, Keying, Rig, Status};
 use serde_json::{Value, json};
 
 use crate::ribbon::{Action::*, Entry};
@@ -20,12 +28,18 @@ pub const SWITCH: &str = "Transceiver";
 pub const WAY: &str = "Transceiver connection";
 pub const HAMLIB: &str = "Hamlib";
 pub const ICOM: &str = "Icom network";
-pub const WAYS: &[&str] = &[HAMLIB, ICOM];
 pub const ADDRESS: &str = "Transceiver address";
 pub const USER: &str = "Transceiver user";
 pub const PASSWORD: &str = "Transceiver password";
 /// Not connected again while one of them is being typed.
-const FIELDS: [&str; 3] = [ADDRESS, USER, PASSWORD];
+const FIELDS: [&str; 6] = [
+    ADDRESS,
+    USER,
+    PASSWORD,
+    setup::PORT,
+    setup::KEY_PORT,
+    setup::CIV,
+];
 
 pub const FOLLOW: &str = "Follow transceiver";
 pub const FOLLOWS: &[&str] = &["Off", RECEIVER, TRANSCEIVER, BOTH];
@@ -142,9 +156,19 @@ impl Follower {
 
 #[derive(Default)]
 pub struct Transceiver {
-    rig: Option<(Address, Rig)>,
+    rig: Option<((Address, Keying), Rig)>,
+    /// What is missing in the settings.
+    missing: Option<String>,
     pub status: Status,
     follower: Follower,
+    /// What the app sends with it, and how far that is.
+    now: Option<send::Now>,
+    progress: Option<send::Progress>,
+    /// The last thing the radio did not want to do.
+    said: Option<String>,
+    asked: panel::Asked,
+    /// A folder to show in the file manager.
+    pub open_folder: Option<PathBuf>,
 }
 
 impl Transceiver {
@@ -176,21 +200,6 @@ impl Transceiver {
 }
 
 impl Station {
-    fn transceiver_address(&self) -> Address {
-        let text = |name| self.text(name).trim().to_string();
-        match self.option(WAY) {
-            ICOM => Address::Icom {
-                host: text(ADDRESS),
-                user: text(USER),
-                password: self.text(PASSWORD).into(),
-            },
-            _ => Address::Rigctld(match text(ADDRESS) {
-                empty if empty.is_empty() => "localhost".into(),
-                address => address,
-            }),
-        }
-    }
-
     /// Connects or disconnects as the switch says, and moves whichever has to follow. Runs all the time.
     pub fn follow_transceiver(&mut self) {
         if !self.is_on(SWITCH) {
@@ -200,21 +209,37 @@ impl Station {
             return;
         }
         if !self.editing.is_some_and(|f| FIELDS.contains(&f)) {
-            let wanted = self.transceiver_address();
-            if self.transceiver.rig.as_ref().map(|r| &r.0) != Some(&wanted) {
-                self.transceiver = Transceiver {
-                    rig: Some((wanted.clone(), Rig::connect(wanted))),
-                    ..Default::default()
-                };
+            match self.transceiver_address() {
+                Ok(address) => {
+                    let wanted = (address, self.transceiver_keying());
+                    if self.transceiver.rig.as_ref().map(|r| &r.0) != Some(&wanted) {
+                        let rig = Rig::connect_keyed_by(wanted.0.clone(), wanted.1.clone());
+                        self.transceiver = Transceiver {
+                            rig: Some((wanted, rig)),
+                            ..Default::default()
+                        };
+                    }
+                }
+                Err(e) if self.transceiver.missing.as_ref() != Some(&e) => {
+                    self.transceiver = Transceiver {
+                        missing: Some(e),
+                        ..Default::default()
+                    };
+                }
+                Err(_) => {}
             }
         }
         let Some((_, rig)) = &self.transceiver.rig else {
             return;
         };
-        if let Some(text) = rig.take_rejected() {
+        let rejected = rig.take_rejected();
+        self.transceiver.status = rig.status();
+        if let Some(text) = rejected {
+            self.transceiver.said = Some(text.clone());
             self.notice = Some((text, self.ticks));
         }
-        self.transceiver.status = rig.status();
+        self.follow_over();
+        self.follow_command();
         let Some(there) = self.transceiver.there() else {
             // Much may have changed until it is connected again.
             self.transceiver.follower = Follower::default();
@@ -291,6 +316,9 @@ impl Station {
         if !self.is_on(SWITCH) {
             return "Not connected".into();
         }
+        if let Some(missing) = &self.transceiver.missing {
+            return missing.clone();
+        }
         let status = &self.transceiver.status;
         match &status.connection {
             Connection::Connecting => "Connecting".into(),
@@ -318,6 +346,15 @@ impl Station {
                 cx,
             ),
             self.group(SWITCH, self.transceiver_display(), cx),
+            self.group(
+                "Transmitting",
+                row()
+                    .flex_wrap()
+                    .gap(px(4.0))
+                    .max_w(px(if phone() { 400.0 } else { 210.0 }))
+                    .children(self.sending_keys(cx)),
+                cx,
+            ),
             self.choices(FOLLOW, FOLLOW, FOLLOWS, cx),
             self.pictures(
                 "Once",
@@ -394,38 +431,80 @@ impl Station {
             "mode": status.mode.as_ref().map(|m| m.name.as_str()),
             "db_above_s9": status.level.map(|l| (l * 10.0).round() / 10.0),
             "follow": self.option(FOLLOW),
+            "transmitting": status.sending || status.keyed,
+            "may_transmit": self.is_on(send::ALLOWED),
+            "sending": self.over_words(),
         })
     }
 
     /// The tool `transceiver`.
-    pub fn transceiver_command(
-        &mut self,
-        action: Option<&str>,
-        frequency: Option<f64>,
-        mode: Option<Mode>,
-    ) -> Result<Value, String> {
-        match action {
+    pub fn transceiver_command(&mut self, wish: Wish) -> Result<Value, String> {
+        let command = wish.command.as_deref();
+        match wish.action.as_deref() {
             None | Some("state") => {}
-            Some("connect" | "disconnect") => {
-                if self.is_on(SWITCH) != (action == Some("connect")) {
+            Some(action @ ("connect" | "disconnect")) => {
+                if self.is_on(SWITCH) != (action == "connect") {
                     self.toggle(SWITCH);
                 }
                 self.follow_transceiver();
             }
             Some("take_over") => self.take_from_transceiver()?,
             Some("send") => self.send_to_transceiver()?,
+            Some("transmit") => self.key_over(true)?,
+            Some("stop") => self.stop_over(),
+            Some("morse") => {
+                let text = wish.text.as_deref().ok_or("morse needs a text")?;
+                self.send_morse_over(text)?;
+            }
+            Some("command") => match (wish.macro_name.as_deref(), command) {
+                (Some(name), None) => self.run_macro(name)?,
+                (None, Some(command)) => self.command_transceiver(command)?,
+                _ => return Err("command needs a command or a macro".into()),
+            },
+            Some("save_macro") => {
+                let name = wish.macro_name.as_deref().ok_or("macro is missing")?;
+                self.save_macro(name, command.ok_or("command is missing")?)?;
+            }
+            Some("delete_macro") => {
+                let name = wish.macro_name.as_deref().ok_or("macro is missing")?;
+                self.save_macro(name, "")?;
+            }
             Some(_) => {
-                return Err("action must be state, connect, disconnect, take_over or send".into());
+                return Err(
+                    "action must be state, connect, disconnect, take_over, send, transmit, stop, morse, command, \
+                     save_macro or delete_macro"
+                        .into(),
+                );
             }
         }
-        if frequency.is_some_and(|hz| !(1e3..=1e12).contains(&hz)) {
+        if wish.frequency.is_some_and(|hz| !(1e3..=1e12).contains(&hz)) {
             return Err("frequency_hz is not possible".into());
         }
-        if frequency.is_some() || mode.is_some() {
-            self.set_transceiver(frequency, mode)?;
+        if wish.frequency.is_some() || wish.mode.is_some() {
+            self.set_transceiver(wish.frequency, wish.mode)?;
         }
-        Ok(self.transceiver_state())
+        if let Some(mode) = &wish.radio_mode {
+            self.set_transceiver_mode(mode)?;
+        }
+        if let Some(control) = &wish.control {
+            self.set_control_from_text(control, wish.value.as_deref().unwrap_or_default())?;
+        }
+        Ok(self.transceiver_details())
     }
+}
+
+/// What a program asks the tool `transceiver` for.
+#[derive(Default)]
+pub struct Wish {
+    pub action: Option<String>,
+    pub frequency: Option<f64>,
+    pub mode: Option<Mode>,
+    pub radio_mode: Option<String>,
+    pub control: Option<String>,
+    pub value: Option<String>,
+    pub text: Option<String>,
+    pub command: Option<String>,
+    pub macro_name: Option<String>,
 }
 
 #[cfg(test)]

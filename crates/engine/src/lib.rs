@@ -33,8 +33,8 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime};
 
 pub use audio::{
-    AudioOutput, AudioReceiver, Delay, Device as SoundDevice, Ear, OutputState, Playback,
-    Recording, Side, Sound, Wish, use_no_devices,
+    AudioOutput, AudioReceiver, Delay, Device as SoundDevice, Ear, OutputState, Over, OverState,
+    Playback, Recording, Side, Sound, Voice, Wish, use_no_devices,
 };
 use examine::Examiner;
 pub use examine::{Examination, Examined, Progress};

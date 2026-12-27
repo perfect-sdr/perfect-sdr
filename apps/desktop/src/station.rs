@@ -567,6 +567,8 @@ pub enum Slider {
     Threshold,
     /// Of everything that is played, on top of the volume of each receiver.
     Main,
+    /// Of the sound that goes to the transceiver.
+    Radio,
     /// In the recording that is played.
     Position,
     /// How little of the band is shown.
@@ -1087,6 +1089,14 @@ impl Station {
                 (transceiver::ADDRESS, String::new()),
                 (transceiver::USER, String::new()),
                 (transceiver::PASSWORD, String::new()),
+                (transceiver::setup::PORT, String::new()),
+                (transceiver::setup::CIV, String::new()),
+                (transceiver::setup::KEY_PORT, String::new()),
+                (transceiver::send::SOUND, String::new()),
+                (transceiver::panel::MACROS, String::new()),
+                (transceiver::panel::MACRO_NAME, String::new()),
+                (transceiver::panel::COMMAND, String::new()),
+                (transceiver::send::SOUND_NAME, String::new()),
                 (mcp::PASSWORD, String::new()),
                 (mcp::ALLOWED, String::new()),
                 (crate::lookup::KEY, String::new()),
@@ -1148,6 +1158,7 @@ impl Station {
                 (Slider::Power, 25.0),
                 (Slider::PassTime, 50.0),
                 (Slider::Main, 100.0),
+                (Slider::Radio, 50.0),
             ]),
             editing: None,
             options: HashMap::from([
@@ -1177,6 +1188,9 @@ impl Station {
                 (crate::awards::BAND, "All"),
                 (crate::awards::MODE, "All"),
                 (crate::awards::SHOWN, "All"),
+                (transceiver::setup::MODEL, transceiver::setup::NO_MODEL),
+                (transceiver::setup::SPEED, transceiver::setup::SPEEDS[0]),
+                (transceiver::setup::KEYING, transceiver::setup::COMMAND),
                 ("AGC", "Medium"),
                 ("Bandwidth", "Automatic"),
                 ("Smoothing", "Medium"),
@@ -1466,6 +1480,9 @@ impl Station {
         {
             files::show(&file, cx);
         }
+        if let Some(folder) = self.transceiver.open_folder.take() {
+            files::show(&folder, cx);
+        }
         if let Some(wish) = self.file_wish.take() {
             self.choose_file(wish, cx);
         }
@@ -1722,6 +1739,9 @@ impl Station {
             return;
         }
         let on = !self.is_on(name);
+        if on && self.remote && name == transceiver::send::ALLOWED {
+            return self.say("Only a person can allow transmitting, in the app");
+        }
         if let Some(index) = RECORDINGS.iter().position(|r| *r == name) {
             if on {
                 self.start_recording(index);

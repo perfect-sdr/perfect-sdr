@@ -389,10 +389,14 @@ impl Station {
         add(grid, "(place)");
         add(grid.get(..4).unwrap_or_default(), "(place)");
         add(self.text("Sync folder"), "(sync folder)");
-        for name in [sound::SPEAKER, sound::MICROPHONE] {
+        for name in [sound::SPEAKER, sound::MICROPHONE, transceiver::send::SOUND] {
             add(self.text(name), "(sound device)");
         }
-        for name in [sound::SPEAKER_NAME, sound::MICROPHONE_NAME] {
+        for name in [
+            sound::SPEAKER_NAME,
+            sound::MICROPHONE_NAME,
+            transceiver::send::SOUND_NAME,
+        ] {
             add(self.text(name), "(sound device)");
         }
         add(self.text("Server user"), "(user)");

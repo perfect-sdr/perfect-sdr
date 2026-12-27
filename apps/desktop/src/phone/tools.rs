@@ -170,10 +170,7 @@ impl Station {
                 );
                 if page == "Transceiver" {
                     content.push(self.deed_line("Use the transceiver", "", cx, |s| {
-                        s.show(Screen::Receive);
-                        s.tabs.insert(Screen::Receive, "Transceiver");
-                        s.phone.back = vec![Page::Settings];
-                        s.phone.page = Page::Functions;
+                        s.show_functions();
                     }));
                 }
                 if page == crate::rotor::PAGE {
@@ -203,12 +200,28 @@ impl Station {
             .into_any_element()
     }
 
+    pub fn show_functions(&mut self) {
+        self.show(Screen::Receive);
+        self.tabs.insert(Screen::Receive, "Transceiver");
+        self.phone.back = vec![Page::Settings];
+        self.phone.page = Page::Functions;
+    }
+
     /// What the ribbon has for the transceiver or the rotator on a larger screen, one group below the other.
     pub fn functions_page(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let title = self.small_title(self.tab(), None, cx);
         let groups = self.ribbon_groups(cx);
+        let controls = column()
+            .flex_none()
+            .px(px(12.0))
+            .py(px(8.0))
+            .gap(px(6.0))
+            .when(self.tab() == "Transceiver", |d| {
+                d.children(self.transceiver_controls(cx))
+            });
         let groups = groups.into_iter().map(|g| g.into_any_element());
-        self.rolls("functions", title, groups, cx)
+        let all: Vec<_> = groups.chain([controls.into_any_element()]).collect();
+        self.rolls("functions", title, all, cx)
     }
 }
 

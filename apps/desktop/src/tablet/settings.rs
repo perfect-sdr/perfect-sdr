@@ -168,6 +168,7 @@ impl Station {
                 .child(dim(text))
                 .into_any_element(),
             Item::Devices => self.wide_setting(name, self.device_list(name, cx), cx),
+            Item::Ports(empty) => self.wide_setting(name, self.port_list(empty, cx), cx),
             Item::Callsigns => column()
                 .flex_none()
                 .py(px(tight(8.0)))

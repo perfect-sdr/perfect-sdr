@@ -104,11 +104,11 @@ const TEXTS: &[(&str, &str)] = &[
     ),
     (
         "Transceiver connection",
-        "Hamlib is a free program that knows several hundred radios; its part rigctld has to run. Icom network is for Icom radios with a network port and needs no other program.",
+        "USB or serial cable speaks to the radio directly, and so do Network and Icom network; they need no other program. Hamlib (its part rigctld), flrig and OmniRig are free programs that control a radio for others and have to run.",
     ),
     (
         "Transceiver address",
-        "For Hamlib the computer on which rigctld runs, with its port if it is not 4532. Empty is this computer. For an Icom the address that its network menu shows.",
+        "The address of the radio, of the box its serial port is connected to, or of the computer on which rigctld or flrig runs, with the port if it is not the usual one. For these two programs empty is this computer.",
     ),
     (
         "Transceiver user",
@@ -1293,7 +1293,8 @@ pub fn text(key: &str) -> &'static str {
         .chain(crate::cluster::HELP)
         .chain(crate::ft8::HELP)
         .chain(crate::online_logs::HELP)
-        .chain(crate::log_tools::HELP);
+        .chain(crate::log_tools::HELP)
+        .chain(crate::transceiver::HELP);
     all.find(|t| t.0 == key).map_or("", |t| t.1)
 }
 

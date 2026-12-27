@@ -80,6 +80,17 @@ impl Station {
                             .into_any_element()
                     }));
                 }
+                Item::Ports(empty) => {
+                    content.push(caption(name).into_any_element());
+                    content.push(
+                        div()
+                            .flex_none()
+                            .px(px(SIDES))
+                            .py(px(8.0))
+                            .child(self.port_list(empty, cx))
+                            .into_any_element(),
+                    );
+                }
                 Item::Callsigns => {
                     content.push(caption(name).into_any_element());
                     content.push(

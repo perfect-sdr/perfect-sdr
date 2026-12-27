@@ -22,7 +22,8 @@ use crate::tablet::quick_log;
 use crate::themes;
 
 /// Switches that start the same way every time, so that nothing is recorded, moved or opened to others by itself.
-const NEVER: [&str; 8] = [
+const NEVER: [&str; 9] = [
+    crate::transceiver::send::ALLOWED,
     crate::rotor::FOLLOW,
     crate::transmit::ON_AIR,
     crate::ft8::READ,
@@ -85,6 +86,7 @@ fn is_kept(name: &str) -> bool {
         && ![crate::phone::NEW, crate::phone::PORT].contains(&name)
         && !sync::SECRETS.contains(&name)
         && !crate::online_logs::texts().any(|t| t == name)
+        && !crate::transceiver::panel::TYPED.contains(&name)
         && name != layouts::NAME
         && name != schedule::MODE
         && !schedule::FIELDS.contains(&name)
