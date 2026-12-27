@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.50.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.49.0...v0.50.0) (2026-12-27)
+
+
+### Features
+
+* speak, send Morse code and digital modes with the radio of your remote station ([ef4880b](https://github.com/perfect-sdr/perfect-sdr/commit/ef4880b04132c0e0aaff5484e56592a0fee07152))
+
 ## [0.49.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.48.1...v0.49.0) (2026-12-27)
 
 
