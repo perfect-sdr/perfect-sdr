@@ -487,7 +487,7 @@ impl Station {
                         &clock()[..5]
                     ))))
                     .child(
-                        button("add plan", "Add", true)
+                        button("add plan", "Add", MAIN)
                             .flex_none()
                             .on_click(Self::act(cx, Self::add_typed_plan)),
                     ),

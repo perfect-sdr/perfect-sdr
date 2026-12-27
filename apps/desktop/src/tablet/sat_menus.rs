@@ -12,6 +12,7 @@ use crate::catalog::{self, Entry, Only, ways};
 use crate::orbit::{self, Outlook, SATELLITES};
 use crate::passes;
 use crate::qo100;
+use crate::reader::Rows;
 use crate::windows::Module;
 use crate::words::prelude::*;
 
@@ -74,6 +75,8 @@ impl Station {
             .my(px(-4.0))
             .cursor_pointer()
             .child(icon(name, 17.0, color))
+            .named("Favorite")
+            .pressed(on)
     }
 
     fn favorites(&self, part: Div, cx: &mut Context<Self>) -> Div {
@@ -160,16 +163,18 @@ impl Station {
             cx,
             |s, only| s.tablet.only = only,
         );
+        let list = Rows::of("every satellite", found.len());
+        let handle = list.scroll();
         let rows = uniform_list(
             "every satellite",
             found.len(),
             cx.processor(
                 move |this: &mut Self, range: std::ops::Range<usize>, _, cx| {
-                    let shown = found.get(range).unwrap_or_default();
-                    shown.iter().map(|e| this.entry_line(e, cx)).collect()
+                    list.lines(&found, range, |_, line| this.entry_line(line, cx))
                 },
             ),
-        );
+        )
+        .track_scroll(&handle);
         part.child(self.named_field("Name or number", catalog::FIND, "Such as AO-91", cx))
             .child(row().flex_none().child(only.flex_1()))
             .child(dim(note).text_size(px(small())).whitespace_normal())

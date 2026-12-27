@@ -16,6 +16,7 @@ use crate::draw::drawing;
 use crate::orbit::{self, Outlook, Pass, SATELLITES};
 use crate::passes;
 use crate::qo100;
+use crate::reader::Rows;
 use crate::satellites::{grid, home};
 use crate::screen::mhz;
 use crate::station::*;
@@ -133,7 +134,7 @@ impl Station {
                     .gap(px(4.0))
                     .child(remark(text))
                     .children(action.map(|(name, run)| {
-                        chip(name, name, true)
+                        chip(name, name, MAIN)
                             .ml(px(SIDES))
                             .on_click(Self::act(cx, run))
                     }))
@@ -235,16 +236,18 @@ impl Station {
         });
         let found = self.all_satellites(self.text(catalog::FIND).trim(), self.phone.only);
         let note = self.catalog_note(found.len());
+        let list = Rows::of("all satellites", found.len());
+        let handle = list.scroll();
         let rows = uniform_list(
             "all satellites",
             found.len(),
             cx.processor(
                 move |this: &mut Self, range: std::ops::Range<usize>, _, cx| {
-                    let shown = found.get(range).unwrap_or_default();
-                    shown.iter().map(|e| this.any_satellite(e, cx)).collect()
+                    list.lines(&found, range, |_, line| this.any_satellite(line, cx))
                 },
             ),
-        );
+        )
+        .track_scroll(&handle);
         column()
             .flex_1()
             .min_h_0()
@@ -272,6 +275,8 @@ impl Station {
                     .justify_center()
                     .size(px(HIGH))
                     .child(icon(picture, 21.0, color))
+                    .named("Favorite")
+                    .pressed(self.is_favorite(it.number))
                     .on_click(cx.listener(move |s, _: &gpui::ClickEvent, _, cx| {
                         cx.stop_propagation();
                         s.star_entry(&star);
@@ -455,6 +460,8 @@ impl Station {
                         format!("Up to {:.0}°", p.highest),
                     ))
                     .child(dim("Record").flex_none())
+                    .role(Role::Switch)
+                    .pressed(records)
                     .child(toggle(records))
                     .on_click(Self::act(cx, move |s| s.toggle_pass(number)))
                     .into_any_element(),
@@ -689,7 +696,7 @@ impl Station {
                 remark(words).text_color(rgb(hue().text)).into_any_element(),
                 row()
                     .px(px(SIDES))
-                    .child(chip("go", go.0, true).on_click(Self::act(cx, go.1)))
+                    .child(chip("go", go.0, MAIN).on_click(Self::act(cx, go.1)))
                     .into_any_element(),
                 caption("Setup").into_any_element(),
                 self.deed_line(

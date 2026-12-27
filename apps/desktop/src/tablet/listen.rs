@@ -107,7 +107,7 @@ impl Station {
             .child(square(radio.color(), 11.0).rounded(px(2.0)))
             .child(headline(format!("Receiver {}", self.selected() + 1)))
             .children(self.info("Frequency", cx));
-        let digits = self.large_digits(width - 30.0, cx).id("frequency");
+        let digits = self.large_digits(width - 30.0, cx);
         let volume = row()
             .flex_none()
             .gap(px(12.0))
@@ -304,6 +304,7 @@ impl Station {
             .children(self.info("Spectrum window", cx))
             .child(
                 action("wider", "\u{2212}")
+                    .named("Zoom out")
                     .w(px(wide(38.0)))
                     .on_click(Self::act(cx, move |s| s.zoom(device, 1))),
             )
@@ -316,6 +317,7 @@ impl Station {
             )
             .child(
                 action("narrower", "+")
+                    .named("Zoom in")
                     .w(px(wide(38.0)))
                     .on_click(Self::act(cx, move |s| s.zoom(device, -1))),
             )
@@ -328,6 +330,7 @@ impl Station {
             .when(listen, |d| {
                 d.child(
                     action("size", "")
+                        .named(if maximized { "Restore" } else { "Maximize" })
                         .w(px(wide(38.0)))
                         .px(px(0.0))
                         .gap(px(0.0))
@@ -409,7 +412,7 @@ impl Station {
     }
 
     /// The frequency in large digits, as wide as there is room.
-    pub(super) fn large_digits(&self, width: f32, cx: &mut Context<Self>) -> Div {
+    pub(super) fn large_digits(&self, width: f32, cx: &mut Context<Self>) -> Stateful<Div> {
         // Nine digits of 24 and two gaps, or up to two digits more.
         let hz = (self.receiver()).map_or(0.0, |r| r.frequency + self.shown_offset(r));
         let digits = match hz {
@@ -424,6 +427,7 @@ impl Station {
     fn step_row(&self, cx: &mut Context<Self>) -> Div {
         let step = |id: &'static str, label: &'static str, way: f64, cx: &mut Context<Self>| {
             pill(id, label, false)
+                .named(if way > 0.0 { "Step up" } else { "Step down" })
                 .w(px(wide(58.0)))
                 .on_click(Self::act(cx, move |s| s.nudge(way)))
         };
@@ -483,14 +487,7 @@ impl Station {
             .gap(px(tight(8.0)))
             .when(upright, |d| d.w_full())
             .when(!upright, |d| d.w(px(DIALS)))
-            .child(
-                self.opens(
-                    "frequency",
-                    self.large_digits(DIALS - 14.0, cx)
-                        .id("frequency")
-                        .relative(),
-                ),
-            )
+            .child(self.opens("frequency", self.large_digits(DIALS - 14.0, cx).relative()))
             .child(self.level_bar())
             .child(self.step_row(cx));
         let sound = row()

@@ -206,8 +206,7 @@ impl Station {
             let place = FIELDS.iter().position(|f| *f == field);
             match (pressed, place) {
                 ("tab", Some(place)) => {
-                    let step = if key.modifiers.shift { 2 } else { 1 };
-                    self.editing = Some(FIELDS[(place + step) % FIELDS.len()]);
+                    self.editing = crate::reader::beside(&FIELDS, place, key.modifiers.shift);
                 }
                 ("enter", Some(place)) => match FIELDS.get(place + 1) {
                     Some(next) => self.editing = Some(next),

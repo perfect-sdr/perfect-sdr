@@ -499,6 +499,9 @@ impl Station {
             .border_2()
             .border_color(rgb(edge))
             .cursor_pointer()
+            .text_field(NEW)
+            .named("Address")
+            .valued(crate::words::raw(self.text(NEW)))
             .children(editing.then(|| self.typed_place(NEW)))
             .child(dim("Address").text_size(px(13.0)))
             .child(

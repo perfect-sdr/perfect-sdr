@@ -159,7 +159,8 @@ impl Station {
             Item::State(words, deed) => line()
                 .child(two_lines_with(self.label(name, name, cx), words(self)))
                 .children(deed(self).map(|(label, run)| {
-                    chip(label, label, false)
+                    chip(SharedString::from(format!("{name} {label}")), label, false)
+                        .named(format!("{name}, {label}"))
                         .h(px(tight(44.0)))
                         .on_click(Self::act(cx, run))
                 }))
@@ -407,7 +408,7 @@ impl Station {
                     .on_click(Self::act(cx, Self::end_change)),
             )
             .child(
-                chip("save", "Save", true)
+                chip("save", "Save", MAIN)
                     .h(px(tight(44.0)))
                     .on_click(Self::act(cx, Self::connect_typed)),
             );
@@ -439,7 +440,7 @@ impl Station {
                     })),
             )
             .child(
-                chip("connect", label, true)
+                chip("connect", label, MAIN)
                     .h(px(tight(44.0)))
                     .on_click(Self::act(cx, Self::connect_typed)),
             );

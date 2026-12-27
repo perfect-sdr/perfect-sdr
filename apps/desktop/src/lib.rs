@@ -50,6 +50,7 @@ mod print;
 mod propagation;
 mod propagation_data;
 mod qo100;
+mod reader;
 mod ready;
 mod records;
 mod remote;

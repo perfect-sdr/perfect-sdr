@@ -74,7 +74,7 @@ impl Station {
                     })),
             )
             .child(
-                chip("connect", label, true)
+                chip("connect", label, MAIN)
                     .h(px(tight(44.0)))
                     .on_click(Self::act(cx, Self::connect_remote)),
             );

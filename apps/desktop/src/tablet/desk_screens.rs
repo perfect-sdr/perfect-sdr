@@ -199,7 +199,7 @@ impl Station {
             .child(title)
             .when(ahead, |d| {
                 d.child(
-                    chip("now", "Back to now", true)
+                    chip("now", "Back to now", MAIN)
                         .on_click(Self::act(cx, |s| s.tablet.ahead = false)),
                 )
             })
@@ -416,14 +416,20 @@ impl Station {
                 row()
                     .gap(px(10.0))
                     .child(self.label("Sent", "Card actions", cx))
-                    .child(checkbox("sent", sent).on_click(Self::act(cx, move |s| {
-                        s.alter(&id, |c, today| c.set_card_sent(!sent, today))
-                    })))
+                    .child(
+                        checkbox("sent", sent)
+                            .named("Card sent")
+                            .on_click(Self::act(cx, move |s| {
+                                s.alter(&id, |c, today| c.set_card_sent(!sent, today))
+                            })),
+                    )
                     .child(div().pl(px(14.0)).child("Received"))
                     .child(
-                        checkbox("received", received).on_click(Self::act(cx, move |s| {
-                            s.alter(&same, |c, today| c.set_card_received(!received, today))
-                        })),
+                        checkbox("received", received)
+                            .named("Card received")
+                            .on_click(Self::act(cx, move |s| {
+                                s.alter(&same, |c, today| c.set_card_received(!received, today))
+                            })),
                     ),
             )
         });

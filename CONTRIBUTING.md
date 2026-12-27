@@ -93,6 +93,15 @@ the right. `{}` is a part that changes, `{#}` a number, and `{2}` with `{1}` tur
 - A new language is a new file, with its name in `CHOICES`, `Language` and `FILES` in `words.rs`, and a folder in `packaging/words` for
   what a Mac, an iPhone and an iPad ask.
 
+## Screen readers and the keyboard
+
+`crate::words::prelude::*` takes care of most of it: a text is something a screen reader finds, and what has an `on_click` is a button
+that Tab reaches, named after the texts in it. The top of `reader.rs` says how. What remains for a new screen:
+
+- A button with only a picture needs a name: `.named("Add")`. A test goes everywhere and lists the buttons without one.
+- `.pressed(on)` tells whether something is switched on or chosen.
+- Two controls in the same part of a screen need different ids. A test stops at the second one.
+
 ## Pull requests
 
 - One subject per pull request, with a short description of what changes and why.

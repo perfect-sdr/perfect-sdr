@@ -243,7 +243,7 @@ impl Station {
             );
             if changing {
                 let id = m.id.clone();
-                let rename = chip("rename", "Rename", true).h(px(tight(44.0)));
+                let rename = chip("rename", "Rename", MAIN).h(px(tight(44.0)));
                 let delete = chip("delete", "Delete", false).h(px(tight(44.0)));
                 lines.push(
                     line()
@@ -400,6 +400,7 @@ impl Station {
                 .cursor_pointer()
                 .bg(rgb(back))
                 .text_color(rgb(color))
+                .when(on, |d| d.pressed(true))
                 .child(icon(picture, wide(23.0), color))
                 .child(
                     div()
@@ -879,7 +880,7 @@ impl Station {
                     .children(name.map(|n| dim(n).truncate())),
             )
             .children(entries);
-        Self::cover("menu cover", cx, |s| s.menu = None).child(content)
+        Self::cover("menu cover", "Spectrum menu", cx, |s| s.menu = None).child(content)
     }
 
     // The sliders of the view

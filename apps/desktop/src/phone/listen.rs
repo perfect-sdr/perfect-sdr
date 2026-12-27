@@ -281,6 +281,8 @@ impl Station {
                             .size(px(HIGH))
                             .cursor_pointer()
                             .child(icon(speaker, 23.0, color))
+                            .named("Mute")
+                            .pressed(speaker == "mute")
                             .on_click(Self::act(cx, Self::toggle_mute)),
                     )
                     .child(self.slider(Slider::Volume, cx))
@@ -301,6 +303,7 @@ impl Station {
                     .gap(px(7.0))
                     .child(
                         wide("step down", "\u{2212}".into(), 1.0)
+                            .named("Step down")
                             .on_click(Self::act(cx, |s| s.nudge(-1.0))),
                     )
                     .child(
@@ -308,7 +311,9 @@ impl Station {
                             .on_click(Self::act(cx, |s| s.open_sheet(Sheet::Step))),
                     )
                     .child(
-                        wide("step up", "+".into(), 1.0).on_click(Self::act(cx, |s| s.nudge(1.0))),
+                        wide("step up", "+".into(), 1.0)
+                            .named("Step up")
+                            .on_click(Self::act(cx, |s| s.nudge(1.0))),
                     ),
             )
     }
@@ -386,19 +391,22 @@ impl Station {
                     .size(px(HIGH))
                     .cursor_pointer()
                     .child(icon(picture, 20.0, hue().text_soft))
+                    .named(crate::icons::picture_name(picture))
             };
             lines.push(
                 entry(("sheet receiver", i))
-                    .when(selected, |d| d.bg(rgb(hue().row_selected)))
+                    .when(selected, |d| d.bg(rgb(hue().row_selected)).pressed(true))
                     .child(bold((i + 1).to_string()).w(px(12.0)).text_color(rgb(color)))
                     .child(two_lines(format!("{hz} {}", rx.mode.label()), state))
                     .child(
-                        small("mute receiver", speaker).on_click(Self::act(cx, move |s| {
-                            if let Some(rx) = s.receivers.get_mut(i) {
-                                rx.set_muted(!rx.muted);
-                            }
-                            s.sync();
-                        })),
+                        small("mute receiver", speaker)
+                            .pressed(speaker == "mute")
+                            .on_click(Self::act(cx, move |s| {
+                                if let Some(rx) = s.receivers.get_mut(i) {
+                                    rx.set_muted(!rx.muted);
+                                }
+                                s.sync();
+                            })),
                     )
                     .when(several, |d| {
                         d.child(small("close receiver", "close").on_click(Self::act(
@@ -447,7 +455,7 @@ impl Station {
             .receiver()
             .is_some_and(|r| (r.frequency - hz).abs() < 1.0);
         entry(id)
-            .when(here, |d| d.bg(rgb(hue().row_selected)))
+            .when(here, |d| d.bg(rgb(hue().row_selected)).pressed(true))
             .child(
                 div()
                     .flex_1()

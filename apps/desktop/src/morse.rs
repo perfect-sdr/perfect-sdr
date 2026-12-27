@@ -79,6 +79,8 @@ impl Station {
             .h(px(height * lines))
             .overflow_hidden()
             .cursor_pointer()
+            .named("Large text")
+            .pressed(self.morse_large)
             .text_size(px(normal()))
             .line_height(px(height))
             .text_color(rgb(hue().text_strong))

@@ -176,7 +176,7 @@ impl Station {
                     pictured("ahead", "fwd", "10 s", false)
                         .on_click(Self::act(cx, Self::jump_ahead)),
                 )
-                .child(pill("live", "Live", true).on_click(Self::act(cx, Self::go_live)))
+                .child(pill("live", "Live", MAIN).on_click(Self::act(cx, Self::go_live)))
             })
             .child(record.on_click(Self::act(cx, |s| s.toggle(RECORDINGS[0]))))
             .child(sheet("saved", "Saved", Sheet::Saved, cx))
@@ -396,7 +396,8 @@ impl Station {
         };
         let more = small("pane", "")
             .gap(px(0.0))
-            .child(icon("more", 16.0, hue().text));
+            .child(icon("more", 16.0, hue().text))
+            .named("More");
         row()
             .flex_none()
             .h(px(32.0))
@@ -435,7 +436,11 @@ impl Station {
             )
             .children(self.past_label(radio, cx))
             .children(self.info("Spectrum window", cx))
-            .child(small("wider", "\u{2212}").on_click(Self::act(cx, move |s| s.zoom(device, 1))))
+            .child(
+                small("wider", "\u{2212}")
+                    .named("Zoom out")
+                    .on_click(Self::act(cx, move |s| s.zoom(device, 1))),
+            )
             .child(
                 row()
                     .justify_center()
@@ -444,7 +449,11 @@ impl Station {
                     .text_color(rgb(hue().text_dim))
                     .child(khz(radio.span)),
             )
-            .child(small("narrower", "+").on_click(Self::act(cx, move |s| s.zoom(device, -1))))
+            .child(
+                small("narrower", "+")
+                    .named("Zoom in")
+                    .on_click(Self::act(cx, move |s| s.zoom(device, -1))),
+            )
             .child(match PANES.get(device) {
                 Some(key) => self.sheet_button(key, Sheet::Pane(device), more, cx),
                 None => more,
@@ -603,7 +612,9 @@ impl Station {
         };
         let switch = |name, picture, key: &'static str, cx: &mut Context<Self>| {
             entry(name, picture)
-                .child(checkbox(key, self.is_on(key)))
+                .role(Role::Switch)
+                .pressed(self.is_on(key))
+                .child(tick(key, self.is_on(key)))
                 .on_click(Self::act(cx, move |s| s.toggle(key)))
         };
         let history = entry("Last frequencies", "hist").child(dim(MORE));
@@ -737,9 +748,11 @@ impl Station {
                     .min_h(px(34.0))
                     .child(div().flex_1().child(self.window_title(m)))
                     .child(
-                        checkbox(SharedString::from(format!("window {}", m.key())), out).on_click(
-                            Self::act(cx, move |s| if out { s.put_back(m) } else { s.take_out(m) }),
-                        ),
+                        checkbox(SharedString::from(format!("window {}", m.key())), out)
+                            .named(self.window_title(m))
+                            .on_click(Self::act(cx, move |s| {
+                                if out { s.put_back(m) } else { s.take_out(m) }
+                            })),
                     )
             })
             .collect::<Vec<_>>();

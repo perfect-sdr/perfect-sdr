@@ -9,6 +9,7 @@ use super::*;
 use crate::awards::{AWARD, BAND, Line, MODE, SHOWN, score_words};
 use crate::lookup::{FIND, PAGE};
 use crate::phone::log::joined;
+use crate::reader::Rows;
 use crate::words::prelude::*;
 use crate::words::raw;
 
@@ -111,6 +112,9 @@ impl Station {
             .when(editing, |d| {
                 d.border_1().border_color(rgb(hue().text_strong))
             })
+            .text_field(FIND)
+            .named("Look up a callsign")
+            .valued(crate::words::raw(self.text(FIND)))
             .children(editing.then(|| self.typed_place(FIND)))
             .child(icon("zoom", wide(19.0), hue().text_dim))
             .child(match blank {
@@ -296,18 +300,18 @@ impl Station {
             )
             .children(head);
         let count = lines.len();
-        let shown = bands.len();
+        let list = Rows::of("award lines", count);
+        let handle = list.scroll();
         let rows = uniform_list(
             "award lines",
             count,
             cx.processor(move |_: &mut Self, range: std::ops::Range<usize>, _, cx| {
-                let some = lines.get(range.clone()).unwrap_or_default();
-                some.iter()
-                    .zip(range)
-                    .map(|(line, i)| Self::award_line(i, line, shown, cx))
-                    .collect()
+                list.lines(&lines, range, |i, line| {
+                    Self::award_line(i, line, &bands, cx)
+                })
             }),
-        );
+        )
+        .track_scroll(&handle);
         column()
             .flex_1()
             .min_h_0()
@@ -317,7 +321,7 @@ impl Station {
             .child(rows.flex_1().min_h_0())
     }
 
-    fn award_line(index: usize, line: &Line, bands: usize, cx: &mut Context<Self>) -> AnyElement {
+    fn award_line(index: usize, line: &Line, bands: &[&str], cx: &mut Context<Self>) -> AnyElement {
         let color = match line.status {
             Status::New => hue().text_dim,
             _ => hue().text,
@@ -331,20 +335,29 @@ impl Station {
         };
         let best = line.cells.iter().flatten().max_by_key(|c| c.0);
         let best = best.map(|c| c.1.clone());
-        let cells = line.cells.iter().take(bands).enumerate().map(|(i, cell)| {
-            let cell = cell.clone();
-            row()
-                .id(("band", i))
-                .flex_none()
-                .w(px(wide(CELL)))
-                .h_full()
-                .justify_center()
-                .children(cell.as_ref().map(|c| mark(c.0)))
-                .when_some(cell, |d, (_, contact)| {
-                    d.cursor_pointer()
-                        .on_click(Self::act(cx, move |s| s.show_award_contact(&contact)))
-                })
-        });
+        let cells = line
+            .cells
+            .iter()
+            .zip(bands)
+            .enumerate()
+            .map(|(i, (cell, band))| {
+                let cell = cell.clone();
+                row()
+                    .id(("band", i))
+                    .flex_none()
+                    .w(px(wide(CELL)))
+                    .h_full()
+                    .justify_center()
+                    .children(cell.as_ref().map(|c| mark(c.0)))
+                    .when_some(cell, |d, (status, contact)| {
+                        d.cursor_pointer()
+                            .named(match status {
+                                Status::Confirmed => format!("{band}, Confirmed"),
+                                _ => format!("{band}, Worked"),
+                            })
+                            .on_click(Self::act(cx, move |s| s.show_award_contact(&contact)))
+                    })
+            });
         row()
             .id(("award line", index))
             .w_full()

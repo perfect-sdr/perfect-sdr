@@ -329,6 +329,9 @@ impl Station {
                     .border_color(rgb(edge))
                     .bg(rgb(hue().input))
                     .cursor(gpui::CursorStyle::IBeam)
+                    .text_field(name)
+                    .named(label)
+                    .valued(crate::words::raw(&text))
                     .children(editing.then(|| self.typed_place(name)))
                     .child(
                         row()
@@ -338,11 +341,11 @@ impl Station {
                             .text_size(px(size))
                             .line_height(px((size * 1.3).round()))
                             .child(match blank {
-                                true => div().text_color(rgb(hue().text_faint)).child(empty),
+                                true => div().text_color(rgb(hue().text_faint)).silent(empty),
                                 false => div()
                                     .text_color(rgb(hue().text_strong))
                                     .when(size > 24.0, |d| d.font_weight(BOLD))
-                                    .child(text),
+                                    .silent(text),
                             })
                             .child(
                                 div()
@@ -448,7 +451,10 @@ impl Station {
                 .cursor_pointer()
                 .child(icon(module.picture, 24.0, color))
                 .child(two_lines(module.name, module.about).when(!on, |d| d.opacity(0.6)))
-                .child(checkbox("on", on))
+                .role(Role::Switch)
+                .pressed(on)
+                .named(module.name)
+                .child(tick("on", on))
                 .on_click(Self::act(cx, move |s| s.toggle(module.switch)))
         });
         let modules: Vec<_> = modules.collect();
@@ -575,7 +581,10 @@ impl Station {
                             .line_height(px((small() * 1.4).round())),
                     ),
             )
-            .child(checkbox("on", self.is_on(help)))
+            .role(Role::Switch)
+            .pressed(self.is_on(help))
+            .named("New to all this?")
+            .child(tick("on", self.is_on(help)))
             .on_click(Self::act(cx, move |s| s.toggle(help)));
         let reports = crate::report::built_in().map(|_| {
             dim(

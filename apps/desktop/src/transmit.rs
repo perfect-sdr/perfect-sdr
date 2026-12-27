@@ -907,7 +907,7 @@ impl Station {
                         button(speed, speed, self.option(SPEED) == speed)
                             .on_click(Self::act(cx, move |s| s.set_option(SPEED, speed)))
                     }))
-                    .child(button("morse", "Send", true).on_click(Self::act(cx, Self::send_morse))),
+                    .child(button("morse", "Send", MAIN).on_click(Self::act(cx, Self::send_morse))),
             )
             .child(rule())
             .child(self.title("Last test", "Last test", cx))
@@ -921,7 +921,7 @@ impl Station {
                         row()
                             .gap(px(5.0))
                             .child(
-                                button("listen", "Listen", true)
+                                button("listen", "Listen", MAIN)
                                     .on_click(Self::act(cx, Self::hear_test)),
                             )
                             .child(

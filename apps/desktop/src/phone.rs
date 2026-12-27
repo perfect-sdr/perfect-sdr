@@ -14,6 +14,7 @@ use gpui::{
 use crate::catalog::Only;
 use crate::choice::At;
 use crate::orbit::SATELLITES;
+use crate::reader;
 use crate::station::*;
 use crate::tablet;
 use crate::theme::*;
@@ -382,6 +383,12 @@ impl Station {
         true
     }
 
+    /// Whether something from below lies over the page.
+    pub fn has_phone_sheet(&self) -> bool {
+        let listens = self.phone.page == Page::Home && self.screen == Screen::Receive;
+        self.phone.keys && self.receiver().is_some() || listens && self.phone.sheet.is_some()
+    }
+
     /// Everything between the edges of the screen that are left free by `insets`.
     pub fn phone_screen(
         &mut self,
@@ -393,6 +400,7 @@ impl Station {
         let lies = width > height;
         self.phone.cramped = typing && lies;
         // The keyboard needs the place, and whoever types stays here.
+        let below = reader::behind(self.has_phone_sheet());
         let bar = (!typing).then(|| self.tab_bar(lies, cx));
         let taken = match (typing, lies) {
             (true, _) => 0.0,
@@ -413,6 +421,7 @@ impl Station {
             .min_h_0()
             .child(page)
             .children((!listens).then(|| self.message()).flatten());
+        drop(below);
         let over = match (self.phone.keys, self.phone.sheet) {
             (true, _) if self.receiver().is_some() => Some(self.key_sheet(insets, lies, cx)),
             (_, Some(sheet)) if listens => Some(self.listen_sheet(sheet, insets, cx)),
@@ -546,13 +555,15 @@ impl Station {
     }
 
     /// What was just done or went wrong. The status bar says it on a larger screen.
-    pub fn message(&self) -> Option<Div> {
+    pub fn message(&self) -> Option<Stateful<Div>> {
         let text = self.notice.as_ref().map(|n| crate::files::short(&n.0));
         let text = text.or_else(|| self.audio_error.clone());
         let problem = || Some(self.current()?.problem()?.to_string());
         let text = text.or_else(|| problem().filter(|_| self.screen == Screen::Receive))?;
         Some(
             div()
+                .id("notice")
+                .announced(text.clone())
                 .absolute()
                 .bottom(px(8.0 + self.foot()))
                 .left(px(8.0))
@@ -562,7 +573,7 @@ impl Station {
                 .bg(rgb(hue().popup))
                 .border_1()
                 .border_color(rgb(hue().edge))
-                .child(text),
+                .silent(text),
         )
     }
 
@@ -641,6 +652,7 @@ impl Station {
                 .children(self.past_label(radio, cx))
                 .child(
                     flat("wider", "\u{2212}")
+                        .named("Zoom out")
                         .min_w(px(44.0))
                         .justify_center()
                         .on_click(Self::act(cx, move |s| s.zoom(device, 1))),
@@ -653,6 +665,7 @@ impl Station {
                 )
                 .child(
                     flat("narrower", "+")
+                        .named("Zoom in")
                         .min_w(px(44.0))
                         .justify_center()
                         .on_click(Self::act(cx, move |s| s.zoom(device, -1))),
@@ -793,7 +806,7 @@ impl Station {
                     .child(keys)
                     .child(self.scrolls("saved frequencies", saved, cx)),
             );
-        Self::cover("key cover", cx, Self::close_keys)
+        Self::cover("key cover", "Frequency", cx, Self::close_keys)
             .flex()
             .flex_col()
             .justify_end()

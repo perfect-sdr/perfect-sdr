@@ -655,6 +655,18 @@ Appearance, Language chooses another at once. Contacts, comments, addresses and 
 finds a function by its English name too. Other programs always speak English with the app. How to correct a translation or add a
 language is in [CONTRIBUTING.md](CONTRIBUTING.md#translations).
 
+### Keyboard and screen readers
+
+Everything in the app can be reached without a mouse. Tab goes to the next button or field and Shift+Tab to the one before, with a
+frame around it. Space or Enter presses it, the arrow keys move a slider and go through the contacts, the satellites and other long
+lists. Escape closes what is open and then gives the keys back to the radio, where M mutes and the arrow keys tune. Whatever is open
+above the screen keeps the keyboard until it is closed. Ctrl+K finds any function by its name.
+
+Screen readers get the names, the values and what is switched on, in the language of the app: Narrator and NVDA on Windows, VoiceOver
+on a Mac, and Orca on Linux. The frequency of a receiver is one value that the arrow keys change. A spectrum, a waterfall and a map are
+only named, because they are pictures. VoiceOver on an iPhone and an iPad and TalkBack on Android cannot read the app yet: GPUI, which
+draws it, has no connection to them.
+
 ### Control by Claude and other assistants (MCP)
 
 Settings, Control by other programs, Control through MCP starts a [Model Context Protocol](https://modelcontextprotocol.io) server at
@@ -698,7 +710,8 @@ The microphone can only be switched on by hand, in the app.
 | Measure a signal | More, Measure, then drag a box over it |
 | Find out what a signal is | Right mouse button on it, What is this signal? |
 | More | Right mouse button in the spectrum |
-| Next receiver, mute, stop, log a contact | Tab, M, Space, Ctrl+L |
+| Next receiver, mute, stop, log a contact | Ctrl+Tab, M, Space, Ctrl+L |
+| Reach every button without a mouse | Tab and Shift+Tab, then Space or Enter; see [Keyboard and screen readers](#keyboard-and-screen-readers) |
 | Make room for the waterfall | Receiver, Transmit and Log at the upper right of the Listen screen open and close the parts beside it |
 | Record how you would sound | Ctrl+Enter (Cmd+Enter on a Mac) on the Listen screen, also while you type a contact. Again or Escape stops |
 | Change the language | Settings, Appearance: Language |

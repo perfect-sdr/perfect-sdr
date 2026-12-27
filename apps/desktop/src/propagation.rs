@@ -570,7 +570,7 @@ impl Station {
                 ruled(line())
                     .id(band.name)
                     .cursor_pointer()
-                    .when(i == chosen, |d| d.bg(rgb(hue().row_selected)))
+                    .when(i == chosen, |d| d.bg(rgb(hue().row_selected)).pressed(true))
                     .child(div().w(px(46.0)).font_weight(MEDIUM).child(band.name))
                     .child(steps(condition.unwrap_or(Condition::Closed)))
                     .child(

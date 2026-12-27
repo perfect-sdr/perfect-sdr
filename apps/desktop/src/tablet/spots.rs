@@ -382,7 +382,7 @@ impl Station {
                 "Everybody on the cluster sees it, with your callsign. {words}."
             )))
             .child(
-                chip("send spot", "Send to everybody", true)
+                chip("send spot", "Send to everybody", MAIN)
                     .on_click(Self::act(cx, Self::send_typed_spot)),
             )
     }

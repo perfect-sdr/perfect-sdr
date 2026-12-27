@@ -596,7 +596,7 @@ impl Station {
                             .on_click(Self::act(cx, |s| s.open_settings(PAGE))),
                     )
                     .child(
-                        button("reports off", "OK", true)
+                        button("reports off", "OK", MAIN)
                             .on_click(Self::act(cx, |s| s.dialog = None)),
                     ),
             )

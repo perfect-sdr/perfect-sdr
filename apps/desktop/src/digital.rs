@@ -582,6 +582,8 @@ impl Station {
             .child(body)
             .when(!is_list, |d| {
                 d.cursor_pointer()
+                    .named("Large text")
+                    .pressed(self.digital.large)
                     .on_click(Self::act(cx, |s| s.digital.large = !s.digital.large))
             });
         let mode = self.option_chip(MODE, &chip, cx);

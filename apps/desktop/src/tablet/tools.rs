@@ -70,7 +70,7 @@ impl Station {
                     "save",
                     "save",
                     if saved { "Saved" } else { "Save picture" },
-                    true,
+                    MAIN,
                 )
                 .on_click(Self::act(cx, move |s| {
                     if !saved {
@@ -319,7 +319,11 @@ impl Station {
                 ),
                 cx,
             ))
-            .child(round("load", "loop", false).on_click(Self::act(cx, Self::update_propagation)));
+            .child(
+                round("load", "loop", false)
+                    .named("Update")
+                    .on_click(Self::act(cx, Self::update_propagation)),
+            );
         let second = upright.then(|| {
             let bands = BANDS.iter().enumerate().map(|(i, b)| (i, b.name));
             let bands = Self::segments("map band", bands, Some(chosen), cx, |s, i| {
@@ -715,11 +719,12 @@ impl Station {
             false => verdict,
         };
         let digits = match self.has_receiver_here() {
-            true => self.large_digits(250.0, cx),
+            true => self.large_digits(250.0, cx).into_any_element(),
             false => bold(format!("{} MHz", mhz(place.hz)))
                 .text_size(px(letters(30.0)))
                 .line_height(px(wide(40.0)))
-                .text_color(rgb(hue().text_strong)),
+                .text_color(rgb(hue().text_strong))
+                .into_any_element(),
         };
         let upright = self.is_upright();
         let tuned = card().flex_none().child(

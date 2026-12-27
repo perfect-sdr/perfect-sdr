@@ -73,7 +73,7 @@ impl Station {
                 .children(help.map(|(name, run)| {
                     row()
                         .pt(px(8.0))
-                        .child(chip(name, name, true).on_click(Self::act(cx, run)))
+                        .child(chip(name, name, MAIN).on_click(Self::act(cx, run)))
                 }))
                 .into_any_element(),
         ];

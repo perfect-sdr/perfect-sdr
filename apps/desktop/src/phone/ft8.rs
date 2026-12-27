@@ -85,7 +85,8 @@ impl Station {
         content.extend(lines.iter().map(|h| self.heard_entry(h, cx)));
         content.push(caption("Send").into_any_element());
         let calls = CALLS.iter().map(|c| {
-            chip(*c, *c, self.option(CALL) == *c)
+            let id = SharedString::from(format!("answer {c}"));
+            chip(id, *c, self.option(CALL) == *c)
                 .on_click(Self::act(cx, move |s| s.set_option(CALL, c)))
         });
         let calls = segments(calls.collect::<Vec<_>>());
@@ -111,6 +112,8 @@ impl Station {
         content.push(
             entry(REPORT)
                 .child(self.label("Report who I hear", REPORT, cx).flex_1())
+                .role(Role::Switch)
+                .pressed(self.is_on(REPORT))
                 .child(toggle(self.is_on(REPORT)))
                 .on_click(Self::act(cx, Self::toggle_report))
                 .into_any_element(),

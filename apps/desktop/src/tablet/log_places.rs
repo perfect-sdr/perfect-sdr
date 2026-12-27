@@ -77,7 +77,7 @@ impl Station {
         let place = self.quick_place().ok();
         let through = self.tablet.quick.satellite.map(|satellite| {
             let words = format!("Through {satellite}  \u{d7}");
-            chip("quick satellite", words, true)
+            chip("quick satellite", words, MAIN)
                 .on_click(Self::act(cx, |s| s.tablet.quick.satellite = None))
         });
         // Only the others, the present one is shown large.
@@ -167,7 +167,12 @@ impl Station {
             .w(px(wide(290.0)))
             .rounded_r_none()
             .overflow_hidden()
-            .children(editing.then(|| self.typed_place(TYPED)))
+            .when(editing, |d| {
+                d.text_field(TYPED)
+                    .named("Frequency")
+                    .valued(self.text(TYPED).to_string())
+                    .child(self.typed_place(TYPED))
+            })
             .child(large.child(unit))
             .on_click(Self::act(cx, Self::type_frequency));
         let arrow = row()
@@ -186,7 +191,7 @@ impl Station {
             .id("log place")
             .flex_none()
             .child(digits)
-            .child(self.sheet_button("log places", Sheet::LogPlaces, arrow, cx));
+            .child(self.sheet_button("log places", Sheet::LogPlaces, arrow.named("Choose"), cx));
         // The list stands below the whole box.
         self.opens("log place", both)
     }

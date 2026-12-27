@@ -276,7 +276,7 @@ impl Station {
                     .gap(px(8.0))
                     .child(self.field(VALUE, example, cx).flex_1())
                     .child(
-                        button("save field", "Save", true)
+                        button("save field", "Save", MAIN)
                             .on_click(Self::act(cx, Self::save_log_field)),
                     )
                     .child(
@@ -296,7 +296,7 @@ impl Station {
             true => format!("{count} in the list. Search in the logbook to choose fewer."),
             false => format!("{count} in the list, found with \"{find}\"."),
         };
-        let change = button("change many", "Change", true);
+        let change = button("change many", "Change", MAIN);
         let mut all = vec![
             part(self.title("Change a field in all of them", "Change several", cx))
                 .child(dim(words))
@@ -373,7 +373,7 @@ impl Station {
                 let result = s.stop_contest();
                 s.tell(result);
             })),
-            false => button("start contest", "Start", true).on_click(Self::act(cx, |s| {
+            false => button("start contest", "Start", MAIN).on_click(Self::act(cx, |s| {
                 let result = s.start_contest();
                 s.tell(result);
             })),
@@ -419,7 +419,7 @@ impl Station {
                             .gap(px(8.0))
                             .child(self.field(HEARD, "Q1ABC 59 023", cx).flex_1())
                             .child(
-                                button("add contest line", "Add", true)
+                                button("add contest line", "Add", MAIN)
                                     .on_click(Self::act(cx, Self::add_contest_line)),
                             ),
                     )
@@ -462,7 +462,7 @@ impl Station {
                         .child(self.text_part("Claimed score", SCORE, "", cx)),
                 )
                 .children(categories)
-                .child(buttons([button("cabrillo", "Save Cabrillo file", true)
+                .child(buttons([button("cabrillo", "Save Cabrillo file", MAIN)
                     .on_click(Self::act(cx, |s| s.save_files(Form::Cabrillo)))])),
         );
         all
@@ -497,7 +497,7 @@ impl Station {
                 .child(buttons(forms)),
             part(self.title("Backup", "Bring back a backup", cx))
                 .child(buttons([
-                    button("back up", "Back up now", true).on_click(Self::act(cx, Self::save_backup)),
+                    button("back up", "Back up now", MAIN).on_click(Self::act(cx, Self::save_backup)),
                     wish("restore", "Bring back what is missing", FileWish::Restore, cx),
                     wish("restore all", "Make it as it was", FileWish::RestoreExactly, cx),
                 ]))
@@ -510,7 +510,7 @@ impl Station {
                         .gap(px(10.0))
                         .child(self.text_part("Labels already used", USED, "0", cx))
                         .child(
-                            button("labels", "Print labels", true).on_click(labels),
+                            button("labels", "Print labels", MAIN).on_click(labels),
                         ),
                 )
                 .child(dim(

@@ -381,9 +381,11 @@ fn all_items(page: &str, way: &str) -> Vec<(&'static str, Item)> {
             items
         }
         "Keyboard" => vec![
+            ("Next button or field", Info("Tab")),
+            ("Press the button", Info("Space or Enter")),
             ("Type a frequency", Info("Digits in MHz, then Enter")),
             ("Tune up or down", Info("Arrow up, arrow down")),
-            ("Next receiver", Info("Tab")),
+            ("Next receiver", Info("Ctrl + Tab")),
             ("Mute", Info("M")),
             ("Start or stop", Info("Space")),
             ("Back 10 s", Info("Arrow left")),
@@ -560,6 +562,7 @@ impl Station {
     /// Covers the screen; a click beside the window on top closes it.
     pub fn cover(
         id: &'static str,
+        name: impl Into<SharedString>,
         cx: &mut Context<Self>,
         dismiss: fn(&mut Self),
     ) -> Stateful<Div> {
@@ -583,6 +586,7 @@ impl Station {
             .on_mouse_down(MouseButton::Left, cx.listener(press))
             .on_mouse_down(MouseButton::Right, cx.listener(press))
             .child(Self::stays(cx))
+            .in_front(name)
     }
 
     pub fn dialog_window(&self, dialog: Dialog, cx: &mut Context<Self>) -> Stateful<Div> {
@@ -705,7 +709,7 @@ impl Station {
             // A click inside must not reach the cover.
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation());
-        Self::cover("dialog cover", cx, |s| {
+        Self::cover("dialog cover", title, cx, |s| {
             s.close_dialog();
             s.editing = None;
         })
@@ -739,7 +743,7 @@ impl Station {
                         s.dialog = None;
                         s.question = None;
                     })))
-                    .child(button("yes", yes, true).on_click(answer)),
+                    .child(button("yes", yes, MAIN).on_click(answer)),
             )
     }
 
@@ -1052,7 +1056,8 @@ dim(crate::phone::KINDS)
                                 .child(words(self)),
                         )
                         .children(deed(self).map(|(label, run)| {
-                            button(label, label, false)
+                            button(SharedString::from(format!("{name} {label}")), label, false)
+                                .named(format!("{name}, {label}"))
                                 .flex_none()
                                 .on_click(Self::act(cx, run))
                         })),
@@ -1232,7 +1237,7 @@ dim(crate::phone::KINDS)
                     s.open_view();
                 }))
             }));
-        Self::cover("menu cover", cx, |s| s.menu = None).child(content)
+        Self::cover("menu cover", "Spectrum menu", cx, |s| s.menu = None).child(content)
     }
 
     /// The entries of a list, and which one is chosen.
@@ -1319,7 +1324,8 @@ dim(crate::phone::KINDS)
         let name = popup.name;
         let entry = |id: usize, label: SharedString, on: bool| {
             flat(("entry", id), label).w_full().when(on, |d| {
-                d.bg(rgb(hue().selected))
+                d.pressed(true)
+                    .bg(rgb(hue().selected))
                     .text_color(rgb(hue().selected_text))
             })
         };
@@ -1382,7 +1388,7 @@ dim(crate::phone::KINDS)
             .shadow_lg()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .children(rows);
-        Self::cover("list cover", cx, |s| s.popup = None).child(content)
+        Self::cover("list cover", popup.name, cx, |s| s.popup = None).child(content)
     }
 
     pub fn explanation(
@@ -1417,6 +1423,6 @@ dim(crate::phone::KINDS)
         } else {
             card.bottom(window.viewport_size().height - position.y + px(12.0))
         };
-        Self::cover("explanation cover", cx, |s| s.hint = None).child(card)
+        Self::cover("explanation cover", help::title(key), cx, |s| s.hint = None).child(card)
     }
 }

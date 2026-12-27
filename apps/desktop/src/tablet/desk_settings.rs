@@ -474,10 +474,11 @@ impl Station {
                 .max_w(px(480.0))
                 .gap(px(14.0))
                 .child(quiet(words(self)).min_w_0())
-                .children(
-                    deed(self)
-                        .map(|(label, run)| chip(label, label, false).on_click(Self::act(cx, run))),
-                ),
+                .children(deed(self).map(|(label, run)| {
+                    chip(SharedString::from(format!("{name} {label}")), label, false)
+                        .named(format!("{name}, {label}"))
+                        .on_click(Self::act(cx, run))
+                })),
             Item::Slide(slider) => row()
                 .w(px(300.0))
                 .gap(px(14.0))
@@ -604,6 +605,7 @@ impl Station {
             }));
         let zoom = |id: &'static str, label: &'static str, larger: bool, cx: &mut Context<Self>| {
             chip(id, label, false)
+                .named(if larger { "Zoom in" } else { "Zoom out" })
                 .w(px(38.0))
                 .px(px(0.0))
                 .bg(rgb(hue().panel))
@@ -722,7 +724,7 @@ impl Station {
                     .text_color(rgb(hue().text_strong))
                     .child(self.field(address::FIND, "Street, number and town", cx)),
             )
-            .child(chip("find address", label, true).on_click(Self::act(cx, Self::find_address)));
+            .child(chip("find address", label, MAIN).on_click(Self::act(cx, Self::find_address)));
         let found = self.finder.found.iter().enumerate().map(|(i, found)| {
             row()
                 .id(("address", i))

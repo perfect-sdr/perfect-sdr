@@ -56,6 +56,7 @@ fn speaks_other_languages(cx: &mut TestAppContext) {
             let values =
                 json!({"Language": language, "Show info buttons": true, "Grid locator": "KN41"});
             app.call("set", json!({"values": values}));
+            app.listen();
             tests::missed();
             for screen in Screen::ALL {
                 app.call("show", json!({"screen": screen.label(), "window": "none"}));

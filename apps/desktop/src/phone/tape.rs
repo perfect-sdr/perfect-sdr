@@ -194,7 +194,7 @@ impl Station {
         let [play, share, gone] = [(); 3].map(|()| found.path.clone());
         let edits = self.phone.edits;
         entry(("recording", i))
-            .when(on, |d| d.bg(rgb(hue().row_selected)))
+            .when(on, |d| d.bg(rgb(hue().row_selected)).pressed(true))
             .child(two_lines(name, about))
             .when(!edits, |d| d.child(dim(length).flex_none()))
             .when(edits, |d| {

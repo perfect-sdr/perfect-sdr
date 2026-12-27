@@ -61,7 +61,7 @@ impl Station {
                 })),
             )
             .child(
-                pictured("plan", "cal", "Plan a recording", true)
+                pictured("plan", "cal", "Plan a recording", MAIN)
                     .on_click(Self::act(cx, Self::show_schedule)),
             );
         let upright = self.is_upright();
@@ -298,7 +298,7 @@ impl Station {
                     })),
             )
             .child(
-                chip("add", "Add", true)
+                chip("add", "Add", MAIN)
                     .h(px(tight(44.0)))
                     .on_click(Self::act(cx, move |s| {
                         s.add_typed_plan();

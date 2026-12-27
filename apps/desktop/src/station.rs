@@ -45,6 +45,7 @@ use crate::phone::Phone;
 use crate::playback::Player;
 use crate::propagation::Propagation;
 use crate::qo100::{self, Transponder};
+use crate::reader;
 use crate::records::{Ask, Contact, FileWish, Memory, Records};
 use crate::remote::{self, Remote};
 use crate::rewind;
@@ -586,6 +587,34 @@ pub enum Slider {
     Speed,
 }
 
+impl Slider {
+    /// What a screen reader calls it.
+    pub fn name(self) -> String {
+        let name = match self {
+            Self::Width => "Filter width",
+            Self::Volume => "Volume",
+            Self::Squelch => "Squelch",
+            Self::Gain => "RF gain",
+            Self::Reduction => "Noise reduction",
+            Self::Blanker => "Noise blanker",
+            Self::Notch => "Notch",
+            Self::Floor => "Floor",
+            Self::Contrast => "Contrast",
+            Self::RowVolume(index) => return format!("Volume of receiver {}", index + 1),
+            Self::Microphone => "Microphone",
+            Self::Power => "Power",
+            Self::PassTime => "Moment in the pass",
+            Self::Threshold => "Threshold",
+            Self::Main => "Main volume",
+            Self::Radio => "Sound to the transceiver",
+            Self::Position => "Place in the recording",
+            Self::Zoom => "Zoom",
+            Self::Speed => "Speed of the waterfall",
+        };
+        name.into()
+    }
+}
+
 /// The tabs at the top. Each one is a whole screen for one job; the radios keep running when it changes.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Screen {
@@ -941,6 +970,8 @@ pub struct Station {
     pub monitors: Vec<(String, Bounds<Pixels>)>,
     /// The window that is being drawn and the one clicked last, if it is not the main one.
     pub inside: Option<Inside>,
+    /// Where the keyboard is, in the main window and in those with a part.
+    pub steering: HashMap<Option<Module>, reader::Steering>,
     pub front: Option<Module>,
     /// Something changed that is saved a little later.
     pub unsaved: bool,
@@ -1015,6 +1046,11 @@ impl Station {
     pub fn new(start: Start, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
+        // The control that had it is gone.
+        cx.on_focus_lost(window, |this, window, cx| window.focus(&this.focus, cx))
+            .detach();
+        let id = window.window_handle().window_id();
+        cx.on_release(move |_, _| reader::forget(id)).detach();
         cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor()
@@ -1311,6 +1347,7 @@ impl Station {
             again: HashSet::new(),
             monitors: Vec::new(),
             inside: None,
+            steering: HashMap::new(),
             front: None,
             // The name of this device has to be kept from the first start on.
             unsaved: true,
@@ -3479,14 +3516,10 @@ impl Station {
                 }
                 "tab" if let Some(place) = FORM.iter().position(|f| *f == field) => {
                     let place = there.iter().position(|f| *f == FORM[place]).unwrap_or(0);
-                    let count = there.len();
-                    let step = if key.modifiers.shift { count - 1 } else { 1 };
-                    self.editing = Some(there[(place + step) % count]);
+                    self.editing = reader::beside(&there, place, key.modifiers.shift);
                 }
                 "tab" if let Some(place) = schedule::FIELDS.iter().position(|f| *f == field) => {
-                    let count = schedule::FIELDS.len();
-                    let step = if key.modifiers.shift { count - 1 } else { 1 };
-                    self.editing = Some(schedule::FIELDS[(place + step) % count]);
+                    self.editing = reader::beside(&schedule::FIELDS, place, key.modifiers.shift);
                 }
                 "escape" if self.changing.is_some() && FORM.contains(&field) => {
                     self.editing = None;
@@ -3523,10 +3556,21 @@ impl Station {
         }
     }
 
+    fn next_receiver(&mut self, back: bool) {
+        let count = self.receivers.len();
+        if count > 0 {
+            self.select((self.selected() + if back { count - 1 } else { 1 }) % count);
+        }
+    }
+
     pub fn key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
         cx.notify();
         if self.search.is_open() {
             return self.search_key(event, cx);
+        }
+        // Tab alone goes through the buttons.
+        if event.keystroke.key == "tab" && event.keystroke.modifiers.control {
+            return self.next_receiver(event.keystroke.modifiers.shift);
         }
         if event.keystroke.key == "k" && event.keystroke.modifiers.secondary(cx) {
             return self.open_search(cx);
@@ -3606,9 +3650,6 @@ impl Station {
             "left" => self.jump_back(),
             "right" => self.jump_ahead(),
             "end" => self.go_live(),
-            "tab" if !self.receivers.is_empty() => {
-                self.select((self.selected() + 1) % self.receivers.len())
-            }
             "m" => self.toggle_mute(),
             "space" => self.toggle_radio(),
             "enter" => {

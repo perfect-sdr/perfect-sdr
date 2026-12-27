@@ -210,7 +210,7 @@ impl Station {
             .when(is_first, |d| {
                 d.border_t_1().border_color(rgb(hue().line)).rounded_none()
             })
-            .when(chosen, |d| d.bg(rgb(hue().selected)))
+            .when(chosen, |d| d.bg(rgb(hue().selected)).pressed(true))
             .child(small_part(time, clock))
             .child(small_part(snr, heard.report()).text_right())
             .child(small_part(tone, format!("{:.0}", heard.tone)).text_right())
@@ -297,7 +297,7 @@ impl Station {
         let [title, about] = self.heard_words(heard);
         let add = pictured("log heard", "log", "Add to logbook", false)
             .on_click(Self::act(cx, Self::log_chosen));
-        let answer = pictured("answer ft8", "play", "Answer", true)
+        let answer = pictured("answer ft8", "play", "Answer", MAIN)
             .on_click(Self::act(cx, Self::press_ft8_answer));
         let is_known = heard.call.is_some();
         card()

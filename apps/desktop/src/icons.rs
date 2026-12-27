@@ -143,6 +143,29 @@ const ICONS: &[(&str, &str)] = &[
     ("check", "M5 12.5l4.5 4.5L19 7"),
 ];
 
+/// What a button does that only has this picture.
+pub fn picture_name(picture: &str) -> &'static str {
+    match picture {
+        "plus" => "Add",
+        "trash" => "Delete",
+        "zoom" => "Search",
+        "cross" | "close" => "Close",
+        "back" | "before" => "Back",
+        "loop" => "Repeat",
+        "dsp" => "Options",
+        "center" => "Center",
+        "star" | "mem" => "Saved frequencies",
+        "color" => "View",
+        "mute" | "sound" => "Mute",
+        "moon" => "Night",
+        "folder" => "Folder",
+        "own" => "Own window",
+        "more" => "More",
+        // A test finds the button that is left without a name.
+        _ => "",
+    }
+}
+
 pub struct Icons;
 
 impl AssetSource for Icons {

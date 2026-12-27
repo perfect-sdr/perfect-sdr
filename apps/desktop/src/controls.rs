@@ -6,8 +6,8 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{
-    Bounds, ClickEvent, Context, CursorStyle, Div, FontWeight, PathBuilder, Pixels, ScrollEvent,
-    Stateful, TextAlign, canvas, div, fill, point, px, relative, rgb, size,
+    AccessibleAction, Bounds, ClickEvent, Context, CursorStyle, Div, FontWeight, PathBuilder,
+    Pixels, ScrollEvent, Stateful, TextAlign, canvas, div, fill, point, px, relative, rgb, size,
 };
 
 use perfect_sdr_engine::HEARD_STEP;
@@ -15,6 +15,7 @@ use perfect_sdr_engine::HEARD_STEP;
 use crate::borders::Part;
 use crate::choice::At;
 use crate::draw::{Brush, drawing, section};
+use crate::screen::mhz;
 use crate::station::*;
 use crate::theme::*;
 use crate::themes::{Digits, Meter, mix};
@@ -623,13 +624,40 @@ impl Station {
     }
 
     /// The large frequency of a receiver. Wheel and click change single digits. `scale` is 1 in the controls.
-    pub fn digits(&self, index: usize, scale: f32, cx: &mut Context<Self>) -> Div {
+    pub fn digits(&self, index: usize, scale: f32, cx: &mut Context<Self>) -> Stateful<Div> {
         let rx = self.receivers.get(index);
         let hz = rx.map_or(0.0, |r| r.frequency + self.shown_offset(r));
         let here = At::On(self.place());
         let look = theme();
         let height = 46.0 * scale;
+        let typing = !self.entry.is_empty() && index == self.selected();
+        let value = match typing {
+            true => format!("{} MHz", self.entry),
+            false => format!("{} MHz", mhz(hz)),
+        };
+        // One thing for the keyboard and a screen reader. The arrow keys change the frequency everywhere.
+        let turn = |way: f64| {
+            cx.listener(move |this, _: &(), _, cx| {
+                if index != this.selected() && index < this.receivers.len() {
+                    this.select(index);
+                }
+                this.nudge(way);
+                cx.notify();
+            })
+        };
+        let (up, down) = (turn(1.0), turn(-1.0));
         let big = row()
+            .id(("frequency", index))
+            .control(Role::SpinButton)
+            .named(format!("Frequency of receiver {}", index + 1))
+            .valued(value)
+            .megahertz(hz / 1e6)
+            .on_reader(AccessibleAction::Increment, move |_, window, cx| {
+                up(&(), window, cx)
+            })
+            .on_reader(AccessibleAction::Decrement, move |_, window, cx| {
+                down(&(), window, cx)
+            })
             .mt(px(2.0))
             .mx(px(-3.0))
             .h(px(height))
@@ -637,10 +665,10 @@ impl Station {
             .line_height(px(height))
             .font_family(look.numbers.clone())
             .font_weight(FontWeight(look.numbers_weight));
-        if !self.entry.is_empty() && index == self.selected() {
+        if typing {
             return big
                 .pl(px(3.0))
-                .child(self.entry.clone())
+                .silent(self.entry.clone())
                 .child(dim("MHz").ml(px(8.0)).text_size(px(18.0 * scale)));
         }
         let text = format!("{hz:09.0}");
@@ -677,7 +705,7 @@ impl Station {
                 let cell = match look.digits {
                     Digits::Plain => cell
                         .hover(|d| d.bg(rgb(hue().button_hover)))
-                        .child(digit.to_string()),
+                        .silent(digit.to_string()),
                     Digits::Tiles => {
                         // A drum: lighter in the middle, with a line where two digits meet.
                         let tile =
@@ -696,7 +724,7 @@ impl Station {
                                     .child(tile(hue().well, light))
                                     .child(tile(light, hue().well)),
                             )
-                            .child(div().relative().child(digit.to_string()))
+                            .child(div().relative().silent(digit.to_string()))
                     }
                     Digits::SevenSegment => {
                         let lit = SEGMENTS[digit.to_digit(10).unwrap_or(0) as usize];
@@ -704,7 +732,7 @@ impl Station {
                             .child(drawing(24.0, move |b| seven_segments(b, lit, color)))
                     }
                 };
-                cell.on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
+                let turned = cx.listener(move |this, event: &ClickEvent, _, cx| {
                     // A finger touches the whole line, see below.
                     if touch() {
                         return;
@@ -712,8 +740,9 @@ impl Station {
                     let down = middle.get().is_some_and(|y| event.position().y > y);
                     this.shift(index, if down { -worth } else { worth });
                     cx.notify();
-                }))
-                .on_scroll(cx.listener(
+                });
+                // Only for the mouse.
+                gpui::StatefulInteractiveElement::on_click(cell, turned).on_scroll(cx.listener(
                     move |this, event: &ScrollEvent, _, cx| {
                         cx.stop_propagation();
                         let steps = this.scroll_steps(&event.delta);
@@ -737,16 +766,13 @@ impl Station {
             .children(digits)
             // The digits are too small for a finger.
             .when(touch(), |d| {
-                d.child(
-                    div()
-                        .id("type a frequency")
-                        .absolute()
-                        .size_full()
-                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                            this.open_keys(index);
-                            cx.notify();
-                        })),
-                )
+                d.child(gpui::StatefulInteractiveElement::on_click(
+                    div().id("type a frequency").absolute().size_full(),
+                    cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        this.open_keys(index);
+                        cx.notify();
+                    }),
+                ))
             })
     }
 

@@ -12,6 +12,7 @@ use super::kit::*;
 use crate::cards::DESIGN;
 use crate::orbit;
 use crate::own::{LOGGED_AS, OF_CONTACT};
+use crate::reader::Rows;
 use crate::records::{Contact, FileWish};
 use crate::screen::mhz;
 use crate::station::*;
@@ -137,7 +138,7 @@ impl Station {
                 chip_icon("more", "more", false)
                     .w(px(HIGH))
                     .on_click(Self::act(cx, |s| s.open_page(Page::LogOptions))),
-                chip_icon("new", "plus", true)
+                chip_icon("new", "plus", MAIN)
                     .w(px(HIGH))
                     .on_click(Self::act(cx, Self::write_contact)),
             ],
@@ -159,6 +160,9 @@ impl Station {
             .overflow_hidden()
             .whitespace_nowrap()
             .cursor_pointer()
+            .text_field("Search")
+            .named("Search call, name, grid")
+            .valued(crate::words::raw(self.text("Search")))
             .children(editing.then(|| self.typed_place("Search")))
             .child(icon("zoom", 17.0, hue().text_dim))
             .child(match blank {
@@ -168,9 +172,13 @@ impl Station {
             .child(self.caret(editing, 18.0).ml(px(-7.0)))
             .child(div().flex_1())
             .when(!typed.is_empty(), |d| {
-                d.child(close("clear search").on_click(Self::act(cx, |s| {
-                    s.texts.insert("Search", String::new());
-                })))
+                d.child(
+                    close("clear search")
+                        .named("Clear the search")
+                        .on_click(Self::act(cx, |s| {
+                            s.texts.insert("Search", String::new());
+                        })),
+                )
             })
             .on_click(Self::act(cx, |s| s.edit("Search")));
         let filters = strip("log filters", self.log_filters(true, cx));
@@ -186,16 +194,18 @@ impl Station {
         };
         let problem = self.records.problem();
         let lines = by_day(&shown, &self.contacts);
+        let list = Rows::of("contacts", lines.len());
+        let handle = list.scroll();
         let rows = uniform_list(
             "contacts",
             lines.len(),
             cx.processor(
                 move |this: &mut Self, range: std::ops::Range<usize>, _, cx| {
-                    let lines = lines.get(range).unwrap_or_default();
-                    lines.iter().map(|l| this.log_line(*l, cx)).collect()
+                    list.lines(&lines, range, |_, line| this.log_line(*line, cx))
                 },
             ),
-        );
+        )
+        .track_scroll(&handle);
         column()
             .flex_1()
             .min_h_0()
@@ -297,6 +307,9 @@ impl Station {
             .border_2()
             .border_color(rgb(edge))
             .cursor_pointer()
+            .text_field("Call")
+            .named("Callsign")
+            .valued(crate::words::raw(self.text("Call")))
             .children(editing.then(|| self.typed_place("Call")))
             .child(dim("Callsign").text_size(px(14.0)))
             .child(
@@ -500,6 +513,8 @@ impl Station {
         content.push(
             entry("card sent")
                 .child(div().flex_1().child("Card sent"))
+                .role(Role::Switch)
+                .pressed(sent)
                 .child(toggle(sent))
                 .on_click(Self::act(cx, move |s| {
                     s.alter(&id, |c, today| c.set_card_sent(!sent, today))
@@ -509,6 +524,8 @@ impl Station {
         content.push(
             entry("card received")
                 .child(div().flex_1().child("Card received"))
+                .role(Role::Switch)
+                .pressed(received)
                 .child(toggle(received))
                 .on_click(Self::act(cx, move |s| {
                     s.alter(&same, |c, today| c.set_card_received(!received, today))

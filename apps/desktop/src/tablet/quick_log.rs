@@ -235,8 +235,10 @@ impl Station {
                     let line = self.quick_line();
                     let likely = self.likely_calls(self.begun_call(&line));
                     match likely.first() {
-                        Some(call) => self.complete_call(call),
-                        None => return self.type_frequency(),
+                        Some(call) if !key.modifiers.shift => self.complete_call(call),
+                        // Who goes from field to field wants to get out of this one, too.
+                        _ if self.went_by_keys() => self.editing = None,
+                        _ => return self.type_frequency(),
                     }
                 }
                 "up" if field == LINE => return self.quick_again(),
@@ -563,8 +565,11 @@ impl Station {
         let editing = self.editing == Some(LINE);
         let text = self.text(LINE).to_string();
         let words = match text.is_empty() && !editing {
-            true => dim(empty),
-            false => bold(text).text_color(rgb(hue().text_strong)),
+            true => div().text_color(rgb(hue().text_dim)).silent(empty),
+            false => div()
+                .font_weight(BOLD)
+                .silent(raw(&text))
+                .text_color(rgb(hue().text_strong)),
         };
         row()
             .id(LINE)
@@ -580,6 +585,9 @@ impl Station {
             }))
             .bg(rgb(hue().input))
             .cursor_pointer()
+            .text_field(LINE)
+            .named(empty)
+            .valued(raw(&text))
             .children(editing.then(|| self.typed_place(LINE)))
             .child(
                 row()
@@ -603,8 +611,8 @@ impl Station {
         };
         let field = self.quick_box(empty, 27.0, 60, cx).flex_1();
         let add = match fixing {
-            true => pill("quick add", "Save", true),
-            false => pictured("quick add", "plus", "Add", true),
+            true => pill("quick add", "Save", MAIN),
+            false => pictured("quick add", "plus", "Add", MAIN),
         };
         row()
             .flex_none()

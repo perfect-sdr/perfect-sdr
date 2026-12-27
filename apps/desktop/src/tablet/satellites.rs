@@ -679,7 +679,7 @@ impl Station {
                     )
                     .when(ahead, |d| {
                         d.child(
-                            chip("now", "Now", true)
+                            chip("now", "Now", MAIN)
                                 .h(px(tight(30.0)))
                                 .on_click(Self::act(cx, |s| s.tablet.ahead = false)),
                         )
@@ -913,12 +913,13 @@ impl Station {
             .id("line signal")
             .border_b_0()
             .child(self.label(label, "Signal", cx).flex_1())
-            .child(
-                checkbox("signal", on).on_click(Self::act(cx, move |s| match desk() {
+            .child(checkbox("signal", on).named(label).on_click(Self::act(
+                cx,
+                move |s| match desk() {
                     true => s.tablet.both = !on,
                     false => s.tablet.listening = !on,
-                })),
-            );
+                },
+            )));
         column()
             .child(headline("On the map"))
             .child(column().children(switches).child(signal))
@@ -958,7 +959,7 @@ impl Station {
             )
             .child(self.radio_button(cx))
             .children(self.way_back().map(|before| {
-                pill("back", qo100::back_words(&before), true)
+                pill("back", qo100::back_words(&before), MAIN)
                     .on_click(Self::act(cx, Self::to_the_passes))
             }))
             .child(div().flex_1())
@@ -1102,7 +1103,9 @@ impl Station {
                     .justify_between()
                     .child(headline("Beacon"))
                     .child(
-                        checkbox("lock", lock).on_click(Self::act(cx, |s| s.toggle(qo100::LOCK))),
+                        checkbox("lock", lock)
+                            .named(qo100::LOCK)
+                            .on_click(Self::act(cx, |s| s.toggle(qo100::LOCK))),
                     ),
             )
             .child(self.fact("Lock", qo100::LOCK, state, cx))
@@ -1120,6 +1123,7 @@ impl Station {
                     )
                     .child(
                         checkbox("level", self.is_on("Beacon level"))
+                            .named("Beacon level")
                             .on_click(Self::act(cx, |s| s.toggle("Beacon level"))),
                     ),
             )
@@ -1194,7 +1198,7 @@ impl Station {
                 (qo100::BEACON - self.converter()) / 1e6,
             );
             return part.child(words).child(
-                chip("go", "Tune it to QO-100", true)
+                chip("go", "Tune it to QO-100", MAIN)
                     .h(px(tight(44.0)))
                     .on_click(Self::act(cx, Self::open_qo100)),
             );
@@ -1218,7 +1222,11 @@ impl Station {
             .child(format!("{:.4}", own / 1e6))
             .child(div().flex_1())
             .child(dim("Linked").text_size(px(small())))
-            .child(checkbox("link", linked).on_click(Self::act(cx, |s| s.toggle("Link send"))));
+            .child(
+                checkbox("link", linked)
+                    .named("Linked")
+                    .on_click(Self::act(cx, |s| s.toggle("Link send"))),
+            );
         let apart = (!linked).then(|| {
             columns(
                 2,

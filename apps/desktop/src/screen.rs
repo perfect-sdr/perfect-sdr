@@ -3,15 +3,18 @@
 //! Draws the window: top bar, the screen for one job, status bar. Also the parts several screens share, and the
 //! Receive screen without its controls.
 
+use gpui::accesskit::ActionData;
 use gpui::{
-    AnyElement, Bounds, ClickEvent, Context, CursorStyle, Div, KeyDownEvent, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Render, ScrollEvent, SharedString,
-    Stateful, Window, canvas, div, fill, point, px, relative, rgb, size,
+    AccessibleAction, AnyElement, Bounds, ClickEvent, Context, CursorStyle, Div, KeyDownEvent,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Render, Role, ScrollEvent,
+    SharedString, Stateful, Window, canvas, div, fill, point, px, relative, rgb, size,
 };
 
 use crate::borders::{Border, Part};
 use crate::choice::At;
+use crate::help;
 use crate::phone::is_phone;
+use crate::reader;
 use crate::sample;
 use crate::scope::Look;
 use crate::station::*;
@@ -20,6 +23,9 @@ use crate::theme::*;
 use crate::themes::Frame;
 use crate::windows::{Module, screen_key};
 use crate::words::prelude::*;
+
+/// How much an arrow key moves a slider, in percent.
+const SLIDER_STEP: f32 = 2.0;
 
 pub fn khz(hz: f64) -> String {
     if hz >= 1e6 {
@@ -79,6 +85,11 @@ impl Station {
             self.window.0 -= f32::from(insets.left + insets.right);
         }
         let menus = self.front.is_none();
+        reader::begin(window, cx);
+        let (focus, open) = (self.focus.clone(), self.open_over());
+        self.follow_focus(&focus, open, window, cx);
+        let below = |this: u8| reader::behind(reader::is_below(this, open));
+        let screen = reader::behind(open & !reader::SHEET != 0);
         let typing = keyboard > mark && !covered;
         let content: Vec<AnyElement> = match phone {
             _ if self.welcome.is_open() => {
@@ -88,20 +99,30 @@ impl Station {
             true => vec![self.phone_screen(insets, typing, cx)],
             false => self.tablet_screen(cx),
         };
+        drop(screen);
         let search = self.search_window(menus, window, cx);
         div()
             .id("station")
+            .part(Role::Group, "Perfect SDR")
             .track_focus(&self.focus)
-            .capture_any_mouse_down(
-                cx.listener(|this, _: &MouseDownEvent, _, _| this.touched(None)),
-            )
+            .capture_any_mouse_down(cx.listener(|this, _: &MouseDownEvent, window, cx| {
+                // The keyboard stays with the whole window, so that its keys do what they always do.
+                window.prevent_default();
+                window.focus(&this.focus, cx);
+                this.touched(None)
+            }))
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                let focus = this.focus.clone();
+                if this.steer(&focus, event, window, cx) {
+                    return;
+                }
                 // Escape closes what is open first.
                 let open = this.dialog.is_some() || this.menu.is_some() || this.popup.is_some();
                 let open = open || this.search.is_open();
                 let busy = open || this.hint.is_some() || this.editing.is_some();
                 if (busy && event.keystroke.key != "f11") || !screen_key(event, window) {
                     this.at(At::Main, |s| s.key(event, cx));
+                    this.steered();
                     // Android would hand the letter over once more, as text.
                     if cfg!(target_os = "android") {
                         cx.stop_propagation();
@@ -131,12 +152,19 @@ impl Station {
             .pb(insets.bottom)
             .children(content)
             .children(rails())
-            .children(self.popup.map(|popup| self.list(popup, window, cx)))
-            .children(self.menu.filter(|_| menus).map(|menu| match tablet {
-                true => self.signal_menu(menu, cx),
-                false => self.context_menu(menu, window, cx),
+            .children(self.popup.map(|popup| {
+                let _below = below(reader::POPUP);
+                self.list(popup, window, cx)
+            }))
+            .children(self.menu.filter(|_| menus).map(|menu| {
+                let _below = below(reader::MENU);
+                match tablet {
+                    true => self.signal_menu(menu, cx),
+                    false => self.context_menu(menu, window, cx),
+                }
             }))
             .children(self.dialog.map(|dialog| {
+                let _below = below(reader::DIALOG);
                 let window = self.dialog_window(dialog, cx);
                 match phone {
                     false => window
@@ -149,11 +177,10 @@ impl Station {
                         .pr(insets.right),
                 }
             }))
-            .children(
-                self.hint
-                    .filter(|_| menus)
-                    .map(|hint| self.explanation(hint, window, cx)),
-            )
+            .children(self.hint.filter(|_| menus).map(|hint| {
+                let _below = below(reader::HINT);
+                self.explanation(hint, window, cx)
+            }))
             .children(search)
     }
 }
@@ -185,8 +212,9 @@ impl Station {
                         .font_weight(MEDIUM)
                         .text_color(rgb(hue().text_soft))
                         .hover(|d| d.bg(rgb(hue().text_soft)).text_color(rgb(hue().panel)))
-                        .child("i"),
+                        .silent("i"),
                 )
+                .named(format!("About {}", help::title(key)))
                 .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
                     cx.stop_propagation();
                     this.hint = Some((key, event.position()));
@@ -219,11 +247,70 @@ impl Station {
         self.label(text, key, cx).font_weight(BOLD)
     }
 
+    /// What a slider is set to, in words.
+    fn slider_words(&self, slider: Slider) -> String {
+        match slider {
+            Slider::Width => {
+                let width = self.receiver().map_or(0.0, |r| r.width);
+                format!("{width} kHz")
+            }
+            Slider::Squelch => self.squelch_words(),
+            Slider::Gain => self.gain_words(),
+            _ => format!("{:.0} %", self.value(slider)),
+        }
+    }
+
     pub fn slider(&self, slider: Slider, cx: &mut Context<Self>) -> Stateful<Div> {
-        let value = self.value(slider).clamp(0.0, 100.0) / 100.0;
+        let percent = self.value(slider).clamp(0.0, 100.0);
+        let value = percent / 100.0;
         let places = self.places.clone();
+        let step = move |s: &mut Self, by: f32| {
+            let now = s.value(slider);
+            s.set_value(slider, (now + by).clamp(0.0, 100.0));
+        };
+        let change = |by: f32| {
+            cx.listener(move |this, _: &(), _, cx| {
+                step(this, by);
+                cx.notify();
+            })
+        };
+        let (less, more) = (change(-SLIDER_STEP), change(SLIDER_STEP));
+        let set = cx.listener(move |this, to: &f64, _, cx| {
+            this.set_value(slider, to.clamp(0.0, 100.0) as f32);
+            cx.notify();
+        });
         div()
-            .id(SharedString::from(format!("{slider:?}")))
+            .id(SharedString::from(format!("slide {slider:?}")))
+            .control(Role::Slider)
+            .named(slider.name())
+            .valued(self.slider_words(slider))
+            .percent(percent, SLIDER_STEP)
+            .on_reader(AccessibleAction::Decrement, move |_, window, cx| {
+                less(&(), window, cx)
+            })
+            .on_reader(AccessibleAction::Increment, move |_, window, cx| {
+                more(&(), window, cx)
+            })
+            .on_reader(AccessibleAction::SetValue, move |data, window, cx| {
+                if let Some(ActionData::NumericValue(value)) = &data {
+                    set(value, window, cx)
+                }
+            })
+            .on_key_down(cx.listener(move |this, event: &KeyDownEvent, _, cx| {
+                let by = match event.keystroke.key.as_str() {
+                    _ if event.keystroke.modifiers.modified() => return,
+                    "left" | "down" => -SLIDER_STEP,
+                    "right" | "up" => SLIDER_STEP,
+                    "pagedown" => -5.0 * SLIDER_STEP,
+                    "pageup" => 5.0 * SLIDER_STEP,
+                    "home" => -100.0,
+                    "end" => 100.0,
+                    _ => return,
+                };
+                step(this, by);
+                cx.stop_propagation();
+                cx.notify();
+            }))
             .relative()
             .flex_1()
             .min_w_0()
@@ -458,14 +545,22 @@ impl Station {
             )
             .children(self.past_label(radio, cx))
             .children(self.info("Spectrum window", cx))
-            .child(flat("wider", "\u{2212}").on_click(Self::act(cx, move |s| s.zoom(device, 1))))
+            .child(
+                flat("wider", "\u{2212}")
+                    .named("Zoom out")
+                    .on_click(Self::act(cx, move |s| s.zoom(device, 1))),
+            )
             .child(
                 row()
                     .justify_center()
                     .min_w(px(58.0))
                     .child(khz(radio.span)),
             )
-            .child(flat("narrower", "+").on_click(Self::act(cx, move |s| s.zoom(device, -1))))
+            .child(
+                flat("narrower", "+")
+                    .named("Zoom in")
+                    .on_click(Self::act(cx, move |s| s.zoom(device, -1))),
+            )
             .child(
                 flat("run", if radio.running { "Stop" } else { "Start" })
                     .on_click(Self::act(cx, move |s| {
@@ -482,7 +577,11 @@ impl Station {
                     ),
                 )
                 .children(self.out_button(Module::Radio(device), cx))
-                .child(close("disconnect").on_click(Self::act(cx, move |s| s.disconnect(device))))
+                .child(
+                    close("disconnect")
+                        .named("Disconnect")
+                        .on_click(Self::act(cx, move |s| s.disconnect(device))),
+                )
             });
 
         let head = match tablet() {
@@ -505,6 +604,11 @@ impl Station {
         let hovered = radio.scope.clone();
         let spectrum = div()
             .id("spectrum")
+            .picture(format!(
+                "Spectrum and waterfall, {} to {} MHz",
+                mhz(radio.center - radio.span / 2.0),
+                mhz(radio.center + radio.span / 2.0)
+            ))
             .flex_1()
             .min_h_0()
             .overflow_hidden()
@@ -573,6 +677,7 @@ impl Station {
             }));
         div()
             .id(("radio", device))
+            .part(Role::Group, crate::words::raw(radio.name()))
             .flex()
             .flex_col()
             .flex_1()
@@ -736,7 +841,7 @@ impl Station {
                             index + 1
                         )))
                         .child(
-                            button("come back", format!("Back to {place}"), true)
+                            button("come back", format!("Back to {place}"), MAIN)
                                 .flex_none()
                                 .on_click(Self::act(cx, move |s| {
                                     if let Some(i) = s.receivers.iter().position(|r| r.id == id) {
@@ -983,7 +1088,9 @@ impl Station {
                 .border_t_1()
                 .border_color(rgb(hue().line))
                 .cursor_pointer()
-                .when(i == self.selected(), |d| d.bg(rgb(hue().row_selected)))
+                .when(i == self.selected(), |d| {
+                    d.bg(rgb(hue().row_selected)).pressed(true)
+                })
                 .on_click(Self::act(cx, move |s| s.select(i)))
             })
             .collect();

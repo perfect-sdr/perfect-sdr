@@ -60,6 +60,16 @@ fn into_view(line: (f32, f32), shown: (f32, f32)) -> f32 {
     }
 }
 
+/// Moves a list until this part of it is in sight.
+pub fn bring_into_view(list: &ScrollHandle, part: Bounds<Pixels>) {
+    let shown = list.bounds();
+    let line = (part.top().into(), part.bottom().into());
+    let more = into_view(line, (shown.top().into(), shown.bottom().into()));
+    let hidden = f32::from(list.max_offset().y);
+    let to = (f32::from(list.offset().y) + more).clamp(-hidden, 0.0);
+    list.set_offset(point(list.offset().x, px(to)));
+}
+
 /// Length and place of the bar, if not everything fits.
 fn bar(height: f32, hidden: f32, scrolled: f32) -> Option<(f32, f32)> {
     if hidden < 1.0 || height < 40.0 {
@@ -80,6 +90,7 @@ impl Station {
     ) -> Stateful<Div> {
         let handle = self.scrolled.of(name);
         self.show_typed(&handle);
+        self.show_focused(&handle);
         // The bar is inside of the list. It must not count for how long that is, and must not reach over its end: the list
         // would grow with it, and could be moved until nothing is left of it.
         let lines = (0..handle.children_count()).filter_map(|i| handle.bounds_for_item(i));
@@ -144,7 +155,7 @@ impl Station {
         };
         let place = self.typing.place.get().filter(|p| p.field == field);
         let Some(place) = place else { return };
-        let (shown, moved) = (list.bounds(), list.offset().y);
+        let shown = list.bounds();
         let (inside, now) = (
             shown.intersect(&place.around) == place.around,
             Some((field, shown.size.height)),
@@ -153,11 +164,7 @@ impl Station {
             return;
         }
         self.typing.done.set(now);
-        let line = (place.itself.top().into(), place.itself.bottom().into());
-        let more = into_view(line, (shown.top().into(), shown.bottom().into()));
-        let hidden = f32::from(list.max_offset().y);
-        let to = (f32::from(moved) + more).clamp(-hidden, 0.0);
-        list.set_offset(point(list.offset().x, px(to)));
+        bring_into_view(list, place.itself);
     }
 
     /// Goes to the start of a list.

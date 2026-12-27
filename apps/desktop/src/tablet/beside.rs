@@ -159,6 +159,8 @@ impl Station {
                 };
                 row()
                     .id(SharedString::from(format!("part {label}")))
+                    .named(label)
+                    .pressed(on)
                     .flex_none()
                     .justify_center()
                     .h(px(tight(38.0)))
@@ -276,7 +278,10 @@ impl Station {
             .rounded_r_none()
             .pr(px(4.0))
             .when(editing, |d| {
-                d.child(self.typed_place(TYPED))
+                d.text_field(TYPED)
+                    .named("Frequency")
+                    .valued(self.text(TYPED).to_string())
+                    .child(self.typed_place(TYPED))
                     .border_1()
                     .border_color(rgb(hue().text_strong))
             })
@@ -286,7 +291,7 @@ impl Station {
         let arrow = chip("log places", DOWN, by_hand)
             .rounded_l_none()
             .px(px(7.0));
-        let arrow = self.sheet_button("log places", Sheet::LogPlaces, arrow, cx);
+        let arrow = self.sheet_button("log places", Sheet::LogPlaces, arrow.named("Choose"), cx);
         let both = row().id("log place").relative().flex_none();
         let both = self.opens("log place", both.child(digits).child(arrow));
         let mode = place.map_or("FM".into(), |p| match p.1.as_str() {
@@ -400,8 +405,8 @@ impl Station {
     fn log_buttons(&self, cx: &mut Context<Self>) -> Div {
         let fixing = !self.tablet.quick.fixing.is_empty();
         let add = match fixing {
-            true => pill("quick add", "Save", true),
-            false => pictured("quick add", "plus", "Log", true),
+            true => pill("quick add", "Save", MAIN),
+            false => pictured("quick add", "plus", "Log", MAIN),
         };
         row()
             .flex_none()
@@ -506,7 +511,7 @@ impl Station {
         let testing = self.is_testing();
         let large = self.has_room();
         let gap = if large { sized(11.0, 14.0) } else { 8.0 };
-        let more = chip("sending", "\u{22ef}", false);
+        let more = chip("sending", "\u{22ef}", false).named("More");
         let head = row()
             .flex_none()
             .gap(px(8.0))

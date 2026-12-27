@@ -509,6 +509,7 @@ impl Station {
                 .justify_center()
                 .size(px(tap(34.0)))
                 .child(icon("trash", 17.0, soft))
+                .named(format!("Remove, {}", crate::words::raw(call)))
                 .on_click(Self::act(cx, move |s| {
                     s.ask(Ask::RemoveCallsign(gone.clone()))
                 }));

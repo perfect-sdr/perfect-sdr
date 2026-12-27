@@ -10,6 +10,7 @@ use super::kit::*;
 use super::log::joined;
 use crate::awards::{AWARD, BAND, Line, MODE, SHOWN, score_words};
 use crate::lookup::{FIND, PAGE};
+use crate::reader::Rows;
 use crate::station::*;
 use crate::theme::*;
 use crate::words::prelude::*;
@@ -115,17 +116,18 @@ impl Station {
         let lines = self.award_lines(&award, &tally, chosen);
         let bands = tally.bands.clone();
         let empty = lines.is_empty().then(|| remark("Nothing here."));
+        let list = Rows::of("award lines", lines.len());
+        let handle = list.scroll();
         let rows = uniform_list(
             "award lines",
             lines.len(),
             cx.processor(move |_: &mut Self, range: std::ops::Range<usize>, _, cx| {
-                let some = lines.get(range.clone()).unwrap_or_default();
-                some.iter()
-                    .zip(range)
-                    .map(|(line, i)| Self::award_entry(i, line, &bands, cx))
-                    .collect()
+                list.lines(&lines, range, |i, line| {
+                    Self::award_entry(i, line, &bands, cx)
+                })
             }),
-        );
+        )
+        .track_scroll(&handle);
         column()
             .flex_1()
             .min_h_0()

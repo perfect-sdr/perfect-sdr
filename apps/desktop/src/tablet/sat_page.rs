@@ -154,7 +154,7 @@ impl Station {
         qo100: bool,
         cx: &mut Context<Self>,
     ) -> Div {
-        let back = pictured("back", "before", satellite, true)
+        let back = pictured("back", "before", satellite, MAIN)
             .on_click(Self::act(cx, |s| _ = s.leave_signal()));
         let way = row()
             .min_w_0()
@@ -536,7 +536,7 @@ impl Station {
                     .whitespace_normal(),
                 )
                 .child(
-                    chip("tune", "Tune here", true)
+                    chip("tune", "Tune here", MAIN)
                         .on_click(Self::act(cx, move |s| s.listen_to_channel(channel))),
                 )
         });

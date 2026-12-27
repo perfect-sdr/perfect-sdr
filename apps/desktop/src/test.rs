@@ -17,6 +17,7 @@ mod outgoing;
 mod own;
 mod radio;
 mod radios;
+mod reader;
 mod remote;
 mod rotator;
 mod shared;
@@ -27,6 +28,7 @@ mod transceiver;
 mod welcome;
 
 use std::cell::{Cell, RefCell};
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
@@ -189,6 +191,44 @@ fn iss() -> String {
     format!("ISS\n{line}\n2 25544  51.6325  84.3206 0006709 158.3556 201.7718 15.49963127601068")
 }
 
+/// Something a screen reader finds.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Node {
+    pub role: String,
+    /// The name, or the texts in it if they are its name.
+    pub name: String,
+    pub value: String,
+    pub on: Option<bool>,
+    pub focused: bool,
+    pub id: String,
+}
+
+fn collect(nodes: &Value, key: &str, focus: &str, all: &mut Vec<Node>) {
+    let node = &nodes[key];
+    let text = |key: &str| node["aria"][key].as_str().unwrap_or("").to_string();
+    let children = node["children"].as_array().cloned().unwrap_or_default();
+    let children = children.iter().filter_map(Value::as_str);
+    let mut name = text("label");
+    if name.is_empty() {
+        let texts = children.clone().map(|c| &nodes[c]["aria"]);
+        let texts = texts.filter(|c| c["role"] == "Label");
+        let texts: Vec<_> = texts.filter_map(|c| c["value"].as_str()).collect();
+        name = texts.join(" ");
+    }
+    let on = node["aria"]["toggled"].as_str().map(|t| t == "True");
+    all.push(Node {
+        role: text("role"),
+        name,
+        value: text("value"),
+        on,
+        focused: key == focus,
+        id: node["element_id"].as_str().unwrap_or("").to_string(),
+    });
+    for child in children {
+        collect(nodes, child, focus, all);
+    }
+}
+
 /// The running app.
 pub struct Running {
     station: Entity<Station>,
@@ -287,11 +327,15 @@ impl Running {
     /// Presses the whole window in a grid, and turns the wheel. Whatever that opens is pressed too; `back` leads to the
     /// place that is meant at the start of each row.
     pub fn press(&mut self, step: usize, back: impl Fn(&mut Station)) {
+        self.listen();
+        let mut unnamed = BTreeSet::new();
         let size = self.device.size();
         let (width, height) = (f32::from(size.width), f32::from(size.height));
         for y in (5..height as usize).step_by(step) {
+            unnamed.extend(self.unnamed());
             self.look(&back);
             self.wait(0.05);
+            unnamed.extend(self.unnamed());
             for x in (5..width as usize).step_by(step) {
                 let place = point(px(x as f32), px(y as f32));
                 self.cx.simulate_click(place, Modifiers::default());
@@ -301,6 +345,38 @@ impl Running {
             let right = json!({"action": "right_click", "x": width / 2.0, "y": y});
             self.call("input", right);
         }
+        // Buttons with only a picture need `named`, see reader.rs.
+        assert!(unnamed.is_empty(), "{:?}: {unnamed:#?}", self.device);
+    }
+
+    /// Starts a screen reader.
+    pub fn listen(&mut self) {
+        self.cx.simulate_accessibility_activation();
+        self.wait(0.05);
+    }
+
+    /// Everything a screen reader finds in the window.
+    pub fn heard(&mut self) -> Vec<Node> {
+        let tree = self.cx.update(|window, _| window.debug_a11y_tree_json());
+        let tree: Value = serde_json::from_str(&tree.expect("listen comes first")).unwrap();
+        let nodes = &tree["nodes"];
+        let focus = [&tree["active_descendant_focus"], &tree["gpui_focus"]];
+        let focus = focus.into_iter().find_map(Value::as_str).unwrap_or("");
+        let mut all = Vec::new();
+        collect(nodes, tree["root"].as_str().unwrap(), focus, &mut all);
+        all
+    }
+
+    /// What a screen reader could only call a button.
+    fn unnamed(&mut self) -> Vec<String> {
+        let place = self.look(|s| format!("{:?} {:?} {:?}", s.screen, s.page, s.dialog.is_some()));
+        let nodes = self.heard();
+        let nodes = nodes
+            .iter()
+            .filter(|n| n.name.is_empty() && !["Label", "Window"].contains(&n.role.as_str()));
+        nodes
+            .map(|n| format!("{} {} on {place}", n.role, n.id))
+            .collect()
     }
 
     pub fn look<T>(&mut self, look: impl FnOnce(&mut Station) -> T) -> T {

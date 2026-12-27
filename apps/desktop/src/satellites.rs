@@ -494,7 +494,9 @@ impl Station {
                 .border_t_1()
                 .border_color(rgb(hue().line))
                 .cursor_pointer()
-                .when(current == Some(i), |d| d.bg(rgb(hue().row_selected)))
+                .when(current == Some(i), |d| {
+                    d.bg(rgb(hue().row_selected)).pressed(true)
+                })
                 .on_click(Self::act(cx, move |s| s.jump_with(hz, mode)))
             })
             .collect();
@@ -945,8 +947,9 @@ impl Station {
                     m => format!("{m} min"),
                 };
                 let on = self.will_record(p);
-                let tick =
-                    checkbox("record", on).on_click(Self::act(cx, move |s| s.toggle_pass(i)));
+                let tick = checkbox("record", on)
+                    .named("Record")
+                    .on_click(Self::act(cx, move |s| s.toggle_pass(i)));
                 let color = if wait == "Now" {
                     hue().text_strong
                 } else {
@@ -970,7 +973,7 @@ impl Station {
                 .border_t_1()
                 .border_color(rgb(hue().line))
                 .cursor_pointer()
-                .when(i == chosen, |d| d.bg(rgb(hue().row_selected)))
+                .when(i == chosen, |d| d.bg(rgb(hue().row_selected)).pressed(true))
                 .on_click(Self::act(cx, move |s| s.choose_pass(i)))
             })
             .collect();

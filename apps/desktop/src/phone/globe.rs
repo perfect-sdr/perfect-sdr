@@ -256,6 +256,7 @@ impl Station {
         let places = self.places.clone();
         div()
             .id("globe")
+            .picture("Map")
             .relative()
             .flex_1()
             .min_h_0()

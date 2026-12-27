@@ -7,6 +7,7 @@ use gpui::{Context, Div, Stateful, div, px, rgb, uniform_list};
 use super::*;
 use crate::own::{LOGGED_AS, OF_CONTACT};
 use crate::phone::log::{Line, OF_ME, by_day, day_words, joined};
+use crate::reader::Rows;
 use crate::records::{Contact, FileWish};
 use crate::screen::mhz;
 use crate::windows::{Inside, Module};
@@ -124,6 +125,9 @@ impl Station {
             .when(editing, |d| {
                 d.border_1().border_color(rgb(hue().text_strong))
             })
+            .text_field("Search")
+            .named("Search call, name, grid")
+            .valued(crate::words::raw(self.text("Search")))
             .children(editing.then(|| self.typed_place("Search")))
             .child(icon("zoom", wide(19.0), hue().text_dim))
             .child(match typed.is_empty() && !editing {
@@ -251,16 +255,18 @@ impl Station {
         };
         let problem = self.records.problem();
         let lines = by_day(&shown, &self.contacts);
+        let list = Rows::of("contacts", lines.len());
+        let handle = list.scroll();
         let rows = uniform_list(
             "contacts",
             lines.len(),
             cx.processor(
                 move |this: &mut Self, range: std::ops::Range<usize>, _, cx| {
-                    let lines = lines.get(range).unwrap_or_default();
-                    lines.iter().map(|l| this.table_line(*l, cx)).collect()
+                    list.lines(&lines, range, |_, line| this.table_line(*line, cx))
                 },
             ),
-        );
+        )
+        .track_scroll(&handle);
         let head = self
             .log_cells(|c| div().child(c.0))
             .flex_none()
@@ -311,7 +317,9 @@ impl Station {
         .border_color(rgb(hue().line))
         .cursor_pointer()
         .when(i == self.contact, |d| {
-            d.bg(rgb(hue().button)).rounded(px(tight(10.0)))
+            d.bg(rgb(hue().button))
+                .rounded(px(tight(10.0)))
+                .pressed(true)
         })
         .on_click(Self::act(cx, move |s| {
             s.contact = i;
@@ -400,14 +408,20 @@ impl Station {
                     .flex_none()
                     .gap(px(tight(10.0)))
                     .child(self.label("Card sent", "Card actions", cx).flex_1())
-                    .child(checkbox("sent", sent).on_click(Self::act(cx, move |s| {
-                        s.alter(&id, |c, today| c.set_card_sent(!sent, today))
-                    })))
+                    .child(
+                        checkbox("sent", sent)
+                            .named("Card sent")
+                            .on_click(Self::act(cx, move |s| {
+                                s.alter(&id, |c, today| c.set_card_sent(!sent, today))
+                            })),
+                    )
                     .child(div().pl(px(tight(12.0))).child("Received"))
                     .child(
-                        checkbox("received", received).on_click(Self::act(cx, move |s| {
-                            s.alter(&same, |c, today| c.set_card_received(!received, today))
-                        })),
+                        checkbox("received", received)
+                            .named("Card received")
+                            .on_click(Self::act(cx, move |s| {
+                                s.alter(&same, |c, today| c.set_card_received(!received, today))
+                            })),
                     ),
             );
         let who = joined([c.name.clone(), c.grid.clone(), self.how_far(&c)]);
@@ -465,7 +479,7 @@ impl Station {
                     })),
             )
             .child(
-                chip("save", "Save", true)
+                chip("save", "Save", MAIN)
                     .h(px(tight(44.0)))
                     .on_click(Self::act(cx, |s| {
                         s.log_contact();
@@ -492,6 +506,9 @@ impl Station {
             }))
             .bg(rgb(hue().input))
             .cursor_pointer()
+            .text_field("Call")
+            .named("Callsign")
+            .valued(crate::words::raw(self.text("Call")))
             .children(editing.then(|| self.typed_place("Call")))
             .child(
                 dim("Callsign")

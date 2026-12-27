@@ -7,6 +7,7 @@ use gpui::{AnyElement, Context, div, px, rgb, uniform_list};
 use super::kit::*;
 use super::log::joined;
 use crate::own::LOGGED_AS;
+use crate::reader::Rows;
 use crate::records::PILE;
 use crate::station::*;
 use crate::tablet::qsl::tick;
@@ -57,16 +58,18 @@ impl Station {
             (_, 0, _) => Some("No card is in this state."),
             _ => None,
         };
+        let list = Rows::of("cards", shown.len());
+        let handle = list.scroll();
         let rows = uniform_list(
             "cards",
             shown.len(),
             cx.processor(
                 move |this: &mut Self, range: std::ops::Range<usize>, _, cx| {
-                    let lines = shown.get(range).unwrap_or_default();
-                    lines.iter().map(|i| this.card_entry(*i, cx)).collect()
+                    list.lines(&shown, range, |_, line| this.card_entry(*line, cx))
                 },
             ),
-        );
+        )
+        .track_scroll(&handle);
         column()
             .flex_1()
             .min_h_0()

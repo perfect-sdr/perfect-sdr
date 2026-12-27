@@ -964,10 +964,16 @@ impl Station {
             .when(scan.band.is_some(), |d| {
                 let (center, span) = scan.view;
                 d.child(
-                    flat("wider", "\u{2212}").on_click(Self::act(cx, |s| s.scan.zoom(2.0, None))),
+                    flat("wider", "\u{2212}")
+                        .named("Zoom out")
+                        .on_click(Self::act(cx, |s| s.scan.zoom(2.0, None))),
                 )
                 .child(edges(center - span / 2.0, center + span / 2.0))
-                .child(flat("narrower", "+").on_click(Self::act(cx, |s| s.scan.zoom(0.5, None))))
+                .child(
+                    flat("narrower", "+")
+                        .named("Zoom in")
+                        .on_click(Self::act(cx, |s| s.scan.zoom(0.5, None))),
+                )
             })
             .children(self.out_button(Module::Panorama, cx));
         let area = column()

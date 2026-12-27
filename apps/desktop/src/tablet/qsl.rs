@@ -8,6 +8,7 @@ use gpui::{AnyElement, Context, Div, Stateful, div, px, rgb, uniform_list};
 use super::*;
 use crate::card::SIZE;
 use crate::phone::log::joined;
+use crate::reader::Rows;
 use crate::records::PILE;
 use crate::words::prelude::*;
 
@@ -28,6 +29,9 @@ pub fn tick(id: impl Into<ElementId>, on: bool) -> Stateful<Div> {
     // Easier to hit than the box looks.
     row()
         .id(id)
+        .role(Role::CheckBox)
+        .pressed(on)
+        .named("Choose")
         .flex_none()
         .justify_center()
         .w(px(sized(44.0, 30.0)))
@@ -120,16 +124,18 @@ impl Station {
             _ => None,
         };
         let count = shown.len();
+        let list = Rows::of("cards", count);
+        let handle = list.scroll();
         let rows = uniform_list(
             "cards",
             count,
             cx.processor(
                 move |this: &mut Self, range: std::ops::Range<usize>, _, cx| {
-                    let lines = shown.get(range).unwrap_or_default();
-                    lines.iter().map(|i| this.card_line(*i, cx)).collect()
+                    list.lines(&shown, range, |_, line| this.card_line(*line, cx))
                 },
             ),
-        );
+        )
+        .track_scroll(&handle);
         card()
             .min_h_0()
             .gap(px(tight(8.0)))

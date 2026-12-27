@@ -40,9 +40,11 @@ use gpui::{
 };
 
 use crate::borders::Part;
+use crate::icons::picture_name;
 use crate::modules::MODULES;
 use crate::phone::globe::Globe;
 use crate::phone::is_phone;
+use crate::reader;
 use crate::station::*;
 use crate::theme::*;
 use crate::words::prelude::*;
@@ -271,7 +273,13 @@ pub fn narrowest() -> f32 {
 // The pieces
 
 /// A button in the line above a screen.
-fn pill(id: impl Into<ElementId>, label: impl Into<SharedString>, on: bool) -> Stateful<Div> {
+fn pill(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    lit: impl Into<Lit>,
+) -> Stateful<Div> {
+    let lit = lit.into();
+    let on = lit != Lit::No;
     let (back, text) = match on {
         true => (hue().selected, hue().selected_text),
         false => (hue().header, hue().text),
@@ -290,6 +298,7 @@ fn pill(id: impl Into<ElementId>, label: impl Into<SharedString>, on: bool) -> S
         .bg(rgb(back))
         .text_color(rgb(text))
         .when(on, |d| d.font_weight(BOLD))
+        .when(lit == Lit::On, |d| d.pressed(true))
         .child(label.into())
 }
 
@@ -298,10 +307,15 @@ fn pictured(
     id: impl Into<ElementId>,
     picture: &'static str,
     label: impl Into<SharedString>,
-    on: bool,
+    lit: impl Into<Lit>,
 ) -> Stateful<Div> {
-    let text = if on { hue().selected_text } else { hue().text };
-    pill(id, "", on)
+    let lit = lit.into();
+    let text = if lit != Lit::No {
+        hue().selected_text
+    } else {
+        hue().text
+    };
+    pill(id, "", lit)
         .child(icon(picture, wide(20.0), text))
         .child(label.into())
 }
@@ -314,10 +328,17 @@ fn round(id: impl Into<ElementId>, picture: &'static str, on: bool) -> Stateful<
         .px(px(0.0))
         .gap(px(0.0))
         .child(icon(picture, wide(20.0), text))
+        .named(picture_name(picture))
 }
 
 /// A choice in a sheet.
-fn chip(id: impl Into<ElementId>, label: impl Into<SharedString>, on: bool) -> Stateful<Div> {
+fn chip(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    lit: impl Into<Lit>,
+) -> Stateful<Div> {
+    let lit = lit.into();
+    let on = lit != Lit::No;
     let (back, text) = match on {
         true => (hue().selected, hue().selected_text),
         false => (hue().button, hue().text),
@@ -336,6 +357,7 @@ fn chip(id: impl Into<ElementId>, label: impl Into<SharedString>, on: bool) -> S
         .bg(rgb(back))
         .text_color(rgb(text))
         .when(on, |d| d.font_weight(BOLD))
+        .when(lit == Lit::On, |d| d.pressed(true))
         .child(label.into())
 }
 
@@ -541,6 +563,7 @@ impl Station {
         if self.has_columns() && self.screen == Screen::Transmit && self.tablet.page.is_none() {
             self.show(Screen::Transmit);
         }
+        let below = reader::behind(self.tablet.covers());
         let page = self.tablet.page;
         let content = match (page, self.screen) {
             (Some(Page::Recordings), _) => self.recordings_screen(cx),
@@ -574,6 +597,7 @@ impl Station {
                     .min_h_0()
                     .children(content),
             );
+        drop(below);
         let sheet = self.tablet.sheet.and_then(|s| self.shown_sheet(s, cx));
         std::iter::once(frame.into_any_element())
             .chain(sheet)
@@ -643,7 +667,9 @@ impl Station {
                 .line_height(px(wide(15.0)))
                 .text_color(rgb(color))
                 .cursor_pointer()
-                .when(on, |d| d.bg(rgb(hue().header)).font_weight(BOLD))
+                .when(on, |d| {
+                    d.bg(rgb(hue().header)).font_weight(BOLD).pressed(true)
+                })
                 .child(icon(picture, sized(25.0, 21.0), color))
                 .child(label)
         };
@@ -797,7 +823,8 @@ impl Station {
                         .border_1()
                         .border_color(rgb(hue().mark))
                         .shadow_lg()
-                        .child(text),
+                        .announced(text.clone())
+                        .silent(text),
                 )
                 .into_any_element(),
         )
@@ -941,6 +968,7 @@ impl Station {
                 let on = chosen == Some(value);
                 row()
                     .id(label)
+                    .pressed(on)
                     .flex_grow(1.0)
                     .justify_center()
                     .h(px(tight(38.0)))
@@ -1047,6 +1075,9 @@ impl Station {
                 false => hue().input_line,
             }))
             .bg(rgb(hue().input))
+            .text_field(name)
+            .named(label)
+            .valued(raw(&text))
             .children(editing.then(|| self.typed_place(name)))
             .child(
                 self.label(label, name, cx)
@@ -1303,7 +1334,7 @@ impl Station {
             Stands::Above(key) | Stands::Beside(key) => Some(key),
             _ => None,
         };
-        Self::cover("sheet cover", cx, |s| {
+        Self::cover("sheet cover", self.tablet.opener, cx, |s| {
             if s.tablet.adds_radio() {
                 s.give_up();
             }

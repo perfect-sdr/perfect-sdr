@@ -11,9 +11,21 @@ use crate::cards::{COLOR, DESIGN, NAME, OWN, WORDS, paints, part_name};
 use crate::records::FileWish;
 
 /// Colors to begin with, beside those that are on the card already.
-const COLORS: [u32; 14] = [
-    0xffffff, 0xefe4cb, 0xb9b6aa, 0x6d6a66, 0x26211c, 0x000000, 0xc2301f, 0xff7a1a, 0xe8b02e,
-    0x4f7d3a, 0x2c7a78, 0x2f6db5, 0x1f3352, 0x7a3b69,
+const COLORS: [(u32, &str); 14] = [
+    (0xffffff, "White"),
+    (0xefe4cb, "Cream"),
+    (0xb9b6aa, "Light gray"),
+    (0x6d6a66, "Dark gray"),
+    (0x26211c, "Dark brown"),
+    (0x000000, "Black"),
+    (0xc2301f, "Red"),
+    (0xff7a1a, "Orange"),
+    (0xe8b02e, "Yellow"),
+    (0x4f7d3a, "Dark green"),
+    (0x2c7a78, "Turquoise"),
+    (0x2f6db5, "Blue"),
+    (0x1f3352, "Dark blue"),
+    (0x7a3b69, "Purple"),
 ];
 const LIST: f32 = 210.0;
 const SIDE: f32 = 372.0;
@@ -68,7 +80,7 @@ impl Station {
                 pill("redo", "Redo", false).on_click(Self::act(cx, |s| s.step_design(false))),
                 again,
             ))
-            .child(pill("done", "Done", true).on_click(Self::act(cx, Self::close_card_editor)));
+            .child(pill("done", "Done", MAIN).on_click(Self::act(cx, Self::close_card_editor)));
         let (width, height) = self.window;
         let gap = tight(14.0);
         // Below the card is one line of text.
@@ -420,7 +432,9 @@ impl Station {
         run: impl Fn(&mut Self, bool) + Copy + 'static,
     ) -> Div {
         let mut step = |id: String, sign: &'static str, more: bool| {
+            let words = if more { "more" } else { "less" };
             chip(SharedString::from(id), sign, false)
+                .named(format!("{name}, {words}"))
                 .w(px(tight(44.0)))
                 .on_click(Self::act(cx, move |s| run(s, more)))
         };
@@ -484,7 +498,7 @@ impl Station {
                     "other picture",
                     "folder",
                     "Choose a picture",
-                    true,
+                    MAIN,
                 )
                 .on_click(Self::act(cx, |s| {
                     s.cards.picture_for = s.cards.selected;
@@ -625,15 +639,18 @@ impl Station {
                 Kind::Picture(_) => {}
             }
         }
-        colors.extend(COLORS);
+        colors.extend(COLORS.map(|c| c.0));
         let mut seen = std::collections::HashSet::new();
         colors.retain(|c| seen.insert(*c));
         colors.truncate(28);
         let size = px(if touch() { 38.0 } else { 26.0 });
         let swatches = colors.into_iter().map(|color| {
             let on = now == Some(color);
+            let known = COLORS.iter().find(|c| c.0 == color);
             div()
                 .id(("color", color as usize))
+                .named(known.map_or(format!("Color #{color:06x}"), |c| c.1.into()))
+                .pressed(on)
                 .flex_none()
                 .size(size)
                 .p(px(2.0))

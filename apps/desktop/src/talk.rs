@@ -89,7 +89,7 @@ impl Station {
         let goals: Vec<_> = goals.collect();
         let back = self.way_back().map(|before| {
             let words = qo100::back_words(&before);
-            button("back", words, true).on_click(self.does(
+            button("back", words, MAIN).on_click(self.does(
                 cx,
                 "Go back from QO-100",
                 "Go to",
@@ -473,7 +473,7 @@ impl Station {
                 (qo100::BEACON - self.converter()) / 1e6,
             );
             let go =
-                button("go", "Tune it to QO-100", true).on_click(Self::act(cx, Self::open_qo100));
+                button("go", "Tune it to QO-100", MAIN).on_click(Self::act(cx, Self::open_qo100));
             return column()
                 .flex_none()
                 .child(title)
@@ -670,7 +670,7 @@ impl Station {
                     .on_click(Self::act(cx, |s| s.show(Screen::Logbook))),
             ),
             false => row().items_end().gap(px(6.0)).children(fields).child(
-                button("log", "Log", true)
+                button("log", "Log", MAIN)
                     .flex_none()
                     .on_click(Self::act(cx, Self::log_contact)),
             ),

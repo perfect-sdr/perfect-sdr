@@ -3,11 +3,12 @@
 //! What the pages of a phone are made of: titles, rows, chips and switches, all large enough for a finger.
 
 use gpui::{
-    AnyElement, Context, Div, ElementId, MouseButton, MouseDownEvent, SharedString, Stateful, div,
-    px, relative, rgb,
+    AnyElement, Context, Div, ElementId, MouseButton, MouseDownEvent, Role, SharedString, Stateful,
+    div, px, relative, rgb,
 };
 
 use super::Page;
+use crate::icons::picture_name;
 use crate::station::*;
 use crate::theme::*;
 use crate::words::prelude::*;
@@ -26,8 +27,12 @@ fn corner() -> f32 {
 }
 
 /// A button for one thing of several, or one that stands alone.
-pub fn chip(id: impl Into<ElementId>, label: impl Into<SharedString>, on: bool) -> Stateful<Div> {
-    button(id, label, on)
+pub fn chip(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    lit: impl Into<Lit>,
+) -> Stateful<Div> {
+    button(id, label, lit)
         .flex_none()
         .px(px(14.0))
         .h(px(HIGH - 2.0))
@@ -35,11 +40,21 @@ pub fn chip(id: impl Into<ElementId>, label: impl Into<SharedString>, on: bool) 
 }
 
 /// The same with a picture.
-pub fn chip_icon(id: impl Into<ElementId>, picture: &'static str, on: bool) -> Stateful<Div> {
-    let color = if on { hue().selected_text } else { hue().text };
-    chip(id, "", on)
+pub fn chip_icon(
+    id: impl Into<ElementId>,
+    picture: &'static str,
+    lit: impl Into<Lit>,
+) -> Stateful<Div> {
+    let lit = lit.into();
+    let color = if lit != Lit::No {
+        hue().selected_text
+    } else {
+        hue().text
+    };
+    chip(id, "", lit)
         .px(px(0.0))
         .child(icon(picture, 21.0, color))
+        .named(picture_name(picture))
 }
 
 pub fn card() -> Div {
@@ -380,7 +395,11 @@ impl Station {
         key: &'static str,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let label = label.into();
         entry(key)
+            .role(Role::Switch)
+            .pressed(self.is_on(key))
+            .named(label.clone())
             .child(self.label(label, key, cx).flex_1())
             .child(toggle(self.is_on(key)))
             .on_click(Self::act(cx, move |s| s.toggle(key)))
@@ -482,6 +501,9 @@ impl Station {
         let blank = text.is_empty() && !editing;
         entry(name)
             .relative()
+            .text_field(name)
+            .named(label)
+            .valued(text.clone())
             .children(editing.then(|| self.typed_place(name)))
             .when(editing, |d| d.border_color(rgb(hue().text_strong)))
             .child(dim(label).flex_none())
@@ -525,6 +547,8 @@ impl Station {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let done = |s: &mut Self| s.close_sheet();
+        let title = title.into();
+        let name = title.clone();
         let corner = px(corner() + 6.0);
         let sheet = column()
             .id("sheet")
@@ -574,7 +598,7 @@ impl Station {
                     cx,
                 ),
             );
-        Self::cover("sheet cover", cx, done)
+        Self::cover("sheet cover", name, cx, done)
             .flex()
             .flex_col()
             .items_center()

@@ -271,7 +271,9 @@ impl Station {
         let step = |label: &'static str, up: bool, cx: &mut Context<Self>| {
             let (name, kind) = (control.name.clone(), control.kind.clone());
             let id = SharedString::from(format!("{} {label}", control.name));
+            let words = if up { "more" } else { "less" };
             button(id, label, false)
+                .named(format!("{}, {words}", control.label))
                 .min_w(px(tap(30.0)))
                 .on_click(Self::act(cx, move |s| {
                     let now = s.transceiver.status.values.get(&name).copied();

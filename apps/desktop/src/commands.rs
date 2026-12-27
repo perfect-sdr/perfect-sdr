@@ -1592,7 +1592,10 @@ fn input(given: &Given, window: &mut Window, cx: &mut App) -> Result<(), String>
             };
             let key =
                 Keystroke::parse_with_os(&name, system).map_err(|_| "There is no such key")?;
-            window.dispatch_keystroke(key, cx);
+            window.dispatch_keystroke(key.clone(), cx);
+            // A button is pressed when the key is let go.
+            let up = gpui::KeyUpEvent { keystroke: key };
+            window.dispatch_event(PlatformInput::KeyUp(up), cx);
             return Ok(());
         }
         "type" => {

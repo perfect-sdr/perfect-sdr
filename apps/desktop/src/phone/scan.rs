@@ -309,6 +309,8 @@ impl Station {
             let stops = !self.is_skipped(hz);
             entry(("stop at", i))
                 .child(div().flex_1().child(format!("{} MHz", mhz(hz))))
+                .role(Role::Switch)
+                .pressed(stops)
                 .child(toggle(stops))
                 .on_click(Self::act(cx, move |s| s.skip(hz, stops)))
                 .into_any_element()

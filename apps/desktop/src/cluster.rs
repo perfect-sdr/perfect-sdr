@@ -1051,6 +1051,7 @@ impl Station {
             .collect();
         div()
             .id("band map")
+            .picture("Band map")
             .relative()
             .flex_1()
             .min_h_0()
@@ -1106,10 +1107,13 @@ impl Station {
                     .font_weight(BOLD),
             )
             .child(
-                button("map closer", "+", false).on_click(Self::act(cx, |s| s.zoom_map(0.5, 0.5))),
+                button("map closer", "+", false)
+                    .named("Zoom in")
+                    .on_click(Self::act(cx, |s| s.zoom_map(0.5, 0.5))),
             )
             .child(
                 button("map wider", "\u{2212}", false)
+                    .named("Zoom out")
                     .on_click(Self::act(cx, |s| s.zoom_map(0.5, 2.0))),
             )
             .child(

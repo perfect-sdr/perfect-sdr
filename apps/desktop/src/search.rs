@@ -1010,6 +1010,7 @@ impl Station {
                             .text_color(rgb(weak))
                             .child(function.place()),
                     )
+                    .one_of(function.name.clone(), on)
                     .on_mouse_move(cx.listener(move |this, _: &MouseMoveEvent, _, cx| {
                         if this.search.chosen != i {
                             this.search.chosen = i;
@@ -1077,7 +1078,7 @@ impl Station {
             // A click inside must not reach the cover.
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation());
-        let cover = Self::cover("search cover", cx, |s| s.search.open = false);
+        let cover = Self::cover("search cover", "Search", cx, |s| s.search.open = false);
         Some(cover.flex().flex_col().items_center().child(box_))
     }
 

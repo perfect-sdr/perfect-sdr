@@ -2,7 +2,7 @@
 
 //! One page of the settings as lines that are large enough for a finger. What is on it is the same as everywhere.
 
-use gpui::{AnyElement, Context, Div, div, px, rgb};
+use gpui::{AnyElement, Context, Div, SharedString, div, px, rgb};
 
 use super::kit::*;
 use crate::dialogs::{Item, items};
@@ -66,7 +66,9 @@ impl Station {
                                     ),
                             )
                             .children(deed.map(|(label, run)| {
-                                chip(label, label, false).on_click(Self::act(cx, run))
+                                chip(SharedString::from(format!("{name} {label}")), label, false)
+                                    .named(format!("{name}, {label}"))
+                                    .on_click(Self::act(cx, run))
                             }))
                             .into_any_element(),
                     );

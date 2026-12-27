@@ -62,6 +62,9 @@ impl Station {
             .bg(rgb(hue().input))
             .cursor(gpui::CursorStyle::IBeam)
             .relative()
+            .text_field(name)
+            .named(name)
+            .valued(text.clone())
             // Outside of what is cut off at the edges, so that it finds what the list around the field shows.
             .children(editing.then(|| self.typed_place(name)))
             .child(

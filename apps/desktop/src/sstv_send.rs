@@ -264,7 +264,10 @@ impl Station {
             true => chip("send picture", "Stop", false)
                 .bg(rgb(hue().transmit))
                 .text_color(rgb(hue().text_strong)),
-            false => chip("send picture", "Send", true),
+            // Lit, but not switched on.
+            false => chip("send picture", "Send", false)
+                .bg(rgb(hue().selected))
+                .text_color(rgb(hue().selected_text)),
         };
         let send = send.on_click(Self::act(cx, Self::press_send_picture));
         let state = match self.outgoing_way() {

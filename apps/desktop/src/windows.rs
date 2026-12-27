@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use gpui::{
     AnyElement, App, Bounds, Context, DisplayId, Div, Entity, FocusHandle, KeyDownEvent,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Render, SharedString,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Render, Role, SharedString,
     Stateful, TitlebarOptions, Window, WindowBounds, WindowHandle, WindowOptions, div, point, px,
     rgb, size,
 };
@@ -19,6 +19,7 @@ use gpui::{
 use crate::borders::Part;
 use crate::choice::At;
 use crate::config::Place;
+use crate::reader;
 use crate::search::Kind;
 use crate::station::*;
 use crate::theme::*;
@@ -315,6 +316,10 @@ impl PartWindow {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         cx.observe(&station, |_, _, cx| cx.notify()).detach();
+        cx.on_focus_lost(window, |this, window, cx| window.focus(&this.focus, cx))
+            .detach();
+        let id = window.window_handle().window_id();
+        cx.on_release(move |_, _| reader::forget(id)).detach();
         let closing = station.clone();
         window.on_window_should_close(cx, move |_, cx| {
             closing.update(cx, |s, cx| {
@@ -675,6 +680,19 @@ impl Station {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let module = inside.module;
+        let menus = self.front == Some(module);
+        let open = [
+            (reader::MENU, self.menu.is_some()),
+            (reader::HINT, self.hint.is_some()),
+            (reader::SEARCH, self.search.is_open()),
+        ];
+        let open = open.into_iter().filter(|(_, open)| menus && *open);
+        let open = open.fold(0, |all, (bit, _)| all | bit);
+        reader::begin(window, cx);
+        let area = window.viewport_size();
+        let area = (f32::from(area.width), f32::from(area.height));
+        self.within_area(inside, area, |s| s.follow_focus(focus, open, window, cx));
+        let screen = reader::behind(open != 0);
         self.note_window(module, window, cx);
         self.take_picture(Some(module));
         set_phone(false);
@@ -684,18 +702,32 @@ impl Station {
             let choice = choice.then(|| s.receiver_choice(cx));
             (s.part_content(module, cx), choice)
         });
-        let menus = self.front == Some(module);
+        let bar = (!inside.bare).then(|| self.window_bar(module, window.is_fullscreen(), cx));
+        drop(screen);
+        let own = focus.clone();
+        let below = |this: u8| reader::behind(reader::is_below(this, open));
         let search = self.search_window(menus, window, cx);
         div()
             .id("part window")
+            .part(Role::Group, module.title())
             .track_focus(focus)
-            .capture_any_mouse_down(cx.listener(move |this, _: &MouseDownEvent, _, _| {
-                this.touched(Some(module));
-            }))
+            .capture_any_mouse_down({
+                let focus = focus.clone();
+                cx.listener(move |this, _: &MouseDownEvent, window, cx| {
+                    window.prevent_default();
+                    window.focus(&focus, cx);
+                    this.touched(Some(module));
+                })
+            })
             .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
+                this.touched(Some(module));
+                if this.within_area(inside, area, |s| s.steer(&own, event, window, cx)) {
+                    return;
+                }
                 let menu = this.menu.is_some() || this.hint.is_some() || this.search.is_open();
                 if menu || !screen_key(event, window) {
                     this.at(At::On(module.screen()), |s| s.key(event, cx));
+                    this.within_area(inside, area, Self::steered);
                 }
             }))
             .on_mouse_move(
@@ -718,7 +750,7 @@ impl Station {
             .text_size(px(normal()))
             .line_height(px(18.0))
             .when(!inside.bare, |d| {
-                d.child(self.window_bar(module, window.is_fullscreen(), cx))
+                d.children(bar)
                     .children(choice.map(|c| row().flex_none().h(px(30.0)).child(c)))
             })
             .child(
@@ -729,16 +761,14 @@ impl Station {
                     .min_h_0()
                     .child(content),
             )
-            .children(
-                self.menu
-                    .filter(|_| menus)
-                    .map(|menu| self.context_menu(menu, window, cx)),
-            )
-            .children(
-                self.hint
-                    .filter(|_| menus)
-                    .map(|hint| self.explanation(hint, window, cx)),
-            )
+            .children(self.menu.filter(|_| menus).map(|menu| {
+                let _below = below(reader::MENU);
+                self.context_menu(menu, window, cx)
+            }))
+            .children(self.hint.filter(|_| menus).map(|hint| {
+                let _below = below(reader::HINT);
+                self.explanation(hint, window, cx)
+            }))
             .children(search)
             .into_any_element()
     }
@@ -833,6 +863,7 @@ impl Station {
                 .when(!desk(), |d| d.bg(rgb(hue().button)))
                 .hover(|d| d.bg(rgb(hue().button_hover)))
                 .child(icon("own", 14.0, hue().text))
+                .named("Own window")
                 .on_click(Self::act(cx, move |s| s.take_out(module)))
         })
     }

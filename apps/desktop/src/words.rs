@@ -445,16 +445,18 @@ fn fill(to: &str, parts: &[String]) -> String {
 /// GPUI's prelude, with children that speak the language of the app.
 pub mod prelude {
     use std::any::Any;
+    use std::panic::Location;
 
     use gpui::{AnyElement, SharedString};
 
+    pub use crate::reader::StatefulInteractiveElement;
     pub use gpui::{
-        AppContext as _, InteractiveElement, IntoElement, StatefulInteractiveElement, Styled,
-        StyledImage, prelude::FluentBuilder,
+        AppContext as _, InteractiveElement, IntoElement, Role, Styled, StyledImage,
+        prelude::FluentBuilder,
     };
 
     /// A text in the language of the app, and everything else as it is.
-    fn spoken<T: IntoElement + 'static>(child: T) -> AnyElement {
+    fn spoken<T: IntoElement + 'static>(child: T, at: &'static Location<'static>) -> AnyElement {
         let mut child = Some(child);
         let any: &mut dyn Any = &mut child;
         let text: Option<SharedString> =
@@ -468,7 +470,7 @@ pub mod prelude {
                 None
             };
         match (text, child) {
-            (Some(text), _) => super::t(text).into_any_element(),
+            (Some(text), _) => crate::reader::text(super::t(text), at),
             (None, Some(child)) => child.into_any_element(),
             (None, None) => unreachable!("only a text is taken out"),
         }
@@ -476,16 +478,25 @@ pub mod prelude {
 
     /// Takes the place of the trait of GPUI with the same name.
     pub trait ParentElement: gpui::ParentElement + Sized {
+        #[track_caller]
         fn child(mut self, child: impl IntoElement + 'static) -> Self {
-            self.extend(std::iter::once(spoken(child)));
+            self.extend(std::iter::once(spoken(child, Location::caller())));
             self
         }
 
+        /// A text that a screen reader leaves out, because it says nothing or was said before.
+        fn silent(mut self, text: impl Into<SharedString>) -> Self {
+            self.extend(std::iter::once(super::t(text).into_any_element()));
+            self
+        }
+
+        #[track_caller]
         fn children<T: IntoElement + 'static>(
             mut self,
             children: impl IntoIterator<Item = T>,
         ) -> Self {
-            self.extend(children.into_iter().map(spoken));
+            let at = Location::caller();
+            self.extend(children.into_iter().map(|c| spoken(c, at)));
             self
         }
     }

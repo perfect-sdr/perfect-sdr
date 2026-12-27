@@ -90,7 +90,7 @@ impl Station {
             if !is_known(&address) {
                 rows.push(
                     line(stick.name.clone(), "USB".into()).child(
-                        button(("start stick", i), "Connect", true)
+                        button(("start stick", i), "Connect", MAIN)
                             .on_click(Self::act(cx, move |s| s.connect_address(&address))),
                     ),
                 );
@@ -114,7 +114,7 @@ impl Station {
             });
             rows.push(
                 line(name, about).children(change).child(
-                    button(("start radio", device), "Connect", true)
+                    button(("start radio", device), "Connect", MAIN)
                         .on_click(Self::act(cx, move |s| s.connect(device))),
                 ),
             );

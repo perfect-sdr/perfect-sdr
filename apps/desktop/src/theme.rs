@@ -5,8 +5,8 @@
 use std::cell::Cell;
 
 use gpui::{
-    Background, Bounds, Div, ElementId, FontWeight, PathBuilder, Pixels, SharedString, Stateful,
-    canvas, div, fill, linear_color_stop, linear_gradient, point, px, rgb, size, svg,
+    Background, Bounds, Div, ElementId, FontWeight, PathBuilder, Pixels, Role, SharedString,
+    Stateful, canvas, div, fill, linear_color_stop, linear_gradient, point, px, rgb, size, svg,
 };
 
 use crate::themes::{Buttons, Frame, Texture, blend, mix};
@@ -175,8 +175,32 @@ pub fn lamp(on: bool) -> Option<Div> {
     })
 }
 
-/// A button with a background; `on` marks the chosen one of a group.
-pub fn button(id: impl Into<ElementId>, label: impl Into<SharedString>, on: bool) -> Stateful<Div> {
+/// Whether a button is lit. It becomes one with `true` and `false`, or [`MAIN`].
+#[derive(Clone, Copy, PartialEq)]
+pub enum Lit {
+    No,
+    /// It is switched on or chosen, which a screen reader says.
+    On,
+    Main,
+}
+
+/// Lit because it is the one that most people want. It is not switched on.
+pub const MAIN: Lit = Lit::Main;
+
+impl From<bool> for Lit {
+    fn from(on: bool) -> Self {
+        if on { Self::On } else { Self::No }
+    }
+}
+
+/// A button with a background; `lit` marks the chosen one of a group.
+pub fn button(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    lit: impl Into<Lit>,
+) -> Stateful<Div> {
+    let lit = lit.into();
+    let on = lit != Lit::No;
     let (back, text) = match on {
         true => (hue().selected, hue().selected_text),
         false => (hue().button, hue().text),
@@ -198,6 +222,7 @@ pub fn button(id: impl Into<ElementId>, label: impl Into<SharedString>, on: bool
         .when(!on, |d| d.hover(|d| d.bg(rgb(hue().button_hover))))
         .children(lamp(on))
         .child(label.into())
+        .when(lit == Lit::On, |d| d.pressed(true))
 }
 
 /// A button without a background.
@@ -232,6 +257,7 @@ pub fn close(id: impl Into<ElementId>) -> Stateful<Div> {
         .cursor_pointer()
         .hover(|d| d.bg(rgb(hue().button_hover)))
         .child(icon("close", 14.0, hue().text_dim))
+        .named("Close")
 }
 
 /// How round a button is. A theme may ask for more than an iPad does.
@@ -271,7 +297,23 @@ fn switch(on: bool) -> Div {
 
 const SWITCHED_ON: u32 = 0x4aa657;
 
+/// Something to switch on. If it has another name than its id, it needs `named`.
 pub fn checkbox(id: impl Into<ElementId>, on: bool) -> Stateful<Div> {
+    let id = id.into();
+    let name = match &id {
+        ElementId::Name(name) => name.clone(),
+        _ => SharedString::default(),
+    };
+    let role = if tablet() {
+        Role::Switch
+    } else {
+        Role::CheckBox
+    };
+    tick(id, on).role(role).pressed(on).named(name)
+}
+
+/// The same as a part of something larger that is pressed.
+pub fn tick(id: impl Into<ElementId>, on: bool) -> Stateful<Div> {
     if tablet() {
         return row()
             .id(id)
