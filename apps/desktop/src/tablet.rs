@@ -600,7 +600,8 @@ impl Station {
                     .flex_1()
                     .min_w_0()
                     .min_h_0()
-                    .children(content),
+                    .children(content)
+                    .children(page.is_none().then(|| self.solar_foot(cx)).flatten()),
             );
         drop(below);
         let sheet = self.tablet.sheet.and_then(|s| self.shown_sheet(s, cx));

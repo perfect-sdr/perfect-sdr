@@ -13,7 +13,6 @@ use crate::orbit;
 use crate::propagation::{PAGES, hours, kilometres};
 use crate::station::*;
 use crate::theme::*;
-use crate::windows::Module;
 use crate::words::prelude::*;
 
 /// How many degrees the map shows at first.
@@ -95,7 +94,7 @@ impl Station {
         let beacon = format!("{}, {:.3}", beacon.place, FREQUENCIES[0].1 / 1e6);
         content.push(self.page_line("Beacons on now", beacon, Page::AirBeacons, cx));
         content.push(self.page_line("Shortwave broadcast", "", Page::AirBroadcast, cx));
-        content.push(self.page_line("Magnetic field and sun", "4 days", Page::AirSpace, cx));
+        content.push(self.page_line("Magnetic field and sun", "30 days", Page::AirSpace, cx));
         content.push(self.page_line("Web pages", "", Page::AirWeb, cx));
         content.push(
             self.deed_line("Update now", self.propagation_words(), cx, |s| {
@@ -201,8 +200,12 @@ impl Station {
 
     pub fn air_options(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let title = self.small_title("On the map", None, cx);
+        let layers = [crate::solar_layers::AURORA, crate::solar_layers::ABSORPTION];
         let content = ["Heard paths", "Beacons", "Names", "Night"]
-            .map(|name| self.switch_line(name, name, cx));
+            .into_iter()
+            .chain(layers)
+            .map(|name| self.switch_line(name, name, cx))
+            .collect::<Vec<_>>();
         self.rolls("map options", title, content, cx)
     }
 
@@ -259,23 +262,6 @@ impl Station {
                 .into_any_element()
         }));
         self.rolls("broadcast", title, content, cx)
-    }
-
-    /// The magnetic field over some days, and the sun.
-    pub fn air_space(&mut self, area: (f32, f32), cx: &mut Context<Self>) -> AnyElement {
-        let title = self.small_title("Magnetic field and sun", None, cx);
-        let size = (area.0, 230.0);
-        let chart = self.part_page(Module::Magnetic, size, cx);
-        let mut content = vec![
-            column()
-                .flex_none()
-                .h(px(size.1))
-                .child(chart)
-                .into_any_element(),
-        ];
-        let facts = self.space_facts();
-        content.extend(facts.map(|(name, value)| self.fact_line(name, "", value, cx)));
-        self.rolls("space weather", title, content, cx)
     }
 
     pub fn air_web(&mut self, cx: &mut Context<Self>) -> AnyElement {

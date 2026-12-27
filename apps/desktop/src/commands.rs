@@ -25,7 +25,7 @@ use perfect_sdr_logbook::{Card, Contact as Entry, Count, Stats, fields, new_id};
 use perfect_sdr_orbit::Location;
 use perfect_sdr_propagation::beacons::{self, FREQUENCIES};
 use perfect_sdr_propagation::reports::{BANDS, BROADCAST};
-use perfect_sdr_propagation::space;
+use perfect_sdr_propagation::{flares, space};
 use serde_json::{Map, Value, json};
 
 use crate::awards;
@@ -826,8 +826,8 @@ const TOOLS: &[Tool] = &[
         "propagation",
         false,
         "Tells how far shortwave reaches right now: a verdict, how open each band is around the station (from WSPR \
-         reports of the last hour), the closest state for the broadcast bands, sun and magnetic field, and which beacon \
-         sends on which frequency. Can also load newer data, which arrives a few seconds later, or tune to the \
+         reports of the last hour), the closest state for the broadcast bands, sun and magnetic field with the \
+         last seven days, X-rays and flares, aurora and sporadic E, and which beacon sends on which frequency. Can also load newer data, which arrives a few seconds later, or tune to the \
          beacons. Needs the text \"Grid locator\". The band on the map is the option Map band.",
         &[
             (
@@ -1188,7 +1188,13 @@ const CHANGED_CONTACT: &[(&str, &str, &str)] = contact_arguments!(
 );
 
 /// The switches that are off at the start; [`ON`] has the others.
-const OFF: [&str; 47] = [
+const OFF: [&str; 53] = [
+    crate::space_weather::OPENS,
+    crate::space_weather::STORM,
+    crate::space_weather::BLACKOUT,
+    crate::space_weather::AURORA,
+    crate::solar_layers::AURORA,
+    crate::solar_layers::ABSORPTION,
     crate::tailscale::ON,
     crate::sharing::ON,
     crate::sharing::MAY_SEND,
@@ -3066,6 +3072,15 @@ impl Station {
         let kp = p.kp_now(now);
         let scales = p.scales(now);
         let [reports, noaa] = p.times();
+        let wind = p.wind(now);
+        // The newest first.
+        let days: Vec<Value> = p.sun().iter().rev().take(7).map(|d| {
+            let a = p.days().iter().find(|f| f.time == d.time).and_then(|f| f.a);
+            json!({
+                "date": date_at(d.time), "solar_flux": d.flux, "sunspots": d.spots, "sunspot_area": d.area,
+                "new_regions": d.regions, "a_index": a,
+            })
+        }).collect();
         json!({
             "verdict": title,
             "explanation": text,
@@ -3082,6 +3097,17 @@ impl Station {
             "radio_blackout_0_to_5": scales.map(|s| s.blackout),
             "radiation_storm_0_to_5": scales.map(|s| s.radiation),
             "magnetic_storm_0_to_5": scales.map(|s| s.storm),
+            "a_index": p.a_now(now),
+            "vhf": {"aurora": self.vhf_words()[0].1, "sporadic_e": self.vhf_words()[1].1},
+            "sun_and_twilight": self.solar_parts().join(", "),
+            "last_days": days,
+            "solar_cycle": p.cycle.last().map(|m| json!({
+                "month": date_at(m.time)[..7], "sunspots": m.spots,
+                "smoothed": p.cycle.iter().rev().find_map(|m| m.smoothed),
+            })),
+            "xray_class": p.xray_now(now).map(flares::class),
+            "last_flare": p.flare().map(|f| json!({"class": f.class, "at_utc": utc(f.most)})),
+            "solar_wind": {"km_per_s": wind.speed, "field_nt": wind.strength, "north_nt": wind.north},
             "reports_loaded_utc": reports.map(utc),
             "noaa_loaded_utc": noaa.map(utc),
             "loading": p.is_loading(),

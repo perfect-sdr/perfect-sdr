@@ -44,20 +44,6 @@ impl Grid {
     pub fn most(&self) -> f32 {
         self.values.iter().copied().fold(0.0, f32::max)
     }
-
-    /// Cells of a row with values that `pick` puts into the same step, as first and last column. Step 0 is left out.
-    pub fn runs(&self, row: usize, pick: impl Fn(f32) -> u8) -> Vec<(usize, usize, u8)> {
-        let mut runs: Vec<(usize, usize, u8)> = Vec::new();
-        for column in 0..self.columns {
-            let step = pick(self.value(row, column));
-            match runs.last_mut() {
-                Some(last) if last.2 == step => last.1 = column,
-                _ => runs.push((column, column, step)),
-            }
-        }
-        runs.retain(|r| r.2 > 0);
-        runs
-    }
 }
 
 /// Reads `ovation_aurora_latest.json`: how likely aurora is straight above, in percent, for the next half hour.
@@ -130,8 +116,6 @@ mod tests {
         assert_eq!(grid.at((69.2, 20.3)), 45.0);
         assert_eq!(grid.at((69.2, -1.0)), 30.0);
         assert_eq!((grid.at((41.0, 29.0)), grid.most()), (0.0, 45.0));
-        let runs = grid.runs(159, |v| u8::from(v > 10.0) * 2);
-        assert_eq!(runs, [(20, 21, 2), (359, 359, 2)]);
         assert!(read_aurora("{}").is_none());
     }
 
