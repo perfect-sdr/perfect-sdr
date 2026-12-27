@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.57.1](https://github.com/perfect-sdr/perfect-sdr/compare/v0.57.0...v0.57.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* **radio:** survive what a broken radio on the network sends ([ec9b356](https://github.com/perfect-sdr/perfect-sdr/commit/ec9b356e174ca6793f5db4de23ccc6784aad86e2))
+* **rotator:** ignore a direction that is no number ([fbd1ea9](https://github.com/perfect-sdr/perfect-sdr/commit/fbd1ea9b043f1fa21ba6bc4ba32c6c1463d44a63))
+* start on a new Windows computer ([d5c448a](https://github.com/perfect-sdr/perfect-sdr/commit/d5c448ab135dd81473bb78f97d048e84d03d575c))
+* **transmit:** switch a Pluto off after the network broke ([cac8131](https://github.com/perfect-sdr/perfect-sdr/commit/cac8131e100ca52a6f85b7e6db48b5471c06c355))
+
 ## [0.57.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.56.0...v0.57.0) (2026-12-27)
 
 
