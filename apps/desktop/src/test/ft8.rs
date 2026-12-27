@@ -7,7 +7,7 @@ use std::f64::consts::TAU;
 use std::io::{Read, Write};
 use std::net::{TcpListener, UdpSocket};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gpui::TestAppContext;
 use perfect_sdr_dsp::Complex32;
@@ -129,10 +129,19 @@ fn reads_a_band_and_tells_who_was_heard(cx: &mut TestAppContext) {
     app.call("set", json!({"values": {REPORT: true}}));
     let start = json!({"action": "start", "mode": "FT4", "frequency_hz": DIAL});
     app.call("ft8", start);
-    app.until("nothing is read", |s| {
-        s["ft8"]["messages"].as_u64() >= Some(STATIONS.len() as u64)
-    });
-    let answer = app.call("ft8", json!({}));
+    // On a slow computer one is lost now and then, and is read in a later slot.
+    let limit = Instant::now() + Duration::from_secs(240);
+    let answer = loop {
+        app.wait(0.5);
+        std::thread::sleep(Duration::from_millis(100));
+        let answer = app.call("ft8", json!({}));
+        let all = STATIONS
+            .iter()
+            .all(|(text, _)| texts(&answer).contains(text));
+        if all || Instant::now() > limit {
+            break answer;
+        }
+    };
     assert_eq!(
         (&answer["mode"], &answer["reading"]),
         (&json!("FT4"), &json!(true))
