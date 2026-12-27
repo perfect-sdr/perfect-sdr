@@ -1,6 +1,7 @@
 /target
 /dist
 *.wav
+!/crates/dsp/tests/ft8/recorded.wav
 *.iq
 
 # Apple signing files are secret

@@ -7,6 +7,7 @@
 mod agc;
 mod demod;
 mod fir;
+pub mod ft8;
 pub mod identify;
 mod modulate;
 pub mod morse;
