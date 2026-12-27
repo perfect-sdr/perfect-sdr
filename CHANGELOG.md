@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.44.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.43.0...v0.44.0) (2026-12-27)
+
+
+### Features
+
+* **desktop:** read RTTY, PSK31, Olivia, Hell, APRS and many more below the waterfall ([edbcadd](https://github.com/perfect-sdr/perfect-sdr/commit/edbcaddc0766727b380e27127906933a53a65107))
+* **dsp:** read packet radio and APRS ([26ce830](https://github.com/perfect-sdr/perfect-sdr/commit/26ce8300707e9d055c721562943f80fa73df6517))
+* **dsp:** read RTTY, PSK, Olivia, Contestia, MFSK, THOR, DominoEX, MT63 and Hell ([0bcb4ef](https://github.com/perfect-sdr/perfect-sdr/commit/0bcb4ef1552efe3a52f726a446c89004b4193691))
+
 ## [0.43.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.42.0...v0.43.0) (2026-12-27)
 
 
