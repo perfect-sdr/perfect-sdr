@@ -6,6 +6,7 @@
 //! with the field names of ADIF, and [`adif`] reads and writes the files that other logbooks understand. [`fields`] knows
 //! what each field is for.
 
+pub mod activity;
 pub mod adif;
 pub mod cabrillo;
 mod contact;
@@ -13,7 +14,9 @@ pub mod contest;
 pub mod fields;
 mod filter;
 mod known;
+pub mod label;
 mod line;
+pub mod link;
 mod stats;
 mod store;
 
