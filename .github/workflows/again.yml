@@ -2,50 +2,52 @@ name: Start again without a computer
 
 # GitHub sometimes has no free Mac and gives up on a job after 15 minutes. Then this starts what is missing again, up to
 # seven times. It does nothing if a test or a build has really failed, or if somebody stopped the run.
+# GitHub does not report the end of runs that a workflow has started, so release-pr.yml starts this one itself.
 on:
   workflow_run:
-    workflows: [Release, Release pull request]
+    workflows: [Release]
     types: [completed]
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      run:
+        description: Number of a run of release-pr.yml, as in its address
+        type: string
+        required: true
 
 permissions: {}
 
 jobs:
   again:
     name: Start again
-    if: github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt < 8
+    if: github.ref == 'refs/heads/main' && github.event.workflow_run.conclusion != 'success'
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       actions: write
       checks: read
+      contents: read
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      RUN: ${{ github.event.workflow_run.id }}
-      ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
-      WORKFLOW: ${{ github.event.workflow_run.workflow_id }}
-      NAME: ${{ github.event.workflow_run.name }}
+      RUN: ${{ inputs.run || github.event.workflow_run.id }}
     steps:
-      - shell: bash
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The run that has started this one needs a moment to end.
+      - name: Wait for the end of the run
         run: |
-          # "CI passed" only sums up the others.
-          jobs=$(gh api "repos/$GH_REPO/actions/runs/$RUN/attempts/$ATTEMPT/jobs?per_page=100" --jq '.jobs[] |
-            select(.conclusion != "success" and .conclusion != "skipped" and (.name | endswith("CI passed") | not)) | .id')
-          if [ -z "$jobs" ]; then
-            echo "No job is missing."
+          until [ "$(gh api "repos/$GH_REPO/actions/runs/$RUN" --jq .status)" = completed ]; do sleep 5; done
+      - name: Start what is missing
+        run: |
+          attempt=$(gh api "repos/$GH_REPO/actions/runs/$RUN" --jq .run_attempt)
+          if [ "$attempt" -ge 8 ] || ! scripts/no_computer.sh "$RUN" "$attempt"; then
             exit 0
           fi
-          for job in $jobs; do
-            notes=$(gh api "repos/$GH_REPO/check-runs/$job/annotations" --jq '.[].message')
-            if ! grep -q "not acquired by Runner" <<< "$notes"; then
-              echo "Job $job has ended for another reason."
-              exit 0
-            fi
-          done
           # An older run would stop the tests of the newer pull request. An older release has to be finished all the same.
-          if [ "$NAME" = "Release pull request" ]; then
-            newest=$(gh api "repos/$GH_REPO/actions/workflows/$WORKFLOW/runs?per_page=1" --jq '.workflow_runs[0].id')
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            newest=$(gh api "repos/$GH_REPO/actions/workflows/release-pr.yml/runs?per_page=1" --jq '.workflow_runs[0].id')
             if [ "$newest" != "$RUN" ]; then
               echo "There is a newer run."
               exit 0
