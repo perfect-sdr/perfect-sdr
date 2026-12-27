@@ -108,8 +108,9 @@ fn a_radio_somewhere_else_is_heard_seen_and_tuned() {
             "{seconds} s"
         );
         let (most, per_second) = quality.picture();
+        // A busy computer comes to fewer.
         assert!(
-            pictures.len() as f64 > per_second * 0.4,
+            pictures.len() as f64 > per_second * passed * 0.2,
             "{}",
             pictures.len()
         );

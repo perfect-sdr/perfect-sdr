@@ -17,6 +17,8 @@ const BREATH: Duration = Duration::from_millis(400);
 pub const PATIENCE: Duration = Duration::from_secs(5);
 /// Sound and pictures that wait longer than this are left out.
 const FRESH: Duration = Duration::from_millis(600);
+/// So long the other side has to hear the last word.
+const GENTLE: Duration = Duration::from_millis(1000);
 /// Bytes that the system may keep until the network takes them.
 const SEND_BUFFER: usize = 32 << 10;
 /// Length of the code that shows that a message was not changed.
@@ -27,6 +29,10 @@ struct Queue {
     waiting: VecDeque<(Instant, Message)>,
     /// Sound and pictures that were left out because the network was too slow.
     dropped: u64,
+    /// A message was taken out of the queue and may not be with the system yet.
+    speaking: bool,
+    /// The last word is said, so nothing may follow, not even a sign of life.
+    ending: bool,
     closed: bool,
 }
 
@@ -56,7 +62,7 @@ impl Mouth {
     /// Never waits. Once the line is dead it does nothing.
     pub fn say(&self, message: Message) {
         let mut queue = self.0.queue();
-        if queue.closed {
+        if queue.closed || queue.ending {
             return;
         }
         queue.waiting.push_back((Instant::now(), message));
@@ -78,11 +84,17 @@ impl Mouth {
         self.0.close();
     }
 
-    /// Ends the line when everything is said, but does not wait long for it.
+    /// Ends the line when everything is said and heard, but does not wait long for it.
     pub fn close_gently(&self) {
-        let limit = Instant::now() + Duration::from_millis(500);
+        let limit = Instant::now() + GENTLE;
         let mut queue = self.0.queue();
-        while !queue.waiting.is_empty() && !queue.closed && Instant::now() < limit {
+        queue.ending = true;
+        let mut told = false;
+        while !queue.closed && Instant::now() < limit {
+            if !told && queue.waiting.is_empty() && !queue.speaking {
+                // The other side hears the last word and hangs up. If this side did it first, that word could be lost.
+                told = self.0.stream.shutdown(Shutdown::Write).is_ok();
+            }
             let wait = Duration::from_millis(20);
             queue = match self.0.news.wait_timeout(queue, wait) {
                 Ok(woken) => woken.0,
@@ -182,6 +194,7 @@ impl Link {
 fn next(shared: &Shared) -> Option<Message> {
     let end = Instant::now() + BREATH;
     let mut queue = shared.queue();
+    queue.speaking = false;
     loop {
         if queue.closed {
             return None;
@@ -191,14 +204,18 @@ fn next(shared: &Shared) -> Option<Message> {
                 queue.dropped += 1;
                 continue;
             }
-            shared.news.notify_all();
+            queue.speaking = true;
             return Some(message);
         }
         let left = end.saturating_duration_since(Instant::now());
-        if left.is_zero() {
+        if left.is_zero() && !queue.ending {
+            queue.speaking = true;
             return Some(Message::Ping);
         }
-        queue = match shared.news.wait_timeout(queue, left) {
+        queue = match shared
+            .news
+            .wait_timeout(queue, left.max(Duration::from_millis(5)))
+        {
             Ok(woken) => woken.0,
             Err(e) => e.into_inner().0,
         };

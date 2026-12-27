@@ -56,6 +56,32 @@ fn both_hear_each_other() {
     assert_eq!(app.hear().unwrap(), Message::Goodbye("three".into()));
 }
 
+/// Otherwise the one who was sent away would come back by itself and send the other away.
+#[test]
+fn the_last_word_is_heard() {
+    let (door, address) = door();
+    for i in 0..300 {
+        let (mut app, _) = dial(&address, PASSWORD, about("Phone")).unwrap();
+        let (mut guest, _) = door.next(Duration::from_secs(5)).unwrap();
+        let mouth = guest.mouth();
+        let listens = std::thread::spawn(move || while guest.hear().is_ok() {});
+        // The other side is not quiet meanwhile.
+        app.say(Message::Goodbye("me too".into()));
+        mouth.say(Message::Goodbye("the last word".into()));
+        let start = Instant::now();
+        let ends = std::thread::spawn(move || mouth.close_gently());
+        let heard = app.hear();
+        assert!(
+            matches!(&heard, Ok(Message::Goodbye(why)) if why == "the last word"),
+            "{i}: {heard:?}"
+        );
+        drop(app);
+        ends.join().unwrap();
+        listens.join().unwrap();
+        assert!(start.elapsed() < Duration::from_millis(900), "{i}");
+    }
+}
+
 #[test]
 fn a_quiet_line_stays_open_and_a_closed_one_is_noticed() {
     let (_door, mut app, station) = meet();
