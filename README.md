@@ -964,6 +964,7 @@ The microphone can only be switched on by hand, in the app.
 | `crates/tailnet` | The user's own Tailscale or Headscale network, for reaching a remote station from everywhere |
 | `crates/rotor` | Turns an antenna: 16 kinds of controllers and programs, the best way through a pass, and servers for other programs |
 | `crates/handheld` | Reads and writes the memory of handheld radios, keeps backups, and makes channels for satellites |
+| `crates/knob` | Tuning knobs, jog wheels and MIDI controllers: finding them, and what is turned and pressed |
 | `crates/entity` | Countries, zones and distances, 25 awards as files, what was worked before, and the answers of HamQTH and QRZ.com. Pure computation |
 | `crates/logbook` | Contacts, how they are kept on the disk, and ADIF files |
 | `crates/upload` | Sends contacts to online logbooks and fetches confirmations |
