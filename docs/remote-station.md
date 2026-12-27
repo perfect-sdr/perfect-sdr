@@ -12,9 +12,9 @@ transmit, you can also [send with it](#transmitting).
 
 If Perfect SDR already runs on the computer beside the radio, nothing else is needed:
 
-1. There, choose the receiver of the radio, open **Remote station** and switch on **Share this radio**. The page shows the password.
+1. There, choose the receiver of the radio, open **Settings, Remote access** and switch on **Share this radio**. The page shows the password.
 2. For the way from outside, switch on Tailscale on the same page and sign in, see [below](#tailscale-built-in).
-3. On the phone or the other computer, open Remote station, choose the station from the list and type the password once.
+3. On the phone or the other computer, open Remote access, choose the station from the list and type the password once.
 
 The app beside the radio does not play it while it is shared, because a radio serves one program at a time. When you switch sharing
 off, it comes back. Sharing goes on after a start of the app. The computer has to stay awake. For a transceiver with a sound card, or
@@ -72,8 +72,9 @@ journalctl --user -u perfect-sdr-station
 
 ## In the app
 
-**Remote station** is in Settings, Radios, on the start page, in the list of radios on a phone, and in the search. Stations
-in the same network are listed by their name. Otherwise type the address, such as `192.168.1.20` or `shack.local`, with
+**Remote access** is a page of its own in Settings. The start page, the list of radios and the search lead to it. It shows your
+stations, the four ways from outside with their steps, and the switch that makes this computer a station. A radio that is somewhere
+else has ", remote" behind its name everywhere in the app. Stations in the same network are listed by their name. Otherwise type the address, such as `192.168.1.20` or `shack.local`, with
 `:port` if it is not 7388. The password is asked for once and stays on this device, in `accounts.json`.
 
 Remote station data says how much is sent:
@@ -100,7 +101,7 @@ Perfect SDR runs no server of its own for it.
 
 1. Beside the radio, start the station once with `perfect-sdr-station --tailscale`. It prints the address of a page. Open that page
    on any device and sign in. From then on the station does this by itself, also when it is started without the option.
-2. In the app, open Remote station, switch on Tailscale and press Sign in. The page opens in the browser. Sign in with the same
+2. In the app, open Remote access, choose Tailscale and press Sign in. The page opens in the browser. Sign in with the same
    account.
 3. The station is in the list as "Through Tailscale". Choose it and type its password.
 
@@ -115,7 +116,7 @@ waterfall.
 ### Headscale, a server of your own
 
 [Headscale](https://headscale.net) does the same without the company. Type its address, which begins with `https://`, in Remote
-station under Server, and write it into `station.toml`:
+access under Own server, and write it into `station.toml`:
 
 ```toml
 tailscale = true
@@ -132,7 +133,7 @@ another language. Its own app does the same in a few steps:
 
 1. Install NetBird on the computer beside the radio and run `netbird up`. Sign in on the page it shows.
 2. Install NetBird on the phone or laptop and sign in with the same account.
-3. In the app, open Remote station and type the name or the address that NetBird gives to the computer beside the radio, such as
+3. In the app, open Remote access and type the name or the address that NetBird gives to the computer beside the radio, such as
    `raspberrypi.netbird.cloud` or `100.92.10.3`.
 
 The app of Tailscale, ZeroTier and WireGuard work the same way. Many routers have WireGuard built in: add the phone there, switch

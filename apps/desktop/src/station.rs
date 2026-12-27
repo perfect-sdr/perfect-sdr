@@ -1256,6 +1256,7 @@ impl Station {
                 (transceiver::setup::SPEED, transceiver::setup::SPEEDS[0]),
                 (transceiver::setup::KEYING, transceiver::setup::COMMAND),
                 (remote::DATA, "Normal"),
+                (crate::remote_page::WAY, crate::remote_page::TAILSCALE),
                 ("AGC", "Medium"),
                 ("Bandwidth", "Automatic"),
                 ("Smoothing", "Medium"),
@@ -2216,7 +2217,6 @@ impl Station {
     pub fn close_dialog(&mut self) {
         // It was opened from there.
         self.directory.open = false;
-        self.distant.open = false;
         self.dialog = (self.dialog == Some(Dialog::Reports)).then_some(Dialog::Settings);
         self.question = None;
         self.end_change();

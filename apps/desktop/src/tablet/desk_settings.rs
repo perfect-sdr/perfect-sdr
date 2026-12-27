@@ -69,10 +69,7 @@ const ABOUT: &[(&str, &str)] = &[
         crate::tailscale::ON,
         "Reaches your station from everywhere through your own account.",
     ),
-    (
-        crate::tailscale::SERVER,
-        "Only for a Headscale server of your own.",
-    ),
+    (crate::tailscale::SERVER, "Of your Headscale server."),
     (crate::tailscale::ACCOUNT, "Lets this device in, once."),
     (
         crate::sharing::ON,
@@ -82,10 +79,7 @@ const ABOUT: &[(&str, &str)] = &[
         crate::sharing::MAY_SEND,
         "If it can transmit. Off after each start.",
     ),
-    (
-        crate::sharing::STATE,
-        "The password is on the page Remote station.",
-    ),
+    (crate::sharing::STATE, "Whether somebody uses it now."),
     (
         "Start with the program",
         "Connects the radios of last time when the app starts.",
@@ -502,6 +496,18 @@ impl Station {
                 below = true;
                 self.callsign_list(cx)
             }
+            Item::Stations => {
+                below = true;
+                self.station_list(cx).max_w(px(640.0))
+            }
+            Item::Ways => {
+                below = true;
+                self.way_list(cx).max_w(px(640.0))
+            }
+            Item::Steps => {
+                below = true;
+                self.way_steps().max_w(px(640.0))
+            }
             Item::Corrections => {
                 below = true;
                 self.corrections(cx).max_w(px(560.0))
@@ -847,6 +853,7 @@ mod tests {
             crate::sync::FOLDER,
             crate::sync::SERVER,
             crate::transceiver::setup::CABLE,
+            crate::remote_page::OWN_SERVER,
         ];
         let there = |name: &str| {
             crate::dialogs::PAGES.iter().any(|page| {

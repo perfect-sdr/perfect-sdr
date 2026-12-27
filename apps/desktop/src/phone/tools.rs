@@ -25,6 +25,7 @@ pub const SETTINGS: [(&str, &[(&str, &str)]); 4] = [
         "Radio",
         &[
             ("Correction and radio settings", "Radios"),
+            (crate::remote::PAGE, crate::remote::PAGE),
             ("Sound", "Audio"),
             ("Transceiver", "Transceiver"),
             ("Antenna rotator", crate::rotor::PAGE),
@@ -179,6 +180,10 @@ impl Station {
             "Transceiver" => match self.is_on(crate::transceiver::SWITCH) {
                 true => "On".into(),
                 false => "Off".into(),
+            },
+            crate::remote::PAGE => match self.remote_in_use() {
+                0 => String::new(),
+                _ => "Connected".into(),
             },
             crate::rotor::PAGE => match self.is_on(crate::rotor::SWITCH) {
                 true => "On".into(),

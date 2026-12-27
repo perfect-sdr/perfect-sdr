@@ -745,11 +745,19 @@ impl Station {
                         let name = "Add a callsign";
                         all.push(Function::new(name, &group, own::LIST, Kind::Do, run));
                     }
+                    Item::Ways => {
+                        all.extend(Self::entries(name).into_iter().map(|entry| Function {
+                            group: group.clone(),
+                            ..choice(name, name, entry, name)
+                        }))
+                    }
                     // The sliders are found among all the others.
                     Item::Heading
                     | Item::Info(_)
                     | Item::Slide(_)
                     | Item::Level
+                    | Item::Stations
+                    | Item::Steps
                     | Item::Corrections => {}
                 }
             }

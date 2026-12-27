@@ -409,7 +409,7 @@ If the app itself already runs beside the radio, the switch Share this radio doe
 If the radio can transmit, you can send with it from anywhere, once somebody at the station has allowed that by hand. The power goes off by itself
 when the connection breaks.
 
-In the same network, Remote station in Settings, Radios, lists it. From outside, press Sign in and use your own
+Remote access in Settings lists the stations in the same network. From outside, press Sign in and use your own
 Tailscale account: it is built into the app and the station, so there is no port to open and nothing else to install. A Headscale server of your
 own, NetBird, any other VPN or an open port work too. 15 kB in a second are enough for a mobile network. How to set it up is in [docs/remote-station.md](docs/remote-station.md).
 

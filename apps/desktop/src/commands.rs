@@ -370,7 +370,7 @@ const TOOLS: &[Tool] = &[
         true,
         "Remote stations in this network: computers beside a radio that run perfect-sdr-station. If searching is true, ask \
          again in a second. Connect one with radio, its address and its password. One outside of the network is not \
-         found, but can be connected by its address. The option Remote station data says how much it sends. \
+         found, but can be connected by its address. The option Remote station data says how much it sends. The settings page Remote access shows all of it, with the ways from outside: Tailscale, NetBird, Headscale and an open port. \
          Those of the user's own Tailscale account are in the list too once its switch Tailscale is on and the person has \
          signed in at waiting_for_person_at. The switch Share this radio makes this computer such a station; its password only \
          stands in the app. Whether other devices may transmit with it is switched on by a person only. With a station whose radio can \

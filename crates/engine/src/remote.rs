@@ -243,7 +243,11 @@ impl Worker {
         status.delivery = state.delivery;
         let has_radio = state.receiver.is_some();
         if has_radio {
-            status.receiver = state.receiver;
+            // Everywhere it can be told from a radio of this device.
+            status.receiver = state.receiver.map(|mut r| {
+                r.name += ", remote";
+                r
+            });
         }
         drop(status);
         let sender = state

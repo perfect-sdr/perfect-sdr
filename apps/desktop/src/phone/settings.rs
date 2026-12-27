@@ -105,6 +105,21 @@ impl Station {
                             .into_any_element(),
                     );
                 }
+                Item::Stations | Item::Ways | Item::Steps => {
+                    let part = match item {
+                        Item::Stations => self.station_list(cx),
+                        Item::Ways => self.way_list(cx),
+                        _ => self.way_steps(),
+                    };
+                    content.push(
+                        div()
+                            .flex_none()
+                            .px(px(SIDES))
+                            .py(px(8.0))
+                            .child(part)
+                            .into_any_element(),
+                    );
+                }
                 Item::Corrections => content.extend(self.correction_lines(cx)),
                 Item::Level => content.push(
                     column()

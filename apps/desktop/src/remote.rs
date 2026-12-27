@@ -16,10 +16,9 @@ use serde_json::{Value, json};
 
 use crate::config;
 use crate::station::*;
-use crate::tablet::Sheet;
 
 /// What the page is called everywhere.
-pub const PAGE: &str = "Remote station";
+pub const PAGE: &str = "Remote access";
 /// The fields of the page.
 pub const ADDRESS: &str = "Remote station address";
 pub const PASSWORD: &str = "Remote station password";
@@ -28,15 +27,13 @@ pub const DATA: &str = "Remote station data";
 pub const AMOUNTS: &[&str] = &["Low", "Normal", "High"];
 
 pub const ABOUT: &str = "A remote station is a computer beside a radio, with Share this radio switched on or with the \
-    program perfect-sdr-station. It shows its password. From outside it is reached through Tailscale, another VPN or \
-    an open port.";
+    program perfect-sdr-station. It receives there and sends you the sound and the waterfall, encrypted. All accounts \
+    and servers here are your own.";
 /// Answers in the own network come at once or not at all.
 const WAIT: Duration = Duration::from_millis(1200);
 
 #[derive(Default)]
 pub struct Remote {
-    /// Whether the page is open on a phone, which has no sheets.
-    pub open: bool,
     /// Passwords by address. They are kept in the file with the other passwords, see `sync.rs`.
     pub passwords: BTreeMap<String, String>,
     pub found: Vec<FoundStation>,
@@ -66,7 +63,7 @@ impl Remote {
     /// What is said above the list.
     pub fn words(&self) -> &'static str {
         match self.found.len() {
-            _ if !self.tail.found.is_empty() => "Your stations",
+            _ if !self.tail.found.is_empty() => "In this network and in your Tailscale account",
             _ if self.is_searching() => "Looking for stations in this network",
             0 if self.searched => "No station was found in this network",
             _ => "In this network",
@@ -86,19 +83,14 @@ fn whole(typed: &str) -> String {
 impl Station {
     /// Opens the page, wherever the app is, and looks for stations.
     pub fn show_remote(&mut self) {
-        self.dialog = Some(Dialog::Radios);
-        self.tablet.wanted = Some(Sheet::Remote);
-        self.directory.open = false;
-        self.distant.open = !self.tablet.on;
+        self.tablet.sheet = None;
         self.editing = None;
+        self.open_settings(PAGE);
         self.find_remote();
     }
 
     pub fn is_remote_open(&self) -> bool {
-        match self.tablet.on {
-            true => self.tablet.sheet == Some(Sheet::Remote),
-            false => self.distant.open,
-        }
+        self.page == PAGE && self.opened() == Some(Dialog::Settings)
     }
 
     pub fn find_remote(&mut self) {
@@ -210,6 +202,9 @@ impl Station {
     pub fn follow_remote(&mut self) {
         self.follow_tailscale();
         self.follow_sharing();
+        if self.is_remote_open() && !self.distant.was_searched() {
+            self.find_remote();
+        }
         if let Some(coming) = &self.distant.coming {
             match coming.try_recv() {
                 Ok(found) => {

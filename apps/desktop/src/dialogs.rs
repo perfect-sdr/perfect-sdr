@@ -52,6 +52,10 @@ pub enum Item {
     Ports(&'static str),
     /// The own callsigns, see `own.rs`.
     Callsigns,
+    /// The remote stations, the ways to them, and the steps of the chosen way, see `remote_page.rs`.
+    Stations,
+    Ways,
+    Steps,
     /// How far off each radio is, see `correct.rs`.
     Corrections,
     /// How loud the left and the right side are at the moment.
@@ -63,10 +67,11 @@ pub enum Item {
 /// Label of a button and what it does.
 pub type Deed = (&'static str, fn(&mut Station));
 
-pub const PAGES: [&str; 20] = [
+pub const PAGES: [&str; 21] = [
     "Station",
     modules::PAGE,
     "Radios",
+    crate::remote::PAGE,
     "Transceiver",
     rotor::PAGE,
     crate::lookup::PAGE,
@@ -102,12 +107,6 @@ pub fn items(page: &str, way: &str) -> Vec<(&'static str, Item)> {
     let mut all = all_items(page, way);
     let updates = ["Update", crate::update::BY_ITSELF];
     all.retain(|(name, _)| crate::update::ASKS || !updates.contains(name));
-    let shares = [
-        crate::sharing::ON,
-        crate::sharing::MAY_SEND,
-        crate::sharing::STATE,
-    ];
-    all.retain(|(name, _)| !crate::MOBILE || !shares.contains(name));
     all
 }
 
@@ -134,19 +133,6 @@ fn all_items(page: &str, way: &str) -> Vec<(&'static str, Item)> {
         }
         "Radios" => vec![
             ("Reconnect by itself", Check),
-            (crate::remote::DATA, Options),
-            (crate::tailscale::ON, Check),
-            (crate::tailscale::SERVER, Text("That of Tailscale")),
-            (
-                crate::tailscale::ACCOUNT,
-                State(Station::tailscale_words, Station::tailscale_deed),
-            ),
-            (crate::sharing::ON, Check),
-            (crate::sharing::MAY_SEND, Check),
-            (
-                crate::sharing::STATE,
-                State(Station::sharing_words, Station::sharing_deed),
-            ),
             ("Start with the program", Check),
             ("Correction", Corrections),
             (correct::KNOWN, Text("145.800")),
@@ -155,6 +141,7 @@ fn all_items(page: &str, way: &str) -> Vec<(&'static str, Item)> {
                 State(Station::calibrate_words, Station::calibrate_deed),
             ),
         ],
+        crate::remote::PAGE => crate::remote_page::items(way),
         "Transceiver" => transceiver::setup::items(way),
         rotor::PAGE => rotor::settings(way),
         crate::lookup::PAGE => {
@@ -922,6 +909,7 @@ dim(crate::phone::KINDS)
         self.option(match page {
             "Transceiver" => transceiver::WAY,
             rotor::PAGE => rotor::TYPE,
+            crate::remote::PAGE => crate::remote_page::WAY,
             online_logs::PAGE => online_logs::WHICH,
             crate::lookup::PAGE => crate::lookup::WAY,
             _ => sync::PLACE,
@@ -977,6 +965,7 @@ dim(crate::phone::KINDS)
             }
             ("Transceiver", way) => transceiver::setup::note(way),
             (rotor::PAGE, way) => rotor::note(way),
+            (crate::remote::PAGE, _) => crate::remote::ABOUT,
             (digital::PAGE, _) => digital::NOTE,
             ("Station", _) => {
                 "The place is used for satellites and distances. The callsign and the place are written into new contacts, and \
@@ -1076,6 +1065,9 @@ dim(crate::phone::KINDS)
                     Item::Devices => self.device_list(name, cx),
                     Item::Ports(empty) => self.port_list(empty, cx),
                     Item::Callsigns => self.callsign_list(cx),
+                    Item::Stations => self.station_list(cx),
+                    Item::Ways => self.way_list(cx),
+                    Item::Steps => self.way_steps(),
                     Item::Corrections => self.corrections(cx),
                     Item::Level => self.output_meter(),
                     Item::Info(text) => div().text_color(rgb(hue().text_soft)).child(text),
@@ -1275,6 +1267,7 @@ dim(crate::phone::KINDS)
             transceiver::setup::SPEED => transceiver::setup::SPEEDS,
             transceiver::setup::KEYING => transceiver::setup::KEYINGS,
             crate::remote::DATA => crate::remote::AMOUNTS,
+            crate::remote_page::WAY => crate::remote_page::WAYS,
             transceiver::FOLLOW => transceiver::FOLLOWS,
             digital::MODE => return digital::modes(),
             crate::sstv_send::MODE => {

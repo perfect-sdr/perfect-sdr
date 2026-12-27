@@ -197,7 +197,10 @@ impl Station {
             return "Off".into();
         }
         match self.distant.tail.state() {
-            Some(State::Ready(own)) => format!("Signed in, this device is {own}"),
+            Some(State::Ready(own)) => match self.text(SERVER).trim() {
+                "" => format!("Signed in, this device is {own}"),
+                server => format!("Signed in at {server}, this device is {own}"),
+            },
             Some(State::SignIn(_)) => "Waiting for you to sign in".into(),
             Some(State::Starting(None)) => "Connecting".into(),
             Some(State::Starting(Some(why)) | State::Failed(why)) => why,
