@@ -8,6 +8,7 @@
 
 mod award;
 mod country;
+mod exception;
 mod lists;
 mod members;
 mod person;
@@ -17,6 +18,7 @@ mod worked;
 
 pub use award::{Award, Cell, Filter, Satellites, Score, Tally, built_in};
 pub use country::{Countries, Entity, Place, prefix};
+pub use exception::{Exception, day_in, day_words};
 pub use lists::{Known, List};
 pub use members::{Members, Roll, Roster};
 pub use person::{HamQth, Person, Qrz, read_hamqth, read_qrz};
