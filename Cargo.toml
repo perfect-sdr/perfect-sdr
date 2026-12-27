@@ -10,6 +10,7 @@ license = "MPL-2.0"
 publish = false
 
 [workspace.dependencies]
+perfect-sdr-cluster = { path = "crates/cluster" }
 perfect-sdr-dsp = { path = "crates/dsp" }
 perfect-sdr-orbit = { path = "crates/orbit" }
 perfect-sdr-propagation = { path = "crates/propagation" }

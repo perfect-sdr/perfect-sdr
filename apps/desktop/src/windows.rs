@@ -66,11 +66,16 @@ pub enum Module {
     Beacon,
     Dish,
     Talk,
+    /// Who is on the air, as a list and beside the scale of a band.
+    Spots,
+    BandMap,
 }
 
 impl Module {
     /// All but the radios.
-    const BOXES: [Module; 22] = [
+    const BOXES: [Module; 24] = [
+        Module::Spots,
+        Module::BandMap,
         Module::Controls,
         Module::Receivers,
         Module::Memories,
@@ -159,6 +164,8 @@ impl Module {
             Module::Beacon => "Beacon",
             Module::Dish => "Dish",
             Module::Talk => "Talk",
+            Module::Spots => "Spots",
+            Module::BandMap => "Band map",
         }
     }
 
@@ -186,6 +193,8 @@ impl Module {
             Module::Beacon => "lock",
             Module::Dish => "dish",
             Module::Talk => "radio",
+            Module::Spots => "tag",
+            Module::BandMap => "scale",
         }
     }
 
@@ -211,6 +220,7 @@ impl Module {
             Screen::Logbook => &[Module::Card, Module::ContactMap],
             Screen::Cards => &[],
             Screen::Transmit => &[],
+            Screen::Spots => &[Module::Spots, Module::BandMap],
         }
     }
 
@@ -249,6 +259,8 @@ impl Module {
             Module::Beacon => (320.0, 360.0),
             Module::Dish => (380.0, 340.0),
             Module::Talk => (400.0, 780.0),
+            Module::Spots => (980.0, 620.0),
+            Module::BandMap => (300.0, 860.0),
         }
     }
 
@@ -761,6 +773,8 @@ impl Station {
             Module::Beacon => self.beacon_box(cx).into_any_element(),
             Module::Dish => self.dish_box(cx).into_any_element(),
             Module::Talk => self.talk(cx).into_any_element(),
+            Module::Spots => self.spot_list(cx).into_any_element(),
+            Module::BandMap => self.band_map_box(cx),
         }
     }
 

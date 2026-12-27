@@ -619,6 +619,10 @@ impl Station {
             marks: self.marks(device),
             aim: None,
             names,
+            flags: match small {
+                true => Vec::new(),
+                false => self.flags(center, span),
+            },
             unit: if radio.is_sample() { "dBm" } else { "dB" },
             band_plan: self.has_band_plan() && !small,
             level_scale: self.is_on("Level scale") && !small,

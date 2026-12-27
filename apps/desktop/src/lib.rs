@@ -11,6 +11,7 @@ mod card;
 mod cards;
 mod catalog;
 mod choice;
+mod cluster;
 mod commands;
 mod config;
 mod controls;

@@ -122,7 +122,7 @@ iPad shows the layout of the phone.
 
 A phone has five places in the bar at the bottom: Listen, Satellites, Logbook, Tools and Settings. While you listen, everything
 opens over the lower half of the picture: tap the name of the radio for radios and receivers, the star for saved frequencies, the
-frequency to type another one, and Mode, Filter, Squelch, Gain or the step to change them. Scan, SSTV, propagation, rewind,
+frequency to type another one, and Mode, Filter, Squelch, Gain or the step to change them. Scan, DX spots, SSTV, propagation, rewind,
 recordings, QSL cards and the test transmitter are under Tools.
 
 ### Android
@@ -267,6 +267,23 @@ from [NOAA](https://www.swpc.noaa.gov), every half hour while the screen is open
 Your location is not sent: everybody asks for the whole world, and the app picks out what is around you. Good, fair and poor
 are our own estimate from how many parts of the world were reached. **wspr.live does not allow commercial use**, so
 whoever sells an app made from this one needs another source.
+
+### DX spots
+
+The DX spots screen shows who is on the air where, as a list and as a map of a band. Press a callsign to listen there; it also
+goes into the line of the logbook. While you listen, the callsigns stand on the waterfall and can be pressed too. The list says
+whether you already have a station in the log. Choose the sources, which are off at first:
+
+- **DX cluster** stays connected to a node where people tell each other whom they hear. A few open nodes are ready to choose, and any
+  DX Spider, CC Cluster or AR-Cluster node without a password can be typed. The node gets your callsign. **Skimmer spots** adds what the
+  automatic receivers of the [Reverse Beacon Network](https://www.reversebeacon.net) hear, if the node has them.
+- **POTA spots** are stations in parks, from [Parks on the Air](https://pota.app), asked every two minutes.
+- **PSK Reporter** shows what receivers near you hear, or who hears you, from [pskreporter.info](https://pskreporter.info), asked
+  every five minutes. It gets the first four letters of your locator, or your callsign.
+
+Filters choose the band, the mode, the source, the age and stations in parks, on summits or on islands (POTA, SOTA, IOTA, WWFF), which are
+recognized in the comments. **Alarm** tells you when one of your callsigns or references is spotted: `3Y*` means all that begin with 3Y.
+**Send a spot** tells the others whom you hear.
 
 ### Transceiver
 
@@ -497,6 +514,7 @@ The microphone can only be switched on by hand, in the app.
 | `crates/dsp` | Filters, demodulators, modulators, Morse code, gain control, noise reduction, spectrum, SSTV decoder, kinds of signals, beacon and siren of QO-100. Pure computation |
 | `crates/orbit` | Positions, passes and Doppler shift of satellites. Pure computation |
 | `crates/propagation` | Shortwave conditions: beacons, reception reports, sun and magnetic field. Pure computation |
+| `crates/cluster` | Who is on the air where: DX cluster over telnet, answers of POTA and PSK Reporter, filters and alarms |
 | `crates/source` | Receivers, behind the traits `SampleStream` and `Control`. `rtl_usb` for sticks on USB, `rtl_tcp` and `spyserver` for the network |
 | `crates/engine` | Connection, tuning, scanning, audio output, the microphone, recordings, test transmissions and the threads. Everything an interface needs |
 | `crates/rig` | Frequency and mode of a transceiver, through rigctld or the network port of an Icom. Cannot transmit |
@@ -523,14 +541,14 @@ each screen. A new screen or tool starts from `receiver()` or `current()`, says 
 with one by itself, as the scan does, and never takes "the first" or "the last" one. What runs in the background names its
 screen with `At::On`, because another one may be open.
 
-The desktop app has one full screen per job: Receive, Scan, Satellites, Propagation, SSTV, Logbook, QSL cards; the transmitter and the log are parts of Receive (`tablet/beside.rs`). The screens are in the menu at
+The desktop app has one full screen per job: Receive, Scan, Satellites, Propagation, SSTV, Logbook, QSL cards, DX spots; the transmitter and the log are parts of Receive (`tablet/beside.rs`). The screens are in the menu at
 the left with Recordings, Search and Settings, and the radios keep playing when the screen changes. In `apps/desktop/src`, `station.rs` holds the state and what the controls
 do. `screen.rs` draws the window. `tablet.rs` and the files in `tablet` lay out the screens for the computer and the iPad: both have the
 same menu, `desk.rs` and `desk_screens.rs` hold what only a computer has, and `tight`, `wide` and `letters` in `theme.rs` make sizes smaller for
 a mouse. `phone.rs` and `phone` do it for the iPhone. The parts themselves come from `controls.rs`, `satellites.rs`,
 `propagation.rs`, `logbook.rs`, `scan.rs`, `sstv.rs`, `rewind.rs`, `transmit.rs`, `panels.rs` and `dialogs.rs`, with the public radios from `shared.rs` and the movable borders from `borders.rs`. `scope.rs` is the spectrum with its waterfall, `measure.rs` the box to measure in it, `draw.rs` holds the drawing tools
 and the world map, and `sample.rs` makes up signals. `update.rs` replaces the app with a newer version. `orbit.rs` knows the satellites and
-their passes, `qo100.rs` follows the beacon of QO-100 and knows its band plan (`assets/qo100-band-plan.txt`), `talk.rs` draws its screen, `passes.rs` records passes and reminds of them, `schedule.rs` records at chosen times, and `orbit_data.rs` loads and keeps their orbits; `propagation_data.rs` does the same for shortwave conditions. `windows.rs` gives parts their own
+their passes, `qo100.rs` follows the beacon of QO-100 and knows its band plan (`assets/qo100-band-plan.txt`), `talk.rs` draws its screen, `passes.rs` records passes and reminds of them, `schedule.rs` records at chosen times, and `orbit_data.rs` loads and keeps their orbits; `propagation_data.rs` does the same for shortwave conditions. `cluster.rs` collects the DX spots and draws the band map, `scope/spots.rs` their names on the waterfall. `windows.rs` gives parts their own
 windows. `records.rs` keeps contacts and memories, `keep.rs` the controls, `card.rs` reads the designs of QSL cards in `cards` and draws them, `cards.rs` shows and changes them, `tablet/card_editor.rs` is their editor, and `print.rs` puts them on pages. `layouts.rs` keeps arrangements of the window by name. `themes.rs` reads the themes in `themes`, and drawing code asks it for colors by what they are for. `mcp.rs` is the server for other programs and `commands.rs` what they can do; a test there checks that every
 switch and option is known. `search.rs` is the search of Ctrl+K. It asks `ribbon.rs`, the settings and the lists in
 `commands.rs` what there is, so new buttons made with `pictures` or `choices` and new settings are found without further

@@ -1032,6 +1032,7 @@ impl Station {
             },
             aim: self.aim_in_panorama(),
             names: names.unwrap_or_default(),
+            flags: Vec::new(),
             unit: "dB",
             band_plan: self.is_on("Band plan"),
             level_scale: self.is_on("Level scale"),

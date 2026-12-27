@@ -48,6 +48,10 @@ All of this is off until you set it up.
     and deleted after 30 days. Sentry sees the network address of your device, as with every connection, but is asked not to
     store it.
   - To stop, switch it off again. Because the reports do not say whose they are, the developer cannot find yours among them.
+- **DX spots** come from the services you switch on. A **DX cluster** gets your callsign to sign in; others on it can see that you are
+  connected, and everybody sees the spots you send. [PSK Reporter](https://pskreporter.info) gets the first four letters of your
+  grid locator for "Heard around me", or your callsign for "Who hears me", every five minutes. [Parks on the Air](https://pota.app)
+  is asked every two minutes and gets neither. To stop, switch them off on the DX spots screen.
 - **Sync** copies the logbook, memories and some settings, with your callsign and place among them, to a folder, a server of your
   own, iCloud Drive or Google Drive, whichever you choose. Nothing of it goes to the developer. [What is copied](sync.md). To stop,
   choose "This device" in Settings, Sync, and delete the files where they were kept.

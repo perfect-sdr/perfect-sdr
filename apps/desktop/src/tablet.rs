@@ -25,6 +25,7 @@ mod satellites;
 mod scan;
 mod settings;
 mod sheets;
+mod spots;
 mod tools;
 
 use std::sync::OnceLock;
@@ -59,7 +60,7 @@ fn entry_height(room: f32, entries: usize, callsign: bool) -> f32 {
     if callsign {
         rest += CALLSIGN_HEIGHT + ENTRY_GAP;
     }
-    ((room - rest) / entries).clamp(52.0, 68.0)
+    ((room - rest) / entries).clamp(46.0, 68.0)
 }
 
 /// Height of the line above each screen.
@@ -161,6 +162,9 @@ pub enum Sheet {
     Rotator,
     /// Microphone and limits of the transmitter.
     Sending,
+    /// The node of the DX cluster, and a spot of one's own.
+    Cluster,
+    SendSpot,
 }
 
 impl Tablet {
@@ -538,6 +542,7 @@ impl Station {
             (None, Screen::Logbook) => self.logbook_page(cx),
             (None, Screen::Cards) => self.qsl_page(cx),
             (None, Screen::Scan) => self.scan_wide(cx),
+            (None, Screen::Spots) => self.spots_wide(cx),
             (None, Screen::Sstv) => self.sstv_page(cx),
             (None, Screen::Propagation) => self.propagation_page(cx),
             (None, Screen::Transmit) => self.transmit_page(cx),
@@ -593,6 +598,7 @@ impl Station {
             ("Logbook", "log", Screen::Logbook),
             ("QSL cards", "qsl", Screen::Cards),
             ("Scan", "spec", Screen::Scan),
+            ("DX spots", "tag", Screen::Spots),
             ("SSTV", "sstv", Screen::Sstv),
             ("Propagation", "map", Screen::Propagation),
         ];
@@ -805,6 +811,7 @@ impl Station {
                     "Logbook" => "Logbook tab",
                     "QSL cards" => "QSL cards tab",
                     "Scan" => "Scan tab",
+                    "DX spots" => "DX spots tab",
                     "SSTV" => "SSTV tab",
                     "Propagation" => "Propagation tab",
                     "Transmit test" => "Transmit tab",
@@ -1123,6 +1130,12 @@ impl Station {
             Sheet::Orbits => (Stands::BelowRight("orbits"), 300.0, self.orbits_sheet(cx)),
             Sheet::LogMore => (Stands::BelowRight("log more"), 330.0, self.log_sheet(cx)),
             Sheet::ScanMode => (Stands::Middle, 420.0, self.scan_sheet(cx)),
+            Sheet::Cluster => (Stands::Middle, 560.0, self.cluster_sheet(cx)),
+            Sheet::SendSpot => (
+                Stands::BelowRight("send spot"),
+                380.0,
+                self.send_spot_sheet(cx),
+            ),
             Sheet::PropagationMap => {
                 let content = self.propagation_map_sheet(cx);
                 (Stands::BelowRight("propagation map"), 300.0, content)
@@ -1332,7 +1345,7 @@ mod tests {
             } else {
                 0.0
             };
-            10.0 + 11.0 * (entry_height(room, 11, callsign) + ENTRY_GAP) + button
+            10.0 + 12.0 * (entry_height(room, 12, callsign) + ENTRY_GAP) + button
         };
         // An Android tablet of 1280 by 800, without the bars of the system, and an iPad mini.
         for room in [716.0, 700.0] {
@@ -1362,6 +1375,8 @@ mod tests {
             (Screen::Logbook, None, Sheet::LogPlaces),
             (Screen::Logbook, None, Sheet::LogModes),
             (Screen::Scan, None, Sheet::ScanMode),
+            (Screen::Spots, None, Sheet::Cluster),
+            (Screen::Spots, None, Sheet::SendSpot),
             (Screen::Propagation, None, Sheet::PropagationMap),
             (Screen::Propagation, None, Sheet::WebPages),
             (Screen::Receive, Some(Page::Recordings), Sheet::Plan),

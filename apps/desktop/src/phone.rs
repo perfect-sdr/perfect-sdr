@@ -30,6 +30,7 @@ mod scan;
 mod settings;
 mod signal;
 mod sky;
+mod spots;
 mod tape;
 pub mod tools;
 
@@ -109,6 +110,9 @@ enum Page {
     /// What a scan has found.
     ScanRun,
     ScanOptions,
+    /// Sources and filters of the DX spots, and the band map.
+    SpotOptions,
+    SpotMap,
     PictureTune,
     PictureMode,
     /// The spectrum of the radio this screen works with.
@@ -139,6 +143,7 @@ impl Page {
             Page::Functions => "functions",
             Page::ScanBand => "scan band",
             Page::ScanRun => "scan found",
+            Page::SpotOptions => "spot options",
             Page::PictureTune => "picture tune",
             Page::AirBand => "propagation band",
             Page::Recordings => "recordings",
@@ -426,6 +431,7 @@ impl Station {
                 Screen::Logbook => self.log_page(cx),
                 Screen::Cards => self.cards_page(cx),
                 Screen::Scan => self.scan_page(cx),
+                Screen::Spots => self.spots_page(cx),
                 Screen::Sstv => self.pictures_page(area, cx),
                 Screen::Transmit => self.test_page(cx),
                 Screen::Propagation => self.air_page(cx),
@@ -448,6 +454,8 @@ impl Station {
             Page::ScanHeard => self.scan_heard(cx),
             Page::ScanRun => self.scan_run(area, cx),
             Page::ScanOptions => self.scan_options(cx),
+            Page::SpotOptions => self.spot_options(cx),
+            Page::SpotMap => self.spot_map(cx),
             Page::PictureTune => self.picture_tune(cx),
             Page::PictureMode => self.picture_mode_page(cx),
             Page::Signal => self.spectrum_page(area, cx),
@@ -852,6 +860,7 @@ mod tests {
             (Screen::Satellites, &sky[..]),
             (Screen::Logbook, &log),
             (Screen::Scan, &scan),
+            (Screen::Spots, &[SpotOptions, SpotMap]),
             (Screen::Sstv, &[PictureTune, PictureMode]),
             (Screen::Propagation, &air),
             (Screen::Receive, &rest),

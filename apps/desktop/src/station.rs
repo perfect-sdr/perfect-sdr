@@ -27,6 +27,7 @@ use crate::borders::{Border, Pull};
 use crate::cards::{self, Cards};
 use crate::catalog::{self, Catalog};
 use crate::choice::{At, Choice, next_number};
+use crate::cluster::{self, Cluster};
 use crate::config::{self, Config, Heard};
 use crate::correct;
 use crate::files::{self, Folder};
@@ -580,10 +581,11 @@ pub enum Screen {
     Logbook,
     Cards,
     Transmit,
+    Spots,
 }
 
 impl Screen {
-    pub const ALL: [Screen; 8] = [
+    pub const ALL: [Screen; 9] = [
         Screen::Receive,
         Screen::Scan,
         Screen::Satellites,
@@ -592,6 +594,7 @@ impl Screen {
         Screen::Logbook,
         Screen::Cards,
         Screen::Transmit,
+        Screen::Spots,
     ];
 
     pub fn label(self) -> &'static str {
@@ -604,6 +607,7 @@ impl Screen {
             Screen::Logbook => "Logbook",
             Screen::Cards => "QSL cards",
             Screen::Transmit => "Transmit",
+            Screen::Spots => "DX spots",
         }
     }
 }
@@ -667,7 +671,7 @@ pub const FORM: [&str; 11] = [
 ];
 
 /// Switches that are on at the start.
-pub const ON: [&str; 30] = [
+pub const ON: [&str; 31] = [
     "Controls",
     beside::LOG,
     beside::SEND,
@@ -698,6 +702,7 @@ pub const ON: [&str; 30] = [
     "List of weather satellites",
     "List of space stations",
     update::BY_ITSELF,
+    cluster::ON_SCOPE,
 ];
 
 /// Of these, what a computer leaves away until somebody wants to see it. An iPad shows them.
@@ -848,6 +853,8 @@ pub struct Station {
     pub propagation: Propagation,
     pub transponder: Transponder,
     pub scan: Scan,
+    /// Who is on the air where, see `cluster.rs`.
+    pub cluster: Cluster,
     /// Position of the followed satellite in [`SATELLITES`], and whether it was in view a moment ago.
     pub tracked: usize,
     pub was_up: bool,
@@ -1031,6 +1038,13 @@ impl Station {
                 (sound::SPEAKER_NAME, String::new()),
                 (sound::MICROPHONE, String::new()),
                 (sound::MICROPHONE_NAME, String::new()),
+                (cluster::ADDRESS, cluster::NODES[0].1.into()),
+                (cluster::COMMANDS, String::new()),
+                (cluster::ALARM, String::new()),
+                (cluster::FIND, String::new()),
+                (cluster::CALL, String::new()),
+                (cluster::COMMENT, String::new()),
+                (cluster::LINE, String::new()),
                 (transmit::TEXT, String::new()),
                 (transmit::SHIFT, String::new()),
                 (transmit::SEND_MHZ, String::new()),
@@ -1141,6 +1155,12 @@ impl Station {
                 ("Card state", "All"),
                 (own::LOGGED_AS, "All"),
                 (crate::records::PILE, "To make"),
+                (cluster::REPORTER, "Off"),
+                (cluster::BAND, "All"),
+                (cluster::MODE, "All"),
+                (cluster::PROGRAM, "All"),
+                (cluster::SOURCE, "All"),
+                (cluster::AGE, "30 min"),
             ])
             .into_iter()
             .chain(rotor::OPTIONS)
@@ -1173,6 +1193,7 @@ impl Station {
             propagation: Propagation::new(),
             transponder: Transponder::default(),
             scan: Scan::new(),
+            cluster: Cluster::default(),
             tracked: 0,
             was_up: true,
             went_to: None,
@@ -1373,6 +1394,7 @@ impl Station {
         self.at(At::On(Screen::Satellites), Self::note_transponder);
         self.at(At::On(self.talking_screen()), Self::follow_transponder);
         self.follow_propagation(cx);
+        self.follow_cluster();
         self.follow_cards(cx);
         if self.ticks.is_multiple_of(20) {
             self.follow_themes();
@@ -3105,6 +3127,10 @@ impl Station {
             self.dragging = Some(Drag::Time(device, position.y, time));
             return;
         }
+        let scope = self.radio(device).map(|r| r.scope.clone());
+        if let Some((call, hz)) = scope.and_then(|s| s.borrow().flag_at(position)) {
+            return self.take_flag(device, &call, hz);
+        }
         if self.grab_box(device, position) {
             self.dragging = Some(Drag::Box);
         } else if self.on_edge(device, position) {
@@ -3269,6 +3295,8 @@ impl Station {
                         _ if schedule::FIELDS.contains(&field) => self.add_typed_plan(),
                         transmit::TEXT => self.send_morse(),
                         rotor::TURN => self.turn_antenna_as_typed(),
+                        cluster::CALL | cluster::COMMENT => self.send_typed_spot(),
+                        cluster::LINE => self.send_typed_line(),
                         _ if let Some(device) = ADDRESSES.iter().position(|a| *a == field) => {
                             self.connect(device)
                         }
@@ -3303,7 +3331,14 @@ impl Station {
             text.extend(typed.chars().filter(|c| !c.is_control()));
             if matches!(
                 field,
-                "Call" | "Callsign" | "Grid" | "Grid locator" | "Mode" | own::NEW
+                "Call"
+                    | "Callsign"
+                    | "Grid"
+                    | "Grid locator"
+                    | "Mode"
+                    | own::NEW
+                    | cluster::CALL
+                    | cluster::ALARM
             ) {
                 *text = perfect_sdr_logbook::capitals(text);
             }

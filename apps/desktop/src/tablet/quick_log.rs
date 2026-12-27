@@ -93,7 +93,7 @@ impl Station {
         self.tablet.quick.satellite = Some(satellite);
     }
 
-    pub(super) fn set_quick_place(&mut self, hz: f64, mode: &str) {
+    pub fn set_quick_place(&mut self, hz: f64, mode: &str) {
         self.texts.insert(MHZ, short(hz));
         self.texts.insert(MODE, mode.into());
         self.tablet.quick.satellite = None;

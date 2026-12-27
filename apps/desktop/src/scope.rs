@@ -6,6 +6,7 @@
 //! newest one has to be sent to the graphics card for a new row. Zooming or other colors draw them again.
 
 mod area;
+mod spots;
 
 use std::collections::VecDeque;
 use std::sync::Arc;
@@ -19,6 +20,7 @@ use image::{Frame, RgbaImage};
 use perfect_sdr_engine::SpectrumFrame;
 
 pub use area::{Area, Spot};
+pub use spots::Flag;
 
 use crate::theme::{clear, hue, small, theme};
 use crate::themes::{Signal, blend, mix, version};
@@ -242,6 +244,8 @@ pub struct Look {
     pub marks: Vec<Mark>,
     pub aim: Option<Aim>,
     pub names: Vec<(f64, SharedString)>,
+    /// Stations over the waterfall, see `scope/spots.rs`.
+    pub flags: Vec<Flag>,
     /// Unit behind the level at the mouse pointer.
     pub unit: &'static str,
     pub band_plan: bool,
@@ -354,6 +358,8 @@ pub struct Scope {
     /// Highest level in the spectrum and how many dB it shows, as last drawn.
     shown_levels: (f32, f32),
     pub bounds: Bounds<Pixels>,
+    /// The stations as they were drawn last.
+    flags: Vec<spots::Drawn>,
     /// Width of the level scale at the right, 0 without one.
     levels: f32,
     pub pointer: Option<Point<Pixels>>,
@@ -429,6 +435,7 @@ impl Scope {
             follow: (0.5, 0.28),
             shown_levels: (0.0, 90.0),
             bounds: Bounds::default(),
+            flags: Vec::new(),
             levels: 0.0,
             pointer: None,
             max_rows: MAX_ROWS,
@@ -1256,6 +1263,8 @@ impl Scope {
                 rgb(theme().plot),
             );
         }
+
+        self.flags = Self::draw_flags(&mut pen, &look.flags, x_of, right, (below, h - below));
 
         // Names above the peaks, unless they would overlap.
         let mut used: Vec<(f32, f32)> = Vec::new();

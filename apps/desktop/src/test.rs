@@ -12,6 +12,7 @@ mod own;
 mod radio;
 mod rotator;
 mod shared;
+mod spots;
 mod sync;
 mod tools;
 

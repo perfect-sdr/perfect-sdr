@@ -42,7 +42,7 @@ pub fn tabs(screen: Screen) -> &'static [&'static str] {
         Screen::Propagation => &["Home", "Web pages", "Windows"],
         Screen::Logbook => &["Home", "Import and sync", "Windows"],
         Screen::Cards => &["Home"],
-        Screen::Scan | Screen::Sstv | Screen::Transmit => &["Home", "Windows"],
+        Screen::Scan | Screen::Sstv | Screen::Transmit | Screen::Spots => &["Home", "Windows"],
     }
 }
 
@@ -602,6 +602,7 @@ impl Station {
             Screen::Satellites => self.satellite_ribbon(cx),
             Screen::Propagation => self.propagation_ribbon(cx),
             Screen::Scan => self.scan_ribbon(cx),
+            Screen::Spots => self.spots_ribbon(cx),
             Screen::Logbook => self.logbook_ribbon(cx),
             Screen::Cards => self.cards_ribbon(cx),
             Screen::Sstv => vec![

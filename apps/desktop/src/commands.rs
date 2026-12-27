@@ -6,6 +6,7 @@
 //! `input`, which clicks and types in the window like a hand, so nothing in the app is out of reach.
 
 mod measure;
+mod spots;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -27,6 +28,7 @@ use crate::card::{self, Design};
 use crate::cards;
 use crate::catalog::{self, Only};
 use crate::choice::At;
+use crate::cluster;
 use crate::config;
 use crate::dialogs::PAGES;
 use crate::journal;
@@ -103,6 +105,7 @@ pub fn tools() -> impl Iterator<Item = &'static Tool> {
 
 const TOOLS: &[Tool] = &[
     measure::TOOL,
+    spots::TOOL,
     tool(
         "state",
         true,
@@ -179,7 +182,7 @@ const TOOLS: &[Tool] = &[
             (
                 "screen",
                 "string",
-                "Do it for this screen instead of the open one: Receive, Scan, Satellites, Propagation, SSTV, Logbook or Transmit",
+                "Do it for this screen instead of the open one: Receive, Scan, Satellites, Propagation, SSTV, Logbook, DX spots or Transmit",
             ),
             ("action", "string", "add, close or set (default)"),
             ("radio", "string", "For add: id of the radio"),
@@ -221,7 +224,7 @@ const TOOLS: &[Tool] = &[
             (
                 "screen",
                 "string",
-                "Receive, Scan, Satellites, Propagation, SSTV, Logbook or Transmit. On a computer Transmit is a part of \
+                "Receive, Scan, Satellites, Propagation, SSTV, Logbook, DX spots or Transmit. On a computer Transmit is a part of \
                  Receive; the switches Controls, Log part and Transmit part open and close its parts",
             ),
             (
@@ -881,10 +884,13 @@ const CHANGED_CONTACT: &[(&str, &str, &str)] = contact_arguments!(
 );
 
 /// The switches that are off at the start; [`ON`] has the others.
-const OFF: [&str; 29] = [
+const OFF: [&str; 32] = [
     crate::rotor::SWITCH,
     crate::rotor::FOLLOW,
     crate::rotor::PARK_AFTER,
+    cluster::SWITCH,
+    cluster::SKIMMERS,
+    cluster::POTA,
     crate::tablet::ALL_COLUMNS,
     qo100::AIM,
     journal::SWITCH,
@@ -1298,6 +1304,7 @@ impl Station {
                 return Ok(state);
             }
             "measure" => return self.measure_command(given),
+            "spots" => return self.spots_command(given),
             "morse" => {
                 let device = self.connected(given.text("radio")?)?;
                 return self.morse_command(device, given.truth("clear")? == Some(true));

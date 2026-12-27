@@ -1198,6 +1198,7 @@ impl Station {
             passes::RECORD_AS | schedule::RECORD => passes::RECORD_CHOICES,
             schedule::REPEAT => schedule::REPEATS,
             schedule::MODE => return Mode::ALL.map(|m| m.label()).to_vec(),
+            _ if let Some(all) = crate::cluster::entries(name) => return all,
             _ => return crate::scan::entries(name),
         };
         choices.to_vec()

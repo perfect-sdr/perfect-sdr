@@ -69,6 +69,9 @@ impl Station {
             tool("wf", "Scan", "Find signals in a band")
                 .on_click(Self::act(cx, |s| s.open_tool(Screen::Scan)))
                 .into_any_element(),
+            tool("tag", "DX spots", "Who is on the air where")
+                .on_click(Self::act(cx, |s| s.open_tool(Screen::Spots)))
+                .into_any_element(),
             tool("sstv", "SSTV pictures", "Pictures sent by radio")
                 .on_click(Self::act(cx, |s| s.open_tool(Screen::Sstv)))
                 .into_any_element(),
