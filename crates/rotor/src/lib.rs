@@ -10,6 +10,7 @@
 
 mod dcu;
 mod joined;
+pub mod dde;
 mod limits;
 mod line;
 mod log;
@@ -34,7 +35,7 @@ pub use line::{Parity, Serial, is_serial, serial_ports};
 pub use log::{Class, Entry};
 pub use programs::{PST_PORT, ROTCTLD_PORT};
 pub use route::{Route, Sight, Way};
-pub use server::{Order, Seen, Server, Speaks};
+pub use server::{N1MM_PORT, Order, Seen, Server, Speaks};
 pub use spid::PORT as SPID_PORT;
 
 use joined::Joined;

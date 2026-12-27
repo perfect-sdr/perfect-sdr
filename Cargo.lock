@@ -5398,6 +5398,7 @@ version = "0.0.0"
 dependencies = [
  "perfect-sdr-wait",
  "serial2",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

@@ -12,5 +12,9 @@ perfect-sdr-wait.workspace = true
 [target.'cfg(not(any(target_os = "ios", target_os = "android")))'.dependencies]
 serial2.workspace = true
 
+# The version that others here use already.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_DataExchange", "Win32_UI_WindowsAndMessaging"] }
+
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 serial2 = { workspace = true, features = ["unix"] }
