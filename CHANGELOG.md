@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.27.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.26.2...v0.27.0) (2026-12-27)
+
+
+### Features
+
+* **desktop:** offer a new version as soon as it is ready for this computer ([fcbce44](https://github.com/perfect-sdr/perfect-sdr/commit/fcbce44743d31567c8fc7d34b24abc3496421983))
+
 ## [0.26.2](https://github.com/perfect-sdr/perfect-sdr/compare/v0.26.1...v0.26.2) (2026-12-26)
 
 
