@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.29.1](https://github.com/perfect-sdr/perfect-sdr/compare/v0.29.0...v0.29.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* **desktop:** try sync once more before it tells an error ([f65f480](https://github.com/perfect-sdr/perfect-sdr/commit/f65f4808ca72a67cc42b72f2558bb3e31663b6d6))
+
 ## [0.29.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.28.0...v0.29.0) (2026-12-27)
 
 
