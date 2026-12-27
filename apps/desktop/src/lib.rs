@@ -35,6 +35,7 @@ mod logbook;
 mod lookup;
 mod mcp;
 mod measure;
+mod members;
 mod menus;
 mod modules;
 mod morse;

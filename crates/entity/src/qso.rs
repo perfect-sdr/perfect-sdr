@@ -379,11 +379,16 @@ impl Qso {
             .parse::<u16>()
             .ok()
             .filter(|n| *n > 0);
-        let found = countries.find(contact.get("CALL"));
+        // Where it was on the day of the contact.
+        let (call, day) = (contact.get("CALL"), contact.get("QSO_DATE").trim().parse());
+        let found = match day {
+            Ok(day) => countries.find_on(call, day),
+            Err(_) => countries.find(call),
+        };
         let found = found.filter(|p| said.is_none_or(|n| n == p.entity.number));
         let entity = said.or(found.map(|p| p.entity.number));
         // Only the country is known, not where in it.
-        let whole = entity.and_then(|n| countries.entity(n));
+        let whole = entity.and_then(|n| countries.known(n));
         let continent = match contact.get("CONT").trim() {
             "" => found
                 .map(|p| p.continent)

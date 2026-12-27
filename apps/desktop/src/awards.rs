@@ -10,8 +10,8 @@ use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::Duration;
 
 use perfect_sdr_entity::{
-    Award, BANDS, Class, Countries, Filter, Known, List, Qso, SATELLITE, Score, Standing, Status,
-    Tally, Way, Worked, band_name, built_in,
+    Award, BANDS, Class, Countries, Filter, Known, List, Proofs, Qso, SATELLITE, Score, Standing,
+    Status, Tally, Way, Worked, band_name, built_in,
 };
 use perfect_sdr_logbook::band_of;
 use serde_json::{Value, json};
@@ -64,6 +64,8 @@ pub struct Log {
     only: Option<&'static str>,
     pub contacts: Vec<Qso>,
     pub worked: Worked,
+    /// What counted as confirmed.
+    proofs: Proofs,
     /// What was counted already, by award.
     counted: RefCell<HashMap<(String, Filter), Rc<Tally>>>,
 }
@@ -140,9 +142,10 @@ impl Station {
 
     /// The contacts that the logbook shows for the callsign in use, and what was worked with them.
     pub fn award_log(&self) -> Rc<Log> {
-        let only = self.only_logged_as();
+        let (only, proofs) = (self.only_logged_as(), self.proofs());
         if let Some(log) = self.awards.log.borrow().as_ref()
             && log.only == only
+            && log.proofs == proofs
         {
             return log.clone();
         }
@@ -153,11 +156,12 @@ impl Station {
         let contacts: Vec<Qso> = shown
             .filter_map(|c| Some(Qso::new(&c.id, self.entry(&c.id)?, &countries)))
             .collect();
-        let worked = Worked::new(&contacts);
+        let worked = Worked::with(&contacts, proofs);
         let log = Rc::new(Log {
             only,
             contacts,
             worked,
+            proofs,
             counted: RefCell::default(),
         });
         *self.awards.log.borrow_mut() = Some(log.clone());
