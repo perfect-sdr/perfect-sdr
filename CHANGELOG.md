@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.48.1](https://github.com/perfect-sdr/perfect-sdr/compare/v0.48.0...v0.48.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* keep Tailscale switched on after a start of the app ([0ea5e1d](https://github.com/perfect-sdr/perfect-sdr/commit/0ea5e1d0c39d1cfb29c70c2ba49f9d55163f6448))
+
 ## [0.48.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.47.0...v0.48.0) (2026-12-27)
 
 
