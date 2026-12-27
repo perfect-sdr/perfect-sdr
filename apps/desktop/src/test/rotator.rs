@@ -162,7 +162,7 @@ fn follows_a_satellite_through_its_pass(cx: &mut TestAppContext) {
     let told = connect(&mut app);
     app.call(
         "set",
-        json!({"values": {"Park after a pass": true, "Rotator parking place": "0 0"}}),
+        json!({"values": {"Park after a pass": true, "Rotator parking place": "180 0"}}),
     );
     let iss = SATELLITES.iter().position(|s| s.name == "ISS").unwrap();
     app.look(|s| s.track(iss));
@@ -224,7 +224,8 @@ fn follows_a_satellite_through_its_pass(cx: &mut TestAppContext) {
     assert_eq!(state["rotator"]["pass"]["satellite"], "ISS");
     let before = count(&told);
     at(&mut app, pass.set + 5.0);
-    assert_eq!(last(&mut app, &told, before + 1), "P 0.0 0.0");
+    // The south, because the north is both at 0 and at 360 degrees and it takes the closer one.
+    assert_eq!(last(&mut app, &told, before + 1), "P 180.0 0.0");
 }
 
 #[gpui::test]
