@@ -34,7 +34,8 @@ change the same contact or setting, the later change counts. So keep the clocks 
 
 Each device only adds lines to its own files, as [storage.md](storage.md) describes. Sync copies the lines that are missing
 on either side and never removes one. A new contact is sent within seconds. News from other devices is looked for every
-15 seconds in a folder and every 60 seconds on a server or in Google Drive. After errors the breaks grow, for a folder to one
+15 seconds in a folder and every 60 seconds on a server or in Google Drive. After an error it tries again five seconds later, and
+tells you if that fails too. Then the breaks grow, for a folder to one
 minute and otherwise to 15 minutes.
 
 In a folder there is also `files.txt` with the names of all files. An iPad shows the folders of some network drives as empty,

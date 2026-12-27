@@ -53,6 +53,8 @@ const SELDOM: Duration = Duration::from_secs(60);
 /// The longest break after errors: with a folder, which asks nobody else for anything, and over the internet.
 const SHORT_PAUSE: Duration = Duration::from_secs(60);
 const PAUSE: Duration = Duration::from_secs(15 * 60);
+/// After the first error in a row. A network drive that nobody used for a while often fails once and then works.
+const SECOND_TRY: Duration = Duration::from_secs(5);
 
 /// Settings that a person wants everywhere. What is not here belongs to one computer: its devices and folders, what is
 /// used while listening, such as filters and steps, and the microphone.
@@ -339,6 +341,7 @@ fn work(target: Target, root: PathBuf, device: &str, asked: &Receiver<()>, statu
     let mut next = Instant::now();
     let mut pause = every;
     let mut forced = false;
+    let mut failed = false;
     loop {
         let look = looks(&root, &target.folders).ok();
         // After an error it waits, whatever the app writes meanwhile.
@@ -357,9 +360,13 @@ fn work(target: Target, root: PathBuf, device: &str, asked: &Receiver<()>, statu
                 Place::Drive(_) => None,
                 Place::Other(other) => other.problem(),
             };
+            // Nobody is told about an error that may be over in a moment, unless they wait for the answer.
+            let unsure = result.is_err() && !failed && !forced && !lost;
+            failed = result.is_err();
             pause = match &result {
                 Ok(_) => every,
-                Err(_) => (pause * 2).min(longest),
+                Err(_) if unsure => SECOND_TRY,
+                Err(_) => (pause.max(every) * 2).min(longest),
             };
             // What was received is not news. What the app wrote in this moment is sent in the next round.
             seen = match &result {
@@ -370,7 +377,8 @@ fn work(target: Target, root: PathBuf, device: &str, asked: &Receiver<()>, statu
             tell(&|s| {
                 s.working = false;
                 s.lost = lost;
-                s.problem = result.as_ref().err().cloned().or_else(|| partly.clone());
+                let problem = result.as_ref().err().filter(|_| !unsure);
+                s.problem = problem.cloned().or_else(|| partly.clone());
                 if result.is_ok() {
                     s.done = Some(now());
                 }
@@ -914,6 +922,50 @@ mod tests {
                 ("set.Callsign".into(), Some("TA0ABC".into())),
             ]
         );
+    }
+
+    /// Copies with a folder that is not there yet.
+    fn worker_without_folder() -> (PathBuf, Worker) {
+        let folder = std::env::temp_dir().join(perfect_sdr_logbook::new_id());
+        let target = Target {
+            way: Way::Folder(folder.join("drive")),
+            folders: vec!["logbook"],
+        };
+        let worker = Worker::start(target, folder.join("here"), "a".into());
+        (folder, worker)
+    }
+
+    fn wait_for(worker: &Worker, what: impl Fn(&Status) -> bool) -> Status {
+        let end = Instant::now() + Duration::from_secs(20);
+        while Instant::now() < end && !what(&worker.status()) {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        worker.status()
+    }
+
+    #[test]
+    fn an_error_that_is_over_at_once_is_not_told() {
+        let (folder, worker) = worker_without_folder();
+        std::thread::sleep(Duration::from_millis(500));
+        assert_eq!(worker.status().problem, None);
+        std::fs::create_dir_all(folder.join("drive")).unwrap();
+        let status = wait_for(&worker, |s| s.problem.is_some() || s.done.is_some());
+        assert_eq!(status.problem, None);
+        assert!(status.done.is_some());
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn an_error_that_stays_is_told() {
+        let (_, worker) = worker_without_folder();
+        let status = wait_for(&worker, |s| s.problem.is_some());
+        assert!(status.problem.unwrap().contains("is not there"));
+        // At once for who asks.
+        let (_, worker) = worker_without_folder();
+        let start = Instant::now();
+        worker.now.send(()).unwrap();
+        assert!(wait_for(&worker, |s| s.problem.is_some()).problem.is_some());
+        assert!(start.elapsed() < SECOND_TRY);
     }
 
     #[test]

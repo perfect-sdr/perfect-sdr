@@ -174,6 +174,10 @@ fn instead(word: &str) -> Option<String> {
     if word.contains('@') || word.matches(':').count() > 1 && hexadecimal(":.[]%") {
         return is("(address)");
     }
+    // What Linux and macOS say about a drive that fails.
+    if word.eq_ignore_ascii_case("input/output") {
+        return None;
+    }
     if word.contains(['/', '\\']) {
         return is("(path)");
     }
@@ -294,6 +298,7 @@ mod tests {
     fn what_helps_stays() {
         for text in [
             "The server did not answer: timeout: global",
+            "(path): Input/output error (os error 5)",
             "index out of bounds: the len is 4 but the index is 7",
             "The tuner R820T doesn't answer, version 0.19.0",
             "  12: perfect_sdr::station::Station::tick",

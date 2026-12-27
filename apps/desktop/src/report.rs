@@ -80,9 +80,13 @@ pub fn built_in() -> Option<Address> {
     Address::parse(&address).ok()
 }
 
-/// Errors of what sends the reports would only make more of them.
-pub fn is_own(target: &str) -> bool {
-    ["ureq", "rustls"].iter().any(|own| target.starts_with(own))
+/// Errors that say nothing about a fault in the app.
+pub fn is_no_fault(target: &str, text: &str) -> bool {
+    // Those of what sends the reports would only make more of them.
+    let own = ["ureq", "rustls"].iter().any(|own| target.starts_with(own));
+    // Another program has the stick, or an own connection lets go of it a moment later. The app tries again and tells the
+    // person.
+    own || target.starts_with("nusb") && text.contains("interface is busy")
 }
 
 /// A report as Sentry wants it. It says nothing about the person or the name of the device.
@@ -478,6 +482,14 @@ mod tests {
         ] {
             assert!(url(wrong).is_err(), "{wrong}");
         }
+    }
+
+    #[test]
+    fn a_stick_in_use_is_no_fault() {
+        assert!(is_no_fault("nusb::error", "interface is busy (errno 16)"));
+        assert!(!is_no_fault("nusb::error", "failed to claim interface"));
+        assert!(!is_no_fault("sync", "interface is busy (errno 16)"));
+        assert!(is_no_fault("ureq::run", "x"));
     }
 
     fn queue() -> (PathBuf, Queue) {

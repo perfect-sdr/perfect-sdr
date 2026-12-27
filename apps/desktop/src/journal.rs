@@ -214,7 +214,7 @@ impl Journal {
             clock_at(now)
         );
         self.write(&line);
-        if level == Level::Error && !report::is_own(target) {
+        if level == Level::Error && !report::is_no_fault(target, &text) {
             self.queue.push(report::event(target, &text, now));
         }
     }
