@@ -87,7 +87,12 @@ pub fn read_pota(text: &str) -> Option<Vec<Spot>> {
             source: Source::Pota,
             reference: Some((Program::Pota, word("reference").to_ascii_uppercase())),
             place: word("name").into(),
-            level: None,
+            grid: match word("grid6") {
+                "" => word("grid4"),
+                six => six,
+            }
+            .into(),
+            ..Spot::default()
         })
     };
     // Whoever has closed the station says so in the comment.
@@ -119,12 +124,12 @@ impl From<Report> for Spot {
             frequency: report.frequency,
             mode: report.mode,
             spotter: report.receiver,
-            comment: String::new(),
             time: report.time,
             source: Source::Reporter,
-            reference: None,
-            place: report.sender_grid,
+            grid: report.sender_grid,
+            spotter_grid: report.receiver_grid,
             level: report.level,
+            ..Spot::default()
         }
     }
 }
@@ -189,7 +194,10 @@ mod tests {
         );
         assert_eq!(spot.time, 1_798_341_215.0);
         assert_eq!(spot.place, "Made-up Forest");
-        assert_eq!(spot.comment, "cq pota");
+        assert_eq!(
+            (spot.comment.as_str(), spot.grid.as_str()),
+            ("cq pota", "JO40")
+        );
         assert_eq!(spot.reference, Some((Program::Pota, "DE-0001".into())));
         assert_eq!(spots[1].mode, "CW");
         assert_eq!(read_pota("[]"), Some(Vec::new()));
@@ -215,7 +223,7 @@ mod tests {
         );
         let spot = Spot::from(reports[1].clone());
         assert_eq!((spot.call.as_str(), spot.level), ("Q1ABC", Some(-13)));
-        assert_eq!((spot.place.as_str(), spot.band_name()), ("KN41", "20 m"));
+        assert_eq!((spot.grid.as_str(), spot.band_name()), ("KN41", "20 m"));
         assert_eq!(read_reports("<html></html>"), None);
         assert_eq!(read_reports("Too many requests"), None);
     }

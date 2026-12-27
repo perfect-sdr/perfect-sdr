@@ -58,7 +58,8 @@ impl Filter {
                     .chain(reference.map(|r| &r.1))
                     .any(|t| t.contains(&text))
                 || spot.comment.to_uppercase().contains(&text)
-                || spot.place.to_uppercase().contains(&text))
+                || spot.place.to_uppercase().contains(&text)
+                || spot.grid.to_uppercase().contains(&text))
     }
 }
 

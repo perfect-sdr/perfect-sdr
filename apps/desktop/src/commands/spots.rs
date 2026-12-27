@@ -152,7 +152,8 @@ impl Station {
             "time": utc(spot.time), "call": spot.call, "frequency_hz": spot.frequency, "band": spot.band_name(),
             "mode": spot.mode, "heard_by": spot.spotter, "comment": spot.comment, "source": spot.source.label(),
             "activity": spot.reference.as_ref().map(|r| r.0.label()),
-            "reference": spot.reference.as_ref().map(|r| &r.1), "place": spot.place, "snr_db": spot.level,
+            "reference": spot.reference.as_ref().map(|r| &r.1), "place": spot.place, "grid": spot.grid, "heard_from": spot.spotter_grid,
+            "snr_db": spot.level,
             "country": self.spot_country(spot), "worked": self.worked(spot).label(),
         })
     }

@@ -353,7 +353,7 @@ fn about(spot: &Spot) -> String {
     let named = |r: &String| spot.comment.to_uppercase().contains(r.as_str());
     let reference = spot.reference.as_ref().filter(|r| !named(&r.1));
     parts.extend(reference.map(|(program, name)| format!("{} {name}", program.label())));
-    let texts = [&spot.place, &spot.comment].into_iter();
+    let texts = [&spot.place, &spot.grid, &spot.comment].into_iter();
     parts.extend(texts.filter(|t| !t.is_empty()).cloned());
     parts.extend(spot.level.map(|l| format!("{l} dB")));
     parts.join(", ")
@@ -857,7 +857,8 @@ impl Station {
             longitude: p.longitude,
             height: 0.0,
         });
-        let place = Location::from_grid(&spot.place).or(country);
+        // Never the locator of whoever heard it, which can be on another continent.
+        let place = Location::from_grid(&spot.grid).or(country);
         let place = place.ok_or(format!("Nobody knows where {} is", spot.call))?;
         self.turn_antenna_to(&place)?;
         self.say(format!("The antenna turns to {}", spot.call));

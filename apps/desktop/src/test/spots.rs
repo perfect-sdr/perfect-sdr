@@ -267,7 +267,7 @@ fn parks_and_reports_are_asked_for(cx: &mut TestAppContext) {
         .as_array()
         .unwrap()
         .iter()
-        .map(|s| &s["place"])
+        .flat_map(|s| [&s["place"], &s["grid"]])
         .collect();
     assert!(places.contains(&&json!("Made-up Forest")) && places.contains(&&json!("JO40")));
     // No more than four letters of the locator leave the computer.
@@ -404,7 +404,7 @@ const COUNTRIES: &str = "DX de Q2XYZ:     14195.0  DL0XYZ       SSB\r\n\
     DX de Q2XYZ:     14025.0  DL0XYZ       CW\r\n\
     DX de Q2XYZ:      7150.0  DL0XYZ       SSB\r\n\
     DX de Q2XYZ:     14200.0  DL1XYZ       SSB\r\n\
-    DX de Q2XYZ:     14210.0  JA0XYZ       SSB\r\n\
+    DX de Q2XYZ:     14210.0  JA0XYZ       SSB                            0335Z JO40\r\n\
     DX de Q2XYZ:     14220.0  Q1ABC        SSB\r\n";
 
 #[gpui::test]
@@ -460,7 +460,7 @@ fn the_antenna_turns_to_a_spot(cx: &mut TestAppContext) {
     app.until("a command", |_| !told.lock().unwrap().is_empty());
     let line = told.lock().unwrap()[0].clone();
     let azimuth: f64 = line.split(' ').nth(1).unwrap().parse().unwrap();
-    // Japan is north-east of Turkey.
+    // Japan is north-east of Turkey, and who heard it is in the north-west.
     assert!((40.0..70.0).contains(&azimuth), "{line}");
     // A callsign that belongs to no country.
     assert!(app.try_call("spots", turn("Q1ABC")).is_err());

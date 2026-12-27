@@ -84,7 +84,7 @@ fn fresh(line: &str, now: f64) -> Option<Spot> {
         comment = before.trim_end();
     }
     let mut spot = spot(khz, call, spotter.trim(), comment, time)?;
-    spot.place = place;
+    spot.spotter_grid = place;
     Some(spot)
 }
 
@@ -136,8 +136,8 @@ fn spot(khz: &str, call: &str, spotter: &str, comment: &str, time: f64) -> Optio
             false => Source::Cluster,
         },
         reference: reference_in(comment),
-        place: String::new(),
         level,
+        ..Spot::default()
     })
 }
 
@@ -225,7 +225,10 @@ mod tests {
         assert_eq!(spot.source, Source::Skimmer);
         assert_eq!((spot.level, spot.mode.as_str()), (Some(24), "CW"));
         assert_eq!(spot.comment, "CW 24 dB 22 WPM CQ");
-        assert_eq!(spot.place, "KN41");
+        assert_eq!(
+            (spot.spotter_grid.as_str(), spot.place.as_str()),
+            ("KN41", "")
+        );
         // The grid belongs to the comment if there is no time before it.
         let line = "DX de Q2XYZ: 14025.0 Q1ABC in KN41";
         assert_eq!(read_line(line, NOW).unwrap().comment, "in KN41");

@@ -5,9 +5,10 @@
 use crate::{BANDS, Kind, band_at};
 
 /// Where a spot comes from.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
 pub enum Source {
     /// Typed by a person on a DX cluster.
+    #[default]
     Cluster,
     /// Found by an automatic receiver of the Reverse Beacon Network, passed on by a cluster.
     Skimmer,
@@ -15,14 +16,20 @@ pub enum Source {
     Pota,
     /// Heard around the user by a station that reports to PSK Reporter.
     Reporter,
+    /// A DX cluster that is read over the web, for networks that let nothing else through.
+    Web,
+    /// The list of World Wide Flora and Fauna.
+    Wwff,
 }
 
 impl Source {
-    pub const ALL: [Source; 4] = [
+    pub const ALL: [Source; 6] = [
         Source::Cluster,
         Source::Skimmer,
         Source::Pota,
         Source::Reporter,
+        Source::Web,
+        Source::Wwff,
     ];
 
     pub fn label(self) -> &'static str {
@@ -31,6 +38,8 @@ impl Source {
             Source::Skimmer => "Skimmer",
             Source::Pota => "POTA",
             Source::Reporter => "PSK Reporter",
+            Source::Web => "Web cluster",
+            Source::Wwff => "WWFF",
         }
     }
 }
@@ -57,7 +66,7 @@ impl Program {
     }
 }
 
-#[derive(Clone, PartialEq, Debug)]
+#[derive(Clone, PartialEq, Debug, Default)]
 pub struct Spot {
     pub call: String,
     pub frequency: f64,
@@ -70,8 +79,16 @@ pub struct Spot {
     pub source: Source,
     /// The park, summit or island, such as DE-0001.
     pub reference: Option<(Program, String)>,
-    /// Name of the park, or the grid locator, if that is known.
+    /// Name of the park or summit, if that is known.
     pub place: String,
+    /// The locator of the station itself, never that of whoever heard it.
+    pub grid: String,
+    /// The locator of whoever heard it.
+    pub spotter_grid: String,
+    /// Where the station listens if that is somewhere else, in Hz.
+    pub qsx: Option<f64>,
+    /// The line as it came from a cluster.
+    pub raw: String,
     /// Above the noise, in dB.
     pub level: Option<i32>,
 }
