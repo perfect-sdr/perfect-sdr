@@ -805,10 +805,7 @@ impl Station {
                         .id("notice")
                         .occlude()
                         .cursor_pointer()
-                        .on_click(Self::act(cx, |s| {
-                            s.notice = None;
-                            s.audio_error = None;
-                        }))
+                        .on_click(Self::act(cx, Self::press_notice))
                         .max_w(px(wide(640.0)))
                         .px(px(tight(16.0)))
                         .py(px(tight(10.0)))

@@ -47,7 +47,7 @@ impl Station {
             .min_h_0()
             .child(self.signal_page((signal_width, area.1), cx))
             .children(past)
-            .children(self.message());
+            .children(self.message(cx));
         let top = self.listen_top(cx);
         let frequency = self.frequency_box(width, cx);
         let below = self.receiver().is_some().then(|| self.listen_buttons(cx));

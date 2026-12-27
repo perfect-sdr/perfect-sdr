@@ -25,6 +25,17 @@ pub(crate) struct Resampler {
 }
 
 impl Resampler {
+    /// Whether the filter from one rate to the other is of a reasonable size. With rates that no real radio has, it would
+    /// not fit into the memory.
+    pub fn is_possible(from: u64, to: u64) -> bool {
+        const MOST: f64 = (1 << 22) as f64;
+        if from == 0 || to == 0 {
+            return false;
+        }
+        let up = (to / gcd(from, to)) as f64;
+        up * (TAPS * (from as f64 / to as f64).max(1.0)) <= MOST
+    }
+
     pub fn new(from: u64, to: u64) -> Self {
         let common = gcd(from, to);
         let (up, down) = ((to / common) as usize, (from / common) as usize);

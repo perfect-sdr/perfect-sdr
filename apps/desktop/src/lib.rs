@@ -84,6 +84,7 @@ mod talk;
 mod test;
 mod theme;
 mod themes;
+mod together;
 mod touch;
 mod transceiver;
 mod transmit;

@@ -20,7 +20,11 @@ perfect-sdr-remote.workspace = true
 perfect-sdr-rig.workspace = true
 perfect-sdr-tailnet.workspace = true
 rtrb.workspace = true
+serde_json.workspace = true
 toml.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+rustix.workspace = true
 
 [dev-dependencies]
 perfect-sdr-wait.workspace = true

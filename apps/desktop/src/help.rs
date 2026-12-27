@@ -1121,6 +1121,10 @@ const TEXTS: &[(&str, &str)] = &[
         "Uses a radio that is somewhere else. A computer beside it runs perfect-sdr-station, receives there and sends the sound and the waterfall, encrypted and only to those who know its password.",
     ),
     (
+        "Take over the band",
+        "Several devices can use the radio of a remote station at the same time, each on a frequency of its own. One of them moves the received band. This makes it this device, and the other one is told.",
+    ),
+    (
         "Choose or add a station",
         "Your stations: those in this network, those in your Tailscale account, and those you have used before. The password stays on this device.",
     ),

@@ -146,7 +146,9 @@ pub struct EasyComm {
 fn word(text: &str, name: &str) -> Option<f64> {
     let whole = &text[..text.rfind(char::is_whitespace)?];
     let mut words = whole.split_whitespace().rev();
-    words.find_map(|w| w.strip_prefix(name)?.trim_start_matches('=').parse().ok())
+    // Some say "AZnan" when a sensor fails, which is no direction.
+    let number = |w: &str| w.strip_prefix(name)?.trim_start_matches('=').parse().ok();
+    words.find_map(|w| number(w).filter(|n: &f64| n.is_finite()))
 }
 
 fn easycomm_position(answer: &[u8], elevation: bool) -> Option<Reading> {

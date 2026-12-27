@@ -35,17 +35,30 @@ Password: xxxx-xxxx-xxxx-xxxx
 "Remote station" waits for Perfect SDR at port 7388
 ```
 
-The file with the settings explains itself. The radio is one of these:
+The file with the settings explains itself. A station can have several radios, and each is one of these:
 
-- A receiver on USB. It starts with the first RTL-SDR stick; `perfect-sdr-station --sticks` shows what to write for others,
-  such as a HackRF or an Airspy.
+- A receiver on USB. `radio = "all"`, as in a new file, uses every one, also those that are plugged in later.
+  `perfect-sdr-station --sticks` shows their names, to choose some: `radio = ["usb:00000001", "localhost:1234"]`.
 - A radio on the network there, through `rtl_tcp` or a SpyServer.
 - A **transceiver**. Its frequency and mode go through rigctld or the network port of an Icom, as in the app. Its sound
   comes in through a sound card, such as the one behind the USB socket of the transceiver.
   `perfect-sdr-station --sounds` shows what to write into the file. The waterfall is made from the sound, so it is as wide
   as the filter of the transceiver.
 
-Update inside the app does not update this program: replace it with the one from the new download. One app is served at a time. When a second one connects with the password, it takes over, and the first one is told.
+Update inside the app does not update this program: replace it with the one from the new download.
+
+### Several devices at once
+
+Up to 16 devices use a radio at the same time. Each has its own frequency, mode and filter inside the band that the radio
+receives, and does not hear what the others do. One of them moves the band: the first that has come. Another one that tunes
+outside of the band is told who that is, and can take the band over by pressing the message, on the page Remote access,
+or with "Take over the band" in the search. The first one is told. When the device that moves the band goes, the one that is there the longest
+gets it.
+
+Only one device transmits at a time. A transceiver receives one frequency, so all hear the same there. An app older than this
+takes the band when it connects.
+
+If the station has several radios, they stand below it on the page Remote access once it is connected, each with a button of its own.
 
 ### Start it with the computer
 
@@ -177,8 +190,7 @@ the other digital modes. Two people have to agree, or you twice:
 
 `perfect-sdr-station --transmitting off` or the same switch ends it at once, also in the middle of a word.
 
-The station takes the power off by itself when the app says nothing for a little more than a second, when the connection ends, when another
-device takes over, and after the longest time you set in the app, at most ten minutes. The station does not wait for the network to
+The station takes the power off by itself when the app says nothing for a little more than a second, when the connection ends, and after the longest time you set in the app, at most ten minutes. The station does not wait for the network to
 notice that it is broken. Even so, a program can hang and a computer can fail: do not leave a strong transmitter
 without another way to switch it off, such as a plug you can reach by phone. In many countries the license has rules for
 stations that nobody sits at.
@@ -198,7 +210,6 @@ pictures are left out, so that what you hear does not lag behind. Choose Low the
 ## Limits
 
 - A transceiver sends on the frequency it receives on, without split.
-- One receiver on each station.
 - The raw signal stays at the station: only the sound can be recorded, and scanning, rewinding and measuring see only
   what is sent.
 - An iPhone or iPad does not list the stations in its network. Type the address there.

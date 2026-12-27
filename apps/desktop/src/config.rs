@@ -5,7 +5,9 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use perfect_sdr_engine::{MAX_CORRECTION, Mode, RANGE, full_address, pluto, scheme};
+use perfect_sdr_engine::{
+    MAX_CORRECTION, Mode, RANGE, divide, full_address, pluto, scheme, with_radio,
+};
 
 use crate::scope::Palette;
 
@@ -355,6 +357,13 @@ pub fn host_and_port(address: &str) -> Option<(String, String)> {
             sockets => format!("?{sockets}"),
         };
         return Some((format!("{}{host}{sockets}", pluto::SCHEME), port.into()));
+    }
+    if let (station, radio) = divide(&full)
+        && !radio.is_empty()
+    {
+        // Which of its radios it is stays with the host too.
+        let (host, port) = host_and_port(station)?;
+        return Some((with_radio(&host, radio), port));
     }
     let (scheme, rest) = scheme(&full).unwrap_or(("", full.as_str()));
     let (host, port) = rest.rsplit_once(':')?;

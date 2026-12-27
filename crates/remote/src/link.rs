@@ -159,6 +159,12 @@ impl Link {
         self.mouth.say(message);
     }
 
+    /// Says why there is nothing to do here, and ends the line once that was heard.
+    pub fn leave(self, why: &str) {
+        self.say(Message::Goodbye(why.into()));
+        std::thread::spawn(move || self.mouth.close_gently());
+    }
+
     /// Waits for the next message that says something.
     pub fn hear(&mut self) -> io::Result<Message> {
         loop {

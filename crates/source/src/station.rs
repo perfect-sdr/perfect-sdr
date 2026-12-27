@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
-//! Addresses of remote stations: `station://host:port`. What is said there is in `crates/remote`.
+//! Addresses of remote stations: `station://host:port`, with `?radio=NAME` behind it for another radio than the first one
+//! there. What is said there is in `crates/remote`.
 
 use std::io;
 use std::net::TcpStream;
@@ -25,9 +26,37 @@ pub fn without_scheme(address: &str) -> Option<&str> {
         .then(|| rest.strip_suffix('/').unwrap_or(rest))
 }
 
+const RADIO: &str = "?radio=";
+
+/// Divides an address into that of the station and the name of the radio there, which is empty for its first one.
+pub fn divide(address: &str) -> (&str, &str) {
+    let address = address.trim();
+    match address.split_once(RADIO) {
+        Some((station, radio)) => (station.strip_suffix('/').unwrap_or(station), radio),
+        None => (address, ""),
+    }
+}
+
+/// The address of a radio of this station.
+pub fn with_radio(station: &str, radio: &str) -> String {
+    let station = divide(station).0;
+    match radio.is_empty() {
+        true => station.into(),
+        false => format!("{station}{RADIO}{radio}"),
+    }
+}
+
+/// The name of a radio in addresses, made of the address it has at the station itself.
+pub fn radio_name(address: &str) -> String {
+    let allowed = |c: char| c.is_ascii_alphanumeric() || "-._".contains(c);
+    let name = address.trim().chars();
+    name.map(|c| if allowed(c) { c } else { '-' }).collect()
+}
+
 /// Host and port of `station://host` or `station://host:port`.
 pub fn parts(address: &str) -> io::Result<(String, u16)> {
-    split(without_scheme(address).unwrap_or(address), DEFAULT_PORT)
+    let station = divide(address).0;
+    split(without_scheme(station).unwrap_or(station), DEFAULT_PORT)
 }
 
 /// Opens the line to a station.

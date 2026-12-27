@@ -419,7 +419,7 @@ impl Station {
             .min_w_0()
             .min_h_0()
             .child(page)
-            .children((!listens).then(|| self.message()).flatten());
+            .children((!listens).then(|| self.message(cx)).flatten());
         drop(below);
         let over = match (self.phone.keys, self.phone.sheet) {
             (true, _) if self.receiver().is_some() => Some(self.key_sheet(insets, lies, cx)),
@@ -555,7 +555,7 @@ impl Station {
     }
 
     /// What was just done or went wrong. The status bar says it on a larger screen.
-    pub fn message(&self) -> Option<Stateful<Div>> {
+    pub fn message(&self, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
         let text = self.notice.as_ref().map(|n| crate::files::short(&n.0));
         let text = text.or_else(|| self.audio_error.clone());
         let problem = || Some(self.current()?.problem()?.to_string());
@@ -563,6 +563,8 @@ impl Station {
         Some(
             div()
                 .id("notice")
+                .cursor_pointer()
+                .on_click(Self::act(cx, Self::press_notice))
                 .announced(text.clone())
                 .absolute()
                 .bottom(px(8.0 + self.foot()))

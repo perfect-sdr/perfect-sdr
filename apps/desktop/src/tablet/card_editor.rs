@@ -141,7 +141,7 @@ impl Station {
         let edges = self.tablet.edges;
         let beside = |d: Div| d.ml(edges.left).mr(edges.right).into_any_element();
         let message = match phone() {
-            true => self.message().map(IntoElement::into_any_element),
+            true => self.message(cx).map(IntoElement::into_any_element),
             false => self.toast(cx),
         };
         [beside(head), beside(content)]

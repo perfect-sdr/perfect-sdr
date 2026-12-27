@@ -11,7 +11,7 @@ use perfect_sdr_engine::is_remote;
 use crate::config;
 use crate::dialogs::Item;
 use crate::phone::kit::two_lines;
-use crate::remote::{ADDRESS, DATA, PASSWORD};
+use crate::remote::{ADDRESS, DATA, PASSWORD, station_of};
 use crate::station::*;
 use crate::theme::*;
 use crate::words::prelude::*;
@@ -184,7 +184,7 @@ impl Station {
     /// The radio in use that this station is.
     fn device_at(&self, address: &str) -> Option<usize> {
         let mut all = self.radios.iter();
-        all.find(|r| config::is_same(self.address(r.device), address))
+        all.find(|r| station_of(self.address(r.device)) == address)
             .map(|r| r.device)
     }
 
@@ -226,7 +226,7 @@ impl Station {
             (Some(_), true) => ("Cancel", false),
             _ => ("Connect", true),
         };
-        let (to, gone) = (address.clone(), address);
+        let (to, gone) = (address.clone(), address.clone());
         let deed = button(("station", i), label, if main { MAIN } else { Lit::No })
             .flex_none()
             .on_click(Self::act(cx, move |s| match device {
@@ -267,7 +267,9 @@ impl Station {
                 false => two_lines(name, about),
             })
             .children(trash)
-            .child(deed)
+            .children(
+                (device.is_none() || tried || !self.has_more_radios(&address)).then_some(deed),
+            )
     }
 
     /// The stations, and the fields for one that is not in the list.
@@ -276,7 +278,10 @@ impl Station {
             .known_stations()
             .into_iter()
             .enumerate()
-            .map(|(i, known)| self.station_line(i, known, cx))
+            .flat_map(|(i, known)| {
+                let more = self.station_radios(i, &known.address, cx);
+                std::iter::once(self.station_line(i, known, cx)).chain(more)
+            })
             .collect();
         let head = row()
             .w_full()

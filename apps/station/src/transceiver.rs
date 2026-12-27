@@ -7,16 +7,19 @@
 //!
 //! What it sends goes the other way: sound into the sound card of the radio, which is keyed meanwhile, and Morse code as text to its keyer.
 
+use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use perfect_sdr_dsp::{AUDIO_RATE, CW_PITCH, Complex32, Mode, Spectrum, Window};
-use perfect_sdr_engine::{Microphone, Over, ReceiverInfo, SendInfo, Voice};
+use perfect_sdr_engine::{
+    ChannelRecording, Listening, Microphone, Over, ReceiverInfo, SendInfo, SoundTape, Voice,
+};
 use perfect_sdr_remote::{Order, State, Steer, View, Wanted, What};
 use perfect_sdr_rig::{self as rig, Connection, Rig};
 use rtrb::{Producer, RingBuffer};
 
-use crate::Radio;
 use crate::config::Transceiver as Config;
+use crate::room::{Heard, Radio, Take, Taken, Who};
 use crate::sending::Progress;
 
 /// Of the sound, up to this many Hz are shown.
@@ -44,14 +47,27 @@ pub struct Transceiver {
     problem: Option<String>,
     tried: Option<Instant>,
     spectrum: Spectrum,
-    /// Number of the last wish, and what was asked of the radio for it.
-    wish: Option<(u64, f64, Mode)>,
+    wishes: HashMap<Who, Wish>,
     volume_db: f32,
-    squelch_db: Option<f32>,
+    /// The sound of this turn, and how strong the signal is if the radio tells that.
+    now: (Vec<f32>, Option<f32>),
+    takes: Vec<Take>,
+    /// The first of them is recorded, once the radio is tuned to it.
+    tape: Option<SoundTape>,
+    tape_problem: Option<String>,
     views: Vec<View>,
     /// The sound card that leads to the radio, empty if there is none, and how loud it plays.
     way_out: (String, f32),
     sending: Option<Sending>,
+}
+
+/// What a guest wanted last.
+struct Wish {
+    number: u64,
+    /// What was asked of the radio for it.
+    frequency: f64,
+    mode: Mode,
+    squelch_db: Option<f32>,
 }
 
 enum Phase {
@@ -130,9 +146,12 @@ impl Transceiver {
             problem: None,
             tried: None,
             spectrum: Spectrum::new(AUDIO_RATE, BINS, 6.0, Window::Hann),
-            wish: None,
+            wishes: HashMap::new(),
             volume_db,
-            squelch_db: None,
+            now: Default::default(),
+            takes: Vec::new(),
+            tape: None,
+            tape_problem: None,
             views: Vec::new(),
             way_out: Default::default(),
             sending: None,
@@ -206,7 +225,52 @@ impl Transceiver {
         Some((status.frequency?, mode, status))
     }
 
-    fn listen(&mut self) -> Vec<f32> {
+    /// Records what was heard in this turn, if that is wanted.
+    fn tend(&mut self) {
+        let Some(take) = self.takes.first() else {
+            return;
+        };
+        let (Some(to), Some((frequency, mode, _)), Some(rig)) =
+            (take.channels.first(), self.there(), &self.rig)
+        else {
+            self.tape_problem = Some("The transceiver does not answer".into());
+            return;
+        };
+        if self.tape.is_none() {
+            rig.set_mode(for_radio(to.mode));
+            rig.set_frequency(to.frequency);
+            self.tape = Some(SoundTape::new(ChannelRecording {
+                folder: take.folder.clone(),
+                label: take.name.clone(),
+                format: take.format,
+                only_signals: take.only_signals,
+            }));
+        }
+        // Without a meter the radio has its own squelch, and only silence tells that it is closed.
+        let level = self.now.1.unwrap_or_else(|| {
+            let power: f32 = self.now.0.iter().map(|x| x * x).sum();
+            10.0 * (power / self.now.0.len().max(1) as f32).max(1e-12).log10()
+        });
+        let to = Listening {
+            frequency,
+            mode,
+            squelch_db: to.squelch_db.filter(|_| self.now.1.is_some()),
+            processing: Default::default(),
+        };
+        let used = Some((level, to.squelch_db.is_none_or(|s| level >= s)));
+        let gain = 10f32.powf(self.volume_db / 20.0);
+        let sound: Vec<f32> = (self.now.0.iter())
+            .map(|x| (x * gain).clamp(-1.0, 1.0))
+            .collect();
+        if let Some(tape) = &mut self.tape {
+            self.tape_problem = self.problem.clone();
+            if let Err(e) = tape.take(&sound, used, &to) {
+                self.tape_problem = Some(e.to_string());
+            }
+        }
+    }
+
+    fn sound(&mut self) -> Vec<f32> {
         if self.rig.is_none() {
             return Vec::new();
         }
@@ -243,24 +307,43 @@ impl Radio for Transceiver {
             (self.ears, self.tried, self.problem) = (None, None, None);
         }
         // Whoever comes finds the radio as it is, and does not move it by coming.
-        self.wish = None;
+        self.wishes.clear();
+        self.now = Default::default();
     }
 
-    fn want(&mut self, wanted: &Wanted) {
-        self.squelch_db = wanted.squelch_db;
-        if let (Some((_, frequency, mode)), Some(rig)) = (self.wish, &self.rig) {
-            if mode != wanted.mode {
-                rig.set_mode(for_radio(wanted.mode));
+    fn want(&mut self, who: Who, wanted: &Wanted, holds: bool) -> bool {
+        let mut done = true;
+        if let (Some(last), Some(rig)) = (self.wishes.get(&who), &self.rig) {
+            let (mode, frequency) = (wanted.mode, wanted.frequency);
+            if last.mode != mode && holds {
+                rig.set_mode(for_radio(mode));
             }
-            if frequency != wanted.frequency {
-                rig.set_frequency(wanted.frequency);
+            if last.frequency != frequency && holds {
+                rig.set_frequency(frequency);
             }
+            // It receives only one frequency, for all.
+            done = holds || (last.frequency, last.mode) == (frequency, mode);
         }
-        self.wish = Some((wanted.number, wanted.frequency, wanted.mode));
+        let wish = Wish {
+            number: wanted.number,
+            frequency: wanted.frequency,
+            mode: wanted.mode,
+            squelch_db: wanted.squelch_db,
+        };
+        self.wishes.insert(who, wish);
+        done
     }
 
-    fn state(&mut self) -> Option<State> {
-        let (number, frequency, mode) = self.wish?;
+    fn forget(&mut self, who: Who) {
+        self.wishes.remove(&who);
+    }
+
+    /// The sound does not have more in it.
+    fn show(&mut self, _: usize) {}
+
+    fn state(&mut self, who: Who) -> Option<State> {
+        let wish = self.wishes.get(&who)?;
+        let (number, frequency, mode) = (wish.number, wish.frequency, wish.mode);
         let status = self.rig.as_ref().map(Rig::status).unwrap_or_default();
         let problem = match status.connection.clone() {
             Connection::Retrying(why) | Connection::Refused(why) => {
@@ -274,7 +357,9 @@ impl Radio for Transceiver {
         let (frequency, mode) = there.map_or((frequency, mode), |t| (t.0, t.1));
         if number > 0 {
             // Turned at the radio. The next wish is compared with this.
-            self.wish = Some((number, frequency, mode));
+            if let Some(wish) = self.wishes.get_mut(&who) {
+                (wish.frequency, wish.mode) = (frequency, mode);
+            }
         }
         let is_there = status.connection == Connection::Connected;
         Some(State {
@@ -298,14 +383,14 @@ impl Radio for Transceiver {
             width: None,
             delivery: 1.0,
             sender: None,
+            share: None,
         })
     }
 
-    fn hear(&mut self) -> (Vec<f32>, f32, bool) {
-        let mut sound = self.listen();
+    fn listen(&mut self) {
+        let sound = self.sound();
         let there = self.there();
         let level = there.as_ref().and_then(|t| t.2.level);
-        let level_db = level.map_or(-100.0, |l| S9 + l);
         if let Some((frequency, mode, _)) = there
             && let Some((center, turned)) = part(frequency, mode)
         {
@@ -324,17 +409,62 @@ impl Radio for Transceiver {
                 });
             });
         }
+        self.now = (sound, level.map(|l| S9 + l));
+        self.tend();
+    }
+
+    fn hear(&mut self, who: Who) -> Heard {
+        let (sound, level) = &self.now;
+        let squelch = self.wishes.get(&who).and_then(|w| w.squelch_db);
         // A radio without a meter has its own squelch.
-        let open = level.is_none() || self.squelch_db.is_none_or(|s| level_db >= s);
-        let gain = 10f32.powf(self.volume_db / 20.0);
-        for x in &mut sound {
-            *x = if open {
-                (*x * gain).clamp(-1.0, 1.0)
-            } else {
-                0.0
-            };
+        let open = level.is_none_or(|level| squelch.is_none_or(|s| level >= s));
+        let gain = match open {
+            true => 10f32.powf(self.volume_db / 20.0),
+            false => 0.0,
+        };
+        Heard {
+            sound: sound.iter().map(|x| (x * gain).clamp(-1.0, 1.0)).collect(),
+            level_db: level.unwrap_or(-100.0),
+            open,
         }
-        (sound, level_db, open)
+    }
+
+    fn record(&mut self, takes: Vec<Take>) {
+        if takes.first() != self.takes.first() {
+            (self.tape, self.tape_problem) = (None, None);
+        }
+        self.takes = takes;
+    }
+
+    fn taken(&self) -> Vec<Taken> {
+        let how = |(place, take): (usize, &Take)| {
+            let (file, files) = self.tape.as_ref().map(SoundTape::made).unwrap_or_default();
+            let name = file.as_ref().and_then(|f| f.path.file_name());
+            match place {
+                0 => Taken {
+                    id: take.id,
+                    files,
+                    growing: name
+                        .map(|n| n.to_string_lossy().into())
+                        .into_iter()
+                        .collect(),
+                    hears: file.is_some(),
+                    problem: self.tape_problem.clone(),
+                    ..Default::default()
+                },
+                _ => Taken {
+                    id: take.id,
+                    problem: Some("A transceiver records one thing at a time".into()),
+                    ..Default::default()
+                },
+            }
+        };
+        self.takes.iter().enumerate().map(how).collect()
+    }
+
+    fn width(&self) -> f64 {
+        // One frequency at a time.
+        0.0
     }
 
     fn views(&mut self) -> Vec<View> {
@@ -554,7 +684,7 @@ mod tests {
     fn wait(radio: &mut Transceiver, what: &str, done: impl Fn(&State) -> bool) -> State {
         let end = Instant::now() + Duration::from_secs(8);
         loop {
-            let state = radio.state().unwrap();
+            let state = radio.state(1).unwrap();
             if done(&state) {
                 return state;
             }
@@ -568,14 +698,14 @@ mod tests {
         let (address, there) = radio();
         let mut radio = Transceiver::with(address, whistle(1000.0), 0.0);
         radio.switch(true);
-        assert_eq!(radio.state(), None);
-        radio.want(&wanted(1, 145.5e6, Mode::Nfm));
+        assert_eq!(radio.state(1), None);
+        radio.want(1, &wanted(1, 145.5e6, Mode::Nfm), true);
         let state = wait(&mut radio, "the start", |s| s.number == 1);
         assert_eq!((state.frequency, state.mode), (7.1e6, Mode::Lsb));
         assert_eq!(state.receiver.unwrap().name, "Transceiver");
         assert_eq!(there.lock().unwrap().0, 7.1e6);
 
-        radio.want(&wanted(2, 14.2e6, Mode::Usb));
+        radio.want(1, &wanted(2, 14.2e6, Mode::Usb), true);
         let state = wait(&mut radio, "tuned by the app", |s| s.number == 2);
         assert_eq!((state.frequency, state.mode), (14.2e6, Mode::Usb));
         assert_eq!(*there.lock().unwrap(), (14.2e6, "USB".into()));
@@ -586,17 +716,26 @@ mod tests {
         // The app has taken it over and wants something else. That does not tune.
         let mut other = wanted(3, 14.21e6, Mode::Usb);
         other.squelch_db = Some(-70.0);
-        radio.want(&other);
+        radio.want(1, &other, true);
         wait(&mut radio, "the squelch", |s| s.number == 3);
         assert_eq!(there.lock().unwrap().0, 14.21e6);
 
+        // Another device hears the same and does not turn it.
+        assert!(radio.want(2, &wanted(1, 145.5e6, Mode::Nfm), false));
+        assert!(!radio.want(2, &wanted(2, 145.6e6, Mode::Nfm), false));
+        let state = radio.state(2).unwrap();
+        assert_eq!((state.number, state.frequency), (2, 14.21e6));
+        radio.listen();
+        assert_eq!(radio.hear(1).sound.len(), radio.hear(2).sound.len());
+
         // The next app finds it as it is.
         radio.switch(true);
-        radio.want(&wanted(1, 145.5e6, Mode::Nfm));
+        radio.want(1, &wanted(1, 145.5e6, Mode::Nfm), true);
         let state = wait(&mut radio, "the next app", |s| s.number == 1);
         assert_eq!(state.frequency, 14.21e6);
         radio.switch(false);
-        assert!(radio.hear().0.is_empty());
+        radio.listen();
+        assert!(radio.hear(1).sound.is_empty());
     }
 
     fn order(what: What, mode: Mode) -> Order {
@@ -633,7 +772,7 @@ mod tests {
         let mut radio = Transceiver::with(address, whistle(1000.0), 0.0);
         radio.way_out = ("to the radio".into(), 1.0);
         radio.switch(true);
-        radio.want(&wanted(1, 7.1e6, Mode::Lsb));
+        radio.want(1, &wanted(1, 7.1e6, Mode::Lsb), true);
         wait(&mut radio, "the start", |s| s.number == 1);
         let end = Instant::now() + Duration::from_secs(8);
         while radio.sender().is_none() {
@@ -710,13 +849,14 @@ mod tests {
             there.lock().unwrap().1 = name.into();
             let mut radio = Transceiver::with(address, whistle(1000.0), 20.0);
             radio.switch(true);
-            radio.want(&wanted(1, 7.1e6, mode));
+            radio.want(1, &wanted(1, 7.1e6, mode), true);
             let state = wait(&mut radio, "the start", |s| s.number == 1);
             let mut views = Vec::new();
             for _ in 0..60 {
-                let (sound, level, open) = radio.hear();
-                assert_eq!((level, open), (S9 - 12.0, true));
-                let most = sound.iter().fold(0.0f32, |m, x| m.max(*x));
+                radio.listen();
+                let heard = radio.hear(1);
+                assert_eq!((heard.level_db, heard.open), (S9 - 12.0, true));
+                let most = heard.sound.iter().fold(0.0f32, |m, x| m.max(*x));
                 assert!((0.95..=1.0).contains(&most), "20 dB louder: {most}");
                 views.extend(radio.views());
             }
@@ -738,17 +878,18 @@ mod tests {
         quiet.switch(true);
         let mut wish = wanted(1, 7.1e6, Mode::Lsb);
         wish.squelch_db = Some(-40.0);
-        quiet.want(&wish);
+        quiet.want(1, &wish, true);
         wait(&mut quiet, "the start", |s| s.number == 1);
-        let (sound, _, open) = quiet.hear();
-        assert!(!open && sound.iter().all(|x| *x == 0.0));
+        quiet.listen();
+        let heard = quiet.hear(1);
+        assert!(!heard.open && heard.sound.iter().all(|x| *x == 0.0));
 
         let (address, _) = radio();
         let nothing = Box::new(|| Err("There is no microphone".to_string()));
         let mut deaf = Transceiver::with(address, nothing, 0.0);
         deaf.switch(true);
-        deaf.want(&wanted(1, 7.1e6, Mode::Lsb));
-        deaf.hear();
+        deaf.want(1, &wanted(1, 7.1e6, Mode::Lsb), true);
+        deaf.listen();
         let state = wait(&mut deaf, "the start", |s| s.number == 1);
         assert!(state.problem.unwrap().contains("no microphone"));
     }

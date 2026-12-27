@@ -37,9 +37,8 @@ fn shack() -> (Shack, String) {
         listen: Ipv4Addr::LOCALHOST.into(),
         port: 0,
         findable: false,
-        radio: server.start().0,
-        transceiver: None,
-        tailnet: None,
+        radios: vec![server.start().0],
+        ..Config::default()
     })
     .unwrap();
     let address = format!("station://{}", shack.address());
@@ -366,7 +365,7 @@ fn shares_the_radio_with_one_switch(cx: &mut TestAppContext) {
     let used = (0..100).any(|_| {
         app.wait(0.1);
         let told = app.call("remote_stations", json!({"search": false}));
-        let name = told["sharing"]["used_by"].as_str();
+        let name = told["sharing"]["used_by"][0].as_str();
         name.is_some_and(|name| name.starts_with("Perfect SDR on"))
     });
     assert!(used, "nobody came");
@@ -395,6 +394,89 @@ fn shares_the_radio_with_one_switch(cx: &mut TestAppContext) {
     assert!(back, "the radio does not come back");
 }
 
+/// Two devices at one station that has two radios: the page shows them, and the band can be taken over.
+#[gpui::test]
+fn shares_a_station_and_takes_over_the_band(cx: &mut TestAppContext) {
+    use perfect_sdr_engine::{Access, Engine, Settings};
+    let server = || {
+        let server = spy::Server {
+            station: 145.5e6,
+            rate: 2_400_000,
+            range: (24_000_000, 1_700_000_000),
+            fixed: None,
+        };
+        server.start().0
+    };
+    let shack = Shack::start(&Config {
+        password: SECRET.into(),
+        listen: Ipv4Addr::LOCALHOST.into(),
+        port: 0,
+        findable: false,
+        radios: vec![server(), server()],
+        ..Config::default()
+    })
+    .unwrap();
+    let address = format!("station://{}", shack.address());
+    let (other, _audio) = Engine::start(Settings::default());
+    other.set_access(Access {
+        password: SECRET.into(),
+        name: "Other".into(),
+        ..Default::default()
+    });
+    other.set_frequency(145.5e6);
+    other.connect(&address);
+    let mut app = Running::start(cx, Device::Computer);
+    let ready = (0..100).any(|_| {
+        app.wait(0.1);
+        other.status().station.is_some_and(|s| s.share.is_some())
+    });
+    assert!(ready, "the other device does not get in");
+
+    let connect =
+        |address: &str| json!({"action": "connect", "radio": address, "password": SECRET});
+    app.call("radio", connect(&address));
+    app.until("the radio is not there", |s| {
+        s["radios"].to_string().contains("SpyServer")
+    });
+    app.call("receiver", json!({"frequency_hz": 435e6, "mode": "NFM"}));
+    let said = (0..100).any(|_| {
+        app.wait(0.1);
+        app.look(|s| {
+            s.notice
+                .as_ref()
+                .is_some_and(|n| n.0.starts_with("Other moves"))
+        })
+    });
+    assert!(said, "nothing is said about the other device");
+    let used = app.call("remote_stations", json!({"search": false}))["in_use"][0].clone();
+    assert_eq!(used["band_moved_by"], "Other");
+    assert_eq!(used["radios"].as_array().unwrap().len(), 2, "{used}");
+    app.look(Station::press_notice);
+    let moved = (0..100).any(|_| {
+        app.wait(0.1);
+        (other.status().settings.center - 435e6).abs() < 2e6
+    });
+    assert!(moved, "the band does not move");
+    app.until("the own frequency is not kept", |s| {
+        s["receivers"].to_string().contains("435000000")
+    });
+
+    // The other radio of the station is one more in the app, with the same password.
+    let second = used["radios"][1]["address"].as_str().unwrap();
+    app.call("radio", json!({"action": "connect", "radio": second}));
+    let both = (0..100).any(|_| {
+        app.wait(0.1);
+        let told = app.call("remote_stations", json!({"search": false}));
+        told["in_use"].as_array().unwrap().len() == 2
+    });
+    assert!(both, "the second radio is not used");
+    app.look(|s| {
+        s.show_remote();
+        assert_eq!(s.known_stations().len(), 1);
+    });
+    app.wait(0.3);
+}
+
 /// With a radio that transmits at the station. The person there allows it first, and the one with the app after that.
 #[gpui::test]
 fn sends_with_the_radio_of_the_station(cx: &mut TestAppContext) {
@@ -404,7 +486,7 @@ fn sends_with_the_radio_of_the_station(cx: &mut TestAppContext) {
         listen: Ipv4Addr::LOCALHOST.into(),
         port: 0,
         findable: false,
-        radio: radio.address(),
+        radios: vec![radio.address()],
         ..Config::default()
     })
     .unwrap();
