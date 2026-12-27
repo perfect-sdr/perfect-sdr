@@ -8,7 +8,7 @@ use toml::{Table, Value};
 
 use crate::country::Countries;
 use crate::lists::{Known, List};
-use crate::qso::{BANDS, Class, Kind, Proof, Qso, SATELLITE, band_name};
+use crate::qso::{BANDS, Class, Kind, MODES, Proof, Proofs, Qso, SATELLITE, band_name};
 use crate::worked::Status;
 
 /// Which contacts through satellites count.
@@ -69,14 +69,84 @@ pub struct Award {
 pub struct Filter {
     pub band: Option<&'static str>,
     pub class: Option<Class>,
+    /// A single one of [`MODES`].
+    pub mode: Option<&'static str>,
+    /// The first and the last day, as 20260101; 0 is open.
+    pub from: u32,
+    pub to: u32,
+    /// What counts as confirmed, instead of what the award says.
+    pub proofs: Option<Proofs>,
+    /// Leaves out countries that were deleted from the DXCC list.
+    pub current_only: bool,
+}
+
+/// Where a thing stands with the sponsor of an award. The later is the better.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
+pub enum Stage {
+    /// Worked at most, so nothing can be sent in.
+    #[default]
+    Worked,
+    /// Confirmed, and nobody asked for the credit.
+    NotSubmitted,
+    Submitted,
+    Granted,
+}
+
+impl Stage {
+    pub const ALL: [Stage; 4] = [
+        Stage::Worked,
+        Stage::NotSubmitted,
+        Stage::Submitted,
+        Stage::Granted,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Stage::Worked => "Worked",
+            Stage::NotSubmitted => "Not submitted",
+            Stage::Submitted => "Submitted",
+            Stage::Granted => "Granted",
+        }
+    }
 }
 
 /// How it stands with one thing on one band.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Cell {
     pub status: Status,
+    pub stage: Stage,
     /// The id of the best contact.
     pub contact: String,
+    /// Those of the first and the last one by date.
+    pub oldest: String,
+    pub newest: String,
+    /// All of them, the oldest first.
+    pub contacts: Vec<String>,
+}
+
+/// The numbers of an award or of a part of it. `confirmed` is the sum of the last three.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Totals {
+    pub worked: usize,
+    pub confirmed: usize,
+    /// Worked, and not confirmed.
+    pub need_qsl: usize,
+    /// Not worked, or None if nobody knows all there is.
+    pub missing: Option<usize>,
+    pub not_submitted: usize,
+    pub submitted: usize,
+    pub granted: usize,
+}
+
+/// A line in the table of totals.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Row {
+    pub label: String,
+    /// Counts what is behind the line.
+    pub filter: Filter,
+    pub totals: Totals,
+    /// The next number to reach.
+    pub need: Option<usize>,
 }
 
 /// A number that has to be reached.
@@ -113,9 +183,21 @@ pub struct Tally {
     pub scores: Vec<Score>,
     /// Keys of what is known and not worked.
     pub missing: Vec<String>,
+    totals: Totals,
 }
 
 impl Tally {
+    /// The numbers of a line of the table. An award that counts each band by itself counts cells.
+    pub fn totals(&self) -> Totals {
+        self.totals
+    }
+
+    /// The best stage of a thing on any band.
+    pub fn stage(&self, key: &str) -> Stage {
+        let cells = self.items.get(key).into_iter().flat_map(BTreeMap::values);
+        cells.map(|c| c.stage).max().unwrap_or_default()
+    }
+
     pub fn status(&self, key: &str) -> Status {
         let cells = self.items.get(key).into_iter().flat_map(BTreeMap::values);
         cells.map(|c| c.status).max().unwrap_or_default()
@@ -379,12 +461,104 @@ impl Award {
             && q.day() >= self.since.as_str()
             && filter.band.is_none_or(band)
             && filter.class.is_none_or(|c| q.class == Some(c))
+            && filter.mode.is_none_or(|m| q.mode == Some(m))
+            && q.date >= filter.from
+            && (filter.to == 0 || q.date <= filter.to)
     }
 
-    fn is_confirmed(&self, q: &Qso) -> bool {
+    fn is_confirmed(&self, q: &Qso, filter: &Filter) -> bool {
+        if let Some(proofs) = filter.proofs {
+            return q.has_any(proofs);
+        }
         self.confirm.is_empty()
             || self.confirm.iter().any(|p| q.has(*p))
             || !self.credit.is_empty() && q.has_credit(&self.credit)
+    }
+
+    /// Whether each thing counts again on each band.
+    fn counts_cells(&self) -> bool {
+        self.per_band || self.each_band || !self.band_need.is_empty()
+    }
+
+    /// The names that ADIF has for the credits of a contact in this part of the award.
+    pub fn credits(&self, q: &Qso, row: &Filter) -> Vec<String> {
+        if self.credit.is_empty() {
+            return Vec::new();
+        }
+        let end = match row {
+            _ if row.band.is_some() || self.counts_cells() => match q.band {
+                Some(SATELLITE) => "_SATELLITE",
+                _ => "_BAND",
+            },
+            _ if row.class.is_some() || row.mode.is_some() => "_MODE",
+            _ => "",
+        };
+        vec![format!("{}{end}", self.credit)]
+    }
+
+    /// In which stage a confirmed contact is.
+    fn stage_of(&self, q: &Qso, filter: &Filter) -> Stage {
+        let credits = self.credits(q, filter);
+        let has = |field: &str| credits.iter().any(|c| q.names_credit(field, c));
+        if has("CREDIT_GRANTED") {
+            Stage::Granted
+        } else if has("CREDIT_SUBMITTED") {
+            Stage::Submitted
+        } else {
+            Stage::NotSubmitted
+        }
+    }
+
+    /// All lines of the table of totals: everything, the kinds of modes, single modes, and the bands.
+    pub fn rows(
+        &self,
+        log: &[Qso],
+        base: Filter,
+        countries: &Countries,
+        list: Option<&BTreeMap<String, Known>>,
+    ) -> Vec<Row> {
+        let row = |label: &str, filter: Filter| {
+            let tally = self.count(log, filter, countries, list);
+            Row {
+                label: label.into(),
+                filter,
+                totals: tally.totals(),
+                need: tally.scores.first().and_then(|s| s.need),
+            }
+        };
+        let mut all = vec![row("Mixed", base)];
+        if base.class.is_none() && base.mode.is_none() {
+            for class in Class::ALL {
+                let filter = Filter {
+                    class: Some(class),
+                    ..base
+                };
+                all.push(row(class.label(), filter));
+            }
+            for mode in MODES.into_iter().filter(|m| *m != "CW") {
+                let filter = Filter {
+                    mode: Some(mode),
+                    ..base
+                };
+                let row = row(mode, filter);
+                if row.totals.worked > 0 {
+                    all.push(row);
+                }
+            }
+        }
+        if base.band.is_none() {
+            for band in BANDS.into_iter().chain([SATELLITE]) {
+                let filter = Filter {
+                    band: Some(band),
+                    ..base
+                };
+                let row = row(band, filter);
+                if row.totals.worked > 0 {
+                    all.push(row);
+                }
+            }
+        }
+        all
     }
 
     /// Everything that can be collected, as far as it is known.
@@ -448,12 +622,16 @@ impl Award {
         for q in log.into_iter().filter(|q| self.takes(q, filter)) {
             for key in q.keys(self.counts) {
                 let key = self.same.get(&key).cloned().unwrap_or(key);
+                let is_entity = filter.current_only && self.counts == Kind::Entity;
+                if is_entity && key.parse().is_ok_and(|n| countries.entity(n).is_none()) {
+                    continue;
+                }
                 // A state that does not exist is a mistake in the logbook.
                 if closed.as_ref().is_none_or(|c| c.contains(key.as_str())) {
                     found
                         .entry(key)
                         .or_default()
-                        .push((q, self.is_confirmed(q)));
+                        .push((q, self.is_confirmed(q, &filter)));
                 }
             }
         }
@@ -477,7 +655,8 @@ impl Award {
         }
         let mut tally = Tally::default();
         let (mut worked_points, mut confirmed_points) = (0, 0);
-        for (key, all) in found {
+        for (key, mut all) in found {
+            all.sort_by_key(|(q, _)| q.at);
             if self.points {
                 let worth = list
                     .and_then(|l| l.get(&key))
@@ -491,18 +670,21 @@ impl Award {
             }
             let cells = tally.items.entry(key).or_default();
             for (q, confirmed) in all {
-                let status = if confirmed {
-                    Status::Confirmed
+                let (status, stage) = if confirmed {
+                    (Status::Confirmed, self.stage_of(q, &filter))
                 } else {
-                    Status::Worked
+                    (Status::Worked, Stage::Worked)
                 };
                 let cell: &mut Cell = cells.entry(q.band.unwrap_or("")).or_default();
-                if status > cell.status {
-                    *cell = Cell {
-                        status,
-                        contact: q.id.clone(),
-                    };
+                if (status, stage) > (cell.status, cell.stage) {
+                    (cell.status, cell.stage) = (status, stage);
+                    cell.contact = q.id.clone();
                 }
+                if cell.contacts.is_empty() {
+                    cell.oldest = q.id.clone();
+                }
+                cell.newest = q.id.clone();
+                cell.contacts.push(q.id.clone());
             }
         }
         let bands: BTreeSet<usize> = tally
@@ -518,6 +700,7 @@ impl Award {
                 .or((i == BANDS.len()).then_some(SATELLITE))
         };
         tally.bands = bands.into_iter().filter_map(name).collect();
+        let all_there_is = universe.len();
         tally.missing = universe
             .into_iter()
             .filter(|k| !tally.items.contains_key(k))
@@ -578,6 +761,26 @@ impl Award {
                 confirmed,
                 need,
             }]
+        };
+        let best = |cells: &BTreeMap<&str, Cell>| cells.values().map(|c| c.stage).max();
+        let stages: Vec<Stage> = if self.counts_cells() {
+            let cells = tally.items.values().flat_map(BTreeMap::iter);
+            cells
+                .filter(|c| !c.0.is_empty())
+                .map(|c| c.1.stage)
+                .collect()
+        } else {
+            tally.items.values().filter_map(best).collect()
+        };
+        let of = |stage| stages.iter().filter(|s| **s == stage).count();
+        tally.totals = Totals {
+            worked: stages.len(),
+            confirmed: stages.len() - of(Stage::Worked),
+            need_qsl: of(Stage::Worked),
+            missing: (all_there_is > 0).then_some(tally.missing.len()),
+            not_submitted: of(Stage::NotSubmitted),
+            submitted: of(Stage::Submitted),
+            granted: of(Stage::Granted),
         };
         tally
     }
@@ -663,12 +866,68 @@ mod tests {
         ];
         let countries = Countries::default();
         let items = |band, class| {
-            let tally = award("dxcc").count(&log, Filter { band, class }, &countries, None);
+            let tally = award("dxcc").count(
+                &log,
+                Filter {
+                    band,
+                    class,
+                    ..Default::default()
+                },
+                &countries,
+                None,
+            );
             tally.items.into_keys().collect::<Vec<_>>()
         };
         assert_eq!(items(Some("20 m"), None), ["230"]);
         assert_eq!(items(None, Some(Class::Cw)), ["206"]);
         assert!(items(Some("20 m"), Some(Class::Cw)).is_empty());
+    }
+
+    #[test]
+    fn a_contact_is_in_one_stage() {
+        let log = [
+            qso("CALL=DL1ABC BAND=20m MODE=SSB QSO_DATE=20260103 LOTW_QSL_RCVD=Y"),
+            qso(
+                "CALL=DL2ABC BAND=20m MODE=CW QSO_DATE=20260101 QSL_RCVD=Y CREDIT_SUBMITTED=DXCC:lotw&card",
+            ),
+            qso(
+                "CALL=F1ABC BAND=20m MODE=FT8 QSO_DATE=20260102 CREDIT_GRANTED=DXCC:lotw,DXCC_BAND",
+            ),
+            qso("CALL=G1ABC BAND=40m MODE=USB QSO_DATE=20260102 EQSL_QSL_RCVD=Y"),
+        ];
+        let (award, countries) = (award("dxcc"), Countries::default());
+        let rows = award.rows(&log, Filter::default(), &countries, None);
+        let labels: Vec<&str> = rows.iter().map(|r| r.label.as_str()).collect();
+        assert_eq!(
+            labels,
+            [
+                "Mixed", "Phone", "CW", "Digital", "SSB", "FT8", "40 m", "20 m"
+            ]
+        );
+        let t = rows[0].totals;
+        assert_eq!((t.worked, t.confirmed, t.need_qsl), (3, 2, 1));
+        assert_eq!((t.not_submitted, t.submitted, t.granted), (0, 1, 1));
+        assert_eq!(t.missing, Some(337));
+        // Asked for the country, not for the band.
+        let t = rows[7].totals;
+        assert_eq!((t.not_submitted, t.submitted, t.granted), (1, 0, 1));
+        let tally = award.count(&log, Filter::default(), &countries, None);
+        assert_eq!(tally.stage("230"), Stage::Submitted);
+        let cell = &tally.items["230"]["20 m"];
+        assert!(cell.oldest.contains("DL2ABC") && cell.newest.contains("DL1ABC"));
+        assert_eq!((cell.contacts.len(), &cell.contact), (2, &cell.oldest));
+        let only = |filter| award.count(&log, filter, &countries, None).totals();
+        let days = Filter {
+            from: 20260102,
+            to: 20260102,
+            ..Default::default()
+        };
+        assert_eq!(only(days).worked, 2);
+        let eqsl = Filter {
+            proofs: Some(Proofs::of(&[Proof::Eqsl])),
+            ..Default::default()
+        };
+        assert_eq!(only(eqsl).confirmed, 1);
     }
 
     #[test]
