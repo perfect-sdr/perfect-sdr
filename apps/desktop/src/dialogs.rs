@@ -276,6 +276,7 @@ fn all_items(page: &str, way: &str) -> Vec<(&'static str, Item)> {
                     Some(("Load now", Station::update_propagation))
                 }),
             ),
+            (crate::broadcast::ON_SCOPE, Check),
             ("Map", Heading),
             ("Map band", Options),
             ("Heard paths", Check),
@@ -1316,6 +1317,7 @@ dim(crate::phone::KINDS)
             schedule::REPEAT => schedule::REPEATS,
             schedule::MODE => return Mode::ALL.map(|m| m.label()).to_vec(),
             _ if let Some(all) = crate::cluster::entries(name) => return all,
+            _ if let Some(all) = crate::broadcast::entries(name) => return all,
             _ => {
                 return crate::log_tools::entries(name)
                     .unwrap_or_else(|| crate::scan::entries(name));

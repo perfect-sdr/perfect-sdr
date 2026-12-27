@@ -6,6 +6,7 @@
 //! a computer where the real app is in use. The radios are those that make up their signals.
 
 mod awards;
+mod broadcast;
 mod cards;
 mod digital;
 mod everywhere;
@@ -161,6 +162,15 @@ fn load() {
         "14\tKN\tFN\t400\t7800\t41.0\t29.0\t41.0\t-74.0\n\
          14\tJO\tKN\t90\t1900\t51.0\t9.0\t41.0\t29.0\n\
          7\tJN\tKN\t60\t1500\t47.0\t9.0\t41.0\t29.0\n",
+    );
+    // Stations that are always there, and one that never is.
+    let season = perfect_sdr_propagation::schedule::Season::at(now());
+    write(
+        &format!("propagation/{}", season.file()),
+        "6070;0000-2400;;D;Test Radio One;D,E;Eu;r;1;;\n\
+         9500;0000-2400;;B;Test Radio Two;P;SAm;;1;;\n\
+         9502;0000-2400;irr;D;Test Radio Three;TU;ME;/PHL-t;1;;\n\
+         9600;0000-2400;alt;D;Test Radio Four;E;Eu;xx;1;;\n",
     );
     let hour = |i: u64| {
         let time = now() as u64 - i * 3600;

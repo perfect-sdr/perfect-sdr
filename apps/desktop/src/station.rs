@@ -24,6 +24,7 @@ use perfect_sdr_orbit::Location;
 
 use crate::address::{self, Finder};
 use crate::borders::{Border, Pull};
+use crate::broadcast::{self, Broadcasts};
 use crate::cards::{self, Cards};
 use crate::catalog::{self, Catalog};
 use crate::choice::{At, Choice, next_number};
@@ -730,7 +731,7 @@ pub const FORM: [&str; 12] = [
 pub const SENT_MHZ: &str = "Sent on MHz";
 
 /// Switches that are on at the start.
-pub const ON: [&str; 33] = [
+pub const ON: [&str; 35] = [
     crate::ft8::send::LOG,
     crate::lookup::ITSELF,
     "Controls",
@@ -764,6 +765,8 @@ pub const ON: [&str; 33] = [
     "List of space stations",
     update::BY_ITSELF,
     cluster::ON_SCOPE,
+    broadcast::ON_SCOPE,
+    broadcast::ON_NOW,
 ];
 
 /// Of these, what a computer leaves away until somebody wants to see it. An iPad shows them.
@@ -935,6 +938,8 @@ pub struct Station {
     pub scan: Scan,
     /// Who is on the air where, see `cluster.rs`.
     pub cluster: Cluster,
+    /// Which shortwave stations send when, see `broadcast.rs`.
+    pub broadcasts: Broadcasts,
     /// Position of the followed satellite in [`SATELLITES`], and whether it was in view a moment ago.
     pub tracked: usize,
     pub was_up: bool,
@@ -1132,6 +1137,7 @@ impl Station {
                 (cluster::CALL, String::new()),
                 (cluster::COMMENT, String::new()),
                 (cluster::LINE, String::new()),
+                (broadcast::FIND, String::new()),
                 (transmit::TEXT, String::new()),
                 (transmit::SHIFT, String::new()),
                 (transmit::SEND_MHZ, String::new()),
@@ -1291,6 +1297,9 @@ impl Station {
                 (cluster::SOURCE, "All"),
                 (cluster::AGE, "30 min"),
                 (cluster::WORTH, "All"),
+                (broadcast::BAND, "All"),
+                (broadcast::LANGUAGE, "All"),
+                (broadcast::ORDER, broadcast::ORDERS[0]),
             ])
             .into_iter()
             .chain(rotor::OPTIONS)
@@ -1330,6 +1339,7 @@ impl Station {
             transponder: Transponder::default(),
             scan: Scan::new(),
             cluster: Cluster::default(),
+            broadcasts: Broadcasts::new(),
             tracked: 0,
             was_up: true,
             went_to: None,
@@ -1545,6 +1555,7 @@ impl Station {
         self.at(At::On(Screen::Satellites), Self::note_transponder);
         self.at(At::On(self.talking_screen()), Self::follow_transponder);
         self.follow_propagation(cx);
+        self.follow_broadcasts();
         self.follow_cluster();
         self.follow_log_tools();
         self.follow_cards(cx);
@@ -3334,7 +3345,7 @@ impl Station {
         }
         let scope = self.radio(device).map(|r| r.scope.clone());
         if let Some((call, hz)) = scope.and_then(|s| s.borrow().flag_at(position)) {
-            return self.take_flag(device, &call, hz);
+            return self.take_name(device, &call, hz);
         }
         if self.grab_box(device, position) {
             self.dragging = Some(Drag::Box);

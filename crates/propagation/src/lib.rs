@@ -11,6 +11,7 @@
 pub mod around;
 pub mod beacons;
 pub mod reports;
+pub mod schedule;
 pub mod space;
 pub mod sun;
 mod verdict;

@@ -22,6 +22,7 @@ use crate::windows::{Inside, Module};
 use crate::words::prelude::*;
 
 mod air;
+mod air_broadcast;
 mod awards;
 mod ft8;
 pub mod globe;
@@ -79,6 +80,8 @@ pub struct Phone {
     satellite_globe: Globe,
     contact_globe: Globe,
     air_globe: Globe,
+    /// The page of the shortwave stations shows its filters and not the list.
+    broadcast_filters: bool,
     /// The keys for a frequency lie over the page.
     keys: bool,
     /// The keyboard leaves so little of a phone on its side that only the field and what is around it have room.

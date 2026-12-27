@@ -333,6 +333,16 @@ Your location is not sent: everybody asks for the whole world, and the app picks
 are our own estimate from how many parts of the world were reached. **wspr.live does not allow commercial use**, so
 whoever sells an app made from this one needs another source.
 
+### Shortwave stations
+
+Propagation, Broadcast shows which stations send on shortwave now, in which language, for whom and from where, with the distance
+to the transmitter. Press a line to listen. Search and choose by band and language, or let the list follow the frequency of the
+receiver. On a computer the list can stand beside the waterfall in a window of its own (View, Shortwave stations), and the
+waterfall shows the names of the stations at their frequencies.
+
+The schedules are those of [EiBi](http://www.eibispace.de), collected by Eike Bierwirth and free for everybody. The app loads the file of the
+season when the list is opened for the first time and then once a week, and works without internet from then on.
+
 ### DX spots
 
 The DX spots screen shows who is on the air where, as a list and as a map of a band. Press a callsign to listen there; it also

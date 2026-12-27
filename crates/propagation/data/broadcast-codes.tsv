@@ -1,0 +1,2498 @@
+# Codes of the EiBi shortwave schedules, shortened from http://www.eibispace.de/dx/README.TXT by Eike Bierwirth.
+# He allows everybody to use, copy and distribute his files, also within other software.
+# L language, C country (ITU), S transmitter site: country, code, name, latitude, longitude.
+L	-CW	Morse code
+L	-EC	Empty carrier
+L	-HF	Data for aircraft
+L	-MX	Music
+L	-TS	Time signal
+L	-TY	Teletype and data
+L	A	Arabic
+L	AB	Abkhaz
+L	AC	Aceh
+L	ACH	Achang
+L	AD	Adygea
+L	ADI	Adi
+L	AF	Afrikaans
+L	AFA	Afar
+L	AFG	Pashto and Dari
+L	AH	Amharic
+L	AJ	Adja
+L	AK	Akha
+L	AKL	Aklanon
+L	AL	Albanian
+L	ALG	Algerian
+L	AM	Amoy
+L	AMD	Tibetan Amdo
+L	Ang	Angelus
+L	AR	Armenian
+L	ARO	Aromanian
+L	ARU	Languages of Arunachal
+L	ASS	Assamese
+L	ASY	Assyrian
+L	ATS	Atsi
+L	Aud	Papal Audience
+L	AV	Avar
+L	AW	Awadhi
+L	AY	Aymara
+L	AZ	Azeri
+L	BAD	Badaga
+L	BAG	Bagri
+L	BAI	Bai
+L	BAJ	Bajau
+L	BAL	Balinese
+L	BAN	Banjar
+L	BAO	Baoulé
+L	BAR	Bari
+L	BAS	Bashkir
+L	BAY	Bayash
+L	BB	Braj Bhasa
+L	BC	Baluchi
+L	BE	Bengali
+L	BED	Bedawiyet
+L	BEM	Bemba
+L	BET	Bete
+L	BGL	Bagheli
+L	BH	Bhili
+L	BHN	Bahnar
+L	BHT	Bhatri
+L	BI	Bilen
+L	BID	Bidayuh languages
+L	BIS	Bisaya
+L	BJ	Bhojpuri
+L	BK	Balkarian
+L	BLK	Balkan Romani
+L	BLT	Balti
+L	BM	Bambara
+L	BNA	Borana Oromo
+L	BNG	Bangala
+L	BNI	Baniua
+L	BNJ	Banjari
+L	BNT	Bantawa
+L	BNY	Banyumasan
+L	BON	Bondo
+L	BOR	Boro
+L	BOS	Bosnian
+L	BR	Burmese
+L	BRA	Brahui
+L	BRB	Bariba
+L	BRU	Bru
+L	BSL	Bislama
+L	BT	Black Tai
+L	BTK	Batak-Toba
+L	BU	Bulgarian
+L	BUG	Bugis
+L	BUK	Bukharian
+L	BUN	Bundeli
+L	BUR	Buryat
+L	BUY	Bouyei
+L	BY	Belarusian
+L	C	Chinese
+L	CA	Cantonese
+L	CC	Chaochow
+L	CD	Chowdary
+L	CEB	Cebuano
+L	CH	Chin
+L	C-A	Chin-Asho
+L	C-D	Chin-Daai
+L	C-F	Chin-Falam
+L	C-H	Chin-Haka
+L	CHA	Cha'palaa
+L	CHE	Chechen
+L	CHG	Chhattisgarhi
+L	CHI	Chitrali
+L	C-K	Chin-Khumi
+L	C-M	Chin-Mro
+L	C-O	Chin-Thado
+L	CHR	Chrau
+L	CHU	Chuwabu
+L	C-T	Chin-Tidim
+L	C-Z	Chin-Zomin
+L	CKM	Chakma
+L	CKW	Chokwe
+L	COF	Cofan
+L	COK	Cook Islands Maori
+L	CR	Creole
+L	CRU	Chru
+L	CT	Catalan
+L	CV	Chuvash
+L	CVC	Chavacano
+L	CW	Chewa
+L	CZ	Czech
+L	D	German
+L	D-P	Lower German
+L	DA	Danish
+L	DAH	Dahayia
+L	DAO	Dao
+L	DAR	Dargwa
+L	DD	Dhodiya
+L	DEC	Deccan
+L	DEG	Degar
+L	DEN	Dendi
+L	DEO	Deori
+L	DES	Desiya
+L	DH	Dhivehi
+L	DI	Dinka
+L	DIM	Dimasa
+L	DIT	Ditamari
+L	DO	Dogri
+L	DR	Dari
+L	DU	Dusun
+L	DUN	Dungan
+L	DY	Dyula
+L	DZ	Dzongkha
+L	E	English
+L	EC	Eastern Cham
+L	EGY	Egyptian Arabic
+L	EO	Esperanto
+L	ES	Estonian
+L	EWE	Ewe
+L	F	French
+L	FA	Faroese
+L	FI	Finnish
+L	FJ	Fijian
+L	FON	Fon
+L	FP	Filipino
+L	FS	Persian
+L	FT	Fiote
+L	FU	Fulani
+L	FUJ	FutaJalon
+L	FUR	Fur
+L	GA	Garhwali
+L	GAG	Gagauz
+L	GAR	Garo
+L	GD	Greenlandic Inuktikut
+L	GE	Georgian
+L	GI	Gilaki
+L	GJ	Gujari
+L	GL	Galicic
+L	GM	Gamit
+L	GNG	Gurung
+L	GO	Gorontalo
+L	GON	Gondi
+L	GR	Greek
+L	GU	Gujarati
+L	GUA	Guaraní
+L	GUN	Gungbe
+L	GUR	Gurage
+L	GZ	Ge'ez
+L	HA	Hausa
+L	HAD	Hadiya
+L	HAR	Haryanvi
+L	HAS	Hassinya
+L	HB	Hebrew
+L	HD	Hindko
+L	HI	Hindi
+L	HIM	Himachali languages
+L	HK	Hakka
+L	HM	Hmong
+L	HMA	Hmar
+L	HMB	Hmong-Blue
+L	HMQ	Hmong
+L	HMW	Hmong-White
+L	HN	Hani
+L	HO	Ho
+L	HR	Croatian
+L	HRE	Hre
+L	HU	Hungarian
+L	HUI	Hui
+L	HZ	Hazaragi
+L	I	Italian
+L	IB	Iban
+L	IBN	Ibanag
+L	IF	Ifè
+L	IG	Igbo
+L	ILC	Ilocano
+L	ILG	Ilonggo
+L	IN	Indonesian
+L	INU	Inuktikut
+L	IRQ	Iraqi Arabic
+L	IS	Icelandic
+L	ISA	Isan
+L	ITA	Itawis
+L	J	Japanese
+L	JAI	Jaintia
+L	JEH	Jeh
+L	JG	Jingpho
+L	JOR	Jordanian Arabic
+L	JR	Jarai
+L	JU	Juba Arabic
+L	JV	Javanese
+L	K	Korean
+L	KA	Karen
+L	K-G	Karen-Geba
+L	K-K	Karen-Geko
+L	K-M	Manumanaw Karen
+L	K-P	Karen-Pao
+L	K-S	Karen-Sgaw
+L	K-W	Karen-Pwo
+L	KAD	Kadazan
+L	KAL	Kalderash Romani
+L	KAB	Kabardian
+L	KAM	Kambaata
+L	KAN	Kannada
+L	KAO	Kaonde
+L	KAR	Karelian
+L	KAT	Katu
+L	KAU	Kau Bru
+L	KAY	Kayan
+L	KB	Kabyle
+L	KBO	Kok Borok
+L	KC	Kachin
+L	KEN	Kenyah
+L	KG	Kyrgyz
+L	KGU	Kalanguya
+L	KH	Khmer
+L	KHA	Kham
+L	KHM	Khmu
+L	KHR	Kharia
+L	KHS	Khasi
+L	KHT	Khota
+L	KIM	Kimwani
+L	KIN	Kinnauri
+L	KiR	KiRundi
+L	KIS	Kisili
+L	KK	KiKongo
+L	KKA	Kankana-ey
+L	KKN	Kukna
+L	KKU	Korku
+L	KMB	Kimbundu
+L	KMY	Kumyk
+L	KND	Khandesi
+L	KNG	Kangri
+L	KNK	Kinyarwanda, Kirundi
+L	KNU	Kanuri
+L	KNY	Konyak Naga
+L	KOH	Koho
+L	KOK	Kokang Shan
+L	KOM	Komering
+L	KON	Konkani
+L	KOR	Korambar
+L	KOT	Kotokoli
+L	KOY	Koya
+L	KPK	Karakalpak
+L	KRB	Karbi
+L	KRI	Krio
+L	KRW	KinyaRwanda
+L	KRY	Karay-a
+L	KS	Kashmiri
+L	KT	Kituba
+L	KTW	Kotwali
+L	KU	Kurdish
+L	KuA	Kurdish and Arabic
+L	KuF	Kurdish and Farsi
+L	KUI	Kui
+L	KUL	Kulina
+L	KUM	Kumaoni
+L	KUN	Kunama
+L	KUP	Kupia
+L	KUR	Kurukh
+L	KUs	Sorani
+L	KUT	Kutchi
+L	KUV	Kuvi
+L	KVI	Kulluvi
+L	KWA	Kwanyama
+L	KYB	Kayan
+L	KYH	Kayah
+L	KZ	Kazakh
+L	L	Latin
+L	LA	Ladino
+L	LAD	Ladakhi
+L	LAH	Lahu
+L	LAK	Lak
+L	LAM	Lampung
+L	LAO	Lao
+L	LB	Lun Bawang
+L	LBN	Lebanon Arabic
+L	LBO	Limboo
+L	LEP	Lepcha
+L	LEZ	Lezgi
+L	LIM	Limba
+L	LIN	Lingala
+L	LIS	Lisu
+L	LND	Lunda
+L	LNG	Lungeli Magar
+L	LO	Lomwe
+L	LOK	Lokpa
+L	LOZ	Lozi
+L	LT	Lithuanian
+L	LTO	Oriental Liturgy
+L	LU	Lunda
+L	LUB	Luba
+L	LUC	Luchazi
+L	LUG	Luganda
+L	LUN	Lunyaneka
+L	LUR	Luri
+L	LUV	Luvale
+L	LV	Latvian
+L	M	Mandarin
+L	MA	Maltese
+L	MAD	Madurese
+L	MAG	Maghi
+L	MAI	Maithili
+L	MAK	Makonde
+L	MAL	Malayalam
+L	MAM	Maay
+L	MAN	Mandenkan
+L	MAO	Maori
+L	MAR	Marathi
+L	MAS	Maasai
+L	MC	Macedonian
+L	MCH	Mavchi
+L	MEI	Meithei
+L	MEN	Mende
+L	MEW	Mewari
+L	MGA	Magar
+L	MGO	Malango
+L	MIE	Mien
+L	MIS	Mising
+L	MKB	Minangkabau
+L	MKS	Makassar
+L	MKU	Makua
+L	ML	Malay
+L	MLK	Malinke
+L	MLT	Malto
+L	MNA	Mina
+L	MNB	Manobo
+L	MNE	Montenegrin
+L	MNO	Mnong
+L	MO	Mongolian
+L	MON	Mon
+L	MOO	Moore
+L	MOR	Moro
+L	MR	Maronite
+L	MRC	Moroccan
+L	MRI	Mari
+L	MRU	Maru
+L	MSY	Malagasy
+L	MUN	Mundari
+L	MUO	Muong
+L	MUR	Murut
+L	MV	Malvi
+L	MW	Marwari
+L	MX	Macuxi
+L	MY	Maya
+L	MZ	Mizo
+L	NAG	Naga
+L	NAP	Naga Pidgin
+L	NDA	Ndau
+L	NDE	Ndebele
+L	NE	Nepali
+L	NG	Nagpuri
+L	NGA	Ngangela
+L	NIC	Nicobari
+L	NIG	Nigerian Pidgin
+L	NIS	Nishi
+L	NIU	Niuean
+L	NJ	Ngaju Dayak
+L	NL	Dutch
+L	NLA	Nga La
+L	NO	Norwegian
+L	NOC	Nocte
+L	NP	Nupe
+L	NTK	Natakani
+L	NU	Nuer
+L	NUN	Nung
+L	NW	Newar
+L	NY	Nyanja
+L	OG	Ogan
+L	OH	Otjiherero
+L	OO	Oromo
+L	OR	Odia
+L	OS	Ossetic
+L	OW	Oshiwambo
+L	P	Portuguese
+L	PAL	Palaung - Pale
+L	PAS	Pasemah
+L	PED	Pedi
+L	PJ	Punjabi
+L	PO	Polish
+L	POR	Po
+L	POT	Pothwari
+L	PS	Pashto
+L	PU	Pulaar
+L	Q	Quechua
+L	QQ	Qashqai
+L	R	Russian
+L	RAD	Rade
+L	RAJ	Rajasthani
+L	RAK	Rakhine
+L	RAT	Rathivi
+L	REN	Rengao
+L	RGM	Rengma Naga
+L	RO	Romanian
+L	ROG	Roglai
+L	ROH	Rohingya
+L	RON	Rongmei Naga
+L	Ros	Rosary
+L	RU	Rusyn
+L	RUM	Rumai Palaung
+L	RWG	Rawang
+L	S	Spanish
+L	SAH	Saho
+L	SAN	Sango
+L	SAR	Sara
+L	SAS	Sasak
+L	SC	Serbocroat
+L	SCA	Scandinavian languages
+L	SD	Sindhi
+L	SED	Sedang
+L	SEF	Sefardi
+L	SEN	Sena
+L	SFO	Senoufo
+L	SGA	Shangaan
+L	SGM	Sara Gambai
+L	SGO	Songo
+L	SGT	Sangtam
+L	SHA	Shan
+L	SHC	Sharchogpa
+L	SHE	Sheena
+L	SHK	Shiluk
+L	SHO	Shona
+L	SHP	Sherpa
+L	SHT	Shan-Khamti
+L	SHU	Shuwa Arabic
+L	SI	Sinhalese
+L	SID	Sidamo
+L	SIK	Sikkimese
+L	SIR	Siraiki
+L	SK	Slovak
+L	SLM	Pijin
+L	SLT	Silte
+L	SM	Samoan
+L	SMP	Sambalpuri
+L	SNK	Sanskrit
+L	SNT	Santhali
+L	SO	Somali
+L	SON	Songhai
+L	SOT	SeSotho
+L	SR	Serbian
+L	SRA	Soura
+L	STI	Stieng
+L	SUA	Shuar
+L	SUD	Sudanese Arabic
+L	SUM	Sumi Naga
+L	SUN	Sunda
+L	SUR	Surgujia
+L	SUS	Sudan Service of IBRA
+L	SV	Slovenian
+L	SWA	Swahili
+L	SWE	Swedish
+L	SWZ	SiSwati
+L	T	Thai
+L	TAG	Tagalog
+L	TAH	Tachelhit
+L	TAL	Talysh
+L	TAM	Tamil
+L	TAU	Tausug
+L	TB	Tibetan
+L	TBL	Tboli
+L	TBS	Tabasaran
+L	TEL	Telugu
+L	TEM	Temme
+L	TFT	Tarifit
+L	TGB	Tagabawa
+L	TGK	Tangkhul
+L	TGR	Tigre
+L	TGS	Tangsa
+L	THA	Tharu Buksa
+L	TIG	Tigrinya
+L	TJ	Tajik
+L	TK	Turkmen
+L	TKL	Tagakaulo
+L	TL	Tai-Lu
+L	TM	Tamazight
+L	TMG	Tamang
+L	TMJ	Tamajeq
+L	TN	Tai-Nua
+L	TNG	Tonga
+L	TO	Tongan
+L	TOK	Tokelau
+L	TOR	Torajanese
+L	TP	Tok Pisin
+L	TS	Tswana
+L	TSA	Tsangla
+L	TSH	Tshwa
+L	TT	Tatar
+L	TTB	Tatar, Bashkir
+L	TU	Turkish
+L	TUL	Tulu
+L	TUM	Tumbuka
+L	TUN	Tunisian Arabic
+L	TUR	Turkana
+L	TV	Tuva
+L	TW	Taiwanese
+L	TWI	Twi
+L	TWT	Tachawit
+L	TZ	Tamazight
+L	UA	Uab Meto
+L	UD	Udmurt
+L	UI	Uyghur
+L	UK	Ukrainian
+L	UM	Umbundu
+L	UR	Urdu
+L	UZ	Uzbek
+L	V	Vasco
+L	VAD	Vadari
+L	VAR	Varli
+L	Ves	Vespers
+L	Vn	Vernacular
+L	VN	Vietnamese
+L	VV	Vasavi
+L	VX	Vlax Romani
+L	W	Wolof
+L	WA	Wa
+L	WAO	Waodani
+L	WE	Wenzhou
+L	WT	White Tai
+L	WU	Wu
+L	XH	Xhosa
+L	YAO	Yao
+L	YER	Yerukula
+L	YI	Yi
+L	YK	Yakutian
+L	YO	Yoruba
+L	YOL	Yolngu
+L	YUN	Dialects
+L	YZ	Yezidi program
+L	Z	Zulu
+L	ZA	Zarma
+L	ZD	Zande
+L	ZG	Zaghawa
+L	ZH	Zhuang
+L	ZWE	Languages of Zimbabwe
+L	Tig	Tigrinya
+C	ABW	Aruba
+C	AFG	Afghanistan
+C	AFS	South Africa
+C	AGL	Angola
+C	AIA	Anguilla
+C	ALB	Albania
+C	ALG	Algeria
+C	ALS	Alaska
+C	AMS	Saint Paul & Amsterdam Is.
+C	AND	Andorra
+C	AOE	Western Sahara
+C	ARG	Argentina
+C	ARM	Armenia
+C	ARS	Saudi Arabia
+C	ASC	Ascension Island
+C	ATA	Antarctica
+C	ATG	Antigua and Barbuda
+C	ATN	Netherlands Leeward Antilles
+C	AUS	Australia
+C	AUT	Austria
+C	AZE	Azerbaijan
+C	AZR	Azores
+C	B	Brazil
+C	BAH	Bahamas
+C	BDI	Burundi
+C	BEL	Belgium
+C	BEN	Benin
+C	BER	Bermuda
+C	BES	Bonaire, St Eustatius, Saba
+C	BFA	Burkina Faso
+C	BGD	Bangladesh
+C	BHR	Bahrain
+C	BIH	Bosnia-Herzegovina
+C	BIO	Chagos Is.
+C	BLM	Saint-Barthelemy
+C	BLR	Belarus
+C	BLZ	Belize
+C	BOL	Bolivia
+C	BOT	Botswana
+C	BRB	Barbados
+C	BRU	Brunei
+C	BTN	Bhutan
+C	BUL	Bulgaria
+C	BVT	Bouvet
+C	CAB	Cabinda
+C	CAF	Central African Republic
+C	CAN	Canada
+C	CBG	Cambodia
+C	CEU	Ceuta
+C	CHL	Chile
+C	CHN	China
+C	CHR	Christmas Island
+C	CKH	Cook Island
+C	CLA	Clandestine stations
+C	CLM	Colombia
+C	CLN	Sri Lanka
+C	CME	Cameroon
+C	CNR	Canary Islands
+C	COD	DR Congo
+C	COG	Congo
+C	COM	Comores
+C	CPT	Clipperton
+C	CPV	Cape Verde Islands
+C	CRO	Crozet Archipelago
+C	CTI	Ivory Coast
+C	CTR	Costa Rica
+C	CUB	Cuba
+C	CUW	Curacao
+C	CVA	Vatican
+C	CYM	Cayman Islands
+C	CYP	Cyprus
+C	CZE	Czech Republic
+C	D	Germany
+C	DJI	Djibouti
+C	DMA	Dominica
+C	DNK	Denmark
+C	DOM	Dominican Republic
+C	E	Spain
+C	EGY	Egypt
+C	EQA	Ecuador
+C	ERI	Eritrea
+C	EST	Estonia
+C	ETH	Ethiopia
+C	EUR	Iles Europe & Bassas da India
+C	F	France
+C	FIN	Finland
+C	FJI	Fiji
+C	FLK	Falkland Islands
+C	FRO	Faroe Islands
+C	FSM	Federated States of Micronesia
+C	G	United Kingdom
+C	GAB	Gabon
+C	GEO	Georgia
+C	GHA	Ghana
+C	GIB	Gibraltar
+C	GLP	Guadeloupe
+C	GMB	Gambia
+C	GNB	Guinea-Bissau
+C	GNE	Equatorial Guinea
+C	GPG	Galapagos
+C	GRC	Greece
+C	GRD	Grenada
+C	GRL	Greenland
+C	GTM	Guatemala
+C	GUF	French Guiana
+C	GUI	Guinea
+C	GUM	Guam
+C	GUY	Guyana
+C	HKG	Hong Kong
+C	HMD	Heard & McDonald Islands
+C	HND	Honduras
+C	HNG	Hungary
+C	HOL	Netherlands
+C	HRV	Croatia
+C	HTI	Haiti
+C	HWA	Hawaii
+C	HWL	Howland & Baker
+C	I	Italy
+C	ICO	Cocos
+C	IND	India
+C	INS	Indonesia
+C	IRL	Ireland
+C	IRN	Iran
+C	IRQ	Iraq
+C	ISL	Iceland
+C	ISR	Israel
+C	IW	International Waters
+C	IWA	Ogasawara
+C	J	Japan
+C	JAR	Jarvis Island
+C	JDN	Juan de Nova
+C	JMC	Jamaica
+C	JMY	Jan Mayen
+C	JON	Johnston Island
+C	JOR	Jordan
+C	JUF	Juan Fernandez Island
+C	KAL	Kaliningrad
+C	KAZ	Kazakhstan
+C	KEN	Kenya
+C	KER	Kerguelen
+C	KGZ	Kyrgyzstan
+C	KIR	Kiribati
+C	KNA	St Kitts and Nevis
+C	KOR	South Korea
+C	KOS	Kosovo
+C	KRE	North Korea
+C	KWT	Kuwait
+C	LAO	Laos
+C	LBN	Lebanon
+C	LBR	Liberia
+C	LBY	Libya
+C	LCA	Saint Lucia
+C	LIE	Liechtenstein
+C	LSO	Lesotho
+C	LTU	Lithuania
+C	LUX	Luxembourg
+C	LVA	Latvia
+C	MAC	Macao
+C	MAF	St Martin
+C	MAU	Mauritius
+C	MCO	Monaco
+C	MDA	Moldova
+C	MDG	Madagascar
+C	MDR	Madeira
+C	MDW	Midway Islands
+C	MEL	Melilla
+C	MEX	Mexico
+C	MHL	Marshall Islands
+C	MKD	Macedonia
+C	MLA	Malaysia
+C	MLD	Maldives
+C	MLI	Mali
+C	MLT	Malta
+C	MNE	Montenegro
+C	MNG	Mongolia
+C	MOZ	Mozambique
+C	MRA	Northern Mariana Islands
+C	MRC	Morocco
+C	MRN	Marion & Prince Edward Islands
+C	MRT	Martinique
+C	MSR	Montserrat
+C	MTN	Mauritania
+C	MWI	Malawi
+C	MYA	Myanmar
+C	MYT	Mayotte
+C	NCG	Nicaragua
+C	NCL	New Caledonia
+C	NFK	Norfolk Island
+C	NGR	Niger
+C	NIG	Nigeria
+C	NIU	Niue
+C	NMB	Namibia
+C	NOR	Norway
+C	NPL	Nepal
+C	NRU	Nauru
+C	NZL	New Zealand
+C	OCE	French Polynesia
+C	OMA	Oman
+C	PAK	Pakistan
+C	PAQ	Easter Island
+C	PHL	Philippines
+C	PHX	Phoenix Is.
+C	PLM	Palmyra Island
+C	PLW	Palau
+C	PNG	Papua New Guinea
+C	PNR	Panama
+C	POL	Poland
+C	POR	Portugal
+C	PRG	Paraguay
+C	PRU	Peru
+C	PRV	Okino-Tori-Shima
+C	PSE	Palestine
+C	PTC	Pitcairn
+C	PTR	Puerto Rico
+C	QAT	Qatar
+C	REU	La Réunion
+C	ROD	Rodrigues
+C	ROU	Romania
+C	RRW	Rwanda
+C	RUS	Russia
+C	S	Sweden
+C	SAP	San Andres & Providencia
+C	SDN	Sudan
+C	SEN	Senegal
+C	SEY	Seychelles
+C	SGA	South Georgia Islands
+C	SHN	Saint Helena
+C	SLM	Solomon Islands
+C	SLV	El Salvador
+C	SMA	Samoa
+C	SMO	Samoa
+C	SMR	San Marino
+C	SNG	Singapore
+C	SOK	South Orkney Islands
+C	SOM	Somalia
+C	SPM	Saint Pierre et Miquelon
+C	SRB	Serbia
+C	SRL	Sierra Leone
+C	SSD	South Sudan
+C	SSI	South Sandwich Islands
+C	STP	Sao Tome & Principe
+C	SUI	Switzerland
+C	SUR	Suriname
+C	SVB	Svalbard
+C	SVK	Slovakia
+C	SVN	Slovenia
+C	SWZ	Eswatini
+C	SXM	Sint Maarten
+C	SYR	Syria
+C	TCA	Turks and Caicos Islands
+C	TCD	Chad
+C	TGO	Togo
+C	THA	Thailand
+C	TJK	Tajikistan
+C	TKL	Tokelau
+C	TKM	Turkmenistan
+C	TLS	Timor-Leste
+C	TON	Tonga
+C	TRC	Tristan da Cunha
+C	TRD	Trinidad and Tobago
+C	TUN	Tunisia
+C	TUR	Turkey
+C	TUV	Tuvalu
+C	TWN	Taiwan
+C	TZA	Tanzania
+C	UAE	United Arab Emirates
+C	UGA	Uganda
+C	UKR	Ukraine
+C	UN	United Nations
+C	URG	Uruguay
+C	USA	United States
+C	UZB	Uzbekistan
+C	VCT	Saint Vincent and the Grenadines
+C	VEN	Venezuela
+C	VIR	American Virgin Islands
+C	VRG	British Virgin Islands
+C	VTN	Vietnam
+C	VUT	Vanuatu
+C	WAK	Wake Island
+C	WAL	Wallis and Futuna
+C	XBY	Abyei area
+C	XGZ	Gaza strip
+C	XSP	Spratly Islands
+C	XUU	Unidentified
+C	XWB	West Bank
+C	YEM	Yemen
+C	ZMB	Zambia
+C	ZWE	Zimbabwe
+S	AFS		Meyerton	-26.58	28.13
+S	AFS	ct	Cape Town	-33.68	18.7
+S	AFS	j	Johannesburg	-26.13	28.21
+S	AGL	L	Luena	-11.78	19.92
+S	AGL	lu	Luanda Radio	-8.8	13.27
+S	AGL	m	Luanda - Mulenvos	-8.85	13.32
+S	AIA		The Valley	18.22	-63.02
+S	ALB	c	Cerrik	41.0	20.0
+S	ALB	f	Fllake	41.37	19.5
+S	ALB	s	Shijiak	41.33	19.55
+S	ALG	ad	Adrar	27.87	-0.28
+S	ALG	al	Algiers	36.77	3.05
+S	ALG	an	Annaba	36.9	7.77
+S	ALG	b	Béchar	31.57	-2.35
+S	ALG	fk	F'Kirina	35.73	7.35
+S	ALG	o	Ouargla	31.92	5.07
+S	ALG	of	Ouled Fayet	36.72	2.95
+S	ALG	or	Oran 7TO	35.77	-0.55
+S	ALG	r	Reggane	26.7	0.17
+S	ALG	s	In Salah	27.25	2.52
+S	ALG	t	Tindouf	27.55	-8.1
+S	ALG	tm	Timimoun	29.27	0.23
+S	ALS	an	Annette	55.05	-131.57
+S	ALS	ap	Anchor Point	59.75	-151.73
+S	ALS	ba	Barrow	71.26	-156.58
+S	ALS	cb	Cold Bay	55.22	-162.72
+S	ALS	e	Elmendorf AFB	61.25	-149.81
+S	ALS	g	Gakona	62.39	-145.15
+S	ALS	k	Kodiak	57.77	-152.53
+S	ALS	ks	King Salmon	58.68	-156.67
+S	ALS	no	Nome	64.52	-165.42
+S	ARG	b	Buenos Aires	-34.62	-58.36
+S	ARG	co	Córdoba	-31.31	-64.23
+S	ARG	cr	Comodoro Rivadavia	-45.88	-67.51
+S	ARG	cv	Comodoro Rivadavia	-45.79	-67.48
+S	ARG	e	Ezeiza	-34.83	-58.53
+S	ARG	g	General Pacheco	-34.6	-58.37
+S	ARG	mp	Mar del Plata	-38.05	-57.53
+S	ARG	r	Resistencia	-27.46	-59.07
+S	ARM		Gavar	40.42	45.2
+S	ARM	y	Yerevan	40.17	44.5
+S	ARS	j	Jeddah	21.25	39.17
+S	ARS	jr	Jiddah Radio	21.38	39.17
+S	ARS	jz	Jazan	16.88	42.57
+S	ARS	nj	Najran	17.5	44.13
+S	ARS	r	Riyadh	24.5	46.38
+S	ASC		Ascension Island	-7.9	-14.38
+S	ATA	e	Base Esperanza	-63.4	-57.0
+S	ATA	f	Bahia Fildes	-62.2	-58.97
+S	ATA	ma	Maramio Base	-64.23	-56.63
+S	AUS	a	Alice Springs NT	-23.82	133.85
+S	AUS	ae	Aero sites: Cape Pallarenda	-19.2	146.77
+S	AUS	al	VKS737 Alice Springs NT	-23.68	133.87
+S	AUS	as	Alice Springs NT	-23.8	133.87
+S	AUS	at	Alice Springs NT	-23.78	133.87
+S	AUS	av	Alice Springs Velodrome NT	-23.67	133.86
+S	AUS	b	Brandon QL	-19.52	147.33
+S	AUS	be	Bendigo VIC	-36.59	144.24
+S	AUS	bm	Broadmeadows VIC	-37.69	144.95
+S	AUS	c	Charleville QL	-26.42	146.25
+S	AUS	ca	Casino NSW	-28.88	153.05
+S	AUS	ch	VKS737 Charter Towers QLD	-20.15	146.3
+S	AUS	cl	RFDS Charleville QLD	-26.42	146.23
+S	AUS	cv	RFDS Carnarvon WA	-24.89	113.67
+S	AUS	du	Dural	-33.7	151.06
+S	AUS	ee	VKS737 Adelaide	-34.72	138.68
+S	AUS	ex	Exmouth WA	-21.82	114.17
+S	AUS	g	Gunnedah NSW	-30.98	150.25
+S	AUS	h	Humpty Doo NT	-12.57	131.08
+S	AUS	hp	Hurlstone Park	-33.91	151.13
+S	AUS	il	VKS737 Alice Springs-Ilparpa NT	-23.76	133.82
+S	AUS	in	Innisfail QL	-17.53	146.05
+S	AUS	ka	Katherine NT	-14.4	132.18
+S	AUS	kd	RFDS Kuranda QLD	-16.84	145.61
+S	AUS	kr	Kuranda QLD	-16.82	145.63
+S	AUS	ku	Kununurra WA	-15.82	128.67
+S	AUS	kw	Kununurra WA	-15.77	128.73
+S	AUS	L	Sydney-Leppington NSW	-33.97	150.8
+S	AUS	m	Macleay Island QL	-27.62	153.35
+S	AUS	ma	Manilla NSW	-30.74	150.72
+S	AUS	md	Mareeba-Dimbulah QL	-17.17	145.08
+S	AUS	mk	RFDS Meekatharra WA	-26.59	118.5
+S	AUS	n	Ningi QL	-27.07	153.06
+S	AUS	nc	VKS737 Newcastle	-32.92	151.61
+S	AUS	pc	Perth	-31.49	116.08
+S	AUS	pe	Penong SA	-31.92	132.99
+S	AUS	pw	VKS737 Perth	-31.77	115.8
+S	AUS	ri	Russell Island QL	-27.67	153.35
+S	AUS	rm	Roma QL	-26.55	148.8
+S	AUS	rz	Razorback NSW	-34.15	150.67
+S	AUS	s	Shepparton VIC	-36.33	145.42
+S	AUS	sa	Shepparton-Ardmona VIC	-36.36	145.29
+S	AUS	sb	VKS737 Stawell-Black Range VIC	-37.1	142.75
+S	AUS	sf	Schofields	-33.7	150.87
+S	AUS	sj	South Johnstone QL	-17.6	145.99
+S	AUS	sm	St Mary's	-33.75	150.77
+S	AUS	st	VKS737 St Marys TAS	-41.59	148.21
+S	AUS	t	Tennant Creek NT	-19.67	134.27
+S	AUS	va	VKS737 Adelaide	-34.68	138.59
+S	AUS	w	Wiluna WA	-26.33	120.57
+S	AUS	ww	Wee Waa NSW	-30.22	149.46
+S	AUT		Moosbrunn	48.0	16.47
+S	AZE	b	Baku	40.47	50.05
+S	AZE	g	Gäncä	40.6	46.33
+S	AZE	s	Stepanakert	39.83	46.74
+S	AZR	ho	Horta	38.53	-28.63
+S	AZR	lj	Lajes Field	38.77	27.08
+S	AZR	sm	Santa Maria	36.95	-25.16
+S	B	a	Porto Alegre	-30.02	-51.26
+S	B	ag	Araguaína	-7.2	-48.2
+S	B	am	Amparo	-22.7	-46.77
+S	B	an	Anápolis	-16.26	-49.02
+S	B	ap	Aparecida	-22.85	-45.22
+S	B	ar	Araraquara	-21.8	-48.18
+S	B	b	Brasilia	-15.61	-48.13
+S	B	be	Belém	-1.45	-48.48
+S	B	bh	Belo Horizonte	-19.92	-43.93
+S	B	br	Braganca	-1.06	-46.77
+S	B	bt	Belém	-1.37	-48.35
+S	B	bv	Boa Vista	2.92	-60.71
+S	B	c	Contagem	-19.9	-44.05
+S	B	ca	Campo Largo	-25.43	-49.4
+S	B	cb	Camboriú	-27.04	-48.65
+S	B	cc	Cáceres	-16.08	-57.64
+S	B	cg	Campo Grande	-20.52	-54.58
+S	B	Cg	Campo Grande	-20.45	-54.62
+S	B	cm	Campinas	-22.95	-47.02
+S	B	cn	Congonhas	-20.5	-43.87
+S	B	co	Coari	-4.12	-63.13
+S	B	cp	Cachoeira Paulista	-22.65	-45.08
+S	B	Cp	Cachoeira Paulista	-22.64	-45.08
+S	B	cs	Cruzeiro do Sul	-7.63	-72.67
+S	B	cu	Curitiba	-25.45	-49.11
+S	B	cv	Cuiabá	-15.62	-56.1
+S	B	c2	Curitiba	-25.39	-49.17
+S	B	E	Esteio	-29.83	-51.16
+S	B	e	Esteio	-29.87	-51.1
+S	B	f	Foz do Iguacu	-25.52	-54.51
+S	B	fl	Florianópolis	-27.6	-48.53
+S	B	fp	Florianópolis - Comboriú	-27.04	-48.65
+S	B	g	Guarujá	-23.99	-46.26
+S	B	gb	Guaíba	-30.0	-51.29
+S	B	gc	Sao Gabriel de Cachoeira	-0.13	-67.08
+S	B	gm	Guajará-Mirim	-10.78	-65.33
+S	B	go	Goiânia	-16.66	-49.23
+S	B	gu	Guarulhos	-23.43	-46.42
+S	B	h	Belo Horizonte	-19.98	-43.93
+S	B	ib	Ibitinga	-21.77	-48.84
+S	B	it	Itapevi	-23.51	-46.68
+S	B	ld	Londrina	-23.34	-51.22
+S	B	li	Limeira	-22.56	-47.42
+S	B	lj	Lajeado	-29.47	-51.97
+S	B	lo	Londrina	-23.4	-51.16
+S	B	m	Manaus AM	-3.1	-60.03
+S	B	ma	Manaus - Radiodif.Amazonas	-3.14	-59.98
+S	B	mc	Macapá	0.06	-51.04
+S	B	mg	Manaus - Radio Globo	-3.13	-59.98
+S	B	mi	Marília	-22.23	-49.96
+S	B	mm	São Mateus do Maranhão	-4.03	-44.47
+S	B	mo	Mogi das Cruces	-23.52	-46.2
+S	B	mp	Mirandópolis	-21.13	-51.1
+S	B	mr	Manaus - Radio Rio Mar	-3.12	-60.04
+S	B	ob	Óbidos	-1.92	-55.52
+S	B	os	Osasco	-23.51	-46.59
+S	B	pa	Parintins	-2.62	-56.75
+S	B	pc	Pocos da Caldas	-21.8	-46.54
+S	B	pe	Petrolina	-9.4	-40.5
+S	B	pi	Piraquara	-25.39	-49.17
+S	B	pv	Porto Velho	-8.8	-63.78
+S	B	r	Rio de Janeiro	-22.82	-43.1
+S	B	rb	Rio Branco	-9.97	-67.82
+S	B	rc	Rio de Janeiro	-22.78	-43.02
+S	B	re	Recife	-8.07	-34.97
+S	B	rj	Rio de Janeiro	-22.78	-42.98
+S	B	ro	Rio de Janeiro	-22.9	-43.22
+S	B	rp	Ribeirão Preto	-21.18	-47.8
+S	B	rs	Rio de Janeiro	-22.82	-43.09
+S	B	rw	Rio de Janeiro PWZ	-22.95	-42.92
+S	B	sa	Santarém	-2.45	-54.73
+S	B	sb	Sao Paulo - Radio Bandeirantes	-23.65	-46.6
+S	B	sc	Sao Paulo - Radio Cultura	-23.51	-46.56
+S	B	se	Senador Guiomard	-10.05	-67.62
+S	B	sg	Sao Paulo - Radio Globo	-23.61	-46.44
+S	B	sj	Sao Paulo - Radio 9 de Julho	-23.55	-46.64
+S	B	sm	Santa Maria	-29.74	-53.56
+S	B	so	Sorocaba	-23.55	-47.43
+S	B	sr	Sao Paulo - Radio Record	-23.68	-46.74
+S	B	sy	Sao Paulo PYB45	-23.55	-46.63
+S	B	sz	Sao Paulo - Radio Gazeta	-23.67	-46.75
+S	B	ta	Taubaté	-23.02	-45.57
+S	B	te	Teresina	-5.09	-42.76
+S	B	tf	Tefé	-3.35	-64.71
+S	B	vi	Vitória	-20.32	-40.32
+S	B	x	Xapuri	-10.65	-68.5
+S	B	xm	Unknown location in Maranhão	-2.5	-44.25
+S	B	xn	Unknown location in Paraná	-25.0	-52.0
+S	B	xp	Unknown location in Paraíba	-7.17	-36.83
+S	BEL	o	Oostende	51.18	2.8
+S	BEL	r	Ruiselede OSN	51.08	3.33
+S	BEL	w	Wingene	51.18	2.82
+S	BEN	c	Cotonou	6.47	2.35
+S	BEN	p	Parakou	9.33	2.63
+S	BER	h	Bermuda Harbour	32.38	-64.68
+S	BES		Bonaire	12.2	-68.3
+S	BFA		Ouagadougou	12.43	-1.55
+S	BGD	d	Dhaka-Dhamrai	23.9	90.2
+S	BGD	k	Dhaka-Khabirpur	24.0	90.25
+S	BGD	s	Dhaka-Savar	23.87	90.27
+S	BHR	a	Abu Hayan	26.03	50.62
+S	BHR	m	Al Muharraq	26.27	50.65
+S	BIH	b	Bijeljina	44.7	19.17
+S	BIH	z	Zavidovici	44.43	18.15
+S	BIO		Diego Garcia	-7.43	72.43
+S	BLR		Minsk-Sasnovy	53.97	27.78
+S	BLR	b	Brest	52.3	23.9
+S	BLR	g	Hrodna	53.67	23.83
+S	BLR	m	Mahiliou	53.62	30.33
+S	BLR	mo	Molodechno	54.47	26.78
+S	BLR	vi	Vitebsk	55.13	30.35
+S	BOL	ay	Santa Ana del Yacuma	-13.75	-65.53
+S	BOL	cb	Cochabamba	-17.38	-66.18
+S	BOL	p	La Paz	-16.5	-68.13
+S	BOL	ri	Riberalta	-11.0	-66.07
+S	BOL	sc	Santa Cruz	-17.8	-63.17
+S	BOL	si	San Ignacio de Velasco	-16.37	-60.95
+S	BOL	sz	Santa Cruz Airport	-17.67	-63.13
+S	BOL	uy	Uyuni	-20.47	-66.82
+S	BOL	yu	Yura	-20.07	-66.13
+S	BOT		Mopeng Hill	-21.95	27.65
+S	BTN		Thimphu	27.47	89.65
+S	BUL	bg	Blagoevgrad	42.05	23.05
+S	BUL	bk	Bankya	42.73	23.16
+S	BUL	do	Doulovo	43.82	27.15
+S	BUL	kj	Kardjali	41.6	25.37
+S	BUL	p	Plovdiv-Padarsko	42.38	24.87
+S	BUL	pe	Petrich	41.47	23.33
+S	BUL	s	Sofia-Kostinbrod	42.82	23.22
+S	BUL	sa	Samuil	43.53	26.74
+S	BUL	sl	Salmanovo	43.18	26.97
+S	BUL	tv	Targovishte	43.25	26.52
+S	BUL	va	Varna	43.07	27.78
+S	BUL	vi	Vidin	43.83	22.72
+S	BUL	vk	Vakarel	42.57	23.7
+S	CAF	ba	Bangui	4.35	18.58
+S	CAF	bo	Boali	4.65	18.2
+S	CAN	al	Aldergrove BC	49.11	-122.24
+S	CAN	ap	VAE	48.93	-125.54
+S	CAN	c	Calgary AB	50.9	-113.88
+S	CAN	cb	Cambridge Bay	69.11	-105.02
+S	CAN	cc	Churchill MB	58.76	-93.94
+S	CAN	ch	Coral Harbour NU	64.15	-83.37
+S	CAN	cr	Cap des Rosiers	48.86	-64.21
+S	CAN	cw	Cartwright NL	53.71	-57.02
+S	CAN	di	VAJ Digby Island BC	54.3	-130.42
+S	CAN	ex	Essex County	42.04	-82.97
+S	CAN	fg	CFG8525 ON	43.87	-79.32
+S	CAN	g	Gander NL	48.97	-54.67
+S	CAN	h	Halifax NS	44.68	-63.61
+S	CAN	hd	Hopedale NL	55.46	-60.21
+S	CAN	hp	VOH-498 Hunter Point BC	53.26	-132.71
+S	CAN	hr	Hay River	60.84	-115.77
+S	CAN	hx	Halifax CFH NS	44.96	-63.98
+S	CAN	i	Iqaluit NU	63.73	-68.54
+S	CAN	in	Inuvik NWT	68.33	-133.6
+S	CAN	j	St John's NL	47.57	-52.81
+S	CAN	k	Killiniq	60.42	-64.84
+S	CAN	ki	Kingsburg NS	44.28	-64.29
+S	CAN	lp	Lockeport NS	43.66	-65.13
+S	CAN	lv	La Vernière	47.36	-61.93
+S	CAN	na	Natashquan QC	50.15	-61.79
+S	CAN	o	Ottawa ON	45.3	-75.76
+S	CAN	pc	Port Caledonia NS	46.19	-59.9
+S	CAN	r	Resolute	74.75	-95.0
+S	CAN	sa	St Anthony	51.5	-55.82
+S	CAN	sj	St John's NL	47.61	-52.67
+S	CAN	sl	St Lawrence NL	46.92	-55.38
+S	CAN	sm	Sambro NS	44.47	-63.62
+S	CAN	sv	Stephenville NL	48.55	-58.76
+S	CAN	t	Toronto	43.51	-79.63
+S	CAN	tr	Trenton	43.84	-77.15
+S	CAN	tr2	Trenton Receiver Site ON	44.03	-77.55
+S	CAN	v	Vancouver BC	49.14	-123.2
+S	CAN	ym	Yarmouth	43.74	-66.12
+S	CBG	ka	Kandal	11.42	104.83
+S	CHL	a	Antofagasta	-23.67	-70.4
+S	CHL	e	Radio Esperanza	-38.68	-72.58
+S	CHL	fx	Bahia Felix	-52.96	-74.08
+S	CHL	jf	Juan Fernández	-33.63	-78.83
+S	CHL	pa	Punta Arenas	-53.17	-70.9
+S	CHL	pm	Puerto Montt	-41.66	-73.17
+S	CHL	q	Isla de Pascua	-27.12	-109.35
+S	CHL	s	Santiago	-33.64	-70.85
+S	CHL	t	Talagante	-33.67	-70.93
+S	CHL	tq	Talcahuano	-36.62	-73.07
+S	CHL	v	Valparaiso	-32.8	-71.48
+S	CHL	w	Wollaston Island	-55.62	-67.43
+S	CHN	a	Baoji-Xinjie	34.5	107.17
+S	CHN	as	Baoji-Sifangshan	37.45	107.68
+S	CHN	b	Beijing-Matoucun "572"	39.75	116.82
+S	CHN	B	Beijing-Chaoyang	39.88	116.57
+S	CHN	bd	Beijing-Doudian	39.63	116.08
+S	CHN	bm	Beijing BAF	39.9	116.47
+S	CHN	bs	Beijing 3SD	39.7	115.92
+S	CHN	b0	Basuo	19.1	108.63
+S	CHN	c	Chengdu	30.9	104.12
+S	CHN	cc	Changchun "523"	44.03	125.42
+S	CHN	ch	Changzhou Henglinchen "623"	31.71	120.11
+S	CHN	d	Dongfang	18.89	108.66
+S	CHN	da	Dalian	38.92	121.65
+S	CHN	db	Dongfang-Basuo	19.1	108.62
+S	CHN	de	Dehong	24.45	98.6
+S	CHN	d2	Dongfang 2	18.87	108.68
+S	CHN	d3	Dongfang 3 Jammer	18.9	108.66
+S	CHN	d4	Dongfang 4	18.93	108.66
+S	CHN	e	Gejiu	23.35	103.13
+S	CHN	eb	Beijing	39.92	116.45
+S	CHN	f	Fuzhou	26.1	119.4
+S	CHN	fz	Fuzhou-Mawei XSL	26.02	119.45
+S	CHN	g	Gannan	34.98	102.92
+S	CHN	gu	Gutian-Xincheng	26.57	118.73
+S	CHN	gx	Guangzhou XSQ	23.16	113.51
+S	CHN	gy	Guiyang	26.87	106.73
+S	CHN	gz	Guangzhou-Huadu	23.4	113.23
+S	CHN	h	Hohhot "694"	40.8	111.78
+S	CHN	ha	Hailar	49.18	119.72
+S	CHN	hd	Huadian "763"	43.12	126.52
+S	CHN	he	Hezuo	34.97	102.91
+S	CHN	hh	Hohhot-Yijianfang	40.72	111.55
+S	CHN	hk	Haikou	20.07	110.7
+S	CHN	hu	Hutubi	44.17	86.9
+S	CHN	j	Jinhua	29.12	119.32
+S	CHN	k	Kunming-Anning CRI	24.88	102.5
+S	CHN	ka	Kashi	39.35	75.77
+S	CHN	kl	Kunming-Lantao PBS	25.17	102.83
+S	CHN	L	Lingshi "725"	36.87	111.67
+S	CHN	ly	Lianyungang	34.7	119.31
+S	CHN	n	Nanning	22.78	108.18
+S	CHN	nj	Nanjing	32.03	118.73
+S	CHN	p	Pucheng	35.0	109.52
+S	CHN	pt	Putian	25.47	119.17
+S	CHN	q	Ge'ermu	36.43	95.0
+S	CHN	qq	Qiqihar	47.03	124.05
+S	CHN	qz	Quanzhou "641"	24.88	118.8
+S	CHN	s	Shijiazhuang "723"	38.22	114.1
+S	CHN	sg	Shanghai-Taopuzhen	31.25	121.48
+S	CHN	sh	Shanghai XSG Chongming Island	31.62	121.73
+S	CHN	sn	Sanya	18.23	109.32
+S	CHN	sq	Shangqiu	34.95	109.54
+S	CHN	st	Shantou	23.37	116.7
+S	CHN	sw	Nanping-Shaowu	27.08	117.28
+S	CHN	sy	Shuangyashan "128"	46.72	131.21
+S	CHN	t	Tibet	29.65	91.25
+S	CHN	tj	Tianjin	39.05	117.43
+S	CHN	u	Urumqi	44.15	86.9
+S	CHN	uc	Urumqi-Changji	43.97	87.25
+S	CHN	x	Xian-Xianyang "594"	34.2	108.9
+S	CHN	xc	Xichang	27.82	102.23
+S	CHN	xd	Xiamen-Xiangdian	24.5	118.14
+S	CHN	xg	Xining	36.65	101.58
+S	CHN	xm	Xiamen	24.49	118.07
+S	CHN	xt	Xiangtan	27.5	112.5
+S	CHN	xw	Xuanwei	26.15	104.03
+S	CHN	xy	Xingyang	34.8	113.38
+S	CHN	xz	Xinzhaicun	25.75	117.18
+S	CHN	ya	Yanbian-Yanji	42.79	129.49
+S	CHN	yt	Yantai	37.71	121.14
+S	CHN	zh	Zhuhai "909"	22.38	113.55
+S	CHN	zj	Zhanjiang	21.18	110.4
+S	CHN	zn	Zhongshan	22.53	113.35
+S	CHN	zs	Mount Putuo	30.0	122.38
+S	CKH	rt	Rarotonga	-21.2	-159.82
+S	CLM	b	Barranquilla	10.92	-74.77
+S	CLM	bu	Buenaventura	3.88	-77.03
+S	CLM	pl	Puerto Lleras	3.27	-73.37
+S	CLM	r	Rioblanco	3.5	-75.83
+S	CLM	sa	San Andrés Island	12.55	-81.72
+S	CLN	e	Ekala	7.1	79.9
+S	CLN	i	Iranawila	7.52	79.8
+S	CLN	p	Puttalam	7.98	79.8
+S	CLN	t	Trincomalee	8.73	81.17
+S	CME		Buea	4.15	9.23
+S	CNR	ar	Arrecife	29.13	-13.52
+S	CNR	fc	Fuencaliente	28.51	-17.84
+S	CNR	gc	Gran Canaria airport	27.95	-15.38
+S	CNR	hr	Haría	29.14	-13.52
+S	CNR	hy	Los Hoyos	28.05	-15.45
+S	CNR	lm	Las Mesas	28.48	-16.27
+S	CNR	pr	Puerto del Rosario	28.54	-13.88
+S	COD	bk	Bukavu	-2.5	28.83
+S	COD	bu	Bunia	1.53	30.18
+S	COG	b	Brazzaville-M'Pila	-4.25	15.3
+S	COG	bv	Brazzaville Volmet	-4.23	15.26
+S	COG	pn	Pointe Noire	-4.78	11.87
+S	CTI	a	Abidjan	5.37	-3.97
+S	CTR		Cariari de Pococí	10.42	-83.72
+S	CTR	g	Guápiles	10.22	-83.78
+S	CUB		La Habana sites Quivicán	23.0	-82.5
+S	CUB	b	Bauta	22.95	-82.55
+S	CUB	be	Bejucal	22.87	-82.33
+S	CUB	hr	Havana Radio	23.17	-82.32
+S	CUB	q	Quivicán	22.83	-82.3
+S	CVA		Santa Maria di Galeria	42.05	12.32
+S	CVA	v	Citta del Vaticano	41.9	12.45
+S	CYP	a	Akrotiri	34.62	32.93
+S	CYP	cr	Cyprus Radio	35.05	33.28
+S	CYP	g	Cape Greco	34.95	34.08
+S	CYP	m	Lady's Mile	34.62	33.0
+S	CYP	n	Nicosia	35.17	33.35
+S	CYP	y	Yeni Iskele	35.28	33.92
+S	CZE	b	Brno-Dobrochov	49.38	17.13
+S	CZE	cb	Ceske Budejovice-Husova kolonie	48.99	14.49
+S	CZE	dl	Dlouhá Louka	50.65	13.66
+S	CZE	kv	Karlovy Vary-Stará Role	50.24	12.82
+S	CZE	mb	Moravské Budejovice-Domamil	49.08	15.71
+S	CZE	os	Ostrava-Svinov	49.81	18.19
+S	CZE	p	Praha	50.03	14.48
+S	CZE	pl	Praha-Liblice	50.08	14.89
+S	CZE	pr	Pruhonice	49.99	14.54
+S	CZE	pv	Panská Ves	50.53	14.57
+S	CZE	tr	Trebon	49.0	14.77
+S	CZE	va	Vackov	50.23	12.38
+S	D	al	Albersloh	51.89	7.72
+S	D	b	Biblis	49.69	8.49
+S	D	bb	Böblingen	48.69	9.09
+S	D	be	Berlin-Britz	52.45	13.43
+S	D	bl	Berlin	52.52	13.38
+S	D	br	Braunschweig	52.28	10.72
+S	D	bu	Burg	52.29	11.9
+S	D	bv	Bonn-Venusberg	50.71	7.1
+S	D	cx	Cuxhaven-Sahlenburg	53.86	8.63
+S	D	d	Dillberg	49.32	11.38
+S	D	dd	Dresden-Wilsdruff	51.06	13.51
+S	D	dt	Datteln	51.65	7.35
+S	D	e	Erlangen-Tennenlohe	49.58	11.0
+S	D	fl	Flensburg	54.79	9.5
+S	D	g	Goehren	53.54	11.61
+S	D	ge	Gera	50.88	12.08
+S	D	gl	Glücksburg	54.83	9.5
+S	D	ha	Hannover	52.38	9.7
+S	D	hc	Hamburg-Curslack	53.45	10.22
+S	D	he	Hannover	52.33	9.74
+S	D	hh	Hamburg-Moorfleet	53.52	10.1
+S	D	ht	Hartenstein	50.67	12.67
+S	D	jr	Juliusruh	54.63	13.37
+S	D	k	Kall-Krekel	50.48	6.52
+S	D	L	Lampertheim	49.6	8.54
+S	D	la	Langenberg	51.36	7.13
+S	D	li	Lingen	52.53	7.35
+S	D	mf	Mainflingen	50.02	9.01
+S	D	n	Nauen	52.65	12.91
+S	D	nh	Neuharlingersiel DHJ59	53.68	7.61
+S	D	nu	Nuernberg	49.45	11.08
+S	D	or	Oranienburg	52.78	13.38
+S	D	pi	Pinneberg	53.67	9.81
+S	D	r	Rohrbach	48.6	11.55
+S	D	rf	Rhauderfehn	53.08	7.62
+S	D	s	Stade	53.6	9.47
+S	D	w	Wertachtal	48.09	10.7
+S	D	wa	Winsen	52.67	9.77
+S	D	wb	Wachenbrunn	50.49	10.56
+S	D	we	Weenermoor	53.2	7.32
+S	D	wh	Waldheim	51.07	12.98
+S	DJI	d	Djibouti	11.5	43.0
+S	DJI	i	Centre de Transmissions Interarmées FUV	11.54	43.16
+S	DNK	a	Aarhus-Mårslet	56.15	10.22
+S	DNK	bl	Blaavand	55.55	8.1
+S	DNK	br	Bramming	55.47	8.7
+S	DNK	bv	Bovbjerg	56.52	8.17
+S	DNK	co	Copenhagen OXT	55.83	11.42
+S	DNK	f	Frederikshavn	57.43	10.53
+S	DNK	h	Hillerod	55.9	12.27
+S	DNK	hv	Copenhagen Hvidovre	55.65	12.48
+S	DNK	i	Copenhagen Ishøj	55.62	12.35
+S	DNK	k	Kalundborg	55.68	11.07
+S	DNK	ra	Randers	56.47	10.03
+S	DNK	ro	Ronne	55.03	15.1
+S	DNK	sg	Skagen	57.73	10.57
+S	DNK	sk	Skamlebaek	55.83	11.42
+S	DOM	sd	Santo Domingo	18.47	-69.88
+S	E	af	Alfabia	39.74	2.72
+S	E	ag	Aguilas	37.49	-1.56
+S	E	ar	Ares	43.45	-8.28
+S	E	as	La Asomada	37.63	-0.96
+S	E	bo	Boal	43.46	-6.82
+S	E	c	Coruna	43.37	-8.45
+S	E	cg	Cabo de Gata - Sabinar	37.21	-7.02
+S	E	cp	Chipiona	36.67	-6.4
+S	E	fi	Finisterre	42.9	-9.27
+S	E	gm	Torreta de Guardamar	38.07	-0.66
+S	E	h	Huelva	37.2	-7.02
+S	E	hv	"Huelva"	43.34	-1.86
+S	E	jq	Jaizquibel	43.34	-1.86
+S	E	ma	Madrid	40.47	-3.67
+S	E	mu	Muxía	43.08	-9.22
+S	E	mx	Marratxí	39.63	2.67
+S	E	n	Noblejas	39.95	-3.43
+S	E	pm	Palma de Mallorca	39.37	2.78
+S	E	pz	Pastoriza	42.34	-8.72
+S	E	rq	Roquetas	36.27	-6.01
+S	E	rs	Rostrío	43.48	-5.85
+S	E	sb	Sabiner	36.68	-2.7
+S	E	ta	Tarifa	36.05	-5.55
+S	E	tj	Trijueque	40.78	-2.99
+S	E	to	Torrejón de Ardoz	40.5	-3.45
+S	E	vj	Vejer	43.48	-3.85
+S	EGY	a	Abis	31.17	30.08
+S	EGY	al	Alexandria	31.2	29.9
+S	EGY	ca	Cairo	30.07	31.22
+S	EGY	ea	El Arish	31.11	33.7
+S	EGY	z	Abu Zaabal	30.27	31.37
+S	EQA	a	Ambato	-1.22	-78.62
+S	EQA	c	Pico Pichincha	-0.18	-78.53
+S	EQA	g	Guayaquil	-2.27	-79.9
+S	EQA	i	Ibarra	0.35	-78.13
+S	EQA	o	Otavalo	0.3	-78.18
+S	EQA	p	Pifo	-0.23	-78.33
+S	EQA	s	Saraguro	-3.7	-79.3
+S	EQA	t	Tena	-1.0	-77.8
+S	EQA	u	Sucúa	-2.47	-78.17
+S	ERI		Asmara-Saladaro	15.22	38.87
+S	EST	ta	Tallinn Radio	59.45	24.75
+S	EST	tt	Tartu	58.42	27.1
+S	EST	tv	Tallinn Volmet	59.42	24.83
+S	ETH	a	Addis Abeba	9.0	38.75
+S	ETH	ad	Adama	8.53	39.27
+S	ETH	b	Bahir Dar	11.6	37.38
+S	ETH	d	Geja Dera	8.77	38.67
+S	ETH	j	Geja Jewe	8.72	38.63
+S	ETH	jj	Jijiga	9.35	42.8
+S	ETH	m	Mekele	13.48	39.48
+S	ETH	n	Nekemte	9.08	36.55
+S	ETH	r	Robe	7.12	40.0
+S	F	a	Allouis	47.17	2.2
+S	F	au	Auros	44.5	-0.15
+S	F	av	Avord	47.05	2.47
+S	F	br	FUE Brest	48.43	-4.24
+S	F	cm	Col de la Madone	43.78	7.42
+S	F	co	Corsen	48.42	-4.78
+S	F	g	La Garde	43.11	5.99
+S	F	gn	Gris-Nez	50.87	1.58
+S	F	hy	Hyères Island	42.98	6.21
+S	F	i	Issoudun	46.93	1.9
+S	F	jb	Jobourg	49.68	-1.91
+S	F	ma	Mont Angel	43.77	7.43
+S	F	oe	Ouessant	48.47	-5.05
+S	F	p	Paris	48.87	2.3
+S	F	r	Rennes	48.1	-1.68
+S	F	ro	Roumoules	43.78	6.15
+S	F	sa	FUG Saissac	43.39	2.1
+S	F	sb	Strasbourg	48.25	7.44
+S	F	sg	Saint Guénolé	47.82	-4.38
+S	F	to	FUO Toulon	43.14	6.06
+S	F	v	Favières FAV	48.53	1.23
+S	F	ve	Vernon	49.08	1.5
+S	F	wu	Rosnay	46.72	1.23
+S	FIN	as	Asikkala	60.75	26.08
+S	FIN	ha	Hailuoto	65.0	24.73
+S	FIN	he	Helsinki	60.15	24.73
+S	FIN	hv	Haapavesi	64.13	25.37
+S	FIN	lp	Lappeenranta	61.07	28.18
+S	FIN	mh	Mariehamn	60.1	19.93
+S	FIN	o	Ovaniemi	60.18	24.83
+S	FIN	p	Pori	61.47	21.58
+S	FIN	pk	Pori	61.48	21.8
+S	FIN	r	Raseborg	59.97	23.43
+S	FIN	t	Topeno	60.77	24.28
+S	FIN	v	Virrat	62.38	23.62
+S	FIN	va	Vaasa	63.08	21.6
+S	FJI	n	Nadi-Enamanu	-17.79	177.42
+S	FRO	t	Tórshavn	62.02	-6.78
+S	FSM		Pohnpei	6.97	158.2
+S	G	ab	Aberdeen	57.13	-2.05
+S	G	aq	Aberdeen	57.14	-2.09
+S	G	an	Anthorn	54.91	-3.28
+S	G	ba	Bangor	54.66	-5.67
+S	G	bd	Bridlington	54.09	-0.18
+S	G	cf	Collafirth Hill	60.53	-1.39
+S	G	cm	Crimond	57.62	-1.88
+S	G	cp	London-Crystal Palace	51.42	-0.08
+S	G	cr	London-Croydon	51.42	-0.08
+S	G	ct	Croughton	52.0	-1.21
+S	G	cu	Cullercoats	55.07	-1.46
+S	G	d	Droitwich	52.3	-2.1
+S	G	dv	Dover	51.13	1.34
+S	G	ev	St.Eval	50.48	-5.0
+S	G	fh	Fareham	50.86	-1.25
+S	G	fl	Falmouth Coastguard	50.15	-5.05
+S	G	fm	Falmouth	49.96	-5.2
+S	G	hh	Holyhead	53.32	-4.63
+S	G	hu	Humber	54.12	-0.08
+S	G	ic	one of: Inskip	53.83	-2.83
+S	G	in	Inskip	53.83	-2.83
+S	G	lo	London	51.5	-0.18
+S	G	lw	Lerwick	60.15	-1.14
+S	G	mh	Milford Haven	51.71	-5.05
+S	G	ni	Niton Navtex	50.59	-1.25
+S	G	nw	Northwood	51.5	-0.17
+S	G	o	Orfordness	52.1	1.58
+S	G	p	Portland	50.6	-2.45
+S	G	pp	Portpatrick Navtex	54.84	-5.12
+S	G	r	Rampisham	50.81	-2.64
+S	G	s	Skelton	54.73	-2.9
+S	G	sc	Shetland	60.4	-1.22
+S	G	sm	St Mary's	49.93	-6.3
+S	G	sp	Saint Peter Port	49.45	-2.53
+S	G	st	Stornoway	58.46	-6.23
+S	G	sw	Stornoway port	58.2	-6.38
+S	G	ti	Tiree	56.5	-6.81
+S	G	w	Woofferton	52.32	-2.72
+S	G	wa	Washford	51.16	-3.35
+S	GAB		Moyabi	-1.67	13.52
+S	GEO	s	Sukhumi	42.99	41.07
+S	GNE	b	Bata	1.77	9.77
+S	GNE	m	Malabo	3.75	8.78
+S	GRC	a	Avlis	38.38	23.6
+S	GRC	i	Iraklion	35.33	25.12
+S	GRC	k	Kerkyra	39.62	19.92
+S	GRC	L	Limnos	39.87	25.07
+S	GRC	o	Olimpia	37.61	21.49
+S	GRC	r	Rhodos	36.42	28.22
+S	GRL	aa	Aasiaat	68.68	-52.83
+S	GRL	ik	Ikerasassuaq	60.05	-43.15
+S	GRL	ko	Kook Island	64.07	-52.0
+S	GRL	ma	Maniitsoq	65.4	-52.87
+S	GRL	n	Nuuk	64.07	-52.0
+S	GRL	pa	Paamiut	62.0	-49.72
+S	GRL	qa	Qaqortoq	60.68	-46.6
+S	GRL	qe	Qeqertarsuaq	69.23	-53.52
+S	GRL	si	Sisimiut	66.93	-53.67
+S	GRL	sq	Simiutaq	60.68	-46.6
+S	GRL	t	Tasiilaq	65.6	-37.63
+S	GRL	up	Upernavik	72.78	-56.17
+S	GRL	uu	Uummannaq	70.78	-52.13
+S	GUF		Montsinery	4.9	-52.48
+S	GUI	c	Conakry-Sonfonia	9.69	-13.54
+S	GUM	a	Station KSDA	13.34	144.65
+S	GUM	an	Andersen Air Force Base	13.57	144.92
+S	GUM	b	Barrigada	13.48	144.83
+S	GUM	h	Agana HFDL site	13.47	144.8
+S	GUM	m	Station KTWR	13.28	144.67
+S	GUM	n	Naval station NPN	13.43	144.65
+S	GUY		Sparendaam	6.82	-58.08
+S	HKG	a	Cape d'Aguilar	22.22	114.25
+S	HKG	m	Marine Rescue Radio VRC	22.29	114.15
+S	HND	t	Tegucigalpa	14.07	-87.22
+S	HNG	b	Budapest	47.5	19.05
+S	HNG	lh	Lakihegy	47.37	19.0
+S	HOL	a	Alphen aan den Rijn	52.13	4.63
+S	HOL	b	Borculo	52.12	6.52
+S	HOL	cg	Coast Guard Den Helder - Scheveningen	52.1	4.25
+S	HOL	e	Elburg	52.43	5.87
+S	HOL	he	Heerde	52.38	6.03
+S	HOL	k	Klazienaveen	52.73	6.98
+S	HOL	kl	Kloosterzande	51.37	4.02
+S	HOL	m	Margraten	50.8	5.8
+S	HOL	n	Nijmegen	51.85	5.83
+S	HOL	o	Ouddorp	51.8	3.9
+S	HOL	ov	Overslag	51.2	3.87
+S	HOL	w	Winterswijk	51.97	6.72
+S	HOL	zw	Zwolle	52.52	6.08
+S	HRV		Deanovec	45.65	16.45
+S	HWA	a	WWVH	21.99	-159.76
+S	HWA	b	WWVH	21.99	-159.76
+S	HWA	c	WWVH	21.99	-159.76
+S	HWA	d	WWVH	21.99	-159.76
+S	HWA	hi	Hickam AFB	21.32	-157.92
+S	HWA	ho	Honolulu	21.32	-157.99
+S	HWA	L	Lualualei	21.42	-158.15
+S	HWA	m	Moloka'i	21.18	-157.18
+S	HWA	n	Naalehu	19.02	-155.67
+S	HWA	nm	NMO Honolulu	21.43	-158.15
+S	HWA	p	Pearl Harbour	21.43	-158.15
+S	I	a	Andrate	45.52	7.88
+S	I	ac	Ancona IDR	43.61	13.53
+S	I	an	Ancona IPA	43.6	13.47
+S	I	au	Augusta IQA	37.24	15.24
+S	I	b	San Benedetto de Tronto IQP	42.97	13.87
+S	I	ba	Bari IPB	41.09	17.0
+S	I	cg	Cagliari IDC	39.23	9.23
+S	I	cm	Cagliari IDR	39.19	9.15
+S	I	cv	Civitavecchia IPD	42.03	11.83
+S	I	ge	Genova ICB	44.43	8.93
+S	I	kr	Crotone IPC	39.05	17.13
+S	I	li	Livorno-Montenero IPL	43.49	10.36
+S	I	lm	Lampedusa-Ponente IQN	35.52	12.57
+S	I	ls	La Spazia IDR	44.08	9.82
+S	I	me	Messina IDF	38.27	15.62
+S	I	mp	Monteparano	40.44	17.42
+S	I	mz	Mazara del Vallo IQQ	37.67	12.61
+S	I	na	Napoli-Posillipo IQH	40.8	14.18
+S	I	p	Padova	45.15	11.7
+S	I	pa	Palermo-Punta Raisi IPP	38.19	13.11
+S	I	pi	San Pietro island IDR	40.45	17.16
+S	I	pt	Porto Torres IZN	40.8	8.33
+S	I	r	Roma	41.8	12.52
+S	I	ra	Roma IMB	41.78	12.47
+S	I	re	Rome	41.92	12.48
+S	I	sa	Sant'Anna d'Alfaedo IDR	45.63	10.95
+S	I	si	Sigonella	37.4	14.92
+S	I	sp	Santa Panagia	37.1	15.28
+S	I	sr	Santa Rosa	41.98	12.37
+S	I	sy	NSY	37.12	14.43
+S	I	t	Trieste	45.68	13.77
+S	I	v	Viareggio	43.9	10.28
+S	IND	a	Aligarh	28.0	78.1
+S	IND	ah	Ahmedabad	22.87	72.62
+S	IND	az	Aizawl	23.72	92.72
+S	IND	b	Bengaluru-Doddaballapur	13.23	77.5
+S	IND	bh	Bhopal	23.17	77.5
+S	IND	c	Chennai	13.13	80.12
+S	IND	d	Delhi	28.72	77.2
+S	IND	dn	Delhi-Nangli Poona	28.77	77.13
+S	IND	g	Gorakhpur	26.87	83.47
+S	IND	gt	Gangtok	27.37	88.62
+S	IND	hy	Hyderabad	17.33	78.55
+S	IND	im	Imphal	24.62	93.9
+S	IND	it	Itanagar	27.07	93.6
+S	IND	j	Jalandhar	31.32	75.3
+S	IND	ja	Jaipur	26.9	75.75
+S	IND	je	Jeypore	18.92	82.57
+S	IND	jm	Jammu	32.75	75.0
+S	IND	k	Kham Pur	28.82	77.13
+S	IND	kc	Kolkata-Chandi	22.37	88.28
+S	IND	kh	Kohima	25.65	94.1
+S	IND	ko	Kolkata	23.02	88.35
+S	IND	ku	Kurseong	26.92	88.32
+S	IND	kv	Kolkata Volmet	22.65	88.45
+S	IND	le	Leh	34.13	77.48
+S	IND	lu	Lucknow	26.88	81.05
+S	IND	m	Mumbai	19.18	72.82
+S	IND	mv	Mumbai Volmet	19.08	72.85
+S	IND	n	Nagpur	20.9	78.98
+S	IND	nj	Najibabad	29.63	78.38
+S	IND	p	Panaji	15.52	73.87
+S	IND	pb	Port Blair-Brookshabad	11.62	92.75
+S	IND	r	Rajkot	22.37	70.68
+S	IND	ra	Ranchi	23.4	85.37
+S	IND	sg	Shillong	25.43	91.82
+S	IND	si	Siliguri	26.77	88.43
+S	IND	sm	Shimla	31.1	77.15
+S	IND	sr	Srinagar	34.0	74.83
+S	IND	su	Suratgarh	29.3	73.92
+S	IND	t	Tuticorin	8.82	78.08
+S	IND	tv	Thiruvananthapuram	8.48	76.98
+S	IND	v	Vijayanarayanam	8.38	77.75
+S	IND	vs	Vishakapatnam	17.72	83.3
+S	IND	w	Guwahati	26.18	91.83
+S	INS	am	Ambon	-3.7	128.17
+S	INS	ap	Amamapare	-4.88	136.8
+S	INS	at	Atapupu	-9.03	124.86
+S	INS	ba	Banggai	-1.59	123.5
+S	INS	bb	Banabungi	-5.51	122.84
+S	INS	bd	Badas	-8.46	117.38
+S	INS	be	Bade	-7.16	139.6
+S	INS	bg	Bagan Siapi-Api	2.15	100.8
+S	INS	bi	Biak	-1.0	135.5
+S	INS	bj	Banjarmasin	-3.33	114.58
+S	INS	bk	Bengkalis	1.45	102.11
+S	INS	bl	Batu Licin	-3.43	116.0
+S	INS	bm	Batu Ampar	1.18	104.01
+S	INS	bn	Bawean	-5.86	112.66
+S	INS	bo	Benoa	-8.76	115.22
+S	INS	bp	Balikpapan	-1.26	116.82
+S	INS	bt	Benete	-8.9	116.75
+S	INS	bu	Bukittinggi	-0.3	100.37
+S	INS	bw	Belawan	3.72	98.67
+S	INS	by	Biak	-1.18	136.08
+S	INS	b2	Bau-Bau	-5.48	122.58
+S	INS	b3	Bengkulu	-3.9	102.31
+S	INS	b4	Bima	-8.44	118.73
+S	INS	b5	Bintuni	-2.12	133.5
+S	INS	b6	Bitung	1.46	125.18
+S	INS	b7	Bontang	-0.13	117.5
+S	INS	cb	Celukan Bawang	-8.19	114.83
+S	INS	cc	Cilacap	-7.73	109.0
+S	INS	ci	Cigading	-5.93	106.0
+S	INS	cr	Cirebon	-6.72	108.57
+S	INS	dg	Donggala	-0.67	119.74
+S	INS	dm	Dumai	1.69	101.46
+S	INS	do	Dobo	-5.75	134.23
+S	INS	ds	Dabo Singkep	-0.5	104.57
+S	INS	en	Ende	-8.84	121.64
+S	INS	f	Fakfak	-2.93	132.3
+S	INS	fj	Fatujuring	-6.02	134.15
+S	INS	g	Gorontalo	0.57	123.07
+S	INS	gi	Gilimanuk	-8.18	114.43
+S	INS	go	Gorontalo port	0.51	123.06
+S	INS	gr	Gresik	-7.16	112.66
+S	INS	gs	Gunung Sitoli	1.31	97.61
+S	INS	j	Jakarta	-6.39	106.86
+S	INS	ja	Jambi PKC3	-1.61	103.61
+S	INS	jb	Jakarta BMG	-6.28	106.87
+S	INS	jm	Jambi	-1.63	103.57
+S	INS	jp	Jepara	-6.59	110.66
+S	INS	js	Jakarta	-6.12	106.81
+S	INS	jw	Juwana	-6.7	111.15
+S	INS	jx	Jakarta PKX	-6.12	106.85
+S	INS	jy	Jayapura	-2.52	140.72
+S	INS	k	Kebayoran Baru	-6.25	106.79
+S	INS	ka	Kaimana	-3.67	133.77
+S	INS	kb	Kalabahi	-8.22	124.51
+S	INS	kd	Kendari	-3.98	122.6
+S	INS	kg	Kalianget	-7.07	113.97
+S	INS	ki	Kumai	-2.76	111.72
+S	INS	kj	Kijang	0.85	104.61
+S	INS	kl	Kolonodale	-2.02	121.34
+S	INS	km	Karimunjawa Island	-5.88	110.43
+S	INS	kn	Kupang	-10.2	123.62
+S	INS	ko	Kolaka	-4.05	121.58
+S	INS	kp	Ketapang	-1.82	109.97
+S	INS	ks	Kota Langsa	4.48	97.95
+S	INS	kt	Kuala Tungkal	-0.82	103.47
+S	INS	ku	Kota Baru	-3.23	116.23
+S	INS	kw	Kwandang	0.86	122.79
+S	INS	le	Lembar	-8.73	116.07
+S	INS	lh	Lhokseumawe	5.21	97.04
+S	INS	lk	Larantuka	-8.34	122.99
+S	INS	lo	Lombok	-8.5	116.68
+S	INS	lu	Luwuky	-0.9	122.79
+S	INS	ma	Manokwari	-0.87	134.08
+S	INS	mb	Masalembo Island	-5.58	114.43
+S	INS	md	Manado	1.2	124.9
+S	INS	me	Meneng	-8.12	114.4
+S	INS	mk	Manokwari	-0.8	134.0
+S	INS	mm	Maumere	-8.62	122.22
+S	INS	mn	Manado	1.54	124.83
+S	INS	mr	Merauke	-8.48	140.39
+S	INS	ms	Makassar	-5.11	119.44
+S	INS	mu	Muntok	-2.06	105.15
+S	INS	n	Nabire	-3.23	135.58
+S	INS	na	Natuna	3.67	108.13
+S	INS	nu	Nunukan	4.12	117.69
+S	INS	p	Palangkaraya	-0.18	113.9
+S	INS	pa	Palu	-0.6	129.6
+S	INS	pb	Padang Bai	-8.53	115.51
+S	INS	pd	Padang	-0.1	100.35
+S	INS	pe	Pekalongan	-6.86	109.69
+S	INS	pf	Pare-Pare	-4.02	119.62
+S	INS	pg	Pangkal Baru	-2.17	106.13
+S	INS	ph	Panipahan	2.42	100.33
+S	INS	pi	Parigi	-0.83	120.18
+S	INS	pj	Panjang	-5.47	105.32
+S	INS	pk	Pontianak	-0.03	109.29
+S	INS	pl	Plaju	-3.0	104.83
+S	INS	pm	Palembang	-2.97	104.78
+S	INS	po	Pomalaa	-4.18	121.65
+S	INS	pp	Palopo	-2.99	120.2
+S	INS	pq	Probolinggo	-7.73	113.22
+S	INS	pr	Panarukan	-7.7	113.93
+S	INS	ps	Poso	-1.38	120.75
+S	INS	pt	Pantoloan	-0.72	119.87
+S	INS	pu	Pekanbaru	0.32	103.17
+S	INS	pv	Pulau Sambu	1.16	103.9
+S	INS	ra	Raha	-4.83	122.72
+S	INS	re	Rengat	-0.47	102.68
+S	INS	ro	Reo	-8.29	120.45
+S	INS	sa	Sabang	5.9	95.35
+S	INS	sb	Seba	-10.5	121.83
+S	INS	se	Serui	-1.88	136.23
+S	INS	sg	Semarang	-6.98	110.35
+S	INS	sh	Susoh	3.72	96.81
+S	INS	si	Sarmi	-1.85	138.75
+S	INS	sj	Selat Panjang	1.02	102.72
+S	INS	sk	Singkil	2.3	97.75
+S	INS	sn	Sanana	-2.05	125.97
+S	INS	so	Sorong	-0.88	131.27
+S	INS	sp	Sipange	1.21	99.38
+S	INS	sq	Sibolga	1.73	98.78
+S	INS	sr	Samarinda	-0.51	117.15
+S	INS	st	Sampit	-2.56	112.96
+S	INS	su	Siau Island	2.73	125.4
+S	INS	sy	Selayar	-6.12	120.46
+S	INS	s2	Sinabang	2.47	96.38
+S	INS	s3	Sipura Island	-2.2	99.67
+S	INS	s4	Surabaya	-7.2	112.73
+S	INS	s8	Sorong PKY8	-0.65	130.72
+S	INS	s9	Sorong PKY9	-1.13	131.27
+S	INS	t	Ternate	0.78	127.37
+S	INS	ta	Tahuna	3.61	125.5
+S	INS	tb	Tanjung Balai Karimun	0.99	103.44
+S	INS	td	Teluk Dalam	0.57	97.82
+S	INS	te	Tegal	-6.85	109.13
+S	INS	tg	Tanjung Selor	2.8	117.37
+S	INS	tk	Tarakan	3.29	117.59
+S	INS	tl	Tembilahan	-0.32	103.16
+S	INS	tm	Tarempa	3.22	106.22
+S	INS	to	Tobelo	1.73	128.01
+S	INS	ts	Tanjung Santan	-0.1	117.46
+S	INS	tt	Toli-Toli	1.05	120.81
+S	INS	tu	Tanjung Uban	1.07	104.22
+S	INS	tw	Tual	-5.63	132.75
+S	INS	ty	Taluk Bayur	-1.04	100.38
+S	INS	ul	Ulee-Lheue	5.57	95.28
+S	INS	w	Wamena	-4.1	138.93
+S	INS	wa	Waingapu	-9.66	120.26
+S	IRL	mh	Malin Head	55.37	-7.34
+S	IRL	s	Shannon	52.74	-8.93
+S	IRL	sk	Sheskin	55.35	-7.27
+S	IRL	tr	Tralee	52.27	-9.7
+S	IRL	v	Valentia	51.87	-10.33
+S	IRN	a	Ahwaz	31.33	48.67
+S	IRN	b	Bandar-e Torkeman	36.9	54.07
+S	IRN	ba	Bandar Abbas	27.1	56.06
+S	IRN	bb	Bonab	37.3	46.05
+S	IRN	c	Chah Bahar	25.48	60.53
+S	IRN	g	Gorgan	36.85	54.43
+S	IRN	j	Jolfa	38.93	45.6
+S	IRN	k	Kamalabad	35.77	51.45
+S	IRN	ke	Kish Island	26.57	53.93
+S	IRN	ki	Kiashar	37.4	50.02
+S	IRN	m	Mashhad	36.25	59.55
+S	IRN	mh	Bandar-e Mahshahr	30.62	49.2
+S	IRN	q	Qasr-e Shirin	34.45	45.62
+S	IRN	s	Sirjan	29.45	55.68
+S	IRN	t	Tayebad	34.73	60.8
+S	IRN	te	Tehran	35.75	51.42
+S	IRN	z	Zahedan	29.47	60.88
+S	IRN	zb	Zabol	31.03	61.55
+S	IRQ	d	Salah al-Din	34.45	43.58
+S	IRQ	s	Sulaimaniya	35.55	45.43
+S	ISL	f	Fjallabyggd	66.15	-18.92
+S	ISL	g	Keflavik	64.02	-22.57
+S	ISL	gt	Grindavik Thorbjöen	63.85	-22.43
+S	ISL	hf	Hornafjördur	64.25	-15.22
+S	ISL	if	Isafjördur	66.08	-23.03
+S	ISL	n	Neskaupstadur	65.15	-13.7
+S	ISL	r	Reykjavik Aero	64.08	-21.85
+S	ISL	rf	Raufarhöfn	66.45	-15.93
+S	ISL	rs	Reykjavik-Seltjarjarnes	64.15	-22.03
+S	ISL	s	Saudanes	66.19	-18.95
+S	ISL	sh	Stórhöfði	63.4	-20.29
+S	ISL	v	Vestmannaeyjar	63.45	-20.27
+S	ISR	h	Haifa	32.82	35.0
+S	ISR	L	Lod	31.97	34.87
+S	ISR	sy	She'ar-Yeshuv	33.22	35.64
+S	ISR	y	Yavne	31.9	34.75
+S	J	ao	Aonoyama Signal Station	34.3	133.82
+S	J	as	Asahikawa AF JJU22	43.8	142.37
+S	J	ay	Ashiya AB JJZ59	33.88	130.65
+S	J	c	Chiba Nagara	35.47	140.22
+S	J	ct	Chitose AB	42.8	141.67
+S	J	es	Esaki Signal Station	34.6	134.99
+S	J	f	Chofu Campus	35.65	139.55
+S	J	fu	Fuchu AB JJT55	35.68	139.5
+S	J	gf	Gifu AB JJV67	35.4	136.87
+S	J	h	Mount Hagane	33.47	130.18
+S	J	hf	Hofu	34.03	131.55
+S	J	hm	Hamamatsu AB JJV56	34.75	137.7
+S	J	hy	Hyakurigahara AB JJT33	36.18	140.42
+S	J	io	Imabari Ohama Vessel Station	34.09	132.99
+S	J	ir	Iruma	35.85	139.42
+S	J	it	Itoman	26.15	127.67
+S	J	iw	Isewan Signal Station	34.58	137.02
+S	J	k	Kagoshima JMH	31.32	130.52
+S	J	kg	Kumagaya AB JJT66	36.17	139.32
+S	J	ki	Kisarazu AB JJT22	35.4	139.92
+S	J	kk	Komaki AB	35.25	136.92
+S	J	km	Kume Shima	26.37	126.72
+S	J	kn	Kanmon Oseto Strait Signal Station	33.92	130.93
+S	J	ko	Komatsu AB JJV90	36.4	136.4
+S	J	ks	Kasuga AB JJZ37	33.53	130.47
+S	J	ku	Kumamoto JJE20	32.83	130.85
+S	J	ky	Kyodo	36.18	139.85
+S	J	kz	Kannonzaki Signal Station	35.26	139.74
+S	J	m	Miura	35.14	139.64
+S	J	mh	Miho AB	35.5	133.23
+S	J	ms	Misawa AB JJS21	40.7	141.37
+S	J	mt	Matsushima AB JJS32	38.4	141.22
+S	J	mu	Muroto	33.28	134.15
+S	J	mz	Makurazaki	31.27	130.3
+S	J	n	Nemuro	43.3	145.57
+S	J	nh	Naha AB	26.2	127.65
+S	J	nk	Nagoya Kinjo Signal Station	35.03	136.85
+S	J	nr	Nara JJW24	34.57	135.77
+S	J	ny	Nyutabaru AB JJZ26	32.08	131.45
+S	J	o	Mount Otakadoya	37.37	140.85
+S	J	oe	Okinoerabu JJZ44	27.43	128.7
+S	J	ok	Okinawa	26.48	127.93
+S	J	os	Osaka JJD20	34.78	135.43
+S	J	ot	Otaru	43.18	141.0
+S	J	sa	Sapporo	42.78	141.67
+S	J	sg	Sodegaura	35.45	140.02
+S	J	sn	Sendai	38.23	140.92
+S	J	sz	Shizuoka	34.98	138.38
+S	J	tk	Tokyo	35.72	139.4
+S	J	ts	Tsuiki AB JJZ48	33.68	131.03
+S	J	tv	Tokyo Volmet	31.72	130.73
+S	J	y	Yamata	36.17	139.83
+S	J	yo	Yokota AFB	35.75	139.35
+S	J	yz	Yozadake	26.13	127.7
+S	J	zz	Trading sites	35.11	139.96
+S	JOR	ak	Al Karanah	31.73	36.43
+S	JOR	am	Amman	31.97	35.88
+S	KAZ	a	Almaty	43.25	76.92
+S	KAZ	ak	Aktyubinsk	50.25	57.22
+S	KAZ	av	Almaty Volmet	43.35	77.05
+S	KAZ	n	Nursultan	51.02	71.47
+S	KEN	ny	Nairobi 5YE	-1.25	36.87
+S	KGZ	b	Bishkek	42.88	74.98
+S	KGZ		bk- Bishkek Beta	43.07	73.65
+S	KOR	c	Chuncheon	37.93	127.77
+S	KOR	d	Dangjin	36.97	126.62
+S	KOR	db	Daebu-do	37.22	126.56
+S	KOR	g	Goyang	37.6	126.85
+S	KOR	h	Hwasung	37.22	126.78
+S	KOR	j	Jeju	33.48	126.38
+S	KOR	k	Kimjae	35.83	126.83
+S	KOR	m	Muan HFDL	35.03	126.24
+S	KOR	n	Hwaseong?	37.22	126.78
+S	KOR	o	Suwon-Osan	37.15	127.0
+S	KOR	s	Seoul-Incheon HLKX	37.42	126.75
+S	KOR	sg	Seoul-Gangseo-gu	37.57	126.97
+S	KOR	t	Taedok	36.38	127.37
+S	KOR	w	Nowon Gyeonggi-do	37.63	127.12
+S	KOS	b	Camp Bondsteel	42.37	21.25
+S	KRE	c	Chongjin	41.76	129.71
+S	KRE	e	Hyesan	41.07	128.03
+S	KRE	h	Hamhung	39.93	127.65
+S	KRE	hw	Hwadae	40.68	129.2
+S	KRE	j	Haeju	38.02	125.72
+S	KRE	k	Kanggye	40.97	126.6
+S	KRE	kn	Kangnam	38.9	125.65
+S	KRE	p	Pyongyang	39.08	125.38
+S	KRE	s	Sariwon	38.08	125.13
+S	KRE	sg	Samgo	38.03	126.53
+S	KRE	sn	Sinuiju	40.08	124.45
+S	KRE	sw	Sangwon	38.85	125.52
+S	KRE	u	Kujang	40.08	126.08
+S	KRE	w	Wonsan	39.08	127.42
+S	KRE	y	Pyongsong	40.08	124.4
+S	KWT	j	Jahra	29.5	47.67
+S	KWT	k	Kabd	29.15	47.77
+S	KWT	kw	Kuwait	29.38	47.65
+S	LAO	s	Sam Neua	20.27	104.07
+S	LAO	v	Vientiane	17.97	102.55
+S	LBN	be	Beirut	33.85	35.55
+S	LBR	e	Monrovia ELWA	6.23	-10.7
+S	LBR	m	Monrovia Mamba Point	6.32	-10.82
+S	LBR	s	Star Radio Monrovia	6.3	-10.78
+S	LBY		Sabrata	32.9	13.18
+S	LTU		Sitkunai	55.04	23.81
+S	LTU	v	Viesintos	55.7	24.98
+S	LUX	j	Junglinster	49.72	6.25
+S	LUX	m	Marnach	50.05	6.08
+S	LVA		Ulbroka	56.93	24.28
+S	MAU	m	Malherbes	-20.34	57.51
+S	MDA		Maiac near Grigoriopol	47.28	29.4
+S	MDA	ca	Cahul	45.93	28.28
+S	MDA	ce	Chisinau	47.02	28.82
+S	MDA	co	Codru-Costiujeni	46.95	28.83
+S	MDA	ed	Edinet	48.18	27.3
+S	MDG		Talata Volonondry	-18.83	47.58
+S	MDG	a	Ambohidrano	-18.92	47.53
+S	MDG	m	Mahajanga	-15.73	46.45
+S	MDR	ps	Porto Santo	33.07	-16.35
+S	MEX	c	Cuauhtémoc	19.43	-99.15
+S	MEX	cb	Choya Bay	31.33	113.63
+S	MEX	e	Mexico City	19.27	-99.05
+S	MEX	i	Iztacalco	19.38	-98.95
+S	MEX	m	Merida	20.97	-89.6
+S	MEX	pr	Progreso	21.27	-89.78
+S	MEX	s	San Luis Potosi	22.17	-101.0
+S	MEX	p	Chiapas	17.0	-92.0
+S	MEX	u	UNAM	19.38	-99.17
+S	MEX	vh	Villahermosa	18.0	-93.0
+S	MLA	ka	Kajang	3.02	101.77
+S	MLA	kk	Kota Kinabalu	6.2	116.23
+S	MLA	ku	Kuching-Stapok	1.55	110.33
+S	MLA	l	Lumut	4.23	100.63
+S	MLA	s	Sibu	2.3	111.82
+S	MLI	c	CRI-Bamako	12.68	-8.03
+S	MLI	k	Kati	12.75	-8.05
+S	MLT	mr	Malta Radio	35.82	14.53
+S	MNE	oc	Ocas	42.02	19.13
+S	MNG	a	Altay	46.32	96.25
+S	MNG	m	Moron	49.62	100.17
+S	MNG	u	Ulaanbaatar-Khonkhor	47.92	107.0
+S	MRA	m	Marpi	15.27	145.8
+S	MRA	s	Saipan	15.12	145.68
+S	MRA	t	Tinian	15.05	145.6
+S	MRC	ag	Agadir	30.37	-9.55
+S	MRC	b	Briech	35.55	-5.97
+S	MRC	ca	Casablanca	33.62	-7.63
+S	MRC	L	Laayoune	27.15	-13.22
+S	MRC	n	Nador	34.97	-2.92
+S	MRC	s	Safi	32.3	-9.23
+S	MRT	fc	Fort-de-France CROSS	14.6	-61.08
+S	MRT	u	FUF Martinique	14.53	-60.98
+S	MTN		Nouakchott	18.12	-15.95
+S	MYA	n	Naypyidaw	20.18	96.13
+S	MYA	p	Phin Oo Lwin	22.02	96.55
+S	MYA	t	Taunggyi	20.63	96.58
+S	MYA	y	Yegu	16.87	96.17
+S	NCL	n	Nouméa - FUJ Ouen-Toro	-22.31	166.45
+S	NFK		Norfolk Island	-29.03	167.95
+S	NGR		Niamey	13.5	2.1
+S	NIG	a	Abuja-Gwagwalada	8.93	7.07
+S	NIG	b	Ibadan	7.38	3.9
+S	NIG	e	Enugu	6.45	7.45
+S	NIG	i	Ikorodu	6.6	3.5
+S	NIG	j	Abuja-Lugbe	8.97	7.35
+S	NIG	k	Kaduna	10.52	7.42
+S	NMB	wb	Walvis Bay	-23.09	14.62
+S	NOR	a	Andenes	69.27	16.04
+S	NOR	as	Andenes-Saura	69.14	16.02
+S	NOR	at	Andenes	69.28	16.05
+S	NOR	be	Bergen	60.43	5.22
+S	NOR	bj	Bjørnøya	74.43	19.05
+S	NOR	bk	Bergen-Kvarren	60.39	5.25
+S	NOR	bo	Bodø	67.28	14.38
+S	NOR	bs	Bodø-Seines	67.2	14.37
+S	NOR	bv	Berlevåg	70.87	29.07
+S	NOR	e	Erdal	60.45	5.22
+S	NOR	f	Florø	61.6	5.03
+S	NOR	fs	Farsund	58.08	6.78
+S	NOR	hf	Hammerfest	70.67	23.68
+S	NOR	hp	Hopen Island	76.55	25.12
+S	NOR	jm	Jan Mayen Island	71.0	-8.5
+S	NOR	ly	Longyearbyen	78.07	13.62
+S	NOR	ma	Marøy	60.7	4.88
+S	NOR	mg	Molde-Gossen	62.84	6.79
+S	NOR	mr	Mågerø	59.15	10.43
+S	NOR	nm	Nordmela-Andøya	69.13	15.63
+S	NOR	no	Novik	66.98	13.87
+S	NOR	oh	Oslo-Helgelandsmoen	60.12	10.2
+S	NOR	or	Ørlandet	63.68	9.65
+S	NOR	ro	Rogaland	58.65	5.58
+S	NOR	sa	Sandnessjøen	66.02	12.63
+S	NOR	sr	Sørreisa	69.07	18.0
+S	NOR	st	Stavanger-Ulsnes	59.0	5.72
+S	NOR	va	Vardø	70.37	31.1
+S	NPL		Khumaltar	27.5	85.5
+S	NZL	a	Auckland	-37.02	174.82
+S	NZL	du	Dunedin	-45.87	170.5
+S	NZL	r	Rangitaiki	-38.83	176.42
+S	NZL	ru	Russell	-35.28	174.12
+S	NZL	t	Taupo	-38.87	176.43
+S	OCE	fa	Faa'a airport	-17.55	-149.62
+S	OCE	ma	Mahina	-17.51	-149.48
+S	OMA	a	A'Seela	21.92	59.62
+S	OMA	s	Seeb	23.67	58.17
+S	OMA	t	Thumrait	17.63	53.93
+S	PAK	i	Islamabad	33.45	73.2
+S	PAK	kv	Karachi Volmet	24.9	67.17
+S	PAK	m	Multan	30.09	71.49
+S	PAK	p	Peshawar	34.0	71.5
+S	PAK	q	Quetta	30.25	67.0
+S	PAK	r	Rawalpindi	33.5	73.0
+S	PHL	b	Bocaue	14.8	120.92
+S	PHL	dv	Davao City	7.08	125.6
+S	PHL	i	Iba	15.33	119.97
+S	PHL	ko	Koronadal City	6.52	124.82
+S	PHL	m	Marulas	14.68	120.97
+S	PHL	p	Palauig	15.47	119.83
+S	PHL	po	Poro	16.43	120.28
+S	PHL	sc	Santiago City	16.7	121.6
+S	PHL	t	Tinang	15.35	120.62
+S	PHL	x	Tinang-2	15.35	120.62
+S	PHL	zm	Zamboanga City	6.92	122.12
+S	PLW		Koror-Babeldaob	7.46	134.47
+S	PNG	a	Alotau	-10.3	150.47
+S	PNG	b	Bougainville	-5.42	154.67
+S	PNG	d	Daru	-9.08	143.17
+S	PNG	g	Goroka	-6.03	145.37
+S	PNG	ka	Kavieng	-2.57	150.8
+S	PNG	kb	Kimbe	-5.55	150.15
+S	PNG	ke	Kerema	-7.98	145.77
+S	PNG	ki	Kiunga	-6.12	141.3
+S	PNG	ku	Kundiawa	-6.0	144.95
+S	PNG	la	Lae	-6.73	147.0
+S	PNG	ln	Lae Nadzab airport	-6.57	146.73
+S	PNG	lo	Lorengau	-2.02	147.25
+S	PNG	ma	Madang	-5.23	145.75
+S	PNG	me	Mendi	-6.22	143.65
+S	PNG	mh	Mount Hagen	-5.9	144.22
+S	PNG	pm	Port Moresby	-9.47	147.18
+S	PNG	pr	Port Moresby Maritime Radio	-9.47	147.18
+S	PNG	po	Popondetta	-8.75	148.25
+S	PNG	r	Rabaul	-4.22	152.22
+S	PNG	v	Vanimo	-2.67	141.28
+S	PNG	va	Vanimo	-2.68	141.3
+S	PNG	wa	Port Moresby	-9.47	147.18
+S	PNG	ww	Wewak	-3.58	143.67
+S	PNR	al	Albrook	8.97	-79.55
+S	POL	b	Babice	52.25	20.83
+S	POL	p	Puchaly	52.14	20.9
+S	POL	sk	Solec Kujawski	53.02	18.26
+S	POL	u	Ustka	54.58	16.84
+S	POL	w	Witowo	54.55	16.53
+S	POR	ms	Monsanto	38.73	-9.18
+S	PRG	c	Capiatá	-25.4	-57.47
+S	PRG	f	Filadelfia	-22.35	-60.03
+S	PRU	ar	Arequipa	-16.42	-71.53
+S	PRU	at	Atalaya	-10.73	-73.76
+S	PRU	bv	Bolívar	-7.35	-77.83
+S	PRU	cc	Chiclayo	-6.73	-79.85
+S	PRU	ce	Celendín	-6.88	-78.15
+S	PRU	ch	Chachapoyas	-6.23	-77.87
+S	PRU	cl	Callalli	-15.5	-71.43
+S	PRU	cp	Cerre de Pasco	-10.67	-76.25
+S	PRU	ct	Chota	-6.55	-78.65
+S	PRU	cu	Cuzco-Cerro Oscollo	-13.52	-72.01
+S	PRU	cz	Chazuta	-6.57	-76.13
+S	PRU	hb	Huancabamba	-5.23	-79.45
+S	PRU	hc	Huancayo	-12.2	-75.22
+S	PRU	ho	Huánuco	-9.93	-76.23
+S	PRU	ht	Huanta	-12.95	-74.25
+S	PRU	hu	Huanta	-12.94	-74.25
+S	PRU	hv	Huancavelica	-12.78	-74.98
+S	PRU	hz	Huaraz	-9.52	-77.53
+S	PRU	in	Chau Alto	-9.52	-77.55
+S	PRU	iq	Iquitos	-3.75	-73.27
+S	PRU	ja	Jaén	-5.75	-78.85
+S	PRU	ju	Junín	-11.17	-76.0
+S	PRU	li	Lima	-12.1	-77.05
+S	PRU	or	La Oroya	-11.53	-75.9
+S	PRU	pc	Paucartambo	-10.9	-75.85
+S	PRU	pm	Puerto Maldonado	-12.6	-69.17
+S	PRU	qb	Quillabamba	-12.87	-72.7
+S	PRU	qt	Quillabamba	-12.82	-72.68
+S	PRU	rm	Rodrigues de Mendoza	-6.38	-77.5
+S	PRU	sc	Santa Cruz	-6.68	-79.03
+S	PRU	si	Sicuani	-14.27	-71.23
+S	PRU	su	Santiago de Chuco	-8.15	-78.18
+S	PRU	ta	Tarma	-11.41	-75.69
+S	PRU	tc	Tacna	-18.0	-70.22
+S	PRU	ur	valle de Urubamba	-13.35	-72.12
+S	PRU	vv	Valle de Vitor	-16.47	-71.9
+S	PRU	yu	Yurimaguas	-5.9	-76.12
+S	PTR	i	Isabela	18.38	-67.18
+S	PTR	s	Salinas	17.98	66.3
+S	QAT	dr	Doha Radio	25.7	16.53
+S	REU	su	FUX Sainte-Suzanne	-20.91	55.58
+S	ROU	b	Bucuresti	44.57	26.08
+S	ROU	c	Constanta	44.1	28.62
+S	ROU	g	Galbeni	46.75	26.68
+S	ROU	s	Saftica 100kW	44.63	27.08
+S	ROU	t	Tiganesti 300kW	44.75	26.08
+S	RRW		Kigali	-1.92	30.12
+S	RUS	a	Armavir	45.48	40.12
+S	RUS	af	Astrakhan Fedorovka	45.84	47.64
+S	RUS	ag	Angarsk	56.14	101.64
+S	RUS	ak	Arkhangelsk Beta	64.4	41.53
+S	RUS	am	Amderma	69.77	61.57
+S	RUS	an	Astrakhan Narimanovo	46.28	48.0
+S	RUS	ar	Arkhangelsk	64.58	40.6
+S	RUS	as	Astrakhan Military Base	47.42	47.92
+S	RUS	at	Arkhangelsk-Talagi	64.6	40.72
+S	RUS	ay	Anadyr	64.74	177.51
+S	RUS	b	Blagoveshchensk	50.27	127.55
+S	RUS	ba	Barnaul	53.33	83.8
+S	RUS	bg	Belaya Gora	68.53	146.18
+S	RUS	bo	Bolotnoye	55.76	84.45
+S	RUS	B1	Buzzer sites: Kerro	60.31	30.28
+S	RUS	B2	Buzzer sites: Iskra	55.43	36.71
+S	RUS	c	Chita	51.83	113.72
+S	RUS	cs	Cherskiy	68.75	161.33
+S	RUS	cy	Chelyabinsk	55.3	61.5
+S	RUS	di	Dikson	73.5	80.53
+S	RUS	el	Elista	46.37	44.33
+S	RUS	ey	Yeysk port	46.72	38.28
+S	RUS	ge	Gelendzhik	44.6	37.96
+S	RUS	gk	Goryachiy Klyuch	55.02	73.19
+S	RUS	go	Gorbusha	55.86	38.23
+S	RUS	gr	Grozny	43.27	45.72
+S	RUS	i	Irkutsk	52.42	103.67
+S	RUS	ig	Igrim XMAO	63.18	64.42
+S	RUS	ik	Ivashka	58.56	162.31
+S	RUS	ir	Irkutsk port	52.32	104.28
+S	RUS	iv	Irkutsk Volmet	52.27	104.38
+S	RUS	iz	Izhevsk sites	56.83	53.25
+S	RUS	k	Kaliningrad-Bolshakovo	54.9	21.72
+S	RUS	ka	Komsomolsk-na-Amur	50.65	136.92
+S	RUS	kd	Krasnodar Beta	44.6	39.57
+S	RUS	kf	Krasnoyarsk HFDL site	56.1	92.3
+S	RUS	kg	Kaliningrad Radio UIW23	54.72	20.73
+S	RUS	kh	Khabarovsk	48.55	135.25
+S	RUS	ki	Kirinskoye	51.42	143.43
+S	RUS	kl	Kaliningrad Military Base Yantarny	54.73	19.97
+S	RUS	km	Khanty-Mansiysk	61.03	69.08
+S	RUS	ko	Korsakov	46.62	142.77
+S	RUS	kp	Krasnodar-Poltovskaya	45.41	38.16
+S	RUS	kr	Krasnoyarsk	56.03	92.73
+S	RUS	kt	Kotlas	61.23	46.7
+S	RUS	ku	Kurovskaya-Avsyunino	55.57	39.15
+S	RUS	kv	Kirensk Volmet	57.77	108.07
+S	RUS	kx	Kamenka	69.5	161.33
+S	RUS	ky	Kyzyl	51.68	94.6
+S	RUS	kz	Kazan	55.6	49.28
+S	RUS	k1	Krasnodar Pashkovsky	45.03	39.17
+S	RUS	k2	Kamskoye Ustye	55.2	49.29
+S	RUS	k3	Kolpashevo	58.32	82.99
+S	RUS	k4	Komsomolsk-na-Amure	50.53	137.03
+S	RUS	k5	Kultayevo	57.91	55.92
+S	RUS	k6	Kozmino	42.68	133.04
+S	RUS	L	Lesnoy	56.07	37.97
+S	RUS	li	Liski	50.97	39.52
+S	RUS	ln	Labytnangi	66.64	66.53
+S	RUS	l2	Labytnangi	66.66	66.22
+S	RUS	m	Moscow	55.75	37.3
+S	RUS	ma	Magadan	59.69	150.16
+S	RUS	mg	Magadan Military Base	59.7	150.17
+S	RUS	mi	Mineralnye Vody	44.23	43.08
+S	RUS	mk	Makhachkala	42.82	47.65
+S	RUS	mm	Murmansk Meteo	68.87	33.08
+S	RUS	mp	Maykop	44.67	40.03
+S	RUS	mr	Moscow-Razdory	55.75	37.3
+S	RUS	mt	MTUSI University	55.75	37.71
+S	RUS	mu	Murmansk	67.92	32.98
+S	RUS	mv	Magadan Volmet	59.92	150.72
+S	RUS	mx	Makhachkala	43.0	47.47
+S	RUS	mz	Mozdok	43.75	44.65
+S	RUS	m2	Magadan Rosmorport	59.71	150.99
+S	RUS	m3	Makhachkala	42.98	47.52
+S	RUS	m4	Mezen	65.9	44.27
+S	RUS	m5	Murmansk MRCC	68.85	32.99
+S	RUS	n	Novosibirsk	55.52	83.75
+S	RUS	nc	Nalchik	43.52	43.63
+S	RUS	ne	Nevelsk	46.52	141.85
+S	RUS	nf	Naro-Fominsk	55.38	36.77
+S	RUS	ni	Nizhnevartovsk	60.95	76.48
+S	RUS	nm	Naryan-Mar	67.63	53.12
+S	RUS	nn	Nizhni Novgorod sites	56.18	43.97
+S	RUS	no	Novosibirsk City	55.03	82.92
+S	RUS	np	Novosibirsk city port	55.02	82.92
+S	RUS	nr	Novorossiysk	44.75	37.69
+S	RUS	ns	Novosibirsk Shipping Canal	54.84	83.04
+S	RUS	nu	Novy Urengoy	66.07	76.52
+S	RUS	nv	Novosibirsk Volmet	55.0	82.56
+S	RUS	ny	Nadym	65.48	72.7
+S	RUS	oe	Okhotskoye	46.87	143.15
+S	RUS	og	Orenburg-Gagarin airport	51.8	55.45
+S	RUS	ok	Oktyarbskiy	52.66	156.24
+S	RUS	ol	Oleniy	72.6	77.66
+S	RUS	om	Omsk	54.97	73.32
+S	RUS	or	Orenburg	51.77	55.1
+S	RUS	ox	Okhotsk Bulgin	59.37	143.15
+S	RUS	o2	Orenburg-2	51.7	55.02
+S	RUS	p	Petropavlovsk-Kamchatskiy	53.18	158.4
+S	RUS	pc	Pechora	65.12	57.13
+S	RUS	pe	Perm	58.05	56.23
+S	RUS	pk	Petropavlovsk-Kamchatskij Military Base	53.17	158.45
+S	RUS	pm	Perm airport	57.92	56.02
+S	RUS	po	Preobrazhenie	42.9	133.9
+S	RUS	pp	Petropavlovsk-Kamchatskiy Port	53.06	158.57
+S	RUS	ps	Pskov airport	57.78	28.4
+S	RUS	pt	Sankt Peterburg Military Base	60.0	30.0
+S	RUS	pu	Puteyets	65.17	57.08
+S	RUS	pv	Sankt Peterburg Volmet	59.78	30.25
+S	RUS	py	Peleduy	59.61	112.74
+S	RUS	p2	Petropavlovsk-Kamchatskiy Port	53.03	158.64
+S	RUS	p3	Petropavlovsk-Kamchatskiy Commercial sea port	53.01	158.65
+S	RUS	p4	Pevek	69.7	170.26
+S	RUS	p5	Plastun	44.73	136.32
+S	RUS	p6	Poronaisk	49.23	143.11
+S	RUS	rd	Reydovo	45.28	148.03
+S	RUS	re	Revda	68.04	34.52
+S	RUS	ro	Rossosh	50.2	39.58
+S	RUS	rp	Rostov-na-Donu	47.3	39.67
+S	RUS	ru	Russkoye Ustye	71.27	150.27
+S	RUS	rv	Rostov Volmet	47.25	39.82
+S	RUS	ry	Rybachi	43.38	131.89
+S	RUS	s	Samara	53.28	50.25
+S	RUS	sa	Samara Centre	53.2	50.17
+S	RUS	sb	Sabetta	71.28	72.03
+S	RUS	sc	Seshcha	53.72	33.33
+S	RUS	sd	Severodvinsk	64.57	39.85
+S	RUS	se	Sevastopol	44.93	34.47
+S	RUS	sh	Salekhard	66.58	66.6
+S	RUS	sk	Smolensk	54.78	32.05
+S	RUS	sl	Seleznevo	46.61	141.83
+S	RUS	sm	Severomorsk	69.05	33.32
+S	RUS	so	Sochi	43.45	39.95
+S	RUS	sp	St.Petersburg	59.65	30.7
+S	RUS	sr	Sevastopol Radio	44.57	33.53
+S	RUS	st	Saratov	51.53	45.85
+S	RUS	su	Surgut	61.33	73.4
+S	RUS	sv	Samara airport	53.5	50.15
+S	RUS	sy	Syktyvkar Volmet	61.64	50.86
+S	RUS	s1	Saratov airport	51.57	46.05
+S	RUS	s2	Stavropol airport	45.12	42.12
+S	RUS	s3	St Petersburg port	59.9	30.25
+S	RUS	s4	St Petersburg Shepelevo	59.98	29.13
+S	RUS	s5	Sterlegova Cape	75.4	88.76
+S	RUS	s6	Stolbovoy Island	74.17	135.47
+S	RUS	s7	Svobodny	51.34	128.18
+S	RUS	t	Taldom - Severnyj	56.73	37.63
+S	RUS	tc	Taganrog Centralny	47.25	38.83
+S	RUS	tg	Taganrog	47.21	38.95
+S	RUS	ti	Tiksi	71.64	128.88
+S	RUS	tm	Tomsk	56.49	84.95
+S	RUS	to	Tver-Migalovo	56.83	35.76
+S	RUS	tr	Temryuk	45.33	37.23
+S	RUS	ts	Tarko-Sale	64.93	77.82
+S	RUS	tu	Tulagino	62.24	129.81
+S	RUS	tv	Tavrichanka	43.33	131.9
+S	RUS	ty	Tyumen Volmet	57.17	65.32
+S	RUS	t3	Tiksi-3	71.69	128.88
+S	RUS	u	Ulan-Ude	51.73	107.43
+S	RUS	ub	Ust-Barguzin	53.42	109.02
+S	RUS	uf	Ufa	54.57	55.88
+S	RUS	ug	Uglegorsk	49.08	142.08
+S	RUS	uk	Ust-Kamchatsk	56.22	162.51
+S	RUS	us	Ulan-Ude	52.03	106.93
+S	RUS	uu	Ulan-Ude port	51.84	107.57
+S	RUS	uy	Ustyevoye	54.15	155.84
+S	RUS	v	Vladivostok Razdolnoye	43.53	131.95
+S	RUS	va	Vanino	49.08	140.27
+S	RUS	vg	Vologda	59.28	39.95
+S	RUS	vk	Vorkuta	67.48	63.98
+S	RUS	vl	Vladivostok Military Base	43.12	131.9
+S	RUS	vm	Vzmorye	54.68	20.25
+S	RUS	vo	Volgograd	48.78	44.35
+S	RUS	vp	Vladivostok port	43.12	131.88
+S	RUS	vr	Varandey	68.8	57.98
+S	RUS	vv	Veselo-Voznesenka	47.14	38.33
+S	RUS	vz	Vladikavkaz Beslan	43.2	44.6
+S	RUS	xe	Khabarovsk-Elban	50.07	136.61
+S	RUS	xo	Kholmsk	47.03	142.05
+S	RUS	xv	Khabarovsk Volmet	48.52	135.17
+S	RUS	ya	Yakutsk	62.02	129.8
+S	RUS	ys	Yuzhno-Sakhalinsk	46.92	142.9
+S	RUS	yv	Yekaterinburg Volmet	56.75	60.8
+S	RUS	yy	Yakutsk Volmet	62.08	129.77
+S	RUS	za	Zyryanka	65.76	150.84
+S	RUS	zg	Zhigalovo	54.81	105.17
+S	RUS	zp	Zaporozhye	51.51	156.49
+S	RUS	zy	Zhatay	62.17	129.81
+S	S	b	Bjuröklubb	64.46	21.59
+S	S	d	Delsbo	61.8	16.55
+S	S	gr	Varberg-Grimeton	57.11	12.39
+S	S	gs	Gislövshammar	55.49	14.31
+S	S	h	Härnösand	62.71	18.13
+S	S	j	Julita	59.13	16.05
+S	S	k	Kvarnberget-Vallentuna	59.5	18.13
+S	S	s	Sala	59.61	17.21
+S	S	st	Stavsnäs	59.28	18.68
+S	S	t	Tingstäde	57.73	18.6
+S	S	v	Vaxholm	59.4	18.35
+S	SDN	a	Al-Aitahab	15.58	32.43
+S	SDN	r	Reiba	13.55	33.52
+S	SEN	r	Rufisque 6WW DIRISI	14.76	-17.27
+S	SEN	y	Dakar Yoff	14.73	-17.48
+S	SEY	mh	Mahe	-4.62	55.43
+S	SLM		Honiara	-9.43	160.05
+S	SNG		Kranji	1.42	103.73
+S	SNG	j	Jurong	1.27	103.67
+S	SNG	v	Singapore Volmet	1.34	103.69
+S	SOM	b	Baydhabo	3.12	43.65
+S	SOM	g	Garoowe	8.4	48.48
+S	SOM	h	Hargeisa	9.55	44.05
+S	SOM	ma	Mogadishu Airport	2.02	45.3
+S	SRB	be	Beograd	44.8	20.47
+S	SRB	s	Stubline	44.57	20.15
+S	SSD	n	Narus	4.77	33.58
+S	STP		Pinheira	0.3	6.7
+S	SUI	be	Bern Radio HEB	46.4	6.25
+S	SUI	ge	Geneva	46.23	6.13
+S	SUI	lu	Luzern	46.83	8.4
+S	SUR	pm	Paramaribo	5.85	-55.15
+S	SVK		Rimavska Sobota	48.4	20.13
+S	SWZ		Manzini	-26.57	31.98
+S	SYR		Adra	33.45	36.5
+S	TCD		N'Djamena-Gredia	12.13	15.05
+S	THA	b	Bangkok	14.05	100.72
+S	THA	bm	Bangkok Meteo	13.73	100.5
+S	THA	bv	Bangkok Volmet	13.69	100.77
+S	THA	hy	Hat Yai	6.94	100.39
+S	THA	n	Nakhon Sawan	15.82	100.07
+S	THA	u	Udon Thani	17.42	102.8
+S	TJK	da	Dushanbe airport	38.53	68.82
+S	TJK	y	Yangi Yul	38.48	68.8
+S	TJK	o	Orzu	37.53	68.7
+S	TKM	a	Asgabat	37.85	58.37
+S	TKM	as	Ashgabat airport	37.98	58.37
+S	TKM	ds	Dasoguz	41.77	59.83
+S	TKM	s	Seyda	39.47	62.72
+S	TKM	tb	Turkmenbashi	40.05	53.0
+S	TRD	np	North Post	10.75	-61.57
+S	TUN	bz	Bizerte	37.28	9.88
+S	TUN	gu	La Goulette	36.82	10.3
+S	TUN	ke	Kelibia	36.83	11.08
+S	TUN	mh	Mahdia	35.52	11.07
+S	TUN	s	Sfax	34.8	10.88
+S	TUN	sf	Sfax	34.73	10.73
+S	TUN	tb	Tabarka	36.95	8.75
+S	TUN	te	Tunis	36.83	10.18
+S	TUN	tu	Tunis	36.9	10.18
+S	TUN	zz	Zarzis	33.5	11.1
+S	TUR	a	Ankara	39.92	32.85
+S	TUR	c	Cakirlar	39.97	32.67
+S	TUR	e	Emirler	39.48	32.85
+S	TUR	is	Istanbul TAH	40.98	28.82
+S	TUR	iz	Izmir	38.42	27.15
+S	TUR	m	Mersin	36.8	34.63
+S	TWN	f	Fangliao FAN	22.38	120.57
+S	TWN	h	Huwei	23.72	120.42
+S	TWN	k	Kouhu	23.53	120.17
+S	TWN	L	Lukang	24.05	120.42
+S	TWN	m	Minhsiung	23.57	120.42
+S	TWN	n	Tainan	23.03	120.17
+S	TWN	p	Paochung	23.72	120.3
+S	TWN	pe	Penghu	23.63	119.6
+S	TWN	s	Danshui	25.18	121.42
+S	TWN	t	Taipei	25.1	121.43
+S	TWN	w	Taipei	25.15	121.57
+S	TWN	y	Kuanyin	25.03	121.1
+S	TWN	yl	Yilin	24.75	121.73
+S	TZA	d	Daressalam	-6.83	39.23
+S	TZA	z	Zanzibar	-6.08	39.23
+S	UAE		Dhabbaya	24.18	54.23
+S	UAE	aj	Al-Abjan	24.6	55.4
+S	UAE	da	Das Island	25.15	52.88
+S	UAE	mu	Musaffah	24.38	54.51
+S	UAE	sj	Sharjah	25.35	55.38
+S	UGA	k	Kampala-Bugolobi	0.33	32.6
+S	UGA	m	Mukono	0.35	32.77
+S	UKR	be	Berdiansk	46.63	36.77
+S	UKR	c	Chernivtsi	48.3	25.83
+S	UKR	k	Kyyiv	50.52	30.77
+S	UKR	ke	Kiev	50.43	30.53
+S	UKR	L	Lviv	49.85	24.67
+S	UKR	lu	Luch	46.82	32.22
+S	UKR	m	Mykolaiv	46.82	32.23
+S	UKR	od	Odessa	46.48	30.73
+S	UKR	pe	Petrivka	46.9	30.72
+S	UKR	rv	Rivne	50.62	26.25
+S	UKR	x	Kharkiv	49.63	36.12
+S	UKR	z	Zaporizhzhya	47.83	35.13
+S	URG	lp	La Paloma	-34.65	-54.13
+S	URG	m	Montevideo	-34.83	-56.25
+S	URG	pc	Punta Carretas	-34.8	-56.35
+S	URG	pe	Punta del Este	-34.97	-54.85
+S	URG	rb	Rio Branco	-32.57	-53.38
+S	URG	t	Tacuarembó	-31.63	-55.97
+S	URG	tr	Trouville	-34.87	-56.3
+S	USA	a	Andrews AFB	38.81	-76.87
+S	USA	b	Birmingham	33.5	-86.47
+S	USA	ba	WBMD Baltimore	39.32	-76.55
+S	USA	bg	Barnegat	39.75	-74.39
+S	USA	bo	Boston	41.71	-70.55
+S	USA	bt	Bethel	40.48	-76.28
+S	USA	c	Cypress Creek	32.68	-81.13
+S	USA	ch	Chesapeake - Pungo Airfield	36.68	-76.03
+S	USA	ci	WLW Cincinnati	39.35	-84.33
+S	USA	cu	Cutler	44.63	-67.28
+S	USA	de	KOA Denver	39.51	-104.77
+S	USA	ds	Destin	30.38	-86.43
+S	USA	dv	Dover	35.22	-77.44
+S	USA	dx	Dixon	38.38	-121.76
+S	USA	ej	Ellijay	34.64	-84.46
+S	USA	en	Enid	36.4	-97.88
+S	USA	fa	Fort Collins	40.68	-105.04
+S	USA	fb	Fort Collins	40.68	-105.04
+S	USA	fc	Fort Collins	40.68	-105.04
+S	USA	fd	Fort Collins	40.68	-105.04
+S	USA	fe	Fort Collins	40.68	-105.04
+S	USA	ff	Fort Collins	40.68	-105.05
+S	USA	fg	Fort Collins	40.68	-105.04
+S	USA	fv	Forest	37.39	-79.21
+S	USA	g	Greenville	35.47	-77.2
+S	USA	hw	KWHW Altus	34.63	-99.34
+S	USA	jc	Jim Creek	48.2	-121.92
+S	USA	jo	Joliet	41.48	-88.04
+S	USA	k	Key Saddlebunch	24.65	-81.6
+S	USA	kc	KSCS Fort Worth	32.58	-96.97
+S	USA	ks	KSL Salt Lake City	40.78	-112.1
+S	USA	L	Lebanon	36.28	-86.1
+S	USA	LL	Lakeland	27.98	-82.05
+S	USA	lm	Lamoure	46.37	-98.33
+S	USA	m	Miami	25.9	-80.36
+S	USA	mi	Milton	30.65	-87.09
+S	USA	mm	Miami	25.77	-80.49
+S	USA	mo	Mobile	30.59	-88.22
+S	USA	mt	Marathon	24.7	-81.09
+S	USA	n	Nashville	36.21	-86.89
+S	USA	nm	NMG New Orleans	29.88	-89.95
+S	USA	no	New Orleans	29.84	-90.12
+S	USA	np	Newport	34.78	-76.88
+S	USA	o	Okeechobee	27.46	-80.93
+S	USA	ob	San Luis Obispo	35.22	-120.87
+S	USA	of	Offutt AFB	41.11	-95.93
+S	USA	q	Monticello	46.34	-67.83
+S	USA	pa	Palo Alto	37.45	-122.11
+S	USA	pg	Punta Gorda	26.89	-82.06
+S	USA	pr	Point Reyes	37.93	-122.73
+S	USA	rh	Riverhead	40.88	-72.63
+S	USA	rl	Red Lion	39.91	-76.58
+S	USA	rs	Los Angeles	34.26	-118.64
+S	USA	rv	Rio Vista	38.2	-121.81
+S	USA	sc	KEBR Sacramento	38.46	-121.13
+S	USA	se	Seattle	48.13	-122.25
+S	USA	sk	Seattle	48.19	-122.23
+S	USA	sm	University of Southern Mississippi	30.38	-86.43
+S	USA	uc	University of California Davis	38.32	-123.07
+S	USA	ud	University of California Davis	38.32	-123.07
+S	USA	v	Vado	32.13	-106.59
+S	USA	vs	Vashon Island	47.37	-122.49
+S	USA	wa	Washington	38.92	-77.05
+S	USA	wb	WBAP Fort Worth	32.61	-97.17
+S	USA	wc	"West Coast" Beale AFB Marysville	39.13	-121.43
+S	USA	wg	WGM Fort Lauderdale	26.57	-80.08
+S	USA	ws	KOVR West Sacramento	38.58	-121.55
+S	USA	wx	WHX Hillsboro	38.27	-80.27
+S	USA	wz	Wentzville	38.78	-90.85
+S	UZB		Tashkent	41.22	69.15
+S	UZB	a	Tashkent Airport	41.27	69.28
+S	UZB	nu	Nukus	42.48	59.62
+S	UZB	s	Samarkand	39.7	66.98
+S	UZB	ta	Tashkent I	41.32	69.25
+S	VEN	t	El Tigre	8.88	-64.27
+S	VEN	y	YVTO Caracas	10.5	-66.93
+S	VTN	b	Buon Me Thuot	12.63	108.02
+S	VTN	bt	Ben Thuy	18.82	105.72
+S	VTN	cm	Ca Mau	9.19	105.13
+S	VTN	co	Cua Ong	21.03	107.37
+S	VTN	cr	Cam Ranh	12.08	109.18
+S	VTN	ct	Can Tho	10.07	105.76
+S	VTN	db	Dien Bien	21.37	103.0
+S	VTN	dn	Da Nang	16.05	108.16
+S	VTN	hc	Ho Chi Minh City	10.39	107.15
+S	VTN	hg	Hon Gai	20.95	107.07
+S	VTN	hp	Hai Phong	20.85	106.73
+S	VTN	hu	Hue	16.55	107.64
+S	VTN	kg	Kien Giang	9.99	105.1
+S	VTN	L	Son La	21.33	103.92
+S	VTN	m	Hanoi-Metri	21.0	105.78
+S	VTN	mc	Mong Cai	21.53	107.97
+S	VTN	mh	My Hao	20.92	106.08
+S	VTN	nt	Nha Trang	12.22	109.18
+S	VTN	pd	Phuoc Dinh	11.38	108.98
+S	VTN	pr	Phan Rang	11.57	109.02
+S	VTN	pt	Phan Tiet	10.92	108.11
+S	VTN	py	Phu Yen	13.11	109.31
+S	VTN	qn	Quy Nhon	13.78	109.24
+S	VTN	s	Hanoi-Sontay	21.2	105.37
+S	VTN	t	Thoi Long	10.12	105.57
+S	VTN	th	Thanh Hoa	19.35	105.79
+S	VTN	vt	Vung Tau	10.39	107.15
+S	VTN	x	Xuan Mai	20.72	105.55
+S	VUT		Empten Lagoon	-17.75	168.37
+S	YEM	a	Al Hiswah	12.83	45.03
+S	YEM	s	Sanaa	15.37	44.18
+S	ZMB	L	Lusaka	-15.5	28.25
+S	ZMB	m	Makeni Ranch	-15.53	28.0
+S	ZWE		Gweru	-19.43	29.85

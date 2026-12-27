@@ -723,6 +723,12 @@ impl Station {
                         ("Transmitter", "tx", beside::SEND, Switch(beside::SEND)),
                         ("Receivers", "rx", "Receivers", Switch("Receivers")),
                         ("Memories", "mem", "Memories", Do(Self::show_memories)),
+                        (
+                            "Shortwave stations",
+                            "listen",
+                            crate::broadcast::TITLE,
+                            Do(Self::open_broadcasts),
+                        ),
                     ],
                     cx,
                 ),

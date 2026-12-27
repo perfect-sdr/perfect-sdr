@@ -5,6 +5,7 @@
 //! The tools call the same methods of [`Station`] as the buttons. What has no tool of its own can be done with
 //! `input`, which clicks and types in the window like a hand, so nothing in the app is out of reach.
 
+mod broadcasts;
 #[path = "log_commands.rs"]
 mod log_commands;
 mod measure;
@@ -112,6 +113,7 @@ pub fn tools() -> impl Iterator<Item = &'static Tool> {
 const TOOLS: &[Tool] = &[
     measure::TOOL,
     spots::TOOL,
+    broadcasts::TOOL,
     online_logs::TOOL,
     log_commands::CONTEST_TOOL,
     tool(
@@ -1188,7 +1190,8 @@ const CHANGED_CONTACT: &[(&str, &str, &str)] = contact_arguments!(
 );
 
 /// The switches that are off at the start; [`ON`] has the others.
-const OFF: [&str; 47] = [
+const OFF: [&str; 48] = [
+    crate::broadcast::HERE,
     crate::tailscale::ON,
     crate::sharing::ON,
     crate::sharing::MAY_SEND,
@@ -1642,6 +1645,7 @@ impl Station {
             }
             "measure" => return self.measure_command(given),
             "spots" => return self.spots_command(given),
+            "broadcasts" => return self.broadcasts_command(given),
             "transmit" => return self.transmit_command(given),
             "setup" => {
                 let (action, groups) = (given.text("action")?, given.text("groups")?);

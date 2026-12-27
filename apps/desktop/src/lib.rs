@@ -7,6 +7,7 @@ mod anonymous;
 mod atlas;
 mod awards;
 mod borders;
+mod broadcast;
 mod card;
 mod cards;
 mod catalog;

@@ -4,7 +4,7 @@
 
 use gpui::{AnyElement, Context, div, px, rgb};
 use perfect_sdr_propagation::beacons::{self, FREQUENCIES};
-use perfect_sdr_propagation::reports::{BANDS, BROADCAST, Condition};
+use perfect_sdr_propagation::reports::{BANDS, Condition};
 use perfect_sdr_propagation::{distance, space};
 
 use super::Page;
@@ -20,7 +20,7 @@ use crate::words::prelude::*;
 const WIDE: f32 = 120.0;
 
 /// A line with the name of a band and how open it is.
-fn open_line(
+pub(super) fn open_line(
     name: &'static str,
     condition: Option<Condition>,
     right: String,
@@ -94,7 +94,7 @@ impl Station {
         let beacon = beacons::sending(0, time);
         let beacon = format!("{}, {:.3}", beacon.place, FREQUENCIES[0].1 / 1e6);
         content.push(self.page_line("Beacons on now", beacon, Page::AirBeacons, cx));
-        content.push(self.page_line("Shortwave broadcast", "", Page::AirBroadcast, cx));
+        content.push(self.page_line("Shortwave stations", "", Page::AirBroadcast, cx));
         content.push(self.page_line("Magnetic field and sun", "4 days", Page::AirSpace, cx));
         content.push(self.page_line("Web pages", "", Page::AirWeb, cx));
         content.push(
@@ -243,22 +243,6 @@ impl Station {
         content.extend((0..FREQUENCIES.len()).map(|i| self.beacon_line(i, cx)));
         content.extend(self.which_receiver(cx));
         self.rolls("beacons", title, content, cx)
-    }
-
-    pub fn air_broadcast(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let title = self.small_title("Broadcast", None, cx);
-        let openings = self.propagation.openings(now());
-        let mut content = vec![
-            remark("MHz. How open they are follows from the closest amateur band.")
-                .into_any_element(),
-        ];
-        content.extend(BROADCAST.map(|(name, low, high, band)| {
-            let condition = openings.map(|o| o.bands[band].condition());
-            open_line(name, condition, format!("{low:.2} to {high:.2}"))
-                .cursor_default()
-                .into_any_element()
-        }));
-        self.rolls("broadcast", title, content, cx)
     }
 
     /// The magnetic field over some days, and the sun.
