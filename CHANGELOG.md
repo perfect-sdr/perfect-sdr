@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.47.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.46.1...v0.47.0) (2026-12-27)
+
+
+### Features
+
+* reach your remote station from everywhere through your own Tailscale account ([f84847b](https://github.com/perfect-sdr/perfect-sdr/commit/f84847bb01a42e08200543fca53f4f2dec59be94))
+
 ## [0.46.1](https://github.com/perfect-sdr/perfect-sdr/compare/v0.46.0...v0.46.1) (2026-12-27)
 
 
