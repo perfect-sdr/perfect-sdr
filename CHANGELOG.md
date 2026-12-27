@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.32.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.31.0...v0.32.0) (2026-12-27)
+
+
+### Features
+
+* **desktop:** show DX spots with a band map, on the waterfall and as alarms ([14f3df8](https://github.com/perfect-sdr/perfect-sdr/commit/14f3df881388a2e47a0fa939c8a905ab75497381))
+
 ## [0.31.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.30.0...v0.31.0) (2026-12-27)
 
 
