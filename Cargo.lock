@@ -4389,6 +4389,7 @@ dependencies = [
 name = "perfect-sdr-logbook"
 version = "0.0.0"
 dependencies = [
+ "roxmltree",
  "rustix",
  "serde_json",
  "uuid",

@@ -1,0 +1,204 @@
+# The fields of a contact in ADIF 3.1.6, https://adif.org: name, kind, what the app calls it.
+
+[Contact]
+CALL | text | Callsign
+QSO_DATE | date | Date
+TIME_ON | time | Time
+QSO_DATE_OFF | date | Date of the end
+TIME_OFF | time | End
+BAND | band | Band
+FREQ | number | Frequency sent, MHz
+BAND_RX | band | Band received
+FREQ_RX | number | Frequency received, MHz
+MODE | mode | Mode
+SUBMODE | text | Exact mode
+RST_SENT | text | Report sent
+RST_RCVD | text | Report received
+COMMENT | text | Comment
+NOTES | long | Notes
+COMMENT_INTL | text | Comment, all letters
+NOTES_INTL | long | Notes, all letters
+QSO_COMPLETE | complete | Contact complete
+QSO_RANDOM | yes | Not arranged before
+SWL | yes | Listener report
+
+[Person]
+NAME | text | Name
+CONTACTED_OP | text | Operator there
+EMAIL | text | Email
+EQ_CALL | text | Owner of the station
+MORSE_KEY_INFO | text | Morse key
+MORSE_KEY_TYPE | key | Kind of Morse key
+NAME_INTL | text | Name, all letters
+PUBLIC_KEY | text | Public key
+RIG | long | Radio there
+RIG_INTL | long | Radio there, all letters
+RX_PWR | number | Power there, W
+SILENT_KEY | yes | Silent key
+WEB | text | Web page
+
+[Place]
+GRIDSQUARE | grid | Grid
+QTH | text | City
+STATE | text | State
+COUNTRY | text | Country
+DXCC | whole | DXCC number
+CONT | continent | Continent
+CQZ | whole | CQ zone
+ITUZ | whole | ITU zone
+ADDRESS | long | Address
+ADDRESS_INTL | long | Address, all letters
+AGE | number | Age
+ALTITUDE | number | Height above the sea, m
+CNTY | text | County
+CNTY_ALT | text | Other county codes
+COUNTRY_INTL | text | Country, all letters
+DARC_DOK | text | DOK
+GRIDSQUARE_EXT | text | Grid, places 9 and 10
+LAT | location | Latitude
+LON | location | Longitude
+QTH_INTL | text | City, all letters
+VE_PROV | text | Canadian province
+
+[Satellite]
+SAT_NAME | text | Satellite
+SAT_MODE | text | Satellite mode
+
+[Contest]
+CONTEST_ID | text | Contest
+STX | whole | Number sent
+SRX | whole | Number received
+STX_STRING | text | Exchange sent
+SRX_STRING | text | Exchange received
+ARRL_SECT | text | ARRL section
+CHECK | text | Contest check
+CLASS | text | Contest class
+PRECEDENCE | text | Contest precedence
+
+[Activities]
+IOTA | iota | IOTA
+SOTA_REF | sota | SOTA summit
+POTA_REF | pota | POTA park
+WWFF_REF | wwff | WWFF area
+IOTA_ISLAND_ID | whole | IOTA island number
+SIG | text | Activity
+SIG_INFO | text | Activity reference
+SIG_INFO_INTL | text | Activity reference, all letters
+SIG_INTL | text | Activity, all letters
+
+[QSL card]
+QSL_SENT | sent | Card sent
+QSLSDATE | date | Card sent on
+QSL_RCVD | received | Card received
+QSLRDATE | date | Card received on
+QSL_VIA | text | QSL manager
+QSLMSG | long | Message on the card
+QSLMSG_INTL | long | Message on the card, all letters
+QSLMSG_RCVD | long | Message on their card
+QSL_RCVD_VIA | via | Card received by
+QSL_SENT_VIA | via | Card sent by
+
+[Online logs]
+CLUBLOG_QSO_UPLOAD_DATE | date | Club Log sent on
+CLUBLOG_QSO_UPLOAD_STATUS | upload | Club Log sent
+DCL_QSLRDATE | date | DCL confirmed on
+DCL_QSLSDATE | date | DCL sent on
+DCL_QSL_RCVD | received | DCL confirmed
+DCL_QSL_SENT | sent | DCL sent
+EQSL_AG | guaranteed | eQSL authenticity guaranteed
+EQSL_QSLRDATE | date | eQSL confirmed on
+EQSL_QSLSDATE | date | eQSL sent on
+EQSL_QSL_RCVD | received | eQSL confirmed
+EQSL_QSL_SENT | sent | eQSL sent
+HAMLOGEU_QSO_UPLOAD_DATE | date | HAMLOG.EU sent on
+HAMLOGEU_QSO_UPLOAD_STATUS | upload | HAMLOG.EU sent
+HAMQTH_QSO_UPLOAD_DATE | date | HamQTH sent on
+HAMQTH_QSO_UPLOAD_STATUS | upload | HamQTH sent
+HRDLOG_QSO_UPLOAD_DATE | date | HRDLog sent on
+HRDLOG_QSO_UPLOAD_STATUS | upload | HRDLog sent
+LOTW_QSLRDATE | date | LoTW confirmed on
+LOTW_QSLSDATE | date | LoTW sent on
+LOTW_QSL_RCVD | received | LoTW confirmed
+LOTW_QSL_SENT | sent | LoTW sent
+QRZCOM_QSO_DOWNLOAD_DATE | date | QRZ loaded on
+QRZCOM_QSO_DOWNLOAD_STATUS | download | QRZ loaded
+QRZCOM_QSO_UPLOAD_DATE | date | QRZ sent on
+QRZCOM_QSO_UPLOAD_STATUS | upload | QRZ sent
+
+[My station]
+STATION_CALLSIGN | text | My callsign
+OPERATOR | text | Operator
+MY_GRIDSQUARE | grid | My grid
+TX_PWR | number | My power, W
+MY_RIG | text | My radio
+MY_ANTENNA | text | My antenna
+ANT_AZ | number | Antenna direction, degrees
+ANT_EL | number | Antenna elevation, degrees
+GUEST_OP | text | Guest operator
+MY_ALTITUDE | number | My height above the sea, m
+MY_ANTENNA_INTL | text | My antenna, all letters
+MY_ARRL_SECT | text | My ARRL section
+MY_CITY | text | My city
+MY_CITY_INTL | text | My city, all letters
+MY_CNTY | text | My county
+MY_CNTY_ALT | text | My other county codes
+MY_COUNTRY | text | My country
+MY_COUNTRY_INTL | text | My country, all letters
+MY_CQ_ZONE | whole | My CQ zone
+MY_DARC_DOK | text | My DOK
+MY_DXCC | whole | My DXCC number
+MY_FISTS | whole | My FISTS number
+MY_GRIDSQUARE_EXT | text | My grid, places 9 and 10
+MY_IOTA | iota | My IOTA
+MY_IOTA_ISLAND_ID | whole | My IOTA island number
+MY_ITU_ZONE | whole | My ITU zone
+MY_LAT | location | My latitude
+MY_LON | location | My longitude
+MY_MORSE_KEY_INFO | text | My Morse key
+MY_MORSE_KEY_TYPE | key | My kind of Morse key
+MY_NAME | text | My name
+MY_NAME_INTL | text | My name, all letters
+MY_POSTAL_CODE | text | My postal code
+MY_POSTAL_CODE_INTL | text | My postal code, all letters
+MY_POTA_REF | pota | My POTA park
+MY_RIG_INTL | text | My radio, all letters
+MY_SIG | text | My activity
+MY_SIG_INFO | text | My activity reference
+MY_SIG_INFO_INTL | text | My activity reference, all letters
+MY_SIG_INTL | text | My activity, all letters
+MY_SOTA_REF | sota | My SOTA summit
+MY_STATE | text | My state
+MY_STREET | text | My street
+MY_STREET_INTL | text | My street, all letters
+MY_USACA_COUNTIES | text | My US counties on the border
+MY_VUCC_GRIDS | text | My grids on the border
+MY_WWFF_REF | wwff | My WWFF area
+OWNER_CALLSIGN | text | Owner of my station
+
+[Propagation]
+ANT_PATH | path | Path
+A_INDEX | number | A index
+DISTANCE | number | Distance, km
+FORCE_INIT | yes | New EME initial
+K_INDEX | whole | K index
+MAX_BURSTS | number | Longest burst, s
+MS_SHOWER | text | Meteor shower
+NR_BURSTS | whole | Bursts
+NR_PINGS | whole | Pings
+PROP_MODE | propagation | Propagation
+SFI | whole | Solar flux
+
+[Awards and clubs]
+AWARD_GRANTED | text | Awards granted
+AWARD_SUBMITTED | text | Awards applied for
+CREDIT_GRANTED | text | Credits granted
+CREDIT_SUBMITTED | text | Credits applied for
+FISTS | whole | FISTS number
+FISTS_CC | whole | FISTS CC number
+PFX | text | WPX prefix
+REGION | text | Region
+SKCC | text | SKCC number
+TEN_TEN | whole | Ten-Ten number
+UKSMG | whole | UKSMG number
+USACA_COUNTIES | text | US counties on the border
+VUCC_GRIDS | text | Grids on the border

@@ -3,20 +3,30 @@
 //! The logbook: contacts, how they are kept on the disk, and ADIF files.
 //!
 //! [`Store`] keeps any records that are made of named texts, so the memories use it too. [`Contact`] is such a record
-//! with the field names of ADIF, and [`adif`] reads and writes the files that other logbooks understand.
+//! with the field names of ADIF, and [`adif`] reads and writes the files that other logbooks understand. [`fields`] knows
+//! what each field is for.
 
 pub mod adif;
+pub mod cabrillo;
 mod contact;
+pub mod contest;
+pub mod fields;
+mod filter;
+mod known;
 mod line;
+mod stats;
 mod store;
 
 use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::Path;
 
-pub use contact::{Card, Contact, band_of};
+pub use contact::{Activity, Card, Contact, ModeGroup, Online, band_of};
+pub use filter::{Filter, STATES};
+pub use known::Known;
 pub use line::{Line, capital_calls, capitals, is_call};
-pub use store::{Record, Store, new_id};
+pub use stats::{Count, Stats};
+pub use store::{Backup, Record, Restore, Restored, Store, new_id};
 
 /// Named texts. An empty text is the same as none.
 pub type Fields = BTreeMap<String, String>;

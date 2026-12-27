@@ -11,7 +11,7 @@
 //!
 //! `docs/storage.md` describes the lines.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Result, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
@@ -33,6 +33,52 @@ pub struct Record {
 
 /// What a file looked like when it was read: its length and when it was changed.
 type Look = (u64, Option<SystemTime>);
+
+/// How a backup is brought back.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Restore {
+    /// Only what is missing now. Nothing that is there changes.
+    Missing,
+    /// Everything becomes as it was then, and what was added later is deleted.
+    Exactly,
+}
+
+/// What a restore has done.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct Restored {
+    pub added: usize,
+    pub changed: usize,
+    pub deleted: usize,
+    /// As they were in the backup already.
+    pub same: usize,
+}
+
+/// First line of a backup, with the version of its form.
+const BACKUP: &str = "perfect-sdr-backup";
+
+/// The records of a backup with their ids.
+#[derive(Debug, PartialEq)]
+pub struct Backup(pub Vec<(String, Fields)>);
+
+impl Backup {
+    /// Refuses a damaged one, so that a restore never brings back only a part without a word.
+    pub fn read(file: &[u8]) -> std::result::Result<Self, String> {
+        let text = std::str::from_utf8(file).map_err(|_| "This is not a backup of a logbook")?;
+        let mut lines = text.lines();
+        let head: Option<Value> = lines.next().and_then(|l| serde_json::from_str(l).ok());
+        let head = head.filter(|h| h.get(BACKUP).is_some());
+        let head = head.ok_or("This is not a backup of a logbook")?;
+        if head[BACKUP] != 1 {
+            return Err("This backup was made by a newer version of the app".into());
+        }
+        let records: Option<Vec<_>> = lines
+            .filter(|l| !l.trim().is_empty())
+            .map(|l| read_line(l).and_then(|(id, _, fields)| Some((id, fields?))))
+            .collect();
+        let records = records.filter(|r| head["records"].as_u64() == Some(r.len() as u64));
+        Ok(Self(records.ok_or("The backup is damaged")?))
+    }
+}
 
 pub struct Store {
     folder: PathBuf,
@@ -227,6 +273,57 @@ impl Store {
         self.write(known.map(|id| (id.clone(), None)).collect(), now())
     }
 
+    /// Everything that is there now as one text, for [`Backup::read`]. `created` is the time as `2026-12-24 04:06`.
+    pub fn backup(&self, created: &str) -> String {
+        let mut records: Vec<_> = self.records.iter().collect();
+        records.retain(|(_, r)| r.fields.is_some());
+        records.sort_unstable_by_key(|(id, r)| (r.time, *id));
+        let mut text = json!({BACKUP: 1, "created": created, "records": records.len()}).to_string();
+        text.push('\n');
+        for (id, r) in records {
+            text += &json!({"id": id, "time": r.time, "fields": r.fields}).to_string();
+            text.push('\n');
+        }
+        text
+    }
+
+    /// Brings a backup back in one step. `is_there` says of a record that is missing by its id whether it is there anyway,
+    /// for example because it was imported from another file.
+    pub fn restore(
+        &mut self,
+        backup: Backup,
+        how: Restore,
+        is_there: impl Fn(&Fields) -> bool,
+    ) -> Result<Restored> {
+        let mut done = Restored::default();
+        let mut changes = Vec::new();
+        let ids: HashSet<String> = backup.0.iter().map(|r| r.0.clone()).collect();
+        for (id, fields) in backup.0 {
+            let fields = tidy(fields);
+            match (self.get(&id), how) {
+                (Some(now), _) if *now == fields => done.same += 1,
+                (Some(_), Restore::Missing) => done.same += 1,
+                (None, Restore::Missing) if is_there(&fields) => done.same += 1,
+                (Some(_), Restore::Exactly) => {
+                    done.changed += 1;
+                    changes.push((id, Some(fields)));
+                }
+                (None, _) => {
+                    done.added += 1;
+                    changes.push((id, Some(fields)));
+                }
+            }
+        }
+        if how == Restore::Exactly {
+            let later = self.all().map(|(id, _)| id).filter(|id| !ids.contains(*id));
+            let later: Vec<_> = later.map(|id| (id.to_string(), None)).collect();
+            done.deleted = later.len();
+            changes.extend(later);
+        }
+        self.write(changes, now())?;
+        Ok(done)
+    }
+
     fn write(&mut self, changes: Vec<(String, Option<Fields>)>, now: u64) -> Result<()> {
         if changes.is_empty() {
             return Ok(());
@@ -378,6 +475,57 @@ mod tests {
         b.delete(&["s".into()]).unwrap();
         a.refresh().unwrap();
         assert_eq!(calls(&a), ["LATER"]);
+    }
+
+    #[test]
+    fn brings_back_a_backup_into_a_logbook_that_goes_on() {
+        let folder = Folder::new();
+        let mut store = Store::open(folder.0.clone(), "a").unwrap();
+        let some = ["ONE", "TWO", "THREE", "FOUR"].map(|c| (c.to_string(), fields(c)));
+        store.put(some.into()).unwrap();
+        let file = store.backup("2026-12-24 04:06");
+        store.delete(&["ONE".into(), "TWO".into()]).unwrap();
+        store.put(vec![("THREE".into(), fields("DREI"))]).unwrap();
+        store.put(vec![("5".into(), fields("FIVE"))]).unwrap();
+        let read = || Backup::read(file.as_bytes()).unwrap();
+        // The second one is there under another id.
+        let done = store.restore(read(), Restore::Missing, |f| f["CALL"] == "TWO");
+        let expected = Restored {
+            added: 1,
+            same: 3,
+            ..Default::default()
+        };
+        assert_eq!(done.unwrap(), expected);
+        assert_eq!(calls(&store), ["DREI", "FIVE", "FOUR", "ONE"]);
+        let done = store.restore(read(), Restore::Exactly, |_| false).unwrap();
+        let expected = Restored {
+            added: 1,
+            changed: 1,
+            deleted: 1,
+            same: 2,
+        };
+        assert_eq!(done, expected);
+        let again = Store::open(folder.0.clone(), "a").unwrap();
+        for store in [&store, &again] {
+            assert_eq!(calls(store), ["FOUR", "ONE", "THREE", "TWO"]);
+        }
+        for damaged in [
+            "",
+            "{}",
+            "hello",
+            &file[..file.len() - 30],
+            &file.replacen("\n", "\nx", 1),
+        ] {
+            assert!(Backup::read(damaged.as_bytes()).is_err(), "{damaged}");
+        }
+        let newer = file
+            .replacen(":1}", ":2}", 1)
+            .replacen("up\":1", "up\":2", 1);
+        assert!(
+            Backup::read(newer.as_bytes())
+                .unwrap_err()
+                .contains("newer")
+        );
     }
 
     #[test]

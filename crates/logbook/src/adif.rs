@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: MPL-2.0
 
-//! ADIF files with the ending `.adi`, the common format of logbooks (<https://adif.org>).
+//! ADIF files, the common format of logbooks (<https://adif.org>), in both forms.
 //!
-//! A field is `<NAME:LENGTH>text`. The format is meant for ASCII. Many programs write other letters anyway, some count
+//! In a file with the ending `.adi` a field is `<NAME:LENGTH>text`. One with the ending `.adx` is XML. The first form is meant for ASCII. Many programs write other letters anyway, some count
 //! them as letters and some as bytes, so the reader finds out which.
 
-use std::collections::HashSet;
+use std::collections::BTreeSet;
 
-use crate::{Contact, Fields};
+use crate::fields::{field, is_own, mode_of};
+use crate::{Contact, Fields, Known};
+
+/// The version of ADIF that is written.
+const VERSION: &str = "3.1.6";
 
 /// What was found in a file.
 #[derive(Debug, Default, PartialEq)]
@@ -24,21 +28,14 @@ pub fn import<'a>(
     file: &[u8],
     logbook: impl IntoIterator<Item = &'a Fields>,
 ) -> Result<Import, String> {
-    let mut known: HashSet<String> = logbook
-        .into_iter()
-        .map(|fields| {
-            Contact {
-                fields: fields.clone(),
-            }
-            .sameness()
-        })
-        .collect();
+    let mut known = Known::new(logbook.into_iter().map(|fields| ("", fields)));
     let mut result = Import::default();
     for fields in read(file)? {
         let contact = Contact { fields };
         if contact.check().is_err() {
             result.incomplete += 1;
-        } else if known.insert(contact.sameness()) {
+        } else if known.find(&contact, 0).is_none() {
+            known.add("", &contact);
             result.contacts.push(contact);
         } else {
             result.known += 1;
@@ -47,13 +44,83 @@ pub fn import<'a>(
     Ok(result)
 }
 
-fn read(file: &[u8]) -> Result<Vec<Fields>, String> {
+/// All entries of a file, also those that are in no logbook yet or have no callsign.
+pub fn read(file: &[u8]) -> Result<Vec<Fields>, String> {
+    let mut entries = read_either(file)?;
+    for fields in &mut entries {
+        // The form with XML keeps letters that are not in English in a field of their own.
+        let more: Vec<String> = fields
+            .keys()
+            .filter(|name| name.ends_with("_INTL") && field(name).is_some())
+            .cloned()
+            .collect();
+        for name in more {
+            if let Some(text) = fields.remove(&name) {
+                fields.insert(name.trim_end_matches("_INTL").into(), text);
+            }
+        }
+        // What was a mode of its own in older versions.
+        let mode = fields.get("MODE").cloned().unwrap_or_default();
+        if let Some(general) = mode_of(&mode) {
+            fields.entry("SUBMODE".into()).or_insert(mode);
+            fields.insert("MODE".into(), general.into());
+        }
+    }
+    Ok(entries)
+}
+
+/// As it is kept, whatever another program wrote.
+fn tidy(name: &str, value: &str) -> String {
+    let value = value.trim();
+    match name {
+        "CALL" | "MODE" | "SUBMODE" | "QSL_SENT" | "QSL_RCVD" | "PROP_MODE" => value.to_uppercase(),
+        "BAND" | "BAND_RX" => value.to_lowercase(),
+        _ => value.to_string(),
+    }
+}
+
+fn read_xml(text: &str) -> Result<Vec<Fields>, String> {
+    let document =
+        roxmltree::Document::parse(text).map_err(|e| format!("The ADIF file is damaged: {e}"))?;
+    let is = |node: &roxmltree::Node, name: &str| node.tag_name().name().eq_ignore_ascii_case(name);
+    let mut records = document.root_element().children();
+    let records = records.find(|n| is(n, "RECORDS"));
+    let records = records.ok_or("There are no contacts in this ADIF file")?;
+    let read = |record: roxmltree::Node| {
+        let mut fields = Fields::new();
+        for node in record.children().filter(|n| n.is_element()) {
+            let attribute = |name: &str| node.attribute(name).unwrap_or_default().to_uppercase();
+            let name = match node.tag_name().name().to_uppercase().as_str() {
+                "USERDEF" => attribute("FIELDNAME"),
+                "APP" => format!("APP_{}_{}", attribute("PROGRAMID"), attribute("FIELDNAME")),
+                name => name.to_string(),
+            };
+            let value = tidy(&name, node.text().unwrap_or_default());
+            if !name.is_empty() && !value.is_empty() {
+                fields.insert(name, value);
+            }
+        }
+        fields
+    };
+    let records = records.children().filter(|n| is(n, "RECORD"));
+    Ok(records.map(read).filter(|f| !f.is_empty()).collect())
+}
+
+fn read_either(file: &[u8]) -> Result<Vec<Fields>, String> {
     let file = file.strip_prefix(b"\xef\xbb\xbf").unwrap_or(file);
     let text = match std::str::from_utf8(file) {
         Ok(text) => text.to_string(),
         // Older programs on Windows. Every byte is a letter there.
         Err(_) => file.iter().map(|b| char::from(*b)).collect(),
     };
+    let start = text.trim_start();
+    if start.starts_with("<?xml")
+        || start
+            .get(..4)
+            .is_some_and(|t| t.eq_ignore_ascii_case("<adx"))
+    {
+        return read_xml(&text);
+    }
     // Only a file that starts with a field has no header.
     let mut rest = text.as_str();
     if !rest.trim_start().starts_with('<') || find(rest, "<eoh>").is_some() {
@@ -61,11 +128,6 @@ fn read(file: &[u8]) -> Result<Vec<Fields>, String> {
             Some(end) => rest = &rest[end + 5..],
             None => return Err("This is not an ADIF file".into()),
         }
-    }
-    if find(&text, "<adx>").is_some() {
-        return Err(
-            "This is an ADIF file in its XML form. Save it with the ending .adi instead".into(),
-        );
     }
     let mut entries = Vec::new();
     let mut fields = Fields::new();
@@ -89,15 +151,8 @@ fn read(file: &[u8]) -> Result<Vec<Fields>, String> {
             continue;
         };
         let end = value_end(after, length);
-        let value = after[..end].trim();
+        let value = tidy(&name, &after[..end]);
         if !value.is_empty() {
-            let value = match name.as_str() {
-                "CALL" | "MODE" | "SUBMODE" | "QSL_SENT" | "QSL_RCVD" | "PROP_MODE" => {
-                    value.to_uppercase()
-                }
-                "BAND" | "BAND_RX" => value.to_lowercase(),
-                _ => value.to_string(),
-            };
             fields.insert(name, value);
         }
         rest = &after[end..];
@@ -135,38 +190,121 @@ fn value_end(text: &str, length: usize) -> usize {
     }
 }
 
+/// What comes first in an entry, because people look for it there.
+const FIRST: [&str; 6] = ["CALL", "QSO_DATE", "TIME_ON", "BAND", "FREQ", "MODE"];
+
+fn sorted(contact: &Contact) -> impl Iterator<Item = (&String, &String)> {
+    let first = FIRST
+        .iter()
+        .filter_map(|name| contact.fields.get_key_value(*name));
+    let others = contact.fields.iter();
+    first.chain(others.filter(|(name, _)| !FIRST.contains(&name.as_str())))
+}
+
+/// The fields that the person has added, which a file has to declare.
+fn own_fields<'a>(contacts: &[&'a Contact]) -> BTreeSet<&'a str> {
+    let names = contacts.iter().flat_map(|c| c.fields.keys());
+    names.map(String::as_str).filter(|n| is_own(n)).collect()
+}
+
 /// Writes a complete file. `created` is the time as `20261224 040610`.
 pub fn export<'a>(
     contacts: impl IntoIterator<Item = &'a Contact>,
     version: &str,
     created: &str,
 ) -> String {
+    let contacts: Vec<&Contact> = contacts.into_iter().collect();
     let field = |name: &str, value: &str| format!("<{name}:{}>{value} ", value.len());
     let mut text = String::from("Logbook of Perfect SDR\n");
     for (name, value) in [
-        ("ADIF_VER", "3.1.4"),
+        ("ADIF_VER", VERSION),
         ("PROGRAMID", "Perfect SDR"),
         ("PROGRAMVERSION", version),
         ("CREATED_TIMESTAMP", created),
     ] {
         text += &format!("{}\n", field(name, value).trim_end());
     }
+    for (i, name) in own_fields(&contacts).into_iter().enumerate() {
+        text += &format!("<USERDEF{}:{}:S>{name}\n", i + 1, name.len());
+    }
     text += "<EOH>\n\n";
-    const FIRST: [&str; 6] = ["CALL", "QSO_DATE", "TIME_ON", "BAND", "FREQ", "MODE"];
     for contact in contacts {
-        let first = FIRST
-            .iter()
-            .filter_map(|name| contact.fields.get_key_value(*name));
-        let others = contact
-            .fields
-            .iter()
-            .filter(|(name, _)| !FIRST.contains(&name.as_str()));
-        for (name, value) in first.chain(others) {
+        for (name, value) in sorted(contact) {
             text += &field(name, value);
         }
         text += "<EOR>\n";
     }
     text
+}
+
+/// The same as XML, for a file with the ending `.adx`.
+pub fn export_xml<'a>(
+    contacts: impl IntoIterator<Item = &'a Contact>,
+    version: &str,
+    created: &str,
+) -> String {
+    let contacts: Vec<&Contact> = contacts.into_iter().collect();
+    let element = |name: &str, value: &str| format!("<{name}>{}</{name}>", escaped(value));
+    let mut text = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ADX>\n<HEADER>\n");
+    for (name, value) in [
+        ("ADIF_VER", VERSION),
+        ("PROGRAMID", "Perfect SDR"),
+        ("PROGRAMVERSION", version),
+        ("CREATED_TIMESTAMP", created),
+    ] {
+        text += &format!("{}\n", element(name, value));
+    }
+    // Any letter may be in them.
+    for (i, name) in own_fields(&contacts).into_iter().enumerate() {
+        let name = escaped(name);
+        text += &format!(
+            "<USERDEF FIELDID=\"{}\" TYPE=\"G\">{name}</USERDEF>\n",
+            i + 1
+        );
+    }
+    text += "</HEADER>\n<RECORDS>\n";
+    for contact in contacts {
+        text += "<RECORD>";
+        for (name, value) in sorted(contact) {
+            let all_letters = format!("{name}_INTL");
+            text += &if let Some(app) = name.strip_prefix("APP_") {
+                let (program, name) = app.split_once('_').unwrap_or((app, ""));
+                format!(
+                    "<APP PROGRAMID=\"{}\" FIELDNAME=\"{}\" TYPE=\"G\">{}</APP>",
+                    escaped(program),
+                    escaped(name),
+                    escaped(value)
+                )
+            } else if is_own(name) {
+                let (name, value) = (escaped(name), escaped(value));
+                format!("<USERDEF FIELDNAME=\"{name}\">{value}</USERDEF>")
+            } else if !value.is_ascii() && crate::fields::field(&all_letters).is_some() {
+                element(&all_letters, value)
+            } else {
+                element(name, value)
+            };
+        }
+        text += "</RECORD>\n";
+    }
+    text + "</RECORDS>\n</ADX>\n"
+}
+
+/// For XML, without letters that it does not allow.
+fn escaped(text: &str) -> String {
+    let mut result = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '&' => result += "&amp;",
+            '<' => result += "&lt;",
+            '>' => result += "&gt;",
+            '"' => result += "&quot;",
+            '\r' => result += "&#13;",
+            '\n' | '\t' => result.push(c),
+            c if c.is_control() || matches!(c, '\u{fffe}' | '\u{ffff}') => {}
+            c => result.push(c),
+        }
+    }
+    result
 }
 
 #[cfg(test)]
@@ -240,12 +378,65 @@ mod tests {
     }
 
     #[test]
+    fn keeps_own_fields_in_both_forms() {
+        let mut c = Contact::default();
+        for (name, value) in [
+            ("CALL", "Q1ABC"),
+            ("QSO_DATE", "20261224"),
+            ("TIME_ON", "2147"),
+            ("BAND", "20m"),
+            ("MODE", "MFSK"),
+            ("SUBMODE", "FT4"),
+            ("NAME", "Jörg & <Şahin>"),
+            ("NOTES", "first\nsecond"),
+            ("MY_RIG", "plain"),
+            ("CLUB_NUMBER", "17 \"ä\""),
+            ("APP_PERFECTSDR_KEY_ONE", "a>b"),
+        ] {
+            c.set(name, value);
+        }
+        let file = export([&c], "1.0", "20261224 040610");
+        assert!(file.contains("<USERDEF1:11:S>CLUB_NUMBER\n"), "{file}");
+        assert_eq!(import_new(file.as_bytes()).contacts, [c.clone()]);
+        let file = export_xml([&c, &c], "1.0", "20261224 040610");
+        assert!(file.contains("<NAME_INTL>Jörg &amp; &lt;Şahin&gt;</NAME_INTL>"));
+        assert!(file.contains("TYPE=\"G\">CLUB_NUMBER</USERDEF>"), "{file}");
+        assert!(file.contains("PROGRAMID=\"PERFECTSDR\" FIELDNAME=\"KEY_ONE\""));
+        let found = import_new(file.as_bytes());
+        assert_eq!((found.contacts, found.known), (vec![c], 1));
+    }
+
+    #[test]
+    fn reads_the_example_of_the_standard() {
+        let file = br#"<?xml version="1.0" encoding="UTF-8"?>
+            <ADX><HEADER><!--Generated--><ADIF_VER>3.0.5</ADIF_VER>
+            <USERDEF FIELDID="1" TYPE="N">EPC</USERDEF></HEADER>
+            <RECORDS>
+            <RECORD><QSO_DATE>19900620</QSO_DATE><TIME_ON>1523</TIME_ON><CALL>VK9NS</CALL>
+            <BAND>20M</BAND><MODE>RTTY</MODE><USERDEF FIELDNAME="SweaterSize">M</USERDEF>
+            <APP PROGRAMID="MONOLOG" FIELDNAME="Compression" TYPE="s">off</APP></RECORD>
+            <RECORD><QSO_DATE>20101022</QSO_DATE><TIME_ON>0111</TIME_ON><CALL>ON4UN</CALL>
+            <BAND>40M</BAND><MODE>PSK63</MODE></RECORD>
+            </RECORDS></ADX>"#;
+        let found = import_new(file);
+        let c = &found.contacts[0];
+        assert_eq!((c.get("CALL"), c.band()), ("VK9NS", "20 m".into()));
+        assert_eq!(
+            (c.get("SWEATERSIZE"), c.get("APP_MONOLOG_COMPRESSION")),
+            ("M", "off")
+        );
+        let c = &found.contacts[1];
+        assert_eq!((c.get("MODE"), c.get("SUBMODE")), ("PSK", "PSK63"));
+    }
+
+    #[test]
     fn refuses_other_files() {
         for file in [
             &b"hello"[..],
             b"",
             b"\x89PNG\r\n",
             b"<?xml version=\"1.0\"?><ADX><HEADER/></ADX>",
+            b"<ADX><RECORDS><RECORD>",
         ] {
             assert!(read(file).is_err(), "{file:?}");
         }

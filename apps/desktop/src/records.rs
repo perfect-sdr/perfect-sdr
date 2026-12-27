@@ -463,8 +463,11 @@ impl Station {
         Some(Entry { fields })
     }
 
-    pub fn save_entry(&mut self, id: &str, entry: Entry) -> Result<(), String> {
+    pub fn save_entry(&mut self, id: &str, mut entry: Entry) -> Result<(), String> {
         entry.check()?;
+        if let Some(before) = self.entry(id) {
+            entry.compare_with(&before);
+        }
         change(&mut self.records.contacts, |s| {
             s.put(vec![(id.to_string(), entry.fields)])
         })?;
@@ -474,6 +477,17 @@ impl Station {
             .iter()
             .position(|c| c.id == id)
             .unwrap_or(self.contact);
+        Ok(())
+    }
+
+    /// Saves many contacts in one step, without choosing one of them.
+    pub fn save_entries(&mut self, entries: Vec<(String, Entry)>) -> Result<(), String> {
+        for (_, entry) in &entries {
+            entry.check()?;
+        }
+        let entries = entries.into_iter().map(|(id, e)| (id, e.fields)).collect();
+        change(&mut self.records.contacts, |s| s.put(entries))?;
+        self.list_records();
         Ok(())
     }
 

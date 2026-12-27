@@ -182,7 +182,7 @@ fn is_report(word: &str) -> bool {
 }
 
 /// Four, six or eight places, such as `JO40` or `KN41ab`.
-fn is_grid(word: &str) -> bool {
+pub(crate) fn is_grid(word: &str) -> bool {
     let pairs: Vec<&[u8]> = word.as_bytes().chunks(2).collect();
     let last = *b"R9X9";
     word.len().is_multiple_of(2)
