@@ -2,46 +2,77 @@
 
 //! A receiver that the app would work with itself if it were there: a stick on USB or a server on the network.
 
+use std::collections::HashMap;
 use std::time::Duration;
 
 use perfect_sdr_dsp::AUDIO_RATE;
 use perfect_sdr_engine::{
-    AudioReceiver, Connection, Engine, Message, SendInfo, SendPlan, Settings, SoundFeed,
-    Transmission, Way,
+    Channel, Connection, Engine, Listening, Message, SendInfo, SendPlan, Settings, SoundFeed,
+    Transmission, Way, Window, is_received,
 };
 use perfect_sdr_remote::{Order, State, Steer, View, Wanted, What};
 
-use crate::Radio;
+use crate::room::{Heard, Radio, Who};
 use crate::sending::Progress;
 
 /// So many samples the radio stays ahead of the network.
 const RESERVE: usize = AUDIO_RATE as usize / 5;
 
+/// What one guest listens to.
+struct Ear {
+    channel: Channel,
+    to: Listening,
+    /// Of the last wish.
+    number: u64,
+    /// The number of the wish about the band that came with it, if this guest may move that.
+    asked: Option<u64>,
+}
+
 pub struct Sdr {
     address: String,
     engine: Engine,
-    audio: AudioReceiver,
     on: bool,
+    ears: HashMap<Who, Ear>,
+    bins: usize,
+    window: Window,
+    /// Counts the wishes about the band, whoever had them. The engine says which one it has done.
+    asked: u64,
     /// What is sent, and the way for its sound.
     sending: Option<(Transmission, SoundFeed)>,
-    /// Whether somebody has said how it is to be.
-    is_set: bool,
 }
 
 impl Sdr {
     pub fn new(address: &str) -> Self {
-        let (engine, audio) = Engine::start(Settings {
-            volume: 1.0,
-            ..Default::default()
-        });
+        let (engine, _) = Engine::start(Settings::default());
+        engine.only_channels(true);
         Self {
             address: address.into(),
             engine,
-            audio,
             on: false,
+            ears: HashMap::new(),
+            bins: 0,
+            window: Window::default(),
+            asked: 0,
             sending: None,
-            is_set: false,
         }
+    }
+
+    fn move_band(&mut self, w: &Wanted) {
+        let engine = &self.engine;
+        engine.set_sample_rate(w.sample_rate, w.adapt);
+        engine.set_correction(w.correction_ppm);
+        engine.set_gain(w.gain);
+        engine.set_mode(w.mode);
+        engine.set_center(w.center);
+        engine.set_frequency(w.frequency);
+        if self.window != w.window {
+            self.window = w.window;
+            if self.bins > 0 {
+                engine.set_analysis(self.bins, self.window);
+            }
+        }
+        self.asked += 1;
+        engine.mark(self.asked);
     }
 }
 
@@ -58,28 +89,78 @@ impl Radio for Sdr {
         }
     }
 
-    fn want(&mut self, w: &Wanted) {
-        let engine = &self.engine;
-        engine.set_sample_rate(w.sample_rate, w.adapt);
-        engine.set_correction(w.correction_ppm);
-        engine.set_gain(w.gain);
-        engine.set_mode(w.mode);
-        engine.set_center(w.center);
-        engine.set_frequency(w.frequency);
-        engine.set_squelch(w.squelch_db);
-        engine.set_processing(w.processing);
-        engine.set_analysis(w.bins.min(w.quality.picture().0), w.window);
-        engine.mark(w.number);
-        self.is_set = true;
+    fn want(&mut self, who: Who, w: &Wanted, holds: bool) -> bool {
+        let mut to = Listening {
+            frequency: w.frequency,
+            mode: w.mode,
+            squelch_db: w.squelch_db,
+            processing: w.processing,
+        };
+        let mut done = true;
+        if holds {
+            self.move_band(w);
+        } else {
+            let settings = self.engine.status().settings;
+            if !is_received(to.frequency, settings.center, settings.received(), to.mode) {
+                done = false;
+                let (frequency, mode) = match self.ears.get(&who) {
+                    Some(ear) => (ear.to.frequency, ear.to.mode),
+                    None => (settings.frequency, settings.mode),
+                };
+                // A wider mode at the edge is refused too.
+                (to.frequency, to.mode) = (frequency, mode);
+            }
+        }
+        let asked = holds.then_some(self.asked);
+        match self.ears.get_mut(&who) {
+            Some(ear) => {
+                if ear.to != to {
+                    ear.channel.listen(to.clone());
+                }
+                (ear.to, ear.number, ear.asked) = (to, w.number, asked);
+            }
+            None => {
+                let ear = Ear {
+                    channel: self.engine.open_channel(to.clone()),
+                    to,
+                    number: w.number,
+                    asked,
+                };
+                self.ears.insert(who, ear);
+            }
+        }
+        done
     }
 
-    fn state(&mut self) -> Option<State> {
+    fn forget(&mut self, who: Who) {
+        self.ears.remove(&who);
+    }
+
+    fn show(&mut self, bins: usize) {
+        self.bins = bins;
+        self.engine.set_analysis(bins, self.window);
+    }
+
+    fn state(&mut self, who: Who) -> Option<State> {
+        let ear = self.ears.get_mut(&who)?;
         let status = self.engine.status();
+        // If somebody else has moved the band since, there is nothing to wait for.
+        let is_last = ear.asked == Some(self.asked);
+        let has_moved = status.mark == self.asked;
         let settings = status.settings;
+        if is_last && has_moved && ear.to.frequency != settings.frequency {
+            // The radio does not reach as far as was wanted.
+            ear.to.frequency = settings.frequency;
+            ear.channel.listen(ear.to.clone());
+        }
         // Until it is connected, `receiver` is the one from before.
         let is_there = status.connection == Connection::Connected;
-        self.is_set.then_some(State {
-            number: status.mark,
+        Some(State {
+            // Before the band has moved this is still the old one.
+            number: match is_last && !has_moved {
+                true => 0,
+                false => ear.number,
+            },
             receiver: status.receiver.filter(|_| is_there),
             problem: match status.connection {
                 Connection::Retrying(why) | Connection::Lost(why) => {
@@ -87,28 +168,32 @@ impl Radio for Sdr {
                 }
                 _ => None,
             },
-            frequency: settings.frequency,
+            frequency: ear.to.frequency,
             center: settings.center,
-            mode: settings.mode,
+            mode: ear.to.mode,
             sample_rate: settings.sample_rate,
             width: settings.width,
             delivery: status.delivery,
             sender: None,
+            share: None,
         })
     }
 
-    fn hear(&mut self) -> (Vec<f32>, f32, bool) {
-        // Never more than there is room for, but a block that is late must not make all later ones late.
-        let most = AUDIO_RATE as usize / 2;
-        let old = self.audio.slots().saturating_sub(most);
-        let ready = self.audio.slots();
-        let mut sound: Vec<f32> = match self.audio.read_chunk(ready) {
-            Ok(chunk) => chunk.into_iter().collect(),
-            Err(_) => Vec::new(),
+    fn hear(&mut self, who: Who) -> Heard {
+        let Some(ear) = self.ears.get_mut(&who) else {
+            return Heard::default();
         };
-        sound.drain(..old.min(sound.len()));
-        let status = self.engine.status();
-        (sound, status.level_db, status.squelch_open)
+        let state = ear.channel.state();
+        let mut sound = ear.channel.hear();
+        if !state.received {
+            // Outside of the band there is silence, but the line is not dead.
+            sound.clear();
+        }
+        Heard {
+            sound,
+            level_db: state.level_db,
+            open: state.open,
+        }
     }
 
     fn views(&mut self) -> Vec<View> {

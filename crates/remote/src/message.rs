@@ -10,6 +10,7 @@ use std::io;
 
 use perfect_sdr_dsp::{Agc, Mode, Notch, Processing, Window};
 use perfect_sdr_source::send::SendInfo;
+use perfect_sdr_source::station::radio_name;
 use perfect_sdr_source::{Gain, Rate, ReceiverInfo};
 use serde_json::{Value, json};
 
@@ -32,6 +33,7 @@ const SEND: u8 = 7;
 const SPEAK: u8 = 8;
 const STEER: u8 = 9;
 const END: u8 = 10;
+const TAKE: u8 = 11;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Message {
@@ -42,7 +44,7 @@ pub enum Message {
     /// The app wants the radio like this.
     Wanted(Wanted),
     /// The radio is like this.
-    State(State),
+    State(Box<State>),
     Sound(Report),
     View(View),
     /// The app wants to transmit.
@@ -53,6 +55,8 @@ pub enum Message {
     Steer(Steer),
     /// Nothing more is to be sent. With `true` the power goes off at once.
     End(bool),
+    /// The app wants to be the one who moves the band.
+    Take,
     /// Why the station ends it. There is no point in coming again by itself.
     Goodbye(String),
     /// From a newer version.
@@ -64,6 +68,23 @@ pub struct About {
     /// Name of the station or of the device.
     pub name: String,
     pub version: String,
+    /// The radio that the app wants, or the one it got. Empty is the first one of the station.
+    pub radio: String,
+    /// From the station: all its radios.
+    pub radios: Vec<RadioName>,
+    /// From the app: tells the devices apart. One that comes again takes its own place.
+    pub device: u64,
+    /// From the app: whether it can share the radio with others. Older ones expect to have it alone.
+    pub shares: bool,
+}
+
+/// A radio of a station.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RadioName {
+    /// As it stands in addresses.
+    pub id: String,
+    /// For people.
+    pub name: String,
 }
 
 /// How the radio is to be. The app always sends all of it.
@@ -103,6 +124,23 @@ pub struct State {
     pub delivery: f32,
     /// If the station has a radio that can transmit.
     pub sender: Option<Sender>,
+    /// With whom the radio is shared. Older stations do not say it.
+    pub share: Option<Share>,
+}
+
+/// Who else uses the radio. Everybody has a frequency of their own inside of the band, and one of them moves the band.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Share {
+    /// Whether it is this device that moves the band.
+    pub holds: bool,
+    /// The name of the device that does.
+    pub holder: Option<String>,
+    /// How many devices use the radio, with this one.
+    pub guests: u32,
+    /// Why nobody can move the band now, such as a recording.
+    pub fixed: Option<String>,
+    /// How often this device wanted a frequency outside of the band and did not get it.
+    pub refused: u64,
 }
 
 /// What is to be sent.
@@ -315,6 +353,7 @@ impl State {
             "width": self.width,
             "delivery": self.delivery,
             "sender": self.sender.as_ref().map(Sender::json),
+            "share": self.share.as_ref().map(Share::json),
         })
     }
 
@@ -331,7 +370,66 @@ impl State {
             width: whole(&v["width"]),
             delivery: v["delivery"].as_f64().unwrap_or(1.0) as f32,
             sender: Sender::read(&v["sender"]),
+            share: Share::read(&v["share"]),
         })
+    }
+}
+
+impl Share {
+    fn json(&self) -> Value {
+        json!({
+            "holds": self.holds,
+            "holder": self.holder,
+            "guests": self.guests,
+            "fixed": self.fixed,
+            "refused": self.refused,
+        })
+    }
+
+    fn read(v: &Value) -> Option<Self> {
+        Some(Self {
+            holds: v["holds"].as_bool()?,
+            holder: v["holder"].as_str().map(clean),
+            guests: v["guests"].as_u64()?.try_into().ok()?,
+            fixed: v["fixed"].as_str().map(clean),
+            refused: v["refused"].as_u64().unwrap_or_default(),
+        })
+    }
+}
+
+/// So many radios of a station are listed at most.
+const MOST_RADIOS: usize = 64;
+
+impl About {
+    fn json(&self) -> Value {
+        let radios = self.radios.iter().map(|r| json!([r.id, r.name]));
+        json!({
+            "name": self.name,
+            "version": self.version,
+            "radio": self.radio,
+            "radios": radios.collect::<Vec<_>>(),
+            "device": self.device,
+            "shares": self.shares,
+        })
+    }
+
+    fn read(v: &Value) -> Self {
+        let text = |v: &Value| clean(v.as_str().unwrap_or_default());
+        let radios = v["radios"].as_array().into_iter().flatten();
+        Self {
+            name: text(&v["name"]),
+            version: text(&v["version"]),
+            radio: radio_name(&text(&v["radio"])),
+            radios: radios
+                .take(MOST_RADIOS)
+                .map(|r| RadioName {
+                    id: radio_name(&text(&r[0])),
+                    name: text(&r[1]),
+                })
+                .collect(),
+            device: v["device"].as_u64().unwrap_or_default(),
+            shares: v["shares"].as_bool().unwrap_or_default(),
+        }
     }
 }
 
@@ -552,10 +650,7 @@ impl Message {
     pub fn bytes(&self) -> Vec<u8> {
         match self {
             Self::Ping | Self::Unknown => vec![PING],
-            Self::About(about) => with_json(
-                ABOUT,
-                &json!({"name": about.name, "version": about.version}),
-            ),
+            Self::About(about) => with_json(ABOUT, &about.json()),
             Self::Wanted(wanted) => with_json(WANTED, &wanted.json()),
             Self::State(state) => with_json(STATE, &state.json()),
             Self::Sound(report) => report.bytes(),
@@ -568,6 +663,7 @@ impl Message {
             }
             Self::Steer(steer) => with_json(STEER, &steer.json()),
             Self::End(at_once) => with_json(END, &json!({"at_once": at_once})),
+            Self::Take => vec![TAKE],
             Self::Goodbye(why) => with_json(GOODBYE, &json!({"why": why})),
         }
     }
@@ -582,14 +678,11 @@ impl Message {
         let text = |v: &Value, name: &str| clean(v[name].as_str().unwrap_or_default());
         match *kind {
             PING => Some(Self::Ping),
-            ABOUT => value().map(|v| {
-                Self::About(About {
-                    name: text(&v, "name"),
-                    version: text(&v, "version"),
-                })
-            }),
+            ABOUT => value().map(|v| Self::About(About::read(&v))),
             WANTED => value().and_then(|v| Wanted::read(&v)).map(Self::Wanted),
-            STATE => value().and_then(|v| State::read(&v)).map(Self::State),
+            STATE => value()
+                .and_then(|v| State::read(&v))
+                .map(|s| Self::State(Box::new(s))),
             SOUND => Report::read(rest).map(Self::Sound),
             VIEW => View::read(rest).map(Self::View),
             SEND => value().and_then(|v| Order::read(&v)).map(Self::Send),
@@ -600,6 +693,7 @@ impl Message {
                 let at_once = value().and_then(|v| v["at_once"].as_bool());
                 Some(Self::End(at_once.unwrap_or(true)))
             }
+            TAKE => Some(Self::Take),
             GOODBYE => value().map(|v| Self::Goodbye(text(&v, "why"))),
             _ => Some(Self::Unknown),
         }
@@ -650,7 +744,21 @@ mod tests {
         there_and_back(&Message::About(About {
             name: "Shack \"1\"".into(),
             version: "0.30.0".into(),
+            radio: "usb-0001".into(),
+            radios: vec![RadioName {
+                id: "usb-0001".into(),
+                name: "RTL-SDR".into(),
+            }],
+            device: 1_766_800_000_123_456,
+            shares: true,
         }));
+        // From an older version.
+        let old = with_json(ABOUT, &json!({"name": "a", "version": "0.50.0"}));
+        let Message::About(old) = Message::read(&old).unwrap() else {
+            panic!()
+        };
+        assert!(!old.shares && old.radio.is_empty() && old.radios.is_empty());
+        there_and_back(&Message::Take);
         there_and_back(&Message::Goodbye("Because".into()));
         there_and_back(&Message::Wanted(wanted()));
         there_and_back(&Message::Wanted(Wanted {
@@ -688,8 +796,19 @@ mod tests {
             width: Some(768_000),
             delivery: 0.5,
             sender: None,
+            share: None,
         };
-        there_and_back(&Message::State(state.clone()));
+        there_and_back(&Message::State(Box::new(State {
+            share: Some(Share {
+                holds: false,
+                holder: Some("Phone".into()),
+                guests: 2,
+                fixed: Some("A recording runs".into()),
+                refused: 3,
+            }),
+            ..state.clone()
+        })));
+        there_and_back(&Message::State(Box::new(state.clone())));
         let sent = Sent {
             number: 1_766_800_000_123_456,
             seconds: 2.5,
@@ -714,7 +833,7 @@ mod tests {
                 allowed: true,
                 now,
             });
-            there_and_back(&Message::State(state));
+            there_and_back(&Message::State(Box::new(state)));
         }
         let steer = Steer {
             frequency: 14_030_000.5,
@@ -743,12 +862,12 @@ mod tests {
             step: 3,
             codes: vec![9, 8],
         }));
-        there_and_back(&Message::State(State {
+        there_and_back(&Message::State(Box::new(State {
             receiver: None,
             problem: Some("no stick".into()),
             width: None,
             ..state
-        }));
+        })));
         for wave in [
             Wave::Silence(960),
             Wave::Plain(vec![1, -2, i16::MAX]),

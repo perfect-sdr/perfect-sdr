@@ -51,6 +51,23 @@ fn until(what: &str, mut done: impl FnMut() -> bool) -> Duration {
     start.elapsed()
 }
 
+fn send(engine: &Engine, message: Message, mode: Mode) -> Result<Transmission, String> {
+    let plan = SendPlan {
+        way: Way::Air {
+            aerial: engine.aerial().ok_or("no way to send")?,
+            power_db: -20.0,
+            correction_ppm: 0.0,
+        },
+        frequency: PLACE,
+        mode,
+        width: 2700.0,
+        message,
+        longest: Duration::from_secs(60),
+    };
+    Transmission::start(plan, 1.0)
+}
+
+/// Sends a tone without an end, and waits until the radio does.
 impl Chain {
     /// `way` is what lies between the app and the station.
     fn new(way: impl Fn(String) -> String) -> Self {
@@ -60,7 +77,7 @@ impl Chain {
             listen: Ipv4Addr::LOCALHOST.into(),
             port: 0,
             findable: false,
-            radio: radio.address(),
+            radios: vec![radio.address()],
             ..Config::default()
         })
         .unwrap();
@@ -84,22 +101,9 @@ impl Chain {
     }
 
     fn send(&self, message: Message, mode: Mode) -> Result<Transmission, String> {
-        let plan = SendPlan {
-            way: Way::Air {
-                aerial: self.engine.aerial().ok_or("no way to send")?,
-                power_db: -20.0,
-                correction_ppm: 0.0,
-            },
-            frequency: PLACE,
-            mode,
-            width: 2700.0,
-            message,
-            longest: Duration::from_secs(60),
-        };
-        Transmission::start(plan, 1.0)
+        send(&self.engine, message, mode)
     }
 
-    /// Sends a tone without an end, and waits until the radio does.
     fn sending(&self) -> Transmission {
         // What is left of the last time.
         let _ = self.loudest();
@@ -195,14 +199,31 @@ fn nothing_is_sent_without_a_person_at_the_station() {
 /// An app that does not look at the permission is refused by the station too.
 #[test]
 fn the_station_itself_looks_at_the_permission() {
-    use perfect_sdr_remote::{About, Message as Say, Order, Steer, What, dial};
+    use perfect_sdr_remote::{About, Message as Say, Order, Steer, Wanted, What, dial};
     let chain = Chain::new(|a| a);
     let about = About {
         name: "Rude".into(),
         version: "1".into(),
+        ..Default::default()
     };
     let address = chain.station.address().to_string();
     let (mut link, _) = dial(&address, PASSWORD, about).unwrap();
+    let s = Settings::default();
+    link.say(Say::Wanted(Wanted {
+        number: 1,
+        frequency: PLACE,
+        center: PLACE + 200e3,
+        mode: Mode::Usb,
+        gain: s.gain,
+        squelch_db: None,
+        processing: s.processing,
+        correction_ppm: 0.0,
+        sample_rate: 960_000,
+        adapt: true,
+        bins: 1024,
+        window: s.window,
+        quality: Quality::Low,
+    }));
     link.say(Say::Send(Order {
         number: 5,
         what: What::Tones,
@@ -223,7 +244,7 @@ fn the_station_itself_looks_at_the_permission() {
 }
 
 #[test]
-fn stopping_and_another_device_take_the_power_off() {
+fn stopping_takes_the_power_off_and_only_one_device_transmits() {
     let chain = Chain::new(|a| a).allowed();
     let sent = chain.sending();
     sent.cut();
@@ -231,9 +252,17 @@ fn stopping_and_another_device_take_the_power_off() {
     assert_eq!(over(&sent).done, Some(Ok(None)));
 
     let sent = chain.sending();
-    let _second = app(&format!("station://{}", chain.station.address()));
-    chain.falls_silent("another device");
-    assert!(over(&sent).done.unwrap().is_err());
+    let (second, _audio) = app(&format!("station://{}", chain.station.address()));
+    until("the second does not get in", || {
+        second.aerial().is_some_and(|a| a.problem().is_none())
+    });
+    assert!(!chain.radio.is_silent(), "the second only listens");
+    let refused = send(&second, whistle(1.0), Mode::Usb);
+    let why = refused.map_or_else(Some, |s| over(&s).done.unwrap().err());
+    assert!(why.is_some_and(|w| w.contains("Another device")));
+    assert!(!chain.radio.is_silent(), "the first goes on");
+    sent.cut();
+    chain.falls_silent("cut again");
 }
 
 /// A network that can be stopped without that either side is told.

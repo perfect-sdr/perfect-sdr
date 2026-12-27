@@ -8,6 +8,7 @@
 //! An interface sends commands through [`Engine`] and reads [`Status`] and the spectrum whenever it draws.
 
 mod audio;
+mod channels;
 mod digital;
 mod examine;
 mod file;
@@ -39,6 +40,8 @@ pub use audio::{
     OverState, Playback, Recording, Side, Sound, Voice, Wish, microphones, speakers,
     use_no_devices,
 };
+use channels::Channels;
+pub use channels::{Channel, ChannelState, Listening, Recording as ChannelRecording};
 use digital::Reader;
 pub use digital::{Digital, DigitalReading, HeardPacket, Work as DigitalWork};
 use examine::Examiner;
@@ -62,7 +65,8 @@ pub use perfect_sdr_dsp::sstv::{Mode as PictureMode, Picture};
 use perfect_sdr_dsp::{AUDIO_RATE, Complex32, Demodulator, OffsetFilter, Spectrum};
 pub use perfect_sdr_dsp::{Agc, Mode, Notch, Processing, Window};
 pub use perfect_sdr_remote::{
-    Found as FoundStation, Quality, find as find_stations, is_address as is_remote,
+    Found as FoundStation, Quality, RadioName, Share, divide, find as find_stations,
+    is_address as is_remote, with_radio,
 };
 pub use perfect_sdr_source::devices as usb;
 pub use perfect_sdr_source::file::{Tape, address as file_address};
@@ -77,7 +81,7 @@ pub use perfect_sdr_source::{
 pub use pictures::ReceivedPicture;
 use pictures::{Order, Television};
 pub use play::{Band, band_in, has_two_channels, play, seconds_of};
-pub use remote::{Access, OtherWay};
+pub use remote::{Access, OtherWay, StationInfo};
 pub use sample::{SAMPLE_FREQUENCY, SAMPLE_NAME, sample_recording};
 use slots::{Rows, SLOT_DRIFT, Slots};
 pub use slots::{SLOT_ROW, Slot, SlotChannel};
@@ -269,6 +273,8 @@ pub struct Status {
     pub mark: u64,
     /// How often frequency or mode were changed at a remote station and not by this engine.
     pub turned: u64,
+    /// What a remote station says about itself, and with whom its radio is shared.
+    pub station: Option<StationInfo>,
 }
 
 /// One line of the waterfall.
@@ -355,6 +361,8 @@ enum Command {
     Transponder(Option<f64>),
     Access(Access),
     Mark(u64),
+    OnlyChannels(bool),
+    TakeBand,
     Shutdown,
 }
 
@@ -374,6 +382,7 @@ struct Shared {
     examination: Arc<examine::Shared>,
     tape: Mutex<Option<Tape>>,
     aerial: Mutex<Option<Aerial>>,
+    channels: Channels,
 }
 
 /// Handle to a running engine. Dropping it closes the connection and stops the threads.
@@ -396,6 +405,7 @@ impl Engine {
             spectrum: spectrum(&settings),
             heard: Spectrum::new(AUDIO_RATE, HEARD_BINS, 12.0, Window::Hann),
             settings,
+            listens: true,
             mark: 0,
             shared: shared.clone(),
             audio,
@@ -456,6 +466,21 @@ impl Engine {
 
     pub fn disconnect(&self) {
         self.send(Command::Disconnect);
+    }
+
+    /// Asks a remote station that this device may move the band, which somebody else has done so far.
+    pub fn take_band(&self) {
+        self.send(Command::TakeBand);
+    }
+
+    /// Receives one more channel beside that of the engine, inside of the band that the engine receives.
+    pub fn open_channel(&self, to: Listening) -> Channel {
+        self.shared.channels.open(to)
+    }
+
+    /// Whether only the channels are heard. The frequency of the engine then only says which band is received.
+    pub fn only_channels(&self, on: bool) {
+        self.send(Command::OnlyChannels(on));
     }
 
     /// Password and amount of data for a remote station. The password counts from the next attempt to connect on.
@@ -861,6 +886,8 @@ enum Kind {
 
 struct Worker {
     settings: Settings,
+    /// See [`Engine::only_channels`].
+    listens: bool,
     /// See [`Engine::mark`].
     mark: u64,
     shared: Arc<Shared>,
@@ -1064,12 +1091,7 @@ impl Worker {
                 self.signal_folder = folder;
             }
             Command::RecordLabel(label) => {
-                let allowed = |c: char| c.is_alphanumeric() || " -.".contains(c);
-                let label: String = label.chars().filter(|c| allowed(*c)).collect();
-                self.label = match label.trim() {
-                    "" => String::new(),
-                    label => format!("_{label}"),
-                };
+                self.label = file::label(&label);
             }
             Command::History(keep, lead) => {
                 self.lead = lead;
@@ -1108,6 +1130,11 @@ impl Worker {
                 *lock(&self.access) = access;
             }
             Command::Mark(number) => self.mark = number,
+            Command::TakeBand => self.take_band(),
+            Command::OnlyChannels(on) => {
+                self.listens = !on;
+                self.demod = demodulator(&self.settings);
+            }
             Command::Shutdown => {}
         }
         self.stay_in_the_recording();
@@ -1371,6 +1398,7 @@ impl Worker {
         // A change of the rate leaves a gap, which would spoil a recording or a picture.
         let hold = self.sound_file.is_some()
             || self.signal_folder.is_some()
+            || self.shared.channels.record()
             || self.shared.pictures.now().is_some();
         let rate = self.settings.sample_rate;
         if let Some(rate) = self.pace.second(delivery, (rate, &rates), highest, hold) {
@@ -1501,7 +1529,16 @@ impl Worker {
         });
         self.offset.process(samples);
         self.samples_audio.clear();
-        self.demod.process(samples, &mut self.samples_audio);
+        if self.listens {
+            self.demod.process(samples, &mut self.samples_audio);
+        }
+        self.shared.channels.give(|| channels::Band {
+            samples: samples.to_vec(),
+            center: self.settings.center,
+            rate: self.settings.sample_rate,
+            width: self.settings.received(),
+            settling,
+        });
         // A perceived loudness that follows the slider evenly.
         let volume = if settling {
             0.0

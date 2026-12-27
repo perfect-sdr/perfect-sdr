@@ -21,8 +21,12 @@ mod sound;
 pub use door::{Door, Way, dial, dial_by};
 pub use find::{Found, find};
 pub use link::{Link, Mouth};
-pub use message::{About, Message, Order, Report, Sender, Sent, State, Steer, View, Wanted, What};
-pub use perfect_sdr_source::station::{DEFAULT_PORT, SCHEME, is_address, without_scheme};
+pub use message::{
+    About, Message, Order, RadioName, Report, Sender, Sent, Share, State, Steer, View, Wanted, What,
+};
+pub use perfect_sdr_source::station::{
+    DEFAULT_PORT, SCHEME, divide, is_address, radio_name, with_radio, without_scheme,
+};
 pub use secret::{SHORTEST_PASSWORD, new_password};
 pub use sound::{BLOCK, Decoder, Encoder, Wave};
 

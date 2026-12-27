@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use perfect_sdr_remote::{Decoder, Message, Order, Sender, Sent, What};
 
-use crate::Radio;
+use crate::room::Radio;
 
 /// The app says several times a second that all is well. After so long without that it is taken for gone.
 const SILENCE: Duration = Duration::from_millis(1200);
@@ -33,7 +33,7 @@ pub struct Desk {
 }
 
 impl Desk {
-    fn is_sending(&self) -> bool {
+    pub fn is_sending(&self) -> bool {
         self.now.as_ref().is_some_and(|n| !n.over)
     }
 
@@ -47,17 +47,21 @@ impl Desk {
         }
     }
 
-    fn begin(&mut self, mut order: Order, radio: &mut dyn Radio, allowed: bool) {
+    fn begin(&mut self, mut order: Order, radio: &mut dyn Radio, allowed: bool, busy: bool) {
         self.cut(radio, None);
         order.longest = order.longest.min(LONGEST);
         self.decoder = Decoder::default();
         self.heard = Some(Instant::now());
-        let begun = match allowed {
-            true => radio.send(&order),
-            false => Err("Nobody at the remote station has allowed to transmit".into()),
+        let begun = match (allowed, busy) {
+            (false, _) => Err("Nobody at the remote station has allowed to transmit".into()),
+            (_, true) => Err("Another device transmits with the remote station now".into()),
+            _ => radio.send(&order),
         };
         if begun.is_err() {
-            radio.end(true);
+            // What another one sends goes on.
+            if !busy {
+                radio.end(true);
+            }
         } else {
             let what = match &order.what {
                 What::Morse(..) => "Morse code",
@@ -74,10 +78,10 @@ impl Desk {
         });
     }
 
-    /// Takes what is about sending.
-    pub fn take(&mut self, message: Message, radio: &mut dyn Radio, allowed: bool) {
+    /// Takes what is about sending. `busy` is whether another guest sends now.
+    pub fn take(&mut self, message: Message, radio: &mut dyn Radio, allowed: bool, busy: bool) {
         match message {
-            Message::Send(order) => return self.begin(order, radio, allowed),
+            Message::Send(order) => return self.begin(order, radio, allowed, busy),
             _ if !self.is_sending() => return,
             Message::Speak(wave) => {
                 let mut sound = Vec::new();

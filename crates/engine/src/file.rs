@@ -160,6 +160,16 @@ fn create(folder: &Path, name: &str, ending: &str) -> io::Result<(PathBuf, File)
     unreachable!()
 }
 
+/// The end of the name of a file, with a `_` before it, of a text from outside.
+pub(crate) fn label(text: &str) -> String {
+    let allowed = |c: char| c.is_alphanumeric() || " -.".contains(c);
+    let label: String = text.chars().filter(|c| allowed(*c)).collect();
+    match label.trim() {
+        "" => String::new(),
+        label => format!("_{label}"),
+    }
+}
+
 /// The time in UTC as `20261224_040506Z`, the way other SDR programs write it too.
 pub(crate) fn time_stamp(time: SystemTime) -> String {
     let seconds = time.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());

@@ -11,6 +11,9 @@ use perfect_sdr_remote::{DEFAULT_PORT, SHORTEST_PASSWORD, new_password};
 use perfect_sdr_rig::Address;
 use toml::{Table, Value};
 
+/// Every receiver on USB, also one that is plugged in later.
+pub const ALL: &str = "all";
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Config {
     pub name: String,
@@ -19,9 +22,10 @@ pub struct Config {
     pub port: u16,
     /// Whether apps in the same network find it by its name.
     pub findable: bool,
-    /// As the app writes it: `usb`, `usb:SERIAL`, `host:port` or `sdr://host:port`.
-    pub radio: String,
-    /// Used instead of `radio` if it is there.
+    /// As the app writes them: `usb`, `usb:SERIAL`, `host:port` or `sdr://host:port`, or [`ALL`]. Those who do not say
+    /// which one they want get the first.
+    pub radios: Vec<String>,
+    /// The first radio, if it is there.
     pub transceiver: Option<Transceiver>,
     /// The private network it can also be reached through.
     pub tailnet: Option<perfect_sdr_tailnet::Settings>,
@@ -46,7 +50,7 @@ impl Default for Config {
             listen: Ipv4Addr::UNSPECIFIED.into(),
             port: DEFAULT_PORT,
             findable: true,
-            radio: "usb".into(),
+            radios: vec![ALL.into()],
             transceiver: None,
             tailnet: None,
         }
@@ -123,9 +127,9 @@ port = {}
 # Whether apps in the same network find it by itself.
 findable = {}
 
-# The receiver: \"usb\" for the first RTL-SDR stick on USB; perfect-sdr-station --sticks shows the names of others.
-# \"host:port\" is rtl_tcp and
-# \"sdr://host:port\" a SpyServer.
+# The receivers. \"all\" is every one on USB, also those that are plugged in later. A list names them, and the first one
+# is the usual one: [\"usb:00000001\", \"localhost:1234\", \"sdr://localhost:5555\"]. perfect-sdr-station --sticks shows the
+# names of those on USB, \"host:port\" is rtl_tcp and \"sdr://host:port\" a SpyServer.
 radio = {}
 
 # true: the station can be reached from everywhere with your own Tailscale account, without opening a port. It shows a page
@@ -136,7 +140,7 @@ tailscale_server = \"\"
 # A key from the settings of the account, instead of the page to sign in.
 tailscale_key = \"\"
 
-# A transceiver instead of the receiver. Its sound comes in through a sound card; perfect-sdr-station --sounds shows
+# A transceiver. It is used instead of the receivers, or beside them if radio is a list. Its sound comes in through a sound card; perfect-sdr-station --sounds shows
 # the names to write here, and \"\" is the one the system uses.
 #[transceiver]
 #control = \"rigctld\"          # or \"icom\" for the network port of an Icom
@@ -153,7 +157,13 @@ tailscale_key = \"\"
             quoted(&self.listen.to_string()),
             self.port,
             self.findable,
-            quoted(&self.radio),
+            match self.radios.as_slice() {
+                [one] => quoted(one),
+                all => {
+                    let all: Vec<String> = all.iter().map(|r| quoted(r)).collect();
+                    format!("[{}]", all.join(", "))
+                }
+            },
         )
     }
 
@@ -172,6 +182,7 @@ tailscale_key = \"\"
             "tailscale_key",
         ];
         only(&table, &known)?;
+        let (transceiver, radios) = (table.contains_key("transceiver"), table.get("radio"));
         let config = Self {
             name: string(&table, "name", "Remote station")?,
             password: string(&table, "password", "")?,
@@ -189,7 +200,16 @@ tailscale_key = \"\"
                 None => true,
                 Some(on) => on.as_bool().ok_or("findable has to be true or false")?,
             },
-            radio: string(&table, "radio", "usb")?,
+            radios: match radios {
+                // Files from before there could be several mean one of both.
+                Some(Value::String(_)) | None if transceiver => Vec::new(),
+                Some(Value::Array(all)) => all
+                    .iter()
+                    .map(|r| r.as_str().map(Into::into))
+                    .collect::<Option<_>>()
+                    .ok_or("radio has to be a list of names in quotes")?,
+                _ => vec![string(&table, "radio", ALL)?],
+            },
             transceiver: match table.get("transceiver") {
                 None => None,
                 Some(Value::Table(table)) => Some(Transceiver::read(table)?),
@@ -217,10 +237,12 @@ tailscale_key = \"\"
                 "the password needs at least {SHORTEST_PASSWORD} characters"
             ));
         }
-        if self.radio.trim().is_empty() {
+        if self.radios.is_empty() && self.transceiver.is_none()
+            || self.radios.iter().any(|r| r.trim().is_empty())
+        {
             return Err("radio is empty".into());
         }
-        if is_remote(&self.radio) {
+        if self.radios.iter().any(|r| is_remote(r)) {
             return Err("radio cannot be another remote station".into());
         }
         Ok(())
@@ -355,7 +377,10 @@ mod tests {
             send_sound: String::new(),
             send_volume_db: 0.0,
         };
-        assert_eq!(config.transceiver, Some(expected));
+        assert_eq!(
+            (config.transceiver, config.radios),
+            (Some(expected), vec![])
+        );
         std::fs::remove_dir_all(folder).unwrap();
     }
 
@@ -403,6 +428,22 @@ mod tests {
     }
 
     #[test]
+    fn a_list_has_several_radios() {
+        let several = Config {
+            radios: vec!["usb:1".into(), "sdr://a".into()],
+            ..Default::default()
+        };
+        assert_eq!(Config::read(&several.text()).unwrap(), several);
+        let text = "password = \"long enough\"\nradio = [\"all\"]\n[transceiver]";
+        let both = Config::read(text).unwrap();
+        assert!(both.transceiver.is_some() && both.radios == [ALL]);
+        assert_eq!(
+            Config::read("password = \"long enough\"").unwrap().radios,
+            [ALL]
+        );
+    }
+
+    #[test]
     fn says_what_is_wrong() {
         let password = "password = \"long enough\"\n";
         for (text, part) in [
@@ -420,6 +461,9 @@ mod tests {
             ("listen = \"here\"", "0.0.0.0"),
             ("findable = 1", "true or false"),
             ("radio = \"\"", "empty"),
+            ("radio = []", "empty"),
+            ("radio = [1]", "quotes"),
+            ("radio = [\"station://a\"]", "another"),
             ("radio = \"station://a\"", "another"),
             ("transceiver = 1", "section"),
             ("tailscale = 1", "true or false"),

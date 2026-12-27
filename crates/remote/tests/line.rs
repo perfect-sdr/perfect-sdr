@@ -14,6 +14,7 @@ fn about(name: &str) -> About {
     About {
         name: name.into(),
         version: "1.0".into(),
+        ..Default::default()
     }
 }
 

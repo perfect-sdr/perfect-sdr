@@ -34,7 +34,7 @@ fn station(radio: &str) -> (Station, String) {
         listen: Ipv4Addr::LOCALHOST.into(),
         port: 0,
         findable: false,
-        radio: radio.into(),
+        radios: vec![radio.into()],
         transceiver: None,
         tailnet: None,
     })
@@ -145,22 +145,82 @@ fn a_radio_somewhere_else_is_heard_seen_and_tuned() {
 }
 
 #[test]
-fn the_last_device_gets_the_station_and_the_first_stays_away() {
-    let (_station, address) = station(&radio());
+fn several_devices_listen_and_one_moves_the_band() {
+    let (station, address) = station(&radio());
     let (first, _a) = app(&address, PASSWORD, Quality::Normal);
     wait(&first, "the first", hears);
-    let (second, _b) = app(&address, PASSWORD, Quality::Normal);
-    let status = wait(&first, "the end of the first", |s| {
-        matches!(s.connection, Connection::Lost(_))
-    });
-    let Connection::Lost(why) = status.connection else {
-        panic!()
-    };
-    assert!(why.contains("Another device"), "{why}");
+    let (second, _b) = app(&address, PASSWORD, Quality::High);
+    let share = |s: &Status| s.station.clone().and_then(|s| s.share).unwrap_or_default();
     wait(&second, "the second", hears);
-    std::thread::sleep(Duration::from_millis(2_500));
-    assert!(hears(&second.status()));
-    assert!(matches!(first.status().connection, Connection::Lost(_)));
+    let status = wait(&first, "company", |s| share(s).guests == 2);
+    assert!(share(&status).holds && hears(&status));
+    assert_eq!(station.guests(), ["Test"], "each name once");
+    assert!(!share(&second.status()).holds);
+
+    // Inside of the band each has a frequency of their own.
+    second.set_frequency(STATION - 100e3);
+    let status = wait(&second, "silence", |s| s.level_db < -50.0);
+    assert_eq!(status.settings.frequency, STATION - 100e3);
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(hears(&first.status()));
+    assert_eq!(first.status().settings.frequency, STATION);
+
+    // Outside of it only the one who holds the band can go.
+    second.set_frequency(435e6);
+    let status = wait(&second, "the refusal", |s| share(s).refused == 1);
+    assert_eq!(status.settings.frequency, STATION - 100e3);
+    assert!(hears(&first.status()));
+    second.take_band();
+    wait(&second, "the band", |s| share(s).holds);
+    wait(&first, "the loss of it", |s| !share(s).holds);
+    second.set_frequency(435e6);
+    wait(&second, "the other band", |s| {
+        (s.settings.center - 435e6).abs() < 2e6
+    });
+    wait(&first, "the other band", |s| s.settings.center > 400e6);
+
+    // Who is left gets the band.
+    drop(second);
+    wait(&first, "the band again", |s| {
+        share(s).holds && share(s).guests == 1
+    });
+    first.set_frequency(STATION);
+    wait(&first, "the whistle", hears);
+}
+
+#[test]
+fn a_station_has_several_radios() {
+    let station = Station::start(&Config {
+        password: PASSWORD.into(),
+        listen: Ipv4Addr::LOCALHOST.into(),
+        port: 0,
+        findable: false,
+        radios: vec!["127.0.0.1:1".into(), radio()],
+        ..Default::default()
+    })
+    .unwrap();
+    let address = format!("station://{}", station.address());
+    // The first one does not work. That does not disturb the second.
+    let (first, _a) = app(&address, PASSWORD, Quality::Normal);
+    let status = wait(&first, "the list", |s| {
+        s.station.as_ref().is_some_and(|s| s.radios.len() == 2)
+    });
+    let known = status.station.unwrap();
+    assert_eq!(known.radio, known.radios[0].id);
+    let (second, _b) = app(
+        &perfect_sdr_engine::with_radio(&address, &known.radios[1].id),
+        PASSWORD,
+        Quality::Normal,
+    );
+    wait(&second, "the second radio", hears);
+    assert!(matches!(first.status().connection, Connection::Retrying(_)));
+
+    let (third, _c) = app(&format!("{address}?radio=none"), PASSWORD, Quality::Normal);
+    let status = wait(&third, "the refusal", |s| {
+        matches!(s.connection, Connection::Lost(_) | Connection::Retrying(_))
+    });
+    let words = format!("{:?}", status.connection);
+    assert!(words.contains("does not have this radio"), "{words}");
 }
 
 #[test]
@@ -197,7 +257,7 @@ fn comes_back_after_the_station_was_away() {
         listen: Ipv4Addr::LOCALHOST.into(),
         port,
         findable: false,
-        radio,
+        radios: vec![radio],
         ..Default::default()
     })
     .unwrap();
