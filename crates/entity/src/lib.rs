@@ -6,18 +6,24 @@
 //! confirmed before, for example to color spots. [`Award`] is read from a file and counts what a logbook has of it.
 //! [`Person`] is what a callbook knows about somebody. Nothing here reads files or asks the internet.
 
+mod answers;
 mod award;
+mod callbook;
 mod country;
 mod lists;
 mod person;
 mod qso;
+mod section;
 mod way;
 mod worked;
 
+pub use answers::{HamQth, Qrz, read_callook, read_hamcall, read_hamqth, read_qrz, read_qrzcq};
 pub use award::{Award, Cell, Filter, Satellites, Score, Tally, built_in};
+pub use callbook::{read_canada, read_table, read_usa};
 pub use country::{Countries, Entity, Place, prefix};
 pub use lists::{Known, List};
-pub use person::{HamQth, Person, Qrz, read_hamqth, read_qrz};
+pub use person::{How, Mail, Person, adif_place, base_call, grid_place, write_way};
 pub use qso::{BANDS, Class, Kind, Proof, Proofs, Qso, SATELLITE, band_name};
+pub use section::section;
 pub use way::{Way, way};
 pub use worked::{Standing, Status, Worked};
