@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.38.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.37.0...v0.38.0) (2026-12-27)
+
+
+### Features
+
+* receive with SDRplay, SoapySDR, KiwiSDR, Hermes Lite 2 and TCI ([067fe18](https://github.com/perfect-sdr/perfect-sdr/commit/067fe18507ed586a86e3197d583d81c3c3984abd))
+
+
+### Bug Fixes
+
+* **desktop:** show Morse text and a stop button while sending through a satellite ([ef8e7de](https://github.com/perfect-sdr/perfect-sdr/commit/ef8e7de15b694b5c016f8cdf13e39f822ce0fa6b))
+
 ## [0.37.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.36.0...v0.37.0) (2026-12-27)
 
 
