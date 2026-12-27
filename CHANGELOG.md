@@ -3,6 +3,12 @@
 ## [0.29.1](https://github.com/perfect-sdr/perfect-sdr/compare/v0.29.0...v0.29.1) (2026-12-27)
 
 
+### Features
+
+* **desktop:** check updates against a signature of the project ([e85f19d](https://github.com/perfect-sdr/perfect-sdr/commit/e85f19dc50e538b25f0afa4db670107f9718a46f))
+* **desktop:** list all satellites on phones and tablets ([0cc5508](https://github.com/perfect-sdr/perfect-sdr/commit/0cc55082491c6db39ae21464fd7573acd2256729))
+* **desktop:** protect the control through MCP with a password ([5545ccb](https://github.com/perfect-sdr/perfect-sdr/commit/5545ccb3d28dfccc20f0950bf7ead054e2d434ad))
+
 ### Bug Fixes
 
 * **desktop:** try sync once more before it tells an error ([f65f480](https://github.com/perfect-sdr/perfect-sdr/commit/f65f4808ca72a67cc42b72f2558bb3e31663b6d6))
