@@ -376,6 +376,10 @@ Macros keep commands from the manual of the radio under a name. Follow transceiv
 and the radio does, or both. Connecting never changes what the radio is tuned to. With a satellite, the radio gets the
 frequency with the Doppler shift.
 
+Spectrum of the transceiver takes over what newer Icoms and Kenwoods draw on their own screen, and shows it as a radio of the app
+with a waterfall. Satellite send frequency keeps the second frequency of the radio, or its only one, on the frequency where the
+satellite hears you, corrected for the Doppler shift during the whole pass.
+
 ### Antenna rotator
 
 The app turns an antenna to a satellite, to a station in your logbook, or to a direction you type. Set it up in Settings, Antenna

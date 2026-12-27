@@ -79,6 +79,14 @@ const ABOUT: &[(&str, &str)] = &[
         "Which of the two changes the frequency of the other.",
     ),
     (
+        crate::transceiver::beside::SPECTRUM,
+        "Shows what the radio has on its own screen as a radio of the app.",
+    ),
+    (
+        crate::transceiver::beside::UPLINK,
+        "Your radio follows the Doppler shift of the satellite you send to.",
+    ),
+    (
         crate::transceiver::setup::MODEL,
         "Radios with the same commands work too: choose the most similar one.",
     ),

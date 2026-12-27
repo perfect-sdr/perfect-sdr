@@ -32,6 +32,7 @@ pub mod rtl_usb;
 #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
 #[path = "no_usb.rs"]
 pub mod rtl_usb;
+pub mod scope;
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 mod sdrplay;
 pub mod send;
@@ -56,6 +57,9 @@ pub use address::{WEB_PAGE, belongs_to_others, full_address, scheme};
 pub fn connect(address: &str) -> io::Result<Receiver> {
     if file::is_address(address) {
         return file::connect(address);
+    }
+    if scope::is_address(address) {
+        return scope::connect(address);
     }
     if devices::is_address(address) {
         return devices::connect(address);

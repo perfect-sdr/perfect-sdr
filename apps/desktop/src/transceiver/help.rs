@@ -2,7 +2,7 @@
 
 //! The texts of the info buttons for everything a transceiver can do.
 
-use super::{send, setup};
+use super::{beside, send, setup};
 
 pub const HELP: &[(&str, &str)] = &[
     (
@@ -26,6 +26,18 @@ pub const HELP: &[(&str, &str)] = &[
         "Transceiver controls",
         "What the connected radio can do by itself: its modes, switches and values, and your macros. A macro is a command from the \
          manual of the radio that you keep under a name.",
+    ),
+    (
+        beside::SPECTRUM,
+        "Newer radios, such as the IC-7300, IC-705 and TS-890, send the spectrum of their own screen. It becomes a radio of the app with \
+         its own waterfall. A click in it tunes your radio if Follow transceiver is Both ways. It has no sound; that comes from the \
+         radio. On a USB cable the speed must be 115200.",
+    ),
+    (
+        beside::UPLINK,
+        "While the satellite you follow is above the horizon, your radio gets the frequency to send on, corrected for the Doppler shift \
+         again and again. Second frequency suits a radio that also receives; split is switched on for the pass. Main frequency suits a \
+         radio that only sends while the app receives.",
     ),
     (
         setup::MODEL,

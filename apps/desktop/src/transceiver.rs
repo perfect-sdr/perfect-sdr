@@ -6,6 +6,7 @@
 //! The switch "Transceiver" and the settings say what should be; [`Station::follow_transceiver`] makes it so.
 //! What makes the radio transmit is in `transceiver/send.rs`, which connection it is in `transceiver/setup.rs`.
 
+pub mod beside;
 mod help;
 pub mod panel;
 pub mod send;
@@ -167,6 +168,7 @@ pub struct Transceiver {
     /// The last thing the radio did not want to do.
     said: Option<String>,
     asked: panel::Asked,
+    beside: beside::Beside,
     /// A folder to show in the file manager.
     pub open_folder: Option<PathBuf>,
 }
@@ -203,7 +205,7 @@ impl Station {
     /// Connects or disconnects as the switch says, and moves whichever has to follow. Runs all the time.
     pub fn follow_transceiver(&mut self) {
         if !self.is_on(SWITCH) {
-            if self.transceiver.rig.is_some() {
+            if self.transceiver.rig.is_some() || self.transceiver.missing.is_some() {
                 self.transceiver = Transceiver::default();
             }
             return;
@@ -240,12 +242,18 @@ impl Station {
         }
         self.follow_over();
         self.follow_command();
+        self.follow_beside();
         let Some(there) = self.transceiver.there() else {
             // Much may have changed until it is connected again.
             self.transceiver.follower = Follower::default();
             return;
         };
         if !self.transceiver.status.settled {
+            return;
+        }
+        if self.is_sending_to_satellite() {
+            // The receiver listens elsewhere.
+            self.transceiver.follower = Follower::default();
             return;
         }
         let (way, here) = (self.option(FOLLOW), self.tuned_here());

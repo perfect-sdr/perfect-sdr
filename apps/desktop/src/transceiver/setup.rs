@@ -140,7 +140,11 @@ pub fn items(way: &str) -> Vec<(&'static str, Item)> {
     if own {
         all.push((CIV, Text(BY_ITSELF)));
     }
-    all.push((FOLLOW, Options));
+    all.extend([
+        (FOLLOW, Options),
+        (beside::SPECTRUM, Check),
+        (beside::UPLINK, Options),
+    ]);
     all.extend([
         ("Transmitting", Heading),
         (send::ALLOWED, Check),

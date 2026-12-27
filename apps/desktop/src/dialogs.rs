@@ -1245,6 +1245,7 @@ dim(crate::phone::KINDS)
             crate::awards::MODE => return crate::awards::modes(),
             transceiver::WAY => return transceiver::setup::ways(),
             transceiver::setup::MODEL => return transceiver::setup::models(),
+            transceiver::beside::UPLINK => transceiver::beside::UPLINKS,
             transceiver::setup::SPEED => transceiver::setup::SPEEDS,
             transceiver::setup::KEYING => transceiver::setup::KEYINGS,
             crate::remote::DATA => crate::remote::AMOUNTS,

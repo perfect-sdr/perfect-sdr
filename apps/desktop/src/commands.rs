@@ -1146,10 +1146,11 @@ const CHANGED_CONTACT: &[(&str, &str, &str)] = contact_arguments!(
 );
 
 /// The switches that are off at the start; [`ON`] has the others.
-const OFF: [&str; 43] = [
+const OFF: [&str; 44] = [
     crate::digital::SWITCH,
     crate::digital::BAND,
     crate::digital::REVERSED,
+    transceiver::beside::SPECTRUM,
     transceiver::send::ALLOWED,
     crate::rotor::SWITCH,
     crate::rotor::FOLLOW,

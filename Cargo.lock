@@ -4603,6 +4603,7 @@ dependencies = [
  "num-complex",
  "nusb",
  "roxmltree",
+ "rustfft",
  "tungstenite",
 ]
 

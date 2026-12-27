@@ -3,6 +3,7 @@
 //! The app with a made-up transceiver, which speaks like a Kenwood TS-590 behind a serial port on the network.
 
 use std::collections::BTreeMap;
+use std::io::ErrorKind::{TimedOut, WouldBlock};
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::sync::{Arc, Mutex};
@@ -10,10 +11,14 @@ use std::time::Duration;
 
 use gpui::TestAppContext;
 use perfect_sdr_engine::Voice;
+use perfect_sdr_orbit::Location;
 use serde_json::{Value, json};
 
 use super::{Device, Running};
-use crate::station::now;
+use crate::orbit::SATELLITES;
+use crate::station::{ADDRESSES, Station, now};
+use crate::transceiver::FOLLOW;
+use crate::transceiver::beside::{SHOWN, SPECTRUM, UPLINK};
 use crate::transceiver::send::{ALLOWED, SOUND};
 
 /// Every command that was heard, without the semicolon.
@@ -66,6 +71,10 @@ fn radio() -> (String, Told) {
                         (_, Some("KY")) => continue,
                         (_, Some(name)) => {
                             memory.insert(name, command[name.len()..].into());
+                            // Choosing where it receives ends split.
+                            if name == "FR" {
+                                memory.insert("FT", command[2..].into());
+                            }
                             continue;
                         }
                         _ => "?;".into(),
@@ -326,4 +335,201 @@ fn everything_about_the_radio_can_be_pressed(cx: &mut TestAppContext) {
         own.quit();
     }
     let _ = cx;
+}
+
+/// The followed satellite is right above, so it moves fast.
+#[gpui::test]
+fn the_radio_sends_where_the_satellite_hears_it(cx: &mut TestAppContext) {
+    let (mut app, told) = connected(cx);
+    let grid = app.look(|s| {
+        let iss = SATELLITES.iter().position(|s| s.number == 25544).unwrap();
+        s.track(iss);
+        // Where it will be in a minute, so that it comes closer.
+        let below = s.sky.at(iss, now() + 60.0).unwrap();
+        Location {
+            latitude: below.latitude,
+            longitude: below.longitude,
+            height: 0.0,
+        }
+        .grid()
+    });
+    app.call("set", json!({"values": {"Grid locator": grid}}));
+    app.look(|s| {
+        let channels = SATELLITES[s.tracked].channels.iter();
+        let repeater = channels.clone().find(|c| c.up == "145.990").unwrap();
+        s.listen_to_channel(repeater);
+    });
+    let sent = |told: &Told, name: &str| -> Vec<f64> {
+        let told = told.lock().unwrap();
+        let numbers = told
+            .iter()
+            .filter_map(|t| t.strip_prefix(name)?.parse().ok());
+        numbers.filter(|hz| *hz > 100e6).collect()
+    };
+    app.wait(0.5);
+    assert!(sent(&told, "FB").is_empty(), "nobody asked for it");
+    app.call("set", json!({"values": {UPLINK: "Second frequency"}}));
+    until(&mut app, "split", |s| {
+        s["controls"]["split"]["value"] == "On"
+    });
+    until(&mut app, "follows", |_| sent(&told, "FB").len() > 3);
+    let all = sent(&told, "FB");
+    // Lower than its own while it comes closer, and then less and less so.
+    assert!(
+        all.iter().all(|hz| (145.986e6..145.99e6).contains(hz)),
+        "{all:?}"
+    );
+    assert!(all.is_sorted(), "{all:?}");
+    app.call("set", json!({"values": {UPLINK: SHOWN}}));
+    until(&mut app, "ended", |s| {
+        s["controls"]["split"]["value"] == "Off"
+    });
+
+    // A radio that only sends gets back what it had.
+    app.call("set", json!({"values": {UPLINK: "Main frequency"}}));
+    until(&mut app, "main", |s| {
+        s["frequency_hz"].as_f64() > Some(145.9e6)
+    });
+    app.call("set", json!({"values": {UPLINK: SHOWN}}));
+    until(&mut app, "back", |s| s["frequency_hz"] == 7.1e6);
+}
+
+/// An IC-7300 on a serial server, which sends its spectrum when it is asked to: one strong signal in the middle.
+fn icom() -> (String, Arc<Mutex<Vec<Vec<u8>>>>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap().to_string();
+    let told = Arc::new(Mutex::new(Vec::new()));
+    let heard = told.clone();
+    std::thread::spawn(move || {
+        while let Ok((mut socket, _)) = listener.accept() {
+            socket
+                .set_read_timeout(Some(Duration::from_millis(40)))
+                .unwrap();
+            let (mut rest, mut buffer, mut shows) = (Vec::new(), [0; 1024], false);
+            loop {
+                match socket.read(&mut buffer) {
+                    Ok(0) => break,
+                    Ok(count) => rest.extend(&buffer[..count]),
+                    Err(e) if matches!(e.kind(), WouldBlock | TimedOut) => {}
+                    Err(_) => break,
+                }
+                let mut out = Vec::new();
+                while let Some(end) = rest.iter().position(|b| *b == 0xfd) {
+                    let frame: Vec<u8> = rest.drain(..=end).collect();
+                    let command = &frame[4..frame.len() - 1];
+                    heard.lock().unwrap().push(command.to_vec());
+                    let answer: &[u8] = match command {
+                        [0x03] => &[0x03, 0, 0, 0x10, 0x07, 0],
+                        [0x26, 0] => &[0x26, 0, 1, 0, 1],
+                        [0x1c, 0] => &[0x1c, 0, 0],
+                        [0x27, 0x11, on] => {
+                            shows = *on == 1;
+                            &[0xfb]
+                        }
+                        [0x27, 0x10, _] | [5, ..] => &[0xfb],
+                        _ => &[0xfa],
+                    };
+                    out.extend([&[0xfe, 0xfe, 0xe0, 0x94], answer, &[0xfd]].concat());
+                }
+                if shows {
+                    // From 7.0 to 7.2 MHz.
+                    let head = [
+                        0x27, 0, 0, 1, 1, 0, 0, 0, 0x10, 0x07, 0, 0, 0, 0x10, 0, 0, 0,
+                    ];
+                    let mut points = [20; 475];
+                    points[230..245].fill(150);
+                    out.extend([&[0xfe, 0xfe, 0xe0, 0x94], &head[..], &points, &[0xfd]].concat());
+                }
+                if socket.write_all(&out).is_err() {
+                    break;
+                }
+            }
+        }
+    });
+    (address, told)
+}
+
+#[gpui::test]
+fn the_spectrum_of_the_radio_is_a_radio(cx: &mut TestAppContext) {
+    let (address, told) = icom();
+    let mut app = Running::start(cx, Device::Computer);
+    app.call(
+        "set",
+        json!({"values": {"Transceiver connection": "Network", "Transceiver model": "Icom IC-7300",
+            "Transceiver address": address}}),
+    );
+    app.call("transceiver", json!({"action": "connect"}));
+    until(&mut app, "connected", |s| s["connected"] == true);
+    let place = |s: &Station| {
+        (0..ADDRESSES.len()).find(|d| s.address(*d) == "scope:transceiver" && s.radio(*d).is_some())
+    };
+    assert_eq!(app.look(|s| place(s)), None);
+    let on = |app: &mut Running, on: bool| {
+        app.call("set", json!({"values": {SPECTRUM: on}}));
+    };
+    let shown = |app: &mut Running, wanted: bool| {
+        for _ in 0..400 {
+            std::thread::sleep(Duration::from_millis(20));
+            app.wait(0.05);
+            if app.look(|s| place(s)).is_some() == wanted {
+                return;
+            }
+        }
+        panic!("shown: {wanted}, {:?}", app.look(|s| s.notice.clone()));
+    };
+    app.call("set", json!({"values": {FOLLOW: "Both ways"}}));
+    on(&mut app, true);
+    shown(&mut app, true);
+    app.wait(1.0);
+    app.look(|s| {
+        let device = place(s).unwrap();
+        let mut own = s.receivers.iter().filter(|r| r.device == device);
+        let first = own.next().unwrap();
+        assert!(first.muted && first.frequency == 7.1e6);
+        assert!(own.all(|r| r.muted));
+    });
+    // It was not moved by the receiver that came, only by the one who tunes it.
+    let is_told = |frame: &[u8]| told.lock().unwrap().iter().any(|t| t.starts_with(frame));
+    assert!(!is_told(&[5]) && !is_told(&[6]));
+    app.look(|s| s.tune(14.2e6));
+    assert_eq!(app.look(|s| s.receiver().unwrap().frequency), 14.2e6);
+    app.wait(0.5);
+    until(&mut app, "tuned", |_| is_told(&[5, 0, 0, 0x20, 0x14]));
+    on(&mut app, false);
+    shown(&mut app, false);
+    for _ in 0..100 {
+        std::thread::sleep(Duration::from_millis(20));
+        if told.lock().unwrap().iter().any(|t| t == &[0x27, 0x11, 0]) {
+            break;
+        }
+        app.wait(0.05);
+    }
+    assert!(told.lock().unwrap().iter().any(|t| t == &[0x27, 0x11, 0]));
+    // Nothing of it stays in the list.
+    assert!(app.look(|s| (0..ADDRESSES.len()).all(|d| !s.address(d).starts_with("scope:"))));
+
+    // Whoever closes that radio does not want it back.
+    on(&mut app, true);
+    shown(&mut app, true);
+    app.look(|s| s.disconnect(place(s).unwrap()));
+    app.wait(1.0);
+    std::thread::sleep(Duration::from_millis(300));
+    app.wait(1.0);
+    assert!(!app.look(|s| s.is_on(SPECTRUM)));
+    assert_eq!(app.look(|s| place(s)), None);
+}
+
+/// A radio without a spectrum says so instead of showing nothing.
+#[gpui::test]
+fn not_every_radio_has_a_spectrum(cx: &mut TestAppContext) {
+    let (mut app, _) = connected(cx);
+    app.look(|s| s.toggle(SPECTRUM));
+    // Other things may be told at the same time.
+    let mut told = Vec::new();
+    for _ in 0..20 {
+        app.wait(0.025);
+        told.extend(app.look(|s| s.notice.clone()).map(|n| n.0));
+    }
+    assert!(!app.look(|s| s.is_on(SPECTRUM)));
+    assert!(told.iter().any(|t| t.contains("spectrum")), "{told:?}");
 }

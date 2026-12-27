@@ -66,6 +66,7 @@ pub use perfect_sdr_remote::{
 pub use perfect_sdr_source::devices as usb;
 pub use perfect_sdr_source::file::{Tape, address as file_address};
 pub use perfect_sdr_source::pluto;
+pub use perfect_sdr_source::scope;
 pub use perfect_sdr_source::send::{SendInfo, Transmitter};
 use perfect_sdr_source::{Control, Reach, SampleStream};
 pub use perfect_sdr_source::{DIRECT_BELOW, Gain, Rate, ReceiverInfo};

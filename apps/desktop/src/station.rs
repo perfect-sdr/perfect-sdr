@@ -1209,6 +1209,7 @@ impl Station {
                 (crate::awards::MODE, "All"),
                 (crate::awards::SHOWN, "All"),
                 (transceiver::setup::MODEL, transceiver::setup::NO_MODEL),
+                (transceiver::beside::UPLINK, transceiver::beside::SHOWN),
                 (transceiver::setup::SPEED, transceiver::setup::SPEEDS[0]),
                 (transceiver::setup::KEYING, transceiver::setup::COMMAND),
                 (remote::DATA, "Normal"),
