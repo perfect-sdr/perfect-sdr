@@ -5,7 +5,7 @@
 use gpui::{KeyUpEvent, Keystroke, PlatformInput, TestAppContext};
 use serde_json::json;
 
-use super::{Device, Node, Running};
+use super::{Device, Node, Running, SEARCH};
 use crate::dialogs::PAGES;
 use crate::screen::mhz;
 use crate::station::{Screen, Slider};
@@ -150,7 +150,7 @@ fn only_what_lies_on_top_can_be_reached(cx: &mut TestAppContext) {
     assert_eq!(app.focused(), button);
 
     // The search says what is chosen.
-    app.tap("ctrl-k");
+    app.tap(SEARCH);
     for key in ["m", "u", "t", "e"] {
         app.tap(key);
     }

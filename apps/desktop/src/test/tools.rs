@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use gpui::TestAppContext;
 use serde_json::{Value, json};
 
-use super::{ADIF, Device, Running};
+use super::{ADIF, Device, Running, SEARCH};
 use crate::commands;
 use crate::config::Place;
 use crate::mcp;
@@ -331,12 +331,7 @@ fn parts_get_windows_of_their_own(cx: &mut TestAppContext) {
 #[gpui::test]
 fn keys_and_mouse_work_through_the_tool(cx: &mut TestAppContext) {
     let mut app = Running::start(cx, Device::Computer);
-    let search = if cfg!(target_os = "macos") {
-        "cmd-k"
-    } else {
-        "ctrl-k"
-    };
-    app.call("input", json!({"action": "key", "text": search}));
+    app.call("input", json!({"action": "key", "text": SEARCH}));
     assert!(app.look(|s| s.search.is_open()));
     app.call("input", json!({"action": "type", "text": "waterfall"}));
     app.call("input", json!({"action": "key", "text": "escape"}));

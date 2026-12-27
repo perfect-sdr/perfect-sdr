@@ -229,6 +229,12 @@ fn collect(nodes: &Value, key: &str, focus: &str, all: &mut Vec<Node>) {
     }
 }
 
+/// The keys that open the search.
+const SEARCH: &str = match cfg!(target_os = "macos") {
+    true => "cmd-k",
+    false => "ctrl-k",
+};
+
 /// The running app.
 pub struct Running {
     station: Entity<Station>,
