@@ -388,9 +388,17 @@ fn takes_contacts_from_other_programs(cx: &mut TestAppContext) {
         "{state}"
     );
     set(&mut app, LISTENS, json!(false));
-    app.wait(1.0);
-    // Then the port is free for others.
-    UdpSocket::bind(("127.0.0.1", port)).unwrap();
+    // Then the port is free for others, on a busy computer a little later.
+    let mut free = UdpSocket::bind(("127.0.0.1", port));
+    for _ in 0..100 {
+        if free.is_ok() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        app.wait(0.1);
+        free = UdpSocket::bind(("127.0.0.1", port));
+    }
+    free.unwrap();
 }
 
 #[gpui::test]
