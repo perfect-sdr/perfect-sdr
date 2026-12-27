@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.30.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.29.1...v0.30.0) (2026-12-27)
+
+
+### Features
+
+* **entity:** know countries, zones and awards, and what a contact would be worth ([a2a1f7e](https://github.com/perfect-sdr/perfect-sdr/commit/a2a1f7e866b6b22e71f54e6ffe5fe543f7934181))
+* **logbook:** files for POTA, SOTA and WWFF, labels, contacts from other programs ([4339489](https://github.com/perfect-sdr/perfect-sdr/commit/4339489c157f699720dfd12dea93f48793b8d211))
+* **logbook:** know all fields of ADIF 3.1.6, filters, contests and backups ([83e74b7](https://github.com/perfect-sdr/perfect-sdr/commit/83e74b7f7166bf47dbab8197abb06964ba8c9e49))
+* receive with HackRF, Airspy R2, Airspy Mini and Airspy HF+ ([1336751](https://github.com/perfect-sdr/perfect-sdr/commit/1336751526520ee7e4b8c1d7705109a364670670))
+
 ## [0.29.1](https://github.com/perfect-sdr/perfect-sdr/compare/v0.29.0...v0.29.1) (2026-12-27)
 
 
