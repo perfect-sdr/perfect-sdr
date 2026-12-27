@@ -1,0 +1,55 @@
+name: Start again without a computer
+
+# GitHub sometimes has no free Mac and gives up on a job after 15 minutes. Then this starts what is missing again, up to
+# seven times. It does nothing if a test or a build has really failed, or if somebody stopped the run.
+on:
+  workflow_run:
+    workflows: [Release, Release pull request]
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  again:
+    name: Start again
+    if: github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt < 8
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      checks: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN: ${{ github.event.workflow_run.id }}
+      ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+      WORKFLOW: ${{ github.event.workflow_run.workflow_id }}
+      NAME: ${{ github.event.workflow_run.name }}
+    steps:
+      - shell: bash
+        run: |
+          # "CI passed" only sums up the others.
+          jobs=$(gh api "repos/$GH_REPO/actions/runs/$RUN/attempts/$ATTEMPT/jobs?per_page=100" --jq '.jobs[] |
+            select(.conclusion != "success" and .conclusion != "skipped" and (.name | endswith("CI passed") | not)) | .id')
+          if [ -z "$jobs" ]; then
+            echo "No job is missing."
+            exit 0
+          fi
+          for job in $jobs; do
+            notes=$(gh api "repos/$GH_REPO/check-runs/$job/annotations" --jq '.[].message')
+            if ! grep -q "not acquired by Runner" <<< "$notes"; then
+              echo "Job $job has ended for another reason."
+              exit 0
+            fi
+          done
+          # An older run would stop the tests of the newer pull request. An older release has to be finished all the same.
+          if [ "$NAME" = "Release pull request" ]; then
+            newest=$(gh api "repos/$GH_REPO/actions/workflows/$WORKFLOW/runs?per_page=1" --jq '.workflow_runs[0].id')
+            if [ "$newest" != "$RUN" ]; then
+              echo "There is a newer run."
+              exit 0
+            fi
+          fi
+          gh api -X POST "repos/$GH_REPO/actions/runs/$RUN/rerun-failed-jobs" --silent
+          echo "Started again."

@@ -3,7 +3,8 @@ name: Release
 # Every push to main updates the release pull request: the next version and the changelog, from the commit messages.
 # Merging that pull request makes the tag and a draft release. Each system gets its downloads as soon as they are built and the
 # tests have passed on Linux and on that system; the first ones publish the draft. Once all are there, it becomes the latest
-# version. If something failed by chance, "Re-run failed jobs" goes on, also when there is a newer version already.
+# version. If GitHub had no free computer, again.yml goes on by itself. If something else failed by chance, "Re-run failed jobs"
+# goes on, also when there is a newer version already.
 # Started by hand, this only builds the downloads and keeps them for a few days, to try them.
 on:
   push:
