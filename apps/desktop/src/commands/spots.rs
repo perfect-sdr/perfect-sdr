@@ -26,7 +26,44 @@ pub const TOOL: Tool = tool(
             "string",
             "list (default), connect or disconnect (the DX cluster), tune (to the station in call), turn (the antenna to the station in call), send (tells \
              everybody on the cluster about a station, only for one that is really heard), command (a line for the \
-             node) or clear",
+             node) or clear. For the band maps: maps (lists them), add_map, change_map and remove_map; next, previous, \
+             next_new and previous_new (tune to the next spot on the band, or the next that is new for the logbook); \
+             fill (writes the callsign at the tuned frequency into the log line). Also overview (spots per band, \
+             announcements, reports about the sun, who hears the user), console (the last lines of a node, and sends \
+             line to it) and announce (says comment to everybody on the node)",
+        ),
+        ("map", "number", "Which band map, from 1, the default"),
+        (
+            "map_band",
+            "string",
+            "For a band map: such as 40 m, As the list, As received or Second receiver",
+        ),
+        (
+            "map_filter",
+            "string",
+            "For a band map: As the list or the name of a filter, such as CW",
+        ),
+        (
+            "map_age",
+            "string",
+            "For a band map: As the list, 5 min to 2 h, or No limit",
+        ),
+        (
+            "from_hz",
+            "number",
+            "For a band map: shows the part of the band from here",
+        ),
+        ("to_hz", "number", "to here"),
+        ("whole", "boolean", "For a band map: shows the whole band"),
+        (
+            "node",
+            "string",
+            "For console and announce: the address of the node, default is the chosen one",
+        ),
+        (
+            "everywhere",
+            "boolean",
+            "For announce: to all nodes in the world and not only this one. Ask the user first",
         ),
         ("call", "string", "For tune, turn and send: the callsign"),
         (
@@ -82,6 +119,9 @@ impl Station {
                 self.set_by_name(name, &value.into())?;
             }
         }
+        if let Some(answer) = self.spot_maps_command(given)? {
+            return Ok(answer);
+        }
         let call = given.text("call")?.map(|c| c.trim().to_uppercase());
         let hz = given.number("frequency_hz")?;
         let comment = given.text("comment")?.unwrap_or_default();
@@ -110,7 +150,8 @@ impl Station {
             Some("clear") => self.cluster.spots.clear(),
             Some(_) => {
                 return Err(
-                    "action must be list, connect, disconnect, tune, turn, send, command or clear"
+                    "action must be list, connect, disconnect, tune, turn, send, command, clear, maps, add_map, \
+                     change_map, remove_map, next, previous, next_new, previous_new, fill, overview, console or announce"
                         .into(),
                 );
             }

@@ -549,6 +549,7 @@ impl Station {
             ("Peak hold", "Peak hold"),
             ("Persistence", "Persistence"),
             ("Signal names", "Signal names"),
+            ("Spots", crate::cluster::ON_SCOPE),
             ("Band plan", "Band plan"),
             ("Level scale", "Level scale"),
             ("Navigator", "Navigator"),

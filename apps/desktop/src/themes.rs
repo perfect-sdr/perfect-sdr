@@ -595,6 +595,21 @@ pub fn set_fonts(names: Vec<String>) {
     renew();
 }
 
+/// A font whose letters are all equally wide, for tables of plain text, if the system has one.
+pub fn even_font() -> Option<&'static str> {
+    const NAMES: [&str; 8] = [
+        "Menlo",
+        "Cascadia Mono",
+        "Consolas",
+        "JetBrains Mono",
+        "DejaVu Sans Mono",
+        "Noto Sans Mono",
+        "Liberation Mono",
+        "Droid Sans Mono",
+    ];
+    THEMES.with_borrow(|t| NAMES.into_iter().find(|n| t.fonts.contains(*n)))
+}
+
 /// Uses a theme from now on. If there is none of this name, the usual one is used until it appears.
 pub fn choose(name: &str) {
     THEMES.with_borrow_mut(|t| t.wish = name.into());

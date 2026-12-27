@@ -17,7 +17,7 @@ use crate::station::{Screen, date_at, now};
 use crate::tablet::quick_log;
 
 /// Asks for the callsign, sends these spots, and passes on every line that comes.
-fn node(spots: &'static str) -> (String, Receiver<String>) {
+pub(super) fn node(spots: &'static str) -> (String, Receiver<String>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap().to_string();
     let (sender, heard) = channel();
@@ -64,7 +64,7 @@ fn service(answer: String) -> (String, Receiver<String>) {
 
 /// Waits until so many spots are there.
 #[track_caller]
-fn known(app: &mut Running, count: usize) -> Value {
+pub(super) fn known(app: &mut Running, count: usize) -> Value {
     app.until("spots", |_| true);
     for _ in 0..800 {
         let state = app.call("spots", json!({}));
@@ -79,7 +79,11 @@ fn known(app: &mut Running, count: usize) -> Value {
 
 /// Lets the app go on until this is there, but not for ever.
 #[track_caller]
-fn waits<T>(app: &mut Running, what: &str, mut look: impl FnMut(&mut Running) -> Option<T>) -> T {
+pub(super) fn waits<T>(
+    app: &mut Running,
+    what: &str,
+    mut look: impl FnMut(&mut Running) -> Option<T>,
+) -> T {
     let limit = Instant::now() + Duration::from_secs(120);
     loop {
         std::thread::sleep(Duration::from_millis(20));
@@ -102,7 +106,7 @@ fn alarm(app: &mut Running) -> String {
 }
 
 #[track_caller]
-fn hears(heard: &Receiver<String>, wanted: &str) {
+pub(super) fn hears(heard: &Receiver<String>, wanted: &str) {
     let limit = Instant::now() + Duration::from_secs(60);
     let left = || limit.saturating_duration_since(Instant::now());
     while heard.recv_timeout(left()).expect(wanted) != wanted {}
@@ -114,7 +118,7 @@ const SPOTS: &str = "DX de Q2XYZ:     14025.0  Q1DX         CW up 2\r\n\
     DX de Q2XYZ:      7150.0  Q5ABC        SSB\r\n";
 
 /// An app with the callsign that is connected to the made-up node.
-fn connected(cx: &mut TestAppContext, device: Device) -> (Running, Receiver<String>) {
+pub(super) fn connected(cx: &mut TestAppContext, device: Device) -> (Running, Receiver<String>) {
     let (address, heard) = node(SPOTS);
     let mut app = Running::start(cx, device);
     let values = json!({

@@ -215,7 +215,7 @@ impl Station {
             return;
         }
         self.pinched = true;
-        if self.pinch_globe(place, factor as f32) {
+        if self.pinch_globe(place, factor as f32) || self.pinch_map(place, factor) {
             return;
         }
         if self.screen == Screen::Scan {

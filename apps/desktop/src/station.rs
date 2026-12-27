@@ -1029,6 +1029,8 @@ enum Drag {
     Globe(Point<Pixels>),
     /// Something on a QSL card, see `cards.rs`.
     Part,
+    /// A part of the scale of this band map, see `cluster/maps.rs`.
+    BandMap(usize),
 }
 
 /// The text that was copied, in this app or in another one.
@@ -1131,6 +1133,8 @@ impl Station {
                 (cluster::CALL, String::new()),
                 (cluster::COMMENT, String::new()),
                 (cluster::LINE, String::new()),
+                (cluster::maps::MAPS, String::new()),
+                (cluster::console::ANNOUNCE, String::new()),
                 (transmit::TEXT, String::new()),
                 (transmit::SHIFT, String::new()),
                 (transmit::SEND_MHZ, String::new()),
@@ -1290,6 +1294,8 @@ impl Station {
                 (cluster::WORTH, "All"),
                 (cluster::SET, "All"),
                 (cluster::PLAN, "Region 1"),
+                (cluster::console::VIEW, cluster::console::SPOTS),
+                (cluster::maps::BESIDE, "1"),
             ])
             .into_iter()
             .chain(rotor::OPTIONS)
@@ -3379,6 +3385,7 @@ impl Station {
             Drag::Slider(slider) => self.slide(slider, position),
             Drag::Box => self.pull_box(position),
             Drag::Part => self.drag_part(position),
+            Drag::BandMap(map) => self.pull_map(map, position.y),
             Drag::Scroll(name, from, place) => self.pull_bar(name, place, position.y - from),
             Drag::Level(_, from, floor) => {
                 let moved = f32::from(position.y - from);
@@ -3430,11 +3437,24 @@ impl Station {
         self.dragging = Some(Drag::Part);
     }
 
+    /// The scale of a band map is in the hand.
+    pub fn hold_map(&mut self, map: usize) {
+        self.dragging = Some(Drag::BandMap(map));
+    }
+
+    pub fn dragged_map(&self) -> Option<usize> {
+        match self.dragging {
+            Some(Drag::BandMap(map)) => Some(map),
+            _ => None,
+        }
+    }
+
     pub fn released(&mut self) {
         match self.dragging.take() {
             Some(Drag::Border(_) | Drag::Axis(_)) => self.save(),
             Some(Drag::Box) => self.drop_box(),
             Some(Drag::Part) => self.drop_part(),
+            Some(Drag::BandMap(_)) => self.drop_map(),
             // The sound follows when the waterfall is where it should be.
             Some(Drag::Time(device, ..)) => {
                 let time = self.radio(device).and_then(|r| r.scope.borrow().past());
@@ -3528,6 +3548,9 @@ impl Station {
                     self.editing = None;
                     self.clear_form();
                     return;
+                }
+                "up" | "down" if field == cluster::LINE => {
+                    return self.earlier_command(key.key == "up");
                 }
                 "escape" | "tab" => self.editing = None,
                 "backspace" => {
@@ -3637,6 +3660,9 @@ impl Station {
             return;
         }
         if self.dialog.is_some() {
+            return;
+        }
+        if self.spot_key(key) {
             return;
         }
         if self.quick_begins(key) {

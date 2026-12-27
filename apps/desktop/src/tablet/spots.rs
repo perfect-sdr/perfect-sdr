@@ -51,19 +51,16 @@ impl Station {
                 pictured("listen", "listen", "Listen", false)
                     .on_click(Self::act(cx, |s| s.show(Screen::Receive))),
             );
+        let instead = self.spots_instead(cx);
         let list = column()
             .flex_1()
             .min_w_0()
             .min_h_0()
             .gap(px(tight(10.0)))
-            .child(self.spot_list(cx))
-            .children(self.asks_who_hears().then(|| self.heard_by_card(cx)));
-        let map = card()
-            .flex_none()
-            .min_h_0()
-            .w(px(wide(230.0)))
-            .child(self.band_map_head(cx))
-            .child(self.band_map(cx));
+            .child(self.spots_overview(cx))
+            .child(instead.unwrap_or_else(|| self.spot_list(cx)))
+            .children(self.shows_who_hears().then(|| self.heard_by_card(cx)));
+        let map = self.spot_maps(cx);
         let upper = row()
             .flex_1()
             .min_h_0()
@@ -157,6 +154,7 @@ impl Station {
         parts.push(rare.into_any_element());
         parts.push(above("Listen screen").into_any_element());
         parts.push(self.switch_row(ON_SCOPE, ON_SCOPE, cx).into_any_element());
+        parts.extend(self.map_controls(cx));
         let list = column()
             .id("spot controls")
             .pr(px(tight(10.0)))
@@ -269,7 +267,7 @@ impl Station {
     /// Who received the user.
     fn heard_by_card(&self, cx: &mut Context<Self>) -> Div {
         let now = now();
-        let heard = &self.cluster.spots.heard_by;
+        let heard = self.hearers();
         let line = |cells: [String; 6]| {
             let [time, hz, call, mode, grid, level] = cells;
             let cell = |width: f32, t: String| div().flex_none().w(px(wide(width))).child(t);
@@ -307,7 +305,7 @@ impl Station {
             .overflow_y_scroll()
             .children(rows)
             .when(heard.is_empty(), |d| {
-                d.child(dim("Nobody reported you in the last minutes.").p(px(tight(10.0))))
+                d.child(dim(self.why_nobody_hears()).p(px(tight(10.0))))
             });
         let title = format!("Who hears me, {}", heard.len());
         card()

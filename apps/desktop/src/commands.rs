@@ -9,6 +9,7 @@
 mod log_commands;
 mod measure;
 mod online_logs;
+mod spot_maps;
 mod spots;
 
 use std::path::PathBuf;
@@ -1188,7 +1189,9 @@ const CHANGED_CONTACT: &[(&str, &str, &str)] = contact_arguments!(
 );
 
 /// The switches that are off at the start; [`ON`] has the others.
-const OFF: [&str; 50] = [
+const OFF: [&str; 52] = [
+    cluster::maps::OWN,
+    cluster::overview::HEARD,
     crate::tailscale::ON,
     crate::sharing::ON,
     crate::sharing::MAY_SEND,

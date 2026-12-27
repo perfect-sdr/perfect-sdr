@@ -27,6 +27,8 @@ mod satellites;
 mod scan;
 mod settings;
 mod sheets;
+mod spot_console;
+mod spot_maps;
 mod spots;
 mod tools;
 mod welcome;

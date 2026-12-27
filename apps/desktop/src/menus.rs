@@ -142,6 +142,12 @@ const MENUS: [(&str, &[Line]); 8] = [
             Line::Mode(Mode::Usb),
             Line::Mode(Mode::Lsb),
             Line::Mode(Mode::Cw),
+            Gap,
+            // Their keys only work where the spots are, see `Station::spot_key`.
+            Do("Next spot", "", |s| s.step_spot(true, false)),
+            Do("Previous spot", "", |s| s.step_spot(false, false)),
+            Do("Next new spot", "", |s| s.step_spot(true, true)),
+            Do("Previous new spot", "", |s| s.step_spot(false, true)),
         ],
     ),
     (
