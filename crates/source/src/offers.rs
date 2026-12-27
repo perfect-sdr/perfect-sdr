@@ -51,6 +51,7 @@ pub(crate) fn rates(offers: &[Offer]) -> Vec<Rate> {
 }
 
 /// The highest one up to this rate, or the lowest one. There must be one.
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 pub(crate) fn choose(offers: &[Offer], rate: u32) -> Offer {
     let fits = offers.iter().rev().find(|o| o.made <= rate);
     *fits.unwrap_or(&offers[0])

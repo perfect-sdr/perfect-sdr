@@ -37,7 +37,7 @@ mod tape;
 pub mod tools;
 
 use globe::Globe;
-pub use radios::{NEW, PORT, shown_address};
+pub use radios::{KINDS, NEW, PORT, shown_address};
 
 /// The shorter side of a phone is shorter than this, that of an iPad or a window on a computer is not.
 const WIDEST: f32 = 500.0;

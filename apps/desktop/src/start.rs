@@ -100,9 +100,10 @@ impl Station {
             let stick = self.sticks.iter().find(|s| s.address == address);
             let (name, about) = match stick {
                 Some(stick) => (stick.name.clone(), "USB".to_string()),
-                None if usb::is_address(address) => {
-                    ("RTL-SDR stick".into(), "USB, not plugged in".into())
-                }
+                None if usb::is_address(address) => (
+                    usb::describe(address).0.into(),
+                    "USB, not plugged in".into(),
+                ),
                 None => ("Network radio".into(), shown_address(address)),
             };
             let change = config::host_and_port(address).map(|_| {
@@ -121,10 +122,10 @@ impl Station {
             false => "",
             // It cannot reach USB sticks.
             true if crate::MOBILE => {
-                "Radios are reached through the network: start rtl_tcp on the computer with the stick and add its address. You can also choose a public radio."
+                "Radios are reached through the network: start rtl_tcp on the computer with the stick and add its address, or that of a KiwiSDR, a Hermes Lite 2 or a program with TCI. You can also choose a public radio."
             }
             true => {
-                "Plug in an RTL-SDR stick and it appears here. You can also add the address of a computer that runs rtl_tcp or choose a public radio."
+                "Plug in an RTL-SDR, Airspy, HackRF or SDRplay and it appears here. You can also add the address of a radio in the network or choose a public radio."
             }
         };
         let more = [

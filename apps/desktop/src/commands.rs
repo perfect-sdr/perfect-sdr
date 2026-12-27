@@ -17,7 +17,7 @@ use gpui::{
     MouseMoveEvent, MouseUpEvent, Pixels, PlatformInput, Point, ScrollDelta, ScrollEvent,
     WeakEntity, Window, point, px,
 };
-use perfect_sdr_engine::{MAX_CORRECTION, Recording, WEB_PAGE, spyserver, usb};
+use perfect_sdr_engine::{MAX_CORRECTION, Recording, WEB_PAGE, belongs_to_others, usb};
 use perfect_sdr_entity::{Class, Filter, List, band_name};
 use perfect_sdr_logbook::{Card, Contact as Entry, new_id};
 use perfect_sdr_orbit::Location;
@@ -128,8 +128,10 @@ const TOOLS: &[Tool] = &[
             (
                 "radio",
                 "string",
-                "Its id from state, 'usb' for the first stick, usb:SERIAL, host:port of an rtl_tcp server, pluto://host of a Pluto (?rx=2&tx=2 for its second sockets) or sdr://host:port \
-                 of a SpyServer, such as those in public_radios. \
+                "Its id from state, 'usb' for the first one that is plugged in, an address of state such as usb:SERIAL or \
+                 usb:hackrf, host:port of an rtl_tcp server, pluto://host of a Pluto (?rx=2&tx=2 for its second sockets), sdr://host:port of a SpyServer, such as those in \
+                 public_radios, kiwi://host:port of a KiwiSDR, hl2://host of a Hermes Lite 2 or tci://host:port of a \
+                 program with TCI. \
                  Default: the radio of the selected receiver",
             ),
             (
@@ -141,7 +143,7 @@ const TOOLS: &[Tool] = &[
             (
                 "address",
                 "string",
-                "For change_address: the new address as host, host:port, sdr://host:port or pluto://host. The radio keeps its settings",
+                "For change_address: the new address as host, host:port or with its kind before it, such as sdr://host:port or pluto://host. The radio keeps its settings",
             ),
             (
                 "gain",
@@ -2107,12 +2109,12 @@ impl Station {
                 self.connect(device);
             } else if wanted.starts_with("http") && wanted.contains("://") {
                 return Err(WEB_PAGE.into());
-            } else if spyserver::is_address(&wanted) {
+            } else if belongs_to_others(&wanted) {
                 self.connect_shared(&wanted);
             } else if wanted == "usb" || usb::is_address(&wanted) || wanted.contains(':') {
                 self.look_for_sticks();
                 let address = if wanted == "usb" {
-                    let first = self.sticks.first().ok_or("No stick is plugged in")?;
+                    let first = self.sticks.first().ok_or("No radio is plugged in")?;
                     first.address.clone()
                 } else {
                     wanted
@@ -2120,7 +2122,7 @@ impl Station {
                 self.connect_address(&address);
             } else {
                 return Err(format!(
-                    "\"{wanted}\" is no id from state, no usb address, no host:port, no sdr://host:port and no pluto://host"
+                    "\"{wanted}\" is no id from state, no usb address, no host:port and no address such as sdr://host:port"
                 ));
             }
             // Connecting the first real radio removes the sample radios, so there may even be fewer than before.

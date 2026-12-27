@@ -16,9 +16,13 @@ pub mod devices;
 pub mod file;
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 mod hackrf;
+mod hermes;
 mod iio;
+mod kiwi;
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 mod level;
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+mod library;
 mod offers;
 pub mod pluto;
 mod resample;
@@ -28,19 +32,26 @@ pub mod rtl_usb;
 #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
 #[path = "no_usb.rs"]
 pub mod rtl_usb;
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+mod sdrplay;
 pub mod send;
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+mod soapy;
 pub mod spyserver;
+mod tci;
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 mod usb;
+mod web_socket;
 
 use std::io;
 
 use num_complex::Complex32;
 
-pub use address::{WEB_PAGE, full_address};
+pub use address::{WEB_PAGE, belongs_to_others, full_address, scheme};
 
-/// Connects to `usb`, `usb:SERIAL`, the address of another receiver in [`devices::list`], `file:PATH`, `sdr://HOST:PORT` of a SpyServer,
-/// `pluto://HOST` or the address of an `rtl_tcp` server.
+/// Connects to `usb`, `usb:SERIAL`, the address of another receiver in [`devices::list`], `file:PATH`, one of the network addresses in [`scheme`],
+/// `pluto://HOST` or the
+/// address of an `rtl_tcp` server.
 pub fn connect(address: &str) -> io::Result<Receiver> {
     if file::is_address(address) {
         return file::connect(address);
@@ -48,13 +59,14 @@ pub fn connect(address: &str) -> io::Result<Receiver> {
     if devices::is_address(address) {
         return devices::connect(address);
     }
-    if spyserver::is_address(address) {
-        return spyserver::connect(address);
+    match scheme(address) {
+        Some((spyserver::SCHEME, rest)) => spyserver::connect(rest),
+        Some((kiwi::SCHEME, rest)) => kiwi::connect(rest),
+        Some((hermes::SCHEME, rest)) => hermes::connect(rest),
+        Some((tci::SCHEME, rest)) => tci::connect(rest),
+        _ if pluto::is_address(address) => pluto::connect(address),
+        _ => rtl_tcp::connect(address),
     }
-    if pluto::is_address(address) {
-        return pluto::connect(address);
-    }
-    rtl_tcp::connect(address)
 }
 
 /// Gains of the R820T and R828D tuners in tenths of a dB, as `rtl_tcp` counts them.

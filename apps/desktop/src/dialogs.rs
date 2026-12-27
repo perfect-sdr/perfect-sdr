@@ -807,7 +807,7 @@ impl Station {
                             .child(stick.name.clone())
                             .font_weight(MEDIUM),
                         text("USB"),
-                        text(DEVICES[0].range),
+                        text(usb::describe(&stick.address).1),
                         text(DEVICES[0].can),
                         div().child(action),
                     ],
@@ -831,7 +831,9 @@ impl Station {
             let stick = self.sticks.iter().find(|s| s.address == self.address(i));
             let name = match (is_usb(i), radio) {
                 (true, Some(radio)) => radio.name(),
-                (true, None) => stick.map_or("RTL-SDR stick".into(), |s| s.name.clone()),
+                (true, None) => {
+                    stick.map_or(usb::describe(self.address(i)).0.into(), |s| s.name.clone())
+                }
                 _ => device.name.into(),
             };
             let connection = match (device.sample, radio) {
@@ -849,9 +851,13 @@ impl Station {
             let action = button(("connect", i), on).on_click(Self::act(cx, move |s| {
                 if on { s.disconnect(i) } else { s.connect(i) }
             }));
+            let usual = match is_usb(i) {
+                true => usb::describe(self.address(i)).1,
+                false => device.range,
+            };
             let range = radio
                 .and_then(Radio::range)
-                .map_or(device.range.to_string(), |(lowest, highest)| {
+                .map_or(usual.to_string(), |(lowest, highest)| {
                     format!("{} to {} MHz", lowest / 1e6, highest / 1e6)
                 });
             let problem = radio.and_then(Radio::problem).filter(|_| phone());
@@ -878,8 +884,7 @@ impl Station {
                     .children(rows),
             )
             .children(phone().then(|| {
-                dim("A network radio is a computer that runs rtl_tcp. Enter its IP address or its name. The port is \
-                     only needed if it is not 1234. The address of a SpyServer begins with sdr://, that of a Pluto with pluto://.")
+dim(crate::phone::KINDS)
             }))
             .child(dim(
                 "Connect up to four radios. Each one gets its own spectrum, and any receiver can listen on any of them. \

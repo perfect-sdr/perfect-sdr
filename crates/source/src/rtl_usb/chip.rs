@@ -208,7 +208,7 @@ pub mod tests {
         fn read(&self, value: u16, index: u16, length: u16) -> io::Result<Vec<u8>> {
             let mut answer = vec![0; length.into()];
             if index == I2C {
-                if value != self.address.into() {
+                if value != u16::from(self.address) {
                     return Err(io::Error::other("no answer"));
                 }
                 for (i, byte) in answer.iter_mut().enumerate() {
@@ -221,7 +221,9 @@ pub mod tests {
 
         fn write(&self, value: u16, index: u16, data: &[u8]) -> io::Result<()> {
             match index & !WRITE {
-                I2C if value != self.address.into() => return Err(io::Error::other("no answer")),
+                I2C if value != u16::from(self.address) => {
+                    return Err(io::Error::other("no answer"));
+                }
                 I2C => {
                     self.selected.set(data[0]);
                     if let Some(value) = data.get(1) {

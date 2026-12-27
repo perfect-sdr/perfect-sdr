@@ -312,7 +312,7 @@ impl Station {
             .map(|(i, (address, about))| {
                 let gone = address.clone();
                 let name = match usb::is_address(&address) {
-                    true => "RTL-SDR stick".to_string(),
+                    true => usb::describe(&address).0.to_string(),
                     false => shown_address(&address),
                 };
                 offer(name, about)
@@ -460,16 +460,13 @@ impl Station {
         let offers = self.radio_offers(cx);
         column()
             .child(head)
-            .child(dim(
-                "A network radio is a computer that runs rtl_tcp and is on the same network as this device, or a SpyServer \
-                 anywhere, whose address begins with sdr://. A Pluto is pluto:// and its address, usually \
-                 pluto://192.168.2.1.",
-            ))
+            .child(dim(crate::phone::KINDS))
             .child(self.address_fields(cx))
             .children(problem)
             .child(row().child(self.shared_button(cx)))
             .when(!offers.is_empty(), |d| {
-                d.child(above("Used before")).child(column().children(offers))
+                d.child(above("Used before"))
+                    .child(column().children(offers))
             })
     }
 

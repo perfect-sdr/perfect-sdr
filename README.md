@@ -5,7 +5,7 @@
 
 A software-defined radio application for ham radio operators, written in Rust with [GPUI](https://gpui.rs).
 
-It receives with RTL-SDR sticks on USB or over the network, up to four at once, with a live spectrum and waterfall for each, and
+It receives with RTL-SDR, Airspy, HackRF and SDRplay on USB, or with radios on the network, up to four at once, with a live spectrum and waterfall for each, and
 plays FM, AM, SSB and Morse code (CW). It records the sound and the raw signal, and can go back a minute to play a signal you
 missed. It shows where satellites are and when they pass, and follows their Doppler shift. It decodes SSTV pictures, FT8 and
 FT4, writes down Morse code, scans whole bands, shows the shortwave conditions, and keeps a logbook with QSL cards, memories and your settings.
@@ -85,7 +85,7 @@ They need Ubuntu 22.04, Debian 12, Raspberry Pi OS 12 or anything newer, and a g
 - `.tar.gz`: unpack it and start `bin/perfect-sdr`. To have it in the menu, copy it into your home folder with
   `cp -r bin share ~/.local/`.
 
-For a stick on USB, install the package `rtl-sdr` of your distribution too: its udev rules give access to the stick.
+For a stick on USB, install the package `rtl-sdr` of your distribution too: its udev rules give access to the stick. For an Airspy or a HackRF the packages are `airspy`, `airspyhf` and `hackrf`.
 The `.deb` and `.rpm` usually bring it along.
 
 ### Mac
@@ -165,22 +165,45 @@ cargo run --release -p perfect-sdr -- usb
 cargo run --release -p perfect-sdr -- radio.local:1234
 cargo run --release -p perfect-sdr -- sdr://radio.local:5555
 cargo run --release -p perfect-sdr -- pluto://192.168.2.1
+cargo run --release -p perfect-sdr -- kiwi://radio.local:8073
 ```
 
-`usb` is the first RTL-SDR stick that is plugged in. No other program may use it at the same time, also no `rtl_tcp`
+`usb` is the first radio that is plugged in. No other program may use it at the same time, also no `rtl_tcp`
 on this computer. On Linux the udev rules of the rtl-sdr package give access to it. Tuners: R820T, R820T2, R860
 (RTL-SDR v3) and FC0012 (cheap DVB-T sticks).
+
+Other radios on USB, on Linux, Windows and macOS:
+
+| Radio | Address | Range | What to know |
+| --- | --- | --- | --- |
+| Airspy R2, Airspy Mini | `usb:airspy` | 24 to 1800 MHz | |
+| Airspy HF+, Discovery | `usb:airspyhf` | 9 kHz to 31 MHz, 60 to 260 MHz | |
+| HackRF One | `usb:hackrf` | 1 to 6000 MHz | Its amplifier is only used by the highest steps of RF gain, never by Auto |
+| SDRplay RSP | `usb:sdrplay` | 1 kHz to 2 GHz | Needs the [API of SDRplay](https://www.sdrplay.com/api/), version 3.08 or later. The first antenna input is used |
+| Others | `usb:soapy` | | Needs [SoapySDR](https://github.com/pothosware/SoapySDR) 0.8 and the module of the radio |
+
+They appear under Add radio by themselves. With more than one of a kind, the serial number follows after a `/`. Up to 2.4 MHz are
+shown at once. On Windows an Airspy or HackRF needs the WinUSB driver.
 
 For a stick on another computer, the other end is `rtl_tcp` from the rtl-sdr package: `rtl_tcp -a 0.0.0.0`. It has no login, so use it only in a trusted network.
 
 `sdr://host:port` is a radio behind a SpyServer, which many people share on the internet; without a port it is 5555. Public radios, beside
 Add radio, lists those that are [public](https://airspy.com/directory/), with their range, place and free places. Some owners fix the
-band or the time one may listen, and some radios in the list do not answer. WebSDR, KiwiSDR and OpenWebRX are web pages for a
+band or the time one may listen, and some radios in the list do not answer. WebSDR and OpenWebRX are web pages for a
 browser and cannot be added.
 
 `pluto://address` is an ADALM-Pluto or Pluto+ on the network, which also a Pluto on USB is: it gives the computer a network of its own, in which it has the
 address 192.168.2.1. It receives and sends at the same time. With `?rx=2&tx=2` after the address, a radio with two sockets for each
 direction uses the second ones.
+
+More radios on the network, also for phones and tablets:
+
+- `kiwi://host:port` is a KiwiSDR for shortwave, 12 kHz at a time; without a port it is 8073. Its owner decides how many programs
+  are let in and for how long. If the address of its web page is `http://kiwi.example:8073`, enter `kiwi://kiwi.example:8073`.
+- `hl2://host` is a Hermes Lite 2, or another radio with the first protocol of openHPSDR, 384 kHz at a time. It is only received,
+  the transmitter stays off.
+- `tci://host:port` is a transceiver behind a program with TCI, such as ExpertSDR3 for the SunSDR, 384 kHz at a time; without a
+  port it is 50001. Turn TCI on in that program.
 
 A click on the selected receiver at the top opens the list of radios, and Add radio there shows the sticks that are plugged in and takes addresses. Without an address on the command line the app
 connects to the radios that were connected when it was closed, with the same receivers and settings. `--samples` adds radios
@@ -572,7 +595,7 @@ The microphone can only be switched on by hand, in the app.
 | `crates/orbit` | Positions, passes and Doppler shift of satellites. Pure computation |
 | `crates/propagation` | Shortwave conditions: beacons, reception reports, sun and magnetic field. Pure computation |
 | `crates/cluster` | Who is on the air where: DX cluster over telnet, answers of POTA and PSK Reporter, filters and alarms |
-| `crates/source` | Receivers, behind the traits `SampleStream` and `Control`. `rtl_usb` for sticks on USB, `rtl_tcp` and `spyserver` for the network |
+| `crates/source` | Receivers, behind the traits `SampleStream` and `Control`. `rtl_usb`, `airspy`, `airspyhf` and `hackrf` on USB, `sdrplay` and `soapy` through installed libraries, `rtl_tcp`, `spyserver`, `kiwi`, `hermes` and `tci` for the network |
 | `crates/engine` | Connection, tuning, scanning, audio output, the microphone, recordings, test transmissions and the threads. Everything an interface needs |
 | `crates/rig` | Frequency and mode of a transceiver, through rigctld or the network port of an Icom. Cannot transmit |
 | `crates/rotor` | Turns an antenna: Yaesu, EasyComm, SPID, rotctld, PstRotator, and the best way through a pass |
@@ -627,7 +650,7 @@ cargo run --release -p perfect-sdr-engine --example record -- radio.local:1234 1
 cargo test --release --workspace
 ```
 
-The tests need no receiver: small servers in the tests play the parts of `rtl_tcp` and SpyServer.
+The tests need no receiver: small servers in the tests play the parts of `rtl_tcp`, SpyServer, KiwiSDR, Hermes Lite 2 and TCI.
 
 After adding or updating a library, check that its license fits:
 

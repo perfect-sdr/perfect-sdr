@@ -431,12 +431,12 @@ impl Radio {
 /// What to do about a connection that failed, for the usual reasons.
 fn advice(reason: &str) -> &str {
     let has = |parts: &[&str]| parts.iter().any(|p| reason.contains(p));
-    if has(&["SpyServer"]) {
+    if has(&["SpyServer", "KiwiSDR", "Hermes Lite 2", "TCI"]) {
         reason
     } else if has(&["lookup", "not known", "host not found"]) {
         "There is no computer with this name in the network. Check the address"
     } else if has(&["refused"]) {
-        "The computer answers, but rtl_tcp does not run there or uses another port"
+        "The computer answers, but the program of the radio, such as rtl_tcp, does not run there or uses another port"
     } else if has(&["No route", "unreachable"]) {
         "The computer cannot be reached. It has to be in the same network, and Perfect SDR needs Local Network in the \
          settings of the phone"
@@ -444,7 +444,7 @@ fn advice(reason: &str) -> &str {
         "Nothing answers at this address. Is the computer on and in the same network?"
     } else if has(&[WEB_PAGE]) {
         "This is a web page and opens in a browser. The app needs a radio that sends its signal to programs, such as those \
-         under Public radios"
+         under Public radios. If the page belongs to a KiwiSDR, write kiwi:// instead of http://"
     } else if has(&["invalid address"]) {
         "This is no address. Write it like 192.168.1.20:1234"
     } else {
@@ -2420,7 +2420,7 @@ impl Station {
             }
         };
         let label = if usb::is_address(self.address(device)) {
-            "RTL-SDR stick"
+            usb::describe(self.address(device)).0
         } else {
             DEVICES[device].name
         };

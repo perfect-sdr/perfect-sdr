@@ -13,6 +13,7 @@ mod on_air;
 mod online_logs;
 mod own;
 mod radio;
+mod radios;
 mod rotator;
 mod shared;
 mod spots;

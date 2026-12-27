@@ -88,10 +88,12 @@ pub const VERSION: &str = env!("PERFECT_SDR_VERSION");
 
 const HELP: &str = "Usage: perfect-sdr [options] [usb | host:port ...]
 
-Receives with RTL-SDR sticks on USB and through rtl_tcp and SpyServer servers and with a Pluto,
-up to four at once.
-With addresses it connects to those: usb is the first stick, host:port an rtl_tcp
-server, sdr://host:port a SpyServer and pluto://host a Pluto.
+Receives with RTL-SDR, Airspy, HackRF, SDRplay and SoapySDR radios on this computer
+and with radios on the network, up to four at once.
+With addresses it connects to those: usb is the first one that is plugged in,
+host:port an rtl_tcp server, sdr://host:port a SpyServer, kiwi://host:port a
+KiwiSDR, hl2://host a Hermes Lite 2, tci://host:port a program with TCI and
+pluto://host a Pluto.
 Without one it connects to the radios that were connected when it was closed.
 
   --mute         start without sound
@@ -176,7 +178,7 @@ pub fn run() {
             "usb" => match usb::list().into_iter().next() {
                 Some(stick) => addresses.push(stick.address),
                 None => {
-                    eprintln!("no RTL-SDR stick is plugged in");
+                    eprintln!("no radio is plugged in");
                     std::process::exit(1);
                 }
             },

@@ -5,7 +5,7 @@
 use std::net::Ipv6Addr;
 
 use gpui::{Context, Div, Stateful, div, prelude::*, px, rgb};
-use perfect_sdr_engine::{Connection, full_address, pluto, spyserver, usb};
+use perfect_sdr_engine::{Connection, full_address, pluto, scheme, spyserver, usb};
 use perfect_sdr_orbit::Location;
 
 use super::kit::*;
@@ -21,20 +21,24 @@ pub const PORT: &str = "New port";
 const USUAL_PORT: &str = "1234";
 const SPYSERVER_PORT: &str = "5555";
 const PLUTO_PORT: &str = "30431";
+/// What can be typed there.
+pub const KINDS: &str = "A network radio is a computer that runs rtl_tcp, for which its address is enough. Others begin \
+                         with their kind: sdr:// is a SpyServer, kiwi:// a KiwiSDR, hl2:// a Hermes Lite 2, tci:// a \
+                         program with TCI, such as ExpertSDR3, and pluto:// a Pluto, usually pluto://192.168.2.1.";
 /// How often the address of a connected radio is noted, in seconds.
 const NOTED: f64 = 600.0;
 
 /// Address and port as one, without the usual port. The address may have a port already.
 fn whole_address(address: &str, port: &str) -> String {
     let (address, port) = (address.trim(), port.trim());
-    if let Some(host) = spyserver::without_scheme(address) {
+    if let Some((scheme, host)) = scheme(address) {
         let whole = match port {
             "" => host.to_string(),
             _ if host.parse::<Ipv6Addr>().is_ok() => format!("[{host}]:{port}"),
             _ if host.contains(':') => host.to_string(),
             _ => format!("{host}:{port}"),
         };
-        return format!("{}{whole}", spyserver::SCHEME);
+        return format!("{scheme}{whole}");
     }
     if let Some(rest) = pluto::without_scheme(address) {
         let (host, sockets) = match rest.split_once('?') {
@@ -313,15 +317,7 @@ impl Station {
             );
         }
         content.push(caption("Add a radio").into_any_element());
-        content.push(
-            remark(
-                "A network radio is a computer that runs rtl_tcp and is on the same network as this phone, or a \
-                 SpyServer anywhere, whose address begins with sdr://. A Pluto is pluto:// and its address, usually \
-                 pluto://192.168.2.1.",
-            )
-            .pt(px(4.0))
-            .into_any_element(),
-        );
+        content.push(remark(KINDS).pt(px(4.0)).into_any_element());
         let attempt = self.phone.connecting.and_then(|d| self.radio(d));
         let problem = attempt.and_then(|r| r.problem());
         content.push(self.address_box(problem.is_some(), cx).into_any_element());
@@ -544,7 +540,7 @@ impl Station {
         lines.extend(all.into_iter().enumerate().map(|(i, (address, about))| {
             let gone = address.clone();
             let name = match usb::is_address(&address) {
-                true => "RTL-SDR stick".to_string(),
+                true => usb::describe(&address).0.to_string(),
                 false => shown_address(&address),
             };
             entry(("used", i))

@@ -97,6 +97,7 @@ fn sum(samples: &[Complex32], filter: &[f32]) -> Complex32 {
 
 /// One side of a filter that halves the band, without its middle, which is 0.5, and without the zeros at every second
 /// place. From the outside to the middle. `pass` is the part of the incoming rate that is needed on each side of 0 Hz.
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 pub(crate) fn half_band(pass: f64) -> Vec<f32> {
     // 80 dB, as above.
     let length = 72.0 / (14.36 * (0.5 - 2.0 * pass));
@@ -113,12 +114,14 @@ pub(crate) fn half_band(pass: f64) -> Vec<f32> {
 }
 
 /// Halves the sample rate. Only good for the middle of the band, where nothing of the outer part must appear.
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 struct Half {
     /// See [`half_band`].
     side: Vec<f32>,
     kept: Vec<Complex32>,
 }
 
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 impl Half {
     fn new(pass: f64) -> Self {
         let side = half_band(pass);
@@ -146,12 +149,14 @@ impl Half {
 }
 
 /// Makes a lower rate of a high one. As long as there is much too much, the rate is halved with short filters.
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 pub(crate) struct Narrower {
     halves: Vec<Half>,
     rest: Resampler,
     buffers: [Vec<Complex32>; 2],
 }
 
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 impl Narrower {
     pub fn new(from: u32, to: u32) -> Self {
         let (mut from, to) = (u64::from(from), u64::from(to));

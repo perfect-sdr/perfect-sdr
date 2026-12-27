@@ -182,7 +182,7 @@ const TEXTS: &[(&str, &str)] = &[
     ),
     (
         "Radios",
-        "Connect or disconnect radios. Every connected radio gets its own spectrum and its own color.",
+        "Connect or disconnect radios. Every connected radio gets its own spectrum and its own color. RTL-SDR, Airspy, HackRF and SDRplay are found when they are plugged into this computer, others through SoapySDR if it is installed. Radios on the network are added with their address: rtl_tcp, SpyServer, KiwiSDR, Hermes Lite 2 and TCI.",
     ),
     (
         "New RX",

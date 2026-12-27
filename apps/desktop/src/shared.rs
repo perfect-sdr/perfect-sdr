@@ -20,6 +20,8 @@ use crate::tablet::Sheet;
 /// The field for what is looked for.
 pub const FIND: &str = "Find a public radio";
 const SOURCE: &str = "https://airspy.com/directory/status.json";
+/// Where a radio for shortwave begins, in the 40 m band.
+const SHORTWAVE: f64 = 7.1e6;
 /// The places change all the time, but nobody needs them by the second.
 const FRESH: Duration = Duration::from_secs(120);
 pub const ABOUT: &str = "People everywhere share these radios with SpyServer. Some do not answer. The list comes from \
@@ -317,30 +319,40 @@ impl Station {
         }
     }
 
-    /// The owner of a radio may let it receive only a part of what it could, which is known once it is connected.
-    /// Receivers outside of it go into its middle.
+    /// The owner of a radio may let it receive only a part of what it could, and some radios are only for shortwave. That is
+    /// known once it is connected.
+    /// Receivers outside of it go into its middle, or to the 40 m band.
     pub fn stay_with_owner(&mut self, device: usize) {
-        let Some(radio) = self.radio(device).filter(|r| r.is_shared()) else {
+        let Some(radio) = self.radio(device) else {
             return;
         };
         let Some((low, high)) = radio.range() else {
             return;
         };
+        let is_shared = radio.is_shared();
+        let is_shortwave = low < SHORTWAVE && high > SHORTWAVE && high < 70e6;
+        if !is_shared && !is_shortwave {
+            return;
+        }
+        let place = match is_shortwave {
+            true => SHORTWAVE,
+            false => ((low + high) / 2e3).round() * 1e3,
+        };
         let mut moved = false;
         for rx in &mut self.receivers {
             if rx.device == device && !(low..=high).contains(&rx.received()) {
-                rx.frequency = ((low + high) / 2e3).round() * 1e3;
+                rx.frequency = place;
                 rx.mode = usual_mode(rx.frequency);
                 rx.width = rx.mode.width();
                 moved = true;
             }
         }
         if moved {
-            self.say(format!(
-                "The owner of this radio lets it receive {:.3} to {:.3} MHz",
-                low / 1e6,
-                high / 1e6
-            ));
+            let who = match is_shared {
+                true => "The owner of this radio lets it receive",
+                false => "This radio receives",
+            };
+            self.say(format!("{who} {:.3} to {:.3} MHz", low / 1e6, high / 1e6));
             self.sync();
         }
     }

@@ -56,7 +56,7 @@ pub use perfect_sdr_source::pluto;
 pub use perfect_sdr_source::send::{SendInfo, Transmitter};
 use perfect_sdr_source::{Control, Reach, SampleStream};
 pub use perfect_sdr_source::{DIRECT_BELOW, Gain, Rate, ReceiverInfo};
-pub use perfect_sdr_source::{WEB_PAGE, full_address, spyserver};
+pub use perfect_sdr_source::{WEB_PAGE, belongs_to_others, full_address, scheme, spyserver};
 pub use pictures::ReceivedPicture;
 use pictures::{Order, Television};
 pub use play::{Band, band_in, has_two_channels, play, seconds_of};
@@ -709,11 +709,11 @@ impl Drop for Session {
 /// After a connection that lasted so long the attempts are counted anew.
 const LONG_ENOUGH: Duration = Duration::from_secs(600);
 
-/// How long to wait before each new attempt. What stands on the own network is back soon. A SpyServer often belongs to
+/// How long to wait before each new attempt. What stands on the own network is back soon. A SpyServer or KiwiSDR often belongs to
 /// somebody else, who may have limited the time or the places so that others get their turn. Owners complain about
 /// programs that never stop trying, so there it ends after a few minutes.
 fn waits(address: &str) -> Box<dyn Iterator<Item = Duration>> {
-    match spyserver::is_address(address) {
+    match belongs_to_others(address) {
         true => Box::new([10, 20, 40, 60, 60].into_iter().map(Duration::from_secs)),
         false => Box::new(std::iter::repeat(Duration::from_secs(2))),
     }

@@ -8,13 +8,44 @@ use std::time::Duration;
 
 use dns_lookup::{AddrInfoHints, getaddrinfo};
 
-use crate::{devices, file, pluto, rtl_tcp, spyserver};
+use crate::{devices, file, hermes, kiwi, pluto, rtl_tcp, spyserver, tci};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(4);
 
-/// What is wrong with the address of a WebSDR, KiwiSDR or OpenWebRX. They send sound to a browser and no raw signal.
+/// What is wrong with the address of a WebSDR or OpenWebRX. They send sound to a browser and no raw signal. A KiwiSDR has
+/// an address of its own, see [`scheme`].
 pub const WEB_PAGE: &str =
     "this is a web page and opens in a browser, not a radio that sends its signal to programs";
+
+/// How the addresses of the kinds of radios on the network begin, except for `rtl_tcp`, and their usual ports.
+const SCHEMES: [(&str, u16); 4] = [
+    (spyserver::SCHEME, spyserver::DEFAULT_PORT),
+    (kiwi::SCHEME, kiwi::DEFAULT_PORT),
+    (hermes::SCHEME, hermes::DEFAULT_PORT),
+    (tci::SCHEME, tci::DEFAULT_PORT),
+];
+
+/// The beginning of an address that tells the kind of radio, and what follows it: `sdr://` for a SpyServer, `kiwi://` for
+/// a KiwiSDR, `hl2://` for a Hermes Lite 2 and `tci://` for the TCI protocol. `None` is another address, such as that of
+/// an `rtl_tcp` server.
+pub fn scheme(address: &str) -> Option<(&'static str, &str)> {
+    if let Some(rest) = spyserver::without_scheme(address) {
+        return Some((spyserver::SCHEME, rest));
+    }
+    let address = address.trim();
+    SCHEMES.into_iter().find_map(|(scheme, _)| {
+        let start = address.get(..scheme.len())?;
+        let rest = &address[scheme.len()..];
+        start
+            .eq_ignore_ascii_case(scheme)
+            .then(|| (scheme, rest.strip_suffix('/').unwrap_or(rest)))
+    })
+}
+
+/// Whether radios of this kind usually belong to somebody else, who shares them over the internet.
+pub fn belongs_to_others(address: &str) -> bool {
+    matches!(scheme(address), Some((spyserver::SCHEME | kiwi::SCHEME, _)))
+}
 
 /// The address with its port, written the same way for everybody who means the same server: `Radio.local` and
 /// `rtl_tcp://radio.local:1234` are both `radio.local:1234`, and a SpyServer is `sdr://radio.local:5555`. Other texts,
@@ -37,8 +68,11 @@ pub fn full_address(address: &str) -> String {
             Err(_) => address.into(),
         };
     }
-    let (scheme, found) = match spyserver::without_scheme(address) {
-        Some(rest) => (spyserver::SCHEME, split(rest, spyserver::DEFAULT_PORT)),
+    let (scheme, found) = match scheme(address) {
+        Some((scheme, rest)) => {
+            let port = SCHEMES.iter().find(|s| s.0 == scheme).map_or(0, |s| s.1);
+            (scheme, split(rest, port))
+        }
         None => (
             "",
             split(rtl_tcp::without_scheme(address), rtl_tcp::DEFAULT_PORT),
@@ -89,11 +123,11 @@ pub(crate) fn split(address: &str, usual_port: u16) -> io::Result<(String, u16)>
     Ok((host.to_string(), port))
 }
 
-/// Tries every address of the host, IPv4 first.
+/// All addresses of the host, IPv4 first.
 ///
 /// `rtl_tcp` usually listens on IPv4 only, while resolvers often return just the IPv6 address of a `.local` name.
 /// Asking for the IPv4 addresses separately is what makes such names work.
-pub(crate) fn open(host: &str, port: u16) -> io::Result<TcpStream> {
+pub(crate) fn addresses(host: &str, port: u16) -> io::Result<Vec<SocketAddr>> {
     let mut addresses: Vec<SocketAddr> = Vec::new();
     let mut lookup_error = None;
     for family in [dns_lookup::AddrFamily::Inet, dns_lookup::AddrFamily::Inet6] {
@@ -108,11 +142,19 @@ pub(crate) fn open(host: &str, port: u16) -> io::Result<TcpStream> {
         }
     }
     addresses.dedup();
-    let mut error =
-        lookup_error.unwrap_or_else(|| io::Error::new(io::ErrorKind::NotFound, "host not found"));
+    match addresses.is_empty() {
+        true => Err(lookup_error
+            .unwrap_or_else(|| io::Error::new(io::ErrorKind::NotFound, "host not found"))),
+        false => Ok(addresses),
+    }
+}
+
+/// Tries every address of the host.
+pub(crate) fn open(host: &str, port: u16) -> io::Result<TcpStream> {
+    let mut error = io::Error::new(io::ErrorKind::NotFound, "host not found");
     // If nothing answers, report the first address: the IPv4 one is where the server most likely is.
     let mut first = true;
-    for address in addresses {
+    for address in addresses(host, port)? {
         match TcpStream::connect_timeout(&address, CONNECT_TIMEOUT) {
             Ok(stream) => return Ok(stream),
             Err(e) if first => {
@@ -155,6 +197,9 @@ mod tests {
             full_address("pluto://Radio.local?tx=2"),
             "pluto://radio.local:30431?rx=1&tx=2"
         );
+        assert_eq!(full_address("KIWI://Kiwi.local/"), "kiwi://kiwi.local:8073");
+        assert_eq!(full_address("hl2://10.0.0.7"), "hl2://10.0.0.7:1024");
+        assert_eq!(full_address("tci://pc:40001"), "tci://pc:40001");
         for same in [
             "pluto://radio.local?rx=3",
             "http://radio.local:8901/",
@@ -169,7 +214,18 @@ mod tests {
     }
 
     #[test]
-    fn addresses() {
+    fn knows_the_kinds_of_radios() {
+        assert_eq!(scheme(" tci://a:1/ "), Some(("tci://", "a:1")));
+        assert_eq!(scheme("spyserver://a"), Some(("sdr://", "a")));
+        for other in ["kiwi:1234", "rtl_tcp://a", "http://a", "usb:hackrf", ""] {
+            assert_eq!(scheme(other), None, "{other}");
+        }
+        assert!(belongs_to_others("kiwi://a") && belongs_to_others("sdr://a"));
+        assert!(!belongs_to_others("hl2://a") && !belongs_to_others("a:1234"));
+    }
+
+    #[test]
+    fn splits_addresses() {
         let ok = |a: &str| split(rtl_tcp::without_scheme(a), 1234).unwrap();
         assert_eq!(ok("radio.local"), ("radio.local".into(), 1234));
         assert_eq!(ok(" radio.local:4000 "), ("radio.local".into(), 4000));
