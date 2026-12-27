@@ -120,6 +120,7 @@ const ICONS: &[(&str, &str)] = &[
     ("in", "M12 4v10M8 10l4 4 4-4M5 19h14"),
     ("out", "M12 14V4M8 8l4-4 4 4M5 19h14"),
     ("edit", "M5 19l1-4L16 5l3 3L9 18zM14 7l3 3"),
+    ("stats", "M5 20V10M12 20V4M19 20v-7"),
     ("trash", "M6 8h12l-1 12H7zM4 8h16M10 5h4"),
     ("map", "M4 6l5-2 6 2 5-2v14l-5 2-6-2-5 2zM9 4v14M15 6v14"),
     ("print", "M7 9V4h10v5M5 9h14v7h-3v4H8v-4H5z"),

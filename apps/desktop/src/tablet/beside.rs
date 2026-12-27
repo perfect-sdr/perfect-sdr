@@ -301,6 +301,15 @@ impl Station {
 
     /// Who that is, and what will be saved.
     fn log_understood(&self, cx: &mut Context<Self>) -> [Div; 2] {
+        let typed = self.text(LINE);
+        let empty = typed.trim().is_empty();
+        if self.is_on(crate::log_tools::RUNS) && (empty || self.is_contest_line(typed)) {
+            let words = self.contest_words(typed);
+            return [
+                row().flex_none().flex_wrap().gap(px(12.0)).children(words),
+                div(),
+            ];
+        }
         let line = self.quick_line();
         let likely = self.likely_calls(self.begun_call(&line));
         let known = column()

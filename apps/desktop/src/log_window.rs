@@ -1,0 +1,678 @@
+// SPDX-License-Identifier: MPL-2.0
+
+//! The window with everything the logbook can do besides writing contacts down. What it does is in `log_tools.rs`.
+
+use gpui::{AnyElement, Context, Div, SharedString, Stateful, div, prelude::*, px, relative, rgb};
+use perfect_sdr_logbook::fields::{self, Kind};
+use perfect_sdr_logbook::{Activity, Count, cabrillo};
+
+use crate::log_tools::*;
+use crate::print;
+use crate::records::{FileWish, plural};
+use crate::station::*;
+use crate::tablet::quick_log;
+use crate::theme::*;
+
+/// So many fields are shown at once. Whoever looks for one finds it by its name.
+const MOST_FIELDS: usize = 40;
+
+/// Lines of a table that has more of them.
+const LINES: usize = 10;
+
+/// A part of the window with its name above.
+fn part(head: Div) -> Div {
+    column().flex_none().gap(px(8.0)).child(head)
+}
+
+/// Buttons beside each other, in several lines if they do not fit.
+fn buttons(some: impl IntoIterator<Item = Stateful<Div>>) -> Div {
+    div()
+        .flex()
+        .flex_none()
+        .flex_wrap()
+        .gap(px(6.0))
+        .children(some)
+}
+
+impl Station {
+    pub fn log_window(&self, cx: &mut Context<Self>) -> Div {
+        let tab = self.log.tab.min(TABS.len() - 1);
+        let tabs = TABS.into_iter().enumerate().map(|(i, name)| {
+            button(name, name, i == tab).on_click(Self::act(cx, move |s| s.open_log_tools(i)))
+        });
+        let tabs = buttons(tabs.collect::<Vec<_>>());
+        let content = match tab {
+            0 => self.stats_part(cx),
+            1 => self.fields_part(cx),
+            2 => self.many_part(cx),
+            3 => self.contest_part(cx),
+            4 => self.files_part(cx),
+            _ => self.programs_part(cx),
+        };
+        column()
+            .px(px(14.0))
+            .py(px(12.0))
+            .gap(px(16.0))
+            .child(tabs)
+            .children(content)
+    }
+
+    /// A choice as buttons below its name.
+    fn choice_part(&self, label: &'static str, key: &'static str, cx: &mut Context<Self>) -> Div {
+        let chosen = self.option(key);
+        let some = Self::entries(key).into_iter().map(|o| {
+            let id = SharedString::from(format!("{key} {o}"));
+            button(id, o, o == chosen).on_click(Self::act(cx, move |s| s.set_option(key, o)))
+        });
+        let some: Vec<_> = some.collect();
+        part(self.label(label, key, cx)).child(buttons(some))
+    }
+
+    /// A field below its name. `help` is the key of its explanation.
+    fn text_part(
+        &self,
+        label: &'static str,
+        key: &'static str,
+        empty: &'static str,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        column()
+            .flex_1()
+            .min_w(px(130.0))
+            .gap(px(3.0))
+            .child(self.label(label, key, cx).text_color(rgb(hue().text_dim)))
+            .child(self.field(key, empty, cx))
+    }
+
+    fn switch_part(&self, key: &'static str, cx: &mut Context<Self>) -> Div {
+        row()
+            .flex_none()
+            .gap(px(10.0))
+            .child(checkbox(key, self.is_on(key)).on_click(Self::act(cx, move |s| s.toggle(key))))
+            .child(self.label(key, key, cx))
+    }
+
+    // Statistics
+
+    fn stats_part(&self, cx: &mut Context<Self>) -> Vec<Div> {
+        let stats = self.log_stats();
+        let number = |value: String, what: &'static str| {
+            column()
+                .min_w(px(92.0))
+                .child(bold(value).text_size(px(20.0)).line_height(px(26.0)))
+                .child(dim(what))
+        };
+        let numbers = div()
+            .flex()
+            .flex_none()
+            .flex_wrap()
+            .gap(px(12.0))
+            .children([
+                number(stats.contacts.to_string(), "contacts"),
+                number(stats.callsigns.to_string(), "callsigns"),
+                number(stats.countries.len().to_string(), "countries"),
+                number(stats.grids.to_string(), "grid squares"),
+                number(stats.confirmed.to_string(), "confirmed"),
+            ]);
+        let mut words = Vec::new();
+        if let Some((first, last)) = &stats.days {
+            words.push(format!("From {first} to {last}."));
+        }
+        if let Some((day, count)) = &stats.best_day {
+            words.push(format!("Most on {day}: {count}."));
+        }
+        let all = self.contacts.len();
+        if stats.contacts < all {
+            words.push(format!("Only the list, there are {all} in all."));
+        }
+        let head = part(self.title("In the list", "Statistics", cx))
+            .child(numbers)
+            .child(dim(words.join(" ")));
+        let [cw, phone, data] = stats.groups;
+        let groups = [("Morse", cw), ("Voice", phone), ("Data", data)];
+        let groups: Vec<Count> = groups.map(|(n, c)| (n.to_string(), c)).into();
+        let hours = stats.hours.iter().enumerate();
+        let hours: Vec<Count> = hours.map(|(h, n)| (format!("{h:02}"), *n)).collect();
+        let months = match stats.years.len() {
+            0..=2 => ("Months", &stats.months),
+            _ => ("Years", &stats.years),
+        };
+        let tables = [
+            ("Bands", &stats.bands),
+            ("Kinds", &groups),
+            ("Modes", &stats.modes),
+            ("Countries", &stats.countries),
+            ("Continents", &stats.continents),
+            ("Satellites", &stats.satellites),
+            ("Contests", &stats.contests),
+            ("My callsigns", &stats.own),
+            ("Most often", &stats.people),
+        ];
+        let tables = tables.into_iter().filter(|t| !t.1.is_empty());
+        let tables = tables.map(|(name, counts)| {
+            column()
+                .w(px(either(320.0, 324.0)))
+                .gap(px(3.0))
+                .child(bold(name))
+                .children(bars(counts))
+        });
+        let tables = div()
+            .flex()
+            .flex_none()
+            .flex_wrap()
+            .gap(px(16.0))
+            .children(tables.collect::<Vec<_>>());
+        match stats.contacts {
+            0 => vec![
+                part(self.title("In the list", "Statistics", cx))
+                    .child(dim("There is no contact in the list.")),
+            ],
+            _ => vec![
+                head,
+                part(bold(months.0)).child(pillars(months.1)),
+                part(bold("Hours, UTC")).child(pillars(&hours)),
+                tables,
+            ],
+        }
+    }
+
+    // All fields
+
+    fn fields_part(&self, cx: &mut Context<Self>) -> Vec<Div> {
+        let Some(contact) = self.contacts.get(self.contact) else {
+            return vec![div().child(dim("There is no contact yet."))];
+        };
+        let entry = self.entry(&contact.id).unwrap_or_default();
+        let find = self.text(FIND).trim().to_uppercase();
+        let chosen = self.log.field.as_deref();
+        let fits = |name: &str| match find.is_empty() {
+            true => !entry.get(name).is_empty() || chosen == Some(name),
+            false => name.contains(&find) || fields::label(name).to_uppercase().contains(&find),
+        };
+        let known = fields::fields().iter().map(|f| (f.name, f.group));
+        let own = entry.fields.keys().map(String::as_str);
+        let own = own.filter(|n| fields::field(n).is_none());
+        let new = chosen.filter(|n| fields::field(n).is_none() && !entry.fields.contains_key(*n));
+        let own = own
+            .chain(new)
+            .map(|n| (n, "Own fields and those of programs"));
+        let all: Vec<_> = known.chain(own).filter(|f| fits(f.0)).collect();
+        let more = all.len().saturating_sub(MOST_FIELDS);
+        let mut lines = Vec::new();
+        let mut group = "";
+        for (name, its_group) in all.into_iter().take(MOST_FIELDS) {
+            if its_group != group {
+                group = its_group;
+                lines.push(dim(group).pt(px(8.0)).into_any_element());
+            }
+            lines.push(match chosen == Some(name) {
+                true => self.field_editor(name, cx),
+                false => field_line(name, entry.get(name), cx),
+            });
+        }
+        let who = format!("{}, {} {}", contact.call, contact.date, contact.time);
+        let words = match find.is_empty() {
+            true => "What is filled in. Look for a field to see the others.".into(),
+            false if lines.is_empty() => "No field is called that.".into(),
+            false if more > 0 => format!("{more} more. Type more of the name."),
+            false => String::new(),
+        };
+        let add = button("add field", "Add", false).on_click(Self::act(cx, Self::add_own_field));
+        vec![
+            part(self.title(who, "All fields", cx)).child(self.field(
+                FIND,
+                "Find a field, such as antenna",
+                cx,
+            )),
+            column()
+                .flex_none()
+                .children(lines)
+                .child(dim(words).pt(px(8.0))),
+            row()
+                .flex_none()
+                .items_end()
+                .gap(px(8.0))
+                .child(self.text_part("A field of your own", NEW_FIELD, "Such as Club number", cx))
+                .child(add),
+        ]
+    }
+
+    fn field_editor(&self, name: &str, cx: &mut Context<Self>) -> AnyElement {
+        let kind = fields::field(name).map(|f| f.kind);
+        let example = match kind {
+            Some(Kind::Date) => "2026-12-24",
+            Some(Kind::Time) => "21:47",
+            Some(Kind::Number | Kind::Whole) => "A number",
+            Some(Kind::Grid) => "Such as JO40",
+            _ => "",
+        };
+        let values = match kind {
+            Some(Kind::One(values)) if values.len() <= 14 => values,
+            _ => &[],
+        };
+        let values = values.iter().map(|(value, meaning)| {
+            let id = SharedString::from(format!("value {value}"));
+            button(id, *meaning, self.text(VALUE) == *value).on_click(Self::act(cx, move |s| {
+                s.texts.insert(VALUE, value.to_string());
+                s.save_log_field();
+            }))
+        });
+        let values: Vec<_> = values.collect();
+        column()
+            .flex_none()
+            .gap(px(6.0))
+            .py(px(8.0))
+            .child(
+                row()
+                    .gap(px(8.0))
+                    .child(bold(fields::label(name)))
+                    .child(dim(name.to_string())),
+            )
+            .children((!values.is_empty()).then(|| buttons(values)))
+            .child(
+                row()
+                    .gap(px(8.0))
+                    .child(self.field(VALUE, example, cx).flex_1())
+                    .child(
+                        button("save field", "Save", true)
+                            .on_click(Self::act(cx, Self::save_log_field)),
+                    )
+                    .child(
+                        button("leave field", "Cancel", false)
+                            .on_click(Self::act(cx, |s| s.log.field = None)),
+                    ),
+            )
+            .into_any_element()
+    }
+
+    // Many at once
+
+    fn many_part(&self, cx: &mut Context<Self>) -> Vec<Div> {
+        let count = plural(self.contacts_shown().len(), "contact");
+        let find = self.text("Search").trim();
+        let words = match find.is_empty() {
+            true => format!("{count} in the list. Search in the logbook to choose fewer."),
+            false => format!("{count} in the list, found with \"{find}\"."),
+        };
+        let change = button("change many", "Change", true);
+        let mut all = vec![
+            part(self.title("Change a field in all of them", "Change several", cx))
+                .child(dim(words))
+                .child(
+                    row()
+                        .flex_wrap()
+                        .items_end()
+                        .gap(px(10.0))
+                        .child(self.text_part("Field", CHANGED, "Such as My antenna", cx))
+                        .child(self.text_part("New value, empty clears it", CHANGED_TO, "", cx))
+                        .child(change.on_click(Self::act(cx, Self::ask_change_many))),
+                ),
+            part(bold("Delete all of them")).child(buttons([button(
+                "delete many",
+                format!("Delete {count}"),
+                false,
+            )
+            .on_click(Self::act(cx, Self::ask_delete_many))])),
+        ];
+        if let Some(what) = self.log.can_undo() {
+            all.push(
+                part(bold("Last change"))
+                    .child(dim(what.to_string()))
+                    .child(buttons([button("undo many", "Undo", false).on_click(
+                        Self::act(cx, |s| {
+                            let result = s.undo_many();
+                            s.tell(result);
+                        }),
+                    )])),
+            );
+        }
+        all
+    }
+
+    // Contests
+
+    /// What is to be sent, and whether the station counts.
+    pub fn contest_words(&self, line: &str) -> Vec<AnyElement> {
+        let mut words = vec![
+            row()
+                .flex_none()
+                .gap(px(8.0))
+                .child(dim("Send"))
+                .child(bold(self.next_exchange()))
+                .into_any_element(),
+        ];
+        match self.worked_already(line) {
+            Some(twice) => words.push(
+                bold(twice)
+                    .text_color(rgb(hue().transmit_text))
+                    .into_any_element(),
+            ),
+            None if line.trim().is_empty() => words.push(
+                dim("Callsign and what you hear, then Enter. Such as: Q1ABC 59 023")
+                    .into_any_element(),
+            ),
+            None if self.is_contest_line(line) => words.push(dim("New here").into_any_element()),
+            None => {}
+        }
+        words
+    }
+
+    fn contest_part(&self, cx: &mut Context<Self>) -> Vec<Div> {
+        let runs = self.is_on(RUNS);
+        let likely = self.likely_contests().into_iter().map(|(id, name)| {
+            button(id, name, false).on_click(Self::act(cx, move |s| {
+                s.texts.insert(CONTEST, id.into());
+                s.unsaved = true;
+            }))
+        });
+        let likely: Vec<_> = likely.collect();
+        let press = match runs {
+            true => button("stop contest", "End the contest", false).on_click(Self::act(cx, |s| {
+                let result = s.stop_contest();
+                s.tell(result);
+            })),
+            false => button("start contest", "Start", true).on_click(Self::act(cx, |s| {
+                let result = s.start_contest();
+                s.tell(result);
+            })),
+        };
+        let mut all = vec![
+            part(self.title("Contest", "Contest log", cx))
+                .child(
+                    row()
+                        .flex_wrap()
+                        .items_end()
+                        .gap(px(10.0))
+                        .child(self.text_part("Contest", CONTEST, "Such as CQ WW", cx))
+                        .child(self.text_part("You send", EXCHANGE, "# is the number", cx))
+                        .child(self.text_part("Since, UTC", SINCE, "Now", cx))
+                        .child(press),
+                )
+                .children((!likely.is_empty()).then(|| buttons(likely))),
+            self.choice_part("Same station counts again", AGAIN, cx),
+        ];
+        if runs {
+            let tally = self.in_contest(|s| s.tally(now() as i64));
+            let mut bands = tally.bands.iter().map(|(band, n)| format!("{band} {n}"));
+            let twice = match tally.twice {
+                0 => String::new(),
+                n => format!(", {n} worked twice"),
+            };
+            let by_band = bands.by_ref().collect::<Vec<_>>().join(", ");
+            let state = [
+                format!("{}{twice}", plural(tally.contacts, "contact")),
+                by_band,
+                format!(
+                    "{} in an hour, going by the last ten minutes {}",
+                    tally.rates.1, tally.rates.0
+                ),
+            ];
+            let state: Vec<_> = state.into_iter().filter(|s| !s.is_empty()).collect();
+            let by_hand = !self.has_receiver_here() || self.quick_by_hand();
+            all.insert(
+                1,
+                part(bold("Next contact"))
+                    .child(
+                        row()
+                            .gap(px(8.0))
+                            .child(self.field(HEARD, "Q1ABC 59 023", cx).flex_1())
+                            .child(
+                                button("add contest line", "Add", true)
+                                    .on_click(Self::act(cx, Self::add_contest_line)),
+                            ),
+                    )
+                    .children(by_hand.then(|| {
+                        row()
+                            .gap(px(10.0))
+                            .child(self.text_part("MHz", quick_log::MHZ, "14.200", cx))
+                            .child(self.text_part("Mode", quick_log::MODE, "By the band", cx))
+                    }))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .gap(px(12.0))
+                            .children(self.contest_words(self.text(HEARD))),
+                    )
+                    .child(dim(state.join(". "))),
+            );
+        }
+        let categories = cabrillo::CATEGORIES.map(|(key, _)| {
+            let name = match key {
+                "CATEGORY-OPERATOR" => "Operator",
+                "CATEGORY-ASSISTED" => "Help by spots",
+                "CATEGORY-BAND" => "Bands",
+                "CATEGORY-MODE" => "Modes",
+                "CATEGORY-POWER" => "Power",
+                "CATEGORY-STATION" => "Station",
+                _ => "Transmitters",
+            };
+            self.choice_part(name, key, cx)
+        });
+        all.push(
+            part(self.title("File for the contest", "Contest file", cx))
+                .child(
+                    row()
+                        .flex_wrap()
+                        .gap(px(10.0))
+                        .child(self.text_part("Your name", OPERATOR, "", cx))
+                        .child(self.text_part("Club", CLUB, "", cx))
+                        .child(self.text_part("Claimed score", SCORE, "", cx)),
+                )
+                .children(categories)
+                .child(buttons([button("cabrillo", "Save Cabrillo file", true)
+                    .on_click(Self::act(cx, |s| s.save_files(Form::Cabrillo)))])),
+        );
+        all
+    }
+
+    // Files
+
+    fn files_part(&self, cx: &mut Context<Self>) -> Vec<Div> {
+        let count = plural(self.contacts_shown().len(), "contact");
+        let forms = [
+            Form::Adif,
+            Form::Xml,
+            Form::For(Activity::Pota),
+            Form::For(Activity::Sota),
+            Form::For(Activity::Wwff),
+        ];
+        let forms = forms.map(|form| {
+            button(form.label(), form.label(), false)
+                .on_click(Self::act(cx, move |s| s.save_files(form)))
+        });
+        let wish = |id: &'static str, name, wish: FileWish, cx: &mut Context<Self>| {
+            button(id, name, false).on_click(Self::act(cx, move |s| s.file_wish = Some(wish)))
+        };
+        let labels = cx.listener(|this, _: &gpui::ClickEvent, _, cx| {
+            let result = this.print_labels(cx);
+            this.tell(result);
+            cx.notify();
+        });
+        let mut all = vec![
+            part(self.title("Files for others", "Files for others", cx))
+                .child(dim(format!("From the list, {count}.")))
+                .child(buttons(forms)),
+            part(self.title("Backup", "Bring back a backup", cx))
+                .child(buttons([
+                    button("back up", "Back up now", true).on_click(Self::act(cx, Self::save_backup)),
+                    wish("restore", "Bring back what is missing", FileWish::Restore, cx),
+                    wish("restore all", "Make it as it was", FileWish::RestoreExactly, cx),
+                ]))
+                .child(self.choice_part("By itself", BY_ITSELF, cx)),
+            part(self.title("Labels for cards", SHEET, cx))
+                .child(self.choice_part("Sheet", SHEET, cx))
+                .child(
+                    row()
+                        .items_end()
+                        .gap(px(10.0))
+                        .child(self.text_part("Labels already used", USED, "0", cx))
+                        .child(
+                            button("labels", "Print labels", true).on_click(labels),
+                        ),
+                )
+                .child(dim(
+                    "For the contacts in the list whose card is still to be made, or those with a tick on the screen for QSL cards.",
+                )),
+        ];
+        if print::PRINTS {
+            let chosen = self.text(PRINTER).to_string();
+            let mut names = vec![String::new()];
+            names.extend(self.log.printers());
+            if !names.contains(&chosen) {
+                names.push(chosen.clone());
+            }
+            let printers = names.into_iter().map(|name| {
+                let label = match name.is_empty() {
+                    true => "Open the PDF file".to_string(),
+                    false => name.clone(),
+                };
+                let id = SharedString::from(format!("printer {name}"));
+                button(id, label, name == chosen).on_click(Self::act(cx, move |s| {
+                    s.texts.insert(PRINTER, name.clone());
+                    s.unsaved = true;
+                }))
+            });
+            let printers: Vec<_> = printers.collect();
+            all.push(
+                part(self.title("Cards and labels go to", PRINTER, cx)).child(buttons(printers)),
+            );
+        }
+        all
+    }
+
+    // Other programs
+
+    fn programs_part(&self, cx: &mut Context<Self>) -> Vec<Div> {
+        let programs = self.log.programs.iter().map(|p| {
+            row()
+                .gap(px(12.0))
+                .child(bold(p.name.clone()))
+                .child(dim(format!(
+                    "{}, last heard {} UTC",
+                    plural(p.contacts, "contact"),
+                    &clock_at(p.heard)[..5]
+                )))
+        });
+        let programs: Vec<_> = programs.collect();
+        let none = programs.is_empty() && self.is_on(LISTENS);
+        let mut all = vec![
+            part(self.title("WSJT-X, JTDX, JTAlert, MSHV, N1MM", LISTENS, cx))
+                .child(self.switch_part(LISTENS, cx))
+                .when(
+                    cfg!(not(any(target_os = "ios", target_os = "android"))),
+                    |d| d.child(self.switch_part(OPEN, cx)),
+                )
+                .child(dim(self.link_words())),
+        ];
+        if none || !programs.is_empty() {
+            all.push(
+                part(bold("Heard since the start"))
+                    .children(programs)
+                    .children(none.then(|| dim("No program has sent anything yet."))),
+            );
+        }
+        all.push(
+            row()
+                .flex_none()
+                .flex_wrap()
+                .gap(px(10.0))
+                .child(self.text_part("Ports", LISTEN_ON, "2237 2333 12060", cx))
+                .child(self.text_part("Group address", GROUP, "None", cx)),
+        );
+        all
+    }
+}
+
+fn field_line(name: &str, value: &str, cx: &mut Context<Station>) -> AnyElement {
+    let (id, wanted) = (
+        SharedString::from(format!("field {name}")),
+        name.to_string(),
+    );
+    let meaning = match fields::meaning(name, value) {
+        meaning if meaning.is_empty() || meaning == value => value.to_string(),
+        meaning => format!("{value}, {meaning}"),
+    };
+    row()
+        .id(id)
+        .flex_none()
+        .w_full()
+        .min_h(px(tap(30.0)))
+        .gap(px(10.0))
+        .border_b_1()
+        .border_color(rgb(hue().line))
+        .cursor_pointer()
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .child(fields::label(name)),
+        )
+        .child(div().flex_1().min_w_0().truncate().child(meaning))
+        .on_click(Station::act(cx, move |s| s.choose_log_field(&wanted)))
+        .into_any_element()
+}
+
+/// The first counts with a bar for each.
+fn bars(counts: &[Count]) -> Vec<Div> {
+    let most = counts.iter().map(|c| c.1).max().unwrap_or(1).max(1);
+    let lines = counts.iter().take(LINES).map(|(name, count)| {
+        row()
+            .h(px(22.0))
+            .gap(px(8.0))
+            .child(
+                div()
+                    .w(px(110.0))
+                    .flex_none()
+                    .truncate()
+                    .child(name.clone()),
+            )
+            .child(
+                div().flex_1().min_w_0().child(
+                    div()
+                        .h(px(8.0))
+                        .rounded(px(3.0))
+                        .w(relative(*count as f32 / most as f32))
+                        .bg(rgb(hue().mark)),
+                ),
+            )
+            .child(div().w(px(46.0)).flex_none().child(count.to_string()))
+    });
+    let more = counts.len().saturating_sub(LINES);
+    let more = (more > 0).then(|| div().child(dim(format!("and {more} more"))));
+    lines.chain(more).collect()
+}
+
+/// Counts over time beside each other, with the first and the last name below.
+fn pillars(counts: &[Count]) -> Div {
+    let most = counts.iter().map(|c| c.1).max().unwrap_or(1).max(1);
+    let high = 70.0;
+    let pillars = counts.iter().map(|(_, count)| {
+        // Something is not nothing.
+        let height = match count {
+            0 => 1.0,
+            n => (*n as f32 / most as f32 * high).max(3.0),
+        };
+        div()
+            .flex_1()
+            .min_w_0()
+            .h(px(height))
+            .rounded_t(px(2.0))
+            .bg(rgb(match count {
+                0 => hue().line,
+                _ => hue().mark,
+            }))
+    });
+    let end = |c: Option<&Count>| dim(c.map_or(String::new(), |c| c.0.clone()));
+    column()
+        .flex_none()
+        .gap(px(4.0))
+        .child(row().h(px(high)).items_end().gap(px(3.0)).children(pillars))
+        .child(
+            row()
+                .justify_between()
+                .child(end(counts.first()))
+                .child(end(counts.last().filter(|_| counts.len() > 1))),
+        )
+}

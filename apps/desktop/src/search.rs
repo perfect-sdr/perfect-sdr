@@ -27,6 +27,7 @@ use crate::dialogs::{Item, PAGES, items};
 use crate::help;
 use crate::own;
 use crate::panels::CHOICES;
+use crate::records::FileWish;
 use crate::ribbon;
 use crate::screen::mhz;
 use crate::station::*;
@@ -473,6 +474,69 @@ impl Station {
         all.extend(
             more.map(|(name, group, help, run)| Function::new(name, group, help, Kind::Do, run)),
         );
+        for name in crate::log_tools::TABS {
+            let run = move |s: &mut Self| s.open_log_tab(name);
+            let title = format!("Logbook: {name}");
+            all.push(Function::new(title, "Logbook", name, Kind::Do, run));
+        }
+        let more: [Extra; 7] = [
+            ("Start the contest", "Logbook", "Contest log", |s| {
+                let result = s.start_contest();
+                s.tell(result);
+            }),
+            ("End the contest", "Logbook", "Contest log", |s| {
+                let result = s.stop_contest();
+                s.tell(result);
+            }),
+            (
+                "Undo the change of several contacts",
+                "Logbook",
+                "Change several",
+                |s| {
+                    let result = s.undo_many();
+                    s.tell(result);
+                },
+            ),
+            (
+                "Bring back a backup",
+                "Logbook",
+                "Bring back a backup",
+                |s| s.file_wish = Some(FileWish::Restore),
+            ),
+            (
+                "Make the logbook as in a backup",
+                "Logbook",
+                "Bring back a backup",
+                |s| s.file_wish = Some(FileWish::RestoreExactly),
+            ),
+            (
+                "Delete all contacts in the list",
+                "Logbook",
+                "Change several",
+                Self::ask_delete_many,
+            ),
+            (
+                "Change a field in several contacts",
+                "Logbook",
+                "Change several",
+                |s| {
+                    s.open_log_tools(2);
+                    s.edit(crate::log_tools::CHANGED);
+                },
+            ),
+        ];
+        all.extend(
+            more.map(|(name, group, help, run)| Function::new(name, group, help, Kind::Do, run)),
+        );
+        for form in crate::log_tools::Form::ALL {
+            let name = format!("Save contacts as {}", form.label());
+            let help = match form {
+                crate::log_tools::Form::Cabrillo => "Contest file",
+                _ => "Files for others",
+            };
+            let run = move |s: &mut Self| s.save_files(form);
+            all.push(Function::new(name, "Logbook", help, Kind::Do, run));
+        }
         let run = Self::look_for_satellite;
         let (name, group) = ("Add satellite", "Satellites");
         all.push(Function::new(name, group, name, Kind::Do, run));
@@ -688,7 +752,8 @@ impl Station {
             | Dialog::Recordings
             | Dialog::Schedule
             | Dialog::Layouts
-            | Dialog::Reports,
+            | Dialog::Reports
+            | Dialog::Log,
         ) = self.dialog
             && self.screen != before
         {

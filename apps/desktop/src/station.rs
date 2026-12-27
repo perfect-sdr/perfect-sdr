@@ -33,6 +33,7 @@ use crate::correct;
 use crate::files::{self, Folder};
 use crate::keep::Defaults;
 use crate::layouts;
+use crate::log_tools::{self, LogTools};
 use crate::mcp;
 use crate::measure::Measuring;
 use crate::online_logs::{self, OnlineLogs};
@@ -646,6 +647,8 @@ pub enum Dialog {
     Reports,
     /// Says once that they are not sent.
     ReportsOff,
+    /// What else the logbook can do, see `log_window.rs`.
+    Log,
 }
 
 /// The menu of the right mouse button in a spectrum.
@@ -666,7 +669,7 @@ pub struct Popup {
 }
 
 /// The fields of the row for a contact, in their order.
-pub const FORM: [&str; 11] = [
+pub const FORM: [&str; 12] = [
     "Call",
     "Sent",
     "Received",
@@ -678,7 +681,11 @@ pub const FORM: [&str; 11] = [
     "UTC",
     "MHz",
     "Mode",
+    SENT_MHZ,
 ];
+
+/// Where one sent, for a contact through a satellite.
+pub const SENT_MHZ: &str = "Sent on MHz";
 
 /// Switches that are on at the start.
 pub const ON: [&str; 32] = [
@@ -840,6 +847,7 @@ pub struct Station {
     /// What turns the antenna, see `rotor.rs`.
     pub antenna: rotor::Antenna,
     pub contacts: Vec<Contact>,
+    pub log: LogTools,
     /// Position of the selected contact.
     pub contact: usize,
     /// Id of the contact whose details are in the fields to be changed.
@@ -1212,6 +1220,7 @@ impl Station {
             cards: Cards::default(),
             own: Owns::default(),
             contacts: Vec::new(),
+            log: LogTools::default(),
             contact: 0,
             changing: None,
             memories: Vec::new(),
@@ -1270,6 +1279,8 @@ impl Station {
             remote: false,
         };
         station.prepare_scan();
+        station.texts.extend(log_tools::texts());
+        station.options.extend(log_tools::options());
         station.reload_cards();
         station.defaults = station.defaults();
         station.restore();
@@ -1435,6 +1446,7 @@ impl Station {
         self.at(At::On(self.talking_screen()), Self::follow_transponder);
         self.follow_propagation(cx);
         self.follow_cluster();
+        self.follow_log_tools();
         self.follow_cards(cx);
         if self.ticks.is_multiple_of(4) && (self.follow_callbook() | self.follow_awards()) {
             cx.notify();
@@ -3344,6 +3356,9 @@ impl Station {
                     match field {
                         _ if FORM.contains(&field) => self.save_contact(),
                         "Memory name" => self.rename_memory(),
+                        log_tools::VALUE => self.save_log_field(),
+                        log_tools::NEW_FIELD => self.add_own_field(),
+                        log_tools::HEARD => self.add_contest_line(),
                         own::NEW => self.add_typed_callsign(),
                         crate::lookup::FIND => self.look_up_typed(),
                         address::FIND => self.find_address(),

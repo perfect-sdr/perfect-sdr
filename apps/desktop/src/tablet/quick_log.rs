@@ -9,6 +9,7 @@ use gpui::{Context, Div, Keystroke, div, prelude::*, px, rgb};
 use perfect_sdr_logbook::{Contact as Entry, Line, band_of, capital_calls, new_id};
 
 use super::*;
+use crate::log_tools::RUNS;
 use crate::phone::log::{day_words, joined};
 use crate::records::Contact;
 
@@ -47,7 +48,7 @@ fn usual_mode(hz: f64) -> &'static str {
     }
 }
 
-fn usual_report(mode: &str) -> &'static str {
+pub fn usual_report(mode: &str) -> &'static str {
     match mode {
         "CW" | "RTTY" | "PSK" | "PSK31" => "599",
         "FT8" | "FT4" | "JS8" => "",
@@ -107,7 +108,7 @@ impl Station {
     }
 
     /// Frequency and mode of the next contact.
-    pub(super) fn quick_place(&self) -> Result<(f64, String), String> {
+    pub fn quick_place(&self) -> Result<(f64, String), String> {
         let mode = self.text(MODE).trim().to_uppercase();
         let (hz, usual) = if self.quick_by_hand() {
             let hz = self.typed_hz();
@@ -314,6 +315,9 @@ impl Station {
 
     /// Does what the line says: adds the contacts in it, or only changes frequency and mode.
     pub(super) fn quick_add(&mut self) {
+        if self.is_contest_line(self.text(LINE)) {
+            return self.quick_contest();
+        }
         let line = self.quick_line();
         if !line.wrong.is_empty() {
             return self.say(format!("{} is no callsign", line.wrong));
@@ -343,6 +347,20 @@ impl Station {
                 self.texts.insert(MODE, mode);
             }
             Ok(done)
+        });
+        if self.tell(result) {
+            self.quick_clear();
+        }
+    }
+
+    /// The same while a contest runs: callsign, report and exchange.
+    fn quick_contest(&mut self) {
+        let line = self.text(LINE).trim().to_string();
+        let fixing = self.tablet.quick.fixing.first().cloned();
+        let result = self.log_in_contest(&line, fixing.as_deref());
+        let result = result.map(|(id, words)| {
+            self.tablet.quick.last = Some((vec![id], line));
+            words
         });
         if self.tell(result) {
             self.quick_clear();
@@ -628,6 +646,12 @@ impl Station {
 
     /// How the line is understood, and what is known of the person.
     fn quick_words(&self, line: &Line, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        if self.is_on(RUNS) {
+            let line = self.text(LINE);
+            if self.is_contest_line(line) || line.trim().is_empty() {
+                return self.contest_words(line);
+            }
+        }
         if self.text(LINE).trim().is_empty() {
             let hint = "Callsign, report sent, report received, name. Then Enter. Such as: Q1ABC 57 59 Maria";
             return vec![dim(hint).into_any_element()];

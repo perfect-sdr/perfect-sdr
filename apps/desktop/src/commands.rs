@@ -5,6 +5,8 @@
 //! The tools call the same methods of [`Station`] as the buttons. What has no tool of its own can be done with
 //! `input`, which clicks and types in the window like a hand, so nothing in the app is out of reach.
 
+#[path = "log_commands.rs"]
+mod log_commands;
 mod measure;
 mod online_logs;
 mod spots;
@@ -19,7 +21,7 @@ use gpui::{
 };
 use perfect_sdr_engine::{MAX_CORRECTION, Recording, WEB_PAGE, belongs_to_others, usb};
 use perfect_sdr_entity::{Class, Filter, List, band_name};
-use perfect_sdr_logbook::{Card, Contact as Entry, new_id};
+use perfect_sdr_logbook::{Card, Contact as Entry, Count, Stats, fields, new_id};
 use perfect_sdr_orbit::Location;
 use perfect_sdr_propagation::beacons::{self, FREQUENCIES};
 use perfect_sdr_propagation::reports::{BANDS, BROADCAST};
@@ -110,6 +112,7 @@ const TOOLS: &[Tool] = &[
     measure::TOOL,
     spots::TOOL,
     online_logs::TOOL,
+    log_commands::CONTEST_TOOL,
     tool(
         "state",
         true,
@@ -236,7 +239,7 @@ const TOOLS: &[Tool] = &[
             (
                 "window",
                 "string",
-                "radios, settings, recordings, schedule, layouts, reports, card editor or none",
+                "radios, settings, recordings, schedule, layouts, reports, logbook tools, card editor or none",
             ),
             ("page", "string", "Page of the settings"),
             (
@@ -754,7 +757,9 @@ const TOOLS: &[Tool] = &[
             (
                 "search",
                 "string",
-                "Part of the callsign, name, grid, satellite or comment",
+                "Parts of the callsign, name, grid, satellite or comment. A word with a colon is about one field, by its ADIF \
+                 name or a short one: band:20m,40m mode:cw date:2026-12 date>=2026-05 call:DL* pota:* (filled) name: (empty) \
+                 is:confirmed (or card, lotw, eqsl, satellite, contest, split). A minus in front means the opposite",
             ),
             ("id", "string", "Only the contact with this id"),
             ("from", "string", "First date, as 2026-12-24"),
@@ -820,20 +825,52 @@ const TOOLS: &[Tool] = &[
         false,
         "Files of the whole logbook. import reads contacts from ADIF, as a file or as text, and leaves out those that \
          are there already. export and backup write all contacts into a new ADIF file in the documents folder, export with \
-         own_callsign only those made with it. \
+         own_callsign only those made with it. With format, export writes ADIF, ADIF as XML, POTA, SOTA or WWFF files of the \
+         contacts that search finds, or the Cabrillo file of the contest. backup writes everything into a file that restore \
+         brings back: what is missing, or with exactly=true all of it as it was, which deletes newer contacts. \
+         change sets one field in all contacts that search finds, delete deletes them, and undo takes the last of these back; \
+         ask the person before changing many. fields lists the ADIF fields, programs says what was heard from WSJT-X, N1MM and \
+         others (switch Contacts from other programs). print_labels makes labels for cards, sorted for a bureau. \
          save_cards draws the QSL cards of all contacts in the list on the screen that need one, at most \
          500; set Search to choose them. print_cards puts them into a PDF file in the documents folder and opens it. mark_cards \
          says that they are sent. On the screen QSL cards the list is that of Cards shown.",
         &[
-            (
-                "action",
-                "string",
-                "import, export, backup, save_cards, print_cards or mark_cards",
-            ),
+            ("action", "string", log_commands::MORE_ACTIONS),
             (
                 "file",
                 "string",
-                "For import: path of an ADIF file on this computer",
+                "For import and restore: path of the file on this computer",
+            ),
+            (
+                "format",
+                "string",
+                "For export: ADIF, ADIF as XML, Cabrillo, POTA, SOTA or WWFF",
+            ),
+            (
+                "search",
+                "string",
+                "For export, statistics, change and delete: which contacts, as in contacts; * for all. For fields: part of the name",
+            ),
+            (
+                "field",
+                "string",
+                "For change: name of the field, such as OPERATOR",
+            ),
+            ("value", "string", "For change: the new value"),
+            (
+                "exactly",
+                "boolean",
+                "For restore: make everything as it was in the backup",
+            ),
+            (
+                "sheet",
+                "string",
+                "For print_labels: one of the choices of Label sheet",
+            ),
+            (
+                "labels_used",
+                "integer",
+                "For print_labels: labels of the first sheet that are gone",
             ),
             ("adif", "string", "For import: the text of an ADIF file"),
             (
@@ -972,7 +1009,12 @@ macro_rules! contact_arguments {
             ("grid", "string", "Grid locator"),
             ("satellite", "string", "Name of the satellite, for example QO-100"),
             ("comment", "string", "Any text"),
-            ("frequency_hz", "number", "In Hz"),
+            ("frequency_hz", "number", "In Hz, for a satellite the one that is heard"),
+            (
+                "sent_frequency_hz",
+                "number",
+                "Only if it was sent on another frequency, as with satellites. 0 clears it",
+            ),
             ("mode", "string", "Such as FM, USB, CW or FT8"),
             ("card", "string", "State of the QSL card: Make card, Sent, Received or No card"),
             (
@@ -996,7 +1038,7 @@ const CHANGED_CONTACT: &[(&str, &str, &str)] = contact_arguments!(
 );
 
 /// The switches that are off at the start; [`ON`] has the others.
-const OFF: [&str; 36] = [
+const OFF: [&str; 39] = [
     crate::rotor::SWITCH,
     crate::rotor::FOLLOW,
     crate::rotor::PARK_AFTER,
@@ -1007,6 +1049,9 @@ const OFF: [&str; 36] = [
     crate::ft8::READ,
     crate::ft8::REPORT,
     cluster::COUNTRIES,
+    crate::log_tools::RUNS,
+    crate::log_tools::LISTENS,
+    crate::log_tools::OPEN,
     crate::tablet::ALL_COLUMNS,
     qo100::AIM,
     journal::SWITCH,
@@ -1708,6 +1753,7 @@ impl Station {
             "own_callsign" => return self.callsign_command(given),
             "contact" => return self.contact_command(given),
             "logbook" => return self.logbook_command(given, cx),
+            "contest" => return self.contest_command(given),
             "memory" => return self.memory_command(given),
             "transceiver" => {
                 let mode = match given.text("mode")? {
@@ -1831,23 +1877,20 @@ impl Station {
             return Err(problem);
         }
         let text = |name| Ok::<_, String>(given.text(name)?.unwrap_or_default());
-        let (search, id, from, to) = (
-            text("search")?.trim().to_uppercase(),
-            text("id")?,
-            text("from")?,
-            text("to")?,
-        );
+        let (search, id, from, to) = (text("search")?, text("id")?, text("from")?, text("to")?);
         let card = match given.text("card")? {
             Some(name) => Some(find("card", &name, Card::ALL, |c| c.label())?.label()),
             None => None,
         };
         let own = given.text("own_callsign")?.map(|c| c.trim().to_uppercase());
         let first = self.first_callsign();
+        let fits = self.find(&search);
         let found: Vec<&Contact> = self
             .contacts
             .iter()
-            .filter(|c| {
-                c.words.contains(&search)
+            .zip(fits)
+            .filter(|(c, fits)| {
+                *fits
                     && (id.is_empty() || c.id == id)
                     && c.date >= from
                     && (to.is_empty() || c.date <= to)
@@ -1856,6 +1899,7 @@ impl Station {
                         .as_ref()
                         .is_none_or(|own| own::made_as(c, &first) == own)
             })
+            .map(|(c, _)| c)
             .collect();
         let limit = given.whole("limit")?.unwrap_or(50).clamp(1, 1000);
         let fields = given.truth("fields")?.unwrap_or(false);
@@ -1971,6 +2015,9 @@ impl Station {
     }
 
     fn logbook_command(&mut self, given: &Given, cx: &mut Context<Self>) -> Result<Value, String> {
+        if let Some(done) = self.more_of_logbook(given, cx)? {
+            return Ok(done);
+        }
         let done = match given.text("action")?.as_deref() {
             Some("import") => match (given.text("file")?, given.text("adif")?) {
                 (Some(file), None) => self.import_file(std::path::Path::new(&file))?,
@@ -1989,6 +2036,10 @@ impl Station {
                 if action == "backup" && own.is_some() {
                     return Err("A backup always has all contacts".into());
                 }
+                if action == "backup" {
+                    let (done, path) = self.whole_backup(name)?;
+                    return Ok(json!({"done": done, "file": path}));
+                }
                 let (done, path) = self.backup(name, own.as_deref())?;
                 return Ok(json!({"done": done, "file": path}));
             }
@@ -1996,10 +2047,7 @@ impl Station {
             Some("print_cards") => self.print_cards(cx)?,
             Some("mark_cards") => self.mark_cards()?,
             _ => {
-                return Err(
-                    "action must be import, export, backup, save_cards, print_cards or mark_cards"
-                        .into(),
-                );
+                return Err(format!("action must be {}", log_commands::MORE_ACTIONS));
             }
         };
         Ok(json!({"done": done, "in_logbook": self.contacts.len()}))
@@ -2452,6 +2500,7 @@ impl Station {
                 ("schedule", Some(Dialog::Schedule)),
                 ("layouts", Some(Dialog::Layouts)),
                 ("reports", Some(Dialog::Reports)),
+                ("logbook tools", Some(Dialog::Log)),
                 ("none", None),
             ];
             self.dialog = find("window", &name, all, |w| w.0)?.1;
@@ -2596,6 +2645,7 @@ impl Station {
                 Dialog::Question => "question",
                 Dialog::Reports => "reports",
                 Dialog::ReportsOff => "reports are off",
+                Dialog::Log => "logbook tools",
             }),
             "layout": layout,
             "saved_layouts": self.config.layouts.keys().collect::<Vec<_>>(),
@@ -2884,6 +2934,7 @@ fn fill(entry: &mut Entry, given: &Given) -> Result<(), String> {
         if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
             return Err(format!("\"{name}\" is no name of an ADIF field"));
         }
+        let text = fields::check(&name, &text).map_err(|e| format!("{name}: {e}"))?;
         entry.set(&name, &text);
     }
     for (argument, name) in [
@@ -2914,6 +2965,9 @@ fn fill(entry: &mut Entry, given: &Given) -> Result<(), String> {
             return Err("frequency_hz must be more than 0".into());
         }
         entry.set_frequency(hz);
+    }
+    if let Some(hz) = given.number("sent_frequency_hz")? {
+        entry.set_sent_frequency(Some(hz).filter(|hz| *hz > 0.0));
     }
     if let Some(mode) = given.text("mode")? {
         entry.set_mode(&mode);

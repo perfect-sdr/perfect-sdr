@@ -97,14 +97,10 @@ impl Station {
         };
         let call = if cards { "" } else { self.text("Call") };
         // While a contact is changed the list stays as it was.
-        let find = if call.is_empty() || self.changing.is_some() {
-            self.text("Search")
-        } else {
-            call
-        }
-        .trim()
-        .to_uppercase();
-        let fits = |c: &Contact| {
+        let find = call.trim().to_uppercase();
+        // The field of a new contact holds only a callsign, the search knows more.
+        let found = (call.is_empty() || self.changing.is_some()).then(|| self.found_contacts());
+        let fits = |i: usize, c: &Contact| {
             let same_mode = match mode {
                 "All" => true,
                 "SSB" => c.ssb,
@@ -121,12 +117,15 @@ impl Station {
                 && same_mode
                 && same_band
                 && (card == "All" || c.card == card)
-                && c.words.contains(&find)
+                && match &found {
+                    Some(found) => found.get(i) == Some(&true),
+                    None => c.words.contains(&find),
+                }
         };
         self.contacts
             .iter()
             .enumerate()
-            .filter(|(_, c)| fits(c))
+            .filter(|(i, c)| fits(*i, c))
             .map(|(i, _)| i)
             .collect()
     }

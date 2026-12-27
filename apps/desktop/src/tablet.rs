@@ -587,7 +587,9 @@ impl Station {
                 self.page = "Display";
                 (Page::Settings, None)
             }
-            Some(Dialog::Question | Dialog::Reports | Dialog::ReportsOff) | None => return,
+            Some(Dialog::Question | Dialog::Reports | Dialog::ReportsOff | Dialog::Log) | None => {
+                return;
+            }
         };
         self.dialog = None;
         let sheet = self.tablet.wanted.take().or(sheet);

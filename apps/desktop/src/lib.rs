@@ -27,6 +27,8 @@ mod ios;
 mod journal;
 mod keep;
 mod layouts;
+mod log_tools;
+mod log_window;
 mod logbook;
 mod lookup;
 mod mcp;

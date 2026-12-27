@@ -387,7 +387,18 @@ window in `Perfect SDR` in your pictures folder; only on Linux.
 Type a callsign in the Logbook screen and press Enter: date, time, frequency and mode are filled in, and the contact is on
 the disk before the fields are empty again. Without a radio, frequency and mode are typed beside them. Import and Export exchange contacts with other logbooks as ADIF files (`.adi`);
 fields that the app does not show are kept, and contacts that are there already are left out. Contacts through a satellite
-are saved with the frequency you heard, since the app does not know the one you sent on.
+are saved with both frequencies: the one you heard and, in **Sent on MHz**, the one you sent on. For QO-100 the app fills it in.
+
+The search understands fields too: `band:20m,40m date>=2026-05 -mode:cw is:confirmed`. Every field has the name it has in ADIF.
+**Statistics, contests, files** under More in the Logbook screen opens the rest:
+
+- **Statistics** of the contacts in the list, by band, mode, country, year and hour.
+- **All fields** of ADIF 3.1.6 for each contact, and fields of your own.
+- **Change several** contacts in one step, and take that back.
+- **Contest log** with running numbers, a warning for stations you worked already, the rate, and a Cabrillo file for the organizers.
+- **Files** for POTA, SOTA and WWFF, as ADIF or as XML; backups, also by themselves every day; labels for QSL cards in the order
+  of a bureau, straight to the printer.
+- **Other programs**: contacts from WSJT-X, JTDX, JTAlert, MSHV and N1MM land in the logbook the moment you log them there. Off until you switch it on.
 
 If you have several callsigns, add them under Settings, Callsign and place. The logbook and the QSL cards show the contacts of
 the callsign in use. Above the list you can switch to all contacts.

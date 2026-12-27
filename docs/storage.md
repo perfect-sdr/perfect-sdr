@@ -53,6 +53,19 @@ This form was chosen for two reasons:
 
 Never edit a file of a device while the app runs there. To change many contacts with another program, use Export and Import.
 
+### Backups
+
+A backup is one file with the ending `.jsonl` in `Perfect SDR` in the documents folder. Its first line says what it is and how
+many records follow; the others are lines as above, one for each contact that was there:
+
+```json
+{"perfect-sdr-backup":1,"created":"2026-12-24 04:06","records":2}
+```
+
+A damaged file is refused, so a part of a logbook is never brought back without a word. What is brought back is added to the
+files as new versions of the records, so it reaches the other devices like any other change. Older versions of the app cannot
+read a backup, but they can read ADIF, which **ADIF** beside it saves.
+
 ## Settings
 
 The real radios are `address`, `connected`, `frequency` and so on, from the second one on with `radio.NUMBER.` in front. Those

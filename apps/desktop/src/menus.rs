@@ -164,6 +164,19 @@ const MENUS: [(&str, &[Line]); 8] = [
                 s.show(Screen::Awards);
                 s.edit(crate::lookup::FIND);
             }),
+            Gap,
+            Do("Statistics\u{2026}", "", |s| s.open_log_tab("Statistics")),
+            Do("Change several contacts\u{2026}", "", |s| {
+                s.open_log_tab("Change several")
+            }),
+            Do("Contest\u{2026}", "", |s| s.open_log_tab("Contest log")),
+            Do("Files, backups and labels\u{2026}", "", |s| {
+                s.open_log_tab("Files")
+            }),
+            Do("Contacts from other programs\u{2026}", "", |s| {
+                s.open_log_tab("Other programs")
+            }),
+            Gap,
             Do("Sync\u{2026}", "", |s| s.open_settings("Sync")),
             Do("Online logs\u{2026}", "", |s| {
                 s.open_settings("Online logs")

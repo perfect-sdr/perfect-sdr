@@ -35,6 +35,7 @@ fn draws_every_screen_and_page(cx: &mut TestAppContext) {
             "schedule",
             "layouts",
             "reports",
+            "logbook tools",
             "none",
         ] {
             app.call("show", json!({"window": window}));

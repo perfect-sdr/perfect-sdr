@@ -13,7 +13,9 @@ use gpui::Context;
 use gpui::PathPromptOptions;
 use std::collections::BTreeMap;
 
-use perfect_sdr_logbook::{Card, Contact as Entry, Fields, Store, adif, new_id};
+use perfect_sdr_logbook::{
+    Card, Contact as Entry, Fields, Restore, Store, adif, fields, label, new_id,
+};
 
 use crate::card::{Design, Facts};
 use crate::files::{self, Folder};
@@ -370,6 +372,10 @@ impl Records {
 #[derive(Clone, Copy, PartialEq)]
 pub enum FileWish {
     Import,
+    /// A backup, for what is missing.
+    Restore,
+    /// A backup, to make everything as it was.
+    RestoreExactly,
     Export,
     /// To play it.
     Recording,
@@ -390,6 +396,11 @@ pub enum Ask {
     SaveCards,
     PrintCards,
     MarkCards,
+    /// Sets a field of these contacts to a value.
+    ChangeMany(Vec<String>, String, String),
+    DeleteMany(Vec<String>),
+    /// Makes the logbook as it was in this file.
+    Restore(PathBuf),
 }
 
 /// Largest ADIF file that is read; a million contacts are less.
@@ -401,12 +412,18 @@ pub const PILE: &str = "Cards shown";
 /// So many cards are drawn at once. More are hardly meant, for example after an import.
 const MOST_CARDS: usize = 500;
 
+/// On which frequency a contact through a satellite was sent.
+fn sent_mhz(entry: &Entry) -> String {
+    let sent = entry.sent_frequency().filter(|_| entry.is_satellite());
+    sent.map_or(String::new(), |hz| format!("{:.4}", hz / 1e6))
+}
+
 /// Today as ADIF writes it.
-fn today() -> String {
+pub fn today() -> String {
     date().replace('-', "")
 }
 
-fn plural(count: usize, what: &str) -> String {
+pub fn plural(count: usize, what: &str) -> String {
     format!("{count} {what}{}", if count == 1 { "" } else { "s" })
 }
 
@@ -437,6 +454,7 @@ impl Station {
         contacts
             .sort_unstable_by(|a, b| (&b.moment, &b.call, &b.id).cmp(&(&a.moment, &a.call, &a.id)));
         self.contacts = contacts;
+        self.log.revision += 1;
         self.contact = selected
             .and_then(|id| self.contacts.iter().position(|c| c.id == id))
             .unwrap_or(0);
@@ -462,6 +480,21 @@ impl Station {
     }
 
     // Contacts
+
+    pub fn store(&self) -> Result<&Store, String> {
+        self.records.contacts.as_ref().map_err(|e| e.clone())
+    }
+
+    /// Changes the logbook on the disk and then the list.
+    pub fn change_store<T>(
+        &mut self,
+        run: impl FnOnce(&mut Store) -> std::io::Result<T>,
+    ) -> Result<T, String> {
+        let store = self.records.contacts.as_mut().map_err(|e| e.clone())?;
+        let done = run(store).map_err(|e| format!("Not saved: {e}"));
+        self.list_records();
+        done
+    }
 
     pub fn contact_by_id(&self, id: &str) -> Option<&Contact> {
         self.contacts.iter().find(|c| c.id == id)
@@ -527,11 +560,17 @@ impl Station {
         let changed = self.changing.clone();
         let by_hand = self.types_frequency();
         let through = self.heard_through();
+        // QO-100 moves everything by the same distance, so it is known where one sends.
+        let up = through.filter(|t| *t == "QO-100" && !by_hand);
+        let up = up.and_then(|_| self.own_uplink());
         if changed.is_none()
             && let Some(through) = through
             && self.text("Satellite").is_empty()
         {
             self.texts.insert("Satellite", through.into());
+            if let Some(up) = up.filter(|_| self.text(SENT_MHZ).is_empty()) {
+                self.texts.insert(SENT_MHZ, format!("{:.4}", up / 1e6));
+            }
         }
         let entry = match &changed {
             Some(id) => self.entry(id).ok_or("This contact was deleted".to_string()),
@@ -576,6 +615,15 @@ impl Station {
                     entry.set_mode(self.text("Mode"));
                 }
             }
+            let typed = self.text(SENT_MHZ).trim().replace(',', ".");
+            if entry.is_satellite() && typed != sent_mhz(&entry) {
+                let number = typed.parse::<f64>().ok();
+                let number = number.filter(|n| n.is_finite() && *n > 0.0);
+                if number.is_none() && !typed.is_empty() {
+                    return Err("The frequency sent on is no number in MHz".into());
+                }
+                entry.set_sent_frequency(number.map(|n| n * 1e6));
+            }
             let id = changed.clone().unwrap_or_else(new_id);
             self.save_entry(&id, entry)?;
             Ok(format!("{call} is saved in the logbook"))
@@ -608,6 +656,7 @@ impl Station {
         let there = |field: &&str| match *field {
             "Date" | "UTC" => self.changing.is_some(),
             "MHz" | "Mode" => by_hand,
+            SENT_MHZ => !self.text("Satellite").trim().is_empty(),
             _ => true,
         };
         FORM.into_iter().filter(there).collect()
@@ -650,6 +699,8 @@ impl Station {
         ] {
             self.texts.insert(field, text);
         }
+        let sent = self.entry(&c.id).as_ref().map_or(String::new(), sent_mhz);
+        self.texts.insert(SENT_MHZ, sent);
         self.changing = Some(c.id);
         self.edit("Call");
     }
@@ -725,6 +776,25 @@ impl Station {
                     "Mark as sent",
                 )
             }
+            Some(Ask::ChangeMany(ids, name, value)) => {
+                let (name, count) = (fields::label(name), plural(ids.len(), "contact"));
+                let what = match value.is_empty() {
+                    true => format!("Empty {name} in {count}?"),
+                    false => format!("Set {name} to {value} in {count}?"),
+                };
+                (what, "Change")
+            }
+            Some(Ask::DeleteMany(ids)) => (
+                format!("Delete {}?", plural(ids.len(), "contact")),
+                "Delete",
+            ),
+            Some(Ask::Restore(path)) => (
+                format!(
+                    "Make the logbook as it was in {}? Contacts that were added since then are deleted, on all your devices.",
+                    path.file_name().unwrap_or_default().to_string_lossy()
+                ),
+                "Restore",
+            ),
             None => (String::new(), "Close"),
         }
     }
@@ -740,6 +810,9 @@ impl Station {
             Some(Ask::SaveCards) => self.save_cards(cx),
             Some(Ask::PrintCards) => self.print_cards(cx),
             Some(Ask::MarkCards) => self.mark_cards(),
+            Some(Ask::ChangeMany(ids, name, value)) => self.change_many(&ids, &name, &value),
+            Some(Ask::DeleteMany(ids)) => self.delete_many(&ids),
+            Some(Ask::Restore(path)) => self.restore_file(&path, Restore::Exactly),
             None => return,
         };
         self.tell(result);
@@ -794,13 +867,17 @@ impl Station {
     }
 
     pub fn import_file(&mut self, path: &Path) -> Result<String, String> {
+        let file = self.read_file(path)?;
+        self.import(&file)
+    }
+
+    pub fn read_file(&self, path: &Path) -> Result<Vec<u8>, String> {
         let wrong = |e: std::io::Error| format!("Cannot read {}: {e}", path.display());
         let data = std::fs::metadata(path).map_err(wrong)?;
         if !data.is_file() || data.len() > LARGEST {
-            return Err(format!("{} is not an ADIF file", path.display()));
+            return Err(format!("{} is no file with contacts", path.display()));
         }
-        let file = std::fs::read(path).map_err(wrong)?;
-        self.import(&file)
+        std::fs::read(path).map_err(wrong)
     }
 
     /// All contacts, or only those with this own callsign.
@@ -854,7 +931,7 @@ impl Station {
     }
 
     pub fn save_backup(&mut self) {
-        let result = self.backup("Logbook backup", None).map(|done| done.0);
+        let result = self.whole_backup("Logbook backup").map(|done| done.0);
         self.tell(result);
     }
 
@@ -874,7 +951,11 @@ impl Station {
         use crate::ios::{Choice, choose};
         self.choosing = Some((wish, String::new()));
         match wish {
-            FileWish::Import | FileWish::Recording | FileWish::CardPicture => choose(Choice::Open),
+            FileWish::Import
+            | FileWish::Restore
+            | FileWish::RestoreExactly
+            | FileWish::Recording
+            | FileWish::CardPicture => choose(Choice::Open),
             FileWish::SyncFolder => choose(Choice::Folder),
             FileWish::Export => {
                 let path = std::env::temp_dir().join(self.export_name());
@@ -892,9 +973,8 @@ impl Station {
             return;
         };
         match wish {
-            FileWish::Import => {
-                let result = self.import_file(&path);
-                self.tell(result);
+            FileWish::Import | FileWish::Restore | FileWish::RestoreExactly => {
+                self.read_chosen(wish, &path)
             }
             FileWish::Export => {
                 self.tell(Ok(done));
@@ -903,6 +983,16 @@ impl Station {
             FileWish::CardPicture => self.use_picture(&path),
             FileWish::SyncFolder => self.use_sync_folder(&path),
         }
+    }
+
+    /// A file with contacts was chosen.
+    fn read_chosen(&mut self, wish: FileWish, path: &Path) {
+        let result = match wish {
+            FileWish::RestoreExactly => return self.ask(Ask::Restore(path.into())),
+            FileWish::Restore => self.restore_file(path, Restore::Missing),
+            _ => self.import_file(path),
+        };
+        self.tell(result);
     }
 
     pub fn use_sync_folder(&mut self, path: &Path) {
@@ -915,25 +1005,31 @@ impl Station {
     fn choose_on_desktop(&mut self, wish: FileWish, cx: &mut Context<Self>) {
         let folder = files::folder(Folder::Documents).unwrap_or_default();
         match wish {
-            FileWish::Import => {
+            FileWish::Import | FileWish::Restore | FileWish::RestoreExactly => {
                 let paths = cx.prompt_for_paths(PathPromptOptions {
                     files: true,
                     directories: false,
                     multiple: false,
-                    prompt: Some("Import".into()),
+                    prompt: Some(
+                        match wish {
+                            FileWish::Import => "Import",
+                            _ => "Restore",
+                        }
+                        .into(),
+                    ),
                 });
                 cx.spawn(async move |this, cx| {
                     let chosen = paths.await;
                     let _ = this.update(cx, |this, cx| {
-                        let result = match chosen {
-                            Ok(Ok(Some(paths))) => match paths.first() {
-                                Some(path) => this.import_file(path),
-                                None => return,
-                            },
-                            Ok(Err(e)) => Err(format!("No window to choose a file: {e}")),
+                        match chosen {
+                            Ok(Ok(Some(paths))) => {
+                                if let Some(path) = paths.first() {
+                                    this.read_chosen(wish, path);
+                                }
+                            }
+                            Ok(Err(e)) => this.say(format!("No window to choose a file: {e}")),
                             _ => return,
-                        };
-                        this.tell(result);
+                        }
                         cx.notify();
                     });
                 })
@@ -1082,7 +1178,7 @@ impl Station {
         }
     }
 
-    fn waiting_cards(&self) -> Result<Vec<Contact>, String> {
+    pub fn waiting_cards(&self) -> Result<Vec<Contact>, String> {
         let waiting: Vec<Contact> = self.chosen_cards().0.into_iter().cloned().collect();
         match waiting.len() {
             0 => Err("No contact in the list needs a card".into()),
@@ -1181,6 +1277,14 @@ impl Station {
         cx: &mut Context<Self>,
     ) -> Result<String, String> {
         let (_, design) = self.card_job()?;
+        // In the order in which a bureau wants them.
+        let entries: Vec<Entry> = contacts
+            .iter()
+            .map(|c| self.entry(&c.id).unwrap_or_default())
+            .collect();
+        let order = label::sort(&entries, 1).into_iter();
+        let order = order.flat_map(|l| l.contacts);
+        let contacts = order.map(|i| contacts[i].clone()).collect();
         let contacts = self.with_facts(contacts);
         let name = format!("QSL cards {} {}", date(), clock_at(now()).replace(':', ""));
         let path = files::folder(Folder::Documents)?.join(format!("{name}.pdf"));
@@ -1198,10 +1302,8 @@ impl Station {
         cx.spawn(async move |this, cx| {
             let result = work.await;
             let _ = this.update(cx, |this, cx| {
-                if result.is_ok() {
-                    files::show(&path, cx);
-                }
-                this.tell(result.map(|()| done));
+                let result = result.and_then(|()| this.print_file(&path, cx));
+                this.tell(result.map(|printed| done + printed));
                 cx.notify();
             });
         })

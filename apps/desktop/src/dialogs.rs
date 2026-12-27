@@ -599,6 +599,11 @@ impl Station {
                 Some(px(600.0)),
                 self.report_list(cx).flex_none(),
             ),
+            Dialog::Log => (
+                "Logbook tools",
+                Some(px(620.0)),
+                self.log_window(cx).flex_none(),
+            ),
             Dialog::ReportsOff => (
                 "Error reports are off",
                 None,
@@ -612,7 +617,7 @@ impl Station {
             _ => title,
         };
         // The others scroll by themselves or are short.
-        let scrolls = fills && height.is_none() || dialog == Dialog::Reports;
+        let scrolls = fills && height.is_none() || matches!(dialog, Dialog::Reports | Dialog::Log);
         let content = match scrolls {
             true => column().flex_1().min_h_0().child(
                 self.scrolls(
@@ -1283,7 +1288,10 @@ dim(crate::phone::KINDS)
             schedule::REPEAT => schedule::REPEATS,
             schedule::MODE => return Mode::ALL.map(|m| m.label()).to_vec(),
             _ if let Some(all) = crate::cluster::entries(name) => return all,
-            _ => return crate::scan::entries(name),
+            _ => {
+                return crate::log_tools::entries(name)
+                    .unwrap_or_else(|| crate::scan::entries(name));
+            }
         };
         choices.to_vec()
     }

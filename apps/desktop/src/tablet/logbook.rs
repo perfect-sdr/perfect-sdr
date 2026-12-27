@@ -229,6 +229,7 @@ impl Station {
     fn log_table(&self, cx: &mut Context<Self>) -> Div {
         let shown = self.contacts_shown();
         let none = self.none_as();
+        let wrong = self.search_problem();
         let empty = match (self.contacts.len(), shown.len()) {
             (0, _) => Some(match desk() {
                 true => {
@@ -242,6 +243,7 @@ impl Station {
             (_, 0) if self.tablet.writing && self.text("Search").trim().is_empty() => {
                 Some("No earlier contact with this callsign.")
             }
+            (_, 0) if wrong.is_some() => wrong.as_deref(),
             (_, 0) => Some("No contact fits the search and what is chosen above."),
             _ => None,
         };
@@ -583,6 +585,11 @@ impl Station {
                     field("Satellite", "None", cx),
                 ],
             ))
+            .children(
+                there
+                    .contains(&SENT_MHZ)
+                    .then(|| field(SENT_MHZ, "Such as 2400.150", cx)),
+            )
             .child(field("Comment", "", cx))
             .child(columns(2, rest))
             .children(self.own_choice(cx));
@@ -737,6 +744,12 @@ impl Station {
                         "data",
                         "Back up the logbook".into(),
                         Self::save_backup,
+                        cx,
+                    ))
+                    .child(deed(
+                        "stats",
+                        "Statistics, contests, files".into(),
+                        |s| s.open_log_tools(0),
                         cx,
                     ))
                     .children(call.map(|c| {

@@ -1154,12 +1154,12 @@ const TEXTS: &[(&str, &str)] = &[
     ),
     (
         "Print",
-        "Makes a PDF with the cards of all contacts in the list that still need one, four in real size on an A4 page, and opens it. Print it from there.",
+        "Makes a PDF with the cards of all contacts in the list that still need one, four in real size on an A4 page, and sends it to the printer chosen under Statistics, contests, files. Without one it opens.",
     ),
     ("ADIF file", "The common file format for logbooks."),
     (
         "Backup",
-        "Saves a copy of the whole logbook in the folder Perfect SDR in your documents. Import reads it again.",
+        "Saves a copy of the whole logbook in the folder Perfect SDR in your documents. Bring back a backup, under Statistics, contests, files, reads it again.",
     ),
     (
         "Follow receive",
@@ -1204,7 +1204,7 @@ const TEXTS: &[(&str, &str)] = &[
     ),
     (
         "Backup",
-        "Writes a copy of the logbook with the date in its name to your documents.",
+        "Writes a copy of the whole logbook with the date in its name to your documents.",
     ),
     (
         "Add to Claude Code",
@@ -1292,7 +1292,8 @@ pub fn text(key: &str) -> &'static str {
         .chain(crate::rotor::HELP)
         .chain(crate::cluster::HELP)
         .chain(crate::ft8::HELP)
-        .chain(crate::online_logs::HELP);
+        .chain(crate::online_logs::HELP)
+        .chain(crate::log_tools::HELP);
     all.find(|t| t.0 == key).map_or("", |t| t.1)
 }
 

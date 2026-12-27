@@ -359,6 +359,10 @@ impl Station {
         }
         for (label, empty) in [("Satellite", "None"), ("Comment", "None")] {
             content.push(self.typing_line(label, label, empty, cx).into_any_element());
+            if label == "Satellite" && there.contains(&SENT_MHZ) {
+                let line = self.typing_line(SENT_MHZ, SENT_MHZ, "2400.150", cx);
+                content.push(line.into_any_element());
+            }
         }
         self.rolls("edit contact", head, content, cx)
     }
@@ -548,6 +552,16 @@ impl Station {
             caption("Keep safe").into_any_element(),
             self.deed_line("Sync", self.sync_short().0, cx, |s| s.open_settings("Sync")),
             self.deed_line("Save a backup", "", cx, Self::save_backup),
+            self.deed_line("Bring back a backup", "", cx, |s| s.open_log_tools(4)),
+            caption("More").into_any_element(),
+            self.deed_line("Statistics", "", cx, |s| s.open_log_tools(0)),
+            self.deed_line("All fields of the contact", "", cx, |s| s.open_log_tools(1)),
+            self.deed_line("Change several contacts", "", cx, |s| s.open_log_tools(2)),
+            self.deed_line("Contests", "", cx, |s| s.open_log_tools(3)),
+            self.deed_line("Files for others", "", cx, |s| s.open_log_tools(4)),
+            self.deed_line("Contacts from other programs", self.link_words(), cx, |s| {
+                s.open_log_tools(5)
+            }),
             caption("Station").into_any_element(),
             self.deed_line("My details", self.text("Callsign").to_string(), cx, |s| {
                 s.open_settings("Station")
