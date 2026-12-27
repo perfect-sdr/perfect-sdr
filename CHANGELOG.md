@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.39.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.38.0...v0.39.0) (2026-12-27)
+
+
+### Features
+
+* **desktop:** work contests, change many contacts and take them from WSJT-X and N1MM ([95e686e](https://github.com/perfect-sdr/perfect-sdr/commit/95e686ee64cd96a0300603e8ddce80d46fbf24ab))
+* send with a HackRF ([32ab0b3](https://github.com/perfect-sdr/perfect-sdr/commit/32ab0b31404020a55249bafee820f78a4aaa93bf))
+
 ## [0.38.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.37.0...v0.38.0) (2026-12-27)
 
 
