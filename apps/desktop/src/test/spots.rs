@@ -404,7 +404,7 @@ const COUNTRIES: &str = "DX de Q2XYZ:     14195.0  DL0XYZ       SSB\r\n\
     DX de Q2XYZ:     14025.0  DL0XYZ       CW\r\n\
     DX de Q2XYZ:      7150.0  DL0XYZ       SSB\r\n\
     DX de Q2XYZ:     14200.0  DL1XYZ       SSB\r\n\
-    DX de Q2XYZ:     14210.0  JA0XYZ       SSB                            0335Z JO40\r\n\
+    DX de Q2XYZ:     14210.0  JA0XYZ       SSB\r\n\
     DX de Q2XYZ:     14220.0  Q1ABC        SSB\r\n";
 
 #[gpui::test]
@@ -427,7 +427,10 @@ fn what_is_new_for_the_logbook_shows(cx: &mut TestAppContext) {
         let worth = |call: &str, hz: f64| {
             let all = state["spots"].as_array().unwrap();
             let same = |s: &&Value| s["call"] == call && s["frequency_hz"] == hz;
-            all.iter().find(same).unwrap()["worked"].clone()
+            all.iter()
+                .find(same)
+                .unwrap_or_else(|| panic!("{call} {hz} {state:#}"))["worked"]
+                .clone()
         };
         assert_eq!(worth("DL0XYZ", 14.195e6), "In log");
         assert_eq!(worth("DL0XYZ", 14.025e6), "New mode");
@@ -447,7 +450,11 @@ fn what_is_new_for_the_logbook_shows(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_antenna_turns_to_a_spot(cx: &mut TestAppContext) {
     let mut app = Running::start(cx, Device::Computer);
-    let (address, _heard) = node(COUNTRIES);
+    // The node adds where the receiver is.
+    let clock = crate::station::clock_at(now()).replace(':', "");
+    let heard = format!("JA0XYZ       SSB     {}Z JO40", &clock[..4]);
+    let spots = COUNTRIES.replace("JA0XYZ       SSB", &heard);
+    let (address, _heard) = node(spots.leak());
     let values = json!({"Callsign": "Q0ABC", "Cluster address": address, "DX cluster": true});
     app.call("set", json!({"values": values}));
     known(&mut app, 6);

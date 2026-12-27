@@ -419,6 +419,8 @@ impl Station {
             .map(|o| chip(o, o, o == chosen).on_click(Self::act(cx, move |s| s.set_option(key, o))))
             .collect();
         column()
+            // Several options have a choice with the same name, such as All.
+            .id(SharedString::from(format!("options {key}")))
             .flex_none()
             .pt(px(9.0))
             .pb(px(6.0))
