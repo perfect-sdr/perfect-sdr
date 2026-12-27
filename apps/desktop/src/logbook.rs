@@ -112,7 +112,11 @@ impl Station {
         let find = call.trim().to_uppercase();
         // The field of a new contact holds only a callsign, the search knows more.
         let found = (call.is_empty() || self.changing.is_some()).then(|| self.found_contacts());
+        let viewed = (!cards).then(|| self.viewed()).flatten();
         let fits = |i: usize, c: &Contact| {
+            if viewed.as_ref().is_some_and(|v| v.get(i) != Some(&true)) {
+                return false;
+            }
             let same_mode = match mode {
                 "All" => true,
                 "SSB" => c.ssb,

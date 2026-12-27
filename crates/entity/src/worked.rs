@@ -46,8 +46,9 @@ pub struct Standing {
 type Key = (Kind, String, Option<&'static str>, Option<Class>);
 
 /// The kinds that are asked for by themselves. The others only matter in their award.
-const KINDS: [Kind; 10] = [
+const KINDS: [Kind; 11] = [
     Kind::Entity,
+    Kind::Continent,
     Kind::CqZone,
     Kind::ItuZone,
     Kind::State,

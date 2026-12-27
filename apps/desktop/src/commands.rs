@@ -1028,9 +1028,11 @@ const TOOLS: &[Tool] = &[
     tool(
         "logbook",
         false,
-        "Files of the whole logbook. import reads contacts from ADIF, as a file or as text, and leaves out those that \
-         are there already. export and backup write all contacts into a new ADIF file in the documents folder, export with \
-         own_callsign only those made with it. With format, export writes ADIF, ADIF as XML, POTA, SOTA or WWFF files of the \
+        "Files of the whole logbook. import reads contacts from ADIF or ADX, as a file or as text, or from a CSV table, a \
+         backup (XML) or database file of Ham Radio Deluxe, and leaves out those that are there already, or does with them \
+         what duplicates says. open_import only shows on the screen what is in a file and what it would change, for the \
+         person to decide. export and backup write all contacts into a new ADIF file in the documents folder, export with \
+         own_callsign only those made with it. With format, export writes ADIF, ADIF as XML, Table (CSV), POTA, SOTA or WWFF files of the \
          contacts that search finds, or the Cabrillo file of the contest. backup writes everything into a file that restore \
          brings back: what is missing, or with exactly=true all of it as it was, which deletes newer contacts. \
          change sets one field in all contacts that search finds, delete deletes them, and undo takes the last of these back; \
@@ -1038,18 +1040,23 @@ const TOOLS: &[Tool] = &[
          others (switch Contacts from other programs). print_labels makes labels for cards, sorted for a bureau. \
          save_cards draws the QSL cards of all contacts in the list on the screen that need one, at most \
          500; set Search to choose them. print_cards puts them into a PDF file in the documents folder and opens it. mark_cards \
-         says that they are sent. On the screen QSL cards the list is that of Cards shown.",
+         says that they are sent. On the screen QSL cards the list is that of Cards shown. \
+         show sets view, layout, columns, sort and search of the table on the screen and says which there are; save_view, \
+         delete_view, save_layout and delete_layout keep own ones. choose chooses contacts by search, for the buttons on the \
+         screen. fill completes contacts: field is country (with zones), distance or callbook. mark notes for the card or an \
+         online log (field, such as LoTW) that contacts were sent, received, not sent or not received (value). write fills one \
+         field of the contact in the form. new_contacts lists or sets a value that each new contact gets.",
         &[
             ("action", "string", log_commands::MORE_ACTIONS),
             (
                 "file",
                 "string",
-                "For import and restore: path of the file on this computer",
+                "For import, open_import and restore: path of the file on this computer",
             ),
             (
                 "format",
                 "string",
-                "For export: ADIF, ADIF as XML, Cabrillo, POTA, SOTA or WWFF",
+                "For export: ADIF, ADIF as XML, Table (CSV), Cabrillo, POTA, SOTA or WWFF",
             ),
             (
                 "search",
@@ -1059,9 +1066,38 @@ const TOOLS: &[Tool] = &[
             (
                 "field",
                 "string",
-                "For change: name of the field, such as OPERATOR",
+                "For change, write and new_contacts: name of the field, such as OPERATOR. For fill and mark: see there",
             ),
-            ("value", "string", "For change: the new value"),
+            (
+                "value",
+                "string",
+                "For change, mark, write and new_contacts: the new value",
+            ),
+            (
+                "duplicates",
+                "string",
+                "For import: Leave them out, Fill in what is missing, Take those of the file or Add them again",
+            ),
+            (
+                "view",
+                "string",
+                "For show and the actions about views: its name",
+            ),
+            (
+                "layout",
+                "string",
+                "For show and the actions about layouts: its name",
+            ),
+            (
+                "columns",
+                "string",
+                "For show and save_layout: fields with commas between, such as QSO_DATE,CALL,MHZ,LOTW",
+            ),
+            (
+                "sort",
+                "string",
+                "For show: the column to sort by, with - in front from the end; empty is by time",
+            ),
             (
                 "exactly",
                 "boolean",
@@ -1287,7 +1323,7 @@ const CHANGED_CONTACT: &[(&str, &str, &str)] = contact_arguments!(
 );
 
 /// The switches that are off at the start; [`ON`] has the others.
-const OFF: [&str; 47] = [
+const OFF: [&str; 49] = [
     crate::tailscale::ON,
     crate::sharing::ON,
     crate::sharing::MAY_SEND,
@@ -1309,7 +1345,9 @@ const OFF: [&str; 47] = [
     crate::log_tools::RUNS,
     crate::log_tools::LISTENS,
     crate::log_tools::OPEN,
-    crate::tablet::ALL_COLUMNS,
+    crate::log_import::AS_ME,
+    crate::log_form::ENDS,
+    crate::phone::log::AS_TABLE,
     qo100::AIM,
     journal::SWITCH,
     transceiver::SWITCH,

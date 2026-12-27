@@ -3,9 +3,10 @@
 //! What is typed to find contacts, such as `ali band:20m,40m date>=2026-05 -mode:cw is:confirmed`.
 //!
 //! A plain word has to be somewhere in what the list shows. A word with a colon is about one field, which has a short name
-//! or that of ADIF. All of it has to be true; a comma means one or the other, and a minus in front the opposite.
+//! or that of ADIF. All of it has to be true; a comma means one or the other, and a minus in front the opposite. `OR` in
+//! capital letters between two parts means that one of them is enough. `newest:100` and `last:48h` are about the latest.
 
-use crate::contact::{Online, dated};
+use crate::contact::{ModeGroup, Online, dated};
 use crate::fields::{self, Kind};
 use crate::{Card, Contact};
 
@@ -38,8 +39,12 @@ const SHORT: [(&str, &[&str]); 24] = [
 ];
 
 /// What can stand behind `is:`.
-pub const STATES: [&str; 7] = [
+pub const STATES: [&str; 11] = [
     "confirmed",
+    "morse",
+    "voice",
+    "data",
+    "asked",
     "card",
     "lotw",
     "eqsl",
@@ -51,6 +56,8 @@ pub const STATES: [&str; 7] = [
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Compare {
     Like,
+    /// Exactly this, also where a part of a text would do.
+    Same,
     Less,
     AtMost,
     More,
@@ -69,6 +76,8 @@ enum About {
     /// In MHz.
     Frequency,
     State,
+    /// Since then, in seconds since 1970.
+    Since(i64),
     Fields(Vec<String>),
 }
 
@@ -82,7 +91,25 @@ struct Term {
 }
 
 #[derive(Clone, PartialEq, Debug, Default)]
-pub struct Filter(Vec<Term>);
+pub struct Filter {
+    /// One of them is enough, and of that one all has to be true.
+    ways: Vec<Vec<Term>>,
+    /// Only so many of those that fit, the latest ones.
+    pub newest: Option<usize>,
+}
+
+/// `48h`, `30d`, `2w` in seconds.
+fn length(text: &str) -> Option<i64> {
+    let text = text.to_lowercase();
+    let unit = text.chars().last()?;
+    let (number, seconds) = match unit {
+        'h' => (&text[..text.len() - 1], 3600),
+        'd' => (&text[..text.len() - 1], 86_400),
+        'w' => (&text[..text.len() - 1], 7 * 86_400),
+        _ => (text.as_str(), 86_400),
+    };
+    number.parse::<i64>().ok()?.checked_mul(seconds)
+}
 
 /// Words with quotes around what belongs together.
 fn split(text: &str) -> Vec<String> {
@@ -101,33 +128,90 @@ fn split(text: &str) -> Vec<String> {
 
 impl Filter {
     pub fn read(text: &str) -> Self {
-        Self(split(text).iter().map(|w| Term::read(w)).collect())
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+        Self::at(text, now.map_or(0, |d| d.as_secs() as i64))
+    }
+
+    fn at(text: &str, now: i64) -> Self {
+        let mut filter = Self {
+            ways: vec![Vec::new()],
+            newest: None,
+        };
+        for word in split(text) {
+            let (name, value) = word.split_once(':').unwrap_or((&word, ""));
+            match name.to_lowercase().as_str() {
+                _ if word == "OR" => filter.ways.push(Vec::new()),
+                "newest" if value.parse::<usize>().is_ok() => filter.newest = value.parse().ok(),
+                "last" if length(value).is_some() => {
+                    let since = now - length(value).unwrap_or(0);
+                    let term = Term {
+                        not: false,
+                        about: About::Since(since),
+                        compare: Compare::AtLeast,
+                        values: Vec::new(),
+                    };
+                    if let Some(way) = filter.ways.last_mut() {
+                        way.push(term);
+                    }
+                }
+                _ => filter
+                    .ways
+                    .iter_mut()
+                    .rev()
+                    .take(1)
+                    .for_each(|w| w.push(Term::read(&word))),
+            }
+        }
+        // Nothing on one side is not everything.
+        if filter.ways.len() > 1 {
+            filter.ways.retain(|w| !w.is_empty());
+        }
+        filter
     }
 
     pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
+        self.newest.is_none() && self.ways.iter().all(Vec::is_empty)
     }
 
     /// Whether plain words are all there is, so that the fields need not be looked at.
     pub fn is_plain(&self) -> bool {
-        self.0.iter().all(|t| t.about == About::Words)
+        let mut terms = self.ways.iter().flatten();
+        terms.all(|t| t.about == About::Words)
     }
 
-    /// Whether the plain words fit. `words` is what the list shows in capital letters.
-    pub fn fits_words(&self, words: &str) -> bool {
-        let mut plain = self.0.iter().filter(|t| t.about == About::Words);
-        plain.all(|t| t.values.iter().any(|v| words.contains(v)) != t.not)
-    }
-
-    /// Whether all that is said about fields fits.
-    pub fn fits_fields(&self, contact: &Contact) -> bool {
-        let mut others = self.0.iter().filter(|t| t.about != About::Words);
-        others.all(|t| t.fits(contact) != t.not)
+    /// Whether a contact fits. `words` is what the list shows in capital letters. The fields are only asked for if they
+    /// matter.
+    pub fn fits<C: std::borrow::Borrow<Contact>>(
+        &self,
+        words: &str,
+        contact: impl FnOnce() -> Option<C>,
+    ) -> bool {
+        let said = |t: &Term| t.values.iter().any(|v| words.contains(v)) != t.not;
+        let plain = |way: &&Vec<Term>| {
+            let mut plain = way.iter().filter(|t| t.about == About::Words);
+            plain.all(said)
+        };
+        let mut ways = self.ways.iter().filter(plain).peekable();
+        if ways.peek().is_none() {
+            return self.ways.is_empty();
+        }
+        let others = |way: &Vec<Term>| way.iter().any(|t| t.about != About::Words);
+        let ways: Vec<&Vec<Term>> = ways.collect();
+        if ways.iter().any(|w| !others(w)) {
+            return true;
+        }
+        contact().is_some_and(|contact| {
+            let contact = contact.borrow();
+            ways.iter().any(|way| {
+                let mut others = way.iter().filter(|t| t.about != About::Words);
+                others.all(|t| t.fits(contact) != t.not)
+            })
+        })
     }
 
     /// What was typed for a field that does not exist.
     pub fn problem(&self) -> Option<String> {
-        self.0.iter().find_map(|t| match &t.about {
+        self.ways.iter().flatten().find_map(|t| match &t.about {
             About::State => {
                 let state = |v: &&String| !STATES.iter().any(|s| s.eq_ignore_ascii_case(v));
                 let wrong = t.values.iter().find(state)?.to_lowercase();
@@ -159,6 +243,7 @@ impl Term {
             return plain();
         }
         let (compare, length) = match value.as_bytes() {
+            [b'=', b'=', ..] => (Compare::Same, 2),
             [b'<', b'=', ..] => (Compare::AtMost, 2),
             [b'>', b'=', ..] => (Compare::AtLeast, 2),
             [b'<', ..] => (Compare::Less, 1),
@@ -229,6 +314,7 @@ impl Term {
                 number(&contact.frequency().map_or(String::new(), mhz))
             }
             About::State => self.values.iter().any(|v| is_so(contact, v)),
+            About::Since(since) => contact.began().is_some_and(|b| b >= *since),
             // Nothing behind the colon: empty in all of them.
             About::Fields(names) if self.is_blank("") => {
                 names.iter().all(|name| contact.get(name).is_empty())
@@ -247,6 +333,7 @@ impl Term {
                     }
                     (Compare::Like, Some(Kind::One(_))) => self.like(&text, true),
                     (Compare::Like, _) => self.like(&text, false),
+                    (Compare::Same, _) => number(&text) || self.like(&text, true),
                     (_, Some(Kind::Date)) => {
                         let plain = |v: &String| text.cmp(&v.replace('-', ""));
                         !text.is_empty() && self.values.iter().any(|v| self.compares(plain(v)))
@@ -259,7 +346,7 @@ impl Term {
 
     fn compares(&self, order: std::cmp::Ordering) -> bool {
         match self.compare {
-            Compare::Like => order.is_eq(),
+            Compare::Like | Compare::Same => order.is_eq(),
             Compare::Less => order.is_lt(),
             Compare::AtMost => order.is_le(),
             Compare::More => order.is_gt(),
@@ -302,6 +389,10 @@ fn has_form(text: &str, form: &str) -> bool {
 fn is_so(contact: &Contact, state: &str) -> bool {
     match state {
         "CONFIRMED" => contact.is_confirmed(),
+        "MORSE" => contact.mode_group() == ModeGroup::Cw,
+        "VOICE" => contact.mode_group() == ModeGroup::Phone,
+        "DATA" => contact.mode_group() == ModeGroup::Data,
+        "ASKED" => matches!(contact.get("QSL_SENT"), "R" | "Q"),
         "CARD" => contact.card() == Card::Received,
         "LOTW" => contact.is_confirmed_by(Online::Lotw),
         "EQSL" => contact.is_confirmed_by(Online::Eqsl),
@@ -342,8 +433,9 @@ mod tests {
 
     fn finds(text: &str) -> bool {
         let c = contact();
-        let filter = Filter::read(text);
-        filter.fits_words("DL1ABC/P JÖRG GOOD SIGNAL") && filter.fits_fields(&c)
+        // An hour after the contact.
+        let filter = Filter::at(text, c.began().unwrap() + 3600);
+        filter.fits("DL1ABC/P JÖRG GOOD SIGNAL", || Some(&c))
     }
 
     #[test]
@@ -388,6 +480,16 @@ mod tests {
             "lotw_qslrdate:2026-12",
             "lotw_qslrdate>=2026-12-01",
             "power<=5",
+            "name==jörg",
+            "tx_pwr==5.0",
+            "lotw_qslrdate==20261226",
+            "is:voice",
+            "last:2h",
+            "last:1d",
+            "newest:3",
+            "ta1 OR dl1",
+            "band:2m OR band:20m mode:ssb",
+            "OR dl1",
         ] {
             assert!(finds(text), "{text}");
         }
@@ -413,6 +515,11 @@ mod tests {
             "is:nonsense",
             "power>5",
             "club>1",
+            "club==north",
+            "is:morse,data,asked",
+            "last:0h",
+            "ta1 OR band:2m",
+            "band:2m OR band:20m mode:cw",
         ] {
             assert!(!finds(text), "{text}");
         }
@@ -429,5 +536,8 @@ mod tests {
         let problem = Filter::read("is:lost").problem().unwrap();
         assert!(problem.contains("lost") && problem.contains("confirmed"));
         assert_eq!(Filter::read("is:Card x:y").problem(), None);
+        assert_eq!(Filter::read("newest:100 cw").newest, Some(100));
+        assert!(!Filter::read("newest:100").is_empty());
+        assert_eq!(Filter::read("newest:few").newest, None);
     }
 }

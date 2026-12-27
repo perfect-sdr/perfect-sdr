@@ -27,7 +27,7 @@ part can also have a window of its own.
 
 | Satellites | Logbook | SSTV |
 |---|---|---|
-| ![Satellites beside the map with the ISS, where to look and what to listen to](docs/screens/desktop-satellites.png) | ![List of contacts with a QSL card and a map](docs/screens/desktop-logbook.png) | ![A picture that is being received beside the waterfall](docs/screens/desktop-sstv.png) |
+| ![Satellites beside the map with the ISS, where to look and what to listen to](docs/screens/desktop-satellites.png) | ![Table of contacts, and below it what is known about one of them, with a map](docs/screens/desktop-logbook.png) | ![A picture that is being received beside the waterfall](docs/screens/desktop-sstv.png) |
 
 ### iPad
 
@@ -428,20 +428,35 @@ window in `Perfect SDR` in your pictures folder; only on Linux.
 ### Logbook, memories and QSL cards
 
 Type a callsign in the Logbook screen and press Enter: date, time, frequency and mode are filled in, and the contact is on
-the disk before the fields are empty again. Without a radio, frequency and mode are typed beside them. Import and Export exchange contacts with other logbooks as ADIF files (`.adi`);
-fields that the app does not show are kept, and contacts that are there already are left out. Contacts through a satellite
-are saved with both frequencies: the one you heard and, in **Sent on MHz**, the one you sent on. For QO-100 the app fills it in.
+the disk before the fields are empty again. Without a radio, frequency and mode are typed beside them. The strip above the list has
+everything else: change and delete, import and export, choose several, look up, send online, fetch confirmations.
+Contacts through a satellite are saved with both frequencies: the one you heard and, in **Sent on MHz**, the one you sent on.
+For QO-100 the app fills it in.
+
+The list is a table. **Columns** puts any field into it, and a press on the name above a column sorts by it. **View** shows
+contacts that belong together, such as those of the last 30 days or without a card, and keeps your own views. The right
+mouse button opens a menu for a contact, and Shift and Ctrl choose several. Below or beside the table stands what is known
+about the contact: which bands and modes you worked with that station and its country, earlier contacts, cards and online
+logs, all fields, the QSL card and the map. A phone shows the same on the page of the contact, and the table with **Table**.
 
 The search understands fields too: `band:20m,40m date>=2026-05 -mode:cw is:confirmed`. Every field has the name it has in ADIF.
+`OR` between two parts takes either of them.
+
+**Import** takes over the logbook of another program: ADIF and ADX files, tables as CSV, and from Ham Radio Deluxe also the
+backup (XML) and the database file. It first shows what is in the file. For contacts that are there already you choose: fill
+in what is missing, leave them out, take those of the file, or add them again. One press takes all of it back.
+
 **Statistics, contests, files** under More in the Logbook screen opens the rest:
 
 - **Statistics** of the contacts in the list, by band, mode, country, year and hour.
 - **All fields** of ADIF 3.1.6 for each contact, and fields of your own.
-- **Change several** contacts in one step, and take that back.
+- **Change several** contacts in one step, fill in country, zones, distance or what the callbook knows, mark cards and online
+  logs as sent or received, and take that back.
 - **Contest log** with running numbers, a warning for stations you worked already, the rate, and a Cabrillo file for the organizers.
 - **Files** for POTA, SOTA and WWFF, as ADIF or as XML; backups, also by themselves every day; labels for QSL cards in the order
   of a bureau, straight to the printer.
 - **Other programs**: contacts from WSJT-X, JTDX, JTAlert, MSHV and N1MM land in the logbook the moment you log them there. Off until you switch it on.
+- **New contacts**: what each of them gets by itself, such as your radio, country and zones, or the solar values.
 
 If you have several callsigns, add them under Settings, Callsign and place. The logbook and the QSL cards show the contacts of
 the callsign in use. Above the list you can switch to all contacts.

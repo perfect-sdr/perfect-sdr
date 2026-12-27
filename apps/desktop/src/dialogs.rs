@@ -1308,6 +1308,10 @@ dim(crate::phone::KINDS)
             _ if let Some(all) = crate::cluster::entries(name) => return all,
             _ => {
                 return crate::log_tools::entries(name)
+                    .or_else(|| crate::log_table::entries(name))
+                    .or_else(|| {
+                        (name == crate::log_import::TWICE).then(crate::log_import::twice_entries)
+                    })
                     .unwrap_or_else(|| crate::scan::entries(name));
             }
         };

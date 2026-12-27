@@ -4,7 +4,7 @@
 
 use gpui::{AnyElement, Context, Div, SharedString, Stateful, div, px, relative, rgb};
 use perfect_sdr_logbook::fields::{self, Kind};
-use perfect_sdr_logbook::{Activity, Count, cabrillo};
+use perfect_sdr_logbook::{Activity, Count, Online, cabrillo};
 
 use crate::log_tools::*;
 use crate::print;
@@ -22,12 +22,12 @@ const MOST_FIELDS: usize = 40;
 const LINES: usize = 10;
 
 /// A part of the window with its name above.
-fn part(head: Div) -> Div {
+pub fn part(head: Div) -> Div {
     column().flex_none().gap(px(8.0)).child(head)
 }
 
 /// Buttons beside each other, in several lines if they do not fit.
-fn buttons(some: impl IntoIterator<Item = Stateful<Div>>) -> Div {
+pub fn buttons(some: impl IntoIterator<Item = Stateful<Div>>) -> Div {
     div()
         .flex()
         .flex_none()
@@ -45,10 +45,14 @@ impl Station {
         let tabs = buttons(tabs.collect::<Vec<_>>());
         let content = match tab {
             0 => self.stats_part(cx),
-            1 => self.fields_part(cx),
+            1 => self.fields_part(1, cx),
             2 => self.many_part(cx),
             3 => self.contest_part(cx),
             4 => self.files_part(cx),
+            6 => self.columns_part(cx),
+            7 => self.views_part(cx),
+            8 => self.import_part(cx),
+            9 => self.new_part(cx),
             _ => self.programs_part(cx),
         };
         column()
@@ -60,7 +64,12 @@ impl Station {
     }
 
     /// A choice as buttons below its name.
-    fn choice_part(&self, label: &'static str, key: &'static str, cx: &mut Context<Self>) -> Div {
+    pub fn choice_part(
+        &self,
+        label: &'static str,
+        key: &'static str,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let chosen = self.option(key);
         let some = Self::entries(key).into_iter().map(|o| {
             let id = SharedString::from(format!("{key} {o}"));
@@ -71,7 +80,7 @@ impl Station {
     }
 
     /// A field below its name. `help` is the key of its explanation.
-    fn text_part(
+    pub fn text_part(
         &self,
         label: &'static str,
         key: &'static str,
@@ -86,7 +95,7 @@ impl Station {
             .child(self.field(key, empty, cx))
     }
 
-    fn switch_part(&self, key: &'static str, cx: &mut Context<Self>) -> Div {
+    pub fn switch_part(&self, key: &'static str, cx: &mut Context<Self>) -> Div {
         row()
             .flex_none()
             .gap(px(10.0))
@@ -180,7 +189,8 @@ impl Station {
 
     // All fields
 
-    fn fields_part(&self, cx: &mut Context<Self>) -> Vec<Div> {
+    /// All fields of the contact in so many columns, and one of them open to be changed.
+    pub fn fields_part(&self, beside: usize, cx: &mut Context<Self>) -> Vec<Div> {
         let Some(contact) = self.contacts.get(self.contact) else {
             return vec![div().child(dim("There is no contact yet."))];
         };
@@ -199,19 +209,25 @@ impl Station {
             .chain(new)
             .map(|n| (n, "Own fields and those of programs"));
         let all: Vec<_> = known.chain(own).filter(|f| fits(f.0)).collect();
-        let more = all.len().saturating_sub(MOST_FIELDS);
+        let more = all.len().saturating_sub(MOST_FIELDS * beside);
         let mut lines = Vec::new();
         let mut group = "";
-        for (name, its_group) in all.into_iter().take(MOST_FIELDS) {
+        let mut cells = Vec::new();
+        for (name, its_group) in all.into_iter().take(MOST_FIELDS * beside) {
             if its_group != group {
                 group = its_group;
+                lines.extend(in_columns(&mut cells, beside));
                 lines.push(dim(group).pt(px(8.0)).into_any_element());
             }
-            lines.push(match chosen == Some(name) {
-                true => self.field_editor(name, cx),
-                false => field_line(name, entry.get(name), cx),
-            });
+            match chosen == Some(name) {
+                true => {
+                    lines.extend(in_columns(&mut cells, beside));
+                    lines.push(self.field_editor(name, cx));
+                }
+                false => cells.push(field_line(name, entry.get(name), cx)),
+            }
         }
+        lines.extend(in_columns(&mut cells, beside));
         let who = format!("{}, {} {}", contact.call, contact.date, contact.time);
         let words = match find.is_empty() {
             true => "What is filled in. Look for a field to see the others.".into(),
@@ -290,9 +306,10 @@ impl Station {
     // Many at once
 
     fn many_part(&self, cx: &mut Context<Self>) -> Vec<Div> {
-        let count = plural(self.contacts_shown().len(), "contact");
-        let find = self.text("Search").trim();
+        let (ids, find) = (self.log_ids(), self.text("Search").trim());
+        let count = plural(ids.len(), "contact");
         let words = match find.is_empty() {
+            _ if !self.log.chosen.is_empty() => format!("{count} chosen in the logbook."),
             true => format!("{count} in the list. Search in the logbook to choose fewer."),
             false => format!("{count} in the list, found with \"{find}\"."),
         };
@@ -309,6 +326,30 @@ impl Station {
                         .child(self.text_part("New value, empty clears it", CHANGED_TO, "", cx))
                         .child(change.on_click(Self::act(cx, Self::ask_change_many))),
                 ),
+            part(bold("Fill in what follows from other fields")).child(buttons([
+                button("fill places", "Country and zones", false).on_click(Self::act(cx, |s| {
+                    let result = s.fill_places(&s.log_ids(), false);
+                    s.tell(result);
+                })),
+                button("renew places", "Country and zones again", false).on_click(Self::act(
+                    cx,
+                    |s| {
+                        let result = s.fill_places(&s.log_ids(), true);
+                        s.tell(result);
+                    },
+                )),
+                button("fill ways", "Distance and direction", false).on_click(Self::act(cx, |s| {
+                    let result = s.fill_ways(&s.log_ids());
+                    s.tell(result);
+                })),
+                button(
+                    "ask callbook",
+                    "Name, grid and more from the callbook",
+                    false,
+                )
+                .on_click(Self::act(cx, |s| s.complete_these(&s.log_ids()))),
+            ])),
+            part(bold("Cards and online logs")).children(self.many_marks(cx)),
             part(bold("Delete all of them")).child(buttons([button(
                 "delete many",
                 format!("Delete {count}"),
@@ -329,6 +370,34 @@ impl Station {
             );
         }
         all
+    }
+
+    /// Buttons that note for all of them what was sent and received.
+    fn many_marks(&self, cx: &mut Context<Self>) -> Vec<Div> {
+        let lines = [
+            ("Mark as sent", false, true),
+            ("Mark as received", true, true),
+            ("Mark as not sent", false, false),
+        ];
+        let lines = lines.map(|(name, received, on)| {
+            let places = [None].into_iter().chain(Online::ALL.map(Some));
+            let places = places.filter(|p| !received || p.is_none_or(|p| p.received().is_some()));
+            let some = places.map(|place| {
+                let label = place.map_or("Card", Online::label);
+                let id = SharedString::from(format!("{name} {label}"));
+                button(id, label, false).on_click(Self::act(cx, move |s| {
+                    let result = s.mark_contacts(&s.log_ids(), place, received, on);
+                    s.tell(result);
+                }))
+            });
+            let some: Vec<_> = some.collect();
+            column()
+                .flex_none()
+                .gap(px(4.0))
+                .child(dim(name))
+                .child(buttons(some))
+        });
+        lines.into()
     }
 
     // Contests
@@ -471,10 +540,11 @@ impl Station {
     // Files
 
     fn files_part(&self, cx: &mut Context<Self>) -> Vec<Div> {
-        let count = plural(self.contacts_shown().len(), "contact");
+        let count = self.log_ids_words();
         let forms = [
             Form::Adif,
             Form::Xml,
+            Form::Table,
             Form::For(Activity::Pota),
             Form::For(Activity::Sota),
             Form::For(Activity::Wwff),
@@ -493,7 +563,7 @@ impl Station {
         });
         let mut all = vec![
             part(self.title("Files for others", "Files for others", cx))
-                .child(dim(format!("From the list, {count}.")))
+                .child(dim(format!("{count}.")))
                 .child(buttons(forms)),
             part(self.title("Backup", "Bring back a backup", cx))
                 .child(buttons([
@@ -586,12 +656,33 @@ impl Station {
     }
 }
 
+/// Lines of so many cells, which are used up.
+fn in_columns(cells: &mut Vec<AnyElement>, beside: usize) -> Vec<AnyElement> {
+    let mut cells = std::mem::take(cells).into_iter().peekable();
+    let mut lines = Vec::new();
+    while cells.peek().is_some() {
+        let some: Vec<_> = cells.by_ref().take(beside).collect();
+        let empty = beside - some.len();
+        let some = some.into_iter().map(|c| div().flex_1().min_w_0().child(c));
+        let line = div().flex().flex_none().gap(px(20.0)).children(some);
+        let line = line.children((0..empty).map(|_| div().flex_1()));
+        lines.push(line.into_any_element());
+    }
+    lines
+}
+
 fn field_line(name: &str, value: &str, cx: &mut Context<Station>) -> AnyElement {
     let (id, wanted) = (
         SharedString::from(format!("field {name}")),
         name.to_string(),
     );
+    // Days and times are only written in another way.
+    let same = matches!(
+        fields::field(name).map(|f| f.kind),
+        Some(Kind::Date | Kind::Time)
+    );
     let meaning = match fields::meaning(name, value) {
+        meaning if same => meaning,
         meaning if meaning.is_empty() || meaning == value => raw(value).to_string(),
         meaning => format!("{}, {meaning}", raw(value)),
     };

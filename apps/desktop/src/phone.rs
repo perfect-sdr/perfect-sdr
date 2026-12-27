@@ -74,7 +74,7 @@ pub struct Phone {
     /// How the sample signals stood that made room for it. They come back if it does not answer.
     instead_of_samples: Option<Layout>,
     /// The contact that has a page now. Its place in the list may change.
-    contact: Option<String>,
+    pub contact: Option<String>,
     satellite_globe: Globe,
     contact_globe: Globe,
     air_globe: Globe,
@@ -340,7 +340,7 @@ impl Station {
 
     /// Before a field is typed into: opens the page it is on.
     pub fn show_field(&mut self, field: &str) {
-        if self.phone.on && self.screen == Screen::Logbook && FORM.contains(&field) {
+        if self.phone.on && self.screen == Screen::Logbook && crate::log_form::belongs(field) {
             self.open_page(Page::Edit);
         }
     }

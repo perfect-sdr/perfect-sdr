@@ -347,6 +347,11 @@ impl Station {
         is_call(&call).then_some(call)
     }
 
+    /// Shows somebody at QRZ.com in the browser.
+    pub fn open_qrz_page(&mut self, call: &str) {
+        self.shared.open = Some(format!("https://www.qrz.com/db/{}", escape(call)));
+    }
+
     /// Whether somebody waits for an answer about this callsign.
     pub fn is_asking(&self, call: &str) -> bool {
         let asked = self.lookup.asking.as_ref().map(|a| &a.call);
@@ -593,6 +598,36 @@ impl Station {
             left,
             found: 0,
         });
+    }
+
+    /// Asks about these contacts, for what is empty in them.
+    pub fn complete_these(&mut self, ids: &[String]) {
+        if let Err(e) = self.service() {
+            return self.say(match e {
+                "" => "Choose a callbook in the settings first",
+                e => e,
+            });
+        }
+        let mut seen = HashSet::new();
+        let calls = ids.iter().filter_map(|id| self.contact_by_id(id));
+        let calls = calls.map(|c| c.call.clone()).filter(|c| is_call(c));
+        let calls: Vec<String> = calls.filter(|c| seen.insert(c.clone())).collect();
+        let known = |c: &String| self.lookup.kept.contains_key(c);
+        let (known, left): (Vec<String>, Vec<String>) = calls.into_iter().partition(known);
+        self.lookup.failed = 0;
+        self.lookup.refused = None;
+        self.lookup.round = Some(Round {
+            all: known.len() + left.len(),
+            found: 0,
+            left: left.into(),
+        });
+        for call in known {
+            let person = self.lookup.kept.get(&call).cloned().flatten();
+            if let Some(round) = &mut self.lookup.round {
+                round.found += usize::from(person.is_some());
+            }
+            self.complete_waiting(&call, person.as_deref());
+        }
     }
 
     pub fn completing_words(&self) -> String {

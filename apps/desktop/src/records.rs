@@ -13,6 +13,7 @@ use gpui::Context;
 use gpui::PathPromptOptions;
 use std::collections::BTreeMap;
 
+use perfect_sdr_logbook::arrive::Twice;
 use perfect_sdr_logbook::{
     Card, Contact as Entry, Fields, Restore, Store, adif, fields, label, new_id,
 };
@@ -515,6 +516,9 @@ impl Station {
 
     pub fn save_entry(&mut self, id: &str, mut entry: Entry) -> Result<(), String> {
         self.complete_entry(id, &mut entry);
+        if self.entry(id).is_none() {
+            self.fill_new(&mut entry);
+        }
         entry.check()?;
         if let Some(before) = self.entry(id) {
             entry.compare_with(&before);
@@ -631,6 +635,7 @@ impl Station {
                 }
                 entry.set_sent_frequency(number.map(|n| n * 1e6));
             }
+            self.save_groups(&mut entry)?;
             let id = changed.clone().unwrap_or_else(new_id);
             self.save_entry(&id, entry)?;
             Ok(format!("{call} is saved in the logbook"))
@@ -666,11 +671,15 @@ impl Station {
             SENT_MHZ => !self.text("Satellite").trim().is_empty(),
             _ => true,
         };
-        FORM.into_iter().filter(there).collect()
+        FORM.into_iter()
+            .filter(there)
+            .chain(self.group_fields())
+            .collect()
     }
 
     /// Empties the fields for the next contact.
     pub fn clear_form(&mut self) {
+        self.empty_groups();
         // Without a radio the next contact is mostly on the same band.
         let stays = self.changing.take().is_none() && self.types_frequency();
         for field in FORM {
@@ -706,7 +715,9 @@ impl Station {
         ] {
             self.texts.insert(field, text);
         }
-        let sent = self.entry(&c.id).as_ref().map_or(String::new(), sent_mhz);
+        let entry = self.entry(&c.id).unwrap_or_default();
+        self.fill_groups(&entry);
+        let sent = sent_mhz(&entry);
         self.texts.insert(SENT_MHZ, sent);
         self.changing = Some(c.id);
         self.edit("Call");
@@ -868,22 +879,9 @@ impl Station {
 
     // Files
 
+    /// Reads contacts from any file that another logbook writes. Those that are there already are left out.
     pub fn import(&mut self, file: &[u8]) -> Result<String, String> {
-        let store = self.records.contacts.as_ref().map_err(|e| e.clone())?;
-        let found = adif::import(file, store.all().map(|(_, f)| f))?;
-        let count = found.contacts.len();
-        let new = found.contacts.into_iter().map(|c| (new_id(), c.fields));
-        let new = new.collect();
-        change(&mut self.records.contacts, |s| s.put(new))?;
-        self.list_records();
-        let mut text = format!("{} imported", plural(count, "contact"));
-        if found.known > 0 {
-            text += &format!(", {} already there", found.known);
-        }
-        if found.incomplete > 0 {
-            text += &format!(", {} without callsign or date left out", found.incomplete);
-        }
-        Ok(text)
+        self.import_with(file, Twice::LeaveOut)
     }
 
     pub fn import_file(&mut self, path: &Path) -> Result<String, String> {
@@ -1015,7 +1013,10 @@ impl Station {
         let result = match wish {
             FileWish::RestoreExactly => return self.ask(Ask::Restore(path.into())),
             FileWish::Restore => self.restore_file(path, Restore::Missing),
-            _ => self.import_file(path),
+            _ => {
+                let result = self.open_import(path);
+                return self.or_say(result);
+            }
         };
         self.tell(result);
     }

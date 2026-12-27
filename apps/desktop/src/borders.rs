@@ -39,6 +39,8 @@ pub enum Part {
     Messages,
     Transmit,
     Card,
+    /// The chosen contact below the logbook.
+    Details,
     /// Receiving and sending through QO-100.
     Talk,
 }
@@ -66,6 +68,7 @@ impl Part {
             Part::Messages => "messages",
             Part::Transmit => "transmit",
             Part::Card => "card",
+            Part::Details => "contact details",
             Part::Talk => "talk",
         }
     }
@@ -75,7 +78,7 @@ impl Border {
     /// Whether the boxes are side by side.
     fn upright(self) -> bool {
         match self {
-            Border::Part(part) => !matches!(part, Part::Receivers | Part::PassMap),
+            Border::Part(part) => !matches!(part, Part::Receivers | Part::PassMap | Part::Details),
             Border::Rows(_) => false,
             Border::Columns(_) => true,
         }
@@ -128,6 +131,7 @@ impl Station {
             Part::Messages => (sized(400.0, 330.0), sized(480.0, 440.0), (w - 105.0) / 2.0),
             Part::Transmit => (340.0, 440.0, w - 560.0),
             Part::Card => (320.0, 400.0, w - 700.0),
+            Part::Details => (sized(230.0, 170.0), sized(330.0, 262.0), h - 260.0),
             Part::Talk => (330.0, 372.0, w - 620.0),
         }
     }

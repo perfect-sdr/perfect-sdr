@@ -8,6 +8,7 @@
 
 pub mod activity;
 pub mod adif;
+pub mod arrive;
 pub mod cabrillo;
 mod contact;
 pub mod contest;
@@ -17,6 +18,8 @@ mod known;
 pub mod label;
 mod line;
 pub mod link;
+pub mod sheet;
+mod sqlite;
 mod stats;
 mod store;
 

@@ -35,6 +35,7 @@ use crate::correct;
 use crate::files::{self, Folder};
 use crate::keep::Defaults;
 use crate::layouts;
+use crate::log_form::belongs;
 use crate::log_tools::{self, LogTools};
 use crate::mcp;
 use crate::measure::Measuring;
@@ -731,7 +732,12 @@ pub const FORM: [&str; 12] = [
 pub const SENT_MHZ: &str = "Sent on MHz";
 
 /// Switches that are on at the start.
-pub const ON: [&str; 33] = [
+pub const ON: [&str; 38] = [
+    crate::log_table::DETAILS,
+    crate::log_import::PLACES,
+    crate::log_form::SOLAR,
+    crate::log_form::MINE,
+    crate::log_form::PLACES,
     crate::ft8::send::LOG,
     crate::lookup::ITSELF,
     "Controls",
@@ -1378,10 +1384,17 @@ impl Station {
         };
         station.prepare_scan();
         station.texts.extend(log_tools::texts());
+        station.texts.extend(crate::log_table::texts());
+        station.texts.extend(crate::log_form::texts());
         station.texts.extend(crate::ready::texts());
         let words = (crate::sstv_send::WORDS, "{mycall}".to_string());
         station.texts.extend([words]);
         station.options.extend(log_tools::options());
+        station.options.extend(crate::log_table::options());
+        station.options.insert(
+            crate::log_import::TWICE,
+            crate::log_import::twice_entries()[0],
+        );
         station.reload_cards();
         station.defaults = station.defaults();
         station.restore();
@@ -2147,6 +2160,7 @@ impl Station {
         match name {
             words::CHOICE => self.use_language(),
             own::LOGGED_AS => self.choose_shown(),
+            crate::log_import::TWICE => self.weigh_import(),
             "Speed" => {
                 let time = self.row_time();
                 self.radios
@@ -3501,7 +3515,13 @@ impl Station {
                 "enter" => {
                     self.editing = None;
                     match field {
-                        _ if FORM.contains(&field) => self.save_contact(),
+                        crate::log_table::LAYOUT_NAME => self.save_typed_log_layout(),
+                        crate::log_table::VIEW_NAME => self.save_typed_view(),
+                        _ if crate::log_table::is_filter(field) => self.use_filter(),
+                        crate::log_form::GIVEN_FIELD | crate::log_form::GIVEN_VALUE => {
+                            self.give_typed()
+                        }
+                        _ if belongs(field) => self.save_contact(),
                         "Memory name" => self.rename_memory(),
                         log_tools::VALUE => self.save_log_field(),
                         log_tools::NEW_FIELD => self.add_own_field(),
@@ -3529,14 +3549,14 @@ impl Station {
                     }
                     return;
                 }
-                "tab" if let Some(place) = FORM.iter().position(|f| *f == field) => {
-                    let place = there.iter().position(|f| *f == FORM[place]).unwrap_or(0);
+                "tab" if belongs(field) => {
+                    let place = there.iter().position(|f| *f == field).unwrap_or(0);
                     self.editing = reader::beside(&there, place, key.modifiers.shift);
                 }
                 "tab" if let Some(place) = schedule::FIELDS.iter().position(|f| *f == field) => {
                     self.editing = reader::beside(&schedule::FIELDS, place, key.modifiers.shift);
                 }
-                "escape" if self.changing.is_some() && FORM.contains(&field) => {
+                "escape" if self.changing.is_some() && belongs(field) => {
                     self.editing = None;
                     self.clear_form();
                     return;
@@ -3627,6 +3647,9 @@ impl Station {
         }
         let key = &event.keystroke;
         if key.modifiers.secondary(cx) {
+            if self.screen == Screen::Logbook && self.dialog.is_none() && self.log_key(event, cx) {
+                return;
+            }
             if key.key == "l" {
                 self.start_contact();
             }
@@ -3649,6 +3672,9 @@ impl Station {
             return;
         }
         if self.dialog.is_some() {
+            return;
+        }
+        if self.screen == Screen::Logbook && self.log_key(event, cx) {
             return;
         }
         if self.quick_begins(key) {

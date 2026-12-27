@@ -120,7 +120,7 @@ impl Online {
     }
 
     /// State and date of sending.
-    fn sent(self) -> (&'static str, &'static str) {
+    pub fn sent(self) -> (&'static str, &'static str) {
         match self {
             Online::Lotw => ("LOTW_QSL_SENT", "LOTW_QSLSDATE"),
             Online::Eqsl => ("EQSL_QSL_SENT", "EQSL_QSLSDATE"),
@@ -134,7 +134,7 @@ impl Online {
     }
 
     /// State and date of the confirmation, where there are any.
-    fn received(self) -> Option<(&'static str, &'static str)> {
+    pub fn received(self) -> Option<(&'static str, &'static str)> {
         match self {
             Online::Lotw => Some(("LOTW_QSL_RCVD", "LOTW_QSLRDATE")),
             Online::Eqsl => Some(("EQSL_QSL_RCVD", "EQSL_QSLRDATE")),

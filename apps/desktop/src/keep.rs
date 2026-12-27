@@ -83,7 +83,9 @@ fn is_kept(name: &str) -> bool {
     let view = VIEW_OPTIONS.iter().chain(&VIEW_SWITCHES);
     let mut others = NEVER.iter().chain(&ELSEWHERE).chain(&PASSING).chain(view);
     !others.any(|o| *o == name)
-        && !FORM.contains(&name)
+        && !crate::log_form::belongs(name)
+        && !crate::log_table::TYPED.contains(&name)
+        && ![crate::log_form::GIVEN_FIELD, crate::log_form::GIVEN_VALUE].contains(&name)
         && !cards::TYPED.contains(&name)
         && !crate::log_tools::TYPED.contains(&name)
         && !ADDRESSES.contains(&name)

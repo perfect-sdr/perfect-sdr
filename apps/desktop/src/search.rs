@@ -579,7 +579,50 @@ impl Station {
             let title = format!("Logbook: {name}");
             all.push(Function::new(title, "Logbook", name, Kind::Do, run));
         }
-        let more: [Extra; 7] = [
+        for view in self.log_views() {
+            let title = format!("Contacts: {}", view.name);
+            let run = move |s: &mut Self| {
+                s.show(Screen::Logbook);
+                s.choose_log_view(&view.name);
+            };
+            all.push(Function::new(
+                title,
+                "Logbook",
+                "Views and filter",
+                Kind::Do,
+                run,
+            ));
+        }
+        for layout in self.log_layouts() {
+            let title = format!("Columns of the logbook: {}", layout.name);
+            let run = move |s: &mut Self| {
+                s.show(Screen::Logbook);
+                s.choose_log_layout(&layout.name);
+            };
+            all.push(Function::new(title, "Logbook", "Columns", Kind::Do, run));
+        }
+        let more: [Extra; 10] = [
+            ("Import a logbook", "Logbook", "Import", |s| {
+                s.file_wish = Some(FileWish::Import)
+            }),
+            (
+                "Choose all contacts in the list",
+                "Logbook",
+                "Change several",
+                |s| {
+                    s.show(Screen::Logbook);
+                    s.choose_all_contacts();
+                },
+            ),
+            (
+                "Fill in country and zones",
+                "Logbook",
+                "Change several",
+                |s| {
+                    let result = s.fill_places(&s.chosen_contacts(), false);
+                    s.tell(result);
+                },
+            ),
             ("Start the contest", "Logbook", "Contest log", |s| {
                 let result = s.start_contest();
                 s.tell(result);

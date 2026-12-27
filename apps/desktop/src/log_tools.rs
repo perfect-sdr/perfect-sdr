@@ -4,7 +4,7 @@
 //! contacts, labels, whole backups, and contacts that come from other programs. `log_window.rs` shows it.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -14,10 +14,11 @@ use perfect_sdr_logbook::contest::{Again, Session, padded, receive, send};
 use perfect_sdr_logbook::link::{Listener, News, PORTS, Packet, Place as Port};
 use perfect_sdr_logbook::{
     Activity, Backup, Contact as Entry, Fields, Filter, Known, Restore, Stats, activity, adif,
-    cabrillo, fields, is_call, label, new_id, write_safely,
+    cabrillo, fields, is_call, label, new_id, sheet, write_safely,
 };
 
 use crate::files::{self, Folder};
+use crate::log_import::Arrived;
 use crate::print;
 use crate::records::{Ask, plural, today};
 use crate::station::*;
@@ -108,14 +109,17 @@ pub fn entries(name: &str) -> Option<Vec<&'static str>> {
 pub enum Form {
     Adif,
     Xml,
+    /// A table for a spreadsheet.
+    Table,
     Cabrillo,
     For(Activity),
 }
 
 impl Form {
-    pub const ALL: [Form; 6] = [
+    pub const ALL: [Form; 7] = [
         Form::Adif,
         Form::Xml,
+        Form::Table,
         Form::Cabrillo,
         Form::For(Activity::Pota),
         Form::For(Activity::Sota),
@@ -126,6 +130,7 @@ impl Form {
         match self {
             Form::Adif => "ADIF",
             Form::Xml => "ADIF as XML",
+            Form::Table => "Table (CSV)",
             Form::Cabrillo => "Cabrillo",
             Form::For(activity) => activity.label(),
         }
@@ -133,16 +138,20 @@ impl Form {
 }
 
 /// The parts of the window for all this.
-pub const TABS: [&str; 6] = [
+pub const TABS: [&str; 10] = [
     "Statistics",
     "All fields",
     "Change several",
     "Contest log",
     "Files",
     "Other programs",
+    "Columns",
+    "Views and filter",
+    "Import",
+    "New contacts",
 ];
 
-type Cached<K, T> = RefCell<Option<(K, Rc<T>)>>;
+pub type Cached<K, T> = RefCell<Option<(K, Rc<T>)>>;
 
 /// So many backups that were made by themselves are kept.
 const KEPT: usize = 14;
@@ -168,7 +177,23 @@ pub struct LogTools {
     pub tab: usize,
     /// Goes up with every change of the logbook.
     pub revision: u64,
-    found: Cached<(u64, String), Vec<bool>>,
+    found: Cached<(u64, String, u64), Vec<bool>>,
+    pub viewed: Cached<(u64, String, u64), Vec<bool>>,
+    pub sorted: Cached<(u64, String, Vec<usize>), Vec<usize>>,
+    pub widths: Cached<(u64, Vec<String>, Vec<usize>), Vec<(String, f32)>>,
+    /// Ids of the contacts that something is done with together.
+    pub chosen: BTreeSet<String>,
+    /// Every touch chooses one more.
+    pub choosing: bool,
+    /// The line of the table that has to be in sight.
+    pub follow: Option<usize>,
+    /// The part of the details that is open, and the group of fields in the form.
+    pub detail: usize,
+    pub group: Option<&'static str>,
+    /// Own fields that are in the form.
+    pub own_fields: Vec<&'static str>,
+    /// What came with a file and is not in the logbook yet.
+    pub arrived: Option<Arrived>,
     stats: Cached<(u64, Vec<usize>), Stats>,
     contest: Cached<(u64, String), Vec<Entry>>,
     /// Name of the field that is being changed.
@@ -198,7 +223,7 @@ impl LogTools {
     }
 }
 
-fn cached<K: PartialEq, T>(cache: &Cached<K, T>, key: K, make: impl FnOnce() -> T) -> Rc<T> {
+pub fn cached<K: PartialEq, T>(cache: &Cached<K, T>, key: K, make: impl FnOnce() -> T) -> Rc<T> {
     let mut cache = cache.borrow_mut();
     if let Some((_, value)) = cache.as_ref().filter(|c| c.0 == key) {
         return value.clone();
@@ -264,16 +289,24 @@ impl Station {
     /// Which contacts what is typed into the search finds.
     pub fn found_contacts(&self) -> Rc<Vec<bool>> {
         let text = self.text("Search").trim().to_string();
-        let key = (self.log.revision, text);
+        // The last hours are other ones after a while.
+        let moment = if text.contains("last:") {
+            (now() / 600.0) as u64
+        } else {
+            0
+        };
+        let key = (self.log.revision, text, moment);
         cached(&self.log.found, key, || self.find(self.text("Search")))
     }
 
     pub fn find(&self, text: &str) -> Vec<bool> {
         let filter = Filter::read(text);
-        let plain = filter.is_plain();
+        // The newest are first.
+        let mut left = filter.newest.unwrap_or(usize::MAX);
         let fits = |c: &crate::records::Contact| {
-            filter.fits_words(&c.words)
-                && (plain || self.entry(&c.id).is_some_and(|e| filter.fits_fields(&e)))
+            let fits = left > 0 && filter.fits(&c.words, || self.entry(&c.id));
+            left -= usize::from(fits);
+            fits
         };
         self.contacts.iter().map(fits).collect()
     }
@@ -333,13 +366,8 @@ impl Station {
 
     // Many at once
 
-    fn ids_shown(&self) -> Vec<String> {
-        let shown = self.contacts_shown().into_iter();
-        shown.map(|i| self.contacts[i].id.clone()).collect()
-    }
-
     pub fn ask_change_many(&mut self) {
-        let ids = self.ids_shown();
+        let ids = self.log_ids();
         let value = self.text(CHANGED_TO).trim().to_string();
         let checked = field_named(self.text(CHANGED)).and_then(|name| {
             let value = fields::check(&name, &value)?;
@@ -355,7 +383,7 @@ impl Station {
     }
 
     pub fn ask_delete_many(&mut self) {
-        match self.ids_shown() {
+        match self.log_ids() {
             ids if ids.is_empty() => self.say("There is no contact in the list"),
             ids => self.ask(Ask::DeleteMany(ids)),
         }
@@ -389,6 +417,38 @@ impl Station {
             });
         }
         Ok(format!("{what} changed"))
+    }
+
+    /// Changes each of these contacts, with one step back for all of them.
+    pub fn fill_many(
+        &mut self,
+        ids: &[String],
+        what: &str,
+        mut fill: impl FnMut(&str, &mut Entry),
+    ) -> Result<String, String> {
+        let (mut before, mut after) = (Vec::new(), Vec::new());
+        for id in ids {
+            let Some(old) = self.entry(id) else { continue };
+            let mut entry = old.clone();
+            fill(id, &mut entry);
+            if entry != old {
+                entry.compare_with(&old);
+                before.push((id.clone(), Some(old.fields)));
+                after.push((id.clone(), entry));
+            }
+        }
+        if after.is_empty() {
+            return Err("Nothing is missing there".into());
+        }
+        let words = format!("{what} in {}", plural(after.len(), "contact"));
+        self.save_entries(after)?;
+        self.note_before(words.clone(), before);
+        Ok(format!("{words} changed"))
+    }
+
+    /// Notes how contacts were before, for one step back. Those without fields were not there.
+    pub fn note_before(&mut self, what: String, contacts: Vec<(String, Option<Fields>)>) {
+        self.log.before = Some(Before { what, contacts });
     }
 
     pub fn delete_many(&mut self, ids: &[String]) -> Result<String, String> {
@@ -647,6 +707,7 @@ impl Station {
                 named("adx"),
                 adif::export_xml(&entries(), version, &created),
             )],
+            Form::Table => vec![(named("csv"), sheet::write(&entries()))],
             Form::Cabrillo => {
                 let name = format!("{own} {} {}", self.contest_id(), date());
                 vec![((name, "log".into()), self.cabrillo()?)]
@@ -681,7 +742,10 @@ impl Station {
     }
 
     pub fn save_files(&mut self, form: Form) {
-        let result = self.write_files(form, &self.contacts_shown());
+        let ids: BTreeSet<String> = self.log_ids().into_iter().collect();
+        let mut places = self.contacts_shown();
+        places.retain(|i| ids.contains(&self.contacts[*i].id));
+        let result = self.write_files(form, &places);
         self.tell(result.map(|r| r.0));
     }
 
@@ -1008,7 +1072,10 @@ impl Station {
             self.save_entries(vec![(same, entry)])?;
             return Ok(Some(format!("{call} is complete now")));
         }
-        self.save_entries(vec![(named.unwrap_or_else(new_id), new)])?;
+        let id = named.unwrap_or_else(new_id);
+        self.complete_entry(&id, &mut new);
+        self.fill_new(&mut new);
+        self.save_entries(vec![(id, new)])?;
         Ok(Some(format!("{call} is in the logbook")))
     }
 
