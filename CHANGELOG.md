@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.45.1](https://github.com/perfect-sdr/perfect-sdr/compare/v0.45.0...v0.45.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* let a device that was replaced at the remote station stay away ([b99cb91](https://github.com/perfect-sdr/perfect-sdr/commit/b99cb91ec6dbbec78287cbf5ab2c9d70cf6393f7))
+
 ## [0.45.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.44.1...v0.45.0) (2026-12-27)
 
 
