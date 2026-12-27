@@ -474,7 +474,7 @@ const TOOLS: &[Tool] = &[
          after only those that came since. log writes the sender of a message into the logbook. The option FT8 messages, \
          see set, leaves some out. call calls everybody (the option FT8 call to: who shall answer) and answer replies to \
          the message with that number. The rest of the contact follows by itself, sending in the state shows it. It stays \
-         a test in a recording until a person has switched on \"Send on the air\" in the app.",
+         a test in a recording until a person has switched on \"Send on the air\" or, for a transceiver, \"Allow transmitting\" in the app.",
         &[
             (
                 "action",

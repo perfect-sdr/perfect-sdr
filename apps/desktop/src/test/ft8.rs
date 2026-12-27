@@ -15,10 +15,11 @@ use perfect_sdr_engine::ft8::{Message, Protocol, START, sound};
 use perfect_sdr_engine::pluto::made_up::{MadeUp, Setup, Sky};
 use serde_json::{Value, json};
 
-use super::{Device, Running};
+use super::{Device, Running, transceiver};
 use crate::ft8::send::CALL;
 use crate::ft8::{READ, REPORT, SHOWN};
 use crate::station::{Screen, now};
+use crate::transceiver::send::SOUND;
 use crate::transmit::{ON_AIR, REPEATER};
 
 /// The dial frequency of the made-up band. A usual one of FT4 on a band that every stick receives.
@@ -531,4 +532,59 @@ fn a_click_moves_the_own_tone(cx: &mut TestAppContext) {
     }
     assert!(tones[0] < tones[1] || tones[1] == 2_700.0, "{tones:?}");
     assert!(tones[0] > 1_500.0, "{tones:?}");
+}
+
+/// With a transceiver: it is tuned, keyed when the slot begins and let go when the message is over.
+#[gpui::test]
+fn sends_with_a_transceiver(cx: &mut TestAppContext) {
+    let (mut app, told) = transceiver::connected(cx);
+    let own = json!({"values": {"Callsign": "Q0OWN", "Grid locator": "KN41"}});
+    app.call("set", own);
+    app.call("show", json!({"screen": "FT8"}));
+    app.call(
+        "ft8",
+        json!({"action": "start", "mode": "FT4", "frequency_hz": 14.08e6}),
+    );
+    transceiver::allow(&mut app);
+    app.look(|s| s.texts.insert(SOUND, "test:radio".into()));
+    let answer = app.call("ft8", json!({"action": "call"}));
+    assert_eq!(answer["sending"]["on_the_air"], true, "{answer:#}");
+    let keyed = |s: &Value| s["transceiver"]["transmitting"] == json!(true);
+    app.until("it is not keyed", keyed);
+    // Keyed a little before the signal, which begins half a second after the slot.
+    assert!(slot_now().1 < 2.5, "{:?}", slot_now());
+    let state = app.state();
+    let there = &state["transceiver"];
+    assert_eq!(
+        (&there["frequency_hz"], &there["mode"]),
+        (&json!(14.08e6), &json!("USB-D"))
+    );
+    app.until("it is not let go", |s| !keyed(s));
+    // The signal takes five seconds.
+    assert!((4.5..7.4).contains(&slot_now().1), "{:?}", slot_now());
+    assert!(app.look(|s| s.is_ft8_sending()));
+    // Nothing goes out in the slots of the others.
+    let slot = slot_now().0;
+    app.until("it does not call again", keyed);
+    let next = slot_now().0;
+    assert!(
+        next > slot && (next - slot).is_multiple_of(2),
+        "{slot} {next}"
+    );
+    app.call("ft8", json!({"action": "stop_sending"}));
+    app.until("it goes on", |s| !keyed(s));
+    assert!(transceiver::has(&told, "RX"));
+    assert!(app.look(|s| s.contacts.iter().all(|c| c.mode != "FT4")));
+
+    // On another frequency than the receiver nothing is sent.
+    app.call("ft8", json!({"action": "call"}));
+    app.call("transceiver", json!({"frequency_hz": 14.2e6}));
+    app.until("it goes on", |s| {
+        s["ft8"]["sending"]["running"] == json!(false)
+    });
+    assert!(app.look(|s| !s.is_over()));
+    // Neither outside the ham bands.
+    app.call("ft8", json!({"frequency_hz": 13.0e6}));
+    let refused = app.try_call("ft8", json!({"action": "call"})).unwrap_err();
+    assert!(refused.contains("ham bands"), "{refused}");
 }

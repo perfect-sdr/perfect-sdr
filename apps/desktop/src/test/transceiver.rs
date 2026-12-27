@@ -17,7 +17,7 @@ use crate::station::now;
 use crate::transceiver::send::{ALLOWED, SOUND};
 
 /// Every command that was heard, without the semicolon.
-type Told = Arc<Mutex<Vec<String>>>;
+pub type Told = Arc<Mutex<Vec<String>>>;
 
 fn radio() -> (String, Told) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -80,12 +80,12 @@ fn radio() -> (String, Told) {
     (address, told)
 }
 
-fn has(told: &Told, command: &str) -> bool {
+pub fn has(told: &Told, command: &str) -> bool {
     told.lock().unwrap().iter().any(|t| t == command)
 }
 
 /// The app with the made-up radio, connected.
-fn connected(cx: &mut TestAppContext) -> (Running, Told) {
+pub fn connected(cx: &mut TestAppContext) -> (Running, Told) {
     let (address, told) = radio();
     let mut app = Running::start(cx, Device::Computer);
     app.call(
@@ -118,7 +118,7 @@ fn until(app: &mut Running, what: &str, done: impl Fn(&Value) -> bool) {
 }
 
 /// Only a person can do this.
-fn allow(app: &mut Running) {
+pub fn allow(app: &mut Running) {
     app.look(|s| s.toggle(ALLOWED));
     app.wait(0.1);
 }

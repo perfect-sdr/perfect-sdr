@@ -9,6 +9,7 @@ use crate::ft8::send::{CALL, CALLS, LOG};
 use crate::ft8::{DRAWN, Heard, PROTOCOL, PROTOCOLS, READ, REPORT, SHOWN, SHOWN_CHOICES, places};
 use crate::station::*;
 use crate::theme::*;
+use crate::transceiver::send::ALLOWED;
 use crate::transmit::ON_AIR;
 
 /// Lines that a phone draws.
@@ -100,6 +101,9 @@ impl Station {
             content.push(self.switch_line(ON_AIR, ON_AIR, cx));
             let power = self.power_words();
             content.push(self.sheet_slider("Power", Slider::Power, power, cx));
+        }
+        if self.has_transceiver() {
+            content.push(self.switch_line("Send with the transceiver", ALLOWED, cx));
         }
         content.push(self.switch_line("Log finished contacts", LOG, cx));
         content.push(caption("PSK Reporter").into_any_element());

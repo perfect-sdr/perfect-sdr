@@ -9,6 +9,7 @@ use crate::borders::{Border, Part};
 use crate::ft8::send::{CALL, CALLS, LOG};
 use crate::ft8::{DRAWN, Heard, PROTOCOL, READ, REPORT, SHOWN, SHOWN_CHOICES, Worked, places};
 use crate::screen::mhz;
+use crate::transceiver::send::ALLOWED;
 
 /// Widths of the columns of the list: time, strength and what was worked before.
 fn widths() -> [f32; 4] {
@@ -255,6 +256,16 @@ impl Station {
             .flex_none()
             .child(self.label("Log finished contacts", LOG, cx).flex_1())
             .child(checkbox(LOG, self.is_on(LOG)).on_click(Self::act(cx, |s| s.toggle(LOG))));
+        let radio = row()
+            .flex_none()
+            .child(
+                self.label("Send with the transceiver", ALLOWED, cx)
+                    .flex_1(),
+            )
+            .child(
+                checkbox(ALLOWED, self.is_on(ALLOWED))
+                    .on_click(Self::act(cx, |s| s.toggle(ALLOWED))),
+            );
         card()
             .flex_none()
             .gap(px(tight(8.0)))
@@ -267,6 +278,7 @@ impl Station {
             )
             .child(whom)
             .children(self.air_rows(cx))
+            .children(self.has_transceiver().then_some(radio))
             .child(log)
     }
 

@@ -2,15 +2,18 @@
 
 //! Calls and answers in FT8 and FT4. A contact goes on by itself from message to message, but each begins with a press.
 //!
-//! What is sent goes through [`Station::send_message`], so it stays in a recording until sending on the air is allowed.
+//! What is sent goes through [`Station::send_message`] or, with a transceiver, [`Station::send_over`]. So it stays in a
+//! recording until one of them is allowed to transmit.
 
-use perfect_sdr_engine::Message as Sent;
 use perfect_sdr_engine::ft8::{Contact, Message, Protocol, START, Step, sound};
+use perfect_sdr_engine::{Message as Sent, Voice};
 use serde_json::{Value, json};
 
 use super::{Heard, READ, now};
 use crate::choice::At;
 use crate::station::*;
+use crate::transceiver::send::ALLOWED;
+use crate::transmit::is_ham;
 
 /// The switch: whether a finished contact is written down without a press.
 pub const LOG: &str = "Log FT8 contacts";
@@ -21,7 +24,7 @@ pub const CALLS: &[&str] = &["All", "DX", "POTA", "SOTA"];
 pub const HELP: &[(&str, &str)] = &[
     (
         "FT8 sending",
-        "Call CQ calls everybody, Answer goes to the sender of the chosen message. What follows is sent by itself until the contact is complete. It ends after eight times without an answer. The tone lies where nobody was heard; a click on a free place of the waterfall moves it. Until \"Send on the air\" is on, one message goes into a recording.",
+        "Call CQ calls everybody, Answer goes to the sender of the chosen message. What follows is sent by itself until the contact is complete. It ends after eight times without an answer. The tone lies where nobody was heard; a click on a free place of the waterfall moves it. It goes out with an SDR while \"Send on the air\" is on, or with the transceiver while \"Allow transmitting\" is on. Without both, one message goes into a recording.",
     ),
     (
         CALL,
@@ -48,6 +51,22 @@ const SHORT: f64 = 0.7;
 const RISE: usize = 480;
 /// Of finished sound.
 const RATE: u32 = 48_000;
+
+/// The sound card of a transceiver is opened and the radio is keyed in this time, in seconds.
+const KEYED: f64 = 0.4;
+/// The names that radios have for USB with sound from a computer, the usual first.
+const DATA: [&str; 6] = ["USB-D", "DATA-U", "PKTUSB", "DIGU", "DATA-USB", "DIG-U"];
+
+/// Where the messages go.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Way {
+    /// Into a recording.
+    Test,
+    /// To the antenna of an SDR.
+    Air,
+    /// To the transceiver.
+    Radio,
+}
 
 /// How far into a slot one waits for what was read in the slot before, and until when it is worth it to begin.
 fn waits(protocol: Protocol) -> (f64, f64) {
@@ -85,7 +104,7 @@ struct Run {
     owed: bool,
     /// When what is being sent ends.
     out: Option<f64>,
-    on_air: bool,
+    way: Way,
     /// When the other station was first heard for us, or answered.
     since: Option<f64>,
 }
@@ -131,7 +150,37 @@ impl Station {
     /// Whether what is on its way now is of this screen.
     fn is_ft8_out(&self) -> bool {
         let run = self.ft8.sending.run.as_ref();
-        self.is_testing() && run.is_some_and(|r| r.out.is_some())
+        run.is_some_and(|r| {
+            let runs = match r.way {
+                Way::Radio => self.is_over(),
+                _ => self.is_testing(),
+            };
+            runs && r.out.is_some()
+        })
+    }
+
+    /// Whether a transceiver is there that may transmit.
+    fn is_radio_allowed(&self) -> bool {
+        self.is_on(ALLOWED) && self.has_transceiver()
+    }
+
+    pub fn has_transceiver(&self) -> bool {
+        self.is_on(crate::transceiver::SWITCH) && self.transceiver_hz().is_some()
+    }
+
+    fn transceiver_hz(&self) -> Option<f64> {
+        let status = &self.transceiver.status;
+        let is_there = status.connection == perfect_sdr_rig::Connection::Connected;
+        status.frequency.filter(|_| is_there)
+    }
+
+    /// The way of the next message. An SDR that may send goes first.
+    fn ft8_way(&self) -> Way {
+        match (self.sends_on_air(), self.is_radio_allowed()) {
+            (true, _) => Way::Air,
+            (_, true) => Way::Radio,
+            _ => Way::Test,
+        }
     }
 
     /// The own signal, lowest tone and width in Hz, for the waterfall.
@@ -223,10 +272,14 @@ impl Station {
         if sound(protocol, &message, USUAL, 12_000).is_none() {
             return Err(format!("\"{message}\" cannot be sent in FT8 or FT4"));
         }
-        if self.is_testing() && !self.is_ft8_out() {
+        if (self.is_testing() || self.is_over()) && !self.is_ft8_out() {
             return Err("Something is being sent already".into());
         }
+        let way = self.ft8_way();
         self.stop_ft8();
+        if way == Way::Radio {
+            self.tune_radio_for_ft8(dial + self.ft8_shift())?;
+        }
         if !self.is_on(READ) {
             self.read_ft8();
         }
@@ -254,15 +307,32 @@ impl Station {
             tries: 0,
             owed: true,
             out: None,
-            on_air: false,
+            way,
         });
         Ok(())
+    }
+
+    /// Brings the transceiver to the frequency of the receiver, in USB for the sound of a computer if it has that.
+    fn tune_radio_for_ft8(&mut self, hz: f64) -> Result<(), String> {
+        if !is_ham(hz) {
+            return Err("Outside the ham bands, so nothing is sent".into());
+        }
+        self.set_transceiver(Some(hz), Some(Mode::Usb))?;
+        let modes = &self.transceiver.status.portrait.modes;
+        let has = |name: &&&str| modes.iter().any(|m| m.eq_ignore_ascii_case(name));
+        match DATA.iter().find(has) {
+            Some(name) => self.set_transceiver_mode(name),
+            None => Ok(()),
+        }
     }
 
     /// Ends calling and answering, and what is being sent for it at once.
     pub fn stop_ft8(&mut self) {
         if self.is_ft8_out() {
-            self.stop_sending();
+            match self.ft8.sending.run.as_ref().map(|r| r.way) {
+                Some(Way::Radio) => self.stop_over(),
+                _ => self.stop_sending(),
+            }
         }
         self.end_ft8();
     }
@@ -272,7 +342,7 @@ impl Station {
         let Some(run) = self.ft8.sending.run.take() else {
             return;
         };
-        if !run.on_air || !run.contact.is_complete() || !self.is_on(LOG) {
+        if run.way == Way::Test || !run.contact.is_complete() || !self.is_on(LOG) {
             return;
         }
         let Some(call) = run.contact.with().map(str::to_string) else {
@@ -326,9 +396,9 @@ impl Station {
     /// Sends what is next when its slot begins. Runs with every tick.
     pub(super) fn follow_ft8_sending(&mut self) {
         let time = now();
-        let (reads, allowed) = (self.is_on(READ), self.sends_on_air());
+        let (reads, way) = (self.is_on(READ), self.ft8_way());
         let (dial, protocol) = (self.ft8_dial(), self.ft8_protocol());
-        let busy = self.is_testing();
+        let busy = self.is_testing() || self.is_over();
         let read = self.ft8.last.map(|l| l.0);
         let Some(run) = &mut self.ft8.sending.run else {
             return;
@@ -338,7 +408,7 @@ impl Station {
                 return;
             }
             run.out = None;
-            let (cut, tested) = (time < until - SHORT, !run.on_air);
+            let (cut, tested) = (time < until - SHORT, run.way == Way::Test);
             run.contact.sent();
             if tested {
                 self.ft8.sending.run = None;
@@ -352,7 +422,7 @@ impl Station {
             }
         }
         let moved = dial.is_none_or(|d| (d - run.dial).abs() > NEAR) || protocol != run.protocol;
-        if moved || !reads || (run.on_air && !allowed) || run.contact.step() == Step::Done {
+        if moved || !reads || run.way != way || run.contact.step() == Step::Done {
             return self.end_ft8();
         }
         let (number, into) = slot_at(run.protocol, time);
@@ -381,6 +451,9 @@ impl Station {
         let Some(message) = run.contact.message() else {
             return self.end_ft8();
         };
+        if way == Way::Radio && !self.transceiver.status.settled {
+            return;
+        }
         if let Err(why) = self.send_ft8(&message, protocol, into) {
             self.end_ft8();
             return self.say(why);
@@ -389,7 +462,6 @@ impl Station {
             run.last = Some(number);
             run.tries += 1;
             run.owed = false;
-            run.on_air = allowed;
             let slot = number as f64 * run.protocol.slot();
             run.out = Some(slot + START + run.protocol.length());
         }
@@ -398,12 +470,29 @@ impl Station {
     fn send_ft8(&mut self, message: &Message, protocol: Protocol, into: f64) -> Result<(), String> {
         let tone = self.ft8.sending.tone.unwrap_or(USUAL);
         let whole = sound(protocol, message, tone, RATE).ok_or("This cannot be sent")?;
+        if self.ft8_way() == Way::Radio {
+            return self.send_ft8_over(whole, into);
+        }
         self.at(At::On(Screen::Ft8), |s| {
             if s.receiver().is_none_or(|r| r.mode != Mode::Usb) {
                 return Err("FT8 and FT4 are sent in USB, choose it first".into());
             }
             s.send_message(Sent::Sound(part(&whole, into).into()))
         })
+    }
+
+    /// Sends with the transceiver. If there is no time to key it before the signal has to begin, the beginning is missing.
+    fn send_ft8_over(&mut self, whole: Vec<f32>, into: f64) -> Result<(), String> {
+        let dial = self.ft8_dial().ok_or("Connect a radio first")? + self.ft8_shift();
+        let there = self.transceiver_hz();
+        if there.is_none_or(|hz| (hz - dial).abs() > NEAR) {
+            return Err("The transceiver is on another frequency than the receiver".into());
+        }
+        let late = (into + KEYED - START).max(0.0);
+        let at = now() - into + START + late;
+        // No silence before it: the radio begins at the right moment.
+        let sound = part(&whole, START - LEAD + late);
+        self.send_over("FT8", Voice::Samples(sound), Some(at))
     }
 
     /// What is or would be sent, and when.
@@ -413,18 +502,19 @@ impl Station {
             None => "a free tone".into(),
         };
         let Some(run) = &self.ft8.sending.run else {
-            let about = match self.sends_on_air() {
-                true => format!("On the air at {tone}"),
-                false => format!("Into a recording, at {tone}"),
+            let about = match self.ft8_way() {
+                Way::Air => format!("On the air at {tone}"),
+                Way::Radio => format!("With the transceiver at {tone}"),
+                Way::Test => format!("Into a recording, at {tone}"),
             };
             return ["Nothing is being sent".into(), about];
         };
         let message = run.contact.message().map(|m| m.to_string());
         let message = message.unwrap_or_default();
         if self.is_ft8_out() {
-            let how = match self.is_on_air() {
-                true => "On the air",
-                false => "Into a recording",
+            let how = match run.way {
+                Way::Test => "Into a recording",
+                _ => "On the air",
             };
             return [message, format!("{how} now, at {tone}")];
         }
@@ -447,7 +537,7 @@ impl Station {
             "message": run.and_then(|r| r.contact.message()).map(|m| m.to_string()),
             "with": run.and_then(|r| r.contact.with()),
             "now": self.is_ft8_out(),
-            "on_the_air": self.sends_on_air(),
+            "on_the_air": self.ft8_way() != Way::Test,
             "tries": run.map(|r| r.tries),
             "tone_hz": self.ft8.sending.tone,
             "status": words[1],

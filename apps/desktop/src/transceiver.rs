@@ -297,7 +297,7 @@ impl Station {
         self.set_transceiver(Some(here.received), Some(here.mode))
     }
 
-    fn set_transceiver(&mut self, hz: Option<f64>, mode: Option<Mode>) -> Result<(), String> {
+    pub fn set_transceiver(&mut self, hz: Option<f64>, mode: Option<Mode>) -> Result<(), String> {
         let there = self.connected_transceiver()?;
         // Its data modes sound the same and stay.
         self.transceiver

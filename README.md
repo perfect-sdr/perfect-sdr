@@ -554,8 +554,9 @@ of this screen is tuned to its usual frequency and reading begins. It goes on wi
 - "Call CQ" calls everybody, "Answer" replies to the chosen message. The rest of the contact goes on by itself, from the reports
   to the goodbye, and is then written into the logbook. After eight times without an answer it ends, and Escape ends it at once.
 - The own signal lies where nobody was heard. A click on a free place of the waterfall moves it.
-- Sending needs a radio that can transmit and the switch "Send on the air", which is off at every start. Until then one message
-  goes into a recording.
+- It sends with an SDR that can transmit, after "Send on the air" was switched on, or with a transceiver, after "Allow
+  transmitting" was. Both are off at every start. The transceiver is tuned to the receiver's frequency and put into its data
+  mode. Without either, one message goes into a recording.
 - **Report to PSK Reporter** tells [pskreporter.info](https://pskreporter.info) every five minutes who you hear, with your callsign
   and grid locator. It is off until you switch it on, and recordings are never reported.
 
