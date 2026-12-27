@@ -1919,6 +1919,7 @@ impl Station {
                 let filter = Filter {
                     band: band.and_then(band_name),
                     class: mode.and_then(Class::named),
+                    ..Default::default()
                 };
                 let list = given.text("load_names")?;
                 let list = list

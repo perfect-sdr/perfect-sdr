@@ -60,6 +60,60 @@ impl Class {
     }
 }
 
+/// The single modes that awards tell apart. The names are those of ADIF.
+pub const MODES: [&str; 28] = [
+    "SSB",
+    "AM",
+    "FM",
+    "DV",
+    "CW",
+    "RTTY",
+    "SSTV",
+    "ATV",
+    "FAX",
+    "PSK",
+    "FT8",
+    "FT4",
+    "FT2",
+    "JT65",
+    "JT9",
+    "JT4",
+    "JTDX",
+    "Q65",
+    "MSK144",
+    "FSK441",
+    "FST4",
+    "JS8",
+    "MFSK",
+    "OLIVIA",
+    "CONTESTIA",
+    "HELL",
+    "PACKET",
+    "VARA",
+];
+
+/// The single mode of a mode, as ADIF or a receiver calls it: "USB" is "SSB", and "PSK31" is "PSK".
+pub fn mode_name(text: &str) -> Option<&'static str> {
+    let text = text.trim().to_uppercase();
+    let name = match text.as_str() {
+        "USB" | "LSB" => "SSB",
+        "NFM" | "WFM" => "FM",
+        "DIGITALVOICE" | "DMR" | "C4FM" | "DSTAR" | "D-STAR" | "FREEDV" | "M17" => "DV",
+        "CWR" | "PCW" => "CW",
+        "PKT" | "AX.25" => "PACKET",
+        "HFSK" | "ASCI" => "RTTY",
+        text if text.starts_with("PSK") || text.starts_with("QPSK") || text.starts_with("BPSK") => {
+            "PSK"
+        }
+        text => MODES.into_iter().find(|m| {
+            // Kinds of a mode have a number behind the name, as JT65B or OLIVIA 8/500.
+            let rest = text.strip_prefix(m);
+            rest.is_some_and(|r| r.is_empty() || m.len() > 3 && !r.starts_with('-'))
+        })?,
+    };
+    MODES.into_iter().find(|m| *m == name)
+}
+
 /// A way in which the other station confirmed a contact.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Proof {
@@ -187,6 +241,12 @@ pub struct Qso {
     /// One of [`BANDS`], or [`SATELLITE`].
     pub band: Option<&'static str>,
     pub class: Option<Class>,
+    /// One of [`MODES`].
+    pub mode: Option<&'static str>,
+    /// The day as 20261224, or 0.
+    pub date: u32,
+    /// Date and time as 20261224214700, to sort by.
+    pub at: u64,
     /// Through a repeater on the ground or the internet, which no award takes.
     pub relayed: bool,
     pub entity: Option<u16>,
@@ -239,6 +299,12 @@ impl Qso {
         let part = found.and_then(|p| p.part).filter(|p| p.continent == "EU");
         let european = part.or(whole.filter(|e| e.continent == "EU"));
         let way = contact.get("PROP_MODE").trim().to_uppercase();
+        let digits = |name: &str, places: usize| {
+            let text = contact.get(name).trim();
+            let number = text.parse::<u64>().ok().filter(|_| text.len() <= places);
+            number.map_or(0, |n| n * 10_u64.pow((places - text.len()) as u32))
+        };
+        let date = digits("QSO_DATE", 8);
         let satellite = way == "SAT" || !contact.get("SAT_NAME").is_empty();
         Self {
             id: id.into(),
@@ -247,6 +313,9 @@ impl Qso {
                 false => band_name(&contact.band()),
             },
             class: Class::of(contact.get("MODE")).or(Class::of(contact.mode())),
+            mode: mode_name(contact.mode()).or(mode_name(contact.get("MODE"))),
+            date: date as u32,
+            at: date * 1_000_000 + digits("TIME_ON", 6),
             relayed: matches!(way.as_str(), "RPT" | "ECH" | "INTERNET"),
             entity,
             european: european.map(|e| e.prefix.clone()),
@@ -282,6 +351,16 @@ impl Qso {
             name.strip_prefix(award)
                 .is_some_and(|rest| rest.is_empty() || rest.starts_with('_'))
         })
+    }
+
+    /// Whether credit for such an award was asked for or given. `field` is that of ADIF.
+    pub(crate) fn names_credit(&self, field: &str, credit: &str) -> bool {
+        let all = self.contact.get(field);
+        !all.is_empty()
+            && all.split(',').any(|c| {
+                let name = c.split(':').next().unwrap_or_default().trim();
+                name.eq_ignore_ascii_case(credit)
+            })
     }
 
     /// As 20261224.
@@ -415,5 +494,18 @@ pub(crate) mod test {
         assert_eq!(band_name("20M"), Some("20 m"));
         assert_eq!(Class::of("nfm"), Some(Class::Phone));
         assert_eq!(Class::of("RTTY"), Some(Class::Digital));
+        for (mode, name) in [
+            ("usb", Some("SSB")),
+            ("PSK31", Some("PSK")),
+            ("OLIVIA 8/500", Some("OLIVIA")),
+            ("JT65B", Some("JT65")),
+            ("FT4", Some("FT4")),
+            ("AMTORFEC", None),
+            ("", None),
+        ] {
+            assert_eq!(mode_name(mode), name, "{mode}");
+        }
+        let q = qso("CALL=W1AW QSO_DATE=20261224 TIME_ON=2147 MODE=MFSK SUBMODE=FT4");
+        assert_eq!((q.at, q.mode), (20261224214700, Some("FT4")));
     }
 }
