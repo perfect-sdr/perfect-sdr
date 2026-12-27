@@ -13,6 +13,7 @@ mod card_editor;
 mod desk;
 mod desk_screens;
 mod desk_settings;
+mod ft8_page;
 mod listen;
 mod log_places;
 mod logbook;
@@ -546,6 +547,7 @@ impl Station {
             (None, Screen::Scan) => self.scan_wide(cx),
             (None, Screen::Spots) => self.spots_wide(cx),
             (None, Screen::Sstv) => self.sstv_page(cx),
+            (None, Screen::Ft8) => self.ft8_page(cx),
             (None, Screen::Propagation) => self.propagation_page(cx),
             (None, Screen::Transmit) => self.transmit_page(cx),
         };
@@ -603,6 +605,7 @@ impl Station {
             ("Scan", "spec", Screen::Scan),
             ("DX spots", "tag", Screen::Spots),
             ("SSTV", "sstv", Screen::Sstv),
+            ("FT8", "ft8", Screen::Ft8),
             ("Propagation", "map", Screen::Propagation),
         ];
         // Beside the waterfall it is a part of the Listen screen.
@@ -817,6 +820,7 @@ impl Station {
                     "Scan" => "Scan tab",
                     "DX spots" => "DX spots tab",
                     "SSTV" => "SSTV tab",
+                    "FT8" => "FT8 tab",
                     "Propagation" => "Propagation tab",
                     "Transmit test" => "Transmit tab",
                     _ => return None,

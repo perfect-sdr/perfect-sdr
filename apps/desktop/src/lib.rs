@@ -19,6 +19,7 @@ mod correct;
 mod dialogs;
 mod draw;
 mod files;
+mod ft8;
 mod help;
 mod icons;
 #[cfg(target_os = "ios")]

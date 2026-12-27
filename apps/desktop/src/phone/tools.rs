@@ -77,6 +77,9 @@ impl Station {
             tool("sstv", "SSTV pictures", "Pictures sent by radio")
                 .on_click(Self::act(cx, |s| s.open_tool(Screen::Sstv)))
                 .into_any_element(),
+            tool("ft8", "FT8 and FT4", "Short messages from far away")
+                .on_click(Self::act(cx, |s| s.open_tool(Screen::Ft8)))
+                .into_any_element(),
             tool("map", "Propagation", "Which bands are open now")
                 .on_click(Self::act(cx, |s| s.open_tool(Screen::Propagation)))
                 .into_any_element(),

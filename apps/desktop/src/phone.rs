@@ -21,6 +21,7 @@ use crate::windows::{Inside, Module};
 
 mod air;
 mod awards;
+mod ft8;
 pub mod globe;
 mod kit;
 mod listen;
@@ -262,6 +263,7 @@ impl Station {
         let home = match self.screen {
             Screen::Receive => "Listen",
             Screen::Sstv => "Pictures",
+            Screen::Ft8 => "FT8",
             Screen::Transmit => "Test",
             screen => screen.label(),
         };
@@ -441,6 +443,7 @@ impl Station {
                 Screen::Scan => self.scan_page(cx),
                 Screen::Spots => self.spots_page(cx),
                 Screen::Sstv => self.pictures_page(area, cx),
+                Screen::Ft8 => self.ft8_phone(area, cx),
                 Screen::Transmit => self.test_page(cx),
                 Screen::Propagation => self.air_page(cx),
             },
@@ -523,7 +526,7 @@ impl Station {
         let small = self.editing.is_some();
         match (self.phone.page, self.screen) {
             _ if small => 0.0,
-            (Page::ScanRun, _) | (Page::Home, Screen::Scan | Screen::Sstv) => 66.0,
+            (Page::ScanRun, _) | (Page::Home, Screen::Scan | Screen::Sstv | Screen::Ft8) => 66.0,
             (Page::Home, Screen::Transmit) if self.phone.morse => 66.0,
             (Page::Home, Screen::Transmit) => 84.0,
             (Page::Recordings, _) if self.tape().is_some() => 166.0,

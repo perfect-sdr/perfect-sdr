@@ -8,6 +8,7 @@
 mod awards;
 mod cards;
 mod everywhere;
+mod ft8;
 mod on_air;
 mod online_logs;
 mod own;

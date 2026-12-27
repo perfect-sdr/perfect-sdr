@@ -7,8 +7,8 @@ A software-defined radio application for ham radio operators, written in Rust wi
 
 It receives with RTL-SDR sticks on USB or over the network, up to four at once, with a live spectrum and waterfall for each, and
 plays FM, AM, SSB and Morse code (CW). It records the sound and the raw signal, and can go back a minute to play a signal you
-missed. It shows where satellites are and when they pass, and follows their Doppler shift. It decodes SSTV pictures, writes down
-Morse code, scans whole bands, shows the shortwave conditions, and keeps a logbook with QSL cards, memories and your settings.
+missed. It shows where satellites are and when they pass, and follows their Doppler shift. It decodes SSTV pictures, FT8 and
+FT4, writes down Morse code, scans whole bands, shows the shortwave conditions, and keeps a logbook with QSL cards, memories and your settings.
 
 It runs on Linux, macOS, Windows and Android, and on the iPad and the iPhone if you build it yourself. With an ADALM-Pluto
 it [sends on the air](#send-on-the-air), also through QO-100. Without one the Transmit part of the Listen screen records the signal you would send, so
@@ -464,6 +464,28 @@ In CW the Listen screen writes down the Morse code you hear, below the waterfall
   mistake of the sender.
 - Volume, squelch and noise reduction do not affect it. Very weak signals and crowded frequencies give wrong letters.
 
+### FT8 and FT4
+
+The FT8 screen reads the short messages of FT8 and FT4, everybody in a channel of 4 kHz at once. Choose a band there: the receiver
+of this screen is tuned to its usual frequency and reading begins. It goes on without sound while another screen is open.
+
+- The callsigns stand on the waterfall beside their signals, and all messages in a list with the time, the strength and the tone.
+  Click one to see who and how far away it is.
+- **Add to logbook** writes the sender into the logbook, with time, frequency, mode, grid locator and reports. The list tells
+  who is in there already, on this band or on another one.
+- **CQ** and **For me** show only calls to everybody or messages for your callsign.
+- Signals down to about 20 dB below the noise are read, also several on top of each other.
+- All stations send at the same moments, so the clock of the computer has to be right to about a second. The screen says so if it
+  is not. Recordings of FT8 can be read too, there the app finds the moments by the signals.
+- **Report to PSK Reporter** tells [pskreporter.info](https://pskreporter.info) every five minutes who you hear, with your callsign
+  and grid locator. It is off until you switch it on, and recordings are never reported.
+
+To read WAV recordings of single slots without the app:
+
+```bash
+cargo run --release -p perfect-sdr-dsp --example ft8 -- recording.wav
+```
+
 ### SSTV pictures
 
 Tune to a station that sends pictures, for example the ISS on 145.800 MHz in NFM. The SSTV screen draws each picture while it
@@ -500,7 +522,7 @@ In this folder Claude Code finds it by itself (`.mcp.json`), elsewhere:
 claude mcp add --transport http perfect-sdr http://127.0.0.1:7373/mcp
 ```
 
-An assistant can read the state, update the app, scan bands, use radios, receivers, screens, switches and options, search and change the logbook and the memories, find and run every function that Ctrl+K knows, look at SSTV pictures, measure and record the sound of
+An assistant can read the state, update the app, scan bands, use radios, receivers, screens, switches and options, search and change the logbook and the memories, find and run every function that Ctrl+K knows, look at SSTV pictures, read FT8 and FT4, measure and record the sound of
 each side, measure and identify signals, and take pictures of the window (only on Linux). For everything else it can click and type in the window.
 Without a password any program on this computer can connect while it is on. With an **MCP password** they have to send it, and
 **Add to Claude Code** copies a command that does. No web page can connect, and no other computer unless you allow it: enter its
@@ -544,7 +566,7 @@ The microphone can only be switched on by hand, in the app.
 
 | Crate | Contents |
 |---|---|
-| `crates/dsp` | Filters, demodulators, modulators, Morse code, gain control, noise reduction, spectrum, SSTV decoder, kinds of signals, beacon and siren of QO-100. Pure computation |
+| `crates/dsp` | Filters, demodulators, modulators, Morse code, gain control, noise reduction, spectrum, SSTV decoder, FT8 and FT4, kinds of signals, beacon and siren of QO-100. Pure computation |
 | `crates/orbit` | Positions, passes and Doppler shift of satellites. Pure computation |
 | `crates/propagation` | Shortwave conditions: beacons, reception reports, sun and magnetic field. Pure computation |
 | `crates/cluster` | Who is on the air where: DX cluster over telnet, answers of POTA and PSK Reporter, filters and alarms |
@@ -576,7 +598,7 @@ each screen. A new screen or tool starts from `receiver()` or `current()`, says 
 with one by itself, as the scan does, and never takes "the first" or "the last" one. What runs in the background names its
 screen with `At::On`, because another one may be open.
 
-The desktop app has one full screen per job: Receive, Scan, Satellites, Propagation, SSTV, Logbook, QSL cards, DX spots, Awards; the transmitter and the log are parts of Receive (`tablet/beside.rs`). The screens are in the menu at
+The desktop app has one full screen per job: Receive, Scan, Satellites, Propagation, SSTV, FT8, Logbook, QSL cards, DX spots, Awards; the transmitter and the log are parts of Receive (`tablet/beside.rs`). The screens are in the menu at
 the left with Recordings, Search and Settings, and the radios keep playing when the screen changes. In `apps/desktop/src`, `station.rs` holds the state and what the controls
 do. `screen.rs` draws the window. `tablet.rs` and the files in `tablet` lay out the screens for the computer and the iPad: both have the
 same menu, `desk.rs` and `desk_screens.rs` hold what only a computer has, and `tight`, `wide` and `letters` in `theme.rs` make sizes smaller for

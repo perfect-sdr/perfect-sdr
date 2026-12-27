@@ -403,6 +403,15 @@ impl Station {
             ));
         }
 
+        for (name, hz) in crate::ft8::places(self.ft8_protocol()) {
+            let run = move |s: &mut Self| {
+                s.show(Screen::Ft8);
+                s.read_ft8_at(hz);
+            };
+            let name = format!("Read {} on {name}", self.ft8_protocol().name());
+            all.push(Function::new(name, "FT8", "FT8 bands", Kind::Do, run));
+        }
+
         // Things to do that are only beside a list, in a menu or on a key.
         let more: [Extra; 16] = [
             ("Look up callsign", "Awards", "Look up", |s| {

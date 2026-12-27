@@ -6,8 +6,8 @@
 //! A screen on which nobody chose goes along with Receive. The windows of the parts belong to the screens the parts come
 //! from. [`Station::receiver`] is the receiver of the screen that is meant at the moment, see [`At`].
 //!
-//! A radio plays one receiver at a time: the one that was chosen or tuned last, on whichever screen. Only SSTV leaves the
-//! sound alone, because its receiver is decoded without being heard.
+//! A radio plays one receiver at a time: the one that was chosen or tuned last, on whichever screen. Only SSTV and FT8
+//! leave the sound alone, because their receivers are decoded without being heard.
 
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -134,9 +134,9 @@ impl Station {
         }
     }
 
-    /// Lets the radio of the selected receiver play that one, unless it is only there for pictures.
+    /// Lets the radio of the selected receiver play that one, unless it is only there for pictures or FT8.
     pub fn play_selected(&mut self) {
-        if self.place() != Screen::Sstv
+        if !matches!(self.place(), Screen::Sstv | Screen::Ft8)
             && let Some(rx) = self.receiver_mut()
         {
             rx.played = next_number();

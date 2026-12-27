@@ -183,6 +183,7 @@ const MENUS: [(&str, &[Line]); 8] = [
             Line::Screen(Screen::Cards, "cmd-8"),
             Line::Screen(Screen::Spots, "cmd-9"),
             Line::Screen(Screen::Awards, "cmd-0"),
+            Line::Screen(Screen::Ft8, "cmd-d"),
             Gap,
             Switch("Controls", "Controls"),
             Switch("Log beside the waterfall", "Log part"),

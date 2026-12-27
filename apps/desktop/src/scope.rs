@@ -6,6 +6,7 @@
 //! newest one has to be sent to the graphics card for a new row. Zooming or other colors draw them again.
 
 mod area;
+mod notes;
 mod spots;
 
 use std::collections::VecDeque;
@@ -20,6 +21,7 @@ use image::{Frame, RgbaImage};
 use perfect_sdr_engine::SpectrumFrame;
 
 pub use area::{Area, Spot};
+pub use notes::Note;
 pub use spots::Flag;
 
 use crate::theme::{clear, hue, small, theme};

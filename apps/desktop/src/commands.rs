@@ -186,7 +186,7 @@ const TOOLS: &[Tool] = &[
             (
                 "screen",
                 "string",
-                "Do it for this screen instead of the open one: Receive, Scan, Satellites, Propagation, SSTV, Logbook, DX spots or Transmit",
+                "Do it for this screen instead of the open one: Receive, Scan, Satellites, Propagation, SSTV, FT8, Logbook, DX spots or Transmit",
             ),
             ("action", "string", "add, close or set (default)"),
             ("radio", "string", "For add: id of the radio"),
@@ -228,7 +228,7 @@ const TOOLS: &[Tool] = &[
             (
                 "screen",
                 "string",
-                "Receive, Scan, Satellites, Propagation, SSTV, Logbook, QSL cards, DX spots, Awards or Transmit. On a computer Transmit is a part of \
+                "Receive, Scan, Satellites, Propagation, SSTV, FT8, Logbook, QSL cards, DX spots, Awards or Transmit. On a computer Transmit is a part of \
                  Receive; the switches Controls, Log part and Transmit part open and close its parts",
             ),
             (
@@ -440,6 +440,35 @@ const TOOLS: &[Tool] = &[
                 "Its id from state. Default: the radio of the selected receiver",
             ),
             ("clear", "boolean", "Forget the text after this answer"),
+        ],
+    ),
+    tool(
+        "ft8",
+        false,
+        "Reads FT8 and FT4 with the receiver of the FT8 screen, everybody in the channel at once, whatever screen is open. \
+         The clock of the computer must be right. start begins at frequency_hz or where the receiver is, in USB: usual are \
+         14.074 MHz for FT8 and 14.08 for FT4. A slot lasts 15 or 7.5 seconds. list gives the newest messages first, with \
+         after only those that came since. log writes the sender of a message into the logbook. The option FT8 messages, \
+         see set, leaves some out. Nothing is sent.",
+        &[
+            (
+                "action",
+                "string",
+                "list (default), start, stop, clear or log",
+            ),
+            ("mode", "string", "FT8 or FT4"),
+            (
+                "frequency_hz",
+                "number",
+                "Where the receiver is tuned, the dial frequency in USB",
+            ),
+            ("number", "number", "For log: the number of the message"),
+            (
+                "after",
+                "number",
+                "For list: the number of the last message that is known",
+            ),
+            ("count", "number", "Messages in the list, default 50"),
         ],
     ),
     tool(
@@ -965,7 +994,7 @@ const CHANGED_CONTACT: &[(&str, &str, &str)] = contact_arguments!(
 );
 
 /// The switches that are off at the start; [`ON`] has the others.
-const OFF: [&str; 33] = [
+const OFF: [&str; 35] = [
     crate::rotor::SWITCH,
     crate::rotor::FOLLOW,
     crate::rotor::PARK_AFTER,
@@ -973,6 +1002,8 @@ const OFF: [&str; 33] = [
     cluster::SKIMMERS,
     cluster::POTA,
     crate::transmit::ON_AIR,
+    crate::ft8::READ,
+    crate::ft8::REPORT,
     crate::tablet::ALL_COLUMNS,
     qo100::AIM,
     journal::SWITCH,
@@ -1394,6 +1425,17 @@ impl Station {
             "morse" => {
                 let device = self.connected(given.text("radio")?)?;
                 return self.morse_command(device, given.truth("clear")? == Some(true));
+            }
+            "ft8" => {
+                let mode = match given.text("mode")? {
+                    Some(name) => Some(find("mode", &name, crate::ft8::PROTOCOLS, |m| m).copied()?),
+                    None => None,
+                };
+                let place = (mode, given.number("frequency_hz")?);
+                let whole = |name| Ok::<_, String>(given.whole(name)?.map(|n| n as u64));
+                let count = given.whole("count")?.unwrap_or(50);
+                let list = (whole("number")?, whole("after")?, count);
+                return self.ft8_command(given.text("action")?.as_deref(), place, list);
             }
             "public_radios" => {
                 self.load_shared();
@@ -2537,6 +2579,7 @@ impl Station {
             "playing": self.playback_state(),
             "schedule": self.schedule_state(),
             "sstv": self.picture_state(),
+            "ft8": self.ft8_state(),
             "transceiver": self.transceiver_state(),
             "rotator": self.rotator_state(),
             "screen": self.screen.label(),
@@ -2908,6 +2951,7 @@ mod tests {
             include_str!("panels.rs"),
             include_str!("scan.rs"),
             include_str!("sstv.rs"),
+            include_str!("ft8.rs"),
             include_str!("talk.rs"),
         ]
         .concat();

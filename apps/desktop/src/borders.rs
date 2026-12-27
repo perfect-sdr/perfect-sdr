@@ -34,6 +34,8 @@ pub enum Part {
     PassMap,
     Frequencies,
     Picture,
+    /// What was read in FT8.
+    Messages,
     Transmit,
     Card,
     /// Receiving and sending through QO-100.
@@ -60,6 +62,7 @@ impl Part {
             Part::PassMap => "pass map",
             Part::Frequencies => "frequencies",
             Part::Picture => "picture",
+            Part::Messages => "messages",
             Part::Transmit => "transmit",
             Part::Card => "card",
             Part::Talk => "talk",
@@ -121,6 +124,7 @@ impl Station {
                 let usual = (w * 0.36).min((h - below) / SHAPE);
                 (sized(380.0, 340.0), usual, (w - 105.0) / 2.0)
             }
+            Part::Messages => (sized(400.0, 330.0), sized(480.0, 440.0), (w - 105.0) / 2.0),
             Part::Transmit => (340.0, 440.0, w - 560.0),
             Part::Card => (320.0, 400.0, w - 700.0),
             Part::Talk => (330.0, 372.0, w - 620.0),

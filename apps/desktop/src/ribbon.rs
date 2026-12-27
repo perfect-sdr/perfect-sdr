@@ -42,7 +42,9 @@ pub fn tabs(screen: Screen) -> &'static [&'static str] {
         Screen::Propagation => &["Home", "Web pages", "Windows"],
         Screen::Logbook => &["Home", "Import and sync", "Windows"],
         Screen::Cards | Screen::Awards => &["Home"],
-        Screen::Scan | Screen::Sstv | Screen::Transmit | Screen::Spots => &["Home", "Windows"],
+        Screen::Scan | Screen::Sstv | Screen::Ft8 | Screen::Transmit | Screen::Spots => {
+            &["Home", "Windows"]
+        }
     }
 }
 
@@ -622,6 +624,28 @@ impl Station {
                             Do(Self::save_this_picture),
                         ),
                         BROWSE,
+                    ],
+                    cx,
+                ),
+            ],
+            Screen::Ft8 => vec![
+                self.pictures("Receiver", vec![RADIOS], cx),
+                self.pictures(
+                    "Messages",
+                    vec![
+                        (
+                            "Read FT8 and FT4",
+                            "ft8",
+                            crate::ft8::READ,
+                            Do(Self::read_ft8),
+                        ),
+                        ("Log the message", "log", "FT8 tab", Do(Self::log_chosen)),
+                        (
+                            "Clear the messages",
+                            "trash",
+                            "FT8 tab",
+                            Do(Self::clear_ft8),
+                        ),
                     ],
                     cx,
                 ),

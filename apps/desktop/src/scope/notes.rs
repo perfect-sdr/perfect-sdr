@@ -1,0 +1,166 @@
+// SPDX-License-Identifier: MPL-2.0
+
+//! Words on the waterfall, at the place of the signal they were read from.
+
+use std::time::Instant;
+
+use gpui::{App, Bounds, Pixels, TextAlign, Window, point, px, rgb, size};
+
+use super::{GUTTER, Pen, SCALE, Scope};
+use crate::theme::*;
+use perfect_sdr_engine::SpectrumFrame;
+
+/// Height of a line of words, and the space beside them.
+const LINE: f32 = 15.0;
+const SIDE: f32 = 4.0;
+
+pub struct Note {
+    pub id: u64,
+    /// Of the lowest tone and of the whole signal, in Hz.
+    pub hz: f64,
+    pub width: f64,
+    pub from: Instant,
+    pub to: Instant,
+    pub text: String,
+    pub color: u32,
+    pub chosen: bool,
+}
+
+/// Finds a line for the words from `x` to `right` in which nothing stands yet.
+fn free_line(used: &[(f32, f32, usize)], x: f32, right: f32, lines: usize) -> Option<usize> {
+    let is_free = |line: &usize| {
+        let over = |u: &&(f32, f32, usize)| u.2 == *line && u.0 < right && x < u.1;
+        used.iter().find(over).is_none()
+    };
+    (0..lines).find(is_free)
+}
+
+impl Scope {
+    /// Adds a row that was received at this moment.
+    pub fn push_row_at(&mut self, frame: SpectrumFrame, time: Instant) {
+        self.push_row(frame);
+        if let Some(row) = self.rows.back_mut() {
+            row.time = time;
+        }
+    }
+
+    /// Distance of this moment from the top of the waterfall, in rows.
+    fn rows_down(&self, time: Instant) -> f32 {
+        let oldest = self.count - self.rows.len() as u64;
+        let row = oldest + self.rows.partition_point(|r| r.time <= time) as u64;
+        self.head() as f32 - row as f32
+    }
+
+    /// Draws them over the waterfall that was just painted, with a thin line at each of the `starts`. Returns where each
+    /// of them stands.
+    pub fn paint_notes(
+        &self,
+        notes: &[Note],
+        starts: &[Instant],
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Vec<(Bounds<Pixels>, u64)> {
+        let (w, h) = (
+            f32::from(self.bounds.size.width),
+            f32::from(self.bounds.size.height),
+        );
+        let (width, below) = (w - GUTTER - self.levels, (h * self.part).round() + SCALE);
+        if width < 40.0 || h < 60.0 || self.relief {
+            return Vec::new();
+        }
+        let (center, span) = self.seen;
+        let x_of = |hz: f64| GUTTER + ((hz - center) / span + 0.5) as f32 * width;
+        let (left, top) = (
+            f32::from(self.bounds.origin.x),
+            f32::from(self.bounds.origin.y),
+        );
+        let mut pen = Pen {
+            left,
+            top,
+            window,
+            cx,
+        };
+        for start in starts {
+            let y = below + self.rows_down(*start);
+            if y > below && y < h {
+                pen.rect(GUTTER, y, width, 1.0, clear(hue().text_strong, 0x30));
+            }
+        }
+        let mut places = Vec::new();
+        let mut used: Vec<(f32, f32, usize)> = Vec::new();
+        let mut slot = None;
+        for note in notes {
+            if slot != Some(note.from) {
+                slot = Some(note.from);
+                used.clear();
+            }
+            let (up, down) = (self.rows_down(note.to), self.rows_down(note.from));
+            let (up, down) = ((below + up).max(below), (below + down).min(h));
+            let lines = ((down - up) / LINE) as usize;
+            let (from, to) = (x_of(note.hz), x_of(note.hz + note.width));
+            if lines == 0 || from < GUTTER || to > GUTTER + width {
+                continue;
+            }
+            let wide = pen.width(&note.text) + 2.0 * SIDE;
+            // Beside the signal, so that this can still be seen.
+            let x = match to + 1.0 + wide > GUTTER + width {
+                true => from - 1.0 - wide,
+                false => to + 1.0,
+            };
+            let Some(line) = free_line(&used, x, x + wide, lines) else {
+                continue;
+            };
+            used.push((x, x + wide, line));
+            let y = up + line as f32 * LINE;
+            let (back, text) = match note.chosen {
+                true => (rgb(hue().selected), hue().selected_text),
+                false => (clear(theme().plot, 0xb8), note.color),
+            };
+            if note.chosen {
+                pen.rect(from - 1.0, up, 1.0, down - up, rgb(hue().selected));
+                pen.rect(to, up, 1.0, down - up, rgb(hue().selected));
+            }
+            pen.rect(x, y + 1.0, wide, LINE - 1.0, back);
+            pen.text(&note.text, x + SIDE, y + 12.0, TextAlign::Left, rgb(text));
+            let place = Bounds {
+                origin: point(px(left + x.min(from)), px(top + y)),
+                size: size(px(wide + to - from + 1.0), px(LINE)),
+            };
+            places.push((place, note.id));
+        }
+        places
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::*;
+
+    #[test]
+    fn words_do_not_stand_over_each_other() {
+        let used = [(10.0, 60.0, 0), (50.0, 90.0, 1)];
+        assert_eq!(free_line(&used, 70.0, 100.0, 3), Some(0));
+        assert_eq!(free_line(&used, 40.0, 80.0, 3), Some(2));
+        assert_eq!(free_line(&used, 40.0, 80.0, 2), None);
+    }
+
+    #[test]
+    fn finds_the_row_of_a_moment() {
+        let mut scope = Scope::new();
+        let begin = Instant::now();
+        let at = |n: u64| begin + Duration::from_millis(n * 160);
+        for n in 0..10 {
+            let frame = SpectrumFrame {
+                center: 14.076e6,
+                sample_rate: 4000,
+                levels: vec![-90.0; 640],
+            };
+            scope.push_row_at(frame, at(n));
+        }
+        assert_eq!(scope.rows_down(at(9)), 0.0);
+        assert_eq!(scope.rows_down(at(4)), 5.0);
+        assert_eq!(scope.rows_down(begin - Duration::from_secs(1)), 10.0);
+    }
+}

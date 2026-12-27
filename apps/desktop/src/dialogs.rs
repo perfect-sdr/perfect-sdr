@@ -1257,6 +1257,8 @@ impl Station {
             "Hours ahead" => &["2 h", "3 h", "4 h", "6 h"],
             "Satellites shown" => &["All", "Amateur", "Weather"],
             "Band" => &["All", "HF", "2 m", "70 cm", "Other"],
+            crate::ft8::PROTOCOL => crate::ft8::PROTOCOLS,
+            crate::ft8::SHOWN => crate::ft8::SHOWN_CHOICES,
             "Contact mode" => &["All", "FM", "SSB", "CW"],
             records::PILE => &["To make", "Sent", "Received", "All"],
             own::LOGGED_AS => return own::logged(),

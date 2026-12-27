@@ -22,9 +22,10 @@ use crate::tablet::quick_log;
 use crate::themes;
 
 /// Switches that start the same way every time, so that nothing is recorded, moved or opened to others by itself.
-const NEVER: [&str; 7] = [
+const NEVER: [&str; 8] = [
     crate::rotor::FOLLOW,
     crate::transmit::ON_AIR,
+    crate::ft8::READ,
     qo100::AIM,
     "Record audio",
     "Record spectrum",
@@ -42,7 +43,7 @@ const ELSEWHERE: [&str; 5] = [
 ];
 
 /// Filters of the logbook, which would hide contacts after a start, and what was looked for.
-const PASSING: [&str; 23] = [
+const PASSING: [&str; 24] = [
     crate::cluster::FIND,
     crate::cluster::CALL,
     crate::cluster::COMMENT,
@@ -52,6 +53,7 @@ const PASSING: [&str; 23] = [
     crate::awards::BAND,
     crate::awards::MODE,
     crate::awards::SHOWN,
+    crate::ft8::SHOWN,
     crate::address::FIND,
     crate::shared::FIND,
     quick_log::LINE,

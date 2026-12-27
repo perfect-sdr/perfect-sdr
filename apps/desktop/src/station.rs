@@ -581,6 +581,8 @@ pub enum Screen {
     Satellites,
     Propagation,
     Sstv,
+    /// FT8 and FT4.
+    Ft8,
     Logbook,
     Cards,
     Awards,
@@ -589,12 +591,13 @@ pub enum Screen {
 }
 
 impl Screen {
-    pub const ALL: [Screen; 10] = [
+    pub const ALL: [Screen; 11] = [
         Screen::Receive,
         Screen::Scan,
         Screen::Satellites,
         Screen::Propagation,
         Screen::Sstv,
+        Screen::Ft8,
         Screen::Logbook,
         Screen::Cards,
         Screen::Awards,
@@ -609,6 +612,7 @@ impl Screen {
             Screen::Satellites => "Satellites",
             Screen::Propagation => "Propagation",
             Screen::Sstv => "SSTV",
+            Screen::Ft8 => "FT8",
             Screen::Logbook => "Logbook",
             Screen::Cards => "QSL cards",
             Screen::Awards => "Awards",
@@ -810,6 +814,7 @@ pub struct Station {
     /// A picture of the main window is to be saved.
     pub photo: bool,
     pub pictures: crate::sstv::Pictures,
+    pub ft8: crate::ft8::Ft8,
     /// The strip with the text of Morse code was made larger.
     pub morse_large: bool,
     /// Device of the radio that is being recorded, for each of [`RECORDINGS`].
@@ -1119,6 +1124,7 @@ impl Station {
             open_report: None,
             open_recordings: false,
             photo: false,
+            ft8: Default::default(),
             pictures: Default::default(),
             morse_large: false,
             recording: [None; 2],
@@ -1180,6 +1186,8 @@ impl Station {
                 ("Satellites shown", "All"),
                 ("Band", "All"),
                 ("Contact mode", "All"),
+                (crate::ft8::PROTOCOL, "FT8"),
+                (crate::ft8::SHOWN, "All"),
                 ("Card state", "All"),
                 (own::LOGGED_AS, "All"),
                 (crate::records::PILE, "To make"),
@@ -1480,6 +1488,7 @@ impl Station {
         self.follow_recordings();
         self.follow_phone();
         self.follow_pictures(cx);
+        self.follow_ft8();
         self.arrange_windows(cx);
         // Whatever changed, by whichever way, is on the disk within two seconds, also if the app is killed then.
         if self
@@ -1669,6 +1678,7 @@ impl Station {
                     (&radio.source, self.audible(radio.device))
                 {
                     engine.set_picture_channel(self.picture_channel(radio));
+                    engine.read_slots(self.slot_channel(radio));
                     engine.set_frequency(rx.received());
                 }
             }
@@ -1736,7 +1746,7 @@ impl Station {
         }
         if matches!(
             name,
-            "Reduction" | "Blanker" | "Notch" | "Reconnect by itself"
+            "Reduction" | "Blanker" | "Notch" | "Reconnect by itself" | crate::ft8::READ
         ) {
             self.sync();
         }
@@ -1968,6 +1978,9 @@ impl Station {
     pub fn set_option(&mut self, name: &'static str, value: &'static str) {
         if name == cards::DESIGN {
             self.leave_design();
+        }
+        if name == crate::ft8::PROTOCOL {
+            return self.set_ft8_protocol(value);
         }
         match Palette::ALL
             .into_iter()
@@ -2278,6 +2291,7 @@ impl Station {
             };
             engine.set_correction(self.correction(radio.device));
             engine.set_reconnect(self.is_on("Reconnect by itself"));
+            engine.read_slots(self.slot_channel(radio));
             let Some(rx) = self.audible(radio.device) else {
                 engine.set_volume(0.0);
                 continue;
@@ -2686,7 +2700,10 @@ impl Station {
         let Some(heard) = self.audible(rx.device).filter(|r| r.id != rx.id) else {
             return false;
         };
-        if self.place() != Screen::Sstv || radio.is_recording() || radio.left.is_some() {
+        if !matches!(self.place(), Screen::Sstv | Screen::Ft8)
+            || radio.is_recording()
+            || radio.left.is_some()
+        {
             return false;
         }
         let Source::Live { engine, status, .. } = &radio.source else {
