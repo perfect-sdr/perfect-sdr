@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.52.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.51.1...v0.52.0) (2026-12-27)
+
+
+### Features
+
+* **desktop:** speak German and Turkish ([1df78d0](https://github.com/perfect-sdr/perfect-sdr/commit/1df78d03fe0eb0bc4b7d0f75441b07c2fd80075d))
+
 ## [0.51.1](https://github.com/perfect-sdr/perfect-sdr/compare/v0.51.0...v0.51.1) (2026-12-27)
 
 
