@@ -17,7 +17,7 @@ use std::rc::Rc;
 
 use gpui::{
     App, ClickEvent, Context, Div, KeyDownEvent, MouseButton, MouseMoveEvent, ScrollEvent,
-    Stateful, Window, div, prelude::*, px, relative, rgb,
+    Stateful, Window, div, px, relative, rgb,
 };
 use serde_json::{Value, json};
 
@@ -32,6 +32,7 @@ use crate::ribbon;
 use crate::screen::mhz;
 use crate::station::*;
 use crate::theme::*;
+use crate::words::{prelude::*, t};
 
 /// The keys that open it, as they are called on this system.
 pub const KEYS: &str = if cfg!(target_os = "macos") {
@@ -150,9 +151,14 @@ impl Function {
 
     /// How well it fits, less is better, or `None`. Every word must be somewhere.
     fn rank(&self, words: &[&str]) -> Option<usize> {
-        let name = self.name.to_lowercase();
-        let place = self.place().to_lowercase();
-        let about = help::text(self.help).to_lowercase();
+        // The English words are found in every language.
+        let both = |text: &str| match t(text.to_string()) {
+            translated if translated == text => plain(text),
+            translated => plain(&format!("{translated} {text}")),
+        };
+        let name = both(&self.name);
+        let place = both(&self.place());
+        let about = both(help::text(self.help));
         let begins = |text: &str, word: &str| {
             text.split(|c: char| !c.is_alphanumeric())
                 .any(|t| t.starts_with(word))
@@ -226,7 +232,7 @@ impl Search {
 
 /// The functions that fit the text, the best first; all of them if there is none.
 fn find(functions: &[Function], recent: &[Function], text: &str) -> Vec<Function> {
-    let text = text.trim().to_lowercase();
+    let text = plain(text.trim());
     let words: Vec<&str> = text.split_whitespace().collect();
     if words.is_empty() {
         let recent: Vec<Function> = recent
@@ -277,6 +283,13 @@ fn find(functions: &[Function], recent: &[Function], text: &str) -> Vec<Function
         hits.insert(after, (0, tune));
     }
     hits.into_iter().map(|h| h.1).collect()
+}
+
+/// In small letters, and without the difference between the two letters i of Turkish.
+fn plain(text: &str) -> String {
+    text.to_lowercase()
+        .replace('\u{307}', "")
+        .replace('\u{131}', "i")
 }
 
 fn percent(text: &str) -> Option<f32> {

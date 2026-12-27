@@ -2,7 +2,7 @@
 
 //! The settings on a computer: one column in the middle, with large letters and a sentence about each of them.
 
-use gpui::{Context, Div, div, prelude::*, px, rgb};
+use gpui::{Context, Div, div, px, rgb};
 
 use super::*;
 use std::time::Instant;
@@ -11,6 +11,8 @@ use crate::address;
 use crate::dialogs::{Item, items};
 use crate::phone::tools::SETTINGS;
 use crate::streets::{self, Streets};
+use crate::words::prelude::*;
+use crate::words::raw;
 use perfect_sdr_orbit::Location;
 
 /// Width of the column.
@@ -729,7 +731,7 @@ impl Station {
                 .rounded(px(8.0))
                 .cursor_pointer()
                 .hover(|d| d.bg(rgb(hue().button)))
-                .child(two_lines(found.name.clone(), found.about.clone()))
+                .child(two_lines(raw(&found.name), raw(&found.about)))
                 .child(dim("Take this").flex_none())
                 .on_click(Self::act(cx, move |s| s.choose_address(i)))
         });

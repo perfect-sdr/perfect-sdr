@@ -2,10 +2,11 @@
 
 //! The sheet for a remote station, see `crate::remote`.
 
-use gpui::{Context, Div, div, prelude::*, px, rgb};
+use gpui::{Context, Div, div, px, rgb};
 
 use super::*;
 use crate::remote::{ABOUT, ADDRESS, DATA, PAGE, PASSWORD};
+use crate::words::prelude::*;
 use crate::{sharing, tailscale};
 
 impl Station {

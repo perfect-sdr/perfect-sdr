@@ -4,7 +4,7 @@
 
 use gpui::{
     Context, Div, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point,
-    SharedString, Stateful, Window, div, prelude::*, px, relative, rgb, rgba,
+    SharedString, Stateful, Window, div, px, relative, rgb, rgba,
 };
 
 use perfect_sdr_engine::usb;
@@ -35,6 +35,7 @@ use crate::theme::*;
 use crate::themes;
 use crate::transceiver;
 use crate::transmit;
+use crate::words::{self, prelude::*};
 use perfect_sdr_propagation::reports::BANDS;
 
 pub enum Item {
@@ -228,6 +229,7 @@ fn all_items(page: &str, way: &str) -> Vec<(&'static str, Item)> {
         "Display" => vec![
             ("Look", Heading),
             ("Theme", Options),
+            (words::CHOICE, Options),
             ("Spectrum", Heading),
             ("Signal display", Options),
             ("Smoothing", Options),
@@ -1238,6 +1240,7 @@ dim(crate::phone::KINDS)
     pub fn entries(name: &str) -> Vec<&'static str> {
         let choices: &[&str] = match name {
             "Theme" => return themes::names(),
+            words::CHOICE => &words::CHOICES,
             cards::DESIGN => {
                 let name = |d: std::sync::Arc<card::Design>| themes::keep(&d.name);
                 return card::designs().into_iter().map(name).collect();

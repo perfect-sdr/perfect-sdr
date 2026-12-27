@@ -1,0 +1,3 @@
+/* SPDX-License-Identifier: MPL-2.0. What macOS and iOS show when the app asks for something. */
+"NSMicrophoneUsageDescription" = "Perfect SDR nimmt deine Stimme auf, wenn du mit dem Testsender sprichst.";
+"NSLocalNetworkUsageDescription" = "Perfect SDR verbindet sich mit Radios an anderen Computern in deinem Netzwerk.";

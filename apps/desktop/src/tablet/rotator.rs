@@ -2,10 +2,11 @@
 
 //! The menu of the antenna rotator, above the Satellites and the Listen screen. What it does is in [`crate::rotor`].
 
-use gpui::{Context, Div, Stateful, prelude::*, px};
+use gpui::{Context, Div, Stateful, px};
 
 use super::*;
 use crate::rotor;
+use crate::words::prelude::*;
 
 /// What a press can do, in lines of two.
 const LINES: [[(&str, &str); 2]; 4] = [

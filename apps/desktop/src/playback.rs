@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::SystemTime;
 
-use gpui::{Context, Div, div, prelude::*, px, rgb};
+use gpui::{Context, Div, div, px, rgb};
 use perfect_sdr_engine::{
     AudioReceiver, SAMPLE_FREQUENCY, SAMPLE_NAME, Tape, band_in, file_address, has_two_channels,
     play, sample_recording, seconds_of,
@@ -22,6 +22,7 @@ use crate::records::FileWish;
 use crate::screen::mhz;
 use crate::station::*;
 use crate::theme::*;
+use crate::words::prelude::*;
 
 pub const REPEAT: &str = "Repeat";
 const PREPARING: &str = "Preparing sample signals\u{2026}";

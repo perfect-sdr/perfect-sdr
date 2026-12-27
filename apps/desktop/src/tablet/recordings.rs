@@ -2,7 +2,7 @@
 
 //! Recordings: all of them on the left with what is planned, and the one that is played beside them.
 
-use gpui::{Context, Div, div, prelude::*, px, rgb};
+use gpui::{Context, Div, div, px, rgb};
 
 use super::*;
 use crate::phone::log::day_words;
@@ -10,6 +10,7 @@ use crate::playback::{self, Found, size_text, stem, time_text};
 use crate::records::FileWish;
 use crate::schedule::{DATE, FREQUENCY, LENGTH, MODE, RECORD, REPEAT, START};
 use crate::screen::mhz;
+use crate::words::prelude::*;
 
 /// Day, name and what else there is to say about it.
 fn words(found: &Found) -> (String, String, String) {

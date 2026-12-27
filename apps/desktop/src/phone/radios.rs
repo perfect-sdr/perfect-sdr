@@ -4,7 +4,7 @@
 
 use std::net::Ipv6Addr;
 
-use gpui::{Context, Div, Stateful, div, prelude::*, px, rgb};
+use gpui::{Context, Div, Stateful, div, px, rgb};
 use perfect_sdr_engine::{Connection, full_address, is_remote, pluto, scheme, spyserver, usb};
 use perfect_sdr_orbit::Location;
 
@@ -14,6 +14,7 @@ use crate::config;
 use crate::shared::{self, Shared};
 use crate::station::*;
 use crate::theme::*;
+use crate::words::prelude::*;
 
 /// The fields for a new radio.
 pub const NEW: &str = "New address";

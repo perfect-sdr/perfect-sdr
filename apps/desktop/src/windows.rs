@@ -12,8 +12,8 @@ use std::time::{Duration, Instant};
 use gpui::{
     AnyElement, App, Bounds, Context, DisplayId, Div, Entity, FocusHandle, KeyDownEvent,
     MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Render, SharedString,
-    Stateful, TitlebarOptions, Window, WindowBounds, WindowHandle, WindowOptions, div, point,
-    prelude::*, px, rgb, size,
+    Stateful, TitlebarOptions, Window, WindowBounds, WindowHandle, WindowOptions, div, point, px,
+    rgb, size,
 };
 
 use crate::borders::Part;
@@ -22,6 +22,7 @@ use crate::config::Place;
 use crate::search::Kind;
 use crate::station::*;
 use crate::theme::*;
+use crate::words::{prelude::*, t};
 
 /// The app icon. Linux asks for it with every window; the others take it from the program file.
 pub fn app_icon() -> Option<Arc<image::RgbaImage>> {
@@ -551,7 +552,7 @@ impl Station {
             display_id: display.map(|d| d.id()),
             window_min_size: Some(size(px(240.0), px(160.0))),
             titlebar: Some(TitlebarOptions {
-                title: Some(format!("{} - Perfect SDR", self.window_title(module)).into()),
+                title: Some(format!("{} - Perfect SDR", t(self.window_title(module))).into()),
                 ..Default::default()
             }),
             app_id: Some("perfect-sdr".into()),

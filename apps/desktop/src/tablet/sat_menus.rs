@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use gpui::{Context, Div, div, prelude::*, px, rgb, uniform_list};
+use gpui::{Context, Div, div, px, rgb, uniform_list};
 
 use super::satellites::wait;
 use super::*;
@@ -13,6 +13,7 @@ use crate::orbit::{self, Outlook, SATELLITES};
 use crate::passes;
 use crate::qo100;
 use crate::windows::Module;
+use crate::words::prelude::*;
 
 /// The window has room for the passes beside the numbers below the map.
 const ROOMY: f32 = 1700.0;

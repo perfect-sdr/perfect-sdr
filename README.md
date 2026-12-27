@@ -648,6 +648,13 @@ Receive > View > Theme changes the look of the whole app, and Signal display how
 with the app: Graphite, Night station, Space postcard, and Amber and walnut. A theme is a small text file, and you can make
 your own while the app shows every change as soon as you save it: see [themes/README.md](themes/README.md).
 
+### Languages
+
+The app speaks English, German and Turkish. It takes the language of the device, and English where it does not know that one. Settings,
+Appearance, Language chooses another at once. Contacts, comments, addresses and decoded texts stay as they were written, and the search
+finds a function by its English name too. Other programs always speak English with the app. How to correct a translation or add a
+language is in [CONTRIBUTING.md](CONTRIBUTING.md#translations).
+
 ### Control by Claude and other assistants (MCP)
 
 Settings, Control by other programs, Control through MCP starts a [Model Context Protocol](https://modelcontextprotocol.io) server at
@@ -694,6 +701,7 @@ The microphone can only be switched on by hand, in the app.
 | Next receiver, mute, stop, log a contact | Tab, M, Space, Ctrl+L |
 | Make room for the waterfall | Receiver, Transmit and Log at the upper right of the Listen screen open and close the parts beside it |
 | Record how you would sound | Ctrl+Enter (Cmd+Enter on a Mac) on the Listen screen, also while you type a contact. Again or Escape stops |
+| Change the language | Settings, Appearance: Language |
 | Explain a control | Settings, Help, Show info buttons |
 | See the version | Settings, About, or `perfect-sdr --version` |
 | Update the app | The button in the menu when there is a new version, or Settings, About |
@@ -746,7 +754,7 @@ a mouse. `phone.rs` and `phone` do it for the iPhone. The parts themselves come 
 and the world map, and `sample.rs` makes up signals. `update.rs` replaces the app with a newer version. `orbit.rs` knows the satellites and
 their passes, `qo100.rs` follows the beacon of QO-100 and knows its band plan (`assets/qo100-band-plan.txt`), `talk.rs` draws its screen, `passes.rs` records passes and reminds of them, `schedule.rs` records at chosen times, and `orbit_data.rs` loads and keeps their orbits; `propagation_data.rs` does the same for shortwave conditions. `cluster.rs` collects the DX spots and draws the band map, `scope/spots.rs` their names on the waterfall. `windows.rs` gives parts their own
 windows. `records.rs` keeps contacts and memories, `keep.rs` the controls, `card.rs` reads the designs of QSL cards in `cards` and draws them, `cards.rs` shows and changes them, `tablet/card_editor.rs` is their editor, and `print.rs` puts them on pages. `awards.rs` counts awards and tells what a contact would be worth, `lookup.rs` asks the callbook. `layouts.rs` keeps arrangements of the window by name. `themes.rs` reads the themes in `themes`, and drawing code asks it for colors by what they are for. `mcp.rs` is the server for other programs and `commands.rs` what they can do; a test there checks that every
-switch and option is known. `search.rs` is the search of Ctrl+K. It asks `ribbon.rs`, the settings and the lists in
+switch and option is known. `search.rs` is the search of Ctrl+K. `words.rs` translates every text in the moment it is shown. `search.rs` asks `ribbon.rs`, the settings and the lists in
 `commands.rs` what there is, so new buttons made with `pictures` or `choices` and new settings are found without further
 work. `ribbon.rs` draws nothing in the main window; it is the list of functions by screen. An entry with its own click handler uses `does` instead of `act` for that.
 

@@ -3,7 +3,7 @@
 //! Satellites, logbook, pictures and propagation as a computer shows them: one thing at a time, and the rest one click
 //! away. What they are made of is the same as on an iPad.
 
-use gpui::{Context, Div, div, prelude::*, px, relative, rgb};
+use gpui::{Context, Div, div, px, relative, rgb};
 use perfect_sdr_propagation::reports::{BANDS, Condition};
 
 use super::desk::in_corner;
@@ -14,6 +14,8 @@ use crate::orbit::{Pass, SATELLITES};
 use crate::phone::log::joined;
 use crate::propagation::steps;
 use crate::windows::{Inside, Module};
+use crate::words::prelude::*;
+use crate::words::raw;
 
 /// Width of what is at the left of a map.
 const LIST: f32 = 320.0;
@@ -348,7 +350,7 @@ impl Station {
                 )
                 .into_any_element();
         };
-        let who = joined([c.name.clone(), c.grid.clone(), self.how_far(&c)]);
+        let who = joined([raw(&c.name).to_string(), c.grid.clone(), self.how_far(&c)]);
         let place = match c.satellite.as_str() {
             "" => format!("{} MHz {}", c.mhz, c.mode),
             satellite => format!("{} MHz {} by {satellite}", c.mhz, c.mode),
@@ -366,7 +368,7 @@ impl Station {
                 "" => String::new(),
                 received => format!("received {received}"),
             },
-            c.comment.clone(),
+            raw(&c.comment).to_string(),
         ]);
         let details = column()
             .flex_none()

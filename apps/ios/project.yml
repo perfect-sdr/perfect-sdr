@@ -27,4 +27,6 @@ targets:
     postBuildScripts:
       - name: Copy the program
         basedOnDependencyAnalysis: false
-        script: cp "${PROGRAM}" "$TARGET_BUILD_DIR/$EXECUTABLE_PATH"
+        script: |
+          cp "${PROGRAM}" "$TARGET_BUILD_DIR/$EXECUTABLE_PATH"
+          cp -R "${WORDS}"/*.lproj "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/"

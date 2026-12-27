@@ -9,7 +9,7 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use gpui::{Context, Div, SharedString, Stateful, canvas, div, point, prelude::*, px, rgb};
+use gpui::{Context, Div, SharedString, Stateful, canvas, div, point, px, rgb};
 use perfect_sdr_dsp::digital::Sender;
 use perfect_sdr_dsp::packet::{self, Address, Packet};
 use perfect_sdr_engine::{DigitalMode, DigitalWork, Message, PacketWay, SoundFeed, Voice};
@@ -23,6 +23,7 @@ use crate::station::*;
 use crate::theme::*;
 use crate::transceiver::send::ALLOWED;
 use crate::transmit::{self, is_ham};
+use crate::words::prelude::*;
 
 /// The fields for what is typed.
 pub const TEXT: &str = "Text to send";

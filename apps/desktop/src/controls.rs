@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use gpui::{
     Bounds, ClickEvent, Context, CursorStyle, Div, FontWeight, PathBuilder, Pixels, ScrollEvent,
-    Stateful, TextAlign, canvas, div, fill, point, prelude::*, px, relative, rgb, size,
+    Stateful, TextAlign, canvas, div, fill, point, px, relative, rgb, size,
 };
 
 use perfect_sdr_engine::HEARD_STEP;
@@ -19,6 +19,7 @@ use crate::station::*;
 use crate::theme::*;
 use crate::themes::{Digits, Meter, mix};
 use crate::windows::Module;
+use crate::words::prelude::*;
 
 /// Places of the levels on the meters.
 const SCALE: [(f32, &str); 8] = [

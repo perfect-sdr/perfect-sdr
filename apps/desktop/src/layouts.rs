@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use gpui::{Context, Div, prelude::*, px, rgb};
+use gpui::{Context, Div, px, rgb};
 use serde_json::{Value, json};
 
 use crate::commands::LAYOUTS;
@@ -13,6 +13,8 @@ use crate::config::Place;
 use crate::station::*;
 use crate::theme::*;
 use crate::windows::Module;
+use crate::words::prelude::*;
+use crate::words::raw;
 
 /// The text field for the name of a new one.
 pub const NAME: &str = "Layout name";
@@ -152,7 +154,7 @@ impl Station {
                 .gap(px(8.0))
                 .border_b_1()
                 .border_color(rgb(hue().line))
-                .child(gpui::div().flex_1().min_w_0().truncate().child(name))
+                .child(gpui::div().flex_1().min_w_0().truncate().child(raw(&name)))
                 .child(
                     button(("use layout", i), "Use", false).on_click(Self::act(cx, move |s| {
                         let result = s.use_layout(&wanted);

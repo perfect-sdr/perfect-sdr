@@ -4,12 +4,14 @@
 
 use gpui::{
     AnyElement, Context, Div, ElementId, MouseButton, MouseDownEvent, SharedString, Stateful, div,
-    prelude::*, px, relative, rgb,
+    px, relative, rgb,
 };
 
 use super::Page;
 use crate::station::*;
 use crate::theme::*;
+use crate::words::prelude::*;
+use crate::words::raw;
 
 /// Height of a button and of the line at the top.
 pub const HIGH: f32 = 44.0;
@@ -475,7 +477,7 @@ impl Station {
         let editing = self.editing == Some(name);
         let text = match is_secret(name) {
             true => "\u{2022}".repeat(self.text(name).chars().count()),
-            false => self.text(name).to_string(),
+            false => raw(self.text(name)).to_string(),
         };
         let blank = text.is_empty() && !editing;
         entry(name)

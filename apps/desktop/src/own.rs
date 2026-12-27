@@ -9,7 +9,7 @@
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
-use gpui::{Context, Div, div, prelude::*, px, rgb};
+use gpui::{Context, Div, div, px, rgb};
 use perfect_sdr_logbook::{capitals, is_call};
 use perfect_sdr_orbit::Location;
 use serde_json::{Value, json};
@@ -20,6 +20,7 @@ use crate::records::{Ask, Contact};
 use crate::station::*;
 use crate::theme::*;
 use crate::themes;
+use crate::words::prelude::*;
 
 /// The list of them in the settings, and the one that opens to change to another.
 pub const LIST: &str = "My callsigns";

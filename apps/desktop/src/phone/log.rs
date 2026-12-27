@@ -3,8 +3,7 @@
 //! The logbook: contacts day by day, a page to write a new one, one for each contact, and the map.
 
 use gpui::{
-    AnyElement, Context, Div, SharedString, Stateful, TextAlign, div, prelude::*, px, rgb,
-    uniform_list,
+    AnyElement, Context, Div, SharedString, Stateful, TextAlign, div, px, rgb, uniform_list,
 };
 use perfect_sdr_orbit::Location;
 
@@ -18,6 +17,8 @@ use crate::screen::mhz;
 use crate::station::*;
 use crate::theme::*;
 use crate::windows::{Inside, Module};
+use crate::words::prelude::*;
+use crate::words::raw;
 
 /// Height of a line of the list. All have the same, so that only those that can be seen are made.
 const LINE: f32 = 62.0;
@@ -229,7 +230,12 @@ impl Station {
             .h(px(LINE))
             .child(two_lines(
                 c.call.clone(),
-                joined([c.name.clone(), c.grid.clone(), self.how_far(c), via]),
+                joined([
+                    raw(&c.name).to_string(),
+                    c.grid.clone(),
+                    self.how_far(c),
+                    via,
+                ]),
             ))
             .child(
                 column()
@@ -483,7 +489,7 @@ impl Station {
         content.push(self.fact_line("Time", "Contact time", time, cx));
         for (name, value) in [("Satellite", &c.satellite), ("Comment", &c.comment)] {
             if !value.is_empty() {
-                content.push(self.fact_line(name, name, value.clone(), cx));
+                content.push(self.fact_line(name, name, raw(value).to_string(), cx));
             }
         }
         if self.logs_several() && !c.own.is_empty() {
@@ -652,7 +658,7 @@ impl Station {
                     n => format!("{n} contacts"),
                 };
                 (
-                    joined([c.call.clone(), c.name.clone()]),
+                    joined([c.call.clone(), raw(&c.name).to_string()]),
                     joined([c.grid.clone(), self.how_far(c), count]),
                 )
             }

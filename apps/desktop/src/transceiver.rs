@@ -15,7 +15,7 @@ pub mod setup;
 pub use help::HELP;
 use std::path::PathBuf;
 
-use gpui::{Context, Div, Stateful, div, prelude::*, px, rgb};
+use gpui::{Context, Div, Stateful, div, px, rgb};
 use perfect_sdr_rig::{self as rig, Address, Connection, Keying, Rig, Status};
 use serde_json::{Value, json};
 
@@ -23,6 +23,7 @@ use crate::ribbon::{Action::*, Entry};
 use crate::screen::mhz;
 use crate::station::*;
 use crate::theme::*;
+use crate::words::prelude::*;
 
 /// The switch that connects it.
 pub const SWITCH: &str = "Transceiver";

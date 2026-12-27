@@ -12,7 +12,7 @@ use std::sync::mpsc::{Receiver as Answer, TryRecvError, channel};
 
 use gpui::{
     AnyElement, Bounds, ClickEvent, Context, Div, Pixels, ScrollEvent, Stateful,
-    SystemNotification, TextAlign, canvas, div, prelude::*, px, rgb,
+    SystemNotification, TextAlign, canvas, div, px, rgb,
 };
 use perfect_sdr_cluster::{
     Alarm, BANDS, Filter, Kind, Login, Node, Program, Source as From, Spot, Spots, State, band_at,
@@ -30,6 +30,8 @@ use crate::screen::mhz;
 use crate::station::*;
 use crate::tablet::quick_log;
 use crate::theme::*;
+use crate::words::prelude::*;
+use crate::words::raw;
 
 pub const SWITCH: &str = "DX cluster";
 pub const SKIMMERS: &str = "Skimmer spots";
@@ -564,7 +566,7 @@ impl Station {
 
     /// What is known about a station, for a list: the country, the reference, where it is and what was said.
     pub fn about_spot(&self, spot: &Spot) -> String {
-        let all = [self.spot_country(spot), about(spot)];
+        let all = [self.spot_country(spot), raw(about(spot)).to_string()];
         let some: Vec<_> = all.into_iter().filter(|t| !t.is_empty()).collect();
         some.join(", ")
     }

@@ -2,7 +2,7 @@
 
 //! The screens for pictures, for the conditions on shortwave, and for tests of the transmitter.
 
-use gpui::{Context, Div, Stateful, div, prelude::*, px, relative, rgb};
+use gpui::{Context, Div, Stateful, div, px, relative, rgb};
 use perfect_sdr_propagation::beacons::{self, FREQUENCIES};
 use perfect_sdr_propagation::reports::{BANDS, BROADCAST, Condition};
 use perfect_sdr_propagation::space;
@@ -14,9 +14,10 @@ use crate::ribbon::PICTURES;
 use crate::screen::mhz;
 use crate::sstv;
 use crate::transmit::{LONGEST, LOWER, SPEED, TEXT, is_ham};
+use crate::words::prelude::*;
 
 /// The body of a screen with something narrow at its right side, or below if the iPad stands upright.
-fn sides(upright: bool, left: Div, right: impl IntoElement) -> AnyElement {
+fn sides(upright: bool, left: Div, right: impl IntoElement + 'static) -> AnyElement {
     div()
         .flex()
         .flex_1()

@@ -5,8 +5,8 @@
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, Context, Div, SharedString, Stateful, TextAlign, div, prelude::*, px, relative,
-    rgb, rgba, uniform_list,
+    AnyElement, Context, Div, SharedString, Stateful, TextAlign, div, px, relative, rgb, rgba,
+    uniform_list,
 };
 
 use super::Page;
@@ -21,6 +21,7 @@ use crate::screen::mhz;
 use crate::station::*;
 use crate::theme::*;
 use crate::windows::{Inside, Module};
+use crate::words::prelude::*;
 
 /// What is overhead now, and its way.
 fn glow() -> u32 {

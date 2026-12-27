@@ -6,7 +6,7 @@
 
 use std::time::Duration;
 
-use gpui::{Context, Div, div, prelude::*, px};
+use gpui::{Context, Div, div, px};
 use perfect_sdr_engine::{AudioOutput, Delay, OutputState, Sound, SoundDevice, Wish};
 use serde_json::{Value, json};
 
@@ -14,6 +14,7 @@ use crate::station::*;
 use crate::theme::*;
 use crate::transceiver::send;
 use crate::transmit;
+use crate::words::prelude::*;
 
 pub const SPEAKER: &str = "Speaker";
 pub const SPEAKER_NAME: &str = "Speaker name";

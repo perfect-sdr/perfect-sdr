@@ -6,11 +6,12 @@ use std::cell::Cell;
 
 use gpui::{
     Background, Bounds, Div, ElementId, FontWeight, PathBuilder, Pixels, SharedString, Stateful,
-    canvas, div, fill, linear_color_stop, linear_gradient, point, prelude::*, px, rgb, size, svg,
+    canvas, div, fill, linear_color_stop, linear_gradient, point, px, rgb, size, svg,
 };
 
 use crate::themes::{Buttons, Frame, Texture, blend, mix};
 pub use crate::themes::{hue, theme};
+use crate::words::prelude::*;
 
 pub const BOLD: FontWeight = FontWeight::BOLD;
 pub const MEDIUM: FontWeight = FontWeight::MEDIUM;

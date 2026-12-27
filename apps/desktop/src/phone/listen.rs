@@ -3,9 +3,7 @@
 //! The page to listen: frequency, picture, and below it the few things that are changed all the time, with their values.
 //! Touching one of them opens only what belongs to it, over the lower part of the screen.
 
-use gpui::{
-    AnyElement, Context, Div, Edges, Pixels, SharedString, Stateful, div, prelude::*, px, rgb,
-};
+use gpui::{AnyElement, Context, Div, Edges, Pixels, SharedString, Stateful, div, px, rgb};
 
 use super::kit::*;
 use super::{Page, Sheet};
@@ -15,6 +13,7 @@ use crate::screen::{khz, mhz};
 use crate::station::*;
 use crate::theme::*;
 use crate::themes::Meter;
+use crate::words::prelude::*;
 
 pub const STEPS: [f64; 6] = [100.0, 1e3, 2.5e3, 5e3, 12.5e3, 25e3];
 /// Behind the groups of the saved frequencies.

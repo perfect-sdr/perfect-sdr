@@ -8,11 +8,12 @@ use std::rc::Rc;
 
 use gpui::{
     Bounds, Canvas, Context, Div, MouseButton, MouseDownEvent, Pixels, ScrollHandle, SharedString,
-    Stateful, canvas, div, point, prelude::*, px, rgb,
+    Stateful, canvas, div, point, px, rgb,
 };
 
 use crate::station::*;
 use crate::theme::*;
+use crate::words::prelude::*;
 
 /// How wide a bar is with the space around it.
 const WIDE: f32 = 7.0;

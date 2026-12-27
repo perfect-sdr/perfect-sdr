@@ -3,7 +3,7 @@
 //! The page of one signal of a satellite, on a computer: what is needed to hear it, to talk through it or to get its
 //! picture. It lies below the Satellites screen, and a button at its upper left leads back.
 
-use gpui::{Context, Div, div, prelude::*, px, relative, rgb};
+use gpui::{Context, Div, div, px, relative, rgb};
 
 use perfect_sdr_engine::BeaconLock;
 
@@ -13,6 +13,7 @@ use super::*;
 use crate::orbit::{Channel, Purpose, SATELLITES};
 use crate::qo100;
 use crate::windows::Module;
+use crate::words::prelude::*;
 
 /// The beacon fills its bar at this level above the noise, in dB.
 const FULL: f32 = 30.0;

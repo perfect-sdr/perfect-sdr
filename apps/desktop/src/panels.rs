@@ -3,7 +3,7 @@
 //! What stands beside the spectrum: the memories and the transmit controls. Transmitting is an
 //! example so far, and says so. The SSTV picture is in `sstv.rs`.
 
-use gpui::{Context, Div, SharedString, Stateful, div, prelude::*, px, rgb};
+use gpui::{Context, Div, SharedString, Stateful, div, px, rgb};
 
 use crate::borders::Part;
 use crate::records::Ask;
@@ -11,6 +11,7 @@ use crate::screen::mhz;
 use crate::station::*;
 use crate::theme::*;
 use crate::windows::Module;
+use crate::words::prelude::*;
 
 /// Rows of buttons of which one is chosen, and what is on them. The first is chosen at the start.
 pub const CHOICES: [(&str, &[&str]); 2] =

@@ -4,7 +4,7 @@
 
 use gpui::{
     ClickEvent, Context, MouseButton, MouseDownEvent, Pixels, Point, ScrollEvent, ScrollSource,
-    Stateful, TouchPhase, canvas, div, prelude::*, px, rgb,
+    Stateful, TouchPhase, canvas, div, px, rgb,
 };
 
 use super::Page;
@@ -12,6 +12,7 @@ use crate::draw::{Brush, globe};
 use crate::station::*;
 use crate::streets;
 use crate::theme::*;
+use crate::words::prelude::*;
 
 /// A finger that is this many pixels beside a mark still means it.
 const REACH: f32 = 34.0;

@@ -7,13 +7,14 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use gpui::{Context, Div, prelude::*, px};
+use gpui::{Context, Div, px};
 use perfect_sdr_rig::{self as rig, Address, Definition, Keying, Line, Place};
 
 use super::*;
 use crate::config;
 use crate::dialogs::Item;
 use crate::themes::keep;
+use crate::words::prelude::*;
 
 pub const CABLE: &str = "USB or serial cable";
 pub const LAN: &str = "Network";

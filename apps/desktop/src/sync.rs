@@ -853,6 +853,9 @@ impl Station {
                     if let Some(chosen) = chosen.or(self.defaults.option(option)) {
                         self.options.insert(option, chosen);
                     }
+                    if option == crate::words::CHOICE {
+                        self.use_language();
+                    }
                 }
             }
             _ => {}

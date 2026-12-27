@@ -31,6 +31,7 @@ elif [ "$(uname)" = Darwin ]; then
   sed "s/@VERSION@/$version/" packaging/Info.plist > "$app/Contents/Info.plist"
   plutil -lint "$app/Contents/Info.plist"
   cp apps/desktop/assets/icon/macos/perfect-sdr.icns "$app/Contents/Resources/"
+  cp -R packaging/words/*.lproj "$app/Contents/Resources/"
   cp "target/release/$program" "$app/Contents/MacOS/"
   strip "$app/Contents/MacOS/$program"
   # "-" is an ad-hoc signature: Apple chips demand one, but it names no developer, so macOS warns at the first start.

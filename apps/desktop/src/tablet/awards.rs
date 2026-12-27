@@ -2,13 +2,15 @@
 
 //! The awards with what the logbook has of them, and who is behind a callsign.
 
-use gpui::{AnyElement, Context, Div, Stateful, div, prelude::*, px, relative, rgb, uniform_list};
+use gpui::{AnyElement, Context, Div, Stateful, div, px, relative, rgb, uniform_list};
 use perfect_sdr_entity::{Award, List, Score, Status, Tally};
 
 use super::*;
 use crate::awards::{AWARD, BAND, Line, MODE, SHOWN, score_words};
 use crate::lookup::{FIND, PAGE};
 use crate::phone::log::joined;
+use crate::words::prelude::*;
+use crate::words::raw;
 
 /// Room for a band in the table of an award.
 const CELL: f32 = 46.0;
@@ -364,7 +366,9 @@ impl Station {
     fn person_card(&self, call: &str, cx: &mut Context<Self>) -> Div {
         let facts = self.facts_of(call);
         let person = facts.person.as_deref();
-        let who = person.map_or(String::new(), |p| joined([p.name.clone(), p.city.clone()]));
+        let who = person.map_or(String::new(), |p| {
+            joined([raw(&p.name).to_string(), raw(&p.city).to_string()])
+        });
         let title = row()
             .flex_none()
             .gap(px(tight(10.0)))

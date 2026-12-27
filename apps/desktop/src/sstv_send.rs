@@ -6,7 +6,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use gpui::{App, Context, Div, RenderImage, Stateful, div, prelude::*, px, rgb};
+use gpui::{App, Context, Div, RenderImage, Stateful, div, px, rgb};
 use image::RgbImage;
 use perfect_sdr_dsp::sstv::sound;
 use perfect_sdr_engine::PictureMode;
@@ -18,6 +18,7 @@ use crate::records::FileWish;
 use crate::sstv::{Shown, fitted, mode_from_label, name, rendered};
 use crate::station::*;
 use crate::theme::*;
+use crate::words::prelude::*;
 
 /// The option for the mode in which pictures are sent, and the text that is written into them.
 pub const MODE: &str = "Send pictures in";

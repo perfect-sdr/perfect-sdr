@@ -26,6 +26,7 @@ pub use spots::Flag;
 
 use crate::theme::{clear, hue, small, theme};
 use crate::themes::{Signal, blend, mix, version};
+use crate::words::{raw, t};
 
 /// Width of the level scale and height of the frequency scale.
 pub const GUTTER: f32 = 38.0;
@@ -1108,7 +1109,7 @@ impl Scope {
                 break;
             }
             pen.text(
-                &format!("{} s", n * every),
+                &raw(format!("{} s", n * every)),
                 GUTTER - 6.0,
                 y + 4.0,
                 TextAlign::Right,
@@ -1813,6 +1814,7 @@ impl Pen<'_> {
     }
 
     fn shape(&self, text: &str, color: Hsla) -> gpui::ShapedLine {
+        let text = t(text.to_string());
         let run = TextRun {
             len: text.len(),
             font: font(theme().font.clone()),
@@ -1823,7 +1825,7 @@ impl Pen<'_> {
         };
         self.window
             .text_system()
-            .shape_line(text.to_string().into(), px(small()), &[run], None)
+            .shape_line(text, px(small()), &[run], None)
     }
 
     fn width(&self, text: &str) -> f32 {

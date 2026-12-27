@@ -12,7 +12,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use gpui::{Context, Div, Stateful, div, prelude::*, px, rgb};
+use gpui::{Context, Div, Stateful, div, px, rgb};
 use perfect_sdr_engine::{Aerial, BeaconLock, Message, SendPlan, Transmission, Way};
 use serde_json::{Value, json};
 
@@ -24,6 +24,7 @@ use crate::screen::mhz;
 use crate::sound;
 use crate::station::*;
 use crate::theme::*;
+use crate::words::prelude::*;
 
 pub const TEXT: &str = "Morse text";
 pub const SPEED: &str = "Morse speed";

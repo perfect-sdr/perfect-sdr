@@ -4,14 +4,13 @@
 
 use std::ops::Range;
 
-use gpui::{
-    Context, Div, HighlightStyle, SharedString, Stateful, StyledText, div, prelude::*, px, rgb,
-};
+use gpui::{Context, Div, HighlightStyle, SharedString, Stateful, StyledText, div, px, rgb};
 use perfect_sdr_engine::MorseReading;
 use serde_json::{Value, json};
 
 use crate::station::*;
 use crate::theme::*;
+use crate::words::prelude::*;
 
 /// So much of the end is drawn, in bytes. More does not fit.
 const SHOWN: usize = 1200;

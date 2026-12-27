@@ -88,10 +88,12 @@ mod transmit;
 mod update;
 mod welcome;
 mod windows;
+mod words;
 
 use std::borrow::Cow;
 
-use gpui::{App, TitlebarOptions, WindowOptions, prelude::*, px, size};
+use crate::words::prelude::*;
+use gpui::{App, TitlebarOptions, WindowOptions, px, size};
 use perfect_sdr_engine::usb;
 
 /// With the commit, unless this is a release. Set by build.rs.

@@ -8,6 +8,7 @@ use serde_json::json;
 use super::{Device, Running};
 use crate::dialogs::PAGES;
 use crate::station::Screen;
+use crate::words::{self, tests};
 
 #[gpui::test]
 fn draws_every_screen_and_page(cx: &mut TestAppContext) {
@@ -39,6 +40,61 @@ fn draws_every_screen_and_page(cx: &mut TestAppContext) {
             "none",
         ] {
             app.call("show", json!({"window": window}));
+        }
+    }
+}
+
+/// Goes through the app in German and Turkish. What a new page says needs a line in both files of assets/words.
+#[gpui::test]
+fn speaks_other_languages(cx: &mut TestAppContext) {
+    // Names, and what is the same in every language.
+    const SAME: &[&str] = &["DX cluster", "flrig", "MT63-"];
+    for (language, word) in [("Deutsch", "Wasserfall"), ("Türkçe", "Şelale")] {
+        for device in Device::ALL {
+            let mut app = Running::start(cx, device);
+            app.fill();
+            let values =
+                json!({"Language": language, "Show info buttons": true, "Grid locator": "KN41"});
+            app.call("set", json!({"values": values}));
+            tests::missed();
+            for screen in Screen::ALL {
+                app.call("show", json!({"screen": screen.label(), "window": "none"}));
+            }
+            for page in PAGES {
+                app.call("show", json!({"window": "settings", "page": page}));
+            }
+            for window in [
+                "radios",
+                "recordings",
+                "schedule",
+                "layouts",
+                "reports",
+                "logbook tools",
+            ] {
+                app.call("show", json!({"window": window}));
+            }
+            assert_eq!(app.look(|_| words::t("Waterfall")), word);
+            let words = |t: &String| {
+                t.split(' ')
+                    .filter(|w| w.len() > 3 && w.chars().all(|c| c.is_ascii_lowercase()))
+                    .count()
+            };
+            let mut missed = app.look(|_| tests::missed());
+            missed.retain(|t| words(t) > 0 && !SAME.iter().any(|s| t.starts_with(s)));
+            assert!(missed.is_empty(), "{language}, {device:?}: {missed:#?}");
+            // Other programs always speak English with the app.
+            let state = app.state();
+            assert_eq!(state["screen"], app.look(|s| s.screen.label()), "{state}");
+            // The search knows the words of both languages, and answers in English too.
+            for text in [word, "waterfall"] {
+                let found = app.call("search", json!({"text": text}));
+                let names = found["functions"].as_array().unwrap().iter();
+                let is = |name: &str| name.to_lowercase().contains("waterfall");
+                assert!(
+                    names.clone().any(|f| is(f["name"].as_str().unwrap())),
+                    "{text}: {found}"
+                );
+            }
         }
     }
 }

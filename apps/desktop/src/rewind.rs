@@ -6,12 +6,13 @@
 
 use std::time::{Duration, Instant};
 
-use gpui::{Div, Pixels, Point, prelude::*, px, rgb};
+use gpui::{Div, Pixels, Point, px, rgb};
 use perfect_sdr_engine::Engine;
 use serde_json::{Value, json};
 
 use crate::station::*;
 use crate::theme::*;
+use crate::words::prelude::*;
 
 /// How long the past is kept, and by how much recordings begin earlier.
 pub const KEEP: &str = "Keep for rewinding";

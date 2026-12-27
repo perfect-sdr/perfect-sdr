@@ -49,6 +49,7 @@ if [ "${1:-}" = simulator ]; then
     --output-format human-readable-text >&2
   /usr/libexec/PlistBuddy -c "Merge $folder/icon.plist" "$app/Info.plist"
   cp "$folder/perfect-sdr" apps/ios/PrivacyInfo.xcprivacy "$app/"
+  cp -R packaging/words/*.lproj "$app/"
   codesign --force --sign - "$app"
 elif [ "${1:-}" = archive ] || [ $# = 2 ] || { [ "${1:-}" = upload ] && [ $# = 3 ]; }; then
   case $1 in
@@ -61,6 +62,7 @@ elif [ "${1:-}" = archive ] || [ $# = 2 ] || { [ "${1:-}" = upload ] && [ $# = 3
     [ -f "$ASC_KEY" ] || { echo "There is no key at $ASC_KEY" >&2; exit 1; }
   fi
   export TEAM=$team FOLDER="$targets/ipad" PROGRAM="$targets/aarch64-apple-ios/release/perfect-sdr"
+  export WORDS="$PWD/packaging/words"
   export BUNDLE=${BUNDLE:-io.github.datcal.perfect-sdr}
   mkdir -p "$FOLDER"
   archive=${3:-$FOLDER/PerfectSDR.xcarchive}

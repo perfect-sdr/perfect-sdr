@@ -2,11 +2,12 @@
 
 //! Frequency and mode of the radio one talks with, above the line of the logbook, and the lists to choose them from.
 
-use gpui::{Context, Div, Stateful, div, prelude::*, px, rgb};
+use gpui::{Context, Div, Stateful, div, px, rgb};
 use perfect_sdr_logbook::{Contact as Entry, band_of};
 
 use super::quick_log::{LINE, MODE, TYPED, short};
 use super::*;
+use crate::words::prelude::*;
 
 /// What can be chosen as the mode. Others can be typed in the line or in the form.
 const OFFERED: [&str; 12] = [

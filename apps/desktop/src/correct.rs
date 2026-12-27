@@ -4,13 +4,14 @@
 //!
 //! It is typed in, or found with a signal whose frequency is known.
 
-use gpui::{Context, Div, div, prelude::*, px, rgb};
+use gpui::{Context, Div, div, px, rgb};
 use perfect_sdr_engine::{Connection, MAX_CORRECTION};
 
 use crate::dialogs::Deed;
 use crate::screen::mhz;
 use crate::station::*;
 use crate::theme::*;
+use crate::words::prelude::*;
 
 pub const KNOWN: &str = "Known frequency, MHz";
 pub const CALIBRATE: &str = "Calibrate";

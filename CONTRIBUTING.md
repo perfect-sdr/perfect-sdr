@@ -6,7 +6,7 @@ Thank you for helping. Bug reports from real radios are as useful as code.
 
 - For a bug or a small fix, open an issue or a pull request directly.
 - For a new feature, a new radio or a new library, open an issue first, so that nobody writes something that does not fit.
-- Everything in the repository is in English.
+- Everything in the repository is in English, but for the [translations](#translations).
 
 ## Build and test
 
@@ -80,6 +80,18 @@ git config core.hooksPath .githooks
 
 To correct messages that are already in your pull request, use `git rebase -i main` and choose `reword`, then push with
 `--force-with-lease`.
+
+## Translations
+
+The words of the app are in `apps/desktop/assets/words`, one file for each language: the English text on the left, the translation on
+the right. `{}` is a part that changes, `{#}` a number, and `{2}` with `{1}` turns their order around.
+
+- Correct a translation by changing its line. Short words stand on buttons, so please do not make them much longer.
+- A new text in the code is written in English and needs a line in every file. A test goes through the app in each language and names
+  what is missing. In the code nothing else is needed, as long as the file uses `crate::words::prelude::*` instead of GPUI's prelude.
+- What people wrote themselves goes through `words::raw`, so that it is never translated.
+- A new language is a new file, with its name in `CHOICES`, `Language` and `FILES` in `words.rs`, and a folder in `packaging/words` for
+  what a Mac, an iPhone and an iPad ask.
 
 ## Pull requests
 

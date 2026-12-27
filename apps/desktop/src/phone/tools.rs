@@ -2,12 +2,13 @@
 
 //! The lists of tools and settings, and the frame around a tool.
 
-use gpui::{AnyElement, Context, div, prelude::*, px};
+use gpui::{AnyElement, Context, div, px};
 
 use super::kit::*;
 use super::{Page, Sheet};
 use crate::station::*;
 use crate::theme::*;
+use crate::words::prelude::*;
 
 /// The groups of the settings, with the page behind each line.
 pub const SETTINGS: [(&str, &[(&str, &str)]); 4] = [

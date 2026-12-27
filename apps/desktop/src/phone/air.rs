@@ -2,7 +2,7 @@
 
 //! Propagation on a phone: first which bands are open, then the map and the rest, each on a page of its own.
 
-use gpui::{AnyElement, Context, div, prelude::*, px, rgb};
+use gpui::{AnyElement, Context, div, px, rgb};
 use perfect_sdr_propagation::beacons::{self, FREQUENCIES};
 use perfect_sdr_propagation::reports::{BANDS, BROADCAST, Condition};
 use perfect_sdr_propagation::{distance, space};
@@ -14,6 +14,7 @@ use crate::propagation::{PAGES, hours, kilometres};
 use crate::station::*;
 use crate::theme::*;
 use crate::windows::Module;
+use crate::words::prelude::*;
 
 /// How many degrees the map shows at first.
 const WIDE: f32 = 120.0;

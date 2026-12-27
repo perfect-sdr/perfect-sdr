@@ -2,12 +2,13 @@
 
 //! The page for a remote station on a phone, see `crate::remote`.
 
-use gpui::{Context, Div, div, prelude::*, px, rgb};
+use gpui::{Context, Div, div, px, rgb};
 
 use super::kit::*;
 use crate::remote::{ABOUT, ADDRESS, AMOUNTS, DATA, PASSWORD};
 use crate::station::*;
 use crate::theme::*;
+use crate::words::prelude::*;
 use crate::{sharing, tailscale};
 
 impl Station {

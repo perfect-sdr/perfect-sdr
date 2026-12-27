@@ -7,11 +7,11 @@ use std::sync::{Arc, OnceLock};
 
 use gpui::{
     App, Bounds, ContentMask, Corners, FontWeight, Hsla, Path, PathBuilder, Pixels, Point,
-    RenderImage, SharedString, TextAlign, TextRun, Window, canvas, fill, font, point, prelude::*,
-    px, rgb, size,
+    RenderImage, TextAlign, TextRun, Window, canvas, fill, font, point, px, rgb, size,
 };
 
 use crate::themes::theme;
+use crate::words::{prelude::*, t};
 
 pub struct Brush<'a> {
     /// Where 0, 0 is, in pixels. Exact, because it is far away on a map that shows single streets.
@@ -255,6 +255,7 @@ impl Brush<'_> {
         edge: Option<u32>,
     ) {
         let at = self.at(at);
+        let text = t(text.to_string());
         let shape = |color: u32| {
             let run = TextRun {
                 len: text.len(),
@@ -267,12 +268,9 @@ impl Brush<'_> {
                 underline: None,
                 strikethrough: None,
             };
-            self.window.text_system().shape_line(
-                SharedString::from(text.to_string()),
-                px(height),
-                &[run],
-                None,
-            )
+            self.window
+                .text_system()
+                .shape_line(text.clone(), px(height), &[run], None)
         };
         let line = shape(color);
         let x = match align {

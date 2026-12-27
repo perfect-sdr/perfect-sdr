@@ -3,6 +3,14 @@
 <!-- SPDX-License-Identifier: MPL-2.0. packaging/package.sh fills in the version. -->
 <plist version="1.0">
 <dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>en</string>
+		<string>de</string>
+		<string>tr</string>
+	</array>
 	<key>CFBundleIdentifier</key>
 	<string>io.github.datcal.perfect-sdr</string>
 	<key>CFBundleName</key>

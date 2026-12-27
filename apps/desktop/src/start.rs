@@ -2,13 +2,14 @@
 
 //! What is in the place of the spectrum while no radio is connected: every way to get one.
 
-use gpui::{Context, Stateful, prelude::*, px, rgb};
+use gpui::{Context, Stateful, px, rgb};
 
 use crate::config;
 use crate::phone::shown_address;
 use crate::station::*;
 use crate::theme::*;
 use crate::usb;
+use crate::words::prelude::*;
 
 const FIRST: &str = "Connect a radio first";
 

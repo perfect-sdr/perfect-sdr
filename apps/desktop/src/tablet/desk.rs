@@ -3,13 +3,14 @@
 //! What only a computer has: the Listen screen with the receiver at the left, whose values open in place, and what
 //! belongs to windows.
 
-use gpui::{Context, Div, MouseButton, div, prelude::*, px, rgb};
+use gpui::{Context, Div, MouseButton, div, px, rgb};
 
 use super::*;
 use crate::borders::{Border, Part};
 use crate::ribbon::{AMATEUR, SERVICES};
 use crate::screen::{khz, mhz};
 use crate::windows::Module;
+use crate::words::prelude::*;
 
 /// The button on the pane of each radio, as an opener.
 pub const PANES: [&str; 12] = [

@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 use gpui::{
     Bounds, Context, CursorStyle, Div, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
     Pixels, Point, ScrollEvent, ScrollSource, SharedString, Stateful, TouchPhase, canvas, div,
-    fill, point, prelude::*, px, rgb, size,
+    fill, point, px, rgb, size,
 };
 use perfect_sdr_engine::scan::{Hit, Order, Plan, Rules, Scanner, Stop};
 use perfect_sdr_engine::{Connection, SpectrumFrame};
@@ -30,6 +30,7 @@ use crate::station::*;
 use crate::stay::Stay;
 use crate::theme::*;
 use crate::windows::Module;
+use crate::words::prelude::*;
 
 pub const FROM: &str = "Scan from, MHz";
 pub const TO: &str = "Scan to, MHz";

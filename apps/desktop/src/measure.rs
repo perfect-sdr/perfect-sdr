@@ -5,7 +5,7 @@
 
 use gpui::{
     Bounds, Context, CursorStyle, Div, MouseButton, Pixels, Point, Stateful, canvas, div, fill,
-    point, prelude::*, px, rgb,
+    point, px, rgb,
 };
 use perfect_sdr_engine::{Examined, Finding, Progress, SignalKind};
 
@@ -13,6 +13,7 @@ use crate::scope::{Area, Spot};
 use crate::screen::mhz;
 use crate::station::*;
 use crate::theme::*;
+use crate::words::prelude::*;
 
 /// Size of the card.
 const WIDTH: f32 = 252.0;

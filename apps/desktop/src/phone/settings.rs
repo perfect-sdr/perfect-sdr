@@ -2,12 +2,13 @@
 
 //! One page of the settings as lines that are large enough for a finger. What is on it is the same as everywhere.
 
-use gpui::{AnyElement, Context, Div, div, prelude::*, px, rgb};
+use gpui::{AnyElement, Context, Div, div, px, rgb};
 
 use super::kit::*;
 use crate::dialogs::{Item, items};
 use crate::station::*;
 use crate::theme::*;
+use crate::words::prelude::*;
 
 impl Station {
     /// The page that is opened where a larger screen has the window with the settings.

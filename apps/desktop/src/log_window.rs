@@ -2,7 +2,7 @@
 
 //! The window with everything the logbook can do besides writing contacts down. What it does is in `log_tools.rs`.
 
-use gpui::{AnyElement, Context, Div, SharedString, Stateful, div, prelude::*, px, relative, rgb};
+use gpui::{AnyElement, Context, Div, SharedString, Stateful, div, px, relative, rgb};
 use perfect_sdr_logbook::fields::{self, Kind};
 use perfect_sdr_logbook::{Activity, Count, cabrillo};
 
@@ -12,6 +12,8 @@ use crate::records::{FileWish, plural};
 use crate::station::*;
 use crate::tablet::quick_log;
 use crate::theme::*;
+use crate::words::prelude::*;
+use crate::words::raw;
 
 /// So many fields are shown at once. Whoever looks for one finds it by its name.
 const MOST_FIELDS: usize = 40;
@@ -590,8 +592,8 @@ fn field_line(name: &str, value: &str, cx: &mut Context<Station>) -> AnyElement 
         name.to_string(),
     );
     let meaning = match fields::meaning(name, value) {
-        meaning if meaning.is_empty() || meaning == value => value.to_string(),
-        meaning => format!("{value}, {meaning}"),
+        meaning if meaning.is_empty() || meaning == value => raw(value).to_string(),
+        meaning => format!("{}, {meaning}", raw(value)),
     };
     row()
         .id(id)

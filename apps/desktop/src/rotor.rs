@@ -6,7 +6,7 @@
 //! moves after somebody asked for it in this run of the app: following a satellite is off at every start, because
 //! somebody may stand at the mast.
 
-use gpui::{Context, Div, Stateful, div, prelude::*, px, rgb};
+use gpui::{Context, Div, Stateful, div, px, rgb};
 use perfect_sdr_orbit::Location;
 use perfect_sdr_rotor::{
     Aim, Connection, Limits, Protocol, Rotor, Route, Setup, Sight, Status, Way, is_serial,
@@ -19,6 +19,7 @@ use crate::orbit::{Outlook, SATELLITES};
 use crate::ribbon::{Action::*, Entry};
 use crate::station::*;
 use crate::theme::*;
+use crate::words::prelude::*;
 
 /// The switch that connects it.
 pub const SWITCH: &str = "Rotator";

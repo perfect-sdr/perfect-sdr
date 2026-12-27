@@ -6,11 +6,12 @@
 
 use std::sync::mpsc::{Receiver, TryRecvError};
 
-use gpui::{AnyElement, Context, Div, SharedString, Stateful, prelude::*, px, rgb};
+use gpui::{AnyElement, Context, Div, SharedString, Stateful, px, rgb};
 use perfect_sdr_rig::{Control, Kind};
 use serde_json::{Map, Value, json};
 
 use super::*;
+use crate::words::prelude::*;
 
 /// Named commands of the person, as JSON.
 pub const MACROS: &str = "Transceiver macros";

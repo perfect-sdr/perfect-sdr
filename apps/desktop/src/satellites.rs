@@ -3,8 +3,7 @@
 //! The Satellites screen: live map, the signal below it, and the coming passes. The orbits are in `orbit`.
 
 use gpui::{
-    Context, Div, MouseButton, MouseDownEvent, Stateful, TextAlign, canvas, div, prelude::*, px,
-    rgb, rgba,
+    Context, Div, MouseButton, MouseDownEvent, Stateful, TextAlign, canvas, div, px, rgb, rgba,
 };
 
 use perfect_sdr_orbit::{Location, View};
@@ -15,6 +14,7 @@ use crate::orbit::{self, Outlook, Pass, SATELLITES};
 use crate::station::*;
 use crate::theme::*;
 use crate::windows::Module;
+use crate::words::prelude::*;
 
 pub fn minutes(seconds: f64) -> String {
     let s = seconds.max(0.0) as u64;

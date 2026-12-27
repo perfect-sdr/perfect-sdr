@@ -2,11 +2,12 @@
 
 //! The Scan screen: what to go through on the left, the whole band and what was found beside it.
 
-use gpui::{Context, Div, div, prelude::*, px, rgb};
+use gpui::{Context, Div, div, px, rgb};
 
 use super::*;
 use crate::scan::{CARE, FROM, GROUP, HEARD, MODE, PRESETS, STEP, TO, WAIT, WHERE};
 use crate::screen::mhz;
+use crate::words::prelude::*;
 
 fn ago(seconds: f64) -> String {
     match seconds {

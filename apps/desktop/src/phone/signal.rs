@@ -2,7 +2,7 @@
 
 //! The two tools around a frequency: pictures that are received, and a test of what one would send.
 
-use gpui::{AnyElement, Context, SharedString, div, prelude::*, px, relative, rgb};
+use gpui::{AnyElement, Context, SharedString, div, px, relative, rgb};
 
 use super::Page;
 use super::kit::*;
@@ -12,6 +12,7 @@ use crate::sstv::{MODES, fitted, name, time_label};
 use crate::station::*;
 use crate::theme::*;
 use crate::transmit::{ON_AIR, SPEED, TEXT};
+use crate::words::prelude::*;
 
 /// Height of a picture for its width.
 const SHAPE: f32 = 0.775;

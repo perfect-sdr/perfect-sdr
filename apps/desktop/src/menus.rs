@@ -36,6 +36,7 @@ enum Line {
     Screen(Screen, &'static str),
     Mode(Mode),
 }
+use crate::words::t;
 use Line::{Do, Gap, Services, Switch, Window as InWindow};
 
 const MENUS: [(&str, &[Line]); 8] = [
@@ -265,12 +266,12 @@ impl Line {
     fn item(&self, action: Choose, on: bool) -> MenuItem {
         let label = match self {
             Gap => return MenuItem::separator(),
-            Services => return MenuItem::os_submenu("Services", SystemMenuType::Services),
+            Services => return MenuItem::os_submenu(t("Services"), SystemMenuType::Services),
             Do(label, ..) | InWindow(label, ..) | Switch(label, _) => label,
             Line::Screen(screen, _) => screen.label(),
             Line::Mode(mode) => mode.label(),
         };
-        MenuItem::action(label, action).checked(on)
+        MenuItem::action(t(label), action).checked(on)
     }
 }
 
@@ -285,7 +286,7 @@ fn menus(ticks: &[bool]) -> Vec<Menu> {
                     ticks.next().copied().unwrap_or_default(),
                 )
             });
-            Menu::new(*name).items(items.collect::<Vec<_>>())
+            Menu::new(t(*name)).items(items.collect::<Vec<_>>())
         })
         .collect()
 }

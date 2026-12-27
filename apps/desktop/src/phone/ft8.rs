@@ -2,7 +2,7 @@
 
 //! FT8 and FT4 on a phone: the bands, the waterfall of the channel, and what was read.
 
-use gpui::{AnyElement, Context, SharedString, div, prelude::*, px, rgb};
+use gpui::{AnyElement, Context, SharedString, div, px, rgb};
 
 use super::kit::*;
 use crate::ft8::send::{CALL, CALLS, LOG};
@@ -11,6 +11,7 @@ use crate::station::*;
 use crate::theme::*;
 use crate::transceiver::send::ALLOWED;
 use crate::transmit::ON_AIR;
+use crate::words::prelude::*;
 
 /// Lines that a phone draws.
 const LINES: usize = DRAWN / 3;

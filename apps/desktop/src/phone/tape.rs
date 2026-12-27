@@ -4,7 +4,7 @@
 
 use std::time::UNIX_EPOCH;
 
-use gpui::{AnyElement, Context, div, prelude::*, px, rgb};
+use gpui::{AnyElement, Context, div, px, rgb};
 
 use super::Page;
 use super::kit::*;
@@ -15,6 +15,7 @@ use crate::schedule::{self, DATE, FREQUENCY, LENGTH, MODE, RECORD, START};
 use crate::screen::mhz;
 use crate::station::*;
 use crate::theme::*;
+use crate::words::prelude::*;
 
 const DAY: f64 = 86_400.0;
 /// The lengths to choose from, in minutes. Others are a few steps away.

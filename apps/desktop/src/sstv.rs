@@ -10,8 +10,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, App, Context, Div, ImageSource, ObjectFit, RenderImage, Stateful, div, img,
-    prelude::*, px, relative, rgb, rgba,
+    AnyElement, App, Context, Div, ImageSource, ObjectFit, RenderImage, Stateful, div, img, px,
+    relative, rgb, rgba,
 };
 use perfect_sdr_engine::{Picture, PictureMode, ReceivedPicture};
 use serde_json::{Value, json};
@@ -21,6 +21,7 @@ use crate::draw::Brush;
 use crate::files::{self, Folder};
 use crate::station::*;
 use crate::theme::*;
+use crate::words::prelude::*;
 
 /// What can be chosen for pictures whose beginning was missed. The others are only recognized by themselves.
 pub const MODES: [&str; 9] = [

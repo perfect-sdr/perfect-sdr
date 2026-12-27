@@ -5,13 +5,15 @@
 //! The frequency is mostly that of another radio, in the hand or on the table, so it is typed once and stays. How the
 //! line is read is in the crate `perfect_sdr_logbook`.
 
-use gpui::{Context, Div, Keystroke, div, prelude::*, px, rgb};
+use gpui::{Context, Div, Keystroke, div, px, rgb};
 use perfect_sdr_logbook::{Contact as Entry, Line, band_of, capital_calls, new_id};
 
 use super::*;
 use crate::log_tools::RUNS;
 use crate::phone::log::{day_words, joined};
 use crate::records::Contact;
+use crate::words::prelude::*;
+use crate::words::raw;
 
 pub const LINE: &str = "Quick entry";
 /// They stay until they are changed, also after a restart. Empty means as the receiver has it.
@@ -661,7 +663,7 @@ impl Station {
                 .flex_none()
                 .gap(px(tight(8.0)))
                 .child(dim(name))
-                .child(bold(value))
+                .child(bold(raw(value)))
                 .into_any_element()
         };
         let mut words = Vec::new();

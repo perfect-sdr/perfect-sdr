@@ -14,7 +14,7 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
-use gpui::{Bounds, Context, Pixels, Point, Stateful, canvas, div, prelude::*};
+use gpui::{Bounds, Context, Pixels, Point, Stateful, canvas, div};
 use perfect_sdr_engine::ft8::{self, Message, Protocol, Say, TONES};
 use perfect_sdr_engine::{SLOT_ROW, Slot, SlotChannel};
 use perfect_sdr_logbook::{band_of, new_id};
@@ -26,6 +26,7 @@ use crate::logbook::distance;
 use crate::scope::{Note, Scope};
 use crate::station::*;
 use crate::theme::hue;
+use crate::words::prelude::*;
 use reports::{Own, Reports, Spot};
 
 /// The switches. The first is off at every start.

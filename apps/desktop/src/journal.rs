@@ -13,13 +13,14 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, TryLockError};
 use std::time::{Duration, Instant};
 
-use gpui::{Context, Div, div, prelude::*, px, rgb};
+use gpui::{Context, Div, div, px, rgb};
 use log::{Level, LevelFilter, Log, Metadata, Record};
 use serde_json::{Value, json};
 
 use crate::report::{self, Queue};
 use crate::station::*;
 use crate::theme::*;
+use crate::words::prelude::*;
 use crate::{config, files, own, remote, sound, sync, transceiver};
 
 pub const PAGE: &str = "Error log";

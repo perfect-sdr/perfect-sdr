@@ -7,8 +7,8 @@
 //! window never shows anything from here.
 
 use gpui::{
-    AnyElement, Context, Div, Edges, MouseButton, MouseDownEvent, Pixels, Size, Stateful, div,
-    prelude::*, px, relative, rgb, rgba,
+    AnyElement, Context, Div, Edges, MouseButton, MouseDownEvent, Pixels, Size, Stateful, div, px,
+    relative, rgb, rgba,
 };
 
 use crate::catalog::Only;
@@ -18,6 +18,7 @@ use crate::station::*;
 use crate::tablet;
 use crate::theme::*;
 use crate::windows::{Inside, Module};
+use crate::words::prelude::*;
 
 mod air;
 mod awards;

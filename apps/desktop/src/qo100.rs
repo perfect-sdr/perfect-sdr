@@ -8,7 +8,7 @@ use std::rc::Rc;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
-use gpui::{Context, Div, SharedString, div, prelude::*, px, rgb};
+use gpui::{Context, Div, SharedString, div, px, rgb};
 use perfect_sdr_engine::{BeaconLock, SpectrumFrame, TransponderReport};
 use perfect_sdr_orbit::Location;
 use serde_json::{Value, json};
@@ -19,6 +19,7 @@ use crate::scope::{Air, Scope};
 use crate::station::*;
 use crate::theme::*;
 use crate::windows::Module;
+use crate::words::prelude::*;
 
 /// The switch.
 pub const LOCK: &str = "Beacon lock";

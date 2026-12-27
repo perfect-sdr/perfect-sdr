@@ -6,7 +6,7 @@
 use gpui::{
     AnyElement, Bounds, ClickEvent, Context, CursorStyle, Div, KeyDownEvent, MouseButton,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Render, ScrollEvent, SharedString,
-    Stateful, Window, canvas, div, fill, point, prelude::*, px, relative, rgb, size,
+    Stateful, Window, canvas, div, fill, point, px, relative, rgb, size,
 };
 
 use crate::borders::{Border, Part};
@@ -19,6 +19,7 @@ use crate::tablet::{fits_ipad, is_tablet, rounded_off};
 use crate::theme::*;
 use crate::themes::Frame;
 use crate::windows::{Module, screen_key};
+use crate::words::prelude::*;
 
 pub fn khz(hz: f64) -> String {
     if hz >= 1e6 {
@@ -296,8 +297,10 @@ impl Station {
             .gap(px(10.0))
             .child(
                 div()
-                    .w(px(either(104.0, 92.0)))
+                    // Some languages need more room.
+                    .min_w(px(either(104.0, 92.0)))
                     .flex_none()
+                    .whitespace_nowrap()
                     .child(self.label(name, name, cx)),
             )
             .child(self.slider(slider, cx))

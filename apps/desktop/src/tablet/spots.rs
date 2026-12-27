@@ -2,7 +2,7 @@
 
 //! The DX spots screen: sources and filters on the left, who is on the air in the middle, the band map on the right.
 
-use gpui::{Context, Div, div, prelude::*, px, rgb};
+use gpui::{Context, Div, div, px, rgb};
 
 use super::*;
 use crate::choice::At;
@@ -11,6 +11,7 @@ use crate::cluster::{
     ON_SCOPE, POTA, PROGRAM, REPORTER, SKIMMERS, SOURCE, SWITCH, TURN, WORTH, age,
 };
 use crate::screen::mhz;
+use crate::words::prelude::*;
 
 /// So many lines of the node are shown.
 const LINES: usize = 14;

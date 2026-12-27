@@ -6,10 +6,7 @@
 use std::cell::RefCell;
 use std::sync::Arc;
 
-use gpui::{
-    AnyElement, App, Context, Div, ObjectFit, RenderImage, SharedString, Stateful, div, img,
-    prelude::*, px, rgb,
-};
+use gpui::{AnyElement, App, Context, Div, ObjectFit, RenderImage, Stateful, div, img, px, rgb};
 use perfect_sdr_engine::{
     DIGITAL_ROWS, Digital, DigitalMode, DigitalReading, DigitalWork, HeardPacket, PacketKind,
     PacketWay, symbol_name,
@@ -25,6 +22,8 @@ use crate::rotor::bearing;
 use crate::screen::mhz;
 use crate::station::*;
 use crate::theme::*;
+use crate::words::prelude::*;
+use crate::words::raw;
 
 pub const PAGE: &str = "Digital modes";
 /// The switch that shows the strip and lets the radio read.
@@ -483,7 +482,7 @@ impl Station {
                     let is_empty = text.text.trim().is_empty();
                     let words = match is_empty {
                         true => dim("Text appears here. Click the signal in the waterfall."),
-                        false => div().child(SharedString::from(end_of(&text.text).to_string())),
+                        false => div().child(raw(end_of(&text.text))),
                     };
                     let words = words.flex_none().w_full();
                     (state, is_empty, words.into_any_element())
@@ -519,7 +518,7 @@ impl Station {
                                 .overflow_hidden()
                                 // The newest letters are always in sight.
                                 .when(is_long, |d| d.justify_end())
-                                .child(div().flex_none().whitespace_nowrap().child(words)),
+                                .child(div().flex_none().whitespace_nowrap().child(raw(words))),
                         )
                         .on_click(Self::act(cx, move |s| s.open_digital(hz)))
                 });
@@ -543,6 +542,14 @@ impl Station {
                 let rows: Vec<_> = newest
                     .map(|heard| {
                         let (from, words) = words(heard, home);
+                        let said = match &heard.report {
+                            Some(report) => report.text.clone(),
+                            None => heard.packet.text().to_string(),
+                        };
+                        let words = match words.strip_suffix(said.as_str()) {
+                            Some(before) => format!("{before}{}", raw(&said)),
+                            None => words,
+                        };
                         div()
                             .flex()
                             .flex_none()

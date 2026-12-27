@@ -2,7 +2,7 @@
 
 //! To scan on a phone: first what is to be looked for, then what was found.
 
-use gpui::{AnyElement, Context, Stateful, div, prelude::*, px, rgb};
+use gpui::{AnyElement, Context, Stateful, div, px, rgb};
 
 use super::kit::*;
 use super::{Page, Sheet};
@@ -14,6 +14,7 @@ use crate::screen::mhz;
 use crate::station::*;
 use crate::theme::*;
 use crate::windows::Module;
+use crate::words::prelude::*;
 
 /// The bands that have a tile. The others are on the page for other frequencies.
 const TILES: [&str; 7] = ["2 m", "70 cm", "10 m", "Air", "Marine", "PMR446", "FM"];

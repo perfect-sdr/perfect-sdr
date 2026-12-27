@@ -2,9 +2,7 @@
 
 //! The tabs and buttons below the top bar. Every screen has its own.
 
-use gpui::{
-    AnyElement, Context, Div, SharedString, Stateful, canvas, div, point, prelude::*, px, rgb,
-};
+use gpui::{AnyElement, Context, Div, SharedString, Stateful, canvas, div, point, px, rgb};
 
 use crate::orbit::SATELLITES;
 use crate::panels::CHOICES;
@@ -16,6 +14,7 @@ use crate::search::Kind;
 use crate::station::*;
 use crate::tablet::beside;
 use crate::theme::*;
+use crate::words::prelude::*;
 use perfect_sdr_propagation::reports::BANDS;
 
 pub fn tabs(screen: Screen) -> &'static [&'static str] {

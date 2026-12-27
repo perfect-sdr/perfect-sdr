@@ -2,7 +2,7 @@
 
 //! What opens beside a value or a button of the Listen screen.
 
-use gpui::{Context, Div, Stateful, div, prelude::*, px, rgb};
+use gpui::{Context, Div, Stateful, div, px, rgb};
 
 use super::*;
 use crate::orbit::SATELLITES;
@@ -13,6 +13,7 @@ use crate::ribbon::{AMATEUR, SERVICES};
 use crate::scope::Palette;
 use crate::screen::{khz, mhz};
 use crate::transceiver;
+use crate::words::prelude::*;
 
 /// The least of the band that can be shown.
 const CLOSEST: f64 = SPANS[0];

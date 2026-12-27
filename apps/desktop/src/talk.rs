@@ -5,8 +5,7 @@
 
 use gpui::{
     Context, CursorStyle, Div, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, Point,
-    ScrollEvent, ScrollSource, SharedString, Stateful, TextAlign, canvas, div, prelude::*, px,
-    relative, rgb,
+    ScrollEvent, ScrollSource, SharedString, Stateful, TextAlign, canvas, div, px, relative, rgb,
 };
 
 use crate::borders::Part;
@@ -16,6 +15,7 @@ use crate::qo100::{self, Kind, NEAR, dish, segment};
 use crate::station::*;
 use crate::theme::*;
 use crate::windows::Module;
+use crate::words::prelude::*;
 
 /// Ends of the bar that compares a station with the beacon, in dB.
 const BAR: (f32, f32) = (-20.0, 10.0);

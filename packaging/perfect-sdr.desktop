@@ -2,6 +2,8 @@
 Type=Application
 Name=Perfect SDR
 Comment=Software-defined radio for ham radio operators
+Comment[de]=Software-Radio für Funkamateure
+Comment[tr]=Amatör telsizciler için yazılım tabanlı radyo
 Exec=perfect-sdr
 Icon=perfect-sdr
 Categories=AudioVideo;Audio;HamRadio;

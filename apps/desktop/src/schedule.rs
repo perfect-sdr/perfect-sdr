@@ -6,7 +6,7 @@
 //! kept in the settings of this computer, one word for each, so they are still there after a restart. A recording that the
 //! app was closed in the middle of goes on for the rest of its time.
 
-use gpui::{Context, Div, div, prelude::*, px, rgb};
+use gpui::{Context, Div, div, px, rgb};
 use serde_json::{Value, json};
 
 use crate::choice::At;
@@ -15,6 +15,7 @@ use crate::screen::mhz;
 use crate::station::*;
 use crate::stay::{Stay, is_over};
 use crate::theme::*;
+use crate::words::prelude::*;
 
 /// The text in which the plans are kept.
 pub const PLANS: &str = "Scheduled recordings";

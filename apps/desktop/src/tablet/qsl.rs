@@ -3,12 +3,13 @@
 //! The screen for QSL cards: the contacts by the state of their card, the card itself, and the designs. What is done
 //! with many cards at once is in `records.rs`.
 
-use gpui::{AnyElement, Context, Div, Stateful, div, prelude::*, px, rgb, uniform_list};
+use gpui::{AnyElement, Context, Div, Stateful, div, px, rgb, uniform_list};
 
 use super::*;
 use crate::card::SIZE;
 use crate::phone::log::joined;
 use crate::records::PILE;
+use crate::words::prelude::*;
 
 /// Room for the lines and buttons below the large card.
 const BELOW: f32 = 170.0;

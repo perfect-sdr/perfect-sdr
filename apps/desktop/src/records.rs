@@ -22,6 +22,7 @@ use crate::files::{self, Folder};
 use crate::own::{OF_CONTACT, made_as};
 use crate::panels::GROUPS;
 use crate::station::*;
+use crate::words::t;
 use crate::{config, print};
 
 /// A contact as the screens show it.
@@ -1017,13 +1018,10 @@ impl Station {
                     files: true,
                     directories: false,
                     multiple: false,
-                    prompt: Some(
-                        match wish {
-                            FileWish::Import => "Import",
-                            _ => "Restore",
-                        }
-                        .into(),
-                    ),
+                    prompt: Some(t(match wish {
+                        FileWish::Import => "Import",
+                        _ => "Restore",
+                    })),
                 });
                 cx.spawn(async move |this, cx| {
                     let chosen = paths.await;
@@ -1048,7 +1046,7 @@ impl Station {
                     files: true,
                     directories: false,
                     multiple: false,
-                    prompt: Some(if plays { "Play" } else { "Use this picture" }.into()),
+                    prompt: Some(t(if plays { "Play" } else { "Use this picture" })),
                 });
                 cx.spawn(async move |this, cx| {
                     let chosen = paths.await;
@@ -1076,7 +1074,7 @@ impl Station {
                     files: false,
                     directories: true,
                     multiple: false,
-                    prompt: Some("Use this folder".into()),
+                    prompt: Some(t("Use this folder")),
                 });
                 cx.spawn(async move |this, cx| {
                     let chosen = paths.await;

@@ -31,6 +31,7 @@ num-complex = "0.4"
 rustfft = "6"
 rtrb = "0.3"
 serial2 = "0.2.41"
+sys-locale = "0.3"
 sgp4 = { version = "2.4", default-features = false, features = ["std"] }
 claxon = "0.4"
 cpal = { version = "0.18", features = ["pulseaudio"] }

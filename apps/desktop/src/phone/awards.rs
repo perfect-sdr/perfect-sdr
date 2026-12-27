@@ -2,7 +2,7 @@
 
 //! The awards and the lookup of a callsign on a phone.
 
-use gpui::{AnyElement, Context, div, prelude::*, px, rgb, uniform_list};
+use gpui::{AnyElement, Context, div, px, rgb, uniform_list};
 use perfect_sdr_entity::Status;
 
 use super::Page;
@@ -12,6 +12,8 @@ use crate::awards::{AWARD, BAND, Line, MODE, SHOWN, score_words};
 use crate::lookup::{FIND, PAGE};
 use crate::station::*;
 use crate::theme::*;
+use crate::words::prelude::*;
+use crate::words::raw;
 
 /// Height of a line of an award.
 const LINE: f32 = 56.0;
@@ -191,7 +193,7 @@ impl Station {
         let title = self.small_title(call, None, cx);
         let mut content = Vec::new();
         if let Some(p) = facts.person.as_deref() {
-            let who = two_lines(p.name.clone(), p.city.clone());
+            let who = two_lines(raw(&p.name), raw(&p.city));
             content.push(entry("person").child(who).into_any_element());
         }
         let worth = self.worth_words(&facts.standing);

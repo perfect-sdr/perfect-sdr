@@ -2,7 +2,7 @@
 
 //! The Satellites screen: the coming passes on the left, the map with the tracked satellite beside them, and QO-100.
 
-use gpui::{Context, Div, Stateful, TextAlign, div, prelude::*, px, relative, rgb, rgba};
+use gpui::{Context, Div, Stateful, TextAlign, div, px, relative, rgb, rgba};
 
 use super::*;
 use crate::draw::{Brush, drawing};
@@ -10,6 +10,7 @@ use crate::orbit::{self, Outlook, Pass, SATELLITES};
 use crate::passes;
 use crate::qo100;
 use crate::satellites::{grid, home};
+use crate::words::prelude::*;
 
 pub(super) fn minute(time: f64) -> String {
     clock_at(time)[..5].to_string()

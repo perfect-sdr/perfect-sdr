@@ -856,6 +856,11 @@ const TEXTS: &[(&str, &str)] = &[
          where they are. A saved change is seen at once.",
     ),
     (
+        "Language",
+        "The language of the app. Like this device uses that of the system, or English if the app does not speak it. \
+         What you wrote yourself, callsigns and the answers to other programs stay as they are.",
+    ),
+    (
         "3D view",
         "Shows the waterfall as a landscape. The newest signals are in front, strong ones are hills.",
     ),

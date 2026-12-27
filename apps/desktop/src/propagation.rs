@@ -3,7 +3,7 @@
 //! The Propagation screen: is it worth listening on shortwave now, or is it the radio? The calculations are in
 //! `perfect_sdr_propagation`, the files come from [`crate::propagation_data`].
 
-use gpui::{Context, Div, TextAlign, div, prelude::*, px, rgb, rgba};
+use gpui::{Context, Div, TextAlign, div, px, rgb, rgba};
 use perfect_sdr_propagation::beacons::{self, BEACONS, FREQUENCIES};
 use perfect_sdr_propagation::reports::{
     BANDS, BROADCAST, Condition, HOURS, History, Openings, Reports,
@@ -17,6 +17,7 @@ use crate::propagation_data::{self, Download, File};
 use crate::station::*;
 use crate::theme::*;
 use crate::windows::Module;
+use crate::words::prelude::*;
 
 const HOUR: f64 = 3600.0;
 /// After a failure the sources are left alone for this long.

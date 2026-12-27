@@ -2,7 +2,7 @@
 
 //! DX spots on a phone: the list, the band map, and the sources and filters on a page of their own.
 
-use gpui::{AnyElement, Context, div, prelude::*, px, rgb};
+use gpui::{AnyElement, Context, div, px, rgb};
 
 use super::Page;
 use super::kit::*;
@@ -13,6 +13,7 @@ use crate::cluster::{
 use crate::screen::mhz;
 use crate::station::*;
 use crate::theme::*;
+use crate::words::prelude::*;
 
 impl Station {
     /// Listens to a station and shows it.

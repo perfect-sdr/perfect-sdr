@@ -2,7 +2,7 @@
 
 //! The logbook: all contacts as a table, the chosen one with its card and its place on the map beside it.
 
-use gpui::{Context, Div, Stateful, div, prelude::*, px, rgb, uniform_list};
+use gpui::{Context, Div, Stateful, div, px, rgb, uniform_list};
 
 use super::*;
 use crate::own::{LOGGED_AS, OF_CONTACT};
@@ -10,6 +10,8 @@ use crate::phone::log::{Line, OF_ME, by_day, day_words, joined};
 use crate::records::{Contact, FileWish};
 use crate::screen::mhz;
 use crate::windows::{Inside, Module};
+use crate::words::prelude::*;
+use crate::words::raw;
 
 /// Height of a line of the table.
 fn table_height() -> f32 {
@@ -24,7 +26,7 @@ type Column = (&'static str, f32, fn(&Station, &Contact) -> String);
 const COLUMNS: [Column; 11] = [
     ("UTC", 56.0, |_, c| c.time.clone()),
     ("Call", 106.0, |_, c| c.call.clone()),
-    ("Name", 84.0, |_, c| c.name.clone()),
+    ("Name", 84.0, |_, c| raw(&c.name).to_string()),
     ("Band", 58.0, |_, c| c.band.clone()),
     ("MHz", 88.0, |_, c| c.mhz.clone()),
     ("Mode", 56.0, |_, c| c.mode.clone()),

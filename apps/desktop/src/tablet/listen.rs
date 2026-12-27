@@ -2,12 +2,13 @@
 
 //! The Listen screen: the receivers on top, their radios, and below them everything the chosen receiver can.
 
-use gpui::{Context, Div, Hsla, Stateful, div, prelude::*, px, relative, rgb};
+use gpui::{Context, Div, Hsla, Stateful, div, px, relative, rgb};
 
 use super::*;
 use crate::borders::{Border, Part};
 use crate::screen::{khz, mhz};
 use crate::themes::Meter;
+use crate::words::prelude::*;
 
 /// Width of the left part of the values, with the frequency.
 const DIALS: f32 = 388.0;

@@ -2,12 +2,13 @@
 
 //! The settings: all pages on the left, the chosen one beside them.
 
-use gpui::{Context, Div, div, prelude::*, px, rgb};
+use gpui::{Context, Div, div, px, rgb};
 
 use super::*;
 use crate::dialogs::{Item, items};
 use crate::phone::tools::SETTINGS;
 use crate::phone::{NEW, PORT, shown_address};
+use crate::words::{self, prelude::*};
 use crate::{config, shared, themes, usb};
 
 /// Up to so many choices stand beside each other. More are in a list.
@@ -632,6 +633,9 @@ impl Station {
                 )
                 .into_any_element(),
             cards.into_any_element(),
+            self.option_row(words::CHOICE, words::CHOICE, cx)
+                .pt(px(tight(8.0)))
+                .into_any_element(),
             above("Signal").pt(px(tight(12.0))).into_any_element(),
             self.option_chips("Signal display", cx).into_any_element(),
             above("Waterfall").pt(px(tight(8.0))).into_any_element(),

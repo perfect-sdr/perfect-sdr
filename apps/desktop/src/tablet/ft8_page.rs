@@ -2,7 +2,7 @@
 
 //! The FT8 screen: the waterfall of the channel, and beside it everything that was read.
 
-use gpui::{Context, Div, SharedString, Stateful, div, prelude::*, px, rgb};
+use gpui::{Context, Div, SharedString, Stateful, div, px, rgb};
 
 use super::*;
 use crate::borders::{Border, Part};
@@ -10,6 +10,7 @@ use crate::ft8::send::{CALL, CALLS, LOG};
 use crate::ft8::{DRAWN, Heard, PROTOCOL, READ, REPORT, SHOWN, SHOWN_CHOICES, Worked, places};
 use crate::screen::mhz;
 use crate::transceiver::send::ALLOWED;
+use crate::words::prelude::*;
 
 /// Widths of the columns of the list: time, strength and what was worked before.
 fn widths() -> [f32; 4] {

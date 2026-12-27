@@ -3,7 +3,7 @@
 //! What a contact needs beside the waterfall of the Listen screen: the transmitter, and below it the log.
 //! One hears a station, answers it and writes it down without leaving the screen.
 
-use gpui::{Context, Div, Stateful, div, prelude::*, px, relative, rgb};
+use gpui::{Context, Div, Stateful, div, px, relative, rgb};
 use perfect_sdr_logbook::band_of;
 
 use super::quick_log::{LINE, TYPED, short};
@@ -14,6 +14,7 @@ use crate::phone::log::{day_words, joined};
 use crate::screen::mhz;
 use crate::transmit::{self, LONGEST, LOWER, ON_AIR, OTHER, REPEATER, SAME, SHIFT, SPEED, WAY};
 use crate::windows::Module;
+use crate::words::prelude::*;
 
 /// The parts of the Listen screen that open and close. The waterfall has the room of those that are closed.
 const RECEIVER: &str = "Controls";
@@ -699,6 +700,7 @@ impl Station {
             .max_h(px(sized(170.0, 150.0)))
             .justify_center()
             .gap(px(14.0))
+            .px(px(14.0))
             .h(px(sized(84.0, 60.0)))
             .rounded(px(10.0))
             .cursor_pointer()
@@ -710,9 +712,10 @@ impl Station {
             .child(icon("tx", sized(32.0, 24.0) * more, hue().text_strong))
             .child(
                 column()
-                    .whitespace_nowrap()
+                    .min_w_0()
                     .child(
                         bold(label)
+                            .whitespace_nowrap()
                             .text_size(px(sized(21.0, 17.0) * more))
                             .line_height(px(sized(28.0, 22.0) * more)),
                     )

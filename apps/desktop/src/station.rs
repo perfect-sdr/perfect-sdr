@@ -67,6 +67,7 @@ use crate::transmit;
 use crate::update::{self, Updates};
 use crate::welcome::Welcome;
 use crate::windows::{Inside, Module, Opened};
+use crate::words::{self, Language, set_language};
 
 /// GPUI counts one notch of a wheel as several lines of text.
 pub const LINES_PER_NOTCH: f32 = if cfg!(target_os = "linux") { 3.0 } else { 1.0 };
@@ -756,7 +757,8 @@ pub fn is_secret(name: &str) -> bool {
 pub const FROM_THEME: &str = "From theme";
 
 /// What is remembered of the look of spectrum and waterfall.
-pub const VIEW_OPTIONS: [&str; 7] = [
+pub const VIEW_OPTIONS: [&str; 8] = [
+    words::CHOICE,
     "Bandwidth",
     "Signal display",
     "Smoothing",
@@ -1225,6 +1227,7 @@ impl Station {
                 ("Speed", "Normal"),
                 ("Resolution", "Medium"),
                 ("Theme", themes::DEFAULT),
+                (words::CHOICE, words::SYSTEM),
                 (
                     cards::DESIGN,
                     themes::keep(&crate::card::built_in()[0].name),
@@ -1363,6 +1366,7 @@ impl Station {
                 station.options.insert(name, value);
             }
         }
+        station.use_language();
         let kept = &station.config.view;
         station.on.extend(
             VIEW_SWITCHES
@@ -2088,6 +2092,7 @@ impl Station {
             self.save();
         }
         match name {
+            words::CHOICE => self.use_language(),
             own::LOGGED_AS => self.choose_shown(),
             "Speed" => {
                 let time = self.row_time();
@@ -2109,6 +2114,13 @@ impl Station {
             }
             _ => {}
         }
+    }
+
+    /// Every window shows its texts in the chosen language from now on.
+    pub fn use_language(&mut self) {
+        set_language(Language::chosen(self.option(words::CHOICE)));
+        // The menu bar of a Mac is built again.
+        self.menu_ticks.clear();
     }
 
     /// Time between two rows of the waterfall.

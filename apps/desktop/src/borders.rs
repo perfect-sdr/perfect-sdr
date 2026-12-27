@@ -4,7 +4,7 @@
 
 use gpui::{
     Context, CursorStyle, MouseButton, MouseDownEvent, Pixels, Point, SharedString, Stateful, div,
-    prelude::*, px, rgb,
+    px, rgb,
 };
 
 use crate::scope::SPECTRUM;
@@ -13,6 +13,7 @@ use crate::station::*;
 use crate::tablet::head_height;
 use crate::theme::{desk, hue, sized, tablet};
 use crate::windows::Module;
+use crate::words::prelude::*;
 
 /// Height of everything above and below the boxes.
 fn bars() -> f32 {

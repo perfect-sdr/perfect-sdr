@@ -2,7 +2,7 @@
 
 //! QSL cards: the contacts by the state of their card. A touch opens the contact with its card.
 
-use gpui::{AnyElement, Context, div, prelude::*, px, rgb, uniform_list};
+use gpui::{AnyElement, Context, div, px, rgb, uniform_list};
 
 use super::kit::*;
 use super::log::joined;
@@ -11,6 +11,8 @@ use crate::records::PILE;
 use crate::station::*;
 use crate::tablet::qsl::tick;
 use crate::theme::*;
+use crate::words::prelude::*;
+use crate::words::raw;
 
 const LINE: f32 = 62.0;
 
@@ -101,7 +103,7 @@ impl Station {
             )
             .child(two_lines(
                 c.call.clone(),
-                joined([c.date.clone(), c.name.clone()]),
+                joined([c.date.clone(), raw(&c.name).to_string()]),
             ))
             .child(
                 column()

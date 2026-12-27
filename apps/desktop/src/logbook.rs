@@ -3,7 +3,7 @@
 //! The Logbook screen: new contact, list, card and map. What is done with the contacts is in
 //! `records.rs`.
 
-use gpui::{Context, Div, Stateful, div, prelude::*, px, rgb};
+use gpui::{Context, Div, Stateful, div, px, rgb};
 
 use perfect_sdr_orbit::Location;
 
@@ -15,6 +15,8 @@ use crate::records::{Contact, PILE};
 use crate::station::*;
 use crate::theme::*;
 use crate::windows::Module;
+use crate::words::prelude::*;
+use crate::words::raw;
 
 /// Distance from the station in km.
 pub fn distance(grid: &str, home: Location) -> Option<f64> {
@@ -40,7 +42,7 @@ impl Station {
         let editing = self.editing == Some(name);
         let text = match name {
             _ if is_secret(name) => "•".repeat(self.text(name).chars().count()),
-            _ => self.text(name).to_string(),
+            _ => raw(self.text(name)).to_string(),
         };
         let blank = text.is_empty() && !editing;
         // The caret blinks twice in a bit more than two seconds.

@@ -13,7 +13,7 @@ use std::sync::Arc;
 
 use gpui::{
     AnyElement, Bounds, Context, Div, ImageSource, KeyDownEvent, Pixels, Point, RenderImage, div,
-    img, prelude::*, px, rgb,
+    img, px, rgb,
 };
 use image::{Frame, RgbaImage};
 
@@ -22,6 +22,7 @@ use crate::card::{self, Align, Area, Art, Design, Facts, Kind, Part, SIZE, Shape
 use crate::records::{Ask, Contact};
 use crate::station::*;
 use crate::themes;
+use crate::words::prelude::*;
 
 /// The option with the name of the design.
 pub const DESIGN: &str = "Card design";

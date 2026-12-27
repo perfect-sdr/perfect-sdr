@@ -36,7 +36,7 @@ use std::sync::OnceLock;
 
 use gpui::{
     AnyElement, Bounds, Context, Div, Edges, ElementId, MouseButton, PathBuilder, Pixels,
-    SharedString, Size, Stateful, canvas, div, point, prelude::*, px, rgb, rgba,
+    SharedString, Size, Stateful, canvas, div, point, px, rgb, rgba,
 };
 
 use crate::borders::Part;
@@ -45,6 +45,8 @@ use crate::phone::globe::Globe;
 use crate::phone::is_phone;
 use crate::station::*;
 use crate::theme::*;
+use crate::words::prelude::*;
+use crate::words::raw;
 
 /// Width of the menu.
 const RAIL: f32 = 88.0;
@@ -995,7 +997,13 @@ impl Station {
             .min_h(px(tight(44.0)))
             .gap(px(tight(12.0)))
             .when(!name.is_empty(), |d| {
-                d.child(self.label(name, name, cx).flex_none().w(px(wide(92.0))))
+                d.child(
+                    // Some languages need more room.
+                    self.label(name, name, cx)
+                        .flex_none()
+                        .min_w(px(wide(92.0)))
+                        .whitespace_nowrap(),
+                )
             })
             .child(self.slider(slider, cx))
             .child(
@@ -1020,7 +1028,7 @@ impl Station {
         let editing = self.editing == Some(name);
         let text = match is_secret(name) {
             true => "\u{2022}".repeat(self.text(name).chars().count()),
-            false => self.text(name).to_string(),
+            false => raw(self.text(name)).to_string(),
         };
         let blank = text.is_empty() && !editing;
         let caret = editing && (self.ticks / 22).is_multiple_of(2);
