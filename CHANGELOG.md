@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.49.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.48.1...v0.49.0) (2026-12-27)
+
+
+### Features
+
+* share the radio of this computer with your other devices with one switch ([106b1b9](https://github.com/perfect-sdr/perfect-sdr/commit/106b1b992fd9f98cff1cd96bac5c61f07988a010))
+
 ## [0.48.1](https://github.com/perfect-sdr/perfect-sdr/compare/v0.48.0...v0.48.1) (2026-12-27)
 
 
