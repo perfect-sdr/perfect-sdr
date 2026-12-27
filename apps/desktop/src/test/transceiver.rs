@@ -196,6 +196,24 @@ fn a_radio_is_controlled(cx: &mut TestAppContext) {
     assert_eq!(state["macros"], json!([]));
 }
 
+/// WSJT-X and others need the data mode of the radio. To the receiver it is the same as the one for voices.
+#[gpui::test]
+fn a_data_mode_stays_while_the_radio_follows(cx: &mut TestAppContext) {
+    let (mut app, told) = connected(cx);
+    let wish = json!({"frequency_hz": 14.074e6, "radio_mode": "usb-d"});
+    app.call("transceiver", wish);
+    app.call("set", json!({"values": {FOLLOW: "Both ways"}}));
+    until(&mut app, "tuned", |s| {
+        s["frequency_hz"] == 14.074e6 && s["mode"] == "USB-D"
+    });
+    app.wait(0.5);
+    told.lock().unwrap().clear();
+    app.call("receiver", json!({"frequency_hz": 14.080e6, "mode": "USB"}));
+    until(&mut app, "it follows", |s| s["frequency_hz"] == 14.080e6);
+    let state = app.call("transceiver", json!({}));
+    assert_eq!(state["mode"], "USB-D", "{state}");
+}
+
 #[gpui::test]
 fn nothing_is_sent_without_the_person(cx: &mut TestAppContext) {
     let (mut app, told) = connected(cx);
@@ -374,6 +392,16 @@ fn the_radio_sends_where_the_satellite_hears_it(cx: &mut TestAppContext) {
         s["controls"]["split"]["value"] == "On"
     });
     until(&mut app, "follows", |_| sent(&told, "FB").len() > 3);
+    // The frequency, and nothing about the mode, which may be one for data that no receiver knows.
+    let is_mode = |t: &String| ["MD", "DA"].iter().any(|n| t.starts_with(n) && t.len() > 2);
+    let modes: Vec<String> = told
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|t| is_mode(t))
+        .cloned()
+        .collect();
+    assert!(modes.is_empty(), "{modes:?}");
     let all = sent(&told, "FB");
     // Lower than its own while it comes closer, and then less and less so.
     assert!(
