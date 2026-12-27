@@ -2,20 +2,20 @@
 
 //! What of the world is in the logbook: countries, awards, and what a contact with somebody would be worth.
 
-use std::cell::RefCell;
-use std::collections::{BTreeMap, HashMap};
+use std::cell::{OnceCell, RefCell};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::Duration;
 
 use perfect_sdr_entity::{
-    Award, BANDS, Class, Countries, Filter, Known, List, Qso, SATELLITE, Score, Standing, Status,
-    Tally, Way, Worked, band_name, built_in,
+    Award, BANDS, Class, Countries, Filter, Known, List, MODES, Proofs, Qso, Row, SATELLITE, Score,
+    Standing, Status, Tally, Way, Worked, band_name, built_in,
 };
 use perfect_sdr_logbook::band_of;
-use serde_json::{Value, json};
 
+use crate::award_lists::{COLUMNS, Made, Matrix, Sort, Thing, View};
 use crate::lookup::{Facts, fetch};
 use crate::orbit_data::keep;
 use crate::own::made_as;
@@ -29,13 +29,25 @@ pub const MODE: &str = "Award mode";
 pub const SHOWN: &str = "Award lines";
 pub const ALL: &str = "All";
 pub const MISSING: &str = "Missing";
-pub const SHOWN_CHOICES: &[&str] = &[ALL, MISSING, "Worked", "Confirmed"];
+pub const SHOWN_CHOICES: &[&str] = &[
+    ALL, COLUMNS[0], COLUMNS[1], COLUMNS[2], COLUMNS[3], COLUMNS[4], COLUMNS[5], COLUMNS[6],
+];
+/// The parts of the screen.
+pub const VIEW: &str = "Awards view";
+pub const COUNTRIES: &str = "Countries";
+pub const OWN: &str = "Own awards";
+pub const VIEWS: &[&str] = &["Awards", COUNTRIES, OWN];
+
+/// The first and the last day that counts, as 2026, 2026-05 or 2026-05-24.
+pub const FROM: &str = "Awards from";
+pub const TO: &str = "Awards to";
+/// Keys of info buttons.
+pub const DAYS: &str = "Award days";
+pub const PROOFS: &str = "Award confirmations";
+pub const DELETED: &str = "Deleted countries";
 
 /// The newest country file, if the person has loaded one.
 pub const COUNTRY_FILE: &str = "cty.csv";
-/// More lines than anybody reads.
-const MOST_LINES: usize = 500;
-
 /// Where own awards, the country file and the lists are. It is made if it is not there.
 pub fn folder() -> Option<PathBuf> {
     let folder = crate::config::folder()?.join("awards");
@@ -53,9 +65,36 @@ pub fn bands() -> Vec<&'static str> {
     ends(ALL).chain(BANDS).chain(ends(SATELLITE)).collect()
 }
 
+/// The kinds of modes, and single ones.
 pub fn modes() -> Vec<&'static str> {
     let kinds = Class::ALL.map(Class::label);
-    std::iter::once(ALL).chain(kinds).collect()
+    let single = MODES.into_iter().filter(|m| *m != "CW");
+    std::iter::once(ALL).chain(kinds).chain(single).collect()
+}
+
+/// The first or the last day of what is typed, as 20260524. Nothing typed is 0.
+pub fn day_of(text: &str, last: bool) -> Result<u32, String> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Ok(0);
+    }
+    let wrong = || format!("\"{text}\" is no date. Write 2026, 2026-05 or 2026-05-24");
+    let mut parts = [0, if last { 12 } else { 1 }, if last { 31 } else { 1 }];
+    let digits: String = text.chars().filter(char::is_ascii_digit).collect();
+    let bare = text.replace(['-', '.', '/'], "");
+    if bare != digits || ![4, 6, 8].contains(&digits.len()) {
+        return Err(wrong());
+    }
+    for (part, range) in parts.iter_mut().zip([0..4, 4..6, 6..8]) {
+        if let Some(number) = digits.get(range) {
+            *part = number.parse::<u32>().map_err(|_| wrong())?;
+        }
+    }
+    let [year, month, day] = parts;
+    if year < 1900 || !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+        return Err(wrong());
+    }
+    Ok(year * 10_000 + month * 100 + day)
 }
 
 /// The contacts of one own callsign, or of all, ready to be counted.
@@ -66,6 +105,42 @@ pub struct Log {
     pub worked: Worked,
     /// What was counted already, by award.
     counted: RefCell<HashMap<(String, Filter), Rc<Tally>>>,
+    pub(crate) rows: RefCell<HashMap<(String, Filter), Rc<Vec<Row>>>>,
+    /// The lists that were asked for last.
+    pub(crate) things: Kept<Vec<Thing>>,
+    pub(crate) made: Kept<Vec<Made>>,
+    pub(crate) matrix: Kept<Matrix>,
+    pub(crate) counts: Kept<Vec<(&'static str, usize)>>,
+    /// Where each contact is.
+    places: OnceCell<HashMap<String, usize>>,
+}
+
+/// A list for an award and what was looked at.
+type Kept<T> = RefCell<Option<((String, View), Rc<T>)>>;
+
+impl Log {
+    pub fn contact(&self, id: &str) -> Option<&Qso> {
+        let places = self.places.get_or_init(|| {
+            let all = self.contacts.iter().enumerate();
+            all.map(|(i, q)| (q.id.clone(), i)).collect()
+        });
+        self.contacts.get(*places.get(id)?)
+    }
+}
+
+/// What of the open award is looked at.
+#[derive(Default)]
+pub struct Look {
+    /// The line of the totals.
+    pub row: String,
+    /// The country, zone and so on whose contacts are listed.
+    pub thing: Option<String>,
+    /// How the things and the contacts are sorted.
+    pub sorts: [Sort; 2],
+    /// Ids of the contacts that are ticked.
+    pub chosen: BTreeSet<String>,
+    /// How far the wide tables are moved to the left: the totals and the matrix.
+    pub aside: [gpui::ScrollHandle; 2],
 }
 
 type Names = Rc<BTreeMap<String, Known>>;
@@ -77,8 +152,17 @@ pub struct Awards {
     log: RefCell<Option<Rc<Log>>>,
     /// The awards, and what is wrong with files of the person.
     all: RefCell<Option<Rc<(Vec<Award>, Vec<String>)>>>,
+    /// Ids of the files of the person.
+    pub(crate) files: RefCell<Vec<String>>,
     names: RefCell<HashMap<List, Option<Names>>>,
     loading: Option<(List, Receiver<Result<usize, String>>)>,
+    pub look: Look,
+    /// What counts as confirmed, instead of what each award says.
+    pub proofs: Option<Proofs>,
+    /// Deleted countries are left out.
+    pub current_only: bool,
+    pub before: Option<crate::award_marks::Before>,
+    pub own: crate::own_awards::Own,
 }
 
 impl Awards {
@@ -91,16 +175,6 @@ impl Awards {
         self.countries.take();
         self.log.take();
     }
-}
-
-/// One line of an award.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Line {
-    pub key: String,
-    pub name: String,
-    pub status: Status,
-    /// How it stands on each band of the tally, and with which contact.
-    pub cells: Vec<Option<(Status, String)>>,
 }
 
 /// The number of a score in words, such as "31 of 100".
@@ -159,6 +233,12 @@ impl Station {
             contacts,
             worked,
             counted: RefCell::default(),
+            rows: RefCell::default(),
+            things: RefCell::default(),
+            made: RefCell::default(),
+            matrix: RefCell::default(),
+            counts: RefCell::default(),
+            places: OnceCell::new(),
         });
         *self.awards.log.borrow_mut() = Some(log.clone());
         log
@@ -180,6 +260,7 @@ impl Station {
     pub fn awards(&self) -> Rc<(Vec<Award>, Vec<String>)> {
         let read = || {
             let (mut all, mut wrong) = (built_in(), Vec::new());
+            self.awards.files.borrow_mut().clear();
             let files = folder().and_then(|f| std::fs::read_dir(f).ok());
             let files = files.into_iter().flatten().flatten().map(|f| f.path());
             let mut files: Vec<PathBuf> = files
@@ -188,6 +269,7 @@ impl Station {
             files.sort();
             for path in files {
                 let id = path.file_stem().unwrap_or_default().to_string_lossy();
+                self.awards.files.borrow_mut().push(id.to_string());
                 let text = std::fs::read_to_string(&path).map_err(|e| e.to_string());
                 match text.and_then(|t| Award::read(&id, &t)) {
                     // One with the name of a built-in award takes its place.
@@ -198,6 +280,7 @@ impl Station {
                     Err(e) => wrong.push(format!("{id}.toml: {e}")),
                 }
             }
+            self.sort_awards(&mut all);
             Rc::new((all, wrong))
         };
         let mut kept = self.awards.all.borrow_mut();
@@ -223,10 +306,61 @@ impl Station {
     }
 
     pub fn award_filter(&self) -> Filter {
+        let mode = self.option(MODE);
+        // While somebody types a date it is not one yet.
+        let day = |name, last| day_of(self.text(name), last).unwrap_or(0);
         Filter {
             band: band_name(self.option(BAND)),
-            class: Class::named(self.option(MODE)),
+            class: Class::named(mode),
+            mode: MODES
+                .into_iter()
+                .find(|m| *m == mode && Class::named(mode).is_none()),
+            from: day(FROM, false),
+            to: day(TO, true),
+            proofs: self.awards.proofs,
+            current_only: self.awards.current_only,
         }
+    }
+
+    /// Opens an award with its totals.
+    pub fn choose_award(&mut self, id: &str) {
+        self.close_lookup();
+        if self.text(AWARD) != id {
+            self.texts.insert(AWARD, id.into());
+            self.look_at_row("");
+        }
+        self.set_option(crate::award_lists::PART, crate::award_lists::TOTALS);
+        self.set_option(VIEW, VIEWS[0]);
+    }
+
+    /// Which days count, in words.
+    pub fn award_days_words(&self) -> String {
+        let (from, to) = (self.text(FROM).trim(), self.text(TO).trim());
+        match (from, to) {
+            ("", "") => "All years".into(),
+            (from, to) if from == to => from.into(),
+            (from, "") => format!("Since {from}"),
+            ("", to) => format!("Until {to}"),
+            (from, to) => format!("{from} to {to}"),
+        }
+    }
+
+    pub fn set_award_days(&mut self, from: &str, to: &str) {
+        self.texts.insert(FROM, from.into());
+        self.texts.insert(TO, to.into());
+    }
+
+    /// What counts as confirmed for an award now.
+    pub fn proofs_for(&self, award: &Award) -> Proofs {
+        let usual = Proofs::of(&award.confirm);
+        self.awards.proofs.unwrap_or(usual)
+    }
+
+    /// Counts with one kind of confirmation more or less than now.
+    pub fn switch_award_proof(&mut self, award: &Award, proof: perfect_sdr_entity::Proof) {
+        let now = self.proofs_for(award);
+        let new = now.with(proof, !now.has(proof));
+        self.awards.proofs = (new != Proofs::of(&award.confirm)).then_some(new);
     }
 
     pub fn tally(&self, award: &Award, filter: Filter) -> Rc<Tally> {
@@ -240,49 +374,6 @@ impl Station {
         let tally = Rc::new(award.count(&log.contacts, filter, &countries, names.as_deref()));
         log.counted.borrow_mut().insert(key, tally.clone());
         tally
-    }
-
-    /// The lines of an award: what was worked, and what is missing.
-    pub fn award_lines(&self, award: &Award, tally: &Tally, shown: &str) -> Vec<Line> {
-        let names = award.list.and_then(|l| self.names_of(l));
-        let countries = self.countries();
-        let name = |key: &str| award.name_of(key, &countries, names.as_deref());
-        let mut lines: Vec<Line> = Vec::new();
-        if shown != MISSING {
-            for (key, cells) in &tally.items {
-                let status = tally.status(key);
-                let fits = match shown {
-                    "Worked" => status == Status::Worked,
-                    "Confirmed" => status == Status::Confirmed,
-                    _ => true,
-                };
-                if fits {
-                    let cell = |b: &&str| cells.get(*b).map(|c| (c.status, c.contact.clone()));
-                    lines.push(Line {
-                        key: key.clone(),
-                        name: name(key),
-                        status,
-                        cells: tally.bands.iter().map(cell).collect(),
-                    });
-                }
-            }
-        }
-        if matches!(shown, ALL | MISSING) {
-            lines.extend(tally.missing.iter().map(|key| Line {
-                key: key.clone(),
-                name: name(key),
-                status: Status::New,
-                cells: vec![None; tally.bands.len()],
-            }));
-        }
-        // Numbers of countries say nothing to anybody, and 10 comes after 9.
-        let by_name = award.items.is_empty() && lines.iter().all(|l| !l.name.is_empty());
-        lines.sort_by_cached_key(|l| match (by_name, l.key.parse::<u32>()) {
-            (true, _) => (0, l.name.clone()),
-            (false, Ok(number)) => (number, String::new()),
-            (false, Err(_)) => (0, l.key.clone()),
-        });
-        lines
     }
 
     /// What stands beside the bar of an award.
@@ -438,68 +529,24 @@ impl Station {
         }
         true
     }
-
-    // The tool
-
-    fn award_json(&self, award: &Award, filter: Filter) -> Value {
-        let tally = self.tally(award, filter);
-        let scores: Vec<Value> = tally
-            .scores
-            .iter()
-            .map(|s| json!({"band": s.band, "worked": s.worked, "confirmed": s.confirmed, "need": s.need}))
-            .collect();
-        json!({
-            "id": award.id, "name": award.name, "short": award.short, "scores": scores,
-            "reached": tally.is_done(award), "missing": tally.missing.len(),
-        })
-    }
-
-    pub fn awards_state(&self, filter: Filter) -> Value {
-        let all = self.awards();
-        let list = |l: List| {
-            json!({"name": l.label(), "entries": self.names_of(l).map(|n| n.len()),
-                "loading": self.is_loading_names() == Some(l)})
-        };
-        json!({
-            "awards": all.0.iter().map(|a| self.award_json(a, filter)).collect::<Vec<_>>(),
-            "problems": all.1,
-            "own_award_files": folder(),
-            "lists": List::ALL.map(list),
-            "country_file": self.country_file_words(),
-        })
-    }
-
-    pub fn award_state(&self, award: &Award, filter: Filter, shown: &str) -> Value {
-        let tally = self.tally(award, filter);
-        let lines = self.award_lines(award, &tally, shown);
-        let all: Vec<Value> = lines
-            .iter()
-            .take(MOST_LINES)
-            .map(|l| {
-                let bands = tally.bands.iter().zip(&l.cells);
-                let bands: serde_json::Map<String, Value> = bands
-                    .filter_map(|(b, c)| {
-                        let (status, contact) = c.as_ref()?;
-                        let cell = json!({"status": status.label(), "contact": contact});
-                        Some((b.to_string(), cell))
-                    })
-                    .collect();
-                json!({"key": l.key, "name": l.name, "status": l.status.label(), "bands": bands})
-            })
-            .collect();
-        let mut state = self.award_json(award, filter);
-        state["about"] = json!(award.about);
-        state["rules"] = json!(award.link);
-        state["lines"] = json!(all);
-        state["lines_in_all"] = json!(lines.len());
-        state
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::test::web;
+
+    #[test]
+    fn understands_parts_of_a_date() {
+        assert_eq!(day_of("2026", false), Ok(20260101));
+        assert_eq!(day_of("2026", true), Ok(20261231));
+        assert_eq!(day_of(" 2026-05 ", true), Ok(20260531));
+        assert_eq!(day_of("2026-05-24", false), Ok(20260524));
+        assert_eq!(day_of("", true), Ok(0));
+        for wrong in ["26", "2026-13", "May 2026", "2026-05-24-1", "1066"] {
+            assert!(day_of(wrong, false).is_err(), "{wrong}");
+        }
+    }
 
     #[test]
     fn keeps_only_what_is_needed_of_a_list() {

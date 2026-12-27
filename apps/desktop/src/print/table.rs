@@ -50,7 +50,10 @@ fn width(text: &str) -> f32 {
         // One with a mark is as wide as the one without.
         let bare = match c.is_ascii() {
             true => c,
-            false => plain(c.encode_utf8(&mut [0; 4])).chars().next().unwrap_or('?'),
+            false => plain(c.encode_utf8(&mut [0; 4]))
+                .chars()
+                .next()
+                .unwrap_or('?'),
         };
         let place = (bare as usize).wrapping_sub(32);
         WIDTHS.get(place).copied().unwrap_or(556)
@@ -311,10 +314,17 @@ mod tests {
         assert!(short.contains(r"(DXCC \(Mixed\)) Tj"));
         assert!(short.contains("0.50 1.00 0.50 rg"));
         let long = text(&table(4, 200));
-        assert!(long.contains("/Count 4 ") || long.contains("/Count 5 "), "{}", long.matches("/Type /Page ").count());
+        assert!(
+            long.contains("/Count 4 ") || long.contains("/Count 5 "),
+            "{}",
+            long.matches("/Type /Page ").count()
+        );
         assert!(long.contains("(199/3) Tj"));
         // The names of the columns are on each page.
-        assert_eq!(long.matches("(Column 0)").count(), long.matches("/Type /Page ").count());
+        assert_eq!(
+            long.matches("(Column 0)").count(),
+            long.matches("/Type /Page ").count()
+        );
         // Many columns need a page on its side.
         assert!(text(&table(24, 3)).contains("[0 0 841.89 595.28]"));
         // No line is a page too.

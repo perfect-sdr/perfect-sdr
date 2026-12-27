@@ -14,7 +14,9 @@ mod qso;
 mod way;
 mod worked;
 
-pub use award::{Award, Cell, Filter, Row, Satellites, Score, Stage, Tally, Totals, built_in};
+pub use award::{
+    Award, Cell, Filter, Row, Satellites, Score, Stage, Tally, Totals, built_in, built_in_text,
+};
 pub use country::{Countries, Entity, Place, prefix};
 pub use lists::{Known, List};
 pub use person::{HamQth, Person, Qrz, read_hamqth, read_qrz};

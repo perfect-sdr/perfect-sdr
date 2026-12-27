@@ -1,14 +1,21 @@
 // SPDX-License-Identifier: MPL-2.0
 
-//! The awards and the lookup of a callsign on a phone.
+//! The awards on a phone: all of them, one with its totals, lists and matrix, and what counts. Own awards are in
+//! `own_awards.rs`.
 
-use gpui::{AnyElement, Context, div, px, rgb, uniform_list};
-use perfect_sdr_entity::Status;
+use gpui::{AnyElement, Context, Div, SharedString, Stateful, div, px, rgb, uniform_list};
+use perfect_sdr_entity::{Award, Kind, Proof, Status};
 
 use super::Page;
 use super::kit::*;
-use crate::awards::{AWARD, BAND, Line, MODE, SHOWN, score_words};
-use crate::lookup::FIND;
+use crate::award_grid::{Wide, legend, stage_mark, stage_words};
+use crate::award_lists::*;
+use crate::award_marks::Mark;
+use crate::award_reports::Form;
+use crate::awards::{
+    BAND, COUNTRIES, DAYS, DELETED, FROM, MISSING, MODE, OWN, PROOFS, SHOWN, TO, VIEW, day_of,
+};
+use crate::own_awards::choice_words;
 use crate::reader::Rows;
 use crate::station::*;
 use crate::theme::*;
@@ -16,26 +23,56 @@ use crate::words::prelude::*;
 
 /// Height of a line of an award.
 const LINE: f32 = 56.0;
+/// A number of the totals and a mark of the matrix.
+const NUMBER: f32 = 74.0;
+const MARK: f32 = 44.0;
+/// The names in front of them.
+const NAMES: f32 = 104.0;
+const THINGS: f32 = 140.0;
 
 impl Station {
+    /// Opens the page of the award, or of the form. On a larger screen they are there already.
+    pub fn show_award_page(&mut self, form: bool) {
+        if phone() {
+            self.open_page(if form { Page::OwnForm } else { Page::Award });
+        }
+    }
+
     pub fn award_list(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let options = chip(
-            "award options",
-            "Filter",
-            self.award_filter() != Default::default(),
-        )
-        .on_click(Self::act(cx, |s| s.open_page(Page::AwardOptions)));
+        let view = self.option(VIEW);
+        let views = Self::entries(VIEW);
+        let views = segments(views.into_iter().map(|v| {
+            chip(SharedString::from(format!("view {v}")), v, v == view)
+                .on_click(Self::act(cx, move |s| s.set_option(VIEW, v)))
+        }));
+        if view == OWN {
+            return self.own_awards_page(views, cx);
+        }
+        let options = self.award_options_button(cx);
         let title = self.small_title("Awards", Some(options), cx);
+        if view == COUNTRIES {
+            // `countries_page` of `countries.rs` goes in here.
+            let countries = self.award("dxcc").map(|a| self.award_matrix_phone(&a, cx));
+            return column()
+                .flex_1()
+                .min_h_0()
+                .child(title)
+                .child(views)
+                .children(countries)
+                .into_any_element();
+        }
         let filter = self.award_filter();
         let mut content = vec![
-            self.typing_line("Look up", FIND, "Callsign", cx)
+            views.into_any_element(),
+            self.typing_line("Look up", crate::lookup::FIND, "Callsign", cx)
                 .into_any_element(),
         ];
-        for award in &self.awards().0 {
+        let hidden = self.hidden_awards();
+        for award in self.awards().0.iter().filter(|a| !hidden.contains(&a.id)) {
             let tally = self.tally(award, filter);
             let id = award.id.clone();
             content.push(
-                entry(gpui::SharedString::from(format!("award {id}")))
+                entry(SharedString::from(format!("award {id}")))
                     .child(
                         column()
                             .flex_1()
@@ -53,21 +90,105 @@ impl Station {
                     )
                     .child(more(""))
                     .on_click(Self::act(cx, move |s| {
-                        s.texts.insert(AWARD, id.clone());
+                        s.choose_award(&id);
                         s.open_page(Page::Award);
                     }))
                     .into_any_element(),
             );
         }
+        content.push(caption("Country file").into_any_element());
+        content.push(self.deed_line(
+            "Load the newest",
+            self.country_file_words(),
+            cx,
+            Self::renew_countries,
+        ));
         self.rolls("award list", title, content, cx)
     }
 
+    fn award_options_button(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let on = self.award_filter() != Default::default();
+        chip("award options", "Filter", on)
+            .on_click(Self::act(cx, |s| s.open_page(Page::AwardOptions)))
+    }
+
+    /// Which contacts count.
     pub fn award_options(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let title = self.small_title("Filter", None, cx);
-        let content = [
+        let (from, to) = (
+            self.text(FROM).trim().to_string(),
+            self.text(TO).trim().to_string(),
+        );
+        let every = chip("every year", "All years", from.is_empty() && to.is_empty())
+            .on_click(Self::act(cx, |s| s.set_award_days("", "")));
+        let years = self.award_years().into_iter().map(|year| {
+            let year = year.to_string();
+            let on = from == year && to == year;
+            chip(SharedString::from(format!("year {year}")), year.clone(), on)
+                .on_click(Self::act(cx, move |s| s.set_award_days(&year, &year)))
+        });
+        let years: Vec<_> = std::iter::once(every).chain(years).collect();
+        let wrong = day_of(&from, false).and(day_of(&to, true)).err();
+        let mut content = vec![
             self.option_line("Band", BAND, cx),
             self.option_line("Mode", MODE, cx),
+            div()
+                .flex_none()
+                .px(px(20.0))
+                .pt(px(12.0))
+                .child(self.label("Which days count", DAYS, cx))
+                .into_any_element(),
+            strip("years", years).into_any_element(),
+            self.typing_line("From", FROM, "2026-01-01", cx)
+                .into_any_element(),
+            self.typing_line("To", TO, "2026-12-31", cx)
+                .into_any_element(),
         ];
+        content.extend(wrong.map(|w| {
+            remark(w)
+                .text_color(rgb(hue().transmit_text))
+                .into_any_element()
+        }));
+        if let Some(award) = self.open_award() {
+            let now = self.proofs_for(&award);
+            content.push(
+                div()
+                    .flex_none()
+                    .px(px(20.0))
+                    .pt(px(12.0))
+                    .child(self.label("Confirmed by", PROOFS, cx))
+                    .into_any_element(),
+            );
+            for proof in Proof::ALL {
+                let award = award.clone();
+                let label = choice_words("confirm", proof.label());
+                content.push(
+                    Self::tick_line(proof.label(), label, "", now.has(proof))
+                        .pressed(now.has(proof))
+                        .on_click(Self::act(cx, move |s| s.switch_award_proof(&award, proof)))
+                        .into_any_element(),
+                );
+            }
+            if self.awards.proofs.is_some() {
+                content.push(
+                    entry("usual proofs")
+                        .child("As the award says")
+                        .on_click(Self::act(cx, |s| s.awards.proofs = None))
+                        .into_any_element(),
+                );
+            }
+        }
+        let deleted = !self.awards.current_only;
+        content.push(
+            entry(DELETED)
+                .role(Role::Switch)
+                .pressed(deleted)
+                .named(DELETED)
+                .child(self.label(DELETED, DELETED, cx).flex_1())
+                .child(toggle(deleted))
+                .on_click(Self::act(cx, move |s| s.awards.current_only = deleted))
+                .into_any_element(),
+        );
         self.rolls("award options", title, content, cx)
     }
 
@@ -75,26 +196,34 @@ impl Station {
         let Some(award) = self.open_award() else {
             return self.award_list(cx);
         };
+        let options = self.award_options_button(cx);
+        let title = self.small_title(award.short.clone(), Some(options), cx);
+        let open = self.option(PART);
+        let parts = segments(Self::entries(PART).into_iter().map(|p| {
+            chip(SharedString::from(format!("part {p}")), p, p == open)
+                .on_click(Self::act(cx, move |s| s.set_option(PART, p)))
+        }));
+        let part = match open {
+            LIST => self.award_things_phone(&award, cx),
+            CONTACTS => self.award_contacts_phone(&award, cx),
+            MATRIX => self.award_matrix_phone(&award, cx),
+            _ => self.award_totals_phone(&award, cx),
+        };
+        column()
+            .flex_1()
+            .min_h_0()
+            .child(title)
+            .child(parts)
+            .child(part)
+            .into_any_element()
+    }
+
+    /// What does not belong to a number: rules, names and files.
+    fn award_strip(&self, award: &Award, cx: &mut Context<Self>) -> Stateful<Div> {
         let rules = award.link.clone();
-        let button = chip("rules", "Rules", false)
-            .on_click(Self::act(cx, move |s| s.shared.open = Some(rules.clone())));
-        let title = self.small_title(award.short.clone(), Some(button), cx);
-        let tally = self.tally(&award, self.award_filter());
-        let scores = tally.scores.iter().map(|s| {
-            column()
-                .id(gpui::SharedString::from(format!("score {}", s.band)))
-                .flex_none()
-                .w(px(150.0))
-                .gap(px(6.0))
-                .child(format!("{} {}", s.band, score_words(s)))
-                .child(bar(s.part(), hue().selected))
+        let rules = (!rules.is_empty()).then(|| {
+            chip("rules", "Rules", false).on_click(Self::act(cx, move |s| s.open_rules(&rules)))
         });
-        let scores = strip("scores", scores.collect::<Vec<_>>());
-        let chosen = self.option(SHOWN);
-        let shown = Self::entries(SHOWN).into_iter().map(|o| {
-            chip(o, o, o == chosen).on_click(Self::act(cx, move |s| s.set_option(SHOWN, o)))
-        });
-        let shown: Vec<_> = shown.collect();
         let names = award.list.map(|list| {
             let label = match (self.is_loading_names(), self.names_of(list)) {
                 (Some(_), _) => "Loading names",
@@ -107,72 +236,606 @@ impl Station {
                 }
             }))
         });
-        let shown = strip(
-            "award shown",
-            shown.into_iter().chain(names).collect::<Vec<_>>(),
-        );
-        let lines = self.award_lines(&award, &tally, chosen);
-        let bands = tally.bands.clone();
-        let empty = lines.is_empty().then(|| remark("Nothing here."));
-        let list = Rows::of("award lines", lines.len());
-        let handle = list.scroll();
-        let rows = uniform_list(
-            "award lines",
-            lines.len(),
+        let files = chip("award files", "Save or print", false)
+            .on_click(Self::act(cx, |s| s.open_page(Page::AwardFiles)));
+        let all: Vec<_> = std::iter::once(files).chain(rules).chain(names).collect();
+        strip("award strip", all)
+    }
+
+    // Totals
+
+    fn award_totals_phone(&self, award: &Award, cx: &mut Context<Self>) -> Div {
+        let rows = self.award_rows(award, self.award_filter());
+        let need = NAMES + COLUMNS.len() as f32 * NUMBER + 110.0;
+        let head = row()
+            .relative()
+            .flex_none()
+            .h(px(44.0))
+            .text_size(px(13.0))
+            .line_height(px(15.0))
+            .text_color(rgb(hue().text_dim))
+            .child(div().flex_none().w(px(NAMES)))
+            .children(COLUMNS.map(|c| {
+                row()
+                    .flex_none()
+                    .w(px(NUMBER))
+                    .pr(px(10.0))
+                    .justify_end()
+                    .text_right()
+                    .child(c)
+            }))
+            .child(div().pl(px(10.0)).child("Next class"))
+            .child(self.stays_left(Wide::Totals, NAMES, hue().background));
+        let lines = rows.iter().enumerate().map(|(i, r)| {
+            let numbers = self.award_counts(r).into_iter().skip(1).map(|(shown, n)| {
+                let known = shown != MISSING || r.totals.missing.is_some();
+                let label = r.label.clone();
+                row()
+                    .id(SharedString::from(format!("{label} {shown}")))
+                    .flex_none()
+                    .w(px(NUMBER))
+                    .h_full()
+                    .pr(px(10.0))
+                    .justify_end()
+                    .when(n == 0, |d| d.text_color(rgb(hue().text_faint)))
+                    .when(known, |d| {
+                        d.child(n.to_string())
+                            .cursor_pointer()
+                            .named(format!("{label}, {shown}, {n}"))
+                            .on_click(Self::act(cx, move |s| s.open_award_number(&label, shown)))
+                    })
+            });
+            let numbers: Vec<_> = numbers.collect();
+            let class = self.class_of_row(award, r).map(|(words, part)| {
+                column()
+                    .w(px(96.0))
+                    .gap(px(4.0))
+                    .whitespace_nowrap()
+                    .text_size(px(13.0))
+                    .line_height(px(15.0))
+                    .child(words)
+                    .child(bar(part, hue().selected).h(px(5.0)))
+            });
+            row()
+                .relative()
+                .flex_none()
+                .h(px(46.0))
+                .border_b_1()
+                .border_color(rgb(hue().line))
+                .when(i < 4, |d| d.font_weight(MEDIUM))
+                .child(div().flex_none().w(px(NAMES)))
+                .children(numbers)
+                .child(div().pl(px(10.0)).children(class))
+                .child(
+                    self.stays_left(Wide::Totals, NAMES, hue().background)
+                        .pl(px(16.0))
+                        .child(div().truncate().child(r.label.clone())),
+                )
+                .into_any_element()
+        });
+        let lines: Vec<_> = lines.collect();
+        let table = column().child(head).children(lines);
+        let table = self
+            .sideways(Wide::Totals, need, table)
+            .flex_none()
+            .w_full();
+        let content = [
+            remark(award.about.clone()).into_any_element(),
+            table.into_any_element(),
+            div()
+                .flex_none()
+                .pt(px(12.0))
+                .child(self.award_strip(award, cx))
+                .into_any_element(),
+        ];
+        let list = column()
+            .id("award totals")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .pb(px(24.0))
+            .children(content);
+        column()
+            .flex_1()
+            .min_h_0()
+            .child(self.scrolls("award totals", list, cx))
+    }
+
+    // Lists
+
+    /// Which line of the totals, which lines of it, and what is looked for.
+    fn award_choice_strips(
+        &self,
+        award: &Award,
+        view: &View,
+        part: &'static str,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let row_name = self.row_named(award, view.base, &view.row).label;
+        let picker = chip("award row", "", row_name != MIXED)
+            .gap(px(6.0))
+            .child(row_name)
+            .child("\u{25be}")
+            .on_click(Self::act(cx, |s| s.open_page(Page::AwardRows)));
+        let counts = self.award_line_counts(award, view, part);
+        let shown = counts.iter().map(|(choice, count)| {
+            let choice = *choice;
+            chip(choice, "", view.shown == choice)
+                .gap(px(6.0))
+                .child(choice)
+                .child(
+                    div()
+                        .opacity(0.75)
+                        .text_size(px(14.0))
+                        .child(count.to_string()),
+                )
+                .on_click(Self::act(cx, move |s| s.set_option(SHOWN, choice)))
+        });
+        let picker = (part != MATRIX).then_some(picker);
+        let all: Vec<_> = picker.into_iter().chain(shown).collect();
+        column()
+            .flex_none()
+            .child(strip("award shown", all))
+            .child(self.typing_line("Search", FIND, "Name, band, callsign", cx))
+    }
+
+    fn award_things_phone(&self, award: &Award, cx: &mut Context<Self>) -> Div {
+        let view = self.award_view();
+        let list = self.award_things(award, &view);
+        let empty = list
+            .is_empty()
+            .then(|| self.nothing_here().px(px(20.0)).py(px(12.0)));
+        let entity = award.counts == Kind::Entity;
+        let rows = Rows::of("award things", list.len());
+        let handle = rows.scroll();
+        let lines = uniform_list(
+            "award things",
+            list.len(),
             cx.processor(move |_: &mut Self, range: std::ops::Range<usize>, _, cx| {
-                list.lines(&lines, range, |i, line| {
-                    Self::award_entry(i, line, &bands, cx)
+                rows.lines(&list, range, |i, t| Self::thing_entry(i, t, entity, cx))
+            }),
+        )
+        .track_scroll(&handle);
+        let sort = self.award_sort_strip(
+            &["Name", "Number", "State", "Contacts", "First", "Last"],
+            view.sort,
+            cx,
+        );
+        column()
+            .flex_1()
+            .min_h_0()
+            .child(self.award_choice_strips(award, &view, LIST, cx))
+            .child(sort)
+            .children(empty)
+            .child(lines.flex_1().min_h_0())
+    }
+
+    /// What a computer does with the names of the columns.
+    fn award_sort_strip(
+        &self,
+        columns: &[&'static str],
+        sort: Sort,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let chips = columns.iter().map(|name| {
+            let (name, on) = (*name, sort.column == *name);
+            let arrow = on.then_some(if sort.down { "\u{25be}" } else { "\u{25b4}" });
+            chip(SharedString::from(format!("sort {name}")), "", on)
+                .gap(px(5.0))
+                .named(format!("Sort by {name}"))
+                .child(name)
+                .children(arrow)
+                .on_click(Self::act(cx, move |s| s.sort_award(name)))
+        });
+        strip("award sort", chips.collect::<Vec<_>>())
+    }
+
+    fn thing_entry(
+        index: usize,
+        thing: &Thing,
+        entity: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let name = match (thing.name.is_empty(), entity) {
+            (true, _) => thing.key.clone(),
+            (_, true) => thing.name.clone(),
+            _ => format!("{} {}", thing.key, thing.name),
+        };
+        let mut about: Vec<String> = Vec::new();
+        if entity {
+            about.push(format!("{} {}", thing.prefix, thing.key).trim().into());
+        }
+        if !thing.bands.is_empty() {
+            about.push(thing.bands.join(", "));
+        }
+        let key = thing.key.clone();
+        entry(("award thing", index))
+            .h(px(LINE))
+            .child(two_lines(name, about.join("  ")))
+            .child(
+                div()
+                    .flex_none()
+                    .text_color(rgb(match thing.status {
+                        Status::New => hue().text_dim,
+                        _ => hue().text_soft,
+                    }))
+                    .child(thing.state()),
+            )
+            .when(!thing.contacts.is_empty(), |d| {
+                d.child(more(thing.contacts.len().to_string()))
+                    .on_click(Self::act(cx, move |s| s.open_award_thing(&key)))
+            })
+            .into_any_element()
+    }
+
+    fn award_contacts_phone(&self, award: &Award, cx: &mut Context<Self>) -> Div {
+        let view = self.award_view();
+        let list = self.award_contacts(award, &view);
+        let chosen = self.awards.look.chosen.clone();
+        let count = list.iter().filter(|m| chosen.contains(&m.id)).count();
+        let empty = list
+            .is_empty()
+            .then(|| self.nothing_here().px(px(20.0)).py(px(12.0)));
+        let thing = view.thing.as_ref().map(|key| {
+            let names = award.list.and_then(|l| self.names_of(l));
+            let name = award.name_of(key, &self.countries(), names.as_deref());
+            let name = if name.is_empty() { key.clone() } else { name };
+            chip("one thing", "", true)
+                .gap(px(6.0))
+                .named(format!("Only {name}"))
+                .child(name)
+                .child(icon("close", 14.0, hue().selected_text))
+                .on_click(Self::act(cx, |s| s.awards.look.thing = None))
+        });
+        let each = Self::entries(EACH).into_iter().map(|e| {
+            chip(e, e, e == view.each).on_click(Self::act(cx, move |s| s.set_option(EACH, e)))
+        });
+        let every = count > 0 && count == list.len();
+        let all = chip("all contacts", "Choose all", every)
+            .on_click(Self::act(cx, Self::choose_all_award_contacts));
+        let each: Vec<_> = thing.into_iter().chain([all]).chain(each).collect();
+        let sort = self.award_sort_strip(
+            &["Date", "Callsign", "Band", "Mode", "Name", "State"],
+            view.sort,
+            cx,
+        );
+        let rows = Rows::of("award contacts", list.len());
+        let handle = rows.scroll();
+        let lines = uniform_list(
+            "award contacts",
+            list.len(),
+            cx.processor(move |_: &mut Self, range: std::ops::Range<usize>, _, cx| {
+                rows.lines(&list, range, |i, m| {
+                    Self::made_entry(i, m, chosen.contains(&m.id), cx)
                 })
             }),
         )
         .track_scroll(&handle);
+        let deeds = self.editing.is_none().then(|| {
+            div()
+                .flex_none()
+                .border_t_1()
+                .border_color(rgb(hue().line))
+                .child(self.award_deeds_phone(award, count, cx))
+        });
         column()
             .flex_1()
             .min_h_0()
-            .child(title)
-            .child(remark(award.about.clone()))
-            .child(scores)
-            .child(shown)
+            .child(self.award_choice_strips(award, &view, CONTACTS, cx))
+            .child(strip("award each", each))
+            .child(sort)
             .children(empty)
-            .child(rows.flex_1().min_h_0())
+            .child(lines.flex_1().min_h_0())
+            .children(deeds)
+    }
+
+    fn made_entry(index: usize, made: &Made, chosen: bool, cx: &mut Context<Self>) -> AnyElement {
+        let (id, same) = (made.id.clone(), made.id.clone());
+        let color = if chosen {
+            hue().selected
+        } else {
+            hue().text_faint
+        };
+        let name = match made.name.is_empty() {
+            true => made.key.clone(),
+            false => made.name.clone(),
+        };
+        let about = format!("{}  {}  {}  {name}", made.date(), made.band, made.mode);
+        let tick = row()
+            .id(("choose contact", index))
+            .flex_none()
+            .w(px(54.0))
+            .h_full()
+            .justify_center()
+            .cursor_pointer()
+            .pressed(chosen)
+            .named(format!("Choose {}", crate::words::raw(&made.call)))
+            .child(
+                row()
+                    .size(px(24.0))
+                    .justify_center()
+                    .rounded(px(12.0))
+                    .border_1()
+                    .border_color(rgb(color))
+                    .when(chosen, |d| {
+                        d.bg(rgb(color))
+                            .child(icon("check", 16.0, hue().selected_text))
+                    }),
+            )
+            .on_click(Self::act(cx, move |s| s.choose_award_contact(&id)));
+        row()
+            .w_full()
+            .h(px(LINE))
+            .child(tick)
+            .child(
+                entry(("award contact", index))
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .pl(px(0.0))
+                    .child(two_lines(crate::words::raw(&made.call), about))
+                    .child(dim(made.state()).flex_none())
+                    .child(more(""))
+                    .on_click(Self::act(cx, move |s| s.open_logged(&same))),
+            )
             .into_any_element()
     }
 
-    fn award_entry(
+    /// What can be done with the contacts that are ticked.
+    fn award_deeds_phone(
+        &self,
+        award: &Award,
+        count: usize,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let deed = |id: &'static str, label: &'static str| {
+            chip(id, label, false).when(count == 0, |d| d.opacity(0.55))
+        };
+        let mut all = Vec::new();
+        if self.award_undo().is_some() {
+            all.push(chip("undo marks", "Undo", false).on_click(Self::act(cx, Self::undo_marks)));
+        }
+        if !award.credit.is_empty() {
+            all.push(
+                deed("mark submitted", "Mark as submitted")
+                    .on_click(Self::act(cx, |s| s.mark_chosen(Mark::Submitted))),
+            );
+            all.push(
+                deed("mark granted", "Mark as granted")
+                    .on_click(Self::act(cx, |s| s.mark_chosen(Mark::Granted))),
+            );
+            all.push(
+                deed("mark nothing", "Take the mark back")
+                    .on_click(Self::act(cx, |s| s.mark_chosen(Mark::Nothing))),
+            );
+        }
+        all.push(
+            deed("one contact", "Credits")
+                .on_click(Self::act(cx, |s| s.open_page(Page::AwardCredits))),
+        );
+        all.push(deed("cards of award", "Cards").on_click(Self::act(cx, Self::cards_of_chosen)));
+        all.push(deed("labels of award", "Labels").on_click(Self::label_chosen_now(cx)));
+        all.push(
+            deed("show in logbook", "Show in logbook")
+                .on_click(Self::act(cx, Self::show_chosen_in_logbook)),
+        );
+        strip("award deeds", all)
+    }
+
+    // Matrix
+
+    pub(super) fn award_matrix_phone(&self, award: &Award, cx: &mut Context<Self>) -> Div {
+        let view = self.award_view();
+        let matrix = self.award_matrix(award, &view);
+        let need = THINGS + matrix.columns.len() as f32 * (MARK + 4.0) + 8.0;
+        let head = matrix.columns.iter().map(|c| {
+            row()
+                .flex_none()
+                .w(px(MARK + 4.0))
+                .justify_center()
+                .whitespace_nowrap()
+                .text_size(px(12.0))
+                .child(match *c {
+                    perfect_sdr_entity::SATELLITE => "Sat",
+                    "Digital" => "Digi",
+                    c => c,
+                })
+        });
+        let head = row()
+            .relative()
+            .flex_none()
+            .h(px(30.0))
+            .text_color(rgb(hue().text_dim))
+            .child(div().flex_none().w(px(THINGS)))
+            .children(head)
+            .child(self.stays_left(Wide::Matrix, THINGS, hue().background));
+        let empty = matrix
+            .lines
+            .is_empty()
+            .then(|| self.nothing_here().px(px(20.0)).py(px(12.0)));
+        let count = matrix.lines.len();
+        let rows = Rows::of("award matrix", count);
+        let handle = rows.scroll();
+        let lines = uniform_list(
+            "award matrix",
+            count,
+            cx.processor(move |s: &mut Self, range: std::ops::Range<usize>, _, cx| {
+                rows.lines(&matrix.lines, range, |i, line| {
+                    s.matrix_entry(i, line, &matrix.columns, cx)
+                })
+            }),
+        )
+        .track_scroll(&handle);
+        let table = column()
+            .size_full()
+            .child(head)
+            .child(lines.flex_1().min_h_0());
+        column()
+            .flex_1()
+            .min_h_0()
+            .child(self.award_choice_strips(award, &view, MATRIX, cx))
+            .child(
+                row()
+                    .flex_none()
+                    .flex_wrap()
+                    .px(px(20.0))
+                    .py(px(8.0))
+                    .gap(px(12.0))
+                    .children(legend()),
+            )
+            .children(empty)
+            .child(self.sideways(Wide::Matrix, need, table))
+    }
+
+    fn matrix_entry(
+        &self,
         index: usize,
         line: &Line,
-        bands: &[&'static str],
+        columns: &[&'static str],
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let number = line.key.bytes().all(|b| b.is_ascii_digit());
-        let name = match (line.name.is_empty(), number) {
+        let words = match (line.name.is_empty(), line.key.parse::<u32>().is_ok()) {
             (true, _) => line.key.clone(),
             (_, true) => line.name.clone(),
             _ => format!("{} {}", line.key, line.name),
         };
-        let cells = bands.iter().zip(&line.cells);
-        let worked: Vec<&str> = cells.filter_map(|(b, c)| c.as_ref().map(|_| *b)).collect();
-        let best = line.cells.iter().flatten().max_by_key(|c| c.0);
-        let best = best.map(|c| c.1.clone());
-        entry(("award line", index))
-            .h(px(LINE))
-            .child(two_lines(name, worked.join(", ")))
+        let cells = line.cells.iter().zip(columns).enumerate();
+        let cells = cells.map(|(i, (stage, column))| {
+            let (stage, column, key) = (*stage, *column, line.key.clone());
+            row()
+                .id(("column", i))
+                .flex_none()
+                .w(px(MARK + 4.0))
+                .h_full()
+                .justify_center()
+                .when_some(stage, |d, stage| {
+                    d.cursor_pointer()
+                        .named(format!("{column}, {}", stage_words(stage)))
+                        .on_click(Self::act(cx, move |s| s.open_award_cell(column, &key)))
+                        .child(stage_mark(stage, MARK, 32.0))
+                })
+        });
+        let cells: Vec<_> = cells.collect();
+        let missing = line.cells.iter().all(Option::is_none);
+        row()
+            .id(("matrix line", index))
+            .relative()
+            .w_full()
+            .h(px(42.0))
+            .border_b_1()
+            .border_color(rgb(hue().line))
+            .when(missing, |d| d.text_color(rgb(hue().text_dim)))
+            .child(div().flex_none().w(px(THINGS)))
+            .children(cells)
             .child(
-                div()
-                    .flex_none()
-                    .text_color(rgb(match line.status {
-                        Status::New => hue().text_dim,
-                        _ => hue().text_soft,
-                    }))
-                    .child(match line.status {
-                        Status::New => "Missing",
-                        status => status.label(),
-                    }),
+                self.stays_left(Wide::Matrix, THINGS, hue().background)
+                    .pl(px(16.0))
+                    .pr(px(6.0))
+                    .text_size(px(15.0))
+                    .child(div().truncate().child(words)),
             )
-            .when_some(best, |d, contact| {
-                d.on_click(Self::act(cx, move |s| s.open_logged(&contact)))
-            })
             .into_any_element()
+    }
+
+    // Pages
+
+    /// The lines of the totals, to list another one.
+    pub fn award_rows_page(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let title = self.small_title("Bands and modes", None, cx);
+        let Some(award) = self.open_award() else {
+            return self.rolls("award rows", title, [], cx);
+        };
+        let view = self.award_view();
+        let now = self.row_named(&award, view.base, &view.row).label;
+        let rows = self.award_rows(&award, view.base);
+        let lines = rows.iter().map(|r| {
+            let label = r.label.clone();
+            Self::tick_line(
+                SharedString::from(format!("row {label}")),
+                label.clone(),
+                "",
+                label == now,
+            )
+            .on_click(Self::act(cx, move |s| {
+                s.look_at_row(&label);
+                s.go_back();
+            }))
+            .into_any_element()
+        });
+        let lines: Vec<_> = lines.collect();
+        self.rolls("award rows", title, lines, cx)
+    }
+
+    /// Files and prints of what is shown.
+    pub fn award_files_page(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let title = self.small_title("Save or print", None, cx);
+        let of = format!("Saves the part that is open: {}", self.option(PART));
+        let mut content = vec![
+            remark(of).into_any_element(),
+            entry("print award")
+                .child(two_lines(
+                    "Print",
+                    "Pages for paper, with colors in the matrix",
+                ))
+                .child(more(""))
+                .on_click(Self::print_award_now(cx))
+                .into_any_element(),
+        ];
+        content.extend(Form::ALL.map(|form| {
+            entry(form.label())
+                .child(two_lines(form.label(), form.about()))
+                .child(more(""))
+                .on_click(Self::act(cx, move |s| s.save_award(form)))
+                .into_any_element()
+        }));
+        self.rolls("award files", title, content, cx)
+    }
+
+    pub fn award_credits_page(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let title = self.small_title("Credits", None, cx);
+        let chosen = self.chosen_award_contacts();
+        let content = match chosen.first() {
+            Some(id) => {
+                let words = self.contact_by_id(id).map(|c| {
+                    remark(format!("{}, {}", crate::words::raw(&c.call), c.date)).into_any_element()
+                });
+                words
+                    .into_iter()
+                    .chain(self.credit_lines(id, cx))
+                    .collect::<Vec<_>>()
+            }
+            None => vec![remark("Tick a contact first.").into_any_element()],
+        };
+        self.rolls("award credits", title, content, cx)
+    }
+
+    /// Which awards count a contact, to change by a touch. The page of a contact can have these lines too.
+    pub fn credit_lines(&self, id: &str, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let (noted, others) = self.credits_found(id);
+        let mut lines = vec![
+            div()
+                .flex_none()
+                .px(px(20.0))
+                .pt(px(12.0))
+                .child(self.label("Submitted and granted", "Credits", cx))
+                .into_any_element(),
+            self.typing_line("Search", crate::award_marks::FIND, "Find an award", cx)
+                .into_any_element(),
+        ];
+        for credit in noted.into_iter().chain(others) {
+            let (id, name) = (id.to_string(), credit.name.clone());
+            lines.push(
+                entry(SharedString::from(format!("credit {name}")))
+                    .child(div().flex_1().min_w_0().truncate().child(credit.label))
+                    .child(match credit.mark {
+                        Mark::Nothing => dim("None"),
+                        mark => bold(mark.label()),
+                    })
+                    .on_click(Self::act(cx, move |s| s.next_mark(&id, &name)))
+                    .into_any_element(),
+            );
+        }
+        lines
     }
 
     /// Opens the page of a contact.

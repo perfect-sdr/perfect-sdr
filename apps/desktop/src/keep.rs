@@ -86,6 +86,7 @@ fn is_kept(name: &str) -> bool {
         && !FORM.contains(&name)
         && !cards::TYPED.contains(&name)
         && !crate::log_tools::TYPED.contains(&name)
+        && !crate::own_awards::passing().any(|t| t == name)
         && !ADDRESSES.contains(&name)
         && ![crate::phone::NEW, crate::phone::PORT].contains(&name)
         && !sync::SECRETS.contains(&name)

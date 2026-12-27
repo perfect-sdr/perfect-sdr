@@ -225,6 +225,11 @@ pub fn built_in() -> Vec<Award> {
     FILES.iter().copied().map(read).collect()
 }
 
+/// The file of an award that comes with the app, to make another one of it.
+pub fn built_in_text(id: &str) -> Option<&'static str> {
+    FILES.iter().find(|f| f.0 == id).map(|f| f.1)
+}
+
 macro_rules! files {
     ($($name:literal),* $(,)?) => {
         /// In the order in which they are shown.

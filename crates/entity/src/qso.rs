@@ -227,6 +227,11 @@ impl Kind {
         Self::NAMES.iter().find(|n| n.0 == name).map(|n| n.1)
     }
 
+    /// The names in the files, to choose from.
+    pub fn all_names() -> Vec<&'static str> {
+        Self::NAMES.map(|n| n.0).to_vec()
+    }
+
     /// All names, for messages.
     pub fn names() -> String {
         Self::NAMES.map(|n| n.0).join(", ")

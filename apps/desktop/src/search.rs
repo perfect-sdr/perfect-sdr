@@ -441,6 +441,41 @@ impl Station {
         }
 
         // Things to do that are only beside a list, in a menu or on a key.
+        let awards: [Extra; 6] = [
+            ("Table of countries", "Awards", "Awards tab", |s| {
+                s.set_option(crate::awards::VIEW, crate::awards::COUNTRIES);
+                s.show(Screen::Awards);
+            }),
+            ("Own awards", "Awards", "Own awards", |s| {
+                s.set_option(crate::awards::VIEW, crate::awards::OWN);
+                s.show(Screen::Awards);
+            }),
+            ("New award", "Awards", "Own awards", |s| {
+                s.show_award_form();
+            }),
+            ("Awards by band and mode", "Awards", "Award part", |s| {
+                s.show_award_part(crate::award_lists::MATRIX);
+            }),
+            (
+                "Countries that need a QSL card",
+                "Awards",
+                "Award lines",
+                |s| {
+                    s.show_award_part(crate::award_lists::LIST);
+                    s.choose_award("dxcc");
+                    s.open_award_number(crate::award_lists::MIXED, crate::award_lists::NEED_QSL);
+                },
+            ),
+            ("Mark contacts for an award", "Awards", "Award marks", |s| {
+                s.show_award_part(crate::award_lists::CONTACTS);
+            }),
+        ];
+        all.extend(
+            awards
+                .into_iter()
+                .map(|(name, place, help, run)| Function::new(name, place, help, Kind::Do, run)),
+        );
+
         let more: [Extra; 24] = [
             ("Look up callsign", "Awards", "Look up", |s| {
                 s.show(Screen::Awards);

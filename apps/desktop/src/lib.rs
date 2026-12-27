@@ -5,6 +5,10 @@
 mod address;
 mod anonymous;
 mod atlas;
+mod award_grid;
+mod award_lists;
+mod award_marks;
+mod award_reports;
 mod awards;
 mod borders;
 mod card;
@@ -43,6 +47,7 @@ mod orbit;
 mod orbit_data;
 mod outgoing;
 mod own;
+mod own_awards;
 mod panels;
 mod passes;
 mod phone;

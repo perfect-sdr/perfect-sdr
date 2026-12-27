@@ -1369,6 +1369,8 @@ impl Station {
         let words = (crate::sstv_send::WORDS, "{mycall}".to_string());
         station.texts.extend([words]);
         station.options.extend(log_tools::options());
+        station.texts.extend(crate::own_awards::texts());
+        station.options.extend(crate::own_awards::options());
         station.reload_cards();
         station.defaults = station.defaults();
         station.restore();
