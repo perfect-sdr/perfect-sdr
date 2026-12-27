@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
+base = "yaesu"
+name = "FTDX101D"
+answers = "ID0681;"

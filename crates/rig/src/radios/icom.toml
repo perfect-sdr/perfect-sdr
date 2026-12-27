@@ -1,0 +1,216 @@
+# SPDX-License-Identifier: MPL-2.0
+# Icom CI-V, as the CI-V part of every manual describes it. A new model needs its address and what differs from here.
+
+name = "any CI-V radio"
+maker = "Icom"
+family = true
+protocol = "civ"
+# 0 asks the radio for its address.
+address = 0
+baud = [19200, 115200, 9600, 57600, 38400, 4800, 1200]
+check = "03"
+# Morse code, the key, the antenna tuner and the memories with a voice.
+transmits = ["17", "1C 00 01", "1C 01 02", "28 00"]
+
+[modes]
+LSB = "00"
+USB = "01"
+AM = "02"
+CW = "03"
+RTTY = "04"
+FM = "05"
+WFM = "06"
+CW-R = "07"
+RTTY-R = "08"
+
+[item.a]
+ask = "03"
+answer = "03 {f}"
+set = "05 {f}"
+
+[item.mode]
+ask = "04"
+answer = "04 {c:1} {*}"
+set = "06 {c:1}"
+
+[item.ptt]
+ask = "1C 00"
+answer = "1C 00 {c:1}"
+set = "1C 00 {c:1}"
+
+[item.split]
+ask = "0F"
+answer = "0F {c:1}"
+set = "0F {c:1}"
+
+[item.vfo]
+options = [["A", "00"], ["B", "01"]]
+set = "07 {c:1}"
+
+[item.swap]
+set = "07 B0"
+
+[item.equal]
+set = "07 A0"
+
+[item.s]
+ask = "15 02"
+answer = "15 02 {b:2}"
+table = [[0, -54], [120, 0], [241, 60]]
+
+[item.power_out]
+when = "sending"
+ask = "15 11"
+answer = "15 11 {b:2}"
+table = [[0, 0], [21, 5], [43, 10], [65, 15], [83, 20], [95, 25], [105, 30], [114, 35], [124, 40], [143, 50], [183, 75], [213, 100], [255, 120]]
+
+[item.swr]
+when = "sending"
+ask = "15 12"
+answer = "15 12 {b:2}"
+table = [[0, 1], [48, 1.5], [80, 2], [120, 3], [240, 6]]
+
+[item.alc]
+when = "sending"
+ask = "15 13"
+answer = "15 13 {b:2}"
+table = [[0, 0], [120, 100]]
+
+[item.att]
+options = [["Off", "00"], ["20 dB", "20"]]
+ask = "11"
+answer = "11 {c:1}"
+set = "11 {c:1}"
+
+[item.af]
+ask = "14 01"
+answer = "14 01 {b:2}"
+set = "14 01 {b:2}"
+table = [[0, 0], [255, 100]]
+
+[item.rf]
+ask = "14 02"
+answer = "14 02 {b:2}"
+set = "14 02 {b:2}"
+table = [[0, 0], [255, 100]]
+
+[item.squelch]
+ask = "14 03"
+answer = "14 03 {b:2}"
+set = "14 03 {b:2}"
+table = [[0, 0], [255, 100]]
+
+[item.nr_level]
+ask = "14 06"
+answer = "14 06 {b:2}"
+set = "14 06 {b:2}"
+table = [[0, 0], [255, 100]]
+unit = "%"
+
+[item.power]
+ask = "14 0A"
+answer = "14 0A {b:2}"
+set = "14 0A {b:2}"
+table = [[0, 0], [255, 100]]
+
+[item.mic]
+ask = "14 0B"
+answer = "14 0B {b:2}"
+set = "14 0B {b:2}"
+table = [[0, 0], [255, 100]]
+
+[item.pitch]
+ask = "14 09"
+answer = "14 09 {b:2}"
+set = "14 09 {b:2}"
+table = [[0, 300], [255, 900]]
+step = 5
+
+[item.speed]
+ask = "14 0C"
+answer = "14 0C {b:2}"
+set = "14 0C {b:2}"
+table = [[0, 6], [255, 48]]
+
+[item.compression]
+ask = "14 0E"
+answer = "14 0E {b:2}"
+set = "14 0E {b:2}"
+table = [[0, 0], [255, 100]]
+
+[item.nb_level]
+ask = "14 12"
+answer = "14 12 {b:2}"
+set = "14 12 {b:2}"
+table = [[0, 0], [255, 100]]
+unit = "%"
+
+[item.monitor_level]
+ask = "14 15"
+answer = "14 15 {b:2}"
+set = "14 15 {b:2}"
+table = [[0, 0], [255, 100]]
+
+[item.preamp]
+options = [["Off", "00"], ["1", "01"], ["2", "02"]]
+ask = "16 02"
+answer = "16 02 {c:1}"
+set = "16 02 {c:1}"
+
+[item.agc]
+options = [["Fast", "01"], ["Mid", "02"], ["Slow", "03"]]
+ask = "16 12"
+answer = "16 12 {c:1}"
+set = "16 12 {c:1}"
+
+[item.nb]
+ask = "16 22"
+answer = "16 22 {c:1}"
+set = "16 22 {c:1}"
+
+[item.nr]
+ask = "16 40"
+answer = "16 40 {c:1}"
+set = "16 40 {c:1}"
+
+[item.notch]
+ask = "16 41"
+answer = "16 41 {c:1}"
+set = "16 41 {c:1}"
+
+[item.compressor]
+ask = "16 44"
+answer = "16 44 {c:1}"
+set = "16 44 {c:1}"
+
+[item.monitor]
+ask = "16 45"
+answer = "16 45 {c:1}"
+set = "16 45 {c:1}"
+
+[item.vox]
+ask = "16 46"
+answer = "16 46 {c:1}"
+set = "16 46 {c:1}"
+sends = true
+
+[item.break_in]
+options = [["Off", "00"], ["Semi", "01"], ["Full", "02"]]
+ask = "16 47"
+answer = "16 47 {c:1}"
+set = "16 47 {c:1}"
+
+[item.tuner]
+ask = "1C 01"
+answer = "1C 01 {c:1}"
+set = "1C 01 {c:1}"
+# 2 while it tunes.
+
+[item.tune]
+sends = true
+set = "1C 01 02"
+
+[morse]
+send = "17 {t}"
+size = 30
+stop = "17 FF"

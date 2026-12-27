@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: MPL-2.0
+base = "icom"
+name = "IC-7000"
+address = 0x70
+
+[item.att]
+options = [["Off", "00"], ["12 dB", "12"]]

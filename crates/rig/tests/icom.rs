@@ -20,6 +20,7 @@ struct Radio {
     /// As in CI-V.
     frequency: Vec<u8>,
     mode: u8,
+    keyed: bool,
     /// Every command after the two addresses.
     told: Vec<Vec<u8>>,
     /// Whether somebody is logged in.
@@ -166,17 +167,32 @@ fn serve() -> (Address, Shared, Arc<AtomicBool>) {
             radio.told.push(command.to_vec());
             let answer = match command {
                 [0x03] => [&[0x03], radio.frequency.as_slice()].concat(),
-                [0x04] => vec![0x04, radio.mode, 0x01],
+                [0x26, 0x00] => vec![0x26, 0x00, radio.mode, 0x00, 0x01],
                 [0x15, 0x02] => vec![0x15, 0x02, 0x01, 0x20],
                 [0x05, digits @ ..] => {
                     radio.frequency = digits.to_vec();
                     vec![0xfb]
                 }
                 // This one has no broadcast FM.
-                [0x06, mode] if *mode != 6 => {
+                [0x26, 0x00, mode, 0x00] if *mode != 6 => {
                     radio.mode = *mode;
                     vec![0xfb]
                 }
+                [0x1c, 0x00] => vec![0x1c, 0x00, radio.keyed.into()],
+                [0x1c, 0x00, on] => {
+                    radio.keyed = *on == 1;
+                    vec![0xfb]
+                }
+                // One line of its spectrum follows at once, as on the network.
+                [0x27, 0x11, 0x01] => {
+                    let head = [0x27, 0, 0, 1, 1, 0, 0, 0, 0x10, 7, 0, 0, 0, 5, 0, 0, 0];
+                    let line = [&[0xfe, 0xfe, 0, ADDRESS], &head[..], &[0, 80, 160, 0xfd]].concat();
+                    let content = [&[0xc1, line.len() as u8, 0, 0, 0], line.as_slice()].concat();
+                    civ.send_to(&packet(0, 1, &p[8..12], &content), from)
+                        .unwrap();
+                    vec![0xfb]
+                }
+                [0x27, ..] => vec![0xfb],
                 _ => vec![0xfa],
             };
             let answer = [&[0xfe, 0xfe, 0xe0, ADDRESS], answer.as_slice(), &[0xfd]].concat();
@@ -237,12 +253,38 @@ fn reads_and_sets_and_says_goodbye() {
     assert!(!radio.taken, "the radio still counts us as connected");
     assert!(radio.asked_again > 0);
     assert_eq!(radio.sound, Some(0), "sound to the radio");
-    for command in &radio.told {
-        assert!(
-            [0x03, 0x04, 0x05, 0x06, 0x15].contains(&command[0]),
-            "{command:x?}"
-        );
-    }
+    let sends =
+        |c: &&Vec<u8>| c[0] == 0x17 || c.starts_with(&[0x1c, 0, 1]) || c.starts_with(&[0x1c, 1, 2]);
+    assert_eq!(radio.told.iter().find(sends), None);
+}
+
+#[test]
+fn transmits_only_when_allowed_and_shows_its_spectrum() {
+    let (address, radio, _) = serve();
+    let rig = Rig::connect(address);
+    wait(&rig, |s| s.settled);
+    assert!(rig.key(true, false).is_err());
+    rig.allow_sending(true);
+    rig.key(true, false).unwrap();
+    wait(&rig, |s| s.keyed && s.sending);
+    assert!(radio.lock().unwrap().keyed);
+    // The switch ends it at once.
+    rig.allow_sending(false);
+    wait(&rig, |s| !s.sending);
+    assert!(!radio.lock().unwrap().keyed);
+
+    rig.show_spectrum(true).unwrap();
+    let end = Instant::now() + Duration::from_secs(8);
+    let sweep = loop {
+        if let Some(sweep) = rig.take_sweep() {
+            break sweep;
+        }
+        assert!(Instant::now() < end, "no spectrum");
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    assert_eq!((sweep.from, sweep.to), (7.05e6, 7.15e6));
+    assert_eq!(sweep.levels, [-80.0, -40.0, 0.0]);
+    rig.close();
 }
 
 #[test]

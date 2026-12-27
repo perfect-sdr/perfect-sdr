@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: MPL-2.0
+base = "yaesu-ft-2000"
+name = "FTDX1200"
+answers = "ID0583;"
+
+[item.power]
+table = [[5, 5], [100, 100]]
+unit = "W"

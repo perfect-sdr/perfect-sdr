@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: MPL-2.0
+base = "icom-modern"
+name = "IC-7610"
+address = 0x98
+
+[item.att]
+options = [["Off", "00"], ["3 dB", "03"], ["6 dB", "06"], ["9 dB", "09"], ["12 dB", "12"], ["15 dB", "15"], ["18 dB", "18"], ["21 dB", "21"], ["24 dB", "24"], ["27 dB", "27"], ["30 dB", "30"], ["33 dB", "33"], ["36 dB", "36"], ["39 dB", "39"], ["42 dB", "42"], ["45 dB", "45"]]
+
+[scope]
+highest = 200
+range = 100

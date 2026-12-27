@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
+base = "icom-receiver"
+name = "IC-R10"
+address = 0x52

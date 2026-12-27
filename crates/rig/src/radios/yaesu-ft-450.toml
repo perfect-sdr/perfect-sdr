@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
+base = "yaesu-ft-2000"
+name = "FT-450"
+answers = "ID0241;"

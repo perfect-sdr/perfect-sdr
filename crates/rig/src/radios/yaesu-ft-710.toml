@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
+base = "yaesu"
+name = "FT-710"
+answers = "ID0800;"

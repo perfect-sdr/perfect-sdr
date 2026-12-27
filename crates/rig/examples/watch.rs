@@ -5,11 +5,12 @@
 //! ```text
 //! cargo run -p perfect-sdr-rig --example watch -- localhost:4532
 //! cargo run -p perfect-sdr-rig --example watch -- 192.168.1.20 USER PASSWORD
+//! cargo run -p perfect-sdr-rig --example watch -- /dev/ttyUSB0 icom
 //! ```
 
 use std::time::Duration;
 
-use perfect_sdr_rig::{Address, Rig};
+use perfect_sdr_rig::{Address, Place, Rig, definition};
 
 fn main() {
     let mut words = std::env::args().skip(1);
@@ -19,6 +20,21 @@ fn main() {
             host,
             user,
             password,
+        },
+        (Some(radio), None) => Address::Radio {
+            radio: definition(&radio).expect("the name of a file in src/radios"),
+            place: match host.contains(':') {
+                true => Place::Network {
+                    host,
+                    user: String::new(),
+                    password: String::new(),
+                },
+                false => Place::Serial {
+                    port: host,
+                    baud: None,
+                },
+            },
+            civ: None,
         },
         _ => Address::Rigctld(host),
     };

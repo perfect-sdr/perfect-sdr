@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
+base = "icom-modern"
+name = "IC-7300"
+address = 0x94

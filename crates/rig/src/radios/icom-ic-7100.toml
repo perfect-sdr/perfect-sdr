@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: MPL-2.0
+base = "icom"
+name = "IC-7100"
+address = 0x88
+
+[modes]
+DV = "17"
+
+[item.att]
+options = [["Off", "00"], ["12 dB", "12"]]

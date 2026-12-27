@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: MPL-2.0
+base = "icom"
+name = "IC-735"
+address = 0x04
+baud = [1200, 9600, 4800]
+
+# Four bytes for a frequency, as only this one has them.
+[item.a]
+set = "05 {f:4}"

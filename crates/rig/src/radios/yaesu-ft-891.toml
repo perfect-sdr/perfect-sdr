@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: MPL-2.0
+base = "yaesu"
+name = "FT-891"
+answers = "ID0650;"
+without = ["split", "vfo", "rit", "xit"]
+
+# Can only be read.
+[item.split]
+ask = "RIC;"
+answer = "RIC{c:1};"
+
+[item.preamp]
+options = [["IPO", "0"], ["On", "1"]]
+
+[item.att]
+options = [["Off", "0"], ["12 dB", "1"]]
+
+[item.shift]
+answer = "IS0{s:5};"
+set = "IS0{s:5};"
+range = [-1000, 1000]

@@ -1,0 +1,3 @@
+# SPDX-License-Identifier: MPL-2.0
+base = "yaesu-ft-857"
+name = "FT-817, FT-817ND, FT-818"

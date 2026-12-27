@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: MPL-2.0
+base = "elecraft"
+name = "K2"
+baud = [4800]
+two_stop_bits = true
+begin = []
+without = ["mic", "compression", "width", "swr", "squelch", "swap", "equal", "power", "lock", "rit_offset", "af", "rf"]
+
+[item.s]
+table = [[0, -54], [6, 0], [15, 60]]

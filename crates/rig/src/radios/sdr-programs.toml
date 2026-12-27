@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: MPL-2.0
+base = "kenwood"
+maker = "Flex, Apache, SunSDR"
+name = "and other programs that speak like a TS-2000"
+ready = false
+baud = [57600, 115200, 38400, 9600]

@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: MPL-2.0
+base = "yaesu"
+name = "FT-2000"
+answers = "ID0251;"
+without = ["split"]
+
+[item.a]
+answer = "FA{n:8};"
+set = "FA{n:8};"
+
+[item.b]
+answer = "FB{n:8};"
+set = "FB{n:8};"
+
+[item.split]
+ask = "FT;"
+answer = "FT{c:1};"
+on = "FT3;"
+off = "FT2;"
+
+[item.power]
+table = [[0, 0], [255, 100]]
+unit = "%"
+
+[item.compressor]
+ask = "PR;"
+answer = "PR{c:1};"
+set = "PR{c:1};"
+
+[item.squelch]
+table = [[0, 0], [255, 100]]
+
+[item.mic]
+table = [[0, 0], [255, 100]]
+
+[item.compression]
+table = [[0, 0], [255, 100]]
+
+[item.nb_level]
+unit = "%"
+table = [[0, 0], [255, 100]]
+
+[item.monitor_level]
+table = [[0, 0], [255, 100]]
+
+[item.shift]
+answer = "IS0{s:5};"
+set = "IS0{s:5};"
+range = [-1000, 1000]

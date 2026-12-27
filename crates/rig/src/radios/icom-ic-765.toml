@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
+base = "icom"
+name = "IC-765"
+address = 0x2C

@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: MPL-2.0
+base = "elecraft"
+name = "K4"
+baud = [115200, 38400]
+# Takes the same commands over the network.
+port = 9200
+without = ["swap", "equal", "width", "agc", "rit_offset", "power", "att", "preamp", "nb"]

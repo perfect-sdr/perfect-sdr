@@ -1,0 +1,259 @@
+# SPDX-License-Identifier: MPL-2.0
+# Yaesu's commands of two letters, as the CAT operation reference of the FTDX10 describes them.
+
+name = "any newer Yaesu"
+maker = "Yaesu"
+family = true
+protocol = "text"
+end = ";"
+refuse = ["?;"]
+baud = [38400, 4800, 9600, 19200, 115200]
+ready = true
+check = "ID;"
+transmits = ["TX1", "TX2", "KY", "AC002", "AC003", "PB", "VX1", "MX1"]
+
+[modes]
+LSB = "1"
+USB = "2"
+CW-U = "3"
+FM = "4"
+AM = "5"
+RTTY-L = "6"
+CW-L = "7"
+DATA-L = "8"
+RTTY-U = "9"
+DATA-FM = "A"
+FM-N = "B"
+DATA-U = "C"
+AM-N = "D"
+PSK = "E"
+DATA-FM-N = "F"
+
+[item.a]
+ask = "FA;"
+answer = "FA{n:9};"
+set = "FA{n:9};"
+
+[item.b]
+ask = "FB;"
+answer = "FB{n:9};"
+set = "FB{n:9};"
+
+[item.mode]
+ask = "MD0;"
+answer = "MD0{c:1};"
+set = "MD0{c:1};"
+
+[item.ptt]
+ask = "TX;"
+answer = "TX{c:1};"
+on = "TX1;"
+off = "TX0;"
+
+[item.s]
+when = "receiving"
+ask = "SM0;"
+answer = "SM0{n:3};"
+table = [[0, -54], [130, 0], [255, 60]]
+
+[item.split]
+ask = "ST;"
+answer = "ST{c:1};"
+set = "ST{c:1};"
+
+[item.vfo]
+options = [["A", "0"], ["B", "1"]]
+ask = "VS;"
+answer = "VS{c:1};"
+set = "VS{c:1};"
+
+[item.comp]
+when = "sending"
+ask = "RM3;"
+answer = "RM3{n:3}{*}"
+table = [[0, 0], [255, 30]]
+
+[item.alc]
+when = "sending"
+ask = "RM4;"
+answer = "RM4{n:3}{*}"
+table = [[0, 0], [255, 100]]
+
+[item.power_out]
+when = "sending"
+ask = "RM5;"
+answer = "RM5{n:3}{*}"
+table = [[0, 0], [150, 50], [205, 100], [255, 150]]
+
+[item.swr]
+when = "sending"
+ask = "RM6;"
+answer = "RM6{n:3}{*}"
+table = [[0, 1], [50, 1.5], [80, 2], [120, 3], [255, 10]]
+
+[item.af]
+ask = "AG0;"
+answer = "AG0{n:3};"
+set = "AG0{n:3};"
+table = [[0, 0], [255, 100]]
+
+[item.rf]
+ask = "RG0;"
+answer = "RG0{n:3};"
+set = "RG0{n:3};"
+table = [[0, 0], [255, 100]]
+
+[item.squelch]
+ask = "SQ0;"
+answer = "SQ0{n:3};"
+set = "SQ0{n:3};"
+range = [0, 100]
+
+[item.power]
+ask = "PC;"
+answer = "PC{n:3};"
+set = "PC{n:3};"
+range = [5, 100]
+unit = "W"
+
+[item.mic]
+ask = "MG;"
+answer = "MG{n:3};"
+set = "MG{n:3};"
+range = [0, 100]
+
+[item.compression]
+ask = "PL;"
+answer = "PL{n:3};"
+set = "PL{n:3};"
+range = [0, 100]
+
+[item.speed]
+ask = "KS;"
+answer = "KS{n:3};"
+set = "KS{n:3};"
+range = [4, 60]
+
+[item.nr_level]
+ask = "RL0;"
+answer = "RL0{n:2};"
+set = "RL0{n:2};"
+range = [1, 15]
+
+[item.nb_level]
+ask = "NL0;"
+answer = "NL0{n:3};"
+set = "NL0{n:3};"
+range = [0, 10]
+
+[item.monitor_level]
+ask = "ML1;"
+answer = "ML1{n:3};"
+set = "ML1{n:3};"
+range = [0, 100]
+
+[item.monitor]
+codes = ["000", "001"]
+ask = "ML0;"
+answer = "ML0{c:3};"
+set = "ML0{c:3};"
+
+[item.shift]
+ask = "IS0;"
+answer = "IS00{s:5};"
+set = "IS00{s:5};"
+range = [-1200, 1200]
+step = 20
+
+[item.nr]
+ask = "NR0;"
+answer = "NR0{c:1};"
+set = "NR0{c:1};"
+
+[item.nb]
+ask = "NB0;"
+answer = "NB0{c:1};"
+set = "NB0{c:1};"
+
+[item.notch]
+ask = "BC0;"
+answer = "BC0{c:1};"
+set = "BC0{c:1};"
+
+[item.compressor]
+ask = "PR0;"
+answer = "PR0{c:1};"
+set = "PR0{c:1};"
+
+[item.vox]
+ask = "VX;"
+answer = "VX{c:1};"
+set = "VX{c:1};"
+sends = true
+
+[item.break_in]
+options = [["Off", "0"], ["On", "1"]]
+ask = "BI;"
+answer = "BI{c:1};"
+set = "BI{c:1};"
+
+[item.lock]
+ask = "LK;"
+answer = "LK{c:1};"
+set = "LK{c:1};"
+
+[item.agc]
+options = [["Off", "0"], ["Fast", "1"], ["Mid", "2"], ["Slow", "3"], ["Auto", "4"], ["Auto", "5"], ["Auto", "6"]]
+ask = "GT0;"
+answer = "GT0{c:1};"
+set = "GT0{c:1};"
+
+[item.preamp]
+options = [["IPO", "0"], ["1", "1"], ["2", "2"]]
+ask = "PA0;"
+answer = "PA0{c:1};"
+set = "PA0{c:1};"
+
+[item.att]
+options = [["Off", "0"], ["6 dB", "1"], ["12 dB", "2"], ["18 dB", "3"]]
+ask = "RA0;"
+answer = "RA0{c:1};"
+set = "RA0{c:1};"
+
+[item.tuner]
+ask = "AC;"
+answer = "AC{?:2}{c:1};"
+set = "AC00{c:1};"
+
+[item.tune]
+set = "AC002;"
+sends = true
+
+[item.equal]
+set = "AB;"
+
+[item.swap]
+set = "SV;"
+
+[item.rit_clear]
+set = "RC;"
+
+[item.band_up]
+set = "BU0;"
+
+[item.band_down]
+set = "BD0;"
+
+[item.band]
+options = [["160 m", "00"], ["80 m", "01"], ["60 m", "02"], ["40 m", "03"], ["30 m", "04"], ["20 m", "05"], ["17 m", "06"], ["15 m", "07"], ["12 m", "08"], ["10 m", "09"], ["6 m", "10"]]
+set = "BS{c:2};"
+
+[item.rit]
+ask = "RT;"
+answer = "RT{c:1};"
+set = "RT{c:1};"
+
+[item.xit]
+ask = "XT;"
+answer = "XT{c:1};"
+set = "XT{c:1};"

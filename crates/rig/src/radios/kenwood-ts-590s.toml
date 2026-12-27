@@ -1,0 +1,111 @@
+# SPDX-License-Identifier: MPL-2.0
+base = "kenwood"
+name = "TS-590S"
+answers = "ID021;"
+baud = [115200, 9600, 57600, 38400, 19200, 4800]
+only_these_modes = true
+
+# The second part switches data mode, which not every mode has.
+[modes]
+LSB = "1 0"
+USB = "2 0"
+CW = "3 -"
+FM = "4 0"
+AM = "5 -"
+FSK = "6 -"
+CW-R = "7 -"
+FSK-R = "9 -"
+LSB-D = "1 1"
+USB-D = "2 1"
+FM-D = "4 1"
+
+[item.mode]
+ask = ["MD;", "DA;"]
+answer = ["MD{c:1};", "DA{c:1};"]
+set = ["MD{c:1};", "DA{c:1};"]
+
+# TX1 takes the sound from the data socket or USB.
+[item.ptt]
+on = "TX0;"
+on_data = "TX1;"
+
+[item.swr]
+when = "sending"
+ask = "RM;"
+answer = "RM1{n:4};"
+table = [[0, 1], [6, 1.5], [10, 2], [15, 3], [30, 10]]
+
+[item.compression]
+ask = "PL;"
+answer = "PL{?:3}{n:3};"
+set = "PL{n:3}{n:3};"
+range = [0, 100]
+
+[item.nr_level]
+ask = "RL;"
+answer = "RL{n:2};"
+set = "RL{n:2};"
+range = [1, 10]
+
+[item.nb_level]
+ask = "NL;"
+answer = "NL{n:3};"
+set = "NL{n:3};"
+range = [1, 10]
+
+[item.nb]
+options = [["Off", "0"], ["1", "1"], ["2", "2"]]
+ask = "NB;"
+answer = "NB{c:1};"
+set = "NB{c:1};"
+kind = "choice"
+
+[item.nr]
+options = [["Off", "0"], ["1", "1"], ["2", "2"]]
+ask = "NR;"
+answer = "NR{c:1};"
+set = "NR{c:1};"
+kind = "choice"
+
+[item.notch]
+options = [["Off", "00"], ["Automatic", "10"], ["Manual", "20"], ["Manual, wide", "21"]]
+ask = "NT;"
+answer = "NT{c:2};"
+set = "NT{c:2};"
+label = "Notch"
+kind = "choice"
+
+[item.agc]
+options = [["Off", "0"], ["Slow", "1"], ["Fast", "2"]]
+ask = "GC;"
+answer = "GC{c:1};"
+set = "GC{c:1};"
+
+[item.antenna]
+options = [["1", "1"], ["2", "2"]]
+ask = "AN;"
+answer = "AN{c:1}{*}"
+set = "AN{c:1}99;"
+
+[item.tuner]
+ask = "AC;"
+answer = "AC{?}{c:1}{?};"
+on = "AC110;"
+off = "AC000;"
+
+[item.tune]
+set = "AC111;"
+sends = true
+
+[item.equal]
+set = "VV;"
+
+[item.band_up]
+set = "BU;"
+
+[item.band_down]
+set = "BD;"
+
+[item.band]
+options = [["160 m", "00"], ["80 m", "01"], ["40 m", "02"], ["30 m", "03"], ["20 m", "04"], ["17 m", "05"], ["15 m", "06"], ["12 m", "07"], ["10 m", "08"], ["6 m", "09"]]
+set = "BU{c:2};"

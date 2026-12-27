@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: MPL-2.0
+# A radio without any commands, for example a handheld: only the cable keys it.
+
+name = "Any radio with a cable that keys it"
+maker = ""
+protocol = "nothing"

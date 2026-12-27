@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: MPL-2.0
+base = "kenwood"
+name = "TS-480"
+answers = "ID020;"
+baud = [57600, 9600, 38400, 19200, 4800]
+
+[item.rf]
+table = [[0, 0], [100, 100]]
+
+[item.squelch]
+table = [[0, 0], [255, 100]]
+
+[item.power_out]
+table = [[0, 0], [20, 100]]
+
+[item.s]
+table = [[0, -54], [11, 0], [20, 60]]

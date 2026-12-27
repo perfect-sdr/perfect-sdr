@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
+base = "icom-receiver"
+name = "IC-R6"
+address = 0x7E

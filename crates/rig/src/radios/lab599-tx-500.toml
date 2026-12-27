@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: MPL-2.0
+base = "kenwood"
+maker = "Lab599"
+name = "TX-500"
+ready = false
+baud = [38400, 115200, 9600]
+without = ["notch", "lock", "vfo"]
+
+[modes]
+DIG = "6"
+
+[item.split]
+ask = "SP;"
+answer = "SP{c:1};"
+on = "SP1;"
+off = "SP0;"
+
+[item.af]
+table = [[0, 0], [250, 100]]
+
+[item.rf]
+table = [[0, 0], [100, 100]]
+
+[item.power]
+range = [10, 100]
+unit = "%"

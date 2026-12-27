@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: MPL-2.0
+base = "elecraft"
+name = "KX3, KX2"
+
+[item.power]
+answer = "PC{n:3};"
+range = [0, 15]
+
+[item.power_out]
+when = "sending"
+label = "Power out"
+unit = "W"
+ask = "PO;"
+answer = "PO{n:3};"
+table = [[0, 0], [150, 15]]
+
+[item.swap]
+set = "SWT24;"
+
+[item.equal]
+set = "SWT25;"

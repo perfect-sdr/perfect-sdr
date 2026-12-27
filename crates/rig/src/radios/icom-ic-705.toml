@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: MPL-2.0
+base = "icom-modern"
+name = "IC-705"
+address = 0xA4
+
+[modes]
+WFM = "06 00"
+DV = "17 00"

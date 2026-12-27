@@ -1,0 +1,187 @@
+# SPDX-License-Identifier: MPL-2.0
+# The Orion, as its programmer's reference guide describes it.
+
+name = "Orion, Orion II"
+maker = "Ten-Tec"
+protocol = "text"
+end = "\r"
+refuse = ["Z"]
+baud = [57600]
+flow = true
+check = "?AF\r"
+transmits = ["*TK", "*TTT", "*TV1"]
+
+[modes]
+USB = "0"
+LSB = "1"
+CW = "2"
+CW-R = "3"
+AM = "4"
+FM = "5"
+FSK = "6"
+
+[item.a]
+ask = "?AF\r"
+answer = "@AF{n}\r"
+set = "*AF{n}\r"
+
+[item.b]
+ask = "?BF\r"
+answer = "@BF{n}\r"
+set = "*BF{n}\r"
+
+[item.mode]
+ask = "?RMM\r"
+answer = "@RMM{c:1}\r"
+set = "*RMM{c:1}\r"
+
+# It does not tell whether it transmits.
+[item.ptt]
+on = "*TK\r"
+off = "*TU\r"
+
+# Which VFO the main receiver, the sub receiver and the transmitter use.
+[item.split]
+codes = ["A", "B"]
+ask = "?KV\r"
+answer = "@KV{?:2}{c:1}\r"
+on = "*KVAAB\r"
+off = "*KVAAA\r"
+
+[item.s]
+when = "receiving"
+ask = "?S\r"
+answer = "@SRM{n}{*}"
+table = [[0, -54], [9, 0], [15, 60]]
+
+[item.power_out]
+when = "sending"
+unit = "W"
+ask = "?S\r"
+answer = "@STF{n}{*}"
+range = [0, 100]
+
+[item.af]
+ask = "?UM\r"
+answer = "@UM{n}{*}"
+set = "*UM{n}\r"
+table = [[0, 0], [255, 100]]
+
+# The radio counts the other way: 0 is the whole gain.
+[item.rf]
+ask = "?RMG\r"
+answer = "@RMG{n}\r"
+set = "*RMG{n}\r"
+table = [[0, 100], [100, 0]]
+
+[item.squelch]
+unit = "dBm"
+ask = "?RMS\r"
+answer = "@RMS{s}\r"
+set = "*RMS{s}\r"
+range = [-127, 0]
+
+[item.mic]
+ask = "?TM\r"
+answer = "@TM{n}\r"
+set = "*TM{n}\r"
+range = [0, 100]
+
+[item.power]
+ask = "?TP\r"
+answer = "@TP{n}\r"
+set = "*TP{n}\r"
+range = [0, 100]
+
+[item.monitor_level]
+ask = "?TO\r"
+answer = "@TO{n}\r"
+set = "*TO{n}\r"
+range = [0, 100]
+
+[item.compression]
+unit = ""
+ask = "?TS\r"
+answer = "@TS{n}\r"
+set = "*TS{n}\r"
+range = [0, 9]
+
+[item.speed]
+ask = "?CS\r"
+answer = "@CS{n}\r"
+set = "*CS{n}\r"
+range = [10, 60]
+
+[item.pitch]
+ask = "?CT\r"
+answer = "@CT{n}\r"
+set = "*CT{n}\r"
+range = [300, 1200]
+step = 10
+
+[item.width]
+ask = "?RMF\r"
+answer = "@RMF{n}\r"
+set = "*RMF{n}\r"
+range = [100, 6000]
+step = 50
+
+[item.shift]
+label = "Passband"
+ask = "?RMP\r"
+answer = "@RMP{s}\r"
+set = "*RMP{s}\r"
+range = [-8000, 8000]
+step = 50
+
+[item.rit_offset]
+ask = "?RMR\r"
+answer = "@RMR{s}\r"
+set = "*RMR{s}\r"
+range = [-8000, 8000]
+step = 10
+
+[item.xit_offset]
+label = "XIT offset"
+kind = "level"
+unit = "Hz"
+ask = "?RMX\r"
+answer = "@RMX{s}\r"
+set = "*RMX{s}\r"
+range = [-8000, 8000]
+step = 10
+
+[item.agc]
+options = [["Off", "O"], ["Fast", "F"], ["Mid", "M"], ["Slow", "S"], ["Program", "P"]]
+ask = "?RMA\r"
+answer = "@RMA{c:1}\r"
+set = "*RMA{c:1}\r"
+
+[item.att]
+options = [["Off", "0"], ["6 dB", "1"], ["12 dB", "2"], ["18 dB", "3"]]
+ask = "?RMT\r"
+answer = "@RMT{c:1}\r"
+set = "*RMT{c:1}\r"
+
+[item.preamp]
+options = [["Off", "0"], ["On", "1"]]
+ask = "?RME\r"
+answer = "@RME{c:1}\r"
+set = "*RME{c:1}\r"
+
+[item.lock]
+codes = ["U", "L"]
+ask = "?AL\r"
+answer = "@A{c:1}\r"
+set = "*A{c:1}\r"
+
+[item.vox]
+sends = true
+set = "*TV{c:1}\r"
+
+[item.tuner]
+set = "*TT{c:1}\r"
+
+[item.tune]
+sends = true
+set = "*TTT\r"

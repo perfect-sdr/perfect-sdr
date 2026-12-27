@@ -1,0 +1,95 @@
+# SPDX-License-Identifier: MPL-2.0
+base = "kenwood"
+name = "TS-890S"
+answers = "ID024;"
+baud = [115200, 9600, 57600, 38400, 19200, 4800]
+# Of its own network connection, with a user and a password from its menu.
+port = 60000
+login = true
+only_these_modes = true
+without = ["vfo", "lock", "notch"]
+
+[modes]
+LSB = "1"
+USB = "2"
+CW = "3"
+FM = "4"
+AM = "5"
+FSK = "6"
+CW-R = "7"
+FSK-R = "9"
+PSK = "A"
+PSK-R = "B"
+LSB-D = "C"
+USB-D = "D"
+FM-D = "E"
+AM-D = "F"
+
+[item.mode]
+ask = "OM0;"
+answer = "OM0{c:1};"
+set = "OM0{c:1};"
+
+[item.ptt]
+on = "TX0;"
+on_data = "TX1;"
+
+[item.split]
+ask = "TB;"
+answer = "TB{c:1};"
+on = "TB1;"
+off = "TB0;"
+
+[item.s]
+ask = "SM;"
+answer = "SM{n:4};"
+table = [[0, -54], [35, 0], [70, 60]]
+
+[item.power_out]
+ask = "SM;"
+answer = "SM{n:4};"
+table = [[0, 0], [50, 100], [70, 200]]
+
+[item.scope_span]
+label = "Spectrum width"
+kind = "choice"
+options = [["5 kHz", "0"], ["10 kHz", "1"], ["25 kHz", "2"], ["50 kHz", "3"], ["100 kHz", "4"], ["200 kHz", "5"], ["500 kHz", "6"]]
+ask = "BS4;"
+answer = "BS4{c:1};"
+set = "BS4{c:1};"
+
+[item.nb]
+ask = "NB1;"
+answer = "NB1{c:1};"
+set = "NB1{c:1};"
+
+[item.nr]
+kind = "choice"
+options = [["Off", "0"], ["1", "1"], ["2", "2"]]
+
+[item.preamp]
+options = [["Off", "0"], ["1", "1"], ["2", "2"]]
+answer = "PA{c:1};"
+
+[item.att]
+options = [["Off", "0"], ["6 dB", "1"], ["12 dB", "2"], ["18 dB", "3"]]
+answer = "RA{c:1};"
+set = "RA{c:1};"
+
+[item.agc]
+options = [["Off", "0"], ["Slow", "1"], ["Mid", "2"], ["Fast", "3"]]
+ask = "GC;"
+answer = "GC{c:1};"
+set = "GC{c:1};"
+
+[item.compressor]
+ask = "PR0;"
+answer = "PR0{c:1};"
+set = "PR0{c:1};"
+
+# Only over its network connection. The picture has 640 points, from 0 down to 100 dB.
+[scope]
+highest = 140
+range = 100
+on = ["AI2;", "DD02;"]
+off = ["DD00;", "AI0;"]

@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: MPL-2.0
+base = "yaesu"
+name = "FT-991A"
+answers = "ID0670;"
+without = ["split"]
+
+[item.split]
+ask = "FT;"
+answer = "FT{c:1};"
+on = "FT3;"
+off = "FT2;"
+
+[modes]
+C4FM = "E"
+
+[item.band]
+options = [["160 m", "00"], ["80 m", "01"], ["40 m", "03"], ["30 m", "04"], ["20 m", "05"], ["17 m", "06"], ["15 m", "07"], ["12 m", "08"], ["10 m", "09"], ["6 m", "10"], ["2 m", "15"], ["70 cm", "16"]]
+
+[item.att]
+options = [["Off", "0"], ["12 dB", "1"]]
+
+[item.compressor]
+codes = ["1", "2"]
+
+[item.shift]
+answer = "IS0{s:5};"
+set = "IS0{s:5};"
+range = [-1000, 1000]

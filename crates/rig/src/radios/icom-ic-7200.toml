@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: MPL-2.0
+base = "icom"
+name = "IC-7200"
+address = 0x76
+
+[item.preamp]
+options = [["Off", "00"], ["On", "01"]]

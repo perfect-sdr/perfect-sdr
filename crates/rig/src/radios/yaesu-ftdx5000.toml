@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: MPL-2.0
+base = "yaesu-ft-2000"
+name = "FTDX5000"
+answers = "ID0362;"
+without = ["lock"]
+
+[item.preamp]
+options = [["IPO 1", "0"], ["1", "1"], ["2", "2"], ["IPO 2", "3"]]

@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
+base = "kenwood-ts-590s"
+name = "TS-590SG"
+answers = "ID023;"

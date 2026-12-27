@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: MPL-2.0
+base = "icom"
+name = "IC-756PROIII"
+address = 0x6E
+
+[item.att]
+options = [["Off", "00"], ["6 dB", "06"], ["12 dB", "12"], ["18 dB", "18"]]

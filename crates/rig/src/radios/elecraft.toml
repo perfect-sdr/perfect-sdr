@@ -1,0 +1,193 @@
+# SPDX-License-Identifier: MPL-2.0
+# Elecraft, as the K3S, K3, KX3 and KX2 programmer's reference describes it.
+
+name = "any Elecraft"
+maker = "Elecraft"
+family = true
+protocol = "text"
+end = ";"
+refuse = ["?;"]
+baud = [38400, 4800, 9600, 19200]
+check = "FA;"
+# The extended answers.
+begin = "K31;"
+transmits = ["TX", "KY", "KYW", "SWH16", "SWT16", "VX1"]
+
+[modes]
+LSB = "1"
+USB = "2"
+CW = "3"
+FM = "4"
+AM = "5"
+DATA = "6"
+CW-R = "7"
+DATA-R = "9"
+
+[item.a]
+ask = "FA;"
+answer = "FA{n:11};"
+set = "FA{n:11};"
+
+[item.b]
+ask = "FB;"
+answer = "FB{n:11};"
+set = "FB{n:11};"
+
+[item.mode]
+ask = "MD;"
+answer = "MD{c:1};"
+set = "MD{c:1};"
+
+[item.ptt]
+ask = "TQ;"
+answer = "TQ{c:1};"
+on = "TX;"
+off = "RX;"
+
+[item.split]
+ask = "FT;"
+answer = "FT{c:1};"
+on = "FT1;"
+off = "FR0;"
+
+[item.s]
+when = "receiving"
+ask = "SM;"
+answer = "SM{n:4};"
+table = [[0, -54], [9, 0], [13, 20], [17, 40], [21, 60]]
+
+[item.swr]
+when = "sending"
+ask = "SW;"
+answer = "SW{n:3};"
+table = [[10, 1], [990, 99]]
+
+[item.af]
+ask = "AG;"
+answer = "AG{n:3};"
+set = "AG{n:3};"
+table = [[0, 0], [255, 100]]
+
+[item.rf]
+ask = "RG;"
+answer = "RG{n:3};"
+set = "RG{n:3};"
+table = [[0, 0], [250, 100]]
+
+[item.squelch]
+ask = "SQ;"
+answer = "SQ{n:3};"
+set = "SQ{n:3};"
+table = [[0, 0], [29, 100]]
+
+[item.mic]
+ask = "MG;"
+answer = "MG{n:3};"
+set = "MG{n:3};"
+table = [[0, 0], [60, 100]]
+
+[item.compression]
+ask = "CP;"
+answer = "CP{n:3};"
+set = "CP{n:3};"
+range = [0, 40]
+unit = "dB"
+
+[item.power]
+ask = "PC;"
+answer = "PC{n:3};"
+set = "PC{n:3};"
+range = [0, 110]
+unit = "W"
+
+[item.speed]
+ask = "KS;"
+answer = "KS{n:3};"
+set = "KS{n:3};"
+range = [8, 50]
+
+[item.width]
+ask = "BW;"
+answer = "BW{n:4};"
+set = "BW{n:4};"
+table = [[5, 50], [400, 4000]]
+step = 50
+
+[item.agc]
+options = [["Fast", "002"], ["Slow", "004"], ["Off", "000"]]
+ask = "GT;"
+answer = "GT{c:3};"
+set = "GT{c:3};"
+
+[item.preamp]
+options = [["Off", "0"], ["On", "1"]]
+ask = "PA;"
+answer = "PA{c:1};"
+set = "PA{c:1};"
+
+[item.att]
+options = [["Off", "00"], ["On", "01"], ["10 dB", "10"]]
+ask = "RA;"
+answer = "RA{c:2};"
+set = "RA{c:2};"
+
+[item.nb]
+ask = "NB;"
+answer = "NB{c:1}{*}"
+set = "NB{c:1};"
+
+[item.rit]
+ask = "RT;"
+answer = "RT{c:1};"
+set = "RT{c:1};"
+
+[item.xit]
+ask = "XT;"
+answer = "XT{c:1};"
+set = "XT{c:1};"
+
+[item.rit_offset]
+ask = "RO;"
+answer = "RO{s:5};"
+set = "RO{s:5};"
+range = [-9999, 9999]
+step = 10
+
+[item.rit_clear]
+set = "RC;"
+
+[item.lock]
+ask = "LK;"
+answer = "LK{c:1};"
+set = "LK{c:1};"
+
+[item.antenna]
+options = [["1", "1"], ["2", "2"]]
+ask = "AN;"
+answer = "AN{c:1};"
+set = "AN{c:1};"
+
+[item.band]
+options = [["160 m", "00"], ["80 m", "01"], ["60 m", "02"], ["40 m", "03"], ["30 m", "04"], ["20 m", "05"], ["17 m", "06"], ["15 m", "07"], ["12 m", "08"], ["10 m", "09"], ["6 m", "10"]]
+ask = "BN;"
+answer = "BN{c:2};"
+set = "BN{c:2};"
+
+[item.band_up]
+set = "BN+;"
+
+[item.band_down]
+set = "BN-;"
+
+[item.swap]
+set = "SWT11;"
+
+[item.equal]
+set = "SWT13;"
+
+[morse]
+send = "KY {t};"
+size = 24
+ask = "KY;"
+answer = "KY{c:1}{*}"
+stop = "RX;"

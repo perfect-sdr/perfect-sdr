@@ -1,0 +1,170 @@
+# SPDX-License-Identifier: MPL-2.0
+# Kenwood's commands of two letters, as the TS-590S and TS-590SG PC command reference describes them. The other radios
+# of Kenwood, and the many that imitate them, know a part of these.
+
+name = "any radio with Kenwood commands"
+maker = "Kenwood"
+family = true
+protocol = "text"
+end = ";"
+refuse = ["?;", "E;", "O;"]
+baud = [9600, 115200, 57600, 38400, 19200, 4800]
+ready = true
+check = "ID;"
+transmits = ["TX", "KY", "AC11", "PB", "VX1"]
+
+[modes]
+LSB = "1"
+USB = "2"
+CW = "3"
+FM = "4"
+AM = "5"
+FSK = "6"
+CW-R = "7"
+FSK-R = "9"
+
+[item.a]
+ask = "FA;"
+answer = "FA{n:11};"
+set = "FA{n:11};"
+
+[item.b]
+ask = "FB;"
+answer = "FB{n:11};"
+set = "FB{n:11};"
+
+[item.mode]
+ask = "MD;"
+answer = "MD{c:1};"
+set = "MD{c:1};"
+
+[item.ptt]
+ask = "IF;"
+answer = "IF{?:26}{c:1}{*}"
+on = "TX;"
+off = "RX;"
+
+[item.split]
+ask = "FT;"
+answer = "FT{c:1};"
+on = "FT1;"
+off = "FR0;"
+
+[item.vfo]
+options = [["A", "0"], ["B", "1"]]
+ask = "FR;"
+answer = "FR{c:1};"
+set = "FR{c:1};"
+
+[item.s]
+when = "receiving"
+ask = "SM0;"
+answer = "SM0{n:4};"
+table = [[0, -54], [15, 0], [30, 60]]
+
+[item.power_out]
+when = "sending"
+ask = "SM0;"
+answer = "SM0{n:4};"
+table = [[0, 0], [30, 100]]
+
+[item.af]
+ask = "AG0;"
+answer = "AG0{n:3};"
+set = "AG0{n:3};"
+table = [[0, 0], [255, 100]]
+
+[item.rf]
+ask = "RG;"
+answer = "RG{n:3};"
+set = "RG{n:3};"
+table = [[0, 0], [255, 100]]
+
+[item.squelch]
+ask = "SQ0;"
+answer = "SQ0{n:3};"
+set = "SQ0{n:3};"
+table = [[0, 0], [255, 100]]
+
+[item.power]
+ask = "PC;"
+answer = "PC{n:3};"
+set = "PC{n:3};"
+range = [5, 100]
+unit = "W"
+
+[item.mic]
+ask = "MG;"
+answer = "MG{n:3};"
+set = "MG{n:3};"
+range = [0, 100]
+
+[item.speed]
+ask = "KS;"
+answer = "KS{n:3};"
+set = "KS{n:3};"
+range = [4, 60]
+
+[item.nr]
+ask = "NR;"
+answer = "NR{c:1};"
+set = "NR{c:1};"
+
+[item.nb]
+ask = "NB;"
+answer = "NB{c:1};"
+set = "NB{c:1};"
+
+[item.notch]
+ask = "NT;"
+answer = "NT{c:1}{*}"
+set = "NT{c:1};"
+
+[item.vox]
+ask = "VX;"
+answer = "VX{c:1};"
+set = "VX{c:1};"
+sends = true
+
+[item.compressor]
+ask = "PR;"
+answer = "PR{c:1};"
+set = "PR{c:1};"
+
+[item.rit]
+ask = "RT;"
+answer = "RT{c:1};"
+set = "RT{c:1};"
+
+[item.xit]
+ask = "XT;"
+answer = "XT{c:1};"
+set = "XT{c:1};"
+
+[item.rit_clear]
+set = "RC;"
+
+[item.preamp]
+options = [["Off", "0"], ["On", "1"]]
+ask = "PA;"
+answer = "PA{c:1}{*}"
+set = "PA{c:1};"
+
+[item.att]
+options = [["Off", "00"], ["12 dB", "01"]]
+ask = "RA;"
+answer = "RA{c:2}{*}"
+set = "RA{c:2};"
+
+[item.lock]
+ask = "LK;"
+answer = "LK{c:1}{*}"
+on = "LK10;"
+off = "LK00;"
+
+[morse]
+send = "KY {t:24};"
+size = 24
+ask = "KY;"
+answer = "KY{c:1};"
+stop = "KY0;"

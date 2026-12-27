@@ -12,7 +12,8 @@ use std::io::ErrorKind;
 use std::net::{ToSocketAddrs, UdpSocket};
 use std::time::{Duration, Instant};
 
-use crate::{Error, Link, Mode, RadioMode, Reading, Result, Stop, host_and_port, lost};
+use crate::wire::Wire;
+use crate::{Error, Result, Stop, host_and_port, lost};
 
 pub const PORT: u16 = 50001;
 
@@ -24,9 +25,6 @@ const SILENCE: Duration = Duration::from_secs(5);
 const ANSWER: Duration = Duration::from_secs(5);
 const RENEW: Duration = Duration::from_secs(60);
 
-/// Our address on the CI-V bus, the usual one for a computer.
-const COMPUTER: u8 = 0xe0;
-
 // Kinds of packets.
 const DATA: u16 = 0;
 const RESEND: u16 = 1;
@@ -35,82 +33,6 @@ const HERE: u16 = 4;
 const GOODBYE: u16 = 5;
 const READY: u16 = 6;
 const PINGS: u16 = 7;
-
-/// The names of the modes by their number.
-const MODES: [(u8, &str, Option<Mode>); 13] = [
-    (0x00, "LSB", Some(Mode::Lsb)),
-    (0x01, "USB", Some(Mode::Usb)),
-    (0x02, "AM", Some(Mode::Am)),
-    (0x03, "CW", Some(Mode::Cw)),
-    (0x04, "RTTY", None),
-    (0x05, "FM", Some(Mode::Fm)),
-    (0x06, "WFM", Some(Mode::Wfm)),
-    (0x07, "CW-R", Some(Mode::Cw)),
-    (0x08, "RTTY-R", None),
-    (0x12, "PSK", None),
-    (0x13, "PSK-R", None),
-    (0x17, "DV", None),
-    (0x22, "DD", None),
-];
-
-/// Everything that is ever sent to the radio over CI-V.
-#[derive(Clone, Copy, Debug)]
-enum Command {
-    ReadFrequency,
-    ReadMode,
-    ReadMeter,
-    /// In Hz, and how many bytes the radio itself uses for it.
-    SetFrequency(u64, usize),
-    SetMode(u8),
-}
-
-impl Command {
-    fn bytes(self) -> Vec<u8> {
-        match self {
-            Command::ReadFrequency => vec![0x03],
-            Command::ReadMode => vec![0x04],
-            Command::ReadMeter => vec![0x15, 0x02],
-            Command::SetFrequency(hz, length) => {
-                let mut bytes = vec![0x05];
-                bytes.extend(to_digits(hz, length));
-                bytes
-            }
-            Command::SetMode(mode) => vec![0x06, mode],
-        }
-    }
-
-    fn is_question(self) -> bool {
-        !matches!(self, Command::SetFrequency(..) | Command::SetMode(_))
-    }
-}
-
-/// Two decimal digits in every byte, the last ones first.
-fn to_digits(mut hz: u64, length: usize) -> Vec<u8> {
-    (0..length)
-        .map(|_| {
-            let two = (hz % 100) as u8;
-            hz /= 100;
-            two / 10 * 16 + two % 10
-        })
-        .collect()
-}
-
-fn from_digits(bytes: impl DoubleEndedIterator<Item = u8>) -> Option<u64> {
-    bytes.rev().try_fold(0, |hz: u64, byte| {
-        let (tens, ones) = (byte >> 4, byte & 15);
-        (tens < 10 && ones < 10).then(|| hz * 100 + u64::from(tens * 10 + ones))
-    })
-}
-
-/// The meter in dB above S9: 0 is S0, 120 S9 and 241 S9 +60 dB, with 6 dB for one S.
-fn meter(value: u64) -> f32 {
-    let value = value as f32;
-    if value <= 120.0 {
-        (value - 120.0) * 54.0 / 120.0
-    } else {
-        (value - 120.0) * 60.0 / 121.0
-    }
-}
 
 /// User and password are hidden with this table, which every program for these radios knows. It protects nothing.
 fn hide(text: &str) -> [u8; 16] {
@@ -516,8 +438,6 @@ pub struct Icom {
     civ: Civ,
     control: Control,
     radio: Radio,
-    /// How many bytes this radio uses for a frequency. The IC-905 has six above 10 GHz.
-    length: usize,
 }
 
 impl Icom {
@@ -545,38 +465,46 @@ impl Icom {
             civ,
             control,
             radio,
-            length: 5,
         })
     }
 
-    /// Sends a command and returns what follows it in the answer.
-    fn ask(&mut self, command: Command) -> Result<Vec<u8>> {
-        let bytes = command.bytes();
-        // What is still on its way belongs to an earlier question.
-        while self.civ.port.receive(Duration::ZERO)?.is_some() {}
-        for _ in 0..4 {
-            self.civ.send(self.radio.address, &bytes)?;
-            let start = Instant::now();
-            while start.elapsed() < Duration::from_millis(700) {
-                for frame in self.civ.receive(self.radio.address)? {
-                    match frame.as_slice() {
-                        [0xfa] => return Err(Error::Rejected),
-                        [0xfb] if !command.is_question() => return Ok(Vec::new()),
-                        _ if command.is_question() && frame.len() > bytes.len() => {
-                            if let Some(rest) = frame.strip_prefix(bytes.as_slice()) {
-                                return Ok(rest.to_vec());
-                            }
-                        }
-                        _ => {}
-                    }
-                }
-                self.control.keep()?;
-                self.civ.port.keep()?;
+    /// What the radio calls itself, and its address on the CI-V bus.
+    pub fn radio(&self) -> (&str, u8) {
+        (&self.radio.name, self.radio.address)
+    }
+}
+
+impl Wire for Icom {
+    fn write(&mut self, bytes: &[u8]) -> Result<()> {
+        // Each packet carries one frame, whose length is a single byte.
+        for part in bytes.chunks(200) {
+            self.civ.send(part)?;
+        }
+        Ok(())
+    }
+
+    fn read(&mut self, into: &mut Vec<u8>, wait: Duration) -> Result<()> {
+        // The packets in between, such as the answers to pings, come without anything.
+        let end = Instant::now() + wait;
+        loop {
+            self.keep()?;
+            let left = end.saturating_duration_since(Instant::now());
+            let packet = self.civ.port.receive(left.min(Duration::from_millis(15)))?;
+            if let Some(packet) = packet
+                && packet.get(16) == Some(&0xc1)
+            {
+                into.extend(&packet[21.min(packet.len())..]);
+                return Ok(());
+            }
+            if left.is_zero() {
+                return Ok(());
             }
         }
-        Err(lost(
-            "the radio is connected but does not react, is it switched on?",
-        ))
+    }
+
+    fn keep(&mut self) -> Result<()> {
+        self.control.keep()?;
+        self.civ.port.keep()
     }
 }
 
@@ -595,141 +523,17 @@ impl Civ {
             .send(&[0xc0, 1, 0, high, low, if on { 4 } else { 0 }])
     }
 
-    fn send(&mut self, address: u8, command: &[u8]) -> Result<()> {
+    fn send(&mut self, bytes: &[u8]) -> Result<()> {
         let [high, low] = self.count.to_be_bytes();
         self.count = self.count.wrapping_add(1);
-        let mut content = vec![0xc1, command.len() as u8 + 5, 0, high, low];
-        content.extend([0xfe, 0xfe, address, COMPUTER]);
-        content.extend(command);
-        content.push(0xfd);
+        let mut content = vec![0xc1, bytes.len() as u8, 0, high, low];
+        content.extend(bytes);
         self.port.send(&content)
-    }
-
-    /// The frames from the radio to us in the next packet, without their envelope.
-    fn receive(&mut self, address: u8) -> Result<Vec<Vec<u8>>> {
-        let Some(packet) = self.port.receive(Duration::from_millis(15))? else {
-            return Ok(Vec::new());
-        };
-        Ok(match packet.get(16) {
-            Some(0xc1) => frames(&packet[21.min(packet.len())..], address),
-            _ => Vec::new(),
-        })
     }
 }
 
 impl Drop for Civ {
     fn drop(&mut self) {
         let _ = self.switch(false);
-    }
-}
-
-fn frames(bytes: &[u8], address: u8) -> Vec<Vec<u8>> {
-    bytes
-        .split(|b| *b == 0xfd)
-        .filter_map(|frame| frame.strip_prefix(&[0xfe, 0xfe, COMPUTER, address]))
-        .map(<[u8]>::to_vec)
-        .collect()
-}
-
-impl Link for Icom {
-    fn name(&self) -> Option<String> {
-        Some(self.radio.name.clone()).filter(|n| !n.is_empty())
-    }
-
-    fn read(&mut self) -> Result<Reading> {
-        let digits = self.ask(Command::ReadFrequency)?;
-        let frequency = from_digits(digits.iter().copied())
-            .ok_or_else(|| lost("the radio has no frequency now"))?;
-        self.length = digits.len();
-        let mode = match self.ask(Command::ReadMode) {
-            Ok(mode) => MODES
-                .iter()
-                .find(|m| Some(&m.0) == mode.first())
-                .map(|(_, name, like)| RadioMode {
-                    name: name.to_string(),
-                    like: *like,
-                }),
-            Err(Error::Rejected) => None,
-            Err(e) => return Err(e),
-        };
-        let level = match self.ask(Command::ReadMeter) {
-            // This one has the first digits first.
-            Ok(value) => from_digits(value.iter().rev().copied()).map(meter),
-            Err(Error::Rejected) => None,
-            Err(e) => return Err(e),
-        };
-        Ok(Reading {
-            frequency: frequency as f64,
-            mode,
-            level,
-        })
-    }
-
-    fn set_frequency(&mut self, hz: f64) -> Result<()> {
-        // Five bytes end at 10 GHz.
-        let length = if hz >= 1e10 { 6 } else { self.length.min(5) };
-        self.ask(Command::SetFrequency(hz as u64, length))
-            .map(|_| ())
-    }
-
-    fn set_mode(&mut self, mode: Mode) -> Result<()> {
-        let number = MODES.iter().find(|m| m.2 == Some(mode));
-        let number = number.ok_or(Error::Rejected)?.0;
-        self.ask(Command::SetMode(number)).map(|_| ())
-    }
-
-    fn idle(&mut self) -> Result<()> {
-        self.control.keep()?;
-        while self.civ.port.receive(Duration::ZERO)?.is_some() {}
-        self.civ.port.keep()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn frequencies() {
-        assert_eq!(to_digits(14_074_000, 5), [0x00, 0x40, 0x07, 0x14, 0x00]);
-        assert_eq!(
-            from_digits([0x00, 0x40, 0x07, 0x14, 0x00].into_iter()),
-            Some(14_074_000)
-        );
-        assert_eq!(to_digits(10_368_100_000, 6), [0, 0, 0x10, 0x68, 0x03, 0x01]);
-        // A memory without content.
-        assert_eq!(from_digits([0xff].into_iter()), None);
-    }
-
-    #[test]
-    fn meter_readings() {
-        let read = |bytes: [u8; 2]| meter(from_digits(bytes.into_iter().rev()).unwrap());
-        assert_eq!(read([0x00, 0x00]), -54.0);
-        assert_eq!(read([0x01, 0x20]), 0.0);
-        assert_eq!(read([0x02, 0x41]), 60.0);
-    }
-
-    /// The first frame is the echo of our own command, the third one tells everybody about a turn of the knob.
-    #[test]
-    fn only_answers_from_the_radio_count() {
-        let bytes = [
-            0xfe, 0xfe, 0xa4, 0xe0, 0x04, 0xfd, 0xfe, 0xfe, 0xe0, 0xa4, 0x04, 0x01, 0x01, 0xfd,
-            0xfe, 0xfe, 0x00, 0xa4, 0x01, 0x01, 0x01, 0xfd,
-        ];
-        assert_eq!(frames(&bytes, 0xa4), [[0x04, 0x01, 0x01]]);
-    }
-
-    /// CI-V can also key the transmitter (1C), send Morse code (17), and switch the radio on and off (18).
-    #[test]
-    fn no_command_can_transmit() {
-        let all = [
-            Command::ReadFrequency,
-            Command::ReadMode,
-            Command::ReadMeter,
-            Command::SetFrequency(14_074_000, 5),
-            Command::SetMode(1),
-        ];
-        let first: Vec<u8> = all.iter().map(|c| c.bytes()[0]).collect();
-        assert_eq!(first, [0x03, 0x04, 0x15, 0x05, 0x06]);
     }
 }

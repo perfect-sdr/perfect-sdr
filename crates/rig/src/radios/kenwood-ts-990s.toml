@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: MPL-2.0
+base = "kenwood-ts-890s"
+name = "TS-990S"
+answers = "ID022;"
+# Answers for each of its two receivers.
+without = ["scope", "scope_span", "nr", "nb", "agc", "preamp", "att", "compressor", "rf"]
+
+[item.s]
+ask = "SM0;"
+answer = "SM0{n:4};"
+
+[item.power_out]
+ask = "SM0;"
+answer = "SM0{n:4};"

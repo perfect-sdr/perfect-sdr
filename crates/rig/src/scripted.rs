@@ -1,0 +1,704 @@
+// SPDX-License-Identifier: MPL-2.0
+
+//! Speaks to a radio the way its file says, over any wire.
+
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use crate::definition::{Definition, Item, Kind, Protocol, definitions, like};
+use crate::link::{Link, Portrait};
+use crate::pattern::{Content, Pattern, same_code};
+use crate::scope::{Collector, Sweep, kenwood};
+use crate::wire::{Line, Wire};
+use crate::{Error, RadioMode, Result, Stop, lost};
+
+/// Our address on the CI-V bus, the usual one for a computer.
+const COMPUTER: u8 = 0xe0;
+
+/// An answer counts for a second question of the same kind for this long. Several values are often in one answer.
+const FRESH: Duration = Duration::from_millis(60);
+
+/// The characters Morse code has and every radio takes.
+const MORSE: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 /?.,=+-@:()'\"";
+
+pub struct Scripted {
+    radio: Arc<Definition>,
+    wire: Box<dyn Wire>,
+    /// Of the radio on the CI-V bus.
+    address: u8,
+    /// What arrived and was not looked at yet.
+    heard: Vec<u8>,
+    /// With what the radio begins its answer to the harmless question.
+    greeting: Vec<u8>,
+    last: Option<(Vec<u8>, Vec<u8>, Instant)>,
+    name: Option<String>,
+    frequency: f64,
+    /// Width of the radio's own spectrum in Hz, for the ones that do not send it along.
+    width: f64,
+    collector: Collector,
+    sweep: Option<Sweep>,
+}
+
+impl Scripted {
+    /// Asks the radio something harmless. With a file for a whole family it changes to the one for the model.
+    pub fn connect(
+        radio: Arc<Definition>,
+        wire: Box<dyn Wire>,
+        name: Option<String>,
+        address: Option<u8>,
+        stop: &Stop,
+    ) -> Result<Self> {
+        let mut link = Self {
+            address: address.unwrap_or(radio.address),
+            wire,
+            heard: Vec::new(),
+            greeting: Vec::new(),
+            last: None,
+            name,
+            frequency: 0.0,
+            width: 0.0,
+            collector: Collector::default(),
+            sweep: None,
+            radio,
+        };
+        if link.radio.protocol == Protocol::Nothing {
+            return Ok(link);
+        }
+        stop.check()?;
+        let answer = match link.radio.protocol {
+            Protocol::Civ => link.find_address(stop)?,
+            _ => link.greet(stop)?,
+        };
+        if link.radio.family {
+            let radio = link.radio.clone();
+            let model = definitions().iter().find(|d| {
+                d.maker == radio.maker
+                    && !d.family
+                    && match d.protocol {
+                        Protocol::Civ => d.address == link.address && d.receiver == radio.receiver,
+                        _ => d.answers.as_ref().is_some_and(|a| *a == answer),
+                    }
+            });
+            if let Some(model) = model {
+                link.radio = model.clone();
+                link.name.get_or_insert(model.name.clone());
+            }
+        }
+        for command in link.radio.begin.clone() {
+            match link.tell(&command) {
+                Ok(()) | Err(Error::Rejected) => {}
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(link)
+    }
+
+    fn greet(&mut self, stop: &Stop) -> Result<Vec<u8>> {
+        let (check, end) = (
+            self.radio.check.clone(),
+            Instant::now() + Duration::from_millis(1200),
+        );
+        let length = match self.radio.protocol {
+            Protocol::Five => 5,
+            _ => 1,
+        };
+        self.drain()?;
+        while Instant::now() < end {
+            stop.check()?;
+            // The first command after switching on often ends in the middle of something.
+            self.send(&check)?;
+            if let Some(answer) = self.frame(Duration::from_millis(350), &[], length)? {
+                if self.is_refusal(&answer) {
+                    continue;
+                }
+                self.greeting = answer[..answer.len().min(2)].to_vec();
+                return Ok(answer);
+            }
+        }
+        Err(lost("the radio does not answer, is it switched on?"))
+    }
+
+    /// Asks at the address of this model, and then at all others that are known. Many people have changed it.
+    fn find_address(&mut self, stop: &Stop) -> Result<Vec<u8>> {
+        let check = self.radio.check.clone();
+        self.drain()?;
+        for _ in 0..2 {
+            if self.address == 0 {
+                break;
+            }
+            stop.check()?;
+            self.send(&check)?;
+            if let Some(answer) = self.frame(Duration::from_millis(400), &check, check.len())? {
+                return Ok(answer);
+            }
+        }
+        let own = std::mem::take(&mut self.address);
+        let mut all: Vec<u8> = definitions()
+            .iter()
+            .filter(|d| d.protocol == Protocol::Civ && d.address != own)
+            .map(|d| d.address)
+            .collect();
+        all.push(0);
+        all.sort();
+        all.dedup();
+        for address in all {
+            stop.check()?;
+            self.wire.write(&envelope(address, &check))?;
+        }
+        // With no address of its own every radio counts, and the one that answers stays.
+        let end = Instant::now() + Duration::from_millis(900);
+        while Instant::now() < end {
+            stop.check()?;
+            self.wire.read(&mut self.heard, Duration::from_millis(50))?;
+            for frame in self.heard.split(|b| *b == 0xfd) {
+                if let Some([0xfe, 0xfe, COMPUTER, from, content @ ..]) = after_noise(frame)
+                    && content.len() > check.len()
+                    && content.starts_with(&check)
+                {
+                    self.address = *from;
+                    let content = content.to_vec();
+                    self.drain()?;
+                    return Ok(content);
+                }
+            }
+        }
+        self.address = own;
+        Err(lost("no radio answers over CI-V, is it switched on?"))
+    }
+
+    fn drain(&mut self) -> Result<()> {
+        // What the radio tells by itself, such as its spectrum, is not thrown away.
+        while self.frame(Duration::ZERO, &[], 1)?.is_some() {}
+        if self.radio.protocol == Protocol::Five {
+            self.heard.clear();
+        }
+        Ok(())
+    }
+
+    fn is_refusal(&self, answer: &[u8]) -> bool {
+        match self.radio.protocol {
+            Protocol::Civ => answer == [0xfa],
+            _ => self.radio.refuse.iter().any(|r| answer.starts_with(r)),
+        }
+    }
+
+    fn send(&mut self, command: &[u8]) -> Result<()> {
+        match self.radio.protocol {
+            Protocol::Civ => self.wire.write(&envelope(self.address, command)),
+            _ => self.wire.write(command),
+        }
+    }
+
+    /// The next answer of the radio. One that begins like `start` is at least `length` bytes long, even if the
+    /// character that ends it comes earlier.
+    fn frame(&mut self, wait: Duration, start: &[u8], length: usize) -> Result<Option<Vec<u8>>> {
+        let end = Instant::now() + wait;
+        loop {
+            while let Some(frame) = self.cut(start, length) {
+                if !self.is_spectrum(&frame) {
+                    return Ok(Some(frame));
+                }
+            }
+            let left = end.saturating_duration_since(Instant::now());
+            let before = self.heard.len();
+            self.wire
+                .read(&mut self.heard, left.min(Duration::from_millis(50)))?;
+            // A radio that talks without end, or something that is no radio.
+            if self.heard.len() > 100_000 {
+                self.heard.clear();
+            }
+            if left.is_zero() && self.heard.len() == before {
+                return Ok(None);
+            }
+        }
+    }
+
+    /// Takes one whole answer from what was heard.
+    fn cut(&mut self, start: &[u8], length: usize) -> Option<Vec<u8>> {
+        match self.radio.protocol {
+            Protocol::Nothing => None,
+            Protocol::Five => {
+                (self.heard.len() >= length).then(|| self.heard.drain(..length).collect())
+            }
+            Protocol::Text => {
+                let skip = match self.heard.starts_with(start) && !start.is_empty() {
+                    true => length.saturating_sub(1),
+                    false => 0,
+                };
+                let rest = self.heard.get(skip..)?;
+                let end = skip + rest.iter().position(|b| *b == self.radio.end)?;
+                let frame: Vec<u8> = self.heard.drain(..=end).collect();
+                // Some send a new line after it.
+                let blank =
+                    |b: &&u8| matches!(b, b'\r' | b'\n' | b' ' | 0) && **b != self.radio.end;
+                let noise = frame.iter().take_while(blank).count();
+                Some(frame[noise..].to_vec())
+            }
+            Protocol::Civ => loop {
+                let end = self.heard.iter().position(|b| *b == 0xfd)?;
+                let bytes: Vec<u8> = self.heard.drain(..=end).collect();
+                // Our own commands come back on a bus with one wire, and others may talk there too.
+                if let Some([0xfe, 0xfe, to, from, content @ ..]) =
+                    after_noise(&bytes[..bytes.len() - 1])
+                    && *from == self.address
+                    && (*to == COMPUTER || (*to == 0 && content.starts_with(&[0x27])))
+                {
+                    return Some(content.to_vec());
+                }
+            },
+        }
+    }
+
+    fn is_spectrum(&mut self, frame: &[u8]) -> bool {
+        let Some(scope) = &self.radio.scope else {
+            return false;
+        };
+        let (highest, range) = (scope.highest, scope.range);
+        if self.radio.protocol == Protocol::Civ
+            && let Some(part) = frame.strip_prefix(&[0x27, 0x00])
+        {
+            if let Some(sweep) = self.collector.add(part, highest, range) {
+                self.sweep = Some(sweep);
+            }
+            return true;
+        }
+        let is_kenwood = frame.starts_with(b"##DD");
+        if is_kenwood {
+            let sweep = kenwood(frame, self.frequency, self.width, highest, range);
+            self.sweep = sweep.or(self.sweep.take());
+        }
+        is_kenwood
+    }
+
+    /// How often something is asked until the radio counts as gone, and how long an answer may take.
+    fn patience(&self) -> (usize, Duration) {
+        match self.radio.protocol {
+            Protocol::Civ => (4, Duration::from_millis(700)),
+            _ => (3, Duration::from_millis(600)),
+        }
+    }
+
+    fn gone() -> Error {
+        lost("the radio is connected but does not react, is it switched on?")
+    }
+
+    fn ask(&mut self, question: &[u8], pattern: &Pattern) -> Result<Content> {
+        if let Some((asked, answer, when)) = &self.last
+            && asked == question
+            && when.elapsed() < FRESH
+            && let Some(found) = pattern.find(answer)
+        {
+            return Ok(found);
+        }
+        let (tries, wait) = self.patience();
+        let (start, length) = pattern.start();
+        let start = start.to_vec();
+        self.drain()?;
+        for attempt in 1..=tries {
+            self.send(question)?;
+            let end = Instant::now() + wait;
+            while let left = end.saturating_duration_since(Instant::now())
+                && !left.is_zero()
+            {
+                let Some(answer) = self.frame(left, &start, length)? else {
+                    break;
+                };
+                if self.is_refusal(&answer) {
+                    return Err(Error::Rejected);
+                }
+                if let Some(found) = pattern.find(&answer) {
+                    self.last = Some((question.to_vec(), answer, Instant::now()));
+                    return Ok(found);
+                }
+                // The right kind of answer, but with something else in it, for example while the radio transmits.
+                if !start.is_empty()
+                    && answer.starts_with(&start)
+                    && self.radio.protocol != Protocol::Five
+                {
+                    return Err(Error::Rejected);
+                }
+            }
+            // Some radios say nothing at all to a question they do not know. A packet may get lost, too.
+            let is_enough = attempt > 1 || self.radio.protocol == Protocol::Text;
+            if is_enough && question != self.radio.check && self.is_there()? {
+                return Err(Error::Rejected);
+            }
+        }
+        Err(Self::gone())
+    }
+
+    /// Whether it answers the harmless question.
+    fn is_there(&mut self) -> Result<bool> {
+        let check = self.radio.check.clone();
+        let length = if self.radio.protocol == Protocol::Five {
+            5
+        } else {
+            1
+        };
+        self.send(&check)?;
+        let answer = self.frame(Duration::from_millis(400), &[], length)?;
+        Ok(answer.is_some_and(|a| !self.is_refusal(&a)))
+    }
+
+    /// Sends a command, and makes sure that the radio took it.
+    fn tell(&mut self, command: &[u8]) -> Result<()> {
+        self.last = None;
+        let (tries, wait) = self.patience();
+        self.drain()?;
+        match self.radio.protocol {
+            Protocol::Nothing => return Err(Error::Rejected),
+            Protocol::Five => {
+                self.send(command)?;
+                // It may answer with a byte that means nothing.
+                let end = Instant::now() + Duration::from_millis(50);
+                while Instant::now() < end {
+                    self.wire.read(&mut self.heard, Duration::from_millis(10))?;
+                }
+                self.heard.clear();
+                return Ok(());
+            }
+            Protocol::Civ => {
+                for _ in 0..tries {
+                    self.send(command)?;
+                    let end = Instant::now() + wait;
+                    while let left = end.saturating_duration_since(Instant::now())
+                        && !left.is_zero()
+                    {
+                        match self.frame(left, &[], 1)?.as_deref() {
+                            Some([0xfa]) => return Err(Error::Rejected),
+                            Some([0xfb]) => return Ok(()),
+                            _ => {}
+                        }
+                    }
+                }
+            }
+            Protocol::Text => {
+                // Such a radio only says no. The answer to a question behind the command shows that it did not.
+                self.send(command)?;
+                let check = self.radio.check.clone();
+                let mut refused = false;
+                for _ in 0..tries {
+                    self.send(&check)?;
+                    let end = Instant::now() + wait;
+                    while let left = end.saturating_duration_since(Instant::now())
+                        && !left.is_zero()
+                    {
+                        let Some(answer) = self.frame(left, &[], 1)? else {
+                            break;
+                        };
+                        if self.is_refusal(&answer) {
+                            refused = true;
+                        } else if answer.starts_with(&self.greeting) {
+                            return if refused {
+                                Err(Error::Rejected)
+                            } else {
+                                Ok(())
+                            };
+                        }
+                    }
+                }
+            }
+        }
+        Err(Self::gone())
+    }
+
+    fn tell_all(&mut self, commands: &[Vec<u8>]) -> Result<()> {
+        commands.iter().try_for_each(|c| self.tell(c))
+    }
+
+    fn item(&self, name: &str) -> Result<Item> {
+        self.radio.item(name).cloned().ok_or(Error::Rejected)
+    }
+
+    /// Everything in the answers to the questions of an item.
+    fn look(&mut self, item: &Item) -> Result<Option<Content>> {
+        let mut all: Option<Content> = None;
+        for (question, answer) in item.ask.iter().zip(&item.answer) {
+            let found = match self.ask(question, answer) {
+                Ok(found) => found,
+                // A part that this mode does not have.
+                Err(Error::Rejected) if all.is_some() => Content::code("-"),
+                Err(e) => return Err(e),
+            };
+            match &mut all {
+                None => all = Some(found),
+                Some(all) => all.code.extend(found.code),
+            }
+        }
+        Ok(all)
+    }
+
+    /// The bytes of a command somebody has typed.
+    fn typed(&self, text: &str) -> Option<Vec<Vec<u8>>> {
+        let bytes: Vec<u8> = match self.radio.protocol {
+            Protocol::Nothing => return None,
+            Protocol::Text => {
+                let mut bytes = text
+                    .trim()
+                    .replace("\\r", "\r")
+                    .replace("\\n", "\n")
+                    .into_bytes();
+                if bytes.last() != Some(&self.radio.end) {
+                    bytes.push(self.radio.end);
+                }
+                bytes
+            }
+            _ => Pattern::read(text, true)
+                .ok()?
+                .write(&Content::default())
+                .filter(|b| !b.is_empty())?,
+        };
+        Some(match self.radio.protocol {
+            Protocol::Five => {
+                let (all, rest) = bytes.as_chunks::<5>();
+                if !rest.is_empty() {
+                    return None;
+                }
+                all.iter().map(|c| c.to_vec()).collect()
+            }
+            Protocol::Civ => bytes
+                .split(|b| *b == 0xfd)
+                .map(|c| match c {
+                    // With its envelope, as in many lists of commands.
+                    [0xfe, 0xfe, _, _, content @ ..] => content.to_vec(),
+                    content => content.to_vec(),
+                })
+                .filter(|c| !c.is_empty())
+                .collect(),
+            _ => bytes
+                .split_inclusive(|b| *b == self.radio.end)
+                .map(<[u8]>::to_vec)
+                .collect(),
+        })
+    }
+
+    fn show(&self, answer: &[u8]) -> String {
+        match self.radio.protocol {
+            Protocol::Civ if answer == [0xfb] => "OK".into(),
+            Protocol::Civ if answer == [0xfa] => "Not accepted".into(),
+            Protocol::Text => String::from_utf8_lossy(answer).trim_end().to_string(),
+            _ => {
+                let bytes: Vec<String> = answer.iter().map(|b| format!("{b:02X}")).collect();
+                bytes.join(" ")
+            }
+        }
+    }
+}
+
+fn envelope(address: u8, command: &[u8]) -> Vec<u8> {
+    [&[0xfe, 0xfe, address, COMPUTER], command, &[0xfd]].concat()
+}
+
+/// A frame of CI-V from its beginning on. After a collision there may be anything in front of it.
+fn after_noise(bytes: &[u8]) -> Option<&[u8]> {
+    let mut at = bytes.windows(2).position(|w| w == [0xfe, 0xfe])?;
+    while bytes.get(at + 2) == Some(&0xfe) {
+        at += 1;
+    }
+    Some(&bytes[at..])
+}
+
+impl Link for Scripted {
+    fn portrait(&self) -> Portrait {
+        Portrait {
+            name: self.name.clone().or_else(|| {
+                let known = self.radio.protocol != Protocol::Nothing && !self.radio.family;
+                known.then(|| self.radio.title())
+            }),
+            controls: self.radio.controls(),
+            modes: self.radio.modes.iter().map(|m| m.0.clone()).collect(),
+            keys: self.radio.item("ptt").is_some(),
+            morse: self.radio.morse.is_some(),
+            spectrum: self.radio.scope.is_some(),
+            raw: self.radio.protocol != Protocol::Nothing,
+            hold: self.radio.hold,
+        }
+    }
+
+    fn frequency(&mut self) -> Result<Option<f64>> {
+        let Ok(item) = self.item("a") else {
+            return Ok(None);
+        };
+        let found = self.look(&item)?;
+        let hz = found.and_then(|f| item.value(&f));
+        self.frequency = hz.unwrap_or(self.frequency);
+        Ok(hz)
+    }
+
+    fn mode(&mut self) -> Result<Option<RadioMode>> {
+        let Ok(item) = self.item("mode") else {
+            return Ok(None);
+        };
+        let Some(found) = self.look(&item)? else {
+            return Ok(None);
+        };
+        let mode = self
+            .radio
+            .modes
+            .iter()
+            .find(|m| same_code(&m.1, &found.code));
+        Ok(mode.map(|(name, _)| RadioMode {
+            name: name.clone(),
+            like: like(name),
+        }))
+    }
+
+    fn sending(&mut self) -> Result<Option<bool>> {
+        match self.item("ptt") {
+            Ok(item) if !item.ask.is_empty() => {
+                let found = self.look(&item)?;
+                Ok(found.and_then(|f| item.value(&f)).map(|v| v != 0.0))
+            }
+            _ => Ok(None),
+        }
+    }
+
+    fn when(&self, name: &str) -> crate::definition::When {
+        self.radio.item(name).map(|i| i.when).unwrap_or_default()
+    }
+
+    fn value(&mut self, name: &str) -> Result<Option<f64>> {
+        let item = self.item(name)?;
+        let value = self.look(&item)?.and_then(|f| item.value(&f));
+        if name == "scope_span"
+            && let (Kind::Choice(all), Some(value)) = (&item.control.kind, value)
+        {
+            let label = all.get(value as usize).map(String::as_str).unwrap_or("");
+            let number = label.split(' ').next().and_then(|n| n.parse::<f64>().ok());
+            self.width = number.map_or(0.0, |n| n * 1000.0);
+        }
+        Ok(value)
+    }
+
+    fn set_frequency(&mut self, hz: f64) -> Result<()> {
+        self.set("a", hz)
+    }
+
+    fn set_mode(&mut self, name: &str) -> Result<()> {
+        let item = self.item("mode")?;
+        let (_, code) = self.radio.mode(name).ok_or(Error::Rejected)?;
+        let commands = item.fill(&Content::code(code)).ok_or(Error::Rejected)?;
+        self.tell_all(&commands)
+    }
+
+    fn set(&mut self, name: &str, value: f64) -> Result<()> {
+        let item = self.item(name)?;
+        let commands = match item.control.kind {
+            Kind::Action => item.fill(&Content::default()),
+            _ => item.commands(value),
+        };
+        self.tell_all(&commands.filter(|c| !c.is_empty()).ok_or(Error::Rejected)?)
+    }
+
+    fn sends(&self, name: &str) -> bool {
+        self.radio.item(name).is_none_or(|i| i.sends)
+    }
+
+    fn key(&mut self, on: bool, sound: bool) -> Result<()> {
+        let item = self.item("ptt")?;
+        let commands = match on && sound && !item.on_data.is_empty() {
+            true => Some(item.on_data.clone()),
+            false => item.commands(if on { 1.0 } else { 0.0 }),
+        };
+        self.tell_all(&commands.ok_or(Error::Rejected)?)
+    }
+
+    fn line(&mut self, line: Line, on: bool) -> Result<()> {
+        self.wire.line(line, on)
+    }
+
+    fn morse(&mut self, text: &str) -> Result<usize> {
+        let morse = self.radio.morse.clone().ok_or(Error::Rejected)?;
+        if let Some((question, pattern)) = &morse.room {
+            let found = self.ask(question, pattern)?;
+            if !same_code("0", &found.code) {
+                return Ok(0);
+            }
+        }
+        // Between two words, if there is a gap.
+        let mut end = text
+            .char_indices()
+            .nth(morse.size)
+            .map_or(text.len(), |c| c.0);
+        if end < text.len()
+            && let Some(gap) = text[..end].rfind(' ')
+        {
+            end = gap + 1;
+        }
+        let part = Content {
+            text: text[..end]
+                .to_uppercase()
+                .chars()
+                .filter(|c| MORSE.contains(*c))
+                .collect(),
+            ..Default::default()
+        };
+        if !part.text.is_empty() {
+            let command = morse.send.write(&part).ok_or(Error::Rejected)?;
+            self.tell(&command)?;
+        }
+        Ok(end)
+    }
+
+    fn morse_is_counted(&self) -> bool {
+        self.radio.morse.as_ref().is_some_and(|m| m.room.is_some())
+    }
+
+    fn stop_morse(&mut self) -> Result<()> {
+        match self.radio.morse.clone() {
+            Some(morse) => self.tell_all(&morse.stop),
+            None => Ok(()),
+        }
+    }
+
+    fn raw(&mut self, text: &str) -> Result<String> {
+        let commands = self.typed(text).ok_or(Error::Rejected)?;
+        self.last = None;
+        self.drain()?;
+        let mut answers = Vec::new();
+        for command in commands {
+            self.send(&command)?;
+            let mut wait = Duration::from_millis(350);
+            while let Some(answer) = self.frame(wait, &[], 1)? {
+                answers.push(self.show(&answer));
+                wait = Duration::from_millis(40);
+            }
+        }
+        Ok(match self.radio.protocol {
+            Protocol::Five => answers.join(" "),
+            _ => answers.join("\n"),
+        })
+    }
+
+    fn raw_sends(&self, text: &str) -> bool {
+        // What cannot be read might do anything.
+        let Some(commands) = self.typed(text) else {
+            return true;
+        };
+        commands.iter().any(|command| {
+            let command = command.to_ascii_uppercase();
+            let command = command.trim_ascii_start();
+            self.radio
+                .transmits
+                .iter()
+                .any(|t| match self.radio.protocol {
+                    Protocol::Five => command.ends_with(t),
+                    _ => command.starts_with(t),
+                })
+        })
+    }
+
+    fn spectrum(&mut self, on: bool) -> Result<()> {
+        let scope = self.radio.scope.clone().ok_or(Error::Rejected)?;
+        self.tell_all(if on { &scope.on } else { &scope.off })
+    }
+
+    fn sweep(&mut self) -> Option<Sweep> {
+        self.sweep.take()
+    }
+
+    fn idle(&mut self) -> Result<()> {
+        self.wire.keep()?;
+        self.drain()
+    }
+}

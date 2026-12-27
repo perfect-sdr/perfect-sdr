@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: MPL-2.0
+base = "kenwood"
+name = "TS-711"
+baud = [4800]
+two_stop_bits = true
+without = ["af", "rf", "squelch", "power", "mic", "speed", "nr", "nb", "vox", "compressor", "preamp", "att", "morse"]
+
+[item.s]
+ask = "SM;"
+answer = "SM{n:4};"
+table = [[0, -54], [15, 0], [30, 60]]
+
+[item.power_out]
+ask = "SM;"
+answer = "SM{n:4};"

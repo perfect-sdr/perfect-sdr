@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: MPL-2.0
+base = "icom"
+name = "IC-7600"
+address = 0x7A
+
+[item.att]
+options = [["Off", "00"], ["6 dB", "06"], ["12 dB", "12"], ["18 dB", "18"]]
+
+[modes]
+PSK = "12"
+PSK-R = "13"

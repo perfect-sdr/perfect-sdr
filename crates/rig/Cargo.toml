@@ -1,6 +1,14 @@
 [package]
 name = "perfect-sdr-rig"
-description = "Reads and sets frequency and mode of a transceiver, through Hamlib's rigctld or the network port of an Icom. Cannot transmit."
+description = "Controls transceivers: over a serial port or the network with their own commands, and through rigctld, flrig and OmniRig."
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
+
+[dependencies]
+roxmltree.workspace = true
+toml.workspace = true
+
+# Phones and tablets have no serial ports for apps.
+[target.'cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))'.dependencies]
+serialport.workspace = true

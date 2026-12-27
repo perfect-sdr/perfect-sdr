@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: MPL-2.0
+base = "yaesu"
+name = "FTDX101MP"
+answers = "ID0682;"
+
+[item.power]
+range = [5, 200]

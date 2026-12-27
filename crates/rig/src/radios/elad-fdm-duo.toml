@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: MPL-2.0
+base = "kenwood"
+maker = "Elad"
+name = "FDM-DUO"
+ready = false
+baud = [38400, 115200, 9600]
+without = ["mic", "nr", "nb", "notch", "vox", "compressor", "lock", "morse"]

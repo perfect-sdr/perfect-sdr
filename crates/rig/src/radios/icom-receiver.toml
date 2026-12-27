@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: MPL-2.0
+base = "icom"
+name = "any CI-V receiver"
+family = true
+receiver = true
+without = ["ptt", "split", "power_out", "swr", "alc", "power", "mic", "compression", "monitor_level", "compressor", "monitor", "vox", "break_in", "tuner", "tune", "speed", "morse"]

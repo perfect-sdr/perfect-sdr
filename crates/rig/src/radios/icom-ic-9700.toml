@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: MPL-2.0
+base = "icom-modern"
+name = "IC-9700"
+address = 0xA2
+
+[modes]
+DV = "17 00"
+DD = "22 00"
+
+[item.att]
+options = [["Off", "00"], ["10 dB", "10"]]
+
+[item.preamp]
+options = [["Off", "00"], ["Internal", "01"], ["External", "02"], ["Both", "03"]]

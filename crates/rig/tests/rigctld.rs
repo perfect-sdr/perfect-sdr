@@ -12,6 +12,10 @@ use perfect_sdr_rig::{Address, Connection, Mode, Rig, Status};
 struct Radio {
     frequency: f64,
     mode: String,
+    split: bool,
+    other: f64,
+    keyed: bool,
+    power: f64,
     told: Vec<String>,
 }
 
@@ -24,6 +28,10 @@ fn serve(vfo: bool, meter: bool) -> (Address, Shared) {
     let radio = Arc::new(Mutex::new(Radio {
         frequency: 7_100_000.0,
         mode: "LSB".into(),
+        split: false,
+        other: 7_150_000.0,
+        keyed: false,
+        power: 1.0,
         told: Vec::new(),
     }));
     let shared = radio.clone();
@@ -43,6 +51,35 @@ fn serve(vfo: bool, meter: bool) -> (Address, Shared) {
                     ["f"] => format!("{}\n", radio.frequency),
                     ["m"] => format!("{}\n2400\n", radio.mode),
                     ["l", "STRENGTH"] if meter => "-12\n".into(),
+                    // The lists as version 4.5.5 gives them, only shorter.
+                    ["l", "?"] => "RFPOWER SWR STRENGTH \n".into(),
+                    ["L", "?"] => "RFPOWER \nRPRT 0\n".into(),
+                    ["U", "?"] => "NB VOX \nRPRT 0\n".into(),
+                    ["G", "?"] => "CPY TUNE \nRPRT 0\n".into(),
+                    ["M", "?"] => "AM CW USB LSB PKTUSB \nRPRT 0\n".into(),
+                    ["s"] => format!("{}\nVFOB\n", u8::from(radio.split)),
+                    ["S", on, _] => {
+                        radio.split = *on == "1";
+                        "RPRT 0\n".into()
+                    }
+                    ["i"] => format!("{}\n", radio.other),
+                    ["I", hz] => {
+                        radio.other = hz.parse().unwrap();
+                        "RPRT 0\n".into()
+                    }
+                    ["l", "RFPOWER"] => format!("{:.6}\n", radio.power),
+                    ["L", "RFPOWER", value] => {
+                        radio.power = value.parse().unwrap();
+                        "RPRT 0\n".into()
+                    }
+                    ["l", "SWR"] => "1.500000\n".into(),
+                    ["t"] => format!("{}\n", u8::from(radio.keyed)),
+                    // Like most, it does not know the data socket.
+                    ["T", on @ ("0" | "1")] => {
+                        radio.keyed = *on == "1";
+                        "RPRT 0\n".into()
+                    }
+                    ["b", ..] | ["\\stop_morse"] | ["U", ..] | ["G", ..] => "RPRT 0\n".into(),
                     ["F", hz] if hz.parse::<f64>().unwrap() < 60e6 => {
                         // This one only tunes in steps of 10 Hz.
                         radio.frequency = (hz.parse::<f64>().unwrap() / 10.0).round() * 10.0;
@@ -112,8 +149,16 @@ fn reads_and_sets() {
     }
 }
 
+/// Whether a command makes the radio transmit.
+fn sends(line: &str) -> bool {
+    let line = line.replace(" currVFO", "");
+    ["T 1", "T 2", "T 3", "b", "w", "W", "G TUNE", "U VOX 1"]
+        .iter()
+        .any(|s| line.starts_with(s) && line != "\\chk_vfo")
+}
+
 #[test]
-fn is_never_told_to_transmit() {
+fn is_never_told_to_transmit_without_being_allowed_to() {
     let (address, radio) = serve(false, false);
     let rig = Rig::connect(address);
     wait(&rig, |s| s.settled);
@@ -122,17 +167,65 @@ fn is_never_told_to_transmit() {
         rig.set_frequency(7e6);
         wait(&rig, |s| s.settled);
     }
+    assert!(rig.key(true, false).is_err());
+    assert!(rig.send_morse("CQ").is_err());
+    rig.set("tune", 1.0).unwrap();
+    wait(&rig, |s| s.settled);
+    assert!(rig.take_rejected().unwrap().contains("not switched on"));
+    rig.set("vox", 1.0).unwrap();
+    wait(&rig, |s| s.settled);
+    assert!(rig.raw("w TX;").recv().unwrap().is_err());
+    assert_eq!(rig.raw("l SWR").recv().unwrap().unwrap(), "1.500000");
     rig.close();
     let told = &radio.lock().unwrap().told;
-    for line in told {
-        let word = line.split(' ').next().unwrap();
-        assert!(
-            ["\\chk_vfo", "f", "m", "l", "F", "M"].contains(&word),
-            "{line}"
+    assert!(!told.iter().any(|l| sends(l)), "{told:?}");
+    // Without a meter it is asked for only once in a while.
+    assert_eq!(told.iter().filter(|l| *l == "l STRENGTH").count(), 1);
+}
+
+#[test]
+fn does_everything_hamlib_offers() {
+    for vfo in [false, true] {
+        let (address, radio) = serve(vfo, true);
+        let rig = Rig::connect(address);
+        let status = wait(&rig, |s| s.values.contains_key("power"));
+        assert_eq!(status.values["power"], 100.0);
+        assert!(!status.values.contains_key("swr"), "while it receives");
+        let names: Vec<&str> = status
+            .portrait
+            .controls
+            .iter()
+            .map(|c| c.name.as_str())
+            .collect();
+        assert_eq!(
+            names,
+            ["b", "split", "swr", "power", "nb", "vox", "equal", "tune"]
         );
+        rig.set("split", 1.0).unwrap();
+        rig.set("b", 7_200_000.0).unwrap();
+        rig.set("power", 25.0).unwrap();
+        wait(&rig, |s| s.settled);
+        assert!(rig.set("power", 101.0).is_err() && rig.set("af", 1.0).is_err());
+        rig.set_mode_named("USB-D");
+        wait(&rig, |s| {
+            s.settled && s.mode.as_ref().unwrap().name == "PKTUSB"
+        });
+
+        rig.allow_sending(true);
+        rig.key(true, true).unwrap();
+        let status = wait(&rig, |s| s.keyed && s.values.contains_key("swr"));
+        assert!(status.sending);
+        rig.key(false, false).unwrap();
+        wait(&rig, |s| !s.sending);
+        rig.send_morse("cq de ta1abc").unwrap();
+        wait(&rig, |s| s.morse_left == 0 && s.settled);
+        rig.close();
+        let radio = radio.lock().unwrap();
+        assert!(radio.split && !radio.keyed);
+        assert_eq!((radio.other, radio.power), (7_200_000.0, 0.25));
+        let word = if vfo { "b currVFO" } else { "b" };
+        assert!(radio.told.contains(&format!("{word} CQ DE TA1ABC")));
     }
-    // Without a meter it is asked for only once.
-    assert_eq!(told.iter().filter(|l| l.starts_with('l')).count(), 1);
 }
 
 #[test]

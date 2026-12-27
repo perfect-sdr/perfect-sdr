@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: MPL-2.0
+base = "icom"
+maker = "Xiegu"
+name = "G90"
+address = 0x88
+baud = [19200, 115200, 9600, 38400, 57600]
+
+[item.att]
+options = [["Off", "00"], ["On", "01"]]

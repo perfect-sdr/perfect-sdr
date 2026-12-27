@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: MPL-2.0
+base = "icom-modern"
+name = "IC-905"
+address = 0xAC
+
+[modes]
+DV = "17 00"
+DD = "22 00"
+ATV = "23 00"
+
+[item.att]
+options = [["Off", "00"], ["10 dB", "10"]]
+
+[item.preamp]
+options = [["Off", "00"], ["On", "01"]]

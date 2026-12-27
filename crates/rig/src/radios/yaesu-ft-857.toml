@@ -1,0 +1,73 @@
+# SPDX-License-Identifier: MPL-2.0
+# Commands of five bytes, the last of which says what to do, as the manual of the FT-857 describes them.
+
+name = "FT-857, FT-857D"
+maker = "Yaesu"
+protocol = "five"
+baud = [4800, 9600, 38400]
+two_stop_bits = true
+ready = true
+check = "00 00 00 00 03"
+# The command that keys it, by its last byte.
+transmits = "08"
+
+[modes]
+LSB = "00"
+USB = "01"
+CW = "02"
+CW-R = "03"
+AM = "04"
+WFM = "06"
+FM = "08"
+DIG = "0A"
+PKT = "0C"
+CW-N = "82"
+FM-N = "88"
+
+[item.a]
+ask = "00 00 00 00 03"
+answer = "{b:4} {?}"
+set = "{b:4} 01"
+scale = 10
+
+[item.mode]
+ask = "00 00 00 00 03"
+answer = "{?:4} {c:1}"
+set = "{c:1} 00 00 00 07"
+
+[item.ptt]
+codes = ["1", "0"]
+ask = "00 00 00 00 F7"
+answer = "{bit:7}"
+on = "00 00 00 00 08"
+off = "00 00 00 00 88"
+
+[item.split]
+on = "00 00 00 00 02"
+off = "00 00 00 00 82"
+
+[item.vfo]
+kind = "action"
+label = "Other VFO"
+set = "00 00 00 00 81"
+
+[item.s]
+when = "receiving"
+ask = "00 00 00 00 E7"
+answer = "{low}"
+table = [[0, -54], [9, 0], [15, 60]]
+
+[item.power_out]
+when = "sending"
+ask = "00 00 00 00 F7"
+answer = "{low}"
+table = [[0, 0], [15, 100]]
+
+[item.lock]
+on = "00 00 00 00 00"
+off = "00 00 00 00 80"
+
+[item.rit]
+label = "Clarifier"
+on = "00 00 00 00 05"
+off = "00 00 00 00 85"

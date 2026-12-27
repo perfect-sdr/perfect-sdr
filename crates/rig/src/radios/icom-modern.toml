@@ -1,0 +1,96 @@
+# SPDX-License-Identifier: MPL-2.0
+# The Icoms since about 2016: data modes, both VFOs without switching between them, RIT, more meters and a spectrum.
+
+base = "icom"
+name = "IC-7300 and newer"
+baud = [115200, 19200, 57600, 38400, 9600, 4800]
+only_these_modes = true
+
+[modes]
+LSB = "00 00"
+USB = "01 00"
+AM = "02 00"
+CW = "03 00"
+RTTY = "04 00"
+FM = "05 00"
+CW-R = "07 00"
+RTTY-R = "08 00"
+LSB-D = "00 01"
+USB-D = "01 01"
+AM-D = "02 01"
+FM-D = "05 01"
+
+[item.mode]
+ask = "26 00"
+answer = "26 00 {c:1} {c:1} {*}"
+set = "26 00 {c:1} {c:1}"
+
+[item.b]
+ask = "25 01"
+answer = "25 01 {f}"
+set = "25 01 {f}"
+
+[item.comp]
+when = "sending"
+ask = "15 14"
+answer = "15 14 {b:2}"
+table = [[0, 0], [130, 15], [241, 30]]
+
+[item.volts]
+ask = "15 15"
+answer = "15 15 {b:2}"
+table = [[0, 0], [13, 10], [241, 16]]
+
+[item.amps]
+when = "sending"
+ask = "15 16"
+answer = "15 16 {b:2}"
+table = [[0, 0], [97, 10], [146, 15], [241, 25]]
+
+[item.rit]
+ask = "21 01"
+answer = "21 01 {c:1}"
+set = "21 01 {c:1}"
+
+[item.xit]
+ask = "21 02"
+answer = "21 02 {c:1}"
+set = "21 02 {c:1}"
+
+[item.lock]
+ask = "16 50"
+answer = "16 50 {c:1}"
+set = "16 50 {c:1}"
+
+[item.pbt_inner]
+label = "Passband, inner"
+kind = "level"
+unit = "%"
+ask = "14 07"
+answer = "14 07 {b:2}"
+set = "14 07 {b:2}"
+table = [[0, -100], [128, 0], [255, 100]]
+
+[item.pbt_outer]
+label = "Passband, outer"
+kind = "level"
+unit = "%"
+ask = "14 08"
+answer = "14 08 {b:2}"
+set = "14 08 {b:2}"
+table = [[0, -100], [128, 0], [255, 100]]
+
+[item.scope_span]
+label = "Spectrum width"
+kind = "choice"
+options = [["±2.5 kHz", "00 25 00 00 00"], ["±5 kHz", "00 50 00 00 00"], ["±10 kHz", "00 00 01 00 00"], ["±25 kHz", "00 50 02 00 00"], ["±50 kHz", "00 00 05 00 00"], ["±100 kHz", "00 00 10 00 00"], ["±250 kHz", "00 00 25 00 00"], ["±500 kHz", "00 00 50 00 00"]]
+ask = "27 15 00"
+answer = "27 15 00 {c:1} {c:1} {c:1} {c:1} {c:1}"
+set = "27 15 00 {c:1} {c:1} {c:1} {c:1} {c:1}"
+
+# The spectrum as the radio shows it: on, and sent to us. Off only ends the sending.
+[scope]
+highest = 160
+range = 80
+on = ["27 10 01", "27 11 01"]
+off = "27 11 00"

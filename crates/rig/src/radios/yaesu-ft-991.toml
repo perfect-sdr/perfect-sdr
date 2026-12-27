@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
+base = "yaesu-ft-991a"
+name = "FT-991"
+answers = "ID0570;"

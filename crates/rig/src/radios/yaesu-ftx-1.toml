@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: MPL-2.0
+base = "yaesu"
+name = "FTX-1"
+answers = "ID0840;"
+
+# The first digit says which part gives the power.
+[item.power]
+ask = "PC;"
+answer = "PC{?}{n:3};"
+set = "PC1{n:3};"
+range = [1, 10]
+
+[modes]
+C4FM-DN = "H"
+C4FM-VW = "I"

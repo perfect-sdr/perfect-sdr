@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: MPL-2.0
+base = "kenwood"
+maker = "QRP Labs"
+name = "QMX, QDX, QCX"
+ready = false
+baud = [115200, 38400, 9600]
+without = ["squelch", "mic", "nr", "nb", "notch", "vox", "compressor", "preamp", "att", "lock", "power_out", "s", "rf", "af", "power"]
+
+[morse]
+send = "KY {t};"

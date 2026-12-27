@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: MPL-2.0
+base = "icom"
+maker = "Xiegu"
+name = "G1M"
+address = 0x24
+baud = [19200, 115200, 9600, 38400, 57600]

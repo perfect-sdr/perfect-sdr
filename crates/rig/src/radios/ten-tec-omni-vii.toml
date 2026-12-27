@@ -1,0 +1,75 @@
+# SPDX-License-Identifier: MPL-2.0
+# The Omni-VII in its radio mode, as its programmer's reference guide describes it. Most numbers are plain bytes.
+
+name = "Omni-VII"
+maker = "Ten-Tec"
+protocol = "text"
+end = "\r"
+refuse = ["Z"]
+baud = [57600]
+flow = true
+check = "?V\r"
+hold = true
+transmits = ["*T"]
+
+# For the main and the sub receiver.
+[modes]
+AM = "0"
+USB = "1"
+LSB = "2"
+CW = "3"
+FM = "4"
+CW-R = "5"
+FSK = "6"
+
+[item.a]
+ask = "?A\r"
+answer = "A{x:4}\r"
+set = "*A{x:4}\r"
+
+[item.b]
+ask = "?B\r"
+answer = "B{x:4}\r"
+set = "*B{x:4}\r"
+
+[item.mode]
+ask = "?M\r"
+answer = "M{c:1}{?}\r"
+set = "*M{c:1}{c:1}\r"
+
+# Ends by itself after 5 seconds unless it is repeated.
+[item.ptt]
+on = "*T\u0004\u0000\r"
+off = "*T\u0000\u0000\r"
+
+[item.split]
+codes = ["\u0000", "\u0001"]
+ask = "?N\r"
+answer = "N{c:1}\r"
+set = "*N{c:1}\r"
+
+[item.s]
+when = "receiving"
+ask = "?S\r"
+answer = "S{n:4}\r"
+table = [[0, -54], [900, 0], [960, 60]]
+
+[item.power_out]
+when = "sending"
+unit = "W"
+ask = "?S\r"
+answer = "S{x:1}{?}\r"
+table = [[128, 0], [228, 100]]
+
+[item.af]
+ask = "?U\r"
+answer = "U{x:1}\r"
+set = "*U{x:1}\r"
+table = [[0, 0], [127, 100]]
+
+# 0 is the whole gain.
+[item.rf]
+ask = "?I\r"
+answer = "I{x:1}\r"
+set = "*I{x:1}\r"
+table = [[0, 100], [127, 0]]

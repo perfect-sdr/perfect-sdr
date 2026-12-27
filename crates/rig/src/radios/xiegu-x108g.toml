@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: MPL-2.0
+base = "icom"
+maker = "Xiegu"
+name = "X108G"
+address = 0x70
+baud = [19200, 115200, 9600, 38400, 57600]

@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: MPL-2.0
+base = "icom"
+name = "IC-9100"
+address = 0x7C
+
+[modes]
+DV = "17"

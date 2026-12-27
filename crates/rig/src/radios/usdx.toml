@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: MPL-2.0
+base = "kenwood"
+maker = "(tr)uSDX"
+name = "and uSDX"
+ready = false
+baud = [38400, 115200, 9600]
+without = ["squelch", "mic", "nr", "nb", "notch", "vox", "compressor", "preamp", "att", "lock", "power_out", "s", "rf", "af", "power", "speed", "split", "b", "vfo", "rit", "xit", "rit_clear", "morse"]
