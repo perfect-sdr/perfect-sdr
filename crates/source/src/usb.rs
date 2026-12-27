@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::Duration;
 
-use nusb::transfer::{Bulk, ControlIn, ControlOut, ControlType, In, Recipient, TransferError};
+use nusb::transfer::{Bulk, ControlIn, ControlOut, ControlType, In, Out, Recipient, TransferError};
 use nusb::{DeviceInfo, Endpoint, ErrorKind, Interface, MaybeFuture};
 
 use crate::devices::Stick;
@@ -28,8 +28,14 @@ pub(crate) trait Wires: Send + Sync {
 
 /// Where the samples come out.
 pub(crate) trait Pipe: Send {
-    /// Waits for a block and replaces the contents of `bytes` with it.
+    /// Waits for a block and replaces the contents of `bytes` with it. It is empty while the receiver has to be silent.
     fn next(&mut self, bytes: &mut Vec<u8>) -> io::Result<()>;
+}
+
+/// Where samples to send go in.
+pub(crate) trait Outlet: Send {
+    /// Waits while enough is on its way.
+    fn write(&mut self, bytes: Vec<u8>) -> io::Result<()>;
 }
 
 /// A receiver in the list of what is plugged in.
@@ -151,6 +157,7 @@ impl Wires for Interface {
 pub(crate) struct BulkPipe {
     endpoint: Endpoint<Bulk, In>,
     closed: Arc<AtomicBool>,
+    silent: Arc<AtomicBool>,
 }
 
 impl BulkPipe {
@@ -165,7 +172,43 @@ impl BulkPipe {
         for _ in 0..blocks {
             endpoint.submit(endpoint.allocate(block_bytes));
         }
-        Ok(Self { endpoint, closed })
+        Ok(Self {
+            endpoint,
+            closed,
+            silent: Arc::default(),
+        })
+    }
+
+    /// Nothing is expected while this is set, for example because the radio sends.
+    pub fn silent_during(self, silent: Arc<AtomicBool>) -> Self {
+        Self { silent, ..self }
+    }
+}
+
+/// The endpoint for samples to send.
+pub(crate) struct BulkOutlet {
+    endpoint: Endpoint<Bulk, Out>,
+    blocks: usize,
+}
+
+impl BulkOutlet {
+    pub fn new(interface: &Interface, address: u8, blocks: usize) -> io::Result<Self> {
+        let mut endpoint = interface.endpoint::<Bulk, Out>(address).map_err(explain)?;
+        endpoint.clear_halt().wait().map_err(explain)?;
+        Ok(Self { endpoint, blocks })
+    }
+}
+
+impl Outlet for BulkOutlet {
+    fn write(&mut self, bytes: Vec<u8>) -> io::Result<()> {
+        while self.endpoint.pending() >= self.blocks {
+            let done = self.endpoint.wait_next_complete(SILENCE).ok_or_else(|| {
+                io::Error::new(io::ErrorKind::TimedOut, "the radio stopped taking samples")
+            })?;
+            done.status.map_err(explain_transfer)?;
+        }
+        self.endpoint.submit(bytes.into());
+        Ok(())
     }
 }
 
@@ -178,6 +221,10 @@ impl Pipe for BulkPipe {
             }
             if let Some(done) = self.endpoint.wait_next_complete(PATIENCE) {
                 break done;
+            }
+            if self.silent.load(Relaxed) {
+                bytes.clear();
+                return Ok(());
             }
             waited += PATIENCE;
             if waited >= SILENCE {
@@ -238,6 +285,19 @@ pub(crate) mod tests {
         fn write(&self, request: u8, value: u16, index: u16, data: &[u8]) -> io::Result<()> {
             let entry = (request, value, index, data.to_vec());
             self.written.lock().unwrap().push(entry);
+            Ok(())
+        }
+    }
+
+    pub type Sent = Arc<Mutex<Vec<Vec<u8>>>>;
+
+    /// Keeps what is sent.
+    #[derive(Clone)]
+    pub struct FakeOutlet(pub Sent);
+
+    impl Outlet for FakeOutlet {
+        fn write(&mut self, bytes: Vec<u8>) -> io::Result<()> {
+            self.0.lock().unwrap().push(bytes);
             Ok(())
         }
     }

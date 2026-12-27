@@ -10,7 +10,7 @@ plays FM, AM, SSB and Morse code (CW). It records the sound and the raw signal, 
 missed. It shows where satellites are and when they pass, and follows their Doppler shift. It decodes SSTV pictures, FT8 and
 FT4, writes down Morse code, scans whole bands, shows the shortwave conditions, and keeps a logbook with QSL cards, memories and your settings.
 
-It runs on Linux, macOS, Windows and Android, and on the iPad and the iPhone if you build it yourself. With an ADALM-Pluto
+It runs on Linux, macOS, Windows and Android, and on the iPad and the iPhone if you build it yourself. With an ADALM-Pluto or a HackRF
 it [sends on the air](#send-on-the-air), also through QO-100. Without one the Transmit part of the Listen screen records the signal you would send, so
 that you can hear how you sound.
 
@@ -261,7 +261,7 @@ kept in the settings folder, so everything also works without internet, for abou
 
 ### Send on the air
 
-An ADALM-Pluto or Pluto+ sends the voice and Morse code from the Transmit part of the Listen screen and from the satellites.
+An ADALM-Pluto, Pluto+ or HackRF sends the voice and Morse code from the Transmit part of the Listen screen and from the satellites.
 Everything is recorded only, as a test, until you switch on **Send on the air** there. The switch is off at every start, needs your callsign, and
 no program can switch it on through MCP. You need an amateur radio license that is valid where you are.
 
@@ -272,7 +272,8 @@ no program can switch it on through MCP. You need an amateur radio license that 
 - Through **QO-100** it sends only while the beacon is locked and where the band plan allows the mode. It lowers the power while you are stronger than the beacon,
   and ends with less power when LEILA's siren sounds. **Send correction** in Settings, Transmit moves your signal if it does not come
   down exactly where you listen.
-- The Pluto is a weak transmitter without filters. Use a filter for the band, also in front of an amplifier.
+- A HackRF hears nothing while it sends. Through QO-100 it needs a second radio to receive.
+- Both are weak transmitters without filters. Use a filter for the band, also in front of an amplifier.
 
 ### QO-100
 
@@ -289,7 +290,7 @@ plan with the mode that belongs there; a click or typing a frequency such as 104
   the beacon gets stronger, so you can turn the dish without looking at the screen.
 - **Send** shows the send frequency and whether the
   [band plan](https://amsat-dl.org/en/p4-a-nb-transponder-bandplan-and-operating-guidelines) allows your mode there. Speak a test
-  records your signal, as in the Transmit part of the Listen screen. With a Pluto it goes [on the air](#send-on-the-air).
+  records your signal, as in the Transmit part of the Listen screen. With a Pluto or a HackRF it goes [on the air](#send-on-the-air).
 - **LEILA** is a guard on the ground that puts a siren on stations that are too strong. The app recognizes the siren
   on the station you hear and says so.
 

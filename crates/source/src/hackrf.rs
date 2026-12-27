@@ -6,9 +6,12 @@
 //! The converter has only eight bits, so it always runs faster than needed and the rate is lowered here, which also
 //! keeps what lies beside the band out of it.
 
+mod send;
+
 use std::io;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use num_complex::Complex32;
 
@@ -28,6 +31,8 @@ const RANGE: (f64, f64) = (1e6, 6000e6);
 /// 3 ms.
 const BLOCK_BYTES: usize = 32 * 1024;
 const BLOCKS: usize = 32;
+/// What is delivered at once while the board sends and hears nothing.
+const SILENCE: Duration = Duration::from_millis(20);
 
 /// Numbers of the requests.
 const SET_MODE: u8 = 1;
@@ -50,6 +55,7 @@ const FILTERS: [u32; 16] = [
 pub(crate) enum Mode {
     Off = 0,
     Receive = 1,
+    Send = 2,
 }
 
 /// How the gain is shared out between the amplifier at the antenna, the one behind it and the one before the converter.
@@ -108,8 +114,17 @@ fn found() -> io::Result<Vec<Found>> {
 pub(crate) fn connect(serial: Option<&str>) -> io::Result<Receiver> {
     let (found, interface) = usb::open(found()?, serial, None)?;
     let closed = Arc::new(AtomicBool::new(false));
+    let sends = Arc::new(AtomicBool::new(false));
     let pipe = BulkPipe::new(&interface, BLOCKS, BLOCK_BYTES, closed.clone())?;
-    start(found.name("HackRF"), interface, pipe, closed)
+    let pipe = pipe.silent_during(sends.clone());
+    let outlet = send::outlet(interface.clone());
+    start(
+        found.name("HackRF"),
+        interface,
+        (pipe, outlet),
+        closed,
+        sends,
+    )
 }
 
 /// The requests that a HackRF understands.
@@ -179,17 +194,41 @@ fn converter_rate(rate: u32) -> u32 {
 /// What both halves know.
 struct Shared {
     rate: u32,
+    frequency: Option<u64>,
+    /// Of the gain, see [`STEPS`].
+    step: usize,
     auto: Option<AutoGain>,
 }
 
 struct Common<W> {
     board: Board<W>,
+    outlet: send::OpenOutlet,
+    /// While it sends, what is set for the receiver waits.
+    sends: Arc<AtomicBool>,
     shared: Mutex<Shared>,
 }
 
 impl<W> Common<W> {
     fn shared(&self) -> MutexGuard<'_, Shared> {
         self.shared.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn sends(&self) -> bool {
+        self.sends.load(Relaxed)
+    }
+}
+
+impl<W: Wires> Common<W> {
+    /// Switches the receiver on as it was set.
+    fn receive(&self, shared: &Shared) -> io::Result<()> {
+        let rate = shared.rate;
+        self.board
+            .set_rate(converter_rate(rate), filter_for(rate))?;
+        if let Some(hz) = shared.frequency {
+            self.board.set_frequency(hz)?;
+        }
+        self.board.set_gain(STEPS[shared.step])?;
+        self.board.set_mode(Mode::Receive)
     }
 }
 
@@ -212,26 +251,29 @@ fn info(name: String) -> ReceiverInfo {
 fn start<W: Wires + 'static>(
     name: String,
     wires: W,
-    pipe: impl Pipe + 'static,
+    (pipe, outlet): (impl Pipe + 'static, send::OpenOutlet),
     closed: Arc<AtomicBool>,
+    sends: Arc<AtomicBool>,
 ) -> io::Result<Receiver> {
     let board = Board::new(wires);
     // It keeps what the last program has set.
     board.set_mode(Mode::Off)?;
     board.set_antenna_power(false)?;
     let rate = 960_000;
-    board.set_rate(converter_rate(rate), filter_for(rate))?;
-    board.set_gain(STEPS[FIRST_AUTO_STEP])?;
-    board.set_mode(Mode::Receive)?;
     let common = Arc::new(Common {
         board,
+        outlet,
+        sends,
         shared: Mutex::new(Shared {
             rate,
+            frequency: None,
+            step: FIRST_AUTO_STEP,
             auto: Some(AutoGain::new(AUTO_STEPS, FIRST_AUTO_STEP)),
         }),
     });
+    common.receive(&common.shared())?;
     Ok(Receiver {
-        info: info(name),
+        info: info(name.clone()),
         stream: Box::new(Stream {
             pipe,
             common: common.clone(),
@@ -239,7 +281,11 @@ fn start<W: Wires + 'static>(
             wide: Vec::new(),
             narrower: (rate, Narrower::new(converter_rate(rate), rate)),
         }),
-        control: Box::new(HackRf { common, closed }),
+        control: Box::new(HackRf {
+            name,
+            common,
+            closed,
+        }),
     })
 }
 
@@ -256,6 +302,15 @@ impl<W: Wires, P: Pipe> SampleStream for Stream<W, P> {
     fn read(&mut self, samples: &mut Vec<Complex32>) -> io::Result<()> {
         samples.clear();
         while samples.is_empty() {
+            if self.common.sends() {
+                std::thread::sleep(SILENCE);
+                let rate = self.common.shared().rate as usize;
+                samples.resize(
+                    rate * SILENCE.as_millis() as usize / 1000,
+                    Complex32::default(),
+                );
+                return Ok(());
+            }
             self.pipe.next(&mut self.bytes)?;
             let level = |byte: u8| f32::from(byte as i8) / 128.0;
             let (pairs, _) = self.bytes.as_chunks::<2>();
@@ -267,9 +322,13 @@ impl<W: Wires, P: Pipe> SampleStream for Stream<W, P> {
             );
             let mut shared = self.common.shared();
             let rate = shared.rate;
+            if self.common.sends() {
+                continue;
+            }
             if let Some(auto) = &mut shared.auto
                 && let Some(step) = auto.see(&self.wide, converter_rate(rate))
             {
+                shared.step = step;
                 self.common.board.set_gain(STEPS[step])?;
             }
             drop(shared);
@@ -283,20 +342,30 @@ impl<W: Wires, P: Pipe> SampleStream for Stream<W, P> {
 }
 
 struct HackRf<W: Wires> {
+    name: String,
     common: Arc<Common<W>>,
     closed: Arc<AtomicBool>,
 }
 
-impl<W: Wires> Control for HackRf<W> {
+impl<W: Wires + 'static> Control for HackRf<W> {
     fn set_frequency(&mut self, hz: u64) -> io::Result<()> {
         let (lowest, highest) = (RANGE.0 as u64, RANGE.1 as u64);
-        self.common.board.set_frequency(hz.clamp(lowest, highest))
+        let hz = hz.clamp(lowest, highest);
+        let mut shared = self.common.shared();
+        shared.frequency = Some(hz);
+        match self.common.sends() {
+            true => Ok(()),
+            false => self.common.board.set_frequency(hz),
+        }
     }
 
     fn set_sample_rate(&mut self, rate: u32) -> io::Result<()> {
-        let converter = converter_rate(rate);
-        self.common.board.set_rate(converter, filter_for(rate))?;
-        self.common.shared().rate = rate;
+        let mut shared = self.common.shared();
+        if !self.common.sends() {
+            let converter = converter_rate(rate);
+            self.common.board.set_rate(converter, filter_for(rate))?;
+        }
+        shared.rate = rate;
         Ok(())
     }
 
@@ -313,42 +382,64 @@ impl<W: Wires> Control for HackRf<W> {
                 step.min(STEPS.len() - 1)
             }
         };
-        self.common.board.set_gain(STEPS[step])
+        shared.step = step;
+        match self.common.sends() {
+            true => Ok(()),
+            false => self.common.board.set_gain(STEPS[step]),
+        }
+    }
+
+    fn transmitter(&self) -> Option<Arc<dyn crate::send::Transmitter>> {
+        Some(Arc::new(send::HackRfTransmitter {
+            name: self.name.clone(),
+            common: self.common.clone(),
+            closed: self.closed.clone(),
+        }))
     }
 
     fn close(&mut self) {
-        if !self.closed.swap(true, Relaxed) {
+        switch_off(&self.common, &self.closed);
+    }
+}
+
+fn switch_off<W: Wires>(common: &Common<W>, closed: &AtomicBool) {
+    {
+        let _shared = common.shared();
+        if !closed.swap(true, Relaxed) {
             // Fails if it was unplugged, and then there is nothing to switch off.
-            let _ = self.common.board.set_amplifier(false);
-            let _ = self.common.board.set_mode(Mode::Off);
+            let _ = common.board.set_amplifier(false);
+            let _ = common.board.set_mode(Mode::Off);
         }
     }
 }
 
 impl<W: Wires> Drop for HackRf<W> {
     fn drop(&mut self) {
-        self.close();
+        switch_off(&self.common, &self.closed);
     }
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
-    use crate::usb::tests::{FakePipe, FakeWires, Written};
+    use crate::usb::tests::{FakeOutlet, FakePipe, FakeWires, Sent, Written};
 
-    fn made_up(blocks: Vec<Vec<u8>>) -> (Arc<FakeWires>, Receiver) {
+    pub fn made_up(blocks: Vec<Vec<u8>>) -> (Arc<FakeWires>, Sent, Receiver) {
         let wires = FakeWires::new(|_, _, _, _| vec![1]);
         let pipe = FakePipe(blocks.into());
+        let sent = Sent::default();
+        let outlet = FakeOutlet(sent.clone());
         let receiver = start(
             "HackRF One".into(),
             wires.clone(),
-            pipe,
+            (pipe, Box::new(move || Ok(Box::new(outlet.clone())))),
+            Arc::new(AtomicBool::new(false)),
             Arc::new(AtomicBool::new(false)),
         );
-        (wires, receiver.unwrap())
+        (wires, sent, receiver.unwrap())
     }
 
-    fn gain(amplifier: u16, first: u16, second: u16) -> [Written; 3] {
+    pub fn gain(amplifier: u16, first: u16, second: u16) -> [Written; 3] {
         [
             (17, amplifier, 0, vec![]),
             (19, 0, first, vec![]),
@@ -358,7 +449,7 @@ mod tests {
 
     #[test]
     fn is_told_what_to_do() {
-        let (wires, mut receiver) = made_up(Vec::new());
+        let (wires, _, mut receiver) = made_up(Vec::new());
         let info = &receiver.info;
         assert_eq!(info.gain_count, info.gains.len());
         assert!(info.gains.is_sorted_by(|a, b| a < b), "{:?}", info.gains);
@@ -412,7 +503,7 @@ mod tests {
             ]
         };
         let block: Vec<u8> = (0..BLOCK_BYTES / 2).flat_map(tone).collect();
-        let (_, mut receiver) = made_up(vec![block; 3]);
+        let (_, _, mut receiver) = made_up(vec![block; 3]);
         receiver.control.set_sample_rate(2_400_000).unwrap();
         let mut samples = Vec::new();
         for _ in 0..3 {
@@ -432,7 +523,7 @@ mod tests {
     #[test]
     fn sets_the_gain_by_itself() {
         // Driven to its end.
-        let (wires, mut receiver) = made_up(vec![vec![127; BLOCK_BYTES]; 400]);
+        let (wires, _, mut receiver) = made_up(vec![vec![127; BLOCK_BYTES]; 400]);
         wires.take();
         let mut samples = Vec::new();
         for _ in 0..200 {

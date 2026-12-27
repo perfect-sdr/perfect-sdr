@@ -96,6 +96,8 @@ pub struct Tests {
     alone: Option<Place>,
 }
 
+const DEAF: &str = "This radio hears nothing while it sends, and through QO-100 you have to hear yourself. Receive with another radio";
+
 /// Something that is on the air.
 struct Air {
     /// The screen it belongs to, whose receiver it follows.
@@ -363,7 +365,8 @@ impl Station {
             return self.say("Sending on the air can only be allowed by hand, in the app");
         }
         if !self.has_transmitter() {
-            return self.say("Connect a radio that can transmit first, such as a Pluto");
+            return self
+                .say("Connect a radio that can transmit first, such as a Pluto or a HackRF");
         }
         if self.text("Callsign").trim().is_empty() {
             return self.say("Enter your callsign in Settings, Station first");
@@ -439,6 +442,10 @@ impl Station {
             let kind = kind_of(&message, place.mode);
             if let Some(why) = self.air_problem(&place, kind) {
                 return Err(why);
+            }
+            let hears = aerial.info().duplex || self.receiver().is_none_or(|r| r.device != device);
+            if self.qo100_downlink().is_some() && !hears {
+                return Err(DEAF.into());
             }
             if !self.holds_beacon() {
                 return Err(
@@ -763,7 +770,7 @@ impl Station {
             (true, false) => "The radio that can transmit is not connected.",
             (false, true) => "Nothing goes on the air until you switch it on. Tests are recorded.",
             (false, false) => {
-                "Nothing goes on the air, tests are recorded. Sending needs a radio that can transmit, such as a Pluto."
+                "Nothing goes on the air, tests are recorded. Sending needs a radio that can transmit, such as a Pluto or a HackRF."
             }
         }
     }
