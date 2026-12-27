@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.58.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.57.1...v0.58.0) (2026-12-27)
+
+
+### Features
+
+* **app:** recordings at a remote station: plans, files and disk space ([7955f6d](https://github.com/perfect-sdr/perfect-sdr/commit/7955f6d8f9b479276e13e737ab1ada926784e2c2))
+
 ## [0.57.1](https://github.com/perfect-sdr/perfect-sdr/compare/v0.57.0...v0.57.1) (2026-12-27)
 
 
