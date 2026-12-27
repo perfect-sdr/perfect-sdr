@@ -397,8 +397,10 @@ impl Qso {
         };
         let continent = continent.unwrap_or_default().to_uppercase();
         let part = found.and_then(|p| p.part).filter(|p| p.continent == "EU");
-        let european = part.or(whole.filter(|e| e.continent == "EU"));
-        let cq_country = match found.and_then(|p| p.part).or(whole) {
+        // One that is gone keeps its number, because a country of today may have its prefix.
+        let today = entity.and_then(|n| countries.entity(n));
+        let european = part.or(today.filter(|e| e.continent == "EU"));
+        let cq_country = match found.and_then(|p| p.part).or(today) {
             Some(country) => Some(country.prefix.clone()),
             None => entity.map(|n| n.to_string()),
         };

@@ -747,8 +747,14 @@ impl Award {
         }
         let of_kind = |kind: Kind, key: &str| {
             let of_number = || {
-                let entity = key.parse().ok().and_then(|n| countries.entity(n));
-                entity.map_or(format!("Deleted country {key}"), |e| e.name.clone())
+                let number: Option<u16> = key.parse().ok();
+                match number.and_then(|n| countries.known(n)) {
+                    Some(e) if countries.entity(e.number).is_none() => {
+                        format!("{} (deleted)", e.name)
+                    }
+                    Some(e) => e.name.clone(),
+                    None => format!("Deleted country {key}"),
+                }
             };
             match kind {
                 Kind::Entity => of_number(),
@@ -841,11 +847,24 @@ impl Award {
         let mut hits = Vec::new();
         let days = self.days(filter);
         let confirm = Proofs::of(&self.confirm);
+        // A contact with a country that was gone already is a mistake or a pirate.
+        let ends = countries
+            .deleted()
+            .iter()
+            .filter_map(|e| Some((e.number, e.end?)));
+        let ends: HashMap<u16, u32, Quickly> = ends.collect();
+        let is_too_late = |q: &Qso| {
+            let end = q.entity.and_then(|n| ends.get(&n));
+            end.is_some_and(|end| q.date > *end)
+        };
         let kinds = std::iter::once(self.counts).chain(self.also.iter().copied());
         let kinds: Vec<(usize, Kind)> = kinds.enumerate().collect();
         for q in log.iter().copied().filter(|q| self.takes(q, days)) {
             let mut confirmed = None;
             for (at, kind) in &kinds {
+                if is_country(*kind) && is_too_late(q) {
+                    continue;
+                }
                 for raw in self.keys(q, *kind) {
                     let said = (*kind, raw);
                     let key = match seen.get(&said) {
@@ -1406,11 +1425,10 @@ mod tests {
             award("dxcc").name_of("230", &countries, None),
             "Fed. Rep. of Germany"
         );
-        assert!(
-            award("dxcc")
-                .name_of("229", &countries, None)
-                .contains("229")
-        );
+        let was = award("dxcc").name_of("229", &countries, None);
+        assert!(was.ends_with("(deleted)"), "{was}");
+        let nobody = award("dxcc").name_of("999", &countries, None);
+        assert!(nobody.contains("999"));
     }
 
     #[test]

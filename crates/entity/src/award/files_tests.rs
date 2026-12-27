@@ -367,6 +367,8 @@ fn dxcc_keeps_satellites_apart_and_knows_deleted_countries() {
         "CALL=OE1ABC BAND=60m MODE=CW QSO_DATE=20260101 QSL_RCVD=Y",
         "CALL=Y21AA DXCC=229 BAND=20m MODE=CW QSO_DATE=19800101 QSL_RCVD=Y",
         "CALL=F1ABC BAND=20m MODE=CW QSO_DATE=20260101 QSL_RCVD=Y",
+        // This country was gone by then.
+        "CALL=OK1ABC DXCC=218 BAND=20m MODE=CW QSO_DATE=20260101 QSL_RCVD=Y",
     ];
     let rows = rows(&award("dxcc"), &lines);
     assert_eq!(numbers(&rows, "Mixed").0, 2);
