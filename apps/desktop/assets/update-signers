@@ -1,0 +1,2 @@
+# Whose downloads the app installs when it updates itself. One key per line, in the form that ssh-keygen calls allowed signers.
+# Without a key the app only compares checksums. What to do with this file is in docs/updates.md.

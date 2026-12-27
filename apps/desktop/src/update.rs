@@ -3,7 +3,8 @@
 //! Finds newer versions of the app on GitHub and puts them in the place of this one.
 //!
 //! The new version takes exactly the place of the old one, so there are never two. Whatever goes wrong before, the old
-//! one stays. What a package manager installed is left to it.
+//! one stays. What a package manager installed is left to it. Only what is signed with the key of the project is
+//! installed, see [`signature`].
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -19,6 +20,10 @@ use serde_json::{Value, json};
 use crate::VERSION;
 use crate::orbit_data::agent;
 use crate::station::Station;
+
+mod signature;
+
+use signature::Signers;
 
 /// The newest ones. Each system gets its downloads when they are ready, so the first may have none for this computer yet.
 const RELEASES: &str = "https://api.github.com/repos/perfect-sdr/perfect-sdr/releases?per_page=20";
@@ -39,6 +44,8 @@ const LATER: Duration = Duration::from_secs(6 * 3600);
 
 /// No download is nearly as large, in bytes.
 const LARGEST: u64 = 500 << 20;
+/// Neither is a list with checksums.
+const LONGEST: u64 = 64 << 10;
 /// Folder beside the app for the time of the update. Renaming only works on the same disk.
 const WORK: &str = ".perfect-sdr-update";
 /// Name of the old version in there.
@@ -216,6 +223,12 @@ impl Release {
         self.assets.iter().find(|a| a.name == name)
     }
 
+    /// The signed list with the checksums of the downloads for this kind of computer.
+    fn signed(&self) -> Option<&Asset> {
+        let name = format!("{}{}", self.name(), signature::ENDING);
+        self.assets.iter().find(|a| a.name == name)
+    }
+
     /// Whether this computer can use it. Without an ending any kind of download will do.
     fn is_here(&self, ending: Option<&str>) -> bool {
         match ending {
@@ -282,6 +295,20 @@ fn load(asset: &Asset, to: &Path, arrived: &AtomicU64) -> Result<(), String> {
         return Err("the download is damaged".into());
     }
     Ok(())
+}
+
+/// What a signed list says about the checksum of a download.
+fn signed_sum(release: &Release, asset: &Asset, signers: &Signers) -> Result<String, String> {
+    let list = release
+        .signed()
+        .ok_or("the download is not signed by the project")?;
+    let mut answer = agent()
+        .get(&list.address)
+        .call()
+        .map_err(|e| e.to_string())?;
+    let text = answer.body_mut().with_config().limit(LONGEST);
+    let text = text.read_to_string().map_err(|e| e.to_string())?;
+    Ok(signers.sum(&text, &release.version, &asset.name)?)
 }
 
 /// Runs a program to its end and returns what it wrote.
@@ -351,10 +378,19 @@ fn swap(place: &Path, new: &Path, work: &Path) -> std::io::Result<()> {
     std::fs::rename(new, place).inspect_err(|_| _ = std::fs::rename(&old, place))
 }
 
-fn install(release: &Release, what: &Installed, arrived: &AtomicU64) -> Result<(), String> {
-    let asset = release
+fn install(
+    release: &Release,
+    what: &Installed,
+    signers: &Signers,
+    arrived: &AtomicU64,
+) -> Result<(), String> {
+    let mut asset = release
         .asset(what.ending())
-        .ok_or("this version has no download for this computer")?;
+        .ok_or("this version has no download for this computer")?
+        .clone();
+    if !signers.is_empty() {
+        asset.sum = signed_sum(release, &asset, signers)?;
+    }
     let work = what.work().ok_or("there is no folder")?;
     let refused = |e: std::io::Error| {
         let help = match e.kind() {
@@ -371,7 +407,7 @@ fn install(release: &Release, what: &Installed, arrived: &AtomicU64) -> Result<(
     std::fs::create_dir(&work).map_err(refused)?;
     let steps = || {
         let file = work.join(&asset.name);
-        load(asset, &file, arrived)?;
+        load(&asset, &file, arrived)?;
         let new = unpack(what, &file, &work, &release.name())?;
         try_out(what, &new, &release.version)?;
         swap(what.path(), &new, &work).map_err(refused)
@@ -537,7 +573,9 @@ impl Station {
         let arrived = Arc::new(AtomicU64::new(0));
         let (sender, result) = channel();
         let count = arrived.clone();
-        std::thread::spawn(move || _ = sender.send(install(&release, &what, &count)));
+        std::thread::spawn(move || {
+            _ = sender.send(install(&release, &what, &Signers::known(), &count))
+        });
         updates.problem = None;
         updates.job = Some(Job::Install(result, arrived));
         Ok(())
@@ -615,6 +653,7 @@ impl Station {
             "installed": updates.ready,
             "by_hand": Some(updates.by_hand()).filter(|w| !w.is_empty()),
             "busy": updates.job.is_some(),
+            "checks_signature": !Signers::known().is_empty(),
         })
     }
 }
@@ -807,12 +846,14 @@ mod tests {
             address: server(file),
             sum: sum.as_ref().iter().map(|b| format!("{b:02x}")).collect(),
         };
-        let try_it = |release: &Release| {
-            let result = install(release, &what, &AtomicU64::new(0));
+        let none = Signers::none();
+        let try_with = |release: &Release, signers: &Signers| {
+            let result = install(release, &what, signers, &AtomicU64::new(0));
             let files = std::fs::read_dir(place.parent().unwrap()).unwrap().count();
             assert_eq!(files, 1, "something was left behind");
             (result, std::fs::read_to_string(&place).unwrap())
         };
+        let try_it = |release: &Release| try_with(release, &none);
 
         // Another file than GitHub said.
         release.assets = vec![Asset {
@@ -832,8 +873,38 @@ mod tests {
         assert!(try_out(&what, &unpacked, &wrong.version).is_err());
         assert!(try_it(&wrong).0.is_err());
 
-        release.assets = vec![good];
+        // A version that knows a key wants a signature, whatever GitHub says about the file.
+        let signer = signature::tests::Signer::new();
+        let signers = signer.signers();
+        let list = |version: &str, sum: &str| {
+            let text = signer.list(version, &good.name, sum);
+            Asset {
+                name: format!("{name}{}", signature::ENDING),
+                size: text.len() as u64,
+                address: server(text.into_bytes()),
+                sum: String::new(),
+            }
+        };
+        let other = "00".repeat(32);
+        for (list, reason) in [
+            (None, "the download is not signed by the project"),
+            (
+                Some(list("8.0.0", &good.sum)),
+                "the signature is for another version",
+            ),
+            (Some(list("9.0.0", &other)), "the download is damaged"),
+        ] {
+            release.assets = std::iter::once(good.clone()).chain(list).collect();
+            let (result, there) = try_with(&release, &signers);
+            assert_eq!(result, Err(reason.into()));
+            assert_eq!(there, "old");
+        }
+
+        release.assets = vec![good.clone()];
         assert_eq!(try_it(&release), (Ok(()), new.into()));
+        write(&place, "old");
+        release.assets.push(list("9.0.0", &good.sum));
+        assert_eq!(try_with(&release, &signers), (Ok(()), new.into()));
         std::fs::remove_dir_all(&root).unwrap();
     }
 

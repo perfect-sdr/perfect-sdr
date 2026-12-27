@@ -160,6 +160,7 @@ jobs:
     with:
       tag: ${{ needs.version.outputs.tag }}
       artifact: linux-x86_64
+    secrets: inherit
 
   attach-linux-aarch64:
     name: Linux ARM64
@@ -170,6 +171,7 @@ jobs:
     with:
       tag: ${{ needs.version.outputs.tag }}
       artifact: linux-aarch64
+    secrets: inherit
 
   attach-windows-x86_64:
     name: Windows
@@ -180,6 +182,7 @@ jobs:
     with:
       tag: ${{ needs.version.outputs.tag }}
       artifact: windows-x86_64
+    secrets: inherit
 
   attach-macos-aarch64:
     name: macOS
@@ -190,6 +193,7 @@ jobs:
     with:
       tag: ${{ needs.version.outputs.tag }}
       artifact: macos-aarch64
+    secrets: inherit
 
   attach-android:
     name: Android
@@ -202,6 +206,7 @@ jobs:
     with:
       tag: ${{ needs.version.outputs.tag }}
       artifact: android
+    secrets: inherit
 
   complete:
     name: Make it the latest version
