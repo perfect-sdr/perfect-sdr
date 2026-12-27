@@ -1260,6 +1260,7 @@ pub fn switches() -> impl Iterator<Item = &'static str> {
         .chain(more)
         .chain(crate::online_logs::switches())
         .chain(modules::switches())
+        .chain(crate::members::switches())
 }
 
 /// Finds something by its name, no matter how it is capitalised, and says what there is if it is unknown.
