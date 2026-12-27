@@ -22,8 +22,9 @@ use crate::tablet::quick_log;
 use crate::themes;
 
 /// Switches that start the same way every time, so that nothing is recorded, moved or opened to others by itself.
-const NEVER: [&str; 6] = [
+const NEVER: [&str; 7] = [
     crate::rotor::FOLLOW,
+    crate::transmit::ON_AIR,
     qo100::AIM,
     "Record audio",
     "Record spectrum",

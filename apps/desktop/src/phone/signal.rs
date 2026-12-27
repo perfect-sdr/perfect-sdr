@@ -11,7 +11,7 @@ use crate::screen::mhz;
 use crate::sstv::{MODES, fitted, name, time_label};
 use crate::station::*;
 use crate::theme::*;
-use crate::transmit::{SPEED, TEXT};
+use crate::transmit::{ON_AIR, SPEED, TEXT};
 
 /// Height of a picture for its width.
 const SHAPE: f32 = 0.775;
@@ -314,6 +314,11 @@ impl Station {
                 );
             }
         }
+        if self.has_transmitter() || self.sends_on_air() {
+            content.push(self.switch_line(ON_AIR, ON_AIR, cx));
+            let power = self.power_words();
+            content.push(self.sheet_slider("Power", Slider::Power, power, cx));
+        }
         content.push(caption("Last test").into_any_element());
         content.push(match &self.tests.last {
             Some((_, seconds, place)) => {
@@ -334,13 +339,10 @@ impl Station {
         }
         content.push(self.deed_line("All recordings", "", cx, Self::show_recordings));
         content.extend(self.which_receiver(cx));
-        content.push(
-            remark("Sending on the air needs a radio that can transmit, such as a Pluto+. The app does not work with one yet.")
-                .into_any_element(),
-        );
+        content.push(remark(self.air_words()).into_any_element());
         let page = self.rolls("test", title, content, cx);
         let foot = match morse {
-            true => large_button("make morse", "Make the signal", true)
+            true => large_button("make morse", self.morse_name(), true)
                 .on_click(Self::act(cx, Self::send_morse)),
             false => {
                 let color = match self.is_speaking() {

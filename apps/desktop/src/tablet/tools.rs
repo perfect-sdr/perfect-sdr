@@ -697,11 +697,9 @@ impl Station {
     // Tests of the transmitter
 
     pub(super) fn transmit_page(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let head = self.head(Some("Transmit test"), cx).child(
-            dim("Nothing goes on the air. The test is recorded, so you can hear how you would sound.")
-                .min_w_0()
-                .truncate(),
-        );
+        let head = self
+            .head(Some("Transmit"), cx)
+            .child(dim(self.air_words()).min_w_0().truncate());
         let place = self.sending_place();
         let verdict = match self.qo100_send() {
             Some(Err(why)) => why.to_string(),
@@ -767,7 +765,8 @@ impl Station {
             .child(
                 self.option_row("Longest transmission", LONGEST, cx)
                     .border_b_0(),
-            );
+            )
+            .children(self.air_rows(cx));
         let morse = card()
             .flex_none()
             .child(headline("Morse"))
@@ -778,7 +777,7 @@ impl Station {
                     .h(px(tight(44.0)))
                     .gap(px(tight(8.0)))
                     .child(icon("key", wide(20.0), hue().text))
-                    .child("Send as Morse")
+                    .child(self.morse_name())
                     .on_click(Self::act(cx, Self::send_morse)),
             );
         let right = column()

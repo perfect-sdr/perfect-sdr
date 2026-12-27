@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 //! The QO-100 screen, which takes the place of map and passes: this satellite stands still. What it shows is worked out
-//! in `qo100.rs`. Sending is an example so far, and says so.
+//! in `qo100.rs`, and what is sent goes through `transmit.rs`.
 
 use gpui::{
     Context, CursorStyle, Div, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, Point,
@@ -630,7 +630,7 @@ impl Station {
             )
     }
 
-    /// Whether one may send here, for the transmitter of the person, and a test without one.
+    /// Whether one may send here, for the radio or another transmitter of the person, and a test without one.
     fn sending(&self, cx: &mut Context<Self>) -> Div {
         let verdict = match self.qo100_send() {
             Some(Ok(_)) => "The band plan allows your mode here.",
@@ -648,10 +648,7 @@ impl Station {
                     .child(
                         button("hear test", "Listen to the last test", false)
                             .on_click(Self::act(cx, Self::hear_test)),
-                    )
-                    .child(div().text_color(rgb(hue().text_dim)).child(
-                        "Nothing goes on the air. Set your own transmitter to the send frequency above.",
-                    )),
+                    ),
             )
     }
 

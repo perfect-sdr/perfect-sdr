@@ -10,8 +10,9 @@ plays FM, AM, SSB and Morse code (CW). It records the sound and the raw signal, 
 missed. It shows where satellites are and when they pass, and follows their Doppler shift. It decodes SSTV pictures, writes down
 Morse code, scans whole bands, shows the shortwave conditions, and keeps a logbook with QSL cards, memories and your settings.
 
-It runs on Linux, macOS, Windows and Android, and on the iPad and the iPhone if you build it yourself. **It cannot send on the air**: the
-Transmit part of the Listen screen makes the signal you would send and records it, so that you can hear how you sound.
+It runs on Linux, macOS, Windows and Android, and on the iPad and the iPhone if you build it yourself. With an ADALM-Pluto
+it [sends on the air](#send-on-the-air), also through QO-100. Without one the Transmit part of the Listen screen records the signal you would send, so
+that you can hear how you sound.
 
 ## Screens
 
@@ -123,7 +124,7 @@ iPad shows the layout of the phone.
 A phone has five places in the bar at the bottom: Listen, Satellites, Logbook, Tools and Settings. While you listen, everything
 opens over the lower half of the picture: tap the name of the radio for radios and receivers, the star for saved frequencies, the
 frequency to type another one, and Mode, Filter, Squelch, Gain or the step to change them. Scan, DX spots, SSTV, propagation, rewind,
-recordings, QSL cards and the test transmitter are under Tools.
+recordings, QSL cards and the transmitter are under Tools.
 
 ### Android
 
@@ -163,6 +164,7 @@ From the source:
 cargo run --release -p perfect-sdr -- usb
 cargo run --release -p perfect-sdr -- radio.local:1234
 cargo run --release -p perfect-sdr -- sdr://radio.local:5555
+cargo run --release -p perfect-sdr -- pluto://192.168.2.1
 ```
 
 `usb` is the first RTL-SDR stick that is plugged in. No other program may use it at the same time, also no `rtl_tcp`
@@ -175,6 +177,10 @@ For a stick on another computer, the other end is `rtl_tcp` from the rtl-sdr pac
 Add radio, lists those that are [public](https://airspy.com/directory/), with their range, place and free places. Some owners fix the
 band or the time one may listen, and some radios in the list do not answer. WebSDR, KiwiSDR and OpenWebRX are web pages for a
 browser and cannot be added.
+
+`pluto://address` is an ADALM-Pluto or Pluto+ on the network, which also a Pluto on USB is: it gives the computer a network of its own, in which it has the
+address 192.168.2.1. It receives and sends at the same time. With `?rx=2&tx=2` after the address, a radio with two sockets for each
+direction uses the second ones.
 
 A click on the selected receiver at the top opens the list of radios, and Add radio there shows the sticks that are plugged in and takes addresses. Without an address on the command line the app
 connects to the radios that were connected when it was closed, with the same receivers and settings. `--samples` adds radios
@@ -230,6 +236,21 @@ The orbits come from [CelesTrak](https://celestrak.org), once a day while the ap
 it does not answer, they come from [SatNOGS DB](https://db.satnogs.org) (CC BY-SA 4.0), as do the names and frequencies of all satellites. They are
 kept in the settings folder, so everything also works without internet, for about two weeks well. Your location is not sent.
 
+### Send on the air
+
+An ADALM-Pluto or Pluto+ sends the voice and Morse code from the Transmit part of the Listen screen and from the satellites.
+Everything is recorded only, as a test, until you switch on **Send on the air** there. The switch is off at every start, needs your callsign, and
+no program can switch it on through MCP. You need an amateur radio license that is valid where you are.
+
+- **Transmit power** goes from 40 dB below all the radio has to all of it. Start low.
+- The app sends only within the ham bands, and ends when you tune out of them. Escape or Stop ends it at once.
+- **Send on** in the Transmit part chooses the frequency, for example with the shift of a repeater. Through a satellite the app adds the Doppler
+  shift and the other sideband by itself.
+- Through **QO-100** it sends only while the beacon is locked and where the band plan allows the mode. It lowers the power while you are stronger than the beacon,
+  and ends with less power when LEILA's siren sounds. **Send correction** in Settings, Transmit moves your signal if it does not come
+  down exactly where you listen.
+- The Pluto is a weak transmitter without filters. Use a filter for the band, also in front of an amplifier.
+
 ### QO-100
 
 QO-100 sends on 10489.5 to 10490 MHz, which a converter (LNB) at the dish brings down to the reach of the radio. Enter its
@@ -243,9 +264,9 @@ plan with the mode that belongs there; a click or typing a frequency such as 104
   line in the spectrum shows.
 - **Dish** tells where to point it from your grid locator, and how far to turn the LNB. **Aim by sound** plays a tone that rises as
   the beacon gets stronger, so you can turn the dish without looking at the screen.
-- **Send** shows the send frequency for your own transmitter and whether the
+- **Send** shows the send frequency and whether the
   [band plan](https://amsat-dl.org/en/p4-a-nb-transponder-bandplan-and-operating-guidelines) allows your mode there. Speak a test
-  records your signal, as in the Transmit part of the Listen screen. The app cannot send on the air.
+  records your signal, as in the Transmit part of the Listen screen. With a Pluto it goes [on the air](#send-on-the-air).
 - **LEILA** is a guard on the ground that puts a siren on stations that are too strong. The app recognizes the siren
   on the station you hear and says so.
 
@@ -603,7 +624,6 @@ python3 scripts/check_licenses.py
 - Only the screen of QO-100 shows the frequencies of the satellite. The spectrum of the other screens shows those that arrive at the
   radio, around 740 MHz, and is not moved by the drift.
 - The band plan is a rough one for Europe (IARU region 1). It does not say what you are allowed to use.
-- The app cannot send on the air.
 - On some networks a connection can be slow for as long as it lasts. The app notices within a second and connects again,
   up to five times in a row; if that does not help it says how much of the signal arrives.
 

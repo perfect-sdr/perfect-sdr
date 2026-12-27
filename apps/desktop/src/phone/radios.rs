@@ -5,7 +5,7 @@
 use std::net::Ipv6Addr;
 
 use gpui::{Context, Div, Stateful, div, prelude::*, px, rgb};
-use perfect_sdr_engine::{Connection, full_address, spyserver, usb};
+use perfect_sdr_engine::{Connection, full_address, pluto, spyserver, usb};
 use perfect_sdr_orbit::Location;
 
 use super::kit::*;
@@ -20,6 +20,7 @@ pub const NEW: &str = "New address";
 pub const PORT: &str = "New port";
 const USUAL_PORT: &str = "1234";
 const SPYSERVER_PORT: &str = "5555";
+const PLUTO_PORT: &str = "30431";
 /// How often the address of a connected radio is noted, in seconds.
 const NOTED: f64 = 600.0;
 
@@ -34,6 +35,19 @@ fn whole_address(address: &str, port: &str) -> String {
             _ => format!("{host}:{port}"),
         };
         return format!("{}{whole}", spyserver::SCHEME);
+    }
+    if let Some(rest) = pluto::without_scheme(address) {
+        let (host, sockets) = match rest.split_once('?') {
+            Some((host, sockets)) => (host, format!("?{sockets}")),
+            None => (rest, String::new()),
+        };
+        // An address of the newer kind stands in brackets before a port.
+        let has_port = host.rsplit(']').next().is_some_and(|end| end.contains(':'));
+        let port = match port.is_empty() || has_port {
+            true => String::new(),
+            false => format!(":{port}"),
+        };
+        return format!("{}{host}{port}{sockets}", pluto::SCHEME);
     }
     match port {
         "" | USUAL_PORT => address.to_string(),
@@ -69,6 +83,10 @@ impl Station {
         let address = match config::host_and_port(&address) {
             Some((host, port)) if port == SPYSERVER_PORT && !address.contains("://") => {
                 whole_address(&format!("{}{host}", spyserver::SCHEME), &port)
+            }
+            // The port of a Pluto tells what it is too.
+            Some((host, port)) if port == PLUTO_PORT && !address.contains("://") => {
+                whole_address(&format!("{}{host}", pluto::SCHEME), &port)
             }
             _ => address,
         };
@@ -298,7 +316,8 @@ impl Station {
         content.push(
             remark(
                 "A network radio is a computer that runs rtl_tcp and is on the same network as this phone, or a \
-                 SpyServer anywhere, whose address begins with sdr://.",
+                 SpyServer anywhere, whose address begins with sdr://. A Pluto is pluto:// and its address, usually \
+                 pluto://192.168.2.1.",
             )
             .pt(px(4.0))
             .into_any_element(),

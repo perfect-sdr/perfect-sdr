@@ -64,9 +64,11 @@ impl Station {
         Sound {
             // So that the microphone does not hear the radio.
             volume: self.value(Slider::Main) / 100.0
-                * match self.is_speaking() && self.is_on(transmit::LOWER) {
-                    true => 0.1,
-                    false => 1.0,
+                * match self.is_on(transmit::LOWER) {
+                    // On its own frequency the voice would come back at full strength.
+                    true if self.is_speaking() && self.hears_itself_close() => 0.0,
+                    true if self.is_speaking() || self.hears_itself_close() => 0.1,
+                    _ => 1.0,
                 },
             low_cut: hertz(self.option(LOW_CUT)),
             high_cut: hertz(self.option(HIGH_CUT)),

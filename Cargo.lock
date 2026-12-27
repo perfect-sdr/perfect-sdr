@@ -4440,6 +4440,7 @@ dependencies = [
  "dns-lookup",
  "num-complex",
  "nusb",
+ "roxmltree",
 ]
 
 [[package]]

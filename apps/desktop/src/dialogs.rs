@@ -295,6 +295,9 @@ fn all_items(page: &str, way: &str) -> Vec<(&'static str, Item)> {
             ("Lower sound while sending", Check),
             ("Longest transmission", Options),
             ("Morse speed", Options),
+            (transmit::ON_AIR, Check),
+            (transmit::POWER, Slide(Slider::Power)),
+            (transmit::TRIM, Text("0")),
         ],
         "Sync" => {
             let mut items = vec![("Keep data in", Options)];
@@ -876,7 +879,7 @@ impl Station {
             )
             .children(phone().then(|| {
                 dim("A network radio is a computer that runs rtl_tcp. Enter its IP address or its name. The port is \
-                     only needed if it is not 1234. The address of a SpyServer begins with sdr://.")
+                     only needed if it is not 1234. The address of a SpyServer begins with sdr://, that of a Pluto with pluto://.")
             }))
             .child(dim(
                 "Connect up to four radios. Each one gets its own spectrum, and any receiver can listen on any of them. \
@@ -979,7 +982,8 @@ impl Station {
                  station, type its frequency and press Calibrate. Sticks drift until they are warm, so wait a few minutes first."
             }
             _ => {
-                "For the tests in the Transmit part of the Listen screen, which become recordings. The app cannot send on the air."
+                "What you send becomes a recording to listen to. With a radio that can transmit, such as a Pluto, it goes on the air \
+                 after you switch that on, which has to be done anew after every start. Send only where your license allows it."
             }
         }
     }

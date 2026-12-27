@@ -558,6 +558,8 @@ pub enum Slider {
     /// Volume in the table of receivers.
     RowVolume(usize),
     Microphone,
+    /// Of the transmitter.
+    Power,
     /// Moment in the selected pass.
     PassTime,
     /// How far above the noise a signal is, to be found by a scan.
@@ -1061,6 +1063,7 @@ impl Station {
                 (transmit::TEXT, String::new()),
                 (transmit::SHIFT, String::new()),
                 (transmit::SEND_MHZ, String::new()),
+                (transmit::TRIM, String::new()),
                 (correct::KNOWN, String::new()),
                 (qo100::LNB, qo100::USUAL_LNB.into()),
                 ("Folder", "Perfect SDR".into()),
@@ -1127,6 +1130,8 @@ impl Station {
                 (Slider::Floor, 50.0),
                 (Slider::Contrast, 50.0),
                 (Slider::Microphone, 50.0),
+                // Weak at first, because nobody knows what stands behind the radio.
+                (Slider::Power, 25.0),
                 (Slider::PassTime, 50.0),
                 (Slider::Main, 100.0),
             ]),
@@ -1681,6 +1686,7 @@ impl Station {
             "Signal names" => self.config.names,
             "Show info buttons" => self.config.help,
             "Control through MCP" => self.server.is_some(),
+            transmit::ON_AIR => self.sends_on_air(),
             _ if RECORDINGS.contains(&name) => {
                 (0..RECORDINGS.len()).any(|i| RECORDINGS[i] == name && self.recording[i].is_some())
             }
@@ -1700,6 +1706,9 @@ impl Station {
                 self.stop_recording(index);
             }
             return;
+        }
+        if name == transmit::ON_AIR {
+            return self.allow_air(on);
         }
         match name {
             "Control through MCP" => {
@@ -3390,6 +3399,9 @@ impl Station {
         }
         // Both also while a callsign is typed.
         let pressed = event.keystroke.key.as_str();
+        if pressed == "escape" && self.is_on_air() {
+            return self.stop_sending();
+        }
         if pressed == "escape" && self.is_speaking() {
             return self.toggle_speaking();
         }

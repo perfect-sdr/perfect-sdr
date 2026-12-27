@@ -12,7 +12,7 @@ use crate::borders::{Border, Part};
 use crate::own::made_as;
 use crate::phone::log::{day_words, joined};
 use crate::screen::mhz;
-use crate::transmit::{self, LONGEST, LOWER, OTHER, REPEATER, SAME, SHIFT, SPEED, WAY};
+use crate::transmit::{self, LONGEST, LOWER, ON_AIR, OTHER, REPEATER, SAME, SHIFT, SPEED, WAY};
 use crate::windows::Module;
 
 /// The parts of the Listen screen that open and close. The waterfall has the room of those that are closed.
@@ -559,6 +559,7 @@ impl Station {
                 true => d.children(self.morse_lines(cx)),
                 false => d.children(self.voice_lines(cx)),
             })
+            .children(self.air_rows(cx))
             .children(self.last_test().map(|(_, seconds, _)| {
                 row()
                     .flex_none()
@@ -653,16 +654,23 @@ impl Station {
             Some((seconds, _)) => {
                 let left = self.longest_test() - seconds;
                 let left = format!("{} left. Press again to stop", minutes(left));
-                (format!("Recording, {}", minutes(seconds)), left)
+                let doing = if self.is_on_air() {
+                    "On the air"
+                } else {
+                    "Recording"
+                };
+                (format!("{doing}, {}", minutes(seconds)), left)
             }
             None => (
                 match morse {
-                    true => "Test in Morse".into(),
-                    false => "Speak a test".into(),
+                    true => self.morse_name().into(),
+                    false => self.speak_name().into(),
                 },
-                match desk() {
-                    true => format!("Not on the air. {SEND_KEYS}"),
-                    false => "Not on the air. Press again to stop".into(),
+                match (self.sends_on_air(), desk()) {
+                    (true, true) => format!("With {}. {SEND_KEYS}", self.power_words()),
+                    (true, false) => format!("With {}. Press again to stop", self.power_words()),
+                    (false, true) => format!("Not on the air. {SEND_KEYS}"),
+                    (false, false) => "Not on the air. Press again to stop".into(),
                 },
             ),
         };
@@ -697,6 +705,23 @@ impl Station {
             .on_click(Self::act(cx, Self::send_or_stop))
     }
 
+    /// What decides whether the signal leaves the antenna, where a radio can transmit.
+    pub(super) fn air_rows(&self, cx: &mut Context<Self>) -> Vec<Div> {
+        if !self.has_transmitter() && !self.sends_on_air() {
+            return Vec::new();
+        }
+        let on = self.sends_on_air();
+        let switch = row()
+            .flex_none()
+            .min_h(px(sized(44.0, 26.0)))
+            .child(self.label(ON_AIR, ON_AIR, cx).flex_1())
+            .child(checkbox(ON_AIR, on).on_click(Self::act(cx, |s| s.toggle(ON_AIR))));
+        let power = self
+            .slide_row("Power", Slider::Power, self.power_words(), cx)
+            .min_h(px(sized(44.0, 26.0)));
+        vec![switch, power]
+    }
+
     /// What is set once.
     pub(super) fn sending_sheet(&self, cx: &mut Context<Self>) -> Div {
         let microphone = line()
@@ -718,15 +743,13 @@ impl Station {
             .on_click(Self::act(cx, |s| s.open_recordings = true));
         column()
             .child(self.sheet_head("Transmit", cx))
-            .child(dim(
-                "Nothing goes on the air: the app records the signal you would send. Sending needs a radio that can \
-                 transmit, and the app does not work with one yet.",
-            ))
+            .child(dim(self.air_words()))
             .child(
                 column()
                     .child(microphone)
                     .child(self.switch_row("Lower sound while speaking", LOWER, cx))
                     .child(self.option_row("Longest transmission", LONGEST, cx))
+                    .children(self.air_rows(cx))
                     .child(folder),
             )
     }

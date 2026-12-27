@@ -128,7 +128,7 @@ const TOOLS: &[Tool] = &[
             (
                 "radio",
                 "string",
-                "Its id from state, 'usb' for the first stick, usb:SERIAL, host:port of an rtl_tcp server or sdr://host:port \
+                "Its id from state, 'usb' for the first stick, usb:SERIAL, host:port of an rtl_tcp server, pluto://host of a Pluto (?rx=2&tx=2 for its second sockets) or sdr://host:port \
                  of a SpyServer, such as those in public_radios. \
                  Default: the radio of the selected receiver",
             ),
@@ -141,7 +141,7 @@ const TOOLS: &[Tool] = &[
             (
                 "address",
                 "string",
-                "For change_address: the new address as host, host:port or sdr://host:port. The radio keeps its settings",
+                "For change_address: the new address as host, host:port, sdr://host:port or pluto://host. The radio keeps its settings",
             ),
             (
                 "gain",
@@ -395,6 +395,34 @@ const TOOLS: &[Tool] = &[
                 "save",
                 "boolean",
                 "Keep a WAV file in the folder of the recordings",
+            ),
+        ],
+    ),
+    tool(
+        "transmit",
+        false,
+        "Sends Morse code as the transmitter in the app is set: from the frequency of the selected receiver, or through \
+         QO-100 or another satellite when its screen is meant. Without a radio that can transmit, or until the person has \
+         switched Send on the air on by hand, it becomes a recording and nothing leaves the antenna; no tool can switch that \
+         on. The answer tells which it is. On the air there is nothing outside the ham bands and the QO-100 band plan. Never \
+         send without being asked to: the person answers for it with their license. The microphone can only be opened by hand.",
+        &[
+            (
+                "action",
+                "string",
+                "state (default), morse, stop, power, or off, which also takes back the permission to send on the air",
+            ),
+            ("text", "string", "For morse. Default: the text in the app"),
+            ("speed", "number", "For morse: words per minute, 5 to 60"),
+            (
+                "power_db",
+                "number",
+                "For power: -40 to 0, below all the radio has",
+            ),
+            (
+                "screen",
+                "string",
+                "Receive or Satellites: whose receiver counts. Default: the open screen",
             ),
         ],
     ),
@@ -838,7 +866,7 @@ const TOOLS: &[Tool] = &[
         "Reads and sets frequency and mode of the transceiver beside the computer, such as an Icom, Kenwood or Yaesu. \
          Choose the way with set: Transceiver connection, Transceiver address, and for an Icom on the network Transceiver \
          user and Transceiver password. The option Follow transceiver keeps it and the selected receiver on the same \
-         frequency. It cannot make the radio transmit. New values show in the state a moment later.",
+         frequency. It cannot make the transceiver transmit. New values show in the state a moment later.",
         &[
             (
                 "action",
@@ -937,13 +965,14 @@ const CHANGED_CONTACT: &[(&str, &str, &str)] = contact_arguments!(
 );
 
 /// The switches that are off at the start; [`ON`] has the others.
-const OFF: [&str; 32] = [
+const OFF: [&str; 33] = [
     crate::rotor::SWITCH,
     crate::rotor::FOLLOW,
     crate::rotor::PARK_AFTER,
     cluster::SWITCH,
     cluster::SKIMMERS,
     cluster::POTA,
+    crate::transmit::ON_AIR,
     crate::tablet::ALL_COLUMNS,
     qo100::AIM,
     journal::SWITCH,
@@ -972,7 +1001,7 @@ const OFF: [&str; 32] = [
     sound::SWAPPED,
 ];
 
-pub const SLIDERS: [(&str, Slider); 9] = [
+pub const SLIDERS: [(&str, Slider); 10] = [
     (sound::MAIN, Slider::Main),
     ("Noise reduction", Slider::Reduction),
     ("Noise blanker", Slider::Blanker),
@@ -980,6 +1009,7 @@ pub const SLIDERS: [(&str, Slider); 9] = [
     ("Waterfall floor", Slider::Floor),
     ("Waterfall contrast", Slider::Contrast),
     ("Microphone level", Slider::Microphone),
+    (crate::transmit::POWER, Slider::Power),
     ("Moment in the pass", Slider::PassTime),
     ("Threshold", Slider::Threshold),
 ];
@@ -1360,6 +1390,7 @@ impl Station {
             }
             "measure" => return self.measure_command(given),
             "spots" => return self.spots_command(given),
+            "transmit" => return self.transmit_command(given),
             "morse" => {
                 let device = self.connected(given.text("radio")?)?;
                 return self.morse_command(device, given.truth("clear")? == Some(true));
@@ -2004,6 +2035,19 @@ impl Station {
                 .is_some_and(|d| self.samples || d.sample.is_none())
     }
 
+    fn transmit_command(&mut self, given: &Given) -> Result<Value, String> {
+        let screens = [Screen::Receive, Screen::Satellites];
+        let at = match given.text("screen")? {
+            Some(name) => At::On(find("screen", &name, screens, |s| s.label())?),
+            None => At::Main,
+        };
+        let action = given.text("action")?;
+        let morse = (given.text("text")?, given.number("speed")?);
+        let power = given.number("power_db")?;
+        let action = action.as_deref().unwrap_or("state");
+        self.at(at, |s| s.transmit_tool(action, morse, power))
+    }
+
     fn radio_command(&mut self, given: &Given) -> Result<(), String> {
         let wanted = given.text("radio")?;
         let action = given.text("action")?;
@@ -2033,7 +2077,7 @@ impl Station {
                 self.connect_address(&address);
             } else {
                 return Err(format!(
-                    "\"{wanted}\" is no id from state, no usb address, no host:port and no sdr://host:port"
+                    "\"{wanted}\" is no id from state, no usb address, no host:port, no sdr://host:port and no pluto://host"
                 ));
             }
             // Connecting the first real radio removes the sample radios, so there may even be fewer than before.

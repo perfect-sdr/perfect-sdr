@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use perfect_sdr_engine::{MAX_CORRECTION, Mode, RANGE, full_address, spyserver};
+use perfect_sdr_engine::{MAX_CORRECTION, Mode, RANGE, full_address, pluto, spyserver};
 
 use crate::scope::Palette;
 
@@ -339,9 +339,20 @@ impl Config {
 }
 
 /// Host and port of a radio on the network, with the usual port if none is named. `None` if this is no such address.
-/// The host of a SpyServer keeps its `sdr://`, which tells it from the others.
+/// The host of a SpyServer keeps its `sdr://` and a Pluto its `pluto://`, which tells it from the others.
 pub fn host_and_port(address: &str) -> Option<(String, String)> {
     let full = full_address(address);
+    if let Some(rest) = pluto::without_scheme(&full) {
+        // Which of its sockets are used stays with the host.
+        let (place, sockets) = rest.split_once('?').unwrap_or((rest, ""));
+        let (host, port) = place.rsplit_once(':')?;
+        port.parse::<u16>().ok()?;
+        let sockets = match sockets {
+            "" => String::new(),
+            sockets => format!("?{sockets}"),
+        };
+        return Some((format!("{}{host}{sockets}", pluto::SCHEME), port.into()));
+    }
     let (scheme, rest) = match spyserver::without_scheme(&full) {
         Some(rest) => (spyserver::SCHEME, rest),
         None => ("", full.as_str()),

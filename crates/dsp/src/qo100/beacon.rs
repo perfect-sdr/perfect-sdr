@@ -20,6 +20,8 @@ const MISS: f32 = 700.0;
 const CORE: f32 = 1000.0;
 /// Part of the power that has to follow the code. It is about 1 without noise, and below 0.2 for noise.
 const FIT: f32 = 0.55;
+/// Where the same code seems to be as well, in Hz from the beacon.
+const BESIDE: [f32; 4] = [-2.0 * CORE, -CORE, CORE, 2.0 * CORE];
 /// Samples of a channel that are looked at together.
 const SIZE: usize = 4096;
 /// Signals in the band that are looked at.
@@ -115,6 +117,11 @@ impl Finder {
             })
             .max_by(|a, b| a.1.total_cmp(&b.1))?;
         if fit < FIT {
+            return None;
+        }
+        // The edges of a very strong beacon follow the code as well, but there is more of it on one side.
+        let here = whole(offset);
+        if BESIDE.iter().any(|b| whole(offset + b) > 2.0 * here) {
             return None;
         }
         let middle = shift as f32 * width + offset;

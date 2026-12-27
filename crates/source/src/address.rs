@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use dns_lookup::{AddrInfoHints, getaddrinfo};
 
-use crate::{devices, file, rtl_tcp, spyserver};
+use crate::{devices, file, pluto, rtl_tcp, spyserver};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(4);
 
@@ -23,6 +23,19 @@ pub fn full_address(address: &str) -> String {
     let address = address.trim();
     if devices::is_address(address) || file::is_address(address) {
         return address.into();
+    }
+    if let Some(rest) = pluto::without_scheme(address) {
+        return match pluto::parts(rest) {
+            Ok((host, port, sockets)) => {
+                let host = match host.contains(':') {
+                    true => format!("[{host}]"),
+                    false => host,
+                };
+                let (scheme, wishes) = (pluto::SCHEME, pluto::wishes(sockets));
+                format!("{scheme}{}:{port}{wishes}", host.to_ascii_lowercase())
+            }
+            Err(_) => address.into(),
+        };
     }
     let (scheme, found) = match spyserver::without_scheme(address) {
         Some(rest) => (spyserver::SCHEME, split(rest, spyserver::DEFAULT_PORT)),
@@ -131,7 +144,19 @@ mod tests {
             assert_eq!(full_address(address), "sdr://radio.local:5555");
         }
         assert_eq!(full_address("sdr://fe80::1"), "sdr://[fe80::1]:5555");
+        for address in [
+            "pluto://",
+            "Pluto://192.168.2.1/",
+            "pluto://192.168.2.1:30431?rx=1",
+        ] {
+            assert_eq!(full_address(address), "pluto://192.168.2.1:30431");
+        }
+        assert_eq!(
+            full_address("pluto://Radio.local?tx=2"),
+            "pluto://radio.local:30431?rx=1&tx=2"
+        );
         for same in [
+            "pluto://radio.local?rx=3",
             "http://radio.local:8901/",
             "sdr://",
             "[fe80::1]:1234",

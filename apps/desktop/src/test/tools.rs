@@ -115,7 +115,12 @@ fn everything_in_the_state_can_be_set(cx: &mut TestAppContext) {
         );
     }
     refused.dedup();
-    let known = ["Control through MCP", "Record audio", "Record spectrum"];
+    let known = [
+        "Control through MCP",
+        "Record audio",
+        "Record spectrum",
+        crate::transmit::ON_AIR,
+    ];
     let unknown = |r: &&String| !known.iter().any(|k| r.starts_with(k));
     let unknown: Vec<&String> = refused.iter().filter(unknown).collect();
     assert!(unknown.is_empty(), "{unknown:#?}");

@@ -50,6 +50,8 @@ use perfect_sdr_dsp::{AUDIO_RATE, Complex32, Demodulator, OffsetFilter, Spectrum
 pub use perfect_sdr_dsp::{Agc, Mode, Notch, Processing, Window};
 pub use perfect_sdr_source::devices as usb;
 pub use perfect_sdr_source::file::{Tape, address as file_address};
+pub use perfect_sdr_source::pluto;
+pub use perfect_sdr_source::send::{SendInfo, Transmitter};
 use perfect_sdr_source::{Control, Reach, SampleStream};
 pub use perfect_sdr_source::{DIRECT_BELOW, Gain, Rate, ReceiverInfo};
 pub use perfect_sdr_source::{WEB_PAGE, full_address, spyserver};
@@ -58,7 +60,7 @@ use pictures::{Order, Television};
 pub use play::{Band, band_in, has_two_channels, play, seconds_of};
 pub use sample::{SAMPLE_FREQUENCY, SAMPLE_NAME, sample_recording};
 use telegraph::Telegraph;
-pub use transmit::{Message, TestPlan, TestState, TestTransmission};
+pub use transmit::{Aerial, Message, SendPlan, SendState, SoundFeed, Transmission, Way};
 use transponder::{Lookout, Reception};
 
 /// Sample rates that both the RTL2832U can produce exactly and the filters can divide evenly.
@@ -336,6 +338,7 @@ struct Shared {
     transponder: Arc<Mutex<Option<TransponderReport>>>,
     examination: Arc<examine::Shared>,
     tape: Mutex<Option<Tape>>,
+    aerial: Mutex<Option<Aerial>>,
 }
 
 /// Handle to a running engine. Dropping it closes the connection and stops the threads.
@@ -559,6 +562,11 @@ impl Engine {
     /// The controls of the recording this engine plays, once it does.
     pub fn tape(&self) -> Option<Tape> {
         lock(&self.shared.tape).clone()
+    }
+
+    /// The way to send with this radio, while it is connected and if it can. See [`Transmission`].
+    pub fn aerial(&self) -> Option<Aerial> {
+        lock(&self.shared.aerial).clone()
     }
 
     pub fn status(&self) -> Status {
@@ -1148,6 +1156,13 @@ impl Worker {
 
     /// Replaces a slow connection by a new one, see [`FRESH_STARTS`].
     fn check_delivery(&mut self, delivery: f32) {
+        // Another sample rate would end what is being sent.
+        if lock(&self.shared.aerial)
+            .as_ref()
+            .is_some_and(Aerial::is_used)
+        {
+            return;
+        }
         if delivery >= SLOW {
             self.fresh_starts = FRESH_STARTS;
         } else if !self.is_shared
@@ -1259,6 +1274,7 @@ impl Worker {
                 let _ = control.set_frequency(self.settings.tuner());
                 let _ = control.set_gain(self.settings.gain);
                 self.settle_until = Instant::now() + SETTLE_TIME;
+                *lock(&self.shared.aerial) = control.transmitter().map(Aerial::new);
                 if let Some(session) = &mut self.session {
                     session.control = Some(control);
                 }
@@ -1493,6 +1509,9 @@ impl Worker {
     }
 
     fn set_connection(&mut self, connection: Connection) {
+        if connection != Connection::Connected {
+            *lock(&self.shared.aerial) = None;
+        }
         lock(&self.shared.status).connection = connection;
     }
 }

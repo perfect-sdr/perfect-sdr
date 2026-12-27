@@ -650,7 +650,7 @@ impl Station {
                 "It moves with the receiver and with the Doppler shift. Send in the same mode as you hear."
             }
             _ => {
-                "Corrected for the Doppler shift. Set it on your transceiver, the app does not send yet."
+                "Corrected for the Doppler shift. Set it on your transceiver, unless the app sends."
             }
         };
         let speaking = self.is_speaking();
@@ -660,6 +660,11 @@ impl Station {
         if channel.purpose() == Purpose::Transponder {
             lines.push(self.mode_segments(cx).into_any_element());
         }
+        lines.extend(
+            self.air_rows(cx)
+                .into_iter()
+                .map(IntoElement::into_any_element),
+        );
         lines.extend([
             self.slide_row(
                 "Mic gain",

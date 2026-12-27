@@ -462,7 +462,8 @@ impl Station {
             .child(head)
             .child(dim(
                 "A network radio is a computer that runs rtl_tcp and is on the same network as this device, or a SpyServer \
-                 anywhere, whose address begins with sdr://.",
+                 anywhere, whose address begins with sdr://. A Pluto is pluto:// and its address, usually \
+                 pluto://192.168.2.1.",
             ))
             .child(self.address_fields(cx))
             .children(problem)

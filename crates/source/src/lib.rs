@@ -16,9 +16,11 @@ pub mod devices;
 pub mod file;
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 mod hackrf;
+mod iio;
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 mod level;
 mod offers;
+pub mod pluto;
 mod resample;
 pub mod rtl_tcp;
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
@@ -26,6 +28,7 @@ pub mod rtl_usb;
 #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
 #[path = "no_usb.rs"]
 pub mod rtl_usb;
+pub mod send;
 pub mod spyserver;
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 mod usb;
@@ -36,7 +39,8 @@ use num_complex::Complex32;
 
 pub use address::{WEB_PAGE, full_address};
 
-/// Connects to `usb`, `usb:SERIAL`, the address of another receiver in [`devices::list`], `file:PATH`, `sdr://HOST:PORT` of a SpyServer or the address of an `rtl_tcp` server.
+/// Connects to `usb`, `usb:SERIAL`, the address of another receiver in [`devices::list`], `file:PATH`, `sdr://HOST:PORT` of a SpyServer,
+/// `pluto://HOST` or the address of an `rtl_tcp` server.
 pub fn connect(address: &str) -> io::Result<Receiver> {
     if file::is_address(address) {
         return file::connect(address);
@@ -46,6 +50,9 @@ pub fn connect(address: &str) -> io::Result<Receiver> {
     }
     if spyserver::is_address(address) {
         return spyserver::connect(address);
+    }
+    if pluto::is_address(address) {
+        return pluto::connect(address);
     }
     rtl_tcp::connect(address)
 }
@@ -155,6 +162,10 @@ pub trait Control: Send {
     }
     /// The controls of a recording.
     fn tape(&self) -> Option<file::Tape> {
+        None
+    }
+    /// The way to send with this radio, if it can.
+    fn transmitter(&self) -> Option<std::sync::Arc<dyn send::Transmitter>> {
         None
     }
 }

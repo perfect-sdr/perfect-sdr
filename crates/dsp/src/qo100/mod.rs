@@ -392,6 +392,18 @@ mod tests {
     }
 
     #[test]
+    fn does_not_stay_beside_a_strong_beacon() {
+        for beside in [-1600.0, -800.0, 800.0, 1600.0] {
+            let mut watch = Watch::new(2_400_000, CENTER, EXPECTED);
+            let mut sky = Transponder::new(2_400_000, EXPECTED - CENTER, 60.0);
+            run(&mut watch, &mut sky, 0.5);
+            watch.report.lock = Lock::Locked(EXPECTED + beside);
+            run(&mut watch, &mut sky, PATIENCE as f64 + 3.0);
+            assert!(error(&watch, 0.0) < 5.0, "{beside}: {:?}", watch.report());
+        }
+    }
+
+    #[test]
     fn compares_a_station_with_the_beacon_and_hears_the_siren() {
         for (rate, over) in [(960_000, -10.0), (2_400_000, 4.0)] {
             let mut sky = Transponder::new(rate, EXPECTED - CENTER, 45.0);

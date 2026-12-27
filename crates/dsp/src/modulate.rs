@@ -10,6 +10,8 @@ use crate::{AUDIO_RATE, CHANNEL_RATE, DecimatingFir, Mode, lowpass_taps};
 
 /// What is sent of a voice, in Hz.
 const VOICE: (f32, f32) = (300.0, 2_700.0);
+/// Of the tones a program makes, which must not be bent.
+const TONES: (f32, f32) = (100.0, 3_300.0);
 const UP: usize = (CHANNEL_RATE / AUDIO_RATE) as usize;
 /// Highest level of the signal. The rest is reserve, so that nothing is cut off.
 const FULL: f32 = 0.7;
@@ -18,6 +20,10 @@ const FULL: f32 = 0.7;
 /// is down.
 pub struct Modulator {
     mode: Mode,
+    /// What of the sound is sent, in Hz.
+    band: (f32, f32),
+    /// Whether loud parts are limited softly.
+    limits: bool,
     /// Only what lies in the voice, as a signal with one side.
     voice: DecimatingFir<Complex32>,
     /// Keeps the sidebands inside the channel after limiting.
@@ -33,6 +39,16 @@ pub struct Modulator {
 impl Modulator {
     /// `width` is that of the channel in Hz. `None` for broadcast FM, which is not for radio amateurs.
     pub fn new(mode: Mode, width: f64) -> Option<Self> {
+        Self::with(mode, width, VOICE, true)
+    }
+
+    /// For the tones of digital modes and pictures: more of the band, and in SSB nothing is limited below full scale, so
+    /// that tones sent together do not make others beside them.
+    pub fn for_tones(mode: Mode, width: f64) -> Option<Self> {
+        Self::with(mode, width, TONES, false)
+    }
+
+    fn with(mode: Mode, width: f64, band: (f32, f32), limits: bool) -> Option<Self> {
         if mode == Mode::Wfm {
             return None;
         }
@@ -41,11 +57,13 @@ impl Modulator {
         // Nothing of the sum of voice and carrier may leave the channel.
         let half = match mode {
             Mode::Am | Mode::Nfm => (width as f32 / 2.0).clamp(2_500.0, 12_000.0),
-            _ => 3_000.0,
+            _ => band.1 + 300.0,
         };
         Some(Self {
             mode,
-            voice: DecimatingFir::new(low((VOICE.1 - VOICE.0) / 2.0, 250.0), 1),
+            band,
+            limits,
+            voice: DecimatingFir::new(low((band.1 - band.0) / 2.0, 250.0), 1),
             channel: DecimatingFir::new(low(half, 1_000.0), 1),
             smooth: DecimatingFir::new(lowpass_taps(CHANNEL_RATE as f32, 20_000.0, 8_000.0), 1),
             turned: 0.0,
@@ -74,7 +92,7 @@ impl Modulator {
     }
 
     fn voice(&mut self, sound: &[f32]) -> Vec<Complex32> {
-        let middle = (VOICE.0 + VOICE.1) / 2.0;
+        let middle = (self.band.0 + self.band.1) / 2.0;
         let step = 2.0 * PI * middle / AUDIO_RATE as f32;
         // Moved down so that the voice lies around zero, filtered, and moved up again: only the upper side is left.
         let start = self.turned;
@@ -90,9 +108,12 @@ impl Modulator {
         }
         self.turned = (start + step * sound.len() as f32) % (2.0 * PI);
 
+        let limits = self.limits;
         let soft = |x: Complex32| {
             let size = x.norm();
-            if size > 1e-6 {
+            if !limits {
+                x / size.max(1.0)
+            } else if size > 1e-6 {
                 x * (size.tanh() / size)
             } else {
                 x
@@ -236,6 +257,30 @@ mod tests {
                 }
             }
             assert!(outside < inside * 1e-5, "{mode:?}: {}", outside / inside);
+        }
+    }
+
+    #[test]
+    fn two_tones_stay_two_tones() {
+        let (a, b) = (tone(800.0, 0.45), tone(3_000.0, 0.45));
+        let both: Vec<f32> = a.iter().zip(&b).map(|(x, y)| x + y).collect();
+        let power = |signal: &[Complex32], hz: f32| {
+            let turn = |i: usize| -2.0 * PI * (hz * i as f32 / CHANNEL_RATE as f32).fract();
+            let end = &signal[signal.len() - CHANNEL_RATE as usize..];
+            let sum: Complex32 = end
+                .iter()
+                .enumerate()
+                .map(|(i, x)| x * Complex32::from_polar(1.0, turn(i)))
+                .sum();
+            (sum / end.len() as f32).norm_sqr()
+        };
+        let mut modulator = Modulator::for_tones(Mode::Usb, 2_700.0).unwrap();
+        let mut signal = Vec::new();
+        modulator.process(&both, &mut signal);
+        let (low, high) = (power(&signal, 800.0), power(&signal, 3_000.0));
+        assert!((low / high - 1.0).abs() < 0.05, "{low} {high}");
+        for between in [-1_400.0, 5_200.0] {
+            assert!(power(&signal, between) < low * 1e-6, "{between}");
         }
     }
 

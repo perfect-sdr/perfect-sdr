@@ -285,7 +285,7 @@ const TEXTS: &[(&str, &str)] = &[
     ),
     (
         "Transmit part",
-        "Shows or hides the transmitter beside the waterfall. It makes test recordings, nothing goes on the air.",
+        "Shows or hides the transmitter beside the waterfall. It makes test recordings, or sends with a radio that can transmit.",
     ),
     (
         "Send on",
@@ -1031,7 +1031,7 @@ const TEXTS: &[(&str, &str)] = &[
     ),
     (
         "Send",
-        "Shows below the frequencies where to send to be heard where you listen, with the Doppler shift. Set it on your transmitter; the app does not transmit.",
+        "Shows below the frequencies where to send to be heard where you listen, with the Doppler shift. Set it on your transmitter, unless the app sends.",
     ),
     (
         "Beacon lock",
@@ -1167,7 +1167,7 @@ const TEXTS: &[(&str, &str)] = &[
     ),
     (
         "Follow send",
-        "Shows below the frequencies where to send to be heard where you listen, with the Doppler shift. Set it on your transmitter; the app does not transmit.",
+        "Shows below the frequencies where to send to be heard where you listen, with the Doppler shift. Set it on your transmitter, unless the app sends.",
     ),
     (
         "List of amateur satellites",
@@ -1225,11 +1225,27 @@ const TEXTS: &[(&str, &str)] = &[
     ),
     (
         "Transmit tab",
-        "Makes the signal you would send and records it, to hear how you sound. Nothing goes on the air.",
+        "Makes the signal you would send and records it, to hear how you sound. With a radio that can transmit it goes on the air after you switch that on.",
     ),
     (
         "Speak a test",
         "Turns what you say into a signal on the frequency and in the mode of the receiver, and records it. Press again to stop.",
+    ),
+    (
+        crate::transmit::ON_AIR,
+        "What you say or key leaves the antenna while this is on. It is off at every start and only you can switch it on, not a program. It needs a radio that can transmit and your callsign. Nothing is sent outside the ham bands, and on QO-100 only where the band plan allows it.",
+    ),
+    (
+        crate::transmit::POWER,
+        "Below all the radio has: 0 dB is full power, \u{2212}10 dB a tenth. Begin low. On QO-100 the app lowers it when you are stronger than the beacon.",
+    ),
+    (
+        "Power",
+        "Below all the radio has: 0 dB is full power, \u{2212}10 dB a tenth. Begin low. On QO-100 the app lowers it when you are stronger than the beacon.",
+    ),
+    (
+        crate::transmit::TRIM,
+        "Listen to yourself on QO-100. If you come down so many Hz above the frequency shown, enter that number, below it with a minus.",
     ),
     (
         "Mic gain",
@@ -1241,7 +1257,7 @@ const TEXTS: &[(&str, &str)] = &[
     ),
     (
         "Microphone",
-        "The microphone for the tests of the transmitter. It is only on while you speak a test.",
+        "The microphone for the transmitter. It is only on while you speak.",
     ),
     (
         "Lower sound while sending",
@@ -1249,11 +1265,11 @@ const TEXTS: &[(&str, &str)] = &[
     ),
     (
         "Longest transmission",
-        "Ends a test after this time, in case you forget it.",
+        "Ends what is sent after this time, in case you forget it.",
     ),
     (
         "Morse text",
-        "Makes the Morse code signal of this text and records it. Signs that have no Morse code are left out.",
+        "Makes the Morse code signal of this text and records or sends it. Signs that have no Morse code are left out.",
     ),
     (
         "Morse speed",
@@ -1265,7 +1281,7 @@ const TEXTS: &[(&str, &str)] = &[
     ),
     (
         "QO-100 send",
-        "Whether the band plan allows your mode at the send frequency, for your own transmitter. Speak a test records your signal; nothing goes on the air.",
+        "Whether the band plan allows your mode at the send frequency, for the radio that sends or another transmitter of yours. Speak a test records your signal.",
     ),
 ];
 

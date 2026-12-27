@@ -497,12 +497,17 @@ impl Station {
 
     /// Where to send through QO-100, or why that is not allowed. `None` if the receiver is somewhere else.
     pub fn qo100_send(&self) -> Option<Result<f64, &'static str>> {
+        self.qo100_send_as(self.sending_kind())
+    }
+
+    /// The same for a certain kind of signal.
+    pub fn qo100_send_as(&self, kind: Option<Kind>) -> Option<Result<f64, &'static str>> {
         let (here, own) = (self.qo100_downlink()?, self.own_downlink()?);
         if (here - own).abs() > TOGETHER {
             return Some(Err("Listen where you send: you have to hear yourself."));
         }
         let width = self.receiver()?.width * 1e3;
-        Some(uplink(own, self.sending_kind(), width))
+        Some(uplink(own, kind, width))
     }
 
     /// Moves the own signal against the receiver, which ends the link.

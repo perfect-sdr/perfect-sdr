@@ -1246,12 +1246,13 @@ impl Station {
             .child(self.slide_row("Volume", Slider::Volume, format!("{:.0} %", rx.volume), cx))
             .child(self.against_card(cx))
             .child(
-                self.label("Send, nothing goes on the air", "QO-100 send", cx)
+                self.label(self.air_words(), "QO-100 send", cx)
                     .pt(px(tight(4.0)))
                     .text_size(px(small()))
                     .text_color(rgb(hue().text_dim)),
             )
             .children(verdict)
+            .children(self.air_rows(cx))
             .child(self.slide_row(
                 "Mic gain",
                 Slider::Microphone,
@@ -1371,7 +1372,7 @@ impl Station {
                     _ => "Good",
                 },
             ),
-            _ => ("Speak a test".into(), ""),
+            _ => (self.speak_name().into(), ""),
         };
         column()
             .id("speak")

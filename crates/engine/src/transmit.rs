@@ -1,23 +1,40 @@
 // SPDX-License-Identifier: MPL-2.0
 
-//! A transmitter without an antenna: the signal is made as it would be sent and goes into a recording, which the
-//! receivers can play. Nothing here can reach a radio.
+//! Sends sound and Morse code: on the air with a radio that can transmit, or as a test into a recording, which the
+//! receivers can play. Both are made the same way.
+//!
+//! Everything that is sent goes through a [`Transmission`], whatever makes it: voice, Morse code, finished sound such as
+//! that of a digital mode or a picture, or sound that arrives while it is sent. Whether somebody may send there and wants
+//! to is decided before: a [`Way::Air`] reaches the antenna.
 
+use std::collections::VecDeque;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
-use perfect_sdr_dsp::{AUDIO_RATE, CHANNEL_RATE, Complex32, Mode, Modulator, morse};
+use perfect_sdr_dsp::{AUDIO_RATE, CHANNEL_RATE, Complex32, Mode, Modulator, lowpass_taps, morse};
+use perfect_sdr_source::send::{Carrier, SendInfo, Sending, Transmitter};
 
 use crate::audio::Microphone;
 use crate::file::{Format, Recorder, time_stamp};
 
-/// The signal lies so far above the middle of the recording, in Hz, because receivers have a mark of their own there.
+/// The signal lies so far above the middle of a recording, in Hz, because receivers have a mark of their own there.
 const BESIDE: f64 = 30_000.0;
 /// So often the microphone is read.
-const TURN: Duration = Duration::from_millis(20);
+const TURN: Duration = Duration::from_millis(10);
+/// Sound that is ready is sent in pieces of this many samples.
+const PIECE: usize = AUDIO_RATE as usize / 50;
+/// So much sound comes before and after everything, for the filters.
+const TAIL: usize = AUDIO_RATE as usize / 10;
+/// When a radio has less than the first of these many seconds left while the sound is late, it gets silence up to the
+/// second.
+const RESERVE: (f64, f64) = (0.03, 0.06);
+/// Sound that is sent while it arrives has broken off after this time.
+const BROKEN_OFF: Duration = Duration::from_secs(1);
+/// Closer than this in Hz the signal is moved without moving the radio, which would leave a gap.
+const NEAR: f64 = 5_000.0;
 
 /// What is sent.
 #[derive(Clone, Debug, PartialEq)]
@@ -26,11 +43,132 @@ pub enum Message {
     Voice(Option<String>),
     /// Text, and words per minute.
     Morse(String, f32),
+    /// Finished sound at [`AUDIO_RATE`] between -1 and 1, such as that of a digital mode or a picture. It is not limited,
+    /// so its peaks have to stay below 1.
+    Sound(Arc<[f32]>),
+    /// Sound that arrives while it is sent.
+    Stream(SoundFeed),
 }
 
+/// Sound at [`AUDIO_RATE`] on its way to a transmitter. All clones are the same feed.
 #[derive(Clone, Debug)]
-pub struct TestPlan {
-    pub folder: PathBuf,
+pub struct SoundFeed {
+    feed: Arc<Mutex<Feed>>,
+    is_voice: bool,
+}
+
+#[derive(Debug)]
+struct Feed {
+    sound: VecDeque<f32>,
+    ended: bool,
+    last: Instant,
+}
+
+impl SoundFeed {
+    /// No more than this waits; what is late is left out.
+    const MOST: usize = AUDIO_RATE as usize / 2;
+
+    fn new(is_voice: bool) -> Self {
+        Self {
+            feed: Arc::new(Mutex::new(Feed {
+                sound: VecDeque::new(),
+                ended: false,
+                last: Instant::now(),
+            })),
+            is_voice,
+        }
+    }
+
+    /// For a voice, for example from a microphone somewhere else. It is filtered and limited like that of this computer.
+    pub fn voice() -> Self {
+        Self::new(true)
+    }
+
+    /// For tones that a program makes, see [`Message::Sound`].
+    pub fn tones() -> Self {
+        Self::new(false)
+    }
+
+    pub fn is_voice(&self) -> bool {
+        self.is_voice
+    }
+
+    /// Adds sound. Unless some comes at least once a second, also silence, the transmission ends with an error.
+    pub fn push(&self, sound: &[f32]) {
+        let mut feed = lock(&self.feed);
+        feed.sound.extend(sound);
+        let late = feed.sound.len().saturating_sub(Self::MOST);
+        feed.sound.drain(..late);
+        feed.last = Instant::now();
+    }
+
+    /// There is no more. The transmission ends when all was sent.
+    pub fn end(&self) {
+        lock(&self.feed).ended = true;
+    }
+
+    /// `None` once there is no more.
+    fn take(&self) -> Result<Option<Vec<f32>>, String> {
+        let mut feed = lock(&self.feed);
+        match (feed.sound.is_empty(), feed.ended) {
+            (true, true) => Ok(None),
+            (true, false) if feed.last.elapsed() > BROKEN_OFF => {
+                Err("The sound to send broke off".into())
+            }
+            _ => Ok(Some(feed.sound.drain(..).collect())),
+        }
+    }
+}
+
+impl PartialEq for SoundFeed {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.feed, &other.feed)
+    }
+}
+
+/// A radio that can send, see [`crate::Engine::aerial`].
+#[derive(Clone)]
+pub struct Aerial {
+    transmitter: Arc<dyn Transmitter>,
+    used: Arc<AtomicBool>,
+}
+
+impl Aerial {
+    pub fn new(transmitter: Arc<dyn Transmitter>) -> Self {
+        Self {
+            transmitter,
+            used: Arc::default(),
+        }
+    }
+
+    pub fn info(&self) -> SendInfo {
+        self.transmitter.info()
+    }
+
+    /// Whether something is sent with it now.
+    pub fn is_used(&self) -> bool {
+        self.used.load(Relaxed)
+    }
+}
+
+/// Where it goes.
+#[derive(Clone)]
+pub enum Way {
+    /// Into a new file in this folder. Nothing reaches a radio.
+    Recording(PathBuf),
+    /// To the antenna.
+    Air {
+        aerial: Aerial,
+        /// 0 is all the radio has, see [`SendInfo::power`].
+        power_db: f32,
+        /// How much too fast the clock of the radio runs, in millionths, as for receiving.
+        correction_ppm: f64,
+    },
+}
+
+#[derive(Clone)]
+pub struct SendPlan {
+    pub way: Way,
     /// In Hz.
     pub frequency: f64,
     pub mode: Mode,
@@ -42,239 +180,583 @@ pub struct TestPlan {
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct TestState {
+pub struct SendState {
     pub seconds: f64,
     /// Highest recent level of the voice after the gain; 1 is as loud as it should be at most.
     pub level: f32,
-    /// The recording, once it is complete.
-    pub done: Option<Result<PathBuf, String>>,
+    /// Whether a radio is switched to sending.
+    pub on_air: bool,
+    /// Once it is over: the recording if there is one, or what went wrong.
+    pub done: Option<Result<Option<PathBuf>, String>>,
 }
 
-/// A test transmission. It ends when it is dropped.
-pub struct TestTransmission {
-    stop: Arc<AtomicBool>,
-    gain: Arc<AtomicU32>,
-    state: Arc<Mutex<TestState>>,
+const GO: u8 = 0;
+const END: u8 = 1;
+const CUT: u8 = 2;
+
+/// What can change during a transmission.
+struct Wishes {
+    stop: AtomicU8,
+    gain: AtomicU32,
+    power: AtomicU32,
+    frequency: AtomicU64,
+}
+
+/// Something that is being sent. It ends when it is dropped.
+pub struct Transmission {
+    wishes: Arc<Wishes>,
+    state: Arc<Mutex<SendState>>,
     thread: Option<JoinHandle<()>>,
 }
 
-impl TestTransmission {
-    pub fn start(plan: TestPlan, gain: f32) -> Result<Self, String> {
+impl Transmission {
+    /// `gain` is for the voice.
+    pub fn start(plan: SendPlan, gain: f32) -> Result<Self, String> {
+        let is_voice = match &plan.message {
+            Message::Voice(_) => true,
+            Message::Stream(feed) => feed.is_voice,
+            _ => false,
+        };
         let mode = match plan.message {
             Message::Morse(..) => Mode::Cw,
-            Message::Voice(_) => plan.mode,
+            _ => plan.mode,
         };
-        if mode == Mode::Cw && matches!(plan.message, Message::Voice(_)) {
+        if mode == Mode::Cw && !matches!(plan.message, Message::Morse(..)) {
             return Err("CW is for Morse code. Choose USB, LSB, AM or NFM to speak".into());
         }
-        let modulator = Modulator::new(mode, plan.width)
-            .ok_or("Broadcast FM is not for radio amateurs. Choose NFM, AM, USB or LSB")?;
-        let key = match &plan.message {
-            Message::Morse(text, speed) => {
-                let key = morse::key(text, *speed);
-                if key.is_empty() {
-                    return Err("Type the text for the Morse code first".into());
-                }
-                Some(key)
-            }
-            Message::Voice(_) => None,
-        };
-        let center = (plan.frequency - BESIDE).round();
-        if center <= 0.0 {
-            return Err("This frequency is too low".into());
+        let modulator = match is_voice || mode == Mode::Cw {
+            true => Modulator::new(mode, plan.width),
+            false => Modulator::for_tones(mode, plan.width),
         }
-        let mut test = Self {
-            stop: Arc::default(),
-            gain: Arc::new(AtomicU32::new(gain.to_bits())),
+        .ok_or("Broadcast FM is not for radio amateurs. Choose NFM, AM, USB or LSB")?;
+        let ready: Option<Arc<[f32]>> = match &plan.message {
+            Message::Morse(text, speed) => Some(morse::key(text, *speed).into()),
+            Message::Sound(sound) => Some(sound.clone()),
+            _ => None,
+        };
+        if ready.as_ref().is_some_and(|r| r.is_empty()) {
+            return Err(match plan.message {
+                Message::Morse(..) => "Type the text for the Morse code first".into(),
+                _ => "There is nothing to send".into(),
+            });
+        }
+        match &plan.way {
+            Way::Recording(_) if plan.frequency - BESIDE <= 0.0 => {
+                return Err("This frequency is too low".into());
+            }
+            Way::Air { aerial, .. } => {
+                let (low, high) = aerial.info().range;
+                if !(low..=high).contains(&plan.frequency) {
+                    return Err("The radio cannot send on this frequency".into());
+                }
+                if aerial.used.swap(true, Relaxed) {
+                    return Err("The radio is sending already".into());
+                }
+            }
+            Way::Recording(_) => {}
+        }
+        let wishes = Arc::new(Wishes {
+            stop: AtomicU8::new(GO),
+            gain: AtomicU32::new(gain.to_bits()),
+            power: AtomicU32::new(0),
+            frequency: AtomicU64::new(plan.frequency.to_bits()),
+        });
+        let mut sent = Self {
+            wishes: wishes.clone(),
             state: Arc::default(),
             thread: None,
         };
-        let (stop, gain, state) = (test.stop.clone(), test.gain.clone(), test.state.clone());
+        let state = sent.state.clone();
+        let in_use = match &plan.way {
+            Way::Air {
+                aerial, power_db, ..
+            } => {
+                sent.set_power(*power_db);
+                Some(InUse(aerial.used.clone()))
+            }
+            Way::Recording(_) => None,
+        };
         let work = move || {
-            let name = format!(
-                "{}_{center}Hz_IQ_Test_{}",
-                time_stamp(SystemTime::now()),
-                mode.label()
-            );
-            let result = Sender {
-                modulator,
-                turned: 0.0,
-                recorder: match Recorder::start(
-                    &plan.folder,
-                    &name,
-                    Format::Wav,
-                    2,
-                    CHANNEL_RATE,
-                    Box::new(std::iter::empty()),
-                ) {
-                    Ok(recorder) => recorder,
-                    Err(e) => return finish(&state, Err(e.to_string())),
-                },
-            };
-            let done = match (key, &plan.message) {
-                (Some(key), _) => result.morse(&key, plan.longest, &stop, &state),
-                (None, Message::Voice(id)) => {
-                    result.voice(id.as_deref(), plan.longest, &stop, &gain, &state)
-                }
-                (None, Message::Morse(..)) => Err(String::new()),
-            };
-            finish(&state, done);
+            let done = run(&plan, mode, modulator, ready, &wishes, &state);
+            // The radio is free before somebody hears that it is over.
+            drop(in_use);
+            let mut state = lock(&state);
+            (state.level, state.on_air) = (0.0, false);
+            state.done = Some(done);
         };
         let thread = std::thread::Builder::new()
-            .name("sdr-test-send".into())
+            .name("sdr-send".into())
             .spawn(work)
             .map_err(|e| e.to_string())?;
-        test.thread = Some(thread);
-        Ok(test)
+        sent.thread = Some(thread);
+        Ok(sent)
     }
 
+    /// Of the voice.
     pub fn set_gain(&self, gain: f32) {
-        self.gain.store(gain.to_bits(), Relaxed);
+        self.wishes.gain.store(gain.to_bits(), Relaxed);
     }
 
-    /// Ends it. The recording is complete when the state says so.
+    /// In dB, see [`SendInfo::power`].
+    pub fn set_power(&self, db: f32) {
+        self.wishes.power.store(db.to_bits(), Relaxed);
+    }
+
+    /// Moves the signal on the air, for example because the receiver is tuned to somebody a little beside.
+    pub fn set_frequency(&self, hz: f64) {
+        self.wishes.frequency.store(hz.to_bits(), Relaxed);
+    }
+
+    /// Ends it properly. It is complete when the state says so.
     pub fn stop(&self) {
-        self.stop.store(true, Relaxed);
+        let _ = self.wishes.stop.compare_exchange(GO, END, Relaxed, Relaxed);
     }
 
-    pub fn state(&self) -> TestState {
+    /// Takes the power off at once, whatever is still to be sent.
+    pub fn cut(&self) {
+        self.wishes.stop.store(CUT, Relaxed);
+    }
+
+    pub fn state(&self) -> SendState {
         lock(&self.state).clone()
     }
 }
 
-impl Drop for TestTransmission {
+impl Drop for Transmission {
     fn drop(&mut self) {
         self.stop();
-        // Otherwise the end of the file would be missing when the app closes.
+        // Otherwise the end of the file would be missing when the app closes, or the radio would stay on.
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }
     }
 }
 
-fn lock(state: &Mutex<TestState>) -> std::sync::MutexGuard<'_, TestState> {
+struct InUse(Arc<AtomicBool>);
+
+impl Drop for InUse {
+    fn drop(&mut self) {
+        self.0.store(false, Relaxed);
+    }
+}
+
+fn lock<T>(state: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     state.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn finish(state: &Mutex<TestState>, done: Result<PathBuf, String>) {
-    let mut state = lock(state);
-    state.level = 0.0;
-    state.done = Some(done);
+/// Where the sound comes from.
+enum Origin {
+    /// What is ready, and how much of it was sent.
+    Ready(Arc<[f32]>, usize),
+    Microphone(Microphone),
+    Feed(SoundFeed),
 }
 
-struct Sender {
-    modulator: Modulator,
-    /// Turns the signal beside the middle, as a part of a full turn.
-    turned: f64,
-    recorder: Recorder,
-}
+impl Origin {
+    fn is_live(&self) -> bool {
+        !matches!(self, Self::Ready(..))
+    }
 
-impl Sender {
-    fn send(&mut self, sound: &[f32]) -> Result<(), String> {
-        let mut signal: Vec<Complex32> = Vec::new();
-        self.modulator.process(sound, &mut signal);
-        let step = BESIDE / CHANNEL_RATE as f64;
-        let mut values = Vec::with_capacity(signal.len() * 2);
-        for x in signal {
-            let x = x * Complex32::from_polar(1.0, (self.turned * std::f64::consts::TAU) as f32);
-            self.turned = (self.turned + step).fract();
-            values.extend([x.re, x.im].map(|v| (v * 32_767.0).round() as i16));
+    /// The next piece; `None` at the end. Live ones take the time they last.
+    fn next(&mut self) -> Result<Option<Vec<f32>>, String> {
+        match self {
+            Self::Ready(sound, sent) => {
+                let piece = &sound[*sent..sound.len().min(*sent + PIECE)];
+                *sent += piece.len();
+                Ok((!piece.is_empty()).then(|| piece.to_vec()))
+            }
+            Self::Microphone(microphone) => {
+                std::thread::sleep(TURN);
+                let gone = "The microphone is gone. What was said until then is kept";
+                microphone.take().map(Some).ok_or_else(|| gone.into())
+            }
+            Self::Feed(feed) => {
+                std::thread::sleep(TURN);
+                feed.take()
+            }
         }
-        self.recorder.push(values).map_err(|e| e.to_string())
     }
+}
 
-    /// Lets the end of the sound through the filters and completes the file.
-    fn end(mut self) -> Result<PathBuf, String> {
-        self.send(&vec![0.0; AUDIO_RATE as usize / 10])?;
-        self.recorder.finish().map_err(|e| e.to_string())?;
-        Ok(self.recorder.state().path)
+/// Where it goes.
+enum Goal {
+    File {
+        recorder: Recorder,
+        /// Turns the signal beside the middle, as a part of a full turn.
+        turned: f64,
+    },
+    Radio(Radio),
+}
+
+fn run(
+    plan: &SendPlan,
+    mode: Mode,
+    mut modulator: Modulator,
+    ready: Option<Arc<[f32]>>,
+    wishes: &Wishes,
+    state: &Mutex<SendState>,
+) -> Result<Option<PathBuf>, String> {
+    // First what is said, because without it there is nothing to record and no reason to switch a radio on.
+    let mut origin = match (&plan.message, ready) {
+        (_, Some(sound)) => Origin::Ready(sound, 0),
+        (Message::Stream(feed), _) => Origin::Feed(feed.clone()),
+        (Message::Voice(id), _) => Origin::Microphone(Microphone::open(id.as_deref())?),
+        _ => return Err("There is nothing to send".into()),
+    };
+    let mut goal = Goal::open(plan, mode)?;
+    if matches!(goal, Goal::Radio(_)) {
+        lock(state).on_air = true;
+        if let Origin::Microphone(microphone) = &mut origin {
+            // What was said before the radio was ready would only come late.
+            let _ = microphone.take();
+        }
     }
-
-    fn morse(
-        mut self,
-        key: &[f32],
-        longest: Duration,
-        stop: &AtomicBool,
-        state: &Mutex<TestState>,
-    ) -> Result<PathBuf, String> {
-        let most = longest.as_secs() as usize * AUDIO_RATE as usize;
-        for block in key[..key.len().min(most)].chunks(AUDIO_RATE as usize) {
-            if stop.load(Relaxed) {
+    let mut signal = Vec::new();
+    let mut seconds = 0.0;
+    let mut problem = None;
+    while wishes.stop.load(Relaxed) == GO && seconds < plan.longest.as_secs_f64() {
+        let mut sound = match origin.next() {
+            Ok(Some(sound)) => sound,
+            Ok(None) => break,
+            Err(e) => {
+                problem = Some(e);
                 break;
             }
-            self.send(block)?;
-            lock(state).seconds += block.len() as f64 / AUDIO_RATE as f64;
+        };
+        if !matches!(origin, Origin::Ready(..)) {
+            let gain = match &origin {
+                Origin::Microphone(_) => f32::from_bits(wishes.gain.load(Relaxed)),
+                _ => 1.0,
+            };
+            sound.iter_mut().for_each(|x| *x *= gain);
         }
-        self.end()
+        let loudest = sound.iter().fold(0.0f32, |most, x| most.max(x.abs()));
+        if origin.is_live() {
+            let missing = goal.missing(sound.len());
+            sound.resize(sound.len() + missing, 0.0);
+        }
+        signal.clear();
+        modulator.process(&sound, &mut signal);
+        goal.send(&signal, wishes)?;
+        seconds += sound.len() as f64 / f64::from(AUDIO_RATE);
+        let mut state = lock(state);
+        state.level = match origin.is_live() {
+            true => loudest.max(state.level * 0.95),
+            false => 0.0,
+        };
+        state.seconds = seconds;
+    }
+    drop(origin);
+    // Lets the end of the sound through the filters.
+    if wishes.stop.load(Relaxed) != CUT || matches!(goal, Goal::File { .. }) {
+        signal.clear();
+        modulator.process(&vec![0.0; TAIL], &mut signal);
+        goal.send(&signal, wishes)?;
+    }
+    let file = goal.end(wishes)?;
+    match problem {
+        Some(e) => Err(e),
+        None => Ok(file),
+    }
+}
+
+impl Goal {
+    fn open(plan: &SendPlan, mode: Mode) -> Result<Self, String> {
+        match &plan.way {
+            Way::Recording(folder) => {
+                let center = (plan.frequency - BESIDE).round();
+                let name = format!(
+                    "{}_{center}Hz_IQ_Test_{}",
+                    time_stamp(SystemTime::now()),
+                    mode.label()
+                );
+                let nothing = Box::new(std::iter::empty());
+                Recorder::start(folder, &name, Format::Wav, 2, CHANNEL_RATE, nothing)
+                    .map(|recorder| Self::File {
+                        recorder,
+                        turned: 0.0,
+                    })
+                    .map_err(|e| e.to_string())
+            }
+            Way::Air {
+                aerial,
+                power_db,
+                correction_ppm,
+            } => Radio::open(aerial, plan.frequency, *power_db, *correction_ppm).map(Self::Radio),
+        }
     }
 
-    fn voice(
-        mut self,
-        id: Option<&str>,
-        longest: Duration,
-        stop: &AtomicBool,
-        gain: &AtomicU32,
-        state: &Mutex<TestState>,
-    ) -> Result<PathBuf, String> {
-        let mut microphone = match Microphone::open(id) {
-            Ok(microphone) => microphone,
-            Err(e) => {
-                // Nothing was said, so there is nothing to keep.
-                let _ = self.recorder.finish();
-                let _ = std::fs::remove_file(self.recorder.state().path);
-                return Err(e);
+    /// How much silence has to be added to so many samples of sound so that the radio does not run dry.
+    fn missing(&self, sound: usize) -> usize {
+        let Self::Radio(radio) = self else {
+            return 0;
+        };
+        let rate = f64::from(AUDIO_RATE);
+        let left = radio.left() + sound as f64 / rate;
+        match left < RESERVE.0 {
+            true => ((RESERVE.1 - left) * rate) as usize,
+            false => 0,
+        }
+    }
+
+    /// Takes a signal at [`CHANNEL_RATE`].
+    fn send(&mut self, signal: &[Complex32], wishes: &Wishes) -> Result<(), String> {
+        match self {
+            Self::File { recorder, turned } => {
+                let step = BESIDE / f64::from(CHANNEL_RATE);
+                let mut values = Vec::with_capacity(signal.len() * 2);
+                for x in signal {
+                    let turn = (*turned * std::f64::consts::TAU) as f32;
+                    let x = x * Complex32::from_polar(1.0, turn);
+                    *turned = (*turned + step).fract();
+                    values.extend([x.re, x.im].map(|v| (v * 32_767.0).round() as i16));
+                }
+                recorder.push(values).map_err(|e| e.to_string())
+            }
+            Self::Radio(radio) => radio.send(signal, wishes).map_err(|e| e.to_string()),
+        }
+    }
+
+    fn end(self, wishes: &Wishes) -> Result<Option<PathBuf>, String> {
+        match self {
+            Self::File { mut recorder, .. } => {
+                recorder.finish().map_err(|e| e.to_string())?;
+                Ok(Some(recorder.state().path))
+            }
+            Self::Radio(mut radio) => {
+                // The radio still has the last part.
+                while wishes.stop.load(Relaxed) != CUT && radio.left() > 0.0 {
+                    std::thread::sleep(TURN);
+                }
+                let stopped = radio.sending.stop();
+                stopped.map(|()| None).map_err(|e| {
+                    format!("The radio may still be sending, switch it off by hand: {e}")
+                })
+            }
+        }
+    }
+}
+
+/// A radio that is switched to sending.
+struct Radio {
+    sending: Box<dyn Sending>,
+    raise: Raise,
+    /// Real Hz for each Hz of the radio.
+    clock: f64,
+    power: f32,
+    /// Where the signal goes, and how far that is from where the radio is, in Hz.
+    frequency: f64,
+    beside: f64,
+    turned: f64,
+    raised: Vec<Complex32>,
+    began: Option<Instant>,
+    /// Seconds that were sent since then.
+    sent: f64,
+}
+
+impl Radio {
+    fn open(aerial: &Aerial, hz: f64, power: f32, ppm: f64) -> Result<Self, String> {
+        let clock = 1.0 + ppm / 1e6;
+        let sending = aerial
+            .transmitter
+            .open(Carrier {
+                frequency: hz / clock,
+                power_db: power,
+            })
+            .map_err(|e| e.to_string())?;
+        let raise = Raise::new(sending.rate()).ok_or("The radio has an unknown sample rate")?;
+        let beside = hz - sending.frequency() * clock;
+        Ok(Self {
+            sending,
+            raise,
+            clock,
+            power,
+            frequency: hz,
+            beside,
+            turned: 0.0,
+            raised: Vec::new(),
+            began: None,
+            sent: 0.0,
+        })
+    }
+
+    /// How many seconds the radio goes on with what it has.
+    fn left(&self) -> f64 {
+        self.began
+            .map_or(0.0, |began| self.sent - began.elapsed().as_secs_f64())
+    }
+
+    fn send(&mut self, signal: &[Complex32], wishes: &Wishes) -> std::io::Result<()> {
+        let power = f32::from_bits(wishes.power.load(Relaxed));
+        if power != self.power {
+            self.sending.set_power(power)?;
+            self.power = power;
+        }
+        let hz = f64::from_bits(wishes.frequency.load(Relaxed));
+        if hz != self.frequency {
+            self.frequency = hz;
+            self.beside = hz - self.sending.frequency() * self.clock;
+            if self.beside.abs() > NEAR {
+                self.sending.set_frequency(hz / self.clock)?;
+                self.beside = hz - self.sending.frequency() * self.clock;
+            }
+        }
+        self.raised.clear();
+        self.raise.process(signal, &mut self.raised);
+        let step = self.beside / f64::from(self.sending.rate());
+        for x in &mut self.raised {
+            *x *= Complex32::from_polar(1.0, (self.turned * std::f64::consts::TAU) as f32);
+            self.turned = (self.turned + step).fract();
+        }
+        let now = Instant::now();
+        if self.left() < 0.0 {
+            // It ran dry, so the count begins anew.
+            (self.began, self.sent) = (None, 0.0);
+        }
+        self.began.get_or_insert(now);
+        self.sent += signal.len() as f64 / f64::from(CHANNEL_RATE);
+        self.sending.write(&self.raised)
+    }
+}
+
+/// Brings a signal from [`CHANNEL_RATE`] to the rate of a radio.
+struct Raise {
+    /// The filter, a part for each new sample.
+    parts: Vec<Vec<f32>>,
+    /// The last samples, the newest at the end.
+    last: Vec<Complex32>,
+}
+
+impl Raise {
+    fn new(rate: u32) -> Option<Self> {
+        if rate == 0 || !rate.is_multiple_of(CHANNEL_RATE) {
+            return None;
+        }
+        let times = (rate / CHANNEL_RATE) as usize;
+        let parts = match times {
+            1 => vec![vec![1.0]],
+            _ => {
+                // The signal is narrow and its images are far away.
+                let channel = CHANNEL_RATE as f32;
+                let taps = lowpass_taps(rate as f32, channel / 2.0, channel * 0.75);
+                let part = |n: usize| {
+                    let taps = taps.iter().skip(n).step_by(times);
+                    taps.map(|t| t * times as f32).collect()
+                };
+                (0..times).map(part).collect()
             }
         };
-        let mut seconds = 0.0;
-        while !stop.load(Relaxed) && seconds < longest.as_secs_f64() {
-            std::thread::sleep(TURN);
-            let Some(mut sound) = microphone.take() else {
-                self.end()?;
-                return Err("The microphone is gone. What was said until then is kept".into());
-            };
-            let gain = f32::from_bits(gain.load(Relaxed));
-            sound.iter_mut().for_each(|x| *x *= gain);
-            self.send(&sound)?;
-            seconds += sound.len() as f64 / AUDIO_RATE as f64;
-            let now = sound.iter().fold(0.0f32, |most, x| most.max(x.abs()));
-            let mut state = lock(state);
-            state.level = now.max(state.level * 0.9);
-            state.seconds = seconds;
+        let longest = parts.iter().map(Vec::len).max().unwrap_or(1);
+        Some(Self {
+            parts,
+            last: vec![Complex32::default(); longest],
+        })
+    }
+
+    fn process(&mut self, signal: &[Complex32], output: &mut Vec<Complex32>) {
+        for x in signal {
+            self.last.rotate_left(1);
+            if let Some(last) = self.last.last_mut() {
+                *last = *x;
+            }
+            for part in &self.parts {
+                let sum = part.iter().zip(self.last.iter().rev()).map(|(t, x)| x * t);
+                output.push(sum.sum());
+            }
         }
-        drop(microphone);
-        self.end()
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::band_in;
+    use crate::pluto::made_up::{MadeUp, Setup};
+    use crate::{BeaconLock, Connection, Engine, Gain, Settings, band_in};
+    use perfect_sdr_dsp::Demodulator;
+    use perfect_sdr_dsp::qo100::test_signal::Transponder;
 
-    fn plan(name: &str, message: Message, mode: Mode) -> TestPlan {
+    fn test_plan(name: &str, message: Message, mode: Mode) -> (SendPlan, PathBuf) {
         let folder = std::env::temp_dir().join(format!("psdr-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
-        TestPlan {
-            folder,
+        let plan = SendPlan {
+            way: Way::Recording(folder.clone()),
             frequency: 145_500_000.0,
             mode,
             width: 12_500.0,
             message,
             longest: Duration::from_secs(60),
+        };
+        (plan, folder)
+    }
+
+    #[track_caller]
+    fn finish(sent: &Transmission) -> Result<Option<PathBuf>, String> {
+        let limit = Instant::now() + Duration::from_secs(30);
+        loop {
+            if let Some(done) = sent.state().done {
+                return done;
+            }
+            assert!(Instant::now() < limit, "it does not end");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    fn tone(hz: f32, seconds: f32) -> Vec<f32> {
+        (0..(seconds * AUDIO_RATE as f32) as usize)
+            .map(|i| {
+                0.4 * (std::f32::consts::TAU * (hz * i as f32 / AUDIO_RATE as f32).fract()).sin()
+            })
+            .collect()
+    }
+
+    /// A made-up radio and the engine that uses it.
+    fn connect(setup: Setup, frequency: f64) -> (MadeUp, Engine, crate::AudioReceiver) {
+        let radio = MadeUp::start(setup).unwrap();
+        let mut settings = Settings {
+            mode: Mode::Usb,
+            gain: Gain::Step(30),
+            ..Default::default()
+        };
+        settings.tune(frequency);
+        let (engine, sound) = Engine::start(settings);
+        engine.set_sample_rate(960_000, true);
+        engine.connect(&radio.address());
+        until("connected", || {
+            engine.status().connection == Connection::Connected && engine.aerial().is_some()
+        });
+        (radio, engine, sound)
+    }
+
+    #[track_caller]
+    fn until(what: &str, done: impl Fn() -> bool) {
+        let limit = Instant::now() + Duration::from_secs(20);
+        while !done() {
+            assert!(Instant::now() < limit, "{what}");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    fn on_air(engine: &Engine, frequency: f64, mode: Mode, message: Message) -> SendPlan {
+        SendPlan {
+            way: Way::Air {
+                aerial: engine.aerial().unwrap(),
+                power_db: 0.0,
+                correction_ppm: 0.0,
+            },
+            frequency,
+            mode,
+            width: mode.bandwidth(),
+            message,
+            longest: Duration::from_secs(20),
         }
     }
 
     #[test]
     fn morse_code_becomes_a_recording_that_can_be_played() {
-        let plan = plan("morse", Message::Morse("CQ TEST".into(), 20.0), Mode::Nfm);
-        let folder = plan.folder.clone();
-        let test = TestTransmission::start(plan, 1.0).unwrap();
-        let path = loop {
-            if let Some(done) = test.state().done {
-                break done.unwrap();
-            }
-            std::thread::sleep(Duration::from_millis(10));
-        };
+        let message = Message::Morse("CQ TEST".into(), 20.0);
+        let (plan, folder) = test_plan("morse", message, Mode::Nfm);
+        let test = Transmission::start(plan, 1.0).unwrap();
+        let path = finish(&test).unwrap().unwrap();
         let band = band_in(&path).unwrap();
         assert_eq!(band.center, 145_470_000.0);
         let seconds = morse::key("CQ TEST", 20.0).len() as f64 / AUDIO_RATE as f64;
@@ -286,13 +768,228 @@ mod tests {
     #[test]
     fn says_what_cannot_be_sent() {
         let start = |message, mode| {
-            let plan = plan("refused", message, mode);
-            let folder = plan.folder.clone();
-            assert!(TestTransmission::start(plan, 1.0).is_err());
+            let (plan, folder) = test_plan("refused", message, mode);
+            assert!(Transmission::start(plan, 1.0).is_err());
             assert!(!folder.exists());
         };
         start(Message::Voice(None), Mode::Cw);
         start(Message::Voice(None), Mode::Wfm);
         start(Message::Morse(" % ".into(), 20.0), Mode::Cw);
+        start(Message::Sound(Arc::new([])), Mode::Usb);
+    }
+
+    #[test]
+    fn keeps_the_signal_when_it_raises_the_rate() {
+        for rate in [240_000, 960_000, 2_400_000] {
+            let mut raise = Raise::new(rate).unwrap();
+            let turn = |i: usize, rate: u32| {
+                let part = (3_000.0 * i as f64 / f64::from(rate)).fract();
+                Complex32::from_polar(1.0, (part * std::f64::consts::TAU) as f32)
+            };
+            let signal: Vec<_> = (0..24_000).map(|i| turn(i, CHANNEL_RATE)).collect();
+            let mut raised = Vec::new();
+            for block in signal.chunks(777) {
+                raise.process(block, &mut raised);
+            }
+            assert_eq!(raised.len(), signal.len() * (rate / CHANNEL_RATE) as usize);
+            let end = &raised[raised.len() / 2..];
+            let start = raised.len() / 2;
+            let (mut re, mut im, mut all) = (0.0, 0.0, 0.0);
+            for (i, x) in end.iter().enumerate() {
+                let own = x * turn(start + i, rate).conj();
+                re += f64::from(own.re);
+                im += f64::from(own.im);
+                all += f64::from(x.norm_sqr());
+            }
+            let count = end.len() as f64;
+            let (own, all) = ((re * re + im * im) / count / count, all / count);
+            assert!((own - 1.0).abs() < 0.01, "{rate}: {own}");
+            assert!((all - own).abs() < 1e-3, "{rate}: {}", all - own);
+        }
+        assert!(Raise::new(1_000_000).is_none());
+    }
+
+    #[test]
+    fn hears_its_own_tone_through_the_satellite() {
+        // The converter at the dish makes 739 MHz of 10489 MHz.
+        let shift = 8_089.5e6 - 9_750e6;
+        let setup = Setup {
+            shift,
+            echo: 0.01,
+            sky: Some(Box::new(|rate, center, count| {
+                let mut sky = Transponder::new(rate, 739.75e6 - center, 45.0);
+                sky.block(count)
+            })),
+            ..Default::default()
+        };
+        let (radio, engine, _sound) = connect(setup, 739.7e6);
+        assert!(radio.is_silent());
+        let message = Message::Sound(tone(1_500.0, 2.0).into());
+        let plan = on_air(&engine, 739.7e6 - shift, Mode::Usb, message);
+        let sent = Transmission::start(plan.clone(), 1.0).unwrap();
+        assert!(engine.aerial().unwrap().is_used());
+        assert!(Transmission::start(plan, 1.0).is_err(), "one at a time");
+        let mut best = 0.0f32;
+        while sent.state().done.is_none() {
+            std::thread::sleep(Duration::from_millis(20));
+            let heard = engine.heard();
+            let loudest = (0..heard.len()).max_by(|a, b| heard[*a].total_cmp(&heard[*b]));
+            if let Some(at) = loudest.filter(|_| sent.state().seconds > 0.7) {
+                let hz = at as f32 * crate::HEARD_STEP;
+                if (hz - 1_500.0).abs() < 40.0 {
+                    best = best.max(heard[at] + 100.0);
+                }
+            }
+        }
+        assert_eq!(sent.state().done, Some(Ok(None)));
+        assert!(best > 0.0, "the own tone was not heard");
+        assert!(radio.is_silent());
+        assert!(!engine.aerial().unwrap().is_used());
+    }
+
+    #[test]
+    fn power_and_frequency_follow() {
+        let (radio, engine, _sound) = connect(Setup::default(), 435.1e6);
+        let feed = SoundFeed::tones();
+        let plan = on_air(&engine, 435.1e6, Mode::Usb, Message::Stream(feed.clone()));
+        let sent = Transmission::start(plan, 1.0).unwrap();
+        let mut sound = tone(1_000.0, 20.0).into_iter();
+        let mut play = |seconds: f32| {
+            for _ in 0..(seconds * 50.0) as usize {
+                feed.push(&sound.by_ref().take(PIECE).collect::<Vec<_>>());
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        };
+        play(0.5);
+        let level = |signal: &[Complex32]| {
+            let end = &signal[signal.len() - 9_600..];
+            (end.iter().map(|x| x.norm_sqr()).sum::<f32>() / end.len() as f32).sqrt()
+        };
+        let loud = level(&radio.take_aired());
+        sent.set_power(-20.0);
+        // A little beside: the radio itself stays where it is.
+        sent.set_frequency(435.102e6);
+        radio.take_commands();
+        play(0.5);
+        let commands = radio.take_commands();
+        let moves = |c: &String| c.contains("WRITE") && c.contains("altvoltage1 frequency");
+        assert!(!commands.iter().any(moves), "{commands:?}");
+        let signal = radio.take_aired();
+        let quiet = level(&signal);
+        assert!((quiet / loud - 0.1).abs() < 0.02, "{quiet} {loud}");
+        // 1 kHz in the upper sideband, 2 kHz higher.
+        let end = &signal[signal.len() - 9_600..];
+        let turn: f32 = end.windows(2).map(|x| (x[1] * x[0].conj()).arg()).sum();
+        let hz = turn / (end.len() - 1) as f32 / std::f32::consts::TAU * 960e3;
+        assert!((hz - 3_000.0).abs() < 60.0, "{hz}");
+        sent.set_frequency(435.3e6);
+        play(0.3);
+        assert!(radio.take_commands().iter().any(moves));
+        feed.end();
+        assert_eq!(finish(&sent), Ok(None));
+        assert!(radio.is_silent());
+    }
+
+    #[test]
+    fn stops_when_told_when_the_sound_breaks_off_and_when_it_is_too_long() {
+        let (radio, engine, _sound) = connect(Setup::default(), 435.1e6);
+        let start = |message, longest| {
+            let mut plan = on_air(&engine, 435.1e6, Mode::Usb, message);
+            plan.longest = Duration::from_secs_f32(longest);
+            let sent = Transmission::start(plan, 1.0).unwrap();
+            until("on the air", || !radio.is_silent());
+            sent
+        };
+        let long = || Message::Sound(tone(1_000.0, 20.0).into());
+        let sent = start(long(), 20.0);
+        let cut = Instant::now();
+        sent.cut();
+        until("silent", || radio.is_silent());
+        assert!(cut.elapsed() < Duration::from_millis(500));
+        assert_eq!(finish(&sent), Ok(None));
+
+        let sent = start(long(), 0.3);
+        assert_eq!(finish(&sent), Ok(None));
+        assert!(radio.is_silent() && sent.state().seconds < 0.4);
+
+        // Nobody ends this feed: the network to it is gone.
+        let sent = start(Message::Stream(SoundFeed::voice()), 20.0);
+        assert!(finish(&sent).unwrap_err().contains("broke off"));
+        assert!(radio.is_silent());
+
+        // Closing the app ends it too.
+        drop(start(long(), 20.0));
+        assert!(radio.is_silent());
+    }
+
+    #[test]
+    fn a_wrong_clock_is_corrected() {
+        let (radio, engine, _sound) = connect(Setup::default(), 435.1e6);
+        let message = Message::Morse("E".into(), 20.0);
+        let mut plan = on_air(&engine, 2_400.25e6, Mode::Cw, message);
+        if let Way::Air { correction_ppm, .. } = &mut plan.way {
+            *correction_ppm = 10.0;
+        }
+        finish(&Transmission::start(plan, 1.0).unwrap()).unwrap();
+        // Told 24 kHz less, because its clock is fast.
+        let told = radio.value("ad9361-phy OUTPUT altvoltage1 frequency");
+        assert_eq!(told.as_deref(), Some("2400225998"));
+        let mut signal = radio.take_aired();
+        signal.retain(|x| x.norm() > 0.5);
+        assert!(!signal.is_empty(), "the key was down");
+    }
+
+    #[test]
+    fn what_was_sent_can_be_understood() {
+        let (radio, engine, _sound) = connect(Setup::default(), 435.1e6);
+        engine.set_sample_rate(2_400_000, false);
+        until("the new rate", || {
+            let place = "cf-ad9361-dds-core-lpc OUTPUT voltage0 sampling_frequency";
+            radio.value(place).as_deref() == Some("2400000")
+        });
+        let message = Message::Sound(tone(1_000.0, 0.8).into());
+        let plan = on_air(&engine, 435.1e6, Mode::Nfm, message);
+        finish(&Transmission::start(plan, 1.0).unwrap()).unwrap();
+        let signal = radio.take_aired();
+        let mut sound = Vec::new();
+        Demodulator::new(2_400_000, Mode::Nfm).process(&signal, &mut sound);
+        let part = &sound[sound.len() / 2..sound.len() / 2 + 4_800];
+        let crossings = part
+            .windows(2)
+            .filter(|x| x[0] < 0.0 && x[1] >= 0.0)
+            .count();
+        assert!((98..=102).contains(&crossings), "{crossings}");
+    }
+
+    #[test]
+    fn the_beacon_is_held_while_sending() {
+        let shift = 8_089.5e6 - 9_750e6;
+        let mut sky: Option<(f64, Transponder)> = None;
+        let setup = Setup {
+            shift,
+            echo: 0.02,
+            sky: Some(Box::new(move |rate, center, count| {
+                if sky.as_ref().is_none_or(|s| s.0 != center) {
+                    sky = Some((center, Transponder::new(rate, 739.753e6 - center, 45.0)));
+                }
+                sky.as_mut().unwrap().1.block(count)
+            })),
+            ..Default::default()
+        };
+        let (_radio, engine, _sound) = connect(setup, 739.7e6);
+        engine.watch_transponder(Some(739.75e6));
+        let locked = || {
+            engine.transponder().is_some_and(
+                |r| matches!(r.lock, BeaconLock::Locked(hz) if (hz - 739.753e6).abs() < 30.0),
+            )
+        };
+        until("locked", locked);
+        let message = Message::Sound(tone(1_500.0, 2.0).into());
+        let plan = on_air(&engine, 739.703e6 - shift, Mode::Usb, message);
+        let sent = Transmission::start(plan, 1.0).unwrap();
+        while sent.state().done.is_none() {
+            assert!(locked());
+            std::thread::sleep(Duration::from_millis(20));
+        }
     }
 }
