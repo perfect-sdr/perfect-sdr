@@ -20,7 +20,7 @@ const PSK: f64 = 145.2015e6;
 const APRS: f64 = 144.8e6;
 
 /// The signals with their frequencies, each followed by a pause.
-fn radio(mut signals: Vec<(f64, Vec<Complex32>)>) -> String {
+pub fn radio(mut signals: Vec<(f64, Vec<Complex32>)>) -> String {
     let own = f64::from(AUDIO_RATE);
     for (_, signal) in &mut signals {
         signal.resize(signal.len() + AUDIO_RATE as usize / 2, Complex32::default());

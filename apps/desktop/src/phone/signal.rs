@@ -79,6 +79,12 @@ impl Station {
                 s.show_with_receiver(Screen::Logbook);
                 s.edit("Call");
             }),
+            div()
+                .flex_none()
+                .px(px(SIDES))
+                .py(px(10.0))
+                .child(self.send_picture_rows(|id, label, on| chip(id, label, on), cx))
+                .into_any_element(),
             caption("Saved pictures").into_any_element(),
         ];
         let room = if lies { area.0 - wide } else { area.0 };

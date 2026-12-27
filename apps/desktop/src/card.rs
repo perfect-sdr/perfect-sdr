@@ -1015,6 +1015,33 @@ impl Design {
     }
 }
 
+/// White words with a dark edge on nothing, at the top of a picture of this size.
+pub fn lettered(width: u32, height: u32, words: &str) -> Option<Pixmap> {
+    let words = words.trim();
+    if words.is_empty() {
+        return None;
+    }
+    let (w, h) = (width as f32, height as f32);
+    // Capitals are up to 0.75 of their height wide.
+    let size = (h * 0.13).min(w * 0.94 / (words.chars().count() as f32 * 0.7));
+    let line = size * 0.18;
+    let common = format!(
+        "x=\"{}\" y=\"{}\" font-family=\"Roboto\" font-weight=\"700\" font-size=\"{size}\" text-anchor=\"middle\"",
+        w / 2.0,
+        size * 1.1,
+    );
+    let words = escape(words);
+    let svg = format!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{width}\" height=\"{height}\">\
+         <text {common} fill=\"#000\" stroke=\"#000\" stroke-width=\"{line}\" stroke-linejoin=\"round\">{words}</text>\
+         <text {common} fill=\"#fff\">{words}</text></svg>"
+    );
+    let tree = Tree::from_str(&svg, &options(Vec::new())).ok()?;
+    let mut pixels = Pixmap::new(width, height)?;
+    resvg::render(&tree, Transform::default(), &mut pixels.as_mut());
+    Some(pixels)
+}
+
 /// The name is also the name of the file.
 pub fn check_name(name: &str) -> Result<(), String> {
     if name.is_empty() || files::clean(name).trim().is_empty() {

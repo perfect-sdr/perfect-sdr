@@ -1053,13 +1053,20 @@ impl Station {
                     .whitespace_nowrap()
                     .text_size(px(normal() + 2.0))
                     .text_color(rgb(hue().text_strong))
-                    .child(if blank { dim(empty) } else { div().child(text) })
+                    // While one types, the end of a long text is in sight.
+                    .when(editing, |d| d.justify_end())
                     .child(
-                        div()
-                            .flex_none()
-                            .w(px(2.0))
-                            .h(px(tight(19.0)))
-                            .when(caret, |d| d.bg(rgb(hue().text_strong))),
+                        row()
+                            .min_w_full()
+                            .when(editing, |d| d.flex_none())
+                            .child(if blank { dim(empty) } else { div().child(text) })
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .w(px(2.0))
+                                    .h(px(tight(19.0)))
+                                    .when(caret, |d| d.bg(rgb(hue().text_strong))),
+                            ),
                     ),
             )
             .on_click(Self::act(cx, move |s| s.edit(name)))

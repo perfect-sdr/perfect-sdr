@@ -114,7 +114,7 @@ pub fn connected(cx: &mut TestAppContext) -> (Running, Told) {
 
 /// Waits until the tool says this about the radio.
 #[track_caller]
-fn until(app: &mut Running, what: &str, done: impl Fn(&Value) -> bool) {
+pub fn until(app: &mut Running, what: &str, done: impl Fn(&Value) -> bool) {
     for _ in 0..400 {
         std::thread::sleep(Duration::from_millis(20));
         app.wait(0.05);

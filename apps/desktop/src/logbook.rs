@@ -67,13 +67,20 @@ impl Station {
                     .size_full()
                     .overflow_hidden()
                     .whitespace_nowrap()
-                    .child(if blank { dim(empty) } else { div().child(text) })
+                    // While one types, the end of a long text is in sight.
+                    .when(editing, |d| d.justify_end())
                     .child(
-                        div()
-                            .flex_none()
-                            .w(px(1.0))
-                            .h(px(15.0))
-                            .when(caret, |d| d.bg(rgb(hue().text_strong))),
+                        row()
+                            .min_w_full()
+                            .when(editing, |d| d.flex_none())
+                            .child(if blank { dim(empty) } else { div().child(text) })
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .w(px(1.0))
+                                    .h(px(15.0))
+                                    .when(caret, |d| d.bg(rgb(hue().text_strong))),
+                            ),
                     ),
             )
             .on_click(Self::act(cx, move |s| s.edit(name)))

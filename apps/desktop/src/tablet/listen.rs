@@ -79,7 +79,7 @@ impl Station {
 
     /// The text of Morse code, below the waterfall.
     pub(super) fn morse(&self, cx: &mut Context<Self>) -> Option<Div> {
-        let strip = self.morse_strip(chip("clear morse", "Clear", false), cx)?;
+        let strip = self.morse_strip(chip, cx)?;
         Some(strip.mt(px(8.0)).rounded(px(tight(14.0))))
     }
 

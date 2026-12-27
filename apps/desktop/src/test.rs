@@ -13,6 +13,7 @@ mod ft8;
 mod logbook;
 mod on_air;
 mod online_logs;
+mod outgoing;
 mod own;
 mod radio;
 mod radios;

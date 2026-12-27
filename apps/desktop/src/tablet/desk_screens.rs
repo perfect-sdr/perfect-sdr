@@ -657,6 +657,11 @@ impl Station {
             .gap(px(8.0))
             .child(picture)
             .child(controls)
+            .child(
+                card()
+                    .flex_none()
+                    .child(self.send_picture_rows(|id, label, on| chip(id, label, on), cx)),
+            )
             .child(self.saved_card(width, cx).min_h(px(110.0)))
     }
 

@@ -146,12 +146,12 @@ impl Station {
             .filter(move |c| c.call == call && !fixing.contains(&c.id))
     }
 
-    pub(super) fn known_as(&self, call: &str, what: fn(&Contact) -> &String) -> String {
+    pub fn known_as(&self, call: &str, what: fn(&Contact) -> &String) -> String {
         let known = self.earlier(call).map(what).find(|t| !t.is_empty());
         known.cloned().unwrap_or_default()
     }
 
-    pub(super) fn quick_line(&self) -> Line {
+    pub fn quick_line(&self) -> Line {
         Line::read(self.text(LINE), |call| self.known_as(call, |c| &c.name))
     }
 

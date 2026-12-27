@@ -428,7 +428,7 @@ impl Station {
         }
 
         // Things to do that are only beside a list, in a menu or on a key.
-        let more: [Extra; 19] = [
+        let more: [Extra; 24] = [
             ("Look up callsign", "Awards", "Look up", |s| {
                 s.show(Screen::Awards);
                 s.edit(crate::lookup::FIND);
@@ -464,6 +464,39 @@ impl Station {
                 "Digital modes",
                 crate::digital::SWITCH,
                 Self::clear_digital,
+            ),
+            (
+                "Write a text to send",
+                "Send",
+                crate::outgoing::TEXT,
+                Self::write_text,
+            ),
+            (
+                crate::outgoing::STOP,
+                "Send",
+                crate::outgoing::TEXT,
+                Self::stop_outgoing,
+            ),
+            (
+                crate::outgoing::PLACE,
+                "Send",
+                crate::outgoing::PLACE,
+                |s| {
+                    let result = s.send_aprs_place();
+                    s.or_say(result);
+                },
+            ),
+            (
+                "Choose a picture to send",
+                "Send",
+                "Send a picture",
+                Self::choose_picture_to_send,
+            ),
+            (
+                "Send the picture",
+                "Send",
+                "Send a picture",
+                Self::press_send_picture,
             ),
             ("Tune up", "Frequency", "Tune up or down", |s| s.nudge(1.0)),
             ("Tune down", "Frequency", "Tune up or down", |s| {
@@ -568,6 +601,17 @@ impl Station {
             };
             let run = move |s: &mut Self| s.save_files(form);
             all.push(Function::new(name, "Logbook", help, Kind::Do, run));
+        }
+        for (number, name) in crate::ready::READY.into_iter().enumerate() {
+            let run = move |s: &mut Self| s.send_ready(number);
+            let name = format!("Send {}", name.to_lowercase());
+            all.push(Function::new(
+                name,
+                "Send",
+                crate::outgoing::TEXT,
+                Kind::Do,
+                run,
+            ));
         }
         let run = Self::look_for_satellite;
         let (name, group) = ("Add satellite", "Satellites");

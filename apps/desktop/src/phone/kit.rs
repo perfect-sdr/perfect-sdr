@@ -488,11 +488,14 @@ impl Station {
                     .flex_1()
                     .min_w_0()
                     .overflow_hidden()
+                    .whitespace_nowrap()
                     .justify_end()
                     .text_size(px(16.0))
                     .child(match blank {
                         true => div().text_color(rgb(hue().text_faint)).child(empty),
-                        false => div().child(text),
+                        // While one types, the end of a long text is in sight.
+                        false if editing => div().flex_none().child(text),
+                        false => div().min_w_0().truncate().child(text),
                     })
                     .child(self.caret(editing, 18.0)),
             )

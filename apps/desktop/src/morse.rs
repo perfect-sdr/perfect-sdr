@@ -43,8 +43,12 @@ impl Station {
         }
     }
 
-    /// The strip with the text. `clear` is the button in the style of the screen, which empties it.
-    pub fn morse_strip(&self, clear: Stateful<Div>, cx: &mut Context<Self>) -> Option<Div> {
+    /// The strip with the text. `chip` makes a button in the style of the screen.
+    pub fn morse_strip(
+        &self,
+        chip: impl Fn(&'static str, &'static str, bool) -> Stateful<Div>,
+        cx: &mut Context<Self>,
+    ) -> Option<Div> {
         let rx = self.receiver()?;
         let is_heard = self.audible(rx.device).is_some_and(|a| a.id == rx.id);
         let reading = self.morse_of(rx.device).filter(|_| is_heard)?;
@@ -101,20 +105,30 @@ impl Station {
                     .text_size(px(small()))
                     .whitespace_nowrap(),
             );
+        let read = div()
+            .flex()
+            .flex_none()
+            .items_start()
+            .gap(px(tight(12.0)))
+            .child(about)
+            .child(place)
+            .when(!is_empty, |d| {
+                d.child(
+                    chip("clear morse", "Clear", false).on_click(Self::act(cx, Self::clear_morse)),
+                )
+            })
+            .children(self.write_button(&chip, cx));
         Some(
             div()
                 .flex()
+                .flex_col()
                 .flex_none()
-                .items_start()
-                .gap(px(tight(12.0)))
+                .gap(px(tight(8.0)))
                 .px(px(tight(14.0)))
                 .py(px(tight(8.0)))
                 .bg(rgb(hue().panel))
-                .child(about)
-                .child(place)
-                .when(!is_empty, |d| {
-                    d.child(clear.on_click(Self::act(cx, Self::clear_morse)))
-                }),
+                .child(read)
+                .children(self.write_rows(&chip, cx)),
         )
     }
 

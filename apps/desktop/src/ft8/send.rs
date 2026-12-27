@@ -57,7 +57,7 @@ const RATE: u32 = 48_000;
 /// The sound card of a transceiver is opened and the radio is keyed in this time, in seconds.
 const KEYED: f64 = 0.4;
 /// The names that radios have for USB with sound from a computer, the usual first.
-const DATA: [&str; 6] = ["USB-D", "DATA-U", "PKTUSB", "DIGU", "DATA-USB", "DIG-U"];
+pub const DATA: [&str; 6] = ["USB-D", "DATA-U", "PKTUSB", "DIGU", "DATA-USB", "DIG-U"];
 
 /// Where the messages go.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

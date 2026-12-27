@@ -1257,6 +1257,11 @@ dim(crate::phone::KINDS)
             crate::remote::DATA => crate::remote::AMOUNTS,
             transceiver::FOLLOW => transceiver::FOLLOWS,
             digital::MODE => return digital::modes(),
+            crate::sstv_send::MODE => {
+                return perfect_sdr_engine::PictureMode::ALL
+                    .map(|m| m.label())
+                    .to_vec();
+            }
             rotor::TYPE => rotor::TYPES,
             rotor::BAUD => rotor::BAUDS,
             rotor::AXES => rotor::AXES_ALL,

@@ -5029,6 +5029,7 @@ dependencies = [
  "resvg",
  "ring",
  "rmcp",
+ "rtrb",
  "rustls",
  "serde_json",
  "tokio",

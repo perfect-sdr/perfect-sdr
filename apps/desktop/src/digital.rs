@@ -7,8 +7,8 @@ use std::cell::RefCell;
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, App, Context, Div, ObjectFit, RenderImage, SharedString, Stateful, canvas, div,
-    img, point, prelude::*, px, rgb,
+    AnyElement, App, Context, Div, ObjectFit, RenderImage, SharedString, Stateful, div, img,
+    prelude::*, px, rgb,
 };
 use perfect_sdr_engine::{
     DIGITAL_ROWS, Digital, DigitalMode, DigitalReading, DigitalWork, HeardPacket, PacketKind,
@@ -20,6 +20,7 @@ use serde_json::{Value, json};
 use crate::choice::At;
 use crate::dialogs::Item;
 use crate::orbit::compass;
+use crate::ready::READY;
 use crate::rotor::bearing;
 use crate::screen::mhz;
 use crate::station::*;
@@ -83,10 +84,15 @@ pub const ABOUT: &[(&str, &str)] = &[
     (MODE, "Has to be the one of the station"),
     (BAND, "All signals of the mode at once"),
     (REVERSED, "For signals that are upside down"),
+    (crate::sstv_send::MODE, "How SSTV pictures are sent"),
+    (
+        crate::sstv_send::WORDS,
+        "At the top of every picture you send",
+    ),
 ];
 
 pub const NOTE: &str = "The radio reads near the frequency of the receiver on the Listen screen. FT8 and FT4 have a screen of their own. \
-     Everything is only received so far.";
+     Text can also be sent, with a radio or a transceiver that transmits; without one it goes into a recording.";
 
 pub fn settings() -> Vec<(&'static str, Item)> {
     vec![
@@ -95,6 +101,15 @@ pub fn settings() -> Vec<(&'static str, Item)> {
         (BAND, Item::Check),
         (REVERSED, Item::Check),
     ]
+    .into_iter()
+    .chain([("Texts to send with one press", Item::Heading)])
+    .chain(READY.map(|name| (name, Item::Text("Name: text"))))
+    .chain([
+        ("Pictures", Item::Heading),
+        (crate::sstv_send::MODE, Item::Options),
+        (crate::sstv_send::WORDS, Item::Text("{mycall}")),
+    ])
+    .collect()
 }
 
 /// Everything that can be read.
@@ -276,7 +291,7 @@ fn painted(reading: &DigitalReading) -> Arc<RenderImage> {
 }
 
 impl Station {
-    fn digital_work(&self) -> DigitalWork {
+    pub fn digital_work(&self) -> DigitalWork {
         work(self.option(MODE), self.is_on(BAND))
     }
 
@@ -288,7 +303,7 @@ impl Station {
     }
 
     /// Distance of the signal from the dial.
-    fn digital_offset(&self, rx: &Receiver) -> f64 {
+    pub fn digital_offset(&self, rx: &Receiver) -> f64 {
         let work = self.digital_work();
         match self.digital.chosen {
             Some((id, mode, chosen, offset)) if (id, mode, chosen) == (rx.id, rx.mode, work) => {
@@ -562,29 +577,7 @@ impl Station {
                 d.cursor_pointer()
                     .on_click(Self::act(cx, |s| s.digital.large = !s.digital.large))
             });
-        let places = self.places.clone();
-        let mode = chip(MODE, self.option(MODE), false)
-            .relative()
-            .child(" ▾")
-            .child(
-                canvas(
-                    move |bounds, _, _| {
-                        places.borrow_mut().insert(Place::Opener(MODE), bounds);
-                    },
-                    |_, (), _, _| {},
-                )
-                .absolute()
-                .top_0()
-                .left_0()
-                .size_full(),
-            )
-            .on_click(Self::act(cx, |s| {
-                let place = s.places.borrow().get(&Place::Opener(MODE)).copied();
-                s.popup = place.map(|p| Popup {
-                    name: MODE,
-                    position: point(p.left(), p.bottom() + px(4.0)),
-                });
-            }));
+        let mode = self.option_chip(MODE, &chip, cx);
         let switch = |key: &'static str, label: &'static str, cx: &mut Context<Self>| {
             chip(key, label, self.is_on(key)).on_click(Self::act(cx, move |s| s.toggle(key)))
         };
@@ -617,6 +610,9 @@ impl Station {
                     .flex()
                     .flex_none()
                     .gap(px(tight(8.0)))
+                    .when(rx.mode != Mode::Cw, |d| {
+                        d.children(self.write_button(&chip, cx))
+                    })
                     .when(!is_empty, |d| {
                         d.child(
                             chip("clear digital", "Clear", false)
@@ -638,7 +634,10 @@ impl Station {
                 .py(px(tight(8.0)))
                 .bg(rgb(hue().panel))
                 .child(head)
-                .child(body),
+                .child(body)
+                .when(rx.mode != Mode::Cw, |d| {
+                    d.children(self.write_rows(&chip, cx))
+                }),
         )
     }
 
@@ -659,6 +658,7 @@ impl Station {
             "on": self.is_on(SWITCH),
             "mode": self.option(MODE),
             "dial_hz": rx.frequency,
+            "sending": self.outgoing_state(),
         });
         let more = match work {
             DigitalWork::Text(mode) => json!({

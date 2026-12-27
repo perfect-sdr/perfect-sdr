@@ -383,6 +383,8 @@ pub enum FileWish {
     SyncFolder,
     /// For the card editor.
     CardPicture,
+    /// For SSTV.
+    PictureToSend,
 }
 
 /// What a question in the middle of the window is about.
@@ -955,7 +957,8 @@ impl Station {
             | FileWish::Restore
             | FileWish::RestoreExactly
             | FileWish::Recording
-            | FileWish::CardPicture => choose(Choice::Open),
+            | FileWish::CardPicture
+            | FileWish::PictureToSend => choose(Choice::Open),
             FileWish::SyncFolder => choose(Choice::Folder),
             FileWish::Export => {
                 let path = std::env::temp_dir().join(self.export_name());
@@ -981,6 +984,10 @@ impl Station {
             }
             FileWish::Recording => self.play_chosen(&path),
             FileWish::CardPicture => self.use_picture(&path),
+            FileWish::PictureToSend => {
+                let result = self.picture_to_send(&path);
+                self.or_say(result);
+            }
             FileWish::SyncFolder => self.use_sync_folder(&path),
         }
     }
@@ -1035,7 +1042,7 @@ impl Station {
                 })
                 .detach();
             }
-            FileWish::Recording | FileWish::CardPicture => {
+            FileWish::Recording | FileWish::CardPicture | FileWish::PictureToSend => {
                 let plays = matches!(wish, FileWish::Recording);
                 let paths = cx.prompt_for_paths(PathPromptOptions {
                     files: true,
@@ -1049,6 +1056,10 @@ impl Station {
                         match chosen {
                             Ok(Ok(Some(paths))) => match paths.first() {
                                 Some(path) if plays => this.play_chosen(path),
+                                Some(path) if wish == FileWish::PictureToSend => {
+                                    let result = this.picture_to_send(path);
+                                    this.or_say(result);
+                                }
                                 Some(path) => this.use_picture(path),
                                 None => {}
                             },

@@ -1324,8 +1324,15 @@ pub fn text(key: &str) -> &'static str {
         .chain(crate::online_logs::HELP)
         .chain(crate::log_tools::HELP)
         .chain(crate::transceiver::HELP)
-        .chain(crate::digital::HELP);
+        .chain(crate::digital::HELP)
+        .chain(crate::outgoing::HELP)
+        .chain(crate::sstv_send::HELP);
     let found = all.find(|t| t.0 == key).map(|t| t.1);
+    let found = found.or_else(|| {
+        crate::ready::READY
+            .contains(&key)
+            .then_some(crate::ready::HELP)
+    });
     found.unwrap_or_else(|| crate::modules::help(key))
 }
 

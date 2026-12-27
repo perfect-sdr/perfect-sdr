@@ -274,7 +274,8 @@ kept in the settings folder, so everything also works without internet, for abou
 
 ### Send on the air
 
-An ADALM-Pluto, Pluto+ or HackRF sends the voice and Morse code from the Transmit part of the Listen screen and from the satellites.
+An ADALM-Pluto, Pluto+ or HackRF sends the voice and Morse code from the Transmit part of the Listen screen and from the satellites. It also sends FT8,
+digital modes, APRS and SSTV pictures.
 Everything is recorded only, as a test, until you switch on **Send on the air** there. The switch is off at every start, needs your callsign, and
 no program can switch it on through MCP. You need an amateur radio license that is valid where you are.
 
@@ -542,6 +543,7 @@ In CW the Listen screen writes down the Morse code you hear, below the waterfall
 - `<SK>` is the end of a contact, `<KN>` means that only the called station shall answer, `<AS>` asks to wait, and `<HH>` is a
   mistake of the sender.
 - Volume, squelch and noise reduction do not affect it. Very weak signals and crowded frequencies give wrong letters.
+- **Write** opens a line for text to send in Morse code, see [Sending text](#sending-text). A transceiver uses its own keyer and speed.
 
 ### FT8 and FT4
 
@@ -595,6 +597,22 @@ the text appears below the waterfall of the Listen screen. The sound stays as it
 
 JS8 is left out, because there is no description of it that may be used here.
 
+#### Sending text
+
+**Write** opens a line below the text that is read. What you type there is sent with Enter, in the chosen mode at the marked place in the
+waterfall, or in Morse code while the receiver is in CW. You can go on typing while it is sent.
+
+- It goes out with an SDR that can transmit, after "Send on the air" was switched on, or with a transceiver, after "Allow
+  transmitting" was. Both are off at every start. The transceiver is tuned to the receiver's frequency and put into its data
+  mode. Without either it goes into a recording. Escape or **Stop** ends it at once.
+- Eight **ready texts** are sent with a press on their button or with F1 to F8. Change them in Settings > Digital modes. Words in
+  braces are filled in: `{mycall}`, `{myname}`, `{myplace}`, `{mygrid}`, `{mypower}` and `{myantenna}` about your station, `{call}`,
+  `{name}` and `{rst}` from the line for a new contact, `{exchange}` from the contest, `{date}` and `{time}` in UTC. They can be typed
+  into the line too.
+- In USB and LSB the signal has to lie 300 to 2700 Hz beside the frequency.
+- With APRS, type the callsign of a station to send it a message, or none for a status that everybody sees. **Position** sends the
+  place of your grid locator. Packets are sent with 1200 baud in NFM and with 300 baud in USB, but not with 9600 baud.
+
 ### SSTV pictures
 
 Tune to a station that sends pictures, for example the ISS on 145.800 MHz in NFM. The SSTV screen draws each picture while it
@@ -608,6 +626,10 @@ the picture.
 - **Beginning missed**: the app usually finds out the mode from the lines after a few seconds, and draws from the first line it
   heard. If the signal is too weak for that, choose the mode by hand under Picture mode.
 - **Corrected by themselves**: slant, a receiver that is up to 200 Hz off the frequency, and gaps when the network loses samples.
+
+To send a picture, choose a JPEG or PNG file or a saved picture under **Send a picture**. It is cut to the size of the mode, in any of the
+modes above, and your callsign is written at its top. It leaves the same way as [text](#sending-text). Modes that take longer than
+"Longest transmission" in Settings > Transmit need a higher value there.
 
 To decode a WAV recording of the app, without the app:
 
@@ -631,7 +653,7 @@ In this folder Claude Code finds it by itself (`.mcp.json`), elsewhere:
 claude mcp add --transport http perfect-sdr http://127.0.0.1:7373/mcp
 ```
 
-An assistant can read the state, update the app, scan bands, use radios, receivers, screens, switches and options, search and change the logbook and the memories, find and run every function that Ctrl+K knows, look at SSTV pictures, read, call and answer in FT8 and FT4, measure and record the sound of
+An assistant can read the state, update the app, scan bands, use radios, receivers, screens, switches and options, search and change the logbook and the memories, find and run every function that Ctrl+K knows, look at and send SSTV pictures, read and send digital modes and APRS, read, call and answer in FT8 and FT4, measure and record the sound of
 each side, measure and identify signals, and take pictures of the window (only on Linux). For everything else it can click and type in the window.
 Without a password any program on this computer can connect while it is on. With an **MCP password** they have to send it, and
 **Add to Claude Code** copies a command that does. No web page can connect, and no other computer unless you allow it: enter its
@@ -749,7 +771,6 @@ python3 scripts/check_licenses.py
 
 - Mono only, no RDS.
 - 0.5 to 1766 MHz with an RTL-SDR v3, 24 to 1766 MHz with most others. The RTL-SDR Blog V4 is not supported on shortwave.
-- SSTV pictures can be received, but not sent.
 - When signals are identified, weak AM can look like a bare carrier, and weak data is often only recognized as data. Signals of sample radios cannot be identified.
 - When you rewind, a satellite that moves fast is heard with the Doppler shift of now, so it can be a little off the frequency. Sample radios have no past.
 - Levels of a real radio are relative to its full scale (dB, not dBm), and the S-meter is not calibrated.

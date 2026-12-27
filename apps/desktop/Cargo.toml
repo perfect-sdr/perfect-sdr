@@ -32,6 +32,7 @@ perfect-sdr-tailnet.workspace = true
 perfect-sdr-upload.workspace = true
 resvg.workspace = true
 ring.workspace = true
+rtrb.workspace = true
 rmcp.workspace = true
 rustls.workspace = true
 serde_json.workspace = true

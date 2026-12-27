@@ -241,12 +241,14 @@ impl Station {
     fn picture_controls(&self, cx: &mut Context<Self>) -> Stateful<Div> {
         let (places, picture_modes) = (self.picture_places(cx), self.picture_modes(cx));
         let volume = self.receiver().map_or(0.0, |r| r.volume);
+        let send = self.send_picture_rows(|id, label, on| chip(id, label, on), cx);
         let controls = card()
             .id("picture controls")
             .pr(px(tight(18.0)))
             .flex_initial()
             .min_h_0()
             .overflow_y_scroll()
+            .child(send)
             .when(self.has_receiver_here(), |d| {
                 d.child(self.large_digits(330.0, cx))
             })

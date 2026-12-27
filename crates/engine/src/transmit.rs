@@ -102,6 +102,11 @@ impl SoundFeed {
         feed.last = Instant::now();
     }
 
+    /// Samples that are not sent yet.
+    pub fn waiting(&self) -> usize {
+        lock(&self.feed).sound.len()
+    }
+
     /// There is no more. The transmission ends when all was sent.
     pub fn end(&self) {
         lock(&self.feed).ended = true;

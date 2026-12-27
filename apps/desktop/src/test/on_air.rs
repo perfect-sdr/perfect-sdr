@@ -20,7 +20,7 @@ fn sending(state: &Value) -> &Value {
 }
 
 /// With a callsign, and the only radio is this one.
-fn connected(cx: &mut TestAppContext, radio: &MadeUp) -> Running {
+pub fn connected(cx: &mut TestAppContext, radio: &MadeUp) -> Running {
     let mut app = Running::start(cx, Device::Computer);
     app.call("set", json!({"values": {"Callsign": "Q0AAA"}}));
     connect(&mut app, radio);
@@ -38,13 +38,13 @@ fn connect(app: &mut Running, radio: &MadeUp) {
 }
 
 /// Like the person in front of the app does.
-fn allow(app: &mut Running) -> bool {
+pub fn allow(app: &mut Running) -> bool {
     app.look(|s| s.toggle(ON_AIR));
     app.wait(0.1);
     app.look(|s| s.sends_on_air())
 }
 
-fn listen(app: &mut Running, hz: f64, mode: &str) {
+pub fn listen(app: &mut Running, hz: f64, mode: &str) {
     app.call("radio", json!({"center_hz": hz + 200e3}));
     app.call("receiver", json!({"frequency_hz": hz, "mode": mode}));
     app.wait(0.2);

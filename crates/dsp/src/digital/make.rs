@@ -116,6 +116,10 @@ impl Sender {
         is_seen
     }
 
+    pub fn mode(&self) -> Mode {
+        self.mode
+    }
+
     /// Letters that are not in the signal yet.
     pub fn waiting(&self) -> usize {
         self.letters.iter().filter(|l| **l != b'\r').count()

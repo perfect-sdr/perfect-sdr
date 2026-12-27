@@ -838,6 +838,8 @@ pub struct Station {
     pub ft8: crate::ft8::Ft8,
     /// What is read from data, see `digital.rs`.
     pub digital: crate::digital::Desk,
+    /// What is sent as text, packets and pictures, see `outgoing.rs`.
+    pub outgoing: crate::outgoing::Outgoing,
     /// The strip with the text of Morse code was made larger.
     pub morse_large: bool,
     /// Device of the radio that is being recorded, for each of [`RECORDINGS`].
@@ -1165,6 +1167,7 @@ impl Station {
             ft8: Default::default(),
             pictures: Default::default(),
             digital: Default::default(),
+            outgoing: Default::default(),
             morse_large: false,
             recording: [None; 2],
             tests: Default::default(),
@@ -1248,6 +1251,7 @@ impl Station {
             .into_iter()
             .chain(rotor::OPTIONS)
             .chain(crate::digital::OPTIONS)
+            .chain(crate::sstv_send::OPTIONS)
             .collect(),
             choices: HashMap::new(),
             records,
@@ -1320,6 +1324,9 @@ impl Station {
         };
         station.prepare_scan();
         station.texts.extend(log_tools::texts());
+        station.texts.extend(crate::ready::texts());
+        let words = (crate::sstv_send::WORDS, "{mycall}".to_string());
+        station.texts.extend([words]);
         station.options.extend(log_tools::options());
         station.reload_cards();
         station.defaults = station.defaults();
@@ -1487,6 +1494,7 @@ impl Station {
         self.at(At::On(Screen::Receive), Self::follow_transceiver);
         self.follow_rotator();
         self.follow_digital(cx);
+        self.follow_outgoing();
         self.at(At::On(Screen::Satellites), Self::note_transponder);
         self.at(At::On(self.talking_screen()), Self::follow_transponder);
         self.follow_propagation(cx);
@@ -3432,6 +3440,11 @@ impl Station {
                         cards::NAME => self.card_name_typed(),
                         _ if schedule::FIELDS.contains(&field) => self.add_typed_plan(),
                         transmit::TEXT => self.send_morse(),
+                        crate::outgoing::TEXT | crate::outgoing::TO => {
+                            // The next line follows.
+                            self.editing = Some(crate::outgoing::TEXT);
+                            self.send_typed();
+                        }
                         rotor::TURN => self.turn_antenna_as_typed(),
                         cluster::CALL | cluster::COMMENT => self.send_typed_spot(),
                         cluster::LINE => self.send_typed_line(),
@@ -3478,6 +3491,7 @@ impl Station {
                     | cluster::CALL
                     | cluster::ALARM
                     | crate::lookup::FIND
+                    | crate::outgoing::TO
             ) {
                 *text = perfect_sdr_logbook::capitals(text);
             }
@@ -3503,6 +3517,9 @@ impl Station {
         if pressed == "escape" && self.is_ft8_sending() {
             return self.stop_ft8();
         }
+        if pressed == "escape" && self.is_outgoing() {
+            return self.stop_outgoing();
+        }
         if pressed == "escape" && self.is_on_air() {
             return self.stop_sending();
         }
@@ -3511,6 +3528,15 @@ impl Station {
         }
         if pressed == "enter" && event.keystroke.modifiers.secondary(cx) && self.can_send_here() {
             return self.send_or_stop();
+        }
+        if self.has_memory_keys()
+            && !event.keystroke.modifiers.modified()
+            && let Some(number) = pressed
+                .strip_prefix('f')
+                .and_then(|n| n.parse::<usize>().ok())
+            && (1..=8).contains(&number)
+        {
+            return self.send_ready(number - 1);
         }
         if let Some(field) = self.editing {
             return self.edit_key(field, event, cx);

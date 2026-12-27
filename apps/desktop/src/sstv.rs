@@ -72,6 +72,11 @@ pub struct Pictures {
     changed: bool,
     /// Files that were written once more since then, because their picture has grown.
     grown: Vec<PathBuf>,
+    /// The picture that will be sent, and whether it is on its way.
+    pub to_send: Option<crate::sstv_send::ToSend>,
+    pub is_sending: bool,
+    /// What was drawn for one that is gone.
+    pub unused: Vec<Arc<RenderImage>>,
 }
 
 /// Takes what is known about a file out of the list, unless the file is another one by now.
@@ -141,7 +146,7 @@ fn png(picture: &Picture) -> Result<Vec<u8>, String> {
 }
 
 /// For the screen, which wants blue first.
-fn rendered(picture: image::RgbImage) -> Arc<RenderImage> {
+pub fn rendered(picture: image::RgbImage) -> Arc<RenderImage> {
     let (width, height) = picture.dimensions();
     let pixels = picture.pixels().flat_map(|p| [p[2], p[1], p[0], 255]);
     let image = image::RgbaImage::from_raw(width, height, pixels.collect()).expect("same size");
@@ -170,6 +175,7 @@ impl Station {
 
     /// Fetches new rows and saves pictures that are complete. Runs with every tick.
     pub fn follow_pictures(&mut self, cx: &mut App) {
+        self.follow_picture_to_send(cx);
         let mut finished = Vec::new();
         for radio in &self.radios {
             let Source::Live { engine, .. } = &radio.source else {
@@ -460,6 +466,9 @@ pub struct Shown {
 
 impl Station {
     pub fn shown_picture(&self) -> Shown {
+        if let Some(shown) = self.shown_to_send() {
+            return shown;
+        }
         let radio = self.current();
         if let Some((path, image)) = &self.pictures.open {
             let label = time_label(name(path), &date());
@@ -564,6 +573,7 @@ impl Station {
             .current()
             .and_then(|r| self.pictures.live.get(&r.device));
         self.pictures.open.is_some()
+            || self.pictures.to_send.is_some()
             || live
                 .is_some_and(|l| (l.saved.as_ref()).is_some_and(|s| s.1 == l.received.picture.rows))
     }

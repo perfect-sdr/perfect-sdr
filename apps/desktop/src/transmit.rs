@@ -487,6 +487,7 @@ impl Station {
 
     /// Ends what is being sent, at once if it is on the air.
     pub fn stop_sending(&mut self) {
+        self.forget_queue();
         if let Some((sent, _)) = &self.tests.now {
             match self.tests.air.is_some() {
                 true => sent.cut(),
@@ -606,8 +607,10 @@ impl Station {
     }
 
     pub fn send_morse(&mut self) {
-        let message = Message::Morse(self.text(TEXT).to_string(), self.morse_speed());
-        self.send_or_say(message);
+        match self.fill_in(self.text(TEXT), "CW") {
+            Ok(text) => self.send_or_say(Message::Morse(text, self.morse_speed())),
+            Err(why) => self.say(why),
+        }
     }
 
     /// Receives the last test.
@@ -638,7 +641,7 @@ impl Station {
             return;
         };
         test.set_gain(gain);
-        let (state, mut place) = (test.state(), *place);
+        let (state, place) = (test.state(), *place);
         let Some(done) = state.done else { return };
         self.tests.now = None;
         self.tests.air = None;
@@ -650,9 +653,6 @@ impl Station {
             // It was on the air, and everybody could hear it.
             Ok(None) => {}
             Ok(Some(path)) => {
-                if !self.tests.speaks {
-                    place.mode = Mode::Cw;
-                }
                 self.say(match phone() {
                     true => "The test is recorded. Touch Play to hear it".into(),
                     false => format!("Test recorded, {}. Press Listen to receive it", name(&path)),

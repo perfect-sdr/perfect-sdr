@@ -52,7 +52,7 @@ impl Station {
         let top = self.listen_top(cx);
         let frequency = self.frequency_box(width, cx);
         let below = self.receiver().is_some().then(|| self.listen_buttons(cx));
-        let morse = self.morse_strip(chip("clear morse", "Clear", false), cx);
+        let morse = self.morse_strip(chip, cx);
         let digital = self.digital_strip(chip, cx);
         if lies {
             let controls = column()
