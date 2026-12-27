@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.40.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.39.0...v0.40.0) (2026-12-27)
+
+
+### Features
+
+* **desktop:** control and key transceivers over cable and network ([cbba46c](https://github.com/perfect-sdr/perfect-sdr/commit/cbba46c0f19a050184721a708021c72bbecb3360))
+* **rig:** control transceivers with their own commands, flrig and OmniRig ([5976f61](https://github.com/perfect-sdr/perfect-sdr/commit/5976f6131984a4fd8b74695fe461dc300ce652ea))
+
 ## [0.39.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.38.0...v0.39.0) (2026-12-27)
 
 
