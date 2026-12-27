@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.29.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.28.0...v0.29.0) (2026-12-27)
+
+
+### Features
+
+* write down Morse code while listening in CW ([c7a7f63](https://github.com/perfect-sdr/perfect-sdr/commit/c7a7f6358ace8c6c64e308398817e92815b67bb3))
+
 ## [0.28.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.27.0...v0.28.0) (2026-12-27)
 
 
