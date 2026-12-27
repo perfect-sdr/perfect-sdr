@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.33.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.32.0...v0.33.0) (2026-12-27)
+
+
+### Features
+
+* **desktop:** send contacts to online logs and fetch confirmations ([c2ea030](https://github.com/perfect-sdr/perfect-sdr/commit/c2ea030d49048c102dcefe15d0ab356f250dab1d))
+
 ## [0.32.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.31.0...v0.32.0) (2026-12-27)
 
 
