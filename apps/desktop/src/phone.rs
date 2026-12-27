@@ -35,7 +35,7 @@ mod settings;
 mod signal;
 mod sky;
 mod spots;
-mod tape;
+pub mod tape;
 pub mod tools;
 
 use globe::Globe;

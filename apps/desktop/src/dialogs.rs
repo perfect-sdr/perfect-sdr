@@ -1303,6 +1303,7 @@ dim(crate::phone::KINDS)
             passes::REMIND => &["Off", "2 min", "5 min", "10 min", "30 min"],
             passes::RECORD_AS | schedule::RECORD => passes::RECORD_CHOICES,
             schedule::REPEAT => schedule::REPEATS,
+            crate::away::KEPT => crate::away::KEPT_CHOICES,
             schedule::MODE => return Mode::ALL.map(|m| m.label()).to_vec(),
             _ if let Some(all) = crate::cluster::entries(name) => return all,
             _ => {

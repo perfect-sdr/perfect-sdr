@@ -980,7 +980,23 @@ const TEXTS: &[(&str, &str)] = &[
     ),
     (
         "Scheduled MHz",
-        "The frequency on the air. Your radio has to reach it.",
+        "The frequency on the air. Your radio has to reach it. For a remote station it may be several with spaces between them.",
+    ),
+    (
+        "Recordings at a station",
+        "What your station at home records by itself, also while no app is connected. Listen to it, fetch it or delete it here.",
+    ),
+    (
+        "Record at the station",
+        "Everything makes one long recording. Only when somebody talks leaves out silence, and each signal becomes a file of its own.",
+    ),
+    (
+        "Most space at the station",
+        "The recordings never take more than this. There is always some space left on the disk for the computer itself.",
+    ),
+    (
+        "When the station is full",
+        "Stop records nothing more until there is space. Delete the oldest makes space, but never touches the ones with a star.",
     ),
     (
         "Scheduled mode",

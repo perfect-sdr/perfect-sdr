@@ -366,6 +366,78 @@ const TOOLS: &[Tool] = &[
         ],
     ),
     tool(
+        "station_recordings",
+        false,
+        "What a remote station records by itself, also while no app is connected: plans, files, and its disk. Adds and ends \
+         recordings, of several frequencies at once if one radio reaches them, and fetches files to this device. The \
+         station is asked in the background: call it again with list a second later to see what became of it, in last, now \
+         and files.",
+        &[
+            (
+                "action",
+                "string",
+                "list (default), record, stop (ends one that runs), remove (deletes a plan), delete (a file for good), keep \
+                 (a file is never deleted by itself), fetch, play, or settings",
+            ),
+            (
+                "station",
+                "string",
+                "Its name or address. Default: the one used last",
+            ),
+            ("id", "integer", "For stop and remove: of the plan"),
+            (
+                "file",
+                "string",
+                "For delete, keep, fetch and play: its name in the list",
+            ),
+            ("on", "boolean", "For keep. Default: true"),
+            (
+                "frequencies_hz",
+                "array",
+                "For record: numbers on the air. Default: that of the receiver",
+            ),
+            (
+                "mode",
+                "string",
+                "For record, as in schedule. Default: that of the receiver",
+            ),
+            (
+                "minutes",
+                "integer",
+                "For record. Default: until it is stopped, or 60 with a time",
+            ),
+            (
+                "time",
+                "string",
+                "For record: UTC time of the start, as 21:47. Without it, it begins now",
+            ),
+            ("date", "string", "UTC date, as 2026-12-24. Default: today"),
+            ("repeat", "string", "Once (default), Daily or Weekly"),
+            ("record", "string", "Sound (default), Spectrum or Both"),
+            (
+                "only_signals",
+                "boolean",
+                "Records only while there is a signal, each into a file of its own",
+            ),
+            ("radio", "string", "Id of the radio at the station"),
+            (
+                "limit_gb",
+                "number",
+                "For settings: the most space of all recordings, 0 is no limit",
+            ),
+            (
+                "delete_oldest",
+                "boolean",
+                "For settings: whether the oldest recordings go when it is full",
+            ),
+            (
+                "folder",
+                "string",
+                "For settings: folder of one of the disks in the list",
+            ),
+        ],
+    ),
+    tool(
         "remote_stations",
         true,
         "Remote stations in this network: computers beside a radio that run perfect-sdr-station. If searching is true, ask \
@@ -1735,6 +1807,10 @@ impl Station {
                 let (action, file) = (given.text("action")?, given.text("file")?);
                 let seconds = given.number("seconds")?;
                 return self.playback_command(action.as_deref(), file.as_deref(), seconds);
+            }
+            "station_recordings" => {
+                let given = Value::Object(given.0.clone());
+                return self.away_command(&given);
             }
             "schedule" => {
                 let mode = match given.text("mode")? {

@@ -23,6 +23,7 @@ use perfect_sdr_engine::{
 use perfect_sdr_orbit::Location;
 
 use crate::address::{self, Finder};
+use crate::away::{self, Away};
 use crate::borders::{Border, Pull};
 use crate::cards::{self, Cards};
 use crate::catalog::{self, Catalog};
@@ -928,6 +929,7 @@ pub struct Station {
     pub directory: Directory,
     /// Stations somewhere else, see `remote.rs`.
     pub distant: Remote,
+    pub away: Away,
     pub streets: Streets,
     pub propagation: Propagation,
     pub transponder: Transponder,
@@ -1237,6 +1239,7 @@ impl Station {
                 (schedule::MODE, "NFM"),
                 (schedule::RECORD, "Sound"),
                 (schedule::REPEAT, "Once"),
+                (away::KEPT, away::EVERYTHING),
                 ("Audio format", "FLAC"),
                 (rewind::KEEP, "1 min"),
                 (rewind::LEAD, "5 s"),
@@ -1322,6 +1325,7 @@ impl Station {
             finder: Finder::default(),
             directory: Directory::default(),
             distant: Remote::default(),
+            away: Away::default(),
             streets: Streets::default(),
             propagation: Propagation::new(),
             transponder: Transponder::default(),
@@ -3497,7 +3501,7 @@ impl Station {
                         crate::phone::NEW | crate::phone::PORT => self.connect_typed(),
                         layouts::NAME => self.save_typed_layout(),
                         cards::NAME => self.card_name_typed(),
-                        _ if schedule::FIELDS.contains(&field) => self.add_typed_plan(),
+                        _ if schedule::FIELDS.contains(&field) => _ = self.add_typed_plan(),
                         transmit::TEXT => self.send_morse(),
                         crate::outgoing::TEXT | crate::outgoing::TO => {
                             // The next line follows.

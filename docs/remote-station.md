@@ -60,6 +60,18 @@ takes the band when it connects.
 
 If the station has several radios, they stand below it on the page Remote access once it is connected, each with a button of its own.
 
+### Recording at the station
+
+The station records by itself, also while no app is connected. In the app, open **Recordings** and choose the station instead of this device:
+
+- **Record what I hear** begins at once and goes on until you stop it, also when you close the app.
+- **Plan a recording** begins at a time in UTC: once, daily or weekly. Several frequencies are recorded at once if one radio reaches them together.
+- **Only when somebody talks** leaves out silence. Each signal becomes a file of its own.
+- Files are played, downloaded, deleted, or marked with a star, so that they are never deleted by themselves.
+- Choose the disk, for example one on USB, and how much space recordings may take. When it is full, the station stops, or deletes the oldest ones.
+
+A recording goes before moving the band: who tunes away while one runs is told about it, and can stop it. What did not work is listed below the files.
+
 ### Start it with the computer
 
 On Linux with systemd, put this into `~/.config/systemd/user/perfect-sdr-station.service`, with the path of the program:

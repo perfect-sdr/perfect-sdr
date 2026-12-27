@@ -129,7 +129,12 @@ impl Station {
             };
             lines.push(dim(text).py(px(tight(8.0))).into_any_element());
         }
-        let plans = self.plans();
+        let away = self.away_lines(cx);
+        let is_own = away.is_none();
+        if let Some(away) = away {
+            lines = away;
+        }
+        let plans = if is_own { self.plans() } else { Vec::new() };
         if !plans.is_empty() {
             lines.push(above("Planned").pt(px(tight(9.0))).into_any_element());
         }
@@ -166,6 +171,10 @@ impl Station {
             .min_h_0()
             .pt(px(2.0))
             .gap(px(0.0))
+            .children(
+                self.place_choice(cx)
+                    .map(|c| c.flex_none().py(px(tight(8.0)))),
+            )
             .child(self.scrolls("recordings", list, cx))
     }
 
@@ -245,6 +254,7 @@ impl Station {
                         26.0,
                         hue().selected_text,
                     ))
+                    .named(if paused { "Play" } else { "Pause" })
                     .on_click(Self::act(cx, Self::toggle_playing)),
             )
             .child(
@@ -284,7 +294,6 @@ impl Station {
     }
 
     pub(super) fn plan_sheet(&self, cx: &mut Context<Self>) -> Div {
-        let count = self.plans().len();
         let head = row()
             .flex_none()
             .gap(px(tight(8.0)))
@@ -300,10 +309,9 @@ impl Station {
             .child(
                 chip("add", "Add", MAIN)
                     .h(px(tight(44.0)))
-                    .on_click(Self::act(cx, move |s| {
-                        s.add_typed_plan();
+                    .on_click(Self::act(cx, |s| {
                         // It stays open if something is wrong with it.
-                        if s.plans().len() > count {
+                        if s.add_typed_plan() {
                             s.tablet.sheet = None;
                             s.editing = None;
                         }
@@ -333,6 +341,7 @@ impl Station {
         });
         column()
             .child(head)
+            .children(self.place_choice(cx))
             .child(columns(3, when))
             .child(self.named_field("Frequency, MHz", FREQUENCY, "145.8", cx))
             .children(known.flatten())
@@ -342,12 +351,13 @@ impl Station {
             .child(self.option_segments(RECORD, cx).bg(rgb(hue().panel)))
             .child(above("Repeat"))
             .child(self.option_segments(REPEAT, cx).bg(rgb(hue().panel)))
+            .children(self.away_choices(cx))
             .child(
-                dim(format!(
+                dim(self.away_remark().unwrap_or(format!(
                     "It is {} UTC. Perfect SDR has to be open and a radio connected when the time comes. The receiver of the \
                      Listen screen is tuned then, and goes back afterwards.",
                     &clock()[..5]
-                ))
+                )))
                 .text_size(px(small()))
                 .line_height(px(wide(18.0))),
             )

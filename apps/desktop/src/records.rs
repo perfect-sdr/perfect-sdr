@@ -394,6 +394,8 @@ pub enum Ask {
     DeleteContact(String),
     DeleteMemory(String),
     DeleteRecording(PathBuf),
+    /// A file at the chosen station.
+    DeleteAway(String),
     DeleteCardDesign(String),
     RemoveCallsign(String),
     SaveCards,
@@ -741,6 +743,13 @@ impl Station {
                     "Delete",
                 )
             }
+            Some(Ask::DeleteAway(name)) => (
+                format!(
+                    "Delete the recording {} at the station? It cannot be brought back.",
+                    crate::away::name_of(name)
+                ),
+                "Delete",
+            ),
             Some(Ask::DeleteCardDesign(name)) => (
                 format!("Delete the card design {name}? It cannot be brought back."),
                 "Delete",
@@ -808,6 +817,7 @@ impl Station {
             Some(Ask::DeleteContact(id)) => self.delete_contact(&id),
             Some(Ask::DeleteMemory(id)) => self.delete_memory(&id),
             Some(Ask::DeleteRecording(path)) => self.delete_recording(&path),
+            Some(Ask::DeleteAway(name)) => self.delete_away(&name),
             Some(Ask::DeleteCardDesign(name)) => self.delete_design(&name),
             Some(Ask::RemoveCallsign(id)) => self.remove_callsign(&id),
             Some(Ask::SaveCards) => self.save_cards(cx),

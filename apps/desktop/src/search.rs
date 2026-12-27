@@ -441,7 +441,7 @@ impl Station {
         }
 
         // Things to do that are only beside a list, in a menu or on a key.
-        let more: [Extra; 25] = [
+        let more: [Extra; 26] = [
             ("Look up callsign", "Awards", "Look up", |s| {
                 s.show(Screen::Awards);
                 s.edit(crate::lookup::FIND);
@@ -451,6 +451,12 @@ impl Station {
                 "Recordings",
                 "Sample signals",
                 Self::play_sample,
+            ),
+            (
+                crate::away::PAGE,
+                "Recordings",
+                crate::away::PAGE,
+                Self::show_away,
             ),
             ("Log contact", "Logbook", "Log contact", Self::start_contact),
             ("Talk through QO-100", "Satellites", "Go to", |s| {
