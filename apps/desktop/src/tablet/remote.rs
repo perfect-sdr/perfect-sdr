@@ -25,6 +25,7 @@ impl Station {
                         .children(deed),
                 )
                 .child(line().child(two_lines(sharing::PASSWORD, self.sharing_password())))
+                .child(self.switch_row(sharing::MAY_SEND, sharing::MAY_SEND, cx))
             })
     }
 

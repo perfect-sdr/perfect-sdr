@@ -21,6 +21,8 @@ use crate::{config, remote, tailscale};
 pub const ON: &str = "Share this radio";
 pub const STATE: &str = "Shared radio";
 pub const PASSWORD: &str = "Password for other devices";
+/// Lets them send with it too. Off after each start.
+pub const MAY_SEND: &str = "Other devices may transmit";
 /// Which radio it is, so that it is the same one after a start.
 pub const RADIO: &str = "Address of the shared radio";
 
@@ -64,6 +66,30 @@ impl Station {
             None => self.say("Connect the radio to this computer first, and choose its receiver"),
         }
         found
+    }
+
+    /// The switch [`MAY_SEND`]. Somebody has to answer for what is sent, so no program presses it.
+    pub fn let_others_send(&mut self, on: bool) {
+        if on && self.remote {
+            return self.say("Only a person can allow transmitting, in the app");
+        }
+        if on && !self.is_on(ON) {
+            return self.say("Switch on Share this radio first");
+        }
+        match on {
+            true => self.on.insert(MAY_SEND),
+            false => self.on.remove(MAY_SEND),
+        };
+        self.follow_permission();
+    }
+
+    fn follow_permission(&mut self) {
+        if !self.is_on(ON) {
+            self.on.remove(MAY_SEND);
+        }
+        if let Some(station) = self.distant.sharing.station() {
+            station.allow_sending(self.is_on(MAY_SEND));
+        }
     }
 
     /// What the station has to be, or nothing if the radio is not shared.
@@ -111,6 +137,7 @@ impl Station {
 
     /// Starts and ends the station as the switches say. Runs with every refresh.
     pub fn follow_sharing(&mut self) {
+        self.follow_permission();
         if self
             .distant
             .sharing
@@ -220,6 +247,7 @@ impl Station {
         json!({
             "on": self.is_on(ON),
             "state": self.sharing_words(),
+            "others_may_transmit": self.is_on(MAY_SEND),
             "used_by": self.distant.sharing.station().and_then(Shack::guest),
             "waiting_for_person_at": page,
         })

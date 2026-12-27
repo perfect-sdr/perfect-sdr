@@ -13,13 +13,14 @@ use std::time::{Duration, Instant};
 
 use perfect_sdr_dsp::Mode;
 use perfect_sdr_remote::{
-    About, Decoder, Link, Message, Mouth, Quality, State, View, Wanted, Way, dial_by,
+    About, Decoder, Link, Message, Mouth, Quality, Sender, State, View, Wanted, Way, dial_by,
 };
 
 use crate::history::value;
 use crate::pictures::Order;
+use crate::transmit::Far;
 use crate::{
-    Command, Connection, Event, SAMPLE_RATES, SPECTRUM_QUEUE, SpectrumFrame, Worker, lock,
+    Aerial, Command, Connection, Event, SAMPLE_RATES, SPECTRUM_QUEUE, SpectrumFrame, Worker, lock,
 };
 
 /// Time until a lost connection is tried again.
@@ -245,11 +246,34 @@ impl Worker {
             status.receiver = state.receiver;
         }
         drop(status);
+        let sender = state
+            .sender
+            .filter(|_| has_radio && state.problem.is_none());
         self.set_connection(match state.problem {
             Some(problem) => Connection::Retrying(problem),
             None if has_radio => Connection::Connected,
             None => Connection::Connecting,
         });
+        self.station_sends_with(sender);
+    }
+
+    /// Keeps the same aerial while the station is there, because something may be sent with it.
+    fn station_sends_with(&mut self, sender: Option<Sender>) {
+        let mouth = self
+            .session
+            .as_ref()
+            .and_then(|s| s.talk.as_ref()?.mouth.clone());
+        let mut aerial = lock(&self.shared.aerial);
+        *aerial = match (sender, mouth, aerial.take()) {
+            (Some(sender), _, Some(aerial)) => {
+                if let Some(far) = aerial.far() {
+                    far.tell(sender);
+                }
+                Some(aerial)
+            }
+            (Some(sender), Some(mouth), None) => Some(Aerial::of_station(Far::new(mouth, sender))),
+            _ => None,
+        };
     }
 
     fn play_from_station(&mut self, sound: Vec<f32>, level_db: f32, open: bool) {

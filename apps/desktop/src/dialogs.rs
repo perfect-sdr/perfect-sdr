@@ -101,7 +101,11 @@ pub fn items(page: &str, way: &str) -> Vec<(&'static str, Item)> {
     let mut all = all_items(page, way);
     let updates = ["Update", crate::update::BY_ITSELF];
     all.retain(|(name, _)| crate::update::ASKS || !updates.contains(name));
-    let shares = [crate::sharing::ON, crate::sharing::STATE];
+    let shares = [
+        crate::sharing::ON,
+        crate::sharing::MAY_SEND,
+        crate::sharing::STATE,
+    ];
     all.retain(|(name, _)| !crate::MOBILE || !shares.contains(name));
     all
 }
@@ -137,6 +141,7 @@ fn all_items(page: &str, way: &str) -> Vec<(&'static str, Item)> {
                 State(Station::tailscale_words, Station::tailscale_deed),
             ),
             (crate::sharing::ON, Check),
+            (crate::sharing::MAY_SEND, Check),
             (
                 crate::sharing::STATE,
                 State(Station::sharing_words, Station::sharing_deed),

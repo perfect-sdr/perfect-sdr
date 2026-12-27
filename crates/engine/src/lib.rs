@@ -36,7 +36,8 @@ use std::time::{Duration, Instant, SystemTime};
 
 pub use audio::{
     AudioOutput, AudioReceiver, Delay, Device as SoundDevice, Ear, Microphone, OutputState, Over,
-    OverState, Playback, Recording, Side, Sound, Voice, Wish, microphones, use_no_devices,
+    OverState, Playback, Recording, Side, Sound, Voice, Wish, microphones, speakers,
+    use_no_devices,
 };
 use digital::Reader;
 pub use digital::{Digital, DigitalReading, HeardPacket, Work as DigitalWork};

@@ -35,6 +35,11 @@ pub fn microphones() -> Vec<Device> {
     Host::new().list().map(|l| l.1).unwrap_or_default()
 }
 
+/// Everything that can play.
+pub fn speakers() -> Vec<Device> {
+    Host::new().list().map(|l| l.0).unwrap_or_default()
+}
+
 pub(super) struct Host {
     /// Knows the default.
     usual: cpal::Host,

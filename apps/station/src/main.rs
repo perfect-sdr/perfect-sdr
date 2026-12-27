@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Duration;
 
-use perfect_sdr_engine::{microphones, usb};
+use perfect_sdr_engine::{microphones, speakers, usb};
 use perfect_sdr_station::Station;
 use perfect_sdr_station::config::{self, Config};
 use perfect_sdr_tailnet::State;
@@ -19,7 +19,10 @@ a file with the settings and a password, and says where it is.
   --config FILE   use this file with the settings
   --tailscale     reach the station from everywhere with your own Tailscale account: shows a page to
                   sign in, once
-  --sounds        show the sound cards that can hear a transceiver
+  --transmitting on|off
+                  let those who use the station that runs transmit with its radio, or stop them. It is
+                  off again after each start
+  --sounds        show the sound cards that can hear a transceiver, and those that lead to one
   --sticks        show the receivers on USB
   --version       show the version
   --help          show this text";
@@ -54,6 +57,7 @@ fn main() -> ExitCode {
 fn run() -> Result<(), String> {
     let mut path: Option<PathBuf> = None;
     let mut tailscale = false;
+    let mut transmitting = None;
     let mut arguments = std::env::args_os().skip(1);
     while let Some(argument) = arguments.next() {
         match argument.to_str() {
@@ -61,9 +65,19 @@ fn run() -> Result<(), String> {
                 path = Some(arguments.next().ok_or("--config needs a file")?.into());
             }
             Some("--tailscale") => tailscale = true,
+            Some("--transmitting") => {
+                transmitting = match arguments.next().as_ref().and_then(|a| a.to_str()) {
+                    Some("on") => Some(true),
+                    Some("off") => Some(false),
+                    _ => return Err("--transmitting needs on or off".into()),
+                };
+            }
             Some("--sounds") => {
                 for device in microphones() {
                     println!("{}\n    sound = {:?}", device.name, device.id);
+                }
+                for device in speakers() {
+                    println!("{}\n    send_sound = {:?}", device.name, device.id);
                 }
                 return Ok(());
             }
@@ -94,11 +108,25 @@ fn run() -> Result<(), String> {
     let path = path
         .or_else(config::usual_path)
         .ok_or("There is no home folder. Name a file with --config")?;
+    if let Some(allowed) = transmitting {
+        config::permit(&path, allowed)?;
+        println!(
+            "{}",
+            match allowed {
+                true =>
+                    "Those who use the station that runs now may transmit, until it ends or --transmitting off. You answer for it.",
+                false => "Nobody transmits with the station now.",
+            }
+        );
+        return Ok(());
+    }
     let is_new = !path.exists();
     if tailscale {
         config::switch_tailscale_on(&path)?;
     }
     let config = Config::load(&path)?;
+    // Each start begins without the permission.
+    config::permit(&path, false)?;
     let station = Station::start(&config)?;
     println!("Settings: {}", path.display());
     if is_new {
@@ -111,9 +139,15 @@ fn run() -> Result<(), String> {
     );
     // Ctrl+C or the system ends it. The radio and the app notice that their connections are closed.
     let mut told = None;
+    let permission = config::permission(&path);
     loop {
+        let allowed = permission.exists();
+        if allowed != station.allows_sending() {
+            station.allow_sending(allowed);
+            println!("Transmitting: {}", if allowed { "allowed" } else { "off" });
+        }
+        std::thread::sleep(Duration::from_millis(500));
         let Some(tailnet) = station.tailnet() else {
-            std::thread::park();
             continue;
         };
         let state = tailnet.state();
@@ -134,6 +168,5 @@ fn run() -> Result<(), String> {
             }
             told = Some(state);
         }
-        std::thread::sleep(Duration::from_millis(500));
     }
 }

@@ -4,16 +4,20 @@
 //!
 //! The picture of the band is made of the sound. That shows only what passes the filter of the radio, a few kHz beside
 //! the frequency, and only in the modes in which a tone lies where the signal is.
+//!
+//! What it sends goes the other way: sound into the sound card of the radio, which is keyed meanwhile, and Morse code as text to its keyer.
 
 use std::time::{Duration, Instant};
 
 use perfect_sdr_dsp::{AUDIO_RATE, CW_PITCH, Complex32, Mode, Spectrum, Window};
-use perfect_sdr_engine::{Microphone, ReceiverInfo};
-use perfect_sdr_remote::{State, View, Wanted};
+use perfect_sdr_engine::{Microphone, Over, ReceiverInfo, SendInfo, Voice};
+use perfect_sdr_remote::{Order, State, Steer, View, Wanted, What};
 use perfect_sdr_rig::{self as rig, Connection, Rig};
+use rtrb::{Producer, RingBuffer};
 
 use crate::Radio;
 use crate::config::Transceiver as Config;
+use crate::sending::Progress;
 
 /// Of the sound, up to this many Hz are shown.
 const SHOWN: f64 = 4_000.0;
@@ -22,6 +26,12 @@ const BINS: usize = 8192;
 const S9: f32 = -50.0;
 /// Time until a sound card that is not there is looked for again.
 const PAUSE: Duration = Duration::from_secs(5);
+/// What it may be tuned to and sends on, in Hz. The radio itself knows better.
+const RANGE: (f64, f64) = (30e3, 1.3e9);
+/// The radio needs a moment from the key to the full power.
+const LEAD: Duration = Duration::from_millis(60);
+/// Something is wrong if it does not transmit after this time.
+const PATIENCE: Duration = Duration::from_secs(4);
 
 /// Gives the sound since the last time, or says that it is over.
 type Ears = Box<dyn FnMut() -> Option<Vec<f32>>>;
@@ -39,6 +49,29 @@ pub struct Transceiver {
     volume_db: f32,
     squelch_db: Option<f32>,
     views: Vec<View>,
+    /// The sound card that leads to the radio, empty if there is none, and how loud it plays.
+    way_out: (String, f32),
+    sending: Option<Sending>,
+}
+
+enum Phase {
+    /// The sound card is being opened.
+    Opening,
+    /// The radio was asked to transmit.
+    Keying,
+    /// It transmits the sound.
+    Sound,
+    /// Its keyer has the text.
+    Morse,
+}
+
+struct Sending {
+    over: Option<Over>,
+    /// Gone once there is no more sound.
+    sound: Option<Producer<f32>>,
+    phase: Phase,
+    since: Instant,
+    longest: Duration,
 }
 
 fn for_radio(mode: Mode) -> rig::Mode {
@@ -78,7 +111,10 @@ impl Transceiver {
             let mut microphone = Microphone::open(id)?;
             Ok(Box::new(move || microphone.take()) as Ears)
         };
-        Self::with(config.address.clone(), Box::new(open), config.volume_db)
+        let mut new = Self::with(config.address.clone(), Box::new(open), config.volume_db);
+        let gain = 10f32.powf(config.send_volume_db / 20.0);
+        new.way_out = (config.send_sound.clone(), gain);
+        new
     }
 
     fn with(
@@ -98,6 +134,66 @@ impl Transceiver {
             volume_db,
             squelch_db: None,
             views: Vec::new(),
+            way_out: Default::default(),
+            sending: None,
+        }
+    }
+
+    /// Goes on with what is being sent. True once it is finished.
+    fn step(&self, now: &mut Sending) -> Result<bool, String> {
+        let rig = self.rig.as_ref().ok_or("The transceiver is gone")?;
+        let status = rig.status();
+        if status.connection != Connection::Connected {
+            return Err("The transceiver is gone, so sending has ended".into());
+        }
+        let sound = now.over.as_ref().map(Over::state).unwrap_or_default();
+        if let Some(problem) = sound.problem {
+            return Err(problem);
+        }
+        let waited = now.since.elapsed();
+        let next = match now.phase {
+            Phase::Opening if sound.ready => {
+                rig.key(true, true)?;
+                Phase::Keying
+            }
+            Phase::Opening if waited > PATIENCE => {
+                return Err("The sound card of the transceiver does not answer".into());
+            }
+            Phase::Keying if status.keyed && waited >= LEAD => {
+                if let Some(over) = &now.over {
+                    over.begin();
+                }
+                Phase::Sound
+            }
+            Phase::Keying if waited > PATIENCE => {
+                return Err(rig
+                    .take_rejected()
+                    .unwrap_or("The transceiver does not transmit".into()));
+            }
+            Phase::Sound if sound.done => return Ok(true),
+            Phase::Sound if !status.keyed => {
+                return Err(rig
+                    .take_rejected()
+                    .unwrap_or("The transceiver has stopped transmitting".into()));
+            }
+            Phase::Morse if status.morse_left == 0 => {
+                return rig.take_rejected().map_or(Ok(true), Err);
+            }
+            Phase::Sound | Phase::Morse if waited > now.longest => {
+                return Err("The longest time for a transmission is over".into());
+            }
+            _ => return Ok(false),
+        };
+        (now.phase, now.since) = (next, Instant::now());
+        Ok(false)
+    }
+
+    /// Lets the radio go.
+    fn quiet(&mut self) {
+        self.sending = None;
+        if let Some(rig) = &self.rig {
+            rig.stop_sending();
+            rig.allow_sending(false);
         }
     }
 
@@ -140,6 +236,7 @@ impl Radio for Transceiver {
             self.rig = Some(Rig::connect(self.address.clone()));
         }
         if !on {
+            self.quiet();
             if let Some(rig) = self.rig.take() {
                 rig.close();
             }
@@ -186,7 +283,7 @@ impl Radio for Transceiver {
                 name: status.name.unwrap_or("Transceiver".into()),
                 gains: Vec::new(),
                 gain_count: 0,
-                range: (30e3, 1.3e9),
+                range: RANGE,
                 fixed: None,
                 bypass: false,
                 gain_is_fixed: true,
@@ -200,6 +297,7 @@ impl Radio for Transceiver {
             sample_rate: SHOWN as u32,
             width: None,
             delivery: 1.0,
+            sender: None,
         })
     }
 
@@ -242,6 +340,116 @@ impl Radio for Transceiver {
     fn views(&mut self) -> Vec<View> {
         std::mem::take(&mut self.views)
     }
+
+    fn sender(&mut self) -> Option<SendInfo> {
+        let status = self.rig.as_ref()?.status();
+        let portrait = &status.portrait;
+        let speaks = portrait.keys && !self.way_out.0.is_empty();
+        let can = status.connection == Connection::Connected && (speaks || portrait.morse);
+        can.then(|| SendInfo {
+            name: status.name.clone().unwrap_or("Transceiver".into()),
+            range: RANGE,
+            // Its power is set at the radio.
+            power: (0.0, 0.0),
+            duplex: false,
+        })
+    }
+
+    fn send(&mut self, order: &Order) -> Result<(), String> {
+        let (frequency, mode, status) = self.there().ok_or("The transceiver is gone")?;
+        let rig = self.rig.as_ref().ok_or("The transceiver is gone")?;
+        if (frequency - order.steer.frequency).abs() > 1.0 {
+            return Err("A transceiver sends only where it receives".into());
+        }
+        let is_morse = matches!(order.what, What::Morse(..));
+        if is_morse != (mode == Mode::Cw) {
+            return Err(match is_morse {
+                true => "Switch the transceiver to CW for Morse code",
+                false => "Choose another mode than CW for that",
+            }
+            .into());
+        }
+        let longest = Duration::from_secs_f64(order.longest);
+        let mut now = Sending {
+            over: None,
+            sound: None,
+            phase: Phase::Morse,
+            since: Instant::now(),
+            longest,
+        };
+        // What it did not want to do before is no reason for this.
+        let _ = rig.take_rejected();
+        rig.set_longest(longest);
+        match &order.what {
+            What::Morse(text, speed) => {
+                if status.portrait.controls.iter().any(|c| c.name == "speed") {
+                    rig.set("speed", f64::from(*speed))?;
+                }
+                rig.allow_sending(true);
+                rig.send_morse(text)?;
+            }
+            What::Voice | What::Tones => {
+                let (card, gain) = &self.way_out;
+                if card.is_empty() {
+                    return Err("The station has no sound card to the transceiver: send_sound in its settings".into());
+                }
+                let (sound, input) = RingBuffer::new(AUDIO_RATE as usize);
+                rig.allow_sending(true);
+                now.over = Some(Over::open(card, Voice::Live(input), *gain));
+                (now.sound, now.phase) = (Some(sound), Phase::Opening);
+            }
+        }
+        self.sending = Some(now);
+        Ok(())
+    }
+
+    fn speak(&mut self, sound: &[f32]) {
+        if let Some(way) = self.sending.as_mut().and_then(|s| s.sound.as_mut()) {
+            sound.iter().for_each(|x| _ = way.push(*x));
+        }
+    }
+
+    /// It is tuned like for receiving, and its power is set at the radio.
+    fn steer(&mut self, _: &Steer) {}
+
+    fn end(&mut self, at_once: bool) {
+        match &mut self.sending {
+            Some(now) if !at_once && now.over.is_some() => now.sound = None,
+            _ => self.quiet(),
+        }
+    }
+
+    fn sent(&mut self) -> Option<Progress> {
+        let mut now = self.sending.take()?;
+        let step = self.step(&mut now);
+        let on_air = matches!(now.phase, Phase::Sound | Phase::Morse);
+        let seconds = match on_air {
+            true => now.since.elapsed().as_secs_f64(),
+            false => 0.0,
+        };
+        let is_morse = matches!(now.phase, Phase::Morse);
+        let over = match step {
+            Ok(false) => {
+                self.sending = Some(now);
+                None
+            }
+            // The keyer may still be at the last letter.
+            Ok(true) if is_morse => Some(Ok(())),
+            Ok(true) => {
+                self.quiet();
+                Some(Ok(()))
+            }
+            Err(e) => {
+                self.quiet();
+                Some(Err(e))
+            }
+        };
+        Some(Progress {
+            seconds,
+            on_air,
+            over,
+        })
+    }
 }
 
 #[cfg(test)]
@@ -257,6 +465,16 @@ mod tests {
 
     /// A rigctld whose radio can be turned by hand too: frequency and mode.
     fn radio() -> (rig::Address, Arc<Mutex<(f64, String)>>) {
+        let (address, radio, _) = sending_radio();
+        (address, radio)
+    }
+
+    type Said = Arc<Mutex<Vec<String>>>;
+
+    /// The same one, and what it was told about sending.
+    fn sending_radio() -> (rig::Address, Arc<Mutex<(f64, String)>>, Said) {
+        let said = Said::default();
+        let (told, mut keyed) = (said.clone(), "0".to_string());
         let server = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = rig::Address::Rigctld(server.local_addr().unwrap().to_string());
         let radio = Arc::new(Mutex::new((7_100_000.0, "LSB".to_string())));
@@ -279,6 +497,18 @@ mod tests {
                         radio.1 = mode.to_string();
                         "RPRT 0\n".into()
                     }
+                    ["L", "?"] => "KEYSPD\nRPRT 0\n".into(),
+                    ["l", "KEYSPD"] => "20\n".into(),
+                    ["t"] => format!("{keyed}\n"),
+                    ["T", on] => {
+                        keyed = if *on == "0" { "0" } else { "1" }.into();
+                        told.lock().unwrap().push(format!("T {keyed}"));
+                        "RPRT 0\n".into()
+                    }
+                    ["b", ..] | ["L", "KEYSPD", _] => {
+                        told.lock().unwrap().push(line.clone());
+                        "RPRT 0\n".into()
+                    }
                     _ => "RPRT -1\n".into(),
                 };
                 if stream.write_all(answer.as_bytes()).is_err() {
@@ -286,7 +516,7 @@ mod tests {
                 }
             }
         });
-        (address, radio)
+        (address, radio, said)
     }
 
     /// Whistles at this many Hz, one block for each time it is asked.
@@ -367,6 +597,106 @@ mod tests {
         assert_eq!(state.frequency, 14.21e6);
         radio.switch(false);
         assert!(radio.hear().0.is_empty());
+    }
+
+    fn order(what: What, mode: Mode) -> Order {
+        Order {
+            number: 1,
+            what,
+            mode,
+            width: 2700.0,
+            steer: Steer {
+                frequency: 7.1e6,
+                power_db: 0.0,
+            },
+            longest: 60.0,
+        }
+    }
+
+    fn until(radio: &mut Transceiver, what: &str, done: impl Fn(&Progress) -> bool) -> Progress {
+        let end = Instant::now() + Duration::from_secs(8);
+        loop {
+            let progress = radio.sent().expect(what);
+            if done(&progress) {
+                return progress;
+            }
+            assert!(Instant::now() < end, "{what}: {progress:?}");
+            radio.speak(&[0.1; 240]);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    fn ready(mode: &str) -> (Transceiver, Said) {
+        perfect_sdr_engine::use_no_devices();
+        let (address, there, said) = sending_radio();
+        there.lock().unwrap().1 = mode.into();
+        let mut radio = Transceiver::with(address, whistle(1000.0), 0.0);
+        radio.way_out = ("to the radio".into(), 1.0);
+        radio.switch(true);
+        radio.want(&wanted(1, 7.1e6, Mode::Lsb));
+        wait(&mut radio, "the start", |s| s.number == 1);
+        let end = Instant::now() + Duration::from_secs(8);
+        while radio.sender().is_none() {
+            assert!(Instant::now() < end, "it cannot send");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        (radio, said)
+    }
+
+    #[test]
+    fn the_radio_is_keyed_while_somebody_speaks() {
+        let (mut radio, said) = ready("LSB");
+        assert!(said.lock().unwrap().is_empty());
+        for wrong in [
+            Order {
+                steer: Steer {
+                    frequency: 7.2e6,
+                    power_db: 0.0,
+                },
+                ..order(What::Voice, Mode::Lsb)
+            },
+            order(What::Morse("E".into(), 20.0), Mode::Cw),
+        ] {
+            assert!(radio.send(&wrong).is_err());
+        }
+        radio.send(&order(What::Voice, Mode::Lsb)).unwrap();
+        until(&mut radio, "keyed", |p| p.on_air && p.seconds > 0.2);
+        assert_eq!(*said.lock().unwrap(), ["T 1"]);
+        radio.end(false);
+        let end = until(&mut radio, "the end", |p| p.over.is_some());
+        assert_eq!(end.over, Some(Ok(())));
+        let let_go = |said: &Said| {
+            let end = Instant::now() + Duration::from_secs(4);
+            while said.lock().unwrap().last().is_none_or(|s| s != "T 0") {
+                assert!(Instant::now() < end, "{said:?}");
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        };
+        let_go(&said);
+
+        // At once, while it is on.
+        said.lock().unwrap().clear();
+        radio.send(&order(What::Tones, Mode::Lsb)).unwrap();
+        until(&mut radio, "keyed again", |p| p.on_air);
+        radio.end(true);
+        assert_eq!(radio.sent(), None);
+        let_go(&said);
+
+        radio.way_out.0.clear();
+        let refused = radio.send(&order(What::Voice, Mode::Lsb)).unwrap_err();
+        assert!(refused.contains("send_sound"), "{refused}");
+    }
+
+    #[test]
+    fn its_keyer_sends_the_text() {
+        let (mut radio, said) = ready("CW");
+        assert!(radio.send(&order(What::Voice, Mode::Cw)).is_err());
+        let text = What::Morse("CQ".into(), 25.0);
+        radio.send(&order(text, Mode::Cw)).unwrap();
+        let end = until(&mut radio, "the end", |p| p.over.is_some());
+        assert_eq!(end.over, Some(Ok(())));
+        let said = said.lock().unwrap().join("|");
+        assert!(said.contains("KEYSPD 25") && said.contains("CQ"), "{said}");
     }
 
     #[test]

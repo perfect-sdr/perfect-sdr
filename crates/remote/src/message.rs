@@ -9,6 +9,7 @@
 use std::io;
 
 use perfect_sdr_dsp::{Agc, Mode, Notch, Processing, Window};
+use perfect_sdr_source::send::SendInfo;
 use perfect_sdr_source::{Gain, Rate, ReceiverInfo};
 use serde_json::{Value, json};
 
@@ -27,6 +28,10 @@ const STATE: u8 = 3;
 const SOUND: u8 = 4;
 const VIEW: u8 = 5;
 const GOODBYE: u8 = 6;
+const SEND: u8 = 7;
+const SPEAK: u8 = 8;
+const STEER: u8 = 9;
+const END: u8 = 10;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Message {
@@ -40,6 +45,14 @@ pub enum Message {
     State(State),
     Sound(Report),
     View(View),
+    /// The app wants to transmit.
+    Send(Order),
+    /// Sound for that.
+    Speak(Wave),
+    /// Comes all the time while something is sent. Without it the station takes the power off.
+    Steer(Steer),
+    /// Nothing more is to be sent. With `true` the power goes off at once.
+    End(bool),
     /// Why the station ends it. There is no point in coming again by itself.
     Goodbye(String),
     /// From a newer version.
@@ -88,6 +101,61 @@ pub struct State {
     pub width: Option<u32>,
     /// What the radio delivers to the station, 1 is all.
     pub delivery: f32,
+    /// If the station has a radio that can transmit.
+    pub sender: Option<Sender>,
+}
+
+/// What is to be sent.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Order {
+    /// Tells it from others. The station says with it which one it means.
+    pub number: u64,
+    pub what: What,
+    pub mode: Mode,
+    /// Of the channel in Hz.
+    pub width: f64,
+    pub steer: Steer,
+    /// In seconds.
+    pub longest: f64,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum What {
+    /// Sound of a person, which comes with [`Message::Speak`].
+    Voice,
+    /// Sound of a program, which comes the same way.
+    Tones,
+    /// Text and words per minute.
+    Morse(String, f32),
+}
+
+/// What can change while something is sent.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Steer {
+    /// In Hz.
+    pub frequency: f64,
+    /// 0 is all the radio has.
+    pub power_db: f32,
+}
+
+/// What the station can send with, and what it sends.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Sender {
+    pub info: SendInfo,
+    /// Whether a person at the station lets others transmit.
+    pub allowed: bool,
+    pub now: Option<Sent>,
+}
+
+/// The last thing that was sent.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Sent {
+    pub number: u64,
+    pub seconds: f64,
+    pub on_air: bool,
+    pub over: bool,
+    /// Why it is over, if that was not planned.
+    pub problem: Option<String>,
 }
 
 /// Sound, and how strong the signal is.
@@ -246,6 +314,7 @@ impl State {
             "rate": self.sample_rate,
             "width": self.width,
             "delivery": self.delivery,
+            "sender": self.sender.as_ref().map(Sender::json),
         })
     }
 
@@ -261,6 +330,101 @@ impl State {
             sample_rate: whole(&v["rate"]).filter(|r| *r > 0)?,
             width: whole(&v["width"]),
             delivery: v["delivery"].as_f64().unwrap_or(1.0) as f32,
+            sender: Sender::read(&v["sender"]),
+        })
+    }
+}
+
+impl Steer {
+    fn json(self) -> Value {
+        json!({"frequency": self.frequency, "power": self.power_db})
+    }
+
+    fn read(v: &Value) -> Option<Self> {
+        Some(Self {
+            frequency: v["frequency"].as_f64().filter(|hz| *hz > 0.0)?,
+            power_db: v["power"].as_f64()? as f32,
+        })
+    }
+}
+
+impl Order {
+    fn json(&self) -> Value {
+        json!({
+            "number": self.number,
+            "what": match &self.what {
+                What::Voice => "voice".into(),
+                What::Tones => "tones".into(),
+                What::Morse(text, speed) => json!({"morse": text, "speed": speed}),
+            },
+            "mode": self.mode.label(),
+            "width": self.width,
+            "steer": self.steer.json(),
+            "longest": self.longest,
+        })
+    }
+
+    fn read(v: &Value) -> Option<Self> {
+        let what = &v["what"];
+        Some(Self {
+            number: v["number"].as_u64()?,
+            what: match what.as_str() {
+                Some("voice") => What::Voice,
+                Some("tones") => What::Tones,
+                Some(_) => return None,
+                None => {
+                    let text: String = what["morse"].as_str()?.chars().take(1_000).collect();
+                    let speed = what["speed"].as_f64()?.clamp(5.0, 60.0);
+                    What::Morse(text, speed as f32)
+                }
+            },
+            mode: mode_named(v["mode"].as_str()?)?,
+            width: v["width"].as_f64().filter(|w| *w > 0.0)?,
+            steer: Steer::read(&v["steer"])?,
+            longest: v["longest"].as_f64().filter(|l| *l > 0.0)?,
+        })
+    }
+}
+
+impl Sender {
+    fn json(&self) -> Value {
+        json!({
+            "name": self.info.name,
+            "range": [self.info.range.0, self.info.range.1],
+            "power": [self.info.power.0, self.info.power.1],
+            "duplex": self.info.duplex,
+            "allowed": self.allowed,
+            "now": self.now.as_ref().map(|now| json!({
+                "number": now.number,
+                "seconds": now.seconds,
+                "on_air": now.on_air,
+                "over": now.over,
+                "problem": now.problem,
+            })),
+        })
+    }
+
+    fn read(v: &Value) -> Option<Self> {
+        let is = |v: &Value| v.as_bool().unwrap_or_default();
+        let now = &v["now"];
+        Some(Self {
+            info: SendInfo {
+                name: clean(v["name"].as_str()?),
+                range: (v["range"][0].as_f64()?, v["range"][1].as_f64()?),
+                power: (
+                    v["power"][0].as_f64()? as f32,
+                    v["power"][1].as_f64()? as f32,
+                ),
+                duplex: is(&v["duplex"]),
+            },
+            allowed: is(&v["allowed"]),
+            now: now["number"].as_u64().map(|number| Sent {
+                number,
+                seconds: now["seconds"].as_f64().unwrap_or_default(),
+                on_air: is(&now["on_air"]),
+                over: is(&now["over"]),
+                problem: now["problem"].as_str().map(clean),
+            }),
         })
     }
 }
@@ -292,12 +456,9 @@ impl<'a> Reader<'a> {
     }
 }
 
-impl Report {
-    fn bytes(&self) -> Vec<u8> {
-        let mut bytes = vec![SOUND];
-        bytes.extend(self.level_db.to_le_bytes());
-        bytes.push(self.open.into());
-        match &self.wave {
+impl Wave {
+    fn write(&self, bytes: &mut Vec<u8>) {
+        match self {
             Wave::Silence(count) => {
                 bytes.push(0);
                 bytes.extend(count.to_le_bytes());
@@ -318,14 +479,11 @@ impl Report {
                 bytes.extend(codes);
             }
         }
-        bytes
     }
 
-    fn read(bytes: &[u8]) -> Option<Self> {
-        let mut reader = Reader(bytes);
-        let level_db = reader.number()?;
-        let [open, kind] = reader.take()?;
-        let wave = match kind {
+    fn read(mut reader: Reader) -> Option<Self> {
+        let [kind] = reader.take()?;
+        Some(match kind {
             0 => Wave::Silence(u16::from_le_bytes(reader.take()?)),
             16 => {
                 let samples = reader.0.chunks_exact(2);
@@ -337,11 +495,25 @@ impl Report {
                 step: reader.take::<1>()?[0],
                 codes: reader.0.to_vec(),
             },
-        };
+        })
+    }
+}
+
+impl Report {
+    fn bytes(&self) -> Vec<u8> {
+        let mut bytes = vec![SOUND];
+        bytes.extend(self.level_db.to_le_bytes());
+        bytes.push(self.open.into());
+        self.wave.write(&mut bytes);
+        bytes
+    }
+
+    fn read(bytes: &[u8]) -> Option<Self> {
+        let mut reader = Reader(bytes);
         Some(Self {
-            level_db,
-            open: open != 0,
-            wave,
+            level_db: reader.number()?,
+            open: reader.take::<1>()?[0] != 0,
+            wave: Wave::read(reader)?,
         })
     }
 }
@@ -388,6 +560,14 @@ impl Message {
             Self::State(state) => with_json(STATE, &state.json()),
             Self::Sound(report) => report.bytes(),
             Self::View(view) => view.bytes(),
+            Self::Send(order) => with_json(SEND, &order.json()),
+            Self::Speak(wave) => {
+                let mut bytes = vec![SPEAK];
+                wave.write(&mut bytes);
+                bytes
+            }
+            Self::Steer(steer) => with_json(STEER, &steer.json()),
+            Self::End(at_once) => with_json(END, &json!({"at_once": at_once})),
             Self::Goodbye(why) => with_json(GOODBYE, &json!({"why": why})),
         }
     }
@@ -412,6 +592,14 @@ impl Message {
             STATE => value().and_then(|v| State::read(&v)).map(Self::State),
             SOUND => Report::read(rest).map(Self::Sound),
             VIEW => View::read(rest).map(Self::View),
+            SEND => value().and_then(|v| Order::read(&v)).map(Self::Send),
+            SPEAK => Wave::read(Reader(rest)).map(Self::Speak),
+            STEER => value().and_then(|v| Steer::read(&v)).map(Self::Steer),
+            // What cannot be understood ends it too.
+            END => {
+                let at_once = value().and_then(|v| v["at_once"].as_bool());
+                Some(Self::End(at_once.unwrap_or(true)))
+            }
             GOODBYE => value().map(|v| Self::Goodbye(text(&v, "why"))),
             _ => Some(Self::Unknown),
         }
@@ -420,7 +608,7 @@ impl Message {
 
     /// Whether it is worthless when it comes late.
     pub fn is_fleeting(&self) -> bool {
-        matches!(self, Self::Sound(_) | Self::View(_))
+        matches!(self, Self::Sound(_) | Self::View(_) | Self::Speak(_))
     }
 }
 
@@ -499,8 +687,62 @@ mod tests {
             sample_rate: 960_000,
             width: Some(768_000),
             delivery: 0.5,
+            sender: None,
         };
         there_and_back(&Message::State(state.clone()));
+        let sent = Sent {
+            number: 1_766_800_000_123_456,
+            seconds: 2.5,
+            on_air: true,
+            over: false,
+            problem: None,
+        };
+        let over = Sent {
+            over: true,
+            problem: Some("too long".into()),
+            ..sent.clone()
+        };
+        for now in [None, Some(sent), Some(over)] {
+            let mut state = state.clone();
+            state.sender = Some(Sender {
+                info: SendInfo {
+                    name: "Pluto".into(),
+                    range: (70e6, 6e9),
+                    power: (-89.0, 0.0),
+                    duplex: true,
+                },
+                allowed: true,
+                now,
+            });
+            there_and_back(&Message::State(state));
+        }
+        let steer = Steer {
+            frequency: 14_030_000.5,
+            power_db: -12.5,
+        };
+        for what in [
+            What::Voice,
+            What::Tones,
+            What::Morse("CQ DE Q0AAA".into(), 25.0),
+        ] {
+            there_and_back(&Message::Send(Order {
+                number: 1_766_800_000_123_456,
+                what,
+                mode: Mode::Usb,
+                width: 2700.0,
+                steer,
+                longest: 180.0,
+            }));
+        }
+        there_and_back(&Message::Steer(steer));
+        there_and_back(&Message::End(false));
+        there_and_back(&Message::End(true));
+        there_and_back(&Message::Speak(Wave::Small {
+            every: 2,
+            start: 5,
+            step: 3,
+            codes: vec![9, 8],
+        }));
         there_and_back(&Message::State(State {
             receiver: None,
             problem: Some("no stick".into()),
@@ -522,6 +764,20 @@ mod tests {
                 open: true,
                 wave,
             }));
+        }
+    }
+
+    #[test]
+    fn what_makes_no_sense_ends_the_sending() {
+        assert_eq!(Message::read(&[END]).unwrap(), Message::End(true));
+        assert_eq!(Message::read(&[END, b'?']).unwrap(), Message::End(true));
+        for bad in [
+            r#"{"number":1,"what":"song"}"#,
+            r#"{"number":1,"what":"voice","mode":"USB","width":2700,"longest":9}"#,
+            r#"{"number":1,"what":"voice","mode":"USB","width":-1,"longest":9,"steer":{"frequency":1,"power":0}}"#,
+        ] {
+            let bytes = [&[SEND], bad.as_bytes()].concat();
+            assert!(Message::read(&bytes).is_err(), "{bad}");
         }
     }
 

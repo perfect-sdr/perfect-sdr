@@ -1144,6 +1144,10 @@ const TEXTS: &[(&str, &str)] = &[
         "Makes this computer the remote station for the radio of the selected receiver: your phone and your other devices use it, at home and from outside with Tailscale. This app does not play it meanwhile. It goes on after a start of the app, as long as the computer is awake.",
     ),
     (
+        "Other devices may transmit",
+        "Lets whoever uses the shared radio also send with it, if it can transmit. You answer for what goes on the air, so switch it on only for people with a license. It is off again when sharing ends and after each start, and sending stops at once when you switch it off or the connection breaks.",
+    ),
+    (
         "Shared radio",
         "Whether another device uses the radio now. If something is in the way, it stands here.",
     ),

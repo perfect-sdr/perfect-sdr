@@ -22,7 +22,8 @@ use crate::tablet::quick_log;
 use crate::themes;
 
 /// Switches that start the same way every time, so that nothing is recorded, moved or opened to others by itself.
-const NEVER: [&str; 9] = [
+const NEVER: [&str; 10] = [
+    crate::sharing::MAY_SEND,
     crate::transceiver::send::ALLOWED,
     crate::rotor::FOLLOW,
     crate::transmit::ON_AIR,

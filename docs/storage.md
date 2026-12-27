@@ -15,6 +15,7 @@ on a Mac and `%APPDATA%\perfect-sdr` on Windows.
 | `online-logs.json` | Access to the online logs and how far they are, see [online-logs.md](online-logs.md). Never copied |
 | `accounts.json` | Passwords and keys for sync, the callbook, the transceiver, remote stations and control through MCP, and access for sync. Never copied |
 | `tailscale.json`, `station-tailscale.json` | Who this device is in your Tailscale account, for the app and for a remote station on this computer. Never copied |
+| `station-may-transmit` | Only there while others may transmit with the remote station on this computer. Removed at its start. Never copied |
 | `station.toml` | Settings and password of a remote station on this computer, see [remote-station.md](remote-station.md). Never copied |
 | `error-reports.json` | Reports of errors, those that wait and those that were sent, see [errors.md](errors.md) |
 | `errors.txt`, `errors-old.txt` | The error log, see [errors.md](errors.md). On an iPad it is in the Files app |

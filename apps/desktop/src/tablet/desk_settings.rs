@@ -77,6 +77,10 @@ const ABOUT: &[(&str, &str)] = &[
         "Your other devices use the radio of the selected receiver.",
     ),
     (
+        crate::sharing::MAY_SEND,
+        "If it can transmit. Off after each start.",
+    ),
+    (
         crate::sharing::STATE,
         "The password is on the page Remote station.",
     ),

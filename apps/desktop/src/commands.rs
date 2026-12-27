@@ -373,7 +373,8 @@ const TOOLS: &[Tool] = &[
          found, but can be connected by its address. The option Remote station data says how much it sends. \
          Those of the user's own Tailscale account are in the list too once its switch Tailscale is on and the person has \
          signed in at waiting_for_person_at. The switch Share this radio makes this computer such a station; its password only \
-         stands in the app.",
+         stands in the app. Whether other devices may transmit with it is switched on by a person only. With a station whose radio can \
+         transmit, transmit and digital work as with a radio here, once a person has allowed it at the station and in the app.",
         &[
             (
                 "search",
@@ -1187,9 +1188,10 @@ const CHANGED_CONTACT: &[(&str, &str, &str)] = contact_arguments!(
 );
 
 /// The switches that are off at the start; [`ON`] has the others.
-const OFF: [&str; 46] = [
+const OFF: [&str; 47] = [
     crate::tailscale::ON,
     crate::sharing::ON,
+    crate::sharing::MAY_SEND,
     crate::digital::SWITCH,
     crate::digital::BAND,
     crate::digital::REVERSED,

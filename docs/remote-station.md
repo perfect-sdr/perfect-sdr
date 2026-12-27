@@ -2,7 +2,8 @@
 
 Use a radio that is somewhere else: a small computer beside it runs `perfect-sdr-station`, a program without a window.
 It receives there and sends the sound and the waterfall to Perfect SDR on a computer, tablet or phone. The app tunes the
-radio, and everything else works as with a stick on USB: the logbook, recordings of the sound, Morse code, SSTV.
+radio, and everything else works as with a stick on USB: the logbook, recordings of the sound, Morse code, SSTV. If the radio can
+transmit, you can also [send with it](#transmitting).
 
 `rtl_tcp` sends the whole signal of the radio, about 5 MB in a second, and has no password. A remote station sends 15 to
 300 kB in a second, encrypted.
@@ -163,6 +164,31 @@ A Raspberry Pi 4 or 5 with a 64-bit system is enough. Raspberry Pi OS Lite, whic
 - The station makes a password of its own at the first start. One you choose needs at least 10 characters.
 - A new password in `station.toml` counts after a restart of the program.
 
+## Transmitting
+
+A Pluto, a HackRF or a transceiver at the station also sends what you say, type or start in the app: voice, Morse code, FT8, SSTV and
+the other digital modes. Two people have to agree, or you twice:
+
+1. **At the station**, by hand and again after each start: `perfect-sdr-station --transmitting on`, in a second terminal or
+   over SSH while the station runs, or the switch **Other devices may transmit** below Share this radio. It cannot be switched on from the app
+   that uses the station, and not by an assistant.
+2. **In the app**, the switch Send on the air, as with a radio on this device.
+
+`perfect-sdr-station --transmitting off` or the same switch ends it at once, also in the middle of a word.
+
+The station takes the power off by itself when the app says nothing for a little more than a second, when the connection ends, when another
+device takes over, and after the longest time you set in the app, at most ten minutes. The station does not wait for the network to
+notice that it is broken. Even so, a program can hang and a computer can fail: do not leave a strong transmitter
+without another way to switch it off, such as a plug you can reach by phone. In many countries the license has rules for
+stations that nobody sits at.
+
+For a transceiver:
+
+- Morse code goes as text to its own keyer, so it needs one that rigctld or the Icom protocol can reach.
+- For voice and digital modes, `send_sound` in `station.toml` is the sound card that leads to the transceiver;
+  `perfect-sdr-station --sounds` shows the names. `send_volume_db` makes it louder or quieter. Set it so that the ALC hardly moves.
+- It is keyed through its control connection and sends where it receives. Its power is set at the transceiver, not in the app.
+
 ## When the connection breaks
 
 Both sides notice within five seconds and the app connects again by itself. If the network is too slow, old sound and
@@ -170,7 +196,7 @@ pictures are left out, so that what you hear does not lag behind. Choose Low the
 
 ## Limits
 
-- It receives only. The transceiver is never made to transmit.
+- A transceiver sends on the frequency it receives on, without split.
 - One receiver on each station.
 - The raw signal stays at the station: only the sound can be recorded, and scanning, rewinding and measuring see only
   what is sent.

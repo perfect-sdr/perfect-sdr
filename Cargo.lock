@@ -5173,6 +5173,7 @@ dependencies = [
  "perfect-sdr-remote",
  "perfect-sdr-rig",
  "perfect-sdr-tailnet",
+ "rtrb",
  "toml 1.2.3+spec-1.1.0",
 ]
 

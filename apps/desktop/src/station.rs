@@ -1795,6 +1795,9 @@ impl Station {
         if name == transmit::ON_AIR {
             return self.allow_air(on);
         }
+        if name == crate::sharing::MAY_SEND {
+            return self.let_others_send(on);
+        }
         if on && name == crate::sharing::ON && !self.choose_shared_radio() {
             return;
         }

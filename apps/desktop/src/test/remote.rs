@@ -6,14 +6,16 @@ use std::net::Ipv4Addr;
 
 use gpui::{Modifiers, TestAppContext, point, px};
 use perfect_sdr_engine::FoundStation;
+use perfect_sdr_engine::pluto::made_up::{MadeUp, Setup};
 use perfect_sdr_station::Station as Shack;
 use perfect_sdr_station::config::Config;
 use perfect_sdr_tailnet::{Found, STATION, State};
 use serde_json::{Value, json};
 
+use super::on_air::{allow, listen};
 use super::{Device, Running};
 use crate::remote::{ADDRESS, DATA, PASSWORD};
-use crate::sharing::ON;
+use crate::sharing::{MAY_SEND, ON};
 use crate::station::Station;
 
 #[path = "../../../../crates/engine/tests/spy/mod.rs"]
@@ -314,6 +316,93 @@ fn shares_the_radio_with_one_switch(cx: &mut TestAppContext) {
         };
         assert!(s.radios.iter().any(back), "it is back");
     });
+}
+
+/// With a radio that transmits at the station. The person there allows it first, and the one with the app after that.
+#[gpui::test]
+fn sends_with_the_radio_of_the_station(cx: &mut TestAppContext) {
+    let radio = MadeUp::start(Setup::default()).unwrap();
+    let shack = Shack::start(&Config {
+        password: SECRET.into(),
+        listen: Ipv4Addr::LOCALHOST.into(),
+        port: 0,
+        findable: false,
+        radio: radio.address(),
+        ..Config::default()
+    })
+    .unwrap();
+    let address = format!("station://{}", shack.address());
+    let mut app = Running::start(cx, Device::Computer);
+    app.call("set", json!({"values": {"Callsign": "Q0AAA"}}));
+    app.call(
+        "radio",
+        json!({"action": "connect", "radio": address, "password": SECRET}),
+    );
+    app.until("no transmitter", |s| {
+        s["test_transmission"]["has_transmitter"] == json!(true)
+    });
+    listen(&mut app, 145.05e6, "CW");
+    assert!(!allow(&mut app), "nobody at the station has allowed it");
+    shack.allow_sending(true);
+    app.wait(1.5);
+    assert!(allow(&mut app));
+
+    let morse = |text: &str| json!({"action": "morse", "text": text, "speed": 30});
+    let state = app.call("transmit", morse("CQ CQ DE Q0AAA K"));
+    assert_eq!(state["on_the_air"], true, "{state}");
+    app.until("nothing is on the air", |_| {
+        radio.take_aired().iter().any(|x| x.norm() > 0.01)
+    });
+    app.until("it does not end", |s| {
+        s["test_transmission"]["running"] == json!(false)
+    });
+    app.until("it goes on", |_| radio.is_silent());
+
+    // The person at the station changes their mind.
+    app.call("transmit", morse(&"CQ DE Q0AAA ".repeat(9)));
+    app.until("the second one is not on the air", |_| {
+        radio.take_aired().iter().any(|x| x.norm() > 0.01)
+    });
+    shack.allow_sending(false);
+    app.until("it goes on without permission", |_| radio.is_silent());
+    app.until("the app does not know", |s| {
+        s["test_transmission"]["running"] == json!(false)
+    });
+}
+
+/// Only by hand, only while the radio is shared, and not for the next time.
+#[gpui::test]
+fn lets_others_transmit_only_by_hand(cx: &mut TestAppContext) {
+    let radio = MadeUp::start(Setup::default()).unwrap();
+    let mut app = Running::start(cx, Device::Computer);
+    app.look(|s| {
+        s.toggle(MAY_SEND);
+        assert!(!s.is_on(MAY_SEND), "nothing is shared");
+    });
+    app.call(
+        "radio",
+        json!({"action": "connect", "radio": radio.address()}),
+    );
+    app.call("set", json!({"values": {ON: true}}));
+    app.wait(0.5);
+    let by_program = json!({"values": {MAY_SEND: true}});
+    assert!(app.try_call("set", by_program).is_err());
+    let may = |s: &mut Station| s.distant.sharing.station().unwrap().allows_sending();
+    assert!(!app.look(may));
+    app.look(|s| s.toggle(MAY_SEND));
+    assert!(app.look(may));
+    let told = app.call("remote_stations", json!({"search": false}));
+    assert_eq!(told["sharing"]["others_may_transmit"], true);
+
+    app.wait(1.0);
+    let mut app = app.start_again(cx);
+    app.wait(1.0);
+    assert!(!app.look(may), "it has to be allowed again");
+    app.look(|s| s.toggle(MAY_SEND));
+    assert!(app.look(may));
+    app.look(|s| s.toggle(ON));
+    app.wait(0.5);
+    assert!(!app.look(|s| s.is_on(MAY_SEND)));
 }
 
 /// What is not in the list of switches is forgotten when the app closes.

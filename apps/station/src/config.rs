@@ -33,6 +33,9 @@ pub struct Transceiver {
     /// Id of the sound card that hears it, empty for the default of the system.
     pub sound: String,
     pub volume_db: f32,
+    /// Id of the sound card that leads to it, empty if there is none. Never a default: that would be a loudspeaker.
+    pub send_sound: String,
+    pub send_volume_db: f32,
 }
 
 impl Default for Config {
@@ -142,6 +145,8 @@ tailscale_key = \"\"
 #password = \"\"
 #sound = \"\"
 #volume_db = 0
+#send_sound = \"\"              # the sound card that leads to it, to speak and send tones; \"\" is none
+#send_volume_db = 0
 ",
             quoted(&self.name),
             quoted(&self.password),
@@ -233,12 +238,32 @@ pub fn switch_tailscale_on(path: &Path) -> Result<(), String> {
             .next()
             .is_some_and(|n| n.trim() == "tailscale")
     };
-    match lines.iter().position(|line| is_switch(line)) {
+    match lines.iter().position(is_switch) {
         Some(place) => lines[place] = "tailscale = true",
         // Behind a section it would belong to that.
         None => lines.insert(0, "tailscale = true"),
     }
     std::fs::write(path, lines.join("\n") + "\n").map_err(failed)
+}
+
+/// While this file is there, those who use the station may transmit with it. A person makes it, with `--transmitting on`.
+pub fn permission(path: &Path) -> PathBuf {
+    path.with_file_name("station-may-transmit")
+}
+
+/// Allows it or takes it back. The station that runs looks every moment.
+pub fn permit(path: &Path, allowed: bool) -> Result<(), String> {
+    let file = permission(path);
+    let done = match allowed {
+        true => std::fs::write(&file, "Until the station ends\n"),
+        false => std::fs::remove_file(&file),
+    };
+    match done {
+        Err(e) if allowed || e.kind() != io::ErrorKind::NotFound => {
+            Err(format!("{}: {e}", file.display()))
+        }
+        _ => Ok(()),
+    }
 }
 
 impl Transceiver {
@@ -250,6 +275,8 @@ impl Transceiver {
             "password",
             "sound",
             "volume_db",
+            "send_sound",
+            "send_volume_db",
         ];
         only(table, &known)?;
         let address = string(table, "address", "localhost")?;
@@ -265,17 +292,21 @@ impl Transceiver {
         Ok(Self {
             address,
             sound: string(table, "sound", "")?,
-            volume_db: match table.get("volume_db") {
-                None => 0.0,
-                Some(v) => v
-                    .as_float()
-                    .or(v.as_integer().map(|i| i as f64))
-                    .filter(|v| (-60.0..=60.0).contains(v))
-                    .ok_or("volume_db has to be a number from -60 to 60")?
-                    as f32,
-            },
+            volume_db: volume(table, "volume_db")?,
+            send_sound: string(table, "send_sound", "")?,
+            send_volume_db: volume(table, "send_volume_db")?,
         })
     }
+}
+
+fn volume(table: &Table, name: &str) -> Result<f32, String> {
+    let Some(value) = table.get(name) else {
+        return Ok(0.0);
+    };
+    let db = value.as_float().or(value.as_integer().map(|i| i as f64));
+    let db = db.filter(|v| (-60.0..=60.0).contains(v));
+    db.map(|v| v as f32)
+        .ok_or(format!("{name} has to be a number from -60 to 60"))
 }
 
 fn string(table: &Table, name: &str, usual: &str) -> Result<String, String> {
@@ -321,8 +352,24 @@ mod tests {
             address: Address::Rigctld("localhost:4532".into()),
             sound: String::new(),
             volume_db: 0.0,
+            send_sound: String::new(),
+            send_volume_db: 0.0,
         };
         assert_eq!(config.transceiver, Some(expected));
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn a_person_permits_to_transmit() {
+        let folder = std::env::temp_dir().join(format!("psdr-station-may-{}", std::process::id()));
+        let path = folder.join("station.toml");
+        assert!(permit(&path, true).is_err(), "there is no such folder");
+        std::fs::create_dir_all(&folder).unwrap();
+        permit(&path, false).unwrap();
+        permit(&path, true).unwrap();
+        assert!(permission(&path).exists());
+        permit(&path, false).unwrap();
+        assert!(!permission(&path).exists());
         std::fs::remove_dir_all(folder).unwrap();
     }
 

@@ -368,6 +368,9 @@ impl Station {
             return self
                 .say("Connect a radio that can transmit first, such as a Pluto or a HackRF");
         }
+        if let Some(why) = self.aerial().and_then(|(_, aerial, _)| aerial.problem()) {
+            return self.say(why);
+        }
         if self.text("Callsign").trim().is_empty() {
             return self.say("Enter your callsign in Settings, Station first");
         }

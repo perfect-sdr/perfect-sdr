@@ -84,6 +84,7 @@ impl Station {
                         .child(two_lines(sharing::PASSWORD, self.sharing_password()))
                         .into_any_element(),
                 );
+                content.push(self.switch_line(sharing::MAY_SEND, sharing::MAY_SEND, cx));
                 content.extend(
                     self.sharing_deed()
                         .map(|(label, deed)| self.deed_line(label, "", cx, deed)),

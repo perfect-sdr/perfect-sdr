@@ -20,7 +20,7 @@ use rtrb::{Consumer, Producer, RingBuffer};
 pub type AudioReceiver = rtrb::Consumer<f32>;
 
 use device::Host;
-pub use device::{Device, microphones, use_no_devices};
+pub use device::{Device, microphones, speakers, use_no_devices};
 pub use microphone::Microphone;
 pub use over::{Over, OverState, Voice};
 pub use tone::Sound;

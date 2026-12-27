@@ -2,17 +2,28 @@
 
 //! A receiver that the app would work with itself if it were there: a stick on USB or a server on the network.
 
+use std::time::Duration;
+
 use perfect_sdr_dsp::AUDIO_RATE;
-use perfect_sdr_engine::{AudioReceiver, Connection, Engine, Settings};
-use perfect_sdr_remote::{State, View, Wanted};
+use perfect_sdr_engine::{
+    AudioReceiver, Connection, Engine, Message, SendInfo, SendPlan, Settings, SoundFeed,
+    Transmission, Way,
+};
+use perfect_sdr_remote::{Order, State, Steer, View, Wanted, What};
 
 use crate::Radio;
+use crate::sending::Progress;
+
+/// So many samples the radio stays ahead of the network.
+const RESERVE: usize = AUDIO_RATE as usize / 5;
 
 pub struct Sdr {
     address: String,
     engine: Engine,
     audio: AudioReceiver,
     on: bool,
+    /// What is sent, and the way for its sound.
+    sending: Option<(Transmission, SoundFeed)>,
     /// Whether somebody has said how it is to be.
     is_set: bool,
 }
@@ -28,6 +39,7 @@ impl Sdr {
             engine,
             audio,
             on: false,
+            sending: None,
             is_set: false,
         }
     }
@@ -81,6 +93,7 @@ impl Radio for Sdr {
             sample_rate: settings.sample_rate,
             width: settings.width,
             delivery: status.delivery,
+            sender: None,
         })
     }
 
@@ -107,5 +120,69 @@ impl Radio for Sdr {
                 levels: f.levels,
             })
             .collect()
+    }
+
+    fn sender(&mut self) -> Option<SendInfo> {
+        Some(self.engine.aerial()?.info())
+    }
+
+    fn send(&mut self, order: &Order) -> Result<(), String> {
+        let aerial = self.engine.aerial();
+        let aerial = aerial.ok_or("The radio of the remote station cannot send now")?;
+        self.sending = None;
+        let feed = match order.what {
+            What::Tones => SoundFeed::tones(),
+            _ => SoundFeed::voice(),
+        };
+        // The network does not deliver evenly.
+        feed.push(&[0.0; RESERVE]);
+        let plan = SendPlan {
+            way: Way::Air {
+                aerial,
+                power_db: order.steer.power_db,
+                correction_ppm: self.engine.status().settings.correction_ppm,
+            },
+            frequency: order.steer.frequency,
+            mode: order.mode,
+            width: order.width,
+            message: match &order.what {
+                What::Morse(text, speed) => Message::Morse(text.clone(), *speed),
+                _ => Message::Stream(feed.clone()),
+            },
+            longest: Duration::from_secs_f64(order.longest),
+        };
+        self.sending = Some((Transmission::start(plan, 1.0)?, feed));
+        Ok(())
+    }
+
+    fn speak(&mut self, sound: &[f32]) {
+        if let Some((_, feed)) = &self.sending {
+            feed.push(sound);
+        }
+    }
+
+    fn steer(&mut self, steer: &Steer) {
+        if let Some((sending, _)) = &self.sending {
+            sending.set_frequency(steer.frequency);
+            sending.set_power(steer.power_db);
+        }
+    }
+
+    fn end(&mut self, at_once: bool) {
+        if let Some((sending, feed)) = &self.sending {
+            match at_once {
+                true => sending.cut(),
+                false => feed.end(),
+            }
+        }
+    }
+
+    fn sent(&mut self) -> Option<Progress> {
+        let state = self.sending.as_ref()?.0.state();
+        Some(Progress {
+            seconds: state.seconds,
+            on_air: state.on_air,
+            over: state.done.map(|done| done.map(|_| ())),
+        })
     }
 }

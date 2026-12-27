@@ -17,6 +17,10 @@ use std::time::{Duration, Instant, SystemTime};
 use perfect_sdr_dsp::{AUDIO_RATE, CHANNEL_RATE, Complex32, Mode, Modulator, lowpass_taps, morse};
 use perfect_sdr_source::send::{Carrier, SendInfo, Sending, Transmitter};
 
+mod far;
+
+pub(crate) use far::Far;
+
 use crate::audio::Microphone;
 use crate::file::{Format, Recorder, time_stamp};
 
@@ -134,20 +138,49 @@ impl PartialEq for SoundFeed {
 /// A radio that can send, see [`crate::Engine::aerial`].
 #[derive(Clone)]
 pub struct Aerial {
-    transmitter: Arc<dyn Transmitter>,
+    to: To,
     used: Arc<AtomicBool>,
+}
+
+#[derive(Clone)]
+enum To {
+    Radio(Arc<dyn Transmitter>),
+    Station(Far),
 }
 
 impl Aerial {
     pub fn new(transmitter: Arc<dyn Transmitter>) -> Self {
         Self {
-            transmitter,
+            to: To::Radio(transmitter),
             used: Arc::default(),
         }
     }
 
+    /// The radio of a remote station.
+    pub(crate) fn of_station(far: Far) -> Self {
+        Self {
+            to: To::Station(far),
+            used: Arc::default(),
+        }
+    }
+
+    pub(crate) fn far(&self) -> Option<Far> {
+        match &self.to {
+            To::Station(far) => Some(far.clone()),
+            To::Radio(_) => None,
+        }
+    }
+
     pub fn info(&self) -> SendInfo {
-        self.transmitter.info()
+        match &self.to {
+            To::Radio(transmitter) => transmitter.info(),
+            To::Station(far) => far.info(),
+        }
+    }
+
+    /// Why nothing can be sent with it now, if somebody else has to change that.
+    pub fn problem(&self) -> Option<&'static str> {
+        self.far()?.problem()
     }
 
     /// Whether something is sent with it now.
@@ -234,6 +267,7 @@ impl Transmission {
             false => Modulator::for_tones(mode, plan.width),
         }
         .ok_or("Broadcast FM is not for radio amateurs. Choose NFM, AM, USB or LSB")?;
+        let far = far::of(&plan.way);
         let ready: Option<Arc<[f32]>> = match &plan.message {
             Message::Morse(text, speed) => Some(morse::key(text, *speed).into()),
             Message::Sound(sound) => Some(sound.clone()),
@@ -253,6 +287,9 @@ impl Transmission {
                 let (low, high) = aerial.info().range;
                 if !(low..=high).contains(&plan.frequency) {
                     return Err("The radio cannot send on this frequency".into());
+                }
+                if let Some(why) = aerial.problem() {
+                    return Err(why.into());
                 }
                 if aerial.used.swap(true, Relaxed) {
                     return Err("The radio is sending already".into());
@@ -282,7 +319,10 @@ impl Transmission {
             Way::Recording(_) => None,
         };
         let work = move || {
-            let done = run(&plan, mode, modulator, ready, &wishes, &state);
+            let done = match far {
+                Some(far) => far::run(&far, &plan, mode, &wishes, &state).map(|()| None),
+                None => run(&plan, mode, modulator, ready, &wishes, &state),
+            };
             // The radio is free before somebody hears that it is over.
             drop(in_use);
             let mut state = lock(&state);
@@ -562,8 +602,10 @@ struct Radio {
 impl Radio {
     fn open(aerial: &Aerial, hz: f64, power: f32, ppm: f64) -> Result<Self, String> {
         let clock = 1.0 + ppm / 1e6;
-        let sending = aerial
-            .transmitter
+        let To::Radio(transmitter) = &aerial.to else {
+            return Err("A remote station sends by itself".into());
+        };
+        let sending = transmitter
             .open(Carrier {
                 frequency: hz / clock,
                 power_db: power,

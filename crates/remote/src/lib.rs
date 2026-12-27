@@ -21,10 +21,10 @@ mod sound;
 pub use door::{Door, Way, dial, dial_by};
 pub use find::{Found, find};
 pub use link::{Link, Mouth};
-pub use message::{About, Message, Report, State, View, Wanted};
+pub use message::{About, Message, Order, Report, Sender, Sent, State, Steer, View, Wanted, What};
 pub use perfect_sdr_source::station::{DEFAULT_PORT, SCHEME, is_address, without_scheme};
 pub use secret::{SHORTEST_PASSWORD, new_password};
-pub use sound::{Decoder, Encoder, Wave};
+pub use sound::{BLOCK, Decoder, Encoder, Wave};
 
 /// How much is sent over the network. The first is for a phone on the road, the last for the own network.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
