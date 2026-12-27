@@ -185,7 +185,16 @@ fn corrects_the_clock_of_the_radio(cx: &mut TestAppContext) {
     app.call("radio", json!({"correction_ppm": 0}));
     // The station would really be 1.5 kHz higher, so the clock is 10 ppm off.
     app.wait(1.0);
-    app.until("it finds no correction", |_| true);
+    // A busy computer shows the band with the first correction for a while.
+    let settled = (0..200).any(|_| {
+        app.wait(0.1);
+        app.look(|s| {
+            let scope = s.current().unwrap().scope.borrow();
+            let found = scope.middle(STATION - 6e3, STATION + 6e3);
+            found.is_some_and(|(hz, _)| (hz - STATION).abs() < 200.0)
+        })
+    });
+    assert!(settled, "the picture does not follow");
     let mut done = Err(String::new());
     for _ in 0..40 {
         done = app.try_call("radio", json!({"calibrate_hz": STATION + 1455.0}));
