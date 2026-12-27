@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.53.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.52.0...v0.53.0) (2026-12-27)
+
+
+### Features
+
+* **desktop:** work with screen readers and without a mouse ([868fc75](https://github.com/perfect-sdr/perfect-sdr/commit/868fc75ff5ad76e0e1c1ee44e1b2c5bf479cca95))
+
 ## [0.52.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.51.1...v0.52.0) (2026-12-27)
 
 
