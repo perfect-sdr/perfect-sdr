@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.46.1](https://github.com/perfect-sdr/perfect-sdr/compare/v0.46.0...v0.46.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* **desktop:** end an FT8 message that falls behind with its slot ([3775691](https://github.com/perfect-sdr/perfect-sdr/commit/37756910370613491799f3dee975f1f353974066))
+
 ## [0.46.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.45.1...v0.46.0) (2026-12-27)
 
 
