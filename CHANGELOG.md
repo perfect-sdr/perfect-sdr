@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.55.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.54.0...v0.55.0) (2026-12-27)
+
+
+### Features
+
+* **ios:** work with VoiceOver on iPhone and iPad ([bc58b9a](https://github.com/perfect-sdr/perfect-sdr/commit/bc58b9aacdabc0b3bdb44409b810a830f508eed1))
+
+
+### Bug Fixes
+
+* **satellites:** name the button that records a pass ([9b7f0f9](https://github.com/perfect-sdr/perfect-sdr/commit/9b7f0f9904a2a5f9134bb6c2a9132971d372b623))
+
 ## [0.54.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.53.1...v0.54.0) (2026-12-27)
 
 
