@@ -1343,6 +1343,8 @@ impl Station {
                 (transceiver::setup::CIV, String::new()),
                 (transceiver::setup::KEY_PORT, String::new()),
                 (transceiver::send::SOUND, String::new()),
+                (crate::sharing::SOUND, String::new()),
+                (crate::sharing::SOUND_NAME, String::new()),
                 (transceiver::send::SOUND_NAME, String::new()),
                 (transceiver::face::LAYOUTS, String::new()),
                 (crate::keys::KEYS, String::new()),

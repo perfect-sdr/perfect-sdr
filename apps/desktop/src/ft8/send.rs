@@ -163,11 +163,17 @@ impl Station {
 
     /// Whether a transceiver is there that may transmit.
     fn is_radio_allowed(&self) -> bool {
-        self.is_on(ALLOWED) && self.has_transceiver()
+        self.is_on(ALLOWED) && self.has_own_transceiver()
     }
 
     pub fn has_transceiver(&self) -> bool {
         self.is_on(crate::transceiver::SWITCH) && self.transceiver_hz().is_some()
+    }
+
+    /// Whether this device can key one. That of a remote station sends like an SDR.
+    pub fn has_own_transceiver(&self) -> bool {
+        self.has_transceiver()
+            && self.option(crate::transceiver::WAY) != crate::transceiver::distant::STATION
     }
 
     fn transceiver_hz(&self) -> Option<f64> {

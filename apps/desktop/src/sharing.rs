@@ -15,12 +15,17 @@ use perfect_sdr_tailnet::{STATION, Settings, State};
 use serde_json::{Value, json};
 
 use crate::station::*;
-use crate::{config, files, remote, tailscale};
+use crate::{config, files, remote, tailscale, transceiver};
 
 /// The switch, the line with how it goes, and the one with the password.
 pub const ON: &str = "Share this radio";
 pub const STATE: &str = "Shared radio";
 pub const PASSWORD: &str = "Password for other devices";
+/// The sound card that hears a transceiver, empty for the one of the system.
+pub const SOUND_NAME: &str = "Name of the sound from the transceiver";
+pub const SOUND: &str = "Sound from the transceiver";
+/// The transceiver of the page Transceiver belongs to the station too, and no longer to this app.
+pub const RIG: &str = "Share the transceiver too";
 /// Lets them send with it too. Off after each start.
 pub const MAY_SEND: &str = "Other devices may transmit";
 /// Lets them turn the antenna of this app too. Off after each start.
@@ -55,6 +60,12 @@ pub struct Sharing {
 }
 
 impl Sharing {
+    /// Whether the transceiver of this computer belongs to the other devices now.
+    pub fn has_transceiver(&self) -> bool {
+        (self.now.as_ref()).is_some_and(|(config, _)| config.transceiver.is_some())
+            || self.ending.is_some()
+    }
+
     pub fn station(&self) -> Option<&Shack> {
         self.now.as_ref().map(|(_, shack)| shack)
     }
@@ -84,7 +95,12 @@ impl Station {
             Some(address) => {
                 self.texts.insert(RADIO, address);
             }
-            None => self.say("Connect the radio to this computer first, and choose its receiver"),
+            None if self.transceiver_to_share().is_some() => {
+                self.texts.insert(RADIO, String::new());
+                self.on.insert(RIG);
+                return true;
+            }
+            None => self.say("Connect a radio or a transceiver to this computer first"),
         }
         found
     }
@@ -146,7 +162,15 @@ impl Station {
     /// What the station has to be, or nothing if the radio is not shared.
     fn wanted_station(&mut self) -> Option<Config> {
         let radio = self.text(RADIO).trim().to_string();
-        if !self.is_on(ON) || radio.is_empty() || crate::MOBILE {
+        let mut transceiver = self.transceiver_to_share().filter(|_| self.is_on(RIG));
+        if let (Some(new), Some((now, _))) = (&mut transceiver, &self.distant.sharing.now)
+            && let Some(now) = &now.transceiver
+        {
+            // Moving the slider is no reason to send everybody away.
+            new.send_volume_db = now.send_volume_db;
+        }
+        let is_empty = radio.is_empty() && transceiver.is_none();
+        if !self.is_on(ON) || is_empty || crate::MOBILE {
             return None;
         }
         let known = self.distant.passwords.get(OWN).cloned();
@@ -175,8 +199,8 @@ impl Station {
             listen,
             port,
             findable: !cfg!(test),
-            radios: vec![radio],
-            transceiver: None,
+            radios: Some(radio).filter(|r| !r.is_empty()).into_iter().collect(),
+            transceiver,
             // The one of this app is lent to it, because it is connected already.
             rotator: None,
             tailnet,
@@ -209,7 +233,9 @@ impl Station {
         }
         self.distant.sharing.ending = None;
         // It would begin again with every letter.
-        if self.editing == Some(tailscale::SERVER) {
+        if (self.editing.as_ref())
+            .is_some_and(|e| *e == tailscale::SERVER || transceiver::setup::TYPED.contains(e))
+        {
             return;
         }
         let wanted = self.wanted_station();
@@ -229,12 +255,17 @@ impl Station {
             return;
         };
         if self.distant.sharing.now.is_none() && self.distant.sharing.problem.is_none() {
-            if let Some(device) = self.device_of(&wanted.radios[0])
+            let radio = wanted.radios.first().cloned();
+            if let Some(device) = radio.as_ref().and_then(|r| self.device_of(r))
                 && self.radio(device).is_some_and(|r| r.running)
             {
                 self.set_running(device, false);
             }
-            self.distant.sharing.back = Some(wanted.radios[0].clone());
+            self.distant.sharing.back = radio;
+            if wanted.transceiver.is_some() {
+                // It serves one program at a time.
+                self.transceiver.close();
+            }
             match Shack::start(&wanted) {
                 Ok(shack) => {
                     self.distant.sharing.asked = true;

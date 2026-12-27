@@ -13,8 +13,8 @@ use std::time::{Duration, Instant};
 
 use perfect_sdr_dsp::Mode;
 use perfect_sdr_remote::{
-    About, Band, Decoder, Link, Message, Mouth, Move, Quality, RadioName, Rights, Rotator, Sender,
-    Share, State, View, Wanted, Way, dial_by, divide,
+    About, Band, Decoder, Line, Link, Message, Mouth, Move, Quality, RadioName, Rights, Rotator,
+    Sender, Share, State, View, Wanted, Way, dial_by, divide,
 };
 use perfect_sdr_rotor::{Connection as RotorConnection, Status as RotorStatus};
 
@@ -56,7 +56,51 @@ pub struct StationInfo {
     pub rights: Rights,
     /// What the owner says to everybody.
     pub welcome: String,
+    pub carries: Carries,
 }
+
+/// How well the line to a station carries.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Carries {
+    /// Time to the station and back. Older ones do not say it.
+    pub delay: Option<Duration>,
+    /// Bytes in a second that come in and go out.
+    pub heard: f64,
+    pub said: f64,
+    /// Sound and pictures that this side left out because the network was too slow.
+    pub dropped: u64,
+}
+
+/// The way for the controls of a transceiver at a station, in the words of `crates/rig`. Whoever uses them takes what has
+/// come and says what is wanted.
+#[derive(Default)]
+pub(crate) struct Controls {
+    mouth: Option<Mouth>,
+    /// Goes up with each end of a line.
+    line: u64,
+    news: Vec<String>,
+}
+
+impl Controls {
+    pub fn take_news(&mut self) -> (u64, Vec<String>) {
+        (self.line, std::mem::take(&mut self.news))
+    }
+
+    pub fn say(&self, wishes: String) {
+        if let Some(mouth) = &self.mouth {
+            mouth.say(Message::Handle(wishes));
+        }
+    }
+
+    pub(crate) fn end(&mut self) {
+        self.mouth = None;
+        self.news.clear();
+        self.line += 1;
+    }
+}
+
+/// More would only be there if nobody takes them.
+const MOST_NEWS: usize = 2_000;
 
 /// Another way to a station than the usual one, see `dial_by` in `crates/remote`.
 #[derive(Clone)]
@@ -84,6 +128,7 @@ pub(crate) enum Heard {
     View(View),
     Band(Band),
     Rotator(Option<Box<Rotator>>),
+    Rig(String),
 }
 
 /// What was said to the station, and what it was asked for by hand.
@@ -94,6 +139,8 @@ pub(crate) struct Talk {
     /// An interface repeats what it wants all the time. That must not undo what was turned at the station.
     frequency: Option<f64>,
     mode: Option<Mode>,
+    /// What the line had carried at this moment.
+    carried: Option<(Instant, Line)>,
     /// The station offers all of the band.
     band: bool,
 }
@@ -245,6 +292,7 @@ fn listen(mut link: Link, events: &SyncSender<Event>, stop: &AtomicBool) -> (Str
             }
             Ok(Message::View(view)) => Heard::View(view),
             Ok(Message::Band(band)) => Heard::Band(band),
+            Ok(Message::Rig(news)) => Heard::Rig(news),
             Ok(Message::About(about)) => Heard::About(about),
             Ok(Message::State(state)) => Heard::State(state),
             Ok(Message::Rotator(rotator)) => Heard::Rotator(rotator.map(Box::new)),
@@ -340,6 +388,10 @@ impl Worker {
         match heard {
             Heard::Open(mouth) => {
                 lock(&self.shared.mast).open(mouth.clone());
+                let mut controls = lock(&self.shared.controls);
+                controls.end();
+                controls.mouth = Some(mouth.clone());
+                drop(controls);
                 if let Some(session) = &mut self.session {
                     session.talk = Some(Talk {
                         mouth: Some(mouth),
@@ -350,17 +402,24 @@ impl Worker {
             }
             Heard::About(about) => {
                 let mut status = lock(&self.shared.status);
-                let share = status.station.take().and_then(|s| s.share);
+                let old = status.station.take().unwrap_or_default();
                 status.station = Some(StationInfo {
                     name: about.name,
                     version: about.version,
                     radio: about.radio,
                     radios: about.radios,
-                    share,
+                    share: old.share,
+                    carries: old.carries,
                     user: about.user,
                     rights: about.rights,
                     welcome: about.welcome,
                 });
+            }
+            Heard::Rig(news) => {
+                let mut controls = lock(&self.shared.controls);
+                if controls.news.len() < MOST_NEWS {
+                    controls.news.push(news);
+                }
             }
             Heard::State(state) => {
                 let mut mast = lock(&self.shared.mast);
@@ -405,6 +464,7 @@ impl Worker {
         if let Some(talk) = self.session.as_mut().and_then(|s| s.talk.as_mut()) {
             talk.band = state.band;
         }
+        self.measure_line();
         let Some(said) = self
             .session
             .as_mut()
@@ -455,6 +515,28 @@ impl Worker {
             None => Connection::Connecting,
         });
         self.station_sends_with(sender);
+    }
+
+    /// How much the line has carried since the last second.
+    fn measure_line(&mut self) {
+        let Some(talk) = self.session.as_mut().and_then(|s| s.talk.as_mut()) else {
+            return;
+        };
+        let Some(line) = talk.mouth.as_ref().map(Mouth::line) else {
+            return;
+        };
+        let (since, before) = *talk.carried.get_or_insert((Instant::now(), line));
+        let seconds = since.elapsed().as_secs_f64();
+        let mut status = lock(&self.shared.status);
+        let Some(station) = &mut status.station else {
+            return;
+        };
+        (station.carries.delay, station.carries.dropped) = (line.delay, line.dropped);
+        if seconds >= 1.0 {
+            station.carries.heard = (line.heard - before.heard) as f64 / seconds;
+            station.carries.said = (line.said - before.said) as f64 / seconds;
+            talk.carried = Some((Instant::now(), line));
+        }
     }
 
     /// Keeps the same aerial while the station is there, because something may be sent with it.

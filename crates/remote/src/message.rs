@@ -47,6 +47,10 @@ const A_PIECE: u8 = 14;
 const BAND: u8 = 15;
 const ROTATOR: u8 = 16;
 const MOVE: u8 = 17;
+const ECHO: u8 = 20;
+const BACK: u8 = 21;
+const RIG: u8 = 22;
+const HANDLE: u8 = 23;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Message {
@@ -83,6 +87,13 @@ pub enum Message {
     Move(u64, Move),
     /// Why the station ends it. There is no point in coming again by itself.
     Goodbye(String),
+    /// Comes back at once as [`Message::Back`] with the same number, which shows how long the way is.
+    Echo(u64),
+    Back(u64),
+    /// From the station: what the transceiver there is like, as `Teller` of `crates/rig` says it.
+    Rig(String),
+    /// From the app: what is wanted of it.
+    Handle(String),
     /// From a newer version.
     Unknown,
 }
@@ -767,6 +778,18 @@ fn with_json(kind: u8, value: &Value) -> Vec<u8> {
     bytes
 }
 
+fn with_number(kind: u8, number: u64) -> Vec<u8> {
+    let mut bytes = vec![kind];
+    bytes.extend(number.to_le_bytes());
+    bytes
+}
+
+fn with_text(kind: u8, text: &str) -> Vec<u8> {
+    let mut bytes = vec![kind];
+    bytes.extend(text.as_bytes());
+    bytes
+}
+
 /// Reads one number after the other.
 struct Reader<'a>(&'a [u8]);
 
@@ -946,6 +969,10 @@ impl Message {
                 &rotator.as_ref().map_or(Value::Null, Rotator::json),
             ),
             Self::Move(number, what) => with_json(MOVE, &what.json(*number)),
+            Self::Echo(number) => with_number(ECHO, *number),
+            Self::Back(number) => with_number(BACK, *number),
+            Self::Rig(text) => with_text(RIG, text),
+            Self::Handle(text) => with_text(HANDLE, text),
             Self::Goodbye(why) => with_json(GOODBYE, &json!({"why": why})),
         }
     }
@@ -1017,6 +1044,14 @@ impl Message {
                     .and_then(|v| Move::read(&v))
                     .map_or(Self::Unknown, |(number, what)| Self::Move(number, what)),
             ),
+            ECHO => Reader(rest)
+                .take()
+                .map(|n| Self::Echo(u64::from_le_bytes(n))),
+            BACK => Reader(rest)
+                .take()
+                .map(|n| Self::Back(u64::from_le_bytes(n))),
+            RIG => String::from_utf8(rest.to_vec()).ok().map(Self::Rig),
+            HANDLE => String::from_utf8(rest.to_vec()).ok().map(Self::Handle),
             GOODBYE => value().map(|v| Self::Goodbye(text(&v, "why"))),
             _ => Some(Self::Unknown),
         }
@@ -1114,6 +1149,10 @@ mod tests {
             samples: vec![Complex32::new(1.0, -1.0), Complex32::new(0.0, 1.0)],
         }));
         assert!(Message::read(&[BAND, 1, 2]).is_err());
+        there_and_back(&Message::Echo(7));
+        there_and_back(&Message::Back(u64::MAX));
+        there_and_back(&Message::Rig("{\"a\":\"µ\"}".into()));
+        there_and_back(&Message::Handle("{}".into()));
         there_and_back(&Message::Goodbye("Because".into()));
         there_and_back(&Message::Wanted(wanted()));
         there_and_back(&Message::Wanted(Wanted {

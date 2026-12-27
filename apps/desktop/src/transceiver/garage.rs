@@ -458,7 +458,7 @@ impl Garage {
     pub fn close(&mut self) {
         self.search = None;
         let rigs: Vec<Rig> = (self.all.iter_mut())
-            .filter_map(|r| Some(r.transceiver.rig.take()?.1))
+            .filter_map(|r| Rc::into_inner(r.transceiver.rig.take()?.1))
             .collect();
         std::thread::scope(|s| {
             for rig in rigs {

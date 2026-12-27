@@ -80,6 +80,14 @@ const ABOUT: &[(&str, &str)] = &[
         "Your other devices use the radio of the selected receiver.",
     ),
     (
+        crate::sharing::RIG,
+        "The one of the page Transceiver, with all its controls.",
+    ),
+    (
+        crate::sharing::SOUND,
+        "The sound card that hears the transceiver.",
+    ),
+    (
         crate::sharing::MAY_SEND,
         "If it can transmit. Off after each start.",
     ),

@@ -198,11 +198,16 @@ impl Found {
             let name = format!("station-logo.{kind}");
             Some((name, bytes))
         });
-        let radios = self.radios(&old);
+        let folder = settings.parent();
+        let radios = self.radios(&old, folder);
         // The old bands would mix with the new ones.
-        let text = page_changed(&old, &json!({"on": false, "band": null}))?;
-        let text = page_changed(&text, &self.page(logo.as_ref().map(|l| l.0.as_str())))?;
-        let text = changed(&text, &json!({"radios": radios}))?;
+        let text = page_changed(&old, &json!({"on": false, "band": null}), folder)?;
+        let text = page_changed(
+            &text,
+            &self.page(logo.as_ref().map(|l| l.0.as_str())),
+            folder,
+        )?;
+        let text = changed(&text, &json!({"radios": radios}), folder)?;
         save(&before(settings), &old).map_err(failed)?;
         if let Some((name, bytes)) = logo {
             std::fs::write(settings.with_file_name(name), bytes).map_err(failed)?;
@@ -220,8 +225,10 @@ impl Found {
 
     /// The radios of the station with those of the bands. Whoever has named none gets only these: other sticks may belong to
     /// an `rtl_tcp` that goes on.
-    fn radios(&self, old: &str) -> Vec<String> {
-        let mut all = Config::read(old).map(|c| c.radios).unwrap_or_default();
+    fn radios(&self, old: &str, folder: Option<&Path>) -> Vec<String> {
+        let mut all = Config::read(old, folder)
+            .map(|c| c.radios)
+            .unwrap_or_default();
         all.retain(|r| r != ALL);
         for band in &self.bands {
             if !all.contains(&band.radio) {
@@ -422,8 +429,8 @@ mod tests {
         assert!(config.public.is_none(), "it stays off");
         assert_eq!(config.radios, ["localhost:1234", "localhost:1235"]);
         let text = std::fs::read_to_string(&settings).unwrap();
-        let on = page_changed(&text, &json!({"on": true})).unwrap();
-        let public = Config::read(&on).unwrap().public.unwrap();
+        let on = page_changed(&text, &json!({"on": true}), None).unwrap();
+        let public = Config::read(&on, None).unwrap().public.unwrap();
         assert_eq!((public.port, public.listeners), (8901, 30));
         assert_eq!(public.about.callsign, "Q0ABC");
         assert_eq!(public.about.logo, "station-logo.png");

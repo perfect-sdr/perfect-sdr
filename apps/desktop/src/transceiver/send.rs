@@ -77,6 +77,12 @@ impl Station {
         if !self.is_on(SWITCH) || status.connection != Connection::Connected {
             return Err("The transceiver is not connected".into());
         }
+        if self.option(WAY) == distant::STATION {
+            return Err(
+                "The remote station sends by itself. Use the transmitter on the screen Listen"
+                    .into(),
+            );
+        }
         if !status.portrait.keys {
             return Err("This radio cannot transmit".into());
         }

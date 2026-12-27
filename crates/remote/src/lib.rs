@@ -23,7 +23,7 @@ mod user;
 
 pub use door::{Door, Guests, Way, dial, dial_by};
 pub use find::{Found, find};
-pub use link::{Link, Mouth};
+pub use link::{Line, Link, Mouth};
 pub use message::{
     About, Answer, Ask, Band, MOST_SAMPLES, Message, Move, Order, PIECE, Piece, RadioName, Report,
     Rotator, Sender, Sent, Share, State, Steer, View, Wanted, What,

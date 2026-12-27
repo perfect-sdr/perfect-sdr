@@ -176,7 +176,8 @@ impl Station {
             let address = self.second_address();
             let same = self.is_on(super::SWITCH)
                 && address.is_ok()
-                && address.as_ref().ok() == self.transceiver.rig.as_ref().map(|r| &r.0.0);
+                && address.as_ref().ok()
+                    == (self.transceiver.rig.as_ref()).and_then(|r| r.0.address());
             let address = match same {
                 true => Err(
                     "This is the first radio. Give the second one its own port or address".into(),

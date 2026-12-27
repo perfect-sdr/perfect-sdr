@@ -5583,6 +5583,7 @@ dependencies = [
  "perfect-sdr-dsp",
  "perfect-sdr-wait",
  "roxmltree",
+ "serde_json",
  "serialport",
  "toml 1.2.3+spec-1.1.0",
 ]

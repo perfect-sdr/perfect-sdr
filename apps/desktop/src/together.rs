@@ -74,6 +74,16 @@ impl Station {
         self.station_info(device)?.share.as_ref()
     }
 
+    /// How well the line to the station carries.
+    pub fn carries_words(&self, device: usize) -> Option<String> {
+        let carries = self.station_info(device)?.carries;
+        let delay = carries.delay?.as_millis();
+        let kilobytes = (carries.heard + carries.said) / 1e3;
+        Some(format!(
+            "{delay} ms there and back, {kilobytes:.0} kB in a second"
+        ))
+    }
+
     /// Whether the page lists the radios of this station one by one.
     pub fn has_more_radios(&self, station: &str) -> bool {
         let known = self.distant.together.radios.get(station);
@@ -311,6 +321,19 @@ impl Station {
             if station_of(self.address(device)) != station {
                 continue;
             }
+            if self.has_station_rig(device) {
+                let open = deed(200 + device, "Open").on_click(Self::act(cx, |s| {
+                    s.open_transceiver();
+                }));
+                lines.push(
+                    line(200 + device)
+                        .child(two_lines(
+                            "Controls of the transceiver",
+                            "Buttons, meters, second frequency and commands",
+                        ))
+                        .child(open),
+                );
+            }
             let Some(share) = self.shared_band(device).filter(|s| s.guests > 1) else {
                 continue;
             };
@@ -354,6 +377,11 @@ impl Station {
                 "this_one_moves_the_band": share.holds,
                 "band_moved_by": share.holder,
                 "band_is_fixed_because": share.fixed,
+                "delay_ms": info.carries.delay.map(|d| d.as_millis() as u64),
+                "bytes_in_per_second": info.carries.heard.round(),
+                "bytes_out_per_second": info.carries.said.round(),
+                "left_out": info.carries.dropped,
+                "controls_a_transceiver": self.has_station_rig(device),
             }))
         });
         told.collect()

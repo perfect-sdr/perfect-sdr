@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use perfect_sdr_engine::is_remote;
 use perfect_sdr_remote::{DEFAULT_PORT, SHORTEST_PASSWORD, new_password};
-use perfect_sdr_rig::Address;
+use perfect_sdr_rig::{self as rig, Address, Definition, Keying, Line, Place};
 use perfect_sdr_rotor::{Limits, Protocol, Setup, is_serial};
 use toml::{Table, Value};
 
@@ -59,6 +59,8 @@ pub struct Config {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Transceiver {
     pub address: Address,
+    /// What makes it transmit.
+    pub keying: Keying,
     /// Id of the sound card that hears it, empty for the default of the system.
     pub sound: String,
     pub volume_db: f32,
@@ -147,8 +149,8 @@ impl Config {
         let failed = |e: io::Error| format!("{}: {e}", path.display());
         match std::fs::read_to_string(path) {
             Ok(text) => {
-                let mut config =
-                    Self::read(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+                let mut config = Self::read(&text, path.parent())
+                    .map_err(|e| format!("{}: {e}", path.display()))?;
                 config.plans = Some(path.with_file_name(PLANS));
                 config.file = Some(path.into());
                 if let Some(tailnet) = &mut config.tailnet {
@@ -286,10 +288,21 @@ tailscale_key = \"\"
 # A transceiver. It is used instead of the receivers, or beside them if radio is a list. Its sound comes in through a sound card; perfect-sdr-station --sounds shows
 # the names to write here, and \"\" is the one the system uses.
 #[transceiver]
-#control = \"rigctld\"          # or \"icom\" for the network port of an Icom
-#address = \"localhost:4532\"
-#user = \"\"                    # only for \"icom\"
+## How it is reached: \"cable\" is USB or a serial port, \"network\" the network port of the radio or of a box with serial ports
+## such as ser2net, \"icom\" the network port of an Icom. \"rigctld\", \"flrig\" and \"omnirig\" are programs that control the radio.
+#control = \"rigctld\"
+#address = \"localhost:4532\"    # with \"omnirig\" 1 or 2
+#user = \"\"
 #password = \"\"
+## For \"cable\" and \"network\": which one it is. perfect-sdr-station --transceivers shows the names and the ports. Files of
+## your own for other radios go into the folder radios beside this file.
+#model = \"\"                   # such as \"icom-ic-7300\"
+#port = \"\"                    # such as \"/dev/ttyUSB0\" or \"COM3\"
+#speed = 0                    # 0 finds it by itself
+#civ = \"\"                     # address of an Icom, if you have changed it, such as \"94\"
+## What makes it transmit: \"command\", or the wire \"rts\" or \"dtr\" of key_port, where \"\" is the same port.
+#keying = \"command\"
+#key_port = \"\"
 #sound = \"\"
 #volume_db = 0
 #send_sound = \"\"              # the sound card that leads to it, to speak and send tones; \"\" is none
@@ -327,7 +340,8 @@ tailscale_key = \"\"
         )
     }
 
-    pub(crate) fn read(text: &str) -> Result<Self, String> {
+    /// With files for other transceivers in the folder `radios` of `folder`.
+    pub(crate) fn read(text: &str, folder: Option<&Path>) -> Result<Self, String> {
         let table: Table = text.parse().map_err(|e: toml::de::Error| e.to_string())?;
         let known = [
             "name",
@@ -375,7 +389,7 @@ tailscale_key = \"\"
             },
             transceiver: match table.get("transceiver") {
                 None => None,
-                Some(Value::Table(table)) => Some(Transceiver::read(table)?),
+                Some(Value::Table(table)) => Some(Transceiver::read(table, folder)?),
                 Some(_) => return Err("[transceiver] has to be a section".into()),
             },
             rotator: match table.get("rotator") {
@@ -488,12 +502,18 @@ pub fn permit(path: &Path, allowed: bool) -> Result<(), String> {
 }
 
 impl Transceiver {
-    fn read(table: &Table) -> Result<Self, String> {
+    fn read(table: &Table, folder: Option<&Path>) -> Result<Self, String> {
         let known = [
             "control",
             "address",
             "user",
             "password",
+            "model",
+            "port",
+            "speed",
+            "civ",
+            "keying",
+            "key_port",
             "sound",
             "volume_db",
             "send_sound",
@@ -501,17 +521,72 @@ impl Transceiver {
         ];
         only(table, &known)?;
         let address = string(table, "address", "localhost")?;
-        let address = match string(table, "control", "rigctld")?.as_str() {
+        let (user, password) = (string(table, "user", "")?, string(table, "password", "")?);
+        let control = string(table, "control", "rigctld")?;
+        let address = match control.as_str() {
+            "cable" | "network" => {
+                let radio = model(&string(table, "model", "")?, folder)?;
+                let place = match control.as_str() {
+                    "cable" => Place::Serial {
+                        port: Some(string(table, "port", "")?)
+                            .filter(|p| !p.is_empty())
+                            .ok_or("port is missing, such as \"/dev/ttyUSB0\"")?,
+                        baud: match table.get("speed").map(Value::as_integer) {
+                            None | Some(Some(0)) => None,
+                            Some(speed) => Some(
+                                speed
+                                    .and_then(|s| u32::try_from(s).ok())
+                                    .ok_or("speed has to be a number such as 9600")?,
+                            ),
+                        },
+                    },
+                    _ => Place::Network {
+                        host: address,
+                        user,
+                        password,
+                    },
+                };
+                let civ = string(table, "civ", "")?;
+                let civ = match civ.trim().trim_start_matches("0x") {
+                    "" => None,
+                    digits => {
+                        let civ = u8::from_str_radix(digits.trim_end_matches('h'), 16).ok();
+                        let civ = civ.filter(|a| (1..0xe0).contains(a));
+                        Some(civ.ok_or("civ has to be \"01\" to \"DF\"")?)
+                    }
+                };
+                Address::Radio { radio, place, civ }
+            }
+            "flrig" => Address::Flrig(match table.contains_key("address") {
+                true => address,
+                false => "localhost".into(),
+            }),
+            "omnirig" => Address::OmniRig(match address.as_str() {
+                "1" | "localhost" => 1,
+                "2" => 2,
+                _ => return Err("address has to be \"1\" or \"2\" with \"omnirig\"".into()),
+            }),
             "rigctld" => Address::Rigctld(address),
             "icom" => Address::Icom {
                 host: address,
-                user: string(table, "user", "")?,
-                password: string(table, "password", "")?,
+                user,
+                password,
             },
-            _ => return Err("control has to be \"rigctld\" or \"icom\"".into()),
+            _ => {
+                let all = "\"cable\", \"network\", \"icom\", \"rigctld\", \"flrig\" or \"omnirig\"";
+                return Err(format!("control has to be {all}"));
+            }
         };
+        let line = match string(table, "keying", "command")?.as_str() {
+            "command" => None,
+            "rts" => Some(Line::Rts),
+            "dtr" => Some(Line::Dtr),
+            _ => return Err("keying has to be \"command\", \"rts\" or \"dtr\"".into()),
+        };
+        let port = Some(string(table, "key_port", "")?).filter(|p| !p.is_empty());
         Ok(Self {
             address,
+            keying: line.map_or(Keying::Command, |line| Keying::Wire { line, port }),
             sound: string(table, "sound", "")?,
             volume_db: volume(table, "volume_db")?,
             send_sound: string(table, "send_sound", "")?,
@@ -627,6 +702,23 @@ pub(crate) fn truth(table: &Table, name: &str) -> Result<bool, String> {
     value.ok_or(format!("{name} has to be true or false"))
 }
 
+/// All transceivers that are known, those of the own files first.
+pub fn models(folder: Option<&Path>) -> Vec<std::sync::Arc<Definition>> {
+    let own = folder.map(|f| f.join("radios")).filter(|f| f.is_dir());
+    let mut all = own.map(|f| rig::definitions_in(&f).0).unwrap_or_default();
+    all.extend(rig::definitions().iter().cloned());
+    all
+}
+
+fn model(name: &str, folder: Option<&Path>) -> Result<std::sync::Arc<Definition>, String> {
+    let is_it = |d: &std::sync::Arc<Definition>| {
+        d.id.eq_ignore_ascii_case(name) || d.title().eq_ignore_ascii_case(name)
+    };
+    models(folder).into_iter().find(is_it).ok_or(format!(
+        "model = \"{name}\" is not known. perfect-sdr-station --transceivers shows all"
+    ))
+}
+
 fn volume(table: &Table, name: &str) -> Result<f32, String> {
     let Some(value) = table.get(name) else {
         return Ok(0.0);
@@ -679,9 +771,10 @@ mod tests {
             _ => l,
         });
         let example = lines.collect::<Vec<_>>().join("\n");
-        let config = Config::read(&format!("{before}[transceiver]{example}")).unwrap();
+        let config = Config::read(&format!("{before}[transceiver]{example}"), None).unwrap();
         let expected = Transceiver {
             address: Address::Rigctld("localhost:4532".into()),
+            keying: Keying::Command,
             sound: String::new(),
             volume_db: 0.0,
             send_sound: String::new(),
@@ -713,14 +806,22 @@ mod tests {
         let (example, _) = rest.split_once("\n\n").unwrap();
         let example = example.replace("\n#", "\n");
         let whole = format!("{before}[public]{example}");
-        let public = Config::read(&whole).unwrap().public.unwrap();
+        let public = Config::read(&whole, None).unwrap().public.unwrap();
         assert_eq!(public.bands[0].name, "40 m");
         assert_eq!((public.port, public.listeners), (7389, 10));
-        assert_eq!(Config::read(&text).unwrap().public, None, "off at first");
+        assert_eq!(
+            Config::read(&text, None).unwrap().public,
+            None,
+            "off at first"
+        );
         let elsewhere = whole
             .replace("radio = \"all\"", "radio = \"usb:1\"")
             .replace("name = \"40 m\"\nradio = \"\"", "radio = \"usb:2\"");
-        assert!(Config::read(&elsewhere).unwrap_err().contains("usb:2"));
+        assert!(
+            Config::read(&elsewhere, None)
+                .unwrap_err()
+                .contains("usb:2")
+        );
     }
 
     #[test]
@@ -763,7 +864,7 @@ mod tests {
             name: "Ham \"shack\" \\ 1".into(),
             ..Default::default()
         };
-        assert_eq!(Config::read(&config.text()).unwrap(), config);
+        assert_eq!(Config::read(&config.text(), None).unwrap(), config);
     }
 
     #[test]
@@ -772,12 +873,14 @@ mod tests {
             radios: vec!["usb:1".into(), "sdr://a".into()],
             ..Default::default()
         };
-        assert_eq!(Config::read(&several.text()).unwrap(), several);
+        assert_eq!(Config::read(&several.text(), None).unwrap(), several);
         let text = "password = \"long enough\"\nradio = [\"all\"]\n[transceiver]";
-        let both = Config::read(text).unwrap();
+        let both = Config::read(text, None).unwrap();
         assert!(both.transceiver.is_some() && both.radios == [ALL]);
         assert_eq!(
-            Config::read("password = \"long enough\"").unwrap().radios,
+            Config::read("password = \"long enough\"", None)
+                .unwrap()
+                .radios,
             [ALL]
         );
     }
@@ -792,10 +895,13 @@ mod tests {
     #[test]
     fn reads_a_rotator_with_everything() {
         let read = |text: &str| {
-            Config::read(&format!("password = \"long enough\"\n[rotator]\n{text}"))
-                .unwrap()
-                .rotator
-                .unwrap()
+            Config::read(
+                &format!("password = \"long enough\"\n[rotator]\n{text}"),
+                None,
+            )
+            .unwrap()
+            .rotator
+            .unwrap()
         };
         let rotator = read(
             "type = \"spid rot2prog, md-01\"\naddress = \"COM3\"\nspeed = 1200\nname = \"Tower\"\n\
@@ -823,6 +929,46 @@ mod tests {
     }
 
     #[test]
+    fn every_transceiver_can_be_at_the_station() {
+        let read = |text: &str| {
+            let text = format!("password = \"long enough\"\n[transceiver]\n{text}");
+            Config::read(&text, None).map(|c| c.transceiver.unwrap())
+        };
+        for radio in rig::definitions() {
+            for name in [radio.id.clone(), radio.title()] {
+                let text = format!("control = \"cable\"\nmodel = {name:?}\nport = \"COM3\"");
+                let Address::Radio { radio: found, .. } = read(&text).unwrap().address else {
+                    panic!("{name}");
+                };
+                assert_eq!(found.title(), radio.title());
+            }
+        }
+        let radio = rig::definitions()[0].clone();
+        let id = &radio.id;
+        let text = format!(
+            "control = \"network\"\nmodel = {id:?}\naddress = \"box:4001\"\nciv = \"94h\"\nkeying = \"rts\"\nkey_port = \"COM4\""
+        );
+        let all = read(&text).unwrap();
+        let place = Place::Network {
+            host: "box:4001".into(),
+            user: String::new(),
+            password: String::new(),
+        };
+        let civ = Some(0x94);
+        assert_eq!(all.address, Address::Radio { radio, place, civ });
+        let port = Some("COM4".into());
+        let line = Line::Rts;
+        assert_eq!(all.keying, Keying::Wire { line, port });
+        let there = |text: &str| read(text).unwrap().address;
+        assert_eq!(
+            there("control = \"flrig\""),
+            Address::Flrig("localhost".into())
+        );
+        let second = "control = \"omnirig\"\naddress = \"2\"";
+        assert_eq!(there(second), Address::OmniRig(2));
+    }
+
+    #[test]
     fn says_what_is_wrong() {
         let password = "password = \"long enough\"\n";
         for (text, part) in [
@@ -832,7 +978,7 @@ mod tests {
             ("password = 1234567890", "quotes"),
             ("password", "line 1"),
         ] {
-            let error = Config::read(text).unwrap_err();
+            let error = Config::read(text, None).unwrap_err();
             assert!(error.contains(part), "{text}: {error}");
         }
         for (text, part) in [
@@ -848,7 +994,6 @@ mod tests {
             ("tailscale = 1", "true or false"),
             ("[transceiver]\ncontrol = \"cat\"", "icom"),
             ("[transceiver]\nvolume_db = 99", "-60 to 60"),
-            ("[transceiver]\nspeed = 1", "speed"),
             ("rotator = 1", "section"),
             ("[rotator]", "address is missing"),
             ("[rotator]\ntype = \"Rope\"", "\"PstRotator\""),
@@ -875,10 +1020,13 @@ mod tests {
                 "true or false",
             ),
             ("[rotator]\naddress = \"COM3\"\nbaud = 1", "\"baud\""),
+            ("[transceiver]\nspead = 1", "spead"),
+            ("[transceiver]\ncontrol = \"cable\"", "--transceivers"),
+            ("[transceiver]\nkeying = \"vox\"", "rts"),
         ] {
-            let error = Config::read(&format!("{password}{text}")).unwrap_err();
+            let error = Config::read(&format!("{password}{text}"), None).unwrap_err();
             assert!(error.contains(part), "{text}: {error}");
         }
-        assert!(Config::read(password).is_ok());
+        assert!(Config::read(password, None).is_ok());
     }
 }

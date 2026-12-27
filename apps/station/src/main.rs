@@ -36,6 +36,7 @@ a file with the settings and a password, and says where it is.
   --password      show the password
   --sounds        show the sound cards that can hear a transceiver, and those that lead to one
   --sticks        show the receivers on USB
+  --transceivers  show the transceivers that are known, and the serial ports
   --version       show the version
   --help          show this text";
 
@@ -112,6 +113,16 @@ fn run() -> Result<(), String> {
             Some("--sticks") => {
                 for stick in usb::list() {
                     println!("{}\n    radio = {:?}", stick.name, stick.address);
+                }
+                return Ok(());
+            }
+            Some("--transceivers") => {
+                let path = path.clone().or_else(config::usual_path);
+                for radio in config::models(path.as_deref().and_then(|p| p.parent())) {
+                    println!("{}\n    model = {:?}", radio.title(), radio.id);
+                }
+                for (port, what) in perfect_sdr_rig::serial_ports() {
+                    println!("{what}\n    port = {port:?}");
                 }
                 return Ok(());
             }

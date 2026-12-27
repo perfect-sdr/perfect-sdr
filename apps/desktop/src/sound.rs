@@ -10,6 +10,7 @@ use gpui::{Context, Div, div, px};
 use perfect_sdr_engine::{AudioOutput, Delay, OutputState, Sound, SoundDevice, Wish};
 use serde_json::{Value, json};
 
+use crate::sharing;
 use crate::sound_card;
 use crate::station::*;
 use crate::theme::*;
@@ -42,6 +43,7 @@ fn name_of(kind: &str) -> &'static str {
         MICROPHONE => MICROPHONE_NAME,
         send::SOUND => send::SOUND_NAME,
         sound_card::INPUT => sound_card::INPUT_NAME,
+        sharing::SOUND => sharing::SOUND_NAME,
         _ => SPEAKER_NAME,
     }
 }
@@ -87,7 +89,13 @@ impl Station {
     /// Opens the speaker once the settings are known.
     pub fn start_sound(&mut self) {
         // Up to version 0.11 there were two words to choose from that meant nothing.
-        for kind in [SPEAKER, MICROPHONE, send::SOUND, sound_card::INPUT] {
+        for kind in [
+            SPEAKER,
+            MICROPHONE,
+            send::SOUND,
+            sound_card::INPUT,
+            sharing::SOUND,
+        ] {
             if !self.text(kind).contains(':') {
                 self.texts.insert(kind, String::new());
                 self.texts.insert(name_of(kind), String::new());
@@ -137,7 +145,7 @@ impl Station {
 
     fn devices(&self, kind: &str) -> &[SoundDevice] {
         match kind {
-            MICROPHONE | sound_card::INPUT => &self.output.state.microphones,
+            MICROPHONE | sound_card::INPUT | sharing::SOUND => &self.output.state.microphones,
             _ => &self.output.state.speakers,
         }
     }

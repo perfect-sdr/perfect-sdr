@@ -131,7 +131,7 @@ impl Station {
             let power = self.power_words();
             content.push(self.sheet_slider("Power", Slider::Power, power, cx));
         }
-        if self.has_transceiver() {
+        if self.has_own_transceiver() {
             content.push(self.switch_line("Send with the transceiver", ALLOWED, cx));
         }
         content.push(self.switch_line("Log finished contacts", LOG, cx));

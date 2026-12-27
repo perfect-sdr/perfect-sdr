@@ -15,8 +15,8 @@ use perfect_sdr_engine::sound_card::{self, Way};
 use perfect_sdr_engine::{
     ChannelRecording, Listening, Microphone, Over, ReceiverInfo, SendInfo, SoundTape, Voice,
 };
-use perfect_sdr_remote::{Order, State, Steer, View, Wanted, What};
-use perfect_sdr_rig::{self as rig, Connection, Rig};
+use perfect_sdr_remote::{Order, Quality, State, Steer, View, Wanted, What};
+use perfect_sdr_rig::{self as rig, Connection, Keying, Rig, Sweep, Teller};
 use rtrb::{Producer, RingBuffer};
 
 use crate::config::Transceiver as Config;
@@ -39,11 +39,17 @@ const LEAD: Duration = Duration::from_millis(60);
 /// Something is wrong if it does not transmit after this time.
 const PATIENCE: Duration = Duration::from_secs(4);
 
+/// The longest way of a wish that was sent before the app knew where the radio is.
+const CROSSING: Duration = Duration::from_secs(3);
+/// So long the radio may transmit because of one of its controls, such as its antenna tuner.
+const TUNING: Duration = Duration::from_secs(20);
+
 /// Gives the sound since the last time, or says that it is over.
 type Ears = Box<dyn FnMut() -> Option<Vec<f32>>>;
 
 pub struct Transceiver {
     address: rig::Address,
+    keying: Keying,
     rig: Option<Rig>,
     open_ears: Box<dyn Fn() -> Result<Ears, String>>,
     ears: Option<Ears>,
@@ -64,6 +70,23 @@ pub struct Transceiver {
     /// The sound card that leads to the radio, empty if there is none, and how loud it plays.
     way_out: (String, f32),
     sending: Option<Sending>,
+    tellers: HashMap<Who, Listener>,
+    /// Who used the controls last. What the radio did not want to do is for them.
+    asker: Option<Who>,
+    /// Until then one of its controls may make it transmit.
+    loose: Option<Instant>,
+    /// Whether the radio was asked for its spectrum, and the newest line of it with its number.
+    scope: bool,
+    sweep: (u64, Option<Sweep>),
+}
+
+/// Who sees the controls.
+struct Listener {
+    teller: Teller,
+    told: Instant,
+    /// The last line of the spectrum.
+    seen: u64,
+    rejected: Option<String>,
 }
 
 /// What a guest wanted last.
@@ -73,6 +96,8 @@ struct Wish {
     frequency: f64,
     mode: Mode,
     squelch_db: Option<f32>,
+    /// What was wanted before the radio itself was found elsewhere, and when that was seen.
+    before: Option<(f64, Mode, Instant)>,
 }
 
 enum Phase {
@@ -133,6 +158,7 @@ impl Transceiver {
         };
         let mut new = Self::with(config.address.clone(), Box::new(open), config.volume_db);
         let gain = 10f32.powf(config.send_volume_db / 20.0);
+        new.keying = config.keying.clone();
         new.way_out = (config.send_sound.clone(), gain);
         new
     }
@@ -144,6 +170,7 @@ impl Transceiver {
     ) -> Self {
         Self {
             address,
+            keying: Keying::Command,
             rig: None,
             open_ears,
             ears: None,
@@ -160,6 +187,45 @@ impl Transceiver {
             views: Vec::new(),
             way_out: Default::default(),
             sending: None,
+            tellers: HashMap::new(),
+            asker: None,
+            loose: None,
+            scope: false,
+            sweep: (0, None),
+        }
+    }
+
+    /// Runs in each turn, for those who see the controls.
+    fn follow_controls(&mut self) {
+        let Some(rig) = &self.rig else { return };
+        if self.loose.is_some_and(|end| Instant::now() > end) {
+            self.loose = None;
+            if self.sending.is_none() {
+                rig.allow_sending(false);
+            }
+        }
+        // What is being sent needs its own reason.
+        if self.sending.is_none()
+            && let Some(why) = rig.take_rejected()
+            && let Some(listener) = self.asker.and_then(|who| self.tellers.get_mut(&who))
+        {
+            listener.rejected = Some(why);
+        }
+        let status = rig.status();
+        if status.connection != Connection::Connected {
+            // It has to be asked again after a break.
+            self.scope = false;
+            return;
+        }
+        let wanted = self.tellers.values().any(|l| l.teller.spectrum);
+        if wanted != self.scope && status.portrait.spectrum {
+            self.scope = wanted && rig.show_spectrum(true).is_ok();
+            if !wanted {
+                let _ = rig.show_spectrum(false);
+            }
+        }
+        if let Some(sweep) = rig.take_sweep() {
+            self.sweep = (self.sweep.0 + 1, Some(sweep));
         }
     }
 
@@ -214,7 +280,7 @@ impl Transceiver {
 
     /// Lets the radio go.
     fn quiet(&mut self) {
-        self.sending = None;
+        (self.sending, self.loose) = (None, None);
         if let Some(rig) = &self.rig {
             rig.stop_sending();
             rig.allow_sending(false);
@@ -310,7 +376,10 @@ impl Transceiver {
 impl Radio for Transceiver {
     fn switch(&mut self, on: bool) {
         if on && self.rig.is_none() {
-            self.rig = Some(Rig::connect(self.address.clone()));
+            self.rig = Some(Rig::connect_keyed_by(
+                self.address.clone(),
+                self.keying.clone(),
+            ));
         }
         if !on {
             self.quiet();
@@ -321,13 +390,24 @@ impl Radio for Transceiver {
         }
         // Whoever comes finds the radio as it is, and does not move it by coming.
         self.wishes.clear();
+        self.tellers.clear();
+        (self.asker, self.scope) = (None, false);
         self.now = Default::default();
     }
 
     fn want(&mut self, who: Who, wanted: &Wanted, holds: bool) -> bool {
         let mut done = true;
+        let (mut mode, mut frequency) = (wanted.mode, wanted.frequency);
+        let mut before = None;
         if let (Some(last), Some(rig)) = (self.wishes.get(&who), &self.rig) {
-            let (mode, frequency) = (wanted.mode, wanted.frequency);
+            // It was on its way when the app was told where the radio is, and is about something else.
+            let crossed = |b: &(f64, Mode, Instant)| {
+                (b.0, b.1) == (frequency, mode) && b.2.elapsed() < CROSSING
+            };
+            if last.before.as_ref().is_some_and(crossed) {
+                (frequency, mode) = (last.frequency, last.mode);
+                before = last.before;
+            }
             if last.mode != mode && holds {
                 rig.set_mode(for_radio(mode));
             }
@@ -339,9 +419,10 @@ impl Radio for Transceiver {
         }
         let wish = Wish {
             number: wanted.number,
-            frequency: wanted.frequency,
-            mode: wanted.mode,
+            frequency,
+            mode,
             squelch_db: wanted.squelch_db,
+            before,
         };
         self.wishes.insert(who, wish);
         done
@@ -349,6 +430,54 @@ impl Radio for Transceiver {
 
     fn forget(&mut self, who: Who) {
         self.wishes.remove(&who);
+        self.tellers.remove(&who);
+        if self.asker == Some(who) {
+            self.asker = None;
+            if self.loose.is_some() {
+                self.quiet();
+            }
+        }
+    }
+
+    fn handle(&mut self, who: Who, wishes: &str, may: Result<(), String>, may_send: bool) {
+        let (Some(rig), Some(listener)) = (&self.rig, self.tellers.get_mut(&who)) else {
+            return;
+        };
+        if may.is_ok() {
+            self.asker = Some(who);
+            // The antenna tuner needs power, and other controls too.
+            if may_send && self.sending.is_none() {
+                rig.set_longest(TUNING);
+                rig.allow_sending(true);
+                self.loose = Some(Instant::now() + TUNING);
+            }
+        }
+        listener.teller.obey(rig, wishes, may);
+    }
+
+    fn news(&mut self, who: Who, quality: Quality) -> Option<String> {
+        let pause = Duration::from_millis(match quality {
+            Quality::Low => 500,
+            Quality::Normal => 200,
+            Quality::High => 80,
+        });
+        let status = self.rig.as_ref()?.status();
+        let now = Instant::now();
+        let listener = self.tellers.entry(who).or_insert_with(|| Listener {
+            teller: Teller::default(),
+            told: now - pause,
+            seen: 0,
+            rejected: None,
+        });
+        if now - listener.told < pause {
+            return None;
+        }
+        listener.told = now;
+        let is_new = listener.seen != self.sweep.0;
+        listener.seen = self.sweep.0;
+        let sweep = self.sweep.1.as_ref().filter(|_| is_new);
+        let rejected = listener.rejected.take();
+        listener.teller.news(&status, rejected.as_deref(), sweep)
     }
 
     /// The sound does not have more in it.
@@ -371,6 +500,9 @@ impl Radio for Transceiver {
         if number > 0 {
             // Turned at the radio. The next wish is compared with this.
             if let Some(wish) = self.wishes.get_mut(&who) {
+                if (wish.frequency, wish.mode) != (frequency, mode) {
+                    wish.before = Some((wish.frequency, wish.mode, Instant::now()));
+                }
                 (wish.frequency, wish.mode) = (frequency, mode);
             }
         }
@@ -402,6 +534,7 @@ impl Radio for Transceiver {
     }
 
     fn listen(&mut self) {
+        self.follow_controls();
         let sound = self.sound();
         let there = self.there();
         let level = there.as_ref().and_then(|t| t.2.level);
@@ -525,6 +658,7 @@ impl Radio for Transceiver {
         // What it did not want to do before is no reason for this.
         let _ = rig.take_rejected();
         rig.set_longest(longest);
+        self.loose = None;
         match &order.what {
             What::Morse(text, style) => {
                 if status.portrait.controls.iter().any(|c| c.name == "speed") {
@@ -720,20 +854,24 @@ mod tests {
         assert_eq!((state.frequency, state.mode), (7.1e6, Mode::Lsb));
         assert_eq!(state.receiver.unwrap().name, "Transceiver");
         assert_eq!(there.lock().unwrap().0, 7.1e6);
+        // Another wish for the squelch or so was on its way before the app knew.
+        radio.want(1, &wanted(2, 145.5e6, Mode::Nfm), true);
+        let state = wait(&mut radio, "the second wish", |s| s.number == 2);
+        assert_eq!((state.frequency, state.mode), (7.1e6, Mode::Lsb));
 
-        radio.want(1, &wanted(2, 14.2e6, Mode::Usb), true);
-        let state = wait(&mut radio, "tuned by the app", |s| s.number == 2);
+        radio.want(1, &wanted(3, 14.2e6, Mode::Usb), true);
+        let state = wait(&mut radio, "tuned by the app", |s| s.number == 3);
         assert_eq!((state.frequency, state.mode), (14.2e6, Mode::Usb));
         assert_eq!(*there.lock().unwrap(), (14.2e6, "USB".into()));
 
         there.lock().unwrap().0 = 14.21e6;
         let state = wait(&mut radio, "tuned by hand", |s| s.frequency == 14.21e6);
-        assert_eq!(state.number, 2, "the app learns that it was not its wish");
+        assert_eq!(state.number, 3, "the app learns that it was not its wish");
         // The app has taken it over and wants something else. That does not tune.
-        let mut other = wanted(3, 14.21e6, Mode::Usb);
+        let mut other = wanted(4, 14.21e6, Mode::Usb);
         other.squelch_db = Some(-70.0);
         radio.want(1, &other, true);
-        wait(&mut radio, "the squelch", |s| s.number == 3);
+        wait(&mut radio, "the squelch", |s| s.number == 4);
         assert_eq!(there.lock().unwrap().0, 14.21e6);
 
         // Another device hears the same and does not turn it.
@@ -796,6 +934,53 @@ mod tests {
             std::thread::sleep(Duration::from_millis(5));
         }
         (radio, said)
+    }
+
+    #[test]
+    fn its_controls_are_used_from_afar() {
+        let (mut radio, said) = ready("LSB");
+        let (rig, mut far) = Rig::far();
+        let (other, mut watcher) = Rig::far();
+        let mut wait =
+            |radio: &mut Transceiver, what: &str, done: &dyn Fn(&rig::Status) -> bool| {
+                let end = Instant::now() + Duration::from_secs(8);
+                while !done(&rig.status()) {
+                    assert!(Instant::now() < end, "{what}: {:?}", rig.status());
+                    radio.listen();
+                    if let Some(wishes) = far.wishes() {
+                        radio.handle(1, &wishes, Ok(()), false);
+                    }
+                    if let Some(news) = radio.news(1, Quality::High) {
+                        far.hear(&news);
+                    }
+                    if let Some(news) = radio.news(2, Quality::Low) {
+                        watcher.hear(&news);
+                    }
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+            };
+        // The controls are read one after the other.
+        wait(&mut radio, "the start", &|s| {
+            s.settled && s.values.contains_key("speed")
+        });
+        assert_eq!(rig.status().frequency, Some(7.1e6));
+        assert_eq!(rig.status().values["speed"], 20.0);
+        rig.set("speed", 25.0).unwrap();
+        rig.set_frequency(7.05e6);
+        wait(&mut radio, "tuned", &|s| {
+            s.settled && s.frequency == Some(7.05e6)
+        });
+        assert!(said.lock().unwrap().contains(&"L KEYSPD 25".to_string()));
+
+        // Whoever does not hold the radio sees it and changes nothing.
+        other.set_frequency(7.2e6);
+        let wishes = watcher.wishes().unwrap();
+        radio.handle(2, &wishes, Err("Somebody moves it".into()), true);
+        std::thread::sleep(Duration::from_millis(600));
+        watcher.hear(&radio.news(2, Quality::Low).unwrap());
+        assert_eq!(other.take_rejected().unwrap(), "Somebody moves it");
+        assert_eq!(other.status().frequency, Some(7.05e6));
+        assert!(!said.lock().unwrap().iter().any(|s| s.starts_with('T')));
     }
 
     #[test]

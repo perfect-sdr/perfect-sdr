@@ -1866,7 +1866,7 @@ const CHANGED_CONTACT: &[(&str, &str, &str)] = contact_arguments!(
 );
 
 /// The switches that are off at the start; [`ON`] has the others.
-const OFF: [&str; 127] = [
+const OFF: [&str; 128] = [
     crate::digital::history::REPORT,
     crate::digital::alarms::OWN,
     crate::digital::alarms::COUNTRIES,
@@ -1902,6 +1902,7 @@ const OFF: [&str; 127] = [
     crate::recorder::ONLY_OPEN,
     crate::tailscale::ON,
     crate::sharing::ON,
+    crate::sharing::RIG,
     crate::sharing::MAY_SEND,
     crate::sharing::MAY_TURN,
     crate::digital::SWITCH,
@@ -3479,9 +3480,14 @@ impl Station {
             self.choose_tuning_step(step * 1e3);
         } else if same(&sound_card::INPUT) {
             return Err(sound_card::NOT_BY_PROGRAMS.into());
-        } else if let Some(kind) = [sound::SPEAKER, sound::MICROPHONE, transceiver::send::SOUND]
-            .into_iter()
-            .find(same)
+        } else if let Some(kind) = [
+            sound::SPEAKER,
+            sound::MICROPHONE,
+            transceiver::send::SOUND,
+            crate::sharing::SOUND,
+        ]
+        .into_iter()
+        .find(same)
         {
             let wanted = value
                 .as_str()

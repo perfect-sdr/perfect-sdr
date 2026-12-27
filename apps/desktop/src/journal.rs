@@ -428,6 +428,7 @@ impl Station {
             sound::MICROPHONE,
             transceiver::send::SOUND,
             crate::sound_card::INPUT,
+            crate::sharing::SOUND,
         ] {
             add(self.text(name), "(sound device)");
         }
@@ -436,6 +437,7 @@ impl Station {
             sound::MICROPHONE_NAME,
             transceiver::send::SOUND_NAME,
             crate::sound_card::INPUT_NAME,
+            crate::sharing::SOUND_NAME,
         ] {
             add(self.text(name), "(sound device)");
         }

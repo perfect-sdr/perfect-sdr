@@ -84,7 +84,7 @@ pub use perfect_sdr_dsp::packet::{
 use perfect_sdr_dsp::qo100::Heard;
 pub use perfect_sdr_dsp::qo100::{Lock as BeaconLock, Report as TransponderReport};
 pub use perfect_sdr_dsp::sstv::{ByHand, Mode as PictureMode, Past as PicturePast, Picture};
-use perfect_sdr_dsp::{AUDIO_RATE, Complex32, Demodulator, OffsetFilter, Spectrum};
+use perfect_sdr_dsp::{AUDIO_RATE, CHANNEL_RATE, Complex32, Demodulator, OffsetFilter, Spectrum};
 pub use perfect_sdr_dsp::{Agc, Mode, Notch, Processing, Window};
 pub use perfect_sdr_remote::{
     Found as FoundStation, Move, Quality, RadioName, Rotator, Share, divide, find as find_stations,
@@ -105,7 +105,7 @@ pub use perfect_sdr_source::{
 pub use pictures::ReceivedPicture;
 use pictures::{Order, Television};
 pub use play::{Band, band_in, has_two_channels, play, seconds_of};
-pub use remote::{Access, OtherWay, StationInfo};
+pub use remote::{Access, Carries, OtherWay, StationInfo};
 pub use sample::{SAMPLE_FREQUENCY, SAMPLE_NAME, sample_recording};
 use slots::{Rows, SLOT_DRIFT, Slots};
 pub use slots::{SLOT_ROW, Slot, SlotChannel, SlotReader};
@@ -431,6 +431,7 @@ struct Shared {
     examination: Arc<examine::Shared>,
     tape: Mutex<Option<Tape>>,
     aerial: Mutex<Option<Aerial>>,
+    controls: Mutex<remote::Controls>,
     channels: Channels,
     mast: Mutex<remote::Mast>,
 }
@@ -539,6 +540,17 @@ impl Engine {
     /// Asks a remote station that this device may move the band, which somebody else has done so far.
     pub fn take_band(&self) {
         self.send(Command::TakeBand);
+    }
+
+    /// What a remote station has said about the controls of its transceiver since the last time, for `Far` of `crates/rig`.
+    /// The number is another one after the line was broken, and then everything before is void.
+    pub fn take_rig_news(&self) -> (u64, Vec<String>) {
+        lock(&self.shared.controls).take_news()
+    }
+
+    /// What is wanted of them.
+    pub fn say_to_rig(&self, wishes: String) {
+        lock(&self.shared.controls).say(wishes);
     }
 
     /// Receives one more channel beside that of the engine, inside of the band that the engine receives.
@@ -934,7 +946,12 @@ fn spectrum(settings: &Settings) -> Spectrum {
 }
 
 fn demodulator(settings: &Settings) -> Demodulator {
-    let mut demod = Demodulator::new(settings.sample_rate, settings.mode);
+    // A transceiver at a remote station is only as wide as its filter. No samples of it come here, only its sound.
+    let rate = match settings.sample_rate.is_multiple_of(CHANNEL_RATE) {
+        true => settings.sample_rate.max(CHANNEL_RATE),
+        false => CHANNEL_RATE,
+    };
+    let mut demod = Demodulator::new(rate, settings.mode);
     demod.set_offset(settings.frequency - settings.center);
     demod.set_squelch(settings.squelch_db);
     demod.set_processing(settings.processing);
@@ -1736,6 +1753,7 @@ impl Worker {
                 self.set_connection(Connection::Connected);
             }
             Event::Lost(reason, true) => {
+                lock(&self.shared.controls).end();
                 self.reach = None;
                 if let Some(session) = &mut self.session {
                     (session.control, session.talk) = (None, None);
@@ -1744,6 +1762,7 @@ impl Worker {
                 self.set_connection(Connection::Retrying(reason));
             }
             Event::Lost(reason, false) => {
+                lock(&self.shared.controls).end();
                 self.session = None;
                 self.set_connection(Connection::Lost(reason));
             }

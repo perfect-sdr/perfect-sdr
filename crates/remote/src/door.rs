@@ -170,7 +170,7 @@ struct Hall {
 
 impl Hall {
     fn first(&mut self) -> io::Result<About> {
-        match crate::link::read(&mut self.stream, &mut self.opener)? {
+        match crate::link::read(&mut self.stream, &mut self.opener)?.0 {
             Message::About(about) => Ok(about),
             _ => Err(io::ErrorKind::InvalidData.into()),
         }

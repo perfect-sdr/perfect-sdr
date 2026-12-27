@@ -383,7 +383,7 @@ impl Station {
                     ),
             )
             .children(self.air_rows(cx))
-            .children(self.has_transceiver().then_some(radio))
+            .children(self.has_own_transceiver().then_some(radio))
             .child(log)
     }
 

@@ -187,7 +187,7 @@ pub struct Outgoing {
 impl Station {
     /// The way of the next thing that is sent. An SDR that may send goes first.
     pub fn outgoing_way(&self) -> Way {
-        let has_radio = || self.has_transceiver() || self.sends_with_keyer();
+        let has_radio = || self.has_own_transceiver() || self.sends_with_keyer();
         match self.sends_on_air() {
             true => Way::Air,
             false if self.is_on(ALLOWED) && has_radio() => Way::Radio,

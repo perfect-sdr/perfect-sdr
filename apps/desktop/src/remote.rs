@@ -47,6 +47,7 @@ pub struct Remote {
     /// How often each radio was turned at its station, as far as this app has followed.
     turned: HashMap<usize, u64>,
     pub together: crate::together::Together,
+    pub rigs: crate::transceiver::distant::Rigs,
 }
 
 /// The rotator at a remote station, which can be used like one here.
@@ -81,6 +82,9 @@ impl Remote {
         }
     }
 }
+
+/// Stands between address and password in what [`Station::copy_station`] gives.
+const WITH: char = '#';
 
 /// The whole address of what was typed, which may have no `station://`.
 fn whole(typed: &str) -> String {
@@ -150,14 +154,24 @@ impl Station {
         if address.trim().is_empty() {
             return self.edit(ADDRESS);
         }
-        if let Err(problem) = self.connect_station(&address, Some(&password)) {
-            self.say(problem);
+        match self.connect_station(&address, Some(&password)) {
+            // A copied line has the password in it, which is not to stay on the screen.
+            Ok(()) => {
+                if let Some((address, _)) = address.split_once(WITH) {
+                    self.texts.insert(ADDRESS, address.into());
+                }
+            }
+            Err(problem) => self.say(problem),
         }
     }
 
     /// Connects a station, with the password that is known if none is given.
     pub fn connect_station(&mut self, address: &str, password: Option<&str>) -> Result<(), String> {
-        let address = whole(address);
+        let (address, copied) = match address.split_once(WITH) {
+            Some((address, copied)) => (whole(address), Some(copied.to_string())),
+            None => (whole(address), None),
+        };
+        let password = copied.as_deref().or(password);
         if config::host_and_port(&address).is_none() || !is_remote(&address) {
             return Err("This is no address. Write it like 192.168.1.20 or shack.local".into());
         }
@@ -173,6 +187,16 @@ impl Station {
         }
         self.connect_again(&address);
         Ok(())
+    }
+
+    /// Address and password in one line, for the field Address of another device.
+    pub fn copy_station(&mut self, address: &str) {
+        if self.remote {
+            return self.say("Only a person can copy the password of a station, in the app");
+        }
+        if let Some(password) = self.distant.passwords.get(&station_of(address)) {
+            self.copy = Some(format!("{address}{WITH}{password}"));
+        }
     }
 
     /// Tells the engine what a station wants to know. Has to come before it connects.
@@ -219,6 +243,7 @@ impl Station {
         self.follow_tailscale();
         self.follow_sharing();
         self.follow_together();
+        self.follow_station_rigs();
         if self.is_remote_open() && !self.distant.was_searched() {
             self.find_remote();
         }

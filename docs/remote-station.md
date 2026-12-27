@@ -17,8 +17,11 @@ If Perfect SDR already runs on the computer beside the radio, nothing else is ne
 3. On the phone or the other computer, open Remote access, choose the station from the list and type the password once.
 
 The app beside the radio does not play it while it is shared, because a radio serves one program at a time. When you switch sharing
-off, it comes back. Sharing goes on after a start of the app. The computer has to stay awake. For a transceiver with a sound card, or
-a computer without a screen, use the program below.
+off, it comes back. Sharing goes on after a start of the app. The computer has to stay awake. A computer
+without a screen uses the program below.
+
+A transceiver that is set up on the page Transceiver goes along with **Share the transceiver too**: the other devices hear it through the
+sound card chosen there and have all of its controls. This app leaves it alone meanwhile. It can also be shared without any other radio.
 
 ## Beside the radio
 
@@ -40,10 +43,21 @@ The file with the settings explains itself. A station can have several radios, a
 - A receiver on USB. `radio = "all"`, as in a new file, uses every one, also those that are plugged in later.
   `perfect-sdr-station --sticks` shows their names, to choose some: `radio = ["usb:00000001", "localhost:1234"]`.
 - A radio on the network there, through `rtl_tcp` or a SpyServer.
-- A **transceiver**. Its frequency and mode go through rigctld or the network port of an Icom, as in the app. Its sound
-  comes in through a sound card, such as the one behind the USB socket of the transceiver.
-  `perfect-sdr-station --sounds` shows what to write into the file. The waterfall is made from the sound, so it is as wide
-  as the filter of the transceiver.
+- A **transceiver**, with all the controls it has in the app beside the computer. `control` says how it is reached: `"cable"` for a USB or
+  serial cable, `"network"` for one with its own network port or behind a serial server, `"icom"`, `"rigctld"`, `"flrig"`, or
+  `"omnirig"` on Windows. `perfect-sdr-station --transceivers` lists the models and the serial ports of the computer. Files for
+  radios that are not in the list go into the folder `radios` beside `station.toml`.
+  Its sound comes in through a sound card, such as the one behind its USB socket, and `perfect-sdr-station --sounds` shows
+  what to write into the file. The waterfall is made from the sound, so it is as wide as the filter of the transceiver.
+
+For an IC-7300 on a USB cable:
+
+```toml
+[transceiver]
+control = "cable"
+model = "icom-ic-7300"
+port = "/dev/ttyUSB0"
+```
 
 The app does not update this program along with itself. The owner does that [from the app](#keep-it-up-to-date), or replaces it with the one from the new
 download.
@@ -134,7 +148,18 @@ stations, the four ways from outside with their steps, and the switch that makes
 else has ", remote" behind its name everywhere in the app. Stations in the same network are listed by their name. Otherwise type the address, such as `192.168.1.20` or `shack.local`, with
 `:port` if it is not 7388. The password is asked for once and stays on this device, in `accounts.json`.
 
-Remote station data says how much is sent:
+If the station has a transceiver, its controls appear in the app as soon as it is connected: buttons, sliders, meters, the second
+frequency, split, commands and macros, as with one beside the computer. The station on the page Remote access has a line that opens
+them. Whoever moves the band of the radio also uses its controls; the others see them. If a transceiver beside your computer
+is in use already, it stays, and Remote station under Transceiver connection changes over.
+
+Below the name of a connected station stands how well the line carries: how long the way there and back takes, and how much goes
+through it in a second.
+
+To use a station on another device too, press the copy button beside it. The line it copies has the address and the password in it:
+paste it into the field for the address there, and send it only to yourself.
+
+Remote station data says how much is sent, and also how often the controls are read, from twice to twelve times a second:
 
 | | Sound | Waterfall | In a second |
 |---|---|---|---|
@@ -236,10 +261,11 @@ stations that nobody sits at.
 
 For a transceiver:
 
-- Morse code goes as text to its own keyer, so it needs one that rigctld or the Icom protocol can reach.
+- Morse code goes as text to its own keyer, so it needs a transceiver that has one.
 - For voice and digital modes, `send_sound` in `station.toml` is the sound card that leads to the transceiver;
   `perfect-sdr-station --sounds` shows the names. `send_volume_db` makes it louder or quieter. Set it so that the ALC hardly moves.
-- It is keyed through its control connection and sends where it receives. Its power is set at the transceiver, not in the app.
+- It is keyed through its control connection and sends where it receives. Its power is one of its controls.
+- Controls that make it transmit by themselves, such as its tuner, need the same permission at the station, and end after 20 seconds.
 
 ## Rotator
 

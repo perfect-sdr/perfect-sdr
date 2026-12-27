@@ -1405,7 +1405,7 @@ const TEXTS: &[(&str, &str)] = &[
     ),
     (
         "Remote station address",
-        "Name or IP address of the computer beside the radio, with :port behind it if that is not 7388.",
+        "Name or IP address of the computer beside the radio, with :port behind it if that is not 7388. A line that was copied on another device can be pasted here; it has the password in it.",
     ),
     (
         "Remote station password",
@@ -1430,6 +1430,14 @@ const TEXTS: &[(&str, &str)] = &[
     (
         "Share this radio",
         "Makes this computer the remote station for the radio of the selected receiver: your phone and your other devices use it, at home and from outside with Tailscale. This app does not play it meanwhile. It goes on after a start of the app, as long as the computer is awake.",
+    ),
+    (
+        "Share the transceiver too",
+        "Your other devices use the transceiver that is set up on the page Transceiver: they hear it, tune it and have its buttons, meters and commands. This app does not control it meanwhile. It works without another radio too.",
+    ),
+    (
+        "Sound from the transceiver",
+        "The sound card that hears the transceiver, often called USB Audio CODEC. Your other devices hear what comes in there.",
     ),
     (
         "Other devices may transmit",

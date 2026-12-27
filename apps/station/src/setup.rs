@@ -82,7 +82,7 @@ impl Setup {
 
     /// Like `change`, for the public page.
     pub fn change_page(&self, with: &Value) -> Result<(), String> {
-        self.rewrite(|old| page_changed(old, with))
+        self.rewrite(|old, folder| page_changed(old, with, folder))
     }
 
     /// What another program on this computer has for the page, and takes it over if `saves`.
@@ -96,21 +96,24 @@ impl Setup {
 
     /// Writes what is given into the file. It counts after a new start.
     pub fn change(&self, with: &Value) -> Result<(), String> {
-        self.rewrite(|old| changed(old, with))
+        self.rewrite(|old, folder| changed(old, with, folder))
     }
 
-    fn rewrite(&self, change: impl FnOnce(&str) -> Result<String, String>) -> Result<(), String> {
+    fn rewrite(
+        &self,
+        change: impl FnOnce(&str, Option<&Path>) -> Result<String, String>,
+    ) -> Result<(), String> {
         let file = self.file.as_deref();
         let file = file.ok_or("The settings of this station are in the app on its computer")?;
         let failed = |e: std::io::Error| format!("{}: {e}", file.display());
         let old = std::fs::read_to_string(file).map_err(failed)?;
-        let text = change(&old)?;
+        let text = change(&old, file.parent())?;
         save(file, &text).map_err(failed)
     }
 }
 
 /// The text of the file with what is given.
-pub(crate) fn changed(old: &str, with: &Value) -> Result<String, String> {
+pub(crate) fn changed(old: &str, with: &Value, folder: Option<&Path>) -> Result<String, String> {
     let mut text = old.to_string();
     let quoted = |text: &str| toml::Value::String(text.into()).to_string();
     if let Some(name) = with["name"].as_str().map(str::trim) {
@@ -144,13 +147,17 @@ pub(crate) fn changed(old: &str, with: &Value) -> Result<String, String> {
         text = set(&text, "tailscale", if on { "true" } else { "false" });
     }
     // The station must be able to start with it, or nobody could reach it any more.
-    Config::read(&text)?;
+    Config::read(&text, folder)?;
     Ok(text)
 }
 
 /// The text of the file with these settings of the public page. What is not named stays, and what is null or empty is
 /// forgotten. Bands are told apart by their order.
-pub(crate) fn page_changed(old: &str, with: &Value) -> Result<String, String> {
+pub(crate) fn page_changed(
+    old: &str,
+    with: &Value,
+    folder: Option<&Path>,
+) -> Result<String, String> {
     let whole: Table = old.parse().map_err(|e: toml::de::Error| e.to_string())?;
     let mut public = match whole.get("public") {
         Some(toml::Value::Table(public)) => public.clone(),
@@ -198,7 +205,7 @@ pub(crate) fn page_changed(old: &str, with: &Value) -> Result<String, String> {
     if public.contains_key("band") {
         Public::read(&public)?;
     }
-    Config::read(&text)?;
+    Config::read(&text, folder)?;
     Ok(text)
 }
 
@@ -272,7 +279,7 @@ mod tests {
     #[test]
     fn changes_only_what_is_given() {
         let with = json!({"name": "Hill \"2\"", "radios": ["sdr://a:5555", " ", "sdr://a:5555", "all"], "tailscale": true});
-        let new = changed(OLD, &with).unwrap();
+        let new = changed(OLD, &with, None).unwrap();
         for line in [
             "# Mine",
             "# These",
@@ -281,15 +288,15 @@ mod tests {
         ] {
             assert!(new.contains(line), "{new}");
         }
-        let config = Config::read(&new).unwrap();
+        let config = Config::read(&new, None).unwrap();
         assert_eq!(config.name, "Hill \"2\"");
         assert_eq!(config.password, "abcd-efgh-ijkm");
         assert_eq!(config.radios, ["sdr://a:5555", "all"]);
         assert!(config.tailnet.is_some() && config.transceiver.is_some());
-        let off = changed(&new, &json!({"tailscale": false})).unwrap();
-        assert!(Config::read(&off).unwrap().tailnet.is_none());
-        let none = changed(&off, &json!({"radios": []})).unwrap();
-        assert_eq!(Config::read(&none).unwrap().radios, [ALL]);
+        let off = changed(&new, &json!({"tailscale": false}), None).unwrap();
+        assert!(Config::read(&off, None).unwrap().tailnet.is_none());
+        let none = changed(&off, &json!({"radios": []}), None).unwrap();
+        assert_eq!(Config::read(&none, None).unwrap().radios, [ALL]);
     }
 
     #[test]
@@ -298,7 +305,7 @@ mod tests {
             "callsign": "Q0ABC", "each": 2, "open": ["amateur", "7000-7200"], "sites": {"club.example": 5},
             "band": [{"center": 7100, "mode": "LSB", "frequency": 7090.5}, {"center": 145000, "radio": "usb:2"}],
         });
-        let new = page_changed(OLD, &with).unwrap();
+        let new = page_changed(OLD, &with, None).unwrap();
         for line in [
             "# Mine",
             "# These",
@@ -307,7 +314,7 @@ mod tests {
         ] {
             assert!(new.contains(line), "{new}");
         }
-        let public = Config::read(&new).unwrap().public.unwrap();
+        let public = Config::read(&new, None).unwrap().public.unwrap();
         assert_eq!(public.about.callsign, "Q0ABC");
         assert_eq!(public.site("club.example").unwrap().1, 5);
         assert_eq!(
@@ -320,12 +327,12 @@ mod tests {
         let more = more.replacen("[transceiver]\naddress = \"localhost:4532\"\n", "", 1);
         let more = more.replace("lost = 1\n", "") + "address = \"localhost:4532\"\n";
         let with = json!({"callsign": "", "sites": null, "on": false, "band": [{"center": 7150}]});
-        let off = page_changed(&more, &with).unwrap();
+        let off = page_changed(&more, &with, None).unwrap();
         assert!(off.contains("# Mine too\n[transceiver]"), "{off}");
-        assert!(Config::read(&off).unwrap().public.is_none());
-        let on = page_changed(&off, &json!({"on": true})).unwrap();
+        assert!(Config::read(&off, None).unwrap().public.is_none());
+        let on = page_changed(&off, &json!({"on": true}), None).unwrap();
         assert_eq!(on.matches("[public]").count(), 1);
-        let config = Config::read(&on).unwrap();
+        let config = Config::read(&on, None).unwrap();
         assert!(config.transceiver.is_some());
         let public = config.public.unwrap();
         assert_eq!(public.about.callsign, "");
@@ -334,16 +341,25 @@ mod tests {
         assert_eq!(public.bands[0].frequency, 7_090_500.0);
 
         let with = json!({"domain": {"name": "q0abc.duckdns.org", "service": "duckdns", "token": "secret"}});
-        let named = page_changed(&on, &with).unwrap();
+        let named = page_changed(&on, &with, None).unwrap();
         let some = json!({"domain": {"has_token": true, "certificate": true}});
-        let some = page_changed(&named, &some).unwrap();
+        let some = page_changed(&named, &some, None).unwrap();
         assert!(some.contains("token = \"secret\""), "{some}");
-        let domain = Config::read(&some).unwrap().public.unwrap().domain.unwrap();
+        let domain = Config::read(&some, None)
+            .unwrap()
+            .public
+            .unwrap()
+            .domain
+            .unwrap();
         assert!(domain.certificate && domain.name == "q0abc.duckdns.org");
         // The secret of one service is not told to another.
         let other = json!({"domain": {"service": "desec"}});
-        assert!(page_changed(&some, &other).unwrap_err().contains("token"));
-        let without = page_changed(&some, &json!({"domain": null})).unwrap();
+        assert!(
+            page_changed(&some, &other, None)
+                .unwrap_err()
+                .contains("token")
+        );
+        let without = page_changed(&some, &json!({"domain": null}), None).unwrap();
         assert!(!without.contains("secret"), "{without}");
 
         for wrong in [
@@ -353,7 +369,7 @@ mod tests {
             json!({"band": [{"center": 7100}], "colour": "red"}),
             json!({"on": false, "band": [{"center": "x"}]}),
         ] {
-            assert!(page_changed(OLD, &wrong).is_err(), "{wrong}");
+            assert!(page_changed(OLD, &wrong, None).is_err(), "{wrong}");
         }
     }
 
@@ -364,7 +380,7 @@ mod tests {
             json!({"radios": ["what is this"]}),
             json!({"radios": ["station://other"]}),
         ] {
-            assert!(changed(OLD, &wrong).is_err(), "{wrong}");
+            assert!(changed(OLD, &wrong, None).is_err(), "{wrong}");
         }
     }
 }

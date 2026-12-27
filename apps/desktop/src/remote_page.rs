@@ -139,6 +139,8 @@ pub fn items(way: &str) -> Vec<(&'static str, Item)> {
                     |_| None,
                 ),
             ),
+            (sharing::RIG, Check),
+            (sharing::SOUND, Devices),
             (sharing::MAY_SEND, Check),
             (sharing::MAY_TURN, Check),
         ]);
@@ -216,7 +218,10 @@ impl Station {
         let about = match radio {
             Some(radio) => match radio.problem() {
                 Some(problem) => format!("{shown}, {problem}"),
-                None if radio.is_connected() => format!("{shown}, connected"),
+                None if radio.is_connected() => match self.carries_words(radio.device) {
+                    Some(line) => format!("{shown}, {line}"),
+                    None => format!("{shown}, connected"),
+                },
                 None => format!("{shown}, connecting"),
             },
             None if is_saved => shown,
@@ -228,6 +233,20 @@ impl Station {
             _ => ("Connect", true),
         };
         let (to, gone) = (address.clone(), address.clone());
+        let copy = {
+            let address = address.clone();
+            is_saved.then(|| {
+                row()
+                    .id(("copy station", i))
+                    .flex_none()
+                    .justify_center()
+                    .size(px(tap(34.0)))
+                    .cursor_pointer()
+                    .child(icon("copy", 17.0, hue().text_soft))
+                    .named("Copy for another device, with the password")
+                    .on_click(Self::act(cx, move |s| s.copy_station(&address)))
+            })
+        };
         let deed = button(("station", i), label, if main { MAIN } else { Lit::No })
             .flex_none()
             .on_click(Self::act(cx, move |s| match device {
@@ -268,6 +287,7 @@ impl Station {
                 false => two_lines(name, about),
             })
             .children(is_saved.then(|| self.manage_button(i, &address, cx)))
+            .children(copy)
             .children(trash)
             .children(
                 (device.is_none() || tried || !self.has_more_radios(&address)).then_some(deed),

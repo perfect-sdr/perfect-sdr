@@ -8,6 +8,7 @@
 //! What makes the radio transmit is in `transceiver/send.rs`, which connection it is in `transceiver/setup.rs`.
 
 pub mod beside;
+pub mod distant;
 pub mod face;
 pub mod garage;
 pub mod garage_help;
@@ -27,6 +28,7 @@ pub mod tools;
 
 pub use help::HELP;
 use std::path::PathBuf;
+use std::rc::Rc;
 
 use gpui::{Context, Div, Stateful, div, px, rgb};
 use perfect_sdr_rig::{self as rig, Address, Connection, Keying, Rig, Status, Tuning};
@@ -192,9 +194,27 @@ fn rest(rig: &Rig, on: bool) {
     rig.pause(on);
 }
 
+impl Which {
+    /// Nothing for one that is not reached from here.
+    fn address(&self) -> Option<&Address> {
+        match self {
+            Self::Here(address, ..) => Some(address),
+            Self::Station(_) => None,
+        }
+    }
+}
+
+/// Which radio it is.
+#[derive(Clone, PartialEq, Debug)]
+enum Which {
+    Here(Address, Keying, Tuning),
+    /// That of a remote station, which is this radio of the app.
+    Station(usize),
+}
+
 #[derive(Default)]
 pub struct Transceiver {
-    rig: Option<((Address, Keying, Tuning), Rig)>,
+    rig: Option<(Which, Rc<Rig>)>,
     /// What is missing in the settings.
     missing: Option<String>,
     pub status: Status,
@@ -218,7 +238,10 @@ impl Transceiver {
     /// Says goodbye to the radio, which takes a moment.
     pub fn close(&mut self) {
         if let Some((_, rig)) = self.rig.take() {
-            rig.close();
+            // That of a remote station is still used by the line to it.
+            if let Some(rig) = Rc::into_inner(rig) {
+                rig.close();
+            }
         }
     }
 
@@ -259,12 +282,18 @@ impl Station {
             return;
         }
         if !self.editing.is_some_and(|f| FIELDS.contains(&f)) {
-            let address = self.transceiver_address();
-            match address.and_then(|a| Ok((a, self.transceiver_keying(), self.tuning()?))) {
+            match self.wanted_transceiver() {
                 Ok(wanted) => {
                     if self.transceiver.rig.as_ref().map(|r| &r.0) != Some(&wanted) {
-                        let (address, keying, tuning) = wanted.clone();
-                        let rig = connect(address, keying, tuning);
+                        let rig = match &wanted {
+                            Which::Here(address, keying, tuning) => {
+                                Rc::new(connect(address.clone(), keying.clone(), tuning.clone()))
+                            }
+                            Which::Station(device) => match self.station_rig(*device) {
+                                Some(rig) => rig,
+                                None => return,
+                            },
+                        };
                         self.transceiver = Transceiver {
                             rig: Some((wanted, rig)),
                             ..Default::default()
@@ -311,6 +340,11 @@ impl Station {
             || self.roams()
             || self.is_at_if()
         {
+            self.transceiver.follower = Follower::default();
+            return;
+        }
+        if self.is_one_radio() {
+            // Tuning one of them has tuned the other.
             self.transceiver.follower = Follower::default();
             return;
         }

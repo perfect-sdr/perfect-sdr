@@ -7,8 +7,9 @@ use std::net::Ipv4Addr;
 use gpui::{Modifiers, TestAppContext, point, px};
 use perfect_sdr_engine::FoundStation;
 use perfect_sdr_engine::pluto::made_up::{MadeUp, Setup};
+use perfect_sdr_rig::{Address, Keying, Place};
 use perfect_sdr_station::Station as Shack;
-use perfect_sdr_station::config::Config;
+use perfect_sdr_station::config::{Config, Transceiver};
 use perfect_sdr_tailnet::{Found, STATION, State};
 use serde_json::{Value, json};
 use tungstenite::client::IntoClientRequest;
@@ -16,8 +17,10 @@ use tungstenite::client::IntoClientRequest;
 use super::on_air::{allow, listen};
 use super::{Device, Running};
 use crate::remote::{ADDRESS, DATA, PAGE, PASSWORD};
-use crate::sharing::{MAY_SEND, ON};
+use crate::sharing::{MAY_SEND, ON, RIG};
 use crate::station::Station;
+use crate::transceiver::distant::STATION as STATION_RIG;
+use crate::transceiver::{SWITCH, WAY};
 
 #[path = "../../../../crates/engine/tests/spy/mod.rs"]
 mod spy;
@@ -1005,4 +1008,119 @@ fn shows_what_the_station_has_recorded(cx: &mut TestAppContext) {
 /// How this is said in the language of the app.
 fn shown(app: &mut Running, text: &'static str) -> String {
     app.look(|_| crate::words::t(text).to_string())
+}
+
+/// Everything a transceiver has is used from afar, and nothing has to be set up for it in the app.
+#[gpui::test]
+fn the_controls_of_a_transceiver_come_with_its_station(cx: &mut TestAppContext) {
+    let (address, told) = super::transceiver::radio();
+    let mut all = perfect_sdr_rig::definitions().iter();
+    let model = all.find(|r| r.name.ends_with("TS-590S")).unwrap();
+    let shack = Shack::start(&Config {
+        name: "Shack".into(),
+        password: SECRET.into(),
+        listen: Ipv4Addr::LOCALHOST.into(),
+        port: 0,
+        findable: false,
+        radios: Vec::new(),
+        transceiver: Some(Transceiver {
+            address: Address::Radio {
+                radio: model.clone(),
+                place: Place::Network {
+                    host: address,
+                    user: String::new(),
+                    password: String::new(),
+                },
+                civ: None,
+            },
+            keying: Keying::Command,
+            sound: "alsa:not there".into(),
+            volume_db: 0.0,
+            send_sound: String::new(),
+            send_volume_db: 0.0,
+        }),
+        ..Config::default()
+    })
+    .unwrap();
+    let station = format!("station://{}", shack.address());
+    let mut app = Running::start(cx, Device::Computer);
+    // Address and password in one line, as another device has copied them.
+    app.look(|s| {
+        s.texts.insert(ADDRESS, format!("{station}#{SECRET}"));
+        s.connect_remote();
+        assert_eq!(s.text(ADDRESS), station);
+    });
+    app.until("connected", |s| {
+        s["transceiver"]["connected"] == true && s["transceiver"]["frequency_hz"] == 7.1e6
+    });
+    app.look(|s| assert_eq!(s.option(WAY), STATION_RIG));
+    app.call("transceiver", json!({"control": "nb", "value": "1"}));
+    app.call("transceiver", json!({"frequency_hz": 7.05e6}));
+    let is_told = |what: &str| told.lock().unwrap().iter().any(|t| t == what);
+    super::transceiver::until(&mut app, "set", |s| {
+        s["controls"]["nb"]["value"] == "1" && s["frequency_hz"] == 7.05e6
+    });
+    assert!(is_told("NB1") && is_told("FA00007050000"));
+    app.call(
+        "transceiver",
+        json!({"action": "command", "command": "FA;"}),
+    );
+    super::transceiver::until(&mut app, "answer", |s| {
+        (s["last_command"].as_str()).is_some_and(|a| a.contains("FA00007050000"))
+    });
+
+    // How well the line carries stands with the station.
+    let device = app.look(|s| {
+        let all = s.radios.iter();
+        all.map(|r| r.device)
+            .find(|d| s.has_station_rig(*d))
+            .unwrap()
+    });
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while app.look(|s| s.carries_words(device)).is_none() {
+        assert!(std::time::Instant::now() < end, "the line is not measured");
+        app.wait(0.1);
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let list = app
+        .call("remote_stations", json!({"search": false}))
+        .to_string();
+    assert!(list.contains("\"controls_a_transceiver\":true"), "{list}");
+
+    // It is copied for the next device by a person, and by nobody else.
+    app.look(|s| {
+        s.copy_station(&station);
+        assert_eq!(s.copy.take().unwrap(), format!("{station}#{SECRET}"));
+        s.remote = true;
+        s.copy_station(&station);
+        assert!(s.copy.is_none());
+        s.remote = false;
+        // Without the station everything is as before.
+        s.forget_address(&station);
+    });
+    app.wait(0.5);
+    app.look(|s| assert!(!s.is_on(SWITCH) && s.option(WAY) != STATION_RIG));
+}
+
+#[gpui::test]
+fn the_transceiver_of_this_computer_is_shared(cx: &mut TestAppContext) {
+    let (mut app, _) = super::transceiver::connected(cx);
+    app.look(|s| {
+        s.radios.retain(crate::station::Radio::is_sample);
+        s.toggle(ON);
+        assert!(s.is_on(ON) && s.is_on(RIG));
+    });
+    app.wait(0.5);
+    app.look(|s| {
+        let station = s
+            .distant
+            .sharing
+            .station()
+            .expect("the station has not started");
+        assert_eq!(station.guests().len(), 0);
+    });
+    let state = app.call("transceiver", json!({}));
+    assert!(state["status"].to_string().contains("shared"), "{state}");
+    app.look(|s| s.toggle(ON));
+    super::transceiver::until(&mut app, "it comes back", |s| s["connected"] == true);
 }

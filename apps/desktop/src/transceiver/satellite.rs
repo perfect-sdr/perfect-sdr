@@ -629,11 +629,11 @@ impl Station {
     fn tune_for(&mut self, link: Option<Link>) {
         let closed = self.why_closed(link.as_ref());
         let status = self.transceiver.status.clone();
-        let Some(((address, ..), _)) = &self.transceiver.rig else {
+        let Some((which, _)) = &self.transceiver.rig else {
             return;
         };
-        let (_, tunes) = Transceiver::abilities(Some(address));
-        let pace = self.pace(Some(address));
+        let (_, tunes) = Transceiver::abilities(which.address());
+        let pace = self.pace(which.address());
         let still = self.stands_still(tunes);
         let goal = link.map(|l| self.goal(&l, &status));
         let sends = status.sending || status.keyed || self.is_over();

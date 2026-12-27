@@ -554,6 +554,8 @@ Leave the radio where the antenna is and listen from anywhere: `perfect-sdr-stat
 the downloads for computers, runs beside an SDR on USB or a transceiver with a sound card. It sends the sound and the waterfall to the app on
 any device, which tunes the radio. The connection is encrypted and needs a password.
 
+A transceiver there has all of its controls in the app: buttons, sliders, meters, the second frequency, split and commands.
+
 If the app itself already runs beside the radio, the switch Share this radio does the same.
 
 If the radio can transmit, you can send with it from anywhere, once somebody at the station has allowed that by hand. The power goes off by itself

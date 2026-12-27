@@ -21,6 +21,8 @@ const FRESH: Duration = Duration::from_millis(600);
 const GENTLE: Duration = Duration::from_millis(1000);
 /// Bytes that the system may keep until the network takes them.
 const SEND_BUFFER: usize = 32 << 10;
+/// So often the length of the way is measured.
+const MEASURE: Duration = Duration::from_secs(2);
 /// Length of the code that shows that a message was not changed.
 const TAG: usize = 16;
 
@@ -34,6 +36,21 @@ struct Queue {
     /// The last word is said, so nothing may follow, not even a sign of life.
     ending: bool,
     closed: bool,
+    /// When the last echo was asked for, and its number.
+    asked: Option<(Instant, u64)>,
+    line: Line,
+}
+
+/// How well the line carries.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Line {
+    /// Time to the other side and back. Older versions do not answer.
+    pub delay: Option<Duration>,
+    /// Bytes that came in and went out so far.
+    pub heard: u64,
+    pub said: u64,
+    /// Sound and pictures that were left out so far because the network was too slow.
+    pub dropped: u64,
 }
 
 struct Shared {
@@ -72,6 +89,14 @@ impl Mouth {
 
     pub fn is_dead(&self) -> bool {
         self.0.queue().closed
+    }
+
+    pub fn line(&self) -> Line {
+        let queue = self.0.queue();
+        Line {
+            dropped: queue.dropped,
+            ..queue.line
+        }
     }
 
     /// Sound and pictures that were left out so far.
@@ -137,9 +162,10 @@ impl Link {
             .name("remote-say".into())
             .spawn(move || {
                 while let Some(message) = next(&speaker) {
-                    if write(&mut out, &mut sealer, &message).is_err() {
+                    let Ok(length) = write(&mut out, &mut sealer, &message) else {
                         break;
-                    }
+                    };
+                    speaker.queue().line.said += length as u64;
                 }
                 speaker.close();
             })?;
@@ -175,7 +201,29 @@ impl Link {
     pub fn hear(&mut self) -> io::Result<Message> {
         loop {
             let message = read(&mut self.stream, &mut self.opener).map_err(|e| self.explain(e));
+            let message = message.map(|(message, length)| {
+                self.mouth.0.queue().line.heard += length as u64;
+                message
+            });
             match message {
+                Ok(Message::Echo(number)) => {
+                    self.heard = Instant::now();
+                    // Before everything else that waits, or it would measure the queue.
+                    let answer = (Instant::now(), Message::Back(number));
+                    let mut queue = self.mouth.0.queue();
+                    if !queue.closed && !queue.ending {
+                        queue.waiting.push_front(answer);
+                    }
+                    drop(queue);
+                    self.mouth.0.news.notify_all();
+                }
+                Ok(Message::Back(number)) => {
+                    self.heard = Instant::now();
+                    let mut queue = self.mouth.0.queue();
+                    if let Some((since, _)) = queue.asked.filter(|a| a.1 == number) {
+                        queue.line.delay = Some(since.elapsed());
+                    }
+                }
                 Ok(Message::Ping | Message::Unknown) => self.heard = Instant::now(),
                 Ok(message) => {
                     self.heard = Instant::now();
@@ -211,6 +259,12 @@ fn next(shared: &Shared) -> Option<Message> {
         if queue.closed {
             return None;
         }
+        if !queue.ending && queue.asked.is_none_or(|a| a.0.elapsed() >= MEASURE) {
+            let number = queue.asked.map_or(0, |a| a.1 + 1);
+            queue.asked = Some((Instant::now(), number));
+            queue.speaking = true;
+            return Some(Message::Echo(number));
+        }
         while let Some((since, message)) = queue.waiting.pop_front() {
             if message.is_fleeting() && since.elapsed() > FRESH {
                 queue.dropped += 1;
@@ -238,15 +292,16 @@ pub(crate) fn write(
     out: &mut impl Write,
     sealer: &mut Sealer,
     message: &Message,
-) -> io::Result<()> {
+) -> io::Result<usize> {
     let mut sealed = message.bytes();
     sealer.seal(&mut sealed)?;
     let mut bytes = (sealed.len() as u32).to_le_bytes().to_vec();
     bytes.append(&mut sealed);
-    out.write_all(&bytes)
+    out.write_all(&bytes)?;
+    Ok(bytes.len())
 }
 
-pub(crate) fn read(input: &mut impl Read, opener: &mut Opener) -> io::Result<Message> {
+pub(crate) fn read(input: &mut impl Read, opener: &mut Opener) -> io::Result<(Message, usize)> {
     let mut length = [0; 4];
     input.read_exact(&mut length)?;
     let length = u32::from_le_bytes(length) as usize;
@@ -257,5 +312,5 @@ pub(crate) fn read(input: &mut impl Read, opener: &mut Opener) -> io::Result<Mes
     let mut sealed = vec![0; length];
     input.read_exact(&mut sealed)?;
     opener.open(&mut sealed)?;
-    Message::read(&sealed)
+    Ok((Message::read(&sealed)?, 4 + length))
 }

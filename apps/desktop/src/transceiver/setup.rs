@@ -41,6 +41,8 @@ pub const KEYINGS: &[&str] = match cfg!(any(target_os = "ios", target_os = "andr
     true => &[COMMAND, VOX],
     false => &[COMMAND, RTS, DTR, BOTH_WIRES, VOX],
 };
+/// While one of these is typed, nothing begins again with every letter.
+pub const TYPED: &[&str] = &[ADDRESS, USER, PASSWORD, PORT, CIV, KEY_PORT];
 pub const SPEEDS: &[&str] = &[
     BY_ITSELF, "1200", "2400", "4800", "9600", "19200", "38400", "57600", "115200",
 ];
@@ -52,7 +54,8 @@ pub fn ways() -> Vec<&'static str> {
     if !cfg!(any(target_os = "ios", target_os = "android")) {
         all.push(CABLE);
     }
-    all.extend([LAN, HAMLIB, ICOM, FLRIG, PRETEND]);
+    all.extend([LAN, HAMLIB, ICOM, FLRIG]);
+    all.extend([distant::STATION, PRETEND]);
     if cfg!(windows) {
         all.extend(OMNIRIG);
     }
@@ -146,6 +149,11 @@ pub fn items(way: &str) -> Vec<(&'static str, Item)> {
         (SWITCH, Check),
         (WAY, Options),
     ];
+    if way == distant::STATION {
+        // The rest is set up at the station.
+        all.extend([(beside::SPECTRUM, Check), (beside::UPLINK, Options)]);
+        return all;
+    }
     let own = [CABLE, LAN].contains(&way);
     if own || way == PRETEND {
         all.push((MODEL, Options));
@@ -242,6 +250,10 @@ pub fn note(way: &str) -> &'static str {
         PRETEND => {
             "For trying everything without a radio: the app makes one up with the buttons, sliders and modes of the model you choose. \
              Nothing is sent."
+        }
+        distant::STATION => {
+            "The transceiver at the remote station that you use: its buttons, meters, second frequency and commands. It appears by itself \
+             as soon as the station is connected under Settings, Remote access. Which one it is and its cable are set up at the station."
         }
         FLRIG => {
             "flrig is a free program that controls many radios. Start it first; it answers on port 12345."
@@ -460,7 +472,8 @@ mod tests {
     fn every_way_has_its_words() {
         for way in ways() {
             assert!(!note(way).is_empty());
-            assert!(items(way).len() > 6, "{way}");
+            let least = if way == distant::STATION { 3 } else { 6 };
+            assert!(items(way).len() > least, "{way}");
         }
     }
 }

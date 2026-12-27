@@ -131,6 +131,13 @@ pub trait Radio {
     }
     /// `None` if nothing was sent.
     fn sent(&mut self) -> Option<Progress>;
+    /// What this guest wants of the controls of a transceiver, or why they may not have it. `may_send` is the
+    /// permission of the person at the station.
+    fn handle(&mut self, _who: Who, _wishes: &str, _may: Result<(), String>, _may_send: bool) {}
+    /// What is new about those controls for this guest.
+    fn news(&mut self, _who: Who, _quality: Quality) -> Option<String> {
+        None
+    }
 }
 
 /// What the threads of the station tell each other about a room.
@@ -270,6 +277,7 @@ struct Said {
     /// Where the antenna is to go, with the number of the order.
     moves: Option<(u64, Move)>,
     about_sending: Vec<Message>,
+    handles: Vec<String>,
     gone: bool,
 }
 
@@ -317,6 +325,7 @@ impl Guest {
             takes: false,
             moves: None,
             about_sending: Vec::new(),
+            handles: Vec::new(),
             gone: false,
         };
         loop {
@@ -325,6 +334,7 @@ impl Guest {
                 Ok(Message::Wanted(w)) => said.wanted = Some(w),
                 Ok(Message::Take) => said.takes = true,
                 Ok(Message::Move(number, what)) => said.moves = Some((number, what)),
+                Ok(Message::Handle(wishes)) => said.handles.push(wishes),
                 Ok(message) => said.about_sending.push(message),
                 Err(TryRecvError::Empty) => break,
                 Err(TryRecvError::Disconnected) => {
@@ -573,6 +583,9 @@ impl Party {
             }
             self.mast
                 .tell(&mut guest.watch, &guest.mouth, guest.rights.tunes);
+            if let Some(news) = self.radio.news(guest.who, guest.quality) {
+                guest.mouth.say(Message::Rig(news));
+            }
             let sender = guest
                 .desk
                 .follow(self.radio.as_mut(), allowed && guest.rights.transmits);
@@ -660,6 +673,7 @@ impl Party {
         for message in said.about_sending {
             guest.desk.take(message, self.radio.as_mut(), allowed, busy);
         }
+        let who = guest.who;
         let mut wanted = said.wanted;
         if said.takes && guest.rights.tunes && self.holder != Some(guest.who) {
             log::info!("{} moves the band now", guest.name);
@@ -667,6 +681,28 @@ impl Party {
             // What was refused before is possible now.
             wanted = wanted.or(guest.wanted.clone());
         }
+        if !said.handles.is_empty() {
+            let holder = self.guests.iter().find(|g| Some(g.who) == self.holder);
+            let rights = self.guests[place].rights;
+            let may = match holder {
+                _ if !rights.tunes => {
+                    Err("Only listening is allowed to you at this station".to_string())
+                }
+                Some(holder) if holder.who != who => {
+                    Err(format!("{} moves the band of this radio", holder.name))
+                }
+                _ => Ok(()),
+            };
+            for wishes in said.handles {
+                self.radio.handle(
+                    who,
+                    &wishes,
+                    may.clone(),
+                    allowed && rights.transmits && !busy,
+                );
+            }
+        }
+        let guest = &mut self.guests[place];
         let Some(wanted) = wanted else { return };
         guest.quality = wanted.quality;
         guest.band = wanted.band && guest.is_here;

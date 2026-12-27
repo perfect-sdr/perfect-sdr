@@ -313,11 +313,16 @@ impl Station {
 
     /// The file of the connected radio, if it is one that has a file.
     fn radio_definition(&self) -> Option<Arc<Definition>> {
-        let ((address, ..), _) = self.transceiver.rig.as_ref()?;
+        let (which, _) = self.transceiver.rig.as_ref()?;
         let name = self.transceiver.status.portrait.name.as_deref();
         let named = |maker: &str| {
             let fits = |d: &&Arc<Definition>| d.maker == maker && Some(d.name.as_str()) == name;
             rig::definitions().iter().find(fits).cloned()
+        };
+        let Some(address) = which.address() else {
+            // The station says only the name.
+            let is_it = |d: &&Arc<Definition>| Some(d.title().as_str()) == name;
+            return rig::definitions().iter().find(is_it).cloned();
         };
         match address {
             Address::Radio { radio, .. } if radio.family => {

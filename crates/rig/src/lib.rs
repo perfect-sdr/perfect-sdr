@@ -15,6 +15,7 @@
 //! letting go is the first thing that happens when it is back.
 
 mod definition;
+mod far;
 mod find;
 mod flrig;
 mod icom;
@@ -44,6 +45,7 @@ use std::time::{Duration, Instant};
 pub use definition::{
     Control, Definition, Kind, Protocol, definition, definitions, definitions_in, like,
 };
+pub use far::{Far, Teller};
 pub use find::{Found, Progress, Search, Tried};
 pub use flrig::PORT as FLRIG_PORT;
 pub use icom::PORT as ICOM_PORT;
