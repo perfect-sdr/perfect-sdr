@@ -275,7 +275,8 @@ impl Device {
                 continue;
             }
             let made = (made as u32).max(LOWEST_RATE);
-            if all.iter().all(|o| o.made != made) {
+            let is_possible = Resampler::is_possible(self.rate.into(), u64::from(made) << halvings);
+            if is_possible && all.iter().all(|o| o.made != made) {
                 all.push(Offer { halvings, made });
             }
         }

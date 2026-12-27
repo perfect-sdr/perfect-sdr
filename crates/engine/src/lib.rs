@@ -854,6 +854,9 @@ fn receive(
     }
 }
 
+/// Samples are between -1 and 1, or a little more after a filter. The square of what cannot be one.
+const TOO_LARGE: f32 = 1e6;
+
 fn read_samples(
     stream: &mut dyn SampleStream,
     events: &SyncSender<Event>,
@@ -864,6 +867,12 @@ fn read_samples(
         let mut samples = Vec::new();
         if let Err(e) = stream.read(&mut samples) {
             return e.to_string();
+        }
+        // Filters would remember a broken one, and there would be no sound any more.
+        for x in &mut samples {
+            if !(x.norm_sqr() < TOO_LARGE) {
+                *x = Complex32::ZERO;
+            }
         }
         if stop.load(Relaxed) {
             return String::new();
