@@ -31,6 +31,7 @@ mod person_card;
 pub mod qsl;
 pub mod quick_log;
 mod recordings;
+mod rig;
 mod rotator;
 mod sat;
 mod sat_menus;
@@ -662,6 +663,7 @@ impl Station {
             (None, Screen::Weather) => self.weather_page(cx),
             (None, Screen::Propagation) => self.propagation_page(cx),
             (None, Screen::Transmit) => self.transmit_page(cx),
+            (None, Screen::Rig) => self.rig_page(cx),
         };
         let caution = self.caution(cx);
         let frame = row()
@@ -953,6 +955,7 @@ impl Station {
                     "FT8" => "FT8 tab",
                     "Propagation" => "Propagation tab",
                     "Transmit test" => "Transmit tab",
+                    "Transceiver" => "Transceiver tab",
                     _ => return None,
                 };
                 self.info(help, cx)

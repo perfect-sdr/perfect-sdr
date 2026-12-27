@@ -27,7 +27,6 @@ pub fn tabs(screen: Screen) -> &'static [&'static str] {
             "Recording",
             "Bands",
             "Memories",
-            "Transceiver",
             "Windows",
         ],
         Screen::Satellites => &[
@@ -40,7 +39,9 @@ pub fn tabs(screen: Screen) -> &'static [&'static str] {
         ],
         Screen::Propagation => &["Home", "Web pages", "Windows"],
         Screen::Logbook => &["Home", "Import and sync", "Windows"],
-        Screen::Cards | Screen::Awards | Screen::Online | Screen::Handhelds => &["Home"],
+        Screen::Cards | Screen::Awards | Screen::Online | Screen::Handhelds | Screen::Rig => {
+            &["Home"]
+        }
         Screen::Scan
         | Screen::Sstv
         | Screen::Ft8
@@ -612,6 +613,7 @@ impl Station {
             Screen::Cards => self.cards_ribbon(cx),
             Screen::Awards => self.awards_ribbon(cx),
             Screen::Online => self.online_ribbon(cx),
+            Screen::Rig => self.transceiver_ribbon(cx),
             Screen::Sstv => vec![
                 self.pictures("Receiver", vec![RADIOS], cx),
                 self.modes(cx),
@@ -1008,7 +1010,6 @@ impl Station {
                     cx,
                 ),
             ],
-            "Transceiver" => self.transceiver_ribbon(cx),
             "Bands" => vec![
                 self.bands("Amateur, MHz", &AMATEUR, cx),
                 self.bands("Services, MHz", &SERVICES, cx),

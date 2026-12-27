@@ -106,12 +106,8 @@ fn meant(control: &Control, text: &str) -> Result<f64, String> {
 impl Station {
     /// Shows everything about the transceiver, wherever this device has it.
     pub fn open_transceiver(&mut self) {
-        if phone() {
-            self.show_functions();
-        } else {
-            self.show(Screen::Receive);
-            self.tablet.open(crate::tablet::Sheet::Transceiver);
-        }
+        self.show(Screen::Rig);
+        self.set_option(PAGE, PAGES[0]);
     }
 
     fn control(&self, name: &str) -> Result<Control, String> {

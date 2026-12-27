@@ -6,6 +6,15 @@ use super::{beside, send, setup};
 
 pub const HELP: &[(&str, &str)] = &[
     (
+        "Transceiver tab",
+        "The radio beside your computer or on the network: what it is tuned to, its meters, buttons and sliders. It needs no SDR.",
+    ),
+    (
+        super::PAGE,
+        "Radio has the controls, Macros your own buttons, Connections the radios you use, Programs lets other programs use \
+         the radio through this one, and Tools has the rest.",
+    ),
+    (
         "Transmitting",
         "Makes your radio transmit. Everything here works only while Allow transmitting is on.",
     ),

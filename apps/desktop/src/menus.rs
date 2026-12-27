@@ -237,6 +237,7 @@ const MENUS: [(&str, &[Line]); 9] = [
             Line::Screen(Screen::Online, "cmd-u"),
             Line::Screen(Screen::Weather, "cmd-shift-w"),
             Line::Screen(Screen::Handhelds, ""),
+            Line::Screen(Screen::Rig, "cmd-t"),
             Gap,
             Switch("Controls", "Controls"),
             Switch("Log beside the waterfall", "Log part"),

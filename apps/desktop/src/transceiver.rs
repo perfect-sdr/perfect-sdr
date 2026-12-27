@@ -29,6 +29,9 @@ use crate::words::prelude::*;
 
 /// The switch that connects it.
 pub const SWITCH: &str = "Transceiver";
+/// The open page of the Transceiver screen.
+pub const PAGE: &str = "Transceiver page";
+pub const PAGES: &[&str] = &["Radio", "Macros", "Connections", "Programs", "Tools"];
 pub const WAY: &str = "Transceiver connection";
 pub const HAMLIB: &str = "Hamlib";
 pub const ICOM: &str = "Icom network";

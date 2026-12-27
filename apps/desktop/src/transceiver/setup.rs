@@ -19,6 +19,8 @@ use crate::words::prelude::*;
 pub const CABLE: &str = "USB or serial cable";
 pub const LAN: &str = "Network";
 pub const FLRIG: &str = "flrig";
+/// A radio that is made up, for trying everything.
+pub const PRETEND: &str = "Made-up radio";
 const OMNIRIG: [&str; 2] = ["OmniRig 1", "OmniRig 2"];
 
 pub const MODEL: &str = "Transceiver model";
@@ -49,7 +51,7 @@ pub fn ways() -> Vec<&'static str> {
     if !cfg!(any(target_os = "ios", target_os = "android")) {
         all.push(CABLE);
     }
-    all.extend([LAN, HAMLIB, ICOM, FLRIG]);
+    all.extend([LAN, HAMLIB, ICOM, FLRIG, PRETEND]);
     if cfg!(windows) {
         all.extend(OMNIRIG);
     }
@@ -110,7 +112,7 @@ pub fn items(way: &str) -> Vec<(&'static str, Item)> {
     use Item::*;
     let mut all = vec![(SWITCH, Check), (WAY, Options)];
     let own = [CABLE, LAN].contains(&way);
-    if own {
+    if own || way == PRETEND {
         all.push((MODEL, Options));
     }
     if way == CABLE {
@@ -196,6 +198,10 @@ pub fn note(way: &str) -> &'static str {
         ICOM => {
             "For Icom radios with a network port, such as IC-705, IC-7610, IC-9700 and IC-905. Switch on network control in \
              the menu of the radio and set up a user there."
+        }
+        PRETEND => {
+            "For trying everything without a radio: the app makes one up with the buttons, sliders and modes of the model you choose. \
+             Nothing is sent."
         }
         FLRIG => {
             "flrig is a free program that controls many radios. Start it first; it answers on port 12345."
@@ -299,6 +305,9 @@ pub(super) fn address_of(fields: Fields) -> Result<Address, String> {
             password,
         },
         FLRIG => Address::Flrig(or_here(address)),
+        PRETEND => {
+            Address::Pretend(model(fields.model).ok_or("Choose the model in the settings")?)
+        }
         way @ (CABLE | LAN) => {
             let radio = model(fields.model).ok_or("Choose the model in the settings")?;
             let login = has_login(way, Some(&radio));

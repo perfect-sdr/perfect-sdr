@@ -167,6 +167,10 @@ impl Station {
             content.push(caption("Logbook").into_any_element());
             content.extend(log);
         }
+        let about = "Your radio, on the screen";
+        if let Some(rig) = screen(Screen::Rig, "radio", "Transceiver", about, cx) {
+            content.extend([caption("Your radio").into_any_element(), rig]);
+        }
         let test = "Nothing goes on the air";
         if let Some(test) = screen(Screen::Transmit, "tx", "Test transmitter", test, cx) {
             content.extend([caption("Transmit").into_any_element(), test]);
@@ -278,24 +282,15 @@ impl Station {
     }
 
     pub fn show_functions(&mut self) {
-        self.show(Screen::Receive);
-        self.tabs.insert(Screen::Receive, "Transceiver");
+        self.show(Screen::Rig);
         self.phone.back = vec![Page::Settings];
-        self.phone.page = Page::Functions;
     }
 
     /// What the ribbon has for the transceiver or the rotator on a larger screen, one group below the other.
     pub fn functions_page(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let title = self.small_title(self.tab(), None, cx);
         let groups = self.ribbon_groups(cx);
-        let controls = column()
-            .flex_none()
-            .px(px(12.0))
-            .py(px(8.0))
-            .gap(px(6.0))
-            .when(self.tab() == "Transceiver", |d| {
-                d.children(self.transceiver_controls(cx))
-            });
+        let controls = column().flex_none().px(px(12.0)).py(px(8.0)).gap(px(6.0));
         let groups = groups.into_iter().map(|g| g.into_any_element());
         let all: Vec<_> = groups.chain([controls.into_any_element()]).collect();
         self.rolls("functions", title, all, cx)

@@ -1332,6 +1332,7 @@ dim(crate::phone::KINDS)
             crate::remote::DATA => crate::remote::AMOUNTS,
             crate::remote_page::WAY => crate::remote_page::WAYS,
             transceiver::FOLLOW => transceiver::FOLLOWS,
+            transceiver::PAGE => transceiver::PAGES,
             digital::MODE => return digital::modes(),
             crate::sstv_send::MODE => {
                 return perfect_sdr_engine::PictureMode::ALL

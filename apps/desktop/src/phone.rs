@@ -39,6 +39,7 @@ mod own_awards;
 mod person;
 mod qsl;
 mod radios;
+mod rig;
 mod scan;
 mod settings;
 mod signal;
@@ -538,6 +539,7 @@ impl Station {
                 Screen::Weather => self.weather_phone(area, cx),
                 Screen::Transmit => self.test_page(cx),
                 Screen::Propagation => self.air_page(cx),
+                Screen::Rig => self.rig_phone(cx),
             },
             Page::Satellite => self.satellite_page(area, cx),
             Page::SatelliteMap => self.satellite_map(cx),

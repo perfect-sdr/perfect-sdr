@@ -652,10 +652,12 @@ pub enum Screen {
     Spots,
     /// Programming handheld radios.
     Handhelds,
+    /// The transceiver beside the computer.
+    Rig,
 }
 
 impl Screen {
-    pub const ALL: [Screen; 14] = [
+    pub const ALL: [Screen; 15] = [
         Screen::Receive,
         Screen::Scan,
         Screen::Satellites,
@@ -670,6 +672,7 @@ impl Screen {
         Screen::Transmit,
         Screen::Spots,
         Screen::Handhelds,
+        Screen::Rig,
     ];
 
     pub fn label(self) -> &'static str {
@@ -688,6 +691,7 @@ impl Screen {
             Screen::Transmit => "Transmit",
             Screen::Spots => "DX spots",
             Screen::Handhelds => "Handhelds",
+            Screen::Rig => "Transceiver",
         }
     }
 }
@@ -1358,6 +1362,7 @@ impl Station {
                 (crate::awards::SHOWN, "All"),
                 (transceiver::setup::MODEL, transceiver::setup::NO_MODEL),
                 (transceiver::beside::UPLINK, transceiver::beside::SHOWN),
+                (transceiver::PAGE, transceiver::PAGES[0]),
                 (transceiver::setup::SPEED, transceiver::setup::SPEEDS[0]),
                 (transceiver::setup::KEYING, transceiver::setup::COMMAND),
                 (remote::DATA, "Normal"),
