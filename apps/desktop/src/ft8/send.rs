@@ -47,6 +47,8 @@ const APART: f64 = 15.0;
 const LEAD: f64 = 0.1;
 /// If less than this is missing at the end, it was sent to the end.
 const SHORT: f64 = 0.7;
+/// A message that is not over so many seconds after its end is ended.
+const LATE: f64 = 1.0;
 /// A signal that begins in the middle rises within so many samples.
 const RISE: usize = 480;
 /// Of finished sound.
@@ -329,12 +331,24 @@ impl Station {
     /// Ends calling and answering, and what is being sent for it at once.
     pub fn stop_ft8(&mut self) {
         if self.is_ft8_out() {
-            match self.ft8.sending.run.as_ref().map(|r| r.way) {
-                Some(Way::Radio) => self.stop_over(),
-                _ => self.stop_sending(),
-            }
+            self.silence_ft8();
         }
         self.end_ft8();
+    }
+
+    /// As if the message that is being sent should have ended long ago.
+    #[cfg(test)]
+    pub fn delay_ft8(&mut self) {
+        let run = self.ft8.sending.run.as_mut().unwrap();
+        run.out = Some(now() - 2.0 * LATE);
+    }
+
+    /// Ends what is being sent now, on whichever way it is.
+    fn silence_ft8(&mut self) {
+        match self.ft8.sending.run.as_ref().map(|r| r.way) {
+            Some(Way::Radio) => self.stop_over(),
+            _ => self.stop_sending(),
+        }
     }
 
     /// Nothing more follows. What is complete is written down.
@@ -405,6 +419,10 @@ impl Station {
         };
         if let Some(until) = run.out {
             if busy {
+                // On a busy computer the signal can fall behind. It never reaches into the slot of the others.
+                if time > until + LATE {
+                    self.silence_ft8();
+                }
                 return;
             }
             run.out = None;
