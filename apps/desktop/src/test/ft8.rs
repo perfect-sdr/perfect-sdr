@@ -132,7 +132,6 @@ fn reads_a_band_and_tells_who_was_heard(cx: &mut TestAppContext) {
     app.call("set", json!({"values": {REPORT: true}}));
     let start = json!({"action": "start", "mode": "FT4", "frequency_hz": DIAL});
     app.call("ft8", start);
-<<<<<<< Updated upstream
     // On a slow computer one is lost now and then, and is read in a later slot.
     let limit = Instant::now() + Duration::from_secs(240);
     let answer = loop {
@@ -145,26 +144,15 @@ fn reads_a_band_and_tells_who_was_heard(cx: &mut TestAppContext) {
         if all || Instant::now() > limit {
             break answer;
         }
-=======
-    // A busy computer may miss some of them in one slot.
-    let mut slots = 0;
-    let answer = loop {
-        let state = app.until("nothing is read", |s| {
-            s["ft8"]["slots"].as_u64() > Some(slots)
-        });
-        slots = state["ft8"]["slots"].as_u64().unwrap();
-        let answer = app.call("ft8", json!({"count": 100}));
-        let read = texts(&answer);
-        if STATIONS.iter().all(|(text, _)| read.contains(text)) {
-            break answer;
-        }
-        assert!(slots < 12, "{answer:#}");
->>>>>>> Stashed changes
     };
     assert_eq!(
         (&answer["mode"], &answer["reading"]),
         (&json!("FT4"), &json!(true))
     );
+    let read = texts(&answer);
+    for (text, _) in STATIONS {
+        assert!(read.contains(&text), "{answer:#}");
+    }
     let of = |text: &str| {
         let heard = answer["heard"].as_array().unwrap();
         heard.iter().find(|h| h["text"] == text).unwrap().clone()
