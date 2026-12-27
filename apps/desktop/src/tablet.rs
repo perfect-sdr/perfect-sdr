@@ -29,6 +29,7 @@ mod settings;
 mod sheets;
 mod spots;
 mod tools;
+mod welcome;
 
 use std::sync::OnceLock;
 
@@ -38,6 +39,7 @@ use gpui::{
 };
 
 use crate::borders::Part;
+use crate::modules::MODULES;
 use crate::phone::globe::Globe;
 use crate::phone::is_phone;
 use crate::station::*;
@@ -598,22 +600,21 @@ impl Station {
 
     /// The menu with all screens.
     fn rail(&self, cx: &mut Context<Self>) -> Stateful<Div> {
-        let screens = [
-            ("Listen", "listen", Screen::Receive),
-            ("Satellites", "sat", Screen::Satellites),
-            ("Logbook", "log", Screen::Logbook),
-            ("QSL cards", "qsl", Screen::Cards),
-            ("Awards", "award", Screen::Awards),
-            ("Scan", "spec", Screen::Scan),
-            ("DX spots", "tag", Screen::Spots),
-            ("SSTV", "sstv", Screen::Sstv),
-            ("FT8", "ft8", Screen::Ft8),
-            ("Propagation", "map", Screen::Propagation),
-        ];
+        let page = self.tablet.page;
         // Beside the waterfall it is a part of the Listen screen.
         let sends = !self.has_columns();
-        // And Recordings, Search and Settings.
-        let entries = screens.len() + 3 + usize::from(sends);
+        // What was left out is there while it is open.
+        let shown = MODULES.iter().filter(|m| match m.screen {
+            Some(Screen::Transmit) if !sends => false,
+            Some(screen) => self.is_on(m.switch) || page.is_none() && self.screen == screen,
+            None => self.is_on(m.switch) || page == Some(Page::Recordings),
+        });
+        let screens: Vec<_> = std::iter::once(("Listen", "listen", Some(Screen::Receive)))
+            .chain(shown.map(|m| (m.name, m.picture, m.screen)))
+            .collect();
+        let left_out = self.modules_left_out() > 0;
+        // And Search and Settings.
+        let entries = screens.len() + 2 + usize::from(left_out);
         let several = self.has_several_callsigns();
         let height = sized(entry_height(self.window.1, entries, several), 56.0);
         let entry = |label: &'static str, picture: &'static str, on: bool| {
@@ -638,19 +639,22 @@ impl Station {
                 .child(icon(picture, sized(25.0, 21.0), color))
                 .child(label)
         };
-        let page = self.tablet.page;
-        let screens = screens.map(|(label, picture, screen)| {
-            entry(label, picture, page.is_none() && self.screen == screen).on_click(Self::act(
-                cx,
-                move |s| {
+        let screens = screens.into_iter().map(|(label, picture, screen)| {
+            let on = match screen {
+                Some(screen) => page.is_none() && self.screen == screen,
+                None => page == Some(Page::Recordings),
+            };
+            entry(label, picture, on).on_click(Self::act(cx, move |s| match screen {
+                Some(screen) => {
                     s.show(screen);
                     if screen == Screen::Satellites {
                         s.leave_signal();
                     }
-                },
-            ))
+                }
+                None => s.show_recordings(),
+            }))
         });
-        let transmit = page.is_none() && self.screen == Screen::Transmit;
+        let screens: Vec<_> = screens.collect();
         let search = cx.listener(|this, _: &gpui::ClickEvent, _, cx| {
             this.open_search(cx);
             cx.notify();
@@ -669,14 +673,10 @@ impl Station {
             .border_r_1()
             .border_color(rgb(hue().header))
             .children(screens)
-            .child(
-                entry("Recordings", "folder", page == Some(Page::Recordings))
-                    .on_click(Self::act(cx, Self::show_recordings)),
-            )
-            .when(sends, |d| {
+            .when(left_out, |d| {
                 d.child(
-                    entry("Transmit", "tx", transmit)
-                        .on_click(Self::act(cx, |s| s.show(Screen::Transmit))),
+                    entry("More", "plus", false)
+                        .on_click(Self::act(cx, |s| s.open_settings(crate::modules::PAGE))),
                 )
             })
             .child(

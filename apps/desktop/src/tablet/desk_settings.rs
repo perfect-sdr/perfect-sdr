@@ -185,7 +185,8 @@ fn about(name: &str) -> &'static str {
         .iter()
         .chain(crate::rotor::ABOUT)
         .chain(crate::online_logs::ABOUT);
-    all.find(|a| a.0 == name).map_or("", |a| a.1)
+    let found = all.find(|a| a.0 == name).map(|a| a.1);
+    found.unwrap_or_else(|| crate::modules::about(name))
 }
 
 /// Settings that belong together, in a frame.
@@ -224,10 +225,11 @@ fn locator(place: (f64, f64)) -> String {
 impl Station {
     /// Whether the map that finds the grid locator is shown.
     pub fn sets_place(&self) -> bool {
-        self.tablet.on
+        let settings = self.tablet.on
             && desk()
             && self.tablet.page == Some(Page::Settings)
-            && self.page == "Station"
+            && self.page == "Station";
+        settings || self.welcome.asks_place()
     }
 
     pub(super) fn desk_settings(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
@@ -515,13 +517,16 @@ impl Station {
             .into_any_element()
     }
 
-    /// A map on which a click fills in the grid locator.
-    fn place_finder(&mut self, cx: &mut Context<Self>) -> AnyElement {
+    /// A map of this height on which a click fills in the grid locator.
+    pub(super) fn place_map(&mut self, high: f32, cx: &mut Context<Self>) -> Div {
         let grid = self.text("Grid locator").trim().to_string();
         let place = Location::from_grid(&grid);
         let usual = match place {
             Some(p) => (crate::atlas::spot(p.latitude, p.longitude), 13.0),
-            None => (crate::atlas::spot(48.0, 15.0), 60.0),
+            None => match self.callsign_place() {
+                Some((north, east)) => (crate::atlas::spot(north, east), 30.0),
+                None => (crate::atlas::spot(48.0, 15.0), 60.0),
+            },
         };
         let usual = ((usual.0.0 as f32, usual.0.1 as f32), usual.1);
         let globe = self.tablet.place_globe();
@@ -583,6 +588,38 @@ impl Station {
             })
             .child(zoom("map smaller", "\u{2212}", false, cx))
             .child(zoom("map larger", "+", true, cx));
+        column()
+            .relative()
+            .flex_none()
+            .h(px(high))
+            .child(map)
+            .when(near, |d| {
+                d.child(
+                    div()
+                        .id("streets source")
+                        .absolute()
+                        .occlude()
+                        .left(px(12.0))
+                        .bottom(px(12.0))
+                        .px(px(8.0))
+                        .py(px(3.0))
+                        .rounded(px(6.0))
+                        .bg(rgb(hue().panel))
+                        .text_size(px(small()))
+                        .text_color(rgb(hue().text_soft))
+                        .cursor_pointer()
+                        .child(source)
+                        .on_click(|_, _, cx| cx.open_url(streets::RIGHTS)),
+                )
+            })
+            .child(buttons)
+    }
+
+    /// The map with the search for an address above it.
+    fn place_finder(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let map = self.place_map(MAP_HIGH, cx);
+        let grid = self.text("Grid locator").trim().to_string();
+        let place = Location::from_grid(&grid);
         let words = match grid.is_empty() {
             true => "No grid locator yet".to_string(),
             false => match place {
@@ -613,32 +650,7 @@ impl Station {
                     ),
             )
             .child(self.address_search(cx))
-            .child(
-                column()
-                    .relative()
-                    .h(px(MAP_HIGH))
-                    .child(map)
-                    .when(near, |d| {
-                        d.child(
-                            div()
-                                .id("streets source")
-                                .absolute()
-                                .occlude()
-                                .left(px(12.0))
-                                .bottom(px(12.0))
-                                .px(px(8.0))
-                                .py(px(3.0))
-                                .rounded(px(6.0))
-                                .bg(rgb(hue().panel))
-                                .text_size(px(small()))
-                                .text_color(rgb(hue().text_soft))
-                                .cursor_pointer()
-                                .child(source)
-                                .on_click(|_, _, cx| cx.open_url(streets::RIGHTS)),
-                        )
-                    })
-                    .child(buttons),
-            )
+            .child(map)
             .child(corners(12.0, hue().background, None))
             .into_any_element()
     }
@@ -662,7 +674,7 @@ impl Station {
     }
 
     /// The field for an address and what was found.
-    fn address_search(&self, cx: &mut Context<Self>) -> Div {
+    pub(super) fn address_search(&self, cx: &mut Context<Self>) -> Div {
         let looking = self.finder.is_looking();
         let label = if looking { "Looking" } else { "Find" };
         let field = row()

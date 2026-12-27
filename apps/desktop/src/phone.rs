@@ -489,7 +489,14 @@ impl Station {
 
     fn tab_bar(&self, lies: bool, cx: &mut Context<Self>) -> Div {
         let open = Tab::of(self.screen, self.phone.page, &self.phone.back);
-        let tabs = Tab::ALL.map(|(tab, name, picture)| {
+        // What was left out is there while it is open.
+        let shown = Tab::ALL.into_iter().filter(|(tab, ..)| match tab {
+            _ if *tab == open => true,
+            Tab::Satellites => self.has_module(Screen::Satellites),
+            Tab::Logbook => self.has_module(Screen::Logbook),
+            _ => true,
+        });
+        let tabs = shown.map(|(tab, name, picture)| {
             let color = match tab == open {
                 true => hue().text_strong,
                 false => hue().text_dim,
@@ -509,6 +516,7 @@ impl Station {
                 .child(name)
                 .on_click(Self::act(cx, move |s| s.open_tab(tab)))
         });
+        let tabs: Vec<_> = tabs.collect();
         div()
             .relative()
             .flex()

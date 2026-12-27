@@ -33,6 +33,7 @@ pub const SETTINGS: [(&str, &[(&str, &str)]); 4] = [
     (
         "App",
         &[
+            ("Modules in the menu", crate::modules::PAGE),
             ("Appearance", "Display"),
             ("Satellites", "Satellites"),
             ("Propagation", "Propagation"),
@@ -66,23 +67,41 @@ impl Station {
                 .child(two_lines(name, about))
                 .child(more(""))
         };
-        let content = vec![
-            caption("Receive").into_any_element(),
-            tool("wf", "Scan", "Find signals in a band")
-                .on_click(Self::act(cx, |s| s.open_tool(Screen::Scan)))
-                .into_any_element(),
-            tool("tag", "DX spots", "Who is on the air where")
-                .on_click(Self::act(cx, |s| s.open_tool(Screen::Spots)))
-                .into_any_element(),
-            tool("sstv", "SSTV pictures", "Pictures sent by radio")
-                .on_click(Self::act(cx, |s| s.open_tool(Screen::Sstv)))
-                .into_any_element(),
-            tool("ft8", "FT8 and FT4", "Short messages from far away")
-                .on_click(Self::act(cx, |s| s.open_tool(Screen::Ft8)))
-                .into_any_element(),
-            tool("map", "Propagation", "Which bands are open now")
-                .on_click(Self::act(cx, |s| s.open_tool(Screen::Propagation)))
-                .into_any_element(),
+        let screen = |screen: Screen, picture, name, about, cx: &mut Context<Self>| {
+            self.has_module(screen).then(|| {
+                tool(picture, name, about)
+                    .on_click(Self::act(cx, move |s| s.open_tool(screen)))
+                    .into_any_element()
+            })
+        };
+        let mut content = vec![caption("Receive").into_any_element()];
+        content.extend(
+            [
+                (Screen::Scan, "wf", "Scan", "Find signals in a band"),
+                (Screen::Spots, "tag", "DX spots", "Who is on the air where"),
+                (
+                    Screen::Sstv,
+                    "sstv",
+                    "SSTV pictures",
+                    "Pictures sent by radio",
+                ),
+                (
+                    Screen::Ft8,
+                    "ft8",
+                    "FT8 and FT4",
+                    "Short messages from far away",
+                ),
+                (
+                    Screen::Propagation,
+                    "map",
+                    "Propagation",
+                    "Which bands are open now",
+                ),
+            ]
+            .into_iter()
+            .filter_map(|(to, picture, name, about)| screen(to, picture, name, about, cx)),
+        );
+        content.push(
             tool("hist", "Rewind", "Hear again what was just received")
                 .on_click(Self::act(cx, |s| {
                     if s.has_receiver() {
@@ -91,26 +110,51 @@ impl Station {
                     }
                 }))
                 .into_any_element(),
-            caption("Record").into_any_element(),
-            tool("play", "Recordings", "Listen to them again")
-                .on_click(Self::act(cx, Self::show_recordings))
-                .into_any_element(),
-            tool("cal", "Plan a recording", "At a time you choose")
-                .on_click(Self::act(cx, Self::plan_recording))
-                .into_any_element(),
-            self.switch_line("Record the whole band now", RECORDINGS[1], cx),
-            caption("Logbook").into_any_element(),
-            tool("qsl", "QSL cards", "Make, print and mark them")
-                .on_click(Self::act(cx, |s| s.open_tool(Screen::Cards)))
-                .into_any_element(),
-            tool("award", "Awards", "Countries, zones, parks, and who is who")
-                .on_click(Self::act(cx, |s| s.open_tool(Screen::Awards)))
-                .into_any_element(),
-            caption("Transmit").into_any_element(),
-            tool("tx", "Test transmitter", "Nothing goes on the air")
-                .on_click(Self::act(cx, |s| s.open_tool(Screen::Transmit)))
-                .into_any_element(),
+        );
+        content.push(caption("Record").into_any_element());
+        if self.has_recordings_module() {
+            content.extend([
+                tool("play", "Recordings", "Listen to them again")
+                    .on_click(Self::act(cx, Self::show_recordings))
+                    .into_any_element(),
+                tool("cal", "Plan a recording", "At a time you choose")
+                    .on_click(Self::act(cx, Self::plan_recording))
+                    .into_any_element(),
+            ]);
+        }
+        content.push(self.switch_line("Record the whole band now", RECORDINGS[1], cx));
+        let log = [
+            (
+                Screen::Cards,
+                "qsl",
+                "QSL cards",
+                "Make, print and mark them",
+            ),
+            (
+                Screen::Awards,
+                "award",
+                "Awards",
+                "Countries, zones, parks, and who is who",
+            ),
         ];
+        let log = log.map(|(to, picture, name, about)| screen(to, picture, name, about, cx));
+        let mut log = log.into_iter().flatten().peekable();
+        if log.peek().is_some() {
+            content.push(caption("Logbook").into_any_element());
+            content.extend(log);
+        }
+        let test = "Nothing goes on the air";
+        if let Some(test) = screen(Screen::Transmit, "tx", "Test transmitter", test, cx) {
+            content.extend([caption("Transmit").into_any_element(), test]);
+        }
+        if self.modules_left_out() > 0 {
+            content.extend([
+                caption("More").into_any_element(),
+                tool("plus", "Other modules", "Those that you left out")
+                    .on_click(Self::act(cx, |s| s.open_settings(crate::modules::PAGE)))
+                    .into_any_element(),
+            ]);
+        }
         self.rolls("tools", title, content, cx)
     }
 
@@ -124,6 +168,10 @@ impl Station {
             "Sync" => self.sync_short().0,
             "Online logs" => self.online_short(),
             "Display" => self.option("Theme").into(),
+            crate::modules::PAGE => match self.modules_left_out() {
+                0 => "All".into(),
+                n => format!("{n} left out"),
+            },
             "Recording" => self.option("Audio format").into(),
             "Transmit" => self.microphone_name(),
             "Transceiver" => match self.is_on(crate::transceiver::SWITCH) {

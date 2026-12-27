@@ -21,6 +21,7 @@ mod spots;
 mod sync;
 mod tools;
 mod transceiver;
+mod welcome;
 
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
@@ -205,7 +206,28 @@ impl Running {
         Self::open(cx, device, home)
     }
 
+    /// The very first start, without radios.
+    pub fn start_new(cx: &mut TestAppContext, device: Device) -> Self {
+        let app = Self::start(cx, device);
+        let _ = std::fs::remove_file(config::folder().unwrap().join("desktop.conf"));
+        app.start_again(cx)
+    }
+
+    /// Closes the app and opens it again with what is on the disk, without the radios for tests.
+    pub fn start_again(mut self, cx: &mut TestAppContext) -> Self {
+        // The files have to stay.
+        let (home, device) = (std::mem::take(&mut self.home), self.device);
+        self.cx.update(|window, _| window.remove_window());
+        drop(self);
+        cx.run_until_parked();
+        Self::open_with(cx, device, home, false)
+    }
+
     fn open(cx: &mut TestAppContext, device: Device, home: PathBuf) -> Self {
+        Self::open_with(cx, device, home, true)
+    }
+
+    fn open_with(cx: &mut TestAppContext, device: Device, home: PathBuf, samples: bool) -> Self {
         HOME.set(Some(home.clone()));
         IPAD.set(device != Device::Computer);
         let window = cx.open_window(device.size(), |window, cx| {
@@ -214,7 +236,7 @@ impl Running {
                 connect: Vec::new(),
                 asked: false,
                 mute: true,
-                samples: true,
+                samples,
                 mcp: None,
             };
             Station::new(start, window, cx)

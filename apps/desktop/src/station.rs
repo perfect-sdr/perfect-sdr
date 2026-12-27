@@ -36,6 +36,7 @@ use crate::layouts;
 use crate::log_tools::{self, LogTools};
 use crate::mcp;
 use crate::measure::Measuring;
+use crate::modules;
 use crate::online_logs::{self, OnlineLogs};
 use crate::orbit::{SATELLITES, Sky};
 use crate::own::{self, Owns};
@@ -63,6 +64,7 @@ use crate::themes::{self, Signal, theme};
 use crate::transceiver::{self, Transceiver};
 use crate::transmit;
 use crate::update::{self, Updates};
+use crate::welcome::Welcome;
 use crate::windows::{Inside, Module, Opened};
 
 /// GPUI counts one notch of a wheel as several lines of text.
@@ -730,7 +732,7 @@ const EXTRAS: [&str; 4] = ["Receivers", "Band plan", "Level scale", "Navigator"]
 
 fn on_at_start() -> impl Iterator<Item = &'static str> {
     let left_away = |name: &&str| fits_ipad() || !EXTRAS.contains(name);
-    ON.into_iter().filter(left_away)
+    ON.into_iter().filter(left_away).chain(modules::switches())
 }
 
 /// What can be recorded: the sound and the raw signal.
@@ -794,6 +796,8 @@ pub struct Station {
     pub screen: Screen,
     pub phone: Phone,
     pub tablet: Tablet,
+    /// The setup at the first start, see `welcome.rs`.
+    pub welcome: Welcome,
     /// Last ribbon tab of each screen, "Home" if there is none.
     pub tabs: HashMap<Screen, &'static str>,
     pub layout: Layout,
@@ -1123,6 +1127,7 @@ impl Station {
             screen: Screen::Receive,
             phone: Phone::default(),
             tablet: Tablet::default(),
+            welcome: Welcome::default(),
             tabs: HashMap::new(),
             layout: Layout::Stacked,
             maximized: None,
@@ -1348,7 +1353,10 @@ impl Station {
         station.notice = None;
         // The samples are for trying and for pictures.
         if !start.samples {
-            station.tell_about_reports();
+            match station.config.welcomed || start.asked {
+                true => station.tell_about_reports(),
+                false => station.open_welcome(),
+            }
         }
         if start.samples && start.connect.is_empty() {
             station.connect_samples();
@@ -1465,6 +1473,7 @@ impl Station {
         if self.ticks.is_multiple_of(4) && (self.follow_callbook() | self.follow_awards()) {
             cx.notify();
         }
+        self.follow_welcome(cx);
         if self.ticks.is_multiple_of(20) {
             self.follow_themes();
             self.follow_updates(cx);
@@ -1533,7 +1542,8 @@ impl Station {
                 self.write();
             }
         }
-        if self.opened() == Some(Dialog::Radios) && self.ticks.is_multiple_of(40) {
+        let looks = self.opened() == Some(Dialog::Radios) || self.welcome.wants_radios();
+        if looks && self.ticks.is_multiple_of(40) {
             self.look_for_sticks();
         }
         if self.ticks.is_multiple_of(2) {
@@ -1774,6 +1784,7 @@ impl Station {
             }
         }
         self.unsaved = true;
+        self.follow_module(name);
         if name == passes::EVERY {
             self.forget_ticks();
         }
@@ -2084,6 +2095,7 @@ impl Station {
     }
 
     pub fn show(&mut self, screen: Screen) {
+        self.end_welcome();
         self.close_card_editor();
         // Then the transmitter is beside the waterfall.
         let sends = self.has_columns() && screen == Screen::Transmit;
@@ -2108,6 +2120,7 @@ impl Station {
     }
 
     pub fn open_settings(&mut self, page: &'static str) {
+        self.end_welcome();
         self.close_card_editor();
         self.page = page;
         self.dialog = Some(Dialog::Settings);
@@ -3355,7 +3368,7 @@ impl Station {
         self.wants_keyboard = true;
     }
 
-    fn edit_key(&mut self, field: &'static str, event: &KeyDownEvent, cx: &mut Context<Self>) {
+    pub fn edit_key(&mut self, field: &'static str, event: &KeyDownEvent, cx: &mut Context<Self>) {
         let key = &event.keystroke;
         self.unsaved |= !cards::TYPED.contains(&field);
         if quick_log::FIELDS.contains(&field) {
@@ -3449,6 +3462,9 @@ impl Station {
         }
         if event.keystroke.key == "k" && event.keystroke.modifiers.secondary(cx) {
             return self.open_search(cx);
+        }
+        if self.welcome.is_open() && self.dialog.is_none() {
+            return self.welcome_key(event, cx);
         }
         // Both also while a callsign is typed.
         let pressed = event.keystroke.key.as_str();

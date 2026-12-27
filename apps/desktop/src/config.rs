@@ -223,6 +223,8 @@ pub struct Config {
     pub mcp: bool,
     /// Whether the person was told that error reports are not sent.
     pub told_reports: bool,
+    /// Whether the setup of the first start was shown, see `welcome.rs`.
+    pub welcomed: bool,
     /// Sizes of the boxes that were changed, by name; `size.NAME` in the file.
     pub sizes: BTreeMap<String, f32>,
     /// How spectrum and waterfall look, where it was changed; `view.NAME` in the file.
@@ -250,6 +252,7 @@ impl Default for Config {
             help: false,
             mcp: false,
             told_reports: false,
+            welcomed: false,
             sizes: BTreeMap::new(),
             view: BTreeMap::new(),
             set: BTreeMap::new(),
@@ -432,10 +435,18 @@ pub fn load() -> Config {
     if let Some(path) = path.filter(|_| !readable || is_damaged(&bytes, &config)) {
         set_aside(&path);
     }
+    config.welcomed |= was_used(&bytes) || !readable;
     if config.device.is_empty() {
         config.device = perfect_sdr_logbook::new_id();
     }
     config
+}
+
+/// Whether a version without the setup of the first start wrote this. Who has used the app needs no welcome.
+fn was_used(bytes: &[u8]) -> bool {
+    let text = String::from_utf8_lossy(bytes);
+    let known = |line: &str| line.split('=').next().unwrap_or("").trim() == "welcomed";
+    !text.trim().is_empty() && !text.lines().any(known)
 }
 
 /// Whether the file has something in it that is no text, or nothing that is a setting.
@@ -498,13 +509,14 @@ fn format(c: &Config) -> String {
         text += &format!("receiver = {receiver}\n");
     }
     text += &format!(
-        "colors = {}\npeak_hold = {}\nnames = {}\nhelp = {}\nmcp = {}\ntold_reports = {}\n",
+        "colors = {}\npeak_hold = {}\nnames = {}\nhelp = {}\nmcp = {}\ntold_reports = {}\nwelcomed = {}\n",
         c.palette.label(),
         c.peak_hold,
         c.names,
         c.help,
         c.mcp,
-        c.told_reports
+        c.told_reports,
+        c.welcomed
     );
     for (name, size) in &c.sizes {
         text += &format!("size.{name} = {size}\n");
@@ -608,6 +620,7 @@ fn parse(text: &str) -> Config {
             "names" => c.names = value.parse().unwrap_or(c.names),
             "help" => c.help = value.parse().unwrap_or(c.help),
             "mcp" => c.mcp = value.parse().unwrap_or(c.mcp),
+            "welcomed" => c.welcomed = value.parse().unwrap_or(c.welcomed),
             "told_reports" => c.told_reports = value.parse().unwrap_or(c.told_reports),
             _ => {
                 if let Some(name) = name.strip_prefix("size.") {
@@ -699,6 +712,7 @@ mod tests {
             help: true,
             mcp: true,
             told_reports: true,
+            welcomed: true,
             sizes: BTreeMap::from([("pass map".into(), 301.5)]),
             view: BTreeMap::from([("Style".into(), "Filled".into())]),
             set: BTreeMap::from([
@@ -805,6 +819,15 @@ mod tests {
         // One of an older version, or written by hand, says no device.
         assert!(!damaged(b"") && !damaged(b"\n") && !damaged(b"names = false\n"));
         std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn only_a_new_user_is_welcomed() {
+        assert!(!was_used(b"") && !was_used(b"\n"));
+        assert!(was_used(b"device = 1\nnames = false\n") && was_used(b"\0\0"));
+        // The app was closed in the middle of the setup: then it comes again.
+        assert!(!was_used(format(&Config::default()).as_bytes()));
+        assert!(!parse(&format(&Config::default())).welcomed);
     }
 
     #[test]

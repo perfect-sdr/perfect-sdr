@@ -209,6 +209,17 @@ A click on the selected receiver at the top opens the list of radios, and Add ra
 connects to the radios that were connected when it was closed, with the same receivers and settings. `--samples` adds radios
 that make up their signals, to look around without a radio. `--mute` starts without sound.
 
+### First start
+
+The app begins with a short setup, and every page of it can be skipped:
+
+1. **Your station**: callsign, name and grid locator. The app finds the locator from your address or a click on the map.
+2. **Modules**: what the menu shows. Choose ready groups such as Make contacts, Satellites or Just listen, or switch single modules.
+3. **Radio**: a stick that is plugged in, a radio in the network, a public radio, a transceiver, or sample signals to try the app.
+
+All of it is in Settings too: Callsign and place, Modules, and Radios. A module that is left out loses nothing, and the search with
+Ctrl+K still opens it. Settings, Modules also starts the setup again.
+
 ### Shortwave
 
 An RTL-SDR v3 receives from 500 kHz on, on USB and through `rtl_tcp`. Below 24 MHz the app switches the stick to direct sampling

@@ -15,6 +15,7 @@ use crate::correct;
 use crate::help;
 use crate::journal;
 use crate::mcp;
+use crate::modules;
 use crate::online_logs;
 use crate::orbit;
 use crate::own;
@@ -60,8 +61,9 @@ pub enum Item {
 /// Label of a button and what it does.
 pub type Deed = (&'static str, fn(&mut Station));
 
-pub const PAGES: [&str; 18] = [
+pub const PAGES: [&str; 19] = [
     "Station",
+    modules::PAGE,
     "Radios",
     "Transceiver",
     rotor::PAGE,
@@ -183,6 +185,7 @@ fn all_items(page: &str, way: &str) -> Vec<(&'static str, Item)> {
             ]);
             items
         }
+        modules::PAGE => modules::settings(),
         "Audio" => vec![
             (sound::SPEAKER, Devices),
             (
@@ -901,6 +904,9 @@ dim(crate::phone::KINDS)
     pub fn setting_note(&self) -> &'static str {
         let way = self.way(self.page);
         match (self.page, way) {
+            (modules::PAGE, _) => {
+                "What is switched off leaves the menu and loses nothing. The search still finds it, and here it comes back."
+            }
             ("Help", _) => {
                 "With info buttons, a small i beside every control explains what it does."
             }

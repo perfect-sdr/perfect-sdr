@@ -34,6 +34,7 @@ mod lookup;
 mod mcp;
 mod measure;
 mod menus;
+mod modules;
 mod morse;
 mod online_logs;
 mod orbit;
@@ -78,6 +79,7 @@ mod touch;
 mod transceiver;
 mod transmit;
 mod update;
+mod welcome;
 mod windows;
 
 use std::borrow::Cow;

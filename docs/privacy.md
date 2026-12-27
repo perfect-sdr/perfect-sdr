@@ -29,7 +29,7 @@ and your own account of a callbook, which gets each callsign that is looked up.
 
 Links in the app open in your browser. There the rules of the page you visit apply.
 
-The address search in Settings, Callsign and place, sends the address you type to
+The address search in Settings, Callsign and place, and in the setup at the first start, sends the address you type to
 [Photon](https://photon.komoot.io), a service of komoot in Germany, when you press Find. The app neither keeps it nor writes it
 into the error log. The map there is on your device
 until you make it so large that it shows streets. Those pictures come from [OpenStreetMap](https://www.openstreetmap.org), run by the

@@ -141,31 +141,40 @@ impl Station {
             ("Transmit", "tx", SEND, self.has_beside(SEND)),
             ("Log", "log", LOG, self.has_beside(LOG)),
         ];
-        let buttons = parts.map(|(label, picture, name, on)| {
-            let red = name == SEND && testing;
-            let color = match (red, on) {
-                (true, _) => 0xffffff,
-                (_, true) => hue().selected_text,
-                _ => hue().text_soft,
-            };
-            row()
-                .id(SharedString::from(format!("part {label}")))
-                .flex_none()
-                .justify_center()
-                .h(px(tight(38.0)))
-                .px(px(tight(12.0)))
-                .gap(px(tight(8.0)))
-                .rounded(px(tight(9.0)))
-                .cursor_pointer()
-                .text_color(rgb(color))
-                .when(on, |d| d.bg(rgb(hue().selected)).font_weight(BOLD))
-                .when(red, |d| d.bg(rgb(hue().transmit)).font_weight(BOLD))
-                .child(icon(picture, wide(18.0), color))
-                .when(words, |d| {
-                    d.child(if red { self.sending_name() } else { label })
-                })
-                .on_click(Self::act(cx, move |s| s.switch_beside(name)))
+        // Those whose module was left out are only there while they are open.
+        let parts = parts.into_iter().filter(|(_, _, name, on)| match *name {
+            _ if *on => true,
+            SEND => self.has_module(Screen::Transmit),
+            LOG => self.has_module(Screen::Logbook),
+            _ => true,
         });
+        let buttons: Vec<_> = parts
+            .map(|(label, picture, name, on)| {
+                let red = name == SEND && testing;
+                let color = match (red, on) {
+                    (true, _) => 0xffffff,
+                    (_, true) => hue().selected_text,
+                    _ => hue().text_soft,
+                };
+                row()
+                    .id(SharedString::from(format!("part {label}")))
+                    .flex_none()
+                    .justify_center()
+                    .h(px(tight(38.0)))
+                    .px(px(tight(12.0)))
+                    .gap(px(tight(8.0)))
+                    .rounded(px(tight(9.0)))
+                    .cursor_pointer()
+                    .text_color(rgb(color))
+                    .when(on, |d| d.bg(rgb(hue().selected)).font_weight(BOLD))
+                    .when(red, |d| d.bg(rgb(hue().transmit)).font_weight(BOLD))
+                    .child(icon(picture, wide(18.0), color))
+                    .when(words, |d| {
+                        d.child(if red { self.sending_name() } else { label })
+                    })
+                    .on_click(Self::act(cx, move |s| s.switch_beside(name)))
+            })
+            .collect();
         row()
             .flex_none()
             .ml(px(tight(8.0)))

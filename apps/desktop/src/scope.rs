@@ -162,7 +162,7 @@ impl Palette {
     }
 
     /// 256 colors as blue, green, red, opaque, which is the order GPUI expects.
-    fn table(self) -> Vec<[u8; 4]> {
+    pub fn table(self) -> Vec<[u8; 4]> {
         let bytes = |c: u32| [16, 8, 0].map(|shift| (c >> shift & 0xff) as f32);
         let stops: Vec<_> = match self {
             Palette::Theme => {

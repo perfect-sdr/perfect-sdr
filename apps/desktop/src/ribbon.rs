@@ -175,8 +175,8 @@ impl Station {
         // Log and transmitter go with the controls: without these there is only signal.
         for (name, on) in [
             ("Controls", controls),
-            (beside::LOG, controls),
-            (beside::SEND, controls),
+            (beside::LOG, controls && self.has_module(Screen::Logbook)),
+            (beside::SEND, controls && self.has_module(Screen::Transmit)),
             ("Receivers", table),
         ] {
             if self.is_on(name) != on {

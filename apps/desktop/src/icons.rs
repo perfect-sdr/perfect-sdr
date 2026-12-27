@@ -8,6 +8,10 @@ use gpui::{AssetSource, Result, SharedString};
 
 const ICONS: &[(&str, &str)] = &[
     ("own", "M10 5H5v14h14v-5M14 4h6v6M20 4l-9 9"),
+    (
+        "net",
+        "M9 4h6v5H9zM3 15h6v5H3zM15 15h6v5h-6zM12 9v3M6 15v-3h12v3",
+    ),
     ("full", "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"),
     ("radio", "M4 9h16v10H4zM7 9l9-5M8 14h4M16 12v4"),
     (

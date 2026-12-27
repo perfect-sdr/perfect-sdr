@@ -38,6 +38,7 @@ use crate::config;
 use crate::dialogs::PAGES;
 use crate::journal;
 use crate::mcp;
+use crate::modules;
 use crate::orbit::{Outlook, SATELLITES, Satellite};
 use crate::own;
 use crate::panels::{CHOICES, GROUPS};
@@ -998,6 +999,25 @@ const TOOLS: &[Tool] = &[
         ],
     ),
     tool(
+        "setup",
+        false,
+        "The setup of the first start, and which modules are in the menu. Returns all modules with their switches, which set \
+         changes one by one, and the ready groups. What is typed in the setup is set with set: Callsign, Operator name and \
+         Grid locator. A module that is left out still works.",
+        &[
+            (
+                "action",
+                "string",
+                "state (default), open (from the start), next, back or close",
+            ),
+            (
+                "groups",
+                "string",
+                "Shows the modules of these groups and leaves out the others, such as \"Satellites, Just listen\"",
+            ),
+        ],
+    ),
+    tool(
         "memory",
         false,
         "Saves a frequency in the memories, changes, tunes to or deletes one. The memories are in state with all=true.",
@@ -1127,6 +1147,7 @@ pub fn switches() -> impl Iterator<Item = &'static str> {
     ON.into_iter()
         .chain(more)
         .chain(crate::online_logs::switches())
+        .chain(modules::switches())
 }
 
 /// Finds something by its name, no matter how it is capitalised, and says what there is if it is unknown.
@@ -1497,6 +1518,10 @@ impl Station {
             "measure" => return self.measure_command(given),
             "spots" => return self.spots_command(given),
             "transmit" => return self.transmit_command(given),
+            "setup" => {
+                let (action, groups) = (given.text("action")?, given.text("groups")?);
+                return self.setup_command(action.as_deref(), groups.as_deref());
+            }
             "morse" => {
                 let device = self.connected(given.text("radio")?)?;
                 return self.morse_command(device, given.truth("clear")? == Some(true));

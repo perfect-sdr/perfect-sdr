@@ -1295,7 +1295,8 @@ pub fn text(key: &str) -> &'static str {
         .chain(crate::online_logs::HELP)
         .chain(crate::log_tools::HELP)
         .chain(crate::transceiver::HELP);
-    all.find(|t| t.0 == key).map_or("", |t| t.1)
+    let found = all.find(|t| t.0 == key).map(|t| t.1);
+    found.unwrap_or_else(|| crate::modules::help(key))
 }
 
 /// What stands above the text; a few keys are longer only to tell them apart.

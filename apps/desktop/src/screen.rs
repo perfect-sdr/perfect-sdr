@@ -79,6 +79,9 @@ impl Station {
         let menus = self.front.is_none();
         let typing = keyboard > mark && !covered;
         let content: Vec<AnyElement> = match phone {
+            _ if self.welcome.is_open() => {
+                vec![self.welcome_screen((insets.left, insets.right), cx)]
+            }
             _ if self.cards.open => self.card_editor(cx),
             true => vec![self.phone_screen(insets, typing, cx)],
             false => self.tablet_screen(cx),
