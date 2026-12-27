@@ -90,6 +90,8 @@ ts_tls_util = { path = "vendor/ts_tls_util" }
 # What GPUI cannot do on Linux yet; see CHANGES.md in both folders.
 gpui_platform_linux = { path = "vendor/gpui_platform_linux" }
 gpui_renderer_wgpu = { path = "vendor/gpui_renderer_wgpu" }
+# VoiceOver, see CHANGES.md there.
+gpui_platform_ios = { path = "vendor/gpui_platform_ios" }
 
 # Signal processing is unusable without optimisation, also in debug builds.
 [profile.dev]
