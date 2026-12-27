@@ -7,8 +7,8 @@ use gpui::{Context, Div, div, prelude::*, px, rgb};
 use super::*;
 use crate::choice::At;
 use crate::cluster::{
-    ADDRESS, AGE, ALARM, BAND, CALL, COMMANDS, COMMENT, FIND, LINE, LISTED, MODE, NODES, ON_SCOPE,
-    POTA, PROGRAM, REPORTER, SKIMMERS, SOURCE, SWITCH, about, age,
+    ADDRESS, AGE, ALARM, BAND, CALL, COMMANDS, COMMENT, COUNTRIES, FIND, LINE, LISTED, MODE, NODES,
+    ON_SCOPE, POTA, PROGRAM, REPORTER, SKIMMERS, SOURCE, SWITCH, TURN, WORTH, age,
 };
 use crate::screen::mhz;
 
@@ -137,13 +137,14 @@ impl Station {
             ("Band", BAND),
             ("Mode", MODE),
             ("Activity", PROGRAM),
+            ("For the logbook", WORTH),
             ("Source", SOURCE),
             ("Not older than", AGE),
         ] {
             parts.push(self.option_row(name, key, cx).into_any_element());
         }
         parts.push(
-            self.named_field("Find", FIND, "Callsign, park, comment", cx)
+            self.named_field("Find", FIND, "Callsign, country, park", cx)
                 .into_any_element(),
         );
         parts.push(above("Alarm").into_any_element());
@@ -151,6 +152,8 @@ impl Station {
             self.named_field("Tell me about", ALARM, "Q1ABC, 3Y*, DE-0001", cx)
                 .into_any_element(),
         );
+        let rare = self.switch_row("New countries", COUNTRIES, cx);
+        parts.push(rare.into_any_element());
         parts.push(above("Listen screen").into_any_element());
         parts.push(self.switch_row(ON_SCOPE, ON_SCOPE, cx).into_any_element());
         let list = column()
@@ -185,7 +188,7 @@ impl Station {
                 .child(mode.flex_none().w(px(wide(44.0))).truncate())
                 .child(about.flex_1().min_w_0().truncate())
                 .child(by.flex_none().w(px(wide(92.0))).truncate())
-                .child(log.flex_none().w(px(wide(74.0))))
+                .child(log.flex_none().w(px(wide(86.0))))
         };
         let text = |t: &str| div().child(t.to_string());
         let shown = self.shown_spots();
@@ -202,10 +205,16 @@ impl Station {
                     bold(mhz(spot.frequency)),
                     bold(spot.call.clone()).text_color(rgb(worked.color())),
                     text(&spot.mode),
-                    div().text_color(rgb(hue().text_soft)).child(about(spot)),
+                    div()
+                        .text_color(rgb(hue().text_soft))
+                        .child(self.about_spot(spot)),
                     dim(spot.spotter.clone()),
                     div().text_color(rgb(worked.color())).child(worked.label()),
                 ])
+                .children(
+                    self.turn_button(spot, cx)
+                        .map(|b| b.flex_none().h(px(tight(28.0))).w(px(wide(52.0)))),
+                )
                 .id(("spot", i))
                 .min_h(px(tight(36.0)))
                 .border_b_1()
@@ -226,7 +235,11 @@ impl Station {
             text("About"),
             text("Heard by"),
             text("Logbook"),
-        ]);
+        ])
+        .children(
+            self.may_turn()
+                .then(|| self.label("Turn", TURN, cx).flex_none().w(px(wide(52.0)))),
+        );
         let list = column()
             .id("spot rows")
             .pr(px(tight(8.0)))

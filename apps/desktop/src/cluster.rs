@@ -7,7 +7,6 @@
 //! callsign or the first four letters of the locator.
 
 use std::cell::Cell;
-use std::collections::HashSet;
 use std::rc::Rc;
 use std::sync::mpsc::{Receiver as Answer, TryRecvError, channel};
 
@@ -19,6 +18,8 @@ use perfect_sdr_cluster::{
     Alarm, BANDS, Filter, Kind, Login, Node, Program, Source as From, Spot, Spots, State, band_at,
     web,
 };
+use perfect_sdr_entity::Status;
+use perfect_sdr_orbit::Location;
 
 use crate::choice::At;
 use crate::draw::drawing;
@@ -40,6 +41,9 @@ pub const MODE: &str = "Spot mode";
 pub const PROGRAM: &str = "Spot activity";
 pub const SOURCE: &str = "Spot source";
 pub const AGE: &str = "Spot age";
+pub const WORTH: &str = "Spot worth";
+pub const COUNTRIES: &str = "Alarm for new countries";
+pub const TURN: &str = "Turn the antenna to a spot";
 pub const ADDRESS: &str = "Cluster address";
 pub const COMMANDS: &str = "Cluster commands";
 pub const ALARM: &str = "Spot alarm";
@@ -67,6 +71,11 @@ const KINDS: [(&str, Kind); 4] = [
     ("Voice", Kind::Voice),
     ("FT8, FT4", Kind::Ft),
     ("Other data", Kind::Data),
+];
+const WORTHS: [(&str, Worked); 3] = [
+    ("New countries", Worked::Country),
+    ("New countries, bands, modes", Worked::Mode),
+    ("Not in the log", Worked::New),
 ];
 const AGES: [(&str, f64); 4] = [
     ("15 min", 900.0),
@@ -124,8 +133,20 @@ pub const HELP: &[(&str, &str)] = &[
         "Older spots are left out. Most stations move on after a while.",
     ),
     (
+        WORTH,
+        "Only what would be new for your logbook: a country you never worked, also one that is new on the band or in the mode, or every station you never worked.",
+    ),
+    (
+        COUNTRIES,
+        "Tells you when a station of a country is spotted that is not in your logbook yet. Once in half an hour for a country. It needs at least one contact in the logbook.",
+    ),
+    (
+        TURN,
+        "Turns the antenna to the station: to its locator if it is known, otherwise to the middle of its country. The rotator has to be connected.",
+    ),
+    (
         FIND,
-        "A part of a callsign, a comment, a reference or a place.",
+        "A part of a callsign, a country, a comment, a reference or a place.",
     ),
     (
         ALARM,
@@ -158,7 +179,7 @@ pub const HELP: &[(&str, &str)] = &[
     ),
     (
         "Spots",
-        "The newest first. The last column says whether you have already talked to the station: New, Other band, or In log for this band.",
+        "The newest first. The last column says what a contact would bring: New country, New band or New mode for the country, New for a station you never worked, Worked if it was on another band or in another mode, and In log.",
     ),
     (
         WHO,
@@ -179,16 +200,24 @@ pub fn entries(name: &str) -> Option<Vec<&'static str>> {
         MODE => all(KINDS.map(|k| k.0).to_vec()),
         PROGRAM => all(Program::ALL.map(Program::label).to_vec()),
         SOURCE => all(From::ALL.map(From::label).to_vec()),
+        WORTH => all(WORTHS.map(|w| w.0).to_vec()),
         AGE => AGES.map(|a| a.0).to_vec(),
         _ => return None,
     })
 }
 
-/// Whether there was a contact with a station before.
-#[derive(Clone, Copy, PartialEq, Debug)]
+/// What a contact with a station would bring to the logbook, the best first.
+#[derive(Clone, Copy, PartialEq, PartialOrd, Debug)]
 pub enum Worked {
+    /// Nobody of this country was worked before.
+    Country,
+    /// Not on this band.
+    Band,
+    /// Not in this kind of mode.
+    Mode,
+    /// Only this station is new.
     New,
-    /// But not on this band.
+    /// On another band or in another mode.
     Elsewhere,
     Here,
 }
@@ -196,8 +225,11 @@ pub enum Worked {
 impl Worked {
     pub fn label(self) -> &'static str {
         match self {
+            Worked::Country => "New country",
+            Worked::Band => "New band",
+            Worked::Mode => "New mode",
             Worked::New => "New",
-            Worked::Elsewhere => "Other band",
+            Worked::Elsewhere => "Worked",
             Worked::Here => "In log",
         }
     }
@@ -205,6 +237,8 @@ impl Worked {
     /// What is new stands out.
     pub fn color(self) -> u32 {
         match self {
+            Worked::Country => hue().rare,
+            Worked::Band | Worked::Mode => hue().wanted,
             Worked::New => hue().text_strong,
             Worked::Elsewhere => hue().text_soft,
             Worked::Here => hue().text_faint,
@@ -259,9 +293,6 @@ pub struct Cluster {
     reporter: Question,
     /// Where POTA and PSK Reporter are asked. Tests have their own.
     pub servers: [String; 2],
-    /// Callsigns in the logbook, alone and with the band.
-    known: HashSet<String>,
-    worked: HashSet<(String, usize)>,
     /// What a spot has written into the line of the logbook.
     filled: String,
     /// The band on the map and the part of it that is shown, from and to in Hz.
@@ -278,8 +309,6 @@ impl Default for Cluster {
             pota: Question::default(),
             reporter: Question::default(),
             servers: [web::POTA.into(), web::REPORTER.into()],
-            known: HashSet::new(),
-            worked: HashSet::new(),
             filled: String::new(),
             part: None,
             place: Rc::default(),
@@ -310,8 +339,8 @@ pub fn mode_for(spot: &Spot) -> Mode {
     }
 }
 
-/// What is known about a station, for a list: the reference, where it is and what was said.
-pub fn about(spot: &Spot) -> String {
+/// What a spot says about a station: the reference, where it is and what was said.
+fn about(spot: &Spot) -> String {
     let mut parts: Vec<String> = Vec::new();
     // Most who name a park do it in the comment.
     let named = |r: &String| spot.comment.to_uppercase().contains(r.as_str());
@@ -379,15 +408,14 @@ impl Station {
         arrived.extend(self.follow_pota(now));
         arrived.extend(self.follow_reporter(now));
         for spot in arrived {
-            if self.cluster.spots.add(spot.clone(), &alarm, now) {
+            let country = self.new_country(&spot);
+            let spots = &mut self.cluster.spots;
+            if spots.add_wanted(spot.clone(), &alarm, country.as_deref(), now) {
                 news.push(spot);
             }
         }
         self.cluster.spots.forget(now);
         self.ring(&news);
-        if self.ticks.is_multiple_of(80) && !self.cluster.spots.is_empty() {
-            self.note_worked();
-        }
     }
 
     fn follow_node(&mut self) {
@@ -490,6 +518,10 @@ impl Station {
         } else {
             told.extend(news.iter().map(|s| {
                 let mut text = format!("{} MHz {}", mhz(s.frequency), s.mode);
+                let country = self.spot_country(s);
+                if !country.is_empty() {
+                    text += &format!(", {country}");
+                }
                 if let Some((_, reference)) = &s.reference {
                     text += &format!(", {reference}");
                 }
@@ -510,23 +542,39 @@ impl Station {
         }
     }
 
-    fn note_worked(&mut self) {
-        let bands = self.contacts.iter().filter_map(|c| {
-            let hz = c.mhz.replace(',', ".").parse::<f64>().ok()? * 1e6;
-            Some((c.call.clone(), band_at(hz)?))
-        });
-        let worked = bands.collect();
-        self.cluster.worked = worked;
-        self.cluster.known = self.contacts.iter().map(|c| c.call.clone()).collect();
+    pub fn worked(&self, spot: &Spot) -> Worked {
+        let is = self.standing(&spot.call, spot.frequency, &spot.mode);
+        let known = is.entity.is_some();
+        match () {
+            _ if is.call_slot != Status::New => Worked::Here,
+            _ if known && is.country == Status::New => Worked::Country,
+            _ if known && is.band == Status::New => Worked::Band,
+            _ if known && is.mode == Status::New => Worked::Mode,
+            _ if is.call == Status::New => Worked::New,
+            _ => Worked::Elsewhere,
+        }
     }
 
-    pub fn worked(&self, spot: &Spot) -> Worked {
-        let here = spot.band().map(|b| (spot.call.clone(), b));
-        match () {
-            _ if here.is_some_and(|h| self.cluster.worked.contains(&h)) => Worked::Here,
-            _ if self.cluster.known.contains(&spot.call) => Worked::Elsewhere,
-            _ => Worked::New,
-        }
+    /// The name of the country a station is in, or nothing.
+    pub fn spot_country(&self, spot: &Spot) -> String {
+        let countries = self.countries();
+        let place = countries.find(&spot.call);
+        place.map_or(String::new(), |p| p.entity.name.clone())
+    }
+
+    /// What is known about a station, for a list: the country, the reference, where it is and what was said.
+    pub fn about_spot(&self, spot: &Spot) -> String {
+        let all = [self.spot_country(spot), about(spot)];
+        let some: Vec<_> = all.into_iter().filter(|t| !t.is_empty()).collect();
+        some.join(", ")
+    }
+
+    /// The country, if the alarm for new ones is on and this is one. With an empty logbook every country would be.
+    fn new_country(&self, spot: &Spot) -> Option<String> {
+        let rings = self.is_on(COUNTRIES)
+            && !self.award_log().contacts.is_empty()
+            && self.worked(spot) == Worked::Country;
+        rings.then(|| self.spot_country(spot))
     }
 
     // What is shown
@@ -549,8 +597,33 @@ impl Station {
                 .into_iter()
                 .find(|p| p.label() == chosen(PROGRAM)),
             age: AGES.iter().find(|a| a.0 == chosen(AGE)).map(|a| a.1),
-            text: self.text(FIND).into(),
+            // The country is not in the spot, see below.
+            text: String::new(),
         }
+    }
+
+    /// Whether a spot fits the filter and what else was chosen.
+    fn is_shown(&self, spot: &Spot, filter: &Filter, now: f64) -> bool {
+        if !filter.fits(spot, now) {
+            return false;
+        }
+        let least = WORTHS.iter().find(|w| w.0 == self.option(WORTH));
+        if least.is_some_and(|w| self.worked(spot) > w.1) {
+            return false;
+        }
+        let text = self.text(FIND).trim();
+        if text.is_empty() {
+            return true;
+        }
+        let found = Filter {
+            text: text.into(),
+            ..Filter::default()
+        };
+        found.fits(spot, now)
+            || self
+                .spot_country(spot)
+                .to_uppercase()
+                .contains(&text.to_uppercase())
     }
 
     /// The spots for the list, the newest first.
@@ -564,7 +637,7 @@ impl Station {
         self.cluster
             .spots
             .iter()
-            .filter(|s| filter.fits(s, now))
+            .filter(|s| self.is_shown(s, &filter, now))
             .collect()
     }
 
@@ -609,7 +682,7 @@ impl Station {
             .spots
             .iter()
             .filter(near)
-            .filter(|s| filter.fits(s, now));
+            .filter(|s| self.is_shown(s, &filter, now));
         shown
             .take(FLAGS)
             .map(|s| Flag {
@@ -762,6 +835,40 @@ impl Station {
         }
     }
 
+    /// Whether a rotator could turn to a spot now.
+    pub fn may_turn(&self) -> bool {
+        self.antenna.status.connection == perfect_sdr_rotor::Connection::Connected
+    }
+
+    /// Turns the antenna to a station, as well as its place is known.
+    pub fn turn_to_spot(&mut self, spot: &Spot) -> Result<(), String> {
+        let countries = self.countries();
+        let country = countries.find(&spot.call).map(|p| Location {
+            latitude: p.latitude,
+            longitude: p.longitude,
+            height: 0.0,
+        });
+        let place = Location::from_grid(&spot.place).or(country);
+        let place = place.ok_or(format!("Nobody knows where {} is", spot.call))?;
+        self.turn_antenna_to(&place)?;
+        self.say(format!("The antenna turns to {}", spot.call));
+        Ok(())
+    }
+
+    /// The button for it beside a spot, if there is a rotator.
+    pub fn turn_button(&self, spot: &Spot, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
+        let (turned, id) = (
+            spot.clone(),
+            format!("turn {} {}", spot.call, spot.frequency),
+        );
+        self.may_turn().then(|| {
+            button(gpui::SharedString::from(id), "Turn", false).on_click(Self::act(cx, move |s| {
+                let done = s.turn_to_spot(&turned);
+                s.or_say(done);
+            }))
+        })
+    }
+
     /// Tells the others on the cluster about a station.
     pub fn send_spot(
         &mut self,
@@ -856,7 +963,8 @@ impl Station {
         filter.band = Some(band);
         // The newest ones get the places that there are.
         let mut spots: Vec<&Spot> = Vec::new();
-        for spot in self.cluster.spots.iter().filter(|s| filter.fits(s, now)) {
+        let shown = |s: &&Spot| self.is_shown(s, &filter, now);
+        for spot in self.cluster.spots.iter().filter(shown) {
             let inside = (low..=high).contains(&spot.frequency);
             if inside && !spots.iter().any(|s| s.call == spot.call) {
                 spots.push(spot);

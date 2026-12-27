@@ -6,7 +6,7 @@ use perfect_sdr_cluster::Spot;
 use serde_json::{Value, json};
 
 use super::{Given, Tool, tool, utc};
-use crate::cluster::{AGE, BAND, FIND, MODE, POTA, PROGRAM, SOURCE, SWITCH};
+use crate::cluster::{AGE, BAND, FIND, MODE, POTA, PROGRAM, SOURCE, SWITCH, WORTH};
 use crate::station::Station;
 
 /// Spots in an answer if no other number is asked for.
@@ -16,23 +16,23 @@ pub const TOOL: Tool = tool(
     "spots",
     false,
     "Who is on the air where: spots of a DX cluster, of Parks on the Air and of PSK Reporter. Returns the state of the \
-     sources and the spots that fit the filters, the newest first; worked says whether the station is in the logbook. \
+     sources and the spots that fit the filters, the newest first; worked says what a contact would bring: New country, New band, New mode, New, Worked (another band or mode) or In log. \
      The filters stay and also count on the screen. The sources are off at first: set the switches DX cluster, Skimmer \
-     spots and POTA spots and the option PSK Reporter with set. The texts Cluster address, Cluster commands and Spot \
+     spots and POTA spots and the option PSK Reporter with set. The switch Alarm for new countries, and the texts Cluster address, Cluster commands and Spot \
      alarm belong to it. A cluster gets the callsign of the user, PSK Reporter the callsign or four letters of the locator.",
     &[
         (
             "action",
             "string",
-            "list (default), connect or disconnect (the DX cluster), tune (to the station in call), send (tells \
+            "list (default), connect or disconnect (the DX cluster), tune (to the station in call), turn (the antenna to the station in call), send (tells \
              everybody on the cluster about a station, only for one that is really heard), command (a line for the \
              node) or clear",
         ),
-        ("call", "string", "For tune and send: the callsign"),
+        ("call", "string", "For tune, turn and send: the callsign"),
         (
             "frequency_hz",
             "number",
-            "For send: where it is heard, default is the frequency of the receiver. For tune: which of its spots",
+            "For send: where it is heard, default is the frequency of the receiver. For tune and turn: which of its spots",
         ),
         ("comment", "string", "For send: up to 30 letters"),
         (
@@ -52,11 +52,16 @@ pub const TOOL: Tool = tool(
             "string",
             "All, DX cluster, Skimmer, POTA or PSK Reporter",
         ),
+        (
+            "worth",
+            "string",
+            "All, New countries, \"New countries, bands, modes\" (one choice) or Not in the log",
+        ),
         ("age", "string", "15 min, 30 min, 1 h or 2 h"),
         (
             "find",
             "string",
-            "A part of the callsign, comment, reference or place",
+            "A part of the callsign, country, comment, reference or place",
         ),
         ("limit", "number", "Most spots to return, default 50"),
     ],
@@ -69,6 +74,7 @@ impl Station {
             ("mode", MODE),
             ("activity", PROGRAM),
             ("source", SOURCE),
+            ("worth", WORTH),
             ("age", AGE),
             ("find", FIND),
         ] {
@@ -84,12 +90,16 @@ impl Station {
             None | Some("list") => {}
             Some("connect") => self.set_by_name(SWITCH, &true.into())?,
             Some("disconnect") => self.set_by_name(SWITCH, &false.into())?,
-            Some("tune") => {
-                let call = call.ok_or("tune needs call")?;
+            Some(action @ ("tune" | "turn")) => {
+                let call = call.ok_or(format!("{action} needs call"))?;
                 let near = |s: &&Spot| hz.is_none_or(|hz| (s.frequency - hz).abs() < 3e3);
                 let called = |s: &&Spot| s.call == call && near(s);
                 let spot = self.cluster.spots.iter().find(called).cloned();
-                self.hear_spot(&spot.ok_or(format!("There is no spot of {call}"))?);
+                let spot = spot.ok_or(format!("There is no spot of {call}"))?;
+                match action {
+                    "turn" => self.turn_to_spot(&spot)?,
+                    _ => self.hear_spot(&spot),
+                }
             }
             Some("send") => {
                 self.send_spot(hz, &call.ok_or("send needs call")?, &comment)?;
@@ -100,7 +110,8 @@ impl Station {
             Some("clear") => self.cluster.spots.clear(),
             Some(_) => {
                 return Err(
-                    "action must be list, connect, disconnect, tune, send, command or clear".into(),
+                    "action must be list, connect, disconnect, tune, turn, send, command or clear"
+                        .into(),
                 );
             }
         }
@@ -142,7 +153,7 @@ impl Station {
             "mode": spot.mode, "heard_by": spot.spotter, "comment": spot.comment, "source": spot.source.label(),
             "activity": spot.reference.as_ref().map(|r| r.0.label()),
             "reference": spot.reference.as_ref().map(|r| &r.1), "place": spot.place, "snr_db": spot.level,
-            "worked": self.worked(spot).label(),
+            "country": self.spot_country(spot), "worked": self.worked(spot).label(),
         })
     }
 }

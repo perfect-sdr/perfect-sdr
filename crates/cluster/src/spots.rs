@@ -22,7 +22,7 @@ pub struct Spots {
     all: VecDeque<Spot>,
     /// Goes up with every change.
     version: u64,
-    /// Callsign, band and time of the alarms.
+    /// Callsign or what else was wanted, band and time of the alarms.
     rung: Vec<(String, Option<usize>, f64)>,
     /// Who heard the user, the newest first.
     pub heard_by: Vec<Report>,
@@ -30,7 +30,19 @@ pub struct Spots {
 
 impl Spots {
     /// Takes a new spot into the list. Returns whether the alarm rings for it.
-    pub fn add(&mut self, mut spot: Spot, alarm: &Alarm, now: f64) -> bool {
+    pub fn add(&mut self, spot: Spot, alarm: &Alarm, now: f64) -> bool {
+        self.add_wanted(spot, alarm, None, now)
+    }
+
+    /// The same, but it also rings if the spot is wanted for something else, such as the name of a country. That rings
+    /// once for all stations that are wanted for the same.
+    pub fn add_wanted(
+        &mut self,
+        mut spot: Spot,
+        alarm: &Alarm,
+        wanted: Option<&str>,
+        now: f64,
+    ) -> bool {
         if now - spot.time > OLDEST {
             return false;
         }
@@ -50,7 +62,11 @@ impl Spots {
                 }
             }
         }
-        let rings = alarm.rings(&spot).is_some() && self.may_ring(&spot, now);
+        let rings = match (alarm.rings(&spot), wanted) {
+            (Some(_), _) => self.may_ring(&spot.call, spot.band(), now),
+            (None, Some(what)) => self.may_ring(what, None, now),
+            (None, None) => false,
+        };
         let at = self.all.partition_point(|s| s.time > spot.time);
         self.all.insert(at, spot);
         self.all.truncate(MOST);
@@ -58,13 +74,12 @@ impl Spots {
         rings
     }
 
-    fn may_ring(&mut self, spot: &Spot, now: f64) -> bool {
+    fn may_ring(&mut self, name: &str, band: Option<usize>, now: f64) -> bool {
         self.rung.retain(|r| now - r.2 < QUIET);
-        let band = spot.band();
-        if self.rung.iter().any(|r| r.0 == spot.call && r.1 == band) {
+        if self.rung.iter().any(|r| r.0 == name && r.1 == band) {
             return false;
         }
-        self.rung.push((spot.call.clone(), band, now));
+        self.rung.push((name.into(), band, now));
         true
     }
 
@@ -169,5 +184,16 @@ mod tests {
         assert!(rings("Q3XYZ: 7010.0 Q1ABC", 60.0));
         assert!(!rings("Q3XYZ: 7010.0 Q3ABC", 60.0));
         assert!(rings("Q3XYZ: 14040.0 Q1ABC", 1900.0));
+    }
+
+    #[test]
+    fn rings_once_for_what_else_is_wanted() {
+        let (mut spots, alarm) = (Spots::default(), Alarm::read("Q3ABC"));
+        let mut rings = |text: &str, wanted| spots.add_wanted(spot(text), &alarm, wanted, NOW);
+        assert!(!rings("Q2XYZ: 14025.0 Q1ABC", None));
+        assert!(rings("Q2XYZ: 14025.0 Q1ABC", Some("An island")));
+        assert!(!rings("Q2XYZ: 7010.0 Q4ABC", Some("An island")));
+        assert!(rings("Q2XYZ: 7010.0 Q3ABC", Some("An island")));
+        assert!(rings("Q2XYZ: 7012.0 Q5ABC", Some("Another island")));
     }
 }

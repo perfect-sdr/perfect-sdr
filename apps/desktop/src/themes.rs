@@ -68,6 +68,8 @@ colors!(
     well,
     slider,
     thumb,
+    rare,
+    wanted,
     transmit,
     transmit_ready,
     transmit_text,

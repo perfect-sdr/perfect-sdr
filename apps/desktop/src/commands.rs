@@ -994,7 +994,7 @@ const CHANGED_CONTACT: &[(&str, &str, &str)] = contact_arguments!(
 );
 
 /// The switches that are off at the start; [`ON`] has the others.
-const OFF: [&str; 35] = [
+const OFF: [&str; 36] = [
     crate::rotor::SWITCH,
     crate::rotor::FOLLOW,
     crate::rotor::PARK_AFTER,
@@ -1004,6 +1004,7 @@ const OFF: [&str; 35] = [
     crate::transmit::ON_AIR,
     crate::ft8::READ,
     crate::ft8::REPORT,
+    cluster::COUNTRIES,
     crate::tablet::ALL_COLUMNS,
     qo100::AIM,
     journal::SWITCH,

@@ -7,8 +7,8 @@ use gpui::{AnyElement, Context, div, prelude::*, px, rgb};
 use super::Page;
 use super::kit::*;
 use crate::cluster::{
-    ADDRESS, AGE, ALARM, BAND, CALL, COMMANDS, COMMENT, FIND, LINE, LISTED, MODE, NODES, ON_SCOPE,
-    POTA, PROGRAM, REPORTER, SKIMMERS, SOURCE, SWITCH, about, age,
+    ADDRESS, AGE, ALARM, BAND, CALL, COMMANDS, COMMENT, COUNTRIES, FIND, LINE, LISTED, MODE, NODES,
+    ON_SCOPE, POTA, PROGRAM, REPORTER, SKIMMERS, SOURCE, SWITCH, WORTH, age,
 };
 use crate::screen::mhz;
 use crate::station::*;
@@ -68,7 +68,7 @@ impl Station {
         }
         for spot in shown.into_iter().take(LISTED.min(120)) {
             let worked = self.worked(spot);
-            let more = about(spot);
+            let more = self.about_spot(spot);
             let comma = if more.is_empty() { "" } else { ", " };
             let below = format!("{} {}{comma}{more}", spot.mode, spot.band_name());
             let taken = spot.clone();
@@ -89,6 +89,7 @@ impl Station {
                             worked.label()
                         ))),
                 )
+                .children(self.turn_button(spot, cx).map(|b| b.flex_none()))
                 .on_click(Self::act(cx, move |s| s.spot_touched(&taken)))
                 .into_any_element(),
             );
@@ -132,19 +133,21 @@ impl Station {
             ("Band", BAND),
             ("Mode", MODE),
             ("Activity", PROGRAM),
+            ("For the logbook", WORTH),
             ("Source", SOURCE),
             ("Not older than", AGE),
         ] {
             content.push(self.option_line(name, key, cx));
         }
         content.push(
-            self.typing_line("Find", FIND, "Callsign, park", cx)
+            self.typing_line("Find", FIND, "Callsign, country, park", cx)
                 .into_any_element(),
         );
         content.push(
             self.typing_line("Alarm for", ALARM, "Q1ABC, 3Y*", cx)
                 .into_any_element(),
         );
+        content.push(self.switch_line("Alarm for new countries", COUNTRIES, cx));
         content.push(self.switch_line(ON_SCOPE, ON_SCOPE, cx));
         content.push(caption("Send a spot").into_any_element());
         content.push(

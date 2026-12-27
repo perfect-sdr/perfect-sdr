@@ -16,7 +16,7 @@ use crate::rotor;
 use crate::station::{Screen, now};
 
 /// Every command that made it move.
-type Told = Arc<Mutex<Vec<String>>>;
+pub type Told = Arc<Mutex<Vec<String>>>;
 
 fn rotctld() -> (String, Told) {
     let server = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -48,7 +48,7 @@ fn rotctld() -> (String, Told) {
     (address, told)
 }
 
-fn connect(app: &mut Running) -> Told {
+pub fn connect(app: &mut Running) -> Told {
     let (address, told) = rotctld();
     let values = json!({
         "Grid locator": "KN41", "Rotator type": "Hamlib", "Rotator address": address,

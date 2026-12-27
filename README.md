@@ -293,7 +293,8 @@ whoever sells an app made from this one needs another source.
 
 The DX spots screen shows who is on the air where, as a list and as a map of a band. Press a callsign to listen there; it also
 goes into the line of the logbook. While you listen, the callsigns stand on the waterfall and can be pressed too. The list says
-whether you already have a station in the log. Choose the sources, which are off at first:
+in words and colors what a contact would bring to your log: a new country, a country that is new on the band or in the mode, or a new
+station. With a rotator connected, **Turn** points the antenna at the station. Choose the sources, which are off at first:
 
 - **DX cluster** stays connected to a node where people tell each other whom they hear. A few open nodes are ready to choose, and any
   DX Spider, CC Cluster or AR-Cluster node without a password can be typed. The node gets your callsign. **Skimmer spots** adds what the
@@ -302,8 +303,9 @@ whether you already have a station in the log. Choose the sources, which are off
 - **PSK Reporter** shows what receivers near you hear, or who hears you, from [pskreporter.info](https://pskreporter.info), asked
   every five minutes. It gets the first four letters of your locator, or your callsign.
 
-Filters choose the band, the mode, the source, the age and stations in parks, on summits or on islands (POTA, SOTA, IOTA, WWFF), which are
-recognized in the comments. **Alarm** tells you when one of your callsigns or references is spotted: `3Y*` means all that begin with 3Y.
+Filters choose the band, the mode, the source, the age, what is new for your log, and stations in parks, on summits or on islands (POTA, SOTA, IOTA, WWFF), which are
+recognized in the comments. **Alarm** tells you when one of your callsigns or references is spotted: `3Y*` means all that begin with 3Y. **Alarm for new
+countries** tells you about every country that is not in your log yet.
 **Send a spot** tells the others whom you hear.
 
 ### Transceiver

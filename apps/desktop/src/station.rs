@@ -1197,6 +1197,7 @@ impl Station {
                 (cluster::PROGRAM, "All"),
                 (cluster::SOURCE, "All"),
                 (cluster::AGE, "30 min"),
+                (cluster::WORTH, "All"),
             ])
             .into_iter()
             .chain(rotor::OPTIONS)

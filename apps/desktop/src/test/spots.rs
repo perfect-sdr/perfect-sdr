@@ -10,6 +10,7 @@ use std::time::Duration;
 use gpui::{Modifiers, TestAppContext, point, px};
 use serde_json::{Value, json};
 
+use super::rotator::connect;
 use super::{Device, Running};
 use crate::cluster;
 use crate::station::{Screen, date_at, now};
@@ -385,4 +386,78 @@ fn everything_can_be_pressed(cx: &mut TestAppContext) {
             s.dialog = None;
         });
     }
+}
+
+/// Real prefixes, because the country is found by them.
+const COUNTRIES: &str = "DX de Q2XYZ:     14195.0  DL0XYZ       SSB\r\n\
+    DX de Q2XYZ:     14025.0  DL0XYZ       CW\r\n\
+    DX de Q2XYZ:      7150.0  DL0XYZ       SSB\r\n\
+    DX de Q2XYZ:     14200.0  DL1XYZ       SSB\r\n\
+    DX de Q2XYZ:     14210.0  JA0XYZ       SSB\r\n\
+    DX de Q2XYZ:     14220.0  Q1ABC        SSB\r\n";
+
+#[gpui::test]
+fn what_is_new_for_the_logbook_shows(cx: &mut TestAppContext) {
+    for device in [Device::Computer, Device::Ipad, Device::Iphone] {
+        let mut app = Running::start(cx, device);
+        let contact = json!({"call": "DL0XYZ", "frequency_hz": 14.2e6, "mode": "SSB"});
+        app.call("log_contact", contact);
+        let (address, _heard) = node(COUNTRIES);
+        let values = json!({
+            "Callsign": "Q0ABC", "Grid locator": "KN41", "Cluster address": address, "DX cluster": true,
+            "Alarm for new countries": true,
+        });
+        app.call("set", json!({"values": values}));
+        app.call("show", json!({"screen": "DX spots"}));
+        let told = |s: &mut crate::station::Station| s.notice.as_ref().map(|n| n.0.clone());
+        let notice = loop {
+            std::thread::sleep(Duration::from_millis(20));
+            app.wait(0.25);
+            if let Some(notice) = app.look(told).filter(|n| n.contains("MHz")) {
+                break notice;
+            }
+        };
+        assert!(notice.contains("JA0XYZ on 20 m"), "{notice}");
+        assert!(notice.contains("Japan"), "{notice}");
+        let state = known(&mut app, 6);
+        let worth = |call: &str, hz: f64| {
+            let all = state["spots"].as_array().unwrap();
+            let same = |s: &&Value| s["call"] == call && s["frequency_hz"] == hz;
+            all.iter().find(same).unwrap()["worked"].clone()
+        };
+        assert_eq!(worth("DL0XYZ", 14.195e6), "In log");
+        assert_eq!(worth("DL0XYZ", 14.025e6), "New mode");
+        assert_eq!(worth("DL0XYZ", 7.15e6), "New band");
+        assert_eq!(worth("DL1XYZ", 14.2e6), "New");
+        assert_eq!(worth("JA0XYZ", 14.21e6), "New country");
+        assert_eq!(worth("Q1ABC", 14.22e6), "New");
+
+        let mut fitting = |given: Value| app.call("spots", given)["fitting"].clone();
+        assert_eq!(fitting(json!({"worth": "New countries"})), 1);
+        assert_eq!(fitting(json!({"worth": "New countries, bands, modes"})), 3);
+        assert_eq!(fitting(json!({"worth": "Not in the log"})), 5);
+        assert_eq!(fitting(json!({"worth": "All", "find": "japan"})), 1);
+    }
+}
+
+#[gpui::test]
+fn the_antenna_turns_to_a_spot(cx: &mut TestAppContext) {
+    let mut app = Running::start(cx, Device::Computer);
+    let (address, _heard) = node(COUNTRIES);
+    let values = json!({"Callsign": "Q0ABC", "Cluster address": address, "DX cluster": true});
+    app.call("set", json!({"values": values}));
+    known(&mut app, 6);
+    let turn = |call: &str| json!({"action": "turn", "call": call});
+    assert!(app.try_call("spots", turn("JA0XYZ")).is_err());
+    let told = connect(&mut app);
+    app.call("show", json!({"screen": "DX spots"}));
+    app.wait(0.2);
+    app.call("spots", turn("JA0XYZ"));
+    app.until("a command", |_| !told.lock().unwrap().is_empty());
+    let line = told.lock().unwrap()[0].clone();
+    let azimuth: f64 = line.split(' ').nth(1).unwrap().parse().unwrap();
+    // Japan is north-east of Turkey.
+    assert!((40.0..70.0).contains(&azimuth), "{line}");
+    // A callsign that belongs to no country.
+    assert!(app.try_call("spots", turn("Q1ABC")).is_err());
 }
