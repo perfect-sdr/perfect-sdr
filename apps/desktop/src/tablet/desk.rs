@@ -127,15 +127,17 @@ impl Station {
             true => 0xffffff,
             false => hue().transmit_text,
         };
+        let name = match recording {
+            true => "Stop recording",
+            false => "Record",
+        };
         let record = pill("record", "", false)
             .when(recording, |d| {
                 d.bg(rgb(hue().transmit)).text_color(rgb(0xffffff))
             })
             .child(div().flex_none().size(px(9.0)).rounded_full().bg(rgb(red)))
-            .children((!tiny).then_some(match recording {
-                true => "Stop recording",
-                false => "Record",
-            }));
+            .children((!tiny).then_some(name))
+            .when(tiny, |d| d.named(name));
         let open = self.tablet.sheet;
         let sheet = |key: &'static str, name, sheet: Sheet, cx: &mut Context<Self>| {
             let on = open == Some(sheet)

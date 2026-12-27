@@ -504,6 +504,20 @@ impl Sky {
         self.passes.sort_by(|a, b| a.rise.total_cmp(&b.rise));
     }
 
+    /// Moves the passes, so that the first one rises in ten minutes.
+    #[cfg(test)]
+    pub fn hurry(&mut self, now: f64) {
+        let first = self
+            .passes
+            .iter()
+            .map(|p| p.rise)
+            .fold(f64::INFINITY, f64::min);
+        for pass in &mut self.passes {
+            pass.rise += now + 600.0 - first;
+            pass.set += now + 600.0 - first;
+        }
+    }
+
     /// The passes that are running or come within a day, and at least one of each satellite if there is one.
     pub fn passes(&self, now: f64) -> impl Iterator<Item = &Pass> {
         self.passes.iter().filter(move |p| p.set > now)

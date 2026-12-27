@@ -320,6 +320,13 @@ impl Running {
     /// Fills the lists, so that there is more to press.
     pub fn fill(&mut self) {
         self.call("set", json!({"values": {"Grid locator": "KN41"}}));
+        // At some hours no satellite comes for a while, and then nobody would look at the list of the passes.
+        self.wait(1.5);
+        let coming = self.look(|s| {
+            s.sky.hurry(now());
+            s.passes_shown().len()
+        });
+        assert_ne!(coming, 0);
         self.call("logbook", json!({"action": "import", "adif": ADIF}));
         let plan = json!({"action": "add", "date": "2090-01-02", "time": "10:00"});
         self.call("schedule", plan);

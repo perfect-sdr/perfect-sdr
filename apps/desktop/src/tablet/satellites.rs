@@ -366,6 +366,8 @@ impl Station {
             .my(px(tight(-4.0)))
             .cursor_pointer()
             .child(icon("rec", wide(22.0), color))
+            .named("Record")
+            .pressed(on)
     }
 
     /// The button that tunes to a frequency of the tracked satellite and shows its signal.
