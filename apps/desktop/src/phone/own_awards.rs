@@ -6,7 +6,7 @@ use gpui::{AnyElement, Context, Div, SharedString, px, rgb};
 
 use super::Page;
 use super::kit::*;
-use crate::own_awards::{FIELDS, FILE, FORMAT, Field, Input, Source, choice_words};
+use crate::own_awards::{FIELDS, FILE, FORMAT, Field, Input, ROW_FIELDS, Source, choice_words};
 use crate::station::*;
 use crate::theme::*;
 use crate::words::prelude::*;
@@ -150,19 +150,50 @@ impl Station {
         };
         let trial = form.and_then(|f| f.trial.clone());
         let is_open = form.is_some();
+        let row_open = form.is_some_and(|f| f.row.is_some());
         let title = self.small_title(name, None, cx);
         let mut content: Vec<AnyElement> = Vec::new();
+        if row_open {
+            content.push(caption("A line of its own").into_any_element());
+            for field in ROW_FIELDS {
+                content.push(self.award_field_phone(field, cx));
+            }
+            let page = self.rolls("award form", title, content, cx);
+            let buttons = [
+                large_button("cancel line", "Cancel", false)
+                    .on_click(Self::act(cx, Self::close_award_row)),
+                large_button("take line", "Take the line", true)
+                    .on_click(Self::act(cx, Self::save_award_row)),
+            ];
+            return self.with_foot(page, buttons, cx);
+        }
         for (part, fields) in FIELDS {
             content.push(caption(*part).into_any_element());
             for field in *fields {
-                content.push(match field.is_typed() {
-                    true => self
-                        .typing_line(field.label, field.text, field.empty, cx)
-                        .into_any_element(),
-                    false => self.award_choices_phone(field, cx),
-                });
+                content.push(self.award_field_phone(field, cx));
             }
         }
+        content.push(caption("Lines of their own").into_any_element());
+        for (at, (label, about)) in self.award_form_rows().into_iter().enumerate() {
+            content.push(
+                row()
+                    .flex_none()
+                    .child(
+                        entry(("change line", at))
+                            .flex_1()
+                            .min_w_0()
+                            .child(two_lines(label, about))
+                            .on_click(Self::act(cx, move |s| s.open_award_row(Some(at)))),
+                    )
+                    .child(
+                        chip(("delete line", at), "Delete", false)
+                            .mr(px(16.0))
+                            .on_click(Self::act(cx, move |s| s.delete_award_row(at))),
+                    )
+                    .into_any_element(),
+            );
+        }
+        content.push(self.plus_line("Add a line", cx, |s| s.open_award_row(None)));
         content.push(caption("Name of the file").into_any_element());
         content.push(
             self.typing_line("Name of the file", FILE, "Made from the short name", cx)
@@ -197,6 +228,15 @@ impl Station {
             ]
         });
         self.with_foot(page, buttons.into_iter().flatten(), cx)
+    }
+
+    fn award_field_phone(&self, field: &'static Field, cx: &mut Context<Self>) -> AnyElement {
+        match field.is_typed() {
+            true => self
+                .typing_line(field.label, field.text, field.empty, cx)
+                .into_any_element(),
+            false => self.award_choices_phone(field, cx),
+        }
     }
 
     fn award_choices_phone(&self, field: &'static Field, cx: &mut Context<Self>) -> AnyElement {

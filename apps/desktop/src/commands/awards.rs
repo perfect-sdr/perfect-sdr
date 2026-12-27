@@ -503,6 +503,7 @@ fn awards_filter(given: &Given) -> Result<Filter, String> {
         to: day("to", true)?,
         proofs: proofs.transpose()?.map(|p| Proofs::of(&p)),
         current_only: given.truth("current_only")? == Some(true),
+        part: None,
     })
 }
 

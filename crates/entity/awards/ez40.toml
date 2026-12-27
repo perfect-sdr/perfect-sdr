@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: MPL-2.0
+# Rules: https://www.eqsl.cc/qslcard/eZ40Rules.cfm, looked up in December 2026.
+
+name = "eZ40"
+short = "eZ40"
+about = "All 40 zones of CQ, an award of eQSL.cc. Only confirmations by eQSL count, from members whose identity was checked."
+link = "https://www.eqsl.cc/qslcard/eZ40Rules.cfm"
+counts = "cq_zone"
+numbers = 40
+need = 40
+split = ["class", "mode"]
+where = ["EQSL_AG is not N"]
+confirm = ["eQSL"]
+repeaters = true
+credit = "EZ40"

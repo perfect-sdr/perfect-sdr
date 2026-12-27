@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use gpui::Context;
 use perfect_sdr_entity::{
-    Award, BANDS, Class, Kind, List, Proof, SATELLITE, built_in, built_in_text,
+    Award, BANDS, Class, Kind, List, MODES, Proof, SATELLITE, Satellites, built_in, built_in_text,
 };
 use perfect_sdr_logbook::write_safely;
 use toml::{Table, Value};
@@ -34,8 +34,10 @@ pub enum Input {
     Number,
     /// Numbers with commas between.
     Numbers,
-    /// Texts with commas between.
-    Texts,
+    /// Conditions with semicolons between.
+    Conditions,
+    /// A number, or `each`.
+    Year,
     /// `KEY = Name; KEY = Name`.
     Pairs,
     /// `20 m = 100; 40 m = 50`.
@@ -111,50 +113,44 @@ pub const FIELDS: &[(&str, &[Field])] = &[
         ],
     ),
     (
-        "What counts",
+        "What is counted",
         &[
             field("counts", "Counted", "Own award counts", Input::One, ""),
+            field("also", "Counted besides", "Own award also", Input::Some, ""),
             field(
-                "confirm",
-                "Confirmed by",
-                "Own award confirm",
-                Input::Some,
-                "",
+                "field",
+                "Field of ADIF",
+                "Own award field",
+                Input::Text,
+                "Such as ARRL_SECT",
             ),
             field(
-                "bands",
-                "Only these bands",
-                "Own award bands",
-                Input::Some,
-                "",
-            ),
-            field(
-                "modes",
-                "Only these modes",
-                "Own award modes",
-                Input::Some,
-                "",
-            ),
-            field(
-                "satellites",
-                "Through satellites",
-                "Own award satellites",
+                "grid_places",
+                "Places of a grid square",
+                "Own award grid places",
                 Input::One,
                 "",
             ),
             field(
-                "within",
-                "Only these countries",
-                "Own award within",
-                Input::Numbers,
-                "DXCC numbers, such as 230, 206",
+                "per_band",
+                "Each band counts again",
+                "Own award per band",
+                Input::Truth,
+                "",
             ),
             field(
-                "since",
-                "First day",
-                "Own award since",
-                Input::Text,
-                "Such as 2026-01-01",
+                "contacts",
+                "Contacts for each",
+                "Own award contacts",
+                Input::Number,
+                "1",
+            ),
+            field(
+                "per_day",
+                "On one day",
+                "Own award per day",
+                Input::Truth,
+                "",
             ),
         ],
     ),
@@ -176,39 +172,128 @@ pub const FIELDS: &[(&str, &[Field])] = &[
                 "Such as 150, 200",
             ),
             field(
-                "per_band",
-                "Each band counts again",
-                "Own award per band",
-                Input::Truth,
-                "",
-            ),
-            field(
-                "each_band",
-                "That many on every band",
-                "Own award each band",
-                Input::Truth,
-                "",
+                "need_on",
+                "Other numbers for a band or mode",
+                "Own award need on",
+                Input::Counts,
+                "Such as 160 m = 50; CW = 300",
             ),
             field(
                 "band_need",
-                "A number for each band",
+                "Only single bands, with their numbers",
                 "Own award band numbers",
                 Input::Counts,
                 "Such as 6 m = 100; 2 m = 50",
             ),
             field(
-                "contacts",
-                "Contacts for each",
-                "Own award contacts",
-                Input::Number,
-                "1",
-            ),
-            field(
-                "per_day",
-                "On one day",
-                "Own award per day",
+                "each_band",
+                "That many on every chosen band",
+                "Own award each band",
                 Input::Truth,
                 "",
+            ),
+            field(
+                "split",
+                "Lines of the totals",
+                "Own award split",
+                Input::Some,
+                "",
+            ),
+        ],
+    ),
+    (
+        "Which contacts count",
+        &[
+            field(
+                "confirm",
+                "Confirmed by",
+                "Own award confirm",
+                Input::Some,
+                "",
+            ),
+            field(
+                "bands",
+                "Only these bands",
+                "Own award bands",
+                Input::Some,
+                "",
+            ),
+            field(
+                "without",
+                "Not these bands",
+                "Own award without",
+                Input::Some,
+                "",
+            ),
+            field(
+                "modes",
+                "Only these modes",
+                "Own award modes",
+                Input::Some,
+                "",
+            ),
+            field(
+                "satellites",
+                "Through satellites",
+                "Own award satellites",
+                Input::One,
+                "",
+            ),
+            field(
+                "repeaters",
+                "Repeaters and internet count",
+                "Own award repeaters",
+                Input::Truth,
+                "",
+            ),
+            field(
+                "deleted",
+                "Deleted countries",
+                "Own award deleted",
+                Input::One,
+                "",
+            ),
+            field(
+                "within",
+                "Only these countries",
+                "Own award within",
+                Input::Numbers,
+                "DXCC numbers, such as 230, 206",
+            ),
+            field(
+                "where",
+                "Conditions",
+                "Own award where",
+                Input::Conditions,
+                "Such as TX_PWR at most 5; CONT is EU",
+            ),
+            field(
+                "since",
+                "First day",
+                "Own award since",
+                Input::Text,
+                "Such as 2026-01-01",
+            ),
+            field(
+                "until",
+                "Last day",
+                "Own award until",
+                Input::Text,
+                "Such as 2026-12-31",
+            ),
+            field(
+                "year",
+                "Year",
+                "Own award year",
+                Input::Year,
+                "2026, or each for every year",
+            ),
+            field(
+                "credit",
+                "Name of the credit",
+                "Own award credit",
+                Input::Text,
+                "As in ADIF, such as DXCC",
             ),
         ],
     ),
@@ -230,6 +315,13 @@ pub const FIELDS: &[(&str, &[Field])] = &[
                 "Such as 40",
             ),
             field(
+                "items_file",
+                "Or a file with all of them",
+                "Own award items file",
+                Input::Text,
+                "Such as my-list.csv",
+            ),
+            field(
                 "same",
                 "Counts as another",
                 "Own award same",
@@ -238,20 +330,97 @@ pub const FIELDS: &[(&str, &[Field])] = &[
             ),
             field("list", "Names from", "Own award list", Input::One, ""),
             field(
+                "complete",
+                "All that counts is in that list",
+                "Own award complete",
+                Input::Truth,
+                "",
+            ),
+            field(
                 "points",
                 "Counts points of that list",
                 "Own award points",
                 Input::Truth,
                 "",
             ),
-            field(
-                "credit",
-                "Name of the credit",
-                "Own award credit",
-                Input::Text,
-                "As in ADIF, such as DXCC",
-            ),
         ],
+    ),
+];
+
+/// The name of the endorsements in a file, which have a form of their own.
+const ROWS: &str = "rows";
+
+/// The lines of the form for an endorsement.
+pub const ROW_FIELDS: &[Field] = &[
+    field(
+        "label",
+        "Name of the line",
+        "Own row label",
+        Input::Text,
+        "Such as With 5 W",
+    ),
+    field(
+        "need",
+        "For the first class",
+        "Own row need",
+        Input::Number,
+        "As in the award",
+    ),
+    field(
+        "levels",
+        "Higher classes",
+        "Own row levels",
+        Input::Numbers,
+        "Such as 150, 200",
+    ),
+    field(
+        "credit",
+        "Name of the credit",
+        "Own row credit",
+        Input::Text,
+        "As in ADIF, such as DXCC",
+    ),
+    field(
+        "bands",
+        "Only these bands",
+        "Own row bands",
+        Input::Some,
+        "",
+    ),
+    field(
+        "modes",
+        "Only these modes",
+        "Own row modes",
+        Input::Some,
+        "",
+    ),
+    field(
+        "satellites",
+        "Through satellites",
+        "Own row satellites",
+        Input::One,
+        "",
+    ),
+    field(
+        "where",
+        "Conditions",
+        "Own row where",
+        Input::Conditions,
+        "Such as TX_PWR at most 5; CONT is EU",
+    ),
+    field(
+        "since",
+        "First day",
+        "Own row since",
+        Input::Text,
+        "Such as 2026-01-01",
+    ),
+    field(
+        "until",
+        "Last day",
+        "Own row until",
+        Input::Text,
+        "Such as 2026-12-31",
     ),
 ];
 
@@ -265,14 +434,33 @@ impl Field {
         !matches!(self.input, Input::Truth | Input::One | Input::Some)
     }
 
+    fn is_of_row(&self) -> bool {
+        ROW_FIELDS.iter().any(|f| f.text == self.text)
+    }
+
     /// What can be chosen, as the file says it.
     pub fn choices(&self) -> Vec<&'static str> {
         match self.name {
-            "counts" => Kind::all_names(),
+            "counts" | "also" => Kind::all_names(),
             "confirm" => Proof::ALL.map(Proof::label).to_vec(),
-            "bands" => BANDS.into_iter().chain([SATELLITE]).collect(),
-            "modes" => Class::ALL.map(Class::label).to_vec(),
-            "satellites" => vec!["yes", "no", "only"],
+            "bands" | "without" => BANDS.into_iter().chain([SATELLITE]).collect(),
+            "modes" => {
+                // CW is both, a kind and a single one.
+                let single = MODES.into_iter().filter(|m| *m != "CW");
+                Class::ALL
+                    .map(Class::label)
+                    .into_iter()
+                    .chain(single)
+                    .collect()
+            }
+            // An endorsement does not have to say it.
+            "satellites" if self.is_of_row() => std::iter::once("")
+                .chain(Satellites::ALL.map(Satellites::name))
+                .collect(),
+            "satellites" => Satellites::ALL.map(Satellites::name).to_vec(),
+            "deleted" => vec!["yes", "no"],
+            "grid_places" => vec!["4", "2", "6"],
+            "split" => vec!["class", "mode", "band"],
             "list" => std::iter::once("")
                 .chain(List::ALL.map(List::label))
                 .collect(),
@@ -288,7 +476,17 @@ pub fn choice_words(name: &str, choice: &str) -> String {
         ("satellites", "yes") => "Count too",
         ("satellites", "no") => "Don't count",
         ("satellites", "only") => "Only these",
-        ("counts", kind) => match kind {
+        ("satellites", "apart") => "In a line of their own",
+        ("satellites", _) => "As in the award",
+        ("deleted", "yes") => "Count",
+        ("deleted", _) => "Don't count",
+        ("grid_places", "2") => "2, such as JO",
+        ("grid_places", "6") => "6, such as JO40HC",
+        ("grid_places", _) => "4, such as JO40",
+        ("split", "class") => "Kinds of modes",
+        ("split", "mode") => "Single modes",
+        ("split", _) => "Bands",
+        ("counts" | "also", kind) => match kind {
             "entity" => "DXCC countries",
             "european" => "Countries of the WAE list",
             "cq_zone" => "CQ zones",
@@ -304,6 +502,13 @@ pub fn choice_words(name: &str, choice: &str) -> String {
             "dok" => "DOKs",
             "prefix" => "Prefixes",
             "call" => "Callsigns",
+            "cq_country" => "Countries of the CQ list",
+            "jcc" => "Cities of Japan (JCC)",
+            "jcg" => "Guns of Japan (JCG)",
+            "ku" => "Wards of Japan (Ku)",
+            "aja" => "Cities, guns and wards of Japan",
+            "japan_area" => "Call areas of Japan",
+            "field" => "Another field of ADIF",
             "own_pota" => "Own parks (POTA)",
             "own_sota" => "Own summits (SOTA)",
             "own_wwff" => "Own nature areas (WWFF)",
@@ -344,6 +549,15 @@ pub struct Form {
     pub table: Table,
     /// How it would count, or what is wrong.
     pub trial: Option<Result<Vec<String>, String>>,
+    pub row: Option<RowForm>,
+}
+
+/// The endorsement that is open in the form.
+#[derive(Clone, Debug, Default)]
+pub struct RowForm {
+    /// Its place, or nothing for a new one.
+    pub at: Option<usize>,
+    pub table: Table,
 }
 
 /// What is open on this part of the screen.
@@ -389,7 +603,10 @@ pub fn passing() -> impl Iterator<Item = &'static str> {
 
 /// What stands above the explanation of a line of the form, whose key only the app knows.
 pub fn title(key: &str) -> Option<&'static str> {
-    let field = fields().find(|f| f.text == key).map(|f| f.label);
+    let field = fields()
+        .chain(ROW_FIELDS)
+        .find(|f| f.text == key)
+        .map(|f| f.label);
     field.or(match key {
         FILE => Some("Name of the file"),
         crate::award_lists::PART => Some("Parts of an award"),
@@ -398,6 +615,7 @@ pub fn title(key: &str) -> Option<&'static str> {
         crate::awards::DAYS => Some("Which days count"),
         crate::awards::PROOFS => Some("Confirmed by"),
         "Award files" => Some("Save or print"),
+        "Own rows" => Some("Lines of their own"),
         "Award marks" => Some("Submitted and granted"),
         _ => None,
     })
@@ -425,8 +643,9 @@ fn words_of(input: Input, value: &Value) -> String {
         v => v.to_string(),
     };
     match (input, value) {
-        (Input::Numbers | Input::Texts, Value::Array(all)) => {
-            all.iter().map(one).collect::<Vec<_>>().join(", ")
+        (Input::Numbers, Value::Array(all)) => all.iter().map(one).collect::<Vec<_>>().join(", "),
+        (Input::Conditions, Value::Array(all)) => {
+            all.iter().map(one).collect::<Vec<_>>().join("; ")
         }
         (Input::Pairs | Input::Counts, Value::Table(all)) => {
             let pair = |(k, v): (&String, &Value)| match one(v) {
@@ -458,10 +677,17 @@ fn value_of(field: &Field, text: &str) -> Result<Option<Value>, String> {
             let all = text.split([',', ';', ' ']).filter(|t| !t.is_empty());
             Value::Array(all.map(number).collect::<Result<_, _>>()?)
         }
-        Input::Texts => Value::Array(split(',').map(|t| Value::String(t.into())).collect()),
+        Input::Conditions => Value::Array(split(';').map(|t| Value::String(t.into())).collect()),
+        Input::Year if text.eq_ignore_ascii_case("each") => Value::String("each".into()),
+        Input::Year => number(text)?,
         Input::Pairs | Input::Counts => {
             // A name may have a comma in it.
-            let by = if text.contains(';') { ';' } else { ',' };
+            let is_one = text.matches('=').count() == 1;
+            let by = if is_one || text.contains(';') {
+                ';'
+            } else {
+                ','
+            };
             let mut all = Table::new();
             for pair in split(by) {
                 let (key, name) = pair.split_once('=').unwrap_or((pair, ""));
@@ -589,7 +815,7 @@ impl Station {
         if id.is_empty() {
             return Err("Give the file a name".into());
         }
-        let award = Award::read(&id, text)?;
+        let award = read_award(&id, text)?;
         let same = |a: &&Award| a.id != id && a.short.eq_ignore_ascii_case(&award.short);
         if let Some(other) = self.awards().0.iter().find(same) {
             return Err(format!(
@@ -631,6 +857,21 @@ impl Station {
             return Err(format!("{} is too large for an award", path.display()));
         }
         let text = std::fs::read_to_string(path).map_err(wrong)?;
+        let own = folder().ok_or("There is no home folder")?;
+        let is_list = |e: &std::ffi::OsStr| e == "csv" || e == "tsv" || e == "txt";
+        if path.extension().is_some_and(is_list) {
+            let list = path.file_name().unwrap_or_default().to_string_lossy();
+            let to = own.join(&*list);
+            write_safely(&to, text.as_bytes())
+                .map_err(|e| format!("Cannot write {}: {e}", to.display()))?;
+            self.renew_awards();
+            return Ok(format!(
+                "The list {list} is there. Write its name into the form of an award"
+            ));
+        }
+        if let Some(from) = path.parent() {
+            take_list_along(&text, from, &own).map_err(|e| format!("{name}: {e}"))?;
+        }
         self.take_award(&name, &text)
     }
 
@@ -640,7 +881,7 @@ impl Station {
         if id.is_empty() {
             id = "award".into();
         }
-        let read = Award::read(&id, text).map_err(|e| format!("{name}: {e}"))?;
+        let read = read_award(&id, text).map_err(|e| format!("{name}: {e}"))?;
         // Nothing that is there is lost.
         let is_there = |id: &str| {
             let same = self.award_text(id).is_ok_and(|t| t == text);
@@ -661,6 +902,9 @@ impl Station {
         let path = files::free(&folder, id, "toml");
         write_safely(&path, text.as_bytes())
             .map_err(|e| format!("Cannot write {}: {e}", path.display()))?;
+        if let Some(own) = crate::awards::folder() {
+            take_list_along(&text, &own, &folder)?;
+        }
         Ok((format!("Saved in {}", path.display()), path))
     }
 
@@ -733,18 +977,146 @@ impl Station {
             table.insert("counts".into(), Value::String("entity".into()));
             table.insert("confirm".into(), Value::Array(confirm.to_vec()));
         }
-        for field in fields().filter(|f| f.is_typed()) {
-            let words = table.remove(field.name).map(|v| words_of(field.input, &v));
-            self.texts.insert(field.text, words.unwrap_or_default());
-        }
+        self.type_in(fields(), &mut table);
         self.texts.insert(FILE, id.unwrap_or_default().into());
         self.awards.own.chosen = id.map(String::from);
         self.awards.own.sure = false;
         self.awards.own.form = Some(Form {
             id: id.map(String::from),
             table,
-            trial: None,
+            ..Form::default()
         });
+    }
+
+    /// Moves what is typed from a file into the fields.
+    fn type_in(&mut self, fields: impl Iterator<Item = &'static Field>, table: &mut Table) {
+        for field in fields.filter(|f| f.is_typed()) {
+            let words = table.remove(field.name).map(|v| words_of(field.input, &v));
+            self.texts.insert(field.text, words.unwrap_or_default());
+        }
+    }
+
+    /// The file with what was typed.
+    fn typed_table(
+        &self,
+        fields: impl Iterator<Item = &'static Field>,
+        table: &Table,
+    ) -> Result<Table, String> {
+        let mut table = table.clone();
+        for field in fields.filter(|f| f.is_typed()) {
+            if let Some(value) = value_of(field, self.text(field.text))? {
+                table.insert(field.name.into(), value);
+            }
+        }
+        Ok(table)
+    }
+
+    // Endorsements
+
+    /// Name and conditions of each line that the award adds to the totals.
+    pub fn award_form_rows(&self) -> Vec<(String, String)> {
+        let rows = self.awards.own.form.as_ref();
+        let rows = rows.and_then(|f| f.table.get(ROWS)?.as_array());
+        let one = |row: &Value| {
+            let table = row.as_table()?;
+            let label = table.get("label").map(|v| words_of(Input::Text, v));
+            let about = ROW_FIELDS.iter().filter(|f| f.name != "label");
+            let about = about.filter_map(|f| {
+                let value = table.get(f.name)?;
+                Some(match value {
+                    Value::Array(all) if f.input == Input::Some => {
+                        let all: Vec<String> =
+                            all.iter().map(|v| words_of(Input::Text, v)).collect();
+                        all.join(", ")
+                    }
+                    value => words_of(f.input, value),
+                })
+            });
+            Some((
+                label.unwrap_or_default(),
+                about.collect::<Vec<_>>().join(", "),
+            ))
+        };
+        rows.into_iter().flatten().filter_map(one).collect()
+    }
+
+    /// Opens the form for a line of the totals, a new one or that at this place.
+    pub fn open_award_row(&mut self, at: Option<usize>) {
+        let Some(form) = &self.awards.own.form else {
+            return;
+        };
+        let rows = form.table.get(ROWS).and_then(Value::as_array);
+        let row = at.and_then(|at| rows?.get(at)?.as_table().cloned());
+        let mut table = row.unwrap_or_default();
+        self.type_in(ROW_FIELDS.iter(), &mut table);
+        if let Some(form) = &mut self.awards.own.form {
+            form.row = Some(RowForm { at, table });
+        }
+    }
+
+    pub fn close_award_row(&mut self) {
+        if let Some(form) = &mut self.awards.own.form {
+            form.row = None;
+        }
+    }
+
+    /// Puts the line back into the form of the award.
+    fn take_award_row(&mut self) -> Result<(), String> {
+        let row = self.awards.own.form.as_ref().and_then(|f| f.row.clone());
+        let Some(row) = row else {
+            return Ok(());
+        };
+        let table = self.typed_table(ROW_FIELDS.iter(), &row.table)?;
+        if !table.contains_key("label") {
+            return Err("Give the line a name".into());
+        }
+        // The same reader that reads the file says what is wrong with it.
+        let one = format!(
+            "name = \"A\"\nshort = \"A\"\ncounts = \"call\"\n{}",
+            rows_text(&table)?
+        );
+        Award::read("row", &one)?;
+        if let Some(form) = &mut self.awards.own.form {
+            let rows = form.table.entry(ROWS).or_insert(Value::Array(Vec::new()));
+            if let Some(rows) = rows.as_array_mut() {
+                match row.at.and_then(|at| rows.get_mut(at)) {
+                    Some(old) => *old = Value::Table(table),
+                    None => rows.push(Value::Table(table)),
+                }
+            }
+            (form.row, form.trial) = (None, None);
+        }
+        Ok(())
+    }
+
+    pub fn save_award_row(&mut self) {
+        if let Err(e) = self.take_award_row() {
+            self.say(e);
+        }
+    }
+
+    pub fn delete_award_row(&mut self, at: usize) {
+        let Some(form) = &mut self.awards.own.form else {
+            return;
+        };
+        form.trial = None;
+        if let Some(rows) = form.table.get_mut(ROWS).and_then(Value::as_array_mut) {
+            if at < rows.len() {
+                rows.remove(at);
+            }
+            if rows.is_empty() {
+                form.table.remove(ROWS);
+            }
+        }
+    }
+
+    /// What is chosen but not typed in this form.
+    fn table_with(&self, field: &Field) -> Option<&Table> {
+        let form = self.awards.own.form.as_ref()?;
+        match field.is_of_row() {
+            true => Some(&form.row.as_ref()?.table),
+            false => Some(&form.table),
+        }
     }
 
     pub fn close_award_form(&mut self) {
@@ -754,56 +1126,62 @@ impl Station {
 
     /// Whether this choice of a line is on.
     pub fn award_choice(&self, field: &Field, choice: &str) -> bool {
-        let Some(form) = &self.awards.own.form else {
+        let Some(table) = self.table_with(field) else {
             return false;
         };
-        match (field.input, form.table.get(field.name)) {
+        let bare = |t: &str| t.replace(' ', "").to_lowercase();
+        let same = |v: &Value| bare(&words_of(Input::Text, v)) == bare(choice);
+        match (field.input, table.get(field.name)) {
             (Input::Truth, value) => value.and_then(Value::as_bool).unwrap_or(false),
-            (Input::One, Some(Value::String(text))) => text.eq_ignore_ascii_case(choice),
-            (Input::One, _) => field.choices().first() == Some(&choice),
-            (_, Some(Value::Array(all))) => {
-                let bare = |t: &str| t.replace(' ', "").to_lowercase();
-                all.iter()
-                    .any(|v| v.as_str().is_some_and(|t| bare(t) == bare(choice)))
-            }
-            _ => false,
+            (Input::One, Some(value)) => same(value),
+            (Input::One, None) => field.choices().first() == Some(&choice),
+            // Without a word about it there are all lines.
+            (_, None) => field.name == "split",
+            (_, Some(Value::Array(all))) => all.iter().any(same),
+            (_, Some(value)) => same(value),
         }
     }
 
     /// A press on a choice of the form.
     pub fn choose_for_award(&mut self, field: &'static Field, choice: &'static str) {
         let on = self.award_choice(field, choice);
-        let chosen: Vec<Value> = field
-            .choices()
+        let all = field.choices();
+        let count = all.len();
+        let chosen: Vec<Value> = all
             .into_iter()
             .filter(|c| self.award_choice(field, c) != (*c == choice))
             .map(|c| Value::String(c.into()))
             .collect();
+        let value = match field.input {
+            Input::Truth => (!on).then_some(Value::Boolean(true)),
+            Input::One if choice.is_empty() => None,
+            Input::One => Some(match choice.parse() {
+                Ok(number) => Value::Integer(number),
+                Err(_) => Value::String(choice.into()),
+            }),
+            // None of the lines is something else than all of them.
+            _ if field.name == "split" => (chosen.len() < count).then_some(Value::Array(chosen)),
+            _ => (!chosen.is_empty()).then_some(Value::Array(chosen)),
+        };
         let Some(form) = &mut self.awards.own.form else {
             return;
         };
         form.trial = None;
-        let value = match field.input {
-            Input::Truth => (!on).then_some(Value::Boolean(true)),
-            Input::One => (!choice.is_empty()).then(|| Value::String(choice.into())),
-            _ => (!chosen.is_empty()).then_some(Value::Array(chosen)),
+        let table = match (&mut form.row, field.is_of_row()) {
+            (Some(row), true) => &mut row.table,
+            (_, false) => &mut form.table,
+            _ => return,
         };
         match value {
-            Some(value) => _ = form.table.insert(field.name.into(), value),
-            None => _ = form.table.remove(field.name),
+            Some(value) => _ = table.insert(field.name.into(), value),
+            None => _ = table.remove(field.name),
         }
     }
 
     /// The file that the form makes.
     pub fn award_form_text(&self) -> Result<String, String> {
         let form = self.awards.own.form.as_ref().ok_or("No form is open")?;
-        let mut table = form.table.clone();
-        for field in fields().filter(|f| f.is_typed()) {
-            if let Some(value) = value_of(field, self.text(field.text))? {
-                table.insert(field.name.into(), value);
-            }
-        }
-        write_table(&table)
+        write_table(&self.typed_table(fields(), &form.table)?)
     }
 
     fn form_file(&self) -> String {
@@ -816,7 +1194,7 @@ impl Station {
 
     /// Counts the logbook with the award of the form, without saving it.
     pub fn try_award_form(&mut self) {
-        let text = self.award_form_text();
+        let text = self.take_award_row().and_then(|()| self.award_form_text());
         let trial = text.and_then(|t| self.try_award(&self.form_file(), &t));
         if let Some(form) = &mut self.awards.own.form {
             form.trial = Some(trial);
@@ -825,7 +1203,7 @@ impl Station {
 
     /// What an award would count, in some sentences.
     pub fn try_award(&self, id: &str, text: &str) -> Result<Vec<String>, String> {
-        let award = Award::read(id, text)?;
+        let award = read_award(id, text)?;
         let log = self.award_log();
         let names = award.list.and_then(|l| self.names_of(l));
         let countries = self.countries();
@@ -872,6 +1250,9 @@ impl Station {
 
     /// Saves the award of the form.
     pub fn save_award_form(&mut self) {
+        if let Err(e) = self.take_award_row() {
+            return self.say(e);
+        }
         let id = self.form_file();
         let before = self.awards.own.form.as_ref().and_then(|f| f.id.clone());
         let result = self
@@ -960,6 +1341,49 @@ pub fn read_table(text: &str) -> Result<Table, String> {
         .map_err(|e: toml::de::Error| e.message().to_string())
 }
 
+/// An endorsement as a file has it.
+fn rows_text(row: &Table) -> Result<String, String> {
+    let mut table = Table::new();
+    table.insert(ROWS.into(), Value::Array(vec![Value::Table(row.clone())]));
+    toml::to_string(&table).map_err(|e| e.to_string())
+}
+
+/// Reads an award with the lists that are beside the own ones.
+pub fn read_award(id: &str, text: &str) -> Result<Award, String> {
+    Award::read_with(id, text, |name| list_in(&folder()?, name))
+}
+
+/// The text of a list in this folder, and in no other one.
+fn list_in(folder: &Path, name: &str) -> Option<String> {
+    let path = folder.join(plain_name(name)?);
+    let is_small = std::fs::metadata(&path).ok()?.len() <= 5 << 20;
+    is_small.then(|| std::fs::read_to_string(path).ok())?
+}
+
+fn plain_name(name: &str) -> Option<&str> {
+    let is_plain = Path::new(name).file_name().is_some_and(|n| n == name);
+    is_plain.then_some(name)
+}
+
+/// Copies the list that an award needs along with it, if there is one and it is not there yet.
+fn take_list_along(text: &str, from: &Path, to: &Path) -> Result<(), String> {
+    let name = read_table(text)?
+        .get("items_file")
+        .map(|v| words_of(Input::Text, v));
+    let Some(name) = name.as_deref().and_then(plain_name) else {
+        return Ok(());
+    };
+    let Some(list) = list_in(from, name) else {
+        return Ok(());
+    };
+    let path = to.join(name);
+    if path.exists() {
+        return Ok(());
+    }
+    write_safely(&path, list.as_bytes())
+        .map_err(|e| format!("Cannot write {}: {e}", path.display()))
+}
+
 /// The file, with its names in the order of the form.
 pub fn write_table(table: &Table) -> Result<String, String> {
     let wrong = |e: toml::ser::Error| e.to_string();
@@ -1007,6 +1431,46 @@ pub const HELP: &[(&str, &str)] = &[
     (
         "Own award file",
         "Letters, digits and hyphens. With the name of a built-in award it takes that one's place.",
+    ),
+    (
+        "Own award also",
+        "Something else that is added to the number, such as zones besides countries for the CQ DX Marathon.",
+    ),
+    (
+        "Own award field",
+        "For \"Another field of ADIF\": everything different that stands in this field counts once.",
+    ),
+    (
+        "Own award need on",
+        "A band or mode, an equals sign and the number, and a semicolon before the next one, if less or more is needed there.",
+    ),
+    (
+        "Own award split",
+        "Which lines the table of totals has besides Mixed.",
+    ),
+    (
+        "Own award where",
+        "A field of ADIF, then is, is not, at most, at least, begins with or ends with, and what it is compared with. The word or separates several things, a semicolon the next condition. All of them have to be true.",
+    ),
+    (
+        "Own row where",
+        "A field of ADIF, then is, is not, at most, at least, begins with or ends with, and what it is compared with. The word or separates several things, a semicolon the next condition. All of them have to be true.",
+    ),
+    (
+        "Own award year",
+        "Write each for an award that begins again every year, or a year such as 2026 for one that is given only for it.",
+    ),
+    (
+        "Own award items file",
+        "For long lists: a file beside your awards with a line for each thing, its sign, a comma and its name. Import puts such a file there.",
+    ),
+    (
+        "Own rows",
+        "Lines that the award adds to its totals, each with its own conditions, such as contacts with 5 W. What the award says counts there too.",
+    ),
+    (
+        "Own row credit",
+        "The whole name of the credit for this line, as it stands in CREDIT_GRANTED.",
     ),
     (
         "Own award counts",
@@ -1096,10 +1560,17 @@ mod tests {
     fn the_form_knows_the_whole_format() {
         let wrong = Award::read("x", "nonsense = 1").unwrap_err();
         let names = wrong.split_once("Possible: ").unwrap().1;
-        for name in names.split(", ") {
+        for name in names.split(", ").filter(|n| *n != ROWS) {
             assert!(fields().any(|f| f.name == name), "{name}");
         }
-        assert_eq!(names.split(", ").count(), fields().count());
+        assert_eq!(names.split(", ").count(), fields().count() + 1);
+        let row = "name = \"A\"\nshort = \"A\"\ncounts = \"call\"\n[[rows]]\nnonsense = 1";
+        let wrong = Award::read("x", row).unwrap_err();
+        let names = wrong.split_once("Possible: ").unwrap().1;
+        let own: Vec<&str> = ROW_FIELDS.iter().map(|f| f.name).collect();
+        assert!(
+            names.split(", ").all(|n| own.contains(&n)) && names.split(", ").count() == own.len()
+        );
         // Each choice has words of its own.
         let counts = fields().find(|f| f.name == "counts").unwrap();
         for choice in counts.choices() {

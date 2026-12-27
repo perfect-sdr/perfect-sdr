@@ -248,40 +248,6 @@ fn belongs(shown: &str, status: Status, stage: Stage) -> bool {
     }
 }
 
-/// Awards that count each band by itself.
-pub fn counts_bands(award: &Award) -> bool {
-    award.per_band || award.each_band || !award.band_need.is_empty()
-}
-
-/// Whether a contact is confirmed for this award, and how far its credit is.
-pub fn standing_of(award: &Award, q: &Qso, filter: &Filter) -> (Status, Stage) {
-    let confirmed = match filter.proofs {
-        Some(proofs) => q.has_any(proofs),
-        None => {
-            award.confirm.is_empty()
-                || award.confirm.iter().any(|p| q.has(*p))
-                || !award.credit.is_empty() && q.has_credit(&award.credit)
-        }
-    };
-    if !confirmed {
-        return (Status::Worked, Stage::Worked);
-    }
-    let credits = award.credits(q, filter);
-    let has = |field| {
-        let there = crate::award_marks::credit_names(q.contact.get(field));
-        let is_there = |c: &String| there.iter().any(|t| t.eq_ignore_ascii_case(c));
-        credits.iter().any(is_there)
-    };
-    let stage = if has("CREDIT_GRANTED") {
-        Stage::Granted
-    } else if has("CREDIT_SUBMITTED") {
-        Stage::Submitted
-    } else {
-        Stage::NotSubmitted
-    };
-    (Status::Confirmed, stage)
-}
-
 impl Station {
     /// The table of totals.
     pub fn award_rows(&self, award: &Award, base: Filter) -> Rc<Vec<Row>> {
@@ -335,7 +301,7 @@ impl Station {
         match award.counts {
             Kind::Entity => {
                 let countries = self.countries();
-                let entity = key.parse().ok().and_then(|n| countries.entity(n));
+                let entity = key.parse().ok().and_then(|n| countries.known(n));
                 entity.map_or(String::new(), |e| e.prefix.clone())
             }
             _ => String::new(),
@@ -397,14 +363,22 @@ impl Station {
         for (key, cells) in &tally.items {
             // In the order of the bands and not of their names.
             let known = tally.bands.iter().filter_map(|b| Some((*b, cells.get(b)?)));
-            if counts_bands(award) {
+            if award.counts_cells() {
                 all.extend(known.map(|(band, cell)| of_cells(key, band, vec![(band, cell)])));
             } else {
                 let unknown = cells.get("").map(|c| ("", c));
                 all.push(of_cells(key, "", known.chain(unknown).collect()));
             }
         }
-        all.extend(tally.missing.iter().map(|key| thing(key)));
+        // Nobody knows what is missing of something that has no end.
+        if tally.totals().missing.is_some() {
+            all.extend(self.missing_things(award, filter, &tally).into_iter().map(
+                |(key, band)| Thing {
+                    band,
+                    ..thing(&key)
+                },
+            ));
+        }
         let find = view.find.as_str();
         all.retain(|t| {
             belongs(view.shown, t.status, t.stage)
@@ -439,6 +413,40 @@ impl Station {
         all
     }
 
+    /// What is not worked, and on which band if each of them counts.
+    fn missing_things(
+        &self,
+        award: &Award,
+        filter: &Filter,
+        tally: &Tally,
+    ) -> Vec<(String, &'static str)> {
+        if !award.counts_cells() {
+            return tally.missing.iter().map(|key| (key.clone(), "")).collect();
+        }
+        let of_part = filter.part.and_then(|p| award.parts.get(p));
+        let of_part = of_part.map(|p| &p.bands).filter(|b| !b.is_empty());
+        let bands = match filter.band {
+            Some(band) => vec![band],
+            None => of_part.unwrap_or(&award.bands).clone(),
+        };
+        let countries = self.countries();
+        // One that is gone cannot be missing on the other bands.
+        let is_there = |key: &str| match award.counts {
+            Kind::Entity | Kind::CqCountry => {
+                key.parse().map_or(true, |n| countries.entity(n).is_some())
+            }
+            _ => true,
+        };
+        let mut all = Vec::new();
+        for band in bands {
+            let worked = tally.items.iter().filter(|(key, _)| is_there(key));
+            let worked = worked.filter(|(_, cells)| !cells.contains_key(band));
+            let keys = worked.map(|(key, _)| key).chain(&tally.missing);
+            all.extend(keys.map(|key| (key.clone(), band)));
+        }
+        all
+    }
+
     /// The contacts behind the things of a view. Of `Submitted` these are the ones that were submitted.
     pub fn award_contacts(&self, award: &Award, view: &View) -> Rc<Vec<Made>> {
         let log = self.award_log();
@@ -469,7 +477,7 @@ impl Station {
             }
             let made = thing.contacts.iter().filter_map(|id| {
                 let q = log.contact(id)?;
-                let (status, stage) = standing_of(award, q, &row.filter);
+                let (status, stage) = award.standing(q, &row.filter);
                 let proofs: Vec<Proof> = Proof::ALL.into_iter().filter(|p| q.has(*p)).collect();
                 Some(Made {
                     id: id.clone(),
@@ -561,12 +569,11 @@ impl Station {
             };
             choices.map(count).collect()
         } else {
-            let row = match part {
-                MATRIX => MIXED,
-                _ => view.row.as_str(),
+            let filter = match part {
+                MATRIX => view.base,
+                _ => self.row_named(award, view.base, &view.row).filter,
             };
-            let row = self.row_named(award, view.base, row);
-            let mut things = self.make_things(award, &row.filter, &view, &log);
+            let mut things = self.make_things(award, &filter, &view, &log);
             if part == MATRIX {
                 let mut seen = HashSet::new();
                 things.retain(|t| seen.insert(t.key.clone()));

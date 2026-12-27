@@ -6,7 +6,7 @@ use gpui::{AnyElement, Context, Div, div, px, rgb};
 
 use super::*;
 use crate::award_marks::{Credit, FIND, Mark};
-use crate::own_awards::{FIELDS, FILE, FORMAT, Field, Input, Source, choice_words};
+use crate::own_awards::{FIELDS, FILE, FORMAT, Field, Input, ROW_FIELDS, Source, choice_words};
 use crate::words::prelude::*;
 
 impl Station {
@@ -204,38 +204,20 @@ impl Station {
             Some(id) => raw(id),
             None => "New award".into(),
         };
-        let two = self.window.0 > wide(1000.0) || self.is_upright();
+        let row_open = form.and_then(|f| f.row.as_ref()).is_some();
         let mut content: Vec<AnyElement> = Vec::new();
-        for (part, fields) in FIELDS {
+        if row_open {
+            self.award_fields("A line of its own", ROW_FIELDS, &mut content, cx);
+        } else {
+            for (part, fields) in FIELDS {
+                self.award_fields(part, fields, &mut content, cx);
+            }
+            content.push(self.award_form_lines(cx).into_any_element());
             content.push(
-                bold(*part)
-                    .flex_none()
-                    .pt(px(tight(8.0)))
-                    .text_color(rgb(hue().text_strong))
+                self.named_field("Name of the file", FILE, "Made from the short name", cx)
                     .into_any_element(),
             );
-            // Fields to type stand in pairs, and choices have the whole line.
-            let mut typed: Vec<Stateful<Div>> = Vec::new();
-            for field in *fields {
-                if field.is_typed() {
-                    typed.push(self.named_field(field.label, field.text, field.empty, cx));
-                } else {
-                    if !typed.is_empty() {
-                        let count = if two { 2 } else { 1 };
-                        content.push(columns(count, typed.drain(..)).into_any_element());
-                    }
-                    content.push(self.award_choices(field, cx).into_any_element());
-                }
-            }
-            if !typed.is_empty() {
-                let count = if two { 2 } else { 1 };
-                content.push(columns(count, typed).into_any_element());
-            }
         }
-        content.push(
-            self.named_field("Name of the file", FILE, "Made from the short name", cx)
-                .into_any_element(),
-        );
         let list = column()
             .id("award form")
             .flex_1()
@@ -243,6 +225,24 @@ impl Station {
             .overflow_y_scroll()
             .gap(px(tight(9.0)))
             .children(content);
+        if row_open {
+            let foot = row()
+                .flex_none()
+                .gap(px(tight(8.0)))
+                .child(
+                    chip("take line", "Take the line", MAIN)
+                        .on_click(Self::act(cx, Self::save_award_row)),
+                )
+                .child(
+                    chip("cancel line", "Cancel", false)
+                        .on_click(Self::act(cx, Self::close_award_row)),
+                );
+            return card()
+                .min_h_0()
+                .child(headline(title).flex_none())
+                .child(self.scrolls("award form", list, cx))
+                .child(foot);
+        }
         let trial = form.and_then(|f| f.trial.clone());
         let foot = row()
             .flex_none()
@@ -270,6 +270,74 @@ impl Station {
             .child(self.scrolls("award form", list, cx))
             .children(trial.map(|t| self.trial_words(t).flex_none()))
             .child(foot)
+    }
+
+    /// A part of the form. Fields to type stand in pairs, and choices have the whole line.
+    fn award_fields(
+        &self,
+        part: &'static str,
+        fields: &'static [Field],
+        content: &mut Vec<AnyElement>,
+        cx: &mut Context<Self>,
+    ) {
+        let count = match self.window.0 > wide(1000.0) || self.is_upright() {
+            true => 2,
+            false => 1,
+        };
+        content.push(
+            bold(part)
+                .flex_none()
+                .pt(px(tight(8.0)))
+                .text_color(rgb(hue().text_strong))
+                .into_any_element(),
+        );
+        let mut typed: Vec<Stateful<Div>> = Vec::new();
+        for field in fields {
+            if field.is_typed() {
+                typed.push(self.named_field(field.label, field.text, field.empty, cx));
+                continue;
+            }
+            if !typed.is_empty() {
+                content.push(columns(count, typed.drain(..)).into_any_element());
+            }
+            content.push(self.award_choices(field, cx).into_any_element());
+        }
+        if !typed.is_empty() {
+            content.push(columns(count, typed).into_any_element());
+        }
+    }
+
+    /// The endorsements of the award in the form.
+    fn award_form_lines(&self, cx: &mut Context<Self>) -> Div {
+        let lines = self.award_form_rows().into_iter().enumerate();
+        let lines = lines.map(|(at, (label, about))| {
+            line()
+                .child(two_lines(label, about))
+                .child(
+                    chip(("change line", at), "Change", false)
+                        .on_click(Self::act(cx, move |s| s.open_award_row(Some(at)))),
+                )
+                .child(
+                    chip(("delete line", at), "Delete", false)
+                        .on_click(Self::act(cx, move |s| s.delete_award_row(at))),
+                )
+        });
+        let lines: Vec<_> = lines.collect();
+        column()
+            .flex_none()
+            .child(
+                row()
+                    .pt(px(tight(8.0)))
+                    .gap(px(tight(8.0)))
+                    .child(bold("Lines of their own").text_color(rgb(hue().text_strong)))
+                    .children(self.info("Own rows", cx))
+                    .child(div().flex_1())
+                    .child(
+                        chip("add line", "Add a line", false)
+                            .on_click(Self::act(cx, |s| s.open_award_row(None))),
+                    ),
+            )
+            .children(lines)
     }
 
     /// What an award would count now, or what is wrong with it.

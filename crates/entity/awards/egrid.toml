@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: MPL-2.0
+# Rules: https://www.eqsl.cc/qslcard/eGridRules.cfm, looked up in December 2026. The award is only given for the parts below.
+
+name = "eGrid"
+short = "eGrid"
+about = "Grid squares, an award of eQSL.cc: 75 through satellites, 25 from 1.25 m up, or 300 on shortwave in FT8 or JT65. Only confirmations by eQSL count, from members whose identity was checked."
+link = "https://www.eqsl.cc/qslcard/eGridRules.cfm"
+counts = "grid"
+split = []
+where = ["EQSL_AG is not N"]
+confirm = ["eQSL"]
+repeaters = true
+credit = "EGRID"
+
+[[rows]]
+label = "Satellite"
+need = 75
+satellites = "only"
+credit = "EGRID_SATELLITE"
+
+[[rows]]
+label = "UHF"
+need = 25
+satellites = "no"
+bands = ["1.25 m", "70 cm", "33 cm", "23 cm", "13 cm", "9 cm", "6 cm", "3 cm", "1.25 cm"]
+credit = "EGRID_BAND"
+
+[[rows]]
+label = "FT8 on shortwave"
+need = 300
+levels = [325, 350, 375, 400, 450, 500, 600, 700, 800, 900, 1000]
+modes = ["FT8"]
+bands = ["160 m", "80 m", "60 m", "40 m", "30 m", "20 m", "17 m", "15 m", "12 m", "10 m"]
+
+[[rows]]
+label = "JT65 on shortwave"
+need = 300
+levels = [325, 350, 375, 400, 450, 500, 600, 700, 800, 900, 1000]
+modes = ["JT65"]
+bands = ["160 m", "80 m", "60 m", "40 m", "30 m", "20 m", "17 m", "15 m", "12 m", "10 m"]

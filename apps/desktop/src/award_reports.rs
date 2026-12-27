@@ -247,7 +247,7 @@ impl Station {
         };
         match part {
             LIST => {
-                let of_bands = counts_bands(award);
+                let of_bands = award.counts_cells();
                 // An empty column says nothing.
                 let has_prefix = award.counts == perfect_sdr_entity::Kind::Entity;
                 let shown = |name: &str| match name {

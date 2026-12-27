@@ -8,7 +8,7 @@ use perfect_sdr_entity::{Award, BANDS, Class, Kind, SATELLITE, Status};
 use super::*;
 use crate::award_grid::{Wide, legend, stage_mark, thin_bar};
 use crate::award_lists::*;
-use crate::award_marks::Mark;
+use crate::award_marks::{Mark, has_credits};
 use crate::award_reports::Form;
 use crate::awards::{MISSING, SHOWN};
 use crate::print::table::Side;
@@ -126,7 +126,7 @@ impl Station {
             let is_class = Class::ALL.iter().any(|c| c.label() == r.label);
             let is_band = BANDS.contains(&r.label.as_str()) || r.label == SATELLITE;
             // A bit of space before the bands.
-            let first_band = is_band && !BANDS.contains(&rows[i - 1].label.as_str());
+            let first_band = i > 0 && is_band && !BANDS.contains(&rows[i - 1].label.as_str());
             let t = r.totals;
             let numbers = self.award_counts(r).into_iter().skip(1).map(|(shown, n)| {
                 let known = shown != MISSING || t.missing.is_some();
@@ -277,7 +277,7 @@ impl Station {
     fn award_list_part(&self, award: &Award, cx: &mut Context<Self>) -> Div {
         let view = self.award_view();
         let list = self.award_things(award, &view);
-        let of_bands = counts_bands(award);
+        let of_bands = award.counts_cells();
         let columns: Vec<_> = THING_COLUMNS
             .into_iter()
             .filter(|c| match c.0 {
@@ -510,7 +510,7 @@ impl Station {
         let deed = |id: &'static str, label: &'static str| {
             chip(id, label, false).when(none, |d| d.opacity(0.55))
         };
-        let marks = (!award.credit.is_empty()).then(|| {
+        let marks = has_credits(award).then(|| {
             [
                 deed("mark submitted", "Mark as submitted")
                     .on_click(Self::act(cx, |s| s.mark_chosen(Mark::Submitted))),

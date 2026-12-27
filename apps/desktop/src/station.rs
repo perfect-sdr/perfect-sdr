@@ -920,6 +920,7 @@ pub struct Station {
 
     pub sky: Sky,
     pub awards: crate::awards::Awards,
+    pub members: crate::members::Rolls,
     pub lookup: crate::lookup::Callbook,
     /// Satellites that can be added.
     pub catalog: Catalog,
@@ -1316,6 +1317,7 @@ impl Station {
             history: Vec::new(),
             sky: Sky::new(),
             awards: crate::awards::Awards::default(),
+            members: crate::members::Rolls::default(),
             lookup: crate::lookup::Callbook::default(),
             catalog: Catalog::default(),
             finder: Finder::default(),
@@ -1365,6 +1367,7 @@ impl Station {
         };
         station.prepare_scan();
         station.texts.extend(log_tools::texts());
+        station.texts.extend(crate::members::texts());
         station.texts.extend(crate::ready::texts());
         let words = (crate::sstv_send::WORDS, "{mycall}".to_string());
         station.texts.extend([words]);
@@ -1546,6 +1549,9 @@ impl Station {
         self.follow_log_tools();
         self.follow_cards(cx);
         if self.ticks.is_multiple_of(4) && (self.follow_callbook() | self.follow_awards()) {
+            cx.notify();
+        }
+        if self.ticks.is_multiple_of(4) && self.follow_members() {
             cx.notify();
         }
         self.follow_welcome(cx);

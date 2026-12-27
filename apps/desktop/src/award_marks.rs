@@ -94,6 +94,11 @@ pub const CREDITS: &[(&str, &str)] = &[
     ("WITUZ_BAND", "WITUZ, band"),
 ];
 
+/// Whether the award, or one of its lines, has a name for its credit.
+pub fn has_credits(award: &Award) -> bool {
+    !award.credit.is_empty() || award.parts.iter().any(|p| !p.credit.is_empty())
+}
+
 /// What can be noted for a credit.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Mark {
@@ -230,7 +235,7 @@ impl Station {
         ids: &[String],
         mark: Mark,
     ) -> Result<String, String> {
-        if award.credit.is_empty() {
+        if !has_credits(award) {
             return Err(format!(
                 "{} has no credits that could be asked for",
                 award.short
@@ -246,11 +251,16 @@ impl Station {
             };
             let credits = award.credits(q, filter);
             let is_given = |c: &String| mark_in(&entry, c) == Mark::Granted;
-            if mark == Mark::Submitted && credits.iter().all(is_given) {
+            if mark == Mark::Submitted && !credits.is_empty() && credits.iter().all(is_given) {
                 given += 1;
                 continue;
             }
             wanted.push((id.clone(), credits));
+        }
+        if !wanted.is_empty() && wanted.iter().all(|w| w.1.is_empty()) {
+            return Err(
+                "This line has no credit of its own. Choose another line of the totals".into(),
+            );
         }
         let count = self.write_marks(&award.short, wanted, mark)?;
         let count = plural(count, "contact");
@@ -346,6 +356,11 @@ impl Station {
                     &format!("{}_MODE", award.credit),
                     format!("{}, mode", award.short),
                 );
+            }
+        }
+        for award in &self.awards().0 {
+            for part in award.parts.iter().filter(|p| !p.credit.is_empty()) {
+                add(&part.credit, format!("{}, {}", award.short, part.label));
             }
         }
         // What another program wrote is shown too.

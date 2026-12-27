@@ -240,6 +240,7 @@ impl Station {
             .flex_none()
             .gap(px(tight(10.0)))
             .child(headline(award.name.clone()).min_w_0().truncate())
+            .children(self.year_of_award(&award).map(|y| dim(y).flex_none()))
             .children(tally.is_done(&award).then(|| dim("Reached").flex_none()))
             .child(div().flex_1())
             .children(award.list.map(|list| self.names_button(list, cx)))

@@ -4,10 +4,9 @@
 //! the screen.
 
 use gpui::{Context, Div, ScrollHandle, Stateful, div, point, px, relative, rgb};
-use perfect_sdr_entity::{Award, Row, Stage};
+use perfect_sdr_entity::{Award, Row, Stage, Year};
 
 use crate::award_lists::letter;
-use crate::awards::score_words;
 use crate::station::Station;
 use crate::theme::*;
 use crate::words::prelude::*;
@@ -146,16 +145,29 @@ impl Station {
 
     /// The way to the next class of a line of the totals: words, and from 0 to 1.
     pub fn class_of_row(&self, award: &Award, row: &Row) -> Option<(String, f32)> {
-        let tally = self.tally(award, row.filter);
-        let score = tally.scores.first().filter(|s| s.need.is_some())?;
+        let need = row.need?;
+        let filter = &row.filter;
         // Such an award needs all bands, which one number cannot say.
-        if award.each_band && row.filter.band.is_none() {
+        if award.each_band && filter.band.is_none() && filter.part.is_none() {
+            let tally = self.tally(award, *filter);
             return Some((
                 self.award_words(award, &tally),
                 self.award_part(award, &tally),
             ));
         }
-        Some((score_words(score), score.part()))
+        let part = row.totals.confirmed as f32 / need.max(1) as f32;
+        Some((format!("{} of {need}", row.totals.confirmed), part.min(1.0)))
+    }
+
+    /// The year that an award is about, if it begins again every year and nobody has chosen another one.
+    pub fn year_of_award(&self, award: &Award) -> Option<String> {
+        let base = self.award_filter();
+        let chosen = base.from != 0 || base.to != 0;
+        if award.year != Year::Each || chosen {
+            return None;
+        }
+        let from = self.award_rows(award, base).first()?.filter.from;
+        (from > 0).then(|| (from / 10_000).to_string())
     }
 
     /// Why a list is empty.

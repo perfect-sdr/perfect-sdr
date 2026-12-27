@@ -103,6 +103,8 @@ pub struct Log {
     only: Option<&'static str>,
     pub contacts: Vec<Qso>,
     pub worked: Worked,
+    /// What counted as confirmed.
+    proofs: Proofs,
     /// What was counted already, by award.
     counted: RefCell<HashMap<(String, Filter), Rc<Tally>>>,
     pub(crate) rows: RefCell<HashMap<(String, Filter), Rc<Vec<Row>>>>,
@@ -214,9 +216,10 @@ impl Station {
 
     /// The contacts that the logbook shows for the callsign in use, and what was worked with them.
     pub fn award_log(&self) -> Rc<Log> {
-        let only = self.only_logged_as();
+        let (only, proofs) = (self.only_logged_as(), self.proofs());
         if let Some(log) = self.awards.log.borrow().as_ref()
             && log.only == only
+            && log.proofs == proofs
         {
             return log.clone();
         }
@@ -227,11 +230,12 @@ impl Station {
         let contacts: Vec<Qso> = shown
             .filter_map(|c| Some(Qso::new(&c.id, self.entry(&c.id)?, &countries)))
             .collect();
-        let worked = Worked::new(&contacts);
+        let worked = Worked::with(&contacts, proofs);
         let log = Rc::new(Log {
             only,
             contacts,
             worked,
+            proofs,
             counted: RefCell::default(),
             rows: RefCell::default(),
             things: RefCell::default(),
@@ -271,7 +275,7 @@ impl Station {
                 let id = path.file_stem().unwrap_or_default().to_string_lossy();
                 self.awards.files.borrow_mut().push(id.to_string());
                 let text = std::fs::read_to_string(&path).map_err(|e| e.to_string());
-                match text.and_then(|t| Award::read(&id, &t)) {
+                match text.and_then(|t| crate::own_awards::read_award(&id, &t)) {
                     // One with the name of a built-in award takes its place.
                     Ok(new) => match all.iter_mut().find(|a| a.id == new.id) {
                         Some(old) => *old = new,
@@ -319,6 +323,7 @@ impl Station {
             to: day(TO, true),
             proofs: self.awards.proofs,
             current_only: self.awards.current_only,
+            part: None,
         }
     }
 

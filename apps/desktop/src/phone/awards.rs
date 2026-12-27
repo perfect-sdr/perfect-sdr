@@ -10,7 +10,7 @@ use super::Page;
 use super::kit::*;
 use crate::award_grid::{Wide, legend, stage_mark, stage_words};
 use crate::award_lists::*;
-use crate::award_marks::Mark;
+use crate::award_marks::{Mark, has_credits};
 use crate::award_reports::Form;
 use crate::awards::{
     BAND, COUNTRIES, DAYS, DELETED, FROM, MISSING, MODE, OWN, PROOFS, SHOWN, TO, VIEW, day_of,
@@ -320,7 +320,11 @@ impl Station {
             .flex_none()
             .w_full();
         let content = [
-            remark(award.about.clone()).into_any_element(),
+            remark(match self.year_of_award(award) {
+                Some(year) => format!("{year}. {}", award.about),
+                None => award.about.clone(),
+            })
+            .into_any_element(),
             table.into_any_element(),
             div()
                 .flex_none()
@@ -595,7 +599,7 @@ impl Station {
         if self.award_undo().is_some() {
             all.push(chip("undo marks", "Undo", false).on_click(Self::act(cx, Self::undo_marks)));
         }
-        if !award.credit.is_empty() {
+        if has_credits(award) {
             all.push(
                 deed("mark submitted", "Mark as submitted")
                     .on_click(Self::act(cx, |s| s.mark_chosen(Mark::Submitted))),

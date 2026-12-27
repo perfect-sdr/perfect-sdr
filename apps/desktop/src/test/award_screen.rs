@@ -79,9 +79,24 @@ fn every_number_has_its_list(cx: &mut TestAppContext) {
     assert_eq!(numbers(mixed), [3, 2, 1, 1, 1], "{mixed}");
     assert_eq!(numbers(row(&state, "CW")), [2, 2, 0, 2, 0]);
     assert_eq!(numbers(row(&state, "20 m")), [2, 1, 1, 1, 0]);
-    // Each number is as long as its list.
-    let rows = state["totals"].as_array().unwrap().clone();
-    for r in &rows {
+    // Each number is as long as its list, also where each band counts by itself.
+    let ids = [
+        "dxcc",
+        "5bdxcc",
+        "dxcc-challenge",
+        "waz",
+        "vucc",
+        "cq-dx-marathon",
+    ];
+    let rows = |app: &mut Running, id: &str| {
+        let state = app.call("awards", json!({"award": id}));
+        state["totals"].as_array().unwrap().clone()
+    };
+    let rows: Vec<(&str, Value)> = ids
+        .into_iter()
+        .flat_map(|id| rows(&mut app, id).into_iter().map(move |r| (id, r)))
+        .collect();
+    for (id, r) in &rows {
         for (name, lines) in [
             ("worked", "Worked"),
             ("confirmed", "Confirmed"),
@@ -91,8 +106,10 @@ fn every_number_has_its_list(cx: &mut TestAppContext) {
             ("submitted", "Submitted"),
             ("granted", "Granted"),
         ] {
-            let list = app.dxcc(json!({"row": r["row"], "lines": lines}));
-            assert_eq!(list["lines_in_all"], r[name], "{} {lines}", r["row"]);
+            let ask = json!({"award": id, "row": r["row"], "lines": lines, "limit": 1});
+            let list = app.call("awards", ask);
+            let number = r[name].as_u64().unwrap_or(0);
+            assert_eq!(list["lines_in_all"], number, "{id} {} {lines}", r["row"]);
         }
     }
 }
@@ -269,7 +286,7 @@ fn saves_what_is_shown(cx: &mut TestAppContext) {
     assert_eq!(log.matches("QSO:").count(), 3, "{log}");
 }
 
-const TWO: &str = "name = \"Two countries\"\nshort = \"Two\"\ncounts = \"entity\"\nneed = 2\n";
+const TWO: &str = "name = \"Two countries\"\nshort = \"Two\"\ncounts = \"entity\"\nneed = 2\n\n[[rows]]\nlabel = \"Low bands\"\nneed = 1\nbands = [\"40 m\"]\n";
 
 #[gpui::test]
 fn own_awards_can_be_made(cx: &mut TestAppContext) {
@@ -339,6 +356,18 @@ fn the_form_changes_an_award(cx: &mut TestAppContext) {
         let award = s.award("my-states").unwrap();
         assert_eq!((award.short.as_str(), award.need), ("My states", Some(3)));
         assert_eq!(award.items, s.award("was").unwrap().items);
+
+        // A line of its own.
+        s.open_award_form(Some("my-states"));
+        s.open_award_row(None);
+        s.save_award_row();
+        assert!(s.award_form_rows().is_empty());
+        s.texts.insert("Own row label", "With 5 W".into());
+        s.texts.insert("Own row where", "TX_PWR at most 5".into());
+        s.save_award_row();
+        assert_eq!(s.award_form_rows()[0].0, "With 5 W");
+        s.save_award_form();
+        assert_eq!(s.award("my-states").unwrap().parts.len(), 1);
 
         // A copy with the same name takes the place of the built-in one until it is deleted.
         s.open_award_form(Some("wac"));

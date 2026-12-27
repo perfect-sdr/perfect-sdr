@@ -43,13 +43,14 @@ pub const PLACES: &[&str] = &[HERE, FOLDER, SERVER, GOOGLE];
 /// The text that is never shown, never told to other programs and not in the settings file.
 pub const PASSWORD: &str = "Server password";
 /// All texts of this kind.
-pub const SECRETS: [&str; 6] = [
+pub const SECRETS: [&str; 7] = [
     PASSWORD,
     transceiver::PASSWORD,
     mcp::PASSWORD,
     crate::lookup::KEY,
     crate::lookup::PASSWORD,
     remote::PASSWORD,
+    crate::members::TOKEN,
 ];
 /// The texts that say where the data goes.
 const FIELDS: [&str; 4] = ["Sync folder", "Server address", "Server user", PASSWORD];
@@ -178,6 +179,8 @@ struct Accounts {
     /// For HamQTH and QRZ.com.
     hamqth: String,
     qrz: String,
+    /// The token for Club Log.
+    club_log: String,
     /// Of remote stations, by address.
     stations: BTreeMap<String, String>,
     /// Lasting access to the files of the app in Google Drive.
@@ -206,6 +209,7 @@ impl Accounts {
             mcp: text("mcp_password"),
             hamqth: text("hamqth_key"),
             qrz: text("qrz_password"),
+            club_log: text("club_log_token"),
             stations: all["stations"]
                 .as_object()
                 .into_iter()
@@ -221,6 +225,7 @@ impl Accounts {
             "server_password": self.password, "transceiver_password": self.transceiver,
             "mcp_password": self.mcp, "google": self.google,
             "hamqth_key": self.hamqth, "qrz_password": self.qrz,
+            "club_log_token": self.club_log,
             "stations": self.stations,
         })
         .to_string();
@@ -472,6 +477,8 @@ impl Station {
         );
         self.texts.insert(crate::lookup::KEY, key);
         self.texts.insert(crate::lookup::PASSWORD, password);
+        let token = self.shared.accounts.club_log.clone();
+        self.texts.insert(crate::members::TOKEN, token);
         self.distant.passwords = self.shared.accounts.stations.clone();
         if Accounts::path().is_some_and(|p| had_own_server(&p)) {
             self.forget_own_server();
@@ -587,6 +594,7 @@ impl Station {
             mcp: self.text(mcp::PASSWORD).into(),
             hamqth: self.text(crate::lookup::KEY).into(),
             qrz: self.text(crate::lookup::PASSWORD).into(),
+            club_log: self.text(crate::members::TOKEN).into(),
             stations: self.distant.passwords.clone(),
             google: self.shared.accounts.google.clone(),
         };
