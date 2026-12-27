@@ -5,7 +5,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 use std::io::{self, BufRead, BufReader, Read, Write};
-use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -57,6 +57,14 @@ pub struct MadeUp {
     address: SocketAddr,
     state: Arc<Mutex<State>>,
     stop: Arc<AtomicBool>,
+    line: Arc<Line>,
+}
+
+/// The network between the radio and everybody else.
+#[derive(Default)]
+struct Line {
+    is_broken: AtomicBool,
+    connections: Mutex<Vec<TcpStream>>,
 }
 
 fn lock(state: &Mutex<State>) -> MutexGuard<'_, State> {
@@ -265,14 +273,26 @@ impl MadeUp {
             address: listener.local_addr()?,
             state: state.clone(),
             stop: Arc::default(),
+            line: Arc::default(),
         };
         let stop = made_up.stop.clone();
+        let line = made_up.line.clone();
         std::thread::Builder::new()
             .name("made-up-pluto".into())
             .spawn(move || {
                 for stream in listener.incoming().flatten() {
                     if stop.load(Relaxed) {
                         return;
+                    }
+                    if line.is_broken.load(Relaxed) {
+                        continue;
+                    }
+                    if let Ok(stream) = stream.try_clone() {
+                        let mut all = line
+                            .connections
+                            .lock()
+                            .unwrap_or_else(PoisonError::into_inner);
+                        all.push(stream);
                     }
                     let (state, stop) = (state.clone(), stop.clone());
                     std::thread::spawn(move || {
@@ -319,6 +339,24 @@ impl MadeUp {
 
     pub fn set_echo(&self, echo: f32) {
         lock(&self.state).echo = echo;
+    }
+
+    /// Nobody reaches it from now on. It stays as it is, also when it is sending.
+    pub fn break_line(&self) {
+        self.line.is_broken.store(true, Relaxed);
+        let mut all = self
+            .line
+            .connections
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        for stream in all.drain(..) {
+            let _ = stream.shutdown(Shutdown::Both);
+        }
+    }
+
+    /// It can be reached again.
+    pub fn mend_line(&self) {
+        self.line.is_broken.store(false, Relaxed);
     }
 
     /// Everything it was asked to do since the last call, without the samples.

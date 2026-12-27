@@ -15,8 +15,8 @@ pub mod made_up;
 use std::collections::HashMap;
 use std::io;
 use std::net::{Shutdown, TcpStream};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use num_complex::Complex32;
@@ -57,6 +57,9 @@ const SILENT: f32 = -89.75;
 const SENT_WIDTH: u32 = 1_250_000;
 /// Another program may change the sample rate, which would make what is sent wider.
 const LOOK: Duration = Duration::from_millis(500);
+/// A radio that could not be switched off is tried again after this time, for so long.
+const AGAIN: Duration = Duration::from_secs(1);
+const GIVE_UP: Duration = Duration::from_secs(3600);
 
 /// Which sockets of the radio are used, 1 or 2.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -273,14 +276,16 @@ impl Panel {
         if self.board.sends < 2 {
             return Ok(());
         }
+        // Each of them helps, so none is left out because another one failed.
+        let mut done = Ok(());
         let sockets = self.board.sends / 2;
         for socket in 1..=sockets.min(2) as u8 {
-            self.power(socket, SILENT)?;
+            done = done.and(self.power(socket, SILENT));
         }
         for tone in self.board.tones.clone() {
-            self.set(SENDER, Part::Output(&tone), "scale", "0.000000")?;
+            done = done.and(self.set(SENDER, Part::Output(&tone), "scale", "0.000000"));
         }
-        self.set(RADIO, TX_LO, "powerdown", "1")
+        done.and(self.set(RADIO, TX_LO, "powerdown", "1"))
     }
 
     fn power(&mut self, socket: u8, db: f32) -> io::Result<()> {
@@ -557,7 +562,11 @@ impl Transmitter for PlutoTransmitter {
         let block = (rate / SENT_PARTS) as usize;
         // Only one program at a time gets it, so this comes before anything is changed.
         buffer.open(&device, block, mask(self.socket), SENT_WAITING)?;
+        // It is silenced now, and must not be once more while it sends.
+        left_on().retain(|radio| *radio != (self.host.clone(), self.port));
         let mut sending = PlutoSending {
+            host: self.host.clone(),
+            port: self.port,
             panel,
             buffer,
             device,
@@ -576,7 +585,49 @@ impl Transmitter for PlutoTransmitter {
     }
 }
 
+/// Host and port of radios that could not be reached when they had to be switched off.
+static LEFT_ON: Mutex<Vec<(String, u16)>> = Mutex::new(Vec::new());
+
+fn left_on() -> MutexGuard<'static, Vec<(String, u16)>> {
+    LEFT_ON.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Switches a radio off as soon as it can be reached again, unless it is used to send before that.
+fn silence_later(host: String, port: u16) {
+    let radio = (host, port);
+    {
+        let mut all = left_on();
+        if all.contains(&radio) {
+            return;
+        }
+        all.push(radio.clone());
+    }
+    let again = radio.clone();
+    let work = move || {
+        let began = Instant::now();
+        while began.elapsed() < GIVE_UP {
+            std::thread::sleep(AGAIN);
+            let panel = Panel::connect(&radio.0, radio.1);
+            let mut all = left_on();
+            if !all.contains(&radio) {
+                return;
+            }
+            if panel.is_ok_and(|mut panel| panel.silence().is_ok()) {
+                all.retain(|other| *other != radio);
+                return;
+            }
+        }
+        left_on().retain(|other| *other != radio);
+    };
+    let thread = std::thread::Builder::new().name("pluto-off".into());
+    if thread.spawn(work).is_err() {
+        left_on().retain(|other| *other != again);
+    }
+}
+
 struct PlutoSending {
+    host: String,
+    port: u16,
     panel: Panel,
     buffer: Client,
     device: String,
@@ -670,10 +721,17 @@ impl Sending for PlutoSending {
         if !self.is_on {
             return Ok(());
         }
-        let silenced = self.panel.silence();
-        self.is_on = silenced.is_err();
-        // Without its buffer the radio sends the tones instead, which are off.
-        let _ = self.buffer.close(&self.device);
+        self.is_on = false;
+        if self.panel.silence().is_ok() {
+            // Without its buffer the radio sends the tones instead, which are off.
+            let _ = self.buffer.close(&self.device);
+            return Ok(());
+        }
+        // What was set stays in the radio when the network breaks, so it would go on with its carrier.
+        let silenced = Panel::connect(&self.host, self.port).and_then(|mut panel| panel.silence());
+        if silenced.is_err() {
+            silence_later(self.host.clone(), self.port);
+        }
         silenced
     }
 }
@@ -830,6 +888,36 @@ mod tests {
         drop(sending);
         assert!(open(&receiver, 7e9).is_err());
         assert_eq!(open(&receiver, 435e6).unwrap().rate(), 2_400_000);
+    }
+
+    #[track_caller]
+    fn becomes_silent(radio: &MadeUp) {
+        let limit = Instant::now() + Duration::from_secs(20);
+        while !radio.is_silent() {
+            assert!(Instant::now() < limit, "it is still sending");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    #[test]
+    fn is_switched_off_after_the_network_broke() {
+        let (radio, receiver) = start(Setup::default());
+        let mut sending = open(&receiver, 435e6).unwrap();
+        sending.write(&tone(40_000)).unwrap();
+        radio.break_line();
+        assert!(sending.write(&tone(40_000)).is_err());
+        assert!(sending.stop().is_err(), "nobody can know that it is off");
+        drop(sending);
+        assert!(!radio.is_silent());
+        radio.mend_line();
+        becomes_silent(&radio);
+        // A short break is over before somebody has to be told.
+        let mut sending = open(&receiver, 435e6).unwrap();
+        radio.break_line();
+        radio.mend_line();
+        assert!(sending.write(&tone(40_000)).is_err());
+        assert!(sending.stop().is_ok());
+        assert!(radio.is_silent());
     }
 
     #[test]
