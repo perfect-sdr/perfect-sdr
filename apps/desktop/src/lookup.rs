@@ -231,8 +231,6 @@ pub struct Callbook {
     refused: Option<Service>,
     trouble: Option<String>,
     failed: u32,
-    /// The country file while it is loaded.
-    pub file: Option<Receiver<Result<String, String>>>,
     /// The callsign that is open on the Awards screen instead of an award.
     pub shown: Option<String>,
     /// Stands for the servers in tests.

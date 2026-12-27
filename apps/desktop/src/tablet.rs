@@ -10,6 +10,7 @@
 mod awards;
 pub mod beside;
 mod card_editor;
+mod countries;
 mod desk;
 mod desk_screens;
 mod desk_settings;

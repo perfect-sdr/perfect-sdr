@@ -5,6 +5,7 @@
 //! The tools call the same methods of [`Station`] as the buttons. What has no tool of its own can be done with
 //! `input`, which clicks and types in the window like a hand, so nothing in the app is out of reach.
 
+mod countries;
 #[path = "log_commands.rs"]
 mod log_commands;
 mod measure;
@@ -514,6 +515,14 @@ const TOOLS: &[Tool] = &[
                 "For list: the number of the last message that is known",
             ),
             ("count", "number", "Messages in the list, default 50"),
+            (
+                "needed",
+                "string",
+                "What makes a station needed, with commas between: Country, CQ zone, ITU zone, Continent, Prefix, Grid or \
+                 State, each with 0 (new at all), 1 (new on the band) or 2 (new in digital modes) behind it, for example \
+                 Country 0, Grid 1; and unconfirmed. The option FT8 messages set to Needed shows only these, the switch Alarm \
+                 for needed stations tells about them",
+            ),
         ],
     ),
     tool(
@@ -787,6 +796,52 @@ const TOOLS: &[Tool] = &[
                 "complete_logbook",
                 "boolean",
                 "true asks about all contacts without a name or grid, slowly; false stops that",
+            ),
+            (
+                "countries",
+                "string",
+                "Instead of a callsign: the countries of the DXCC list with prefixes, zones, dates and what the logbook has of \
+                 them. A part of the name, a prefix, a number, a callsign from there, or all",
+            ),
+            (
+                "countries_shown",
+                "string",
+                "With countries: Current (default), Deleted, All, Not worked, Not confirmed or Confirmed",
+            ),
+            (
+                "order",
+                "string",
+                "With countries: Name, Prefix, Number, CQ zone, ITU zone, Continent, First day, Last day or Most wanted",
+            ),
+            (
+                "special",
+                "object",
+                "Changes the callsigns that are somewhere else than their letters say. Keys: action (save, delete, activate or \
+                 deactivate), id (of an existing one; without it save adds one and activate means all), callsign, dxcc (number, \
+                 prefix or name; 0 for no country), from and to (such as 2026-01-31, empty for good), cq_zone, itu_zone, iota, \
+                 qsl_manager, active",
+            ),
+            (
+                "lists",
+                "boolean",
+                "Instead of a callsign: the special callsigns, the country file, and the lists of users and members with \
+                 their dates",
+            ),
+            (
+                "load_list",
+                "string",
+                "Loads a list from its owner: LoTW, eQSL, Club Log (needs the text Club Log token), SKCC or FISTS. Ask with lists \
+                 a few seconds later",
+            ),
+            (
+                "country_file",
+                "string",
+                "newest loads the newest country file, before goes back to the one that was used before",
+            ),
+            (
+                "confirmed_by",
+                "string",
+                "What makes a contact confirmed for marks and alarms: card, LoTW, eQSL and DCL with commas between",
             ),
         ],
     ),
@@ -1261,6 +1316,7 @@ pub fn switches() -> impl Iterator<Item = &'static str> {
         .chain(crate::online_logs::switches())
         .chain(modules::switches())
         .chain(crate::members::switches())
+        .chain(crate::ft8::needed::SWITCHES)
 }
 
 /// Finds something by its name, no matter how it is capitalised, and says what there is if it is unknown.
@@ -1658,6 +1714,9 @@ impl Station {
                     None => None,
                 };
                 let place = (mode, given.number("frequency_hz")?);
+                if let Some(needed) = given.text("needed")? {
+                    self.name_ft8_wanted(&needed)?;
+                }
                 if let Some(hz) = given.number("tone_hz")? {
                     self.set_ft8_tone(hz);
                 }
@@ -1890,6 +1949,9 @@ impl Station {
             }
             "scan" => return self.scan_command(given),
             "lookup" => {
+                if let Some(answer) = self.countries_command(given)? {
+                    return Ok(answer);
+                }
                 let call = given.text("callsign")?;
                 let complete = given.truth("complete_logbook")?;
                 if complete.is_some_and(|c| c != self.is_completing()) {
@@ -1905,7 +1967,9 @@ impl Station {
                     }));
                 };
                 self.look_up(&call)?;
-                return Ok(self.lookup_state(&call));
+                let mut state = self.lookup_state(&call);
+                state["member_of"] = self.member_json(&call);
+                return Ok(state);
             }
             "awards" => {
                 let band = given.text("band")?;

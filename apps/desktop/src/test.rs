@@ -7,6 +7,7 @@
 
 mod awards;
 mod cards;
+mod countries;
 mod digital;
 mod everywhere;
 mod ft8;
