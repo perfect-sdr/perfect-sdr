@@ -91,10 +91,11 @@ To correct messages that are already in your pull request, use `git rebase -i ma
 ## Releases
 
 A bot keeps one pull request open with the next version number and the changelog. When the maintainer merges it, the
-version gets its tag, and GitHub builds the downloads and publishes the release. Nobody edits version numbers by hand.
+version gets its tag, and GitHub builds the downloads. Each system gets its own as soon as they are ready, and the last ones make
+the version the latest one on GitHub. Nobody edits version numbers by hand.
 Only the app has a version: leave it out in the `Cargo.toml` of a new crate, like in the others in `crates`.
 
-Pull requests are tested on Linux. Windows and macOS are tested for each new version, and it is only published if all tests
-pass. The iPhone and iPad app follows after that, see [apps/ios/README.md](apps/ios/README.md#for-the-app-store).
+Pull requests are tested on Linux. Windows and macOS are tested for each new version. No system gets downloads unless the tests
+pass on Linux and on that system. The iPhone and iPad app follows after all of them, see [apps/ios/README.md](apps/ios/README.md#for-the-app-store).
 
 Please follow the [code of conduct](CODE_OF_CONDUCT.md), and report security problems as described in [SECURITY.md](SECURITY.md).

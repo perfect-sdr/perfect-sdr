@@ -32,7 +32,7 @@ What works and what an iPad cannot do is in the [README](../../README.md#ipad-an
 
 ## For the App Store
 
-Each release goes to TestFlight by itself: after the downloads are published, the workflow
+Each release goes to TestFlight by itself: after the downloads for all other systems are there, the workflow
 [`ios.yml`](../../.github/workflows/ios.yml)
 
 1. builds the app on GitHub's Mac, without any access to the Apple account,

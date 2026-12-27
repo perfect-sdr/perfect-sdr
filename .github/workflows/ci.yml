@@ -14,13 +14,16 @@ on:
         description: Tag or commit of the version to test, on all systems
         type: string
         required: true
+      system:
+        description: Linux, Windows or macOS, to test it only there
+        type: string
 
 permissions:
   contents: read
 
 # A newer commit replaces the run of the one before.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ inputs.version || github.ref }}-${{ inputs.system }}
   cancel-in-progress: true
 
 env:
@@ -32,6 +35,7 @@ jobs:
   # One job, because each one has to wait for a computer and to install Rust.
   test:
     name: Lint and test
+    if: ${{ !inputs.system || inputs.system == 'Linux' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -47,7 +51,7 @@ jobs:
           # When in doubt, for example after a force push, it counts as code. A new version always does.
           code=true
           if [ -z "$VERSION" ] && [ -n "$BEFORE" ] && files=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BEFORE...$AFTER" --jq '.files[].filename') &&
-            [ -n "$files" ] && ! grep -qvE '\.md$|^docs/|^LICENSE|^packaging/|^renovate\.json$|^\.github/(rulesets/|ISSUE_TEMPLATE/|workflows/(android|commits|ios|release|release-pr)\.yml$)' <<< "$files"; then
+            [ -n "$files" ] && ! grep -qvE '\.md$|^docs/|^LICENSE|^packaging/|^renovate\.json$|^\.github/(rulesets/|ISSUE_TEMPLATE/|workflows/(again|android|attach|build|commits|ios|release|release-pr)\.yml$)' <<< "$files"; then
             code=false
           fi
           echo "code=$code" | tee -a "$GITHUB_OUTPUT"
@@ -81,16 +85,14 @@ jobs:
 
   systems:
     name: Test on ${{ matrix.name }}
-    if: inputs.version || github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'release-please--')
-    runs-on: ${{ matrix.os }}
+    if: (inputs.version && inputs.system != 'Linux') || github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'release-please--')
+    # Standard runners only. They are free for public repositories, larger ones are not.
+    runs-on: ${{ matrix.name == 'macOS' && 'macos-15' || 'windows-2025' }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        # Standard runners only. They are free for public repositories, larger ones are not.
-        include:
-          - { name: Windows, os: windows-2025 }
-          - { name: macOS, os: macos-15 }
+        name: ${{ fromJSON(inputs.system && format('["{0}"]', inputs.system) || '["Windows", "macOS"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

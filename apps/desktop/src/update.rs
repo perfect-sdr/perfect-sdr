@@ -20,13 +20,14 @@ use crate::VERSION;
 use crate::orbit_data::agent;
 use crate::station::Station;
 
-const LATEST: &str = "https://api.github.com/repos/perfect-sdr/perfect-sdr/releases/latest";
+/// The newest ones. Each system gets its downloads when they are ready, so the first may have none for this computer yet.
+const RELEASES: &str = "https://api.github.com/repos/perfect-sdr/perfect-sdr/releases?per_page=20";
 /// Where downloads may come from: the organization, and the place of the project before 0.20.
 const DOWNLOADS: [&str; 2] = [
     "https://github.com/perfect-sdr/perfect-sdr/releases/download/",
     "https://github.com/datcal/perfect-sdr/releases/download/",
 ];
-const PAGE: &str = "https://github.com/perfect-sdr/perfect-sdr/releases/latest";
+const PAGE: &str = "https://github.com/perfect-sdr/perfect-sdr/releases/tag/v";
 
 /// Whether GitHub is asked for new versions. An app from the App Store gets them from there.
 pub const ASKS: bool = !crate::MOBILE;
@@ -184,8 +185,10 @@ struct Release {
 }
 
 impl Release {
-    fn parse(text: &str) -> Option<Self> {
-        let all: Value = serde_json::from_str(text).ok()?;
+    fn parse(all: &Value) -> Option<Self> {
+        if all["draft"] == true || all["prerelease"] == true {
+            return None;
+        }
         let tag = all["tag_name"].as_str()?;
         numbers(tag)?;
         let assets = all["assets"].as_array()?.iter().filter_map(|asset| {
@@ -212,16 +215,38 @@ impl Release {
         let name = format!("{}.{ending}", self.name());
         self.assets.iter().find(|a| a.name == name)
     }
+
+    /// Whether this computer can use it. Without an ending any kind of download will do.
+    fn is_here(&self, ending: Option<&str>) -> bool {
+        match ending {
+            Some(ending) => self.asset(ending).is_some(),
+            None => {
+                let start = format!("{}.", self.name());
+                self.assets.iter().any(|a| a.name.starts_with(&start))
+            }
+        }
+    }
 }
 
-fn latest(source: &str) -> Result<Release, String> {
+/// The newest version in an answer of GitHub that has a download for this computer. Fails if it is no list of versions.
+fn newest(text: &str, ending: Option<&str>) -> Result<Option<Release>, String> {
+    let all: Vec<Value> = serde_json::from_str(text)
+        .map_err(|_| "GitHub gave an answer that makes no sense".to_string())?;
+    Ok(all
+        .iter()
+        .filter_map(Release::parse)
+        .filter(|release| release.is_here(ending))
+        .max_by_key(|release| numbers(&release.version)))
+}
+
+fn latest(source: &str) -> Result<Option<Release>, String> {
     let text = agent()
         .get(source)
         .header("Accept", "application/vnd.github+json")
         .call()
         .and_then(|mut answer| answer.body_mut().read_to_string())
         .map_err(|e| format!("GitHub cannot be asked: {e}"))?;
-    Release::parse(&text).ok_or_else(|| "GitHub gave an answer that makes no sense".into())
+    newest(&text, installed().as_ref().ok().map(Installed::ending))
 }
 
 /// Loads a file and compares it with its checksum. Counts the bytes that have arrived.
@@ -369,7 +394,7 @@ fn tidy() {
 
 enum Job {
     /// Also whether somebody asked for it.
-    Look(Receiver<Result<Release, String>>, bool),
+    Look(Receiver<Result<Option<Release>, String>>, bool),
     Install(Receiver<Result<(), String>>, Arc<AtomicU64>),
 }
 
@@ -378,7 +403,7 @@ pub struct Updates {
     found: Option<Release>,
     job: Option<Job>,
     next: Instant,
-    /// GitHub was asked and has nothing newer.
+    /// GitHub was asked and has nothing newer for this computer.
     newest: bool,
     problem: Option<String>,
     /// The new version is in its place and starts with the next start.
@@ -402,7 +427,7 @@ impl Updates {
 
     fn look(&mut self, asked: bool) {
         let (sender, result) = channel();
-        std::thread::spawn(move || _ = sender.send(latest(LATEST)));
+        std::thread::spawn(move || _ = sender.send(latest(RELEASES)));
         self.job = Some(Job::Look(result, asked));
         self.next = Instant::now() + LATER;
         self.problem = None;
@@ -473,7 +498,8 @@ impl Station {
             Some("Restart") => self.restart_updated(),
             Some("Update") => self.install_update(),
             Some(_) => {
-                self.shared.open = Some(PAGE.into());
+                let version = self.updates.found.as_ref().map(|r| &r.version);
+                self.shared.open = version.map(|version| format!("{PAGE}{version}"));
                 Ok(())
             }
             None => Ok(()),
@@ -550,8 +576,8 @@ impl Station {
                 };
                 match result {
                     Ok(release) => {
-                        updates.newest = !is_newer(&release.version, VERSION);
-                        updates.found = (!updates.newest).then_some(release);
+                        updates.found = release.filter(|r| is_newer(&r.version, VERSION));
+                        updates.newest = updates.found.is_none();
                     }
                     // Without internet nobody wants to hear about it at every start.
                     Err(e) if *asked => updates.problem = Some(e),
@@ -612,11 +638,47 @@ mod tests {
         let text = r#"{"tag_name": "v0.7.0", "assets": [
             {"name": "SHA256SUMS.txt", "size": 1, "browser_download_url": "https://x", "digest": null},
             {"name": "a.zip", "size": 7, "browser_download_url": "https://y", "digest": "sha256:ab"}]}"#;
-        let release = Release::parse(text).unwrap();
+        let release = Release::parse(&serde_json::from_str(text).unwrap()).unwrap();
         assert_eq!(release.version, "0.7.0");
         assert_eq!(release.assets.len(), 1);
         assert_eq!(release.assets[0].sum, "ab");
-        assert!(Release::parse(r#"{"message": "rate limit"}"#).is_none());
+        assert!(newest(r#"{"message": "rate limit"}"#, None).is_err());
+    }
+
+    #[test]
+    fn waits_for_the_download_for_this_computer() {
+        let release = |version: &str, files: &[&str]| {
+            let release = Release {
+                version: version.into(),
+                assets: Vec::new(),
+            };
+            let assets: Vec<Value> = files
+                .iter()
+                .map(|file| match *file {
+                    "other" => format!("perfect-sdr-v{version}-other.zip"),
+                    ending => format!("{}.{ending}", release.name()),
+                })
+                .map(|name| {
+                    json!({"name": name, "size": 1, "browser_download_url": "x", "digest": "sha256:ab"})
+                })
+                .collect();
+            json!({"tag_name": format!("v{version}"), "assets": assets})
+        };
+        let mut draft = release("0.12.0", &["zip"]);
+        draft["draft"] = true.into();
+        let all = json!([
+            draft,
+            release("0.11.0", &["other"]),
+            release("0.9.0", &["zip", "deb"]),
+            release("0.10.0", &["zip"]),
+        ])
+        .to_string();
+        let version = |ending| newest(&all, ending).unwrap().map(|r| r.version);
+        assert_eq!(version(Some("zip")).as_deref(), Some("0.10.0"));
+        assert_eq!(version(Some("deb")).as_deref(), Some("0.9.0"));
+        assert_eq!(version(None).as_deref(), Some("0.10.0"));
+        assert_eq!(version(Some("AppImage")), None);
+        assert_eq!(newest("[]", None), Ok(None));
     }
 
     #[test]

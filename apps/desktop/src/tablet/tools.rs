@@ -8,6 +8,7 @@ use perfect_sdr_propagation::reports::{BANDS, BROADCAST, Condition};
 use perfect_sdr_propagation::space;
 
 use super::*;
+use crate::borders::{Border, Part};
 use crate::propagation::{PAGES, hours, kilometres, steps};
 use crate::ribbon::PICTURES;
 use crate::screen::mhz;
@@ -97,12 +98,48 @@ impl Station {
                     .child(div().h_full().w(relative(progress)).bg(rgb(color))),
             )
             .child(rounded_off(tight(14.0), None));
-        let left = column()
-            .child(picture)
-            .child(self.picture_strip(shown.note, cx));
-        let upright = self.is_upright();
-        let side = self.picture_side(upright, cx);
-        vec![head.into_any_element(), sides(upright, left, side)]
+        let strip = self.picture_strip(shown.note, cx);
+        let signal = column().flex_1().min_w_0().min_h_0().child(self.panes(cx));
+        let controls = self.picture_controls(cx);
+        let gap = px(tight(10.0));
+        let frame = div()
+            .flex()
+            .flex_1()
+            .min_h_0()
+            .px(px(tight(12.0)))
+            .pb(px(tight(12.0)));
+        // The signal has the most room. The picture is beside it, or below it if the iPad stands upright.
+        let body = if self.is_upright() {
+            let left = column()
+                .flex_1()
+                .min_w_0()
+                .gap(gap)
+                .child(picture)
+                .child(strip);
+            let below = div()
+                .flex()
+                .flex_none()
+                .h(px(tight(540.0)))
+                .gap(gap)
+                .child(left)
+                .child(column().flex_1().min_w_0().min_h_0().child(controls));
+            frame.flex_col().gap(gap).child(signal).child(below)
+        } else {
+            let width = self.extent(Part::Picture);
+            let side = column()
+                .flex_none()
+                .w(px(width))
+                .min_h_0()
+                .gap(gap)
+                .child(picture.flex_none().h(px(width * sstv::SHAPE)))
+                .child(strip)
+                .child(controls);
+            frame
+                .child(signal)
+                .child(self.border(Border::Part(Part::Picture), cx))
+                .child(side)
+        };
+        vec![head.into_any_element(), body.into_any_element()]
     }
 
     /// The pictures that were saved, the newest first.
@@ -201,7 +238,7 @@ impl Station {
         wrap(all.collect::<Vec<_>>())
     }
 
-    fn picture_side(&self, upright: bool, cx: &mut Context<Self>) -> Div {
+    fn picture_controls(&self, cx: &mut Context<Self>) -> Stateful<Div> {
         let (places, picture_modes) = (self.picture_places(cx), self.picture_modes(cx));
         let volume = self.receiver().map_or(0.0, |r| r.volume);
         let controls = card()
@@ -210,7 +247,6 @@ impl Station {
             .flex_initial()
             .min_h_0()
             .overflow_y_scroll()
-            .when(upright, |d| d.flex_1())
             .when(self.has_receiver_here(), |d| {
                 d.child(self.large_digits(330.0, cx))
             })
@@ -226,26 +262,7 @@ impl Station {
             )
             .child(picture_modes)
             .child(self.slide_row("Volume", Slider::Volume, format!("{volume:.0} %"), cx));
-        let controls = self.scrolls("picture controls", controls, cx);
-        div()
-            .flex()
-            .flex_none()
-            .min_h_0()
-            .gap(px(tight(10.0)))
-            .map(|d| match upright {
-                true => d.w_full().h(px(tight(470.0))),
-                false => d.flex_col().w(px(wide(380.0))),
-            })
-            .child(
-                div()
-                    .flex()
-                    .flex_1()
-                    .min_w_0()
-                    // The names in the spectrum need this much.
-                    .min_h(px(tight(240.0)))
-                    .child(self.panes(cx)),
-            )
-            .child(controls)
+        self.scrolls("picture controls", controls, cx)
     }
 
     // Conditions

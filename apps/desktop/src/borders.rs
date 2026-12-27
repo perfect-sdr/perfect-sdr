@@ -8,6 +8,7 @@ use gpui::{
 };
 
 use crate::scope::SPECTRUM;
+use crate::sstv::SHAPE;
 use crate::station::*;
 use crate::tablet::head_height;
 use crate::theme::{desk, hue, sized, tablet};
@@ -114,7 +115,12 @@ impl Station {
                 h - 276.0,
             ),
             Part::Frequencies => (230.0, 292.0, w - passes() - 330.0),
-            Part::Picture => (380.0, 520.0, w - 560.0),
+            // The signal is the larger part. Below the picture there has to be room for the controls.
+            Part::Picture => {
+                let below = sized(480.0, 350.0);
+                let usual = (w * 0.36).min((h - below) / SHAPE);
+                (sized(380.0, 340.0), usual, (w - 105.0) / 2.0)
+            }
             Part::Transmit => (340.0, 440.0, w - 560.0),
             Part::Card => (320.0, 400.0, w - 700.0),
             Part::Talk => (330.0, 372.0, w - 620.0),

@@ -1,8 +1,10 @@
 name: Release
 
 # Every push to main updates the release pull request: the next version and the changelog, from the commit messages.
-# Merging that pull request makes the tag and a draft release. The draft is published once the tests have
-# passed on all systems and all downloads are attached. If something failed by chance, "Re-run failed jobs" goes on.
+# Merging that pull request makes the tag and a draft release. Each system gets its downloads as soon as they are built and the
+# tests have passed on Linux and on that system; the first ones publish the draft. Once all are there, it becomes the latest
+# version. If GitHub had no free computer, again.yml goes on by itself. If something else failed by chance, "Re-run failed jobs"
+# goes on, also when there is a newer version already.
 # Started by hand, this only builds the downloads and keeps them for a few days, to try them.
 on:
   push:
@@ -11,16 +13,16 @@ on:
 
 permissions: {}
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}
-  cancel-in-progress: false
-
 jobs:
   version:
     name: Version
     if: github.event_name == 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    # Only this job: the next version does not wait for the downloads of the one before.
+    concurrency:
+      group: ${{ github.workflow }}-version
+      cancel-in-progress: false
     permissions:
       actions: write
       contents: write
@@ -50,8 +52,8 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: gh workflow run release-pr.yml --ref main
 
-  # At the same time as the builds, but nothing is published without it.
-  tests:
+  # At the same time as the builds. No system gets its downloads without the tests on Linux and its own.
+  test-linux:
     name: Tests
     needs: version
     if: needs.version.outputs.released == 'true'
@@ -60,94 +62,83 @@ jobs:
     uses: ./.github/workflows/ci.yml
     with:
       version: ${{ needs.version.outputs.tag }}
+      system: Linux
 
-  build:
-    name: Build for ${{ matrix.platform }}
+  test-windows:
+    name: Tests
     needs: version
-    if: ${{ !cancelled() && (needs.version.outputs.released == 'true' || github.event_name == 'workflow_dispatch') }}
-    runs-on: ${{ matrix.os }}
-    container: ${{ matrix.container }}
-    timeout-minutes: 90
+    if: needs.version.outputs.released == 'true'
     permissions:
       contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        # Standard runners only, as in ci.yml. The Linux downloads work on systems as old as the container or newer.
-        # Privileged, because flatpak checks the icons in a sandbox of its own.
-        include:
-          - { platform: linux-x86_64, os: ubuntu-24.04, container: { image: 'ubuntu:22.04', options: --privileged } }
-          - { platform: linux-aarch64, os: ubuntu-24.04-arm, container: { image: 'ubuntu:22.04', options: --privileged } }
-          - { platform: windows-x86_64, os: windows-2025 }
-          - { platform: macos-aarch64, os: macos-15 }
-    env:
-      CARGO_INCREMENTAL: 0
-      # The draft has a tag already. Tried by hand, there is none.
-      VERSION: ${{ needs.version.outputs.tag || 'trial' }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.version.outputs.tag || github.sha }}
-          persist-credentials: false
-      # The second line is for packaging/linux.sh, zstd for the cache.
-      - name: Install system libraries
-        if: runner.os == 'Linux'
-        run: |
-          apt-get update
-          apt-get install -y --no-install-recommends \
-            build-essential ca-certificates pkg-config \
-            curl dpkg-dev flatpak librsvg2-common patchelf rpm squashfs-tools zstd \
-            libasound2-dev libfontconfig-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev
-          curl -fsSL --retry 3 https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-      - name: Install Rust
-        shell: bash
-        run: |
-          rustup toolchain install stable --profile minimal
-          rustup default stable
-      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
-        with:
-          tool: cargo-about@0.9.3
-      # Only the libraries, from the last release. Our own code is always compiled again.
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      # Without these secrets the app says that it is not registered at Google yet, see docs/sync.md, and has no address
-      # for error reports, see docs/errors.md.
-      - run: cargo build --release --locked -p perfect-sdr
-        env:
-          PERFECT_SDR_RELEASE: ${{ needs.version.outputs.tag }}
-          PERFECT_SDR_GOOGLE_ID: ${{ secrets.PERFECT_SDR_GOOGLE_ID }}
-          PERFECT_SDR_GOOGLE_SECRET: ${{ secrets.PERFECT_SDR_GOOGLE_SECRET }}
-          PERFECT_SDR_REPORTS: ${{ secrets.PERFECT_SDR_REPORTS }}
-      - name: Pack
-        shell: bash
-        run: packaging/package.sh "$VERSION" '${{ matrix.platform }}'
-      # Unpacked from the download, as on a Mac at home. The picture is only kept when tried by hand.
-      - name: Open the Mac app once
-        if: runner.os == 'macOS'
-        run: |
-          ditto -x -k dist/*.zip "$RUNNER_TEMP/try"
-          cd "$RUNNER_TEMP"/try/*
-          codesign --verify --strict "Perfect SDR.app"
-          open --stdout "$RUNNER_TEMP/app.log" --stderr "$RUNNER_TEMP/app.log" "Perfect SDR.app" --args --mute
-          sleep 20
-          screencapture -x "$RUNNER_TEMP/screen.png" || true
-          cat "$RUNNER_TEMP/app.log"
-          pgrep -x perfect-sdr
-          pkill -x perfect-sdr
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: runner.os == 'macOS' && github.event_name == 'workflow_dispatch' && !cancelled()
-        with:
-          name: macos-screen
-          path: ${{ runner.temp }}/screen.png
-          retention-days: 7
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ${{ matrix.platform }}
-          path: dist/*
-          if-no-files-found: error
-          retention-days: 7
+    uses: ./.github/workflows/ci.yml
+    with:
+      version: ${{ needs.version.outputs.tag }}
+      system: Windows
+
+  test-macos:
+    name: Tests
+    needs: version
+    if: needs.version.outputs.released == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+    with:
+      version: ${{ needs.version.outputs.tag }}
+      system: macOS
+
+  linux-x86_64:
+    name: Linux x86-64
+    needs: version
+    if: ${{ !cancelled() && (needs.version.outputs.released == 'true' || github.event_name == 'workflow_dispatch') }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build.yml
+    with:
+      platform: linux-x86_64
+      os: ubuntu-24.04
+      container: ubuntu:22.04
+      tag: ${{ needs.version.outputs.tag }}
+    secrets: inherit
+
+  linux-aarch64:
+    name: Linux ARM64
+    needs: version
+    if: ${{ !cancelled() && (needs.version.outputs.released == 'true' || github.event_name == 'workflow_dispatch') }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build.yml
+    with:
+      platform: linux-aarch64
+      os: ubuntu-24.04-arm
+      container: ubuntu:22.04
+      tag: ${{ needs.version.outputs.tag }}
+    secrets: inherit
+
+  windows-x86_64:
+    name: Windows
+    needs: version
+    if: ${{ !cancelled() && (needs.version.outputs.released == 'true' || github.event_name == 'workflow_dispatch') }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build.yml
+    with:
+      platform: windows-x86_64
+      os: windows-2025
+      tag: ${{ needs.version.outputs.tag }}
+    secrets: inherit
+
+  macos-aarch64:
+    name: macOS
+    needs: version
+    if: ${{ !cancelled() && (needs.version.outputs.released == 'true' || github.event_name == 'workflow_dispatch') }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build.yml
+    with:
+      platform: macos-aarch64
+      os: macos-15
+      tag: ${{ needs.version.outputs.tag }}
+    secrets: inherit
 
   android:
     name: Android
@@ -160,45 +151,66 @@ jobs:
       tag: ${{ needs.version.outputs.tag }}
     secrets: inherit
 
-  try-linux:
-    name: Try on ${{ matrix.platform }}
-    needs: build
-    if: ${{ !cancelled() && needs.build.result == 'success' }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+  attach-linux-x86_64:
+    name: Linux x86-64
+    needs: [version, linux-x86_64, test-linux]
     permissions:
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { platform: linux-x86_64, os: ubuntu-24.04 }
-          - { platform: linux-aarch64, os: ubuntu-24.04-arm }
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: ${{ matrix.platform }}
-          path: dist
-      - name: Install what the test needs
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            dbus-daemon flatpak imagemagick libasound2t64 libfontconfig1 libwayland-client0 libxcb1 mesa-vulkan-drivers xauth xvfb
-      - run: packaging/try-linux.sh dist
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: github.event_name == 'workflow_dispatch' && !cancelled()
-        with:
-          name: ${{ matrix.platform }}-pictures
-          path: dist/pictures
-          retention-days: 7
+      contents: write
+    uses: ./.github/workflows/attach.yml
+    with:
+      tag: ${{ needs.version.outputs.tag }}
+      artifact: linux-x86_64
 
-  publish:
-    name: Publish
-    needs: [version, tests, build, android, try-linux]
-    if: needs.version.outputs.released == 'true'
+  attach-linux-aarch64:
+    name: Linux ARM64
+    needs: [version, linux-aarch64, test-linux]
+    permissions:
+      contents: write
+    uses: ./.github/workflows/attach.yml
+    with:
+      tag: ${{ needs.version.outputs.tag }}
+      artifact: linux-aarch64
+
+  attach-windows-x86_64:
+    name: Windows
+    needs: [version, windows-x86_64, test-linux, test-windows]
+    permissions:
+      contents: write
+    uses: ./.github/workflows/attach.yml
+    with:
+      tag: ${{ needs.version.outputs.tag }}
+      artifact: windows-x86_64
+
+  attach-macos-aarch64:
+    name: macOS
+    needs: [version, macos-aarch64, test-linux, test-macos]
+    permissions:
+      contents: write
+    uses: ./.github/workflows/attach.yml
+    with:
+      tag: ${{ needs.version.outputs.tag }}
+      artifact: macos-aarch64
+
+  attach-android:
+    name: Android
+    needs: [version, android, test-linux]
+    # Without the key there is only an app that Android refuses.
+    if: vars.ANDROID_KEY_FINGERPRINT
+    permissions:
+      contents: write
+    uses: ./.github/workflows/attach.yml
+    with:
+      tag: ${{ needs.version.outputs.tag }}
+      artifact: android
+
+  complete:
+    name: Make it the latest version
+    needs: [version, attach-linux-x86_64, attach-linux-aarch64, attach-windows-x86_64, attach-macos-aarch64, attach-android]
+    if: >-
+      ${{ !cancelled() && needs.version.outputs.released == 'true' &&
+      needs.attach-linux-x86_64.result == 'success' && needs.attach-linux-aarch64.result == 'success' &&
+      needs.attach-windows-x86_64.result == 'success' && needs.attach-macos-aarch64.result == 'success' &&
+      (needs.attach-android.result == 'success' || !vars.ANDROID_KEY_FINGERPRINT) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -208,24 +220,28 @@ jobs:
       GH_REPO: ${{ github.repository }}
       TAG: ${{ needs.version.outputs.tag }}
     steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          path: dist
-          merge-multiple: true
-      - name: Attach the downloads and publish
+      - name: Attach the checksums
         run: |
-          cd dist
-          # Android refuses it. The signed one is there too, once the key is set up.
-          rm -f -- *-unsigned.apk
-          sha256sum -- * > SHA256SUMS.txt
+          gh api "repos/$GH_REPO/releases/tags/$TAG" \
+            --jq '.assets[] | select(.name != "SHA256SUMS.txt") | (.digest | ltrimstr("sha256:")) + "  " + .name' > SHA256SUMS.txt
           cat SHA256SUMS.txt
-          gh release upload "$TAG" --clobber -- *
-          gh release edit "$TAG" --draft=false --latest
+          gh release upload "$TAG" --clobber SHA256SUMS.txt
+      # A newer version may have been complete before.
+      - name: Make it the latest version
+        run: |
+          latest=$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)
+          newest=$(printf '%s\n' "$latest" "$TAG" | sort -V | tail -n 1)
+          if [ "$newest" = "$TAG" ]; then
+            gh release edit "$TAG" --latest
+          else
+            echo "$latest is newer and stays the latest version."
+          fi
 
   # In a run of its own, so that the downloads neither wait for the App Store nor fail with it.
   ios:
     name: Start the iPhone and iPad app
-    needs: [version, publish]
+    needs: [version, complete]
+    if: ${{ !cancelled() && needs.complete.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

@@ -137,6 +137,7 @@ The app asks GitHub shortly after the start and every six hours whether there is
 top. One click loads it, a second one restarts the app. The new version takes the place of the old one, which is
 removed; settings, contacts and memories stay. The file or folder keeps its name, even if that has the old number in it.
 Settings, About shows how it goes, and has the switch Look for new versions. The question says nothing about you.
+Each system gets a new version as soon as its download is ready, so another computer may have it some minutes earlier.
 
 | Installed from | Update |
 |---|---|
