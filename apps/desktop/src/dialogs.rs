@@ -58,11 +58,12 @@ pub enum Item {
 /// Label of a button and what it does.
 pub type Deed = (&'static str, fn(&mut Station));
 
-pub const PAGES: [&str; 17] = [
+pub const PAGES: [&str; 18] = [
     "Station",
     "Radios",
     "Transceiver",
     rotor::PAGE,
+    crate::lookup::PAGE,
     "Audio",
     "Display",
     "Satellites",
@@ -150,6 +151,56 @@ fn all_items(page: &str, way: &str) -> Vec<(&'static str, Item)> {
             items
         }
         rotor::PAGE => rotor::settings(way),
+        crate::lookup::PAGE => {
+            let mut items = vec![(crate::lookup::WAY, Options)];
+            match way {
+                crate::lookup::HAMQTH => items.push((crate::lookup::KEY, Text(""))),
+                crate::lookup::QRZ => items.extend([
+                    (crate::lookup::USER, Text("")),
+                    (crate::lookup::PASSWORD, Text("")),
+                ]),
+                _ => {}
+            }
+            if way != crate::lookup::OFF {
+                items.extend([
+                    (crate::lookup::ITSELF, Check),
+                    (
+                        "Try the callbook",
+                        State(Station::callbook_words, |_| {
+                            Some(("Try", Station::try_callbook))
+                        }),
+                    ),
+                    (
+                        "Complete the logbook",
+                        State(Station::completing_words, |s| {
+                            Some(match s.is_completing() {
+                                true => ("Stop", Station::complete_logbook),
+                                false => ("Start", Station::complete_logbook),
+                            })
+                        }),
+                    ),
+                ]);
+            }
+            items.extend([
+                ("Countries and awards", Heading),
+                (
+                    "Country file",
+                    State(Station::country_file_words, |_| {
+                        Some(("Load the newest", Station::renew_countries))
+                    }),
+                ),
+                (
+                    "Own awards",
+                    State(Station::own_awards_words, |_| {
+                        Some(("Read again", |s| {
+                            let words = s.renew_awards();
+                            s.say(words);
+                        }))
+                    }),
+                ),
+            ]);
+            items
+        }
         "Audio" => vec![
             (sound::SPEAKER, Devices),
             (
@@ -846,6 +897,7 @@ impl Station {
             "Transceiver" => transceiver::WAY,
             rotor::PAGE => rotor::TYPE,
             online_logs::PAGE => online_logs::WHICH,
+            crate::lookup::PAGE => crate::lookup::WAY,
             _ => sync::PLACE,
         })
     }
@@ -882,6 +934,17 @@ impl Station {
             }
             ("Sync", _) => {
                 "The app can only see its own files in your Drive. Works offline and catches up later."
+            }
+            (crate::lookup::PAGE, crate::lookup::OFF) => {
+                "Country, zones, distance and bearing of a callsign come from a file on this device. Nothing is sent."
+            }
+            (crate::lookup::PAGE, crate::lookup::QRZ) => {
+                "Needs an account at QRZ.com; grid and zones need their XML subscription. Only the callsign you look up is sent \
+                 there, with your account."
+            }
+            (crate::lookup::PAGE, _) => {
+                "Data provided by HamQTH.com, which is free. Register there, make a key under Apps and API keys in your \
+                 profile, and enter it here. Only the callsign you look up is sent there, with your key."
             }
             ("Transceiver", transceiver::ICOM) => {
                 "For Icom radios with a network port, such as IC-705, IC-7610, IC-9700 and IC-905. Switch on network control in \
@@ -1177,6 +1240,10 @@ impl Station {
             sync::PLACE => sync::PLACES,
             online_logs::WHICH => return online_logs::labels(),
             transceiver::WAY => transceiver::WAYS,
+            crate::lookup::WAY => crate::lookup::WAYS,
+            crate::awards::SHOWN => crate::awards::SHOWN_CHOICES,
+            crate::awards::BAND => return crate::awards::bands(),
+            crate::awards::MODE => return crate::awards::modes(),
             transceiver::FOLLOW => transceiver::FOLLOWS,
             rotor::TYPE => rotor::TYPES,
             rotor::BAUD => rotor::BAUDS,

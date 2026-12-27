@@ -17,6 +17,7 @@ pub const SETTINGS: [(&str, &[(&str, &str)]); 4] = [
             ("Callsign and place", "Station"),
             ("Sync and backup", "Sync"),
             ("Online logs", "Online logs"),
+            ("Callbook and countries", crate::lookup::PAGE),
         ],
     ),
     (
@@ -98,6 +99,9 @@ impl Station {
             caption("Logbook").into_any_element(),
             tool("qsl", "QSL cards", "Make, print and mark them")
                 .on_click(Self::act(cx, |s| s.open_tool(Screen::Cards)))
+                .into_any_element(),
+            tool("award", "Awards", "Countries, zones, parks, and who is who")
+                .on_click(Self::act(cx, |s| s.open_tool(Screen::Awards)))
                 .into_any_element(),
             caption("Transmit").into_any_element(),
             tool("tx", "Test transmitter", "Nothing goes on the air")

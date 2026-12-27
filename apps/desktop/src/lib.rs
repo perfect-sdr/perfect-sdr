@@ -27,6 +27,7 @@ mod journal;
 mod keep;
 mod layouts;
 mod logbook;
+mod lookup;
 mod mcp;
 mod measure;
 mod menus;

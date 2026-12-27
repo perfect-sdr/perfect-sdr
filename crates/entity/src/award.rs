@@ -65,7 +65,7 @@ pub struct Award {
 }
 
 /// Which part of the logbook is looked at.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
 pub struct Filter {
     pub band: Option<&'static str>,
     pub class: Option<Class>,

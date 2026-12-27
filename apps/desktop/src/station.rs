@@ -581,12 +581,13 @@ pub enum Screen {
     Sstv,
     Logbook,
     Cards,
+    Awards,
     Transmit,
     Spots,
 }
 
 impl Screen {
-    pub const ALL: [Screen; 9] = [
+    pub const ALL: [Screen; 10] = [
         Screen::Receive,
         Screen::Scan,
         Screen::Satellites,
@@ -594,6 +595,7 @@ impl Screen {
         Screen::Sstv,
         Screen::Logbook,
         Screen::Cards,
+        Screen::Awards,
         Screen::Transmit,
         Screen::Spots,
     ];
@@ -607,6 +609,7 @@ impl Screen {
             Screen::Sstv => "SSTV",
             Screen::Logbook => "Logbook",
             Screen::Cards => "QSL cards",
+            Screen::Awards => "Awards",
             Screen::Transmit => "Transmit",
             Screen::Spots => "DX spots",
         }
@@ -672,7 +675,8 @@ pub const FORM: [&str; 11] = [
 ];
 
 /// Switches that are on at the start.
-pub const ON: [&str; 31] = [
+pub const ON: [&str; 32] = [
+    crate::lookup::ITSELF,
     "Controls",
     beside::LOG,
     beside::SEND,
@@ -852,6 +856,7 @@ pub struct Station {
 
     pub sky: Sky,
     pub awards: crate::awards::Awards,
+    pub lookup: crate::lookup::Callbook,
     /// Satellites that can be added.
     pub catalog: Catalog,
     pub finder: Finder,
@@ -1068,6 +1073,11 @@ impl Station {
                 (transceiver::PASSWORD, String::new()),
                 (mcp::PASSWORD, String::new()),
                 (mcp::ALLOWED, String::new()),
+                (crate::lookup::KEY, String::new()),
+                (crate::lookup::USER, String::new()),
+                (crate::lookup::PASSWORD, String::new()),
+                (crate::lookup::FIND, String::new()),
+                (crate::awards::AWARD, "dxcc".into()),
             ])
             .into_iter()
             .chain(rotor::TEXTS.map(|name| (name, String::new())))
@@ -1144,6 +1154,10 @@ impl Station {
                 (online_logs::WHICH, "LoTW"),
                 (transceiver::WAY, transceiver::HAMLIB),
                 (transceiver::FOLLOW, "Off"),
+                (crate::lookup::WAY, crate::lookup::HAMQTH),
+                (crate::awards::BAND, "All"),
+                (crate::awards::MODE, "All"),
+                (crate::awards::SHOWN, "All"),
                 ("AGC", "Medium"),
                 ("Bandwidth", "Automatic"),
                 ("Smoothing", "Medium"),
@@ -1196,6 +1210,7 @@ impl Station {
             history: Vec::new(),
             sky: Sky::new(),
             awards: crate::awards::Awards::default(),
+            lookup: crate::lookup::Callbook::default(),
             catalog: Catalog::default(),
             finder: Finder::default(),
             directory: Directory::default(),
@@ -1407,6 +1422,9 @@ impl Station {
         self.follow_propagation(cx);
         self.follow_cluster();
         self.follow_cards(cx);
+        if self.ticks.is_multiple_of(4) && (self.follow_callbook() | self.follow_awards()) {
+            cx.notify();
+        }
         if self.ticks.is_multiple_of(20) {
             self.follow_themes();
             self.follow_updates(cx);
@@ -3300,6 +3318,7 @@ impl Station {
                         _ if FORM.contains(&field) => self.save_contact(),
                         "Memory name" => self.rename_memory(),
                         own::NEW => self.add_typed_callsign(),
+                        crate::lookup::FIND => self.look_up_typed(),
                         address::FIND => self.find_address(),
                         crate::phone::NEW | crate::phone::PORT => self.connect_typed(),
                         layouts::NAME => self.save_typed_layout(),
@@ -3351,6 +3370,7 @@ impl Station {
                     | own::NEW
                     | cluster::CALL
                     | cluster::ALARM
+                    | crate::lookup::FIND
             ) {
                 *text = perfect_sdr_logbook::capitals(text);
             }

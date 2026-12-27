@@ -41,7 +41,7 @@ pub fn tabs(screen: Screen) -> &'static [&'static str] {
         ],
         Screen::Propagation => &["Home", "Web pages", "Windows"],
         Screen::Logbook => &["Home", "Import and sync", "Windows"],
-        Screen::Cards => &["Home"],
+        Screen::Cards | Screen::Awards => &["Home"],
         Screen::Scan | Screen::Sstv | Screen::Transmit | Screen::Spots => &["Home", "Windows"],
     }
 }
@@ -605,6 +605,7 @@ impl Station {
             Screen::Spots => self.spots_ribbon(cx),
             Screen::Logbook => self.logbook_ribbon(cx),
             Screen::Cards => self.cards_ribbon(cx),
+            Screen::Awards => self.awards_ribbon(cx),
             Screen::Sstv => vec![
                 self.pictures("Receiver", vec![RADIOS], cx),
                 self.modes(cx),
@@ -1342,6 +1343,37 @@ impl Station {
                         "home",
                         "My location",
                         Do(|s| s.open_settings("Station")),
+                    ),
+                ],
+                cx,
+            ),
+        ]
+    }
+
+    fn awards_ribbon(&self, cx: &mut Context<Self>) -> Vec<Stateful<Div>> {
+        use crate::{awards, lookup};
+        vec![
+            self.choices(awards::SHOWN, awards::SHOWN, awards::SHOWN_CHOICES, cx),
+            self.pictures(
+                "Callbook",
+                vec![
+                    (
+                        "Look up a callsign",
+                        "zoom",
+                        lookup::FIND,
+                        Do(|s| s.edit(lookup::FIND)),
+                    ),
+                    (
+                        "Callbook",
+                        "home",
+                        lookup::WAY,
+                        Do(|s| s.open_settings(lookup::PAGE)),
+                    ),
+                    (
+                        "Load country file",
+                        "in",
+                        "Country file",
+                        Do(Self::renew_countries),
                     ),
                 ],
                 cx,

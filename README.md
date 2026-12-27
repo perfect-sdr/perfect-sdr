@@ -353,6 +353,12 @@ text file: see [cards/README.md](cards/README.md).
 contacts there, or take all that wait: **Save** makes pictures, **Print** puts them into a PDF file, four in real size (14 by 9 cm) on an A4
 page, and opens it with your PDF program, and **Mark sent** notes that they went out.
 
+The Awards screen shows what your logbook has of DXCC, WAS, WAZ, WAC, VUCC, WPX, IOTA, POTA, SOTA, WWFF, the German DLD and
+others, what is missing, and which contacts are not confirmed yet. An award is a small text file, and you can
+[add your own](crates/entity/awards/README.md). Type a callsign there to see its country, zones, distance and bearing. With a
+free key from [HamQTH](https://www.hamqth.com) or your account at [QRZ.com](https://www.qrz.com), entered in Settings, Callbook,
+the app also finds name and place and fills them in while you log.
+
 ### Online logs
 
 Settings > Online logs sends your contacts to LoTW (with TQSL on a computer), eQSL, QRZ, Club Log, HRDLog, Wavelog, Cloudlog and
@@ -525,6 +531,7 @@ The microphone can only be switched on by hand, in the app.
 | `crates/engine` | Connection, tuning, scanning, audio output, the microphone, recordings, test transmissions and the threads. Everything an interface needs |
 | `crates/rig` | Frequency and mode of a transceiver, through rigctld or the network port of an Icom. Cannot transmit |
 | `crates/rotor` | Turns an antenna: Yaesu, EasyComm, SPID, rotctld, PstRotator, and the best way through a pass |
+| `crates/entity` | Countries, zones and distances, 25 awards as files, what was worked before, and the answers of HamQTH and QRZ.com. Pure computation |
 | `crates/logbook` | Contacts, how they are kept on the disk, and ADIF files |
 | `crates/upload` | Sends contacts to online logbooks and fetches confirmations |
 | `crates/sync` | Copies those files between devices: a shared folder, WebDAV, Google Drive |
@@ -548,7 +555,7 @@ each screen. A new screen or tool starts from `receiver()` or `current()`, says 
 with one by itself, as the scan does, and never takes "the first" or "the last" one. What runs in the background names its
 screen with `At::On`, because another one may be open.
 
-The desktop app has one full screen per job: Receive, Scan, Satellites, Propagation, SSTV, Logbook, QSL cards, DX spots; the transmitter and the log are parts of Receive (`tablet/beside.rs`). The screens are in the menu at
+The desktop app has one full screen per job: Receive, Scan, Satellites, Propagation, SSTV, Logbook, QSL cards, DX spots, Awards; the transmitter and the log are parts of Receive (`tablet/beside.rs`). The screens are in the menu at
 the left with Recordings, Search and Settings, and the radios keep playing when the screen changes. In `apps/desktop/src`, `station.rs` holds the state and what the controls
 do. `screen.rs` draws the window. `tablet.rs` and the files in `tablet` lay out the screens for the computer and the iPad: both have the
 same menu, `desk.rs` and `desk_screens.rs` hold what only a computer has, and `tight`, `wide` and `letters` in `theme.rs` make sizes smaller for
@@ -556,7 +563,7 @@ a mouse. `phone.rs` and `phone` do it for the iPhone. The parts themselves come 
 `propagation.rs`, `logbook.rs`, `scan.rs`, `sstv.rs`, `rewind.rs`, `transmit.rs`, `panels.rs` and `dialogs.rs`, with the public radios from `shared.rs` and the movable borders from `borders.rs`. `scope.rs` is the spectrum with its waterfall, `measure.rs` the box to measure in it, `draw.rs` holds the drawing tools
 and the world map, and `sample.rs` makes up signals. `update.rs` replaces the app with a newer version. `orbit.rs` knows the satellites and
 their passes, `qo100.rs` follows the beacon of QO-100 and knows its band plan (`assets/qo100-band-plan.txt`), `talk.rs` draws its screen, `passes.rs` records passes and reminds of them, `schedule.rs` records at chosen times, and `orbit_data.rs` loads and keeps their orbits; `propagation_data.rs` does the same for shortwave conditions. `cluster.rs` collects the DX spots and draws the band map, `scope/spots.rs` their names on the waterfall. `windows.rs` gives parts their own
-windows. `records.rs` keeps contacts and memories, `keep.rs` the controls, `card.rs` reads the designs of QSL cards in `cards` and draws them, `cards.rs` shows and changes them, `tablet/card_editor.rs` is their editor, and `print.rs` puts them on pages. `layouts.rs` keeps arrangements of the window by name. `themes.rs` reads the themes in `themes`, and drawing code asks it for colors by what they are for. `mcp.rs` is the server for other programs and `commands.rs` what they can do; a test there checks that every
+windows. `records.rs` keeps contacts and memories, `keep.rs` the controls, `card.rs` reads the designs of QSL cards in `cards` and draws them, `cards.rs` shows and changes them, `tablet/card_editor.rs` is their editor, and `print.rs` puts them on pages. `awards.rs` counts awards and tells what a contact would be worth, `lookup.rs` asks the callbook. `layouts.rs` keeps arrangements of the window by name. `themes.rs` reads the themes in `themes`, and drawing code asks it for colors by what they are for. `mcp.rs` is the server for other programs and `commands.rs` what they can do; a test there checks that every
 switch and option is known. `search.rs` is the search of Ctrl+K. It asks `ribbon.rs`, the settings and the lists in
 `commands.rs` what there is, so new buttons made with `pictures` or `choices` and new settings are found without further
 work. `ribbon.rs` draws nothing in the main window; it is the list of functions by screen. An entry with its own click handler uses `does` instead of `act` for that.

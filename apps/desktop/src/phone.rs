@@ -20,6 +20,7 @@ use crate::theme::*;
 use crate::windows::{Inside, Module};
 
 mod air;
+mod awards;
 pub mod globe;
 mod kit;
 mod listen;
@@ -127,6 +128,10 @@ enum Page {
     Recordings,
     /// To plan a recording.
     Plan,
+    /// One award, the bands and modes that count, and who is behind a callsign.
+    Award,
+    AwardOptions,
+    Person,
     /// The transceiver, with everything that is in the ribbon on a larger screen.
     Functions,
     Settings,
@@ -148,6 +153,8 @@ impl Page {
             Page::AirBand => "propagation band",
             Page::Recordings => "recordings",
             Page::Plan => "plan",
+            Page::Award => "award lines",
+            Page::Person => "person",
             _ => "",
         }
     }
@@ -430,6 +437,7 @@ impl Station {
                 Screen::Satellites => self.sky_page(cx),
                 Screen::Logbook => self.log_page(cx),
                 Screen::Cards => self.cards_page(cx),
+                Screen::Awards => self.award_list(cx),
                 Screen::Scan => self.scan_page(cx),
                 Screen::Spots => self.spots_page(cx),
                 Screen::Sstv => self.pictures_page(area, cx),
@@ -450,6 +458,9 @@ impl Station {
             Page::LogOptions => self.log_options(cx),
             Page::Memories => self.memories_page(area, cx),
             Page::Tools => self.tools_page(cx),
+            Page::Award => self.award_page(cx),
+            Page::AwardOptions => self.award_options(cx),
+            Page::Person => self.person_page(cx),
             Page::ScanBand => self.scan_band(cx),
             Page::ScanHeard => self.scan_heard(cx),
             Page::ScanRun => self.scan_run(area, cx),
@@ -864,6 +875,7 @@ mod tests {
             (Screen::Sstv, &[PictureTune, PictureMode]),
             (Screen::Propagation, &air),
             (Screen::Receive, &rest),
+            (Screen::Awards, &[Award, AwardOptions, Person]),
         ];
         let mut app = Running::start(cx, Device::Iphone);
         app.fill();

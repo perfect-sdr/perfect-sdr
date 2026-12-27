@@ -160,6 +160,10 @@ const MENUS: [(&str, &[Line]); 8] = [
                 s.show(Screen::Logbook);
                 s.edit("Search");
             }),
+            Do("Look up callsign", "", |s| {
+                s.show(Screen::Awards);
+                s.edit(crate::lookup::FIND);
+            }),
             Do("Sync\u{2026}", "", |s| s.open_settings("Sync")),
             Do("Online logs\u{2026}", "", |s| {
                 s.open_settings("Online logs")
@@ -178,6 +182,7 @@ const MENUS: [(&str, &[Line]); 8] = [
             Line::Screen(Screen::Transmit, "cmd-7"),
             Line::Screen(Screen::Cards, "cmd-8"),
             Line::Screen(Screen::Spots, "cmd-9"),
+            Line::Screen(Screen::Awards, "cmd-0"),
             Gap,
             Switch("Controls", "Controls"),
             Switch("Log beside the waterfall", "Log part"),

@@ -330,12 +330,14 @@ impl Station {
             let known = match line.calls.len() {
                 1 => {
                     let name = value(&line.name, self.known_as(first, |c| &c.name));
-                    joined([name, grid, far])
+                    joined([name, grid, far, self.who_words(first)])
                 }
                 n => format!("{n} contacts: {}", line.calls.join(", ")),
             };
             let new = known.is_empty() && self.met_before(first).is_none();
-            known_lines(known, new).children(self.met_before(first).map(|d| d.truncate()))
+            let first_time = (!new).then(|| dim("First contact with this callsign"));
+            let before = self.met_before(first).or(first_time);
+            known_lines(known, new).children(before.map(|d| d.truncate()))
         } else if !line.wrong.is_empty() {
             known.child(dim(format!("{} is no callsign yet", line.wrong)).truncate())
         } else if let (true, Ok((hz, mode))) = (line.hz.is_some() || !line.mode.is_empty(), &place)

@@ -218,7 +218,7 @@ impl Module {
             Screen::Scan => &[Module::Panorama, Module::Found, Module::ScanControls],
             Screen::Sstv => &[Module::Picture],
             Screen::Logbook => &[Module::Card, Module::ContactMap],
-            Screen::Cards => &[],
+            Screen::Cards | Screen::Awards => &[],
             Screen::Transmit => &[],
             Screen::Spots => &[Module::Spots, Module::BandMap],
         }

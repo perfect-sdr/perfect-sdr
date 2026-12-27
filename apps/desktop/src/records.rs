@@ -474,6 +474,7 @@ impl Station {
     }
 
     pub fn save_entry(&mut self, id: &str, mut entry: Entry) -> Result<(), String> {
+        self.complete_entry(id, &mut entry);
         entry.check()?;
         if let Some(before) = self.entry(id) {
             entry.compare_with(&before);

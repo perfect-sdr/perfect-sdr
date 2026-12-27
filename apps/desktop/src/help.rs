@@ -5,6 +5,64 @@
 /// Title and explanation of every info button.
 const TEXTS: &[(&str, &str)] = &[
     (
+        "Awards tab",
+        "What your logbook has of 25 awards: countries, zones, states, squares, islands, parks and summits. The number is what is confirmed. A full box is confirmed, a frame is only worked. Click a line to see the contact.",
+    ),
+    (
+        "Look up",
+        "Type a callsign to see its country, zones, distance and bearing, and with a callbook also name and place. It also tells whether the country would be new for you.",
+    ),
+    (
+        "Award",
+        "What counts for this award, and how far you are. The rules are those of its organizer, who has the last word. Names of parks, summits and islands are loaded from their programs when you ask for it.",
+    ),
+    ("Award band", "Counts only contacts on this band."),
+    (
+        "Award mode",
+        "Counts only contacts in this kind of mode: voice, Morse or digital.",
+    ),
+    (
+        "Award lines",
+        "Shows everything, or only what is missing, worked but not confirmed, or confirmed.",
+    ),
+    (
+        "Callbook",
+        "Who is behind a callsign: where the app asks for name and place, and the lists of countries and awards.",
+    ),
+    (
+        "Callbook service",
+        "HamQTH is free and needs a key from your profile there. QRZ.com needs your user and password, and their subscription for grids and zones. Without one of them the country file on this device still tells country, zones and direction.",
+    ),
+    (
+        "HamQTH key",
+        "Begins with hqk_. Make it on hamqth.com in your profile under Apps and API keys. It is kept on this device only.",
+    ),
+    ("QRZ user", "Your callsign or user name at QRZ.com."),
+    (
+        "QRZ password",
+        "The password of your account at QRZ.com. It is kept on this device only and sent only there.",
+    ),
+    (
+        "Look up while logging",
+        "Asks the callbook as soon as you have typed a callsign for a contact, and fills in name, grid and what awards need. What you typed yourself is never changed.",
+    ),
+    (
+        "Try the callbook",
+        "Looks up your own callsign to see whether the callbook answers.",
+    ),
+    (
+        "Complete the logbook",
+        "Asks the callbook about every contact without a name or grid and fills in what is missing. It asks slowly, because these servers are run by few people. You can go on working meanwhile.",
+    ),
+    (
+        "Country file",
+        "Tells the country of every callsign. It is made by AD1C and comes with the app; load the newest one when a rare station shows up in the wrong country.",
+    ),
+    (
+        "Own awards",
+        "Files with awards of your own in the folder awards beside the settings of the app. The explanation of the format is in the source of the app, crates/entity/awards.",
+    ),
+    (
         "Propagation tab",
         "Whether shortwave is worth listening to right now, or whether the radio is to blame for the silence.",
     ),

@@ -16,13 +16,16 @@ on your device. You can delete them at any time. On an iPhone or iPad they are r
 ## What the app loads from the internet
 
 These services see the network address of your device, as with every connection, and the name and version of the app. The app
-tells them neither your callsign nor your place, except for what you look for on the map in the settings, as described below.
+tells them neither your callsign nor your place, except for what you look for on the map in the settings, as described below,
+and your own account of a callbook, which gets each callsign that is looked up.
 
 | Service | What for | When |
 |---|---|---|
 | [CelesTrak](https://celestrak.org) and [SatNOGS DB](https://db.satnogs.org) | Orbits of satellites; the list of all satellites with their frequencies | Once a day, or as chosen in Settings, Satellites; the list once a week when the Satellites screen is used on a computer, or the list of all satellites is opened on a phone or tablet |
 | [NOAA](https://www.swpc.noaa.gov) and [wspr.live](https://wspr.live) | Space weather and reception reports | On the Propagation screen |
 | [GitHub](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement) | New versions. Not on iPhone and iPad | After the start and every six hours; can be switched off in Settings, About |
+| [HamQTH](https://www.hamqth.com/privacy) or [QRZ.com](https://www.qrz.com/page/privacy.html) | Name and place behind a callsign | Only with your key or account in Settings, Callbook: when you look up a callsign or log a contact |
+| [Country Files](https://www.country-files.com), [IOTA](https://www.iota-world.org), [POTA](https://pota.app), [SOTA](https://www.sota.org.uk) and [WWFF](https://wwff.co) | Countries of callsigns; names of islands, parks and summits | Only when you press the button for it |
 
 Links in the app open in your browser. There the rules of the page you visit apply.
 

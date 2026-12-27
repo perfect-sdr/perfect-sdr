@@ -31,6 +31,36 @@ use crate::config;
 use crate::mcp;
 use crate::station::{Start, Station, date_at, now};
 
+/// A server on this computer that gives these answers, one per connection. It returns what it was asked.
+pub fn web(
+    answers: Vec<(&'static str, &'static str)>,
+) -> (String, std::thread::JoinHandle<Vec<String>>) {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+    let thread = std::thread::spawn(move || {
+        let answer = |(status, body): (&str, &str)| {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = Vec::new();
+            while !request.ends_with(b"\r\n\r\n") {
+                let mut byte = [0];
+                stream.read_exact(&mut byte).unwrap();
+                request.push(byte[0]);
+            }
+            let length = body.len();
+            let head = format!(
+                "HTTP/1.1 {status}\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n"
+            );
+            stream
+                .write_all(format!("{head}{body}").as_bytes())
+                .unwrap();
+            String::from_utf8(request).unwrap()
+        };
+        answers.into_iter().map(answer).collect()
+    });
+    (address, thread)
+}
+
 /// Two contacts.
 const ADIF: &str = "<EOH><CALL:6>TA0ABC<QSO_DATE:8>20261220<TIME_ON:4>1200<BAND:2>2m<MODE:2>FM<EOR>\
     <CALL:6>DL0XYZ<QSO_DATE:8>20261221<TIME_ON:4>1300<BAND:3>20m<MODE:3>SSB<EOR>";

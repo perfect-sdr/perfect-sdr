@@ -18,6 +18,7 @@ use gpui::{
     WeakEntity, Window, point, px,
 };
 use perfect_sdr_engine::{MAX_CORRECTION, Recording, WEB_PAGE, spyserver, usb};
+use perfect_sdr_entity::{Class, Filter, List, band_name};
 use perfect_sdr_logbook::{Card, Contact as Entry, new_id};
 use perfect_sdr_orbit::Location;
 use perfect_sdr_propagation::beacons::{self, FREQUENCIES};
@@ -25,6 +26,7 @@ use perfect_sdr_propagation::reports::{BANDS, BROADCAST};
 use perfect_sdr_propagation::space;
 use serde_json::{Map, Value, json};
 
+use crate::awards;
 use crate::card::{self, Design};
 use crate::cards;
 use crate::catalog::{self, Only};
@@ -226,7 +228,7 @@ const TOOLS: &[Tool] = &[
             (
                 "screen",
                 "string",
-                "Receive, Scan, Satellites, Propagation, SSTV, Logbook, DX spots or Transmit. On a computer Transmit is a part of \
+                "Receive, Scan, Satellites, Propagation, SSTV, Logbook, QSL cards, DX spots, Awards or Transmit. On a computer Transmit is a part of \
                  Receive; the switches Controls, Log part and Transmit part open and close its parts",
             ),
             (
@@ -600,6 +602,55 @@ const TOOLS: &[Tool] = &[
                 "string",
                 "Name of a channel of the followed satellite, from state: tunes to it and, on a computer, opens the page \
                  for this kind of signal. none goes back to the satellites",
+            ),
+        ],
+    ),
+    tool(
+        "lookup",
+        false,
+        "Tells who is behind a callsign: country, zones, distance and bearing at once, and name and place from the \
+         callbook in the settings (options and texts of the settings page Callbook). If asking is true the answer of the \
+         callbook is still on its way; call it again a second later. standing says whether a contact on the band and in \
+         the mode of the selected receiver would be new. complete_logbook starts or stops filling in contacts without a \
+         name or grid.",
+        &[
+            ("callsign", "string", "For example DL0XYZ"),
+            (
+                "complete_logbook",
+                "boolean",
+                "true asks about all contacts without a name or grid, slowly; false stops that",
+            ),
+        ],
+    ),
+    tool(
+        "awards",
+        false,
+        "What the logbook has of awards such as DXCC, WAS, WAZ, VUCC, IOTA, POTA, SOTA, WWFF and DLD. Without award it \
+         lists all of them with worked, confirmed and needed; with award also every line with its bands and contacts. \
+         Counts the contacts of the callsign in the option Logged as.",
+        &[
+            ("award", "string", "Id or short name, for example dxcc"),
+            (
+                "band",
+                "string",
+                "Only contacts on this band, for example 20 m, or Satellite",
+            ),
+            ("mode", "string", "Only Phone, CW or Digital"),
+            (
+                "lines",
+                "string",
+                "All (default), Missing, Worked or Confirmed",
+            ),
+            ("show", "boolean", "Also open the award on the screen"),
+            (
+                "load_names",
+                "string",
+                "Load the names of IOTA, POTA, SOTA or WWFF from the program, up to 25 MB",
+            ),
+            (
+                "renew",
+                "boolean",
+                "Load the newest country file and read own award files again",
             ),
         ],
     ),
@@ -1490,6 +1541,67 @@ impl Station {
                 }
             }
             "scan" => return self.scan_command(given),
+            "lookup" => {
+                let call = given.text("callsign")?;
+                let complete = given.truth("complete_logbook")?;
+                if complete.is_some_and(|c| c != self.is_completing()) {
+                    self.complete_logbook();
+                }
+                let Some(call) = call else {
+                    if complete.is_none() {
+                        return Err("lookup needs a callsign".into());
+                    }
+                    return Ok(json!({
+                        "completing": self.is_completing(), "progress": self.completing_words(),
+                        "callbook": self.callbook_words(),
+                    }));
+                };
+                self.look_up(&call)?;
+                return Ok(self.lookup_state(&call));
+            }
+            "awards" => {
+                let band = given.text("band")?;
+                let bands = awards::bands();
+                let band = band.map(|b| find("band", &b, bands, |b| b)).transpose()?;
+                let mode = given.text("mode")?;
+                let mode = mode
+                    .map(|m| find("mode", &m, awards::modes(), |m| m))
+                    .transpose()?;
+                let lines = given.text("lines")?.unwrap_or(awards::ALL.into());
+                let lines = find("choice", &lines, awards::SHOWN_CHOICES, |l| l)?;
+                let filter = Filter {
+                    band: band.and_then(band_name),
+                    class: mode.and_then(Class::named),
+                };
+                let list = given.text("load_names")?;
+                let list = list
+                    .map(|l| find("list", &l, List::ALL, |l| l.label()))
+                    .transpose()?;
+                let (show, renew) = (given.truth("show")?, given.truth("renew")?);
+                let award = given.text("award")?;
+                if renew == Some(true) {
+                    self.renew_awards();
+                    self.renew_countries();
+                }
+                if let Some(list) = list {
+                    self.load_names(list)?;
+                }
+                let Some(id) = award else {
+                    if show == Some(true) {
+                        self.show(Screen::Awards);
+                    }
+                    return Ok(self.awards_state(filter));
+                };
+                let all = self.awards();
+                let award = all.0.iter().find(|a| a.short.eq_ignore_ascii_case(&id));
+                let award = award.map_or_else(|| find("award", &id, &all.0, |a| &a.id), Ok)?;
+                if show == Some(true) {
+                    self.close_lookup();
+                    self.texts.insert(awards::AWARD, award.id.clone());
+                    self.show(Screen::Awards);
+                }
+                return Ok(self.award_state(award, filter, lines));
+            }
             "propagation" => {
                 if let Some(band) = given.text("listen")? {
                     let all = FREQUENCIES.iter().enumerate();

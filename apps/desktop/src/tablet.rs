@@ -7,6 +7,7 @@
 //! What draws a signal, a map or a card is the same as everywhere else. There is no ribbon. Sizes are those of an iPad;
 //! [`tight`], [`wide`] and [`letters`] make them smaller on a computer. What only a computer has is in `desk.rs`.
 
+mod awards;
 pub mod beside;
 mod card_editor;
 mod desk;
@@ -541,6 +542,7 @@ impl Station {
             (None, Screen::Satellites) => self.satellite_screen(cx),
             (None, Screen::Logbook) => self.logbook_page(cx),
             (None, Screen::Cards) => self.qsl_page(cx),
+            (None, Screen::Awards) => self.awards_page(cx),
             (None, Screen::Scan) => self.scan_wide(cx),
             (None, Screen::Spots) => self.spots_wide(cx),
             (None, Screen::Sstv) => self.sstv_page(cx),
@@ -597,6 +599,7 @@ impl Station {
             ("Satellites", "sat", Screen::Satellites),
             ("Logbook", "log", Screen::Logbook),
             ("QSL cards", "qsl", Screen::Cards),
+            ("Awards", "award", Screen::Awards),
             ("Scan", "spec", Screen::Scan),
             ("DX spots", "tag", Screen::Spots),
             ("SSTV", "sstv", Screen::Sstv),
@@ -810,6 +813,7 @@ impl Station {
                     "Satellites" => "Satellites tab",
                     "Logbook" => "Logbook tab",
                     "QSL cards" => "QSL cards tab",
+                    "Awards" => "Awards tab",
                     "Scan" => "Scan tab",
                     "DX spots" => "DX spots tab",
                     "SSTV" => "SSTV tab",
