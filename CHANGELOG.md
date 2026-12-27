@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.57.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.56.0...v0.57.0) (2026-12-27)
+
+
+### Features
+
+* let several devices use several radios of a station at once ([f501750](https://github.com/perfect-sdr/perfect-sdr/commit/f501750380b61f1a867335c4cf4bea64c45213cd))
+
 ## [0.56.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.55.0...v0.56.0) (2026-12-27)
 
 
