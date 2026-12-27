@@ -92,6 +92,34 @@ impl Proof {
     }
 }
 
+/// A choice of ways to confirm a contact.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
+pub struct Proofs(u8);
+
+impl Proofs {
+    pub fn of(proofs: &[Proof]) -> Self {
+        Self(proofs.iter().fold(0, |all, p| all | 1 << *p as u8))
+    }
+
+    pub fn has(self, proof: Proof) -> bool {
+        self.0 & (1 << proof as u8) != 0
+    }
+
+    pub fn is_empty(self) -> bool {
+        self.0 == 0
+    }
+
+    /// With this one switched on or off.
+    pub fn with(self, proof: Proof, on: bool) -> Self {
+        let bit = 1 << proof as u8;
+        Self(if on { self.0 | bit } else { self.0 & !bit })
+    }
+
+    pub fn iter(self) -> impl Iterator<Item = Proof> {
+        Proof::ALL.into_iter().filter(move |p| self.has(*p))
+    }
+}
+
 /// What can be collected.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Kind {
@@ -239,6 +267,11 @@ impl Qso {
             self.contact.get(proof.field()).trim(),
             "Y" | "V" | "y" | "v"
         )
+    }
+
+    /// Whether it was confirmed in one of these ways.
+    pub fn has_any(&self, proofs: Proofs) -> bool {
+        proofs.iter().any(|p| self.has(p))
     }
 
     /// Whether an award whose credits begin like this was already given for it.

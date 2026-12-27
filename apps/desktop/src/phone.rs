@@ -28,6 +28,7 @@ pub mod globe;
 mod kit;
 mod listen;
 pub mod log;
+mod person;
 mod qsl;
 mod radios;
 mod remote;

@@ -17,6 +17,7 @@ mod ft8_page;
 mod listen;
 mod log_places;
 mod logbook;
+mod person_card;
 pub mod qsl;
 pub mod quick_log;
 mod recordings;

@@ -18,6 +18,6 @@ pub use award::{Award, Cell, Filter, Satellites, Score, Tally, built_in};
 pub use country::{Countries, Entity, Place, prefix};
 pub use lists::{Known, List};
 pub use person::{HamQth, Person, Qrz, read_hamqth, read_qrz};
-pub use qso::{BANDS, Class, Kind, Proof, Qso, SATELLITE, band_name};
+pub use qso::{BANDS, Class, Kind, Proof, Proofs, Qso, SATELLITE, band_name};
 pub use way::{Way, way};
 pub use worked::{Standing, Status, Worked};

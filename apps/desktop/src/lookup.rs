@@ -10,12 +10,12 @@ use std::rc::Rc;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::{Duration, Instant};
 
-use perfect_sdr_entity::{Countries, HamQth, Person, Standing, Way, read_hamqth, read_qrz, way};
+use perfect_sdr_entity::{HamQth, Person, Standing, Way, read_hamqth, read_qrz, way};
 use perfect_sdr_logbook::Contact as Entry;
 use perfect_sdr_orbit::Location;
 use serde_json::{Value, json};
 
-use crate::orbit_data::{agent, keep};
+use crate::orbit_data::agent;
 use crate::station::Station;
 
 pub const PAGE: &str = "Callbook";
@@ -35,7 +35,6 @@ pub const FIND: &str = "Look up";
 
 const HAMQTH_SERVER: &str = "https://www.hamqth.com";
 const QRZ_SERVER: &str = "https://xmldata.qrz.com";
-const COUNTRY_FILE: &str = "https://www.country-files.com/bigcty/cty.csv";
 
 /// How long to wait for one answer.
 const PATIENT: Duration = Duration::from_secs(20);
@@ -233,7 +232,7 @@ pub struct Callbook {
     trouble: Option<String>,
     failed: u32,
     /// The country file while it is loaded.
-    file: Option<Receiver<Result<String, String>>>,
+    pub file: Option<Receiver<Result<String, String>>>,
     /// The callsign that is open on the Awards screen instead of an award.
     pub shown: Option<String>,
     /// Stands for the servers in tests.
@@ -735,68 +734,6 @@ impl Station {
             },
             "contacts": f.earlier,
         })
-    }
-
-    // The country file
-
-    pub fn country_file_words(&self) -> String {
-        if self.lookup.file.is_some() {
-            return "Loading".into();
-        }
-        let countries = self.countries();
-        let v = countries.version();
-        match v.len() {
-            8 => format!("Of {}-{}-{}", &v[..4], &v[4..6], &v[6..]),
-            _ => "Built in".into(),
-        }
-    }
-
-    /// Loads the newest country file.
-    pub fn renew_countries(&mut self) {
-        if self.lookup.file.is_some() {
-            return;
-        }
-        let url = match &self.lookup.server {
-            Some(server) => format!("{server}/cty.csv"),
-            None => COUNTRY_FILE.into(),
-        };
-        let (sender, file) = channel();
-        std::thread::spawn(move || {
-            let text = fetch(&url, None, Duration::from_secs(120));
-            let text = text.and_then(|(status, text)| match status {
-                200 => Ok(text.replace('\r', "")),
-                n => Err(format!("it answered with error {n}")),
-            });
-            // It must be good before it takes the place of the other one.
-            let _ = sender.send(text.and_then(|t| Countries::read(&t).map(|_| t)));
-        });
-        self.lookup.file = Some(file);
-    }
-
-    fn take_country_file(&mut self) -> bool {
-        let Some(result) = &self.lookup.file else {
-            return false;
-        };
-        let result = match result.try_recv() {
-            Err(TryRecvError::Empty) => return false,
-            Err(TryRecvError::Disconnected) => Err("the download broke off".into()),
-            Ok(result) => result,
-        };
-        self.lookup.file = None;
-        let done = result.and_then(|text| {
-            let folder = crate::awards::folder().ok_or("there is no home folder")?;
-            keep(&folder, crate::awards::COUNTRY_FILE, &text)?;
-            self.awards.forget_countries();
-            Ok(())
-        });
-        match done {
-            Ok(()) => self.say(format!(
-                "The country file is new. {}",
-                self.country_file_words()
-            )),
-            Err(e) => self.complain("callbook", format!("The country file was not loaded: {e}")),
-        }
-        true
     }
 }
 

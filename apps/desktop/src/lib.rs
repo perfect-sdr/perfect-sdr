@@ -16,6 +16,7 @@ mod commands;
 mod config;
 mod controls;
 mod correct;
+mod country_data;
 mod dialogs;
 mod digital;
 mod draw;
