@@ -12,7 +12,7 @@ use rustfft::{Fft, FftPlanner};
 use crate::{DecimatingFir, lowpass_taps};
 
 /// Moves a signal to zero, filters it and gives it any lower rate.
-pub(super) struct Tuner {
+pub(crate) struct Tuner {
     now: Complex32,
     step: Complex32,
     fir: DecimatingFir<Complex32>,

@@ -5,7 +5,7 @@ use super::*;
 const TEXT: &str = "CQ CQ de Q1ABC Q1ABC pse k 599 73";
 
 /// The same noise every time, as strong in every sample as `level`.
-pub(super) fn noise(count: usize, level: f32, mut seed: u32) -> Vec<Complex32> {
+pub(crate) fn noise(count: usize, level: f32, mut seed: u32) -> Vec<Complex32> {
     let mut next = || {
         let mut sum = 0.0;
         for _ in 0..8 {

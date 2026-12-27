@@ -9,7 +9,7 @@
 mod band;
 mod block;
 mod fec;
-mod front;
+pub(crate) mod front;
 mod grip;
 mod hell;
 mod ifk;
@@ -261,4 +261,4 @@ impl Mode {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

@@ -15,6 +15,7 @@ pub mod morse;
 mod noise;
 mod notch;
 mod offset;
+pub mod packet;
 pub mod qo100;
 mod spectrum;
 pub mod sstv;
