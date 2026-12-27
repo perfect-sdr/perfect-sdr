@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.36.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.35.0...v0.36.0) (2026-12-27)
+
+
+### Features
+
+* **desktop:** read FT8 and FT4 on a screen of their own ([76344fe](https://github.com/perfect-sdr/perfect-sdr/commit/76344fe931fb260b4669fd7d0ea649e875014ccf))
+* **dsp:** read and make FT8 and FT4 signals ([b96b63f](https://github.com/perfect-sdr/perfect-sdr/commit/b96b63ffec4056e36d2b4f2781c00a2fd47f67c8))
+* **engine:** read FT8 and FT4 on a channel of a radio ([4aa2e44](https://github.com/perfect-sdr/perfect-sdr/commit/4aa2e4417838b63b74077ea03b9b3122e75a77de))
+* **engine:** rows for a waterfall of the FT8 channel ([fb2058b](https://github.com/perfect-sdr/perfect-sdr/commit/fb2058bc21e154732ca0fee7f455f149a4d0eca8))
+
 ## [0.35.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.34.0...v0.35.0) (2026-12-27)
 
 
