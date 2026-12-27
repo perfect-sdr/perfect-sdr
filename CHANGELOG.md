@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.35.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.34.0...v0.35.0) (2026-12-27)
+
+
+### Features
+
+* send on the air with a Pluto, also through QO-100 ([8759cfc](https://github.com/perfect-sdr/perfect-sdr/commit/8759cfc396d42a75d610c285aa39fc66c6a6b9c8))
+
 ## [0.34.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.33.0...v0.34.0) (2026-12-27)
 
 
