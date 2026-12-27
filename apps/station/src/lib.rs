@@ -7,7 +7,9 @@
 //!
 //! It transmits only after a person at the station has allowed it, and that has to be done again after each start.
 
+mod clerk;
 pub mod config;
+mod disk;
 mod room;
 mod sdr;
 mod sending;
@@ -24,6 +26,7 @@ use perfect_sdr_engine::usb;
 use perfect_sdr_remote::{About, Door, RadioName};
 use perfect_sdr_tailnet::Tailnet;
 
+use clerk::Clerk;
 use config::{ALL, Config};
 use room::Room;
 
@@ -33,6 +36,8 @@ pub const VERSION: &str = env!("PERFECT_SDR_VERSION");
 const TURN: Duration = Duration::from_millis(20);
 /// So often the station looks what is plugged in.
 const LOOK: Duration = Duration::from_secs(3);
+/// So often it looks what is to be recorded.
+const TICK: Duration = Duration::from_secs(1);
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
@@ -54,6 +59,7 @@ impl Station {
         let about = About {
             name: config.name.clone(),
             version: VERSION.into(),
+            office: true,
             ..Default::default()
         };
         let address = SocketAddr::new(config.listen, config.port);
@@ -72,12 +78,17 @@ impl Station {
         let stop = Arc::<AtomicBool>::default();
         let may_send = Arc::<AtomicBool>::default();
         let rooms = Arc::<Mutex<Vec<Room>>>::default();
+        let folder = config.recordings.clone();
+        let folder = folder.unwrap_or_else(config::usual_recordings);
+        let clerk = Arc::new(Clerk::new(config.plans.clone(), folder, rooms.clone()));
         let mut hall = Hall {
             about,
             rooms: rooms.clone(),
             may_send: may_send.clone(),
             finds: config.radios.iter().any(|r| r == ALL),
             looked: None,
+            clerk,
+            ticked: None,
         };
         if let Some(transceiver) = &config.transceiver {
             let transceiver = transceiver.clone();
@@ -102,8 +113,14 @@ impl Station {
                         hall.lead(link, about);
                     }
                     hall.look();
+                    if hall.ticked.is_none_or(|t| t.elapsed() >= TICK) {
+                        hall.ticked = Some(Instant::now());
+                        hall.clerk.tick();
+                    }
                 }
-                lock(&hall.rooms).clear();
+                hall.clerk.close();
+                let rooms = std::mem::take(&mut *lock(&hall.rooms));
+                drop(rooms);
             })
             .map_err(|e| e.to_string())?;
         Ok(Self {
@@ -165,6 +182,8 @@ struct Hall {
     /// Whether radios that are plugged in are used by themselves.
     finds: bool,
     looked: Option<Instant>,
+    clerk: Arc<Clerk>,
+    ticked: Option<Instant>,
 }
 
 impl Hall {
@@ -206,6 +225,9 @@ impl Hall {
     }
 
     fn lead(&self, link: perfect_sdr_remote::Link, guest: About) {
+        if guest.office {
+            return self.clerk.serve(link);
+        }
         let rooms = lock(&self.rooms);
         let radios: Vec<RadioName> = rooms.iter().map(Room::name).collect();
         let wanted = match guest.radio.is_empty() {

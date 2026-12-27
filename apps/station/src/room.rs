@@ -5,16 +5,17 @@
 //! Each guest has a frequency of their own inside of the band that the radio receives. One of them holds the band: only
 //! what this one wants moves it. Another one can take that over, and only one at a time transmits.
 
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel, sync_channel};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use perfect_sdr_engine::SendInfo;
+use perfect_sdr_engine::{Format, SAMPLE_RATES, SendInfo};
 use perfect_sdr_remote::{
-    About, Encoder, Link, Message, Mouth, Order, Quality, RadioName, Report, Share, State, Steer,
-    View, Wanted,
+    About, Encoder, Link, Message, Mouth, Order, PlanChannel, Quality, RadioName, Report, Share,
+    State, Steer, View, Wanted,
 };
 
 use crate::lock;
@@ -38,6 +39,36 @@ pub struct Heard {
     pub sound: Vec<f32>,
     pub level_db: f32,
     pub open: bool,
+}
+
+/// Something that is to be recorded now.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Take {
+    /// Of the plan.
+    pub id: u64,
+    pub name: String,
+    pub channels: Vec<PlanChannel>,
+    pub folder: PathBuf,
+    pub format: Format,
+    /// Leaves out silence.
+    pub only_signals: bool,
+    pub sound: bool,
+    /// The whole band.
+    pub raw: bool,
+}
+
+/// How a [`Take`] goes.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Taken {
+    pub id: u64,
+    pub title: String,
+    /// Files that are complete.
+    pub files: u64,
+    /// The names of those that grow.
+    pub growing: Vec<String>,
+    /// Whether there is a signal on one of the channels.
+    pub hears: bool,
+    pub problem: Option<String>,
 }
 
 /// What the station listens with.
@@ -67,14 +98,30 @@ pub trait Radio {
     fn steer(&mut self, steer: &Steer);
     /// Lets it end after the last sound, or takes the power off at once.
     fn end(&mut self, at_once: bool);
+    /// From now on this is recorded and nothing else. Who comes first is more important.
+    fn record(&mut self, takes: Vec<Take>);
+    fn taken(&self) -> Vec<Taken>;
+    /// How much it can receive at once, in Hz.
+    fn width(&self) -> f64 {
+        f64::from(SAMPLE_RATES[SAMPLE_RATES.len() - 1])
+    }
     /// `None` if nothing was sent.
     fn sent(&mut self) -> Option<Progress>;
 }
 
+/// What the threads of the station tell each other about a room.
+struct Board {
+    name: Mutex<RadioName>,
+    /// The names of the guests.
+    guests: Mutex<Vec<String>>,
+    takes: Mutex<Vec<Take>>,
+    taken: Mutex<Vec<Taken>>,
+    width: Mutex<f64>,
+}
+
 /// Runs in a thread of its own until it is dropped.
 pub struct Room {
-    name: Arc<Mutex<RadioName>>,
-    guests: Arc<Mutex<Vec<String>>>,
+    board: Arc<Board>,
     door: Option<Sender<(Link, About)>>,
     thread: Option<JoinHandle<()>>,
 }
@@ -85,18 +132,23 @@ impl Room {
         may_send: Arc<AtomicBool>,
         radio: impl FnOnce() -> Box<dyn Radio> + Send + 'static,
     ) -> Self {
-        let name = Arc::new(Mutex::new(name));
-        let guests = Arc::<Mutex<Vec<String>>>::default();
+        let board = Arc::new(Board {
+            name: Mutex::new(name),
+            guests: Mutex::default(),
+            takes: Mutex::default(),
+            taken: Mutex::default(),
+            width: Mutex::new(f64::from(SAMPLE_RATES[SAMPLE_RATES.len() - 1])),
+        });
         let (door, inbox) = channel();
-        let inside = (name.clone(), guests.clone());
+        let inside = board.clone();
         let thread = std::thread::Builder::new()
             .name("station-radio".into())
             .spawn(move || {
                 // Some sound cards have to stay in the thread that has opened them.
                 let party = Party {
                     radio: radio(),
-                    name: inside.0,
-                    names: inside.1,
+                    board: inside,
+                    takes: Vec::new(),
                     may_send,
                     guests: Vec::new(),
                     next: 1,
@@ -108,19 +160,31 @@ impl Room {
             })
             .expect("thread");
         Self {
-            name,
-            guests,
+            board,
             door: Some(door),
             thread: Some(thread),
         }
     }
 
     pub fn name(&self) -> RadioName {
-        lock(&self.name).clone()
+        lock(&self.board.name).clone()
     }
 
     pub fn guests(&self) -> Vec<String> {
-        lock(&self.guests).clone()
+        lock(&self.board.guests).clone()
+    }
+
+    /// What is to be recorded from now on.
+    pub fn record(&self, takes: Vec<Take>) {
+        *lock(&self.board.takes) = takes;
+    }
+
+    pub fn taken(&self) -> Vec<Taken> {
+        lock(&self.board.taken).clone()
+    }
+
+    pub fn width(&self) -> f64 {
+        *lock(&self.board.width)
     }
 
     pub fn let_in(&self, link: Link, about: About) {
@@ -278,9 +342,9 @@ fn coarser(view: &View, most: usize) -> View {
 
 struct Party {
     radio: Box<dyn Radio>,
-    name: Arc<Mutex<RadioName>>,
-    /// The names of the guests, for others.
-    names: Arc<Mutex<Vec<String>>>,
+    board: Arc<Board>,
+    /// What is recorded.
+    takes: Vec<Take>,
     may_send: Arc<AtomicBool>,
     /// In the order in which they have come.
     guests: Vec<Guest>,
@@ -360,7 +424,7 @@ impl Party {
     }
 
     fn show_names(&self) {
-        *lock(&self.names) = self.guests.iter().map(|g| g.name.clone()).collect();
+        *lock(&self.board.guests) = self.guests.iter().map(|g| g.name.clone()).collect();
     }
 
     fn turn(&mut self) {
@@ -370,14 +434,17 @@ impl Party {
             if said.gone {
                 log::info!("{} is gone", self.guests[place].name);
                 self.dismiss(place, None);
-                if self.guests.is_empty() {
+                if self.guests.is_empty() && self.takes.is_empty() {
                     self.left = Some(Instant::now());
                 }
                 continue;
             }
             self.follow(place, said, allowed);
         }
+        self.follow_takes();
         self.radio.listen();
+        *lock(&self.board.taken) = self.radio.taken();
+        *lock(&self.board.width) = self.radio.width();
         let views = self.radio.views();
         let bins = self.guests.iter().map(|g| g.bins).max().unwrap_or(0);
         if bins != self.bins && bins > 0 {
@@ -387,6 +454,10 @@ impl Party {
         let holder = self.guests.iter().find(|g| Some(g.who) == self.holder);
         let holder = holder.map(|g| g.name.clone());
         let count = self.guests.len() as u32;
+        let fixed = self.takes.first().map(|t| match t.name.is_empty() {
+            true => "A recording".to_string(),
+            false => t.name.clone(),
+        });
         for guest in &mut self.guests {
             guest.hear(self.radio.hear(guest.who));
             if let Some(view) = views.last() {
@@ -397,7 +468,7 @@ impl Party {
                 continue;
             };
             if let Some(receiver) = &state.receiver {
-                let mut name = lock(&self.name);
+                let mut name = lock(&self.board.name);
                 if name.name != receiver.name {
                     name.name = receiver.name.clone();
                 }
@@ -407,7 +478,7 @@ impl Party {
                 holds: Some(guest.who) == self.holder,
                 holder: holder.clone(),
                 guests: count,
-                fixed: None,
+                fixed: fixed.clone(),
                 refused: guest.refused,
             });
             guest.tell(state);
@@ -415,6 +486,30 @@ impl Party {
         if self.left.is_some_and(|t| t.elapsed() > GRACE) {
             self.radio.switch(false);
             self.left = None;
+        }
+    }
+
+    /// Records what is to be recorded now. That goes before moving the band.
+    fn follow_takes(&mut self) {
+        let takes = lock(&self.board.takes).clone();
+        if takes == self.takes {
+            return;
+        }
+        let is_over = takes.is_empty();
+        self.takes = takes.clone();
+        self.radio.record(takes);
+        if !is_over {
+            self.radio.switch(true);
+            self.left = None;
+            return;
+        }
+        if self.guests.is_empty() {
+            self.left = Some(Instant::now());
+        }
+        // The band goes back to where it was wanted.
+        let holder = self.guests.iter().find(|g| Some(g.who) == self.holder);
+        if let Some((who, wanted)) = holder.and_then(|g| Some((g.who, g.wanted.clone()?))) {
+            self.radio.want(who, &wanted, true);
         }
     }
 
@@ -439,7 +534,7 @@ impl Party {
         if !guest.encoder.fits(wanted.quality, wanted.mode) {
             guest.encoder = Encoder::new(wanted.quality, wanted.mode);
         }
-        let holds = self.holder == Some(guest.who);
+        let holds = self.holder == Some(guest.who) && self.takes.is_empty();
         let is_first = guest.wanted.is_none();
         // Who has just come begins where the radio is. That is no refusal.
         if !self.radio.want(guest.who, &wanted, holds) && !is_first {

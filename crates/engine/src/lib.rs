@@ -41,7 +41,9 @@ pub use audio::{
     use_no_devices,
 };
 use channels::Channels;
-pub use channels::{Channel, ChannelState, Listening, Recording as ChannelRecording};
+pub use channels::{
+    Channel, ChannelState, Listening, Recording as ChannelRecording, SoundTape, center_for,
+};
 use digital::Reader;
 pub use digital::{Digital, DigitalReading, HeardPacket, Work as DigitalWork};
 use examine::Examiner;

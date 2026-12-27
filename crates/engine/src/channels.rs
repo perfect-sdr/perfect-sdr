@@ -53,6 +53,32 @@ pub struct Listening {
     pub processing: Processing,
 }
 
+/// A middle for the band with which all of these are received, if there is one. None of them lies on the middle itself if
+/// that is possible, because receivers have a spike of their own there.
+pub fn center_for(all: &[(f64, Mode)], width: f64) -> Option<f64> {
+    const STEP: f64 = 12_500.0;
+    let lowest = all.iter().map(|c| c.0).fold(f64::INFINITY, f64::min);
+    let highest = all.iter().map(|c| c.0).fold(f64::NEG_INFINITY, f64::max);
+    let middle = (lowest + highest) / 2.0;
+    let steps = (width / 2.0 / STEP) as i32;
+    let centers = (-steps..=steps).map(|step| (middle + f64::from(step) * STEP).round());
+    let fits = |center: &f64| all.iter().all(|c| is_received(c.0, *center, width, c.1));
+    let clear = |center: f64| {
+        let gaps = all
+            .iter()
+            .map(|c| (c.0 - center).abs() - c.1.bandwidth() / 2.0);
+        // More than this is no better.
+        gaps.fold(f64::INFINITY, f64::min).min(30e3)
+    };
+    let score = |center: &f64| (clear(*center), -(center - middle).abs());
+    let best = centers.filter(fits).max_by(|a, b| {
+        let (a, b) = (score(a), score(b));
+        a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1))
+    });
+    // It may only fit exactly.
+    best.or(Some(middle).filter(fits))
+}
+
 /// How a channel is recorded.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Recording {
@@ -194,7 +220,7 @@ struct Worker {
     demod: Option<(u32, Demodulator)>,
     out: rtrb::Producer<f32>,
     state: Arc<Mutex<ChannelState>>,
-    tape: Option<Tape>,
+    tape: Option<SoundTape>,
     records: Arc<AtomicBool>,
 }
 
@@ -227,7 +253,7 @@ impl Worker {
             tape.end();
         }
         self.records.store(how.is_some(), Relaxed);
-        self.tape = how.map(Tape::new);
+        self.tape = how.map(SoundTape::new);
         let mut state = lock(&self.state);
         (state.file, state.files, state.problem) = (None, 0, None);
     }
@@ -306,8 +332,8 @@ impl Noise {
     }
 }
 
-/// Writes the sound of a channel into files.
-struct Tape {
+/// Writes the sound of a channel into files. One that is dropped ends its file too.
+pub struct SoundTape {
     how: Recording,
     file: Option<Recorder>,
     ending: Vec<Recorder>,
@@ -319,8 +345,8 @@ struct Tape {
     quiet: usize,
 }
 
-impl Tape {
-    fn new(how: Recording) -> Self {
+impl SoundTape {
+    pub fn new(how: Recording) -> Self {
         Self {
             how,
             file: None,
@@ -332,7 +358,8 @@ impl Tape {
         }
     }
 
-    fn end(&mut self) {
+    /// What follows belongs into another file.
+    pub fn end(&mut self) {
         if let Some(mut file) = self.file.take() {
             file.end();
             self.ending.push(file);
@@ -362,8 +389,18 @@ impl Tape {
         Ok(())
     }
 
-    /// `used` is the level and whether the squelch is open, or nothing while the channel is not received.
-    fn take(&mut self, sound: &[f32], used: Option<(f32, bool)>, to: &Listening) -> io::Result<()> {
+    /// The file that grows now, and how many are complete.
+    pub fn made(&self) -> (Option<Recorded>, u64) {
+        (self.file.as_ref().map(Recorder::state), self.files)
+    }
+
+    /// Sound at 48 kHz. `used` is the level and whether the squelch is open, or nothing while the channel is not received.
+    pub fn take(
+        &mut self,
+        sound: &[f32],
+        used: Option<(f32, bool)>,
+        to: &Listening,
+    ) -> io::Result<()> {
         for mut file in std::mem::take(&mut self.ending) {
             match file.end() {
                 true => file.finish()?,
@@ -406,6 +443,23 @@ impl Tape {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_middle_is_found_for_several_channels() {
+        let all = [
+            (145.5e6, Mode::Nfm),
+            (145.8e6, Mode::Nfm),
+            (144.3e6, Mode::Usb),
+        ];
+        let center = center_for(&all, 2.4e6).unwrap();
+        assert!(all.iter().all(|c| is_received(c.0, center, 2.4e6, c.1)));
+        assert!(all.iter().all(|c| (c.0 - center).abs() > 30e3));
+        assert_eq!(center_for(&all, 960e3), None);
+        let one = center_for(&all[..1], 960e3).unwrap();
+        assert!((30e3..60e3).contains(&(one - 145.5e6).abs()), "{one}");
+        // Some receivers send no more than one station.
+        assert!(center_for(&all[..1], 48e3).is_some());
+    }
 
     #[test]
     fn noise_is_told_from_a_signal() {

@@ -11,13 +11,15 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use perfect_sdr_dsp::{AUDIO_RATE, CW_PITCH, Complex32, Mode, Spectrum, Window};
-use perfect_sdr_engine::{Microphone, Over, ReceiverInfo, SendInfo, Voice};
+use perfect_sdr_engine::{
+    ChannelRecording, Listening, Microphone, Over, ReceiverInfo, SendInfo, SoundTape, Voice,
+};
 use perfect_sdr_remote::{Order, State, Steer, View, Wanted, What};
 use perfect_sdr_rig::{self as rig, Connection, Rig};
 use rtrb::{Producer, RingBuffer};
 
 use crate::config::Transceiver as Config;
-use crate::room::{Heard, Radio, Who};
+use crate::room::{Heard, Radio, Take, Taken, Who};
 use crate::sending::Progress;
 
 /// Of the sound, up to this many Hz are shown.
@@ -49,6 +51,10 @@ pub struct Transceiver {
     volume_db: f32,
     /// The sound of this turn, and how strong the signal is if the radio tells that.
     now: (Vec<f32>, Option<f32>),
+    takes: Vec<Take>,
+    /// The first of them is recorded, once the radio is tuned to it.
+    tape: Option<SoundTape>,
+    tape_problem: Option<String>,
     views: Vec<View>,
     /// The sound card that leads to the radio, empty if there is none, and how loud it plays.
     way_out: (String, f32),
@@ -143,6 +149,9 @@ impl Transceiver {
             wishes: HashMap::new(),
             volume_db,
             now: Default::default(),
+            takes: Vec::new(),
+            tape: None,
+            tape_problem: None,
             views: Vec::new(),
             way_out: Default::default(),
             sending: None,
@@ -214,6 +223,51 @@ impl Transceiver {
         // In a mode that the app does not have it sounds like that all the same.
         let mode = mode.map_or(Mode::Usb, for_app);
         Some((status.frequency?, mode, status))
+    }
+
+    /// Records what was heard in this turn, if that is wanted.
+    fn tend(&mut self) {
+        let Some(take) = self.takes.first() else {
+            return;
+        };
+        let (Some(to), Some((frequency, mode, _)), Some(rig)) =
+            (take.channels.first(), self.there(), &self.rig)
+        else {
+            self.tape_problem = Some("The transceiver does not answer".into());
+            return;
+        };
+        if self.tape.is_none() {
+            rig.set_mode(for_radio(to.mode));
+            rig.set_frequency(to.frequency);
+            self.tape = Some(SoundTape::new(ChannelRecording {
+                folder: take.folder.clone(),
+                label: take.name.clone(),
+                format: take.format,
+                only_signals: take.only_signals,
+            }));
+        }
+        // Without a meter the radio has its own squelch, and only silence tells that it is closed.
+        let level = self.now.1.unwrap_or_else(|| {
+            let power: f32 = self.now.0.iter().map(|x| x * x).sum();
+            10.0 * (power / self.now.0.len().max(1) as f32).max(1e-12).log10()
+        });
+        let to = Listening {
+            frequency,
+            mode,
+            squelch_db: to.squelch_db.filter(|_| self.now.1.is_some()),
+            processing: Default::default(),
+        };
+        let used = Some((level, to.squelch_db.is_none_or(|s| level >= s)));
+        let gain = 10f32.powf(self.volume_db / 20.0);
+        let sound: Vec<f32> = (self.now.0.iter())
+            .map(|x| (x * gain).clamp(-1.0, 1.0))
+            .collect();
+        if let Some(tape) = &mut self.tape {
+            self.tape_problem = self.problem.clone();
+            if let Err(e) = tape.take(&sound, used, &to) {
+                self.tape_problem = Some(e.to_string());
+            }
+        }
     }
 
     fn sound(&mut self) -> Vec<f32> {
@@ -356,6 +410,7 @@ impl Radio for Transceiver {
             });
         }
         self.now = (sound, level.map(|l| S9 + l));
+        self.tend();
     }
 
     fn hear(&mut self, who: Who) -> Heard {
@@ -372,6 +427,44 @@ impl Radio for Transceiver {
             level_db: level.unwrap_or(-100.0),
             open,
         }
+    }
+
+    fn record(&mut self, takes: Vec<Take>) {
+        if takes.first() != self.takes.first() {
+            (self.tape, self.tape_problem) = (None, None);
+        }
+        self.takes = takes;
+    }
+
+    fn taken(&self) -> Vec<Taken> {
+        let how = |(place, take): (usize, &Take)| {
+            let (file, files) = self.tape.as_ref().map(SoundTape::made).unwrap_or_default();
+            let name = file.as_ref().and_then(|f| f.path.file_name());
+            match place {
+                0 => Taken {
+                    id: take.id,
+                    files,
+                    growing: name
+                        .map(|n| n.to_string_lossy().into())
+                        .into_iter()
+                        .collect(),
+                    hears: file.is_some(),
+                    problem: self.tape_problem.clone(),
+                    ..Default::default()
+                },
+                _ => Taken {
+                    id: take.id,
+                    problem: Some("A transceiver records one thing at a time".into()),
+                    ..Default::default()
+                },
+            }
+        };
+        self.takes.iter().enumerate().map(how).collect()
+    }
+
+    fn width(&self) -> f64 {
+        // One frequency at a time.
+        0.0
     }
 
     fn views(&mut self) -> Vec<View> {

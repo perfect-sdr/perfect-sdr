@@ -35,8 +35,7 @@ fn station(radio: &str) -> (Station, String) {
         port: 0,
         findable: false,
         radios: vec![radio.into()],
-        transceiver: None,
-        tailnet: None,
+        ..Config::default()
     })
     .unwrap();
     let address = format!("station://{}", station.address());

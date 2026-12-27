@@ -19,6 +19,8 @@ use crate::sound::Wave;
 
 /// No message is longer.
 pub const LONGEST: usize = 1 << 17;
+/// Most bytes of a file in one message.
+pub const PIECE: usize = 1 << 16;
 /// Most levels of a picture of the band.
 const MOST_LEVELS: usize = 65_536;
 
@@ -34,6 +36,9 @@ const SPEAK: u8 = 8;
 const STEER: u8 = 9;
 const END: u8 = 10;
 const TAKE: u8 = 11;
+const ASK: u8 = 12;
+const ANSWER: u8 = 13;
+const A_PIECE: u8 = 14;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Message {
@@ -57,6 +62,11 @@ pub enum Message {
     End(bool),
     /// The app wants to be the one who moves the band.
     Take,
+    /// The app asks for something that has nothing to do with listening, see `office.rs`.
+    Ask(Ask),
+    Answer(Answer),
+    /// A part of a file.
+    Piece(Piece),
     /// Why the station ends it. There is no point in coming again by itself.
     Goodbye(String),
     /// From a newer version.
@@ -76,6 +86,32 @@ pub struct About {
     pub device: u64,
     /// From the app: whether it can share the radio with others. Older ones expect to have it alone.
     pub shares: bool,
+    /// From the app: it wants to ask for recordings and files, not to listen. From the station: it can answer that.
+    pub office: bool,
+}
+
+/// A question about recordings, files or the station itself.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Ask {
+    pub number: u64,
+    pub what: String,
+    pub with: Value,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Answer {
+    /// Of the question.
+    pub number: u64,
+    pub result: Result<Value, String>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Piece {
+    /// Of the question.
+    pub number: u64,
+    /// Where in the file it belongs.
+    pub from: u64,
+    pub bytes: Vec<u8>,
 }
 
 /// A radio of a station.
@@ -233,7 +269,7 @@ fn named<T: Copy>(all: &[(&str, T)], name: &str) -> Option<T> {
     all.iter().find(|a| a.0 == name).map(|a| a.1)
 }
 
-fn mode_named(name: &str) -> Option<Mode> {
+pub(crate) fn mode_named(name: &str) -> Option<Mode> {
     Mode::ALL.into_iter().find(|m| m.label() == name)
 }
 
@@ -410,6 +446,7 @@ impl About {
             "radios": radios.collect::<Vec<_>>(),
             "device": self.device,
             "shares": self.shares,
+            "office": self.office,
         })
     }
 
@@ -429,6 +466,7 @@ impl About {
                 .collect(),
             device: v["device"].as_u64().unwrap_or_default(),
             shares: v["shares"].as_bool().unwrap_or_default(),
+            office: v["office"].as_bool().unwrap_or_default(),
         }
     }
 }
@@ -528,7 +566,7 @@ impl Sender {
 }
 
 /// Text from outside, for one line.
-fn clean(text: &str) -> String {
+pub(crate) fn clean(text: &str) -> String {
     let allowed = text.chars().filter(|c| !c.is_control());
     allowed.take(200).collect()
 }
@@ -664,6 +702,24 @@ impl Message {
             Self::Steer(steer) => with_json(STEER, &steer.json()),
             Self::End(at_once) => with_json(END, &json!({"at_once": at_once})),
             Self::Take => vec![TAKE],
+            Self::Ask(ask) => with_json(
+                ASK,
+                &json!({"number": ask.number, "what": ask.what, "with": ask.with}),
+            ),
+            Self::Answer(Answer { number, result }) => with_json(
+                ANSWER,
+                &match result {
+                    Ok(is) => json!({"number": number, "is": is}),
+                    Err(why) => json!({"number": number, "why_not": why}),
+                },
+            ),
+            Self::Piece(piece) => {
+                let mut bytes = vec![A_PIECE];
+                bytes.extend(piece.number.to_le_bytes());
+                bytes.extend(piece.from.to_le_bytes());
+                bytes.extend(&piece.bytes);
+                bytes
+            }
             Self::Goodbye(why) => with_json(GOODBYE, &json!({"why": why})),
         }
     }
@@ -694,6 +750,34 @@ impl Message {
                 Some(Self::End(at_once.unwrap_or(true)))
             }
             TAKE => Some(Self::Take),
+            ASK => value().and_then(|mut v| {
+                Some(Self::Ask(Ask {
+                    number: v["number"].as_u64()?,
+                    what: v["what"].as_str()?.into(),
+                    with: v["with"].take(),
+                }))
+            }),
+            ANSWER => value().and_then(|mut v| {
+                Some(Self::Answer(Answer {
+                    number: v["number"].as_u64()?,
+                    result: match v["why_not"].is_string() {
+                        true => Err(text(&v, "why_not")),
+                        false => Ok(v["is"].take()),
+                    },
+                }))
+            }),
+            A_PIECE => {
+                let mut reader = Reader(rest);
+                let number = reader.take().map(u64::from_le_bytes);
+                let from = reader.take().map(u64::from_le_bytes);
+                number.zip(from).map(|(number, from)| {
+                    Self::Piece(Piece {
+                        number,
+                        from,
+                        bytes: reader.0.to_vec(),
+                    })
+                })
+            }
             GOODBYE => value().map(|v| Self::Goodbye(text(&v, "why"))),
             _ => Some(Self::Unknown),
         }
@@ -751,6 +835,7 @@ mod tests {
             }],
             device: 1_766_800_000_123_456,
             shares: true,
+            office: true,
         }));
         // From an older version.
         let old = with_json(ABOUT, &json!({"name": "a", "version": "0.50.0"}));
@@ -759,6 +844,20 @@ mod tests {
         };
         assert!(!old.shares && old.radio.is_empty() && old.radios.is_empty());
         there_and_back(&Message::Take);
+        there_and_back(&Message::Ask(Ask {
+            number: 3,
+            what: "files".into(),
+            with: json!({"from": 5}),
+        }));
+        for result in [Ok(json!([1, "two"])), Err("no".into())] {
+            there_and_back(&Message::Answer(Answer { number: 3, result }));
+        }
+        there_and_back(&Message::Piece(Piece {
+            number: 4,
+            from: 1 << 40,
+            bytes: vec![0, 255, 7],
+        }));
+        assert!(Message::read(&[A_PIECE, 1, 2]).is_err());
         there_and_back(&Message::Goodbye("Because".into()));
         there_and_back(&Message::Wanted(wanted()));
         there_and_back(&Message::Wanted(Wanted {

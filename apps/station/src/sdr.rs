@@ -3,16 +3,16 @@
 //! A receiver that the app would work with itself if it were there: a stick on USB or a server on the network.
 
 use std::collections::HashMap;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use perfect_sdr_dsp::AUDIO_RATE;
 use perfect_sdr_engine::{
-    Channel, Connection, Engine, Listening, Message, SendInfo, SendPlan, Settings, SoundFeed,
-    Transmission, Way, Window, is_received,
+    Channel, ChannelRecording, Connection, Engine, Listening, Message, SAMPLE_RATES, SendInfo,
+    SendPlan, Settings, SoundFeed, Transmission, Way, Window, center_for, is_received,
 };
 use perfect_sdr_remote::{Order, State, Steer, View, Wanted, What};
 
-use crate::room::{Heard, Radio, Who};
+use crate::room::{Heard, Radio, Take, Taken, Who};
 use crate::sending::Progress;
 
 /// So many samples the radio stays ahead of the network.
@@ -28,6 +28,31 @@ struct Ear {
     asked: Option<u64>,
 }
 
+/// After a problem, such as a disk that was away for a moment, a recording is tried again.
+const AGAIN: Duration = Duration::from_secs(20);
+
+/// A channel that is recorded, or why it is not for a while.
+enum Track {
+    Runs(Channel),
+    Failed(String, Instant),
+}
+
+/// What is recorded, and how it goes.
+#[derive(Default)]
+struct Tracks {
+    takes: Vec<Take>,
+    /// By the plan and the place in it.
+    all: HashMap<(u64, usize), Track>,
+    /// The plans that do not fit into the band beside others, and why.
+    left_out: HashMap<u64, String>,
+    /// The plan whose folder and name the recording of the whole band has.
+    raw: Option<u64>,
+    /// Files that were complete before a problem.
+    files: HashMap<u64, u64>,
+    /// The rate that was asked for.
+    rate: Option<u32>,
+}
+
 pub struct Sdr {
     address: String,
     engine: Engine,
@@ -39,6 +64,7 @@ pub struct Sdr {
     asked: u64,
     /// What is sent, and the way for its sound.
     sending: Option<(Transmission, SoundFeed)>,
+    tracks: Tracks,
 }
 
 impl Sdr {
@@ -54,6 +80,7 @@ impl Sdr {
             window: Window::default(),
             asked: 0,
             sending: None,
+            tracks: Tracks::default(),
         }
     }
 
@@ -73,6 +100,95 @@ impl Sdr {
         }
         self.asked += 1;
         engine.mark(self.asked);
+    }
+}
+
+impl Sdr {
+    /// Has everything recorded that can be received now, and moves the band for it if needed.
+    fn tend(&mut self) {
+        let tracks = &mut self.tracks;
+        let status = self.engine.status();
+        let is_moving = status.mark != self.asked;
+        if tracks.takes.is_empty() || is_moving || status.connection != Connection::Connected {
+            return;
+        }
+        let settings = status.settings;
+        let width = settings.received();
+        let spots = |take: &Take| -> Vec<_> {
+            (take.channels.iter().map(|c| (c.frequency, c.mode))).collect()
+        };
+        let runs = !tracks.all.is_empty() || tracks.raw.is_some();
+        if !runs {
+            // Before anything runs the band may become wider. How much the radio really sends is seen after that.
+            let all: Vec<_> = tracks.takes.iter().flat_map(spots).collect();
+            let mut rates = SAMPLE_RATES.into_iter();
+            let rate = rates.find(|r| center_for(&all, f64::from(*r)).is_some());
+            let rate = rate.unwrap_or(SAMPLE_RATES[SAMPLE_RATES.len() - 1]);
+            if center_for(&all, width).is_none() && tracks.rate != Some(rate) {
+                tracks.rate = Some(rate);
+                self.engine.set_sample_rate(rate, true);
+                self.asked += 1;
+                self.engine.mark(self.asked);
+                return;
+            }
+        }
+        let mut together = Vec::new();
+        tracks.left_out.clear();
+        for take in &tracks.takes {
+            let more = [together.clone(), spots(take)].concat();
+            if center_for(&more, width).is_some() {
+                together = more;
+            } else {
+                let why = "Its frequencies do not fit into one band with what is recorded already";
+                tracks.left_out.insert(take.id, why.into());
+            }
+        }
+        let is_here = |c: &(f64, _)| is_received(c.0, settings.center, width, c.1);
+        if !together.iter().all(is_here) {
+            if let Some(center) = center_for(&together, width) {
+                self.engine.set_center(center);
+                self.asked += 1;
+                self.engine.mark(self.asked);
+            }
+            return;
+        }
+        for take in &tracks.takes {
+            if tracks.left_out.contains_key(&take.id) {
+                continue;
+            }
+            if take.raw && tracks.raw.is_none() {
+                self.engine.label_recordings(&take.name);
+                self.engine.record_signal(Some(take.folder.clone()));
+                tracks.raw = Some(take.id);
+            }
+            for (place, to) in take.channels.iter().enumerate().filter(|_| take.sound) {
+                let key = (take.id, place);
+                match tracks.all.get(&key) {
+                    Some(Track::Runs(channel)) => {
+                        let state = channel.state();
+                        let Some(why) = state.problem else { continue };
+                        *tracks.files.entry(take.id).or_default() += state.files;
+                        tracks.all.insert(key, Track::Failed(why, Instant::now()));
+                        continue;
+                    }
+                    Some(Track::Failed(_, since)) if since.elapsed() < AGAIN => continue,
+                    _ => {}
+                }
+                let channel = self.engine.open_channel(Listening {
+                    frequency: to.frequency,
+                    mode: to.mode,
+                    squelch_db: to.squelch_db,
+                    processing: Default::default(),
+                });
+                channel.record(Some(ChannelRecording {
+                    folder: take.folder.clone(),
+                    label: take.name.clone(),
+                    format: take.format,
+                    only_signals: take.only_signals,
+                }));
+                tracks.all.insert(key, Track::Runs(channel));
+            }
+        }
     }
 }
 
@@ -177,6 +293,82 @@ impl Radio for Sdr {
             sender: None,
             share: None,
         })
+    }
+
+    fn listen(&mut self) {
+        self.tend();
+    }
+
+    fn record(&mut self, takes: Vec<Take>) {
+        let tracks = &mut self.tracks;
+        // What has changed begins again, into another folder for example.
+        let stays = |id: u64| {
+            let old = tracks.takes.iter().find(|t| t.id == id);
+            old.is_some() && old == takes.iter().find(|t| t.id == id)
+        };
+        tracks.all.retain(|(id, _), _| stays(*id));
+        tracks.files.retain(|id, _| stays(*id));
+        if tracks.raw.is_some_and(|id| !stays(id)) {
+            self.engine.record_signal(None);
+            tracks.raw = None;
+        }
+        if takes.is_empty() {
+            tracks.rate = None;
+        }
+        tracks.takes = takes;
+    }
+
+    fn taken(&self) -> Vec<Taken> {
+        let status = self.engine.status();
+        let tracks = &self.tracks;
+        let away = match &status.connection {
+            Connection::Connected => None,
+            Connection::Retrying(why) | Connection::Lost(why) => {
+                Some(format!("The remote station has no radio: {why}"))
+            }
+            _ => Some("The radio is not there yet".into()),
+        };
+        let name = |file: &perfect_sdr_engine::Recorded| {
+            let name = file.path.file_name()?;
+            Some(name.to_string_lossy().to_string())
+        };
+        let how = |take: &Take| {
+            let mut taken = Taken {
+                id: take.id,
+                files: tracks.files.get(&take.id).copied().unwrap_or(0),
+                problem: tracks.left_out.get(&take.id).cloned().or(away.clone()),
+                ..Default::default()
+            };
+            for place in 0..take.channels.len() {
+                match tracks.all.get(&(take.id, place)) {
+                    Some(Track::Runs(channel)) => {
+                        let state = channel.state();
+                        taken.files += state.files;
+                        taken.hears |= state.received && state.open;
+                        taken.growing.extend(state.file.as_ref().and_then(name));
+                    }
+                    Some(Track::Failed(why, _)) => taken.problem = Some(why.clone()),
+                    None => {}
+                }
+            }
+            if tracks.raw == Some(take.id) {
+                taken
+                    .growing
+                    .extend(status.signal_file.as_ref().and_then(name));
+            }
+            taken
+        };
+        tracks.takes.iter().map(how).collect()
+    }
+
+    fn width(&self) -> f64 {
+        let known = self.engine.status().receiver;
+        let rates = known.map(|r| r.rates).unwrap_or_default();
+        let widest = rates.iter().map(|r| f64::from(r.width)).fold(0.0, f64::max);
+        match widest > 0.0 {
+            true => widest,
+            false => f64::from(SAMPLE_RATES[SAMPLE_RATES.len() - 1]),
+        }
     }
 
     fn hear(&mut self, who: Who) -> Heard {

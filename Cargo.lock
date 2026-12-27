@@ -5345,6 +5345,8 @@ dependencies = [
  "perfect-sdr-tailnet",
  "perfect-sdr-wait",
  "rtrb",
+ "rustix",
+ "serde_json",
  "toml 1.2.3+spec-1.1.0",
 ]
 

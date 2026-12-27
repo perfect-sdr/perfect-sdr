@@ -38,8 +38,7 @@ fn shack() -> (Shack, String) {
         port: 0,
         findable: false,
         radios: vec![server.start().0],
-        transceiver: None,
-        tailnet: None,
+        ..Config::default()
     })
     .unwrap();
     let address = format!("station://{}", shack.address());

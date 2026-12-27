@@ -14,6 +14,9 @@ use toml::{Table, Value};
 /// Every receiver on USB, also one that is plugged in later.
 pub const ALL: &str = "all";
 
+/// The file beside that with the settings.
+pub const PLANS: &str = "station-recordings.json";
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Config {
     pub name: String,
@@ -29,6 +32,10 @@ pub struct Config {
     pub transceiver: Option<Transceiver>,
     /// The private network it can also be reached through.
     pub tailnet: Option<perfect_sdr_tailnet::Settings>,
+    /// Where recordings go. Nothing is a folder in the home of the user.
+    pub recordings: Option<PathBuf>,
+    /// The file in which the station remembers what it is to record.
+    pub plans: Option<PathBuf>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -53,8 +60,16 @@ impl Default for Config {
             radios: vec![ALL.into()],
             transceiver: None,
             tailnet: None,
+            recordings: None,
+            plans: None,
         }
     }
+}
+
+/// Where recordings go if nothing else was chosen.
+pub fn usual_recordings() -> PathBuf {
+    let home = std::env::home_dir().unwrap_or_else(std::env::temp_dir);
+    home.join(crate::disk::FOLDER)
 }
 
 /// The usual place of the file.
@@ -81,14 +96,16 @@ impl Config {
             Ok(text) => {
                 let mut config =
                     Self::read(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+                config.plans = Some(path.with_file_name(PLANS));
                 if let Some(tailnet) = &mut config.tailnet {
                     tailnet.file = path.with_file_name("station-tailscale.json");
                 }
                 Ok(config)
             }
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
-                let config = Self::default();
+                let mut config = Self::default();
                 config.save(path).map_err(failed)?;
+                config.plans = Some(path.with_file_name(PLANS));
                 Ok(config)
             }
             Err(e) => Err(failed(e)),
@@ -131,6 +148,10 @@ findable = {}
 # is the usual one: [\"usb:00000001\", \"localhost:1234\", \"sdr://localhost:5555\"]. perfect-sdr-station --sticks shows the
 # names of those on USB, \"host:port\" is rtl_tcp and \"sdr://host:port\" a SpyServer.
 radio = {}
+
+# Where recordings go, for example \"/srv/radio\". Empty is the folder \"Perfect SDR recordings\" of this user. What is recorded
+# and when is chosen in the app, also another disk that is plugged in.
+recordings = \"\"
 
 # true: the station can be reached from everywhere with your own Tailscale account, without opening a port. It shows a page
 # to sign in at the next start.
@@ -180,6 +201,7 @@ tailscale_key = \"\"
             "tailscale",
             "tailscale_server",
             "tailscale_key",
+            "recordings",
         ];
         only(&table, &known)?;
         let (transceiver, radios) = (table.contains_key("transceiver"), table.get("radio"));
@@ -225,6 +247,10 @@ tailscale_key = \"\"
                 }),
                 Some(_) => return Err("tailscale has to be true or false".into()),
             },
+            recordings: Some(string(&table, "recordings", "")?)
+                .filter(|r| !r.trim().is_empty())
+                .map(Into::into),
+            plans: None,
         };
         config.check()?;
         Ok(config)

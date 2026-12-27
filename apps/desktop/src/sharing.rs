@@ -15,7 +15,7 @@ use perfect_sdr_tailnet::{STATION, Settings, State};
 use serde_json::{Value, json};
 
 use crate::station::*;
-use crate::{config, remote, tailscale};
+use crate::{config, files, remote, tailscale};
 
 /// The switch, the line with how it goes, and the one with the password.
 pub const ON: &str = "Share this radio";
@@ -127,6 +127,9 @@ impl Station {
             radios: vec![radio],
             transceiver: None,
             tailnet,
+            // Apart from those of this app, because other devices can delete them.
+            recordings: (files::folder(files::Folder::Music).ok()).map(|f| f.join("Station")),
+            plans: config::folder().map(|f| f.join("station-recordings.json")),
         })
     }
 
