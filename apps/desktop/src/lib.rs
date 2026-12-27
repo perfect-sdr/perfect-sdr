@@ -27,6 +27,7 @@ mod icons;
 mod ios;
 mod journal;
 mod keep;
+mod kml;
 mod layouts;
 mod log_tools;
 mod log_window;
@@ -86,10 +87,12 @@ mod themes;
 mod touch;
 mod transceiver;
 mod transmit;
+mod units;
 mod update;
 mod welcome;
 mod windows;
 mod words;
+mod world;
 
 use std::borrow::Cow;
 

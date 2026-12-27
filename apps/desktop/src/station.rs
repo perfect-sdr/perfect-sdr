@@ -65,6 +65,7 @@ use crate::tablet::{Tablet, beside, fits_ipad, quick_log};
 use crate::themes::{self, Signal, theme};
 use crate::transceiver::{self, Transceiver};
 use crate::transmit;
+use crate::units;
 use crate::update::{self, Updates};
 use crate::welcome::Welcome;
 use crate::windows::{Inside, Module, Opened};
@@ -1232,6 +1233,8 @@ impl Station {
                 ("Lowest pass", "0°"),
                 ("Propagation data", "By itself"),
                 ("Map band", "20 m"),
+                (crate::propagation::VIEW, "Map"),
+                (crate::world::FACE, crate::world::FACES[0]),
                 (passes::REMIND, "10 min"),
                 (passes::RECORD_AS, "Sound"),
                 (schedule::MODE, "NFM"),
@@ -1264,6 +1267,7 @@ impl Station {
                 ("Resolution", "Medium"),
                 ("Theme", themes::DEFAULT),
                 (words::CHOICE, words::SYSTEM),
+                (units::DISTANCES, units::UNITS[0]),
                 (
                     cards::DESIGN,
                     themes::keep(&crate::card::built_in()[0].name),
@@ -1404,6 +1408,7 @@ impl Station {
             }
         }
         station.use_language();
+        units::choose(station.option(units::DISTANCES));
         let kept = &station.config.view;
         station.on.extend(
             VIEW_SWITCHES
@@ -2130,6 +2135,7 @@ impl Station {
         }
         match name {
             words::CHOICE => self.use_language(),
+            units::DISTANCES => units::choose(value),
             own::LOGGED_AS => self.choose_shown(),
             "Speed" => {
                 let time = self.row_time();

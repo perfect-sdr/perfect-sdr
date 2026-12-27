@@ -7,6 +7,11 @@
 //! What draws a signal, a map or a card is the same as everywhere else. There is no ribbon. Sizes are those of an iPad;
 //! [`tight`], [`wide`] and [`letters`] make them smaller on a computer. What only a computer has is in `desk.rs`.
 
+mod air;
+mod air_beacons;
+mod air_broadcast;
+mod air_forecast;
+mod air_sun;
 mod awards;
 pub mod beside;
 mod card_editor;

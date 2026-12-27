@@ -3,6 +3,7 @@
 //! Drawing in the units of the design, whatever size the area has.
 
 use std::cell::RefCell;
+use std::rc::Rc;
 use std::sync::{Arc, OnceLock};
 
 use gpui::{
@@ -92,7 +93,9 @@ pub fn section(
 
 /// A map of the world. `view` says which place is in the middle of an area of this size, and how many pixels a degree has.
 /// It goes on where it ends, so that it can be moved around the whole earth.
+/// One that is `alone` does not.
 pub fn globe(
+    alone: bool,
     view: impl FnOnce((f32, f32)) -> ((f64, f64), f32) + 'static,
     paint: impl Fn(&mut Brush) + 'static,
 ) -> impl IntoElement {
@@ -104,11 +107,14 @@ pub fn globe(
         let left = center.0 - wide / 2.0;
         let middle = b.origin;
         b.scale = scale;
-        b.around = true;
+        b.around = !alone;
         b.origin.1 += f64::from(h) / 2.0 - center.1 * exact;
         for shift in [-360.0, 0.0, 360.0] {
             // Areas that lie across an edge are drawn in one piece, up to half around the earth.
-            if left > shift + 540.0 || left + wide < shift - 180.0 {
+            if alone && shift != 0.0 {
+                continue;
+            }
+            if !alone && (left > shift + 540.0 || left + wide < shift - 180.0) {
                 continue;
             }
             b.origin.0 = middle.0 + (shift - left) * exact;
@@ -150,6 +156,60 @@ impl Brush<'_> {
         let _ = self
             .window
             .paint_image(place, place, Corners::default(), image, 0, false);
+    }
+
+    /// A picture with its upper left corner at this place, so many units wide and high.
+    pub fn picture(&mut self, from: (f32, f32), size: (f32, f32), image: Arc<RenderImage>) {
+        let to = self.at((from.0 + size.0, from.1 + size.1));
+        let place = Bounds::from_corners(self.at(from), to);
+        let _ = self
+            .window
+            .paint_image(place, place, Corners::default(), image, 0, false);
+    }
+
+    /// Areas in one color. What an even number of them covers is left out.
+    pub fn areas(&mut self, parts: &[Vec<(f32, f32)>], color: impl Into<Hsla>) {
+        if let Some(path) = self.area_path(parts) {
+            self.window.paint_path(path, color.into());
+        }
+    }
+
+    fn area_path(&self, parts: &[Vec<(f32, f32)>]) -> Option<Path> {
+        let mut path = PathBuilder::fill();
+        for part in parts.iter().filter(|p| p.len() > 2) {
+            let points: Vec<_> = part.iter().map(|p| self.at(*p)).collect();
+            path.add_polygon(&points, true);
+        }
+        path.build().ok()
+    }
+
+    /// The same for many corners that stay as they are: they are only prepared again when the map moves.
+    pub fn kept_areas(&mut self, parts: &Rc<Vec<Vec<(f32, f32)>>>, color: impl Into<Hsla>) {
+        type Key = (Rc<Vec<Vec<(f32, f32)>>>, Point<Pixels>, u32);
+        thread_local! {
+            static READY: RefCell<Vec<(Key, Path)>> = const { RefCell::new(Vec::new()) };
+        }
+        let (origin, scale) = (self.at((0.0, 0.0)), self.scale.to_bits());
+        let same = |k: &Key| Rc::ptr_eq(&k.0, parts) && k.1 == origin && k.2 == scale;
+        let path = READY.with_borrow_mut(|ready| {
+            if let Some((_, path)) = ready.iter().find(|r| same(&r.0)) {
+                return Some(path.clone());
+            }
+            let path = self.area_path(parts)?;
+            if ready.len() > 3 {
+                ready.remove(0);
+            }
+            ready.push(((parts.clone(), origin, scale), path.clone()));
+            Some(path)
+        });
+        if let Some(path) = path {
+            self.window.paint_path(path, color.into());
+        }
+    }
+
+    /// Lines that were cut by [`crate::world::Face::line`], this wide in pixels.
+    pub fn lines(&mut self, parts: &[Vec<(f32, f32)>], width: f32, color: impl Into<Hsla>) {
+        self.shapes(parts, Some(width), None, color);
     }
 
     /// What can be seen, in units: left, top, right and bottom.
@@ -414,7 +474,7 @@ fn unrolled(parts: &[Vec<(f32, f32)>]) -> Vec<(f32, f32)> {
 }
 
 /// One polygon per line, in tenths of a degree.
-fn outline() -> &'static [Vec<(f32, f32)>] {
+pub fn outline() -> &'static [Vec<(f32, f32)>] {
     static LAND: OnceLock<Vec<Vec<(f32, f32)>>> = OnceLock::new();
     LAND.get_or_init(|| {
         let number = |text: &str| text.parse::<f32>().map(|n| n / 10.0).ok();

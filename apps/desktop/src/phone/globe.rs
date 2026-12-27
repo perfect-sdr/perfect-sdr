@@ -13,6 +13,7 @@ use crate::station::*;
 use crate::streets;
 use crate::theme::*;
 use crate::words::prelude::*;
+use crate::world::{Face, ROUND};
 
 /// A finger that is this many pixels beside a mark still means it.
 const REACH: f32 = 34.0;
@@ -37,6 +38,8 @@ pub struct Globe {
     pub largest: f32,
     /// What can be seen at most, from the top to the bottom.
     pub edges: (f32, f32),
+    /// The map around a station: it ends all around and is not repeated beside itself.
+    pub alone: bool,
     /// How many pixels at the bottom are covered. The map can be moved up by so many more.
     pub covered: f32,
 }
@@ -49,6 +52,7 @@ impl Default for Globe {
             usual: ((180.0, 90.0), 70.0),
             largest: LARGEST,
             edges: (TOP, BOTTOM),
+            alone: false,
             covered: 0.0,
         }
     }
@@ -62,6 +66,9 @@ fn far(way: Point<Pixels>) -> bool {
 impl Globe {
     /// The middle and the pixels for a degree in an area of this size.
     pub fn view(&self, (w, h): (f32, f32)) -> ((f64, f64), f32) {
+        if self.alone {
+            return self.view_alone((w, h));
+        }
         let (usual, degrees) = self.usual;
         // Not smaller than the whole world.
         let least = w / 360.0;
@@ -76,6 +83,36 @@ impl Globe {
             false => (top + bottom) / 2.0,
         };
         ((x.rem_euclid(360.0), y), scale)
+    }
+
+    /// The same for a map that is not repeated: it cannot be moved out of sight.
+    fn view_alone(&self, (w, h): (f32, f32)) -> ((f64, f64), f32) {
+        let (left, top, wide, high) = ROUND;
+        let h = (h - self.covered).max(1.0);
+        let least = (w / wide).min(h / high);
+        let scale = self.scale.unwrap_or(least);
+        let scale = scale.clamp(least, self.largest.max(least));
+        let middle = (left + wide / 2.0, top + high / 2.0);
+        // The middle of the whole area is lower than that of the part in sight.
+        let lower = f64::from(self.covered / scale / 2.0);
+        let (x, y) = match self.center {
+            Some((x, y)) => (x, y - lower),
+            None => (middle.0.into(), middle.1.into()),
+        };
+        let within = |v: f64, middle: f32, size: f32, area: f32| {
+            let room = f64::from((size - area / scale).max(0.0) / 2.0);
+            v.clamp(f64::from(middle) - room, f64::from(middle) + room)
+        };
+        let y = within(y, middle.1, high, h);
+        ((within(x, middle.0, wide, w), y + lower), scale)
+    }
+
+    /// Follows the choice of the map. Another one starts from the beginning.
+    pub fn use_face(&mut self, face: &Face) {
+        if self.alone == face.is_flat() {
+            self.alone = !face.is_flat();
+            (self.center, self.scale) = (None, None);
+        }
     }
 
     fn pan(&mut self, area: (f32, f32), (dx, dy): (f32, f32)) {
@@ -100,7 +137,10 @@ impl Globe {
     fn away(&self, area: (f32, f32), at: (f32, f32), place: (f32, f32)) -> f32 {
         let (center, scale) = self.view(area);
         // The short way around the earth.
-        let x = (f64::from(place.0) - center.0 + 180.0).rem_euclid(360.0) - 180.0;
+        let mut x = f64::from(place.0) - center.0;
+        if !self.alone {
+            x = (x + 180.0).rem_euclid(360.0) - 180.0;
+        }
         let y = f64::from(place.1) - center.1;
         (x as f32 * scale - at.0).hypot(y as f32 * scale - at.1)
     }
@@ -203,7 +243,10 @@ impl Station {
         self.globe().pan(area, (0.0, 0.0));
         let ((x, y), scale) = self.globe().view(area);
         Some((
-            (x + f64::from(at.0 / scale)).rem_euclid(360.0),
+            match self.globe().alone {
+                true => x + f64::from(at.0 / scale),
+                false => (x + f64::from(at.0 / scale)).rem_euclid(360.0),
+            },
             y + f64::from(at.1 / scale),
         ))
     }
@@ -272,7 +315,7 @@ impl Station {
                 .absolute()
                 .size_full(),
             )
-            .child(globe(move |area| view.view(area), paint))
+            .child(globe(view.alone, move |area| view.view(area), paint))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, event: &MouseDownEvent, _, _| {
@@ -362,6 +405,26 @@ mod tests {
         assert_eq!(globe.view(AREA), ((180.0, 88.0), AREA.0 / 360.0));
         globe.zoom(AREA, (0.0, 0.0), 1e6);
         assert_eq!(globe.view(AREA).1, LARGEST);
+    }
+
+    #[test]
+    fn the_map_around_a_station_stays_in_sight() {
+        let mut globe = Globe {
+            alone: true,
+            ..Default::default()
+        };
+        let ((x, y), scale) = globe.view(AREA);
+        assert_eq!((x, y), (180.0, 90.0));
+        assert!((scale - AREA.0 / ROUND.2).abs() < 1e-6);
+        globe.pan(AREA, (5_000.0, 5_000.0));
+        assert_eq!(globe.view(AREA).0, (180.0, 90.0));
+        globe.zoom(AREA, (0.0, 0.0), 4.0);
+        globe.pan(AREA, (50_000.0, 0.0));
+        let ((x, _), scale) = globe.view(AREA);
+        assert!((x as f32 - AREA.0 / scale / 2.0 - ROUND.0).abs() < 0.1);
+        // The other map starts from the beginning.
+        globe.use_face(&Face::Flat);
+        assert!(globe.center.is_none() && !globe.alone);
     }
 
     #[test]

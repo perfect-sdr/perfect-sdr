@@ -276,14 +276,7 @@ impl Station {
         }
         let upright = self.is_upright();
         let (chosen, narrow) = (self.map_band(), self.window.0 < wide(1250.0));
-        let bands = BANDS.iter().enumerate().map(|(i, b)| {
-            // The unit is once enough.
-            let short = b.name.trim_end_matches(" m");
-            (i, if i == chosen { b.name } else { short })
-        });
-        let bands = Self::segments("map band", bands, Some(chosen), cx, |s, i| {
-            s.set_option("Map band", BANDS[i].name)
-        });
+        let views = self.view_segments(cx);
         let open = self.tablet.sheet;
         let map_name = if narrow { "Map" } else { "On the map" };
         let pages_name = if narrow { "Web" } else { "Web pages" };
@@ -297,7 +290,7 @@ impl Station {
                     .line_height(px(wide(32.0)))
                     .text_color(rgb(hue().text_strong)),
             )
-            .when(!upright, |d| d.child(bands))
+            .when(!upright, |d| d.child(views))
             .child(div().flex_1())
             .child(self.sheet_button(
                 "propagation map",
@@ -324,17 +317,29 @@ impl Station {
                     .named("Update")
                     .on_click(Self::act(cx, Self::update_propagation)),
             );
+        let strip = |content: Stateful<Div>| {
+            let strip = div().flex_none().px(px(tight(12.0))).pb(px(tight(10.0)));
+            strip.child(content).into_any_element()
+        };
+        let views = upright.then(|| strip(self.view_segments(cx)));
+        if let Some(view) = self.air_view(cx) {
+            let body = column()
+                .flex_1()
+                .min_h_0()
+                .px(px(tight(12.0)))
+                .pb(px(tight(12.0)))
+                .child(view.flex_1());
+            return std::iter::once(head.into_any_element())
+                .chain(views)
+                .chain([body.into_any_element()])
+                .collect();
+        }
         let second = upright.then(|| {
             let bands = BANDS.iter().enumerate().map(|(i, b)| (i, b.name));
             let bands = Self::segments("map band", bands, Some(chosen), cx, |s, i| {
                 s.set_option("Map band", BANDS[i].name)
             });
-            div()
-                .flex_none()
-                .px(px(tight(12.0)))
-                .pb(px(tight(10.0)))
-                .child(bands)
-                .into_any_element()
+            strip(bands)
         });
         let map = self.conditions_map(cx);
         let left = column().child(map).child(
@@ -374,6 +379,7 @@ impl Station {
             .child(verdict)
             .child(self.band_card(cx));
         std::iter::once(head.into_any_element())
+            .chain(views)
             .chain(second)
             .chain([sides(upright, left, right)])
             .collect()

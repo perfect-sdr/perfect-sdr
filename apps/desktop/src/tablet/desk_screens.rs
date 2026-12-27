@@ -683,6 +683,7 @@ impl Station {
         };
         let head = self
             .head(Some("Propagation"), cx)
+            .child(self.view_segments(cx))
             .child(div().flex_1())
             .child(
                 pill("load", "Load again", false).on_click(Self::act(cx, Self::update_propagation)),
@@ -694,6 +695,10 @@ impl Station {
                 cx,
             ))
             .child(list("web pages", "Web pages", Sheet::WebPages, cx));
+        if let Some(view) = self.air_view(cx) {
+            let body = body().child(view.flex_1().min_w_0());
+            return vec![head.into_any_element(), body.into_any_element()];
+        }
         let map = match self.is_out(Module::PropagationMap) {
             true => self.away(vec![Module::PropagationMap], cx),
             false => {
