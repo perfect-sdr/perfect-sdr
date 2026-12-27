@@ -19,7 +19,7 @@ use gpui::{
     MouseMoveEvent, MouseUpEvent, Pixels, PlatformInput, Point, ScrollDelta, ScrollEvent,
     WeakEntity, Window, point, px,
 };
-use perfect_sdr_engine::{MAX_CORRECTION, Recording, WEB_PAGE, belongs_to_others, usb};
+use perfect_sdr_engine::{MAX_CORRECTION, Recording, WEB_PAGE, belongs_to_others, is_remote, usb};
 use perfect_sdr_entity::{Class, Filter, List, band_name};
 use perfect_sdr_logbook::{Card, Contact as Entry, Count, Stats, fields, new_id};
 use perfect_sdr_orbit::Location;
@@ -134,8 +134,8 @@ const TOOLS: &[Tool] = &[
                 "string",
                 "Its id from state, 'usb' for the first one that is plugged in, an address of state such as usb:SERIAL or \
                  usb:hackrf, host:port of an rtl_tcp server, pluto://host of a Pluto (?rx=2&tx=2 for its second sockets), sdr://host:port of a SpyServer, such as those in \
-                 public_radios, kiwi://host:port of a KiwiSDR, hl2://host of a Hermes Lite 2 or tci://host:port of a \
-                 program with TCI. \
+                 public_radios, kiwi://host:port of a KiwiSDR, hl2://host of a Hermes Lite 2 tci://host:port of a program with TCI \
+                 or station://host:port of a remote station. \
                  Default: the radio of the selected receiver",
             ),
             (
@@ -148,6 +148,11 @@ const TOOLS: &[Tool] = &[
                 "address",
                 "string",
                 "For change_address: the new address as host, host:port or with its kind before it, such as sdr://host:port or pluto://host. The radio keeps its settings",
+            ),
+            (
+                "password",
+                "string",
+                "For connect: the password of a remote station. Only needed the first time",
             ),
             (
                 "gain",
@@ -359,6 +364,18 @@ const TOOLS: &[Tool] = &[
             ("record", "string", "Sound (default), Spectrum or Both"),
             ("repeat", "string", "Once (default), Daily or Weekly"),
         ],
+    ),
+    tool(
+        "remote_stations",
+        true,
+        "Remote stations in this network: computers beside a radio that run perfect-sdr-station. If searching is true, ask \
+         again in a second. Connect one with radio, its address and its password. One outside of the network is not \
+         found, but can be connected by its address. The option Remote station data says how much it sends.",
+        &[(
+            "search",
+            "boolean",
+            "Look for them again. Default: only if that was not done yet",
+        )],
     ),
     tool(
         "public_radios",
@@ -1537,6 +1554,10 @@ impl Station {
                 let list = (whole("number")?, whole("after")?, count);
                 return self.ft8_command(given.text("action")?.as_deref(), place, list);
             }
+            "remote_stations" => {
+                let search = given.truth("search")?;
+                return Ok(self.remote_json(search.unwrap_or(!self.distant.was_searched())));
+            }
             "public_radios" => {
                 self.load_shared();
                 let wanted = given.text("find")?.unwrap_or_default();
@@ -2205,10 +2226,14 @@ impl Station {
         let wanted = given.text("radio")?;
         let action = given.text("action")?;
         let address = given.text("address")?;
+        let password = given.text("password")?;
         if action.as_deref() == Some("connect") {
             let wanted = wanted.ok_or("connect needs a radio")?;
             let before = self.radios.len();
-            if self.connected(Some(wanted.clone())).is_ok() {
+            if password.is_some() && is_remote(&wanted) {
+                // It may be connected already, with a wrong password.
+                self.connect_station(&wanted, password.as_deref())?;
+            } else if self.connected(Some(wanted.clone())).is_ok() {
                 // Nothing to do.
             } else if let Some(device) = wanted.parse::<usize>().ok().filter(|d| self.offered(*d)) {
                 if DEVICES[device].sample.is_none() && self.address(device).is_empty() {
@@ -2217,6 +2242,8 @@ impl Station {
                 self.connect(device);
             } else if wanted.starts_with("http") && wanted.contains("://") {
                 return Err(WEB_PAGE.into());
+            } else if is_remote(&wanted) {
+                self.connect_station(&wanted, None)?;
             } else if belongs_to_others(&wanted) {
                 self.connect_shared(&wanted);
             } else if wanted == "usb" || usb::is_address(&wanted) || wanted.contains(':') {

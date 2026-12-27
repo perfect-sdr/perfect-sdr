@@ -5,7 +5,7 @@
 use std::net::Ipv6Addr;
 
 use gpui::{Context, Div, Stateful, div, prelude::*, px, rgb};
-use perfect_sdr_engine::{Connection, full_address, pluto, scheme, spyserver, usb};
+use perfect_sdr_engine::{Connection, full_address, is_remote, pluto, scheme, spyserver, usb};
 use perfect_sdr_orbit::Location;
 
 use super::kit::*;
@@ -94,6 +94,10 @@ impl Station {
             }
             _ => address,
         };
+        if is_remote(&address) && self.station_access(&address).password.is_empty() {
+            self.show_remote();
+            return self.choose_remote(&address);
+        }
         self.connect_again(&address);
     }
 
@@ -168,6 +172,7 @@ impl Station {
         if place(self, new).is_some() || used(self, new).is_some() {
             return Err("Another radio in the list has this address already");
         }
+        self.move_password(old, new);
         if let Some(before) = before {
             self.config.used[before].0 = new.to_string();
         }
@@ -252,6 +257,8 @@ impl Station {
                 self.texts.insert(NEW, String::new());
                 if self.dialog == Some(Dialog::Radios) || self.tablet.adds_radio() {
                     self.directory.open = false;
+                    self.distant.open = false;
+                    self.texts.insert(crate::remote::PASSWORD, String::new());
                     self.dialog = None;
                     self.tablet.leave();
                     self.show(Screen::Receive);
@@ -268,6 +275,9 @@ impl Station {
         }
         if self.directory.open {
             return self.shared_page(cx);
+        }
+        if self.distant.open {
+            return self.remote_page(cx);
         }
         let mut content = Vec::new();
         let connected: Vec<_> = self
@@ -337,6 +347,12 @@ impl Station {
                 .into_any_element(),
         );
         content.push(self.deed_line("Public radios", "On the internet", cx, Self::open_directory));
+        content.push(self.deed_line(
+            crate::remote::PAGE,
+            "With a password",
+            cx,
+            Self::show_remote,
+        ));
         content.extend(self.radios_before(cx));
         if !self.radios.iter().any(Radio::is_sample) {
             content.push(self.deed_line("Try with sample signals", "", cx, |s| {
@@ -567,6 +583,7 @@ impl Station {
     }
 
     pub fn forget_address(&mut self, address: &str) {
+        self.forget_password(address);
         self.config.used.retain(|u| !config::is_same(&u.0, address));
         let place = (0..ADDRESSES.len()).find(|d| config::is_same(self.address(*d), address));
         if let Some(device) = place {

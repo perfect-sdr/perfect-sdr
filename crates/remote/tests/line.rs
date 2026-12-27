@@ -1,0 +1,189 @@
+// SPDX-License-Identifier: MPL-2.0
+
+//! A door and whoever comes to it, over the network of this computer.
+
+use std::io::{ErrorKind, Read, Write};
+use std::net::{Ipv4Addr, TcpListener, TcpStream};
+use std::time::{Duration, Instant};
+
+use perfect_sdr_remote::{About, Door, Link, Message, Report, Wave, dial};
+
+const PASSWORD: &str = "abcd-efgh-ijkm";
+
+fn about(name: &str) -> About {
+    About {
+        name: name.into(),
+        version: "1.0".into(),
+    }
+}
+
+fn door() -> (Door, String) {
+    let door = Door::open(
+        (Ipv4Addr::LOCALHOST, 0).into(),
+        PASSWORD,
+        about("Shack"),
+        false,
+    )
+    .unwrap();
+    let address = format!("station://{}", door.address());
+    (door, address)
+}
+
+fn meet() -> (Door, Link, Link) {
+    let (door, address) = door();
+    let (app, station) = dial(&address, PASSWORD, about("Phone")).unwrap();
+    assert_eq!(station, about("Shack"));
+    let (guest, who) = door.next(Duration::from_secs(5)).unwrap();
+    assert_eq!(who, about("Phone"));
+    (door, app, guest)
+}
+
+fn failure(address: &str, password: &str) -> std::io::Error {
+    match dial(address, password, about("Phone")) {
+        Ok(_) => panic!("came in with {password}"),
+        Err(e) => e,
+    }
+}
+
+#[test]
+fn both_hear_each_other() {
+    let (_door, mut app, mut station) = meet();
+    app.say(Message::Goodbye("one".into()));
+    app.say(Message::Goodbye("two".into()));
+    station.say(Message::Goodbye("three".into()));
+    assert_eq!(station.hear().unwrap(), Message::Goodbye("one".into()));
+    assert_eq!(station.hear().unwrap(), Message::Goodbye("two".into()));
+    assert_eq!(app.hear().unwrap(), Message::Goodbye("three".into()));
+}
+
+#[test]
+fn a_quiet_line_stays_open_and_a_closed_one_is_noticed() {
+    let (_door, mut app, station) = meet();
+    // Longer than a dead line is waited for.
+    let late = station.mouth();
+    let talk = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(6));
+        late.say(Message::Goodbye("still here".into()));
+    });
+    assert_eq!(app.hear().unwrap(), Message::Goodbye("still here".into()));
+    talk.join().unwrap();
+    drop(station);
+    let error = app.hear().unwrap_err();
+    assert!(error.to_string().contains("broken"), "{error}");
+    assert!(app.mouth().is_dead());
+}
+
+#[test]
+fn a_wrong_password_stays_outside() {
+    let (door, address) = door();
+    let error = failure(&address, "abcd-efgh-ijkn");
+    assert_eq!(error.kind(), ErrorKind::PermissionDenied);
+    assert!(error.to_string().contains("password"), "{error}");
+    assert_eq!(failure(&address, " ").kind(), ErrorKind::PermissionDenied);
+    assert!(door.next(Duration::from_millis(100)).is_none());
+    // The right one still comes in, until there were too many wrong ones.
+    let (link, _) = dial(&address, PASSWORD, about("Phone")).unwrap();
+    drop(link);
+    let _ = door.next(Duration::from_secs(5)).unwrap();
+    for _ in 0..5 {
+        failure(&address, "wrong password");
+    }
+    let error = failure(&address, PASSWORD);
+    assert!(error.to_string().contains("too many"), "{error}");
+}
+
+#[test]
+fn nobody_else_gets_an_answer() {
+    let (_door, address) = door();
+    let address = address.trim_start_matches("station://");
+    let mut browser = TcpStream::connect(address).unwrap();
+    browser.write_all(b"GET / HTTP/1.1\r\n\r\n").unwrap();
+    let mut answer = Vec::new();
+    let _ = browser.read_to_end(&mut answer);
+    assert!(answer.is_empty(), "{answer:?}");
+    let mut newer = TcpStream::connect(address).unwrap();
+    newer.write_all(b"PSDRrem\x02").unwrap();
+    newer.read_to_end(&mut answer).unwrap();
+    assert_eq!(answer, [3]);
+}
+
+#[test]
+fn says_what_is_wrong_with_an_address() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = format!("station://{}", listener.local_addr().unwrap());
+    let other = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let _ = stream.write_all(b"RTL0\0\0\0\x05\0\0\0\x1d");
+    });
+    let error = failure(&address, PASSWORD);
+    assert!(error.to_string().contains("no remote station"), "{error}");
+    other.join().unwrap();
+    let error = failure(&address, PASSWORD);
+    assert_eq!(error.kind(), ErrorKind::ConnectionRefused);
+    assert!(error.to_string().contains("no remote station runs"));
+}
+
+/// Somebody who listens on the way and changes one bit.
+#[test]
+fn a_changed_message_ends_the_line() {
+    let (door, address) = door();
+    let station = address.trim_start_matches("station://").to_string();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let middle = format!("station://{}", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        let (app, _) = listener.accept().unwrap();
+        let there = TcpStream::connect(station).unwrap();
+        let (mut from_app, mut to_station) = (app.try_clone().unwrap(), there.try_clone().unwrap());
+        std::thread::spawn(move || std::io::copy(&mut from_app, &mut to_station));
+        let (mut from_station, mut to_app) = (there, app);
+        let mut seen = 0;
+        let mut bytes = [0; 4096];
+        while let Ok(count @ 1..) = from_station.read(&mut bytes) {
+            // Long after the greeting.
+            if seen < 2_000 && seen + count >= 2_000 {
+                bytes[2_000 - seen - 1] ^= 4;
+            }
+            seen += count;
+            if to_app.write_all(&bytes[..count]).is_err() {
+                break;
+            }
+        }
+    });
+    let (mut app, _) = dial(&middle, PASSWORD, about("Phone")).unwrap();
+    let (guest, _) = door.next(Duration::from_secs(5)).unwrap();
+    for _ in 0..200 {
+        guest.say(Message::Goodbye("a message".into()));
+    }
+    let error = loop {
+        match app.hear() {
+            Ok(message) => assert_eq!(message, Message::Goodbye("a message".into())),
+            Err(e) => break e,
+        }
+    };
+    assert_eq!(error.kind(), ErrorKind::InvalidData, "{error}");
+}
+
+/// What nobody fetches must not pile up, and what is important still arrives.
+#[test]
+fn a_slow_network_loses_sound_but_no_orders() {
+    let (_door, mut app, station) = meet();
+    let sound = Message::Sound(Report {
+        level_db: -50.0,
+        open: true,
+        wave: Wave::Plain(vec![1; 48_000]),
+    });
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_millis(2_500) {
+        for _ in 0..5 {
+            station.say(sound.clone());
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    station.say(Message::Goodbye("an order".into()));
+    let mut heard = 0;
+    while app.hear().unwrap() != Message::Goodbye("an order".into()) {
+        heard += 1;
+    }
+    let dropped = station.mouth().dropped();
+    assert!(dropped > 50, "{dropped} left out, {heard} heard");
+}

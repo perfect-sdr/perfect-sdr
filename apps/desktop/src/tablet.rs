@@ -20,6 +20,7 @@ mod logbook;
 pub mod qsl;
 pub mod quick_log;
 mod recordings;
+mod remote;
 mod rotator;
 mod sat_menus;
 mod sat_page;
@@ -149,6 +150,8 @@ pub enum Sheet {
     AddRadio,
     /// The radios that others share.
     SharedRadios,
+    /// A station somewhere else.
+    Remote,
     /// The address of a radio that is there already.
     EditRadio,
     /// What can be done with this radio.
@@ -216,7 +219,10 @@ impl Tablet {
 
     /// Whether the sheet to connect a radio is open.
     pub fn adds_radio(&self) -> bool {
-        matches!(self.sheet, Some(Sheet::AddRadio | Sheet::SharedRadios))
+        matches!(
+            self.sheet,
+            Some(Sheet::AddRadio | Sheet::SharedRadios | Sheet::Remote)
+        )
     }
 
     /// Whether the sheet to change the address of a radio is open.
@@ -1155,6 +1161,7 @@ impl Station {
             Sheet::Plan => (Stands::Middle, 560.0, self.plan_sheet(cx)),
             Sheet::AddRadio => (Stands::Middle, 520.0, self.add_radio_sheet(cx)),
             Sheet::SharedRadios => (Stands::Middle, 640.0, self.shared_radios_sheet(cx)),
+            Sheet::Remote => (Stands::Middle, 520.0, self.remote_sheet(cx)),
             Sheet::EditRadio => (Stands::Middle, 520.0, self.edit_radio_sheet(cx)),
             Sheet::Pane(device) => {
                 let content = self.pane_sheet(device, cx)?;
@@ -1393,6 +1400,7 @@ mod tests {
             (Screen::Receive, Some(Page::Recordings), Sheet::Plan),
             (Screen::Receive, Some(Page::Settings), Sheet::AddRadio),
             (Screen::Receive, Some(Page::Settings), Sheet::SharedRadios),
+            (Screen::Receive, Some(Page::Settings), Sheet::Remote),
         ] {
             app.press(120, |s| {
                 s.show(screen);

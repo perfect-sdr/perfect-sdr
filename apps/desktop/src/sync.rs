@@ -21,6 +21,7 @@ use crate::journal;
 use crate::mcp;
 use crate::orbit_data::agent;
 use crate::own;
+use crate::remote;
 use crate::scope::Palette;
 use crate::station::*;
 use crate::themes;
@@ -42,12 +43,13 @@ pub const PLACES: &[&str] = &[HERE, FOLDER, SERVER, GOOGLE];
 /// The text that is never shown, never told to other programs and not in the settings file.
 pub const PASSWORD: &str = "Server password";
 /// All texts of this kind.
-pub const SECRETS: [&str; 5] = [
+pub const SECRETS: [&str; 6] = [
     PASSWORD,
     transceiver::PASSWORD,
     mcp::PASSWORD,
     crate::lookup::KEY,
     crate::lookup::PASSWORD,
+    remote::PASSWORD,
 ];
 /// The texts that say where the data goes.
 const FIELDS: [&str; 4] = ["Sync folder", "Server address", "Server user", PASSWORD];
@@ -176,6 +178,8 @@ struct Accounts {
     /// For HamQTH and QRZ.com.
     hamqth: String,
     qrz: String,
+    /// Of remote stations, by address.
+    stations: BTreeMap<String, String>,
     /// Lasting access to the files of the app in Google Drive.
     google: String,
 }
@@ -202,6 +206,12 @@ impl Accounts {
             mcp: text("mcp_password"),
             hamqth: text("hamqth_key"),
             qrz: text("qrz_password"),
+            stations: all["stations"]
+                .as_object()
+                .into_iter()
+                .flatten()
+                .filter_map(|(address, p)| Some((address.clone(), p.as_str()?.to_string())))
+                .collect(),
             google: text("google"),
         }
     }
@@ -211,6 +221,7 @@ impl Accounts {
             "server_password": self.password, "transceiver_password": self.transceiver,
             "mcp_password": self.mcp, "google": self.google,
             "hamqth_key": self.hamqth, "qrz_password": self.qrz,
+            "stations": self.stations,
         })
         .to_string();
         config::write_private(path, &text)
@@ -461,6 +472,7 @@ impl Station {
         );
         self.texts.insert(crate::lookup::KEY, key);
         self.texts.insert(crate::lookup::PASSWORD, password);
+        self.distant.passwords = self.shared.accounts.stations.clone();
         if Accounts::path().is_some_and(|p| had_own_server(&p)) {
             self.forget_own_server();
         }
@@ -575,6 +587,7 @@ impl Station {
             mcp: self.text(mcp::PASSWORD).into(),
             hamqth: self.text(crate::lookup::KEY).into(),
             qrz: self.text(crate::lookup::PASSWORD).into(),
+            stations: self.distant.passwords.clone(),
             google: self.shared.accounts.google.clone(),
         };
         if self.shared.accounts != accounts {
@@ -1018,6 +1031,7 @@ mod tests {
             hamqth: "e".into(),
             qrz: "f".into(),
             google: "c".into(),
+            stations: BTreeMap::from([("station://shack.local:7388".into(), "e".into())]),
         };
         accounts.save(&path).unwrap();
         accounts.save(&path).unwrap();

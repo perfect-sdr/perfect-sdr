@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use dns_lookup::{AddrInfoHints, getaddrinfo};
 
-use crate::{devices, file, hermes, kiwi, pluto, rtl_tcp, spyserver, tci};
+use crate::{devices, file, hermes, kiwi, pluto, rtl_tcp, spyserver, station, tci};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(4);
 
@@ -18,15 +18,16 @@ pub const WEB_PAGE: &str =
     "this is a web page and opens in a browser, not a radio that sends its signal to programs";
 
 /// How the addresses of the kinds of radios on the network begin, except for `rtl_tcp`, and their usual ports.
-const SCHEMES: [(&str, u16); 4] = [
+const SCHEMES: [(&str, u16); 5] = [
     (spyserver::SCHEME, spyserver::DEFAULT_PORT),
     (kiwi::SCHEME, kiwi::DEFAULT_PORT),
     (hermes::SCHEME, hermes::DEFAULT_PORT),
     (tci::SCHEME, tci::DEFAULT_PORT),
+    (station::SCHEME, station::DEFAULT_PORT),
 ];
 
 /// The beginning of an address that tells the kind of radio, and what follows it: `sdr://` for a SpyServer, `kiwi://` for
-/// a KiwiSDR, `hl2://` for a Hermes Lite 2 and `tci://` for the TCI protocol. `None` is another address, such as that of
+/// a KiwiSDR, `hl2://` for a Hermes Lite 2, `tci://` for the TCI protocol and `station://` for a remote station. `None` is another address, such as that of
 /// an `rtl_tcp` server.
 pub fn scheme(address: &str) -> Option<(&'static str, &str)> {
     if let Some(rest) = spyserver::without_scheme(address) {
@@ -200,6 +201,9 @@ mod tests {
         assert_eq!(full_address("KIWI://Kiwi.local/"), "kiwi://kiwi.local:8073");
         assert_eq!(full_address("hl2://10.0.0.7"), "hl2://10.0.0.7:1024");
         assert_eq!(full_address("tci://pc:40001"), "tci://pc:40001");
+        for address in ["station://Shack.local", " STATION://shack.local:7388/"] {
+            assert_eq!(full_address(address), "station://shack.local:7388");
+        }
         for same in [
             "pluto://radio.local?rx=3",
             "http://radio.local:8901/",

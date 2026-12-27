@@ -14,6 +14,7 @@ mod history;
 mod pace;
 mod pictures;
 mod play;
+mod remote;
 mod sample;
 pub mod scan;
 mod slots;
@@ -33,8 +34,8 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime};
 
 pub use audio::{
-    AudioOutput, AudioReceiver, Delay, Device as SoundDevice, Ear, OutputState, Over, OverState,
-    Playback, Recording, Side, Sound, Voice, Wish, use_no_devices,
+    AudioOutput, AudioReceiver, Delay, Device as SoundDevice, Ear, Microphone, OutputState, Over,
+    OverState, Playback, Recording, Side, Sound, Voice, Wish, microphones, use_no_devices,
 };
 use examine::Examiner;
 pub use examine::{Examination, Examined, Progress};
@@ -50,16 +51,22 @@ pub use perfect_sdr_dsp::qo100::{Lock as BeaconLock, Report as TransponderReport
 pub use perfect_sdr_dsp::sstv::{Mode as PictureMode, Picture};
 use perfect_sdr_dsp::{AUDIO_RATE, Complex32, Demodulator, OffsetFilter, Spectrum};
 pub use perfect_sdr_dsp::{Agc, Mode, Notch, Processing, Window};
+pub use perfect_sdr_remote::{
+    Found as FoundStation, Quality, find as find_stations, is_address as is_remote,
+};
 pub use perfect_sdr_source::devices as usb;
 pub use perfect_sdr_source::file::{Tape, address as file_address};
 pub use perfect_sdr_source::pluto;
 pub use perfect_sdr_source::send::{SendInfo, Transmitter};
 use perfect_sdr_source::{Control, Reach, SampleStream};
 pub use perfect_sdr_source::{DIRECT_BELOW, Gain, Rate, ReceiverInfo};
-pub use perfect_sdr_source::{WEB_PAGE, belongs_to_others, full_address, scheme, spyserver};
+pub use perfect_sdr_source::{
+    WEB_PAGE, belongs_to_others, full_address, scheme, spyserver, station as remote_address,
+};
 pub use pictures::ReceivedPicture;
 use pictures::{Order, Television};
 pub use play::{Band, band_in, has_two_channels, play, seconds_of};
+pub use remote::Access;
 pub use sample::{SAMPLE_FREQUENCY, SAMPLE_NAME, sample_recording};
 use slots::{Rows, SLOT_DRIFT, Slots};
 pub use slots::{SLOT_ROW, Slot, SlotChannel};
@@ -247,6 +254,10 @@ pub struct Status {
     pub kept: Option<(Instant, Instant)>,
     /// When what is heard now was received, if it is not the present.
     pub past: Option<Instant>,
+    /// The last [`Engine::mark`] before which everything is done.
+    pub mark: u64,
+    /// How often frequency or mode were changed at a remote station and not by this engine.
+    pub turned: u64,
 }
 
 /// One line of the waterfall.
@@ -329,6 +340,8 @@ enum Command {
     History(Duration, Duration),
     Rewind(Option<Instant>),
     Transponder(Option<f64>),
+    Access(Access),
+    Mark(u64),
     Shutdown,
 }
 
@@ -368,12 +381,14 @@ impl Engine {
             spectrum: spectrum(&settings),
             heard: Spectrum::new(AUDIO_RATE, HEARD_BINS, 12.0, Window::Hann),
             settings,
+            mark: 0,
             shared: shared.clone(),
             audio,
             samples_audio: Vec::new(),
             unheard: Vec::new(),
             session: None,
             reconnect: Arc::new(AtomicBool::new(true)),
+            access: Arc::default(),
             fixed: None,
             rates: Vec::new(),
             is_shared: false,
@@ -418,13 +433,23 @@ impl Engine {
         )
     }
 
-    /// Connects to `usb`, `usb:SERIAL`, an `rtl_tcp` server or the `file:PATH` of a recording and keeps trying until [`Engine::disconnect`].
+    /// Connects to `usb`, `usb:SERIAL`, an `rtl_tcp` server, a `station://` or the `file:PATH` of a recording and keeps trying until [`Engine::disconnect`].
     pub fn connect(&self, address: &str) {
         self.send(Command::Connect(address.to_string()));
     }
 
     pub fn disconnect(&self) {
         self.send(Command::Disconnect);
+    }
+
+    /// Password and amount of data for a remote station. The password counts from the next attempt to connect on.
+    pub fn set_access(&self, access: Access) {
+        self.send(Command::Access(access));
+    }
+
+    /// Notes a number in [`Status::mark`] when everything asked for before is done.
+    pub fn mark(&self, number: u64) {
+        self.send(Command::Mark(number));
     }
 
     /// Receives this frequency (Hz) and moves the band if needed.
@@ -662,6 +687,7 @@ fn demodulator(settings: &Settings) -> Demodulator {
 enum Event {
     Connected(ReceiverInfo, Box<dyn Control>),
     Samples(Vec<Complex32>),
+    Remote(remote::Heard),
     /// Why, and whether it is tried again.
     Lost(String, bool),
 }
@@ -673,10 +699,12 @@ struct Session {
     stop: Arc<AtomicBool>,
     dropped: Arc<AtomicU64>,
     control: Option<Box<dyn Control>>,
+    /// What is said to a remote station.
+    talk: Option<remote::Talk>,
 }
 
 impl Session {
-    fn open(address: String, again: Arc<AtomicBool>) -> Self {
+    fn open(address: String, again: Arc<AtomicBool>, access: Arc<Mutex<Access>>) -> Self {
         let server = address.clone();
         // About a second of samples.
         let (sender, events) = sync_channel(128);
@@ -685,7 +713,10 @@ impl Session {
         let (stop2, dropped2) = (stop.clone(), dropped.clone());
         std::thread::Builder::new()
             .name("sdr-receive".into())
-            .spawn(move || receive(&server, &sender, &stop2, &again, &dropped2))
+            .spawn(move || match is_remote(&server) {
+                true => remote::follow(&server, &access, &sender, &stop2, &again),
+                false => receive(&server, &sender, &stop2, &again, &dropped2),
+            })
             .expect("thread");
         Self {
             address,
@@ -693,6 +724,7 @@ impl Session {
             stop,
             dropped,
             control: None,
+            talk: None,
         }
     }
 }
@@ -702,6 +734,9 @@ impl Drop for Session {
         self.stop.store(true, Relaxed);
         if let Some(control) = &mut self.control {
             control.close();
+        }
+        if let Some(talk) = &self.talk {
+            talk.close();
         }
     }
 }
@@ -790,6 +825,8 @@ enum Kind {
 
 struct Worker {
     settings: Settings,
+    /// See [`Engine::mark`].
+    mark: u64,
     shared: Arc<Shared>,
     demod: Demodulator,
     offset: OffsetFilter,
@@ -802,6 +839,8 @@ struct Worker {
     session: Option<Session>,
     /// Whether a lost connection is tried again.
     reconnect: Arc<AtomicBool>,
+    /// For remote stations.
+    access: Arc<Mutex<Access>>,
     /// Center and sample rate of a recording, which has no others.
     fixed: Option<(f64, u32)>,
     /// The sample rates of the receiver, if not all are possible.
@@ -874,7 +913,9 @@ impl Worker {
                 changed = true;
             }
             if changed {
-                lock(&self.shared.status).settings = self.settings.clone();
+                let mut status = lock(&self.shared.status);
+                status.settings = self.settings.clone();
+                status.mark = self.mark;
             }
             self.play_past();
             self.complete_files();
@@ -890,6 +931,10 @@ impl Worker {
     }
 
     fn command(&mut self, command: Command) {
+        let talk = self.session.as_mut().and_then(|s| s.talk.as_mut());
+        if talk.is_some_and(|t| t.is_repeated(&command)) {
+            return;
+        }
         let before = self.settings.clone();
         let (frequency, mode) = self.watched();
         match command {
@@ -1010,6 +1055,10 @@ impl Worker {
                 let (shared, settings) = (&self.shared.examination, &self.settings);
                 self.examiner = part.and_then(|p| Examiner::start(shared.clone(), settings, p));
             }
+            Command::Access(access) => {
+                *lock(&self.access) = access;
+            }
+            Command::Mark(number) => self.mark = number,
             Command::Shutdown => {}
         }
         self.stay_in_the_recording();
@@ -1019,6 +1068,10 @@ impl Worker {
         }
         self.apply(&before);
         self.look_out();
+        if self.session.as_ref().is_some_and(|s| is_remote(&s.address)) {
+            self.leave_out_the_signal();
+            self.ask_station();
+        }
         // A little further is still the same station, for example a satellite that moves.
         let now = self.watched();
         if now.1 != mode || (now.0 - frequency).abs() > 3e3 {
@@ -1229,7 +1282,11 @@ impl Worker {
         self.fixed = None;
         self.reach = None;
         *lock(&self.shared.tape) = None;
-        self.session = Some(Session::open(address, self.reconnect.clone()));
+        self.session = Some(Session::open(
+            address,
+            self.reconnect.clone(),
+            self.access.clone(),
+        ));
         self.set_connection(Connection::Connecting);
     }
 
@@ -1368,7 +1425,7 @@ impl Worker {
             Event::Lost(reason, true) => {
                 self.reach = None;
                 if let Some(session) = &mut self.session {
-                    session.control = None;
+                    (session.control, session.talk) = (None, None);
                 }
                 self.set_connection(Connection::Retrying(reason));
             }
@@ -1376,6 +1433,7 @@ impl Worker {
                 self.session = None;
                 self.set_connection(Connection::Lost(reason));
             }
+            Event::Remote(heard) => self.heard_from_station(heard),
             Event::Samples(mut samples) => {
                 self.samples(&mut samples);
                 self.follow_reach();

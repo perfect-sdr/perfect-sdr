@@ -205,6 +205,8 @@ More radios on the network, also for phones and tablets:
 - `tci://host:port` is a transceiver behind a program with TCI, such as ExpertSDR3 for the SunSDR, 384 kHz at a time; without a
   port it is 50001. Turn TCI on in that program.
 
+`station://host:port` is a remote station, see [below](#remote-station).
+
 A click on the selected receiver at the top opens the list of radios, and Add radio there shows the sticks that are plugged in and takes addresses. Without an address on the command line the app
 connects to the radios that were connected when it was closed, with the same receivers and settings. `--samples` adds radios
 that make up their signals, to look around without a radio. `--mute` starts without sound.
@@ -390,6 +392,15 @@ the antenna on it and can park it afterwards. Before each pass the app works out
 around with the elevation beyond 90°, or through the overlap, so that it does not have to go all the way around in the middle of a pass.
 It never goes beyond the ends you enter for your rotator. Turning it by hand or pressing Stop ends the following, and after
 a start of the app it is always off.
+
+### Remote station
+
+Leave the radio where the antenna is and listen from anywhere: `perfect-sdr-station`, a program without a window that comes with
+the downloads for computers, runs beside an SDR on USB or a transceiver with a sound card. It sends the sound and the waterfall to the app on
+any device, which tunes the radio. The connection is encrypted and needs a password.
+
+In the same network, Remote station in Settings, Radios, lists it. From outside it is reached through a VPN. 15 kB in a second are
+enough, so it also works in a mobile network. How to set it up is in [docs/remote-station.md](docs/remote-station.md).
 
 ### Parts in windows of their own
 
@@ -636,12 +647,14 @@ The microphone can only be switched on by hand, in the app.
 | `crates/source` | Receivers, behind the traits `SampleStream` and `Control`. `rtl_usb`, `airspy`, `airspyhf` and `hackrf` on USB, `sdrplay` and `soapy` through installed libraries, `rtl_tcp`, `spyserver`, `kiwi`, `hermes` and `tci` for the network |
 | `crates/engine` | Connection, tuning, scanning, audio output, the microphone, recordings, test transmissions and the threads. Everything an interface needs |
 | `crates/rig` | Transceivers: serial, network, rigctld, flrig, OmniRig. Each model is a file in `src/radios` |
+| `crates/remote` | The encrypted connection between the app and a remote station, and how stations are found in the network |
 | `crates/rotor` | Turns an antenna: Yaesu, EasyComm, SPID, rotctld, PstRotator, and the best way through a pass |
 | `crates/entity` | Countries, zones and distances, 25 awards as files, what was worked before, and the answers of HamQTH and QRZ.com. Pure computation |
 | `crates/logbook` | Contacts, how they are kept on the disk, and ADIF files |
 | `crates/upload` | Sends contacts to online logbooks and fetches confirmations |
 | `crates/sync` | Copies those files between devices: a shared folder, WebDAV, Google Drive |
 | `apps/desktop` | The app for computers, the iPad and the iPhone: the GPUI interface and the settings file |
+| `apps/station` | The program beside the radio of a remote station, without a window |
 | `crates/android` | The part of GPUI for Android: window, touches, keys, clipboard |
 | `apps/ios` | What only the iPad and the iPhone need: how the app is built, signed and installed there |
 | `apps/android` | How the app is built for Android phones and tablets, an early version |

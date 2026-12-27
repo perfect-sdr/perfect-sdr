@@ -414,7 +414,7 @@ impl Station {
         }
 
         // Things to do that are only beside a list, in a menu or on a key.
-        let more: [Extra; 16] = [
+        let more: [Extra; 17] = [
             ("Look up callsign", "Awards", "Look up", |s| {
                 s.show(Screen::Awards);
                 s.edit(crate::lookup::FIND);
@@ -451,6 +451,12 @@ impl Station {
                 s.toggle_radio()
             }),
             ("Public radios", "Radio", "Public radios", Self::show_shared),
+            (
+                crate::remote::PAGE,
+                "Radio",
+                crate::remote::PAGE,
+                Self::show_remote,
+            ),
             ("Edit QSL card", "QSL cards", "Card editor", |s| {
                 s.show(Screen::Cards);
                 s.open_card_editor()

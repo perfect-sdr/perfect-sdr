@@ -286,6 +286,7 @@ impl Station {
                         .on_click(Self::act(cx, |s| s.tablet.open(Sheet::AddRadio))),
                 )
                 .child(self.shared_button(cx).ml(px(tight(10.0))))
+                .child(self.remote_button(cx).ml(px(tight(10.0))))
                 .into_any_element(),
         );
         if desk() {
@@ -464,7 +465,12 @@ impl Station {
             .child(dim(crate::phone::KINDS))
             .child(self.address_fields(cx))
             .children(problem)
-            .child(row().child(self.shared_button(cx)))
+            .child(
+                row()
+                    .gap(px(tight(10.0)))
+                    .child(self.shared_button(cx))
+                    .child(self.remote_button(cx)),
+            )
             .when(!offers.is_empty(), |d| {
                 d.child(above("Used before"))
                     .child(column().children(offers))
@@ -483,6 +489,17 @@ impl Station {
                 s.editing = None;
                 s.tablet.open(Sheet::SharedRadios);
                 s.load_shared();
+            }))
+    }
+
+    /// Leads to a station somewhere else.
+    fn remote_button(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        chip("remote station", "", false)
+            .h(px(tight(44.0)))
+            .child(crate::remote::PAGE)
+            .on_click(Self::act(cx, |s| {
+                s.give_up();
+                s.show_remote();
             }))
     }
 

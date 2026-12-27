@@ -28,6 +28,7 @@ mod listen;
 pub mod log;
 mod qsl;
 mod radios;
+mod remote;
 mod scan;
 mod settings;
 mod signal;

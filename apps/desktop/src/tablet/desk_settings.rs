@@ -60,6 +60,10 @@ const ABOUT: &[(&str, &str)] = &[
         "Tries again when a radio on the network was gone.",
     ),
     (
+        crate::remote::DATA,
+        "How much a remote station sends. Low is enough for a phone on the road.",
+    ),
+    (
         "Start with the program",
         "Connects the radios of last time when the app starts.",
     ),

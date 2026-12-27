@@ -14,7 +14,7 @@ use rtrb::{Consumer, Producer, RingBuffer};
 use super::device::Host;
 
 /// Listens until it is dropped. It has to stay in the thread that opened it.
-pub(crate) struct Microphone {
+pub struct Microphone {
     _stream: cpal::Stream,
     input: Consumer<f32>,
     broken: Arc<AtomicBool>,

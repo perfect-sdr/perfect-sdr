@@ -46,6 +46,7 @@ use crate::playback::Player;
 use crate::propagation::Propagation;
 use crate::qo100::{self, Transponder};
 use crate::records::{Ask, Contact, FileWish, Memory, Records};
+use crate::remote::{self, Remote};
 use crate::rewind;
 use crate::rotor;
 use crate::sample;
@@ -434,7 +435,13 @@ impl Radio {
 /// What to do about a connection that failed, for the usual reasons.
 fn advice(reason: &str) -> &str {
     let has = |parts: &[&str]| parts.iter().any(|p| reason.contains(p));
-    if has(&["SpyServer", "KiwiSDR", "Hermes Lite 2", "TCI"]) {
+    if has(&[
+        "SpyServer",
+        "KiwiSDR",
+        "Hermes Lite 2",
+        "TCI",
+        "remote station",
+    ]) {
         reason
     } else if has(&["lookup", "not known", "host not found"]) {
         "There is no computer with this name in the network. Check the address"
@@ -883,6 +890,8 @@ pub struct Station {
     pub finder: Finder,
     /// Radios of others.
     pub directory: Directory,
+    /// Stations somewhere else, see `remote.rs`.
+    pub distant: Remote,
     pub streets: Streets,
     pub propagation: Propagation,
     pub transponder: Transponder,
@@ -1108,6 +1117,8 @@ impl Station {
                 (crate::lookup::PASSWORD, String::new()),
                 (crate::lookup::FIND, String::new()),
                 (crate::awards::AWARD, "dxcc".into()),
+                (remote::ADDRESS, String::new()),
+                (remote::PASSWORD, String::new()),
             ])
             .into_iter()
             .chain(rotor::TEXTS.map(|name| (name, String::new())))
@@ -1196,6 +1207,7 @@ impl Station {
                 (transceiver::setup::MODEL, transceiver::setup::NO_MODEL),
                 (transceiver::setup::SPEED, transceiver::setup::SPEEDS[0]),
                 (transceiver::setup::KEYING, transceiver::setup::COMMAND),
+                (remote::DATA, "Normal"),
                 ("AGC", "Medium"),
                 ("Bandwidth", "Automatic"),
                 ("Smoothing", "Medium"),
@@ -1256,6 +1268,7 @@ impl Station {
             catalog: Catalog::default(),
             finder: Finder::default(),
             directory: Directory::default(),
+            distant: Remote::default(),
             streets: Streets::default(),
             propagation: Propagation::new(),
             transponder: Transponder::default(),
@@ -1434,6 +1447,7 @@ impl Station {
                 Source::Sample { .. } => {}
             }
         }
+        self.follow_remote();
         for index in 0..self.radios.len() {
             self.stay_with_owner(self.radios[index].device);
         }
@@ -2058,7 +2072,7 @@ impl Station {
                     .for_each(|r| r.scope.borrow_mut().set_row_time(time));
                 self.transponder.near.borrow_mut().set_row_time(time);
             }
-            "AGC" | rewind::KEEP | rewind::LEAD => self.sync(),
+            "AGC" | rewind::KEEP | rewind::LEAD | remote::DATA => self.sync(),
             cards::DESIGN => self.fill_card_fields(),
             "Bandwidth" | "Resolution" | "Window" => {
                 self.sync();
@@ -2129,6 +2143,7 @@ impl Station {
     pub fn close_dialog(&mut self) {
         // It was opened from there.
         self.directory.open = false;
+        self.distant.open = false;
         self.dialog = (self.dialog == Some(Dialog::Reports)).then_some(Dialog::Settings);
         self.question = None;
         self.end_change();
@@ -2336,6 +2351,7 @@ impl Station {
                 continue;
             };
             engine.set_correction(self.correction(radio.device));
+            self.send_access(radio.device);
             engine.set_reconnect(self.is_on("Reconnect by itself"));
             engine.read_slots(self.slot_channel(radio));
             let Some(rx) = self.audible(radio.device) else {
@@ -2452,6 +2468,7 @@ impl Station {
                 engine.set_frequency(c.frequency);
                 engine.set_correction(c.ppm);
                 engine.set_reconnect(self.is_on("Reconnect by itself"));
+                engine.set_access(self.station_access(&address));
                 engine.connect(&address);
                 let mut status = engine.status();
                 // Not a real band yet, so that the first one counts as a new one.
@@ -2542,6 +2559,7 @@ impl Station {
 
     pub fn set_running(&mut self, device: usize, running: bool) {
         let address = self.address(device).to_string();
+        self.send_access(device);
         let Some(radio) = self.radio_mut(device).filter(|r| r.running != running) else {
             return;
         };

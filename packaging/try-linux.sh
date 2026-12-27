@@ -12,13 +12,15 @@ echo "::group::.deb on Debian 12"
 docker run --rm -v "$folder:/try:ro" debian:12 sh -ec '
   apt-get update -qq
   apt-get install -y -qq --no-install-recommends /try/*.deb > /dev/null
-  perfect-sdr --help'
+  perfect-sdr --help
+  perfect-sdr-station --version'
 echo "::endgroup::"
 
 echo "::group::.rpm on Fedora"
 docker run --rm -v "$folder:/try:ro" fedora:latest sh -ec '
   dnf install -y -q --setopt=install_weak_deps=False /try/*.rpm
-  perfect-sdr --help'
+  perfect-sdr --help
+  perfect-sdr-station --version'
 echo "::endgroup::"
 
 # Opens the window on a screen that nobody sees, and fails if the app does not stay open. With a name for the picture.

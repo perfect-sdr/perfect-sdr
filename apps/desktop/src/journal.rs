@@ -20,7 +20,7 @@ use serde_json::{Value, json};
 use crate::report::{self, Queue};
 use crate::station::*;
 use crate::theme::*;
-use crate::{config, files, own, sound, sync, transceiver};
+use crate::{config, files, own, remote, sound, sync, transceiver};
 
 pub const PAGE: &str = "Error log";
 /// Named differently up to version 0.19, when it was only about the person's own server. Who had that on has not agreed to
@@ -352,7 +352,7 @@ impl Station {
         self.say(text);
     }
 
-    fn private(&self) -> Vec<Private> {
+    pub fn private(&self) -> Vec<Private> {
         let mut all: Vec<Private> = Vec::new();
         let mut add = |text: &str, instead| {
             let text = text.trim();
@@ -364,6 +364,14 @@ impl Station {
         for name in sync::SECRETS {
             add(self.text(name), "(secret)");
         }
+        for password in self.distant.passwords.values() {
+            add(password, "(secret)");
+        }
+        add(self.text(remote::PASSWORD), "(secret)");
+        add(
+            host(self.text(remote::ADDRESS).trim()).unwrap_or_default(),
+            "(radio)",
+        );
         add(self.shared.google_access(), "(secret)");
         for (text, instead) in self.online.private() {
             add(text, instead);

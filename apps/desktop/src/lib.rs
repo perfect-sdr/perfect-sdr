@@ -49,6 +49,7 @@ mod propagation;
 mod propagation_data;
 mod qo100;
 mod records;
+mod remote;
 mod report;
 mod rewind;
 mod ribbon;
@@ -96,8 +97,9 @@ Receives with RTL-SDR, Airspy, HackRF, SDRplay and SoapySDR radios on this compu
 and with radios on the network, up to four at once.
 With addresses it connects to those: usb is the first one that is plugged in,
 host:port an rtl_tcp server, sdr://host:port a SpyServer, kiwi://host:port a
-KiwiSDR, hl2://host a Hermes Lite 2, tci://host:port a program with TCI and
-pluto://host a Pluto.
+KiwiSDR, hl2://host a Hermes Lite 2, tci://host:port a program with TCI,
+pluto://host a Pluto and station://host:port a remote station whose password is
+known.
 Without one it connects to the radios that were connected when it was closed.
 
   --mute         start without sound

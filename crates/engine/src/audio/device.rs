@@ -30,6 +30,11 @@ pub struct Device {
     pub name: String,
 }
 
+/// Everything that can be listened to.
+pub fn microphones() -> Vec<Device> {
+    Host::new().list().map(|l| l.1).unwrap_or_default()
+}
+
 pub(super) struct Host {
     /// Knows the default.
     usual: cpal::Host,

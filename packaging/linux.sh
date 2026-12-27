@@ -29,7 +29,7 @@ cp -r "$from/README.md" "$from/LICENSE" "$from/LICENSES" "$usr/share/doc/perfect
 echo ".deb"
 mkdir -p "$work/deb/debian" "$work/root/DEBIAN"
 touch "$work/deb/debian/control"
-libraries=$(cd "$work/deb" && dpkg-shlibdeps -O "$usr/bin/perfect-sdr" | sed -n 's/^shlibs:Depends=//p')
+libraries=$(cd "$work/deb" && dpkg-shlibdeps -O "$usr"/bin/* | sed -n 's/^shlibs:Depends=//p')
 cat > "$work/root/DEBIAN/control" <<EOF
 Package: perfect-sdr
 Version: $version
@@ -66,6 +66,7 @@ spectrum and waterfall.
 cp -r "$work/root/." "%{buildroot}/"
 %files
 /usr/bin/perfect-sdr
+/usr/bin/perfect-sdr-station
 /usr/share/applications/perfect-sdr.desktop
 /usr/share/icons/hicolor/*/apps/perfect-sdr.*
 %doc /usr/share/doc/perfect-sdr

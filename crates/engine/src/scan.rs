@@ -797,7 +797,7 @@ mod tests {
             radio.hump = hump;
             let plan = range(430e6, 440e6, 12.5e3, 15e3);
             let mut scanner = Scanner::new(plan.clone(), never(), RATE).unwrap();
-            assert_eq!(radio.run(&mut scanner, 1.5), []);
+            assert!(radio.run(&mut scanner, 1.5).is_empty());
 
             // Signals next to the middles are still found.
             let mut centers = radio.centers.clone();

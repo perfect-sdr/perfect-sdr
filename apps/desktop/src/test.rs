@@ -15,6 +15,7 @@ mod online_logs;
 mod own;
 mod radio;
 mod radios;
+mod remote;
 mod rotator;
 mod shared;
 mod spots;

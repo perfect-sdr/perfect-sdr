@@ -38,6 +38,7 @@ pub mod send;
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 mod soapy;
 pub mod spyserver;
+pub mod station;
 mod tci;
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 mod usb;

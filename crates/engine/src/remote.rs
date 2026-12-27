@@ -1,0 +1,276 @@
+// SPDX-License-Identifier: MPL-2.0
+
+//! A radio at a station somewhere else. The station receives, and this side only shows and plays what it sends.
+//!
+//! What was chosen here goes to the station as a whole, with a number. The station tells how the radio really is, and
+//! the last number it has done. Until it has done the newest one, its answer is about the past and does not count.
+
+use std::io;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::mpsc::SyncSender;
+use std::time::{Duration, Instant};
+
+use perfect_sdr_dsp::Mode;
+use perfect_sdr_remote::{
+    About, Decoder, Link, Message, Mouth, Quality, State, View, Wanted, dial,
+};
+
+use crate::history::value;
+use crate::pictures::Order;
+use crate::{
+    Command, Connection, Event, SAMPLE_RATES, SPECTRUM_QUEUE, SpectrumFrame, Worker, lock,
+};
+
+/// Time until a lost connection is tried again.
+const PAUSE: Duration = Duration::from_secs(2);
+
+/// What is needed to use a remote station.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Access {
+    pub password: String,
+    pub quality: Quality,
+    /// What the station calls this device.
+    pub name: String,
+}
+
+pub(crate) enum Heard {
+    /// The door has opened.
+    Open(Mouth),
+    /// Sound that was made large again, the level and whether the squelch is open.
+    Sound(Vec<f32>, f32, bool),
+    State(Box<State>),
+    View(View),
+}
+
+/// What was said to the station, and what it was asked for by hand.
+#[derive(Default)]
+pub(crate) struct Talk {
+    mouth: Option<Mouth>,
+    said: Option<Wanted>,
+    /// An interface repeats what it wants all the time. That must not undo what was turned at the station.
+    frequency: Option<f64>,
+    mode: Option<Mode>,
+}
+
+/// Keeps the line open until `stop` is set, like `receive` does for a radio.
+pub(crate) fn follow(
+    address: &str,
+    access: &Mutex<Access>,
+    events: &SyncSender<Event>,
+    stop: &AtomicBool,
+    again: &AtomicBool,
+) {
+    while !stop.load(Relaxed) {
+        let known = lock(access).clone();
+        let about = About {
+            name: known.name,
+            version: String::new(),
+        };
+        let (error, useful) = match dial(address, &known.password, about) {
+            Ok((link, _)) => listen(link, events, stop),
+            Err(e) => (e.to_string(), e.kind() != io::ErrorKind::PermissionDenied),
+        };
+        let goes_on = useful && again.load(Relaxed);
+        if stop.load(Relaxed) || events.send(Event::Lost(error, goes_on)).is_err() || !goes_on {
+            return;
+        }
+        let end = Instant::now() + PAUSE;
+        while Instant::now() < end {
+            std::thread::sleep(Duration::from_millis(100));
+            if stop.load(Relaxed) {
+                return;
+            }
+        }
+    }
+}
+
+/// Passes on what the station says until the line ends. Returns why, and whether it is worth to come again.
+fn listen(mut link: Link, events: &SyncSender<Event>, stop: &AtomicBool) -> (String, bool) {
+    let mut decoder = Decoder::default();
+    if events
+        .send(Event::Remote(Heard::Open(link.mouth())))
+        .is_err()
+    {
+        return (String::new(), false);
+    }
+    loop {
+        let heard = match link.hear() {
+            Ok(Message::Sound(report)) => {
+                let mut sound = Vec::new();
+                decoder.decode(&report.wave, &mut sound);
+                Heard::Sound(sound, report.level_db, report.open)
+            }
+            Ok(Message::View(view)) => Heard::View(view),
+            Ok(Message::State(state)) => Heard::State(Box::new(state)),
+            Ok(Message::Goodbye(why)) => return (why, false),
+            Ok(_) => continue,
+            Err(e) => return (e.to_string(), true),
+        };
+        if stop.load(Relaxed) || events.send(Event::Remote(heard)).is_err() {
+            return (String::new(), false);
+        }
+    }
+}
+
+impl Talk {
+    /// Whether this is only repeated by the interface.
+    pub fn is_repeated(&mut self, command: &Command) -> bool {
+        if self.mouth.is_none() {
+            return false;
+        }
+        match command {
+            Command::Frequency(hz) => self.frequency.replace(*hz) == Some(*hz),
+            Command::Mode(mode) => self.mode.replace(*mode) == Some(*mode),
+            _ => false,
+        }
+    }
+
+    pub fn close(&self) {
+        if let Some(mouth) = &self.mouth {
+            mouth.close();
+        }
+    }
+}
+
+impl Worker {
+    /// Tells the station what is wanted if that is new.
+    pub(crate) fn ask_station(&mut self) {
+        let quality = lock(&self.access).quality;
+        let Some(talk) = self.session.as_mut().and_then(|s| s.talk.as_mut()) else {
+            return;
+        };
+        let Some(mouth) = &talk.mouth else {
+            return;
+        };
+        let s = &self.settings;
+        // Before anything was chosen the station may take what it can.
+        let (sample_rate, adapt) = match self.wanted {
+            (0, _) => (SAMPLE_RATES[SAMPLE_RATES.len() - 1], true),
+            wanted => wanted,
+        };
+        let mut wanted = Wanted {
+            number: talk.said.as_ref().map_or(0, |w| w.number),
+            frequency: s.frequency,
+            center: s.center,
+            mode: s.mode,
+            gain: s.gain,
+            squelch_db: s.squelch_db,
+            processing: s.processing,
+            correction_ppm: s.correction_ppm,
+            sample_rate,
+            adapt,
+            bins: s.bins,
+            window: s.window,
+            quality,
+        };
+        if talk.said.as_ref() != Some(&wanted) {
+            wanted.number += 1;
+            mouth.say(Message::Wanted(wanted.clone()));
+            talk.said = Some(wanted);
+        }
+    }
+
+    pub(crate) fn heard_from_station(&mut self, heard: Heard) {
+        match heard {
+            Heard::Open(mouth) => {
+                if let Some(session) = &mut self.session {
+                    session.talk = Some(Talk {
+                        mouth: Some(mouth),
+                        ..Default::default()
+                    });
+                }
+                self.ask_station();
+            }
+            Heard::State(state) => self.station_is(*state),
+            Heard::Sound(sound, level_db, open) => self.play_from_station(sound, level_db, open),
+            Heard::View(view) => {
+                let mut queue = lock(&self.shared.spectra);
+                if queue.len() == SPECTRUM_QUEUE {
+                    queue.pop_front();
+                }
+                queue.push_back(SpectrumFrame {
+                    center: view.center,
+                    sample_rate: view.sample_rate,
+                    levels: view.levels,
+                });
+            }
+        }
+    }
+
+    fn station_is(&mut self, state: State) {
+        let Some(said) = self
+            .session
+            .as_mut()
+            .and_then(|s| s.talk.as_mut()?.said.as_mut())
+        else {
+            return;
+        };
+        let settings = &mut self.settings;
+        let mut turned = false;
+        if said.number == state.number {
+            turned = settings.frequency != state.frequency || settings.mode != state.mode;
+            settings.frequency = state.frequency;
+            settings.center = state.center;
+            settings.mode = state.mode;
+            settings.sample_rate = state.sample_rate;
+            settings.width = state.width;
+            // This is no wish of this side.
+            (said.frequency, said.center, said.mode) = (state.frequency, state.center, state.mode);
+        }
+        let mut status = lock(&self.shared.status);
+        status.settings = settings.clone();
+        status.turned += u64::from(turned);
+        status.delivery = state.delivery;
+        let has_radio = state.receiver.is_some();
+        if has_radio {
+            status.receiver = state.receiver;
+        }
+        drop(status);
+        self.set_connection(match state.problem {
+            Some(problem) => Connection::Retrying(problem),
+            None if has_radio => Connection::Connected,
+            None => Connection::Connecting,
+        });
+    }
+
+    fn play_from_station(&mut self, sound: Vec<f32>, level_db: f32, open: bool) {
+        let volume = self.settings.volume * self.settings.volume;
+        for sample in &sound {
+            let _ = self.audio.push((sample * volume).clamp(-1.0, 1.0));
+        }
+        crate::show_heard(&mut self.heard, &self.shared, &sound);
+        if let Some(file) = &mut self.sound_file
+            && let Err(e) = file.push(sound.iter().map(|x| value(*x)).collect())
+        {
+            self.sound_file = None;
+            self.record_failed(&e);
+        }
+        let mut status = lock(&self.shared.status);
+        (status.level_db, status.squelch_open) = (level_db, open);
+        drop(status);
+        self.show_files();
+        let (frequency, mode) = (self.settings.frequency, self.settings.mode);
+        match mode {
+            Mode::Cw => {
+                let order = crate::telegraph::Order::Sound(sound, frequency);
+                self.telegraph.give(order);
+            }
+            // Another channel than the one that is heard does not arrive here.
+            _ if self.picture_channel.is_none() => {
+                self.television.give(Order::Sound(sound, frequency));
+            }
+            _ => {}
+        }
+    }
+
+    /// What needs the raw signal, which stays at the station.
+    pub(crate) fn leave_out_the_signal(&mut self) {
+        if self.signal_folder.take().is_some() {
+            let why = "The raw signal stays at the remote station. Record the sound instead";
+            self.record_failed(&io::Error::other(why));
+        }
+        self.examiner = None;
+        self.lookout = None;
+    }
+}

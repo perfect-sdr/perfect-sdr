@@ -1112,6 +1112,22 @@ const TEXTS: &[(&str, &str)] = &[
     ),
     ("Now", "Starts a recording right away."),
     (
+        "Remote station",
+        "Uses a radio that is somewhere else. A computer beside it runs perfect-sdr-station, receives there and sends the sound and the waterfall, encrypted and only to those who know its password.",
+    ),
+    (
+        "Remote station address",
+        "Name or IP address of the computer beside the radio, with :port behind it if that is not 7388.",
+    ),
+    (
+        "Remote station password",
+        "The station shows it at its first start and keeps it in its settings file. This device remembers it, but does not sync it.",
+    ),
+    (
+        "Remote station data",
+        "How much a remote station sends. Low needs about 15 kB in a second, Normal 40 kB, and High up to 300 kB for the best sound and the finest waterfall.",
+    ),
+    (
         "Public radios",
         "Radios that people everywhere share through SpyServer. Each one can be used by a few listeners at a time. The owner decides what may be tuned and for how long, and sees your internet address. The list comes from airspy.com and is only loaded when you open it.",
     ),

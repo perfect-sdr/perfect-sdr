@@ -125,6 +125,7 @@ fn all_items(page: &str, way: &str) -> Vec<(&'static str, Item)> {
         }
         "Radios" => vec![
             ("Reconnect by itself", Check),
+            (crate::remote::DATA, Options),
             ("Start with the program", Check),
             ("Correction", Corrections),
             (correct::KNOWN, Text("145.800")),
@@ -1242,6 +1243,7 @@ dim(crate::phone::KINDS)
             transceiver::setup::MODEL => return transceiver::setup::models(),
             transceiver::setup::SPEED => transceiver::setup::SPEEDS,
             transceiver::setup::KEYING => transceiver::setup::KEYINGS,
+            crate::remote::DATA => crate::remote::AMOUNTS,
             transceiver::FOLLOW => transceiver::FOLLOWS,
             rotor::TYPE => rotor::TYPES,
             rotor::BAUD => rotor::BAUDS,

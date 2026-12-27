@@ -134,6 +134,7 @@ impl Station {
                 (|s| s.dialog = Some(Dialog::Radios)) as fn(&mut Self),
             ),
             ("Public radios", Self::show_shared),
+            (crate::remote::PAGE, Self::show_remote),
             ("Open a recording", Self::show_recordings),
             (self.sample_label(), Self::play_sample),
         ];

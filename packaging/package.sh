@@ -7,7 +7,9 @@ cd "$(dirname "$0")/.."
 
 name="perfect-sdr-$1-$2"
 program=perfect-sdr
-[ "${OS:-}" != Windows_NT ] || program=perfect-sdr.exe
+# Runs beside a radio that is used from somewhere else.
+station=perfect-sdr-station
+[ "${OS:-}" != Windows_NT ] || { program=perfect-sdr.exe; station=perfect-sdr-station.exe; }
 
 rm -rf "dist/$name"
 mkdir -p "dist/$name/LICENSES"
@@ -18,7 +20,7 @@ cargo about generate --locked --fail -c packaging/about.toml --manifest-path app
   --target "$(rustc -vV | sed -n 's/^host: //p')" -o "dist/$name/LICENSES/libraries.txt" packaging/licenses.hbs
 
 if [ "${OS:-}" = Windows_NT ]; then
-  cp "target/release/$program" "dist/$name/"
+  cp "target/release/$program" "target/release/$station" "dist/$name/"
   cd dist
   7z a -bso0 "$name.zip" "$name"
 elif [ "$(uname)" = Darwin ]; then
@@ -38,6 +40,10 @@ elif [ "$(uname)" = Darwin ]; then
   [ "$identity" = - ] || options=(--options runtime --timestamp --entitlements packaging/entitlements.plist)
   codesign --force --sign "$identity" ${options[@]+"${options[@]}"} "$app"
   codesign --verify --strict --verbose=2 "$app"
+  # Beside the app, because it is started in a terminal.
+  cp "target/release/$station" "dist/$name/"
+  strip "dist/$name/$station"
+  codesign --force --sign "$identity" ${options[@]+"${options[@]}"} "dist/$name/$station"
   cd dist
   # ditto keeps what the signature needs.
   ditto -c -k --keepParent "$name" "$name.zip"
@@ -46,6 +52,7 @@ else
   icons=apps/desktop/assets/icon
   share="dist/$name/share"
   install -D -s "target/release/$program" "dist/$name/bin/$program"
+  install -D -s "target/release/$station" "dist/$name/bin/$station"
   install -D -m 644 packaging/perfect-sdr.desktop "$share/applications/perfect-sdr.desktop"
   install -D -m 644 "$icons/perfect-sdr.svg" "$share/icons/hicolor/scalable/apps/perfect-sdr.svg"
   for png in "$icons"/linux/*.png; do
