@@ -65,7 +65,9 @@ fn radio() -> String {
             if socket.write_all(b"RTL0\0\0\0\x05\0\0\0\x1d").is_err() {
                 continue;
             }
-            let (mut rate, mut center, mut done) = (2.4e6, 100e6, now());
+            let (mut rate, mut center) = (2.4e6, 100e6);
+            // Whole samples are counted: seconds since 1970 are too coarse for them.
+            let (mut begin, mut done) = (now(), 0u64);
             let mut seed = 1u32;
             loop {
                 let mut packet = [0; 5];
@@ -74,21 +76,22 @@ fn radio() -> String {
                     let value = f64::from(u32::from_be_bytes(packet[1..].try_into().unwrap()));
                     match packet[0] {
                         1 => center = value,
-                        2 => rate = value,
+                        2 => (rate, begin, done) = (value, now(), 0),
                         _ => {}
                     }
                 }
-                let count = ((now() - done) * rate) as usize;
+                let count = (((now() - begin) * rate) as u64).saturating_sub(done);
                 if count < 2000 {
                     continue;
                 }
+                let first = begin.rem_euclid(Protocol::Ft4.slot());
                 let shift = (DIAL - center) / rate;
-                let mut block = Vec::with_capacity(count * 2);
-                for i in 0..count {
-                    let time = done + i as f64 / rate;
+                let mut block = Vec::with_capacity(count as usize * 2);
+                for i in done..done + count {
+                    let time = first + i as f64 / rate;
                     let place = time.rem_euclid(Protocol::Ft4.slot()) * f64::from(RATE);
                     let (re, im) = band[(place as usize).min(band.len() - 1)];
-                    let turn = (time * rate).round() * shift;
+                    let turn = i as f64 * shift;
                     let (sin, cos) = (turn.fract() * TAU).sin_cos();
                     let (sin, cos) = (sin as f32, cos as f32);
                     for part in [re * cos - im * sin, re * sin + im * cos] {
@@ -97,7 +100,7 @@ fn radio() -> String {
                         block.push((127.5 + part * 100.0 + noise) as u8);
                     }
                 }
-                done += count as f64 / rate;
+                done += count;
                 if socket.write_all(&block).is_err() {
                     break;
                 }
@@ -129,6 +132,7 @@ fn reads_a_band_and_tells_who_was_heard(cx: &mut TestAppContext) {
     app.call("set", json!({"values": {REPORT: true}}));
     let start = json!({"action": "start", "mode": "FT4", "frequency_hz": DIAL});
     app.call("ft8", start);
+<<<<<<< Updated upstream
     // On a slow computer one is lost now and then, and is read in a later slot.
     let limit = Instant::now() + Duration::from_secs(240);
     let answer = loop {
@@ -141,15 +145,26 @@ fn reads_a_band_and_tells_who_was_heard(cx: &mut TestAppContext) {
         if all || Instant::now() > limit {
             break answer;
         }
+=======
+    // A busy computer may miss some of them in one slot.
+    let mut slots = 0;
+    let answer = loop {
+        let state = app.until("nothing is read", |s| {
+            s["ft8"]["slots"].as_u64() > Some(slots)
+        });
+        slots = state["ft8"]["slots"].as_u64().unwrap();
+        let answer = app.call("ft8", json!({"count": 100}));
+        let read = texts(&answer);
+        if STATIONS.iter().all(|(text, _)| read.contains(text)) {
+            break answer;
+        }
+        assert!(slots < 12, "{answer:#}");
+>>>>>>> Stashed changes
     };
     assert_eq!(
         (&answer["mode"], &answer["reading"]),
         (&json!("FT4"), &json!(true))
     );
-    let read = texts(&answer);
-    for (text, _) in STATIONS {
-        assert!(read.contains(&text), "{answer:#}");
-    }
     let of = |text: &str| {
         let heard = answer["heard"].as_array().unwrap();
         heard.iter().find(|h| h["text"] == text).unwrap().clone()
@@ -161,6 +176,8 @@ fn reads_a_band_and_tells_who_was_heard(cx: &mut TestAppContext) {
     );
     assert!((first["frequency_hz"].as_f64().unwrap() - DIAL - 700.0).abs() < 6.0);
     assert!(first["late_s"].as_f64().unwrap().abs() < 0.8, "{first}");
+    // It is sent strongly.
+    assert!(first["snr_db"].as_f64().unwrap() > 0.0, "{first}");
     assert_eq!(
         (&first["cq"], &first["for_me"]),
         (&json!(true), &json!(false))
