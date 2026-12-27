@@ -66,6 +66,7 @@ mod screen;
 mod scroll;
 mod search;
 mod shared;
+mod sharing;
 mod sound;
 mod sstv;
 mod sstv_send;

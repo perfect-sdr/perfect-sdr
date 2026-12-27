@@ -1140,6 +1140,22 @@ const TEXTS: &[(&str, &str)] = &[
         "Opens the page of Tailscale in your browser, where you let this device into your account. Signing out forgets that on this device.",
     ),
     (
+        "Share this radio",
+        "Makes this computer the remote station for the radio of the selected receiver: your phone and your other devices use it, at home and from outside with Tailscale. This app does not play it meanwhile. It goes on after a start of the app, as long as the computer is awake.",
+    ),
+    (
+        "Shared radio",
+        "Whether another device uses the radio now. If something is in the way, it stands here.",
+    ),
+    (
+        "Password for other devices",
+        "Type it once on the other device. Without it nobody gets in.",
+    ),
+    (
+        "Address of the shared radio",
+        "Which radio is shared. It is noted when you switch sharing on.",
+    ),
+    (
         "Public radios",
         "Radios that people everywhere share through SpyServer. Each one can be used by a few listeners at a time. The owner decides what may be tuned and for how long, and sees your internet address. The list comes from airspy.com and is only loaded when you open it.",
     ),

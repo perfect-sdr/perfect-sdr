@@ -404,6 +404,8 @@ Leave the radio where the antenna is and listen from anywhere: `perfect-sdr-stat
 the downloads for computers, runs beside an SDR on USB or a transceiver with a sound card. It sends the sound and the waterfall to the app on
 any device, which tunes the radio. The connection is encrypted and needs a password.
 
+If the app itself already runs beside the radio, the switch Share this radio does the same.
+
 In the same network, Remote station in Settings, Radios, lists it. From outside, press Sign in and use your own
 Tailscale account: it is built into the app and the station, so there is no port to open and nothing else to install. A Headscale server of your
 own, NetBird, any other VPN or an open port work too. 15 kB in a second are enough for a mobile network. How to set it up is in [docs/remote-station.md](docs/remote-station.md).

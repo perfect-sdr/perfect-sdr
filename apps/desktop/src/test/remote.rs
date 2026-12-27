@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 
 use super::{Device, Running};
 use crate::remote::{ADDRESS, DATA, PASSWORD};
+use crate::sharing::ON;
 use crate::station::Station;
 
 #[path = "../../../../crates/engine/tests/spy/mod.rs"]
@@ -237,4 +238,114 @@ fn signs_in_to_tailscale_and_lists_what_is_there(cx: &mut TestAppContext) {
         let wrong = json!({"tailscale": "Perhaps"});
         assert!(app.try_call("remote_stations", wrong).is_err());
     }
+}
+
+/// One switch makes this computer a station. Its radio is heard from there, and comes back afterwards.
+#[gpui::test]
+fn shares_the_radio_with_one_switch(cx: &mut TestAppContext) {
+    let server = spy::Server {
+        station: 145.5e6,
+        rate: 2_400_000,
+        range: (24_000_000, 1_700_000_000),
+        fixed: None,
+    };
+    let radio = server.start().0;
+    let mut app = Running::start(cx, Device::Computer);
+    app.call("radio", json!({"action": "connect", "radio": radio}));
+    app.call("receiver", json!({"frequency_hz": 145.5e6, "mode": "NFM"}));
+    app.until("the radio is not heard", hears);
+    app.look(Station::show_remote);
+    app.call("set", json!({"values": {ON: true}}));
+    app.wait(0.5);
+
+    let (address, password) = app.look(|s| {
+        let shack = s.distant.sharing.station().expect("a station");
+        (
+            format!("station://{}", shack.address()),
+            s.sharing_password(),
+        )
+    });
+    let device = app.look(|s| {
+        let mut all = s.radios.iter();
+        all.find(|r| crate::config::is_same(s.address(r.device), &radio))
+            .map(|r| r.device)
+            .unwrap()
+    });
+    app.look(|s| {
+        assert!(!s.radio(device).unwrap().running);
+        s.set_running(device, true);
+        assert!(!s.radio(device).unwrap().running, "it is shared");
+        assert!(s.private().iter().any(|(secret, _)| *secret == password));
+    });
+    let told = app.call("remote_stations", json!({"search": false}));
+    assert_eq!(told["sharing"]["on"], true);
+    assert!(!told.to_string().contains(&password));
+
+    // Another device comes, which is this app here.
+    app.call(
+        "radio",
+        json!({"action": "connect", "radio": address, "password": password}),
+    );
+    app.call("receiver", json!({"frequency_hz": 145.5e6, "mode": "NFM"}));
+    let used = (0..100).any(|_| {
+        app.wait(0.1);
+        let told = app.call("remote_stations", json!({"search": false}));
+        let name = told["sharing"]["used_by"].as_str();
+        name.is_some_and(|name| name.starts_with("Perfect SDR on"))
+    });
+    assert!(used, "nobody came");
+    app.until("the shared radio is not heard", hears);
+
+    // It goes on after a start.
+    app.wait(1.0);
+    let mut app = app.start_again(cx);
+    app.wait(1.0);
+    app.look(|s| {
+        assert!(s.distant.sharing.station().is_some());
+        assert_eq!(s.sharing_password(), password);
+    });
+
+    app.call("set", json!({"values": {ON: false}}));
+    app.wait(2.0);
+    app.look(|s| {
+        assert!(s.distant.sharing.station().is_none());
+        let back = |r: &crate::station::Radio| {
+            r.running && crate::config::is_same(s.address(r.device), &radio)
+        };
+        assert!(s.radios.iter().any(back), "it is back");
+    });
+}
+
+/// What is not in the list of switches is forgotten when the app closes.
+#[gpui::test]
+fn every_switch_of_the_settings_is_kept(cx: &mut TestAppContext) {
+    let mut app = Running::start(cx, Device::Computer);
+    let known: Vec<_> = crate::commands::switches().collect();
+    app.look(|s| {
+        for page in crate::dialogs::PAGES {
+            for (name, item) in crate::dialogs::items(page, s.way(page)) {
+                let own = [
+                    "Peak hold",
+                    "Signal names",
+                    "Show info buttons",
+                    "Control through MCP",
+                ];
+                let is_switch = matches!(item, crate::dialogs::Item::Check);
+                assert!(
+                    !is_switch || known.contains(&name) || own.contains(&name),
+                    "{name}"
+                );
+            }
+        }
+    });
+}
+
+#[gpui::test]
+fn shares_nothing_that_is_not_there(cx: &mut TestAppContext) {
+    let mut app = Running::start(cx, Device::Computer);
+    app.look(|s| {
+        s.radios.retain(crate::station::Radio::is_sample);
+        s.toggle(ON);
+        assert!(!s.is_on(ON));
+    });
 }

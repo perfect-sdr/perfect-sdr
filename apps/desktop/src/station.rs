@@ -1125,6 +1125,7 @@ impl Station {
                 (remote::ADDRESS, String::new()),
                 (remote::PASSWORD, String::new()),
                 (crate::tailscale::SERVER, String::new()),
+                (crate::sharing::RADIO, String::new()),
             ])
             .into_iter()
             .chain(rotor::TEXTS.map(|name| (name, String::new())))
@@ -1793,6 +1794,9 @@ impl Station {
         }
         if name == transmit::ON_AIR {
             return self.allow_air(on);
+        }
+        if on && name == crate::sharing::ON && !self.choose_shared_radio() {
+            return;
         }
         match name {
             "Control through MCP" => {
@@ -2576,6 +2580,9 @@ impl Station {
 
     pub fn set_running(&mut self, device: usize, running: bool) {
         let address = self.address(device).to_string();
+        if running && self.is_shared_radio(&address) {
+            return self.say("Other devices use this radio while it is shared");
+        }
         self.send_access(device);
         let Some(radio) = self.radio_mut(device).filter(|r| r.running != running) else {
             return;

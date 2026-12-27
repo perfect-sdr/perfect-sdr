@@ -7,6 +7,18 @@ radio, and everything else works as with a stick on USB: the logbook, recordings
 `rtl_tcp` sends the whole signal of the radio, about 5 MB in a second, and has no password. A remote station sends 15 to
 300 kB in a second, encrypted.
 
+## The quick way: share the radio of the app
+
+If Perfect SDR already runs on the computer beside the radio, nothing else is needed:
+
+1. There, choose the receiver of the radio, open **Remote station** and switch on **Share this radio**. The page shows the password.
+2. For the way from outside, switch on Tailscale on the same page and sign in, see [below](#tailscale-built-in).
+3. On the phone or the other computer, open Remote station, choose the station from the list and type the password once.
+
+The app beside the radio does not play it while it is shared, because a radio serves one program at a time. When you switch sharing
+off, it comes back. Sharing goes on after a start of the app. The computer has to stay awake. For a transceiver with a sound card, or
+a computer without a screen, use the program below.
+
 ## Beside the radio
 
 `perfect-sdr-station` comes with every download for Linux, Mac and Windows. In the `.deb` and `.rpm` it is installed with

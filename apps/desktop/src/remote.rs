@@ -27,8 +27,9 @@ pub const PASSWORD: &str = "Remote station password";
 pub const DATA: &str = "Remote station data";
 pub const AMOUNTS: &[&str] = &["Low", "Normal", "High"];
 
-pub const ABOUT: &str = "A remote station is a computer beside a radio that runs perfect-sdr-station. It shows its \
-    password when it starts for the first time. Outside of its network it is reached through a VPN.";
+pub const ABOUT: &str = "A remote station is a computer beside a radio, with Share this radio switched on or with the \
+    program perfect-sdr-station. It shows its password. From outside it is reached through Tailscale, another VPN or \
+    an open port.";
 /// Answers in the own network come at once or not at all.
 const WAIT: Duration = Duration::from_millis(1200);
 
@@ -42,6 +43,7 @@ pub struct Remote {
     searched: bool,
     pub coming: Option<Inbox<Vec<FoundStation>>>,
     pub tail: crate::tailscale::Tail,
+    pub sharing: crate::sharing::Sharing,
     /// How often each radio was turned at its station, as far as this app has followed.
     turned: HashMap<usize, u64>,
 }
@@ -207,6 +209,7 @@ impl Station {
     /// Takes what was found, and follows a radio that somebody turned at its station. Runs with every refresh.
     pub fn follow_remote(&mut self) {
         self.follow_tailscale();
+        self.follow_sharing();
         if let Some(coming) = &self.distant.coming {
             match coming.try_recv() {
                 Ok(found) => {
@@ -255,11 +258,11 @@ impl Station {
             .iter()
             .map(|f| json!({"name": f.name, "address": f.address, "password_known": self.distant.passwords.contains_key(&f.address)}))
             .collect();
-        json!({"searching": self.distant.is_searching(), "stations": found, "tailscale": self.tailscale_json()})
+        json!({"searching": self.distant.is_searching(), "stations": found, "tailscale": self.tailscale_json(), "sharing": self.sharing_json()})
     }
 }
 
-fn system() -> &'static str {
+pub fn system() -> &'static str {
     match std::env::consts::OS {
         "macos" => "a Mac",
         "windows" => "Windows",

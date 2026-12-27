@@ -73,6 +73,14 @@ const ABOUT: &[(&str, &str)] = &[
     ),
     (crate::tailscale::ACCOUNT, "Lets this device in, once."),
     (
+        crate::sharing::ON,
+        "Your other devices use the radio of the selected receiver.",
+    ),
+    (
+        crate::sharing::STATE,
+        "The password is on the page Remote station.",
+    ),
+    (
         "Start with the program",
         "Connects the radios of last time when the app starts.",
     ),

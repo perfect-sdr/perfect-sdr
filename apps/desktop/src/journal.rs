@@ -372,6 +372,9 @@ impl Station {
             add(password, "(secret)");
         }
         add(self.text(remote::PASSWORD), "(secret)");
+        if let Some(page) = self.sharing_json()["waiting_for_person_at"].as_str() {
+            add(page, "(secret)");
+        }
         let own = self.text(crate::tailscale::SERVER);
         add(host(own.trim()).unwrap_or_default(), "(server)");
         if let Some(page) = self.tailscale_json()["waiting_for_person_at"].as_str() {

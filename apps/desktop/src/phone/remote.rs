@@ -7,8 +7,8 @@ use gpui::{Context, Div, div, prelude::*, px, rgb};
 use super::kit::*;
 use crate::remote::{ABOUT, ADDRESS, AMOUNTS, DATA, PASSWORD};
 use crate::station::*;
-use crate::tailscale;
 use crate::theme::*;
+use crate::{sharing, tailscale};
 
 impl Station {
     pub(super) fn remote_page(&self, cx: &mut Context<Self>) -> Div {
@@ -73,6 +73,23 @@ impl Station {
                 .children(amounts)
                 .into_any_element(),
         );
+        if !crate::MOBILE {
+            content.push(caption("This computer as a station").into_any_element());
+            content.push(self.switch_line(sharing::ON, sharing::ON, cx));
+            if self.is_on(sharing::ON) {
+                content.push(remark(self.sharing_words()).into_any_element());
+                content.push(
+                    entry(sharing::PASSWORD)
+                        .cursor_default()
+                        .child(two_lines(sharing::PASSWORD, self.sharing_password()))
+                        .into_any_element(),
+                );
+                content.extend(
+                    self.sharing_deed()
+                        .map(|(label, deed)| self.deed_line(label, "", cx, deed)),
+                );
+            }
+        }
         content.push(remark(ABOUT).into_any_element());
         let list = self.rolls("remote page", div(), content, cx);
         let back = large_button("back", "Back", false).on_click(Self::act(cx, |s| {

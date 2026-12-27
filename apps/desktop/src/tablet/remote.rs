@@ -6,9 +6,28 @@ use gpui::{Context, Div, div, prelude::*, px, rgb};
 
 use super::*;
 use crate::remote::{ABOUT, ADDRESS, DATA, PAGE, PASSWORD};
-use crate::tailscale;
+use crate::{sharing, tailscale};
 
 impl Station {
+    /// This computer as the station.
+    fn sharing_part(&self, cx: &mut Context<Self>) -> Div {
+        let deed = self.sharing_deed().map(|(label, deed)| {
+            chip("shared radio", label, false)
+                .h(px(tight(44.0)))
+                .on_click(Self::act(cx, deed))
+        });
+        column()
+            .child(self.switch_row(sharing::ON, sharing::ON, cx))
+            .when(self.is_on(sharing::ON), |d| {
+                d.child(
+                    line()
+                        .child(two_lines(sharing::STATE, self.sharing_words()))
+                        .children(deed),
+                )
+                .child(line().child(two_lines(sharing::PASSWORD, self.sharing_password())))
+            })
+    }
+
     /// The own account, through which stations somewhere else are found and reached.
     fn tailscale_part(&self, cx: &mut Context<Self>) -> Div {
         let deed = self.tailscale_deed().map(|(label, deed)| {
@@ -100,5 +119,6 @@ impl Station {
                     .child(self.label("Data", DATA, cx))
                     .child(row().child(self.option_segments(DATA, cx))),
             )
+            .when(!crate::MOBILE, |d| d.child(self.sharing_part(cx)))
     }
 }

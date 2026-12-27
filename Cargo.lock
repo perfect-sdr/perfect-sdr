@@ -5019,6 +5019,7 @@ dependencies = [
  "perfect-sdr-logbook",
  "perfect-sdr-orbit",
  "perfect-sdr-propagation",
+ "perfect-sdr-remote",
  "perfect-sdr-rig",
  "perfect-sdr-rotor",
  "perfect-sdr-source",

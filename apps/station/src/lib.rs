@@ -10,9 +10,9 @@ mod sdr;
 mod transceiver;
 
 use std::net::{Ipv4Addr, SocketAddr};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, TryRecvError, sync_channel};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -54,6 +54,7 @@ pub struct Station {
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
     tailnet: Option<Tailnet>,
+    guest: Arc<Mutex<Option<String>>>,
 }
 
 impl Station {
@@ -77,7 +78,9 @@ impl Station {
             tailnet.share((near, address.port()).into(), config.port);
         }
         let stop = Arc::<AtomicBool>::default();
+        let guest = Arc::<Mutex<Option<String>>>::default();
         let (stopped, config) = (stop.clone(), config.clone());
+        let told = guest.clone();
         let thread = std::thread::Builder::new()
             .name("station".into())
             .spawn(move || {
@@ -86,7 +89,9 @@ impl Station {
                     Some(transceiver) => Box::new(Transceiver::new(transceiver)),
                     None => Box::new(Sdr::new(&config.radio)),
                 };
-                run(&door, radio, &stopped);
+                run(&door, radio, &stopped, |name| {
+                    *told.lock().unwrap_or_else(PoisonError::into_inner) = name;
+                });
             })
             .map_err(|e| e.to_string())?;
         Ok(Self {
@@ -94,12 +99,19 @@ impl Station {
             stop,
             thread: Some(thread),
             tailnet,
+            guest,
         })
     }
 
     /// The private network it can also be reached through, if that was chosen.
     pub fn tailnet(&self) -> Option<&Tailnet> {
         self.tailnet.as_ref()
+    }
+
+    /// The name of the device that uses the station now.
+    pub fn guest(&self) -> Option<String> {
+        let guest = self.guest.lock().unwrap_or_else(PoisonError::into_inner);
+        guest.clone()
     }
 
     pub fn address(&self) -> SocketAddr {
@@ -206,7 +218,7 @@ impl Guest {
     }
 }
 
-fn run(door: &Door, mut radio: Box<dyn Radio>, stop: &AtomicBool) {
+fn run(door: &Door, mut radio: Box<dyn Radio>, stop: &AtomicBool, tell: impl Fn(Option<String>)) {
     let mut guest: Option<Guest> = None;
     // Since when nobody is there, while the radio is still on.
     let mut left: Option<Instant> = None;
@@ -214,6 +226,7 @@ fn run(door: &Door, mut radio: Box<dyn Radio>, stop: &AtomicBool) {
         if let Some((link, about)) = door.next(TURN) {
             let next = Guest::new(link, about);
             log::info!("{} is connected", next.name);
+            tell(Some(next.name.clone()));
             if let Some(before) = guest.replace(next) {
                 // It is mostly the same person with another device. The old one must not come back by itself.
                 before.mouth.say(Message::Goodbye(
@@ -230,6 +243,7 @@ fn run(door: &Door, mut radio: Box<dyn Radio>, stop: &AtomicBool) {
                     there.tell(radio.as_mut());
                 } else {
                     log::info!("{} is gone", there.name);
+                    tell(None);
                     guest = None;
                     left = Some(Instant::now());
                 }
