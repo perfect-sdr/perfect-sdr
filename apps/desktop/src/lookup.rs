@@ -222,8 +222,6 @@ pub struct Callbook {
     all_about: bool,
     /// The secrets that the person wants to see.
     pub seen: HashSet<&'static str>,
-    /// The country file while it is loaded.
-    pub file: Option<Receiver<Result<String, String>>>,
     /// The callsign that is open on the card.
     pub shown: Option<String>,
     /// Stands for the servers in tests.
@@ -900,7 +898,7 @@ impl Station {
         let countries = self.countries();
         let place = countries.find(&all.call);
         all.dxcc = all.dxcc.or(place.map(|p| p.entity.number));
-        if let Some(entity) = all.dxcc.and_then(|n| countries.entity(n)) {
+        if let Some(entity) = all.dxcc.and_then(|n| countries.known(n)) {
             all.country = entity.name.clone();
         }
         if all.continent.is_empty()
@@ -1180,7 +1178,7 @@ impl Station {
             "place": f.place.map(|p| json!({"latitude": p.0, "longitude": p.1})),
             "place_is_exact": f.exact,
             "person": person,
-            "members": self.member_json(&f.call),
+            "member_of": self.member_json(&f.call),
             "asking": self.is_asking(&f.call),
             "note": f.words,
             "standing": {

@@ -1370,10 +1370,14 @@ impl Station {
         station.prepare_scan();
         station.texts.extend(log_tools::texts());
         station.texts.extend(crate::members::texts());
+        station.texts.extend(crate::country_data::texts());
+        station.texts.extend(crate::ft8::needed::texts());
         station.texts.extend(crate::ready::texts());
         let words = (crate::sstv_send::WORDS, "{mycall}".to_string());
         station.texts.extend([words]);
         station.options.extend(log_tools::options());
+        station.options.extend(crate::country_data::options());
+        station.options.extend(crate::ft8::needed::options());
         station.reload_cards();
         station.defaults = station.defaults();
         station.restore();
@@ -3508,6 +3512,9 @@ impl Station {
                         layouts::NAME => self.save_typed_layout(),
                         cards::NAME => self.card_name_typed(),
                         _ if schedule::FIELDS.contains(&field) => self.add_typed_plan(),
+                        _ if crate::country_data::FORM.iter().any(|f| f.0 == field) => {
+                            self.save_special()
+                        }
                         transmit::TEXT => self.send_morse(),
                         crate::outgoing::TEXT | crate::outgoing::TO => {
                             // The next line follows.
@@ -3557,6 +3564,8 @@ impl Station {
                     | cluster::ALARM
                     | crate::lookup::FIND
                     | crate::lookup::TEST
+                    | crate::country_data::CALL
+                    | crate::country_data::ISLAND
                     | crate::outgoing::TO
             ) {
                 *text = perfect_sdr_logbook::capitals(text);

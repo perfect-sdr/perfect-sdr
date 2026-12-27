@@ -465,6 +465,11 @@ others, what is missing, and which contacts are not confirmed yet. An award is a
 free key from [HamQTH](https://www.hamqth.com) or your account at [QRZ.com](https://www.qrz.com), entered in Settings, Callbook,
 the app also finds name and place and fills them in while you log.
 
+**Countries** on the same screen lists all countries of the DXCC list, also the deleted ones, with prefixes, zones, dates and what you
+have of them. Beside it you keep callsigns that are somewhere else than their letters say, go back to an older country file, and load
+the lists of LoTW, eQSL, Club Log, SKCC and FISTS users. Where these come from is in
+[crates/entity/data/README.md](crates/entity/data/README.md).
+
 ### Online logs
 
 Settings > Online logs sends your contacts to LoTW (with TQSL on a computer), eQSL, QRZ, Club Log, HRDLog, Wavelog, Cloudlog and
@@ -560,6 +565,8 @@ of this screen is tuned to its usual frequency and reading begins. It goes on wi
 - **Add to logbook** writes the sender into the logbook, with time, frequency, mode, grid locator and reports. The list tells
   who is in there already, on this band or on another one.
 - **CQ** and **For me** show only calls to everybody or messages for your callsign.
+- Letters behind each message tell what a contact would bring: a new country, zone, grid, state or prefix, at all or on this band.
+  **Needed** shows only the stations you look for, **What is needed** says what counts, and an alarm can tell you about them.
 - Signals down to about 20 dB below the noise are read, also several on top of each other.
 - All stations send at the same moments, so the clock of the computer has to be right to about a second. The screen says so if it
   is not. Recordings of FT8 can be read too, there the app finds the moments by the signals.

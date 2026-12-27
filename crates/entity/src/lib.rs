@@ -10,6 +10,7 @@ mod answers;
 mod award;
 mod callbook;
 mod country;
+mod exception;
 mod lists;
 mod members;
 mod person;
@@ -22,6 +23,7 @@ pub use answers::{HamQth, Qrz, read_callook, read_hamcall, read_hamqth, read_qrz
 pub use award::{Award, Cell, Filter, Satellites, Score, Tally, built_in};
 pub use callbook::{read_canada, read_table, read_usa};
 pub use country::{Countries, Entity, Place, prefix};
+pub use exception::{Exception, day_in, day_words};
 pub use lists::{Known, List};
 pub use members::{Members, Roll, Roster};
 pub use person::{How, Mail, Person, adif_place, base_call, grid_place, write_way};

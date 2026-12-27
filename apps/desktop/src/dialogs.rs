@@ -170,6 +170,7 @@ fn all_items(page: &str, way: &str) -> Vec<(&'static str, Item)> {
                         Some(("Load the newest", Station::renew_countries))
                     }),
                 ),
+                (crate::country_data::RENEW, Options),
                 (
                     "Own awards",
                     State(Station::own_awards_words, |_| {
@@ -1282,6 +1283,8 @@ dim(crate::phone::KINDS)
             schedule::REPEAT => schedule::REPEATS,
             schedule::MODE => return Mode::ALL.map(|m| m.label()).to_vec(),
             _ if let Some(all) = crate::cluster::entries(name) => return all,
+            _ if let Some(all) = crate::country_data::entries(name) => return all,
+            _ if let Some(all) = crate::ft8::needed::entries(name) => return all,
             _ => {
                 return crate::log_tools::entries(name)
                     .unwrap_or_else(|| crate::scan::entries(name));

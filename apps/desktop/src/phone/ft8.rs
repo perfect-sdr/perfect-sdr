@@ -5,6 +5,9 @@
 use gpui::{AnyElement, Context, SharedString, div, px, rgb};
 
 use super::kit::*;
+use crate::ft8::needed::{
+    ALARM, FRESH, FROM, FROM_CHOICES, NEEDED, THINGS, letters_of, reason_words, step_word,
+};
 use crate::ft8::send::{CALL, CALLS, LOG};
 use crate::ft8::{DRAWN, Heard, PROTOCOL, PROTOCOLS, READ, REPORT, SHOWN, SHOWN_CHOICES, places};
 use crate::station::*;
@@ -12,6 +15,7 @@ use crate::theme::*;
 use crate::transceiver::send::ALLOWED;
 use crate::transmit::ON_AIR;
 use crate::words::prelude::*;
+use perfect_sdr_entity::Step;
 
 /// Lines that a phone draws.
 const LINES: usize = DRAWN / 3;
@@ -74,8 +78,28 @@ impl Station {
             content.push(sent.into_any_element());
         }
         content.push(shown.into_any_element());
-        let lines: Vec<_> = self.ft8_heard().take(LINES).cloned().collect();
-        if lines.is_empty() {
+        let choosing = self.is_choosing_ft8();
+        content.push(
+            row()
+                .flex_none()
+                .px(px(SIDES))
+                .py(px(6.0))
+                .gap(px(8.0))
+                .child(
+                    chip("choose needed", "What is needed", choosing)
+                        .on_click(Self::act(cx, Self::choose_ft8_needed)),
+                )
+                .children(self.info("FT8 marks", cx))
+                .into_any_element(),
+        );
+        if choosing {
+            content.extend(self.ft8_needed_lines(cx));
+        }
+        let lines: Vec<_> = match choosing {
+            true => Vec::new(),
+            false => self.ft8_heard().take(LINES).cloned().collect(),
+        };
+        if lines.is_empty() && !choosing {
             let words = match self.is_on(READ) {
                 true => "Nothing yet. A slot lasts 15 seconds in FT8 and 7.5 in FT4.",
                 false => "Choose a band, and everybody who sends there appears here.",
@@ -164,6 +188,55 @@ impl Station {
             .into_any_element()
     }
 
+    /// Which stations are needed, and what happens when one is heard.
+    fn ft8_needed_lines(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let wanted = self.ft8_wanted();
+        let mut all = vec![
+            row()
+                .flex_none()
+                .px(px(SIDES))
+                .child(self.label("Needed if new", NEEDED, cx))
+                .into_any_element(),
+        ];
+        for thing in THINGS {
+            let steps = Step::ALL.map(|step| {
+                let id = SharedString::from(format!("needed {} {}", thing.label(), step.label()));
+                chip(id, step_word(step), wanted.has(thing, step))
+                    .named(reason_words(thing, step))
+                    .on_click(Self::act(cx, move |s| s.toggle_ft8_wanted(thing, step)))
+            });
+            all.push(caption(thing.label()).pt(px(8.0)).into_any_element());
+            all.push(segments(steps).into_any_element());
+        }
+        all.push(
+            Self::tick_line(
+                "needed unconfirmed",
+                "Also what is not confirmed yet",
+                "",
+                wanted.unconfirmed,
+            )
+            .on_click(Self::act(cx, Self::toggle_ft8_unconfirmed))
+            .into_any_element(),
+        );
+        let from = FROM_CHOICES.iter().map(|c| {
+            chip(*c, *c, self.option(FROM) == *c)
+                .on_click(Self::act(cx, move |s| s.set_option(FROM, c)))
+        });
+        let from: Vec<_> = from.collect();
+        all.push(
+            row()
+                .flex_none()
+                .px(px(SIDES))
+                .pt(px(12.0))
+                .child(self.label("Stations", FROM, cx))
+                .into_any_element(),
+        );
+        all.push(segments(from).into_any_element());
+        all.push(self.switch_line(FRESH, FRESH, cx));
+        all.push(self.switch_line(ALARM, ALARM, cx));
+        all
+    }
+
     fn heard_entry(&self, heard: &Heard, cx: &mut Context<Self>) -> AnyElement {
         let id = heard.id;
         let chosen = self.ft8_chosen().is_some_and(|c| c.id == id);
@@ -174,12 +247,18 @@ impl Station {
         };
         let time = clock_at(heard.start);
         let about = match chosen {
-            true => self.heard_words(heard).join("\n"),
+            true => {
+                let [title, about] = self.heard_words(heard);
+                let worth = self.ft8_worth_words(heard);
+                let all = [title, about].into_iter().chain(worth);
+                all.collect::<Vec<_>>().join("\n")
+            }
             false => format!("{time}, {} dB, {:.0} Hz", heard.report(), heard.tone),
         };
         entry(("heard", id as usize))
             .when(chosen, |d| d.bg(rgb(hue().header)))
             .child(two_lines(heard.text.clone(), about).text_color(rgb(color)))
+            .child(letters_of(&heard.worth.standings, 17.0))
             .on_click(Self::act(cx, move |s| s.choose_heard(id)))
             .into_any_element()
     }
