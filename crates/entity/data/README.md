@@ -22,3 +22,24 @@ It comes with this [license](https://www.country-files.com/copyright/):
 
 The lists of islands, parks and summits are not here, because their owners do not allow that or do not say so. The app loads them for
 one person when that person asks for it.
+
+## Deleted countries and first days
+
+`deleted.csv` has the 62 entities that ARRL took off the DXCC list, with their numbers, zones and days, from ARRL's list
+<https://www.arrl.org/files/file/DXCC/2019_DXCC_Deleted_June.pdf>. `starts.csv` has the first days of current entities that were added
+later than the list itself, from <https://www.arrl.org/files/file/DXCC/DXCC_Current.pdf> of January 2026. Both were written by hand from
+the facts in these documents. Places are rounded to whole degrees and are ours. The list has a "February 29, 1994" for Penguin
+Islands, a day that did not exist; the last day of that month is used. The country file has no deleted entities.
+
+## Lists of users and members
+
+None of these is in the repository. The app loads each one for one person when that person asks for it, and keeps only callsigns, days
+and member numbers. Requests say from which day the copy is, so that an unchanged list is not sent again.
+
+| List | From | By itself |
+| --- | --- | --- |
+| LoTW users | <https://lotw.arrl.org/lotw-user-activity.csv>, offered to developers by ARRL and renewed about once a week | weekly, if switched on |
+| eQSL, Authenticity Guaranteed | <https://www.eqsl.cc/qslcard/DownloadedFiles/AGMemberlist.txt> | weekly, if switched on |
+| SKCC members | <https://www.skccgroup.com/membership_data/skccdata.txt>, free to download by the privacy policy of the club | weekly, if switched on |
+| Club Log users and most wanted | <https://clublog.org/api/v1/>, with a token of the person; Club Log does not want this on a timer | never |
+| FISTS members | <https://www.g4bki.com/call_history/fists.txt>, supplied freely for public use by its owner. The club itself has no public list | never |

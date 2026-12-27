@@ -6,6 +6,7 @@
 //! `input`, which clicks and types in the window like a hand, so nothing in the app is out of reach.
 
 #[path = "log_commands.rs"]
+mod awards;
 mod log_commands;
 mod measure;
 mod online_logs;
@@ -20,7 +21,6 @@ use gpui::{
     WeakEntity, Window, point, px,
 };
 use perfect_sdr_engine::{MAX_CORRECTION, Recording, WEB_PAGE, belongs_to_others, is_remote, usb};
-use perfect_sdr_entity::{Class, Filter, List, band_name};
 use perfect_sdr_logbook::{Card, Contact as Entry, Count, Stats, fields, new_id};
 use perfect_sdr_orbit::Location;
 use perfect_sdr_propagation::beacons::{self, FREQUENCIES};
@@ -28,7 +28,6 @@ use perfect_sdr_propagation::reports::{BANDS, BROADCAST};
 use perfect_sdr_propagation::space;
 use serde_json::{Map, Value, json};
 
-use crate::awards;
 use crate::card::{self, Design};
 use crate::cards;
 use crate::catalog::{self, Only};
@@ -799,38 +798,7 @@ const TOOLS: &[Tool] = &[
             ),
         ],
     ),
-    tool(
-        "awards",
-        false,
-        "What the logbook has of awards such as DXCC, WAS, WAZ, VUCC, IOTA, POTA, SOTA, WWFF and DLD. Without award it \
-         lists all of them with worked, confirmed and needed; with award also every line with its bands and contacts. \
-         Counts the contacts of the callsign in the option Logged as.",
-        &[
-            ("award", "string", "Id or short name, for example dxcc"),
-            (
-                "band",
-                "string",
-                "Only contacts on this band, for example 20 m, or Satellite",
-            ),
-            ("mode", "string", "Only Phone, CW or Digital"),
-            (
-                "lines",
-                "string",
-                "All (default), Missing, Worked or Confirmed",
-            ),
-            ("show", "boolean", "Also open the award on the screen"),
-            (
-                "load_names",
-                "string",
-                "Load the names of IOTA, POTA, SOTA or WWFF from the program, up to 25 MB",
-            ),
-            (
-                "renew",
-                "boolean",
-                "Load the newest country file and read own award files again",
-            ),
-        ],
-    ),
+    awards::TOOL,
     tool(
         "propagation",
         false,
@@ -1269,6 +1237,7 @@ pub fn switches() -> impl Iterator<Item = &'static str> {
         .chain(more)
         .chain(crate::online_logs::switches())
         .chain(modules::switches())
+        .chain(crate::members::switches())
 }
 
 /// Finds something by its name, no matter how it is capitalised, and says what there is if it is unknown.
@@ -1919,49 +1888,7 @@ impl Station {
                 self.look_up(&call)?;
                 return Ok(self.lookup_state(&call));
             }
-            "awards" => {
-                let band = given.text("band")?;
-                let bands = awards::bands();
-                let band = band.map(|b| find("band", &b, bands, |b| b)).transpose()?;
-                let mode = given.text("mode")?;
-                let mode = mode
-                    .map(|m| find("mode", &m, awards::modes(), |m| m))
-                    .transpose()?;
-                let lines = given.text("lines")?.unwrap_or(awards::ALL.into());
-                let lines = find("choice", &lines, awards::SHOWN_CHOICES, |l| l)?;
-                let filter = Filter {
-                    band: band.and_then(band_name),
-                    class: mode.and_then(Class::named),
-                };
-                let list = given.text("load_names")?;
-                let list = list
-                    .map(|l| find("list", &l, List::ALL, |l| l.label()))
-                    .transpose()?;
-                let (show, renew) = (given.truth("show")?, given.truth("renew")?);
-                let award = given.text("award")?;
-                if renew == Some(true) {
-                    self.renew_awards();
-                    self.renew_countries();
-                }
-                if let Some(list) = list {
-                    self.load_names(list)?;
-                }
-                let Some(id) = award else {
-                    if show == Some(true) {
-                        self.show(Screen::Awards);
-                    }
-                    return Ok(self.awards_state(filter));
-                };
-                let all = self.awards();
-                let award = all.0.iter().find(|a| a.short.eq_ignore_ascii_case(&id));
-                let award = award.map_or_else(|| find("award", &id, &all.0, |a| &a.id), Ok)?;
-                if show == Some(true) {
-                    self.close_lookup();
-                    self.texts.insert(awards::AWARD, award.id.clone());
-                    self.show(Screen::Awards);
-                }
-                return Ok(self.award_state(award, filter, lines));
-            }
+            "awards" => return self.awards_command(given),
             "propagation" => {
                 if let Some(band) = given.text("listen")? {
                     let all = FREQUENCIES.iter().enumerate();

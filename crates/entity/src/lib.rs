@@ -8,16 +8,23 @@
 
 mod award;
 mod country;
+mod exception;
 mod lists;
+mod members;
 mod person;
 mod qso;
 mod way;
 mod worked;
 
-pub use award::{Award, Cell, Filter, Satellites, Score, Tally, built_in};
+pub use award::{
+    Award, Cell, Condition, Filter, Part, Row, Satellites, Score, Stage, Tally, Totals, Year,
+    built_in, built_in_text,
+};
 pub use country::{Countries, Entity, Place, prefix};
+pub use exception::{Exception, day_in, day_words};
 pub use lists::{Known, List};
+pub use members::{Members, Roll, Roster};
 pub use person::{HamQth, Person, Qrz, read_hamqth, read_qrz};
-pub use qso::{BANDS, Class, Kind, Proof, Proofs, Qso, SATELLITE, band_name};
+pub use qso::{BANDS, Class, Kind, MODES, Proof, Proofs, Qso, SATELLITE, band_name, mode_name};
 pub use way::{Way, way};
-pub use worked::{Standing, Status, Worked};
+pub use worked::{About, Marks, Standing, Standings, Status, Step, Thing, Wanted, Worked};

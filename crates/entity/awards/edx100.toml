@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: MPL-2.0
+# Rules: https://www.eqsl.cc/qslcard/eDX100Rules.cfm, looked up in December 2026.
+
+name = "eDX100"
+short = "eDX100"
+about = "100 countries, an award of eQSL.cc. Only confirmations by eQSL count, from members whose identity was checked."
+link = "https://www.eqsl.cc/qslcard/eDX100Rules.cfm"
+counts = "entity"
+need = 100
+levels = [125, 150, 175, 200, 225, 250, 275, 300, 325, 340]
+deleted = "no"
+where = ["EQSL_AG is not N"]
+confirm = ["eQSL"]
+repeaters = true
+credit = "EDX100"
+
+[[rows]]
+label = "WARC"
+bands = ["30 m", "17 m", "12 m"]

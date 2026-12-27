@@ -7,6 +7,7 @@
 //! What draws a signal, a map or a card is the same as everywhere else. There is no ribbon. Sizes are those of an iPad;
 //! [`tight`], [`wide`] and [`letters`] make them smaller on a computer. What only a computer has is in `desk.rs`.
 
+mod award_parts;
 mod awards;
 pub mod beside;
 mod card_editor;
@@ -17,6 +18,7 @@ mod ft8_page;
 mod listen;
 mod log_places;
 mod logbook;
+mod own_awards;
 mod person_card;
 pub mod qsl;
 pub mod quick_log;
@@ -174,6 +176,12 @@ pub enum Sheet {
     /// The node of the DX cluster, and a spot of one's own.
     Cluster,
     SendSpot,
+    /// Which contacts count for the awards, and files of them.
+    AwardDays,
+    AwardRow,
+    AwardFiles,
+    /// The awards for which one contact counts.
+    Credits,
 }
 
 impl Tablet {
@@ -1191,6 +1199,17 @@ impl Station {
                 380.0,
                 self.send_spot_sheet(cx),
             ),
+            Sheet::AwardDays => (
+                Stands::Below(crate::awards::DAYS),
+                360.0,
+                self.award_days_sheet(cx),
+            ),
+            Sheet::AwardRow => (Stands::Below("award row"), 420.0, self.award_row_sheet(cx)),
+            Sheet::AwardFiles => {
+                let content = self.award_files_sheet(cx);
+                (Stands::BelowRight("award files"), 380.0, content)
+            }
+            Sheet::Credits => (Stands::Middle, 620.0, self.credits_sheet(cx)),
             Sheet::PropagationMap => {
                 let content = self.propagation_map_sheet(cx);
                 (Stands::BelowRight("propagation map"), 300.0, content)

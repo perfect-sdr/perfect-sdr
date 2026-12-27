@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: MPL-2.0
+# Rules: https://www.jarl.org/English/4_Library/A-4-2_Awards/award_list.htm and Award.htm there, looked up in December 2026.
+# Contacts with a city that has wards count only for the ward, so log the number of the ward.
+
+name = "All Japan Award"
+short = "AJA"
+about = "1000 cities, guns and wards of Japan, each once on every band, on two bands or more. The log must have their number as county."
+link = "https://www.jarl.org/English/4_Library/A-4-2_Awards/award_list.htm"
+counts = "aja"
+per_band = true
+need = 1000
+levels = [1500, 2000, 2500, 3000, 3250, 3500, 3750, 4000, 4250, 4500, 4750, 5000]
+confirm = ["card", "LoTW", "eQSL"]
+since = "1952-07-29"
+within = [339]
+credit = "AJA"
+
+[[rows]]
+label = "QRP"
+where = ["TX_PWR at most 5"]
+
+[[rows]]
+label = "QRPp"
+where = ["TX_PWR at most 0.5"]

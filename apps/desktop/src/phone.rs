@@ -28,6 +28,7 @@ pub mod globe;
 pub mod kit;
 mod listen;
 pub mod log;
+mod own_awards;
 mod person;
 mod qsl;
 mod radios;
@@ -135,6 +136,11 @@ enum Page {
     /// One award, the bands and modes that count, and who is behind a callsign.
     Award,
     AwardOptions,
+    AwardRows,
+    AwardFiles,
+    AwardCredits,
+    OwnAward,
+    OwnForm,
     Person,
     /// The transceiver, with everything that is in the ribbon on a larger screen.
     Functions,
@@ -157,7 +163,9 @@ impl Page {
             Page::AirBand => "propagation band",
             Page::Recordings => "recordings",
             Page::Plan => "plan",
-            Page::Award => "award lines",
+            Page::Award => "award totals",
+            Page::OwnAward => "own award",
+            Page::OwnForm => "award form",
             Page::Person => "person",
             _ => "",
         }
@@ -474,6 +482,11 @@ impl Station {
             Page::Tools => self.tools_page(cx),
             Page::Award => self.award_page(cx),
             Page::AwardOptions => self.award_options(cx),
+            Page::AwardRows => self.award_rows_page(cx),
+            Page::AwardFiles => self.award_files_page(cx),
+            Page::AwardCredits => self.award_credits_page(cx),
+            Page::OwnAward => self.own_award_page(cx),
+            Page::OwnForm => self.own_award_form(cx),
             Page::Person => self.person_page(cx),
             Page::ScanBand => self.scan_band(cx),
             Page::ScanHeard => self.scan_heard(cx),
@@ -904,7 +917,19 @@ mod tests {
             (Screen::Sstv, &[PictureTune, PictureMode]),
             (Screen::Propagation, &air),
             (Screen::Receive, &rest),
-            (Screen::Awards, &[Award, AwardOptions, Person]),
+            (
+                Screen::Awards,
+                &[
+                    Award,
+                    AwardOptions,
+                    AwardRows,
+                    AwardFiles,
+                    AwardCredits,
+                    OwnAward,
+                    OwnForm,
+                    Person,
+                ],
+            ),
         ];
         let mut app = Running::start(cx, Device::Iphone);
         app.fill();

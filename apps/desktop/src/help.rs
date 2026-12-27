@@ -6,7 +6,7 @@
 const TEXTS: &[(&str, &str)] = &[
     (
         "Awards tab",
-        "What your logbook has of 25 awards: countries, zones, states, squares, islands, parks and summits. The number is what is confirmed. A full box is confirmed, a frame is only worked. Click a line to see the contact.",
+        "What your logbook has of awards: countries, zones, states, squares, islands, parks and summits. The number is what is confirmed. Choose an award to see its totals, and click a number to see what is behind it. Beside the awards there is a table of all countries, and the place for your own awards.",
     ),
     (
         "Look up",
@@ -19,11 +19,11 @@ const TEXTS: &[(&str, &str)] = &[
     ("Award band", "Counts only contacts on this band."),
     (
         "Award mode",
-        "Counts only contacts in this kind of mode: voice, Morse or digital.",
+        "Counts only contacts in this kind of mode, voice, Morse or digital, or in a single mode such as FT8.",
     ),
     (
         "Award lines",
-        "Shows everything, or only what is missing, worked but not confirmed, or confirmed.",
+        "Shows everything, or only one part of it. Need QSL is worked and not confirmed. Not submitted is confirmed, and you have not asked for the credit yet.",
     ),
     (
         "Callbook",
@@ -57,10 +57,6 @@ const TEXTS: &[(&str, &str)] = &[
     (
         "Country file",
         "Tells the country of every callsign. It is made by AD1C and comes with the app; load the newest one when a rare station shows up in the wrong country.",
-    ),
-    (
-        "Own awards",
-        "Files with awards of your own in the folder awards beside the settings of the app. The explanation of the format is in the source of the app, crates/entity/awards.",
     ),
     (
         "Propagation tab",
@@ -1383,7 +1379,11 @@ pub fn text(key: &str) -> &'static str {
         .chain(crate::transceiver::HELP)
         .chain(crate::digital::HELP)
         .chain(crate::outgoing::HELP)
-        .chain(crate::sstv_send::HELP);
+        .chain(crate::sstv_send::HELP)
+        .chain(crate::award_lists::HELP)
+        .chain(crate::award_marks::HELP)
+        .chain(crate::award_reports::HELP)
+        .chain(crate::own_awards::HELP);
     let found = all.find(|t| t.0 == key).map(|t| t.1);
     let found = found.or_else(|| {
         crate::ready::READY
@@ -1402,6 +1402,9 @@ pub fn title(key: &str) -> &str {
         "Start scan" => "Start",
         "QO-100 receive" => "Receive",
         "QO-100 send" => "Send",
+        key if crate::own_awards::title(key).is_some() => {
+            crate::own_awards::title(key).unwrap_or(key)
+        }
         _ => key.strip_suffix(" tab").unwrap_or(key),
     }
 }

@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: MPL-2.0
+# Rules: https://www.jarl.org/English/4_Library/A-4-2_Awards/award_list.htm and Award.htm there, looked up in December 2026.
+# Numbers of all guns: https://www.jarl.org/English/4_Library/A-4-5_jcc-jcg/jcg-list.txt, which the app loads for a person.
+
+name = "Japan Century Guns Award"
+short = "JCG"
+about = "100 guns, the rural districts of Japan. The log must have the number of the gun as county, such as 01001 for Akan."
+link = "https://www.jarl.org/English/4_Library/A-4-2_Awards/award_list.htm"
+counts = "jcg"
+need = 100
+levels = [150, 200, 250, 300, 350]
+confirm = ["card", "LoTW", "eQSL"]
+since = "1952-07-29"
+within = [339]
+credit = "JCG"
+list = "JCG"
+complete = true
+
+[[rows]]
+label = "QRP"
+where = ["TX_PWR at most 5"]
+
+[[rows]]
+label = "QRPp"
+where = ["TX_PWR at most 0.5"]
+
+[[rows]]
+label = "WAGA, all guns"
+need = 379
+credit = "WAGA"
