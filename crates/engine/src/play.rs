@@ -13,6 +13,8 @@ use perfect_sdr_dsp::{AUDIO_RATE, CHANNEL_RATE};
 use perfect_sdr_source::file::{Step, Tape, WavFile};
 
 use crate::AudioReceiver;
+use crate::small::{self, Mp3Sound, OpusSound};
+use crate::stretch::Stretch;
 
 /// Samples read at once from a WAV file.
 const BLOCK: usize = 1024;
@@ -56,6 +58,9 @@ pub fn has_two_channels(path: &Path) -> bool {
 
 /// Length of a recording of sound in seconds, without playing it.
 pub fn seconds_of(path: &Path) -> io::Result<f64> {
+    if let Some(seconds) = small::seconds_of(path, start_of(path)?)? {
+        return Ok(seconds);
+    }
     let sound = open(path)?;
     Ok(sound.length() as f64 / sound.rate() as f64)
 }
@@ -76,6 +81,7 @@ pub fn play(path: &Path) -> io::Result<(Tape, AudioReceiver)> {
 fn run(mut sound: Box<dyn Sound>, tape: &Tape, mut audio: rtrb::Producer<f32>) {
     let mut values = Vec::new();
     let mut speed = Speed::new(sound.rate());
+    let mut stretch = Stretch::new(sound.rate());
     let mut at = 0;
     while let Step::Read(jump) = tape.wait() {
         if audio.is_abandoned() {
@@ -93,8 +99,12 @@ fn run(mut sound: Box<dyn Sound>, tape: &Tape, mut audio: rtrb::Producer<f32>) {
         if sound.read(&mut values).is_err() {
             values.clear();
         }
+        // Not further than to the end of the part that is repeated.
+        let left = usize::try_from(tape.until_turn(at)).unwrap_or(usize::MAX);
+        values.truncate(left);
         at += values.len() as u64;
         tape.played(values.len(), at);
+        let values = stretch.change(&values, tape.speed());
         speed.change(&values, |x| _ = audio.push(x));
     }
 }
@@ -135,7 +145,7 @@ impl Speed {
 }
 
 /// A file with sound, all channels mixed into one.
-trait Sound: Send {
+pub(crate) trait Sound: Send {
     fn rate(&self) -> u32;
     /// In samples.
     fn length(&self) -> u64;
@@ -143,19 +153,30 @@ trait Sound: Send {
     fn go_to(&mut self, sample: u64) -> io::Result<u64>;
     /// The next part, or none at the end.
     fn read(&mut self, values: &mut Vec<f32>) -> io::Result<()>;
+    /// Whether going somewhere costs nothing.
+    fn is_quick(&self) -> bool {
+        false
+    }
 }
 
-fn open(path: &Path) -> io::Result<Box<dyn Sound>> {
+fn start_of(path: &Path) -> io::Result<[u8; 4]> {
     let mut start = [0; 4];
     File::open(path)?.read_exact(&mut start)?;
+    Ok(start)
+}
+
+pub(crate) fn open(path: &Path) -> io::Result<Box<dyn Sound>> {
+    let start = start_of(path)?;
     Ok(match &start {
         b"fLaC" => Box::new(Flac::open(path)?),
+        b"OggS" => Box::new(OpusSound::open(path)?),
+        _ if small::is_mp3(start) => Box::new(Mp3Sound::open(path)?),
         _ => Box::new(Wav(WavFile::open(path)?)),
     })
 }
 
 /// The mean of each `channels` values.
-fn mix(values: &mut Vec<f32>, channels: usize) {
+pub(crate) fn mix(values: &mut Vec<f32>, channels: usize) {
     if channels > 1 {
         let count = values.len() / channels;
         for i in 0..count {
@@ -186,6 +207,10 @@ impl Sound for Wav {
         self.0.read(BLOCK, values)?;
         mix(values, self.0.channels as usize);
         Ok(())
+    }
+
+    fn is_quick(&self) -> bool {
+        true
     }
 }
 

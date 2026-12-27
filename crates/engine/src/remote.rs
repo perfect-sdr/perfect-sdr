@@ -482,6 +482,9 @@ impl Worker {
             let _ = self.audio.push((sample * volume).clamp(-1.0, 1.0));
         }
         crate::show_heard(&mut self.heard, &self.shared, &sound);
+        if let Some(file) = self.sound_file.as_mut().filter(|_| self.only_open) {
+            file.follow(open);
+        }
         if let Some(file) = &mut self.sound_file
             && let Err(e) = file.push(sound.iter().map(|x| value(*x)).collect())
         {

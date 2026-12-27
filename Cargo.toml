@@ -42,6 +42,9 @@ sys-locale = "0.3"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 sgp4 = { version = "2.4", default-features = false, features = ["std"] }
 claxon = "0.4"
+opus-pure = "0.2.7"
+nanomp3 = "0.2.0"
+chelys-mp3 = "0.0.4"
 cpal = { version = "0.18", features = ["pulseaudio"] }
 dns-lookup = "3"
 libloading = "0.8"

@@ -12,16 +12,23 @@ mod channels;
 mod closeup;
 mod digital;
 mod examine;
+mod facts;
 mod file;
 mod history;
+mod ogg;
+mod outline;
 mod pace;
 mod pictures;
 mod play;
+#[cfg(test)]
+mod recording_tests;
 mod remote;
 mod sample;
 pub mod scan;
 mod slots;
+mod small;
 pub mod sound_card;
+mod stretch;
 mod telegraph;
 mod transmit;
 mod transponder;
@@ -52,9 +59,11 @@ pub use digital::{Again, Announced, Digital, DigitalReading, HeardPacket, Work a
 use digital::{Found, Readers};
 use examine::Examiner;
 pub use examine::{Examination, Examined, Progress};
-use file::{Early, Recorder};
-pub use file::{Format, Recorded};
+pub use facts::{Facts, read_facts, write_facts};
+use file::{Early, Place, Recorder};
+pub use file::{Format, Making, Recorded};
 use history::{Block, History, Past, Replay, value};
+pub use outline::Outline;
 use pace::Pace;
 pub use perfect_sdr_dsp::beacon::Frame as BeaconFrame;
 pub use perfect_sdr_dsp::digital::{
@@ -80,7 +89,7 @@ pub use perfect_sdr_remote::{
     is_address as is_remote, with_radio,
 };
 pub use perfect_sdr_source::devices as usb;
-pub use perfect_sdr_source::file::{Tape, address as file_address};
+pub use perfect_sdr_source::file::{SHORTEST_LOOP, Tape, address as file_address};
 pub use perfect_sdr_source::iq;
 pub use perfect_sdr_source::pluto;
 pub use perfect_sdr_source::scope;
@@ -375,8 +384,9 @@ enum Command {
     Volume(f32),
     Analysis(usize, Window),
     Processing(Processing),
-    RecordSound(Option<(PathBuf, Format)>),
-    RecordSignal(Option<PathBuf>),
+    RecordSound(Option<(PathBuf, Making)>),
+    RecordSignal(Option<(PathBuf, Making)>),
+    RecordPause(bool),
     RecordLabel(String),
     PictureMode(Option<PictureMode>),
     PictureChannel(Option<PictureChannel>),
@@ -480,6 +490,8 @@ impl Engine {
             sound_file: None,
             signal_file: None,
             signal_folder: None,
+            record_paused: false,
+            only_open: false,
             signal_from: None,
             label: String::new(),
             ending: Vec::new(),
@@ -606,13 +618,33 @@ impl Engine {
 
     /// Records the sound into a new file in this folder until it is called with `None`. The volume does not matter.
     pub fn record_sound(&self, file: Option<(PathBuf, Format)>) {
+        let making = |format| Making {
+            format,
+            ..Default::default()
+        };
+        self.record_sound_as(file.map(|(folder, format)| (folder, making(format))));
+    }
+
+    /// The same with everything that can be chosen, and with what was heard inside of the file.
+    pub fn record_sound_as(&self, file: Option<(PathBuf, Making)>) {
         self.send(Command::RecordSound(file));
+    }
+
+    /// Of [`Making`] a band only knows when a new file begins, and the facts.
+    pub fn record_signal_as(&self, file: Option<(PathBuf, Making)>) {
+        self.send(Command::RecordSignal(file));
+    }
+
+    /// Leaves out what comes from now on until it is called with `false`. Counts for both kinds, and for those begun
+    /// meanwhile.
+    pub fn pause_recordings(&self, paused: bool) {
+        self.send(Command::RecordPause(paused));
     }
 
     /// Records everything the radio receives as I and Q into a WAV file in this folder until it is called with `None`.
     /// When the band or its width changes, the recording goes on in another file.
     pub fn record_signal(&self, folder: Option<PathBuf>) {
-        self.send(Command::RecordSignal(folder));
+        self.record_signal_as(folder.map(|folder| (folder, Making::default())));
     }
 
     /// Keeps this much of the raw signal in memory, up to 4.8 MB per second, and begins every recording `lead` before it
@@ -851,10 +883,20 @@ impl Drop for Engine {
     }
 }
 
-/// When a recording with this past began, as it is written in the names of files.
-fn started(past: Option<&Past>) -> String {
+/// When a recording with this past began.
+fn started(past: Option<&Past>) -> SystemTime {
     let earlier = past.map_or(Duration::ZERO, Past::length);
-    file::time_stamp(SystemTime::now() - earlier)
+    SystemTime::now() - earlier
+}
+
+/// Adds what the engine knows about a recording.
+fn heard(making: &Making, frequency: f64, mode: &str) -> Making {
+    let mut making = making.clone();
+    if let Some(facts) = &mut making.facts {
+        facts.frequency = Some(frequency);
+        facts.mode = mode.into();
+    }
+    making
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -1080,7 +1122,11 @@ struct Worker {
     sound_file: Option<Recorder>,
     signal_file: Option<Recorder>,
     /// Where the raw signal is recorded, also between two files.
-    signal_folder: Option<PathBuf>,
+    signal_folder: Option<(PathBuf, Making)>,
+    /// Nothing is written for a while.
+    record_paused: bool,
+    /// The recording of the sound leaves out what comes while the squelch is closed.
+    only_open: bool,
     /// At the end of the names of new files, with a `_` before it.
     label: String,
     /// Where the next file with the raw signal begins, if it is not the present.
@@ -1226,33 +1272,43 @@ impl Worker {
                 let file = self.sound_file.take();
                 self.finish(Kind::Sound, file);
             }
-            Command::RecordSound(Some((folder, format))) => {
+            Command::RecordPause(paused) => {
+                self.record_paused = paused;
+                let files = [&mut self.sound_file, &mut self.signal_file];
+                files.into_iter().flatten().for_each(|f| f.pause(paused));
+                self.show_files();
+            }
+            Command::RecordSound(Some((folder, making))) => {
                 let file = self.sound_file.take();
                 self.finish(Kind::Sound, file);
                 let past = self.recording_start().map(|t| self.history.since(t));
-                let name = format!(
-                    "{}_{}Hz_{}{}",
-                    started(past.as_ref()),
-                    self.settings.frequency,
-                    self.settings.mode.label(),
-                    self.label
-                );
+                let (frequency, mode) = (self.settings.frequency, self.settings.mode.label());
+                let place = Place {
+                    folder,
+                    name: format!("_{frequency}Hz_{mode}{}", self.label),
+                    begin: started(past.as_ref()),
+                };
+                let making = heard(&making, frequency, mode);
                 let settings = self.settings.clone();
                 let past: Early = match past {
                     Some(past) => Box::new(past.sound(settings)),
                     None => Box::new(std::iter::empty()),
                 };
-                match Recorder::start(&folder, &name, format, 1, AUDIO_RATE, past) {
-                    Ok(file) => self.sound_file = Some(file),
+                self.only_open = making.only_open;
+                match Recorder::make(place, making, (1, AUDIO_RATE), past) {
+                    Ok(mut file) => {
+                        file.pause(self.record_paused);
+                        self.sound_file = Some(file);
+                    }
                     Err(e) => self.record_failed(&e),
                 }
                 self.show_files();
             }
-            Command::RecordSignal(folder) => {
+            Command::RecordSignal(wish) => {
                 let file = self.signal_file.take();
                 self.finish(Kind::Signal, file);
-                self.signal_from = folder.as_ref().and_then(|_| self.recording_start());
-                self.signal_folder = folder;
+                self.signal_from = wish.as_ref().and_then(|_| self.recording_start());
+                self.signal_folder = wish;
             }
             Command::RecordLabel(label) => {
                 self.label = file::label(&label);
@@ -1828,6 +1884,10 @@ impl Worker {
         if let Some(file) = &mut self.sound_file {
             // While settling it is the sound of another frequency.
             let part = if settling { 0.0 } else { 1.0 };
+            let open = !settling && self.demod.state().open;
+            if self.only_open {
+                file.follow(open);
+            }
             let block = self.samples_audio.iter().map(|x| value(x * part));
             if let Err(e) = file.push(block.collect()) {
                 self.sound_file = None;
@@ -1837,17 +1897,29 @@ impl Worker {
         if settling {
             return;
         }
-        if let (None, Some(folder)) = (&self.signal_file, &self.signal_folder) {
+        if let (None, Some((folder, making))) = (&self.signal_file, &self.signal_folder) {
             let (center, rate) = (self.settings.center, self.settings.sample_rate);
             let from = self.signal_from.take();
             let past = from.map(|t| self.history.since_on_this_band(t, center, rate));
-            let name = format!("{}_{center}Hz_IQ{}", started(past.as_ref()), self.label);
+            let place = Place {
+                folder: folder.clone(),
+                name: format!("_{center}Hz_IQ{}", self.label),
+                begin: started(past.as_ref()),
+            };
+            let making = Making {
+                format: Format::Wav,
+                rate,
+                ..heard(making, center, "")
+            };
             let past: Early = match past {
                 Some(past) => Box::new(past.signal()),
                 None => Box::new(std::iter::empty()),
             };
-            match Recorder::start(folder, &name, Format::Wav, 2, rate, past) {
-                Ok(file) => self.signal_file = Some(file),
+            match Recorder::make(place, making, (2, rate), past) {
+                Ok(mut file) => {
+                    file.pause(self.record_paused);
+                    self.signal_file = Some(file);
+                }
                 Err(e) => {
                     self.signal_folder = None;
                     self.record_failed(&e);

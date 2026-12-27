@@ -41,9 +41,15 @@ struct State {
     jump: Option<u64>,
     paused: bool,
     repeat: bool,
+    /// The first sample of the part that is played again and again, and the one after its end.
+    part: Option<(u64, u64)>,
+    speed: f64,
     closed: bool,
     due: Instant,
 }
+
+/// The shortest part that is repeated, in seconds. Less would only be a hum.
+pub const SHORTEST_LOOP: f64 = 0.1;
 
 /// What a player does next.
 #[derive(Debug, PartialEq, Eq)]
@@ -63,6 +69,8 @@ impl Tape {
             jump: None,
             paused: false,
             repeat: false,
+            part: None,
+            speed: 1.0,
             closed: false,
             due: Instant::now(),
         })))
@@ -101,11 +109,54 @@ impl Tape {
         self.state().repeat = repeat;
     }
 
-    /// Goes to a moment, as far as there is one.
+    /// Goes to a moment, as far as there is one. Behind a part that is repeated it is the start of that part.
     pub fn go_to(&self, seconds: f64) {
         let mut state = self.state();
         let place = (seconds.max(0.0) * state.rate as f64) as u64;
-        state.jump = Some(place.min(state.length));
+        state.jump = Some(match state.part {
+            Some((from, to)) if place >= to => from,
+            _ => place.min(state.length),
+        });
+    }
+
+    /// Plays what lies between these moments again and again, in seconds and in any order. `None` plays on.
+    pub fn set_loop(&self, part: Option<(f64, f64)>) {
+        let mut state = self.state();
+        let (rate, length) = (state.rate as f64, state.length);
+        let least = ((SHORTEST_LOOP * rate) as u64).clamp(1, length.max(1));
+        let place = |seconds: f64| ((seconds.max(0.0) * rate).round() as u64).min(length);
+        state.part = part.filter(|_| length > 0).map(|(a, b)| {
+            let (from, to) = (place(a.min(b)), place(a.max(b)));
+            let from = from.min(length - least);
+            (from, to.max(from + least))
+        });
+        if let Some((from, to)) = state.part
+            && state.jump.unwrap_or(state.at) >= to
+        {
+            state.jump = Some(from);
+        }
+    }
+
+    /// The part that is repeated, in seconds.
+    pub fn looped(&self) -> Option<(f64, f64)> {
+        let state = self.state();
+        let rate = state.rate as f64;
+        state.part.map(|(a, b)| (a as f64 / rate, b as f64 / rate))
+    }
+
+    /// How many samples come from this place on before the player turns back.
+    pub fn until_turn(&self, at: u64) -> u64 {
+        let turn = self.state().part.filter(|p| at < p.1);
+        turn.map_or(u64::MAX, |(_, to)| to - at)
+    }
+
+    /// 1 is as it was recorded. Whoever plays has to make the sound longer or shorter.
+    pub fn set_speed(&self, speed: f64) {
+        self.state().speed = speed.clamp(0.25, 4.0);
+    }
+
+    pub fn speed(&self) -> f64 {
+        self.state().speed
     }
 
     pub fn close(&self) {
@@ -122,6 +173,11 @@ impl Tape {
             let mut state = self.state();
             if state.closed {
                 return Step::Closed;
+            }
+            if let (Some((from, to)), None) = (state.part, state.jump)
+                && state.at >= to
+            {
+                state.jump = Some(from);
             }
             if state.at >= state.length && state.jump.is_none() {
                 match state.repeat && state.length > 0 {
@@ -158,9 +214,12 @@ impl Tape {
         let mut state = self.state();
         if count == 0 {
             state.length = at;
+            // A part that ends where nothing is any more would never turn back.
+            let part = state.part.filter(|p| p.0 < at);
+            state.part = part.map(|(from, to)| (from, to.min(at)));
         }
         state.at = at;
-        let time = Duration::from_secs_f64(count as f64 / state.rate as f64);
+        let time = Duration::from_secs_f64(count as f64 / state.rate as f64 / state.speed);
         state.due += time;
     }
 }
@@ -175,6 +234,8 @@ pub struct WavFile {
     pub length: u64,
     bytes: u16,
     float: bool,
+    /// The next sample. Behind the last one there can be texts.
+    at: u64,
     buffer: Vec<u8>,
 }
 
@@ -224,6 +285,7 @@ impl WavFile {
                         length: used / (bytes as u64 * channels as u64),
                         bytes,
                         float,
+                        at: 0,
                         buffer: Vec::new(),
                     });
                 }
@@ -250,14 +312,16 @@ impl WavFile {
 
     pub fn go_to(&mut self, sample: u64) -> io::Result<()> {
         let size = self.bytes as u64 * self.channels as u64;
+        self.at = sample.min(self.length);
         self.file
-            .seek(SeekFrom::Start(self.start + sample.min(self.length) * size))?;
+            .seek(SeekFrom::Start(self.start + self.at * size))?;
         Ok(())
     }
 
     /// Replaces `values`, -1 to 1 and one channel after the other, by at most `count` samples of all channels.
     pub fn read(&mut self, count: usize, values: &mut Vec<f32>) -> io::Result<()> {
         let size = self.bytes as usize * self.channels as usize;
+        let count = count.min(usize::try_from(self.length - self.at).unwrap_or(usize::MAX));
         self.buffer.resize(count * size, 0);
         let mut filled = 0;
         while filled < self.buffer.len() {
@@ -269,6 +333,7 @@ impl WavFile {
             }
         }
         let whole = &self.buffer[..filled - filled % size];
+        self.at += (filled / size) as u64;
         values.clear();
         values.extend(whole.chunks(self.bytes as usize).map(|b| match b {
             [a] => (*a as f32 - 128.0) / 128.0,
@@ -280,6 +345,103 @@ impl WavFile {
         }));
         Ok(())
     }
+}
+
+/// A part of a WAV file: its name, where its content begins and how long that is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Chunk {
+    pub name: [u8; 4],
+    pub start: u64,
+    pub length: u64,
+}
+
+/// The parts of a WAV file up to the first that is broken. The sound is as long as what is there of it.
+pub fn chunks(file: &mut (impl Read + Seek)) -> io::Result<Vec<Chunk>> {
+    let size = file.seek(SeekFrom::End(0))?;
+    file.seek(SeekFrom::Start(0))?;
+    let mut head = [0; 12];
+    file.read_exact(&mut head)?;
+    if !matches!(&head[..4], b"RIFF" | b"RF64") || &head[8..] != b"WAVE" {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "this is not a WAV file",
+        ));
+    }
+    let (mut chunks, mut at, mut long) = (Vec::new(), 12, None);
+    while at + 8 <= size && chunks.len() < 1000 {
+        let mut head = [0; 8];
+        file.seek(SeekFrom::Start(at))?;
+        file.read_exact(&mut head)?;
+        let [a, b, c, d, length @ ..] = head;
+        let (name, start) = ([a, b, c, d], at + 8);
+        let said = u32::from_le_bytes(length);
+        let there = size - start;
+        let length = match (&name, said) {
+            (b"data", 0) => there,
+            (b"data", u32::MAX) => long.unwrap_or(u64::MAX).min(there),
+            (b"data", said) => u64::from(said).min(there),
+            _ if u64::from(said) > there => break,
+            _ => said.into(),
+        };
+        if &name == b"ds64" && length >= 16 {
+            let mut part = [0; 16];
+            file.read_exact(&mut part)?;
+            long = part[8..].try_into().ok().map(u64::from_le_bytes);
+        }
+        chunks.push(Chunk {
+            name,
+            start,
+            length,
+        });
+        at = start + length + length % 2;
+    }
+    Ok(chunks)
+}
+
+/// The text of a WAV file with keywords. Recordings have there what no other text is for, as `MODE=NFM; ...`.
+pub const KEYS: &[u8; 4] = b"IKEY";
+/// Longer lists of texts are not read.
+const TEXTS: u64 = 1 << 20;
+
+/// One of the values in [`KEYS`].
+pub fn key_in<'a>(keys: &'a str, name: &str) -> Option<&'a str> {
+    keys.split(';')
+        .find_map(|k| k.trim().strip_prefix(name)?.strip_prefix('='))
+}
+
+/// The texts about a WAV file, such as its title: their names and what they say.
+pub fn texts(path: &Path) -> io::Result<Vec<([u8; 4], String)>> {
+    let mut file = File::open(path)?;
+    let mut texts = Vec::new();
+    for chunk in chunks(&mut file)? {
+        if &chunk.name != b"LIST" || !(4..TEXTS).contains(&chunk.length) {
+            continue;
+        }
+        let mut bytes = vec![0; chunk.length as usize];
+        file.seek(SeekFrom::Start(chunk.start))?;
+        file.read_exact(&mut bytes)?;
+        let Some(rest) = bytes.strip_prefix(b"INFO") else {
+            continue;
+        };
+        texts.extend(info(rest));
+    }
+    Ok(texts)
+}
+
+/// The texts in a list with INFO, without that word.
+pub fn info(bytes: &[u8]) -> Vec<([u8; 4], String)> {
+    let (mut all, mut rest) = (Vec::new(), bytes);
+    while let Some(([a, b, c, d, w, x, y, z], after)) = rest.split_first_chunk() {
+        let length = u32::from_le_bytes([*w, *x, *y, *z]) as usize;
+        let Some(text) = after.get(..length) else {
+            break;
+        };
+        let end = text.iter().position(|b| *b == 0).unwrap_or(length);
+        let text = String::from_utf8_lossy(&text[..end]).into_owned();
+        all.push(([*a, *b, *c, *d], text));
+        rest = after.get(length + length % 2..).unwrap_or(&[]);
+    }
+    all
 }
 
 /// The frequency in a name such as `20261224_040506Z_145800000Hz_IQ.wav`, in Hz. Other programs write `145800kHz` too.
@@ -301,9 +463,18 @@ pub fn open(path: &Path) -> io::Result<(WavFile, f64)> {
         return Err(wrong("this is a recording of sound, not of a band"));
     }
     let name = path.file_name().unwrap_or_default().to_string_lossy();
-    let center = frequency_in(&name).ok_or_else(|| {
-        wrong("the name of the file does not say its frequency, such as 145800000Hz")
-    })?;
+    // One that was renamed still says it inside.
+    let inside = || {
+        let texts = texts(path).ok()?;
+        let keys = texts.iter().find(|t| &t.0 == KEYS)?;
+        key_in(&keys.1, "FREQUENCY")?.parse().ok()
+    };
+    let center = frequency_in(&name)
+        .or_else(inside)
+        .filter(|f: &f64| f.is_finite())
+        .ok_or_else(|| {
+            wrong("the name of the file does not say its frequency, such as 145800000Hz")
+        })?;
     Ok((file, center))
 }
 
@@ -352,7 +523,8 @@ impl SampleStream for FileStream {
                 }
                 Step::Read(None) => {}
             }
-            self.file.read(BLOCK, &mut self.values)?;
+            let most = self.tape.until_turn(self.at).min(BLOCK as u64);
+            self.file.read(most as usize, &mut self.values)?;
             let count = self.values.len() / 2;
             self.at += count as u64;
             self.tape.played(count, self.at);
@@ -473,6 +645,51 @@ mod tests {
         assert_eq!(tape.position(), tape.length());
         tape.set_paused(false);
         assert_eq!(tape.position(), 0.0);
+    }
+
+    #[test]
+    fn plays_a_part_again_and_again() {
+        let tape = Tape::new(1000, 5000);
+        tape.set_loop(Some((2.0, 1.0)));
+        assert_eq!(tape.looped(), Some((1.0, 2.0)));
+        assert_eq!(tape.until_turn(1500), 500);
+        assert_eq!(tape.until_turn(3000), u64::MAX);
+        // It is reached from before, and from its end it goes back.
+        assert_eq!(tape.wait(), Step::Read(None));
+        tape.played(1, 2000);
+        assert_eq!(tape.wait(), Step::Read(Some(1000)));
+        tape.go_to(4.0);
+        assert_eq!(tape.position(), 1.0);
+        tape.go_to(0.5);
+        assert_eq!(tape.position(), 0.5);
+        // Never so short that it hangs, also at the very end.
+        tape.set_loop(Some((5.0, 5.0)));
+        assert_eq!(tape.looped(), Some((4.9, 5.0)));
+        tape.set_loop(None);
+        assert_eq!(tape.looped(), None);
+        Tape::new(1000, 0).set_loop(Some((0.0, 1.0)));
+        Tape::new(1000, 3).set_loop(Some((0.0, 1.0)));
+    }
+
+    #[test]
+    fn finds_the_texts_of_a_file() {
+        let mut bytes = wav(2, 48_000, &[1, 2, 3, 4]);
+        let keys = b"MODE=; FREQUENCY=7100000\0";
+        let mut list = b"INFOINAM\x03\0\0\0ab\0\0IKEY".to_vec();
+        list.extend((keys.len() as u32).to_le_bytes());
+        list.extend(keys);
+        bytes.extend(b"LIST");
+        bytes.extend((list.len() as u32).to_le_bytes());
+        bytes.extend(&list);
+        let path = file("renamed.wav", &bytes);
+        assert_eq!(texts(&path).unwrap()[0], (*b"INAM", "ab".to_string()));
+        // The name says nothing any more.
+        assert_eq!(open(&path).unwrap().1, 7.1e6);
+        assert_eq!(open(&path).unwrap().0.length, 2);
+        // Cut off anywhere it gives less, but nothing breaks.
+        for end in 0..bytes.len() {
+            let _ = texts(&file("cut.wav", &bytes[..end]));
+        }
     }
 
     #[test]
