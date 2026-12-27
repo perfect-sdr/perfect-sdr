@@ -3,7 +3,7 @@
 //! The page of one signal of a satellite, on a computer: what is needed to hear it, to talk through it or to get its
 //! picture. It lies below the Satellites screen, and a button at its upper left leads back.
 
-use gpui::{Context, Div, div, prelude::*, px, rgb};
+use gpui::{Context, Div, div, prelude::*, px, relative, rgb};
 
 use perfect_sdr_engine::BeaconLock;
 
@@ -228,17 +228,14 @@ impl Station {
         let main = match picture {
             true => {
                 let shown = self.shown_picture();
-                main.child(self.picture_main(shown, cx).flex_grow(1.3))
-                    .child(panes)
+                let picture = self.picture_main(shown, cx).flex_none().w(relative(0.42));
+                main.child(panes).child(picture)
             }
             false => main.child(panes),
         };
         let first = match picture {
             true => self
-                .saved_card(cx)
-                .flex_1()
-                .min_w_0()
-                .overflow_hidden()
+                .saved_card((self.window.0 - 460.0) / 3.0, cx)
                 .into_any_element(),
             false => self
                 .close_up(cx)

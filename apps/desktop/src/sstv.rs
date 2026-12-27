@@ -35,6 +35,8 @@ pub const MODES: [&str; 9] = [
     "Scottie 2",
 ];
 
+/// Height of a picture as a part of its width. Those of a few modes are a little higher.
+pub const SHAPE: f32 = 0.775;
 /// So many saved pictures are shown.
 const SHOWN: usize = 12;
 /// Less than this part of a picture is not saved by itself.
@@ -432,9 +434,17 @@ impl Pictures {
 
 /// A picture as large as it fits.
 pub fn fitted(image: Arc<RenderImage>) -> AnyElement {
-    img(ImageSource::Render(image))
+    // Otherwise its own shape would make it higher than a place that is wide.
+    let picture = img(ImageSource::Render(image))
+        .absolute()
+        .top_0()
+        .left_0()
         .size_full()
-        .object_fit(ObjectFit::Contain)
+        .object_fit(ObjectFit::Contain);
+    div()
+        .relative()
+        .size_full()
+        .child(picture)
         .into_any_element()
 }
 
@@ -574,7 +584,7 @@ impl Station {
             .relative()
             .flex_none()
             .w_full()
-            .h(px(inner * 0.775))
+            .h(px(inner * SHAPE))
             .overflow_hidden()
             .bg(rgb(hue().well))
             .child(shown.picture);

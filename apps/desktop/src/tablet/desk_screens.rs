@@ -9,6 +9,7 @@ use perfect_sdr_propagation::reports::{BANDS, Condition};
 use super::desk::in_corner;
 use super::satellites::minute;
 use super::*;
+use crate::borders::{Border, Part};
 use crate::orbit::{Pass, SATELLITES};
 use crate::phone::log::joined;
 use crate::propagation::steps;
@@ -511,26 +512,37 @@ impl Station {
                     }
                 })),
             );
-        let picture = self.picture_main(shown, cx);
-        let side = self.picture_desk(cx);
-        let body = body().child(picture).child(side);
+        let signal = column().flex_1().min_w_0().min_h_0().child(self.panes(cx));
+        let body = body()
+            .gap(px(0.0))
+            .child(signal)
+            .child(self.border(Border::Part(Part::Picture), cx))
+            .child(self.picture_desk(shown, cx));
         vec![head.into_any_element(), body.into_any_element()]
     }
 
-    /// The pictures that were saved.
-    pub(super) fn saved_card(&self, cx: &mut Context<Self>) -> Div {
-        let open = self.tablet.line;
-        let mut pictures = self.picture_tiles(cx);
-        let count = pictures.len();
-        let all = open == Some("Saved pictures");
-        if !all {
-            pictures.truncate(3);
-        }
-        let grid = columns(3, pictures);
+    /// The pictures that were saved, in about this width.
+    pub(super) fn saved_card(&self, width: f32, cx: &mut Context<Self>) -> Div {
+        let pictures = self.picture_tiles(cx);
+        let beside = (width / 130.0).round().clamp(3.0, 8.0) as usize;
+        let content = if pictures.is_empty() {
+            dim("Pictures you save are shown here.").into_any_element()
+        } else {
+            let list = column()
+                .id("saved pictures")
+                .flex_1()
+                .min_h_0()
+                .overflow_y_scroll()
+                .child(columns(beside, pictures));
+            self.scrolls("saved pictures", list, cx).into_any_element()
+        };
         card()
-            .flex_none()
+            .flex_1()
+            .min_w_0()
+            .overflow_hidden()
             .child(
                 row()
+                    .flex_none()
                     .gap(px(8.0))
                     .child(
                         self.label("Saved pictures", "Saved pictures", cx)
@@ -538,34 +550,12 @@ impl Station {
                             .font_weight(BOLD)
                             .text_color(rgb(hue().text_strong)),
                     )
-                    .when(count > 3, |d| {
-                        let label = match all {
-                            true => "Show fewer".to_string(),
-                            false => format!("Show all {count}"),
-                        };
-                        d.child(chip("all pictures", label, false).on_click(Self::act(
-                            cx,
-                            move |s| {
-                                s.tablet.line = (!all).then_some("Saved pictures");
-                            },
-                        )))
-                    })
                     .child(
                         chip("folder", "Open folder", false)
                             .on_click(Self::act(cx, |s| s.open_recordings = true)),
                     ),
             )
-            .child(match count {
-                0 => dim("Pictures you save are shown here."),
-                _ => {
-                    let list = div()
-                        .id("saved pictures")
-                        .max_h(px(300.0))
-                        .overflow_y_scroll()
-                        .child(grid);
-                    div().child(list)
-                }
-            })
+            .child(content)
     }
 
     /// The picture that is received, and what is known about it.
@@ -613,7 +603,9 @@ impl Station {
             .child(words)
     }
 
-    fn picture_desk(&self, cx: &mut Context<Self>) -> Div {
+    /// The picture with its controls and the saved ones, beside the signal that it comes from.
+    fn picture_desk(&self, shown: crate::sstv::Shown, cx: &mut Context<Self>) -> Div {
+        let width = self.extent(Part::Picture);
         let open = self.tablet.line;
         let volume = self.receiver().map_or(0.0, |r| r.volume);
         let place = self.receiver().map_or("No receiver".into(), |r| {
@@ -652,15 +644,20 @@ impl Station {
                 cx,
             ))
             .child(self.value_line("Receiver mode", "Mode", mode, modes, cx));
-        let saved = self.saved_card(cx);
+        // It becomes lower when a value is open below it. The line of words needs the rest.
+        let picture = column()
+            .flex_initial()
+            .min_h(px(160.0))
+            .h(px(width * crate::sstv::SHAPE + 38.0))
+            .child(self.picture_main(shown, cx));
         column()
             .flex_none()
-            .w(px(SIDE))
+            .w(px(width))
             .min_h_0()
             .gap(px(8.0))
-            .child(div().flex().flex_1().min_h(px(200.0)).child(self.panes(cx)))
+            .child(picture)
             .child(controls)
-            .child(saved)
+            .child(self.saved_card(width, cx).min_h(px(110.0)))
     }
 
     // Conditions
