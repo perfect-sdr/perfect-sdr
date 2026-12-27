@@ -18,6 +18,7 @@ use perfect_sdr_logbook::{
 };
 
 use crate::card::{Design, Facts};
+use crate::cluster::deeds::SpotFile;
 use crate::files::{self, Folder};
 use crate::own::{OF_CONTACT, made_as};
 use crate::panels::GROUPS;
@@ -386,6 +387,8 @@ pub enum FileWish {
     CardPicture,
     /// For SSTV.
     PictureToSend,
+    /// The list of DX spots or its filters.
+    Spots(SpotFile),
 }
 
 /// What a question in the middle of the window is about.
@@ -511,6 +514,7 @@ impl Station {
 
     pub fn save_entry(&mut self, id: &str, mut entry: Entry) -> Result<(), String> {
         self.complete_entry(id, &mut entry);
+        self.refer_to_spot(id, &mut entry);
         entry.check()?;
         if let Some(before) = self.entry(id) {
             entry.compare_with(&before);
@@ -967,6 +971,13 @@ impl Station {
                 self.choosing = Some((wish, "The logbook is saved".into()));
                 choose(Choice::Save(&path))
             }
+            FileWish::Spots(SpotFile::LoadFilters) => choose(Choice::Open),
+            FileWish::Spots(file) => {
+                let path = std::env::temp_dir().join(self.spot_file_name(file));
+                self.write_spot_file(file, &path)?;
+                self.choosing = Some((wish, "The file is saved".into()));
+                choose(Choice::Save(&path))
+            }
         }
     }
 
@@ -990,6 +1001,11 @@ impl Station {
                 self.or_say(result);
             }
             FileWish::SyncFolder => self.use_sync_folder(&path),
+            FileWish::Spots(SpotFile::LoadFilters) => {
+                let result = self.read_spot_file(&path);
+                self.tell(result);
+            }
+            FileWish::Spots(_) => _ = self.tell(Ok(done)),
         }
     }
 
@@ -1013,6 +1029,7 @@ impl Station {
     fn choose_on_desktop(&mut self, wish: FileWish, cx: &mut Context<Self>) {
         let folder = files::folder(Folder::Documents).unwrap_or_default();
         match wish {
+            FileWish::Spots(file) => self.choose_spot_file(file, cx),
             FileWish::Import | FileWish::Restore | FileWish::RestoreExactly => {
                 let paths = cx.prompt_for_paths(PathPromptOptions {
                     files: true,

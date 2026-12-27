@@ -34,6 +34,7 @@ mod scan;
 mod settings;
 mod signal;
 mod sky;
+mod spot_list;
 mod spots;
 mod tape;
 pub mod tools;
@@ -117,6 +118,13 @@ enum Page {
     /// Sources and filters of the DX spots, and the band map.
     SpotOptions,
     SpotMap,
+    /// One spot, the own filters and what else there is around the list.
+    Spot,
+    SpotFilters,
+    SpotColumns,
+    EarlierSpots,
+    ParkSpot,
+    SendSpot,
     PictureTune,
     PictureMode,
     /// The spectrum of the radio this screen works with.
@@ -152,6 +160,9 @@ impl Page {
             Page::ScanBand => "scan band",
             Page::ScanRun => "scan found",
             Page::SpotOptions => "spot options",
+            Page::Spot => "spot",
+            Page::SpotFilters => "own filters",
+            Page::EarlierSpots => "earlier spots",
             Page::PictureTune => "picture tune",
             Page::AirBand => "propagation band",
             Page::Recordings => "recordings",
@@ -480,6 +491,12 @@ impl Station {
             Page::ScanOptions => self.scan_options(cx),
             Page::SpotOptions => self.spot_options(cx),
             Page::SpotMap => self.spot_map(cx),
+            Page::Spot => self.spot_page(cx),
+            Page::SpotFilters => self.spot_filters_page(cx),
+            Page::SpotColumns => self.spot_columns_page(cx),
+            Page::EarlierSpots => self.earlier_page(cx),
+            Page::ParkSpot => self.park_page(cx),
+            Page::SendSpot => self.send_spot_page(cx),
             Page::PictureTune => self.picture_tune(cx),
             Page::PictureMode => self.picture_mode_page(cx),
             Page::Signal => self.spectrum_page(area, cx),
@@ -881,6 +898,16 @@ mod tests {
         ];
         let log = [Edit, Contact, ContactMap, LogOptions];
         let scan = [ScanBand, ScanHeard, ScanRun, ScanOptions];
+        let spots = [
+            SpotOptions,
+            SpotMap,
+            Spot,
+            SpotFilters,
+            SpotColumns,
+            EarlierSpots,
+            ParkSpot,
+            SendSpot,
+        ];
         let air = [
             AirBand,
             AirMap,
@@ -897,7 +924,7 @@ mod tests {
             (Screen::Satellites, &sky[..]),
             (Screen::Logbook, &log),
             (Screen::Scan, &scan),
-            (Screen::Spots, &[SpotOptions, SpotMap]),
+            (Screen::Spots, &spots),
             (Screen::Sstv, &[PictureTune, PictureMode]),
             (Screen::Propagation, &air),
             (Screen::Receive, &rest),

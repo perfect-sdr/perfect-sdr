@@ -57,6 +57,7 @@ impl Station {
                     .child(self.panes(cx))
                     .children(self.morse(cx))
                     .children(self.digital_text(cx))
+                    .children(self.spots_below(crate::cluster::list::BELOW_LISTEN, cx))
                     .children(table),
             )
             .children(self.beside(cx).into_iter().flatten());

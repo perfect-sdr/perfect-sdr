@@ -85,6 +85,8 @@ fn is_kept(name: &str) -> bool {
     !others.any(|o| *o == name)
         && !FORM.contains(&name)
         && !cards::TYPED.contains(&name)
+        && !crate::cluster::filters::TYPED.contains(&name)
+        && !crate::cluster::deeds::TYPED.contains(&name)
         && !crate::log_tools::TYPED.contains(&name)
         && !ADDRESSES.contains(&name)
         && ![crate::phone::NEW, crate::phone::PORT].contains(&name)
@@ -146,8 +148,8 @@ impl Station {
         let number = |name: &str| set.get(name)?.parse::<f64>().ok();
         for (name, value) in set.iter().filter(|s| is_kept(s.0)) {
             if let Some(option) = self.options.keys().copied().find(|o| o == name) {
-                // The design can be on another device only. Its name stays until there is another choice.
-                if option == cards::DESIGN {
+                // A design or filter of one's own can be unknown now. Its name stays until there is another choice.
+                if [cards::DESIGN, crate::cluster::SET].contains(&option) {
                     self.options.insert(option, themes::keep(value));
                 } else if let Some(value) = Self::entries(option).into_iter().find(|e| e == value) {
                     self.options.insert(option, value);
@@ -212,7 +214,7 @@ impl Station {
         } else if let Some(usual) = self.defaults.option(name) {
             let option = self.options.keys().copied().find(|o| *o == name);
             let entry = match name {
-                cards::DESIGN => value.map(themes::keep),
+                cards::DESIGN | crate::cluster::SET => value.map(themes::keep),
                 _ => Self::entries(name).into_iter().find(|e| Some(*e) == value),
             };
             if let Some(option) = option {

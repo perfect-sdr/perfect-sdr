@@ -596,6 +596,7 @@ impl Station {
         if self.front != module {
             self.front = module;
             self.menu = None;
+            self.cluster.list.menu = None;
             self.hint = None;
             self.popup = None;
         }
@@ -682,7 +683,10 @@ impl Station {
         let module = inside.module;
         let menus = self.front == Some(module);
         let open = [
-            (reader::MENU, self.menu.is_some()),
+            (
+                reader::MENU,
+                self.menu.is_some() || self.cluster.list.menu.is_some(),
+            ),
             (reader::HINT, self.hint.is_some()),
             (reader::SEARCH, self.search.is_open()),
         ];
@@ -724,7 +728,8 @@ impl Station {
                 if this.within_area(inside, area, |s| s.steer(&own, event, window, cx)) {
                     return;
                 }
-                let menu = this.menu.is_some() || this.hint.is_some() || this.search.is_open();
+                let menu = this.menu.is_some() || this.cluster.list.menu.is_some();
+                let menu = menu || this.hint.is_some() || this.search.is_open();
                 if menu || !screen_key(event, window) {
                     this.at(At::On(module.screen()), |s| s.key(event, cx));
                     this.within_area(inside, area, Self::steered);
@@ -765,6 +770,7 @@ impl Station {
                 let _below = below(reader::MENU);
                 self.context_menu(menu, window, cx)
             }))
+            .children(menus.then(|| self.spot_menu(window, cx)).flatten())
             .children(self.hint.filter(|_| menus).map(|hint| {
                 let _below = below(reader::HINT);
                 self.explanation(hint, window, cx)

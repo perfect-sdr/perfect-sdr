@@ -3,12 +3,13 @@
 //! What the app knows about the station of a spot: where it is and what a contact would bring to the logbook. Filters and
 //! alarms ask for it all the time, so it is kept until the logbook or the countries change.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
 use perfect_sdr_cluster::{Facts, Level, Place, Spot, Thing, Wants};
-use perfect_sdr_entity::{Class, Countries, Kind, Status, band_name, prefix};
+use perfect_sdr_entity::{Class, Countries, Kind, Status, Way, band_name, prefix, way};
+use perfect_sdr_orbit::Location;
 
 use crate::awards::Log;
 use crate::station::*;
@@ -30,8 +31,13 @@ struct Key {
 pub struct Known {
     all: RefCell<HashMap<Key, Rc<Facts>>>,
     /// What the facts were found with.
-    from: RefCell<Option<(Rc<Log>, Rc<Countries>)>>,
+    from: RefCell<Option<From>>,
+    /// Goes up whenever everything was forgotten.
+    renewed: Cell<u64>,
 }
+
+/// The contacts, the countries, and the own place.
+type From = (Rc<Log>, Rc<Countries>, Option<(f64, f64)>);
 
 fn place(countries: &Countries, call: &str) -> Option<Place> {
     let found = countries.find(call)?;
@@ -44,20 +50,83 @@ fn place(countries: &Countries, call: &str) -> Option<Place> {
     })
 }
 
+/// What a thing is called in the logbook, and which one of them the station of a spot is.
+pub(super) fn counted_as(
+    thing: Thing,
+    spot: &Spot,
+    dx: &Option<Place>,
+    wpx: &str,
+    countries: &Countries,
+) -> Option<(Kind, String)> {
+    let zone = |z: u8| z.to_string();
+    let (kind, key) = match thing {
+        Thing::Country => {
+            let entity = countries.find(&spot.call).map(|p| p.entity.number);
+            (Kind::Entity, entity.map(|n| n.to_string()))
+        }
+        Thing::Continent => (Kind::Continent, dx.as_ref().map(|d| d.continent.clone())),
+        Thing::CqZone => (Kind::CqZone, dx.as_ref().map(|d| zone(d.cq))),
+        Thing::ItuZone => (Kind::ItuZone, dx.as_ref().map(|d| zone(d.itu))),
+        Thing::Grid => (Kind::Grid, spot.grid.get(..4).map(str::to_uppercase)),
+        Thing::Prefix => (Kind::Prefix, Some(wpx.into())),
+        Thing::Reference => {
+            let (program, name) = spot.reference.clone()?;
+            let kind = match program {
+                perfect_sdr_cluster::Program::Pota => Kind::Pota,
+                perfect_sdr_cluster::Program::Sota => Kind::Sota,
+                perfect_sdr_cluster::Program::Iota => Kind::Iota,
+                perfect_sdr_cluster::Program::Wwff => Kind::Wwff,
+            };
+            (kind, Some(name))
+        }
+        // No spot says them.
+        Thing::State | Thing::County => return None,
+    };
+    Some((kind, key.filter(|k| !k.is_empty())?))
+}
+
 impl Station {
-    /// What is known about the station of a spot.
-    pub fn facts(&self, spot: &Spot) -> Rc<Facts> {
+    /// Forgets all facts if the logbook, the countries or the own place are others now. The number is another one then.
+    pub(super) fn renew_facts(&self) -> (u64, Rc<Log>, Rc<Countries>) {
         let (log, countries) = (self.award_log(), self.countries());
+        let home = self.sky.home().map(|h| (h.latitude, h.longitude));
         let known = &self.cluster.facts;
-        let fresh = known
-            .from
-            .borrow()
-            .as_ref()
-            .is_some_and(|(l, c)| Rc::ptr_eq(l, &log) && Rc::ptr_eq(c, &countries));
+        let fresh = known.from.borrow().as_ref().is_some_and(|(l, c, h)| {
+            Rc::ptr_eq(l, &log) && Rc::ptr_eq(c, &countries) && *h == home
+        });
+        if !fresh {
+            known.renewed.set(known.renewed.get() + 1);
+        }
         if !fresh || known.all.borrow().len() > MOST {
             known.all.borrow_mut().clear();
-            *known.from.borrow_mut() = Some((log.clone(), countries.clone()));
+            *known.from.borrow_mut() = Some((log.clone(), countries.clone(), home));
         }
+        (known.renewed.get(), log, countries)
+    }
+
+    /// Where the station of a spot is, as latitude and longitude, and whether that is more than the middle of its
+    /// country.
+    pub fn spot_place(&self, spot: &Spot) -> Option<((f64, f64), bool)> {
+        // Never the locator of whoever heard it, which can be on another continent.
+        if let Some(l) = Location::from_grid(&spot.grid) {
+            return Some(((l.latitude, l.longitude), true));
+        }
+        let countries = self.countries();
+        let found = countries.find(&spot.call)?;
+        Some(((found.latitude, found.longitude), false))
+    }
+
+    /// Distance and direction to the station of a spot.
+    pub fn way_to_spot(&self, spot: &Spot) -> Option<Way> {
+        let home = self.sky.home()?;
+        let (place, _) = self.spot_place(spot)?;
+        Some(way((home.latitude, home.longitude), place))
+    }
+
+    /// What is known about the station of a spot.
+    pub fn facts(&self, spot: &Spot) -> Rc<Facts> {
+        let (_, log, countries) = self.renew_facts();
+        let known = &self.cluster.facts;
         let key = Key {
             call: spot.call.clone(),
             by: spot.spotter.clone(),
@@ -91,34 +160,9 @@ impl Station {
         let (band, class) = (band_name(spot.band_name()), Class::of(&spot.mode));
         let dx = place(countries, &spot.call);
         let wpx = prefix(&spot.call).unwrap_or_default();
-        let entity = countries.find(&spot.call).map(|p| p.entity.number);
-        let of = |thing| {
-            let zone = |z: u8| z.to_string();
-            let (kind, key) = match thing {
-                Thing::Country => (Kind::Entity, entity.map(|n| n.to_string())),
-                Thing::Continent => (Kind::Continent, dx.as_ref().map(|d| d.continent.clone())),
-                Thing::CqZone => (Kind::CqZone, dx.as_ref().map(|d| zone(d.cq))),
-                Thing::ItuZone => (Kind::ItuZone, dx.as_ref().map(|d| zone(d.itu))),
-                Thing::Grid => (Kind::Grid, spot.grid.get(..4).map(str::to_uppercase)),
-                Thing::Prefix => (Kind::Prefix, Some(wpx.clone())),
-                Thing::Reference => {
-                    let (program, name) = spot.reference.clone()?;
-                    let kind = match program {
-                        perfect_sdr_cluster::Program::Pota => Kind::Pota,
-                        perfect_sdr_cluster::Program::Sota => Kind::Sota,
-                        perfect_sdr_cluster::Program::Iota => Kind::Iota,
-                        perfect_sdr_cluster::Program::Wwff => Kind::Wwff,
-                    };
-                    (kind, Some(name))
-                }
-                // No spot says them.
-                Thing::State | Thing::County => return None,
-            };
-            Some((kind, key.filter(|k| !k.is_empty())?))
-        };
         let mut new = Wants::default();
         for thing in Thing::ALL {
-            let Some((kind, key)) = of(thing) else {
+            let Some((kind, key)) = counted_as(thing, spot, &dx, &wpx, countries) else {
                 continue;
             };
             let is_new = |band, class| log.worked.status(kind, &key, band, class) == Status::New;
@@ -134,7 +178,7 @@ impl Station {
             new,
             worked: person(None, None) != Status::New,
             worked_here: person(band, class) != Status::New,
-            distance_km: None,
+            distance_km: self.way_to_spot(spot).map(|w| w.km),
             ..Facts::default()
         }
     }

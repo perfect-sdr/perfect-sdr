@@ -325,6 +325,7 @@ impl Station {
             .child(self.sheet_button("filter", Sheet::Filter, pill("filter", filter, lit), cx))
             .children(self.own_pill(cx))
             .child(div().flex_1())
+            .children(self.below_button(crate::cluster::list::BELOW_LOG, cx))
             .child(self.sheet_button(
                 "log more",
                 Sheet::LogMore,

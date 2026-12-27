@@ -6,7 +6,7 @@ use perfect_sdr_cluster::Spot;
 use serde_json::{Value, json};
 
 use super::{Given, Tool, tool, utc};
-use crate::cluster::{AGE, BAND, FIND, MODE, POTA, PROGRAM, SOURCE, SWITCH, WORTH};
+use crate::cluster::{AGE, BAND, FIND, MODE, POTA, PROGRAM, SET, SOURCE, SWITCH, WORTH};
 use crate::station::Station;
 
 /// Spots in an answer if no other number is asked for.
@@ -26,7 +26,9 @@ pub const TOOL: Tool = tool(
             "string",
             "list (default), connect or disconnect (the DX cluster), tune (to the station in call), turn (the antenna to the station in call), send (tells \
              everybody on the cluster about a station, only for one that is really heard), command (a line for the \
-             node) or clear",
+             node), clear, look_up, log (begins a contact), earlier (its older spots), park (spots it in its park again at Parks on the \
+             Air, only if it is heard now), remove, leave_out or leave_out_spotter (never shown again), all with call; \
+             list_text, save (the list as a file), filters (the own ones as TOML), save_filter or delete_filter",
         ),
         ("call", "string", "For tune, turn and send: the callsign"),
         (
@@ -34,7 +36,27 @@ pub const TOOL: Tool = tool(
             "number",
             "For send: where it is heard, default is the frequency of the receiver. For tune and turn: which of its spots",
         ),
-        ("comment", "string", "For send: up to 30 letters"),
+        (
+            "qsx_hz",
+            "number",
+            "For send: where the station listens, if that is another frequency",
+        ),
+        (
+            "comment",
+            "string",
+            "For send: up to 30 letters. Also for park",
+        ),
+        (
+            "filter",
+            "string",
+            "The named filter of the list, such as All, HF or an own one",
+        ),
+        (
+            "filter_text",
+            "string",
+            "For save_filter: TOML as filters returns it. One with the same title is replaced",
+        ),
+        ("title", "string", "For delete_filter: its title"),
         (
             "line",
             "string",
@@ -70,6 +92,7 @@ pub const TOOL: Tool = tool(
 impl Station {
     pub(super) fn spots_command(&mut self, given: &Given) -> Result<Value, String> {
         for (argument, name) in [
+            ("filter", SET),
             ("band", BAND),
             ("mode", MODE),
             ("activity", PROGRAM),
@@ -82,6 +105,9 @@ impl Station {
                 self.set_by_name(name, &value.into())?;
             }
         }
+        if let Some(answer) = self.spot_list_command(given)? {
+            return Ok(answer);
+        }
         let call = given.text("call")?.map(|c| c.trim().to_uppercase());
         let hz = given.number("frequency_hz")?;
         let comment = given.text("comment")?.unwrap_or_default();
@@ -92,17 +118,15 @@ impl Station {
             Some("disconnect") => self.set_by_name(SWITCH, &false.into())?,
             Some(action @ ("tune" | "turn")) => {
                 let call = call.ok_or(format!("{action} needs call"))?;
-                let near = |s: &&Spot| hz.is_none_or(|hz| (s.frequency - hz).abs() < 3e3);
-                let called = |s: &&Spot| s.call == call && near(s);
-                let spot = self.cluster.spots.iter().find(called).cloned();
-                let spot = spot.ok_or(format!("There is no spot of {call}"))?;
+                let spot = self.spot_of(&call, hz)?;
                 match action {
                     "turn" => self.turn_to_spot(&spot)?,
                     _ => self.hear_spot(&spot),
                 }
             }
             Some("send") => {
-                self.send_spot(hz, &call.ok_or("send needs call")?, &comment)?;
+                let call = call.ok_or("send needs call")?;
+                self.send_split_spot(hz, given.number("qsx_hz")?, &call, &comment)?;
             }
             Some("command") => {
                 self.send_cluster_line(&line.ok_or("command needs line")?)?;
@@ -110,8 +134,7 @@ impl Station {
             Some("clear") => self.cluster.spots.clear(),
             Some(_) => {
                 return Err(
-                    "action must be list, connect, disconnect, tune, turn, send, command or clear"
-                        .into(),
+                    "action is not known. The description of the tool names all of them".into(),
                 );
             }
         }
@@ -147,14 +170,14 @@ impl Station {
         })
     }
 
-    fn spot_json(&self, spot: &Spot) -> Value {
+    pub(super) fn spot_json(&self, spot: &Spot) -> Value {
         json!({
             "time": utc(spot.time), "call": spot.call, "frequency_hz": spot.frequency, "band": spot.band_name(),
             "mode": spot.mode, "heard_by": spot.spotter, "comment": spot.comment, "source": spot.source.label(),
             "activity": spot.reference.as_ref().map(|r| r.0.label()),
             "reference": spot.reference.as_ref().map(|r| &r.1), "place": spot.place, "grid": spot.grid, "heard_from": spot.spotter_grid,
             "snr_db": spot.level,
-            "country": self.spot_country(spot), "worked": self.worked(spot).label(),
+            "country": self.spot_country(spot), "worked": self.worked(spot).label(), "details": self.spot_details(spot),
         })
     }
 }

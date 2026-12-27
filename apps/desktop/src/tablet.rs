@@ -27,6 +27,8 @@ mod satellites;
 mod scan;
 mod settings;
 mod sheets;
+mod spot_list;
+pub mod spot_parts;
 mod spots;
 mod tools;
 mod welcome;
@@ -173,10 +175,21 @@ pub enum Sheet {
     /// The node of the DX cluster, and a spot of one's own.
     Cluster,
     SendSpot,
+    /// The own filters, the look of the list, and what belongs to one spot.
+    SpotFilters,
+    SpotColumns,
+    EarlierSpots,
+    ParkSpot,
 }
 
 impl Tablet {
     pub fn open(&mut self, sheet: Sheet) {
+        self.sheet = Some(sheet);
+    }
+
+    /// Opens a sheet that belongs to no button.
+    pub fn open_alone(&mut self, sheet: Sheet) {
+        self.opener = "";
         self.sheet = Some(sheet);
     }
 
@@ -1188,11 +1201,16 @@ impl Station {
             Sheet::LogMore => (Stands::BelowRight("log more"), 330.0, self.log_sheet(cx)),
             Sheet::ScanMode => (Stands::Middle, 420.0, self.scan_sheet(cx)),
             Sheet::Cluster => (Stands::Middle, 560.0, self.cluster_sheet(cx)),
-            Sheet::SendSpot => (
-                Stands::BelowRight("send spot"),
-                380.0,
-                self.send_spot_sheet(cx),
-            ),
+            Sheet::SendSpot => {
+                let stands = match self.tablet.opener {
+                    key @ ("send spot" | "spot this") => Stands::BelowRight(key),
+                    _ => Stands::Middle,
+                };
+                (stands, 400.0, self.send_spot_sheet(cx))
+            }
+            Sheet::SpotFilters | Sheet::SpotColumns | Sheet::EarlierSpots | Sheet::ParkSpot => {
+                (Stands::Middle, 600.0, self.spot_sheet(sheet, cx))
+            }
             Sheet::PropagationMap => {
                 let content = self.propagation_map_sheet(cx);
                 (Stands::BelowRight("propagation map"), 300.0, content)
@@ -1434,6 +1452,10 @@ mod tests {
             (Screen::Scan, None, Sheet::ScanMode),
             (Screen::Spots, None, Sheet::Cluster),
             (Screen::Spots, None, Sheet::SendSpot),
+            (Screen::Spots, None, Sheet::SpotFilters),
+            (Screen::Spots, None, Sheet::SpotColumns),
+            (Screen::Spots, None, Sheet::EarlierSpots),
+            (Screen::Spots, None, Sheet::ParkSpot),
             (Screen::Propagation, None, Sheet::PropagationMap),
             (Screen::Propagation, None, Sheet::WebPages),
             (Screen::Receive, Some(Page::Recordings), Sheet::Plan),

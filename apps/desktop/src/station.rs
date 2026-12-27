@@ -1029,6 +1029,8 @@ enum Drag {
     Globe(Point<Pixels>),
     /// Something on a QSL card, see `cards.rs`.
     Part,
+    /// The right edge of a column of the DX spots, from here and with this width.
+    Column(cluster::list::Column, Pixels, f32),
 }
 
 /// The text that was copied, in this app or in another one.
@@ -1167,6 +1169,9 @@ impl Station {
             ])
             .into_iter()
             .chain(rotor::TEXTS.map(|name| (name, String::new())))
+            .chain(cluster::list::TEXTS.map(|name| (name, String::new())))
+            .chain(cluster::filters::TYPED.map(|name| (name, String::new())))
+            .chain(cluster::deeds::TYPED.map(|name| (name, String::new())))
             .collect(),
             opens_full: start.config.main.as_ref().is_some_and(|p| p.full),
             config: start.config,
@@ -1293,6 +1298,7 @@ impl Station {
             ])
             .into_iter()
             .chain(rotor::OPTIONS)
+            .chain(cluster::list::OPTIONS)
             .chain(crate::digital::OPTIONS)
             .chain(crate::sstv_send::OPTIONS)
             .collect(),
@@ -2198,6 +2204,7 @@ impl Station {
         self.popup = None;
         self.menu = None;
         self.hint = None;
+        self.cluster.list.menu = None;
         self.editing = None;
         self.entry.clear();
         if sends {
@@ -3379,6 +3386,7 @@ impl Station {
             Drag::Slider(slider) => self.slide(slider, position),
             Drag::Box => self.pull_box(position),
             Drag::Part => self.drag_part(position),
+            Drag::Column(column, from, width) => self.drag_column(column, position.x - from, width),
             Drag::Scroll(name, from, place) => self.pull_bar(name, place, position.y - from),
             Drag::Level(_, from, floor) => {
                 let moved = f32::from(position.y - from);
@@ -3419,6 +3427,11 @@ impl Station {
                 self.sync();
             }
         }
+    }
+
+    /// Begins to change the width of a column of the DX spots.
+    pub fn hold_column(&mut self, column: cluster::list::Column, x: Pixels, width: f32) {
+        self.dragging = Some(Drag::Column(column, x, width));
     }
 
     pub fn hold_globe(&mut self, position: Point<Pixels>) {
@@ -3508,7 +3521,9 @@ impl Station {
                             self.send_typed();
                         }
                         rotor::TURN => self.turn_antenna_as_typed(),
-                        cluster::CALL | cluster::COMMENT => self.send_typed_spot(),
+                        cluster::CALL | cluster::COMMENT | cluster::deeds::QSX => {
+                            self.send_typed_spot()
+                        }
                         cluster::LINE => self.send_typed_line(),
                         _ if let Some(device) = ADDRESSES.iter().position(|a| *a == field) => {
                             self.connect(device)
@@ -3548,6 +3563,8 @@ impl Station {
                     | own::NEW
                     | cluster::CALL
                     | cluster::ALARM
+                    | cluster::list::LEFT_OUT
+                    | cluster::filters::WITHOUT
                     | crate::lookup::FIND
                     | crate::outgoing::TO
             ) {
@@ -3627,6 +3644,7 @@ impl Station {
             }
             if self.hint.take().is_none()
                 && self.menu.take().is_none()
+                && self.cluster.list.menu.take().is_none()
                 && self.popup.take().is_none()
                 && !self.tablet.close()
                 && !self.leave_signal()
