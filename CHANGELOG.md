@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.59.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.58.0...v0.59.0) (2026-12-27)
+
+
+### Features
+
+* **station:** record satellites each time they pass ([b346740](https://github.com/perfect-sdr/perfect-sdr/commit/b3467405f34042982201a0655a63b8ef156da2eb))
+* **station:** start with the computer, and open the app on a screen that is plugged in ([b346740](https://github.com/perfect-sdr/perfect-sdr/commit/b3467405f34042982201a0655a63b8ef156da2eb))
+
+
+### Bug Fixes
+
+* **station:** end recordings properly when the station is stopped ([b346740](https://github.com/perfect-sdr/perfect-sdr/commit/b3467405f34042982201a0655a63b8ef156da2eb))
+
 ## [0.58.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.57.1...v0.58.0) (2026-12-27)
 
 
