@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.53.1](https://github.com/perfect-sdr/perfect-sdr/compare/v0.53.0...v0.53.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* **phone:** tell a screen reader which tab is open ([65afd64](https://github.com/perfect-sdr/perfect-sdr/commit/65afd64529a17a762c947cd29b86979ada2862cd))
+
 ## [0.53.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.52.0...v0.53.0) (2026-12-27)
 
 
