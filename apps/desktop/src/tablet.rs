@@ -14,6 +14,7 @@ mod desk;
 mod desk_screens;
 mod desk_settings;
 mod ft8_page;
+mod handhelds;
 mod listen;
 mod log_places;
 mod logbook;
@@ -179,6 +180,9 @@ pub enum Sheet {
     /// The node of the DX cluster, and a spot of one's own.
     Cluster,
     SendSpot,
+    /// What was in the handheld radios, and what their own menu has.
+    HandheldBackups,
+    HandheldSettings,
 }
 
 impl Tablet {
@@ -579,6 +583,7 @@ impl Station {
             (None, Screen::Online) => self.online_page(cx),
             (None, Screen::Scan) => self.scan_wide(cx),
             (None, Screen::Spots) => self.spots_wide(cx),
+            (None, Screen::Handhelds) => self.handhelds_wide(cx),
             (None, Screen::Sstv) => self.sstv_page(cx),
             (None, Screen::Ft8) => self.ft8_page(cx),
             (None, Screen::Weather) => self.weather_page(cx),
@@ -861,6 +866,7 @@ impl Station {
                     "Online logs" => "Online logs tab",
                     "Scan" => "Scan tab",
                     "DX spots" => "DX spots tab",
+                    "Handhelds" => "Handhelds tab",
                     "SSTV" => "SSTV tab",
                     "FT8" => "FT8 tab",
                     "Propagation" => "Propagation tab",
@@ -1211,6 +1217,14 @@ impl Station {
                 380.0,
                 self.send_spot_sheet(cx),
             ),
+            Sheet::HandheldBackups => {
+                let content = self.handheld_backups_sheet(cx);
+                (Stands::BelowRight("handheld backups"), 440.0, content)
+            }
+            Sheet::HandheldSettings => {
+                let content = self.handheld_settings_sheet(cx);
+                (Stands::BelowRight("handheld settings"), 420.0, content)
+            }
             Sheet::PropagationMap => {
                 let content = self.propagation_map_sheet(cx);
                 (Stands::BelowRight("propagation map"), 300.0, content)
@@ -1461,6 +1475,8 @@ mod tests {
             (Screen::Scan, None, Sheet::ScanMode),
             (Screen::Spots, None, Sheet::Cluster),
             (Screen::Spots, None, Sheet::SendSpot),
+            (Screen::Handhelds, None, Sheet::HandheldBackups),
+            (Screen::Handhelds, None, Sheet::HandheldSettings),
             (Screen::Propagation, None, Sheet::PropagationMap),
             (Screen::Propagation, None, Sheet::WebPages),
             (Screen::Receive, Some(Page::Recordings), Sheet::Plan),

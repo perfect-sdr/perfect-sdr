@@ -24,6 +24,7 @@ mod draw;
 mod files;
 mod forward;
 mod ft8;
+mod handheld;
 mod help;
 mod icons;
 #[cfg(target_os = "ios")]

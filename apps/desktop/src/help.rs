@@ -1428,6 +1428,7 @@ pub fn text(key: &str) -> &'static str {
         .chain(crate::scan::HELP)
         .chain(crate::rotor::HELP)
         .chain(crate::cluster::HELP)
+        .chain(crate::handheld::HELP)
         .chain(crate::ft8::HELP)
         .chain(crate::weather::HELP)
         .chain(crate::ft8::send::HELP)

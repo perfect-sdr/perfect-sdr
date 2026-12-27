@@ -5,6 +5,7 @@
 //! The tools call the same methods of [`Station`] as the buttons. What has no tool of its own can be done with
 //! `input`, which clicks and types in the window like a hand, so nothing in the app is out of reach.
 
+mod handheld;
 #[path = "log_commands.rs"]
 mod log_commands;
 mod measure;
@@ -112,6 +113,7 @@ pub fn tools() -> impl Iterator<Item = &'static Tool> {
 const TOOLS: &[Tool] = &[
     measure::TOOL,
     spots::TOOL,
+    handheld::TOOL,
     online_logs::TOOL,
     log_commands::CONTEST_TOOL,
     tool(
@@ -1862,6 +1864,7 @@ impl Station {
             }
             "measure" => return self.measure_command(given),
             "spots" => return self.spots_command(given),
+            "handheld" => return self.handheld_command(given),
             "transmit" => return self.transmit_command(given),
             "setup" => {
                 let (action, groups) = (given.text("action")?, given.text("groups")?);
@@ -3119,6 +3122,7 @@ impl Station {
             "weather": self.weather_state(),
             "transceiver": self.transceiver_state(),
             "rotator": self.rotator_state(),
+            "handheld": self.handheld_state(),
             "screen": self.screen.label(),
             "card_editor": self.cards.open,
             "window": self.opened().map(|d| match d {

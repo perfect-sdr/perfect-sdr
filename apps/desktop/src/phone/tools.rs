@@ -101,6 +101,12 @@ impl Station {
                     "Pictures from weather satellites",
                 ),
                 (
+                    Screen::Handhelds,
+                    "handheld",
+                    "Handhelds",
+                    "Channels for your handheld",
+                ),
+                (
                     Screen::Propagation,
                     "map",
                     "Propagation",

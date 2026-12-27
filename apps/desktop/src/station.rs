@@ -637,10 +637,12 @@ pub enum Screen {
     Online,
     Transmit,
     Spots,
+    /// Programming handheld radios.
+    Handhelds,
 }
 
 impl Screen {
-    pub const ALL: [Screen; 13] = [
+    pub const ALL: [Screen; 14] = [
         Screen::Receive,
         Screen::Scan,
         Screen::Satellites,
@@ -654,6 +656,7 @@ impl Screen {
         Screen::Online,
         Screen::Transmit,
         Screen::Spots,
+        Screen::Handhelds,
     ];
 
     pub fn label(self) -> &'static str {
@@ -671,6 +674,7 @@ impl Screen {
             Screen::Online => "Online logs",
             Screen::Transmit => "Transmit",
             Screen::Spots => "DX spots",
+            Screen::Handhelds => "Handhelds",
         }
     }
 }
@@ -919,6 +923,8 @@ pub struct Station {
     pub transceiver: Transceiver,
     /// What turns the antenna, see `rotor.rs`.
     pub antenna: rotor::Antenna,
+    /// The radio on the programming cable, see `handheld.rs`.
+    pub handheld: crate::handheld::Handheld,
     pub contacts: Vec<Contact>,
     pub log: LogTools,
     /// Position of the selected contact.
@@ -1197,6 +1203,7 @@ impl Station {
             ])
             .into_iter()
             .chain(rotor::TEXTS.map(|name| (name, String::new())))
+            .chain(crate::handheld::TEXTS.map(|(name, text)| (name, text.into())))
             .collect(),
             opens_full: start.config.main.as_ref().is_some_and(|p| p.full),
             whole_screen: start.whole_screen,
@@ -1326,6 +1333,7 @@ impl Station {
             ])
             .into_iter()
             .chain(rotor::OPTIONS)
+            .chain(crate::handheld::OPTIONS)
             .chain(crate::digital::OPTIONS)
             .chain(crate::sstv_send::OPTIONS)
             .collect(),
@@ -1336,6 +1344,7 @@ impl Station {
             updates: Updates::new(),
             transceiver: Transceiver::default(),
             antenna: Default::default(),
+            handheld: Default::default(),
             cards: Cards::default(),
             own: Owns::default(),
             contacts: Vec::new(),
@@ -1590,6 +1599,7 @@ impl Station {
         self.at(At::On(self.talking_screen()), Self::follow_transponder);
         self.follow_propagation(cx);
         self.follow_cluster();
+        self.follow_handheld();
         self.follow_log_tools();
         self.follow_cards(cx);
         if self.ticks.is_multiple_of(4) && (self.follow_callbook() | self.follow_awards()) {
@@ -2341,6 +2351,7 @@ impl Station {
         self.radios.clear();
         self.transceiver.close();
         self.antenna.close();
+        self.close_handheld();
     }
 
     /// Notes the real radios and their receivers in the settings.
@@ -3567,6 +3578,7 @@ impl Station {
                             self.send_typed();
                         }
                         rotor::TURN => self.turn_antenna_as_typed(),
+                        _ if crate::handheld::FORM.contains(&field) => self.save_typed_channel(),
                         cluster::CALL | cluster::COMMENT => self.send_typed_spot(),
                         cluster::LINE => self.send_typed_line(),
                         _ if let Some(device) = ADDRESSES.iter().position(|a| *a == field) => {

@@ -1308,6 +1308,7 @@ dim(crate::phone::KINDS)
             crate::away::KEPT => crate::away::KEPT_CHOICES,
             schedule::MODE => return Mode::ALL.map(|m| m.label()).to_vec(),
             _ if let Some(all) = crate::cluster::entries(name) => return all,
+            _ if let Some(all) = crate::handheld::entries(name) => return all,
             _ => {
                 return crate::log_tools::entries(name)
                     .or_else(|| crate::log_table::entries(name))

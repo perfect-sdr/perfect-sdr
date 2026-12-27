@@ -102,6 +102,8 @@ fn is_kept(name: &str) -> bool {
         && name != schedule::MODE
         && !schedule::FIELDS.contains(&name)
         && name != "Moment in the pass"
+        && !crate::handheld::FORM.contains(&name)
+        && !crate::handheld::CHOSEN.contains(&name)
 }
 
 /// The controls as they are right after the start.

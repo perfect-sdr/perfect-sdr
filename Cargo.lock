@@ -5188,6 +5188,7 @@ dependencies = [
  "perfect-sdr-dsp",
  "perfect-sdr-engine",
  "perfect-sdr-entity",
+ "perfect-sdr-handheld",
  "perfect-sdr-logbook",
  "perfect-sdr-orbit",
  "perfect-sdr-orbit-data",
@@ -5273,6 +5274,16 @@ dependencies = [
  "roxmltree",
  "serde_json",
  "toml 1.2.3+spec-1.1.0",
+]
+
+[[package]]
+name = "perfect-sdr-handheld"
+version = "0.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "perfect-sdr-wait",
+ "serde_json",
+ "serial2",
 ]
 
 [[package]]
