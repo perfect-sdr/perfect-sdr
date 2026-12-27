@@ -3,6 +3,8 @@
 accepted = [
     "MIT",
     "Apache-2.0",
+    # Its exception only adds permissions.
+    "Apache-2.0 WITH LLVM-exception",
     "MPL-2.0",
     "ISC",
     "BSD-2-Clause",
