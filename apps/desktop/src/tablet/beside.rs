@@ -127,7 +127,7 @@ impl Station {
         if !shown {
             self.open_beside(name);
         } else if name == SEND && self.is_testing() {
-            self.say("Stop the test first");
+            self.say("Stop sending first");
         } else {
             self.toggle(name);
         }
@@ -161,7 +161,9 @@ impl Station {
                 .when(on, |d| d.bg(rgb(hue().selected)).font_weight(BOLD))
                 .when(red, |d| d.bg(rgb(hue().transmit)).font_weight(BOLD))
                 .child(icon(picture, wide(18.0), color))
-                .when(words, |d| d.child(if red { "Recording" } else { label }))
+                .when(words, |d| {
+                    d.child(if red { self.sending_name() } else { label })
+                })
                 .on_click(Self::act(cx, move |s| s.switch_beside(name)))
         });
         row()
@@ -640,7 +642,7 @@ impl Station {
         ]
     }
 
-    fn morse_lines(&self, cx: &mut Context<Self>) -> [AnyElement; 2] {
+    pub(super) fn morse_lines(&self, cx: &mut Context<Self>) -> [AnyElement; 2] {
         let text = self.named_field("Text", transmit::TEXT, "CQ CQ DE YOURCALL K", cx);
         [
             text.into_any_element(),
@@ -654,11 +656,7 @@ impl Station {
             Some((seconds, _)) => {
                 let left = self.longest_test() - seconds;
                 let left = format!("{} left. Press again to stop", minutes(left));
-                let doing = if self.is_on_air() {
-                    "On the air"
-                } else {
-                    "Recording"
-                };
+                let doing = self.sending_name();
                 (format!("{doing}, {}", minutes(seconds)), left)
             }
             None => (

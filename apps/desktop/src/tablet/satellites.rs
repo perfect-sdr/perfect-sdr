@@ -1253,12 +1253,7 @@ impl Station {
             )
             .children(verdict)
             .children(self.air_rows(cx))
-            .child(self.slide_row(
-                "Mic gain",
-                Slider::Microphone,
-                format!("{:.0} %", self.value(Slider::Microphone)),
-                cx,
-            ))
+            .children(self.before_sending(cx))
             .child(self.speak_button(if speaking { 84.0 } else { 72.0 }, cx))
             .child(
                 chip("hear", "Listen to the last test", false)
@@ -1359,12 +1354,18 @@ impl Station {
             )
     }
 
-    /// Starts and stops the test with the microphone; it says how loud it is meanwhile.
+    /// Starts and stops what is sent; it says how loud the voice is meanwhile. For Morse code on the screens that have
+    /// no other button for it.
     pub(super) fn speak_button(&self, height: f32, cx: &mut Context<Self>) -> Stateful<Div> {
         let state = self.test_now();
-        let on = self.is_speaking();
+        let on = state.is_some();
+        let morse = self.keys_here();
         let (label, hint) = match state {
-            Some((seconds, level)) if on => (
+            Some((seconds, _)) if !self.is_speaking() => (
+                format!("Stop, {:.0} s", seconds.floor()),
+                self.sending_name(),
+            ),
+            Some((seconds, level)) => (
                 format!("Stop, {:.0} s", seconds.floor()),
                 match level {
                     l if l > 1.0 => "Too loud: turn the microphone down or step back",
@@ -1372,6 +1373,7 @@ impl Station {
                     _ => "Good",
                 },
             ),
+            _ if morse => (self.morse_name().into(), ""),
             _ => (self.speak_name().into(), ""),
         };
         column()
@@ -1394,7 +1396,27 @@ impl Station {
                     .line_height(px(wide(28.0))),
             )
             .when(on, |d| d.child(div().text_size(px(small())).child(hint)))
-            .on_click(Self::act(cx, Self::toggle_speaking))
+            .on_click(Self::act(cx, move |s| {
+                match morse || !s.is_speaking() && on {
+                    true => s.send_or_stop(),
+                    false => s.toggle_speaking(),
+                }
+            }))
+    }
+
+    /// Whether the button of the satellites sends Morse code.
+    pub(super) fn keys_here(&self) -> bool {
+        self.screen == Screen::Satellites && self.sending_place().mode == Mode::Cw
+    }
+
+    /// What goes with the button: the text for Morse code, or the level of the microphone.
+    pub(super) fn before_sending(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        if self.keys_here() {
+            return self.morse_lines(cx).into();
+        }
+        let gain = format!("{:.0} %", self.value(Slider::Microphone));
+        let line = self.slide_row("Mic gain", Slider::Microphone, gain, cx);
+        vec![line.into_any_element()]
     }
 }
 

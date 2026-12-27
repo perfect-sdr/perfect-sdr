@@ -299,6 +299,12 @@ To try it without a dish, let the computer make up the satellite and connect the
 cargo run --release -p perfect-sdr-engine --example qo100
 ```
 
+To try sending, let it make up a Pluto as well, which hears itself through the satellite, and connect the app to `pluto://127.0.0.1`:
+
+```bash
+cargo run --release -p perfect-sdr-engine --example pluto
+```
+
 ### Shortwave conditions
 
 The Propagation screen helps to tell whether a silent shortwave radio is to blame, or the ionosphere. With your grid locator from

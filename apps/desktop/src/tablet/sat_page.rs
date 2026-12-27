@@ -665,14 +665,8 @@ impl Station {
                 .into_iter()
                 .map(IntoElement::into_any_element),
         );
+        lines.extend(self.before_sending(cx));
         lines.extend([
-            self.slide_row(
-                "Mic gain",
-                Slider::Microphone,
-                format!("{:.0} %", self.value(Slider::Microphone)),
-                cx,
-            )
-            .into_any_element(),
             self.speak_button(if speaking { 76.0 } else { 56.0 }, cx)
                 .into_any_element(),
             chip("hear", "Listen to the last test", false)

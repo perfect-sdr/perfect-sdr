@@ -277,9 +277,10 @@ impl Station {
 
     /// What the large button does: Morse code in CW and the voice in all others. Again ends it.
     pub fn send_or_stop(&mut self) {
-        match self.sending_place().mode == Mode::Cw && !self.is_testing() {
-            true => self.send_morse(),
-            false => self.toggle_speaking(),
+        match self.sending_place().mode == Mode::Cw {
+            _ if self.is_testing() && !self.is_speaking() => self.stop_sending(),
+            true if !self.is_testing() => self.send_morse(),
+            _ => self.toggle_speaking(),
         }
     }
 
@@ -717,13 +718,14 @@ impl Station {
         let on = self.is_speaking();
         let level = state.as_ref().map_or(0.0, |s| s.level);
         let label = match &state {
-            Some(s) if on => format!("Stop, {:.0} s", s.seconds.floor()),
+            Some(s) => format!("Stop, {:.0} s", s.seconds.floor()),
             _ => self.speak_name().into(),
         };
         let hint = match (on, level) {
             (true, l) if l > 1.0 => "Too loud: turn the microphone down or step back.",
             (true, l) if l < 0.03 => "Nothing is heard. Is it the right microphone?",
             (true, _) => "Good. Press again to stop.",
+            _ if self.is_testing() => "Press again to stop.",
             _ if self.sends_on_air() => "Sends your voice on the air.",
             _ => "Records your signal as it would be sent, to listen to it afterwards.",
         };
@@ -735,6 +737,14 @@ impl Station {
         match self.sends_on_air() {
             true => "Speak on the air",
             false => "Speak a test",
+        }
+    }
+
+    /// What the present transmission is called.
+    pub fn sending_name(&self) -> &'static str {
+        match self.is_on_air() {
+            true => "On the air",
+            false => "Recording",
         }
     }
 

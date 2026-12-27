@@ -280,9 +280,10 @@ impl Station {
             segments(kinds).into_any_element(),
             card()
                 .mt(px(4.0))
-                .child(dim(
-                    "Nothing goes on the air. The test is recorded, so you can hear how you would sound.",
-                ))
+                .child(dim(match self.sends_on_air() {
+                    true => self.air_words(),
+                    false => "Nothing goes on the air. The test is recorded, so you can hear how you would sound.",
+                }))
                 .into_any_element(),
             frequency.into_any_element(),
             self.mode_strip(cx),
@@ -342,6 +343,9 @@ impl Station {
         content.push(remark(self.air_words()).into_any_element());
         let page = self.rolls("test", title, content, cx);
         let foot = match morse {
+            true if self.is_testing() => {
+                large_button("stop morse", label, true).on_click(Self::act(cx, Self::stop_sending))
+            }
             true => large_button("make morse", self.morse_name(), true)
                 .on_click(Self::act(cx, Self::send_morse)),
             false => {
