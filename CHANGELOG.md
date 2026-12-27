@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.34.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.33.0...v0.34.0) (2026-12-27)
+
+
+### Features
+
+* **desktop:** look up callsigns and follow awards ([4efa8c7](https://github.com/perfect-sdr/perfect-sdr/commit/4efa8c7fa57ace620c0d28af3c416c983ef815ec))
+
 ## [0.33.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.32.0...v0.33.0) (2026-12-27)
 
 
