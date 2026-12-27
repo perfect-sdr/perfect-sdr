@@ -1,0 +1,32 @@
+[package]
+name = "perfect-sdr-notify"
+description = "Tells somebody about something outside the window: by e-mail, speech, sound and signal lights"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+base64.workspace = true
+rustls.workspace = true
+serde_json.workspace = true
+uuid.workspace = true
+
+# Who is trusted on Android is read from its files instead.
+[target.'cfg(not(target_os = "android"))'.dependencies]
+rustls-platform-verifier = "0.7"
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni.workspace = true
+
+[target.'cfg(target_os = "ios")'.dependencies]
+objc2-avf-audio = { workspace = true, features = ["AVSpeechSynthesis"] }
+objc2-foundation.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+core-foundation = "0.10"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Devices_DeviceAndDriverInstallation", "Win32_Devices_HumanInterfaceDevice", "Win32_Foundation"] }
+
+[dev-dependencies]
+ring.workspace = true

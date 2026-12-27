@@ -5276,6 +5276,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "perfect-sdr-notify"
+version = "0.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "core-foundation",
+ "jni 0.22.5",
+ "objc2-avf-audio",
+ "objc2-foundation 0.3.2",
+ "ring",
+ "rustls",
+ "rustls-platform-verifier",
+ "serde_json",
+ "uuid",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "perfect-sdr-orbit"
 version = "0.0.0"
 dependencies = [

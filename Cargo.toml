@@ -17,6 +17,7 @@ perfect-sdr-propagation = { path = "crates/propagation" }
 perfect-sdr-source = { path = "crates/source" }
 perfect-sdr-engine = { path = "crates/engine" }
 perfect-sdr-logbook = { path = "crates/logbook" }
+perfect-sdr-notify = { path = "crates/notify" }
 perfect-sdr-entity = { path = "crates/entity" }
 perfect-sdr-rig = { path = "crates/rig" }
 perfect-sdr-rotor = { path = "crates/rotor" }
