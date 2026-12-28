@@ -3288,6 +3288,7 @@ impl Station {
             "known_radios": known,
             "plugged_in": sticks,
             "settings_pages": PAGES,
+            "tested_and_experimental": crate::tried::state(),
             "history_hz": self.history.iter().map(|h| h.0).collect::<Vec<_>>(),
             "memories": memories,
             "own_callsigns": self.callsigns_state(),

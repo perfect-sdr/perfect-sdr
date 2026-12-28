@@ -46,6 +46,12 @@ impl Station {
                             .into_any_element(),
                     );
                 }
+                Item::Fact(text) => content.push(
+                    entry(name)
+                        .cursor_default()
+                        .child(two_lines(name, text))
+                        .into_any_element(),
+                ),
                 Item::Info(text) => content.push(self.fact_line(name, name, text, cx)),
                 Item::State(words, deed) => {
                     let deed = deed(self);
@@ -149,6 +155,7 @@ impl Station {
         column()
             .flex_1()
             .min_h_0()
+            .children(self.caution(cx))
             .child(self.rolls(self.page, div(), content, cx))
     }
 

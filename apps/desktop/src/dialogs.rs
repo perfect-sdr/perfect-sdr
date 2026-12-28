@@ -45,6 +45,8 @@ pub enum Item {
     Check,
     Options,
     Info(&'static str),
+    /// A sentence below its name, nothing to touch.
+    Fact(&'static str),
     Slide(Slider),
     /// The speakers or microphones, see `sound.rs`.
     Devices,
@@ -70,7 +72,7 @@ pub enum Item {
 /// Label of a button and what it does.
 pub type Deed = (&'static str, fn(&mut Station));
 
-pub const PAGES: [&str; 21] = [
+pub const PAGES: [&str; 22] = [
     "Station",
     modules::PAGE,
     "Radios",
@@ -91,6 +93,7 @@ pub const PAGES: [&str; 21] = [
     "Control",
     journal::PAGE,
     "Help",
+    crate::tried::PAGE,
     "About",
 ];
 
@@ -395,6 +398,7 @@ fn all_items(page: &str, way: &str) -> Vec<(&'static str, Item)> {
             ),
         ],
         online_logs::PAGE => online_logs::items(way),
+        crate::tried::PAGE => crate::tried::items(),
         journal::PAGE => vec![
             (
                 "Errors",
@@ -913,6 +917,7 @@ dim(crate::phone::KINDS)
                 "The log and the reports stay on this device. With Send error reports on, the reports go to the developer: the \
                  error, the version of the app and the system, without callsign, place, names, files and addresses."
             }
+            (crate::tried::PAGE, _) => crate::tried::NOTE,
             (online_logs::PAGE, way) => online_logs::note(way),
             ("Sync", sync::HERE) => "Everything stays on this device.",
             ("Sync", sync::ICLOUD) => {
@@ -1038,7 +1043,9 @@ dim(crate::phone::KINDS)
                     Item::Callbooks => self.callbook_list(cx),
                     Item::CallbookTest => self.callbook_test(cx),
                     Item::Level => self.output_meter(),
-                    Item::Info(text) => div().text_color(rgb(hue().text_soft)).child(text),
+                    Item::Info(text) | Item::Fact(text) => {
+                        div().text_color(rgb(hue().text_soft)).child(text)
+                    }
                     Item::Options => {
                         let key = if name == "Waterfall colors" {
                             "Colors"

@@ -113,6 +113,11 @@ impl Station {
             .gap(px(tight(12.0)))
             .child(about)
             .child(place)
+            .children(
+                (!phone())
+                    .then(|| self.caution_tag(crate::tried::MORSE, cx))
+                    .flatten(),
+            )
             .when(!is_empty, |d| {
                 d.child(
                     chip("clear morse", "Clear", false).on_click(Self::act(cx, Self::clear_morse)),

@@ -107,6 +107,7 @@ mod together;
 mod touch;
 mod transceiver;
 mod transmit;
+mod tried;
 mod update;
 mod weather;
 mod welcome;

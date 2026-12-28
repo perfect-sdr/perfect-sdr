@@ -900,6 +900,7 @@ impl Station {
                     // The sliders are found among all the others.
                     Item::Heading
                     | Item::Info(_)
+                    | Item::Fact(_)
                     | Item::Slide(_)
                     | Item::Level
                     | Item::Stations

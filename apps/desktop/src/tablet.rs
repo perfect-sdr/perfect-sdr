@@ -210,6 +210,15 @@ pub enum Sheet {
 }
 
 impl Tablet {
+    /// Whether a page lies over the screen.
+    pub fn is_on_page(&self) -> bool {
+        self.page.is_some()
+    }
+
+    pub fn is_in_settings(&self) -> bool {
+        self.page == Some(Page::Settings)
+    }
+
     pub fn open(&mut self, sheet: Sheet) {
         self.sheet = Some(sheet);
     }
@@ -614,6 +623,7 @@ impl Station {
             (None, Screen::Propagation) => self.propagation_page(cx),
             (None, Screen::Transmit) => self.transmit_page(cx),
         };
+        let caution = self.caution(cx);
         let frame = row()
             .items_stretch()
             .flex_1()
@@ -625,6 +635,7 @@ impl Station {
                     .flex_1()
                     .min_w_0()
                     .min_h_0()
+                    .children(caution)
                     .children(content),
             );
         drop(below);

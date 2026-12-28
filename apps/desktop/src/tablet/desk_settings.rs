@@ -452,9 +452,17 @@ impl Station {
     /// The name with its sentence, and the control beside it or below.
     fn setting(&self, name: &'static str, item: Item, cx: &mut Context<Self>) -> AnyElement {
         let quiet = |text: String| div().text_color(rgb(hue().text_soft)).child(text);
+        if let Item::Fact(text) = item {
+            return column()
+                .py(px(13.0))
+                .gap(px(2.0))
+                .child(bold(name).text_color(rgb(hue().text_strong)))
+                .child(quiet(text.into()))
+                .into_any_element();
+        }
         let mut below = false;
         let control = match item {
-            Item::Heading => div(),
+            Item::Heading | Item::Fact(_) => div(),
             Item::Text(empty) => div()
                 .w(px(300.0))
                 .text_color(rgb(hue().text_strong))

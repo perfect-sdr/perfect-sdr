@@ -520,6 +520,7 @@ impl Station {
             .gap(px(8.0))
             .child(headline("Transmit"))
             .children(self.info("Transmit tab", cx))
+            .children(self.caution_tag("Transmit", cx))
             .child(div().flex_1())
             .child(self.sheet_button("sending", Sheet::Sending, more, cx));
         let digits = row()

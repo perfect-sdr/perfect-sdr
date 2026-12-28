@@ -166,6 +166,7 @@ impl Station {
                         .on_click(Self::act(cx, run))
                 }))
                 .into_any_element(),
+            Item::Fact(text) => line().child(two_lines(name, text)).into_any_element(),
             Item::Info(text) => line()
                 .child(self.label(name, name, cx).flex_1())
                 .child(dim(text))
@@ -260,6 +261,10 @@ impl Station {
                     format!("Remote station, {}", shown_address(self.address(device)))
                 }
                 () => shown_address(self.address(device)),
+            };
+            let kind = match crate::tried::is_untried_radio(self.address(device)) {
+                true if !radio.is_sample() => format!("{kind}, experimental"),
+                _ => kind,
             };
             let range = radio
                 .range()

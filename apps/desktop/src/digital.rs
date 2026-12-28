@@ -605,6 +605,7 @@ impl Station {
                     .child(div().font_weight(BOLD).child("Digital"))
                     .children(self.info(SWITCH, cx)),
             )
+            .children(self.caution_tag(PAGE, cx))
             .child(mode)
             .when(has_band, |d| {
                 d.child(switch(BAND, "Whole band", cx)).child(switch(

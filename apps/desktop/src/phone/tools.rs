@@ -47,6 +47,7 @@ pub const SETTINGS: [(&str, &[(&str, &str)]); 4] = [
         "Help",
         &[
             ("Help", "Help"),
+            (crate::tried::PAGE, crate::tried::PAGE),
             ("Error log", crate::journal::PAGE),
             ("Control by other programs", "Control"),
             ("Keyboard", "Keyboard"),

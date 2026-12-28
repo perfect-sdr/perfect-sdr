@@ -81,6 +81,12 @@ git config core.hooksPath .githooks
 To correct messages that are already in your pull request, use `git rebase -i main` and choose `reword`, then push with
 `--force-with-lease`.
 
+## Tested and experimental
+
+`apps/desktop/assets/tried.toml` says what has been used with a real radio, service or device, and what is experimental because it has
+not. The app shows it as a page in the settings and as a black and yellow tape, and the website reads the same file. A new feature gets
+an entry with `proven = false`; it becomes `true` once somebody has used it with the real thing and seen that the result was right.
+
 ## Translations
 
 The words of the app are in `apps/desktop/assets/words`, one file for each language: the English text on the left, the translation on

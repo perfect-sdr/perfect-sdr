@@ -257,6 +257,11 @@ impl Tab {
 
 impl Station {
     /// Another screen was opened: it begins with its first page.
+    /// Whether a page lies over the screen.
+    pub fn is_on_phone_page(&self) -> bool {
+        self.phone.page != Page::Home
+    }
+
     pub fn leave_page(&mut self) {
         self.phone.page = Page::Home;
         self.phone.back.clear();
@@ -444,6 +449,11 @@ impl Station {
             true => (width - taken, height),
             false => (width, height - taken),
         };
+        // The settings lie over everything and have their own.
+        let open = self.dialog != Some(Dialog::Settings);
+        let caution = open.then(|| self.caution(cx)).flatten();
+        let room = if open { self.caution_room() } else { 0.0 };
+        let area = (area.0, area.1 - room);
         let page = self.page_content(area, cx);
         // On the page to listen the message lies over the waterfall, not over the buttons.
         let listens = self.phone.page == Page::Home && self.screen == Screen::Receive;
@@ -452,6 +462,7 @@ impl Station {
             .flex_1()
             .min_w_0()
             .min_h_0()
+            .children(caution)
             .child(page)
             .children((!listens).then(|| self.message(cx)).flatten());
         drop(below);

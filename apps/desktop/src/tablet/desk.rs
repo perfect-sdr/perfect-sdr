@@ -383,6 +383,8 @@ impl Station {
         let info = radio.problem().map(String::from);
         let info = info.or_else(|| (!radio.running).then(|| "Stopped".to_string()));
         let info = info.or_else(|| radio.is_sample().then(|| "Sample signals".to_string()));
+        let untried = crate::tried::is_untried_radio(self.address(device));
+        let info = info.or_else(|| untried.then(|| crate::tried::WORD.to_string()));
         let info = match (info, self.recorded(device)) {
             (Some(info), Some(tape)) => format!("{info}, {tape}"),
             (info, tape) => info.or(tape.map(String::from)).unwrap_or_default(),
