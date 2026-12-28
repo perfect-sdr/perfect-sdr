@@ -1582,6 +1582,7 @@ static BY_KEY: LazyLock<HashMap<&str, &str>> = LazyLock::new(|| {
         .chain(crate::sound_card::HELP)
         .chain(crate::transceiver::garage_help::HELP)
         .chain(crate::transceiver::macros::HELP)
+        .chain(crate::transceiver::serve::HELP)
         .chain(crate::digital::HELP)
         .chain(crate::digital::pictures::HELP)
         .chain(crate::digital::history::HELP)

@@ -1024,6 +1024,8 @@ pub struct Station {
     pub garage: transceiver::garage::Garage,
     /// The page with its macros, see `transceiver/macros.rs`.
     pub radio_macros: transceiver::macros::Macros,
+    /// The programs that use it, see `transceiver/serve.rs`.
+    pub programs: transceiver::serve::Programs,
     /// What turns the antenna, see `rotor.rs`.
     pub antenna: rotor::Antenna,
     /// The radio on the programming cable, see `handheld.rs`.
@@ -1347,6 +1349,7 @@ impl Station {
             .chain(crate::lookup::texts())
             .chain(crate::handheld::TEXTS.map(|(name, text)| (name, text.into())))
             .chain(transceiver::macros::TEXTS.map(|name| (name, String::new())))
+            .chain(transceiver::serve::TEXTS.map(|name| (name, String::new())))
             .collect(),
             opens_full: crate::windows::starts_full(&start.config),
             whole_screen: start.whole_screen,
@@ -1501,6 +1504,7 @@ impl Station {
             .into_iter()
             .chain(rotor::OPTIONS)
             .chain(sound_card::OPTIONS)
+            .chain(transceiver::serve::OPTIONS)
             .chain(crate::digital::OPTIONS)
             .chain(crate::sstv_send::OPTIONS)
             .chain(crate::outgoing::options::OPTIONS)
@@ -1534,6 +1538,7 @@ impl Station {
             face: Default::default(),
             garage: Default::default(),
             radio_macros: Default::default(),
+            programs: Default::default(),
             antenna: Default::default(),
             handheld: Default::default(),
             cards: Cards::default(),
@@ -1813,6 +1818,7 @@ impl Station {
         self.follow_keyer();
         self.at(At::On(Screen::Receive), Self::follow_sound_card);
         self.follow_face();
+        self.follow_programs();
         self.follow_rotator();
         self.follow_digital(cx);
         self.follow_outgoing();
@@ -2147,6 +2153,9 @@ impl Station {
         let on = !self.is_on(name);
         if on && self.remote && name == transceiver::send::ALLOWED {
             return self.say("Only a person can allow transmitting, in the app");
+        }
+        if on && self.remote && name == transceiver::serve::OPEN {
+            return self.say("Only a person can let other computers in, in the app");
         }
         if let Some(index) = RECORDINGS.iter().position(|r| *r == name) {
             if on {
@@ -2599,6 +2608,7 @@ impl Station {
         self.keep_unfinished_weather(None);
         self.radios.clear();
         self.keyer.close();
+        self.close_programs();
         self.transceiver.close();
         self.write_spots();
         self.close_alerts();

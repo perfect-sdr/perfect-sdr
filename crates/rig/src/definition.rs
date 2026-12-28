@@ -342,10 +342,11 @@ pub fn like(name: &str) -> Option<Mode> {
     let begins = |start: &str| name.starts_with(start);
     let ends = |end: &str| name.ends_with(end);
     Some(match name.as_str() {
-        "PKTLSB" | "ECSSLSB" | "DATA-L" | "DIGL" | "DIG-L" | "DATA-LSB" | "PSK-L" => Mode::Lsb,
-        "PKTUSB" | "ECSSUSB" | "DATA-U" | "DIGU" | "DIG-U" | "DATA-USB" | "FT8" | "PSK-U" => {
-            Mode::Usb
+        "PKTLSB" | "ECSSLSB" | "ECSS-L" | "DATA-L" | "DIGL" | "DIG-L" | "DATA-LSB" | "PSK-L" => {
+            Mode::Lsb
         }
+        "PKTUSB" | "ECSSUSB" | "ECSS-U" | "DATA-U" | "DIGU" | "DIG-U" | "DATA-USB" | "FT8"
+        | "PSK-U" => Mode::Usb,
         "WFM" => Mode::Wfm,
         _ if begins("LSB") => Mode::Lsb,
         _ if begins("USB") => Mode::Usb,

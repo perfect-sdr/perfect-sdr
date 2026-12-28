@@ -1399,6 +1399,13 @@ dim(crate::phone::KINDS)
             transceiver::PAGE => transceiver::PAGES,
             transceiver::face::CLOCK => transceiver::face::CLOCKS,
             transceiver::face::DATE => transceiver::face::DATES,
+            transceiver::serve::TARGET => transceiver::serve::TARGETS,
+            transceiver::serve::MODEL => transceiver::serve::MODELS,
+            transceiver::serve::SPEED | transceiver::serve::SHARED_SPEED => {
+                transceiver::serve::SPEEDS
+            }
+            transceiver::serve::FORMAT => transceiver::serve::FORMATS,
+            transceiver::serve::PROTOCOL => transceiver::serve::PROTOCOLS,
             digital::MODE => return digital::modes(),
             digital::water::SPAN => &digital::water::SPANS,
             digital::text::SIZE => &digital::text::SIZES,

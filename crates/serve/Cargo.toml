@@ -1,0 +1,15 @@
+[package]
+name = "perfect-sdr-serve"
+description = "Lets other programs use the radio through this one: as rigctld, a Kenwood, Ham Radio Deluxe or plain JSON, and offers a serial port on the network."
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+perfect-sdr-rig.workspace = true
+perfect-sdr-wait.workspace = true
+serde_json.workspace = true
+
+# Phones and tablets have no serial ports for apps.
+[target.'cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))'.dependencies]
+serialport.workspace = true

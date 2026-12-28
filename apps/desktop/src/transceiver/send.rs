@@ -141,10 +141,21 @@ impl Station {
             self.stop_over();
             return Ok(());
         }
+        self.hold_key("Key", false)
+    }
+
+    /// Holds the key for a program that sends its own sound to the radio.
+    pub(super) fn key_for_program(&mut self, sound: bool) -> Result<(), String> {
+        // It asks for the key itself, so VOX is not left to do it.
+        let sound = sound && self.option(KEYING) != VOX;
+        self.hold_key("Another program", sound)
+    }
+
+    fn hold_key(&mut self, what: &str, sound: bool) -> Result<(), String> {
         self.can_send_over()?;
-        self.ask_to_key(false)?;
+        self.ask_to_key(sound)?;
         self.transceiver.now = Some(Now {
-            what: "Key".into(),
+            what: what.into(),
             over: None,
             at: None,
             phase: Phase::Keying,

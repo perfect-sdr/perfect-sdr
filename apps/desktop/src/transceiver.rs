@@ -21,6 +21,7 @@ pub mod panel;
 pub mod satellite;
 pub mod second;
 pub mod send;
+pub mod serve;
 pub mod setup;
 
 pub use help::HELP;
@@ -41,7 +42,7 @@ use crate::words::prelude::*;
 pub const SWITCH: &str = "Transceiver";
 /// The open page of the Transceiver screen.
 pub const PAGE: &str = "Transceiver page";
-pub const PAGES: &[&str] = &["Radio", "Menu", "Macros", "Connections"];
+pub const PAGES: &[&str] = &["Radio", "Menu", "Macros", "Connections", "Programs"];
 pub const WAY: &str = "Transceiver connection";
 pub const HAMLIB: &str = "Hamlib";
 pub const ICOM: &str = "Icom network";

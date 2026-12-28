@@ -455,6 +455,14 @@ Connections keeps as many radios as you like, each with its own way, model, butt
 time. One can lead and the others follow, with a distance between them for a transverter. Find my radio tries every serial port and
 speed.
 
+Programs lets others use the radio through this app, several at the same time, so that WSJT-X, a logger and the app do not fight over
+one port. It speaks as rigctld of Hamlib, as Ham Radio Deluxe, as a Kenwood TS-2000 or TS-480 in the network, on a serial port or on a
+made-up one, and in lines of JSON for scripts. Without a transceiver, programs can tune the receiver of the app. It can also offer a
+serial port with a keyer or a rotator on the network. All of it is off at first and only reachable from the same computer, and programs
+transmit only while Allow transmitting is on.
+
+These are the ways to your radio:
+
 - **USB or serial cable**: Icom, Kenwood, Yaesu, Elecraft, Xiegu, Ten-Tec and others, more than 160 models. Choose the model and the
   port. No other program is needed. On Linux your user has to be in the group that may use serial ports (`dialout` or `uucp`).
 - **Network**: radios with a network port of their own, and every other model whose serial port is offered on the network, for example by

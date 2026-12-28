@@ -260,6 +260,13 @@ page = "features/transceiver"
 
 [[feature]]
 group = "On the air"
+name = "Other programs use the transceiver"
+proven = false
+about = "Only tried with the tools of Hamlib and a made-up radio."
+page = "features/transceiver"
+
+[[feature]]
+group = "On the air"
 name = "Several transceivers at once"
 proven = false
 about = "Only tried with the made-up radios of the app."

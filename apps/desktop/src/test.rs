@@ -31,6 +31,7 @@ mod outgoing;
 mod own;
 mod pan;
 mod pictures_between;
+mod programs;
 mod radio;
 mod radios;
 mod reader;

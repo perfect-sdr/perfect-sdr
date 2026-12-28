@@ -84,7 +84,7 @@ impl Station {
             .gap(px(tight(8.0)))
             .child(div().flex_1().min_w_0().child(words))
             .children(stop);
-        Some(card().child(line))
+        Some(card().flex_none().child(line))
     }
 
     fn radio_macro_list(&self, cx: &mut Context<Self>) -> Div {
@@ -158,6 +158,7 @@ impl Station {
                 .on_click(Self::act(cx, Self::import_from_hrd)),
         ];
         card()
+            .flex_none()
             .child(self.headed("Macros", "Macros", cx))
             .when(!groups.is_empty(), |d| d.child(wrap(tabs)))
             .when(any, |d| d.child(self.field(FIND, "Search", cx)))
@@ -247,7 +248,7 @@ impl Station {
 
     fn radio_macro_editor(&self, cx: &mut Context<Self>) -> Div {
         let Some(editor) = &self.radio_macros.editor else {
-            return card();
+            return card().flex_none();
         };
         let named = |name: &'static str, label: &'static str, empty, cx: &mut Context<Self>| {
             column()
@@ -297,6 +298,7 @@ impl Station {
             chip(id, label, false).on_click(Self::act(cx, run))
         };
         card()
+            .flex_none()
             .child(headline("Macro"))
             .child(named(NAME, "Name", "Such as: 20 m, low power", cx))
             .child(named(GROUP, "Group", "None", cx))
@@ -438,6 +440,7 @@ impl Station {
             .on_click(Self::act(cx, |s| s.radio_macros.report = None));
         Some(
             card()
+                .flex_none()
                 .child(headline("Import"))
                 .child(taken)
                 .children(known)
@@ -468,6 +471,7 @@ impl Station {
         let keep = chip("keep command", "Keep as a macro", false)
             .on_click(Self::act(cx, Self::keep_command));
         card()
+            .flex_none()
             .child(self.headed("Command tester", "Command tester", cx))
             .child(self.field(COMMAND, "FA; or 03", cx))
             .child(wrap([send, keep]))
@@ -509,6 +513,7 @@ impl Station {
                 .child(code(raw(hex)).text_color(rgb(hue().text_dim)).truncate())
         });
         card()
+            .flex_none()
             .child(headline("To the radio and back"))
             .child(wrap([switch].into_iter().chain(hold).chain(copy)))
             .children(lines.collect::<Vec<_>>())

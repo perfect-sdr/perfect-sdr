@@ -5202,6 +5202,7 @@ dependencies = [
  "perfect-sdr-remote",
  "perfect-sdr-rig",
  "perfect-sdr-rotor",
+ "perfect-sdr-serve",
  "perfect-sdr-source",
  "perfect-sdr-station",
  "perfect-sdr-sync",
@@ -5397,6 +5398,16 @@ version = "0.0.0"
 dependencies = [
  "perfect-sdr-wait",
  "serial2",
+]
+
+[[package]]
+name = "perfect-sdr-serve"
+version = "0.0.0"
+dependencies = [
+ "perfect-sdr-rig",
+ "perfect-sdr-wait",
+ "serde_json",
+ "serialport",
 ]
 
 [[package]]

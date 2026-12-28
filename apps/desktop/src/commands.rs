@@ -1499,6 +1499,21 @@ const TOOLS: &[Tool] = &[
         )],
     ),
     tool(
+        "programs",
+        false,
+        "Other programs, such as WSJT-X or a logger, use the transceiver through this app as if it were rigctld, Ham Radio Deluxe \
+         or a Kenwood. Says which ways are open, at which address, who is connected and what they last asked for. The \
+         details are set with set, such as What programs control or Kenwood for programs.",
+        &[
+            ("action", "string", "state (default), start or stop"),
+            (
+                "way",
+                "string",
+                "For start and stop: one of ways in the answer",
+            ),
+        ],
+    ),
+    tool(
         "transceiver",
         false,
         "Controls the transceiver beside the computer, such as an Icom, Kenwood, Yaesu, Elecraft or Xiegu: frequency, mode, \
@@ -1854,6 +1869,7 @@ pub fn switches() -> impl Iterator<Item = &'static str> {
         .chain(crate::outgoing::options::SWITCHES)
         .chain(crate::online_logs::switches())
         .chain(crate::sat::switches())
+        .chain(transceiver::serve::SWITCHES)
         .chain(modules::switches())
         .chain(crate::members::switches())
         .chain(crate::lookup::switches())
@@ -2693,6 +2709,10 @@ impl Station {
                 });
             }
             "satellite_radio" => return self.satellite_radio_command(given),
+            "programs" => {
+                let (action, way) = (given.text("action")?, given.text("way")?);
+                return self.programs_command(action.as_deref(), way.as_deref());
+            }
             "rotator" => {
                 let action = given.text("action")?;
                 let azimuth = given.number("azimuth")?;

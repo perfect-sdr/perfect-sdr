@@ -35,6 +35,7 @@ perfect-sdr-release.workspace = true
 perfect-sdr-remote.workspace = true
 perfect-sdr-rig.workspace = true
 perfect-sdr-rotor.workspace = true
+perfect-sdr-serve.workspace = true
 perfect-sdr-source.workspace = true
 perfect-sdr-station.workspace = true
 perfect-sdr-sync.workspace = true

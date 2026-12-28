@@ -387,7 +387,7 @@ thread_local! {
 }
 
 /// Looks for the ports again only every two seconds, because the system takes a moment for it.
-pub(super) fn ports() -> Ports {
+pub fn ports() -> Ports {
     // The tests are to be the same on every computer.
     #[cfg(test)]
     return MADE_UP.with_borrow(Clone::clone);

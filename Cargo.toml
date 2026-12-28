@@ -24,6 +24,7 @@ perfect-sdr-entity = { path = "crates/entity" }
 perfect-sdr-handheld = { path = "crates/handheld" }
 perfect-sdr-rig = { path = "crates/rig" }
 perfect-sdr-rotor = { path = "crates/rotor" }
+perfect-sdr-serve = { path = "crates/serve" }
 perfect-sdr-sync = { path = "crates/sync" }
 perfect-sdr-release = { path = "crates/release" }
 perfect-sdr-remote = { path = "crates/remote" }

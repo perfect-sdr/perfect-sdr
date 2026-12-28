@@ -1195,6 +1195,16 @@ impl Station {
         all.extend(
             radios.map(|(name, help, run)| Function::new(name, "Transceiver", help, Kind::Do, run)),
         );
+        all.push(Function::new(
+            "Programs that use the radio",
+            "Transceiver",
+            crate::transceiver::PAGE,
+            Kind::Do,
+            |s| {
+                s.show(Screen::Rig);
+                s.set_option(crate::transceiver::PAGE, "Programs");
+            },
+        ));
         let radio = self.transceiver_functions().into_iter();
         all.extend(radio.map(|(name, run)| {
             Function::new(name, "Transceiver", "Transceiver controls", Kind::Do, run)
