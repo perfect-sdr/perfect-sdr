@@ -304,6 +304,7 @@ impl Station {
             self.list_recordings();
         }
         self.follow_manage();
+        self.watch_power();
         let looks = self.shows_recordings()
             || self.manages()
             || matches!(

@@ -863,6 +863,9 @@ impl Station {
             }
             return Some(lines);
         };
+        if told["power_is_weak"] == true {
+            lines.push(warning(perfect_sdr_station::power::WEAK.into()));
+        }
         if told["clock_is_wrong"] == true {
             lines.push(warning(
                 "The clock of the station is wrong. Plans wait until it has the time from the internet".into(),

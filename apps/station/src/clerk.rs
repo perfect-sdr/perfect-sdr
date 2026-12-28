@@ -14,15 +14,17 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use perfect_sdr_engine::{Format, center_for};
 use perfect_sdr_remote::{Answer, Link, Message, Mouth, PIECE, Piece, Plan, Rights, When};
+use perfect_sdr_tailnet::Tailnet;
 use serde_json::{Value, json};
 
 use crate::config::Config;
 use crate::disk::{self, Disk};
 use crate::room::{Room, Take, Taken};
+use crate::setup::Setup;
 use crate::sky::Sky;
 use crate::update::Updates;
 use crate::users::Users;
-use crate::{journal, lock};
+use crate::{journal, lock, power};
 
 /// The clock of a computer without a battery begins somewhere in the past. This program is younger than this.
 const SOME_TIME_AGO: f64 = 1_798_000_000.0;
@@ -180,6 +182,8 @@ pub struct Clerk {
     restarts: bool,
     restart: Arc<AtomicBool>,
     updates: Arc<Updates>,
+    setup: Setup,
+    tailnet: Option<Arc<Tailnet>>,
 }
 
 impl Clerk {
@@ -188,6 +192,7 @@ impl Clerk {
         folder: PathBuf,
         rooms: Arc<Mutex<Vec<Room>>>,
         users: Arc<Users>,
+        tailnet: Option<Arc<Tailnet>>,
     ) -> Self {
         let path = config.plans.clone();
         let mut book = Book::default();
@@ -217,6 +222,8 @@ impl Clerk {
             restarts: config.restarts,
             restart: Arc::default(),
             updates: Arc::new(Updates::new(path.as_deref(), config.restarts)),
+            setup: Setup::new(config),
+            tailnet,
             path,
             folder,
             rooms,
@@ -260,6 +267,9 @@ impl Clerk {
 
     /// Runs once a second.
     pub fn tick(&self) {
+        if power::look() {
+            log::warn!("{}", power::WEAK);
+        }
         let mut inner = lock(&self.inner);
         let inner = &mut *inner;
         let now = now();
@@ -497,7 +507,7 @@ impl Clerk {
         let is_owner = user.is_empty();
         match what {
             "welcome" | "add_user" | "change_user" | "remove_user" | "restart"
-            | "look_for_update" | "update"
+            | "look_for_update" | "update" | "setup"
                 if !is_owner =>
             {
                 Err(NOT_THE_OWNER.into())
@@ -526,6 +536,7 @@ impl Clerk {
             "lines": journal::last(LINES),
             "restarts": self.restarts,
             "update": self.updates.json(),
+            "setup": self.setup.json(self.tailnet.as_deref()),
         })
     }
 
@@ -624,6 +635,11 @@ impl Clerk {
             }
             "remove_user" => self.users.remove(name).map(|()| Value::Null),
             "restart" => self.restart(),
+            "setup" => {
+                self.is_idle()?;
+                self.setup.change(with)?;
+                self.restart()
+            }
             "update" => self.update(),
             "look_for_update" => {
                 self.updates.look(true);
@@ -710,6 +726,7 @@ impl Clerk {
         json!({
             "time": now,
             "clock_is_wrong": now <= SOME_TIME_AGO,
+            "power_is_weak": power::is_weak(),
             "radios": radios,
             "plans": plans,
             "history": inner.book.history.iter().rev().take(30).collect::<Vec<_>>(),

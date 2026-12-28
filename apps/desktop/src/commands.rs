@@ -368,7 +368,7 @@ const TOOLS: &[Tool] = &[
     tool(
         "manage_station",
         false,
-        "For the owner of a remote station: who else may use it, its welcome text, its newest log lines, a new start, and newer versions. \
+        "For the owner of a remote station: who else may use it, its welcome text, its newest log lines, its name, receivers and Tailscale, a new start, and newer versions. \
          Everybody may listen and tune inside the received band; tunes lets a person move the band, records use the \
          recordings, transmits transmit once that is switched on at the station. A new person needs a code, which only \
          stands in the app under Remote access, Manage. The station is asked in the background: call it again a second \
@@ -377,14 +377,28 @@ const TOOLS: &[Tool] = &[
             (
                 "action",
                 "string",
-                "list (default), welcome, add, change, remove, restart, look_for_update or update. Ask the person before the last",
+                "list (default), welcome, add, change, remove, setup, restart, look_for_update or update. Ask the person before setup and update, both start the station again",
             ),
             (
                 "station",
                 "string",
                 "Name or address. Default: the one chosen last",
             ),
-            ("name", "string", "The person, for add, change and remove"),
+            (
+                "name",
+                "string",
+                "The person, for add, change and remove. For setup the name of the station",
+            ),
+            (
+                "radios",
+                "array",
+                "For setup: the receivers as addresses, all for every one on USB. What it has now stands in about, setup",
+            ),
+            (
+                "tailscale",
+                "boolean",
+                "For setup: reach the station with Tailscale. After that tailscale_sign_in in about is the page where the person signs in",
+            ),
             ("tunes", "boolean", "May move the band"),
             ("records", "boolean", "May use the recordings"),
             ("transmits", "boolean", "May transmit"),

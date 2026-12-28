@@ -131,6 +131,7 @@ impl Station {
             recordings: (files::folder(files::Folder::Music).ok()).map(|f| f.join("Station")),
             plans: config::folder().map(|f| f.join("station-recordings.json")),
             restarts: false,
+            file: None,
         })
     }
 

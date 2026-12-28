@@ -8,9 +8,9 @@ use std::time::{Duration, Instant};
 use perfect_sdr_dsp::AUDIO_RATE;
 use perfect_sdr_engine::{
     Channel, ChannelRecording, Connection, Engine, Listening, Message, SAMPLE_RATES, SendInfo,
-    SendPlan, Settings, SoundFeed, Transmission, Way, Window, center_for, is_received,
+    SendPlan, Settings, SoundFeed, Tap, Transmission, Way, Window, center_for, is_received,
 };
-use perfect_sdr_remote::{Order, State, Steer, View, Wanted, What};
+use perfect_sdr_remote::{Band, MOST_SAMPLES, Order, State, Steer, View, Wanted, What};
 
 use crate::room::{Heard, Radio, Take, Taken, Who};
 use crate::sending::Progress;
@@ -70,6 +70,8 @@ pub struct Sdr {
     /// What is sent, and the way for its sound.
     sending: Option<(Transmission, SoundFeed)>,
     tracks: Tracks,
+    /// While somebody wants all of the band.
+    tap: Option<Tap>,
 }
 
 impl Sdr {
@@ -86,6 +88,7 @@ impl Sdr {
             asked: 0,
             sending: None,
             tracks: Tracks::default(),
+            tap: None,
         }
     }
 
@@ -309,11 +312,29 @@ impl Radio for Sdr {
             delivery: status.delivery,
             sender: None,
             share: None,
+            band: true,
         })
     }
 
     fn listen(&mut self) {
         self.tend();
+    }
+
+    fn band(&mut self, on: bool) -> Vec<Band> {
+        if !on {
+            self.tap = None;
+            return Vec::new();
+        }
+        let tap = self.tap.get_or_insert_with(|| self.engine.tap());
+        let mut all = Vec::new();
+        tap.take(|center, sample_rate, samples| {
+            all.extend(samples.chunks(MOST_SAMPLES).map(|part| Band {
+                center,
+                sample_rate,
+                samples: part.to_vec(),
+            }));
+        });
+        all
     }
 
     fn record(&mut self, takes: Vec<Take>) {

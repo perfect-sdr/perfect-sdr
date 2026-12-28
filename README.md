@@ -411,7 +411,7 @@ when the connection breaks.
 
 Remote access in Settings lists the stations in the same network. From outside, press Sign in and use your own
 Tailscale account: it is built into the app and the station, so there is no port to open and nothing else to install. A Headscale server of your
-own, NetBird, any other VPN or an open port work too. 15 kB in a second are enough for a mobile network. How to set it up is in [docs/remote-station.md](docs/remote-station.md).
+own, NetBird, any other VPN or an open port work too. 15 kB in a second are enough for a mobile network. How to set it up is in [docs/remote-station.md](docs/remote-station.md). On a Raspberry Pi or a mini PC it is a server that records all day, and a complete radio once you plug in a screen: [docs/home-server.md](docs/home-server.md).
 
 ### Parts in windows of their own
 

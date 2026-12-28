@@ -33,7 +33,7 @@ fn app(address: &str) -> (Engine, AudioReceiver) {
         password: PASSWORD.into(),
         quality: Quality::Normal,
         name: "Test".into(),
-        way: None,
+        ..Default::default()
     });
     engine.set_mode(Mode::Usb);
     engine.set_center(PLACE + 200e3);
@@ -223,6 +223,7 @@ fn the_station_itself_looks_at_the_permission() {
         bins: 1024,
         window: s.window,
         quality: Quality::Low,
+        band: false,
     }));
     link.say(Say::Send(Order {
         number: 5,

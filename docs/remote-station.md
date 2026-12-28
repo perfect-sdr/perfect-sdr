@@ -84,6 +84,7 @@ As the owner, open **Remote access** in Settings and press **Manage** beside you
   band** for all, use the **recordings**, and **transmit**. Transmitting still has to be [allowed at the station](#transmitting) after each start.
   A change counts at once, and a person who is removed is disconnected.
 - **Welcome text:** everybody reads it who connects, such as which antenna is on it.
+- **Name, receivers and Tailscale** of the station. They count after **Save and restart**, which it refuses while it records.
 - What the station has written down, and **Restart**.
 
 This needs version 0.61 or newer, here and at the station.
@@ -199,16 +200,8 @@ possible at all.
 
 ## On a Raspberry Pi
 
-A Raspberry Pi 4 or 5 with a 64-bit system is enough. Raspberry Pi OS Lite, which has no desktop, is fine. A mini PC with Debian or
-Ubuntu works the same way, with the file that ends with `linux-x86_64.deb`.
-
-1. Download the file that ends with `linux-aarch64.deb` from the [releases](https://github.com/perfect-sdr/perfect-sdr/releases) and install it:
-   `sudo apt install ./perfect-sdr-*-linux-aarch64.deb`
-2. Plug in the stick and run `sudo perfect-sdr-station --install --tailscale`, or without the last option if you do not need it from
-   outside. Write down the password it shows.
-3. For Tailscale, open the page that stands in `journalctl -u perfect-sdr-station` and sign in.
-
-From then on it starts with the computer, and the app opens [when you plug in a screen](#plug-in-a-screen).
+A Raspberry Pi 4 or 5 or a mini PC is enough, and it need not have a screen. [A radio server on a Raspberry Pi or a mini PC](home-server.md)
+shows it step by step, also what to know when you take it outside.
 
 ## Password and encryption
 
@@ -252,5 +245,5 @@ pictures are left out, so that what you hear does not lag behind. Choose Low the
 
 - A transceiver sends on the frequency it receives on, without split.
 - The raw signal stays at the station: only the sound can be recorded, and scanning, rewinding and measuring see only
-  what is sent.
+  what is sent. The app that opens [on a screen at the station](#plug-in-a-screen) gets all of it.
 - An iPhone or iPad does not list the stations in its network. Type the address there.

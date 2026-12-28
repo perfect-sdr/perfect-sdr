@@ -1015,6 +1015,18 @@ const TEXTS: &[(&str, &str)] = &[
         "Everybody reads it who connects to the station, such as which antenna is on it.",
     ),
     (
+        "Name of the station",
+        "How the station is called in the apps. It counts after the station has started again.",
+    ),
+    (
+        "Receivers of the station",
+        "all is every receiver on USB, also one that is plugged in later. Otherwise the addresses of the receivers with spaces between them, for example usb:00000001 or sdr://192.168.1.20:5555. The first one is the usual one. The names on USB are shown by perfect-sdr-station --sticks.",
+    ),
+    (
+        "Tailscale at the station",
+        "Reaches the station from everywhere with your own Tailscale account, without opening a port. After the restart a button opens the page to sign in.",
+    ),
+    (
         "People at the station",
         "Each person gets a code of their own instead of your password. Everybody may listen, and tune inside the band that is received. You choose if they may also move the band for all, use the recordings, and transmit. Transmitting still has to be allowed at the station itself after each start.",
     ),

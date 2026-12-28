@@ -8,6 +8,7 @@
 use std::path::PathBuf;
 
 use perfect_sdr_station::config::{Config, usual_path};
+use perfect_sdr_station::power;
 
 use crate::records::Ask;
 use crate::station::Station;
@@ -21,6 +22,14 @@ pub struct Here {
 }
 
 impl Here {
+    #[cfg(test)]
+    pub fn known(address: &str, password: &str) -> Self {
+        Self {
+            address: address.into(),
+            password: password.into(),
+        }
+    }
+
     /// The station makes its settings when it starts, so the app does not make any.
     pub fn read(settings: Option<PathBuf>) -> Result<Self, String> {
         let path = settings.or_else(usual_path);
@@ -46,7 +55,15 @@ impl Here {
 impl Station {
     /// Has to come before the station is connected.
     pub fn know_station_here(&mut self, here: Here) {
+        self.distant.here = Some(here.address.clone());
         self.distant.passwords.insert(here.address, here.password);
+    }
+
+    /// Says it when this computer gets too little power. Runs with every refresh.
+    pub fn watch_power(&mut self) {
+        if self.distant.here.is_some() && self.ticks.is_multiple_of(40) && power::look() {
+            self.say(power::WEAK);
+        }
     }
 
     pub fn ask_shut_down(&mut self) {

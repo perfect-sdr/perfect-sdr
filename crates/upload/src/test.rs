@@ -846,7 +846,16 @@ impl Tqsl {
         let script = format!(
             "#!/bin/sh\ncd \"$(dirname \"$0\")\"\nprintf '%s\\n' \"$@\" >> words\nfor f; do :; done\ncat \"$f\" >> log\n{end}\n"
         );
-        std::fs::write(&path, script).unwrap();
+        // Another program writes it. A test beside this one that starts something meanwhile would keep a file of this
+        // program open, and what is open for writing cannot be started.
+        let mut writer = std::process::Command::new("sh")
+            .args(["-c", "cat > \"$0\""])
+            .arg(&path)
+            .stdin(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        std::io::Write::write_all(&mut writer.stdin.take().unwrap(), script.as_bytes()).unwrap();
+        assert!(writer.wait().unwrap().success());
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
         Self(folder)
     }

@@ -1185,6 +1185,8 @@ impl Station {
                 (remote::PASSWORD, String::new()),
                 (crate::manage::WELCOME, String::new()),
                 (crate::manage::NEW, String::new()),
+                (crate::manage::NAME, String::new()),
+                (crate::manage::RADIOS, String::new()),
                 (crate::tailscale::SERVER, String::new()),
                 (crate::sharing::RADIO, String::new()),
             ])
@@ -3536,6 +3538,7 @@ impl Station {
                         log_tools::VALUE => self.save_log_field(),
                         crate::manage::WELCOME => self.save_welcome(),
                         crate::manage::NEW => self.add_person(),
+                        crate::manage::NAME | crate::manage::RADIOS => self.save_setup(),
                         log_tools::NEW_FIELD => self.add_own_field(),
                         log_tools::HEARD => self.add_contest_line(),
                         own::NEW => self.add_typed_callsign(),

@@ -524,3 +524,42 @@ fn others_come_in_with_less_rights() {
     owner.ask("restart", Value::Null).unwrap();
     assert!(again.wants_restart());
 }
+
+#[test]
+fn the_owner_changes_the_settings_from_the_app() {
+    let folder = std::env::temp_dir().join(format!("psdr-setup-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    let file = folder.join("station.toml");
+    let mut config = Config {
+        listen: Ipv4Addr::LOCALHOST.into(),
+        port: 0,
+        findable: false,
+        restarts: true,
+        ..Config::load(&file).unwrap()
+    };
+    // Nothing that is plugged into the computer of the test.
+    config.radios = vec!["127.0.0.1:9".into()];
+    let station = Station::start(&config).unwrap();
+    let address = format!("station://{}", station.address());
+    let mut office = office_of(&address, &config.password);
+    let told = office.ask("overview", Value::Null).unwrap();
+    assert_eq!(
+        told["station"]["setup"]["radios"],
+        json!(["127.0.0.1:9"]),
+        "{told}"
+    );
+    assert_eq!(told["power_is_weak"], false);
+
+    let wrong = json!({"radios": ["no address"]});
+    assert!(office.ask("setup", wrong).is_err());
+    assert!(!station.wants_restart());
+    let with = json!({"name": "Hill", "radios": ["127.0.0.1:9", "all"]});
+    office.ask("setup", with).unwrap();
+    assert!(station.wants_restart());
+    let new = Config::load(&file).unwrap();
+    assert_eq!(new.name, "Hill");
+    assert_eq!(new.radios, ["127.0.0.1:9", "all"]);
+    assert_eq!(new.password, config.password);
+    drop(station);
+    std::fs::remove_dir_all(&folder).unwrap();
+}

@@ -14,8 +14,8 @@ use std::time::{Duration, Instant};
 
 use perfect_sdr_engine::{Format, SAMPLE_RATES, SendInfo};
 use perfect_sdr_remote::{
-    About, Encoder, Link, Message, Mouth, Order, PlanChannel, Quality, RadioName, Report, Rights,
-    Share, State, Steer, View, Wanted,
+    About, Band, Encoder, Link, Message, Mouth, Order, PlanChannel, Quality, RadioName, Report,
+    Rights, Share, State, Steer, View, Wanted,
 };
 
 use crate::lock;
@@ -91,6 +91,10 @@ pub trait Radio {
     fn listen(&mut self) {}
     /// The sound for this guest since the last time.
     fn hear(&mut self, who: Who) -> Heard;
+    /// The raw signal since the last time, if somebody wants it.
+    fn band(&mut self, _on: bool) -> Vec<Band> {
+        Vec::new()
+    }
     /// The pictures of the band since the last time.
     fn views(&mut self) -> Vec<View>;
     /// What it can send with, if it can now.
@@ -231,6 +235,10 @@ struct Guest {
     told: Option<(State, Instant)>,
     /// When the last picture was sent.
     seen: Instant,
+    /// Whether the app runs on this computer.
+    is_here: bool,
+    /// It gets the raw signal instead of sound and pictures.
+    band: bool,
     desk: Desk,
 }
 
@@ -244,7 +252,7 @@ struct Said {
 
 impl Guest {
     fn new(who: Who, mut link: Link, about: About) -> Self {
-        let mouth = link.mouth();
+        let (mouth, is_here) = (link.mouth(), link.is_here());
         let (sender, messages) = sync_channel(64);
         std::thread::spawn(move || {
             while let Ok(message) = link.hear() {
@@ -273,6 +281,8 @@ impl Guest {
             refused: 0,
             told: None,
             seen: Instant::now(),
+            is_here,
+            band: false,
             desk: Desk::default(),
         }
     }
@@ -492,6 +502,7 @@ impl Party {
         *lock(&self.board.taken) = self.radio.taken();
         *lock(&self.board.width) = self.radio.width();
         let views = self.radio.views();
+        let bands = self.radio.band(self.guests.iter().any(|g| g.band));
         let bins = self.guests.iter().map(|g| g.bins).max().unwrap_or(0);
         if bins != self.bins && bins > 0 {
             self.bins = bins;
@@ -505,9 +516,16 @@ impl Party {
             false => t.name.clone(),
         });
         for guest in &mut self.guests {
-            guest.hear(self.radio.hear(guest.who));
-            if let Some(view) = views.last() {
-                guest.see(view);
+            let heard = self.radio.hear(guest.who);
+            if guest.band {
+                for band in &bands {
+                    guest.mouth.say(Message::Band(band.clone()));
+                }
+            } else {
+                guest.hear(heard);
+                if let Some(view) = views.last() {
+                    guest.see(view);
+                }
             }
             let sender = guest
                 .desk
@@ -522,6 +540,7 @@ impl Party {
                 }
             }
             state.sender = sender;
+            state.band &= guest.is_here;
             state.share = Some(Share {
                 holds: Some(guest.who) == self.holder,
                 holder: holder.clone(),
@@ -579,7 +598,11 @@ impl Party {
         }
         let Some(wanted) = wanted else { return };
         guest.quality = wanted.quality;
-        guest.bins = wanted.bins.min(wanted.quality.picture().0);
+        guest.band = wanted.band && guest.is_here;
+        guest.bins = match guest.band {
+            true => 0,
+            false => wanted.bins.min(wanted.quality.picture().0),
+        };
         if !guest.encoder.fits(wanted.quality, wanted.mode) {
             guest.encoder = Encoder::new(wanted.quality, wanted.mode);
         }

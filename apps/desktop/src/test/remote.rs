@@ -86,6 +86,26 @@ fn hears_a_station_and_keeps_its_password_to_itself(cx: &mut TestAppContext) {
     app.look(|s| assert!(s.connect_station(&address, None).is_err()));
 }
 
+/// The app on the screen of a station can do all it could with a radio of its own.
+#[gpui::test]
+fn goes_back_and_measures_on_the_computer_of_the_station(cx: &mut TestAppContext) {
+    let (_shack, address) = shack();
+    let mut app = Running::start(cx, Device::Computer);
+    let here = crate::at_station::Here::known(&address, SECRET);
+    app.look(|s| s.know_station_here(here));
+    app.call("radio", json!({"action": "connect", "radio": address}));
+    app.call("receiver", json!({"frequency_hz": 145.5e6, "mode": "NFM"}));
+    app.until("the station is not heard", hears);
+    app.wait(4.0);
+    app.call("rewind", json!({"seconds_ago": 2}));
+    app.until("it stays in the present", |s| {
+        let all = s["radios"].as_array().unwrap();
+        all.iter()
+            .any(|r| r["heard_seconds_ago"].as_f64().is_some_and(|t| t >= 1.0))
+    });
+    app.call("rewind", json!({"seconds_ago": 0}));
+}
+
 #[gpui::test]
 fn says_that_the_password_is_wrong(cx: &mut TestAppContext) {
     let (_shack, address) = shack();
@@ -642,9 +662,13 @@ fn shows_what_the_station_has_recorded(cx: &mut TestAppContext) {
             radios: vec![server.start().0],
             recordings: Some(folder.join("recordings")),
             plans: Some(folder.join("plans.json")),
+            file: Some(folder.join("station.toml")),
+            restarts: true,
             ..Config::default()
         })
         .unwrap();
+        let settings = format!("password = \"{SECRET}\"\n");
+        std::fs::write(folder.join("station.toml"), settings).unwrap();
         let address = format!("station://{}", shack.address());
         app.call("set", json!({"values": {"Language": language}}));
         let none = app.try_call("station_recordings", json!({}));
@@ -815,9 +839,16 @@ fn shows_what_the_station_has_recorded(cx: &mut TestAppContext) {
         app.look(|s| {
             let user = s.told().unwrap().0["station"]["users"][0].clone();
             assert!(user["code"].as_str().unwrap().starts_with("Anna/"));
-            // The field has what the station says.
+            // The fields have what the station says.
             s.follow_manage();
+            assert_eq!(s.text(crate::manage::NAME), "Shack");
         });
+        app.call("manage_station", json!({"action": "setup", "name": "Hill"}));
+        let changed = |_: &Value| {
+            let text = std::fs::read_to_string(folder.join("station.toml")).unwrap();
+            text.contains("name = \"Hill\"")
+        };
+        until(&mut app, "the settings stay", &changed);
         app.wait(0.2);
         let copy = shown(&mut app, "Copy the code");
         hears(&mut app, &copy);

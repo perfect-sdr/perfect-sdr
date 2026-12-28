@@ -25,8 +25,8 @@ pub use door::{Door, Guests, Way, dial, dial_by};
 pub use find::{Found, find};
 pub use link::{Link, Mouth};
 pub use message::{
-    About, Answer, Ask, Message, Order, PIECE, Piece, RadioName, Report, Sender, Sent, Share,
-    State, Steer, View, Wanted, What,
+    About, Answer, Ask, Band, MOST_SAMPLES, Message, Order, PIECE, Piece, RadioName, Report,
+    Sender, Sent, Share, State, Steer, View, Wanted, What,
 };
 pub use office::{Office, TOO_OLD};
 pub use perfect_sdr_source::station::{

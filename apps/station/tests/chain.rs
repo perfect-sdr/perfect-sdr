@@ -9,7 +9,8 @@ use std::net::Ipv4Addr;
 use std::time::{Duration, Instant};
 
 use perfect_sdr_engine::{
-    Access, AudioReceiver, Connection, Engine, Gain, HEARD_STEP, Mode, Quality, Settings, Status,
+    Access, AudioReceiver, Connection, Engine, Examination, Gain, HEARD_STEP, Mode, Progress,
+    Quality, Settings, Status,
 };
 use perfect_sdr_station::Station;
 use perfect_sdr_station::config::Config;
@@ -52,7 +53,7 @@ fn app(address: &str, password: &str, quality: Quality) -> (Engine, AudioReceive
         password: password.into(),
         quality,
         name: "Test".into(),
-        way: None,
+        ..Default::default()
     });
     engine.set_frequency(STATION);
     engine.connect(address);
@@ -237,6 +238,67 @@ fn a_wrong_password_is_tried_once() {
     });
     engine.connect(&address);
     wait(&engine, "the right one", hears);
+}
+
+/// On the computer of the station the app gets the raw signal, so that everything works as with a radio of its own.
+#[test]
+fn on_the_same_computer_all_of_the_band_comes_over() {
+    let (_station, address) = station(&radio());
+    let (engine, mut audio) = Engine::start(Settings {
+        mode: Mode::Nfm,
+        volume: 1.0,
+        ..Default::default()
+    });
+    engine.set_access(Access {
+        password: PASSWORD.into(),
+        // It does not matter for the raw signal.
+        quality: Quality::Low,
+        is_here: true,
+        ..Default::default()
+    });
+    engine.set_frequency(STATION);
+    engine.set_history(Duration::from_secs(5), Duration::ZERO);
+    engine.connect(&address);
+    wait(&engine, "the whistle", hears);
+    std::thread::sleep(Duration::from_millis(1500));
+    assert!((900.0..1100.0).contains(&tone(&engine)));
+    let picture = engine.take_spectra().pop().unwrap();
+    assert!(picture.levels.len() > Quality::Low.picture().0);
+
+    let _ = audio.read_chunk(audio.slots()).map(|c| c.commit_all());
+    let past = Instant::now() - Duration::from_secs(1);
+    engine.rewind(Some(past));
+    let status = wait(&engine, "the past", |s| s.past.is_some());
+    assert!(status.past.unwrap().elapsed() > Duration::from_millis(500));
+    wait(&engine, "the whistle of the past", |_| {
+        audio.slots() > 9_600
+    });
+    engine.rewind(None);
+
+    engine.examine(Some((STATION - 10e3, STATION + 10e3)));
+    let start = Instant::now();
+    let is_found = |e: Examination| matches!(e.progress, Progress::Found(_));
+    while !engine.examination().is_some_and(is_found) {
+        assert!(start.elapsed() < Duration::from_secs(20), "measured");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+
+    let folder = std::env::temp_dir().join(format!("psdr-here-{}", std::process::id()));
+    engine.record_signal(Some(folder.clone()));
+    wait(&engine, "a file", |_| {
+        let mut files = std::fs::read_dir(&folder).into_iter().flatten().flatten();
+        files.any(|f| f.metadata().is_ok_and(|m| m.len() > 1_000_000))
+    });
+    engine.record_signal(None);
+
+    // The band moves, and its samples with it.
+    engine.set_center(STATION + 300e3);
+    engine.set_frequency(STATION);
+    std::thread::sleep(Duration::from_millis(500));
+    wait(&engine, "the whistle in another band", hears);
+    let picture = engine.take_spectra().pop().unwrap();
+    assert!(picture.center > STATION + 100e3, "{}", picture.center);
+    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]

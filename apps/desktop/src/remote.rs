@@ -36,6 +36,8 @@ const WAIT: Duration = Duration::from_millis(1200);
 pub struct Remote {
     /// Passwords by address. They are kept in the file with the other passwords, see `sync.rs`.
     pub passwords: BTreeMap<String, String>,
+    /// The station that runs on this computer, if the app was started for it.
+    pub here: Option<String>,
     pub found: Vec<FoundStation>,
     searched: bool,
     pub coming: Option<Inbox<Vec<FoundStation>>>,
@@ -188,6 +190,7 @@ impl Station {
             quality: Quality::ALL[amount.unwrap_or(1)],
             name: format!("Perfect SDR on {}", system()),
             way: Some(self.distant.tail.way()),
+            is_here: self.distant.here.as_deref() == Some(&*station_of(address)),
         }
     }
 

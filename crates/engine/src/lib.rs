@@ -42,7 +42,7 @@ pub use audio::{
 };
 use channels::Channels;
 pub use channels::{
-    Channel, ChannelState, Listening, Recording as ChannelRecording, SoundTape, center_for,
+    Channel, ChannelState, Listening, Recording as ChannelRecording, SoundTape, Tap, center_for,
 };
 use digital::Reader;
 pub use digital::{Digital, DigitalReading, HeardPacket, Work as DigitalWork};
@@ -478,6 +478,11 @@ impl Engine {
     /// Receives one more channel beside that of the engine, inside of the band that the engine receives.
     pub fn open_channel(&self, to: Listening) -> Channel {
         self.shared.channels.open(to)
+    }
+
+    /// All that is received from now on.
+    pub fn tap(&self) -> Tap {
+        self.shared.channels.tap()
     }
 
     /// Whether only the channels are heard. The frequency of the engine then only says which band is received.
@@ -1156,7 +1161,9 @@ impl Worker {
         self.apply(&before);
         self.look_out();
         if self.session.as_ref().is_some_and(|s| is_remote(&s.address)) {
-            self.leave_out_the_signal();
+            if !self.has_the_band() {
+                self.leave_out_the_signal();
+            }
             self.ask_station();
         }
         // A little further is still the same station, for example a satellite that moves.
@@ -1636,10 +1643,11 @@ impl Worker {
             .delivery
             .update(samples.len(), self.settings.sample_rate);
         let state = self.demod.state();
+        let has_the_band = self.has_the_band();
         let mut status = lock(&self.shared.status);
         status.level_db = state.level_db;
         status.squelch_open = state.open;
-        if self.fixed.is_none() {
+        if self.fixed.is_none() && !has_the_band {
             status.delivery = delivery.unwrap_or(status.delivery);
         }
         status.dropped = self.session.as_ref().map_or(0, |s| s.dropped.load(Relaxed));
@@ -1647,7 +1655,8 @@ impl Worker {
         self.show_past();
         self.show_files();
         // A recording that is paused is not a slow network.
-        if let Some(delivery) = delivery.filter(|_| self.fixed.is_none()) {
+        let is_ours = self.fixed.is_none() && !has_the_band;
+        if let Some(delivery) = delivery.filter(|_| is_ours) {
             self.check_delivery(delivery);
         }
     }

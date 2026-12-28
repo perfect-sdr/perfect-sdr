@@ -12,9 +12,11 @@ pub mod config;
 mod disk;
 pub mod install;
 pub mod journal;
+pub mod power;
 mod room;
 mod sdr;
 mod sending;
+mod setup;
 mod sky;
 mod transceiver;
 pub mod update;
@@ -54,7 +56,7 @@ pub struct Station {
     address: SocketAddr,
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
-    tailnet: Option<Tailnet>,
+    tailnet: Option<Arc<Tailnet>>,
     rooms: Arc<Mutex<Vec<Room>>>,
     may_send: Arc<AtomicBool>,
     clerk: Arc<Clerk>,
@@ -84,6 +86,7 @@ impl Station {
         .map_err(|e| format!("The port {} cannot be used: {e}", config.port))?;
         let address = door.address();
         let tailnet = config.tailnet.clone().map(Tailnet::start).transpose()?;
+        let tailnet = tailnet.map(Arc::new);
         if let Some(tailnet) = &tailnet {
             // Its guests come from this computer, so the door does not have to be open to others.
             let near = match address.ip() {
@@ -97,7 +100,13 @@ impl Station {
         let rooms = Arc::<Mutex<Vec<Room>>>::default();
         let folder = config.recordings.clone();
         let folder = folder.unwrap_or_else(config::usual_recordings);
-        let clerk = Arc::new(Clerk::new(config, folder, rooms.clone(), users.clone()));
+        let clerk = Arc::new(Clerk::new(
+            config,
+            folder,
+            rooms.clone(),
+            users.clone(),
+            tailnet.clone(),
+        ));
         let mut hall = Hall {
             about,
             rooms: rooms.clone(),
@@ -154,7 +163,7 @@ impl Station {
 
     /// The private network it can also be reached through, if that was chosen.
     pub fn tailnet(&self) -> Option<&Tailnet> {
-        self.tailnet.as_ref()
+        self.tailnet.as_deref()
     }
 
     /// Whether those who use the station may transmit with it. Never at the start: a person at the station has to allow it.

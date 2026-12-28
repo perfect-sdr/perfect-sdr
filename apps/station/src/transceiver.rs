@@ -397,6 +397,7 @@ impl Radio for Transceiver {
             delivery: 1.0,
             sender: None,
             share: None,
+            band: false,
         })
     }
 
@@ -691,6 +692,7 @@ mod tests {
             bins: 8192,
             window: Window::Hann,
             quality: Quality::Normal,
+            band: false,
         }
     }
 

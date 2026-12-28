@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 //! What the owner of a remote station looks after from the app: who else may use it, what everybody reads who connects,
-//! what it has written down, and a new start.
+//! what it has written down, its name, receivers and Tailscale, and a new start.
 //!
 //! It stands below the station on the page Remote access, and goes over the line of `away.rs`.
 
@@ -24,6 +24,11 @@ pub const NEW: &str = "New person at the station";
 /// What the info button explains.
 pub const PEOPLE: &str = "People at the station";
 
+pub const NAME: &str = "Name of the station";
+/// Its receivers, with spaces between them.
+pub const RADIOS: &str = "Receivers of the station";
+pub const TAILSCALE: &str = "Tailscale at the station";
+
 /// Lines of the journal that are shown.
 const LINES: usize = 12;
 const RIGHTS: [(&str, &str); 3] = [
@@ -36,8 +41,10 @@ const RIGHTS: [(&str, &str); 3] = [
 pub struct Manage {
     /// The station whose lines are open.
     open: Option<String>,
-    /// Whether the field for the welcome text has what the station has said.
+    /// Whether the fields have what the station has said.
     filled: bool,
+    /// Tailscale at the station, as it will be after a restart.
+    tailscale: bool,
     /// Those of somebody new.
     rights: NewRights,
 }
@@ -101,6 +108,26 @@ impl Station {
             self.texts.insert(WELCOME, welcome.into());
             self.manage.filled = true;
         }
+        let setup = station.map(|s| s["setup"].clone()).unwrap_or_default();
+        if self.manage.filled && setup.is_object() {
+            let radios = setup["radios"].as_array().into_iter().flatten();
+            let radios: Vec<&str> = radios.filter_map(Value::as_str).collect();
+            self.texts.insert(RADIOS, radios.join(" "));
+            let name = setup["name"].as_str().unwrap_or_default();
+            self.texts.insert(NAME, name.into());
+            self.manage.tailscale = setup["tailscale"] == true;
+        }
+    }
+
+    pub fn save_setup(&mut self) {
+        let radios = self.text(RADIOS).replace([',', ';'], " ");
+        let radios: Vec<&str> = radios.split_whitespace().collect();
+        let with = json!({
+            "name": self.text(NAME).trim(),
+            "radios": radios,
+            "tailscale": self.manage.tailscale,
+        });
+        self.ask_away("The station starts again", "setup", with);
     }
 
     pub fn save_welcome(&mut self) {
@@ -247,6 +274,75 @@ impl Station {
         )
     }
 
+    /// Its name, receivers and Tailscale. Nothing if they are not to be changed from here.
+    fn setup_lines(&self, told: &Value, cx: &mut Context<Self>) -> Option<Div> {
+        if !told.is_object() {
+            return None;
+        }
+        let page = told["tailscale_sign_in"].as_str();
+        // It comes from another computer.
+        let page = page.filter(|p| p.starts_with("https://")).map(String::from);
+        let state = match (
+            told["tailscale_address"].as_str(),
+            told["tailscale_problem"].as_str(),
+        ) {
+            _ if told["tailscale"] != true => None,
+            _ if page.is_some() => Some("Sign in to let the station into your network".into()),
+            (Some(address), _) => Some(format!("Reached from everywhere at {address}")),
+            (_, Some(problem)) => Some(problem.to_string()),
+            _ => Some("Connecting".to_string()),
+        };
+        let field = |name: &'static str, hint: &'static str, cx: &mut Context<Self>| {
+            column()
+                .w_full()
+                .gap(px(4.0))
+                .child(self.label(name, name, cx))
+                .child(self.field(name, hint, cx))
+        };
+        let tailscale = row()
+            .w_full()
+            .gap(px(8.0))
+            .child(
+                button("station tailscale", "Tailscale", self.manage.tailscale)
+                    .flex_none()
+                    .pressed(self.manage.tailscale)
+                    .on_click(Self::act(cx, |s| {
+                        s.manage.tailscale = !s.manage.tailscale;
+                    })),
+            )
+            .children(state.map(|s| div().flex_1().min_w_0().child(dim(s))))
+            .children(page.map(|page| {
+                button("station sign in", "Sign in", MAIN)
+                    .flex_none()
+                    .on_click(Self::act(cx, move |s| s.shared.open = Some(page.clone())))
+            }));
+        Some(
+            column()
+                .w_full()
+                .gap(px(8.0))
+                .child(field(NAME, "Remote station", cx))
+                .child(field(
+                    RADIOS,
+                    "all, or addresses with spaces between them",
+                    cx,
+                ))
+                .child(
+                    column()
+                        .w_full()
+                        .gap(px(4.0))
+                        .child(self.label(TAILSCALE, TAILSCALE, cx))
+                        .child(tailscale),
+                )
+                .child(
+                    row().w_full().child(
+                        button("save setup", "Save and restart", false)
+                            .flex_none()
+                            .on_click(Self::act(cx, Self::save_setup)),
+                    ),
+                ),
+        )
+    }
+
     /// Everything about the station whose lines are open. Nothing for the others.
     pub fn manage_lines(&self, address: &str, cx: &mut Context<Self>) -> Option<AnyElement> {
         if self.manage.open.as_deref() != Some(address) {
@@ -293,6 +389,7 @@ impl Station {
                     }))
             }));
         let update = self.update_line(&told["update"], cx);
+        let setup = self.setup_lines(&told["setup"], cx);
         let welcome = column()
             .w_full()
             .gap(px(4.0))
@@ -374,6 +471,7 @@ impl Station {
                 .child(self.label("Who else may use it", PEOPLE, cx))
                 .children(users)
                 .child(new)
+                .children(setup)
                 .children(journal)
                 .into_any_element(),
         )
@@ -416,6 +514,15 @@ impl Station {
             "change" => self.ask_away(changed, "change_user", person()?),
             "remove" => self.ask_away(changed, "remove_user", person()?),
             "restart" => self.ask_away("The station starts again", "restart", Value::Null),
+            "setup" => {
+                let mut with = json!({});
+                for key in ["name", "radios", "tailscale"] {
+                    if !given[key].is_null() {
+                        with[key] = given[key].clone();
+                    }
+                }
+                self.ask_away("The station starts again", "setup", with);
+            }
             "look_for_update" => self.ask_away("Looking", "look_for_update", Value::Null),
             "update" => self.ask_away(
                 "The station installs it and starts again",
@@ -423,7 +530,7 @@ impl Station {
                 Value::Null,
             ),
             _ => return Err(
-                "action is list, welcome, add, change, remove, restart, look_for_update or update"
+                "action is list, welcome, add, change, remove, setup, restart, look_for_update or update"
                     .into(),
             ),
         }
