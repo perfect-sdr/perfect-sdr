@@ -240,6 +240,13 @@ impl Station {
         };
         let all = self.happenings(at(first), at(first + count));
         let narrow = phone();
+        // Room for the number, all names and how many more there are, so that no line is squeezed.
+        let (number_line, line, edge) = (wide(20.0), wide(18.0), tight(5.0));
+        let height = if narrow {
+            46.0
+        } else {
+            number_line + (NAMES + 1) as f32 * line + 2.0 * edge
+        };
         let cells = (0..(before + count + 6) / 7 * 7).map(|i| {
             let day = first + i - before;
             let inside = (0..count).contains(&(day - first));
@@ -259,9 +266,10 @@ impl Station {
                 .take(shown)
                 .map(|h| {
                     div()
+                        .flex_none()
                         .truncate()
                         .text_size(px(small()))
-                        .line_height(px(wide(15.0)))
+                        .line_height(px(line))
                         .child(raw(&h.title))
                 })
                 .collect();
@@ -270,8 +278,8 @@ impl Station {
                 .id(("day", i as usize))
                 .flex_1()
                 .min_w_0()
-                .h(px(if narrow { 46.0 } else { tight(82.0) }))
-                .p(px(tight(5.0)))
+                .h(px(height))
+                .p(px(edge))
                 .rounded(px(tight(8.0)))
                 .overflow_hidden()
                 .cursor_pointer()
@@ -284,6 +292,8 @@ impl Station {
                 .pressed(chosen)
                 .child(
                     div()
+                        .flex_none()
+                        .line_height(px(number_line))
                         .when(day == today, |d| {
                             d.font_weight(BOLD).text_color(rgb(hue().text_strong))
                         })
@@ -291,7 +301,12 @@ impl Station {
                 )
                 .children(names)
                 .when(more > 0, |d| {
-                    d.child(dim(format!("+{more}")).text_size(px(small())))
+                    d.child(
+                        dim(format!("+{more}"))
+                            .flex_none()
+                            .text_size(px(small()))
+                            .line_height(px(line)),
+                    )
                 })
                 .on_click(Self::act(cx, move |s| s.calendar.day = Some(day)))
         });
