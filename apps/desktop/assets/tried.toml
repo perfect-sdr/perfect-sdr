@@ -157,6 +157,7 @@ name = "Pictures of weather satellites"
 proven = false
 about = "No real pass was received yet."
 at = ["Weather"]
+page = "features/weather-satellites"
 
 [[feature]]
 group = "Satellites"
@@ -264,7 +265,7 @@ group = "On the air"
 name = "Band layouts and memories in folders"
 proven = false
 about = "The bands of the licences are from the published plans. Tone and shift were only set in a made-up transceiver."
-page = "features/transceiver"
+page = "features/bands"
 
 [[feature]]
 group = "On the air"
@@ -285,6 +286,7 @@ group = "On the air"
 name = "Several transceivers at once"
 proven = false
 about = "Only tried with the made-up radios of the app."
+page = "features/transceiver"
 
 [[feature]]
 group = "On the air"
@@ -292,6 +294,7 @@ name = "Programming handheld radios"
 proven = false
 about = "Not tried with a real radio yet. Keep the first backup."
 at = ["Handhelds"]
+page = "features/handhelds"
 
 [[feature]]
 group = "On the air"
@@ -307,7 +310,7 @@ group = "On the air"
 name = "Public page of a station"
 proven = false
 about = "Tried in a real browser with made-up signals, not with a real radio and listeners from the internet yet."
-page = "features/remote"
+page = "features/public-page"
 
 [[feature]]
 group = "On the air"
