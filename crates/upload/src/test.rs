@@ -2,6 +2,10 @@
 
 //! Every service with a made-up server on this computer. No test reaches a real one.
 
+mod lotw;
+mod more;
+mod new;
+
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
@@ -107,14 +111,7 @@ fn server(answer: impl Fn(&Request, usize) -> (u16, String) + Send + 'static) ->
 
 /// All services at one address.
 fn web(address: &str) -> Web {
-    let places = Places {
-        lotw: address.into(),
-        eqsl: address.into(),
-        qrz: address.into(),
-        club_log: address.into(),
-        hrd_log: address.into(),
-        ham_qth: address.into(),
-    };
+    let places = Places::all_at(address);
     let agent = Agent::config_builder().build().into();
     Web::new(&agent, "perfect-sdr/1.2.3", places).in_a_hurry()
 }
@@ -893,7 +890,7 @@ fn lotw_is_sent_by_tqsl() {
     let words: Vec<_> = words.lines().collect();
     assert_eq!(
         words[..7],
-        ["-d", "-u", "-a", "compliant", "-x", "-l", "On the hill"]
+        ["-d", "-a", "compliant", "-x", "-l", "On the hill", "-u"]
     );
     assert!(!std::path::Path::new(words[7]).exists(), "the file stayed");
     assert!(tqsl.read("log").contains("<CALL:5>DL0BB"));
@@ -909,8 +906,12 @@ fn lotw_tells_how_tqsl_ended() {
         let (answers, end) = send(&web(""), Service::Lotw, &tqsl.account(), &items(&["DL0AA"]));
         (answers.first().map(|a| a.1.clone()), end)
     };
-    assert_eq!(end(8), (Some(Answer::Known), Ok(())));
-    assert!(matches!(end(11), (None, Err(Halt::Later(..)))));
+    // It was left out, and nothing says that it is there.
+    let left_out = refused("TQSL has left this contact out and does not say why");
+    assert_eq!(end(8), (Some(left_out), Ok(())));
+    for code in [3, 11, 13] {
+        assert!(matches!(end(code), (None, Err(Halt::Later(..)))), "{code}");
+    }
     for code in [1, 2, 5, 10] {
         assert!(is_stop(end(code).1), "{code}");
     }

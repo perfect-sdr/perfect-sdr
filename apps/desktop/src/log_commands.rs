@@ -381,11 +381,11 @@ impl Station {
             }
             Some("programs") => {
                 let programs = self.log.programs.iter().map(|p| {
-                    json!({"program": p.name, "contacts": p.contacts, "last_heard_utc": utc(p.heard)})
+                    json!({"program": p.name, "contacts": p.contacts, "last_heard_utc": utc(p.heard), "unknown_names": p.unknown})
                 });
                 let programs: Vec<Value> = programs.collect();
                 return Ok(Some(
-                    json!({"state": self.link_words(), "programs": programs}),
+                    json!({"state": self.link_words(), "programs": programs, "sending": self.forward_state()}),
                 ));
             }
             _ => return Ok(None),

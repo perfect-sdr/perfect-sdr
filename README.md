@@ -456,6 +456,7 @@ in what is missing, leave them out, take those of the file, or add them again. O
 - **Files** for POTA, SOTA and WWFF, as ADIF or as XML; backups, also by themselves every day; labels for QSL cards in the order
   of a bureau, straight to the printer.
 - **Other programs**: contacts from WSJT-X, JTDX, JTAlert, MSHV and N1MM land in the logbook the moment you log them there. Off until you switch it on.
+  The other way round, every contact you log here can go on to other programs, as messages like those of N1MM or as ADIF.
 - **New contacts**: what each of them gets by itself, such as your radio, country and zones, or the solar values.
 
 If you have several callsigns, add them under Settings, Callsign and place. The logbook and the QSL cards show the contacts of
@@ -482,9 +483,11 @@ the app also finds name and place and fills them in while you log.
 
 ### Online logs
 
-Settings > Online logs sends your contacts to LoTW (with TQSL on a computer), eQSL, QRZ, Club Log, HRDLog, Wavelog, Cloudlog and
-HamQTH, and fetches what was confirmed. Each of your callsigns has its own access, and contacts wait while there is no connection:
-[docs/online-logs.md](docs/online-logs.md).
+The Online logs screen sends your contacts to LoTW (with TQSL on a computer), eQSL, QRZ, Club Log, HRDLog, Wavelog, Cloudlog,
+HamQTH and QRZCQ, and fetches what was confirmed. For each service it lists what is not there yet, what was refused and why, what is
+only there and can be added to your logbook, what you deleted here but not there, and what is confirmed, with the pictures of your
+eQSL cards. HRDLog, HamQTH and Wavelog can show others where you are on the air. Each of your callsigns has its own access, and
+contacts wait while there is no connection: [docs/online-logs.md](docs/online-logs.md).
 
 ### Sync between devices
 

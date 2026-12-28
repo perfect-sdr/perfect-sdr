@@ -12,12 +12,22 @@ use perfect_sdr_upload::Places;
 use serde_json::{Value, json};
 
 use super::{ADIF, Device, Running};
-use crate::online_logs;
+use crate::online_logs::{self, lists};
+use crate::words::{self, tests};
 
 /// What the server was asked: the path and the body.
 type Seen = Arc<Mutex<Vec<(String, String)>>>;
 
 fn server(answer: impl Fn(&str, &str) -> (u16, String) + Send + 'static) -> (Places, Seen) {
+    server_of_bytes(move |path, body| {
+        let (status, text) = answer(path, body);
+        (status, text.into_bytes())
+    })
+}
+
+fn server_of_bytes(
+    answer: impl Fn(&str, &str) -> (u16, Vec<u8>) + Send + 'static,
+) -> (Places, Seen) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = format!("http://{}", listener.local_addr().unwrap());
     let seen = Seen::default();
@@ -43,21 +53,11 @@ fn server(answer: impl Fn(&str, &str) -> (u16, String) + Send + 'static) -> (Pla
             let (status, text) = answer(&path, &body);
             keeps.lock().unwrap().push((path, body));
             let head = format!("HTTP/1.1 {status} X\r\nContent-Length: {}\r\n", text.len());
-            let _ = write!(stream, "{head}Connection: close\r\n\r\n{text}");
+            let _ = write!(stream, "{head}Connection: close\r\n\r\n");
+            let _ = stream.write_all(&text);
         }
     });
-    (at(&address), seen)
-}
-
-fn at(address: &str) -> Places {
-    Places {
-        lotw: address.into(),
-        eqsl: address.into(),
-        qrz: address.into(),
-        club_log: address.into(),
-        hrd_log: address.into(),
-        ham_qth: address.into(),
-    }
+    (Places::all_at(&address), seen)
 }
 
 /// Nobody is there.
@@ -66,7 +66,7 @@ fn nowhere() -> Places {
         .unwrap()
         .local_addr()
         .unwrap();
-    at(&format!("http://{free}"))
+    Places::all_at(&format!("http://{free}"))
 }
 
 /// Club Log and QRZ, which take everything. QRZ says that DL0XYZ is confirmed.
@@ -360,4 +360,323 @@ fn the_page_shows_every_service(cx: &mut TestAppContext) {
             );
         }
     }
+}
+
+fn lines(app: &mut Running, service: &str, list: &str) -> Vec<Value> {
+    let asked = json!({"action": "list", "service": service, "list": list});
+    let answer = app.call("online_logs", asked);
+    assert_eq!(answer["count"], answer["lines"].as_array().unwrap().len());
+    answer["lines"].as_array().unwrap().clone()
+}
+
+#[gpui::test]
+fn compares_the_logbook_with_the_service(cx: &mut TestAppContext) {
+    let (places, _) = server(friendly);
+    let mut app = Running::start(cx, Device::Computer);
+    app.online(&places);
+    app.fill();
+    app.set_text("QRZ API key", "ABCD-1234");
+    let ask = |action: &str| json!({"action": action, "service": "QRZ"});
+    app.call("online_logs", ask("compare"));
+    app.log_until("QRZ", |s| s["only_there"] == 1);
+    // It is there, so nobody has to send it. That alone confirms nothing.
+    assert_eq!(app.field("DL0XYZ", "QRZCOM_QSO_UPLOAD_STATUS"), "Y");
+    assert_eq!(app.field("DL0XYZ", "QRZCOM_QSO_DOWNLOAD_STATUS"), "");
+    let only = lines(&mut app, "QRZ", "Only there");
+    assert_eq!(only[0]["name"], "DL0NOT");
+    assert!(only[0]["note"].as_str().unwrap().contains("logbook"));
+
+    let saved = app.call("online_logs", ask("save_fetched"));
+    assert!(
+        saved["done"]
+            .as_str()
+            .unwrap()
+            .starts_with("2 contacts in ")
+    );
+    app.call("online_logs", ask("add"));
+    assert_eq!(app.field("DL0NOT", "BAND"), "20m");
+    assert_eq!(app.field("DL0NOT", "QRZCOM_QSO_UPLOAD_STATUS"), "Y");
+    assert_eq!(app.field("DL0NOT", "APP_QRZLOG_LOGID"), "");
+    assert!(lines(&mut app, "QRZ", "Only there").is_empty());
+    assert!(app.try_call("online_logs", ask("add")).is_err());
+    let history = lines(&mut app, "QRZ", "History");
+    assert!(
+        history.iter().any(|l| l["name"] == "1 contact added"),
+        "{history:?}"
+    );
+    // What was fetched does not go back.
+    let open = lines(&mut app, "QRZ", "Not there yet");
+    assert_eq!(open.len(), 1);
+    assert_eq!(open[0]["name"], "TA0ABC");
+}
+
+#[gpui::test]
+fn deletes_at_the_service_what_was_deleted_here(cx: &mut TestAppContext) {
+    let (places, seen) = server(friendly);
+    let mut app = Running::start(cx, Device::Computer);
+    app.online(&places);
+    app.fill();
+    app.set_text("QRZ API key", "ABCD-1234");
+    let ask = |action: &str| json!({"action": action, "service": "QRZ"});
+    app.call("online_logs", ask("send"));
+    app.log_until("QRZ", |s| s["contacts"]["not_there"] == 0);
+    assert!(app.try_call("online_logs", ask("delete_there")).is_err());
+    for call in ["DL0XYZ", "TA0ABC"] {
+        app.look(|s| {
+            let id = s
+                .contacts
+                .iter()
+                .find(|c| c.call == call)
+                .unwrap()
+                .id
+                .clone();
+            s.delete_contact(&id).unwrap()
+        });
+        app.wait(3.0);
+    }
+    // An empty logbook is more likely one that cannot be read, so the last one does not count.
+    let gone = lines(&mut app, "QRZ", "Deleted here");
+    assert_eq!(gone.len(), 1, "{gone:?}");
+    assert_eq!(gone[0]["name"], "DL0XYZ");
+    let before = seen.lock().unwrap().len();
+    app.wait(20.0);
+    assert_eq!(
+        seen.lock().unwrap().len(),
+        before,
+        "deleted without a question"
+    );
+    app.call("online_logs", ask("delete_there"));
+    app.log_until("QRZ", |s| s["deleted_here_but_there"] == 0);
+    assert!(
+        seen.lock().unwrap()[before..]
+            .iter()
+            .any(|s| s.1.contains("ACTION=DELETE"))
+    );
+}
+
+#[gpui::test]
+fn refused_contacts_have_a_list(cx: &mut TestAppContext) {
+    let (places, _) = server(|_, body| match body.contains("DL0XYZ") {
+        true => (
+            200,
+            "RESULT=FAIL&REASON=Unable to add QSO: wrong station_callsign&COUNT=0".into(),
+        ),
+        false => friendly("", body),
+    });
+    let mut app = Running::start(cx, Device::Computer);
+    app.online(&places);
+    app.fill();
+    app.set_text("QRZ API key", "ABCD-1234");
+    app.call("online_logs", json!({"action": "send", "service": "QRZ"}));
+    app.log_until("QRZ", |s| {
+        s["contacts"]["refused"]
+            .as_array()
+            .is_some_and(|r| !r.is_empty())
+            && s["working"].is_null()
+    });
+    let refused = lines(&mut app, "QRZ", "Refused");
+    assert_eq!((refused.len(), &refused[0]["name"]), (1, &json!("DL0XYZ")));
+    assert!(
+        refused[0]["note"]
+            .as_str()
+            .unwrap()
+            .contains("wrong station_callsign")
+    );
+
+    let file = app.call("online_logs", json!({"action": "save", "service": "QRZ"}));
+    let file = file["done"]
+        .as_str()
+        .unwrap()
+        .strip_prefix("1 contact in ")
+        .unwrap()
+        .to_string();
+    assert!(std::fs::read_to_string(file).unwrap().contains("DL0XYZ"));
+
+    let id = &refused[0]["contact"];
+    app.call(
+        "online_logs",
+        json!({"action": "never_send", "service": "QRZ", "contact": id}),
+    );
+    app.wait(3.0);
+    assert_eq!(app.field("DL0XYZ", "QRZCOM_QSO_UPLOAD_STATUS"), "N");
+    assert_eq!(app.log("QRZ")["contacts"]["not_there"], 0);
+    let again = json!({"action": "send", "service": "QRZ", "contact": id});
+    assert!(app.try_call("online_logs", again).is_err());
+}
+
+#[gpui::test]
+fn shows_the_card_that_came_through_eqsl(cx: &mut TestAppContext) {
+    // A picture of one dot.
+    let mut png = std::io::Cursor::new(Vec::new());
+    let dot = image::RgbImage::from_pixel(1, 1, image::Rgb([200, 0, 0]));
+    dot.write_to(&mut png, image::ImageFormat::Png).unwrap();
+    let (places, seen) = server_of_bytes(move |path, _| match path.contains("geteqsl") {
+        true => (200, b"<IMG SRC=\"/card.png\">".to_vec()),
+        false => (200, png.get_ref().clone()),
+    });
+    let mut app = Running::start(cx, Device::Computer);
+    app.online(&places);
+    let adif = ADIF.replace("<EOR>", "<EQSL_QSL_RCVD:1>Y<EOR>");
+    app.call("logbook", json!({"action": "import", "adif": adif}));
+    app.set_text("eQSL password", "x");
+    let confirmed = lines(&mut app, "eQSL", "Confirmed");
+    assert_eq!(confirmed.len(), 2);
+    for _ in 0..2 {
+        let ask = json!({"action": "card", "contact": confirmed[0]["contact"]});
+        app.call("online_logs", ask);
+        let limit = Instant::now() + Duration::from_secs(30);
+        while !app.look(|s| s.online_card().is_some_and(|c| c.1.picture.is_some())) {
+            assert!(
+                Instant::now() < limit,
+                "{}",
+                app.look(|s| s.online_card().unwrap().1.words.clone())
+            );
+            std::thread::sleep(Duration::from_millis(10));
+            app.wait(1.0);
+        }
+        app.look(|s| s.close_eqsl_card());
+    }
+    // The second time it comes from the disk.
+    assert_eq!(seen.lock().unwrap().len(), 2);
+}
+
+/// Every list of every service, on every device, empty and full.
+#[gpui::test]
+fn the_screen_shows_every_list(cx: &mut TestAppContext) {
+    for device in Device::ALL {
+        let mut app = Running::start(cx, device);
+        app.online(&nowhere());
+        app.call("show", json!({"screen": "Online logs"}));
+        for full in [false, true] {
+            if full {
+                app.call("logbook", json!({"action": "import", "adif": ADIF}));
+            }
+            for name in online_logs::labels() {
+                if full {
+                    let set_up = json!({"action": "set_up", "service": name, "secret": "x", "place": "http://127.0.0.1:1"});
+                    app.call("online_logs", set_up);
+                }
+                let service = online_logs::service(name).unwrap();
+                app.look(|s| s.choose_online(service));
+                for list in lists::of(service) {
+                    app.look(|s| s.set_option(lists::LIST, list));
+                    app.wait(0.1);
+                    assert_eq!(app.look(|s| s.online_list()), list);
+                }
+            }
+        }
+    }
+}
+
+#[gpui::test]
+fn many_contacts_go_out_only_after_a_question(cx: &mut TestAppContext) {
+    let (places, seen) = server(friendly);
+    let mut app = Running::start(cx, Device::Computer);
+    app.online(&places);
+    let many: String = (0..1001)
+        .map(|i| {
+            format!("<CALL:6>Q{i:04}A<QSO_DATE:8>20261220<TIME_ON:4>1200<BAND:2>2m<MODE:2>FM<EOR>")
+        })
+        .collect();
+    app.call(
+        "logbook",
+        json!({"action": "import", "adif": format!("<EOH>{many}")}),
+    );
+    app.set_text("Club Log API key", "cl_right");
+    app.wait(3.0);
+    app.look(|s| s.choose_online(online_logs::service("Club Log").unwrap()));
+    app.look(|s| {
+        let deed = s.online_deeds(lists::NOT_THERE)[0];
+        assert_eq!(deed.0, "Send all");
+        deed.1(s);
+    });
+    app.wait(5.0);
+    assert!(seen.lock().unwrap().is_empty());
+    let question = lists::Question::Send(online_logs::service("Club Log").unwrap(), "Q1ABC".into());
+    app.look(|s| {
+        assert_eq!(
+            s.online_question(&question).0,
+            "Send 1001 contacts to Club Log?"
+        )
+    });
+    app.look(|s| s.answer_online(question.clone())).unwrap();
+    app.log_until("Club Log", |s| s["contacts"]["not_there"] == 0);
+}
+
+/// The screen, the settings and what the services answer.
+#[gpui::test]
+fn the_online_logs_speak_other_languages(cx: &mut TestAppContext) {
+    let (places, _) = server(friendly);
+    let mut app = Running::start(cx, Device::Computer);
+    app.online(&places);
+    app.fill();
+    app.set_text("QRZ API key", "ABCD-1234");
+    app.call(
+        "online_logs",
+        json!({"action": "compare", "service": "QRZ"}),
+    );
+    app.log_until("QRZ", |s| s["only_there"] == 1);
+    for (language, sample) in [
+        (
+            "Deutsch",
+            "3 neue Bestätigungen von QRZ, 2 nicht in deinem Logbuch",
+        ),
+        ("Türkçe", "QRZ: 3 yeni onay, 2 log defterinde yok"),
+    ] {
+        app.set_text("Language", language);
+        app.look(|_| tests::missed());
+        for name in online_logs::labels() {
+            let service = online_logs::service(name).unwrap();
+            app.look(|s| s.choose_online(service));
+            app.call("show", json!({"screen": "Online logs", "window": "none"}));
+            for list in lists::of(service) {
+                app.look(|s| s.set_option(lists::LIST, list));
+                app.wait(0.1);
+            }
+            app.call(
+                "show",
+                json!({"window": "settings", "page": online_logs::PAGE}),
+            );
+        }
+        let help = online_logs::HELP.iter().chain(online_logs::ABOUT);
+        app.look(|_| help.for_each(|h| _ = (words::t(h.0), words::t(h.1))));
+        assert_eq!(
+            app.look(|_| words::t("3 new confirmations from QRZ, 2 not in your logbook")),
+            sample
+        );
+        for said in [
+            "Q9NEW is still there: QRZ does not say why",
+            "2 contacts sent to the test account of eQSL",
+            "The band is another one, and the time differs by 47 minutes",
+            "Delete 12 contacts at Club Log? That cannot be undone.",
+            "TQSL has left this contact out and does not say why",
+        ] {
+            app.look(|_| words::t(said));
+        }
+        let mut missed = app.look(|_| tests::missed());
+        let is_word = |w: &str| w.len() > 3 && w.chars().all(|c| c.is_ascii_lowercase());
+        missed.retain(|t| t.split(' ').any(is_word) && !t.contains("example.org"));
+        assert!(missed.is_empty(), "{language}: {missed:#?}");
+    }
+}
+
+#[gpui::test]
+fn the_logbook_sends_only_what_is_chosen(cx: &mut TestAppContext) {
+    let (places, _) = server(friendly);
+    let mut app = Running::start(cx, Device::Computer);
+    app.online(&places);
+    app.fill();
+    app.set_text("QRZ API key", "ABCD-1234");
+    app.call("online_logs", json!({}));
+    let id = app.look(|s| {
+        let at = s.contacts.iter().position(|c| c.call == "DL0XYZ").unwrap();
+        s.contact = at;
+        s.contacts[at].id.clone()
+    });
+    assert_eq!(app.look(|s| s.chosen_contacts()), [id]);
+    app.look(|s| s.send_chosen());
+    app.log_until("QRZ", |s| s["contacts"]["not_there"] == 1);
+    app.wait(5.0);
+    assert_eq!(app.field("DL0XYZ", "QRZCOM_QSO_UPLOAD_STATUS"), "Y");
+    assert_eq!(app.field("TA0ABC", "QRZCOM_QSO_UPLOAD_STATUS"), "");
 }

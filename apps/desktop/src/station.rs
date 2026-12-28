@@ -631,12 +631,14 @@ pub enum Screen {
     Logbook,
     Cards,
     Awards,
+    /// What the online logbooks have, and what they do not have yet.
+    Online,
     Transmit,
     Spots,
 }
 
 impl Screen {
-    pub const ALL: [Screen; 11] = [
+    pub const ALL: [Screen; 12] = [
         Screen::Receive,
         Screen::Scan,
         Screen::Satellites,
@@ -646,6 +648,7 @@ impl Screen {
         Screen::Logbook,
         Screen::Cards,
         Screen::Awards,
+        Screen::Online,
         Screen::Transmit,
         Screen::Spots,
     ];
@@ -661,6 +664,7 @@ impl Screen {
             Screen::Logbook => "Logbook",
             Screen::Cards => "QSL cards",
             Screen::Awards => "Awards",
+            Screen::Online => "Online logs",
             Screen::Transmit => "Transmit",
             Screen::Spots => "DX spots",
         }
@@ -732,7 +736,7 @@ pub const FORM: [&str; 12] = [
 pub const SENT_MHZ: &str = "Sent on MHz";
 
 /// Switches that are on at the start.
-pub const ON: [&str; 38] = [
+pub const ON: [&str; 39] = [
     crate::log_table::DETAILS,
     crate::log_import::PLACES,
     crate::log_form::SOLAR,
@@ -740,6 +744,7 @@ pub const ON: [&str; 38] = [
     crate::log_form::PLACES,
     crate::ft8::send::LOG,
     crate::lookup::ITSELF,
+    crate::forward::ADDS,
     "Controls",
     beside::LOG,
     beside::SEND,
@@ -786,7 +791,7 @@ pub const RECORDINGS: [&str; 2] = ["Record audio", "Record spectrum"];
 
 /// Whether this text is never shown as it is.
 pub fn is_secret(name: &str) -> bool {
-    let mut all = sync::SECRETS.into_iter().chain(online_logs::SECRETS);
+    let mut all = sync::SECRETS.into_iter().chain(online_logs::secrets());
     all.any(|s| s == name)
 }
 
@@ -1265,6 +1270,7 @@ impl Station {
                 (transmit::WAY, transmit::SAME),
                 (sync::PLACE, sync::HERE),
                 (online_logs::WHICH, "LoTW"),
+                (online_logs::lists::LIST, online_logs::lists::NOT_THERE),
                 (transceiver::WAY, transceiver::HAMLIB),
                 (transceiver::FOLLOW, "Off"),
                 (crate::lookup::WAY, crate::lookup::HAMQTH),

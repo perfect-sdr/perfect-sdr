@@ -272,8 +272,7 @@ impl Station {
                 let ids = s.log_ids();
                 s.complete_these(&ids);
             })),
-            chip("send online", "Send online", false)
-                .on_click(Self::act(cx, Self::send_everywhere)),
+            chip("send online", "Send online", false).on_click(Self::act(cx, Self::send_chosen)),
             chip("fetch online", "Fetch confirmations", false)
                 .on_click(Self::act(cx, Self::fetch_everywhere)),
         ]);

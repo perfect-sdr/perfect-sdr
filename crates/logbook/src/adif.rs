@@ -315,7 +315,7 @@ pub fn export_xml<'a>(
 }
 
 /// For XML, without letters that it does not allow.
-fn escaped(text: &str) -> String {
+pub(crate) fn escaped(text: &str) -> String {
     let mut result = String::with_capacity(text.len());
     for c in text.chars() {
         match c {

@@ -178,7 +178,7 @@ impl Station {
     }
 
     /// Opens the page of a contact.
-    fn open_logged(&mut self, id: &str) {
+    pub(super) fn open_logged(&mut self, id: &str) {
         if let Some(index) = self.contacts.iter().position(|c| c.id == id) {
             self.open_contact(index);
         }

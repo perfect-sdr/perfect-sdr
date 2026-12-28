@@ -164,6 +164,7 @@ fn name(service: Service) -> &'static str {
         Service::HrdLog => "HRDLOG",
         Service::Wavelog => "WAVELOG",
         Service::HamQth => "HAMQTH",
+        Service::Qrzcq => "QRZCQ",
     }
 }
 
@@ -180,6 +181,7 @@ fn fields(service: Service) -> [&'static str; 2] {
             "APP_PERFECTSDR_WAVELOG_DATE",
         ],
         Service::HamQth => ["HAMQTH_QSO_UPLOAD_STATUS", "HAMQTH_QSO_UPLOAD_DATE"],
+        Service::Qrzcq => ["APP_PERFECTSDR_QRZCQ_STATUS", "APP_PERFECTSDR_QRZCQ_DATE"],
     }
 }
 
@@ -199,6 +201,16 @@ pub fn state(service: Service, contact: &Contact) -> State {
         },
         _ => State::Missing,
     }
+}
+
+/// Notes that the contact never goes to this service.
+pub fn keep_from(service: Service, contact: &mut Contact) {
+    let word = match service {
+        // For cards N only means that none was sent yet.
+        Service::Lotw | Service::Eqsl => "I",
+        _ => "N",
+    };
+    contact.set(fields(service)[0], word);
 }
 
 /// Notes that the service has the contact as `sent` says. `contact` can have been changed meanwhile, and is to be sent

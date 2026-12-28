@@ -3,17 +3,19 @@
 //! Wavelog and Cloudlog, which people run on servers of their own. Written from <https://docs.wavelog.org/developer/api/>
 //! and from how both, which are under the MIT license, answer.
 
+use perfect_sdr_logbook::Contact;
 use serde_json::{Value, json};
 
 use crate::mark::full_record;
 use crate::report::read;
 use crate::web::{Reply, plain};
-use crate::{Account, Answer, Confirmed, Halt, Item, Tell, Web, in_groups};
+use crate::{Account, Answer, Confirmed, Halt, Item, OnAir, Tell, Web, in_groups};
 
 const NAME: &str = "Wavelog";
 const GROUP: usize = 50;
-/// Contacts in one answer.
-const PAGE: usize = 5000;
+/// Contacts in one answer, as many as they give by themselves. Older ones order them by time and not by number, so
+/// that smaller pages would leave some out.
+const PAGE: usize = 20_000;
 
 /// The address of the server without what people copy along with it.
 fn base(account: &Account) -> String {
@@ -115,23 +117,42 @@ fn understand(reply: &Reply, count: usize) -> Result<Option<Answer>, Halt> {
 
 /// Fetches all confirmed contacts each time. Its list goes by when a contact was entered, not when it was confirmed.
 pub fn confirmations(web: &Web, account: &Account) -> Result<Confirmed, Halt> {
+    let filter = json!(["lotw", "eqsl", "qsl"]);
+    let contacts = fetch(web, account, Some(filter), "tell what is confirmed")?;
+    let next = String::new();
+    Ok(Confirmed { contacts, next })
+}
+
+pub fn whole_log(web: &Web, account: &Account) -> Result<Vec<Contact>, Halt> {
+    fetch(web, account, None, "give its contacts back")
+}
+
+/// Fetches page by page. `what` is what a server that is too old cannot do.
+fn fetch(
+    web: &Web,
+    account: &Account,
+    filter: Option<Value>,
+    what: &str,
+) -> Result<Vec<Contact>, Halt> {
     let mut contacts = Vec::new();
     let mut from = 0;
     loop {
-        let body = json!({
+        let mut body = json!({
             "key": account.secret(),
             "station_id": account.station.trim(),
             "fetchfromid": from,
             "limit": PAGE,
-            "qsl_filter": ["lotw", "eqsl", "qsl"],
         });
+        if let Some(filter) = &filter {
+            body["qsl_filter"] = filter.clone();
+        }
         let reply = ask(web, account, "get_contacts_adif", &body)?;
         let answer = reply.json();
         match reply.status {
             200 if answer.is_object() => {}
             404 => {
                 return Err(Halt::Stop(format!(
-                    "{NAME}: this server is too old to tell what is confirmed"
+                    "{NAME}: this server is too old to {what}"
                 )));
             }
             _ => {
@@ -153,6 +174,30 @@ pub fn confirmations(web: &Web, account: &Account) -> Result<Confirmed, Halt> {
             _ => break,
         }
     }
-    let next = String::new();
-    Ok(Confirmed { contacts, next })
+    Ok(contacts)
+}
+
+/// They ask for it when the frequency or the mode changes, not every second.
+pub fn on_air(web: &Web, account: &Account, now: &OnAir) -> Result<(), Halt> {
+    let radio = match now.radio.trim() {
+        "" => "Perfect SDR",
+        radio => radio,
+    };
+    let body = json!({
+        "key": account.secret(),
+        "radio": radio,
+        "frequency": now.hz.round() as u64,
+        "mode": now.mode.trim(),
+    });
+    let reply = ask(web, account, "radio", &body)?;
+    let answer = reply.json();
+    let why = plain(answer["reason"].as_str().unwrap_or_default());
+    match (reply.status, answer["status"].as_str()) {
+        (200, Some("success")) => Ok(()),
+        (200, Some(_)) => Err(Halt::Stop(format!("{NAME}: {why}"))),
+        (200, None) => Err(Halt::Stop(format!(
+            "{NAME} gives an answer that makes no sense. Is it the right address?"
+        ))),
+        _ => Err(reply.halt(NAME, &why)),
+    }
 }

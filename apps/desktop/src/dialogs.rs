@@ -1257,6 +1257,7 @@ dim(crate::phone::KINDS)
             transmit::SPEED => &["12 wpm", "16 wpm", "20 wpm", "25 wpm"],
             sync::PLACE => sync::PLACES,
             online_logs::WHICH => return online_logs::labels(),
+            online_logs::lists::LIST => online_logs::lists::ALL,
             crate::lookup::WAY => crate::lookup::WAYS,
             crate::awards::SHOWN => crate::awards::SHOWN_CHOICES,
             crate::awards::BAND => return crate::awards::bands(),

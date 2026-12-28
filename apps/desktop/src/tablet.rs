@@ -17,6 +17,7 @@ mod ft8_page;
 mod listen;
 mod log_places;
 mod logbook;
+mod online;
 pub mod qsl;
 pub mod quick_log;
 mod recordings;
@@ -574,6 +575,7 @@ impl Station {
             (None, Screen::Logbook) => self.logbook_page(cx),
             (None, Screen::Cards) => self.qsl_page(cx),
             (None, Screen::Awards) => self.awards_page(cx),
+            (None, Screen::Online) => self.online_page(cx),
             (None, Screen::Scan) => self.scan_wide(cx),
             (None, Screen::Spots) => self.spots_wide(cx),
             (None, Screen::Sstv) => self.sstv_page(cx),
@@ -852,6 +854,7 @@ impl Station {
                     "Logbook" => "Logbook tab",
                     "QSL cards" => "QSL cards tab",
                     "Awards" => "Awards tab",
+                    "Online logs" => "Online logs tab",
                     "Scan" => "Scan tab",
                     "DX spots" => "DX spots tab",
                     "SSTV" => "SSTV tab",

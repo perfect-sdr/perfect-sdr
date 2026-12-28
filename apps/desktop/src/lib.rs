@@ -22,6 +22,7 @@ mod dialogs;
 mod digital;
 mod draw;
 mod files;
+mod forward;
 mod ft8;
 mod help;
 mod icons;

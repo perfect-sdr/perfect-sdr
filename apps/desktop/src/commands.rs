@@ -1063,7 +1063,8 @@ const TOOLS: &[Tool] = &[
          brings back: what is missing, or with exactly=true all of it as it was, which deletes newer contacts. \
          change sets one field in all contacts that search finds, delete deletes them, and undo takes the last of these back; \
          ask the person before changing many. fields lists the ADIF fields, programs says what was heard from WSJT-X, N1MM and \
-         others (switch Contacts from other programs). print_labels makes labels for cards, sorted for a bureau. \
+         others (switch Contacts from other programs), and what was sent to other programs (switch Send contacts to other \
+         programs, text Addresses for sent contacts). print_labels makes labels for cards, sorted for a bureau. \
          save_cards draws the QSL cards of all contacts in the list on the screen that need one, at most \
          500; set Search to choose them. print_cards puts them into a PDF file in the documents folder and opens it. mark_cards \
          says that they are sent. On the screen QSL cards the list is that of Cards shown. \
@@ -1349,7 +1350,7 @@ const CHANGED_CONTACT: &[(&str, &str, &str)] = contact_arguments!(
 );
 
 /// The switches that are off at the start; [`ON`] has the others.
-const OFF: [&str; 49] = [
+const OFF: [&str; 50] = [
     crate::tailscale::ON,
     crate::sharing::ON,
     crate::sharing::MAY_SEND,
@@ -1371,6 +1372,7 @@ const OFF: [&str; 49] = [
     crate::log_tools::RUNS,
     crate::log_tools::LISTENS,
     crate::log_tools::OPEN,
+    crate::forward::SENDS,
     crate::log_import::AS_ME,
     crate::log_form::ENDS,
     crate::phone::log::AS_TABLE,
@@ -3116,7 +3118,10 @@ impl Station {
         texts.retain(|name, _| !cards::TYPED.contains(name));
         // Where somebody lives is nothing for a report.
         texts.remove(crate::address::FIND);
-        for name in sync::SECRETS.into_iter().chain(crate::online_logs::SECRETS) {
+        for name in sync::SECRETS
+            .into_iter()
+            .chain(crate::online_logs::secrets())
+        {
             if let Some(text) = texts.get_mut(name).filter(|t| !t.is_empty()) {
                 *text = "(set)".into();
             }

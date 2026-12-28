@@ -9,6 +9,10 @@ const TEXTS: &[(&str, &str)] = &[
         "What your logbook has of 25 awards: countries, zones, states, squares, islands, parks and summits. The number is what is confirmed. A full box is confirmed, a frame is only worked. Click a line to see the contact.",
     ),
     (
+        "Online logs tab",
+        "What each online logbook has of your contacts. Choose a service, then a list: what is not there yet, what it refused and why, what is only there, and what is confirmed. Click a contact to see it in the logbook.",
+    ),
+    (
         "Look up",
         "Type a callsign to see its country, zones, distance and bearing, and with a callbook also name and place. It also tells whether the country would be new for you.",
     ),
@@ -1416,6 +1420,7 @@ pub fn text(key: &str) -> &'static str {
         .chain(crate::ft8::send::HELP)
         .chain(crate::online_logs::HELP)
         .chain(crate::log_tools::HELP)
+        .chain(crate::forward::HELP)
         .chain(crate::log_table::HELP)
         .chain(crate::log_form::HELP)
         .chain(crate::log_import::HELP)

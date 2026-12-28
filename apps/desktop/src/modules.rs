@@ -64,6 +64,14 @@ pub const MODULES: &[Module] = &[
         help: "Shows Awards in the menu: which countries, zones and parks you have worked, and which are confirmed.",
     },
     Module {
+        name: "Online logs",
+        switch: "Online logs module",
+        picture: "cloud",
+        screen: Some(Screen::Online),
+        about: "LoTW, eQSL, QRZ and others",
+        help: "Shows Online logs in the menu: what LoTW, eQSL, QRZ, Club Log and others have of your logbook, what is missing there and what is confirmed.",
+    },
+    Module {
         name: "Scan",
         switch: "Scan module",
         picture: "spec",
@@ -145,6 +153,7 @@ pub const GROUPS: &[Group] = &[
             "Logbook",
             "QSL cards",
             "Awards",
+            "Online logs",
             "DX spots",
             "FT8",
             "Propagation",

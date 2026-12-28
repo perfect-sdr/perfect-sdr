@@ -387,6 +387,8 @@ pub enum FileWish {
     CardPicture,
     /// For SSTV.
     PictureToSend,
+    /// The program that signs for LoTW.
+    Tqsl,
 }
 
 /// What a question in the middle of the window is about.
@@ -409,6 +411,8 @@ pub enum Ask {
     DeleteMany(Vec<String>),
     /// Makes the logbook as it was in this file.
     Restore(PathBuf),
+    /// Something for the online logs.
+    Online(crate::online_logs::lists::Question),
     /// Switches the computer off.
     ShutDown,
 }
@@ -829,6 +833,7 @@ impl Station {
                 ),
                 "Restore",
             ),
+            Some(Ask::Online(question)) => self.online_question(question),
             Some(Ask::ShutDown) => (
                 "Shut this computer down? It records nothing until it is switched on again.".into(),
                 crate::at_station::SHUT_DOWN,
@@ -853,6 +858,7 @@ impl Station {
             Some(Ask::ChangeMany(ids, name, value)) => self.change_many(&ids, &name, &value),
             Some(Ask::DeleteMany(ids)) => self.delete_many(&ids),
             Some(Ask::Restore(path)) => self.restore_file(&path, Restore::Exactly),
+            Some(Ask::Online(question)) => self.answer_online(question),
             Some(Ask::ShutDown) => self.shut_down(),
             None => return,
         };
@@ -984,7 +990,8 @@ impl Station {
             | FileWish::RestoreExactly
             | FileWish::Recording
             | FileWish::CardPicture
-            | FileWish::PictureToSend => choose(Choice::Open),
+            | FileWish::PictureToSend
+            | FileWish::Tqsl => choose(Choice::Open),
             FileWish::SyncFolder => choose(Choice::Folder),
             FileWish::Export => {
                 let path = std::env::temp_dir().join(self.export_name());
@@ -1015,6 +1022,7 @@ impl Station {
                 self.or_say(result);
             }
             FileWish::SyncFolder => self.use_sync_folder(&path),
+            FileWish::Tqsl => self.use_tqsl(&path),
         }
     }
 
@@ -1068,13 +1076,20 @@ impl Station {
                 })
                 .detach();
             }
-            FileWish::Recording | FileWish::CardPicture | FileWish::PictureToSend => {
+            FileWish::Recording
+            | FileWish::CardPicture
+            | FileWish::PictureToSend
+            | FileWish::Tqsl => {
                 let plays = matches!(wish, FileWish::Recording);
                 let paths = cx.prompt_for_paths(PathPromptOptions {
                     files: true,
                     directories: false,
                     multiple: false,
-                    prompt: Some(t(if plays { "Play" } else { "Use this picture" })),
+                    prompt: Some(t(match wish {
+                        FileWish::Recording => "Play",
+                        FileWish::Tqsl => "Use this program",
+                        _ => "Use this picture",
+                    })),
                 });
                 cx.spawn(async move |this, cx| {
                     let chosen = paths.await;
@@ -1082,6 +1097,7 @@ impl Station {
                         match chosen {
                             Ok(Ok(Some(paths))) => match paths.first() {
                                 Some(path) if plays => this.play_chosen(path),
+                                Some(path) if wish == FileWish::Tqsl => this.use_tqsl(path),
                                 Some(path) if wish == FileWish::PictureToSend => {
                                     let result = this.picture_to_send(path);
                                     this.or_say(result);

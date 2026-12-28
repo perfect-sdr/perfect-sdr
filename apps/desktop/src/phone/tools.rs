@@ -139,6 +139,12 @@ impl Station {
                 "Awards",
                 "Countries, zones, parks, and who is who",
             ),
+            (
+                Screen::Online,
+                "cloud",
+                "Online logs",
+                "LoTW, eQSL, QRZ and others",
+            ),
         ];
         let log = log.map(|(to, picture, name, about)| screen(to, picture, name, about, cx));
         let mut log = log.into_iter().flatten().peekable();

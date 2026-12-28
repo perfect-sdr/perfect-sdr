@@ -6,6 +6,7 @@ use gpui::{AnyElement, Context, Div, SharedString, Stateful, div, px, relative, 
 use perfect_sdr_logbook::fields::{self, Kind};
 use perfect_sdr_logbook::{Activity, Count, Online, cabrillo};
 
+use crate::forward::{self, GUIDE, Sent};
 use crate::log_tools::*;
 use crate::print;
 use crate::records::{FileWish, plural};
@@ -617,24 +618,35 @@ impl Station {
 
     fn programs_part(&self, cx: &mut Context<Self>) -> Vec<Div> {
         let programs = self.log.programs.iter().map(|p| {
-            row()
-                .gap(px(12.0))
-                .child(bold(p.name.clone()))
-                .child(dim(format!(
-                    "{}, last heard {} UTC",
-                    plural(p.contacts, "contact"),
-                    &clock_at(p.heard)[..5]
-                )))
+            let unknown = p.unknown.join(", ");
+            let unknown = (!unknown.is_empty()).then(|| {
+                dim(format!(
+                    "It also sends what has no place here: {}",
+                    raw(unknown)
+                ))
+            });
+            column()
+                .child(
+                    row()
+                        .gap(px(12.0))
+                        .child(bold(raw(&p.name)))
+                        .child(dim(format!(
+                            "{}, last heard {} UTC",
+                            plural(p.contacts, "contact"),
+                            &clock_at(p.heard)[..5]
+                        ))),
+                )
+                .children(unknown)
         });
         let programs: Vec<_> = programs.collect();
         let none = programs.is_empty() && self.is_on(LISTENS);
+        let computer = cfg!(not(any(target_os = "ios", target_os = "android")));
+        let elsewhere = !computer || self.is_on(OPEN);
         let mut all = vec![
-            part(self.title("WSJT-X, JTDX, JTAlert, MSHV, N1MM", LISTENS, cx))
+            part(self.title("From other programs to here", LISTENS, cx))
                 .child(self.switch_part(LISTENS, cx))
-                .when(
-                    cfg!(not(any(target_os = "ios", target_os = "android"))),
-                    |d| d.child(self.switch_part(OPEN, cx)),
-                )
+                .when(computer, |d| d.child(self.switch_part(OPEN, cx)))
+                .child(self.switch_part(forward::ADDS, cx))
                 .child(dim(self.link_words())),
         ];
         if none || !programs.is_empty() {
@@ -650,10 +662,56 @@ impl Station {
                 .flex_wrap()
                 .gap(px(10.0))
                 .child(self.text_part("Ports", LISTEN_ON, "2237 2333 12060", cx))
-                .child(self.text_part("Group address", GROUP, "None", cx)),
+                .child(self.text_part("Group address", GROUP, "None", cx))
+                .when(elsewhere, |d| {
+                    d.child(self.text_part("Address to listen at", forward::LISTEN_AT, "All", cx))
+                }),
         );
+        all.push(self.choice_part("Grid of a received contact", forward::GRID, cx));
+        let sent = self.sent_contacts().into_iter().map(sent_line);
+        let sent: Vec<_> = sent.collect();
+        all.push(
+            part(self.title("From here to other programs", forward::SENDS, cx))
+                .child(self.switch_part(forward::SENDS, cx))
+                .child(dim(self.forward_words()))
+                .children(sent)
+                .child(row().flex_none().child(self.text_part(
+                    "Addresses and ports",
+                    forward::TO,
+                    "127.0.0.1:12060",
+                    cx,
+                ))),
+        );
+        all.push(self.choice_part("Form", forward::FORM, cx));
+        let guide = GUIDE.iter().map(|(name, text)| {
+            column()
+                .child(bold(*name))
+                .child(dim(*text).whitespace_normal())
+        });
+        all.push(part(bold("What to set in the other programs")).children(guide));
         all
     }
+}
+
+/// An address with what was sent there.
+fn sent_line(sent: Sent) -> Div {
+    let words = match &sent.last {
+        None => "Nothing sent yet".to_string(),
+        Some((when, what)) => format!(
+            "{} sent, last at {} UTC: {}",
+            sent.count,
+            &clock_at(*when)[..5],
+            what
+        ),
+    };
+    column()
+        .child(
+            row()
+                .gap(px(12.0))
+                .child(bold(raw(format!("{} {}", sent.to, sent.form))))
+                .child(dim(words)),
+        )
+        .children((!sent.problem.is_empty()).then(|| div().child(sent.problem)))
 }
 
 /// Lines of so many cells, which are used up.

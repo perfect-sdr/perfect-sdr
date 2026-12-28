@@ -3,17 +3,19 @@
 //! Contacts that other programs on the same computer or in the network send while they log them.
 //!
 //! WSJT-X, JTDX and MSHV send their own packets over UDP, N1MM and others that learnt from it send XML, and several can
-//! send the plain text of ADIF, JTAlert among them. All of it is understood on every port.
+//! send the plain text of ADIF, JTAlert among them. All of it is understood on every port, over UDP and over TCP.
+//! [`crate::tell`] is the other direction.
 
-use std::io::ErrorKind;
-use std::net::{Ipv4Addr, SocketAddr, UdpSocket};
+use std::io::{ErrorKind, Read};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream, UdpSocket};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
-use perfect_sdr_wait::arrives;
+use perfect_sdr_wait::{Patient, arrives};
 
 use crate::cabrillo::NOT_CLAIMED;
+use crate::contact::BANDS;
 use crate::contest::padded;
 use crate::{Contact, adif, band_of, fields};
 
@@ -36,6 +38,19 @@ pub struct Packet {
     /// What the program calls itself, such as "WSJT-X".
     pub program: String,
     pub news: Vec<News>,
+    /// Names in it that nobody here has a place for.
+    pub unknown: Vec<String>,
+}
+
+impl Packet {
+    fn new(program: String, news: Vec<News>) -> Self {
+        let unknown = Vec::new();
+        Self {
+            program,
+            news,
+            unknown,
+        }
+    }
 }
 
 /// Nothing for a packet that is none of those.
@@ -45,15 +60,17 @@ pub fn understand(packet: &[u8]) -> Option<Packet> {
     }
     let text = String::from_utf8_lossy(packet);
     let low = text.to_ascii_lowercase();
-    if low.contains("<eor>") {
+    // Both forms of ADIF, the second one is XML.
+    if low.contains("<eor>") || low.contains("<adx") {
         let read = adif::read(packet).ok()?;
         let mut program = String::from("ADIF");
-        if let Some(name) = header(&text, "PROGRAMID") {
+        let name = Some(tag(&text, "programid")).filter(|n| !n.is_empty());
+        if let Some(name) = header(&text, "PROGRAMID").or(name) {
             program = name;
         }
         let logged = |fields| News::Logged(None, Contact { fields });
         let news = read.into_iter().map(logged).collect();
-        return Some(Packet { program, news });
+        return Some(Packet::new(program, news));
     }
     xml(&text)
 }
@@ -153,7 +170,7 @@ fn qt(packet: &[u8]) -> Option<Packet> {
         }
         _ => vec![News::Heard],
     };
-    Some(Packet { program, news })
+    Some(Packet::new(program, news))
 }
 
 fn logged(r: &mut Reader) -> Option<Contact> {
@@ -207,6 +224,90 @@ fn tag(text: &str, name: &str) -> String {
     value.replace("&amp;", "&").trim().to_string()
 }
 
+/// What a contact of N1MM and its relatives consists of. Not all of it has a place in a logbook, such as the number of
+/// the radio, but all of it is known.
+const TAGS: &[&str] = &[
+    "app",
+    "band",
+    "call",
+    "ck",
+    "comment",
+    "contestname",
+    "contestnr",
+    "continent",
+    "countryprefix",
+    "exchange1",
+    "exchangel",
+    "gridsquare",
+    "id",
+    "isclaimedqso",
+    "ismultiplier1",
+    "ismultiplier2",
+    "ismultiplier3",
+    "ismultiplierl",
+    "isoriginal",
+    "isrunqso",
+    "logger",
+    "misctext",
+    "mode",
+    "mycall",
+    "name",
+    "netbiosname",
+    "networkedcompnr",
+    "oldcall",
+    "oldtimestamp",
+    "operator",
+    "points",
+    "power",
+    "prec",
+    "qth",
+    "radiointerfaced",
+    "radionr",
+    "rcv",
+    "rcvnr",
+    "roverlocation",
+    "run1run2",
+    "rxfreq",
+    "section",
+    "sentexchange",
+    "snt",
+    "sntnr",
+    "stationname",
+    "stationprefix",
+    "timestamp",
+    "txfreq",
+    "wpxprefix",
+    "zone",
+    "contactinfo",
+    "contactreplace",
+    "contactdelete",
+];
+
+/// So many unknown names are told of one packet, and none that is longer. They come from the network.
+const MOST_UNKNOWN: usize = 20;
+const LONGEST_NAME: usize = 40;
+
+/// The other names in a packet, in small letters.
+fn others(text: &str) -> Vec<String> {
+    let mut names = Vec::new();
+    for part in text.split('<').skip(1) {
+        let name = part.split('>').next().unwrap_or_default();
+        let name = name.to_ascii_lowercase();
+        let is_name = name.len() <= LONGEST_NAME
+            && name.starts_with(|c: char| c.is_ascii_alphabetic())
+            && name
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"_-.".contains(&b));
+        if is_name && !TAGS.contains(&name.as_str()) && !names.contains(&name) {
+            names.push(name);
+        }
+        if names.len() == MOST_UNKNOWN {
+            break;
+        }
+    }
+    names
+}
+
 fn xml(text: &str) -> Option<Packet> {
     let low = text.to_ascii_lowercase();
     let is = |name: &str| low.contains(&format!("<{name}>"));
@@ -220,23 +321,39 @@ fn xml(text: &str) -> Option<Packet> {
     let id =
         id.filter(|i| i.len() <= 64 && i.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'));
     let id = id.map(|i| format!("n1mm-{}", i.to_lowercase()));
+    // Some programs write what this form has no name for with the name that ADIF has.
+    let of_adif = |name: &String| fields::field(&name.to_uppercase()).is_some();
+    let (more, unknown): (Vec<_>, Vec<_>) = others(text).into_iter().partition(of_adif);
+    let read = || {
+        let mut contact = from_xml(text)?;
+        for name in &more {
+            let field = name.to_uppercase();
+            if let Ok(value) = fields::check(&field, &tag(text, name))
+                && contact.get(&field).is_empty()
+            {
+                contact.set(&field, &value);
+            }
+        }
+        Some(contact)
+    };
     let news = if is("contactdelete") {
         News::Deleted(id?)
     } else if is("contactreplace") {
         match id {
-            Some(id) => News::Replaced(id, from_xml(text)?),
-            None => News::Logged(None, from_xml(text)?),
+            Some(id) => News::Replaced(id, read()?),
+            None => News::Logged(None, read()?),
         }
     } else if is("contactinfo") {
-        News::Logged(id, from_xml(text)?)
+        News::Logged(id, read()?)
     } else if is("app") {
-        News::Heard
+        return Some(Packet::new(program, vec![News::Heard]));
     } else {
         return None;
     };
     Some(Packet {
         program,
         news: vec![news],
+        unknown,
     })
 }
 
@@ -259,7 +376,7 @@ fn from_xml(text: &str) -> Option<Contact> {
     let (sent, heard) = (number("txfreq"), number("rxfreq"));
     if let Some(hz) = heard.or(sent) {
         c.set_frequency(hz * 10.0);
-    } else if let Some(band) = number("band").and_then(|mhz| band_of(mhz * 1e6)) {
+    } else if let Some(band) = number("band").and_then(band_by_name) {
         c.set("BAND", band);
     }
     if let (Some(sent), Some(heard)) = (sent, heard)
@@ -278,16 +395,39 @@ fn from_xml(text: &str) -> Option<Contact> {
         ("qth", "QTH"),
         ("comment", "COMMENT"),
         ("continent", "CONT"),
+        ("wpxprefix", "PFX"),
+        // It stands among what was heard and can be `KW`: what the other station sent as its power, not the own one.
         ("power", "RX_PWR"),
     ] {
         if let Ok(value) = fields::check(field, &tag(name)) {
             c.set(field, &value);
         }
     }
+    // ADIF has no field for these, but room for those of a program.
+    if let Some(points) = number("points") {
+        c.set(POINTS, &points.to_string());
+    }
+    for (i, field) in MULTIPLIERS.into_iter().enumerate() {
+        // One version of its description has a letter that looks like the first digit.
+        let names = [format!("ismultiplier{}", i + 1), "ismultiplierl".into()];
+        let names = &names[..if i == 0 { 2 } else { 1 }];
+        if names.iter().any(|n| is_true(&tag(n))) {
+            c.set(field, "1");
+        }
+    }
     let contest = tag("contestname").to_uppercase();
     // This is what it calls a log without a contest.
     if !contest.is_empty() && contest != "DX" {
         c.set("CONTEST_ID", &contest_id(&contest));
+        c.set("PRECEDENCE", &tag("prec"));
+        // A year of two digits. 0 is what it writes for none.
+        c.set(
+            "CHECK",
+            Some(tag("ck"))
+                .filter(|c| c != "0")
+                .as_deref()
+                .unwrap_or_default(),
+        );
         let whole = |name: &str| tag(name).parse::<u32>().ok().filter(|n| *n > 0);
         let (sent, received) = (whole("sntnr"), whole("rcvnr"));
         c.set("STX", &sent.map_or(String::new(), |n| n.to_string()));
@@ -327,6 +467,29 @@ fn from_xml(text: &str) -> Option<Contact> {
     Some(c)
 }
 
+/// What a contact counts in its contest, and for what it was a new multiplier.
+pub const POINTS: &str = "APP_N1MM_POINTS";
+pub const MULTIPLIERS: [&str; 3] = ["APP_N1MM_MULT1", "APP_N1MM_MULT2", "APP_N1MM_MULT3"];
+
+fn is_true(text: &str) -> bool {
+    text == "1" || text.eq_ignore_ascii_case("true")
+}
+
+/// How N1MM calls a band: by its lower end in MHz, such as 3.5, 14 or 420.
+pub(crate) fn band_name(band: &str) -> String {
+    let start = BANDS.iter().find(|b| b.0 == band).map(|b| b.1);
+    start.map_or(String::new(), |mhz| match mhz {
+        mhz if mhz < 5.0 => mhz.to_string(),
+        mhz => mhz.floor().to_string(),
+    })
+}
+
+fn band_by_name(mhz: f64) -> Option<&'static str> {
+    let same = |b: &&(&str, f64, f64)| band_name(b.0) == mhz.to_string();
+    let found = BANDS.iter().find(same).map(|b| b.0);
+    found.or_else(|| band_of(mhz * 1e6))
+}
+
 /// The name that ADIF has for a contest that is called `CQWWCW` elsewhere.
 fn contest_id(name: &str) -> String {
     let short = |name: &str| name.replace(['-', '_', ' '], "");
@@ -340,8 +503,8 @@ fn contest_id(name: &str) -> String {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Place {
     pub port: u16,
-    /// Also from other computers in the network.
-    pub open: bool,
+    /// The address of this computer that is listened at: `LOCALHOST` for its own programs only, `UNSPECIFIED` for all.
+    pub at: Ipv4Addr,
     /// A group address, on which several programs can listen to the same one.
     pub group: Option<Ipv4Addr>,
 }
@@ -350,6 +513,8 @@ pub struct Place {
 pub struct Listener {
     stop: Arc<AtomicBool>,
     pub address: SocketAddr,
+    /// Whether connections are taken as well.
+    connects: Arc<AtomicBool>,
 }
 
 impl Drop for Listener {
@@ -357,6 +522,15 @@ impl Drop for Listener {
         self.stop.store(true, Ordering::Relaxed);
     }
 }
+
+/// How long a thread waits before it looks whether it is still wanted.
+const WAIT: Duration = Duration::from_millis(200);
+
+/// So many connections there can be at one port. Nobody has so many programs.
+const MOST_CONNECTIONS: usize = 16;
+
+/// A contact is much shorter than this. Whoever sends more without an end sends something else.
+const LONGEST: usize = 1 << 20;
 
 fn open(place: &Place) -> std::io::Result<UdpSocket> {
     use socket2::{Domain, Protocol, Socket, Type};
@@ -367,14 +541,18 @@ fn open(place: &Place) -> std::io::Result<UdpSocket> {
         #[cfg(target_vendor = "apple")]
         socket.set_reuse_port(true)?;
     }
-    let from = match place.open || place.group.is_some() {
+    let from = match place.group.is_some() {
         true => Ipv4Addr::UNSPECIFIED,
-        false => Ipv4Addr::LOCALHOST,
+        false => place.at,
     };
     socket.bind(&SocketAddr::from((from, place.port)).into())?;
     if let Some(group) = place.group {
         // Programs on this computer send to the loopback device or to the one of the network.
-        let network = socket.join_multicast_v4(&group, &Ipv4Addr::UNSPECIFIED);
+        let network = match place.at.is_loopback() {
+            true => Ipv4Addr::UNSPECIFIED,
+            false => place.at,
+        };
+        let network = socket.join_multicast_v4(&group, &network);
         let here = socket.join_multicast_v4(&group, &Ipv4Addr::LOCALHOST);
         network.or(here)?;
     }
@@ -382,12 +560,17 @@ fn open(place: &Place) -> std::io::Result<UdpSocket> {
 }
 
 impl Listener {
-    /// `tell` is called on a thread of its own for everything that was understood.
-    pub fn start(place: &Place, tell: impl Fn(Packet) + Send + 'static) -> Result<Self, String> {
+    /// `tell` is called on other threads for everything that was understood, with the address it came from.
+    pub fn start(
+        place: &Place,
+        tell: impl Fn(SocketAddr, Packet) + Send + Sync + 'static,
+    ) -> Result<Self, String> {
         let port = place.port;
+        let at = place.at;
         let wrong = |e: std::io::Error| match e.kind() {
             ErrorKind::AddrInUse => format!("Another program listens on port {port} already"),
             ErrorKind::PermissionDenied => format!("The system does not allow port {port}"),
+            ErrorKind::AddrNotAvailable => format!("{at} is no address of this computer"),
             _ => format!("Port {port} does not work: {e}"),
         };
         if let Some(group) = place.group.filter(|g| !g.is_multicast()) {
@@ -396,36 +579,150 @@ impl Listener {
             ));
         }
         let socket = open(place).map_err(wrong)?;
-        let wait = Duration::from_millis(200);
         let address = socket.local_addr().map_err(wrong)?;
         let stop = Arc::new(AtomicBool::new(false));
-        let (stopped, only_here) = (stop.clone(), !place.open);
+        let tell = Arc::new(tell);
+        let (stopped, only_here) = (stop.clone(), at.is_loopback());
+        let hear = tell.clone();
         let listen = move || {
             let mut packet = vec![0; 65_536];
             while !stopped.load(Ordering::Relaxed) {
-                match arrives(&socket, wait).and_then(|()| socket.recv_from(&mut packet)) {
+                match arrives(&socket, WAIT).and_then(|()| socket.recv_from(&mut packet)) {
                     // A group brings packets from the network whether they are wanted or not.
-                    Ok((_, from)) if only_here && !is_own_address(from) => {}
-                    Ok((length, _)) => {
+                    Ok((_, from)) if only_here && !is_own_address(from.ip()) => {}
+                    Ok((length, from)) => {
                         if let Some(packet) = understand(&packet[..length]) {
-                            tell(packet);
+                            hear(from, packet);
                         }
                     }
                     Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {}
                     // Windows tells here that an earlier answer did not arrive.
-                    Err(_) => std::thread::sleep(wait),
+                    Err(_) => std::thread::sleep(WAIT),
                 }
             }
         };
         let thread = std::thread::Builder::new().name(format!("contacts {port}"));
         thread.spawn(listen).map_err(wrong)?;
-        Ok(Self { stop, address })
+        // Most programs use UDP, so a port that is taken for TCP only is no reason to give up.
+        // It may be free later.
+        let bind = move || TcpListener::bind((at, address.port())).ok();
+        let mut listener = bind();
+        let connects = Arc::new(AtomicBool::new(listener.is_some()));
+        let (stopped, does) = (stop.clone(), connects.clone());
+        let connect = move || {
+            while !stopped.load(Ordering::Relaxed) {
+                if let Some(listener) = &listener {
+                    return accept(listener, &stopped, &tell);
+                }
+                std::thread::sleep(WAIT);
+                listener = bind();
+                does.store(listener.is_some(), Ordering::Relaxed);
+            }
+        };
+        let thread = std::thread::Builder::new().name(format!("connections {port}"));
+        if thread.spawn(connect).is_err() {
+            connects.store(false, Ordering::Relaxed);
+        }
+        Ok(Self {
+            stop,
+            address,
+            connects,
+        })
+    }
+
+    /// Why nothing can come over TCP at the moment, while UDP works.
+    pub fn problem(&self) -> Option<String> {
+        let port = self.address.port();
+        let connects = self.connects.load(Ordering::Relaxed);
+        (!connects).then(|| format!("Port {port} works over UDP, but not over TCP"))
     }
 }
 
-/// Whether a packet comes from this computer: only its own addresses can be used to open a socket.
-fn is_own_address(from: SocketAddr) -> bool {
-    from.ip().is_loopback() || UdpSocket::bind((from.ip(), 0)).is_ok()
+/// Takes connections, each with a thread of its own.
+fn accept<T: Fn(SocketAddr, Packet) + Send + Sync + 'static>(
+    listener: &TcpListener,
+    stop: &Arc<AtomicBool>,
+    tell: &Arc<T>,
+) {
+    let count = Arc::new(AtomicUsize::new(0));
+    while !stop.load(Ordering::Relaxed) {
+        if arrives(listener, WAIT).is_err() {
+            continue;
+        }
+        let Ok((stream, from)) = listener.accept() else {
+            std::thread::sleep(WAIT);
+            continue;
+        };
+        // A connection that is not taken is closed here.
+        if count.load(Ordering::Relaxed) >= MOST_CONNECTIONS {
+            continue;
+        }
+        count.fetch_add(1, Ordering::Relaxed);
+        let (stop, tell, mine) = (stop.clone(), tell.clone(), count.clone());
+        let run = move || {
+            hear_connection(stream, &stop, |packet| tell(from, packet));
+            mine.fetch_sub(1, Ordering::Relaxed);
+        };
+        let thread = std::thread::Builder::new().name("connection for contacts".into());
+        if thread.spawn(run).is_err() {
+            count.fetch_sub(1, Ordering::Relaxed);
+        }
+    }
+}
+
+/// Reads from a connection until its other end or the app has enough.
+fn hear_connection(stream: TcpStream, stop: &AtomicBool, tell: impl Fn(Packet)) {
+    let _ = stream.set_nonblocking(false);
+    let mut stream = Patient { stream, wait: WAIT };
+    let mut waiting = Vec::new();
+    let mut part = vec![0; 16_384];
+    while !stop.load(Ordering::Relaxed) && waiting.len() < LONGEST {
+        match stream.read(&mut part) {
+            Ok(0) => break,
+            Ok(length) => waiting.extend_from_slice(&part[..length]),
+            Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::Interrupted) => {
+                continue;
+            }
+            Err(_) => break,
+        }
+        while let Some(end) = whole(&waiting) {
+            let message: Vec<u8> = waiting.drain(..end).collect();
+            if let Some(packet) = understand(&message) {
+                tell(packet);
+            }
+        }
+    }
+}
+
+/// Where the first message ends that is there completely. Over TCP nothing else keeps them apart.
+fn whole(bytes: &[u8]) -> Option<usize> {
+    // Letters stay where they are, so the places are the same.
+    let low = bytes.to_ascii_lowercase();
+    let find = |what: &[u8]| low.windows(what.len()).position(|w| w == what);
+    let mut rest = 0;
+    let root = loop {
+        let start = rest + low[rest..].iter().position(|b| *b == b'<')? + 1;
+        let end = start + low[start..].iter().position(|b| *b == b'>')?;
+        match low[start..end].first() {
+            Some(b'?' | b'!') => rest = end,
+            _ => break &low[start..end],
+        }
+    };
+    let root = root.split(|b| b.is_ascii_whitespace()).next()?;
+    let is_xml = root == b"adx" || root == b"app" || root.starts_with(b"contact");
+    let is_xml = is_xml || find(b"<?xml").is_some_and(|at| at < 4);
+    if is_xml {
+        let end = [b"</", root, b">"].concat();
+        return find(&end).map(|at| at + end.len());
+    }
+    // All contacts that are there, so that they stay together with what stands in front of them.
+    let last = low.windows(5).rposition(|w| w == b"<eor>")?;
+    Some(last + 5)
+}
+
+/// Whether it is one of this computer: only its own addresses can be used to open a socket.
+pub fn is_own_address(address: IpAddr) -> bool {
+    address.is_loopback() || UdpSocket::bind((address, 0)).is_ok()
 }
 
 #[cfg(test)]
@@ -622,19 +919,21 @@ mod tests {
         let (send, heard) = std::sync::mpsc::channel();
         let mut place = Place {
             port: 0,
-            open: false,
+            at: Ipv4Addr::LOCALHOST,
             group: None,
         };
-        let listener = Listener::start(&place, move |p| send.send(p).unwrap()).unwrap();
+        let tell = move |from, p| send.send((from, p)).unwrap();
+        let listener = Listener::start(&place, tell).unwrap();
         assert!(listener.address.ip().is_loopback());
         let program = UdpSocket::bind("127.0.0.1:0").unwrap();
         for packet in [&b"noise"[..], &wsjtx()] {
             program.send_to(packet, listener.address).unwrap();
         }
-        let packet = heard.recv_timeout(Duration::from_secs(10)).unwrap();
+        let (from, packet) = heard.recv_timeout(Duration::from_secs(10)).unwrap();
         assert_eq!(packet.program, "WSJT-X");
+        assert_eq!(from, program.local_addr().unwrap());
         place.port = listener.address.port();
-        let taken = Listener::start(&place, |_| {}).err().unwrap();
+        let taken = Listener::start(&place, |_, _| {}).err().unwrap();
         assert!(taken.contains("already"), "{taken}");
         drop(listener);
         // The end of the channel is the end of the thread.
@@ -642,10 +941,114 @@ mod tests {
         assert_eq!(end, Err(std::sync::mpsc::RecvTimeoutError::Disconnected));
         place.group = Some(Ipv4Addr::new(192, 0, 2, 1));
         assert!(
-            Listener::start(&place, |_| {})
+            Listener::start(&place, |_, _| {})
                 .err()
                 .unwrap()
                 .contains("group")
         );
+    }
+
+    #[test]
+    fn tells_what_it_does_not_know() {
+        let more = N1MM.replace(
+            "<zone>",
+            "<sota_ref>dm/he-001</sota_ref><dxcc>many</dxcc><Colour>red</Colour><ismultiplier2>True</ismultiplier2>\
+             <points>3</points><ck>5</ck><prec>A</prec><wpxprefix>Q1</wpxprefix><zone>",
+        );
+        let packet = understand(more.as_bytes()).unwrap();
+        assert_eq!(packet.unknown, ["colour"]);
+        let c = contact(only(more.as_bytes()));
+        for (name, text) in [
+            ("SOTA_REF", "DM/HE-001"),
+            ("DXCC", ""),
+            (POINTS, "3"),
+            (MULTIPLIERS[0], ""),
+            (MULTIPLIERS[1], "1"),
+            ("CHECK", "5"),
+            ("PRECEDENCE", "A"),
+            ("PFX", "Q1"),
+        ] {
+            assert_eq!(c.get(name), text, "{name}");
+        }
+        assert!(understand(N1MM.as_bytes()).unwrap().unknown.is_empty());
+        let radio = "<RadioInfo><app>N1MM</app><Freq>1</Freq></RadioInfo>";
+        assert!(understand(radio.as_bytes()).unwrap().unknown.is_empty());
+        let power = N1MM.replace("<power>KW", "<power>100");
+        assert_eq!(contact(only(power.as_bytes())).get("RX_PWR"), "100");
+    }
+
+    #[test]
+    fn knows_the_bands_of_n1mm() {
+        for (name, band) in [
+            ("1.8", "160m"),
+            ("3,5", "80m"),
+            ("10", "30m"),
+            ("18", "17m"),
+            ("24", "12m"),
+            ("144", "2m"),
+            ("420", "70cm"),
+            ("432", "70cm"),
+            ("1240", "23cm"),
+        ] {
+            let packet = N1MM
+                .replace("352519", "0")
+                .replace("<band>3,5", &format!("<band>{name}"));
+            assert_eq!(contact(only(packet.as_bytes())).get("BAND"), band, "{name}");
+        }
+    }
+
+    #[test]
+    fn understands_adif_as_xml() {
+        let text = "<?xml version=\"1.0\"?><ADX><HEADER><PROGRAMID>Other</PROGRAMID></HEADER><RECORDS><RECORD>\
+            <CALL>q1abc</CALL><QSO_DATE>20261224</QSO_DATE></RECORD></RECORDS></ADX>";
+        let packet = understand(text.as_bytes()).unwrap();
+        assert_eq!((packet.program.as_str(), packet.news.len()), ("Other", 1));
+        assert_eq!(contact(only(text.as_bytes())).get("CALL"), "Q1ABC");
+        assert_eq!(whole(text.as_bytes()), Some(text.len()));
+    }
+
+    #[test]
+    fn hears_connections() {
+        use std::io::Write;
+        let (send, heard) = std::sync::mpsc::channel();
+        let place = Place {
+            port: 0,
+            at: Ipv4Addr::LOCALHOST,
+            group: None,
+        };
+        let listener = Listener::start(&place, move |_, p| send.send(p).unwrap()).unwrap();
+        // The same number can be taken for TCP by chance.
+        if listener.problem().is_some() {
+            return;
+        }
+        let mut program = TcpStream::connect(listener.address).unwrap();
+        program.set_nodelay(true).unwrap();
+        let adif = "Made by nobody <programid:3>One<eoh><call:5>Q1ABC<qso_date:8>20261224<eor>";
+        let all = format!("{adif}\r\n{N1MM}\n<call:5>Q2XYZ<qso_date:8>20261224<eor>");
+        // In pieces that end anywhere.
+        for piece in all.as_bytes().chunks(97) {
+            program.write_all(piece).unwrap();
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        let programs = [0; 3].map(|_| {
+            let packet = heard.recv_timeout(Duration::from_secs(10)).unwrap();
+            assert_eq!(packet.news.len(), 1);
+            packet.program
+        });
+        assert_eq!(programs, ["One", "N1MM", "ADIF"]);
+        drop(listener);
+        let end = heard.recv_timeout(Duration::from_secs(10));
+        assert_eq!(end, Err(std::sync::mpsc::RecvTimeoutError::Disconnected));
+    }
+
+    #[test]
+    fn listens_only_at_its_own_addresses() {
+        let place = Place {
+            port: 0,
+            at: Ipv4Addr::new(192, 0, 2, 1),
+            group: None,
+        };
+        let wrong = Listener::start(&place, |_, _| {}).err().unwrap();
+        assert!(wrong.contains("no address of this computer"), "{wrong}");
     }
 }

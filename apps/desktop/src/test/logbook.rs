@@ -328,7 +328,9 @@ fn takes_contacts_from_other_programs(cx: &mut TestAppContext) {
     set(&mut app, LISTENS, json!(true));
     app.wait(1.0);
     let state = logbook(&mut app, json!({"action": "programs"}));
-    assert_eq!(state["state"], format!("Listens on port {port}"));
+    // Whether TCP works on it too is left to chance.
+    let listens = format!("Listens on port {port}");
+    assert!(state["state"].as_str().unwrap().starts_with(&listens));
 
     let program = free();
     let send = |packet: &[u8]| _ = program.send_to(packet, ("127.0.0.1", port)).unwrap();

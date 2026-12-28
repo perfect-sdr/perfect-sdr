@@ -22,6 +22,7 @@ pub mod sheet;
 mod sqlite;
 mod stats;
 mod store;
+pub mod tell;
 
 use std::collections::BTreeMap;
 use std::io::Write;

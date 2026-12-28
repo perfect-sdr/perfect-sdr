@@ -28,6 +28,7 @@ pub mod globe;
 pub mod kit;
 mod listen;
 pub mod log;
+mod online;
 mod qsl;
 mod radios;
 mod scan;
@@ -135,6 +136,9 @@ enum Page {
     Award,
     AwardOptions,
     Person,
+    /// One online logbook with its lists, and a card from eQSL.
+    OnlineLog,
+    OnlineCard,
     /// The transceiver, with everything that is in the ribbon on a larger screen.
     Functions,
     Settings,
@@ -158,6 +162,7 @@ impl Page {
             Page::Plan => "plan",
             Page::Award => "award lines",
             Page::Person => "person",
+            Page::OnlineLog => "online log",
             _ => "",
         }
     }
@@ -450,6 +455,7 @@ impl Station {
                 Screen::Logbook => self.log_page(cx),
                 Screen::Cards => self.cards_page(cx),
                 Screen::Awards => self.award_list(cx),
+                Screen::Online => self.online_phone(cx),
                 Screen::Scan => self.scan_page(cx),
                 Screen::Spots => self.spots_page(cx),
                 Screen::Sstv => self.pictures_page(area, cx),
@@ -474,6 +480,8 @@ impl Station {
             Page::Award => self.award_page(cx),
             Page::AwardOptions => self.award_options(cx),
             Page::Person => self.person_page(cx),
+            Page::OnlineLog => self.online_log_page(cx),
+            Page::OnlineCard => self.online_card_page(cx),
             Page::ScanBand => self.scan_band(cx),
             Page::ScanHeard => self.scan_heard(cx),
             Page::ScanRun => self.scan_run(area, cx),
@@ -904,6 +912,7 @@ mod tests {
             (Screen::Propagation, &air),
             (Screen::Receive, &rest),
             (Screen::Awards, &[Award, AwardOptions, Person]),
+            (Screen::Online, &[OnlineLog, OnlineCard]),
         ];
         let mut app = Running::start(cx, Device::Iphone);
         app.fill();

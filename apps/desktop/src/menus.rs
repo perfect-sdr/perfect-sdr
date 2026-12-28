@@ -179,7 +179,9 @@ const MENUS: [(&str, &[Line]); 8] = [
             }),
             Gap,
             Do("Sync\u{2026}", "", |s| s.open_settings("Sync")),
-            Do("Online logs\u{2026}", "", |s| {
+            Do("Send to online logs", "", Station::send_everywhere),
+            Do("Fetch confirmations", "", Station::fetch_everywhere),
+            Do("Accounts of online logs\u{2026}", "", |s| {
                 s.open_settings("Online logs")
             }),
         ],
@@ -198,6 +200,7 @@ const MENUS: [(&str, &[Line]); 8] = [
             Line::Screen(Screen::Spots, "cmd-9"),
             Line::Screen(Screen::Awards, "cmd-0"),
             Line::Screen(Screen::Ft8, "cmd-d"),
+            Line::Screen(Screen::Online, "cmd-u"),
             Gap,
             Switch("Controls", "Controls"),
             Switch("Log beside the waterfall", "Log part"),

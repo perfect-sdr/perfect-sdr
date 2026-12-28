@@ -45,7 +45,7 @@ const ELSEWHERE: [&str; 5] = [
 ];
 
 /// Filters of the logbook, which would hide contacts after a start, and what was looked for.
-const PASSING: [&str; 29] = [
+const PASSING: [&str; 30] = [
     crate::outgoing::TEXT,
     crate::outgoing::TO,
     crate::cluster::FIND,
@@ -57,6 +57,7 @@ const PASSING: [&str; 29] = [
     crate::awards::BAND,
     crate::awards::MODE,
     crate::awards::SHOWN,
+    crate::online_logs::lists::LIST,
     crate::ft8::SHOWN,
     crate::address::FIND,
     crate::shared::FIND,

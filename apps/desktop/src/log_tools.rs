@@ -5,7 +5,7 @@
 
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap};
-use std::net::Ipv4Addr;
+use std::net::{Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -18,6 +18,7 @@ use perfect_sdr_logbook::{
 };
 
 use crate::files::{self, Folder};
+use crate::forward::{self, Forward};
 use crate::log_import::Arrived;
 use crate::print;
 use crate::records::{Ask, plural, today};
@@ -61,7 +62,7 @@ pub fn texts() -> impl Iterator<Item = (&'static str, String)> {
         USED,
         LAST_BACKUP,
     ];
-    let empty = TYPED.into_iter().chain(others);
+    let empty = TYPED.into_iter().chain(others).chain(forward::TEXTS);
     empty
         .map(|name| (name, String::new()))
         .chain([(EXCHANGE, "#".into()), (LISTEN_ON, ports)])
@@ -88,6 +89,7 @@ pub fn options() -> impl Iterator<Item = (&'static str, &'static str)> {
         (SHEET, label::SHEETS[0].name),
     ];
     some.into_iter()
+        .chain(forward::OPTIONS)
         .chain(cabrillo::CATEGORIES.into_iter().map(first))
 }
 
@@ -96,6 +98,7 @@ pub fn entries(name: &str) -> Option<Vec<&'static str>> {
         AGAIN => Again::ALL.map(Again::label).to_vec(),
         BY_ITSELF => vec!["Off", "Daily", "Weekly"],
         SHEET => label::SHEETS.map(|s| s.name).to_vec(),
+        name if forward::entries(name).is_some() => return forward::entries(name),
         name => cabrillo::CATEGORIES
             .iter()
             .find(|c| c.0 == name)?
@@ -164,6 +167,8 @@ pub struct Program {
     /// When it was heard last, in seconds since 1970.
     pub heard: f64,
     pub contacts: usize,
+    /// Names in its packets that nobody here has a place for.
+    pub unknown: Vec<String>,
 }
 
 /// Contacts as they were before the last change of many. Those without fields were not there.
@@ -201,14 +206,17 @@ pub struct LogTools {
     before: Option<Before>,
     links: Vec<Listener>,
     listens_on: Option<Vec<Port>>,
+    /// When they are to be opened, as the ports may not be free yet.
+    links_at: u64,
     /// Why some of the ports do not work.
     pub link_problem: String,
-    news: Arc<Mutex<Vec<Packet>>>,
+    news: Arc<Mutex<Vec<(SocketAddr, Packet)>>>,
     pub programs: Vec<Program>,
     /// Contacts that another program deleted. Some do so just before they send the same one with changes.
     gone: HashMap<String, Fields>,
     /// Ids that another program uses for contacts that were here under another id.
     same: HashMap<String, String>,
+    pub forward: Forward,
     printers: Arc<Mutex<Vec<String>>>,
 }
 
@@ -216,6 +224,10 @@ impl LogTools {
     pub fn printers(&self) -> Vec<String> {
         let printers = self.printers.lock();
         printers.unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    pub fn listens_at(&self, port: u16) -> bool {
+        self.links.iter().any(|l| l.address.port() == port)
     }
 
     pub fn can_undo(&self) -> Option<&str> {
@@ -910,6 +922,13 @@ impl Station {
                 format!("\"{text}\" is no address of a group. Write it like this: 224.0.0.73")
             })?),
         };
+        let at = match self.text(forward::LISTEN_AT).trim() {
+            _ if !ALONE && !self.is_on(OPEN) => Ipv4Addr::LOCALHOST,
+            "" => Ipv4Addr::UNSPECIFIED,
+            text => text.parse::<Ipv4Addr>().map_err(|_| {
+                format!("{text} is no address of this computer. Write it like this: 192.168.1.5")
+            })?,
+        };
         let words = self.text(LISTEN_ON).split([' ', ',', ';']);
         let mut ports = Vec::new();
         for word in words.filter(|w| !w.is_empty()) {
@@ -917,11 +936,7 @@ impl Station {
             let port = port.ok_or(format!(
                 "\"{word}\" is no port. Write them like this: 2237 2333"
             ))?;
-            let place = Port {
-                port,
-                open: ALONE || self.is_on(OPEN),
-                group,
-            };
+            let place = Port { port, at, group };
             if !ports.contains(&place) {
                 ports.push(place);
             }
@@ -931,43 +946,73 @@ impl Station {
 
     fn follow_links(&mut self) {
         // Not after every letter that is typed.
-        if ![LISTEN_ON, GROUP].map(Some).contains(&self.editing) {
+        if ![LISTEN_ON, GROUP, forward::LISTEN_AT]
+            .map(Some)
+            .contains(&self.editing)
+        {
             let wanted = self.wanted_ports();
             let (wanted, problem) = match wanted {
                 Ok(wanted) => (wanted, String::new()),
                 Err(e) => (Vec::new(), e),
             };
-            if self.log.listens_on.as_ref() != Some(&wanted) {
+            let changed = self.log.listens_on.as_ref() != Some(&wanted);
+            if changed {
+                // The ones before need a moment to let go of their ports.
+                self.log.links_at = match self.log.links.is_empty() {
+                    true => self.ticks,
+                    false => self.ticks + 20,
+                };
                 self.log.links.clear();
-                let mut problems = vec![problem.clone()];
+                self.log.listens_on = Some(wanted.clone());
+            }
+            if self.ticks >= self.log.links_at {
+                let mut problems = vec![problem];
                 for place in &wanted {
+                    if let Some(link) = self
+                        .log
+                        .links
+                        .iter()
+                        .find(|l| l.address.port() == place.port)
+                    {
+                        problems.extend(link.problem());
+                        continue;
+                    }
                     let news = self.log.news.clone();
-                    let tell = move |packet| {
+                    let tell = move |from, packet| {
                         let mut news = news.lock().unwrap_or_else(PoisonError::into_inner);
                         // The app reads them many times a second. If it does not, something else is wrong.
                         if news.len() < 10_000 {
-                            news.push(packet);
+                            news.push((from, packet));
                         }
                     };
                     match Listener::start(place, tell) {
-                        Ok(link) => self.log.links.push(link),
-                        Err(e) => problems.push(e),
+                        Ok(link) => {
+                            problems.extend(link.problem());
+                            self.log.links.push(link);
+                        }
+                        Err(e) => {
+                            problems.push(e);
+                            // The other program may be closed some time.
+                            self.log.links_at = self.ticks + 80;
+                        }
                     }
                 }
                 problems.retain(|p| !p.is_empty());
                 self.log.link_problem = problems.join(". ");
-                self.log.listens_on = Some(wanted);
-            } else if !problem.is_empty() {
-                self.log.link_problem = problem;
             }
         }
+        // What was changed here goes to all, before something new comes from one of them.
+        self.forward_contacts(None);
         let news = {
             let mut news = self.log.news.lock().unwrap_or_else(PoisonError::into_inner);
             std::mem::take(&mut *news)
         };
-        for packet in news {
+        for (from, packet) in news {
+            let program = packet.program.clone();
             self.hear_program(packet);
+            self.forward_contacts(Some((from, &program)));
         }
+        self.follow_awaited_grids();
     }
 
     pub fn link_words(&self) -> String {
@@ -1004,18 +1049,27 @@ impl Station {
                 Err(e) => _ = self.tell(Err(format!("{}: {e}", packet.program))),
             }
         }
+        let unknown = packet.unknown;
         let name: String = packet.program.chars().take(40).collect();
         let programs = &mut self.log.programs;
         match programs.iter().position(|p| p.name == name) {
             Some(place) => {
                 programs[place].heard = now();
                 programs[place].contacts += count;
+                let known = &mut programs[place].unknown;
+                for name in unknown {
+                    // There must be an end to these, too.
+                    if known.len() < 40 && !known.contains(&name) {
+                        known.push(name);
+                    }
+                }
             }
             // Names come from the network, so there must be an end to them.
             None if programs.len() < 20 => programs.push(Program {
                 name,
                 heard: now(),
                 contacts: count,
+                unknown,
             }),
             None => {}
         }
@@ -1026,15 +1080,11 @@ impl Station {
         id: Option<String>,
         mut new: Entry,
     ) -> Result<Option<String>, String> {
-        let own = self.text("Callsign").trim().to_uppercase();
-        if new.get("STATION_CALLSIGN").is_empty() {
-            new.set("STATION_CALLSIGN", &own);
-        }
-        if new.get("MY_GRIDSQUARE").is_empty() && new.get("STATION_CALLSIGN") == own {
-            new.set("MY_GRIDSQUARE", self.text("Grid locator"));
-        }
         let call = new.get("CALL").to_string();
-        let named = id.map(|id| self.log.same.get(&id).cloned().unwrap_or(id));
+        let named = id.map(|id| match self.log.same.get(&id) {
+            Some(same) => same.clone(),
+            None => self.id_of_received(id),
+        });
         if let Some(id) = &named {
             let before = self.entry(id);
             let known = before.is_some();
@@ -1044,7 +1094,7 @@ impl Station {
             }) {
                 // What was added here stays.
                 let mut entry = before.clone();
-                entry.fields.extend(new.fields);
+                forward::take_over(&mut entry, new);
                 if known && entry == before {
                     return Ok(None);
                 }
@@ -1073,7 +1123,7 @@ impl Station {
             return Ok(Some(format!("{call} is complete now")));
         }
         let id = named.unwrap_or_else(new_id);
-        self.complete_entry(&id, &mut new);
+        self.complete_received(&id, &mut new);
         self.fill_new(&mut new);
         self.save_entries(vec![(id, new)])?;
         Ok(Some(format!("{call} is in the logbook")))

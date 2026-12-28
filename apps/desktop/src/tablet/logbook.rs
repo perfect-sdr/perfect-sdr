@@ -251,7 +251,7 @@ impl Station {
             ("look up", "zoom", "Look up", |s, _| s.look_up_chosen()),
             GAP,
             ("send online", "cloud", "Send online", |s, _| {
-                s.send_everywhere()
+                s.send_chosen()
             }),
             ("fetch online", "down", "Fetch confirmations", |s, _| {
                 s.fetch_everywhere()
