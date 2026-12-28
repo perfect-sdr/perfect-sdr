@@ -8,6 +8,7 @@
 
 use std::io;
 
+use perfect_sdr_dsp::morse::Style;
 use perfect_sdr_dsp::{Agc, Complex32, Mode, Notch, Processing, Window};
 use perfect_sdr_source::send::SendInfo;
 use perfect_sdr_source::station::radio_name;
@@ -214,8 +215,8 @@ pub enum What {
     Voice,
     /// Sound of a program, which comes the same way.
     Tones,
-    /// Text and words per minute.
-    Morse(String, f32),
+    /// Text, and how it is keyed.
+    Morse(String, Style),
 }
 
 /// What can change while something is sent.
@@ -529,7 +530,14 @@ impl Order {
             "what": match &self.what {
                 What::Voice => "voice".into(),
                 What::Tones => "tones".into(),
-                What::Morse(text, speed) => json!({"morse": text, "speed": speed}),
+                What::Morse(text, style) => json!({
+                    "morse": text,
+                    "speed": style.speed,
+                    "spacing": style.spacing,
+                    "weight": style.weight,
+                    "first": style.first_ms,
+                    "compensation": style.compensation_ms,
+                }),
             },
             "mode": self.mode.label(),
             "width": self.width,
@@ -548,8 +556,18 @@ impl Order {
                 Some(_) => return None,
                 None => {
                     let text: String = what["morse"].as_str()?.chars().take(1_000).collect();
-                    let speed = what["speed"].as_f64()?.clamp(5.0, 60.0);
-                    What::Morse(text, speed as f32)
+                    let even = Style::new(what["speed"].as_f64()? as f32);
+                    // Older versions only say the speed.
+                    let or =
+                        |name: &str, usual: f32| what[name].as_f64().map_or(usual, |x| x as f32);
+                    let style = Style {
+                        speed: even.speed,
+                        spacing: or("spacing", even.spacing),
+                        weight: or("weight", even.weight),
+                        first_ms: or("first", even.first_ms),
+                        compensation_ms: or("compensation", even.compensation_ms),
+                    };
+                    What::Morse(text, style.possible())
                 }
             },
             mode: mode_named(v["mode"].as_str()?)?,
@@ -1029,7 +1047,13 @@ mod tests {
         for what in [
             What::Voice,
             What::Tones,
-            What::Morse("CQ DE Q0AAA".into(), 25.0),
+            What::Morse(
+                "CQ DE Q0AAA".into(),
+                Style {
+                    spacing: 12.0,
+                    ..Style::new(25.0)
+                },
+            ),
         ] {
             there_and_back(&Message::Send(Order {
                 number: 1_766_800_000_123_456,

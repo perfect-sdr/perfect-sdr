@@ -77,7 +77,7 @@ pub(super) fn run(
     state: &Mutex<SendState>,
 ) -> Result<(), String> {
     let (what, mut origin) = match &plan.message {
-        Message::Morse(text, speed) => (What::Morse(text.clone(), *speed), None),
+        Message::Morse(text, style) => (What::Morse(text.clone(), *style), None),
         Message::Sound(sound) => (What::Tones, Some(Origin::Ready(sound.clone(), 0))),
         Message::Stream(feed) => {
             let what = if feed.is_voice {

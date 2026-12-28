@@ -30,6 +30,8 @@ const EMPTY: u32 = 2;
 /// If every block comes this late for [`WATCH`] seconds, sound is missing.
 const LATE: f64 = 0.1;
 const WATCH: f64 = 2.0;
+/// If the time goes back by more than this many seconds, it is another time.
+const JUMP: f64 = 0.3;
 /// Without new sound for this long a recording is over.
 const PAUSE: Duration = Duration::from_secs(1);
 
@@ -145,6 +147,16 @@ impl Slots {
     }
 }
 
+/// The right time, if the clock is so many millionths of a second slow.
+pub(crate) fn corrected(time: SystemTime, slow: i64) -> SystemTime {
+    let apart = Duration::from_micros(slow.unsigned_abs());
+    let moved = match slow >= 0 {
+        true => time.checked_add(apart),
+        false => time.checked_sub(apart),
+    };
+    moved.unwrap_or(time)
+}
+
 fn seconds(time: SystemTime) -> f64 {
     let since = time.duration_since(UNIX_EPOCH);
     since.map_or(0.0, |d| d.as_secs_f64())
@@ -232,6 +244,10 @@ impl Reader {
             self.sound.clear();
             self.is_recording = is_recording;
             self.is_known = false;
+        }
+        // The clock was set back or corrected, so what was heard before has another time.
+        if !is_recording && now < self.end - JUMP {
+            self.sound.clear();
         }
         if self.sound.is_empty() {
             self.end = now - sound.len() as f64 / f64::from(AUDIO_RATE);
@@ -463,6 +479,39 @@ mod tests {
             ];
             assert_eq!(slots, expected);
         }
+    }
+
+    /// The clock is 2.3 seconds slow, and says so.
+    #[test]
+    fn slots_follow_the_corrected_clock() {
+        let length = Protocol::Ft8.slot();
+        let band = band(Protocol::Ft8, 2.0 * length, &[(1, "CQ Q2XYZ JO62")]);
+        let shift = |by: i64| {
+            let time = UNIX_EPOCH + Duration::from_secs_f64(MINUTE);
+            seconds(corrected(time, by)) - MINUTE
+        };
+        assert!((shift(2_300_000) - 2.3).abs() < 1e-3 && (shift(-500_000) + 0.5).abs() < 1e-3);
+        let late = |by: i64| {
+            let mut reader = Reader::new(channel(Protocol::Ft8));
+            let late = |_| -2.3 + shift(by);
+            let slots = listen(&mut reader, &band, 0.5 * length, late, false);
+            slots.last().cloned()
+        };
+        assert_eq!(late(2_300_000), Some(slot(length, "CQ Q2XYZ JO62")));
+        // Without the correction the slot is cut in the wrong place.
+        assert_ne!(late(0), Some(slot(length, "CQ Q2XYZ JO62")));
+    }
+
+    /// It is corrected while slots are read, which must not read one twice or invent a gap.
+    #[test]
+    fn a_correction_begins_with_a_fresh_slot() {
+        let length = Protocol::Ft4.slot();
+        let band = band(Protocol::Ft4, 5.0 * length, &[(3, "CQ Q2XYZ JO62")]);
+        let mut reader = Reader::new(channel(Protocol::Ft4));
+        let late = |i: usize| if i < 700 { 1.4 } else { 0.0 };
+        let slots = listen(&mut reader, &band, 0.0, late, false);
+        let read: Vec<_> = slots.iter().filter(|s| !s.1.is_empty()).collect();
+        assert_eq!(read, [&slot(3.0 * length, "CQ Q2XYZ JO62")]);
     }
 
     #[test]

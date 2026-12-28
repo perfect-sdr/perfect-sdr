@@ -6,7 +6,7 @@ use std::collections::VecDeque;
 use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
 use std::sync::{Arc, Mutex};
 
-use perfect_sdr_dsp::sstv::{Decoder, Mode, Picture};
+use perfect_sdr_dsp::sstv::{Decoder, Mode, Past, Picture};
 
 use crate::lock;
 
@@ -14,6 +14,8 @@ use crate::lock;
 const WAITING: usize = 512;
 /// Complete pictures kept for an interface that is slow to fetch them.
 const KEPT: usize = 8;
+/// The kept signal is handed over when it has grown by so many tenths of a second.
+const FRESH: usize = 10;
 
 /// A picture and on which frequency it was received.
 #[derive(Clone, Debug)]
@@ -23,12 +25,15 @@ pub struct ReceivedPicture {
     /// In Hz.
     pub frequency: f64,
     pub picture: Picture,
+    /// The callsign that was sent as tones after it.
+    pub call: Option<String>,
 }
 
 #[derive(Default)]
 pub(crate) struct Shared {
     now: Mutex<Option<ReceivedPicture>>,
     finished: Mutex<VecDeque<ReceivedPicture>>,
+    past: Mutex<Past>,
 }
 
 impl Shared {
@@ -38,6 +43,18 @@ impl Shared {
 
     pub fn take_finished(&self) -> Vec<ReceivedPicture> {
         lock(&self.finished).drain(..).collect()
+    }
+
+    pub fn past(&self) -> Past {
+        lock(&self.past).clone()
+    }
+
+    fn put(&self, done: ReceivedPicture) {
+        let mut queue = lock(&self.finished);
+        if queue.len() == KEPT {
+            queue.pop_front();
+        }
+        queue.push_back(done);
     }
 }
 
@@ -76,6 +93,8 @@ impl Television {
 fn run(inbox: &Receiver<Order>, shared: &Shared) {
     let mut decoder = Decoder::new();
     let (mut number, mut frequency, mut rows) = (1, 0.0, 0);
+    let mut last: Option<ReceivedPicture> = None;
+    let mut handed = 0;
     for order in inbox {
         let finished = match order {
             Order::Sound(sound, hz) => {
@@ -95,15 +114,29 @@ fn run(inbox: &Receiver<Order>, shared: &Shared) {
                 number,
                 frequency,
                 picture,
+                call: None,
             };
             number += 1;
             rows = 0;
+            handed = 0;
             *lock(&shared.now) = Some(done.clone());
-            let mut queue = lock(&shared.finished);
-            if queue.len() == KEPT {
-                queue.pop_front();
+            last = Some(done.clone());
+            shared.put(done);
+        }
+        // The callsign comes after the picture, which is then given once more.
+        if let (Some(call), Some(last)) = (decoder.take_call(), &mut last) {
+            last.call = Some(call);
+            if let Some(now) = lock(&shared.now)
+                .as_mut()
+                .filter(|n| n.number == last.number)
+            {
+                now.call.clone_from(&last.call);
             }
-            queue.push_back(done);
+            shared.put(last.clone());
+        }
+        if decoder.past().count() >= handed + FRESH || handed == 0 {
+            handed = decoder.past().count().max(1);
+            *lock(&shared.past) = decoder.past().clone();
         }
         if decoder.is_receiving()
             && let Some(picture) = decoder.picture().filter(|p| !p.finished && p.rows != rows)
@@ -113,6 +146,7 @@ fn run(inbox: &Receiver<Order>, shared: &Shared) {
                 number,
                 frequency,
                 picture: picture.clone(),
+                call: None,
             });
         }
     }

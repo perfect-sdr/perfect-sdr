@@ -20,7 +20,7 @@ use rtrb::{Consumer, Producer, RingBuffer};
 pub type AudioReceiver = rtrb::Consumer<f32>;
 
 use device::Host;
-pub use device::{Device, microphones, speakers, use_no_devices};
+pub use device::{Device, microphones, plug_in, speakers, unplug, use_no_devices};
 pub use microphone::Microphone;
 pub use over::{Over, OverState, Voice};
 use tone::{Aim, Chime, Test, Tone};
@@ -94,6 +94,14 @@ impl Default for Side {
 impl Side {
     pub fn set(&self, ear: Ear) {
         self.0.store(ear as u8, Ordering::Relaxed);
+    }
+
+    pub fn get(&self) -> Ear {
+        match self.0.load(Ordering::Relaxed) {
+            x if x == Ear::Left as u8 => Ear::Left,
+            x if x == Ear::Right as u8 => Ear::Right,
+            _ => Ear::Both,
+        }
     }
 
     /// Whether the radio is heard on this channel. A single speaker plays everything.

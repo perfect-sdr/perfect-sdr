@@ -274,6 +274,32 @@ impl Chime {
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_chime_sounds_its_notes_and_ends() {
+        let notes = [(800.0, 0.1), (0.0, 0.1), (1_200.0, 0.1)];
+        let mut chime = Chime::new(RATE, &notes, 1.0);
+        let mut output = vec![0.0; RATE as usize * 2 / 5];
+        assert!(chime.mix_into(&mut output, 2));
+        let loudest = |from: f32| {
+            let at = (from * RATE as f32) as usize * 2;
+            output[at..at + 1_920]
+                .iter()
+                .fold(0.0f32, |m, x| m.max(x.abs()))
+        };
+        // Struck and fading away.
+        assert!(loudest(0.0) > 0.4 && loudest(0.0) < 0.6);
+        assert!(loudest(0.07) > 0.05 && loudest(0.07) < 0.5 * loudest(0.0));
+        assert_eq!(loudest(0.13), 0.0);
+        let mut rest = vec![0.0; RATE as usize];
+        assert!(!chime.mix_into(&mut rest, 2));
+        assert!(rest.iter().any(|x: &f32| x.abs() > 0.05));
+        // Half the way of the slider is a quarter of the strength.
+        let mut soft = vec![0.0; 9_600];
+        Chime::new(RATE, &notes, 0.5).mix_into(&mut soft, 1);
+        let quarter = soft.iter().fold(0.0f32, |m, x| m.max(x.abs()));
+        assert!((quarter - loudest(0.0) / 4.0).abs() < 0.01, "{quarter}");
+    }
+
     const RATE: u32 = 48_000;
 
     /// How much of a tone is left, on the left and on the right.

@@ -148,6 +148,24 @@ impl Past {
         })
     }
 
+    /// How many parts there are.
+    pub fn count(&self) -> usize {
+        self.blocks.len()
+    }
+
+    /// Everything as it came from the radio, part by part, with sample rate and center.
+    pub fn samples(self) -> impl Iterator<Item = (u32, f64, Vec<Complex32>)> {
+        let mut offset: Option<(u32, OffsetFilter)> = None;
+        self.blocks.into_iter().map(move |block| {
+            let mut samples = block.samples();
+            let old = offset.take().filter(|o| o.0 == block.rate);
+            let mut filter = old.map_or_else(|| OffsetFilter::new(block.rate), |o| o.1);
+            filter.process(&mut samples);
+            offset = Some((block.rate, filter));
+            (block.rate, block.center, samples)
+        })
+    }
+
     /// The sound with these settings, part by part.
     pub fn sound(self, settings: Settings) -> impl Iterator<Item = Vec<i16>> {
         let mut listener = Listener::new(0, self.from);

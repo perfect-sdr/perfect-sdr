@@ -6,6 +6,7 @@
 //! opened through ALSA, because that one moves along when another default is chosen on the desktop.
 
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use cpal::traits::{DeviceTrait, HostTrait};
 
@@ -19,6 +20,33 @@ pub fn use_no_devices() {
 
 pub(super) fn no_devices() -> bool {
     NO_DEVICES.load(Ordering::Relaxed)
+}
+
+/// The sound of a microphone that is only made up: pairs of left and right at [`perfect_sdr_dsp::AUDIO_RATE`].
+pub(super) type MadeUp = Arc<[[f32; 2]]>;
+
+static MADE_UP: Mutex<Vec<(Device, MadeUp)>> = Mutex::new(Vec::new());
+
+fn made_up() -> MutexGuard<'static, Vec<(Device, MadeUp)>> {
+    MADE_UP.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Plugs in a microphone that plays this again and again. For tests, which have no sound card.
+pub fn plug_in(id: &str, name: &str, sound: Vec<[f32; 2]>) {
+    unplug(id);
+    let (id, name) = (id.into(), name.into());
+    made_up().push((Device { id, name }, sound.into()));
+}
+
+/// Takes such a microphone away again, also from those who listen to it.
+pub fn unplug(id: &str) {
+    made_up().retain(|(device, _)| device.id != id);
+}
+
+pub(super) fn made_up_sound(id: &str) -> Option<MadeUp> {
+    let all = made_up();
+    let (_, sound) = all.iter().find(|(device, _)| device.id == id)?;
+    Some(sound.clone())
 }
 
 /// A speaker, headphones or a microphone.
@@ -92,7 +120,8 @@ impl Host {
 
     /// The speakers and the microphones; `None` if the system does not answer.
     pub fn list(&self) -> Option<(Vec<Device>, Vec<Device>)> {
-        let (mut speakers, mut microphones) = (Vec::new(), Vec::new());
+        let mut speakers = Vec::new();
+        let mut microphones: Vec<Device> = made_up().iter().map(|m| m.0.clone()).collect();
         if no_devices() {
             return Some((speakers, microphones));
         }

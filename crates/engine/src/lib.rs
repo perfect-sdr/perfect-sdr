@@ -9,6 +9,7 @@
 
 mod audio;
 mod channels;
+mod closeup;
 mod digital;
 mod examine;
 mod file;
@@ -20,6 +21,7 @@ mod remote;
 mod sample;
 pub mod scan;
 mod slots;
+pub mod sound_card;
 mod telegraph;
 mod transmit;
 mod transponder;
@@ -27,7 +29,7 @@ mod weather;
 
 use std::collections::VecDeque;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering::Relaxed};
 use std::sync::mpsc::{
     Receiver as MpscReceiver, RecvTimeoutError, Sender, SyncSender, TrySendError, channel,
     sync_channel,
@@ -38,15 +40,16 @@ use std::time::{Duration, Instant, SystemTime};
 
 pub use audio::{
     AudioOutput, AudioReceiver, Delay, Device as SoundDevice, Ear, Microphone, Note, OutputState,
-    Over, OverState, Playback, Recording, Side, Sound, Voice, Wish, microphones, speakers,
-    use_no_devices,
+    Over, OverState, Playback, Recording, Side, Sound, Voice, Wish, microphones, plug_in, speakers,
+    unplug, use_no_devices,
 };
 use channels::Channels;
 pub use channels::{
     Channel, ChannelState, Listening, Recording as ChannelRecording, SoundTape, Tap, center_for,
 };
-use digital::Reader;
-pub use digital::{Digital, DigitalReading, HeardPacket, Work as DigitalWork};
+pub use closeup::CLOSE_ROW;
+pub use digital::{Again, Announced, Digital, DigitalReading, HeardPacket, Work as DigitalWork};
+use digital::{Found, Readers};
 use examine::Examiner;
 pub use examine::{Examination, Examined, Progress};
 use file::{Early, Recorder};
@@ -55,7 +58,7 @@ use history::{Block, History, Past, Replay, value};
 use pace::Pace;
 pub use perfect_sdr_dsp::beacon::Frame as BeaconFrame;
 pub use perfect_sdr_dsp::digital::{
-    Mode as DigitalMode, ROWS as DIGITAL_ROWS, Station as DigitalStation,
+    Mode as DigitalMode, ROWS as DIGITAL_ROWS, Station as DigitalStation, Tuning as DigitalTuning,
 };
 pub use perfect_sdr_dsp::ft8;
 pub use perfect_sdr_dsp::identify::{Finding, Guess, Kind as SignalKind, LEAST_SNR};
@@ -63,13 +66,13 @@ pub use perfect_sdr_dsp::lrpt::{
     Channel as WeatherChannel, Drawn, Picture as WeatherPicture, State as WeatherState,
     View as WeatherView, WIDTH as WEATHER_WIDTH, make as made_up_weather,
 };
-pub use perfect_sdr_dsp::morse::Reading as MorseReading;
+pub use perfect_sdr_dsp::morse::{Reading as MorseReading, Style as MorseStyle};
 pub use perfect_sdr_dsp::packet::{
     Kind as PacketKind, Report as PacketReport, Way as PacketWay, symbol_name,
 };
 use perfect_sdr_dsp::qo100::Heard;
 pub use perfect_sdr_dsp::qo100::{Lock as BeaconLock, Report as TransponderReport};
-pub use perfect_sdr_dsp::sstv::{Mode as PictureMode, Picture};
+pub use perfect_sdr_dsp::sstv::{ByHand, Mode as PictureMode, Past as PicturePast, Picture};
 use perfect_sdr_dsp::{AUDIO_RATE, Complex32, Demodulator, OffsetFilter, Spectrum};
 pub use perfect_sdr_dsp::{Agc, Mode, Notch, Processing, Window};
 pub use perfect_sdr_remote::{
@@ -156,6 +159,9 @@ pub enum Connection {
     Lost(String),
 }
 
+/// The newest sound that is kept to draw its curve, a tenth of a second.
+const WAVE: usize = AUDIO_RATE as usize / 10;
+
 /// Where SSTV pictures are looked for if it is not what is heard.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PictureChannel {
@@ -218,6 +224,17 @@ impl Settings {
     /// How far from the center this mode can be received.
     fn reach(&self) -> f64 {
         (self.received() * 0.46 - self.mode.bandwidth() / 2.0).max(0.0)
+    }
+
+    /// Whether a channel this far from the center is received. Of the sound of a transceiver and of a KiwiSDR even the
+    /// edge counts, because there is no more.
+    fn has_channel(&self, offset: f64) -> bool {
+        const NARROW: f64 = 16_000.0;
+        let reach = match self.received() <= NARROW {
+            true => self.received() / 2.0,
+            false => self.reach(),
+        };
+        offset.abs() <= reach
     }
 
     /// What the receiver is told, so that with its own idea of a hertz it ends up at the center.
@@ -363,8 +380,9 @@ enum Command {
     PictureChannel(Option<PictureChannel>),
     ClearMorse,
     Slots(Option<SlotChannel>),
-    Digital(Option<Digital>),
-    ClearDigital,
+    Digitals(Vec<(u64, Digital)>),
+    ClearDigital(u64),
+    ReadAgain(u64, Duration),
     Weather(Option<Weather>),
     Examine(Option<(f64, f64)>),
     History(Duration, Duration),
@@ -382,14 +400,17 @@ struct Shared {
     status: Mutex<Status>,
     spectra: Mutex<VecDeque<SpectrumFrame>>,
     heard: Mutex<Vec<f32>>,
+    wave: Mutex<VecDeque<f32>>,
+    /// Millionths of a second that the clock of the computer is slow.
+    slow: AtomicI64,
     record_error: Mutex<Option<String>>,
     pictures: Arc<pictures::Shared>,
     morse: Arc<Mutex<MorseReading>>,
     lately: Arc<Mutex<telegraph::Lately>>,
     slots: Arc<Mutex<VecDeque<Slot>>>,
     slot_rows: Mutex<VecDeque<SpectrumFrame>>,
-    digital: Arc<Mutex<DigitalReading>>,
-    digital_plan: Mutex<Option<Digital>>,
+    digital: Arc<Found>,
+    digital_plans: Mutex<Plans>,
     weather: Arc<weather::Shared>,
     weather_plan: Mutex<Option<Weather>>,
     transponder: Arc<Mutex<Option<TransponderReport>>>,
@@ -397,6 +418,21 @@ struct Shared {
     tape: Mutex<Option<Tape>>,
     aerial: Mutex<Option<Aerial>>,
     channels: Channels,
+}
+
+/// What is to be read, as [`Engine::set_digital`] and [`Engine::set_digitals`] said last.
+#[derive(Default)]
+struct Plans {
+    one: Option<Digital>,
+    many: Vec<(u64, Digital)>,
+}
+
+impl Plans {
+    fn all(&self) -> Vec<(u64, Digital)> {
+        let has_own = self.many.iter().any(|p| p.0 == 0);
+        let one = self.one.filter(|_| !has_own).map(|plan| (0, plan));
+        one.into_iter().chain(self.many.iter().copied()).collect()
+    }
 }
 
 /// Handle to a running engine. Dropping it closes the connection and stops the threads.
@@ -451,7 +487,7 @@ impl Engine {
             telegraph: Telegraph::start(shared.morse.clone(), shared.lately.clone()),
             slots: None,
             slot_rows: Rows::new(),
-            digital: None,
+            digital: Readers::new(shared.digital.clone()),
             weather: None,
             picture_mode: None,
             picture_channel: None,
@@ -617,7 +653,13 @@ impl Engine {
         self.shared.pictures.now()
     }
 
-    /// The pictures that were finished since the last call, oldest first.
+    /// The signal of the last ten minutes in which pictures were looked for, to read one of them once more.
+    pub fn picture_past(&self) -> PicturePast {
+        self.shared.pictures.past()
+    }
+
+    /// The pictures that were finished since the last call, oldest first. One comes again when the callsign that is sent
+    /// after it was read.
     pub fn take_pictures(&self) -> Vec<ReceivedPicture> {
         self.shared.pictures.take_finished()
     }
@@ -653,19 +695,46 @@ impl Engine {
         lock(&self.shared.slot_rows).drain(..).collect()
     }
 
+    /// The fine waterfall of the 48 kHz around the receiver while something is read there, see [`Engine::set_digitals`].
+    /// Each call gives the rows since the last one.
+    pub fn take_close_rows(&self) -> Vec<SpectrumFrame> {
+        lock(&self.shared.digital.rows).drain(..).collect()
+    }
+
     /// Reads text or packets near the frequency of the receiver, no matter in which mode that is. `None` ends it.
     pub fn set_digital(&self, digital: Option<Digital>) {
+        self.plan_digital(|plans| plans.one = digital);
+    }
+
+    /// The same with several readers at once, each with an id of its own. A reader whose id is gone ends. Id 0 is the
+    /// reader of [`Engine::set_digital`], which goes on if it is not in the list.
+    pub fn set_digitals(&self, digitals: &[(u64, Digital)]) {
+        self.plan_digital(|plans| {
+            if plans.many != digitals {
+                plans.many = digitals.to_vec();
+            }
+        });
+    }
+
+    fn plan_digital(&self, change: impl FnOnce(&mut Plans)) {
         // An interface may send the same all the time.
-        let mut sent = lock(&self.shared.digital_plan);
-        if *sent != digital {
-            *sent = digital;
-            self.send(Command::Digital(digital));
+        let mut plans = lock(&self.shared.digital_plans);
+        let before = plans.all();
+        change(&mut plans);
+        let now = plans.all();
+        if now != before {
+            self.send(Command::Digitals(now));
         }
     }
 
     /// What [`Engine::set_digital`] has read so far. It stays after the end.
     pub fn digital(&self) -> DigitalReading {
-        lock(&self.shared.digital).clone()
+        self.digital_of(0)
+    }
+
+    /// What the reader with this id has read so far. It stays after the end until it is cleared.
+    pub fn digital_of(&self, id: u64) -> DigitalReading {
+        self.shared.digital.reading(id)
     }
 
     /// Receives the pictures of a weather satellite in the band. `None` ends that.
@@ -690,7 +759,19 @@ impl Engine {
 
     /// Forgets the text and the packets of [`Engine::digital`].
     pub fn clear_digital(&self) {
-        self.send(Command::ClearDigital);
+        self.clear_digital_of(0);
+    }
+
+    /// The same for the reader with this id.
+    pub fn clear_digital_of(&self, id: u64) {
+        self.send(Command::ClearDigital(id));
+    }
+
+    /// Reads the last seconds of the signal at which this reader is once more, from what [`Engine::set_history`] keeps.
+    /// The answer grows in [`DigitalReading::again`].
+    pub fn read_again(&self, id: u64, seconds: f32) {
+        let length = Duration::from_secs_f32(seconds.clamp(0.0, 3_600.0));
+        self.send(Command::ReadAgain(id, length));
     }
 
     /// Finds out what kind of signal is between two frequencies in Hz. This takes a few seconds; the answer is in
@@ -740,6 +821,18 @@ impl Engine {
         lock(&self.shared.heard).clone()
     }
 
+    /// The newest tenth of a second of what this receiver hears, before the volume, at [`AUDIO_RATE`]. Empty until
+    /// something was heard.
+    pub fn wave(&self) -> Vec<f32> {
+        lock(&self.shared.wave).iter().copied().collect()
+    }
+
+    /// How many seconds the clock of the computer is slow, less than 0 if it is fast. The slots of FT8 and FT4 follow
+    /// the corrected time.
+    pub fn correct_clock(&self, seconds: f64) {
+        self.shared.slow.store((seconds * 1e6) as i64, Relaxed);
+    }
+
     fn send(&self, command: Command) {
         // Fails only if the worker panicked, and then there is nothing left to control.
         let _ = self.commands.send(command);
@@ -772,6 +865,11 @@ fn show_heard(spectrum: &mut Spectrum, shared: &Shared, sound: &[f32]) {
         let upper = levels[HEARD_BINS / 2..].iter().map(|level| level + 6.0);
         *lock(&shared.heard) = upper.collect();
     });
+    let mut wave = lock(&shared.wave);
+    let newest = &sound[sound.len().saturating_sub(WAVE)..];
+    let more = (wave.len() + newest.len()).saturating_sub(WAVE);
+    wave.drain(..more);
+    wave.extend(newest.iter().map(|s| s.re));
 }
 
 fn spectrum(settings: &Settings) -> Spectrum {
@@ -871,6 +969,7 @@ fn receive(
     let mut waits = waits(address);
     while !stop.load(Relaxed) {
         let start = Instant::now();
+        let _ears = sound_card::Ears::open(address);
         let error = match perfect_sdr_source::connect(address) {
             Ok(mut receiver) => {
                 if events
@@ -996,7 +1095,7 @@ struct Worker {
     slots: Option<(Slots, SlotChannel, Option<Demodulator>)>,
     /// Its waterfall.
     slot_rows: Rows,
-    digital: Option<Reader>,
+    digital: Readers,
     /// Looks for the pictures of weather satellites.
     weather: Option<Watch>,
     picture_mode: Option<PictureMode>,
@@ -1056,6 +1155,8 @@ impl Worker {
         if talk.is_some_and(|t| t.is_repeated(&command)) {
             return;
         }
+        // What is asked for belongs to the band as it is now.
+        self.follow_reach();
         let before = self.settings.clone();
         let (frequency, mode) = self.watched();
         match command {
@@ -1071,9 +1172,7 @@ impl Worker {
             Command::Disconnect => {
                 self.television.give(Order::End);
                 self.telegraph.give(telegraph::Order::End);
-                if let Some(digital) = &mut self.digital {
-                    digital.end();
-                }
+                self.digital.end();
                 if let Some(weather) = &self.weather {
                     weather.end();
                 }
@@ -1084,6 +1183,8 @@ impl Worker {
                 self.set_connection(Connection::Disconnected);
             }
             Command::Frequency(hz) => self.settings.tune(hz),
+            // The dial of a transceiver decides about it.
+            Command::Center(_) if self.reach.is_some_and(|r| r.width.is_some()) => {}
             Command::Center(hz) => {
                 self.settings.center = possible_center(hz, self.settings.sample_rate as f64);
                 let reach = self.settings.reach();
@@ -1172,15 +1273,13 @@ impl Worker {
             Command::PictureChannel(channel) => self.picture_channel = channel,
             Command::ClearMorse => self.telegraph.give(telegraph::Order::Clear),
             Command::Slots(channel) => self.use_slots(channel),
-            Command::Digital(None) => self.digital = None,
-            Command::Digital(Some(plan)) => match &mut self.digital {
-                Some(digital) => digital.set(plan),
-                None => self.digital = Some(Reader::start(plan, self.shared.digital.clone())),
-            },
-            Command::ClearDigital => match &mut self.digital {
-                Some(digital) => digital.clear(),
-                None => *lock(&self.shared.digital) = DigitalReading::default(),
-            },
+            Command::Digitals(plans) => self.digital.set(&plans),
+            Command::ClearDigital(id) => self.digital.clear(id),
+            Command::ReadAgain(id, length) => {
+                let now = Instant::now();
+                let past = self.history.since(now.checked_sub(length).unwrap_or(now));
+                self.digital.read_again(id, past, self.settings.frequency);
+            }
             Command::Weather(None) => self.weather = None,
             Command::Weather(Some(plan)) => match &mut self.weather {
                 Some(weather) => weather.set(plan),
@@ -1248,7 +1347,7 @@ impl Worker {
             ..self.settings.clone()
         };
         let offset = settings.frequency - settings.center;
-        if offset.abs() > settings.reach() {
+        if !settings.has_channel(offset) {
             if was_there {
                 self.television.give(Order::End);
             }
@@ -1305,7 +1404,7 @@ impl Worker {
         };
         let offset = settings.frequency - settings.center;
         *demod = match demod.take().filter(|_| !is_new) {
-            _ if offset.abs() > settings.reach() => None,
+            _ if !settings.has_channel(offset) => None,
             Some(mut demod) => {
                 demod.set_offset(offset);
                 Some(demod)
@@ -1390,6 +1489,7 @@ impl Worker {
     fn stay_in_reach(&mut self) {
         if let Some(reach) = self.reach {
             let settings = &mut self.settings;
+            settings.width = reach.width.or(settings.width);
             settings.center = settings.center.clamp(reach.centers.0, reach.centers.1);
             let half = settings.received() / 2.0;
             settings.frequency = settings
@@ -1632,10 +1732,10 @@ impl Worker {
             let order = telegraph::Order::Sound(sound, self.settings.frequency);
             self.telegraph.give(order);
         }
-        if let Some(digital) = self.digital.as_mut().filter(|_| !settling) {
+        if !settling {
             let settings = &self.settings;
             let (rate, center) = (settings.sample_rate, settings.center);
-            digital.give(samples, rate, center, settings.frequency);
+            self.digital.give(samples, rate, center, settings.frequency);
         }
         if let Some(weather) = self.weather.as_mut().filter(|_| !settling) {
             let settings = &self.settings;
@@ -1669,7 +1769,9 @@ impl Worker {
             let rows = &self.shared.slot_rows;
             self.slot_rows.push(&sound, channel.frequency, rows);
             let is_recording = self.fixed.is_some();
-            slots.give(slots::Order::Sound(sound, SystemTime::now(), is_recording));
+            let slow = self.shared.slow.load(Relaxed);
+            let now = slots::corrected(SystemTime::now(), slow);
+            slots.give(slots::Order::Sound(sound, now, is_recording));
         }
         if !settling && self.examiner.as_mut().is_some_and(|e| !e.give(samples)) {
             self.examiner = None;

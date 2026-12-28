@@ -45,8 +45,8 @@ const NEAR: f64 = 5_000.0;
 pub enum Message {
     /// Id of a microphone; `None` is the default of the system.
     Voice(Option<String>),
-    /// Text, and words per minute.
-    Morse(String, f32),
+    /// Text, and how it is keyed.
+    Morse(String, morse::Style),
     /// Finished sound at [`AUDIO_RATE`] between -1 and 1, such as that of a digital mode or a picture. It is not limited,
     /// so its peaks have to stay below 1.
     Sound(Arc<[f32]>),
@@ -59,6 +59,7 @@ pub enum Message {
 pub struct SoundFeed {
     feed: Arc<Mutex<Feed>>,
     is_voice: bool,
+    is_key: bool,
 }
 
 #[derive(Debug)]
@@ -80,6 +81,7 @@ impl SoundFeed {
                 last: Instant::now(),
             })),
             is_voice,
+            is_key: false,
         }
     }
 
@@ -93,8 +95,21 @@ impl SoundFeed {
         Self::new(false)
     }
 
+    /// For Morse code that is made while it is sent: how far the key is down, from 0 to 1. A remote station cannot take
+    /// it, see [`Aerial::takes_key`].
+    pub fn key() -> Self {
+        Self {
+            is_key: true,
+            ..Self::new(false)
+        }
+    }
+
     pub fn is_voice(&self) -> bool {
         self.is_voice
+    }
+
+    pub fn is_key(&self) -> bool {
+        self.is_key
     }
 
     /// Adds sound. What comes too late leaves a gap of silence, so keep about 0.2 seconds ahead. Unless some comes at least once a second, also silence, the transmission ends with an error.
@@ -183,6 +198,11 @@ impl Aerial {
         self.far()?.problem()
     }
 
+    /// Whether Morse code can be made while it is sent, see [`SoundFeed::key`]. Otherwise the text has to be whole.
+    pub fn takes_key(&self) -> bool {
+        self.far().is_none()
+    }
+
     /// Whether something is sent with it now.
     pub fn is_used(&self) -> bool {
         self.used.load(Relaxed)
@@ -255,11 +275,13 @@ impl Transmission {
             Message::Stream(feed) => feed.is_voice,
             _ => false,
         };
-        let mode = match plan.message {
-            Message::Morse(..) => Mode::Cw,
-            _ => plan.mode,
+        let is_code = match &plan.message {
+            Message::Morse(..) => true,
+            Message::Stream(feed) => feed.is_key,
+            _ => false,
         };
-        if mode == Mode::Cw && !matches!(plan.message, Message::Morse(..)) {
+        let mode = if is_code { Mode::Cw } else { plan.mode };
+        if mode == Mode::Cw && !is_code {
             return Err("CW is for Morse code. Choose USB, LSB, AM or NFM to speak".into());
         }
         let modulator = match is_voice || mode == Mode::Cw {
@@ -268,8 +290,11 @@ impl Transmission {
         }
         .ok_or("Broadcast FM is not for radio amateurs. Choose NFM, AM, USB or LSB")?;
         let far = far::of(&plan.way);
+        if far.is_some() && matches!(&plan.message, Message::Stream(feed) if feed.is_key) {
+            return Err("A remote station needs the whole text for the Morse code".into());
+        }
         let ready: Option<Arc<[f32]>> = match &plan.message {
-            Message::Morse(text, speed) => Some(morse::key(text, *speed).into()),
+            Message::Morse(text, style) => Some(morse::key_with(text, style).into()),
             Message::Sound(sound) => Some(sound.clone()),
             _ => None,
         };
@@ -814,7 +839,7 @@ mod tests {
 
     #[test]
     fn morse_code_becomes_a_recording_that_can_be_played() {
-        let message = Message::Morse("CQ TEST".into(), 20.0);
+        let message = Message::Morse("CQ TEST".into(), 20.0.into());
         let (plan, folder) = test_plan("morse", message, Mode::Nfm);
         let test = Transmission::start(plan, 1.0).unwrap();
         let path = finish(&test).unwrap().unwrap();
@@ -835,7 +860,7 @@ mod tests {
         };
         start(Message::Voice(None), Mode::Cw);
         start(Message::Voice(None), Mode::Wfm);
-        start(Message::Morse(" % ".into(), 20.0), Mode::Cw);
+        start(Message::Morse(" % ".into(), 20.0.into()), Mode::Cw);
         start(Message::Sound(Arc::new([])), Mode::Usb);
     }
 
@@ -1024,9 +1049,32 @@ mod tests {
     }
 
     #[test]
+    fn morse_code_can_be_made_while_it_is_sent() {
+        let feed = SoundFeed::key();
+        let (plan, folder) = test_plan("key", Message::Stream(feed.clone()), Mode::Nfm);
+        let test = Transmission::start(plan, 1.0).unwrap();
+        for word in ["CQ", "TEST"] {
+            let key = morse::key(word, 25.0);
+            for part in key.chunks(4_800) {
+                while feed.waiting() > 4_800 {
+                    std::thread::sleep(TURN);
+                }
+                feed.push(part);
+            }
+        }
+        feed.end();
+        let path = finish(&test).unwrap().unwrap();
+        assert!(path.to_string_lossy().ends_with("_CW.wav"), "{path:?}");
+        let expected = (morse::key("CQ TEST", 25.0).len() + TAIL) as f64 / f64::from(AUDIO_RATE);
+        let seconds = test.state().seconds + TAIL as f64 / f64::from(AUDIO_RATE);
+        assert!((seconds - expected).abs() < 0.05, "{seconds} {expected}");
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    #[test]
     fn a_wrong_clock_is_corrected() {
         let (radio, engine, _sound) = connect(Setup::default(), 435.1e6);
-        let message = Message::Morse("E".into(), 20.0);
+        let message = Message::Morse("E".into(), 20.0.into());
         let mut plan = on_air(&engine, 2_400.25e6, Mode::Cw, message);
         if let Way::Air { correction_ppm, .. } = &mut plan.way {
             *correction_ppm = 10.0;
