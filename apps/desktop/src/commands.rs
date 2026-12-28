@@ -429,6 +429,38 @@ const TOOLS: &[Tool] = &[
         ],
     ),
     tool(
+        "public_page",
+        false,
+        "For the owner of a remote station: the page on which everybody can listen in a browser, without a password. It says how \
+         the page is set, who listens now, who is blocked, and the numbers of the last days (heard is in seconds). The station is \
+         asked in the background: call it again a second later, last says how it went.",
+        &[
+            (
+                "action",
+                "string",
+                "list (default), set, block or allow. Ask the person before set: it opens the radio to everybody or changes that, and the station starts again",
+            ),
+            (
+                "station",
+                "string",
+                "Name or address. Default: the one chosen last",
+            ),
+            ("on", "boolean", "For set: whether there is a page"),
+            (
+                "settings",
+                "object",
+                "For set: what changes, with the names of [public] in station.toml, such as {\"callsign\": \"Q0ABC\", \"open\": [\"amateur\"], \"listeners\": 10, \"band\": [{\"name\": \"40 m\", \"center\": 7105, \"frequency\": 7090, \"mode\": \"LSB\"}]} in kHz. What is null goes back to the usual. The first time it needs a band. band always has to have all bands, in their order; one that stays as it is can be {}",
+            ),
+            ("id", "integer", "For block: the listener"),
+            (
+                "address",
+                "string",
+                "For block and allow: an internet address",
+            ),
+            ("hours", "number", "For block: how long. Default: for good"),
+        ],
+    ),
+    tool(
         "shut_down",
         false,
         "Switches off the computer this app runs on. Only where the app fills the screen of a station, on a computer without \
@@ -2482,6 +2514,10 @@ impl Station {
             "manage_station" => {
                 let given = Value::Object(given.0.clone());
                 return self.manage_command(&given);
+            }
+            "public_page" => {
+                let given = Value::Object(given.0.clone());
+                return self.page_command(&given);
             }
             "shut_down" => return self.shut_down().map(Value::from),
             "station_recordings" => {

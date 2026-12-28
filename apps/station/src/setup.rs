@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: MPL-2.0
 
-//! The settings that the owner changes from the app: the name, the receivers, and Tailscale. They are written into the
+//! The settings that the owner changes from the app: the name, the receivers, Tailscale and the public page. They are written into the
 //! same file that can be changed by hand, and everything else in it stays as it is.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use perfect_sdr_tailnet::{State, Tailnet};
 use serde_json::{Value, json};
 use toml::Table;
 
 use crate::config::{ALL, Config};
+use crate::save;
+use crate::web::Public;
 
 /// More are only a mistake.
 const MOST_RADIOS: usize = 16;
@@ -59,14 +61,36 @@ impl Setup {
         })
     }
 
+    /// The settings of the public page as they are in the file, also while it is off. `Null` if they cannot be changed from
+    /// here.
+    pub fn page(&self) -> Value {
+        let Some(file) = &self.file else {
+            return Value::Null;
+        };
+        let table = std::fs::read_to_string(file).ok();
+        let table = table.and_then(|t| t.parse::<Table>().ok());
+        let public = table.and_then(|mut t| t.remove("public"));
+        let told = public.and_then(|p| serde_json::to_value(p).ok());
+        told.unwrap_or_else(|| json!({}))
+    }
+
+    /// Like `change`, for the public page.
+    pub fn change_page(&self, with: &Value) -> Result<(), String> {
+        self.rewrite(|old| page_changed(old, with))
+    }
+
     /// Writes what is given into the file. It counts after a new start.
     pub fn change(&self, with: &Value) -> Result<(), String> {
+        self.rewrite(|old| changed(old, with))
+    }
+
+    fn rewrite(&self, change: impl FnOnce(&str) -> Result<String, String>) -> Result<(), String> {
         let file = self.file.as_deref();
         let file = file.ok_or("The settings of this station are in the app on its computer")?;
         let failed = |e: std::io::Error| format!("{}: {e}", file.display());
         let old = std::fs::read_to_string(file).map_err(failed)?;
-        let text = changed(&old, with)?;
-        write(file, &text).map_err(failed)
+        let text = change(&old)?;
+        save(file, &text).map_err(failed)
     }
 }
 
@@ -109,6 +133,81 @@ fn changed(old: &str, with: &Value) -> Result<String, String> {
     Ok(text)
 }
 
+/// The text of the file with these settings of the public page. What is not named stays, and what is null or empty is
+/// forgotten. Bands are told apart by their order.
+fn page_changed(old: &str, with: &Value) -> Result<String, String> {
+    let whole: Table = old.parse().map_err(|e: toml::de::Error| e.to_string())?;
+    let mut public = match whole.get("public") {
+        Some(toml::Value::Table(public)) => public.clone(),
+        _ => Table::new(),
+    };
+    let with = with.as_object().ok_or("This needs settings")?;
+    for (key, value) in with {
+        if let (true, Some(new)) = (key == "band", value.as_array()) {
+            let old = public.get("band").and_then(|b| b.as_array()).cloned();
+            let mut old = old.unwrap_or_default().into_iter();
+            let mut bands = Vec::new();
+            for new in new {
+                let mut band = match old.next() {
+                    Some(toml::Value::Table(band)) => band,
+                    _ => Table::new(),
+                };
+                for (key, value) in new.as_object().ok_or("A band needs settings")? {
+                    put(&mut band, key, value)?;
+                }
+                bands.push(toml::Value::Table(band));
+            }
+            public.insert("band".into(), toml::Value::Array(bands));
+        } else {
+            put(&mut public, key, value)?;
+        }
+    }
+    let section = Table::from_iter([("public".to_string(), toml::Value::Table(public.clone()))]);
+    let section = toml::to_string(&section).map_err(|e| e.to_string())?;
+    let text = format!("{}\n\n{section}", without_page(old).trim_end());
+    // Also what is off has to be right, or it could not be switched on.
+    if public.contains_key("band") {
+        Public::read(&public)?;
+    }
+    Config::read(&text)?;
+    Ok(text)
+}
+
+fn put(table: &mut Table, key: &str, value: &Value) -> Result<(), String> {
+    if value.is_null() || value.as_str().is_some_and(|v| v.trim().is_empty()) {
+        table.remove(key);
+        return Ok(());
+    }
+    let value = toml::Value::try_from(value).map_err(|e| e.to_string())?;
+    table.insert(key.into(), value);
+    Ok(())
+}
+
+/// The text without the section of the public page. Comments in front of the next section stay there.
+fn without_page(text: &str) -> String {
+    let mut left: Vec<&str> = Vec::new();
+    let mut inside = false;
+    // Comments that may belong to the next section.
+    let mut maybe: Vec<&str> = Vec::new();
+    for line in text.lines() {
+        let begins = line.trim_start();
+        if begins.starts_with('[') {
+            let name = begins.trim_start_matches('[').trim_start();
+            inside = name.starts_with("public]") || name.starts_with("public.");
+            if !inside {
+                left.append(&mut maybe);
+            }
+            maybe.clear();
+        }
+        match (inside, begins.is_empty() || begins.starts_with('#')) {
+            (false, _) => left.push(line),
+            (true, true) => maybe.push(line),
+            (true, false) => maybe.clear(),
+        }
+    }
+    left.join("\n") + "\n"
+}
+
 /// Whether it looks like something the station can connect to.
 fn is_possible(radio: &str) -> bool {
     let is_clean = !radio.chars().any(|c| c.is_whitespace() || c.is_control());
@@ -133,20 +232,6 @@ fn set(text: &str, key: &str, value: &str) -> String {
         None => lines.insert(0, &new),
     }
     lines.join("\n") + "\n"
-}
-
-/// The file is never there with only a part of its content, and only this user can read it.
-fn write(file: &Path, text: &str) -> std::io::Result<()> {
-    let new = file.with_extension("new");
-    let _ = std::fs::remove_file(&new);
-    let mut options = std::fs::OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    let mut out = options.open(&new)?;
-    std::io::Write::write_all(&mut out, text.as_bytes())?;
-    out.sync_all()?;
-    std::fs::rename(&new, file)
 }
 
 #[cfg(test)]
@@ -176,6 +261,56 @@ mod tests {
         assert!(Config::read(&off).unwrap().tailnet.is_none());
         let none = changed(&off, &json!({"radios": []})).unwrap();
         assert_eq!(Config::read(&none).unwrap().radios, [ALL]);
+    }
+
+    #[test]
+    fn changes_the_page_and_nothing_else() {
+        let with = json!({
+            "callsign": "Q0ABC", "each": 2, "open": ["amateur", "7000-7200"],
+            "band": [{"center": 7100, "mode": "LSB", "frequency": 7090.5}, {"center": 145000, "radio": "usb:2"}],
+        });
+        let new = page_changed(OLD, &with).unwrap();
+        for line in [
+            "# Mine",
+            "# These",
+            "port = 7400",
+            "address = \"localhost:4532\"",
+        ] {
+            assert!(new.contains(line), "{new}");
+        }
+        let public = Config::read(&new).unwrap().public.unwrap();
+        assert_eq!(public.about.callsign, "Q0ABC");
+        assert_eq!(
+            (public.bands.len(), public.bands[0].frequency),
+            (2, 7_090_500.0)
+        );
+
+        // Another section behind it, and then only some of it changes.
+        let more = format!("{new}lost = 1\n# Mine too\n[transceiver]\n");
+        let more = more.replacen("[transceiver]\naddress = \"localhost:4532\"\n", "", 1);
+        let more = more.replace("lost = 1\n", "") + "address = \"localhost:4532\"\n";
+        let with = json!({"callsign": "", "on": false, "band": [{"center": 7150}]});
+        let off = page_changed(&more, &with).unwrap();
+        assert!(off.contains("# Mine too\n[transceiver]"), "{off}");
+        assert!(Config::read(&off).unwrap().public.is_none());
+        let on = page_changed(&off, &json!({"on": true})).unwrap();
+        assert_eq!(on.matches("[public]").count(), 1);
+        let config = Config::read(&on).unwrap();
+        assert!(config.transceiver.is_some());
+        let public = config.public.unwrap();
+        assert_eq!(public.about.callsign, "");
+        assert_eq!((public.bands.len(), public.bands[0].center), (1, 7.15e6));
+        assert_eq!(public.bands[0].frequency, 7_090_500.0);
+
+        for wrong in [
+            json!({}),
+            json!({"band": []}),
+            json!({"band": [{"center": 99700}]}),
+            json!({"band": [{"center": 7100}], "colour": "red"}),
+            json!({"on": false, "band": [{"center": "x"}]}),
+        ] {
+            assert!(page_changed(OLD, &wrong).is_err(), "{wrong}");
+        }
     }
 
     #[test]

@@ -24,6 +24,7 @@ use crate::setup::Setup;
 use crate::sky::Sky;
 use crate::update::Updates;
 use crate::users::Users;
+use crate::web::Server;
 use crate::{journal, lock, power};
 
 /// The clock of a computer without a battery begins somewhere in the past. This program is younger than this.
@@ -191,6 +192,7 @@ pub struct Clerk {
     updates: Arc<Updates>,
     setup: Setup,
     tailnet: Option<Arc<Tailnet>>,
+    page: Option<Arc<Server>>,
 }
 
 impl Clerk {
@@ -200,6 +202,7 @@ impl Clerk {
         rooms: Arc<Mutex<Vec<Room>>>,
         users: Arc<Users>,
         tailnet: Option<Arc<Tailnet>>,
+        page: Option<Arc<Server>>,
     ) -> Self {
         let path = config.plans.clone();
         let mut book = Book::default();
@@ -231,6 +234,7 @@ impl Clerk {
             updates: Arc::new(Updates::new(path.as_deref(), config.restarts)),
             setup: Setup::new(config),
             tailnet,
+            page,
             path,
             folder,
             rooms,
@@ -521,7 +525,7 @@ impl Clerk {
         let is_owner = user.is_empty();
         match what {
             "welcome" | "add_user" | "change_user" | "remove_user" | "restart"
-            | "look_for_update" | "update" | "setup"
+            | "look_for_update" | "update" | "setup" | "page" | "block" | "allow"
                 if !is_owner =>
             {
                 Err(NOT_THE_OWNER.into())
@@ -551,7 +555,24 @@ impl Clerk {
             "restarts": self.restarts,
             "update": self.updates.json(),
             "setup": self.setup.json(self.tailnet.as_deref()),
+            "page": self.page(),
         })
+    }
+
+    /// The page for everybody: how it is set, who listens and who is blocked. `Null` if there is none and none can be made.
+    fn page(&self) -> Value {
+        let settings = self.setup.page();
+        let Some(page) = &self.page else {
+            return match settings {
+                Value::Null => Value::Null,
+                settings => json!({"on": false, "settings": settings}),
+            };
+        };
+        let mut told = page.json();
+        told["on"] = true.into();
+        told["port"] = page.address().port().into();
+        told["settings"] = settings;
+        told
     }
 
     /// Nothing may break off a recording.
@@ -653,6 +674,20 @@ impl Clerk {
                 self.is_idle()?;
                 self.setup.change(with)?;
                 self.restart()
+            }
+            "page" => {
+                self.is_idle()?;
+                self.setup.change_page(with)?;
+                self.restart()
+            }
+            "block" | "allow" => {
+                let page = self.page.as_ref();
+                let guard = page.ok_or("The public page is not switched on")?.guard();
+                match what {
+                    "block" => guard.block(&with["whom"], with["hours"].as_f64()),
+                    _ => guard.allow(with["address"].as_str().unwrap_or_default()),
+                }
+                .map(|()| Value::Null)
             }
             "update" => self.update(),
             "look_for_update" => {

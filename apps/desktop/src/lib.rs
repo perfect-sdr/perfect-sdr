@@ -78,6 +78,7 @@ mod playback;
 mod print;
 mod propagation;
 mod propagation_data;
+mod public_page;
 mod qo100;
 mod radio_screen;
 mod reader;

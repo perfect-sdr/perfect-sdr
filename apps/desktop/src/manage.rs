@@ -47,6 +47,7 @@ pub struct Manage {
     tailscale: bool,
     /// Those of somebody new.
     rights: NewRights,
+    pub page: crate::public_page::PublicPage,
 }
 
 /// What somebody new will be allowed to do.
@@ -107,6 +108,11 @@ impl Station {
         if let Some(welcome) = station.as_ref().and_then(|s| s["welcome"].as_str()) {
             self.texts.insert(WELCOME, welcome.into());
             self.manage.filled = true;
+        }
+        if let Some(page) = station.as_ref().map(|s| &s["page"]) {
+            if self.manage.filled && page.is_object() {
+                self.fill_page(page);
+            }
         }
         let setup = station.map(|s| s["setup"].clone()).unwrap_or_default();
         if self.manage.filled && setup.is_object() {
@@ -409,6 +415,7 @@ impl Station {
                             .on_click(Self::act(cx, Self::save_welcome)),
                     ),
             );
+        let public = self.page_lines(&told["page"], cx);
         let users = told["users"].as_array().into_iter().flatten().enumerate();
         let users: Vec<Div> = users.map(|(i, u)| self.person(i, u, cx)).collect();
         let new = column()
@@ -471,6 +478,7 @@ impl Station {
                 .child(self.label("Who else may use it", PEOPLE, cx))
                 .children(users)
                 .child(new)
+                .children(public)
                 .children(setup)
                 .children(journal)
                 .into_any_element(),

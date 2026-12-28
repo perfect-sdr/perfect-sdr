@@ -26,7 +26,9 @@ mod users;
 pub mod web;
 
 use std::collections::HashSet;
+use std::io::{self, Write};
 use std::net::{Ipv4Addr, SocketAddr};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
@@ -56,6 +58,20 @@ const TICK: Duration = Duration::from_secs(1);
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Writes a file that only the user of the station can read, and that is never there with only a part of its content.
+fn save(path: &Path, text: &str) -> io::Result<()> {
+    let new = path.with_extension("new");
+    let _ = std::fs::remove_file(&new);
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let mut file = options.open(&new)?;
+    file.write_all(text.as_bytes())?;
+    file.sync_all()?;
+    std::fs::rename(&new, path)
 }
 
 /// Runs in threads of its own until it is dropped.
@@ -109,7 +125,9 @@ impl Station {
                 if public.about.title.is_empty() {
                     public.about.title = config.name.clone();
                 }
-                Some(Arc::new(Server::start(public)?))
+                let file = config.plans.as_ref();
+                let file = file.map(|p| p.with_file_name(config::VISITORS));
+                Some(Arc::new(Server::start(public, file)?))
             }
             None => None,
         };
@@ -124,6 +142,7 @@ impl Station {
             rooms.clone(),
             users.clone(),
             tailnet.clone(),
+            page.clone(),
         ));
         let mast = Arc::new(Mast::new(config.rotator.as_ref()));
         let mut hall = Hall {

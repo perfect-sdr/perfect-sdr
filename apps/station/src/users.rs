@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use perfect_sdr_remote::{Rights, Tag, User};
 use serde_json::{Value, json};
 
-use crate::lock;
+use crate::{lock, save};
 
 const MOST: usize = 100;
 const GONE: &str = "This person has no access any more";
@@ -120,21 +120,6 @@ impl Users {
             Ok(())
         })
     }
-}
-
-/// Only the user of the station may read the passwords, and the file is never there with only a part of its content.
-fn save(path: &std::path::Path, text: &str) -> std::io::Result<()> {
-    use std::io::Write;
-    let new = path.with_extension("new");
-    let _ = std::fs::remove_file(&new);
-    let mut options = std::fs::OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    let mut file = options.open(&new)?;
-    file.write_all(text.as_bytes())?;
-    file.sync_all()?;
-    std::fs::rename(&new, path)
 }
 
 #[cfg(test)]

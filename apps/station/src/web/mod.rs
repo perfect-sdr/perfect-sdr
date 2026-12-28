@@ -7,10 +7,12 @@
 //!
 //! - `server.rs` answers browsers.
 //! - `crowd.rs` belongs to a radio and serves its visitors, in the thread of that radio.
+//! - `guard.rs` knows who is here, and whom the owner has blocked.
 //! - `picture.rs` makes the picture of the band once for all, and a small piece of it for each.
 //! - `page` is what the browser gets. It loads nothing from anywhere else.
 
 pub(crate) mod crowd;
+mod guard;
 mod picture;
 mod ranges;
 mod server;

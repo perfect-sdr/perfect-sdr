@@ -2,9 +2,11 @@
 
 //! Answers browsers: the files of the page, what the station says about itself, and one WebSocket for each listener.
 
+use std::collections::HashMap;
 use std::convert::Infallible;
 use std::io;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel, sync_channel};
 use std::sync::{Arc, Mutex};
@@ -19,7 +21,7 @@ use hyper::service::service_fn;
 use hyper::upgrade::Upgraded;
 use hyper::{Method, Request, Response, StatusCode};
 use hyper_util::rt::{TokioIo, TokioTimer};
-use serde_json::json;
+use serde_json::{Value, json};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, oneshot};
 use tokio::time::{Instant, timeout};
@@ -29,14 +31,19 @@ use tokio_tungstenite::tungstenite::protocol::{Role, WebSocketConfig};
 use tokio_tungstenite::tungstenite::{Error, Message};
 
 use super::crowd::{Crowd, Visitor, WAITING, Wish};
+use super::guard::{Guard, Ticket, Why, home};
 use super::settings::Public;
-use crate::VERSION;
+use crate::{VERSION, lock};
 
 /// Connections beside those of the listeners: browsers that fetch the page.
 const OTHERS: usize = 64;
+/// Connections from one address. A browser has six for a page.
+const EACH: usize = 24;
 /// A browser that says nothing for so long is gone, or never was one.
 const SILENCE: Duration = Duration::from_secs(45);
 const PING: Duration = Duration::from_secs(15);
+/// Between two looks at whose time is over.
+const LOOK: Duration = Duration::from_secs(5);
 /// A message has to be gone in this time.
 const SLOW: Duration = Duration::from_secs(10);
 /// Longest message from a browser.
@@ -77,11 +84,13 @@ struct Shared {
     public: Public,
     index: String,
     bands: Vec<(Sender<Visitor>, Arc<AtomicUsize>)>,
-    places: Arc<Semaphore>,
+    guard: Arc<Guard>,
+    connected: Mutex<HashMap<IpAddr, usize>>,
 }
 
 impl Server {
-    pub fn start(public: Public) -> Result<Self, String> {
+    /// `file` is where it remembers whom the owner has blocked.
+    pub fn start(public: Public, file: Option<PathBuf>) -> Result<Self, String> {
         let failed = |e: io::Error| {
             let port = public.port;
             format!("The port {port} for the public page cannot be used: {e}")
@@ -99,7 +108,8 @@ impl Server {
         let shared = Arc::new(Shared {
             index: index(&public),
             bands,
-            places: Arc::new(Semaphore::new(public.listeners)),
+            guard: Arc::new(Guard::new(public.listeners, public.limits.clone(), file)),
+            connected: Mutex::default(),
             public,
         });
         let runtime = tokio::runtime::Builder::new_current_thread()
@@ -116,7 +126,8 @@ impl Server {
                         return;
                     };
                     tokio::select! {
-                        () = serve(listener, inside) => {}
+                        () = serve(listener, inside.clone()) => {}
+                        () = look(inside) => {}
                         _ = stopped => {}
                     }
                 });
@@ -137,7 +148,18 @@ impl Server {
 
     /// The people who listen now.
     pub fn listeners(&self) -> usize {
-        self.shared.used()
+        self.shared.guard.count()
+    }
+
+    /// Who listens, who is blocked and the numbers of the last days, for the owner.
+    pub fn json(&self) -> Value {
+        let bands = self.shared.public.bands.iter();
+        let names: Vec<&str> = bands.map(|b| b.name.as_str()).collect();
+        self.shared.guard.json(&names)
+    }
+
+    pub fn guard(&self) -> &Guard {
+        &self.shared.guard
     }
 
     /// Those who come for the radio with this name. Each radio may ask once. `first` says that it is the one that is meant when
@@ -148,7 +170,7 @@ impl Server {
         let place = (bands.iter())
             .position(|b| b.radio == radio)
             .or_else(|| bands.iter().position(|b| first && b.radio.is_empty()))?;
-        let door = crate::lock(&self.doors[place]).take()?;
+        let door = lock(&self.doors[place]).take()?;
         let count = shared.bands[place].1.clone();
         let open = shared.public.open.clone();
         Some(Crowd::new(bands[place].clone(), open, door, count))
@@ -167,8 +189,20 @@ impl Drop for Server {
 }
 
 impl Shared {
-    fn used(&self) -> usize {
-        self.public.listeners - self.places.available_permits()
+    /// Whether this address says for whom it asks.
+    fn is_in_front(&self, peer: IpAddr) -> bool {
+        peer.is_loopback() || self.public.behind.contains(&peer)
+    }
+
+    /// Who really asks, if another program stands in front of the page.
+    fn visitor(&self, peer: IpAddr, request: &Request<Incoming>) -> IpAddr {
+        if !self.is_in_front(peer) {
+            return peer;
+        }
+        // The program adds whom it sees at the end. What stands before that can be made up.
+        let named = request.headers().get_all("x-forwarded-for").iter().next_back();
+        let named = named.and_then(|n| n.to_str().ok()?.rsplit(',').next()?.trim().parse().ok());
+        named.unwrap_or(peer)
     }
 
     fn station(&self) -> String {
@@ -196,7 +230,7 @@ impl Shared {
             "text": about.text,
             "link": about.link,
             "version": VERSION,
-            "listeners": self.used(),
+            "listeners": self.guard.count(),
             "places": self.public.listeners,
             "bands": bands.collect::<Vec<_>>(),
         })
@@ -224,20 +258,66 @@ async fn serve(listener: TcpListener, shared: Arc<Shared>) {
         let Ok(connection) = connections.clone().acquire_owned().await else {
             return;
         };
-        let Ok((stream, _)) = listener.accept().await else {
+        let Ok((stream, peer)) = listener.accept().await else {
             // Too many files are open, or the like.
             tokio::time::sleep(Duration::from_millis(100)).await;
             continue;
         };
-        tokio::spawn(greet(stream, shared.clone(), connection));
+        let peer = peer.ip().to_canonical();
+        if let Some(line) = Line::new(peer, &shared) {
+            tokio::spawn(greet(stream, peer, shared.clone(), (connection, line)));
+        }
     }
 }
 
-async fn greet(stream: TcpStream, shared: Arc<Shared>, connection: OwnedSemaphorePermit) {
+async fn look(shared: Arc<Shared>) {
+    let mut turn = tokio::time::interval(LOOK);
+    loop {
+        turn.tick().await;
+        shared.guard.look();
+    }
+}
+
+/// One of the connections from an address, which may have only so many.
+struct Line {
+    home: IpAddr,
+    shared: Arc<Shared>,
+}
+
+impl Line {
+    fn new(peer: IpAddr, shared: &Arc<Shared>) -> Option<Self> {
+        let home = home(peer);
+        let mut connected = lock(&shared.connected);
+        let count = connected.entry(home).or_default();
+        if *count >= EACH && !shared.is_in_front(peer) {
+            return None;
+        }
+        *count += 1;
+        let shared = shared.clone();
+        Some(Self { home, shared })
+    }
+}
+
+impl Drop for Line {
+    fn drop(&mut self) {
+        let mut connected = lock(&self.shared.connected);
+        if let Some(count) = connected.get_mut(&self.home) {
+            *count -= 1;
+            if *count == 0 {
+                connected.remove(&self.home);
+            }
+        }
+    }
+}
+
+/// What a connection holds until it ends, also as a WebSocket.
+type Held = (OwnedSemaphorePermit, Line);
+
+async fn greet(stream: TcpStream, peer: IpAddr, shared: Arc<Shared>, connection: Held) {
     let _ = stream.set_nodelay(true);
     let connection = Arc::new(connection);
     let service = service_fn(move |request| {
-        let answer = answer(request, &shared, &connection);
+        let answer = answer(request, peer, &shared, &connection);
         async move { Ok::<_, Infallible>(answer) }
     });
     // Fails when the other side goes away, which is not worth a word.
@@ -252,8 +332,9 @@ async fn greet(stream: TcpStream, shared: Arc<Shared>, connection: OwnedSemaphor
 
 fn answer(
     request: Request<Incoming>,
+    peer: IpAddr,
     shared: &Arc<Shared>,
-    connection: &Arc<OwnedSemaphorePermit>,
+    connection: &Arc<Held>,
 ) -> Answer {
     if request.method() != Method::GET && request.method() != Method::HEAD {
         return plain(StatusCode::METHOD_NOT_ALLOWED, "Only GET");
@@ -275,7 +356,7 @@ fn answer(
             headers.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, any);
             answer
         }
-        "/listen" => listen(request, shared, connection.clone()),
+        "/listen" => listen(request, peer, shared, connection.clone()),
         path => match FILES.iter().find(|(name, ..)| *name == path) {
             Some((_, kind, text)) => file(&request, kind, Bytes::from_static(text.as_bytes())),
             None => plain(StatusCode::NOT_FOUND, "There is no such page"),
@@ -326,8 +407,9 @@ fn file(request: &Request<Incoming>, kind: &'static str, body: Bytes) -> Answer 
 /// `/listen?band=1`
 fn listen(
     mut request: Request<Incoming>,
+    peer: IpAddr,
     shared: &Arc<Shared>,
-    connection: Arc<OwnedSemaphorePermit>,
+    connection: Arc<Held>,
 ) -> Answer {
     let has = |name, value: &str| {
         let found = request.headers().get(name).and_then(|v| v.to_str().ok());
@@ -344,10 +426,11 @@ fn listen(
     let accept = derive_accept_key(key.as_bytes());
     let query = request.uri().query().unwrap_or_default();
     let band = query.strip_prefix("band=").and_then(|b| b.parse().ok());
-    let Some((door, _)) = shared.bands.get(band.unwrap_or(0usize)) else {
+    let band = band.unwrap_or(0usize);
+    let Some((door, _)) = shared.bands.get(band) else {
         return plain(StatusCode::NOT_FOUND, "There is no such band");
     };
-    let place = shared.places.clone().try_acquire_owned().ok();
+    let place = shared.guard.enter(shared.visitor(peer, &request), band);
     let door = door.clone();
     let upgrade = hyper::upgrade::on(&mut request);
     tokio::spawn(async move {
@@ -374,22 +457,25 @@ fn listen(
     answer
 }
 
-/// Carries messages between a browser and the radio until one of them goes. Without a `place` the station is full.
+/// Carries messages between a browser and the radio until one of them goes. A `place` can also be refused.
 async fn attend(
     mut socket: WebSocketStream<TokioIo<Upgraded>>,
     door: &Sender<Visitor>,
-    place: Option<OwnedSemaphorePermit>,
+    place: Result<Ticket, Why>,
 ) {
-    let say = |text: &'static str| Message::text(text);
-    let Some(_place) = place else {
-        let _ = timeout(SLOW, socket.send(say(r#"{"type":"full"}"#))).await;
-        let _ = timeout(SLOW, socket.close(None)).await;
-        return;
+    let refuse = |why: Why| Message::text(json!({"type": "away", "why": why.word()}).to_string());
+    let mut place = match place {
+        Ok(place) => place,
+        Err(why) => {
+            let _ = timeout(SLOW, socket.send(refuse(why))).await;
+            let _ = timeout(SLOW, socket.close(None)).await;
+            return;
+        }
     };
     let (wishes, inbox) = sync_channel(16);
     let (out, mut messages) = tokio::sync::mpsc::channel(WAITING);
     if door.send(Visitor { wishes: inbox, out }).is_err() {
-        let _ = timeout(SLOW, socket.send(say(r#"{"type":"gone"}"#))).await;
+        let _ = timeout(SLOW, socket.send(Message::text(r#"{"type":"gone"}"#))).await;
         return;
     }
     let mut heard = Instant::now();
@@ -400,6 +486,10 @@ async fn attend(
                 Some(message) => message,
                 None => break,
             },
+            why = place.ended() => {
+                let _ = timeout(SLOW, socket.send(refuse(why))).await;
+                break;
+            }
             _ = ping.tick() => {
                 if heard.elapsed() > SILENCE {
                     break;
@@ -410,7 +500,10 @@ async fn attend(
                 heard = Instant::now();
                 match message {
                     Some(Ok(Message::Text(text))) => {
+                        // A page says something only if the person does something.
+                        place.touch();
                         if let Some(wish) = Wish::read(&text) {
+                            place.follow(&wish);
                             // Only a program has so many that there is no room.
                             let _ = wishes.try_send(wish);
                         }
@@ -421,10 +514,12 @@ async fn attend(
                 continue;
             }
         };
+        let mut bytes = message.len();
         let sent = async {
             socket.feed(message).await?;
             // What waits goes in the same packet.
             while let Ok(message) = messages.try_recv() {
+                bytes += message.len();
                 socket.feed(message).await?;
             }
             socket.flush().await
@@ -432,6 +527,7 @@ async fn attend(
         if !matches!(timeout(SLOW, sent).await, Ok(Ok::<(), Error>(()))) {
             return;
         }
+        place.sent(bytes);
     }
     let _ = timeout(Duration::from_secs(1), socket.close(None)).await;
 }

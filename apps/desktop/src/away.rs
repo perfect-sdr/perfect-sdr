@@ -1153,6 +1153,9 @@ impl Station {
             }
         }
         let mut told = self.told().cloned();
+        if let Some(told) = &mut told {
+            crate::public_page::hide_listeners(&mut told.0["station"]);
+        }
         // A code is as good as a password.
         let users = told
             .as_mut()

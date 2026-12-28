@@ -11,6 +11,7 @@ use perfect_sdr_station::Station as Shack;
 use perfect_sdr_station::config::Config;
 use perfect_sdr_tailnet::{Found, STATION, State};
 use serde_json::{Value, json};
+use tungstenite::client::IntoClientRequest;
 
 use super::on_air::{allow, listen};
 use super::{Device, Running};
@@ -664,6 +665,11 @@ fn shows_what_the_station_has_recorded(cx: &mut TestAppContext) {
         };
         let mut app = Running::start(cx, device);
         let folder = app.look(|_| crate::config::folder().unwrap());
+        let page = "[public]\ncallsign = \"Q0ABC\"\n[[public.band]]\nname = \"2 m\"\ncenter = 145500\nmode = \"NFM\"\n";
+        let table: toml::Table = page.parse().unwrap();
+        let public = table["public"].as_table().unwrap();
+        let mut public = perfect_sdr_station::web::Public::read(public).unwrap();
+        (public.port, public.listen) = (0, Ipv4Addr::LOCALHOST.into());
         let shack = Shack::start(&Config {
             name: "Shack".into(),
             password: SECRET.into(),
@@ -675,10 +681,11 @@ fn shows_what_the_station_has_recorded(cx: &mut TestAppContext) {
             plans: Some(folder.join("plans.json")),
             file: Some(folder.join("station.toml")),
             restarts: true,
+            public: Some(public),
             ..Config::default()
         })
         .unwrap();
-        let settings = format!("password = \"{SECRET}\"\n");
+        let settings = format!("password = \"{SECRET}\"\n{page}");
         std::fs::write(folder.join("station.toml"), settings).unwrap();
         let address = format!("station://{}", shack.address());
         app.call("set", json!({"values": {"Language": language}}));
@@ -854,7 +861,49 @@ fn shows_what_the_station_has_recorded(cx: &mut TestAppContext) {
             // The fields have what the station says.
             s.follow_manage();
             assert_eq!(s.text(crate::manage::NAME), "Shack");
+            assert_eq!(s.text(crate::public_page::CALLSIGN), "Q0ABC");
+            assert_eq!(s.text(crate::public_page::MIDDLE), "145500");
         });
+        // Somebody listens in a browser, and the owner does not want that.
+        let guest = format!("ws://{}/listen", shack.page().unwrap());
+        let mut guest = guest.into_client_request().unwrap();
+        let named = "192.0.2.17".parse().unwrap();
+        guest.headers_mut().insert("x-forwarded-for", named);
+        let line = std::net::TcpStream::connect(shack.page().unwrap()).unwrap();
+        let (guest, _) = tungstenite::client(guest, line).unwrap();
+        let told = until(&mut app, "nobody listens", &|t| {
+            t["now"]["station"]["page"]["listeners"][0].is_object()
+        });
+        assert_eq!(
+            told["now"]["station"]["page"]["listeners"][0]["address"],
+            "192.0.2.x"
+        );
+        app.look(|s| assert!(s.told().unwrap().0.to_string().contains("192.0.2.17")));
+        app.wait(0.2);
+        let block = shown(&mut app, "Block for a day");
+        hears(&mut app, &block);
+        let id = &told["now"]["station"]["page"]["listeners"][0]["id"];
+        app.call(
+            "public_page",
+            json!({"action": "block", "id": id, "hours": 24}),
+        );
+        until(&mut app, "nobody is blocked", &|t| {
+            t["now"]["station"]["page"]["blocked"][0]["address"] == "192.0.2.17"
+        });
+        app.wait(0.2);
+        let again = shown(&mut app, "Let in again");
+        hears(&mut app, &again);
+        drop(guest);
+        app.look(|s| {
+            s.texts
+                .insert(crate::public_page::ANTENNA, "Discone".into());
+            s.save_page();
+        });
+        let changed = |_: &Value| {
+            let text = std::fs::read_to_string(folder.join("station.toml")).unwrap();
+            text.contains("antenna = \"Discone\"") && text.contains("name = \"2 m\"")
+        };
+        until(&mut app, "the page stays", &changed);
         app.call("manage_station", json!({"action": "setup", "name": "Hill"}));
         let changed = |_: &Value| {
             let text = std::fs::read_to_string(folder.join("station.toml")).unwrap();

@@ -1,0 +1,571 @@
+// SPDX-License-Identifier: MPL-2.0
+
+//! The page of a remote station on which everybody can listen in a browser, for its owner: how it is set, who listens now, who is
+//! blocked, and how much it is used. It stands below Manage, see `manage.rs`.
+
+use gpui::{Context, Div, SharedString, div, px};
+use serde_json::{Value, json};
+
+use crate::phone::kit::two_lines;
+use crate::station::*;
+use crate::theme::*;
+use crate::words::prelude::*;
+use crate::words::raw;
+
+/// The heading, and what the info button explains.
+pub const PAGE: &str = "Public page";
+pub const OPEN: &str = "What visitors may hear";
+/// In kHz.
+pub const MIDDLE: &str = "Middle of the public band";
+pub const START: &str = "Where visitors begin";
+pub const CALLSIGN: &str = "Callsign on the public page";
+pub const LOCATOR: &str = "Locator on the public page";
+pub const ANTENNA: &str = "Antenna on the public page";
+pub const RADIO: &str = "Radio on the public page";
+pub const COMPUTER: &str = "Computer on the public page";
+pub const TEXT: &str = "Text on the public page";
+pub const PLACES: &str = "Most listeners at once";
+
+/// The fields with their names on the screen, what they are called at the station, and an example.
+const FIELDS: [(&str, &str, &str, &str); 7] = [
+    (CALLSIGN, "Callsign", "callsign", ""),
+    (LOCATOR, "Grid locator", "locator", ""),
+    (
+        ANTENNA,
+        "Antenna",
+        "antenna",
+        "Such as Dipole, 10 m above the ground",
+    ),
+    (RADIO, "Radio", "radio", "Such as RTL-SDR V3"),
+    (COMPUTER, "Computer", "computer", "Such as Raspberry Pi 4"),
+    (
+        TEXT,
+        "About the station",
+        "text",
+        "Whatever visitors should know",
+    ),
+    (PLACES, "Most listeners at once", "listeners", "10"),
+];
+
+/// Every field of this part of the page.
+pub const TEXTS: [&str; 9] = [
+    MIDDLE, START, CALLSIGN, LOCATOR, ANTENNA, RADIO, COMPUTER, TEXT, PLACES,
+];
+
+struct Band {
+    name: &'static str,
+    /// All in kHz.
+    center: f64,
+    width: u32,
+    start: f64,
+    mode: &'static str,
+}
+
+const fn band(name: &'static str, center: f64, width: u32, start: f64, mode: &'static str) -> Band {
+    Band {
+        name,
+        center,
+        width,
+        start,
+        mode,
+    }
+}
+
+/// Amateur bands, so that most owners only press one button. The middle is a bit away from where people talk, because many
+/// receivers have a mark of their own there.
+const BANDS: [Band; 12] = [
+    band("160 m", 1905.0, 960, 1860.0, "LSB"),
+    band("80 m", 3655.0, 960, 3700.0, "LSB"),
+    band("40 m", 7105.0, 960, 7090.0, "LSB"),
+    band("30 m", 10125.0, 960, 10115.0, "CW"),
+    band("20 m", 14185.0, 960, 14200.0, "USB"),
+    band("17 m", 18115.0, 960, 18130.0, "USB"),
+    band("15 m", 21235.0, 960, 21250.0, "USB"),
+    band("12 m", 24935.0, 960, 24950.0, "USB"),
+    band("10 m", 28485.0, 960, 28500.0, "USB"),
+    band("6 m", 50235.0, 960, 50150.0, "USB"),
+    band("2 m", 145005.0, 2400, 145_500.0, "NFM"),
+    band("70 cm", 433_405.0, 2400, 433_500.0, "NFM"),
+];
+
+const AMATEUR: &str = "amateur";
+/// What else can be opened, as the station calls it.
+const OPENS: [(&str, &str); 3] = [
+    (AMATEUR, "Amateur bands"),
+    ("broadcast", "Radio stations"),
+    ("cb", "CB"),
+];
+
+#[derive(Default)]
+pub struct PublicPage {
+    /// As it will be after a restart.
+    on: bool,
+    open: Vec<String>,
+}
+
+/// Whole numbers without a point.
+fn khz(value: &Value) -> String {
+    value.as_f64().map(|v| v.to_string()).unwrap_or_default()
+}
+
+/// 1 234 567 bytes are "1.2 MB".
+fn size(bytes: f64) -> String {
+    match bytes {
+        b if b >= 1e9 => format!("{:.1} GB", b / 1e9),
+        b => format!("{:.1} MB", b / 1e6),
+    }
+}
+
+fn hours(seconds: f64) -> String {
+    let minutes = (seconds / 60.0).round() as u64;
+    format!("{}:{:02} h", minutes / 60, minutes % 60)
+}
+
+/// An address that says little about a person, for other programs.
+fn shortened(address: &str) -> String {
+    match address.rsplit_once('.') {
+        Some((front, _)) => format!("{front}.x"),
+        None => address.split(':').take(2).collect::<Vec<_>>().join(":") + "::x",
+    }
+}
+
+impl Station {
+    /// Fills the fields with what the station has said about its page.
+    pub fn fill_page(&mut self, told: &Value) {
+        let settings = &told["settings"];
+        let mut fill = |name: &'static str, text: String| {
+            self.texts.insert(name, text);
+        };
+        for (name, _, key, _) in FIELDS {
+            let value = &settings[key];
+            let text = value.as_str().map(String::from);
+            let text = text.or(value.as_i64().map(|n| n.to_string()));
+            fill(name, text.unwrap_or_default());
+        }
+        let band = &settings["band"][0];
+        fill(MIDDLE, khz(&band["center"]));
+        fill(START, khz(&band["frequency"]));
+        // The first time there is something to begin with.
+        if !settings["band"].is_array() {
+            let own = [(CALLSIGN, "Callsign"), (LOCATOR, "Grid locator")];
+            for (name, from) in own {
+                let text = self.text(from).trim().to_string();
+                self.texts.insert(name, text);
+            }
+        }
+        let open = settings["open"].as_array();
+        let open = open.map(|all| all.iter().filter_map(|w| w.as_str().map(String::from)));
+        self.manage.page = PublicPage {
+            on: told["on"] == true,
+            open: open.map_or_else(|| vec![AMATEUR.into()], Iterator::collect),
+        };
+    }
+
+    fn use_page_band(&mut self, band: &Band) {
+        self.texts.insert(MIDDLE, band.center.to_string());
+        self.texts.insert(START, band.start.to_string());
+    }
+
+    /// What the fields say, for the station.
+    fn typed_page(&self) -> Result<Value, String> {
+        let number = |name: &'static str| -> Result<Option<f64>, String> {
+            let text = self.text(name).trim().replace(',', ".");
+            match text.is_empty() {
+                true => Ok(None),
+                false => match text.parse::<f64>() {
+                    Ok(number) if number > 0.0 => Ok(Some(number)),
+                    _ => Err(format!("“{text}” is no frequency")),
+                },
+            }
+        };
+        let mut with = json!({"on": self.manage.page.on, "open": self.manage.page.open});
+        for (name, _, key, _) in FIELDS {
+            with[key] = json!(self.text(name).trim());
+        }
+        let places = self.text(PLACES).trim();
+        if !places.is_empty() {
+            let places = places.parse::<u32>().ok().filter(|p| *p > 0);
+            with["listeners"] = json!(places.ok_or("The number of listeners is no whole number")?);
+        }
+        let Some(center) = number(MIDDLE)? else {
+            return match self.manage.page.on {
+                true => Err("Choose a band for your visitors first".into()),
+                false => Ok(json!({"on": false})),
+            };
+        };
+        let start = number(START)?;
+        let mut first = json!({"center": center, "frequency": start});
+        if let Some(known) = BANDS.iter().find(|b| b.center == center) {
+            first["name"] = json!(known.name);
+            first["width"] = json!(known.width);
+            // Whoever begins elsewhere gets what is usual there.
+            let is_there = start == Some(known.start);
+            first["mode"] = if is_there {
+                json!(known.mode)
+            } else {
+                Value::Null
+            };
+        } else {
+            let told = self
+                .told()
+                .map(|t| &t.0["station"]["page"]["settings"]["band"][0]);
+            if told.is_none_or(|t| t["center"].as_f64() != Some(center)) {
+                (first["name"], first["mode"]) = (Value::Null, Value::Null);
+            }
+        }
+        // The other bands stay as they are.
+        let told = self
+            .told()
+            .map(|t| &t.0["station"]["page"]["settings"]["band"]);
+        let others = told
+            .and_then(|b| b.as_array())
+            .map_or(0, |b| b.len().saturating_sub(1));
+        let bands = std::iter::once(first).chain((0..others).map(|_| json!({})));
+        with["band"] = bands.collect();
+        Ok(with)
+    }
+
+    pub fn save_page(&mut self) {
+        match self.typed_page() {
+            Ok(with) => self.ask_away("The station starts again", "page", with),
+            Err(why) => self.say(why),
+        }
+    }
+
+    /// The address for visitors in the same network.
+    fn page_link(&self, told: &Value) -> Option<String> {
+        let port = told["port"].as_u64()?;
+        let place = self.away.place.as_ref()?;
+        let host = place.split_once("://").map_or(place.as_str(), |p| p.1);
+        let host = host.rsplit_once(':').map_or(host, |h| h.0);
+        Some(format!("http://{host}:{port}/"))
+    }
+
+    fn listener(i: usize, told: &Value, cx: &mut Context<Self>) -> Div {
+        let address = told["address"].as_str().unwrap_or_default();
+        let since = crate::cluster::age(now() - told["since"].as_f64().unwrap_or(0.0));
+        let does = match (told["frequency"].as_f64(), told["mode"].as_str()) {
+            (Some(hz), Some(mode)) if told["sound"] == true => {
+                format!("{:.1} kHz {mode}", hz / 1e3)
+            }
+            _ => "Only looks".to_string(),
+        };
+        let id = told["id"].clone();
+        row()
+            .w_full()
+            .gap(px(8.0))
+            .child(two_lines(does, raw(format!("{address} · {since}"))))
+            .child(
+                button(("block listener", i), "Block for a day", false)
+                    .flex_none()
+                    .named(format!("Block for a day, {}", raw(address)))
+                    .on_click(Self::act(cx, move |s| {
+                        let with = json!({"whom": id, "hours": 24});
+                        s.ask_away("Nobody gets in from there now", "block", with);
+                    })),
+            )
+    }
+
+    fn blocked(i: usize, told: &Value, cx: &mut Context<Self>) -> Div {
+        let address = told["address"].as_str().unwrap_or_default().to_string();
+        let until = told["until"].as_f64();
+        let words = until.map_or("Blocked for good".to_string(), |until| {
+            format!(
+                "Blocked until {} {} UTC",
+                date_at(until),
+                &clock_at(until)[..5]
+            )
+        });
+        let shown = raw(&address);
+        let (always, allowed) = (address.clone(), address);
+        row()
+            .w_full()
+            .gap(px(8.0))
+            .child(two_lines(shown.clone(), words))
+            .children(until.map(|_| {
+                button(("block always", i), "For good", false)
+                    .flex_none()
+                    .named(format!("Block for good, {shown}"))
+                    .on_click(Self::act(cx, move |s| {
+                        let with = json!({"whom": always});
+                        s.ask_away("Nobody gets in from there now", "block", with);
+                    }))
+            }))
+            .child(
+                button(("allow again", i), "Let in again", false)
+                    .flex_none()
+                    .named(format!("Let in again, {shown}"))
+                    .on_click(Self::act(cx, move |s| {
+                        let with = json!({"address": allowed});
+                        s.ask_away("The station lets this address in again", "allow", with);
+                    })),
+            )
+    }
+
+    /// Who is there now, and how much the page is used.
+    fn page_use(told: &Value, cx: &mut Context<Self>) -> Div {
+        let list = |name: &str| told[name].as_array().cloned().unwrap_or_default();
+        let here = list("listeners");
+        let count = format!("{} of {} places taken", here.len(), told["places"]);
+        let here: Vec<Div> = (here.iter().enumerate())
+            .map(|(i, l)| Self::listener(i, l, cx))
+            .collect();
+        let blocked: Vec<Div> = (list("blocked").iter().enumerate())
+            .map(|(i, b)| Self::blocked(i, b, cx))
+            .collect();
+        let days = list("days");
+        let line = |name: &'static str, days: &[Value]| {
+            let sum = |key: &str| -> f64 { days.iter().filter_map(|d| d[key].as_f64()).sum() };
+            let most = days.iter().filter_map(|d| d["most"].as_u64()).max();
+            row()
+                .w_full()
+                .gap(px(10.0))
+                .text_size(px(small()))
+                .child(dim(name).flex_none().w(px(110.0)))
+                .child(div().flex_1().min_w_0().child(format!(
+                    "{} visits, {} heard, at most {} at once, {} sent",
+                    sum("visits"),
+                    hours(sum("heard")),
+                    most.unwrap_or(0),
+                    size(sum("bytes")),
+                )))
+        };
+        column()
+            .w_full()
+            .gap(px(8.0))
+            .child(dim(count))
+            .children(here)
+            .children(blocked)
+            .children(days.first().map(|d| line("Today", std::slice::from_ref(d))))
+            .children((days.len() > 1).then(|| line("Last 30 days", &days[..days.len().min(30)])))
+    }
+
+    /// The whole part of the page. Nothing for a station that cannot have one.
+    pub fn page_lines(&self, told: &Value, cx: &mut Context<Self>) -> Option<Div> {
+        if !told.is_object() {
+            return None;
+        }
+        let is_on = told["on"] == true;
+        let link = is_on.then(|| self.page_link(told)).flatten();
+        let has_settings = told["settings"].is_object();
+        let on = self.manage.page.on;
+        let head = row()
+            .w_full()
+            .gap(px(8.0))
+            .children(has_settings.then(|| {
+                button("public page", "Public page", on)
+                    .flex_none()
+                    .pressed(on)
+                    .on_click(Self::act(cx, |s| s.manage.page.on = !s.manage.page.on))
+            }))
+            .child(div().flex_1().min_w_0().child(match &link {
+                Some(link) => dim(SharedString::from(link.clone())),
+                None => dim(
+                    "Everybody can listen in a browser, without a password and without this app",
+                ),
+            }))
+            .children(link.map(|link| {
+                let copied = link.clone();
+                row()
+                    .flex_none()
+                    .gap(px(6.0))
+                    .child(
+                        button("open public page", "Open", MAIN)
+                            .on_click(Self::act(cx, move |s| s.shared.open = Some(link.clone()))),
+                    )
+                    .child(
+                        button("copy public page", "Copy address", false).on_click(Self::act(
+                            cx,
+                            move |s| {
+                                s.copy = Some(copied.clone());
+                                s.say("The address is copied");
+                            },
+                        )),
+                    )
+            }));
+        let page = column()
+            .w_full()
+            .gap(px(8.0))
+            .child(self.label(PAGE, PAGE, cx))
+            .child(head);
+        let page = page.children(is_on.then(|| Self::page_use(told, cx)));
+        if !has_settings || !(on || is_on) {
+            return Some(page);
+        }
+        let field = |s: &Self, name, label: &'static str, hint, cx: &mut Context<Self>| {
+            column()
+                .flex_1()
+                .min_w(px(180.0))
+                .gap(px(4.0))
+                .child(s.label(label, name, cx))
+                .child(s.field(name, hint, cx))
+        };
+        let middle = self
+            .text(MIDDLE)
+            .trim()
+            .replace(',', ".")
+            .parse::<f64>()
+            .ok();
+        let bands = BANDS.iter().enumerate().map(|(i, band)| {
+            let on = middle.is_some_and(|m| (m - band.center).abs() < 100.0);
+            button(("public band", i), raw(band.name), on)
+                .flex_none()
+                .h(px(tap(32.0)))
+                .pressed(on)
+                .on_click(Self::act(cx, move |s| s.use_page_band(band)))
+        });
+        let bands: Vec<_> = bands.collect();
+        // Some owners have a word for another part of the world.
+        let is_open = |word: &str| {
+            let mut open = self.manage.page.open.iter();
+            open.any(|w| w == word || word == AMATEUR && w.starts_with(AMATEUR))
+        };
+        let opens = OPENS.iter().enumerate().map(|(i, (word, label))| {
+            let on = is_open(word);
+            button(("public open", i), *label, on)
+                .flex_none()
+                .h(px(tap(32.0)))
+                .pressed(on)
+                .on_click(Self::act(cx, move |s| {
+                    let open = &mut s.manage.page.open;
+                    match on {
+                        true => open
+                            .retain(|w| w != word && !(*word == AMATEUR && w.starts_with(AMATEUR))),
+                        false => open.push((*word).into()),
+                    }
+                }))
+        });
+        let opens: Vec<_> = opens.collect();
+        let line = || row().w_full().flex_wrap().items_start().gap(px(8.0));
+        let fields: Vec<Div> = FIELDS
+            .iter()
+            .map(|(name, label, _, hint)| field(self, name, label, hint, cx))
+            .collect();
+        Some(
+            page.child(line().children(bands))
+                .child(
+                    line()
+                        .child(field(self, MIDDLE, "Middle in kHz", "Such as 7105", cx))
+                        .child(field(
+                            self,
+                            START,
+                            "Visitors begin at, in kHz",
+                            "Such as 7090",
+                            cx,
+                        )),
+                )
+                .child(self.label(OPEN, OPEN, cx))
+                .child(line().children(opens))
+                .child(line().children(fields))
+                .child(
+                    row().w_full().child(
+                        button("save public page", "Save and restart", false)
+                            .flex_none()
+                            .named("Save the public page and restart")
+                            .on_click(Self::act(cx, Self::save_page)),
+                    ),
+                ),
+        )
+    }
+
+    /// For other programs.
+    pub fn page_command(&mut self, given: &Value) -> Result<Value, String> {
+        self.away_command(&json!({"action": "list", "station": given["station"]}))?;
+        let action = given["action"].as_str().unwrap_or("list");
+        if action != "list" {
+            self.forget_last();
+        }
+        let blocks = "Nobody gets in from there now";
+        match action {
+            "list" => {}
+            "set" => {
+                let mut with = given["settings"].clone();
+                if !with.is_object() && !with.is_null() {
+                    return Err("settings has to be an object".into());
+                }
+                if let Some(on) = given["on"].as_bool() {
+                    with["on"] = json!(on);
+                }
+                if with.is_null() {
+                    return Err("This needs on or settings".into());
+                }
+                self.ask_away("The station starts again", "page", with);
+            }
+            "block" => {
+                let whom = [&given["id"], &given["address"]];
+                let whom = whom.into_iter().find(|w| !w.is_null());
+                let whom = whom.ok_or("This needs the id of a listener or an address")?;
+                let with = json!({"whom": whom, "hours": given["hours"]});
+                self.ask_away(blocks, "block", with);
+            }
+            "allow" => {
+                let address = given["address"].as_str().ok_or("This needs the address")?;
+                let said = "The station lets this address in again";
+                self.ask_away(said, "allow", json!({"address": address}));
+            }
+            _ => return Err("action is list, set, block or allow".into()),
+        }
+        let told = self.away_command(&json!({"action": "list"}))?;
+        let mut page = told["now"]["station"]["page"].clone();
+        if page["on"] == true {
+            page["address"] = json!(self.page_link(&page));
+        }
+        let mut answer = json!({"page": page});
+        for key in ["station", "address", "loading", "problem", "last"] {
+            answer[key] = told[key].clone();
+        }
+        Ok(answer)
+    }
+}
+
+/// Other programs need no address of a listener: they have a number.
+pub fn hide_listeners(station: &mut Value) {
+    let listeners = station["page"].get_mut("listeners");
+    let listeners = listeners.and_then(|l| l.as_array_mut());
+    for listener in listeners.into_iter().flatten() {
+        let address = listener["address"].as_str().map(shortened);
+        listener["address"] = json!(address);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_band_can_be_used() {
+        for band in &BANDS {
+            let text = format!(
+                "password = \"abcd-efgh-ijkm\"\n[public]\n[[public.band]]\ncenter = {}\nwidth = {}\nfrequency = {}\nmode = \"{}\"",
+                band.center, band.width, band.start, band.mode
+            );
+            let public = perfect_sdr_station::web::Public::read(
+                text.parse::<toml::Table>().unwrap()["public"]
+                    .as_table()
+                    .unwrap(),
+            )
+            .unwrap();
+            assert_eq!(public.check(), Ok(()), "{}", band.name);
+        }
+    }
+
+    #[test]
+    fn addresses_say_little() {
+        assert_eq!(shortened("192.0.2.17"), "192.0.2.x");
+        assert_eq!(shortened("2001:db8:1:2::"), "2001:db8::x");
+        let mut station = json!({"page": {"listeners": [{"id": 3, "address": "192.0.2.17"}]}});
+        hide_listeners(&mut station);
+        assert!(!station.to_string().contains("17"));
+        let mut without = json!({"page": null});
+        hide_listeners(&mut without);
+    }
+
+    #[test]
+    fn numbers_are_short() {
+        assert_eq!(size(1_234_567.0), "1.2 MB");
+        assert_eq!(size(2.5e9), "2.5 GB");
+        assert_eq!(hours(5400.0), "1:30 h");
+        assert_eq!(khz(&json!(7100)), "7100");
+        assert_eq!(khz(&json!(7090.5)), "7090.5");
+    }
+}

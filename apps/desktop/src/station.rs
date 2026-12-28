@@ -1340,6 +1340,7 @@ impl Station {
                 (crate::sharing::RADIO, String::new()),
             ])
             .into_iter()
+            .chain(crate::public_page::TEXTS.map(|name| (name, String::new())))
             .chain(transceiver::garage::OWN_TEXTS.map(|name| (name, String::new())))
             .chain(transceiver::menu::TYPED.map(|name| (name, String::new())))
             .chain(rotor::TEXTS.map(|name| (name, String::new())))
@@ -3926,6 +3927,7 @@ impl Station {
                         crate::manage::WELCOME => self.save_welcome(),
                         crate::manage::NEW => self.add_person(),
                         crate::manage::NAME | crate::manage::RADIOS => self.save_setup(),
+                        _ if crate::public_page::TEXTS.contains(&field) => self.save_page(),
                         log_tools::NEW_FIELD => self.add_own_field(),
                         log_tools::HEARD => self.add_contest_line(),
                         own::NEW => self.add_typed_callsign(),

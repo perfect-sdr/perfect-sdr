@@ -6,6 +6,8 @@ use std::collections::HashMap;
 use std::sync::LazyLock;
 
 /// Title and explanation of every info button.
+const ON_PAGE: &str = "Visitors see it beside the waterfall. Empty shows nothing.";
+
 const TEXTS: &[(&str, &str)] = &[
     (
         "Awards tab",
@@ -1140,6 +1142,32 @@ const TEXTS: &[(&str, &str)] = &[
     (
         "Tailscale at the station",
         "Reaches the station from everywhere with your own Tailscale account, without opening a port. After the restart a button opens the page to sign in.",
+    ),
+    (
+        "Public page",
+        "Like a WebSDR: whoever knows the address listens in the browser, each on a frequency of their own. Visitors never move the band and never transmit. When you take the band over they are told so, and it goes back when you leave. The settings count after the station has started again. For people outside of your network, one port of the router has to lead to the station.",
+    ),
+    (
+        "What visitors may hear",
+        "The rest of the band has neither sound nor picture on the page. In many countries it is forbidden to listen to services that are not meant for everybody, or to pass on what they say. You answer for what you open.",
+    ),
+    (
+        "Middle of the public band",
+        "Where the receiver stands for visitors, in kHz. A button above fills it in for an amateur band. Everybody sees 960 kHz around it, on 2 m and 70 cm 2400 kHz.",
+    ),
+    (
+        "Where visitors begin",
+        "The frequency in kHz that is chosen when somebody opens the page.",
+    ),
+    ("Callsign on the public page", ON_PAGE),
+    ("Locator on the public page", ON_PAGE),
+    ("Antenna on the public page", ON_PAGE),
+    ("Radio on the public page", ON_PAGE),
+    ("Computer on the public page", ON_PAGE),
+    ("Text on the public page", ON_PAGE),
+    (
+        "Most listeners at once",
+        "Each one with sound needs up to 80 kbit in a second of your upload, and some of the processor. When all places are taken, others wait, and whoever has touched nothing for an hour gives the place away.",
     ),
     (
         "People at the station",

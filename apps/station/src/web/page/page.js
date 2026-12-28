@@ -23,7 +23,7 @@ const fall = new Waterfall($("pane"));
 const saved = JSON.parse(localStorage.getItem("perfect-sdr") ?? "{}");
 const wish = { frequency: 0, mode: "USB", width: null, squelch: null, agc: "medium", reduction: false, notch: false, blanker: false, fine: false,
   sound: false, ...saved.wish };
-let station = null, band = 0, socket = null, state = {}, signals = [], refused = 0, tuned = false, tries = 0, resting = false;
+let station = null, band = 0, socket = null, state = {}, signals = [], refused = 0, tuned = false, tries = 0, resting = false, away = "";
 
 function save() {
   const { agc, reduction, notch, blanker, fine } = wish;
@@ -48,10 +48,18 @@ const isIn = (hz) => hz >= state.low && hz <= state.high;
 /** The part of the band that is open to visitors. */
 const edges = () => state.open?.length ? [state.open[0][0], state.open.at(-1)[1]] : [state.low, state.high];
 
+const REASONS = {
+  full: "The station is full. This page tries again by itself.",
+  many: "Too many pages from your network are open already. This page tries again by itself.",
+  blocked: "The owner of the station does not let you listen.",
+  over: "You have used your listening time of today. It begins again at midnight UTC.",
+  idle: "The station is full and nothing was touched here for a while, so somebody else has got the place. Press Play to come back.",
+};
+
 /** What lasts: the reason why there is nothing to hear. */
 function trouble() {
-  if (!socket || socket.full) return socket?.full ? "The station is full. This page tries again by itself."
-    : tries > 1 ? "The station does not answer. This page tries again by itself." : "";
+  if (away) return REASONS[away];
+  if (!socket) return tries > 1 ? "The station does not answer. This page tries again by itself." : "";
   if (!state.ready && state.since < Date.now() - 6000) return "The radio of the station does not answer now.";
   if (state.ready && !isIn(wish.frequency)) return "The frequency is not in the band any more. Choose another one.";
   if (state.home === false) return "The owner uses the radio right now, so the band may change.";
@@ -171,7 +179,7 @@ function connect() {
   mine.onmessage = ({ data }) => mine === socket && (typeof data === "string" ? hear(JSON.parse(data)) : receive(new DataView(data)));
   mine.onclose = () => {
     if (mine !== socket) return;
-    if (!mine.full) socket = null;
+    socket = null;
     // Not all at the same time when the station comes back.
     if (!resting) connect.later = setTimeout(connect, Math.min(2 ** tries++, 20) * 1000 * (0.7 + Math.random() * 0.6));
     show();
@@ -190,7 +198,15 @@ function send() {
 }
 
 function hear(message) {
-  if (message.type === "full") socket.full = true;
+  if (message.type === "away") {
+    away = message.why;
+    // Trying again helps only if somebody else goes.
+    resting = away !== "full" && away !== "many";
+    if (resting && player.on) {
+      player.finish();
+      player.stop();
+    }
+  }
   if (message.type === "signals") {
     // In the order of the band, so that the lines do not change places all the time.
     signals = message.signals.sort((a, b) => a.frequency - b.frequency);
@@ -199,6 +215,7 @@ function hear(message) {
   }
   if (message.type === "state") {
     tries = 0;
+    away = "";
     const moved = message.low !== undefined && (message.low !== state.low || message.high !== state.high);
     state = { ...message, since: message.ready === state.ready ? state.since : Date.now() };
     // Nothing more may come that would show the reason.
@@ -499,10 +516,21 @@ document.addEventListener("keydown", (e) => {
   does();
 });
 
+// Whoever does something keeps the place when the station is full.
+let shown = 0;
+for (const does of ["pointerdown", "keydown"]) {
+  document.addEventListener(does, () => {
+    if (Date.now() - shown < 60e3 || socket?.readyState !== WebSocket.OPEN) return;
+    shown = Date.now();
+    socket.send("{}");
+  });
+}
+
 // Nobody looks: only the sound comes. Without sound too, the place goes to somebody else after a while.
 let rest;
 function wake() {
   resting = false;
+  away = "";
   connect();
 }
 document.addEventListener("visibilitychange", () => {

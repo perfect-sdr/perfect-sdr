@@ -10,11 +10,12 @@ use std::net::{Ipv4Addr, SocketAddr, TcpStream};
 use std::time::{Duration, Instant};
 
 use perfect_sdr_engine::{Access, Connection, Engine, Mode, Settings};
-use perfect_sdr_remote::{Decoder, Wave};
+use perfect_sdr_remote::{Decoder, Office, Wave};
 use perfect_sdr_station::Station;
 use perfect_sdr_station::config::Config;
 use perfect_sdr_station::web::Public;
 use serde_json::{Value, json};
+use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::{Message, WebSocket, client};
 
 /// A whistle in narrow FM, 1 kHz.
@@ -72,13 +73,25 @@ struct Browser {
     bytes: usize,
     state: Value,
     signals: Value,
-    full: bool,
+    /// Why this one had to go.
+    away: Option<String>,
 }
 
 impl Browser {
     fn open(address: SocketAddr) -> Self {
+        Self::open_for(address, "192.0.2.1")
+    }
+
+    /// As a program in front of the page would bring somebody.
+    fn open_for(address: SocketAddr, visitor: &str) -> Self {
         let stream = TcpStream::connect(address).unwrap();
-        let (socket, _) = client(format!("ws://{address}/listen?band=0"), stream).unwrap();
+        let mut request = format!("ws://{address}/listen?band=0")
+            .into_client_request()
+            .unwrap();
+        // Only the last one is from that program.
+        let named = format!("198.51.100.7, {visitor}").parse().unwrap();
+        request.headers_mut().insert("x-forwarded-for", named);
+        let (socket, _) = client(request, stream).unwrap();
         socket
             .get_ref()
             .set_read_timeout(Some(Duration::from_millis(50)))
@@ -92,7 +105,7 @@ impl Browser {
             bytes: 0,
             state: Value::Null,
             signals: Value::Null,
-            full: false,
+            away: None,
         }
     }
 
@@ -154,7 +167,7 @@ impl Browser {
                     match message["type"].as_str().unwrap() {
                         "state" => self.state = message,
                         "signals" => self.signals = message,
-                        "full" => self.full = true,
+                        "away" => self.away = message["why"].as_str().map(Into::into),
                         other => panic!("{other}"),
                     }
                 }
@@ -295,7 +308,7 @@ fn an_app_can_take_the_band_and_gives_it_back() {
 
 #[test]
 fn a_full_station_says_so_and_a_place_becomes_free() {
-    let station = station("listeners = 2");
+    let station = station("listeners = 2\neach = 9");
     let address = station.page().unwrap();
     let first = Browser::open(address);
     let _second = Browser::open(address);
@@ -304,7 +317,7 @@ fn a_full_station_says_so_and_a_place_becomes_free() {
         assert!(start.elapsed() < Duration::from_secs(5));
     }
     let mut third = Browser::open(address);
-    third.wait("no place", |b| b.full);
+    third.wait("no place", |b| b.away.as_deref() == Some("full"));
     drop(first);
     while station.listeners() == 2 {
         assert!(start.elapsed() < Duration::from_secs(10));
@@ -348,4 +361,52 @@ fn the_page_is_small_and_loads_nothing_from_elsewhere() {
         let (head, _) = get(address, path, "");
         assert!(head.starts_with("HTTP/1.1 4"), "{path}: {head}");
     }
+}
+
+#[test]
+fn the_owner_sees_who_listens_and_sends_them_away() {
+    let station = station("each = 2");
+    let page = station.page().unwrap();
+    let mut first = Browser::open_for(page, "192.0.2.1");
+    first.wish(STATION, "NFM", true);
+    first.wait("sound", |b| b.sound.len() > 4800);
+    let mut second = Browser::open_for(page, "192.0.2.1");
+    second.wish(STATION, "NFM", false);
+    second.wait("the picture", |b| !b.rows.is_empty());
+    let mut third = Browser::open_for(page, "192.0.2.1");
+    third.wait("no place", |b| b.away.as_deref() == Some("many"));
+    let mut other = Browser::open_for(page, "192.0.2.2");
+    other.wish(STATION, "NFM", false);
+    other.wait("the picture", |b| !b.rows.is_empty());
+
+    let address = format!("127.0.0.1:{}", station.address().port());
+    let mut office = Office::open(&address, PASSWORD, Default::default(), None).unwrap();
+    let mut look = || office.ask("overview", Value::Null).unwrap()["station"]["page"].clone();
+    let told = look();
+    let first_one = &told["listeners"][0];
+    assert_eq!(first_one["address"], "192.0.2.1");
+    assert_eq!(first_one["frequency"], STATION);
+    assert_eq!(
+        (&first_one["sound"], &first_one["band"]),
+        (&json!(true), &json!("2 m"))
+    );
+    assert_eq!(told["listeners"].as_array().unwrap().len(), 3);
+    assert_eq!(told["days"][0]["most"], 3);
+
+    let whom = first_one["id"].clone();
+    office.ask("block", json!({"whom": whom})).unwrap();
+    for browser in [&mut first, &mut second] {
+        browser.wait("the end", |b| b.away.as_deref() == Some("blocked"));
+    }
+    assert!(other.away.is_none());
+    let mut again = Browser::open_for(page, "192.0.2.1");
+    again.wait("no way in", |b| b.away.as_deref() == Some("blocked"));
+    let told = office.ask("overview", Value::Null).unwrap()["station"]["page"].clone();
+    assert_eq!(told["blocked"][0]["address"], "192.0.2.1");
+    office
+        .ask("allow", json!({"address": "192.0.2.1"}))
+        .unwrap();
+    let mut again = Browser::open_for(page, "192.0.2.1");
+    again.wish(STATION, "NFM", false);
+    again.wait("the picture", |b| !b.rows.is_empty());
 }

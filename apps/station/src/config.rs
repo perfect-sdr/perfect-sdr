@@ -21,6 +21,8 @@ pub const ALL: &str = "all";
 pub const PLANS: &str = "station-recordings.json";
 /// The file with those whom the owner lets in, beside it.
 pub const USERS: &str = "station-users.json";
+/// Whom the owner has blocked on the public page, and its numbers.
+pub const VISITORS: &str = "station-visitors.json";
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Config {
@@ -214,8 +216,12 @@ tailscale_key = \"\"
 # password. It is off until the lines below stand here without the # in front. Visitors only listen: they cannot move the
 # band and never transmit. Before others can reach it from the internet, one port of the router has to lead to it.
 #[public]
+#on = true
 #port = 7389
 #listeners = 10                # most people at the same time
+#each = 3                      # most of them from one address
+#minutes = 0                   # most listening from one address in a day, 0 is no limit
+#idle = 60                     # when all places are taken, who has touched nothing for so many minutes gives the place away
 #open = [\"amateur\"]           # what they may hear; also \"amateur americas\", \"amateur asia-pacific\", \"broadcast\", \"cb\"
 #                              # or a range in kHz such as \"7000-7200\". In many countries other services may not be shared.
 #title = \"\"                    # the rest is shown on the page, each only if it is not empty
@@ -356,6 +362,10 @@ tailscale_key = \"\"
             file: None,
             public: match table.get("public") {
                 None => None,
+                // The app switches it off without forgetting the rest.
+                Some(Value::Table(table)) if table.get("on") == Some(&Value::Boolean(false)) => {
+                    None
+                }
                 Some(Value::Table(table)) => Some(Public::read(table)?),
                 Some(_) => return Err("[public] has to be a section".into()),
             },

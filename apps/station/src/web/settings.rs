@@ -3,10 +3,12 @@
 //! The section `[public]` of the settings.
 
 use std::net::{IpAddr, Ipv4Addr};
+use std::time::Duration;
 
 use perfect_sdr_engine::{MAX_CORRECTION, Mode, SAMPLE_RATES};
 use toml::{Table, Value};
 
+use super::guard::Limits;
 use super::ranges::Ranges;
 use crate::config::{only, string};
 
@@ -21,6 +23,9 @@ pub struct Public {
     pub port: u16,
     /// Most people at the same time.
     pub listeners: usize,
+    pub limits: Limits,
+    /// Programs in front of the page on other computers, which say whom they bring.
+    pub behind: Vec<IpAddr>,
     pub open: Ranges,
     /// What the page says about the station, each part only if it is not empty.
     pub about: About,
@@ -61,9 +66,14 @@ pub struct Band {
 impl Public {
     pub fn read(table: &Table) -> Result<Self, String> {
         let known = [
+            "on",
             "listen",
             "port",
             "listeners",
+            "each",
+            "minutes",
+            "idle",
+            "behind",
             "open",
             "title",
             "callsign",
@@ -77,10 +87,21 @@ impl Public {
         ];
         only(table, &known)?;
         let word = |name| string(table, name, "").map(|t| t.trim().to_string());
-        let whole = |name: &str, usual: i64, most: i64| match table.get(name) {
+        let number = |name: &str, usual: i64, least: i64, most: i64| match table.get(name) {
             None => Ok(usual),
-            Some(v) => (v.as_integer().filter(|n| (1..=most).contains(n)))
-                .ok_or(format!("{name} has to be a number from 1 to {most}")),
+            Some(v) => (v.as_integer().filter(|n| (least..=most).contains(n)))
+                .ok_or(format!("{name} has to be a number from {least} to {most}")),
+        };
+        let whole = |name: &str, usual: i64, most: i64| number(name, usual, 1, most);
+        let minutes = |count: i64| Duration::from_secs(count as u64 * 60);
+        let behind = match table.get("behind") {
+            None => Vec::new(),
+            Some(all) => {
+                let all = all.as_array().into_iter().flatten();
+                let all = all.map(|a| a.as_str()?.parse::<IpAddr>().ok());
+                all.collect::<Option<_>>()
+                    .ok_or("behind has to be a list of addresses such as [\"192.168.1.5\"]")?
+            }
         };
         let bands = match table.get("band") {
             Some(Value::Array(all)) if !all.is_empty() => all,
@@ -100,6 +121,14 @@ impl Public {
                 .map_err(|_| "listen has to be an address such as \"0.0.0.0\"")?,
             port: whole("port", DEFAULT_PORT.into(), 65_535)? as u16,
             listeners: whole("listeners", 10, MOST_LISTENERS as i64)? as usize,
+            limits: Limits {
+                each: whole("each", 3, MOST_LISTENERS as i64)? as usize,
+                daily: Some(number("minutes", 0, 0, 1440)?)
+                    .filter(|m| *m > 0)
+                    .map(minutes),
+                idle: minutes(whole("idle", 60, 1440)?),
+            },
+            behind,
             open: match table.get("open") {
                 None => Ranges::default(),
                 Some(Value::Array(words)) => {
@@ -122,7 +151,8 @@ impl Public {
         })
     }
 
-    pub(crate) fn check(&self) -> Result<(), String> {
+    /// Whether a page can be made with it.
+    pub fn check(&self) -> Result<(), String> {
         for band in &self.bands {
             let half = f64::from(band.sample_rate) / 2.0;
             let (low, high) = (band.center - half, band.center + half);
