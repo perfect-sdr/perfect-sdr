@@ -179,7 +179,7 @@ impl Scope {
         for row in self.rows.range(from.min(to)..=to) {
             if (row.center, row.rate, row.levels.len()) == (band.0, band.1, sums.len()) {
                 sums.iter_mut()
-                    .zip(&row.levels)
+                    .zip(&*row.levels)
                     .for_each(|(s, l)| *s += power(l));
                 count += 1.0;
             }
@@ -360,7 +360,7 @@ mod tests {
             let frame = SpectrumFrame {
                 center: row.center,
                 sample_rate: 960_000,
-                levels: row.levels.clone(),
+                levels: row.levels.to_vec(),
             };
             scope.push_row(frame);
         }

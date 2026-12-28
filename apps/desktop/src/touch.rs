@@ -167,6 +167,10 @@ impl Station {
         if !handle && !self.measuring.on && !edge {
             return false;
         }
+        if edge && !handle && !self.measuring.on {
+            self.hold_edge(device);
+            return true;
+        }
         self.press(device, position, 1);
         self.is_dragging()
     }

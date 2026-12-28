@@ -753,13 +753,14 @@ The microphone can only be switched on by hand, in the app.
 | Find any function, setting, band or memory | Ctrl+K (Cmd+K on a Mac), then type a part of its name. Also takes a frequency, or a value such as `volume 40` |
 | Menu bar on a Mac | Everything common is also in the menus at the top of the screen, with the usual keys such as Cmd+, for the settings and Cmd+1 to Cmd+7 for the screens |
 | Tune | Click in the spectrum or waterfall. The bright strip under the mouse shows how much would be heard |
+| Move the receiver | Drag its channel in the spectrum or waterfall. At the edge of the picture the band comes along |
 | Step to the next channel | Mouse wheel over the spectrum, or the arrow keys |
 | Listen to a signal you missed | Right mouse button on it in the waterfall, Listen from here |
 | Go back and ahead in time | Left and right arrow keys, or drag the seconds beside the waterfall; Shift and the mouse wheel; End for the present |
 | Enter a frequency | Type it in MHz, then Enter |
 | Change one digit | Mouse wheel over the digit, or click its upper or lower half |
 | Change the filter width | Drag an edge of the channel in the spectrum |
-| Move along the band | Switch on Navigator under View and drag the strip below the waterfall. The receiver keeps its frequency; further away than the radio receives at once it is silent, and a button leads back |
+| Move along the band | Drag in the spectrum or waterfall beside the receiver, or switch on Navigator under View and drag the strip below the waterfall. The receiver keeps its frequency; further away than the radio receives at once it is silent, and a button leads back |
 | Make weak signals brighter or darker | Floor and Contrast under View, or switch on Level scale there and drag the scale beside the waterfall |
 | Make a box larger or smaller | Drag the border between two boxes; double-click it for the usual size |
 | Divide spectrum and waterfall | Drag the frequency scale between them |

@@ -43,6 +43,7 @@ use crate::modules;
 use crate::online_logs::{self, OnlineLogs};
 use crate::orbit::{SATELLITES, Sky};
 use crate::own::{self, Owns};
+use crate::pan::Held;
 use crate::passes::{self, Watch};
 use crate::phone::Phone;
 use crate::playback::Player;
@@ -1058,6 +1059,8 @@ enum Drag {
     Scroll(&'static str, Pixels, Pixels),
     /// A box to measure in, see `measure.rs`.
     Box,
+    /// The selected receiver or the whole band, see `pan.rs`.
+    Band(Held),
     /// The map of the screen, held here.
     Globe(Point<Pixels>),
     /// Something on a QSL card, see `cards.rs`.
@@ -1697,7 +1700,10 @@ impl Station {
         if looks && self.ticks.is_multiple_of(40) {
             self.look_for_sticks();
         }
-        if self.ticks.is_multiple_of(2) {
+        self.at(At::Front, Self::follow_band);
+        // The landscape glides.
+        let glides = self.is_on("3D view") && self.radios.iter().any(|r| r.running);
+        if self.ticks.is_multiple_of(2) || glides {
             cx.notify();
         }
     }
@@ -3416,11 +3422,25 @@ impl Station {
             self.dragging = Some(Drag::Box);
         } else if self.on_edge(device, position) {
             self.dragging = Some(Drag::Edge(device));
-        } else if let Some(hz) = self.frequency_at(device, position)
-            && let Some(hz) = self.pick_digital(device, hz)
-        {
-            self.tune_radio(device, hz);
+        } else if let Some(held) = self.grab_band(device, position) {
+            self.dragging = Some(Drag::Band(held));
         }
+    }
+
+    /// The band or the receiver that is being dragged.
+    pub fn held_band(&self) -> Option<Held> {
+        match self.dragging {
+            Some(Drag::Band(held)) => Some(held),
+            _ => None,
+        }
+    }
+
+    pub fn hold_band(&mut self, held: Held) {
+        self.dragging = Some(Drag::Band(held));
+    }
+
+    pub fn hold_edge(&mut self, device: usize) {
+        self.dragging = Some(Drag::Edge(device));
     }
 
     pub fn hold_bar(&mut self, name: &'static str, y: Pixels) {
@@ -3457,6 +3477,7 @@ impl Station {
         match drag {
             Drag::Slider(slider) => self.slide(slider, position),
             Drag::Box => self.pull_box(position),
+            Drag::Band(held) => self.pull_band(held, position),
             Drag::Part => self.drag_part(position),
             Drag::Scroll(name, from, place) => self.pull_bar(name, place, position.y - from),
             Drag::Level(_, from, floor) => {
@@ -3513,6 +3534,7 @@ impl Station {
         match self.dragging.take() {
             Some(Drag::Border(_) | Drag::Axis(_)) => self.save(),
             Some(Drag::Box) => self.drop_box(),
+            Some(Drag::Band(held)) => self.drop_band(held),
             Some(Drag::Part) => self.drop_part(),
             // The sound follows when the waterfall is where it should be.
             Some(Drag::Time(device, ..)) => {

@@ -20,6 +20,7 @@ mod on_air;
 mod online_logs;
 mod outgoing;
 mod own;
+mod pan;
 mod radio;
 mod radios;
 mod reader;

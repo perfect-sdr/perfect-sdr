@@ -398,7 +398,7 @@ const TEXTS: &[(&str, &str)] = &[
     ),
     (
         "Spectrum window",
-        "Minus and plus change how much of the band you see. Stop pauses only this radio. Maximize shows only this radio. The cross disconnects it. Click in the spectrum to tune.",
+        "Minus and plus change how much of the band you see. Stop pauses only this radio. Maximize shows only this radio. The cross disconnects it. Click in the spectrum or in the waterfall to tune. Drag the selected receiver to another frequency, or drag beside it to move along the band.",
     ),
     (
         "Spectrum menu",

@@ -2685,7 +2685,7 @@
 "Midway Island" = "Midway Adası"
 "Mine" = "Benim"
 "Minimize" = "Küçült"
-"Minus and plus change how much of the band you see. Stop pauses only this radio. Maximize shows only this radio. The cross disconnects it. Click in the spectrum to tune." = "Eksi ve artı, bandın ne kadarını gördüğünü değiştirir. Durdur yalnızca bu radyoyu durdurur. Büyüt yalnızca bu radyoyu gösterir. Çarpı bağlantısını keser. Ayarlamak için spektruma tıkla."
+"Minus and plus change how much of the band you see. Stop pauses only this radio. Maximize shows only this radio. The cross disconnects it. Click in the spectrum or in the waterfall to tune. Drag the selected receiver to another frequency, or drag beside it to move along the band." = "Eksi ve artı, bandın ne kadarını gördüğünü değiştirir. Durdur yalnızca bu radyoyu durdurur. Büyüt yalnızca bu radyoyu gösterir. Çarpı bağlantısını keser. Ayarlamak için spektruma veya şelaleye tıkla. Seçili alıcıyı başka bir frekansa sürükle ya da bantta ilerlemek için onun yanından tutup sürükle."
 "Minutes" = "Dakika"
 "Missing" = "Eksik"
 "Mixed" = "Karışık"

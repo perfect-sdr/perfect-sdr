@@ -2685,7 +2685,7 @@
 "Midway Island" = "Midway"
 "Mine" = "Meins"
 "Minimize" = "Minimieren"
-"Minus and plus change how much of the band you see. Stop pauses only this radio. Maximize shows only this radio. The cross disconnects it. Click in the spectrum to tune." = "Minus und Plus ändern, wie viel vom Band du siehst. Stopp hält nur dieses Radio an. Maximieren zeigt nur dieses Radio. Das Kreuz trennt es. Klicke ins Spektrum, um abzustimmen."
+"Minus and plus change how much of the band you see. Stop pauses only this radio. Maximize shows only this radio. The cross disconnects it. Click in the spectrum or in the waterfall to tune. Drag the selected receiver to another frequency, or drag beside it to move along the band." = "Minus und Plus ändern, wie viel vom Band du siehst. Stopp hält nur dieses Radio an. Maximieren zeigt nur dieses Radio. Das Kreuz trennt es. Klicke ins Spektrum oder in den Wasserfall, um abzustimmen. Ziehe den ausgewählten Empfänger auf eine andere Frequenz, oder ziehe daneben, um dich im Band zu bewegen."
 "Minutes" = "Minuten"
 "Missing" = "Fehlt"
 "Mixed" = "Gemischt"

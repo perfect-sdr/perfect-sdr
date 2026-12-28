@@ -20,7 +20,7 @@ const WIDTH: f32 = 252.0;
 /// So close to an edge of the box in pixels, the mouse moves the edge.
 const CLOSE: f32 = 5.0;
 /// Less than this far, the mouse was only clicked.
-const STILL: f32 = 4.0;
+pub const STILL: f32 = 4.0;
 /// Narrower parts are examined with this width in Hz, which leaves room for the noise beside a signal.
 const NARROWEST: f64 = 600.0;
 

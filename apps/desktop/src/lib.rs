@@ -61,6 +61,7 @@ mod orbit_data;
 mod outgoing;
 mod own;
 mod own_awards;
+mod pan;
 mod panels;
 mod passes;
 mod phone;
