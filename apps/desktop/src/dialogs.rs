@@ -251,6 +251,7 @@ fn all_items(page: &str, way: &str) -> Vec<(&'static str, Item)> {
             (space_weather::STORM, Check),
             (space_weather::BLACKOUT, Check),
             (space_weather::AURORA, Check),
+            (crate::broadcast::ON_SCOPE, Check),
             ("Map", Heading),
             (solar_layers::AURORA, Check),
             (solar_layers::ABSORPTION, Check),
@@ -1310,6 +1311,7 @@ dim(crate::phone::KINDS)
             _ if let Some(all) = crate::country_data::entries(name) => return all,
             _ if let Some(all) = crate::ft8::needed::entries(name) => return all,
             _ if let Some(all) = crate::handheld::entries(name) => return all,
+            _ if let Some(all) = crate::broadcast::entries(name) => return all,
             _ => {
                 return crate::log_tools::entries(name)
                     .or_else(|| crate::log_table::entries(name))

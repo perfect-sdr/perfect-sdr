@@ -6,6 +6,7 @@
 //! `input`, which clicks and types in the window like a hand, so nothing in the app is out of reach.
 
 mod awards;
+mod broadcasts;
 mod countries;
 mod handheld;
 #[path = "log_commands.rs"]
@@ -114,6 +115,7 @@ const TOOLS: &[Tool] = &[
     measure::TOOL,
     spots::TOOL,
     handheld::TOOL,
+    broadcasts::TOOL,
     online_logs::TOOL,
     log_commands::CONTEST_TOOL,
     tool(
@@ -1478,7 +1480,7 @@ const CHANGED_CONTACT: &[(&str, &str, &str)] = contact_arguments!(
 );
 
 /// The switches that are off at the start; [`ON`] has the others.
-const OFF: [&str; 58] = [
+const OFF: [&str; 59] = [
     crate::log_sound::KEEP,
     crate::weather::TURN,
     crate::space_weather::OPENS,
@@ -1487,6 +1489,7 @@ const OFF: [&str; 58] = [
     crate::space_weather::AURORA,
     crate::solar_layers::AURORA,
     crate::solar_layers::ABSORPTION,
+    crate::broadcast::HERE,
     crate::tailscale::ON,
     crate::sharing::ON,
     crate::sharing::MAY_SEND,
@@ -1956,6 +1959,7 @@ impl Station {
             "measure" => return self.measure_command(given),
             "spots" => return self.spots_command(given),
             "handheld" => return self.handheld_command(given),
+            "broadcasts" => return self.broadcasts_command(given),
             "transmit" => return self.transmit_command(given),
             "setup" => {
                 let (action, groups) = (given.text("action")?, given.text("groups")?);

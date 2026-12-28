@@ -407,6 +407,7 @@ impl Station {
     }
 
     pub fn update_propagation(&mut self) {
+        self.update_broadcasts();
         let text = if self.propagation.load(now(), &self.wanted_files()) {
             "Loading the propagation data"
         } else {

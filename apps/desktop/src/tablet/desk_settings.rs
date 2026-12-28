@@ -166,6 +166,10 @@ const ABOUT: &[(&str, &str)] = &[
     ),
     // Propagation
     (
+        crate::broadcast::ON_SCOPE,
+        "Names of the stations that send now, at their frequencies.",
+    ),
+    (
         "Propagation data",
         "By itself loads new numbers every half hour, and the rest while it is shown.",
     ),

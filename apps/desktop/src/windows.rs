@@ -73,11 +73,14 @@ pub enum Module {
     /// Who is on the air, as a list and beside the scale of a band.
     Spots,
     BandMap,
+    /// Which shortwave stations send when.
+    Schedule,
 }
 
 impl Module {
     /// All but the radios.
-    const BOXES: [Module; 26] = [
+    const BOXES: [Module; 27] = [
+        Module::Schedule,
         Module::Spots,
         Module::BandMap,
         Module::Controls,
@@ -174,6 +177,7 @@ impl Module {
             Module::Talk => "Talk",
             Module::Spots => "Spots",
             Module::BandMap => "Band map",
+            Module::Schedule => crate::broadcast::TITLE,
         }
     }
 
@@ -204,6 +208,7 @@ impl Module {
             Module::Talk => "radio",
             Module::Spots => "tag",
             Module::BandMap => "scale",
+            Module::Schedule => "listen",
         }
     }
 
@@ -225,6 +230,7 @@ impl Module {
                 Module::SunChart,
                 Module::SolarCycle,
                 Module::Beacons,
+                Module::Schedule,
             ],
             Screen::Scan => &[Module::Panorama, Module::Found, Module::ScanControls],
             Screen::Sstv => &[Module::Picture],
@@ -275,6 +281,7 @@ impl Module {
             Module::Talk => (400.0, 780.0),
             Module::Spots => (980.0, 620.0),
             Module::BandMap => (300.0, 860.0),
+            Module::Schedule => (1320.0, 720.0),
         }
     }
 
@@ -820,6 +827,7 @@ impl Station {
             Module::Talk => self.talk(cx).into_any_element(),
             Module::Spots => self.spot_list(cx).into_any_element(),
             Module::BandMap => self.band_map_box(cx),
+            Module::Schedule => self.broadcast_part(cx).into_any_element(),
         }
     }
 
