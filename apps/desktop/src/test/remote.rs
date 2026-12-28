@@ -96,7 +96,9 @@ fn goes_back_and_measures_on_the_computer_of_the_station(cx: &mut TestAppContext
     app.call("radio", json!({"action": "connect", "radio": address}));
     app.call("receiver", json!({"frequency_hz": 145.5e6, "mode": "NFM"}));
     app.until("the station is not heard", hears);
-    app.wait(4.0);
+    // The signal takes real time to arrive, and `wait` only moves the clock of the app.
+    std::thread::sleep(std::time::Duration::from_secs(4));
+    app.wait(0.5);
     app.call("rewind", json!({"seconds_ago": 2}));
     app.until("it stays in the present", |s| {
         let all = s["radios"].as_array().unwrap();
