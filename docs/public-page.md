@@ -280,6 +280,14 @@ link = "https://valley.example:7389"
 The page then has a list **More stations** with their bands, distance and free places. Those that have the frequency you listen to come first, with the strength of the signal there, so visitors find who hears
 it best. One press goes there with the same frequency and mode.
 
+**All on one page**, or `/stations` behind the address, shows all of them together:
+
+- **One frequency, several stations:** press one station, then another. The frequency stays, so visitors hear at once who receives it best. The keys 1 to 9 do the same.
+- **Map:** where the stations are, whom they read in FT8 and FT4, and where it is night.
+- **Who is heard where:** each callsign with its strength at every station.
+
+To be heard there too, the other station has to name yours in its own list, or in `[public.sites]`. Until then it is only a link. A page with `https://` cannot play a station without encryption.
+
 Your station asks the others every 30 seconds while somebody looks, so visitors tell the others nothing before they go there. Pages of other programs can stand in the list too, but only as a link. The colour works for the widgets and the
 badge as well. One that is too dark to be read is made lighter.
 

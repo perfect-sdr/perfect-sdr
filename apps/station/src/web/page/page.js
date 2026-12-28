@@ -355,6 +355,7 @@ function showOthers() {
     return { other, has, above: signal?.above ?? 0 };
   });
   all.sort((a, b) => !!b.has - !!a.has || b.above - a.above);
+  $("many").href = "/stations#" + new URLSearchParams({ f: +khz(wish.frequency, 3), m: wish.mode });
   $("friends").replaceChildren(...all.map(({ other, has, above }) => {
     const line = document.createElement("div"), link = document.createElement("a");
     const part = (name, text) => Object.assign(document.createElement(name), { textContent: text });

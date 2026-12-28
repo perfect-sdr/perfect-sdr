@@ -138,6 +138,11 @@ impl Public {
         let name = name.trim_end_matches('.').to_ascii_lowercase();
         let name = name.strip_prefix("www.").unwrap_or(&name);
         let named = |wanted: &str| self.sites.iter().find(|s| s.0 == wanted);
+        // The stations of a club play each other on their pages without another word.
+        let is_friend = |f: &Friend| f.host().eq_ignore_ascii_case(name);
+        if named(name).is_none() && self.stations.iter().any(is_friend) {
+            return Some((name.into(), usize::MAX));
+        }
         let found = named(name).or_else(|| named(ANY))?;
         Some((name.into(), found.1.unwrap_or(usize::MAX)))
     }

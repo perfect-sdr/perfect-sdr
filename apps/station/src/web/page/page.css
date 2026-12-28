@@ -125,3 +125,24 @@ dl { display: grid; gap: 10px } dt { font-size: 13px } dd { margin: 0; color: #f
 #friends a:hover { background: #2b2b2b }
 #friends small, #friends em { flex: 0 0 100%; font-size: 12px; color: #a3a3a3; font-style: normal }
 #friends em { color: var(--accent) }
+.many .sides { flex: 1; display: grid; gap: 10px; grid-template-columns: 380px minmax(0, 1fr); grid-template-rows: auto 1fr; grid-template-areas: "compare place" "compare around" }
+#compare { grid-area: compare } #place { grid-area: place } #around { grid-area: around }
+#map { width: 100%; height: 440px; border-radius: 10px; cursor: pointer }
+.many #frequency { height: 50px; font-size: 30px }
+.many .list button { gap: 10px; min-height: 48px }
+.many .list button:disabled { opacity: .55; cursor: default }
+.many .list small { color: #a3a3a3; font-size: 12px }
+.many .list i { margin-left: auto }
+.many .list a { align-self: center; padding: 8px; font-size: 13px }
+.many .list .on b { color: var(--accent) }
+.many .list output { font-size: 13px; font-variant-numeric: tabular-nums; margin-left: 4px }
+kbd { font: inherit; font-size: 12px; color: #a3a3a3; width: 14px; flex: none }
+.scroll { overflow: auto; max-height: 520px }
+#calls { border-collapse: collapse; width: 100%; font-size: 14px }
+#calls th { text-align: left; font-weight: 400; padding: 5px 8px 5px 0; border-top: 1px solid #2e2e2e }
+#calls tr:first-child th { border: 0; color: #a3a3a3; font-size: 13px }
+#calls td { padding: 5px 8px; border-top: 1px solid #2e2e2e; font-variant-numeric: tabular-nums; white-space: nowrap }
+#calls .best { color: var(--accent); font-weight: 700 }
+#calls th button { background: none; padding: 0; font-weight: 700; color: #fff }
+#calls small { display: block; color: #a3a3a3; font-size: 12px }
+@media (max-width: 900px) { .many .sides { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: "compare" "place" "around" } #map { height: 300px } }

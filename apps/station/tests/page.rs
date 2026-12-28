@@ -630,11 +630,14 @@ fn a_club_shows_its_other_stations_and_its_color() {
     // Dark blue cannot be read on the dark page.
     let style = get(page, "/page.css", "").1;
     assert!(style.contains("--link: #") && !style.contains("#0000ff"));
-    assert!(
-        get(other.page().unwrap(), "/stations.json", "")
-            .0
-            .contains("404")
-    );
+    let alone = other.page().unwrap();
+    for path in ["/stations.json", "/stations"] {
+        assert!(get(alone, path, "").0.contains("404"), "{path}");
+    }
+    assert!(get(page, "/stations", "").1.contains("/stations.js"));
+    // Those that it names may play this one on their pages, and nobody else.
+    assert!(Browser::open_from(page, "192.0.2.1", "&site=127.0.0.1").is_some());
+    assert!(Browser::open_from(page, "192.0.2.1", "&site=club.example").is_none());
 }
 
 #[test]

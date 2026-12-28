@@ -65,7 +65,7 @@ const LETTER: usize = 16 * 1024;
 const LONGEST: usize = 4096;
 
 /// The files, each with its type.
-const FILES: [(&str, &str, &str); 11] = [
+const FILES: [(&str, &str, &str); 13] = [
     (
         "/page.css",
         "text/css; charset=utf-8",
@@ -87,6 +87,12 @@ const FILES: [(&str, &str, &str); 11] = [
         include_str!("page/widget-page.js"),
     ),
     ("/widgets.js", SCRIPT, include_str!("page/widgets.js")),
+    ("/stations.js", SCRIPT, include_str!("page/stations.js")),
+    (
+        "/land.txt",
+        "text/plain; charset=utf-8",
+        include_str!("../../../desktop/assets/land.txt"),
+    ),
     ("/words.js", SCRIPT, include_str!("page/words.js")),
     (
         "/icon.svg",
@@ -112,6 +118,7 @@ const LARGEST: u64 = 1 << 20;
 const HTML: &str = "text/html; charset=utf-8";
 const WIDGET: &str = include_str!("page/widget.html");
 const MAKER: &str = include_str!("page/widgets.html");
+const MANY: &str = include_str!("page/stations.html");
 /// Only the page itself shows it in a frame.
 const FRAMES: &str = "'self'";
 
@@ -132,6 +139,8 @@ struct Shared {
     /// The page of the small widgets, and the one that makes the lines for other websites.
     widget: String,
     maker: String,
+    /// All stations of a club at once.
+    many: String,
     bands: Vec<(Sender<Visitor>, Arc<AtomicUsize>, Arc<Peek>)>,
     /// What the station has read in each band.
     decodes: Vec<Arc<Decodes>>,
@@ -197,6 +206,7 @@ impl Server {
             index: with_names(INDEX, &public),
             widget: with_names(WIDGET, &public),
             maker: with_names(MAKER, &public),
+            many: with_names(MANY, &public),
             decodes: public.bands.iter().map(|_| Arc::default()).collect(),
             bands,
             guard: Arc::new(guard),
@@ -748,7 +758,9 @@ fn answer(
             }
             open_json(told.to_string())
         }
-        "/stations.json" if let Some(stations) = &shared.stations => open_json(stations.json()),
+        "/stations.json" if let Some(stations) = &shared.stations => {
+            open_json(stations.json(asked(&request, "read") == Some("1")))
+        }
         "/decodes.json" => open_json(shared.read(&request)),
         "/badge.svg" => {
             let mut answer = file(&request, "image/svg+xml", shared.badge().into(), FRAMES);
@@ -770,6 +782,9 @@ fn answer(
             file(&request, HTML, shared.widget.clone().into(), "*")
         }
         "/widgets" => file(&request, HTML, shared.maker.clone().into(), FRAMES),
+        "/stations" if shared.stations.is_some() => {
+            file(&request, HTML, shared.many.clone().into(), FRAMES)
+        }
         "/labels.json" => file(&request, "application/json", shared.labels(), FRAMES),
         "/logo" => match &shared.logo {
             Some((kind, picture)) => file(&request, kind, picture.clone(), FRAMES),

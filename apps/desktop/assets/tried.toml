@@ -398,6 +398,13 @@ page = "features/public-page"
 
 [[feature]]
 group = "On the air"
+name = "Comparing stations, with a map"
+proven = false
+about = "Tried in a browser with made-up signals and stations, not with real ones yet."
+page = "features/public-page"
+
+[[feature]]
+group = "On the air"
 name = "Widgets for other websites"
 proven = false
 about = "Tried in a browser with made-up signals, never on a real website."

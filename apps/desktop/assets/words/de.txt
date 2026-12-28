@@ -10726,3 +10726,6 @@
 "Several stations on one public page" = "Mehrere Stationen auf einer öffentlichen Seite"
 "Of buttons and links, written as #4f9de0. A dark one is made lighter so that it can be read." = "Von Knöpfen und Links, geschrieben als #4f9de0. Eine dunkle wird heller gemacht, damit man sie lesen kann."
 "Addresses of the public pages of other stations, such as those of your club, with spaces between them. Visitors see their bands, free places and distance, and which of them hears the same frequency better, and go there with one press. Your station asks them, so your visitors tell the others nothing." = "Adressen der öffentlichen Seiten anderer Stationen, etwa der deines Vereins, mit Leerzeichen dazwischen. Besucher sehen ihre Bänder, freien Plätze und Entfernung und welche dieselbe Frequenz besser hört, und kommen mit einem Druck dorthin. Deine Station fragt sie, deine Besucher verraten den anderen also nichts."
+
+"Comparing stations, with a map" = "Stationen vergleichen, mit Karte"
+"Tried in a browser with made-up signals and stations, not with real ones yet." = "In einem Browser mit erfundenen Signalen und Stationen ausprobiert, noch nicht mit echten."

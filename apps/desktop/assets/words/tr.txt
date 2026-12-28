@@ -10726,3 +10726,6 @@
 "Several stations on one public page" = "Tek herkese açık sayfada birden çok istasyon"
 "Of buttons and links, written as #4f9de0. A dark one is made lighter so that it can be read." = "Düğmelerin ve bağlantıların rengi, #4f9de0 gibi yazılır. Koyu bir renk okunabilsin diye açılır."
 "Addresses of the public pages of other stations, such as those of your club, with spaces between them. Visitors see their bands, free places and distance, and which of them hears the same frequency better, and go there with one press. Your station asks them, so your visitors tell the others nothing." = "Diğer istasyonların, örneğin kulübünün, herkese açık sayfalarının adresleri, aralarında boşlukla. Ziyaretçiler onların bantlarını, boş yerlerini, uzaklığını ve aynı frekansı hangisinin daha iyi duyduğunu görür, tek basışla oraya geçer. Onlara senin istasyonun sorar, yani ziyaretçilerin diğerlerine hiçbir şey söylemez."
+
+"Comparing stations, with a map" = "İstasyonları karşılaştırma, haritayla"
+"Tried in a browser with made-up signals and stations, not with real ones yet." = "Tarayıcıda uydurma sinyaller ve istasyonlarla denendi, henüz gerçekleriyle denenmedi."

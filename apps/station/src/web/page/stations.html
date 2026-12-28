@@ -1,0 +1,36 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>{title}: All stations</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/page.css">
+<script type="module" src="/stations.js"></script>
+</head>
+<body class="many">
+<header>
+  <h1 data-t="All stations"></h1>
+  <a href="/">{title}</a>
+  <span class="gap"></span>
+  <label class="pick"><span class="hidden" data-t="Language"></span>
+    <select id="language"><option value="en">English</option><option value="de">Deutsch</option><option value="tr">Türkçe</option></select></label>
+</header>
+<p id="notice" role="status" hidden></p>
+<div class="sides">
+  <section class="card" id="compare"><h2 data-t="One frequency, several stations"></h2>
+    <div class="line"><label class="gap"><span class="hidden" data-t="Frequency in kHz"></span><input id="frequency" inputmode="decimal" autocomplete="off"></label>
+      <label><span class="hidden" data-t="Mode"></span><select id="mode"></select></label>
+      <button id="stop" class="c" data-t="Stop" hidden></button></div>
+    <div class="slide"><span data-t="Volume"></span><input id="volume" type="range" min="0" max="100"></div>
+    <p class="dim" data-t="Press a station to hear it, then another one: the frequency stays. The keys 1 to 9 do the same."></p>
+    <div id="all" class="list"></div></section>
+  <section class="card" id="place"><h2 data-t="Map"></h2><canvas id="map" role="img"></canvas><p id="under" class="dim"></p></section>
+  <section class="card" id="around"><div class="line"><h2 data-t="Who is heard where"></h2><span class="gap"></span><button id="shared" class="c" data-t="Only by several"></button></div>
+    <div class="scroll"><table id="calls"></table></div><p id="nothing" class="dim" data-t="Nothing was read yet. FT8 comes every 15 seconds."></p></section>
+</div>
+<noscript>This page needs JavaScript.</noscript>
+</body>
+</html>
