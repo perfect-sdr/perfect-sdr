@@ -9,6 +9,7 @@ use perfect_sdr_logbook::band_of;
 use super::quick_log::{LINE, TYPED, short};
 use super::*;
 use crate::borders::{Border, Part};
+use crate::cluster::list::BELOW_LISTEN;
 use crate::own::made_as;
 use crate::phone::log::{day_words, joined};
 use crate::screen::mhz;
@@ -121,6 +122,9 @@ impl Station {
     }
 
     fn switch_beside(&mut self, name: &'static str) {
+        if name == BELOW_LISTEN {
+            return self.toggle(name);
+        }
         let shown = match name {
             RECEIVER => self.has_receiver_part(),
             _ => self.has_beside(name),
@@ -141,12 +145,14 @@ impl Station {
             ("Receiver", "dsp", RECEIVER, self.has_receiver_part()),
             ("Transmit", "tx", SEND, self.has_beside(SEND)),
             ("Log", "log", LOG, self.has_beside(LOG)),
+            self.below_waterfall(),
         ];
         // Those whose module was left out are only there while they are open.
         let parts = parts.into_iter().filter(|(_, _, name, on)| match *name {
             _ if *on => true,
             SEND => self.has_module(Screen::Transmit),
             LOG => self.has_module(Screen::Logbook),
+            BELOW_LISTEN => self.has_module(Screen::Spots),
             _ => true,
         });
         let buttons: Vec<_> = parts
@@ -257,6 +263,7 @@ impl Station {
                 self.quick_box("Callsign you hear", 23.0, 20, cx)
                     .flex_none(),
             )
+            .children(self.here_chip(cx))
             .children(self.log_understood(cx))
             .child(self.log_buttons(cx))
             .when(roomy, |d| d.child(self.last_contacts(cx)))
@@ -425,6 +432,7 @@ impl Station {
                 s.edit(LINE);
                 s.quick_add();
             })))
+            .children(self.spot_this(44.0, cx))
     }
 
     fn last_contacts(&self, cx: &mut Context<Self>) -> Div {

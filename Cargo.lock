@@ -5194,6 +5194,7 @@ dependencies = [
  "perfect-sdr-entity",
  "perfect-sdr-handheld",
  "perfect-sdr-logbook",
+ "perfect-sdr-notify",
  "perfect-sdr-orbit",
  "perfect-sdr-orbit-data",
  "perfect-sdr-propagation",
@@ -5243,8 +5244,10 @@ name = "perfect-sdr-cluster"
 version = "0.0.0"
 dependencies = [
  "perfect-sdr-wait",
+ "regex",
  "roxmltree",
  "serde_json",
+ "toml 1.2.3+spec-1.1.0",
 ]
 
 [[package]]
@@ -5308,6 +5311,23 @@ dependencies = [
  "serde_json",
  "socket2",
  "uuid",
+]
+
+[[package]]
+name = "perfect-sdr-notify"
+version = "0.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "core-foundation",
+ "jni 0.22.5",
+ "objc2-avf-audio",
+ "objc2-foundation 0.3.2",
+ "ring",
+ "rustls",
+ "rustls-platform-verifier",
+ "serde_json",
+ "uuid",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

@@ -369,7 +369,8 @@ impl Station {
         for name in sync::SECRETS {
             add(self.text(name), "(secret)");
         }
-        for password in self.distant.passwords.values() {
+        let nodes = self.cluster.book.passwords.values();
+        for password in self.distant.passwords.values().chain(nodes) {
             add(password, "(secret)");
         }
         add(self.text(remote::PASSWORD), "(secret)");

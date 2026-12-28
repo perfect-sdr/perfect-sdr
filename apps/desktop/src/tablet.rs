@@ -39,6 +39,12 @@ mod satellites;
 mod scan;
 mod settings;
 mod sheets;
+mod spot_alarms;
+mod spot_console;
+mod spot_list;
+mod spot_maps;
+mod spot_nodes;
+pub mod spot_parts;
 mod spots;
 mod tools;
 mod weather_page;
@@ -115,7 +121,7 @@ pub struct Tablet {
     pub ahead: bool,
     /// The satellite that was followed before QO-100.
     before: Option<usize>,
-    globes: [Globe; 4],
+    globes: [Globe; 5],
     /// The map in the settings that finds the grid locator.
     place: Globe,
     /// When the wheel moved the page of the settings, which has a map on it.
@@ -204,6 +210,16 @@ pub enum Sheet {
     /// The node of the DX cluster, and a spot of one's own.
     Cluster,
     SendSpot,
+    /// The own filters, the look of the list, and what belongs to one spot.
+    SpotFilters,
+    SpotColumns,
+    EarlierSpots,
+    ParkSpot,
+    /// One own node.
+    Node,
+    /// The alarms for spots, and one of them.
+    Alarms,
+    Alarm,
     /// Which contacts count for the awards, and files of them.
     AwardDays,
     AwardRow,
@@ -231,6 +247,12 @@ impl Tablet {
         self.sheet = Some(sheet);
     }
 
+    /// Opens a sheet that belongs to no button.
+    pub fn open_alone(&mut self, sheet: Sheet) {
+        self.opener = "";
+        self.sheet = Some(sheet);
+    }
+
     /// Whether something lies over the screen, so that nothing behind it has to move for the keyboard.
     pub fn covers(&self) -> bool {
         self.on && self.sheet.is_some()
@@ -238,7 +260,12 @@ impl Tablet {
 
     /// Whether the screen has a map that fingers move.
     pub fn has_globe(&self, screen: Screen) -> bool {
-        let maps = [Screen::Satellites, Screen::Logbook, Screen::Propagation];
+        let maps = [
+            Screen::Satellites,
+            Screen::Logbook,
+            Screen::Propagation,
+            Screen::Spots,
+        ];
         self.on && self.page.is_none() && maps.contains(&screen)
     }
 
@@ -246,7 +273,8 @@ impl Tablet {
         &mut self.globes[match screen {
             Screen::Logbook => 0,
             Screen::Propagation => 1,
-            Screen::Awards => 3,
+            Screen::Awards => 4,
+            Screen::Spots => 3,
             _ => 2,
         }]
     }
@@ -1267,12 +1295,20 @@ impl Station {
             ),
             Sheet::LogContact => (Stands::Below("contact menu"), 330.0, self.contact_sheet(cx)),
             Sheet::ScanMode => (Stands::Middle, 420.0, self.scan_sheet(cx)),
-            Sheet::Cluster => (Stands::Middle, 560.0, self.cluster_sheet(cx)),
-            Sheet::SendSpot => (
-                Stands::BelowRight("send spot"),
-                380.0,
-                self.send_spot_sheet(cx),
-            ),
+            Sheet::SendSpot => {
+                let stands = match self.tablet.opener {
+                    key @ ("send spot" | "spot this") => Stands::BelowRight(key),
+                    _ => Stands::Middle,
+                };
+                (stands, 400.0, self.send_spot_sheet(cx))
+            }
+            Sheet::SpotFilters | Sheet::SpotColumns | Sheet::EarlierSpots | Sheet::ParkSpot => {
+                (Stands::Middle, 600.0, self.spot_sheet(sheet, cx))
+            }
+            Sheet::Cluster => (Stands::Middle, 620.0, self.nodes_sheet(cx)),
+            Sheet::Node => (Stands::Middle, 620.0, self.node_sheet(cx)),
+            Sheet::Alarms => (Stands::Middle, 660.0, self.alarms_sheet(cx)),
+            Sheet::Alarm => (Stands::Middle, 660.0, self.spot_alarm_sheet(cx)),
             Sheet::AwardDays => (
                 Stands::Below(crate::awards::DAYS),
                 360.0,
@@ -1553,7 +1589,14 @@ mod tests {
             (Screen::Logbook, None, Sheet::LogModes),
             (Screen::Scan, None, Sheet::ScanMode),
             (Screen::Spots, None, Sheet::Cluster),
+            (Screen::Spots, None, Sheet::Node),
+            (Screen::Spots, None, Sheet::Alarms),
+            (Screen::Spots, None, Sheet::Alarm),
             (Screen::Spots, None, Sheet::SendSpot),
+            (Screen::Spots, None, Sheet::SpotFilters),
+            (Screen::Spots, None, Sheet::SpotColumns),
+            (Screen::Spots, None, Sheet::EarlierSpots),
+            (Screen::Spots, None, Sheet::ParkSpot),
             (Screen::Logbook, None, Sheet::Person),
             (Screen::Handhelds, None, Sheet::HandheldBackups),
             (Screen::Handhelds, None, Sheet::HandheldSettings),

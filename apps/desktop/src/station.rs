@@ -592,6 +592,11 @@ pub enum Slider {
     /// How little of the band is shown.
     Zoom,
     Speed,
+    /// Of the sound of an alarm, and of the voice that reads it.
+    Alarm,
+    Speech,
+    SpeechSpeed,
+    SpeechPitch,
 }
 
 impl Slider {
@@ -617,6 +622,10 @@ impl Slider {
             Self::Position => "Place in the recording",
             Self::Zoom => "Zoom",
             Self::Speed => "Speed of the waterfall",
+            Self::Alarm => cluster::ways::SOUND_LEVEL,
+            Self::Speech => cluster::ways::SPEECH_LEVEL,
+            Self::SpeechSpeed => cluster::ways::SPEECH_SPEED,
+            Self::SpeechPitch => cluster::ways::SPEECH_PITCH,
         };
         name.into()
     }
@@ -748,7 +757,8 @@ pub const FORM: [&str; 12] = [
 pub const SENT_MHZ: &str = "Sent on MHz";
 
 /// Switches that are on at the start.
-pub const ON: [&str; 51] = [
+pub const ON: [&str; 52] = [
+    cluster::ways::NOTIFY,
     crate::chart::GREY,
     crate::chart::SUN,
     crate::log_table::DETAILS,
@@ -1091,6 +1101,10 @@ enum Drag {
     Globe(Point<Pixels>),
     /// Something on a QSL card, see `cards.rs`.
     Part,
+    /// The right edge of a column of the DX spots, from here and with this width.
+    Column(cluster::list::Column, Pixels, f32),
+    /// A part of the scale of this band map, see `cluster/maps.rs`.
+    BandMap(usize),
 }
 
 /// The text that was copied, in this app or in another one.
@@ -1193,6 +1207,8 @@ impl Station {
                 (cluster::CALL, String::new()),
                 (cluster::COMMENT, String::new()),
                 (cluster::LINE, String::new()),
+                (cluster::maps::MAPS, String::new()),
+                (cluster::console::ANNOUNCE, String::new()),
                 (broadcast::FIND, String::new()),
                 (transmit::TEXT, String::new()),
                 (transmit::SHIFT, String::new()),
@@ -1235,6 +1251,13 @@ impl Station {
             ])
             .into_iter()
             .chain(rotor::TEXTS.map(|name| (name, String::new())))
+            .chain(cluster::list::TEXTS.map(|name| (name, String::new())))
+            .chain(cluster::filters::TYPED.map(|name| (name, String::new())))
+            .chain(cluster::deeds::TYPED.map(|name| (name, String::new())))
+            .chain(cluster::alarms::TEXTS.map(|name| (name, String::new())))
+            .chain(cluster::nodes::TEXTS.map(|name| (name, String::new())))
+            .chain(cluster::ways::TEXTS.map(|(name, text)| (name, text.into())))
+            .chain(cluster::mail::TEXTS.map(|(name, text)| (name, text.into())))
             .chain(crate::sat::texts())
             .chain(crate::lookup::texts())
             .chain(crate::handheld::TEXTS.map(|(name, text)| (name, text.into())))
@@ -1295,7 +1318,10 @@ impl Station {
                 (Slider::PassTime, 50.0),
                 (Slider::Main, 100.0),
                 (Slider::Radio, 50.0),
-            ]),
+            ])
+            .into_iter()
+            .chain(cluster::ways::LEVELS)
+            .collect(),
             editing: None,
             options: HashMap::from([
                 ("Delay", "Normal"),
@@ -1369,16 +1395,25 @@ impl Station {
                 (cluster::SOURCE, "All"),
                 (cluster::AGE, "30 min"),
                 (cluster::WORTH, "All"),
+                (cluster::SET, "All"),
+                (cluster::PLAN, "Region 1"),
+                (cluster::console::VIEW, cluster::console::SPOTS),
+                (cluster::maps::BESIDE, "1"),
                 (broadcast::BAND, "All"),
                 (broadcast::LANGUAGE, "All"),
                 (broadcast::ORDER, broadcast::ORDERS[0]),
             ])
             .into_iter()
             .chain(rotor::OPTIONS)
+            .chain(cluster::list::OPTIONS)
             .chain(crate::sat::options())
             .chain(crate::handheld::OPTIONS)
             .chain(crate::digital::OPTIONS)
             .chain(crate::sstv_send::OPTIONS)
+            .chain(cluster::alarms::OPTIONS)
+            .chain(cluster::nodes::OPTIONS)
+            .chain(cluster::ways::OPTIONS)
+            .chain(cluster::mail::OPTIONS)
             .chain(crate::lookup::options())
             .chain(crate::forecast::OPTIONS)
             .chain(crate::chart::OPTIONS)
@@ -2357,6 +2392,7 @@ impl Station {
         self.popup = None;
         self.menu = None;
         self.hint = None;
+        self.cluster.list.menu = None;
         self.editing = None;
         self.entry.clear();
         if sends {
@@ -2450,6 +2486,8 @@ impl Station {
         self.keep_unfinished_weather(None);
         self.radios.clear();
         self.transceiver.close();
+        self.write_spots();
+        self.close_alerts();
         self.sat.tuning.second.close();
         self.antenna.close();
         self.close_handheld();
@@ -3556,6 +3594,8 @@ impl Station {
             Drag::Box => self.pull_box(position),
             Drag::Band(held) => self.pull_band(held, position),
             Drag::Part => self.drag_part(position),
+            Drag::Column(column, from, width) => self.drag_column(column, position.x - from, width),
+            Drag::BandMap(map) => self.pull_map(map, position.y),
             Drag::Scroll(name, from, place) => self.pull_bar(name, place, position.y - from),
             Drag::Level(_, from, floor) => {
                 let moved = f32::from(position.y - from);
@@ -3598,6 +3638,11 @@ impl Station {
         }
     }
 
+    /// Begins to change the width of a column of the DX spots.
+    pub fn hold_column(&mut self, column: cluster::list::Column, x: Pixels, width: f32) {
+        self.dragging = Some(Drag::Column(column, x, width));
+    }
+
     pub fn hold_globe(&mut self, position: Point<Pixels>) {
         self.dragging = Some(Drag::Globe(position));
     }
@@ -3607,12 +3652,25 @@ impl Station {
         self.dragging = Some(Drag::Part);
     }
 
+    /// The scale of a band map is in the hand.
+    pub fn hold_map(&mut self, map: usize) {
+        self.dragging = Some(Drag::BandMap(map));
+    }
+
+    pub fn dragged_map(&self) -> Option<usize> {
+        match self.dragging {
+            Some(Drag::BandMap(map)) => Some(map),
+            _ => None,
+        }
+    }
+
     pub fn released(&mut self) {
         match self.dragging.take() {
             Some(Drag::Border(_) | Drag::Axis(_)) => self.save(),
             Some(Drag::Box) => self.drop_box(),
             Some(Drag::Band(held)) => self.drop_band(held),
             Some(Drag::Part) => self.drop_part(),
+            Some(Drag::BandMap(_)) => self.drop_map(),
             // The sound follows when the waterfall is where it should be.
             Some(Drag::Time(device, ..)) => {
                 let time = self.radio(device).and_then(|r| r.scope.borrow().past());
@@ -3705,7 +3763,9 @@ impl Station {
                         }
                         rotor::TURN => self.turn_antenna_as_typed(),
                         _ if crate::handheld::FORM.contains(&field) => self.save_typed_channel(),
-                        cluster::CALL | cluster::COMMENT => self.send_typed_spot(),
+                        cluster::CALL | cluster::COMMENT | cluster::deeds::QSX => {
+                            self.send_typed_spot()
+                        }
                         cluster::LINE => self.send_typed_line(),
                         crate::sat::maps::AT => self.go_to_typed_time(),
                         _ if together::FIELDS.contains(&field) => self.add_typed_station(),
@@ -3731,6 +3791,9 @@ impl Station {
                     self.clear_form();
                     return;
                 }
+                "up" | "down" if field == cluster::LINE => {
+                    return self.earlier_command(key.key == "up");
+                }
                 "tab" if crate::sat::lists::is_field(field) => {
                     return self.next_satellite_field(field, key.modifiers.shift);
                 }
@@ -3753,6 +3816,8 @@ impl Station {
                     | own::NEW
                     | cluster::CALL
                     | cluster::ALARM
+                    | cluster::list::LEFT_OUT
+                    | cluster::filters::WITHOUT
                     | crate::lookup::FIND
                     | crate::lookup::TEST
                     | crate::country_data::CALL
@@ -3845,6 +3910,7 @@ impl Station {
             }
             if self.hint.take().is_none()
                 && self.menu.take().is_none()
+                && self.cluster.list.menu.take().is_none()
                 && self.popup.take().is_none()
                 && !self.tablet.close()
                 && !self.leave_signal()
@@ -3855,6 +3921,9 @@ impl Station {
             return;
         }
         if self.dialog.is_some() {
+            return;
+        }
+        if self.spot_key(key) {
             return;
         }
         if self.screen == Screen::Logbook && self.log_key(event, cx) {

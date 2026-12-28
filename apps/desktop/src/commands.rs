@@ -19,6 +19,9 @@ mod sat_maps;
 mod sat_sources;
 mod sat_tables;
 mod sat_tuning;
+mod spot_alarms;
+mod spot_list;
+mod spot_maps;
 mod spots;
 mod world_map;
 
@@ -1535,7 +1538,9 @@ const CHANGED_CONTACT: &[(&str, &str, &str)] = contact_arguments!(
 );
 
 /// The switches that are off at the start; [`ON`] has the others.
-const OFF: [&str; 65] = [
+const OFF: [&str; 89] = [
+    cluster::maps::OWN,
+    cluster::overview::HEARD,
     crate::orbit::BODIES,
     crate::chart::SQUARES,
     crate::log_sound::KEEP,
@@ -1565,6 +1570,28 @@ const OFF: [&str; 65] = [
     cluster::SWITCH,
     cluster::SKIMMERS,
     cluster::POTA,
+    cluster::WEB,
+    cluster::WWFF,
+    cluster::alarms::CLEAR,
+    cluster::list::NO_DOUBTFUL,
+    cluster::list::KEEP_MODE,
+    cluster::list::TURNS,
+    cluster::list::SPLITS,
+    cluster::list::ZERO,
+    cluster::list::STRIPES,
+    cluster::list::COLORED,
+    cluster::list::BELOW_LISTEN,
+    cluster::list::BELOW_LOG,
+    cluster::ways::SPEAK,
+    cluster::ways::MAIL,
+    cluster::ways::LIGHT,
+    cluster::ways::NETWORK,
+    cluster::ways::SPELL,
+    cluster::ways::PHONETIC,
+    cluster::mail::TOKEN,
+    cluster::nodes::NEXT,
+    cluster::nodes::MINE,
+    cluster::nodes::PERSON,
     crate::transmit::ON_AIR,
     crate::ft8::READ,
     crate::ft8::REPORT,
@@ -1603,7 +1630,11 @@ const OFF: [&str; 65] = [
     sound::SWAPPED,
 ];
 
-pub const SLIDERS: [(&str, Slider); 11] = [
+pub const SLIDERS: [(&str, Slider); 15] = [
+    (cluster::ways::SOUND_LEVEL, Slider::Alarm),
+    (cluster::ways::SPEECH_LEVEL, Slider::Speech),
+    (cluster::ways::SPEECH_SPEED, Slider::SpeechSpeed),
+    (cluster::ways::SPEECH_PITCH, Slider::SpeechPitch),
     (transceiver::send::LEVEL, Slider::Radio),
     (sound::MAIN, Slider::Main),
     ("Noise reduction", Slider::Reduction),
@@ -1655,6 +1686,19 @@ fn find<T>(
 struct Given<'a>(&'a Arguments);
 
 impl Given<'_> {
+    /// Refuses values of a wrong kind, also those that the chosen action does not need.
+    fn check(&self, tool: &Tool) -> Result<(), String> {
+        for (name, kind, _) in tool.arguments {
+            match *kind {
+                "string" => drop(self.text(name)?),
+                "number" => drop(self.number(name)?),
+                "boolean" => drop(self.truth(name)?),
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
     fn get<T>(
         &self,
         name: &str,

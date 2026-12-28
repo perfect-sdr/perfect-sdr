@@ -17,7 +17,7 @@ use crate::station::{Screen, date_at, now};
 use crate::tablet::quick_log;
 
 /// Asks for the callsign, sends these spots, and passes on every line that comes.
-fn node(spots: &'static str) -> (String, Receiver<String>) {
+pub(super) fn node(spots: &'static str) -> (String, Receiver<String>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap().to_string();
     let (sender, heard) = channel();
@@ -40,7 +40,7 @@ fn node(spots: &'static str) -> (String, Receiver<String>) {
 }
 
 /// Gives everybody this answer and passes on what was asked for.
-fn service(answer: String) -> (String, Receiver<String>) {
+pub(super) fn service(answer: String) -> (String, Receiver<String>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = format!("http://{}", listener.local_addr().unwrap());
     let (sender, asked) = channel();
@@ -64,7 +64,7 @@ fn service(answer: String) -> (String, Receiver<String>) {
 
 /// Waits until so many spots are there.
 #[track_caller]
-fn known(app: &mut Running, count: usize) -> Value {
+pub(super) fn known(app: &mut Running, count: usize) -> Value {
     app.until("spots", |_| true);
     for _ in 0..800 {
         let state = app.call("spots", json!({}));
@@ -79,7 +79,11 @@ fn known(app: &mut Running, count: usize) -> Value {
 
 /// Lets the app go on until this is there, but not for ever.
 #[track_caller]
-fn waits<T>(app: &mut Running, what: &str, mut look: impl FnMut(&mut Running) -> Option<T>) -> T {
+pub(super) fn waits<T>(
+    app: &mut Running,
+    what: &str,
+    mut look: impl FnMut(&mut Running) -> Option<T>,
+) -> T {
     let limit = Instant::now() + Duration::from_secs(120);
     loop {
         std::thread::sleep(Duration::from_millis(20));
@@ -102,7 +106,7 @@ fn alarm(app: &mut Running) -> String {
 }
 
 #[track_caller]
-fn hears(heard: &Receiver<String>, wanted: &str) {
+pub(super) fn hears(heard: &Receiver<String>, wanted: &str) {
     let limit = Instant::now() + Duration::from_secs(60);
     let left = || limit.saturating_duration_since(Instant::now());
     while heard.recv_timeout(left()).expect(wanted) != wanted {}
@@ -114,7 +118,7 @@ const SPOTS: &str = "DX de Q2XYZ:     14025.0  Q1DX         CW up 2\r\n\
     DX de Q2XYZ:      7150.0  Q5ABC        SSB\r\n";
 
 /// An app with the callsign that is connected to the made-up node.
-fn connected(cx: &mut TestAppContext, device: Device) -> (Running, Receiver<String>) {
+pub(super) fn connected(cx: &mut TestAppContext, device: Device) -> (Running, Receiver<String>) {
     let (address, heard) = node(SPOTS);
     let mut app = Running::start(cx, device);
     let values = json!({
@@ -254,7 +258,7 @@ fn parks_and_reports_are_asked_for(cx: &mut TestAppContext) {
          mode=\"FT8\" sNR=\"-12\"/></receptionReports>"
     ));
     let mut app = Running::start(cx, Device::Ipad);
-    app.look(|s| s.cluster.servers = [pota, reporter]);
+    app.look(|s| (s.cluster.servers.pota, s.cluster.servers.reporter) = (pota, reporter));
     app.wait(1.0);
     // Nothing is asked before it is turned on.
     assert!(parks.try_recv().is_err() && reports.try_recv().is_err());
@@ -267,7 +271,7 @@ fn parks_and_reports_are_asked_for(cx: &mut TestAppContext) {
         .as_array()
         .unwrap()
         .iter()
-        .map(|s| &s["place"])
+        .flat_map(|s| [&s["place"], &s["grid"]])
         .collect();
     assert!(places.contains(&&json!("Made-up Forest")) && places.contains(&&json!("JO40")));
     // No more than four letters of the locator leave the computer.
@@ -298,7 +302,7 @@ fn who_hears_me_is_listed(cx: &mut TestAppContext) {
     ));
     for device in [Device::Computer, Device::Iphone] {
         let mut app = Running::start(cx, device);
-        app.look(|s| s.cluster.servers[1] = reporter.clone());
+        app.look(|s| s.cluster.servers.reporter = reporter.clone());
         let values = json!({"Callsign": "Q0ABC", "PSK Reporter": "Who hears me"});
         app.call("set", json!({"values": values}));
         app.call("show", json!({"screen": "DX spots"}));
@@ -361,7 +365,7 @@ fn the_band_map_is_zoomed_and_pressed(cx: &mut TestAppContext) {
     app.call("spots", json!({"band": "20 m"}));
     app.call("show", json!({"screen": "DX spots"}));
     app.wait(0.2);
-    let bounds = app.look(|s| s.cluster.map_bounds());
+    let bounds = app.look(|s| s.cluster.maps.bounds());
     assert!(bounds.size.height > px(400.0), "{bounds:?}");
     // The scale at the left is only a place, the names are beside it.
     let at = |part: f32| {
@@ -427,7 +431,10 @@ fn what_is_new_for_the_logbook_shows(cx: &mut TestAppContext) {
         let worth = |call: &str, hz: f64| {
             let all = state["spots"].as_array().unwrap();
             let same = |s: &&Value| s["call"] == call && s["frequency_hz"] == hz;
-            all.iter().find(same).unwrap()["worked"].clone()
+            all.iter()
+                .find(same)
+                .unwrap_or_else(|| panic!("{call} {hz} {state:#}"))["worked"]
+                .clone()
         };
         assert_eq!(worth("DL0XYZ", 14.195e6), "In log");
         assert_eq!(worth("DL0XYZ", 14.025e6), "New mode");
@@ -447,7 +454,11 @@ fn what_is_new_for_the_logbook_shows(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_antenna_turns_to_a_spot(cx: &mut TestAppContext) {
     let mut app = Running::start(cx, Device::Computer);
-    let (address, _heard) = node(COUNTRIES);
+    // The node adds where the receiver is.
+    let clock = crate::station::clock_at(now()).replace(':', "");
+    let heard = format!("JA0XYZ       SSB     {}Z JO40", &clock[..4]);
+    let spots = COUNTRIES.replace("JA0XYZ       SSB", &heard);
+    let (address, _heard) = node(spots.leak());
     let values = json!({"Callsign": "Q0ABC", "Cluster address": address, "DX cluster": true});
     app.call("set", json!({"values": values}));
     known(&mut app, 6);
@@ -460,7 +471,7 @@ fn the_antenna_turns_to_a_spot(cx: &mut TestAppContext) {
     app.until("a command", |_| !told.lock().unwrap().is_empty());
     let line = told.lock().unwrap()[0].clone();
     let azimuth: f64 = line.split(' ').nth(1).unwrap().parse().unwrap();
-    // Japan is north-east of Turkey.
+    // Japan is north-east of Turkey, and who heard it is in the north-west.
     assert!((40.0..70.0).contains(&azimuth), "{line}");
     // A callsign that belongs to no country.
     assert!(app.try_call("spots", turn("Q1ABC")).is_err());

@@ -229,6 +229,10 @@ pub struct Callbook {
 }
 
 impl Callbook {
+    pub fn version(&self) -> u64 {
+        self.version
+    }
+
     /// What a callbook said does not hold any more.
     fn forget(&mut self, source: Source) {
         for answers in self.kept.values_mut() {
@@ -922,6 +926,20 @@ impl Station {
             person: Rc::new(all),
             sources,
         })
+    }
+
+    /// The state and the county of a station, if a callbook was asked for it before. Fast enough for thousands of
+    /// spots, so older contacts are not searched.
+    pub fn state_and_county(&self, call: &str) -> (String, String) {
+        if !self.was_looked_up(call) {
+            return Default::default();
+        }
+        let person = self.in_callbooks(call);
+        person.map_or_else(Default::default, |p| (p.state.clone(), p.county.clone()))
+    }
+
+    pub fn was_looked_up(&self, call: &str) -> bool {
+        self.lookup.kept.contains_key(call)
     }
 
     /// Everything about a callsign that is known right now.

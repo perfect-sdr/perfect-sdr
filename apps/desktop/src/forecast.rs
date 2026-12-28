@@ -435,20 +435,21 @@ impl Station {
     }
 
     pub fn forecast_to_spot(&mut self) {
-        let spot = self.chosen_spot().map(|s| s.call.clone());
+        let spot = self.meant_spot().map(|s| s.call.clone());
         match spot {
             Some(call) => self.set_goal(call),
             None => self.say("There are no DX spots at the moment"),
         }
     }
 
-    /// The spot whose frequency the receiver is on, or the newest one.
-    fn chosen_spot(&self) -> Option<&perfect_sdr_cluster::Spot> {
+    /// The spot that was chosen in the list, or the one whose frequency the receiver is on, or the newest one.
+    fn meant_spot(&self) -> Option<&perfect_sdr_cluster::Spot> {
         let hz = self.receiver().map(|r| self.on_air(r));
         let shown = self.shown_spots();
         let near =
             |s: &&&perfect_sdr_cluster::Spot| hz.is_some_and(|hz| (hz - s.frequency).abs() < 500.0);
-        shown.iter().find(near).or(shown.first()).copied()
+        let tuned = || shown.iter().find(near).or(shown.first()).copied();
+        self.chosen_spot().or_else(tuned)
     }
 
     /// For a place on a map.

@@ -42,6 +42,7 @@ pub const SETTINGS: [(&str, &[(&str, &str)]); 4] = [
             ("Orbits of satellites", crate::sat::sources::PAGE),
             ("Propagation", "Propagation"),
             ("Recording", "Recording"),
+            ("Alarms", crate::cluster::ways::PAGE),
         ],
     ),
     (
@@ -189,6 +190,7 @@ impl Station {
                 parts.join(", ")
             }
             "Sync" => self.sync_short().0,
+            crate::cluster::ways::PAGE => self.alarm_count(),
             "Online logs" => self.online_short(),
             "Display" => self.option("Theme").into(),
             crate::modules::PAGE => match self.modules_left_out() {

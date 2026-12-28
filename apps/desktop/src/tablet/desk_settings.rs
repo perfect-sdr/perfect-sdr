@@ -235,6 +235,7 @@ fn about(name: &str) -> &'static str {
         .chain(crate::rotor::ABOUT)
         .chain(crate::online_logs::ABOUT)
         .chain(crate::digital::ABOUT)
+        .chain(crate::cluster::mail::about())
         .chain(crate::sat::sources::ABOUT);
     let found = all.find(|a| a.0 == name).map(|a| a.1);
     found.unwrap_or_else(|| crate::modules::about(name))

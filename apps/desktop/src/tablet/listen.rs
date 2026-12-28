@@ -43,6 +43,7 @@ impl Station {
             .child(self.panes(cx))
             .children(self.morse(cx))
             .children(self.digital_text(cx))
+            .children(self.spots_below(crate::cluster::list::BELOW_LISTEN, cx))
             .into_any_element();
         let deck = self.deck(cx).map(IntoElement::into_any_element);
         [head, panes].into_iter().chain(deck).collect()
@@ -72,7 +73,8 @@ impl Station {
                     .min_h_0()
                     .child(self.panes(cx))
                     .children(self.morse(cx))
-                    .children(self.digital_text(cx)),
+                    .children(self.digital_text(cx))
+                    .children(self.spots_below(crate::cluster::list::BELOW_LISTEN, cx)),
             )
             .children(self.beside(cx).into_iter().flatten());
         vec![head, body.into_any_element()]
@@ -236,6 +238,11 @@ impl Station {
             .child(sheet("view", "color", Sheet::View, cx))
             .child(sheet("more", "more", Sheet::More, cx))
             .child(record_button(recording).on_click(Self::act(cx, |s| s.toggle(RECORDINGS[0]))))
+            .children(
+                (!columns)
+                    .then(|| self.below_button(crate::cluster::list::BELOW_LISTEN, cx))
+                    .flatten(),
+            )
             .when(columns, |d| {
                 d.child(self.part_buttons(self.window.0 >= 1250.0, cx))
             })

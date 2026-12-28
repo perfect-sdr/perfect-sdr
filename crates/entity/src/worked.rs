@@ -298,7 +298,7 @@ fn slot(row: usize, class: Option<Class>) -> usize {
 }
 
 /// A state with its country, because WA is in the USA and in Australia.
-fn state_key(entity: Option<u16>, state: &str) -> String {
+pub fn state_key(entity: Option<u16>, state: &str) -> String {
     format!("{}:{}", entity.unwrap_or(0), state.to_uppercase())
 }
 

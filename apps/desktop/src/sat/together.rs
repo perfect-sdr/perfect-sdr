@@ -435,9 +435,7 @@ impl Station {
     }
 
     pub fn add_station_of_spot(&mut self, spot: &Spot) {
-        // Of a park only the name is known, of others the locator.
-        let grid = Location::from_grid(&spot.place).map_or("", |_| spot.place.as_str());
-        let done = self.put_station(None, &spot.call, grid);
+        let done = self.put_station(None, &spot.call, &spot.grid);
         self.tell(done);
     }
 

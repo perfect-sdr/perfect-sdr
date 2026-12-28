@@ -7,6 +7,7 @@ use gpui::{AnyElement, Context, Div, Edges, Pixels, SharedString, Stateful, div,
 
 use super::kit::*;
 use super::{Page, Sheet};
+use crate::cluster::ON_SCOPE;
 use crate::panels::GROUPS;
 use crate::ribbon::{AMATEUR, SERVICES};
 use crate::screen::{khz, mhz};
@@ -51,6 +52,8 @@ impl Station {
         let top = self.listen_top(cx);
         let frequency = self.frequency_box(width, cx);
         let below = self.receiver().is_some().then(|| self.listen_buttons(cx));
+        let here = self.here_chip(cx).map(|c| c.mx(px(12.0)).my(px(4.0)));
+        let below = below.map(|b| column().flex_none().children(here).child(b));
         let morse = self.morse_strip(chip, cx);
         let digital = self.digital_strip(chip, cx);
         if lies {
@@ -679,6 +682,7 @@ impl Station {
             self.switch_line("Peak hold", "Peak hold", cx),
             self.switch_line("Band plan", "Band plan", cx),
             self.switch_line("Signal names", "Signal names", cx),
+            self.switch_line(ON_SCOPE, ON_SCOPE, cx),
             self.switch_line("Shortwave stations", crate::broadcast::ON_SCOPE, cx),
             self.switch_line("Level scale", "Level scale", cx),
             self.switch_line("Overview of the band", "Navigator", cx),

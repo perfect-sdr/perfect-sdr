@@ -371,6 +371,7 @@ impl Station {
                     .child(column().flex_1().min_w_0().children(first))
                     .child(column().flex_1().min_w_0().children(second)),
             )
+            .child(self.switch_row(crate::cluster::ON_SCOPE, crate::cluster::ON_SCOPE, cx))
             .child(above("Several radios"))
             .child(
                 Self::segments("layouts", layouts, layout, cx, Self::arrange).bg(rgb(hue().panel)),

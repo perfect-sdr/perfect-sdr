@@ -149,8 +149,13 @@ impl Globe {
 impl Station {
     /// Whether the open page is a map.
     fn has_globe(&self) -> bool {
+        let spots = self.screen == Screen::Spots;
+        if spots && self.option(crate::cluster::console::VIEW) != crate::cluster::console::WORLD {
+            return self.sets_place();
+        }
         self.sets_place()
             || self.tablet.has_globe(self.screen)
+            || self.phone.on && spots && self.phone.page == Page::Home
             || self.phone.on
                 && matches!(
                     self.phone.page,
@@ -169,6 +174,7 @@ impl Station {
             Page::ContactMap => &mut self.phone.contact_globe,
             Page::AirMap => &mut self.phone.air_globe,
             Page::Award => &mut self.phone.award_globe,
+            Page::Home => &mut self.phone.spots_globe,
             _ => &mut self.phone.satellite_globe,
         }
     }

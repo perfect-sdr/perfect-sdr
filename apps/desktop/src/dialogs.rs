@@ -76,7 +76,7 @@ pub enum Item {
 /// Label of a button and what it does.
 pub type Deed = (&'static str, fn(&mut Station));
 
-pub const PAGES: [&str; 23] = [
+pub const PAGES: [&str; 24] = [
     "Station",
     modules::PAGE,
     "Radios",
@@ -90,6 +90,7 @@ pub const PAGES: [&str; 23] = [
     crate::sat::sources::PAGE,
     "Propagation",
     "Recording",
+    crate::cluster::ways::PAGE,
     "Transmit",
     digital::PAGE,
     "Sync",
@@ -398,6 +399,11 @@ fn all_items(page: &str, way: &str) -> Vec<(&'static str, Item)> {
             ("Type a frequency", Info("Digits in MHz, then Enter")),
             ("Tune up or down", Info("Arrow up, arrow down")),
             ("Next receiver", Info("Ctrl + Tab")),
+            ("Next or previous spot", Info("Alt + arrow up or down")),
+            (
+                "Next or previous new spot",
+                Info("Alt + Shift + arrow up or down"),
+            ),
             ("Mute", Info("M")),
             ("Start or stop", Info("Space")),
             ("Back 10 s", Info("Arrow left")),
@@ -444,6 +450,7 @@ fn all_items(page: &str, way: &str) -> Vec<(&'static str, Item)> {
             ),
         ],
         online_logs::PAGE => online_logs::items(way),
+        crate::cluster::ways::PAGE => crate::cluster::ways::items(way),
         crate::tried::PAGE => crate::tried::items(),
         journal::PAGE => vec![
             (
@@ -942,6 +949,7 @@ dim(crate::phone::KINDS)
             crate::remote::PAGE => crate::remote_page::WAY,
             online_logs::PAGE => online_logs::WHICH,
             crate::lookup::PAGE => crate::lookup::OPEN,
+            crate::cluster::ways::PAGE => crate::cluster::mail::PROVIDER,
             _ => sync::PLACE,
         })
     }
@@ -969,6 +977,7 @@ dim(crate::phone::KINDS)
             }
             (crate::tried::PAGE, _) => crate::tried::NOTE,
             (online_logs::PAGE, way) => online_logs::note(way),
+            (crate::cluster::ways::PAGE, _) => crate::cluster::ways::NOTE,
             ("Sync", sync::HERE) => "Everything stays on this device.",
             ("Sync", sync::ICLOUD) => {
                 "Keeps the files in the folder Perfect SDR in your iCloud Drive."
@@ -1404,6 +1413,16 @@ dim(crate::phone::KINDS)
             let mut rows: Vec<_> = all.iter().enumerate().map(choose).collect();
             let more = entry(rows.len(), "Add or change callsigns".into(), false);
             rows.push(more.on_click(Self::act(cx, |s| s.open_settings("Station"))));
+            rows
+        } else if name == crate::cluster::nodes::LIST {
+            let choose = |(i, (label, address)): (usize, (String, String))| {
+                entry(i, label.into(), self.is_chosen_node(&address))
+                    .on_click(Self::act(cx, move |s| s.use_node(&address)))
+            };
+            let all = self.node_choices().into_iter().enumerate();
+            let mut rows: Vec<_> = all.map(choose).collect();
+            let more = entry(rows.len(), "Add or change nodes".into(), false);
+            rows.push(more.on_click(Self::act(cx, Self::open_cluster)));
             rows
         } else {
             let chosen = self.option(name);

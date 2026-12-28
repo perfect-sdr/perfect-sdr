@@ -43,6 +43,9 @@ mod scan;
 mod settings;
 mod signal;
 mod sky;
+mod spot_alarms;
+mod spot_list;
+mod spot_maps;
 mod spots;
 pub mod tape;
 pub mod tools;
@@ -87,6 +90,7 @@ pub struct Phone {
     pub contact: Option<String>,
     satellite_globe: Globe,
     contact_globe: Globe,
+    spots_globe: Globe,
     air_globe: Globe,
     award_globe: Globe,
     /// The page of the shortwave stations shows its filters and not the list.
@@ -134,6 +138,18 @@ pub enum Page {
     /// Sources and filters of the DX spots, and the band map.
     SpotOptions,
     SpotMap,
+    /// One spot, the own filters and what else there is around the list.
+    Spot,
+    SpotFilters,
+    SpotColumns,
+    EarlierSpots,
+    ParkSpot,
+    SendSpot,
+    /// The alarms for spots and one of them, the nodes of the cluster and one of them.
+    SpotAlarms,
+    SpotAlarm,
+    SpotNodes,
+    SpotNode,
     /// One channel of the handheld radio, its backups, and the rest.
     HandheldChannel,
     HandheldBackups,
@@ -188,6 +204,11 @@ impl Page {
             Page::ScanBand => "scan band",
             Page::ScanRun => "scan found",
             Page::SpotOptions => "spot options",
+            Page::Spot => "spot",
+            Page::SpotFilters => "own filters",
+            Page::EarlierSpots => "earlier spots",
+            Page::SpotAlarm => "spot alarm",
+            Page::SpotNode => "spot node",
             Page::HandheldChannel => "handheld channel",
             Page::HandheldOptions => "handheld options",
             Page::PictureTune => "picture tune",
@@ -329,6 +350,8 @@ impl Station {
             Some(Page::Settings) => "Settings",
             Some(Page::Recordings) => "Recordings",
             Some(Page::AirMap) => "Map",
+            Some(Page::SpotAlarms) => "Alarms",
+            Some(Page::SpotNodes) => "Nodes",
             Some(Page::ScanRun) => "Scan",
             None if self.phone.page == Page::Home => "Tools",
             None => home,
@@ -554,6 +577,16 @@ impl Station {
             Page::ScanOptions => self.scan_options(cx),
             Page::SpotOptions => self.spot_options(cx),
             Page::SpotMap => self.spot_map(cx),
+            Page::Spot => self.spot_page(cx),
+            Page::SpotFilters => self.spot_filters_page(cx),
+            Page::SpotColumns => self.spot_columns_page(cx),
+            Page::EarlierSpots => self.earlier_page(cx),
+            Page::ParkSpot => self.park_page(cx),
+            Page::SendSpot => self.send_spot_page(cx),
+            Page::SpotAlarms => self.spot_alarms_page(cx),
+            Page::SpotAlarm => self.spot_alarm_page(cx),
+            Page::SpotNodes => self.spot_nodes_page(cx),
+            Page::SpotNode => self.spot_node_page(cx),
             Page::HandheldChannel => self.handheld_channel_page(cx),
             Page::HandheldBackups => self.handheld_backups_page(cx),
             Page::HandheldOptions => self.handheld_options_page(cx),
@@ -964,6 +997,16 @@ mod tests {
         ];
         let log = [Edit, Contact, ContactMap, LogOptions];
         let scan = [ScanBand, ScanHeard, ScanRun, ScanOptions];
+        let spots = [
+            SpotOptions,
+            SpotMap,
+            Spot,
+            SpotFilters,
+            SpotColumns,
+            EarlierSpots,
+            ParkSpot,
+            SendSpot,
+        ];
         let air = [
             AirBand,
             AirMap,
@@ -981,7 +1024,7 @@ mod tests {
             (Screen::Satellites, &sky[..]),
             (Screen::Logbook, &log),
             (Screen::Scan, &scan),
-            (Screen::Spots, &[SpotOptions, SpotMap]),
+            (Screen::Spots, &spots),
             (
                 Screen::Handhelds,
                 &[HandheldChannel, HandheldBackups, HandheldOptions],

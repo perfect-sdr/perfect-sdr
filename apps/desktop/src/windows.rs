@@ -18,6 +18,7 @@ use gpui::{
 
 use crate::borders::Part;
 use crate::choice::At;
+use crate::cluster::maps;
 use crate::config::Place;
 use crate::orbit::SATELLITES;
 use crate::reader;
@@ -73,7 +74,8 @@ pub enum Module {
     Talk,
     /// Who is on the air, as a list and beside the scale of a band.
     Spots,
-    BandMap,
+    /// One of the band maps, counted from 0.
+    BandMap(usize),
     /// Which shortwave stations send when.
     Schedule,
     /// One more satellite, by its number. The followed one is in the parts above.
@@ -85,7 +87,7 @@ impl Module {
     const BOXES: [Module; 27] = [
         Module::Schedule,
         Module::Spots,
-        Module::BandMap,
+        Module::BandMap(0),
         Module::Controls,
         Module::Receivers,
         Module::Memories,
@@ -139,12 +141,17 @@ impl Module {
     pub fn key(self) -> String {
         match self {
             Module::Radio(device) => format!("radio {device}"),
+            Module::BandMap(map) if map > 0 => format!("band map {}", map + 1),
             Module::Satellite(number) => format!("satellite {number}"),
             other => other.title().to_lowercase(),
         }
     }
 
     pub fn from_key(key: &str) -> Option<Self> {
+        let map = key.strip_prefix("band map ").and_then(|n| n.parse().ok());
+        if let Some(number) = map.filter(|n| (2..=maps::MOST).contains(n)) {
+            return Some(Module::BandMap(number - 1));
+        }
         if let Some(number) = key.strip_prefix("satellite ").and_then(|n| n.parse().ok()) {
             return Some(Module::Satellite(number));
         }
@@ -183,7 +190,7 @@ impl Module {
             Module::Dish => "Dish",
             Module::Talk => "Talk",
             Module::Spots => "Spots",
-            Module::BandMap => "Band map",
+            Module::BandMap(_) => "Band map",
             Module::Satellite(_) => "Satellite",
             Module::Schedule => crate::broadcast::TITLE,
         }
@@ -215,7 +222,7 @@ impl Module {
             Module::Dish => "dish",
             Module::Talk => "radio",
             Module::Spots => "tag",
-            Module::BandMap => "scale",
+            Module::BandMap(_) => "scale",
             Module::Schedule => "listen",
         }
     }
@@ -246,7 +253,7 @@ impl Module {
             Screen::Logbook => &[Module::Card, Module::ContactMap],
             Screen::Cards | Screen::Awards | Screen::Online | Screen::Handhelds => &[],
             Screen::Transmit => &[],
-            Screen::Spots => &[Module::Spots, Module::BandMap],
+            Screen::Spots => &[Module::Spots, Module::BandMap(0)],
         }
     }
 
@@ -254,6 +261,9 @@ impl Module {
     pub fn screen(self) -> Screen {
         if Module::QO100.contains(&self) || matches!(self, Module::Satellite(_)) {
             return Screen::Satellites;
+        }
+        if matches!(self, Module::BandMap(_)) {
+            return Screen::Spots;
         }
         let own = |s: &Screen| Module::of(*s).contains(&self);
         Screen::ALL.into_iter().find(own).unwrap_or(Screen::Receive)
@@ -288,7 +298,7 @@ impl Module {
             Module::Dish => (380.0, 340.0),
             Module::Talk => (400.0, 780.0),
             Module::Spots => (980.0, 620.0),
-            Module::BandMap => (300.0, 860.0),
+            Module::BandMap(_) => (300.0, 860.0),
             Module::Satellite(_) => (720.0, 580.0),
             Module::Schedule => (1320.0, 720.0),
         }
@@ -458,6 +468,7 @@ impl Station {
     pub fn exists(&self, module: Module) -> bool {
         match module {
             Module::Radio(device) => self.radio(device).is_some(),
+            Module::BandMap(map) => map < self.band_maps().len(),
             Module::Satellite(number) => SATELLITES.iter().any(|s| s.number == number),
             _ => true,
         }
@@ -468,6 +479,9 @@ impl Station {
             Module::Radio(device) => self
                 .radio(device)
                 .map_or_else(|| module.title().into(), |r| r.name().to_string()),
+            Module::BandMap(map) if self.band_maps().len() > 1 => {
+                format!("Band map, {}", self.map_title(map))
+            }
             Module::Satellite(number) => SATELLITES
                 .iter()
                 .find(|s| s.number == number)
@@ -630,6 +644,7 @@ impl Station {
         if self.front != module {
             self.front = module;
             self.menu = None;
+            self.cluster.list.menu = None;
             self.hint = None;
             self.popup = None;
         }
@@ -716,7 +731,10 @@ impl Station {
         let module = inside.module;
         let menus = self.front == Some(module);
         let open = [
-            (reader::MENU, self.menu.is_some()),
+            (
+                reader::MENU,
+                self.menu.is_some() || self.cluster.list.menu.is_some(),
+            ),
             (reader::HINT, self.hint.is_some()),
             (reader::SEARCH, self.search.is_open()),
         ];
@@ -758,7 +776,8 @@ impl Station {
                 if this.within_area(inside, area, |s| s.steer(&own, event, window, cx)) {
                     return;
                 }
-                let menu = this.menu.is_some() || this.hint.is_some() || this.search.is_open();
+                let menu = this.menu.is_some() || this.cluster.list.menu.is_some();
+                let menu = menu || this.hint.is_some() || this.search.is_open();
                 if menu || !screen_key(event, window) {
                     this.at(At::On(module.screen()), |s| s.key(event, cx));
                     this.within_area(inside, area, Self::steered);
@@ -799,6 +818,7 @@ impl Station {
                 let _below = below(reader::MENU);
                 self.context_menu(menu, window, cx)
             }))
+            .children(menus.then(|| self.spot_menu(window, cx)).flatten())
             .children(self.hint.filter(|_| menus).map(|hint| {
                 let _below = below(reader::HINT);
                 self.explanation(hint, window, cx)
@@ -842,7 +862,7 @@ impl Station {
             Module::Dish => self.dish_box(cx).into_any_element(),
             Module::Talk => self.talk(cx).into_any_element(),
             Module::Spots => self.spot_list(cx).into_any_element(),
-            Module::BandMap => self.band_map_box(cx),
+            Module::BandMap(map) => self.band_map_box(map, cx),
             Module::Satellite(number) => match SATELLITES.iter().position(|s| s.number == number) {
                 Some(index) => self.satellite_window(index, cx).into_any_element(),
                 None => dim("No orbit data yet").into_any_element(),
@@ -939,11 +959,14 @@ impl Station {
         let radios = self.radios.iter().map(|r| Module::Radio(r.device));
         let own = self.parts();
         let others = Module::BOXES.into_iter().filter(|m| !own.contains(m));
+        let maps = (1..self.band_maps().len()).map(Module::BandMap);
+        let own = own.iter().copied();
         let satellites = self.satellite_windows().into_iter();
         let satellites = satellites.map(|i| Module::Satellite(SATELLITES[i].number));
         radios
-            .chain(own.iter().copied())
+            .chain(own)
             .chain(others)
+            .chain(maps)
             .chain(satellites)
             .collect()
     }
@@ -966,7 +989,10 @@ impl Station {
         let buttons: Vec<_> = self
             .modules()
             .into_iter()
-            .filter(|m| own.contains(m) || matches!(m, Module::Radio(_)))
+            .filter(|m| {
+                let another = matches!(m, Module::BandMap(_)) && self.screen == Screen::Spots;
+                own.contains(m) || matches!(m, Module::Radio(_)) || another
+            })
             .map(|m| {
                 let color = match m {
                     Module::Radio(device) => self.radio(device).map_or(hue().text, |r| r.color()),
@@ -1029,12 +1055,15 @@ mod tests {
     #[test]
     fn names_are_found_again() {
         let radios = (0..DEVICES.len()).map(Module::Radio);
-        let more = radios.chain([Module::Satellite(25544)]);
+        let more = (1..maps::MOST).map(Module::BandMap);
+        let more = radios.chain(more).chain([Module::Satellite(25544)]);
         for module in Module::BOXES.into_iter().chain(more) {
             assert_eq!(Module::from_key(&module.key()), Some(module));
         }
         assert_eq!(Module::from_key("radio 99"), None);
         assert_eq!(Module::from_key("radio"), None);
+        assert_eq!(Module::from_key("band map"), Some(Module::BandMap(0)));
+        assert_eq!(Module::from_key("band map 11"), None);
         let all = Screen::ALL.into_iter().flat_map(Module::of);
         let all = all.chain(&Module::QO100);
         assert_eq!(all.count(), Module::BOXES.len());

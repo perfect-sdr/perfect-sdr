@@ -2,13 +2,15 @@
 
 //! DX spots on a phone: the list, the band map, and the sources and filters on a page of their own.
 
-use gpui::{AnyElement, Context, div, px, rgb};
+use gpui::{AnyElement, Context, px};
 
 use super::Page;
 use super::kit::*;
+use crate::cluster::deeds::SpotPart;
+use crate::cluster::list;
 use crate::cluster::{
-    ADDRESS, AGE, ALARM, BAND, CALL, COMMANDS, COMMENT, COUNTRIES, FIND, LINE, LISTED, MODE, NODES,
-    ON_SCOPE, POTA, PROGRAM, REPORTER, SKIMMERS, SOURCE, SWITCH, WORTH, age,
+    AGE, ALARM, BAND, CALL, COUNTRIES, FIND, HAMQTH, MODE, ON_SCOPE, POTA, PROGRAM, REPORTER, SET,
+    SKIMMERS, SOURCE, SWITCH, WEB, WORTH, WWFF, age,
 };
 use crate::screen::mhz;
 use crate::station::*;
@@ -16,13 +18,10 @@ use crate::theme::*;
 use crate::words::prelude::*;
 
 impl Station {
-    /// Listens to a station and shows it.
-    fn spot_touched(&mut self, spot: &perfect_sdr_cluster::Spot) {
-        self.show(Screen::Receive);
-        self.take_spot(spot);
-    }
-
     pub fn spots_page(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        if let Some(instead) = self.spots_instead_phone(cx) {
+            return instead;
+        }
         let options = chip_icon("spot options", "dsp", false)
             .on_click(Self::act(cx, |s| s.open_page(Page::SpotOptions)));
         let title = self.small_title("DX spots", Some(options), cx);
@@ -37,12 +36,20 @@ impl Station {
         } else {
             on.join(", ")
         };
-        let mut content = vec![
+        let mut content = self.spots_above(cx);
+        content.extend([
             self.page_line("Sources and filters", on, Page::SpotOptions, cx),
             self.page_line("Band map", "", Page::SpotMap, cx),
-        ];
-        if self.asks_who_hears() {
-            let heard = &self.cluster.spots.heard_by;
+            self.page_line("Look of the list", "", Page::SpotColumns, cx),
+            self.alarms_line(cx),
+        ]);
+        content.extend(
+            self.connection_heading()
+                .map(|w| remark(w).into_any_element()),
+        );
+        content.extend(self.silence_words().map(|w| remark(w).into_any_element()));
+        if self.shows_who_hears() {
+            let heard = self.hearers();
             content.push(caption(format!("Who hears me, {}", heard.len())).into_any_element());
             content.extend(heard.iter().take(20).map(|r| {
                 let level = r.level.map_or(String::new(), |l| format!(", {l} dB"));
@@ -62,51 +69,8 @@ impl Station {
                 .into_any_element()
             }));
         }
-        content.push(caption("On the air").into_any_element());
-        let shown = self.shown_spots();
-        if shown.is_empty() {
-            content.push(remark(self.why_no_spots()).into_any_element());
-        }
-        for spot in shown.into_iter().take(LISTED.min(120)) {
-            let worked = self.worked(spot);
-            let more = self.about_spot(spot);
-            let comma = if more.is_empty() { "" } else { ", " };
-            let below = format!("{} {}{comma}{more}", spot.mode, spot.band_name());
-            let taken = spot.clone();
-            content.push(
-                entry(gpui::SharedString::from(format!(
-                    "{} {}",
-                    spot.call, spot.frequency
-                )))
-                .child(two_lines(spot.call.clone(), below).text_color(rgb(worked.color())))
-                .child(
-                    column()
-                        .flex_none()
-                        .items_end()
-                        .child(bold(mhz(spot.frequency)).text_size(px(16.0)))
-                        .child(dim(format!(
-                            "{}, {}",
-                            age(now() - spot.time),
-                            worked.label()
-                        ))),
-                )
-                .children(self.turn_button(spot, cx).map(|b| b.flex_none()))
-                .on_click(Self::act(cx, move |s| s.spot_touched(&taken)))
-                .into_any_element(),
-            );
-        }
+        content.extend(self.spot_lines(cx));
         self.rolls("spots", title, content, cx)
-    }
-
-    /// One band with everybody on it.
-    pub fn spot_map(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let title = self.small_title("Band map", None, cx);
-        column()
-            .flex_1()
-            .min_h_0()
-            .child(title)
-            .child(self.band_map_box(cx))
-            .into_any_element()
     }
 
     /// Where spots come from and which are shown.
@@ -118,23 +82,38 @@ impl Station {
             self.switch_line(SWITCH, SWITCH, cx),
         ];
         if self.is_on(SWITCH) {
-            content.push(words(self.cluster_words().0));
+            content.extend(self.node_states().into_iter().map(|s| words(s.0)));
         }
+        content.push(self.nodes_line(cx));
         content.push(self.switch_line(SKIMMERS, SKIMMERS, cx));
         content.push(self.switch_line(POTA, POTA, cx));
         if self.is_on(POTA) {
             content.push(words(self.pota_words().0));
+        }
+        for name in [WWFF, WEB] {
+            content.push(self.switch_line(name, name, cx));
+            if self.is_on(name) {
+                content.push(words(self.spot_list_words(name).0));
+            }
+        }
+        if self.is_on(WEB) {
+            content.push(words(HAMQTH.into()));
         }
         content.push(self.option_line(REPORTER, REPORTER, cx));
         if self.option(REPORTER) != "Off" {
             content.push(words(self.reporter_words().0));
         }
         content.push(caption("Show only").into_any_element());
+        content.push(self.option_line("Filter", SET, cx));
+        let own = self.cluster.kept.filters.len().to_string();
+        content.push(self.page_line("Own filters", own, Page::SpotFilters, cx));
         for (name, key) in [
             ("Band", BAND),
             ("Mode", MODE),
             ("Activity", PROGRAM),
             ("For the logbook", WORTH),
+            ("Continent", list::CONTINENT),
+            ("Heard in", list::HEARD_IN),
             ("Source", SOURCE),
             ("Not older than", AGE),
         ] {
@@ -145,51 +124,26 @@ impl Station {
                 .into_any_element(),
         );
         content.push(
+            self.typing_line("Leave out", list::LEFT_OUT, "Q2XYZ, Q3*", cx)
+                .into_any_element(),
+        );
+        content.push(self.switch_line(list::NO_DOUBTFUL, list::NO_DOUBTFUL, cx));
+        let new = self.label("New for the logbook", list::WANTS, cx);
+        content.push(new.px(px(SIDES)).pt(px(12.0)).into_any_element());
+        content.push(self.quick_wants_grid(cx));
+        content.push(self.option_line(list::CLICK, list::CLICK, cx));
+        for name in [list::KEEP_MODE, list::TURNS, list::SPLITS] {
+            content.push(self.switch_line(name, name, cx));
+        }
+        content.push(
             self.typing_line("Alarm for", ALARM, "Q1ABC, 3Y*", cx)
                 .into_any_element(),
         );
         content.push(self.switch_line("Alarm for new countries", COUNTRIES, cx));
+        content.push(self.alarms_line(cx));
         content.push(self.switch_line(ON_SCOPE, ON_SCOPE, cx));
-        content.push(caption("Send a spot").into_any_element());
-        content.push(
-            self.typing_line("Callsign you hear", CALL, "", cx)
-                .into_any_element(),
-        );
-        content.push(
-            self.typing_line("Comment", COMMENT, "", cx)
-                .into_any_element(),
-        );
-        content.push(self.deed_line("Send to everybody", "", cx, Self::send_typed_spot));
-        content.push(caption("Connection to the cluster").into_any_element());
-        let used = self.text(ADDRESS).trim();
-        let nodes = NODES.map(|(name, address)| {
-            chip(address, name, used == address)
-                .on_click(Self::act(cx, move |s| s.choose_node(address)))
-        });
-        content.push(strip("nodes", nodes).into_any_element());
-        content.push(
-            self.typing_line("Node", ADDRESS, "name:port", cx)
-                .into_any_element(),
-        );
-        content.push(
-            self.typing_line("After signing in", COMMANDS, "None", cx)
-                .into_any_element(),
-        );
-        content.push(
-            self.typing_line("Command", LINE, "sh/dx 20", cx)
-                .into_any_element(),
-        );
-        content.push(self.deed_line("Send command", "", cx, Self::send_typed_line));
-        let mut lines = self.cluster_lines();
-        let said = lines.split_off(lines.len().saturating_sub(12));
-        content.extend(said.into_iter().map(|l| {
-            div()
-                .px(px(SIDES))
-                .text_size(px(13.0))
-                .text_color(rgb(hue().text_dim))
-                .child(l)
-                .into_any_element()
-        }));
+        content.extend(self.map_lines(cx));
+        content.push(self.deed_line("Send a spot", "", cx, Self::open_send_spot));
         content.push(caption("").into_any_element());
         self.rolls("spot options", title, content, cx)
     }
@@ -199,16 +153,19 @@ impl Station {
         self.show(Screen::Spots);
         match self.tablet.on {
             true => self.tablet.open(crate::tablet::Sheet::Cluster),
-            false => self.open_page(Page::SpotOptions),
+            false => self.open_page(Page::SpotNodes),
         }
     }
 
+    /// Stays on a screen that has a button for it.
     pub fn open_send_spot(&mut self) {
-        self.show(Screen::Spots);
-        match self.tablet.on {
-            true => self.tablet.open(crate::tablet::Sheet::SendSpot),
-            false => self.open_page(Page::SpotOptions),
+        let here = [Screen::Spots, Screen::Receive, Screen::Logbook].contains(&self.screen);
+        if !here || self.phone.on {
+            self.fill_own_spot(None);
+            self.show(Screen::Spots);
         }
+        self.fill_own_spot(None);
+        self.open_spot_part(SpotPart::Send);
         self.edit(CALL);
     }
 }

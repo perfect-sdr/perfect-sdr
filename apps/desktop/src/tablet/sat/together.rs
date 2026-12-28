@@ -216,32 +216,6 @@ impl Station {
             .child(rows.flex_1().min_h_0())
     }
 
-    /// In a line of the spots: puts the station into the list.
-    pub(in crate::tablet) fn keep_station_button(
-        &self,
-        spot: &perfect_sdr_cluster::Spot,
-        cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
-        let taken = spot.clone();
-        row()
-            .id(SharedString::from(format!(
-                "keep {} {}",
-                spot.call, spot.frequency
-            )))
-            .flex_none()
-            .justify_center()
-            .size(px(tight(28.0)))
-            .rounded(px(tight(7.0)))
-            .hover(|d| d.bg(rgb(hue().button_hover)))
-            .child(icon("sat", 15.0, hue().text_dim))
-            .named(format!("Add {} as a station for satellites", spot.call))
-            .on_click(cx.listener(move |s, _: &gpui::ClickEvent, _, cx| {
-                cx.stop_propagation();
-                s.add_station_of_spot(&taken);
-                cx.notify();
-            }))
-    }
-
     fn together_titles(&self, columns: &Columns, names: &[String]) -> Div {
         let text = |text: &'static str, wide: f32| div().flex_none().w(px(wide)).child(text);
         let line = row()

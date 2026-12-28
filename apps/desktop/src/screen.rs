@@ -165,6 +165,7 @@ impl Station {
                     false => self.context_menu(menu, window, cx),
                 }
             }))
+            .children(menus.then(|| self.spot_menu(window, cx)).flatten())
             .children(self.dialog.map(|dialog| {
                 let _below = below(reader::DIALOG);
                 let window = self.dialog_window(dialog, cx);

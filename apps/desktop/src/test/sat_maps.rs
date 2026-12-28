@@ -308,13 +308,9 @@ fn a_contact_becomes_a_station(cx: &mut TestAppContext) {
             call: "Q3DEF".into(),
             frequency: 14e6,
             mode: "CW".into(),
-            spotter: "Q1ABC".into(),
-            comment: String::new(),
             time: now(),
-            source: perfect_sdr_cluster::Source::Cluster,
-            reference: None,
-            place: "KN41".into(),
-            level: None,
+            grid: "KN41".into(),
+            ..Default::default()
         });
         assert_eq!(s.other_stations()[1].place, "KN41");
     });

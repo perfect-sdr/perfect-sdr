@@ -6,23 +6,36 @@
 //! Nothing is asked or connected before somebody turns it on, because a cluster gets the callsign, and PSK Reporter the
 //! callsign or the first four letters of the locator.
 
-use std::cell::Cell;
-use std::rc::Rc;
+pub mod alarms;
+pub mod console;
+pub mod deeds;
+pub mod facts;
+pub mod filters;
+pub mod list;
+pub mod mail;
+pub mod map;
+pub mod maps;
+pub mod nodes;
+pub mod overview;
+pub mod parts;
+pub mod standing;
+pub mod ways;
+pub mod world;
+
+use std::collections::VecDeque;
+use std::path::PathBuf;
 use std::sync::mpsc::{Receiver as Answer, TryRecvError, channel};
 
-use gpui::{
-    AnyElement, Bounds, ClickEvent, Context, Div, Pixels, ScrollEvent, Stateful,
-    SystemNotification, TextAlign, canvas, div, px, rgb,
-};
+use gpui::{Context, Div, Stateful};
+use perfect_sdr_cluster::text::Kept;
 use perfect_sdr_cluster::{
-    Alarm, BANDS, Filter, Kind, Login, Node, Program, Source as From, Spot, Spots, State, band_at,
-    web,
+    BANDS, Bulletin, Filter, Kind, Level, Login, Node, Pattern, Program, Region, Rule, Rules, Rung,
+    Source as From, Spot, Spots, State, Thing, Wants, band_at, ready, set_region, text, web,
 };
 use perfect_sdr_entity::Status;
 use perfect_sdr_orbit::Location;
 
 use crate::choice::At;
-use crate::draw::drawing;
 use crate::orbit_data;
 use crate::ribbon::{Action::*, Entry};
 use crate::scope::Flag;
@@ -32,12 +45,20 @@ use crate::tablet::quick_log;
 use crate::theme::*;
 use crate::words::prelude::*;
 use crate::words::raw;
+use crate::{config, themes};
 
 pub const SWITCH: &str = "DX cluster";
 pub const SKIMMERS: &str = "Skimmer spots";
 pub const POTA: &str = "POTA spots";
 pub const ON_SCOPE: &str = "Spots on the waterfall";
 pub const REPORTER: &str = "PSK Reporter";
+pub const WEB: &str = "Web cluster";
+pub const WWFF: &str = "WWFF spots";
+/// HamQTH wants these words to stand wherever its spots are shown.
+pub const HAMQTH: &str = "Data provided by HamQTH.com";
+/// The named filter of the list, and the band plan by which the mode is guessed.
+pub const SET: &str = "Spot filter";
+pub const PLAN: &str = "Band plan region";
 pub const BAND: &str = "Spot band";
 pub const MODE: &str = "Spot mode";
 pub const PROGRAM: &str = "Spot activity";
@@ -68,29 +89,35 @@ const RECEIVED: &str = "As received";
 const OFF: &str = "Off";
 const AROUND: &str = "Heard around me";
 const WHO: &str = "Who hears me";
-const KINDS: [(&str, Kind); 4] = [
+const KINDS: [(&str, Kind); 5] = [
     ("CW", Kind::Morse),
     ("Voice", Kind::Voice),
     ("FT8, FT4", Kind::Ft),
     ("Other data", Kind::Data),
+    ("SSTV", Kind::Sstv),
 ];
 const WORTHS: [(&str, Worked); 3] = [
     ("New countries", Worked::Country),
     ("New countries, bands, modes", Worked::Mode),
     ("Not in the log", Worked::New),
 ];
-const AGES: [(&str, f64); 4] = [
+pub const AGES: [(&str, f64); 12] = [
+    ("5 min", 300.0),
+    ("10 min", 600.0),
     ("15 min", 900.0),
+    ("20 min", 1200.0),
     ("30 min", 1800.0),
+    ("45 min", 2700.0),
     ("1 h", 3600.0),
+    ("90 min", 5400.0),
     ("2 h", 7200.0),
+    ("6 h", 21_600.0),
+    ("12 h", 43_200.0),
+    ("1 day", 86_400.0),
 ];
 
-/// So many spots have a line in the list, and a name on the waterfall.
-pub const LISTED: usize = 300;
+/// So many spots have a name on the waterfall.
 const FLAGS: usize = 200;
-/// More alarms at a time are told together.
-const SEVERAL: usize = 3;
 
 pub const HELP: &[(&str, &str)] = &[
     (
@@ -112,6 +139,22 @@ pub const HELP: &[(&str, &str)] = &[
     (
         REPORTER,
         "Heard around me shows what receivers near you hear, mostly FT8. It sends the first four letters of your locator. Who hears me shows where your own signal arrives and sends your callsign. Asked every five minutes.",
+    ),
+    (
+        WEB,
+        "The DX cluster of HamQTH.com, read over the web. For networks that let no cluster through. Asked every minute; nothing about you is sent.",
+    ),
+    (
+        WWFF,
+        "Stations in nature reserves, from World Wide Flora and Fauna. Asked every minute; nothing about you is sent.",
+    ),
+    (
+        SET,
+        "A named filter: a part of the spectrum, a kind of mode or one of your own. The other filters count as well.",
+    ),
+    (
+        PLAN,
+        "Which band plan tells the mode of a spot whose comment does not say it. Region 1 is Europe, Africa and the Middle East, 2 the Americas, 3 the rest of Asia and the Pacific.",
     ),
     (
         ON_SCOPE,
@@ -203,8 +246,17 @@ pub fn entries(name: &str) -> Option<Vec<&'static str>> {
         PROGRAM => all(Program::ALL.map(Program::label).to_vec()),
         SOURCE => all(From::ALL.map(From::label).to_vec()),
         WORTH => all(WORTHS.map(|w| w.0).to_vec()),
+        SET => Station::filter_names(),
         AGE => AGES.map(|a| a.0).to_vec(),
-        _ => return None,
+        console::VIEW => console::VIEWS.to_vec(),
+        maps::BESIDE => vec!["1", "2", "3"],
+        PLAN => Region::ALL.map(Region::label).to_vec(),
+        _ => {
+            let own = alarms::entries(name).or_else(|| nodes::entries(name));
+            return own
+                .or_else(|| ways::entries(name))
+                .or_else(|| list::entries(name));
+        }
     })
 }
 
@@ -288,46 +340,83 @@ impl Question {
     }
 }
 
-pub struct Cluster {
-    node: Option<Node>,
-    pub spots: Spots,
-    pota: Question,
-    reporter: Question,
-    /// Where POTA and PSK Reporter are asked. Tests have their own.
-    pub servers: [String; 2],
-    /// What a spot has written into the line of the logbook.
-    filled: String,
-    /// The band on the map and the part of it that is shown, from and to in Hz.
-    part: Option<(usize, f64, f64)>,
-    /// Every alarm so far. On the screen another message can take its place at once.
-    #[cfg(test)]
-    pub rung: Vec<String>,
-    /// Where the map was drawn last.
-    place: Rc<Cell<Bounds<Pixels>>>,
+/// Where services are asked. Tests have their own.
+pub struct Servers {
+    pub pota: String,
+    pub reporter: String,
+    pub web: String,
+    pub wwff: String,
+    /// The newest list of nodes.
+    pub nodes: String,
 }
 
-impl Default for Cluster {
+impl Default for Servers {
     fn default() -> Self {
+        // Tests reach only this computer.
+        let of = |server: &str| match cfg!(test) {
+            true => "http://127.0.0.1:1".into(),
+            false => server.into(),
+        };
         Self {
-            node: None,
-            spots: Spots::default(),
-            pota: Question::default(),
-            reporter: Question::default(),
-            servers: [web::POTA.into(), web::REPORTER.into()],
-            filled: String::new(),
-            part: None,
-            #[cfg(test)]
-            rung: Vec::new(),
-            place: Rc::default(),
+            pota: of(web::POTA),
+            reporter: of(web::REPORTER),
+            web: of(web::HAMQTH),
+            wwff: of(web::WWFF),
+            nodes: of(nodes::NEWEST),
         }
     }
 }
 
-#[cfg(test)]
-impl Cluster {
-    pub fn map_bounds(&self) -> Bounds<Pixels> {
-        self.place.get()
-    }
+/// So many announcements and reports about the sun are kept.
+const BULLETINS: usize = 500;
+/// How often the spots are written into a file, in seconds.
+const WRITTEN: f64 = 300.0;
+
+#[derive(Default)]
+pub struct Cluster {
+    /// The chosen node first, then the others that are connected too.
+    pub nodes: Vec<Node>,
+    pub spots: Spots,
+    /// The newest first.
+    pub bulletins: VecDeque<Bulletin>,
+    /// Own filters, alarms and nodes.
+    pub kept: Kept,
+    pub rules: Rules,
+    facts: facts::Known,
+    pota: Question,
+    reporter: Question,
+    web: Question,
+    wwff: Question,
+    pub servers: Servers,
+    /// What a spot has written into the line of the logbook.
+    filled: String,
+    pub maps: maps::Maps,
+    pub console: console::Console,
+    pub overview: overview::Overview,
+    pub list: list::List,
+    pub alerts: alarms::Alerts,
+    pub book: nodes::Book,
+    /// Whether the files were read, and when the spots were written the last time.
+    read: bool,
+    written: (f64, u64),
+    /// Every alarm so far. On the screen another message can take its place at once.
+    #[cfg(test)]
+    pub rung: Vec<String>,
+}
+
+/// The file with own filters, alarms and nodes.
+fn kept_file() -> Option<PathBuf> {
+    Some(config::folder()?.join("spots.toml"))
+}
+
+/// The file with the spots of the last day.
+fn spots_file() -> Option<PathBuf> {
+    Some(config::folder()?.join("spots.jsonl"))
+}
+
+thread_local! {
+    /// The names of the own filters, for the list of an option, which does not know the app.
+    static OWN_FILTERS: std::cell::RefCell<Vec<&'static str>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
 /// How a spot is listened to.
@@ -353,9 +442,10 @@ fn about(spot: &Spot) -> String {
     let named = |r: &String| spot.comment.to_uppercase().contains(r.as_str());
     let reference = spot.reference.as_ref().filter(|r| !named(&r.1));
     parts.extend(reference.map(|(program, name)| format!("{} {name}", program.label())));
-    let texts = [&spot.place, &spot.comment].into_iter();
+    let texts = [&spot.place, &spot.grid, &spot.comment].into_iter();
     parts.extend(texts.filter(|t| !t.is_empty()).cloned());
-    parts.extend(spot.level.map(|l| format!("{l} dB")));
+    let level = spot.level.map(|l| format!("{l} dB"));
+    parts.extend(level.filter(|l| !spot.comment.contains(l.as_str())));
     parts.join(", ")
 }
 
@@ -368,30 +458,57 @@ pub fn age(seconds: f64) -> String {
     }
 }
 
-/// Moves lines that want to stand at these heights apart, so that none covers another. The heights are sorted.
-fn apart(wanted: &[f32], gap: f32, height: f32) -> Vec<f32> {
-    let mut all: Vec<f32> = Vec::with_capacity(wanted.len());
-    for y in wanted {
-        let least = all.last().map_or(gap / 2.0, |last| last + gap);
-        all.push(y.max(least));
-    }
-    let mut most = height - gap / 2.0;
-    for y in all.iter_mut().rev() {
-        *y = y.min(most);
-        most = *y - gap;
-    }
-    all
-}
-
-/// A distance for the lines of a scale of which about `count` fit.
-fn step_for(span: f64, count: f64) -> f64 {
-    let least = span / count.max(1.0);
-    let ten = 10f64.powf(least.log10().floor());
-    let steps = [1.0, 2.0, 5.0, 10.0].map(|n| n * ten);
-    steps
-        .into_iter()
-        .find(|s| *s >= least)
-        .unwrap_or(10.0 * ten)
+/// The functions of the band maps, for Ctrl+K.
+fn maps_entries() -> Vec<Entry> {
+    vec![
+        ("Band map", "scale", "Band map", Do(Station::open_map_page)),
+        (
+            "Next spot",
+            "after",
+            "Next spot",
+            Do(|s| s.step_spot(true, false)),
+        ),
+        (
+            "Previous spot",
+            "before",
+            "Next spot",
+            Do(|s| s.step_spot(false, false)),
+        ),
+        (
+            "Next new spot",
+            "fwd",
+            "Next new spot",
+            Do(|s| s.step_spot(true, true)),
+        ),
+        (
+            "Previous new spot",
+            "back",
+            "Next new spot",
+            Do(|s| s.step_spot(false, true)),
+        ),
+        (
+            "Callsign here into the log line",
+            "log",
+            "Callsign here",
+            Do(|s| {
+                let done = s.take_here();
+                s.say(done.unwrap_or_else(|e| e));
+            }),
+        ),
+        (
+            "Add a band map",
+            "plus",
+            maps::MAPS,
+            Do(|s| _ = s.add_map()),
+        ),
+        ("My contacts", "log", maps::OWN, Switch(maps::OWN)),
+        (
+            "Who hears me",
+            "tx",
+            overview::HEARD,
+            Switch(overview::HEARD),
+        ),
+    ]
 }
 
 impl Station {
@@ -401,63 +518,197 @@ impl Station {
             return;
         }
         let now = now();
-        self.follow_node();
-        let alarm = Alarm::read(self.text(ALARM));
-        let mut news: Vec<Spot> = Vec::new();
-        let mut arrived = Vec::new();
-        if let Some(node) = &self.cluster.node {
-            arrived = node.take_spots();
+        self.know_kept();
+        self.follow_alerts(now);
+        self.follow_book(now);
+        if let Some(region) = Region::ALL
+            .into_iter()
+            .find(|r| r.label() == self.option(PLAN))
+        {
+            set_region(region);
+        }
+        self.follow_nodes();
+        let (mut arrived, mut earlier) = (Vec::new(), Vec::new());
+        let skimmers = self.is_on(SKIMMERS);
+        for node in &self.cluster.nodes {
             // Some nodes send them without being asked.
-            if !self.is_on(SKIMMERS) {
-                arrived.retain(|s| s.source != From::Skimmer);
+            let wanted = |s: &Spot| skimmers || s.source != From::Skimmer || node.is_beacons();
+            arrived.extend(node.take_spots().into_iter().filter(wanted));
+            earlier.extend(node.take_first().into_iter().filter(wanted));
+            for bulletin in node.take_bulletins() {
+                let all = &mut self.cluster.bulletins;
+                if !all.contains(&bulletin) {
+                    let place = all.partition_point(|b| b.time > bulletin.time);
+                    all.insert(place, bulletin);
+                    all.truncate(BULLETINS);
+                }
             }
         }
         arrived.extend(self.follow_pota(now));
         arrived.extend(self.follow_reporter(now));
+        arrived.extend(self.follow_spot_lists(now));
+        self.follow_deeds();
+        // They were there before we came, so nobody has to be called.
+        for spot in earlier {
+            self.cluster.spots.add(spot, now);
+        }
+        self.choose_rules();
+        let mut news: Vec<(Spot, Rung)> = Vec::new();
         for spot in arrived {
-            let country = self.new_country(&spot);
-            let spots = &mut self.cluster.spots;
-            if spots.add_wanted(spot.clone(), &alarm, country.as_deref(), now) {
-                news.push(spot);
+            let (call, hz) = (spot.call.clone(), spot.frequency);
+            if !self.cluster.spots.add(spot, now) {
+                continue;
             }
+            // The list knows more than the single report.
+            let Some(spot) = self.cluster.spots.get(&call, hz).cloned() else {
+                continue;
+            };
+            let facts = self.facts_for_alarm(&spot);
+            let filters = self.filters();
+            let rung = self.cluster.rules.rings(&spot, &facts, &filters, now);
+            news.extend(rung.into_iter().map(|r| (spot.clone(), r)));
         }
         self.cluster.spots.forget(now);
-        self.ring(&news);
+        self.ring(news);
+        let (at, version) = self.cluster.written;
+        if now - at > WRITTEN && version != self.cluster.spots.version() {
+            self.write_spots();
+        }
     }
 
-    fn follow_node(&mut self) {
+    /// Whoever changes something needs what is there already.
+    fn know_kept(&mut self) {
+        if !self.cluster.read {
+            self.read_kept();
+        }
+    }
+
+    /// Reads the own filters, alarms and nodes, and the spots from before the last start.
+    fn read_kept(&mut self) {
+        self.cluster.read = true;
+        let read = |file: Option<PathBuf>| std::fs::read_to_string(file?).ok();
+        if let Some(text) = read(kept_file()) {
+            let (kept, wrong) = text::read(&text);
+            self.cluster.kept = kept;
+            if !wrong.is_empty() {
+                self.say(format!("Filters and alarms: {}", wrong.join(". ")));
+            }
+        }
+        let now = now();
+        if let Some(text) = read(spots_file()) {
+            self.cluster.spots = Spots::read(&text, now);
+        }
+        self.cluster.written = (now, self.cluster.spots.version());
+    }
+
+    /// Writes the own filters, alarms and nodes after a change.
+    pub fn write_kept(&mut self) {
+        let mut kept = self.cluster.kept.clone();
+        // One that was only just added.
+        kept.nodes.retain(|n| !n.address.is_empty());
+        let text = text::write(&kept);
+        let done = kept_file().map(|f| config::write_private(&f, &text));
+        if let Some(Err(e)) = done {
+            self.say(format!("The filters and alarms could not be saved: {e}"));
+        }
+    }
+
+    /// Writes the spots, so that they are there after a restart.
+    pub fn write_spots(&mut self) {
+        if !self.cluster.read {
+            return;
+        }
+        self.cluster.written = (now(), self.cluster.spots.version());
+        if let Some(file) = spots_file() {
+            // Without the file only the spots are missing after the next start.
+            let _ = config::write_private(&file, &self.cluster.spots.write());
+        }
+    }
+
+    /// The ready filters and the own ones.
+    pub fn filters(&self) -> Vec<Filter> {
+        let own = self.cluster.kept.filters.iter().cloned();
+        ready().into_iter().chain(own).collect()
+    }
+
+    /// The names for the list of filters.
+    pub fn filter_names() -> Vec<&'static str> {
+        let own = OWN_FILTERS.with_borrow(Clone::clone);
+        let ready = ready().into_iter().map(|f| themes::keep(&f.title));
+        ready.chain(own).collect()
+    }
+
+    /// The alarms: the two on the screen, then the own ones.
+    fn choose_rules(&mut self) {
+        let watched = Pattern::read(self.text(ALARM)).unwrap_or_default();
+        let country = Wants::default().with(Thing::Country, Level::Ever);
+        let mut all = vec![
+            Rule {
+                title: "Tell me about".into(),
+                calls: watched,
+                ways: self.quick_ways(),
+                ..Rule::default()
+            },
+            Rule {
+                title: "New countries".into(),
+                on: self.is_on(COUNTRIES),
+                wants: country,
+                ways: self.quick_ways(),
+                ..Rule::default()
+            },
+        ];
+        all.extend(self.cluster.kept.rules.iter().cloned());
+        if self.cluster.rules.all != all {
+            self.cluster.rules.all = all;
+        }
+        let own = self.cluster.kept.filters.iter();
+        let names: Vec<_> = own.map(|f| themes::keep(&f.title)).collect();
+        OWN_FILTERS.set(names);
+    }
+
+    /// What is asked of the nodes: the chosen one first.
+    fn logins(&self) -> Vec<Login> {
         let call = self.text("Callsign").trim().to_uppercase();
         if !self.is_on(SWITCH) || call.is_empty() {
-            self.cluster.node = None;
-            return;
+            return Vec::new();
         }
+        self.wanted_nodes(&call)
+            .into_iter()
+            .map(|mut login| {
+                // Tests reach only this computer.
+                if cfg!(test) && !login.address.starts_with("127.0.0.1") {
+                    login.address = "127.0.0.1:1".into();
+                }
+                login
+            })
+            .collect()
+    }
+
+    fn follow_nodes(&mut self) {
         // Not with every letter that is typed.
-        if self.editing.is_some() && self.cluster.node.is_some() {
+        if self.editing.is_some() && self.is_on(SWITCH) && !self.cluster.nodes.is_empty() {
             return;
         }
-        let skimmers = match self.is_on(SKIMMERS) {
-            true => "set/skimmer",
-            false => "unset/skimmer",
-        };
-        let own = self.text(COMMANDS).split(';').map(str::trim);
-        let commands = std::iter::once(skimmers).chain(own.filter(|c| !c.is_empty()));
-        let address = match self.text(ADDRESS).trim() {
-            // Tests reach only this computer.
-            other if cfg!(test) && !other.starts_with("127.0.0.1") => "127.0.0.1:1",
-            address => address,
-        };
-        let login = Login {
-            address: address.into(),
-            call,
-            commands: commands.map(Into::into).collect(),
-        };
-        if self
-            .cluster
-            .node
-            .as_ref()
-            .is_none_or(|n| *n.login() != login)
+        let logins = self.logins();
+        let mut old = std::mem::take(&mut self.cluster.nodes);
+        let first = old.first().map(|n| n.login().address.clone());
+        for login in logins {
+            let same = |n: &Node| n.login().same_connection(&login);
+            let node = match old.iter().position(same) {
+                Some(place) => old.swap_remove(place),
+                None => Node::start(login.clone()),
+            };
+            if node.skimmers() != login.skimmers {
+                node.set_skimmers(login.skimmers);
+            }
+            self.cluster.nodes.push(node);
+        }
+        let now_first = self.cluster.nodes.first().map(|n| &n.login().address);
+        if self.is_on(alarms::CLEAR)
+            && first.is_some()
+            && now_first.is_some_and(|a| first.as_ref() != Some(a))
         {
-            self.cluster.node = Some(Node::start(login));
+            self.cluster.spots.clear();
         }
     }
 
@@ -466,7 +717,7 @@ impl Station {
         let pota = &mut self.cluster.pota;
         if wanted && pota.answer.is_none() && now >= pota.next {
             pota.ask(
-                web::pota_address(&self.cluster.servers[0]),
+                web::pota_address(&self.cluster.servers.pota),
                 now,
                 web::POTA_EVERY,
             );
@@ -485,7 +736,7 @@ impl Station {
 
     fn follow_reporter(&mut self, now: f64) -> Vec<Spot> {
         let kind = self.option(REPORTER);
-        let server = &self.cluster.servers[1];
+        let server = &self.cluster.servers.reporter;
         let address = match kind {
             AROUND => web::heard_around(server, self.text("Grid locator")),
             WHO => web::who_heard(server, self.text("Callsign")),
@@ -515,40 +766,42 @@ impl Station {
         Vec::new()
     }
 
-    /// Tells about stations somebody waits for.
-    fn ring(&mut self, news: &[Spot]) {
-        let title = |s: &Spot| format!("{} on {}", s.call, s.band_name());
-        let mut told: Vec<(String, String)> = Vec::new();
-        if news.len() > SEVERAL {
-            let calls: Vec<_> = news.iter().map(|s| s.call.as_str()).take(12).collect();
-            told.push((format!("{} wanted stations", news.len()), calls.join(", ")));
-        } else {
-            told.extend(news.iter().map(|s| {
-                let mut text = format!("{} MHz {}", mhz(s.frequency), s.mode);
-                let country = self.spot_country(s);
-                if !country.is_empty() {
-                    text += &format!(", {country}");
-                }
-                if let Some((_, reference)) = &s.reference {
-                    text += &format!(", {reference}");
-                }
-                (
-                    title(s),
-                    format!("{}, heard by {}", text.trim_end(), s.spotter),
-                )
-            }));
-        }
-        for (title, text) in told {
-            #[cfg(test)]
-            self.cluster.rung.push(format!("{title}. {text}"));
-            self.say(format!("{title}. {text}"));
-            self.watch.news.push(SystemNotification {
-                tag: format!("spot {title}").into(),
-                title: title.into(),
-                body: text.into(),
-                actions: Vec::new(),
+    /// The lists that are read over the web, of which every answer has all spots.
+    fn follow_spot_lists(&mut self, now: f64) -> Vec<Spot> {
+        let mut all = Vec::new();
+        for name in [WEB, WWFF] {
+            let wanted = self.is_on(name);
+            let cluster = &mut self.cluster;
+            let (address, every) = match name {
+                WEB => (web::hamqth_address(&cluster.servers.web), web::HAMQTH_EVERY),
+                _ => (web::wwff_address(&cluster.servers.wwff), web::WWFF_EVERY),
+            };
+            let question = match name {
+                WEB => &mut cluster.web,
+                _ => &mut cluster.wwff,
+            };
+            if wanted && question.answer.is_none() && now >= question.next {
+                question.ask(address, now, every);
+            }
+            let Some(answer) = question.answered() else {
+                continue;
+            };
+            let read = answer.and_then(|a| {
+                let read = match name {
+                    WEB => web::read_hamqth(&a),
+                    _ => web::read_wwff(&a),
+                };
+                read.ok_or("the answer makes no sense".into())
             });
+            match read {
+                Ok(spots) => {
+                    (question.problem, question.heard) = (None, Some(now));
+                    all.extend(spots);
+                }
+                Err(e) => question.problem = Some(e),
+            }
         }
+        all
     }
 
     pub fn worked(&self, spot: &Spot) -> Worked {
@@ -578,14 +831,6 @@ impl Station {
         some.join(", ")
     }
 
-    /// The country, if the alarm for new ones is on and this is one. With an empty logbook every country would be.
-    fn new_country(&self, spot: &Spot) -> Option<String> {
-        let rings = self.is_on(COUNTRIES)
-            && !self.award_log().contacts.is_empty()
-            && self.worked(spot) == Worked::Country;
-        rings.then(|| self.spot_country(spot))
-    }
-
     // What is shown
 
     /// The band the receiver of the Listen screen is on.
@@ -595,88 +840,58 @@ impl Station {
         })
     }
 
-    /// What was chosen on the screen, but for the band.
-    fn spot_filter(&self) -> Filter {
+    /// What was chosen on the screen beside the named filter, but for the band.
+    pub fn spot_filter(&self) -> Filter {
         let chosen = |name| self.option(name);
         Filter {
-            band: None,
-            kind: KINDS.iter().find(|k| k.0 == chosen(MODE)).map(|k| k.1),
-            source: From::ALL.into_iter().find(|s| s.label() == chosen(SOURCE)),
-            program: Program::ALL
+            kinds: KINDS
+                .iter()
+                .filter(|k| k.0 == chosen(MODE))
+                .map(|k| k.1)
+                .collect(),
+            sources: From::ALL
                 .into_iter()
-                .find(|p| p.label() == chosen(PROGRAM)),
+                .filter(|s| s.label() == chosen(SOURCE))
+                .collect(),
+            programs: Program::ALL
+                .into_iter()
+                .filter(|p| p.label() == chosen(PROGRAM))
+                .collect(),
             age: AGES.iter().find(|a| a.0 == chosen(AGE)).map(|a| a.1),
-            // The country is not in the spot, see below.
-            text: String::new(),
+            text: self.text(FIND).trim().into(),
+            ..self.list_filter()
         }
     }
 
-    /// Whether a spot fits the filter and what else was chosen.
-    fn is_shown(&self, spot: &Spot, filter: &Filter, now: f64) -> bool {
-        if !filter.fits(spot, now) {
+    /// The filter with a name, or one that lets everything through.
+    pub fn named_filter(&self, title: &str) -> Filter {
+        let found = self.filters().into_iter().find(|f| f.title == title);
+        found.unwrap_or_default()
+    }
+
+    /// Whether a spot fits all the filters and what it is worth.
+    pub fn is_shown(&self, spot: &Spot, filters: &[&Filter], now: f64) -> bool {
+        // The quick ones first.
+        if filters
+            .iter()
+            .any(|f| f.age.is_some_and(|a| now - spot.time > a))
+        {
+            return false;
+        }
+        let facts = self.facts(spot);
+        if !filters.iter().all(|f| f.fits(spot, &facts, now)) {
             return false;
         }
         let least = WORTHS.iter().find(|w| w.0 == self.option(WORTH));
-        if least.is_some_and(|w| self.worked(spot) > w.1) {
-            return false;
-        }
-        let text = self.text(FIND).trim();
-        if text.is_empty() {
-            return true;
-        }
-        let found = Filter {
-            text: text.into(),
-            ..Filter::default()
-        };
-        found.fits(spot, now)
-            || self
-                .spot_country(spot)
-                .to_uppercase()
-                .contains(&text.to_uppercase())
+        least.is_none_or(|w| self.worked(spot) <= w.1)
     }
 
     /// The spots for the list, the newest first.
     pub fn shown_spots(&self) -> Vec<&Spot> {
-        let now = now();
-        let mut filter = self.spot_filter();
-        filter.band = match self.option(BAND) {
-            RECEIVED => self.received_band(),
-            name => BANDS.iter().position(|b| b.name == name),
-        };
-        self.cluster
-            .spots
-            .iter()
-            .filter(|s| self.is_shown(s, &filter, now))
-            .collect()
-    }
-
-    /// The band on the map: the chosen one, or that of the receiver.
-    pub fn mapped_band(&self) -> usize {
-        let chosen = BANDS.iter().position(|b| b.name == self.option(BAND));
-        let usual = || BANDS.iter().position(|b| b.name == "20 m").unwrap_or(0);
-        chosen
-            .or_else(|| self.received_band())
-            .unwrap_or_else(usual)
-    }
-
-    /// The part of the band on the map, from and to in Hz.
-    fn mapped_part(&self) -> (f64, f64) {
-        let band = self.mapped_band();
-        match self.cluster.part {
-            Some((of, low, high)) if of == band => (low, high),
-            _ => (BANDS[band].low, BANDS[band].high),
-        }
-    }
-
-    /// Shows less or more of the band. This place stays where it is, 0 at the lower end and 1 at the upper one.
-    pub fn zoom_map(&mut self, place: f64, factor: f64) {
-        let band = self.mapped_band();
-        let (least, most) = (BANDS[band].low, BANDS[band].high);
-        let (low, high) = self.mapped_part();
-        let span = ((high - low) * factor).clamp(5e3_f64.min(most - least), most - least);
-        let still = low + (high - low) * place;
-        let low = (still - span * place).clamp(least, most - span);
-        self.cluster.part = (span < most - least).then_some((band, low, low + span));
+        let (now, [quick, named]) = (now(), self.filters_now());
+        let all = self.cluster.spots.iter();
+        let shown = all.filter(|s| self.is_shown(s, &[&quick, &named], now));
+        shown.take(named.most.unwrap_or(usize::MAX)).collect()
     }
 
     /// The names on the waterfall of a radio that shows this part of the band.
@@ -684,14 +899,15 @@ impl Station {
         if !self.is_on(ON_SCOPE) || self.cluster.spots.is_empty() {
             return Vec::new();
         }
-        let (now, filter) = (now(), self.spot_filter());
+        let (now, quick) = (now(), self.spot_filter());
+        let named = self.named_filter(self.option(SET));
         let near = |s: &&Spot| (self.at_radio(s.frequency) - center).abs() < span / 2.0;
         let shown = self
             .cluster
             .spots
             .iter()
             .filter(near)
-            .filter(|s| self.is_shown(s, &filter, now));
+            .filter(|s| self.is_shown(s, &[&quick, &named], now));
         shown
             .take(FLAGS)
             .map(|s| Flag {
@@ -708,15 +924,11 @@ impl Station {
         if !self.is_on(SWITCH) {
             return (OFF.into(), false);
         }
-        match self.cluster.node.as_ref().map(Node::state) {
+        match self.cluster.nodes.first().map(Node::state) {
             None if self.text("Callsign").trim().is_empty() => {
                 ("Your callsign is missing in the settings".into(), true)
             }
-            None | Some(State::Connecting) => ("Connecting".into(), false),
-            Some(State::SigningIn) => ("Signing in".into(), false),
-            Some(State::Connected) => ("Connected".into(), false),
-            Some(State::Waiting(why)) => (format!("Tries again soon: {why}"), true),
-            Some(State::Refused(why)) => (why, true),
+            state => Self::state_words(state.unwrap_or(State::Connecting)),
         }
     }
 
@@ -732,6 +944,15 @@ impl Station {
         match self.is_on(POTA) {
             true => Self::asked_words(&self.cluster.pota),
             false => (OFF.into(), false),
+        }
+    }
+
+    /// The same for the lists that are read over the web.
+    pub fn spot_list_words(&self, name: &str) -> (String, bool) {
+        match (self.is_on(name), name) {
+            (false, _) => (OFF.into(), false),
+            (_, WEB) => Self::asked_words(&self.cluster.web),
+            _ => Self::asked_words(&self.cluster.wwff),
         }
     }
 
@@ -764,15 +985,16 @@ impl Station {
     /// The last lines of the node.
     pub fn cluster_lines(&self) -> Vec<String> {
         self.cluster
-            .node
-            .as_ref()
+            .nodes
+            .first()
             .map(Node::lines)
             .unwrap_or_default()
     }
 
     /// What can be done so that something is listed.
     pub fn why_no_spots(&self) -> &'static str {
-        let on = self.is_on(SWITCH) || self.is_on(POTA) || self.option(REPORTER) == AROUND;
+        let on = [SWITCH, POTA, WEB, WWFF].iter().any(|s| self.is_on(s))
+            || self.option(REPORTER) == AROUND;
         match (on, self.cluster.spots.is_empty()) {
             (false, true) => "Turn on a source to see who is on the air.",
             (true, true) => "Stations are listed here as soon as they are spotted.",
@@ -796,7 +1018,11 @@ impl Station {
             }
         }
         self.fill_log(spot);
+        let (by_transceiver, more) = self.go_with_spot(spot);
         let name = format!("{} on {} MHz", spot.call, mhz(hz));
+        if by_transceiver {
+            return self.say(name + &more);
+        }
         if self.receiver().is_none() && self.radios.is_empty() {
             return self.say(format!("{name}. No radio is connected"));
         }
@@ -804,8 +1030,13 @@ impl Station {
             // The contact may be made with another radio.
             return self.say(format!("{name}. This radio does not reach it"));
         }
+        if self.is_on(list::KEEP_MODE) {
+            self.close_over();
+            self.jump(hz);
+            return self.say(name + &more);
+        }
         self.jump_with(hz, mode);
-        self.say(format!("{name}, {}", mode.label()));
+        self.say(format!("{name}, {}{more}", mode.label()));
     }
 
     /// The same for the receiver of the Listen screen, whichever screen is open.
@@ -857,7 +1088,8 @@ impl Station {
             longitude: p.longitude,
             height: 0.0,
         });
-        let place = Location::from_grid(&spot.place).or(country);
+        // Never the locator of whoever heard it, which can be on another continent.
+        let place = Location::from_grid(&spot.grid).or(country);
         let place = place.ok_or(format!("Nobody knows where {} is", spot.call))?;
         self.turn_antenna_to(&place)?;
         self.say(format!("The antenna turns to {}", spot.call));
@@ -878,48 +1110,18 @@ impl Station {
         })
     }
 
-    /// Tells the others on the cluster about a station.
-    pub fn send_spot(
-        &mut self,
-        hz: Option<f64>,
-        call: &str,
-        comment: &str,
-    ) -> Result<String, String> {
-        let node = self.cluster.node.as_ref().ok_or("The DX cluster is off")?;
-        let tuned = self.seen_at(At::On(Screen::Receive), |s| Some(s.on_air(s.receiver()?)));
-        let hz = hz
-            .or(tuned)
-            .ok_or("There is no receiver whose frequency could be sent")?;
-        node.spot(hz, call, comment)?;
-        Ok(format!(
-            "Spot sent: {} on {} MHz",
-            call.trim().to_uppercase(),
-            mhz(hz)
-        ))
-    }
-
-    /// Sends what was typed.
-    pub fn send_typed_spot(&mut self) {
-        let (call, comment) = (self.text(CALL).to_string(), self.text(COMMENT).to_string());
-        match self.send_spot(None, &call, &comment) {
-            Ok(done) => {
-                self.texts.insert(CALL, String::new());
-                self.texts.insert(COMMENT, String::new());
-                self.say(done);
-            }
-            Err(e) => self.say(e),
-        }
-    }
-
     pub fn send_cluster_line(&mut self, line: &str) -> Result<(), String> {
-        let node = self.cluster.node.as_ref().ok_or("The DX cluster is off")?;
-        node.send(line)
+        self.send_to_node(line)
     }
 
     pub fn send_typed_line(&mut self) {
         let line = self.text(LINE).to_string();
         match self.send_cluster_line(&line) {
-            Ok(()) => _ = self.texts.insert(LINE, String::new()),
+            Ok(()) => {
+                self.texts.insert(LINE, String::new());
+                // The next command follows.
+                self.editing = (self.option(console::VIEW) == console::CONSOLE).then_some(LINE);
+            }
             Err(e) => self.say(e),
         }
     }
@@ -930,6 +1132,8 @@ impl Station {
             ("Cluster", "tx", SWITCH, Switch(SWITCH)),
             ("Skimmers", "key", SKIMMERS, Switch(SKIMMERS)),
             ("POTA", "map", POTA, Switch(POTA)),
+            ("Web cluster", "tx", WEB, Switch(WEB)),
+            ("WWFF", "map", WWFF, Switch(WWFF)),
         ];
         let deeds: Vec<Entry> = vec![
             ("On waterfall", "wf", ON_SCOPE, Switch(ON_SCOPE)),
@@ -951,195 +1155,49 @@ impl Station {
                 SWITCH,
                 Do(Self::open_cluster),
             ),
+            (
+                "Own filters",
+                "tag",
+                "Own filters",
+                Do(|s| s.open_around_list(deeds::SpotPart::Filters)),
+            ),
+            (
+                "Look of the list",
+                "dsp",
+                "Columns",
+                Do(|s| s.open_around_list(deeds::SpotPart::Columns)),
+            ),
+            ("Copy list", "copy", "Spots", Do(Self::copy_spots)),
+            (
+                "Save list",
+                "save",
+                "Spots",
+                Do(|s| s.wish_spot_file(deeds::SpotFile::List)),
+            ),
+            ("Fit widths", "side", "Columns", Do(Self::fit_columns)),
+        ];
+        let alarms: Vec<Entry> = vec![
+            ("Alarms", "bell", ways::PAGE, Do(Self::open_alarms)),
+            ("Add an alarm", "plus", ways::PAGE, Do(Self::add_alarm)),
+            (
+                "Silence for 15 min",
+                "mute",
+                ways::SILENCE,
+                Do(|s| s.silence("15 min")),
+            ),
+            (
+                "Turn alarms on again",
+                "sound",
+                ways::SILENCE,
+                Do(|s| s.silence(ways::NOT_SILENT)),
+            ),
         ];
         vec![
             self.pictures("Sources of spots", sources, cx),
             self.pictures("Spots", deeds, cx),
+            self.pictures("Band maps", maps_entries(), cx),
+            self.pictures("Alarms", alarms, cx),
         ]
-    }
-
-    // The band map
-
-    /// One band as a scale from top to bottom, with the callsigns beside it.
-    pub fn band_map(&self, cx: &mut Context<Self>) -> Stateful<Div> {
-        let gap = tap(20.0);
-        let bounds = self.cluster.place.get();
-        let height = f32::from(bounds.size.height).max(gap);
-        let band = self.mapped_band();
-        let (low, high) = self.mapped_part();
-        let y_of = move |hz: f64| ((hz - low) / (high - low)) as f32 * height;
-        let (now, mut filter) = (now(), self.spot_filter());
-        filter.band = Some(band);
-        // The newest ones get the places that there are.
-        let mut spots: Vec<&Spot> = Vec::new();
-        let shown = |s: &&Spot| self.is_shown(s, &filter, now);
-        for spot in self.cluster.spots.iter().filter(shown) {
-            let inside = (low..=high).contains(&spot.frequency);
-            if inside && !spots.iter().any(|s| s.call == spot.call) {
-                spots.push(spot);
-            }
-        }
-        spots.truncate((height / gap) as usize);
-        spots.sort_by(|a, b| a.frequency.total_cmp(&b.frequency));
-        let wanted: Vec<f32> = spots.iter().map(|s| y_of(s.frequency)).collect();
-        let places = apart(&wanted, gap, height);
-        let lines: Vec<(f32, f32, u32)> = spots
-            .iter()
-            .zip(wanted.iter().zip(&places))
-            .map(|(s, (from, to))| (*from, *to, self.worked(s).color()))
-            .collect();
-        let tuned = self.seen_at(At::On(Screen::Receive), |s| Some(s.on_air(s.receiver()?)));
-        let tuned = tuned.filter(|hz| (low..=high).contains(hz)).map(y_of);
-        let color = self.seen_at(At::On(Screen::Receive), |s| s.current().map(Radio::color));
-        let step = step_for(high - low, f64::from(height) / 46.0);
-        let decimals = if step < 1e3 { 4 } else { 3 };
-        let ticks: Vec<(f32, String)> = ((low / step).ceil() as i64..=(high / step).floor() as i64)
-            .map(|n| n as f64 * step)
-            .map(|hz| (y_of(hz), format!("{:.decimals$}", hz / 1e6)))
-            .collect();
-        let scale = letters(56.0);
-        let start = scale + 26.0;
-        let place = self.cluster.place.clone();
-        let picture = drawing(1.0, move |b| {
-            let unit = 1.0 / b.size.0;
-            let x = |pixels: f32| pixels * unit;
-            b.rect(x(scale), 0.0, unit, b.size.1 * unit, rgb(hue().mark));
-            for (y, text) in &ticks {
-                b.rect(x(scale - 5.0), y * unit, x(5.0), unit, rgb(hue().mark));
-                // The first and last number would be cut off.
-                if *y > 6.0 && *y < b.size.1 - 6.0 {
-                    let at = (x(scale - 8.0), (y + 4.0) * unit);
-                    b.text(text, at, small(), TextAlign::Right, hue().text_dim, None);
-                }
-            }
-            for (from, to, color) in &lines {
-                let points = [
-                    (x(scale), from * unit),
-                    (x(scale + 8.0), from * unit),
-                    (x(start - 3.0), to * unit),
-                ];
-                b.shape(&points, Some(1.0), rgb(*color));
-            }
-            if let Some(y) = tuned {
-                let color = rgb(color.unwrap_or(hue().text_strong));
-                b.rect(x(scale - 5.0), (y - 1.0) * unit, x(16.0), 3.0 * unit, color);
-            }
-        });
-        let labels: Vec<_> = spots
-            .iter()
-            .zip(places)
-            .map(|(spot, y)| {
-                let taken = (*spot).clone();
-                row()
-                    .id(gpui::SharedString::from(format!(
-                        "{} {}",
-                        spot.call, spot.frequency
-                    )))
-                    .absolute()
-                    .top(px(y - gap / 2.0))
-                    .left(px(start))
-                    .right_0()
-                    .h(px(gap))
-                    .px(px(4.0))
-                    .gap(px(6.0))
-                    .rounded(px(4.0))
-                    .overflow_hidden()
-                    .whitespace_nowrap()
-                    .cursor_pointer()
-                    .hover(|d| d.bg(rgb(hue().button)))
-                    .child(
-                        bold(spot.call.clone())
-                            .flex_none()
-                            .text_color(rgb(self.worked(spot).color())),
-                    )
-                    .child(dim(spot.mode.clone()).text_size(px(small())))
-                    .on_click(Self::act(cx, move |s| s.hear_spot(&taken)))
-            })
-            .collect();
-        div()
-            .id("band map")
-            .picture("Band map")
-            .relative()
-            .flex_1()
-            .min_h_0()
-            .w_full()
-            .overflow_hidden()
-            .cursor_pointer()
-            .child(
-                canvas(move |bounds, _, _| place.set(bounds), |_, (), _, _| {})
-                    .absolute()
-                    .size_full(),
-            )
-            .child(div().absolute().size_full().child(picture))
-            .children(labels)
-            .on_click(cx.listener(|s, event: &ClickEvent, _, cx| {
-                let place = s.map_place(event.position().y);
-                let (low, high) = s.mapped_part();
-                // Nobody hits a single Hz.
-                let hz = ((low + (high - low) * place) / 100.0).round() * 100.0;
-                s.at(At::On(Screen::Receive), |s| {
-                    match s.reaches(s.at_radio(hz)) {
-                        true => s.jump(hz),
-                        false => s.say(format!("This radio does not reach {} MHz", mhz(hz))),
-                    }
-                });
-                cx.notify();
-            }))
-            .on_scroll(cx.listener(|s, event: &ScrollEvent, _, cx| {
-                let steps = s.scroll_steps(&event.delta);
-                if steps != 0.0 {
-                    s.zoom_map(s.map_place(event.position.y), 0.8f64.powf(steps));
-                    cx.notify();
-                }
-            }))
-    }
-
-    /// 0 at the upper end of the map and 1 at the lower one.
-    fn map_place(&self, y: Pixels) -> f64 {
-        let bounds = self.cluster.place.get();
-        let height = f32::from(bounds.size.height).max(1.0);
-        f64::from(f32::from(y - bounds.origin.y) / height).clamp(0.0, 1.0)
-    }
-
-    /// Name of the band and buttons to see less or more of it.
-    pub fn band_map_head(&self, cx: &mut Context<Self>) -> Div {
-        let whole = self.cluster.part.is_none_or(|p| p.0 != self.mapped_band());
-        row()
-            .flex_none()
-            .gap(px(4.0))
-            .whitespace_nowrap()
-            .child(
-                self.label(BANDS[self.mapped_band()].name, "Band map", cx)
-                    .flex_1()
-                    .font_weight(BOLD),
-            )
-            .child(
-                button("map closer", "+", false)
-                    .named("Zoom in")
-                    .on_click(Self::act(cx, |s| s.zoom_map(0.5, 0.5))),
-            )
-            .child(
-                button("map wider", "\u{2212}", false)
-                    .named("Zoom out")
-                    .on_click(Self::act(cx, |s| s.zoom_map(0.5, 2.0))),
-            )
-            .child(
-                button("map whole", "Whole", whole)
-                    .on_click(Self::act(cx, |s| s.cluster.part = None)),
-            )
-    }
-
-    /// The map with its head, for its own window and for a phone.
-    pub fn band_map_box(&self, cx: &mut Context<Self>) -> AnyElement {
-        column()
-            .flex_1()
-            .min_h_0()
-            .w_full()
-            .p(px(10.0))
-            .gap(px(8.0))
-            .child(self.band_map_head(cx))
-            .child(self.band_map(cx))
-            .into_any_element()
     }
 }
 
@@ -1175,25 +1233,6 @@ mod tests {
         park.reference = Some((Program::Pota, "DE-0001".into()));
         (park.place, park.level) = ("Made-up Forest".into(), Some(-3));
         assert_eq!(about(&park), "POTA DE-0001, Made-up Forest, -3 dB");
-    }
-
-    #[test]
-    fn callsigns_do_not_cover_each_other() {
-        assert_eq!(apart(&[50.0, 52.0, 54.0], 10.0, 200.0), [50.0, 60.0, 70.0]);
-        // At the lower end they move up.
-        assert_eq!(
-            apart(&[190.0, 199.0, 200.0], 10.0, 200.0),
-            [175.0, 185.0, 195.0]
-        );
-        assert_eq!(apart(&[0.0], 10.0, 200.0), [5.0]);
-        assert!(apart(&[], 10.0, 200.0).is_empty());
-    }
-
-    #[test]
-    fn a_scale_has_round_numbers() {
-        assert_eq!(step_for(350e3, 10.0), 50e3);
-        assert_eq!(step_for(10e3, 10.0), 1e3);
-        assert_eq!(step_for(60e6, 20.0), 5e6);
     }
 
     #[test]

@@ -642,7 +642,10 @@ impl Station {
         [
             (SHEET, sheet),
             (POPUP, self.popup.is_some()),
-            (MENU, menus && self.menu.is_some()),
+            (
+                MENU,
+                menus && (self.menu.is_some() || self.cluster.list.menu.is_some()),
+            ),
             (DIALOG, self.dialog.is_some()),
             (HINT, menus && self.hint.is_some()),
             (SEARCH, menus && self.search.is_open()),
@@ -781,7 +784,12 @@ impl Station {
         }
         match key.key.as_str() {
             "tab" if !other => self.step_focus(key.modifiers.shift, window, cx),
-            "down" | "up" if !other && (self.popup.is_some() || self.menu.is_some()) => {
+            "down" | "up"
+                if !other
+                    && (self.popup.is_some()
+                        || self.menu.is_some()
+                        || self.cluster.list.menu.is_some()) =>
+            {
                 self.step_focus(key.key == "up", window, cx)
             }
             "down" | "up"
