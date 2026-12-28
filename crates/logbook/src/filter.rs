@@ -5,6 +5,7 @@
 //! A plain word has to be somewhere in what the list shows. A word with a colon is about one field, which has a short name
 //! or that of ADIF. All of it has to be true; a comma means one or the other, and a minus in front the opposite. `OR` in
 //! capital letters between two parts means that one of them is enough. `newest:100` and `last:48h` are about the latest.
+//! `each:country,band` leaves one contact for each country on each band.
 
 use crate::contact::{ModeGroup, Online, dated};
 use crate::fields::{self, Kind};
@@ -96,6 +97,8 @@ pub struct Filter {
     ways: Vec<Vec<Term>>,
     /// Only so many of those that fit, the latest ones.
     pub newest: Option<usize>,
+    /// Only one contact for each value that these have.
+    each: Vec<String>,
 }
 
 /// `48h`, `30d`, `2w` in seconds.
@@ -136,12 +139,16 @@ impl Filter {
         let mut filter = Self {
             ways: vec![Vec::new()],
             newest: None,
+            each: Vec::new(),
         };
         for word in split(text) {
             let (name, value) = word.split_once(':').unwrap_or((&word, ""));
             match name.to_lowercase().as_str() {
                 _ if word == "OR" => filter.ways.push(Vec::new()),
                 "newest" if value.parse::<usize>().is_ok() => filter.newest = value.parse().ok(),
+                "each" if !value.is_empty() => {
+                    filter.each = value.split(',').map(|v| v.trim().to_lowercase()).collect();
+                }
                 "last" if length(value).is_some() => {
                     let since = now - length(value).unwrap_or(0);
                     let term = Term {
@@ -170,7 +177,33 @@ impl Filter {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.newest.is_none() && self.ways.iter().all(Vec::is_empty)
+        self.newest.is_none() && self.each.is_empty() && self.ways.iter().all(Vec::is_empty)
+    }
+
+    /// Whether only one contact is wanted for each country or the like.
+    pub fn is_each(&self) -> bool {
+        !self.each.is_empty()
+    }
+
+    /// What a contact has in the fields of which only one for each value is wanted. Nothing if one of them is empty.
+    pub fn value_of_each(&self, contact: &Contact) -> Option<String> {
+        let value = |name: &String| match name.as_str() {
+            "band" => contact.band().to_string(),
+            "mode" => contact.mode().to_string(),
+            "year" => contact.get("QSO_DATE").get(..4).unwrap_or_default().into(),
+            // The large square, as it counts for awards.
+            "grid" => {
+                let grid = contact.get("GRIDSQUARE");
+                grid.get(..4).unwrap_or(grid).into()
+            }
+            name => match SHORT.iter().find(|s| s.0 == name) {
+                Some((_, fields)) => contact.get(fields[0]).into(),
+                None => contact.get(&name.to_uppercase()).into(),
+            },
+        };
+        let values: Vec<String> = self.each.iter().map(value).collect();
+        let empty = values.iter().any(String::is_empty);
+        (!empty).then(|| values.join("\n").to_uppercase())
     }
 
     /// Whether plain words are all there is, so that the fields need not be looked at.
@@ -539,5 +572,19 @@ mod tests {
         assert_eq!(Filter::read("newest:100 cw").newest, Some(100));
         assert!(!Filter::read("newest:100").is_empty());
         assert_eq!(Filter::read("newest:few").newest, None);
+    }
+
+    #[test]
+    fn knows_of_what_only_one_is_wanted() {
+        let mut contact = Contact::default();
+        contact.set("COUNTRY", "Germany");
+        contact.set("GRIDSQUARE", "JO62QM");
+        contact.set("MODE", "CW");
+        let of = |text: &str| Filter::read(text).value_of_each(&contact);
+        assert_eq!(of("each:country,mode"), Some("GERMANY\nCW".into()));
+        assert_eq!(of("cw each:grid"), Some("JO62".into()));
+        assert_eq!(of("each:country,band"), None);
+        assert!(Filter::read("each:country").is_each() && !Filter::read("each:").is_each());
+        assert!(!Filter::read("each:country").is_empty());
     }
 }

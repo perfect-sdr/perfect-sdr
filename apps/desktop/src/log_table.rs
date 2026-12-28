@@ -405,7 +405,7 @@ pub struct View {
 
 pub const EVERY: &str = "All contacts";
 
-const VIEWS: [(&str, &str, &str); 18] = [
+const VIEWS: [(&str, &str, &str); 21] = [
     (EVERY, "", ""),
     ("Latest 100", "newest:100", ""),
     ("Latest 500", "newest:500", ""),
@@ -427,6 +427,9 @@ const VIEWS: [(&str, &str, &str); 18] = [
     ("Cards not received", "qsl_sent:y -is:card", "QSL cards"),
     ("Not at LoTW", "-lotw_qsl_sent:y", "LoTW"),
     ("Not at eQSL", "-eqsl_qsl_sent:y", "eQSL"),
+    ("One for each country", "each:country", ""),
+    ("One for each callsign", "each:call", ""),
+    ("One for each grid", "each:grid", ""),
     ("Without name or grid", "name: OR grid:", ""),
 ];
 

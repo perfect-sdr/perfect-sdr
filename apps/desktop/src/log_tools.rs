@@ -315,8 +315,16 @@ impl Station {
         let filter = Filter::read(text);
         // The newest are first.
         let mut left = filter.newest.unwrap_or(usize::MAX);
+        let mut seen = std::collections::HashSet::new();
+        let mut is_first = |c: &crate::records::Contact| {
+            let entry = self.entry(&c.id);
+            let value = entry.and_then(|e| filter.value_of_each(&e));
+            value.is_some_and(|v| seen.insert(v))
+        };
         let fits = |c: &crate::records::Contact| {
-            let fits = left > 0 && filter.fits(&c.words, || self.entry(&c.id));
+            let fits = left > 0
+                && filter.fits(&c.words, || self.entry(&c.id))
+                && (!filter.is_each() || is_first(c));
             left -= usize::from(fits);
             fits
         };
@@ -1182,7 +1190,7 @@ pub const HELP: &[(&str, &str)] = &[
     ),
     (
         "Search the logbook",
-        "Words are looked for in callsign, name, grid, satellite and comment. With a colon you look into a field: band:20m,40m, mode:cw, date:2026-12, date>=2026-05, call:DL*, name:, is:confirmed, pota:*. Nothing after the colon finds contacts where it is empty, a star those where it is not. A minus in front means the opposite.",
+        "Words are looked for in callsign, name, grid, satellite and comment. With a colon you look into a field: band:20m,40m, mode:cw, date:2026-12, date>=2026-05, call:DL*, name:, is:confirmed, pota:*. Nothing after the colon finds contacts where it is empty, a star those where it is not. each:country leaves the latest contact for each country, each:country,band for each country on each band. A minus in front means the opposite.",
     ),
     (
         "Statistics",

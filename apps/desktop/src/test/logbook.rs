@@ -60,6 +60,8 @@ fn finds_by_what_the_fields_say(cx: &mut TestAppContext) {
         ("band:20m,2m date<=2026-12-21", 2),
         ("q1abc band:2m", 0),
         ("dl0", 1),
+        ("each:band", 2),
+        ("each:band band:20m", 1),
     ] {
         assert_eq!(fields(&mut app, search).len(), count, "{search}");
         set(&mut app, "Search", json!(search));

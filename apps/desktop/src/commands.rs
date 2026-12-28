@@ -1034,7 +1034,8 @@ const TOOLS: &[Tool] = &[
                 "string",
                 "Parts of the callsign, name, grid, satellite or comment. A word with a colon is about one field, by its ADIF \
                  name or a short one: band:20m,40m mode:cw date:2026-12 date>=2026-05 call:DL* pota:* (filled) name: (empty) \
-                 is:confirmed (or card, lotw, eqsl, satellite, contest, split). A minus in front means the opposite",
+                 is:confirmed (or card, lotw, eqsl, satellite, contest, split). A minus in front means the opposite. \
+                 each:country leaves the latest contact for each country, each:country,band for each of them on each band",
             ),
             ("id", "string", "Only the contact with this id"),
             ("from", "string", "First date, as 2026-12-24"),

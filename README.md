@@ -439,7 +439,7 @@ mouse button opens a menu for a contact, and Shift and Ctrl choose several. Belo
 about the contact: which bands and modes you worked with that station and its country, earlier contacts, cards and online
 logs, all fields, the QSL card and the map. A phone shows the same on the page of the contact, and the table with **Table**.
 
-The search understands fields too: `band:20m,40m date>=2026-05 -mode:cw is:confirmed`. Every field has the name it has in ADIF.
+The search understands fields too: `band:20m,40m date>=2026-05 -mode:cw is:confirmed`. `each:country` leaves one contact for each country. Every field has the name it has in ADIF.
 `OR` between two parts takes either of them.
 
 **Import** takes over the logbook of another program: ADIF and ADX files, tables as CSV, and from Ham Radio Deluxe also the
