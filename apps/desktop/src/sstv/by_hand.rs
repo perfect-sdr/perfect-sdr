@@ -145,7 +145,6 @@ impl Station {
             past.has(picture).then(|| (past, picture.clone()))
         });
         self.leave_bench();
-        self.drop_picture_to_send();
         self.pictures.bench = Some(Bench {
             path: path.to_path_buf(),
             source: Basis { file, kept },
@@ -269,6 +268,22 @@ impl Station {
         })
     }
 
+    /// Puts the picture that is shown on the bench, if there is one and it is not there yet.
+    pub fn correct_button(
+        &self,
+        chip: &impl Fn(&'static str, &'static str, bool) -> Stateful<Div>,
+        cx: &mut Context<Self>,
+    ) -> Option<Stateful<Div>> {
+        let is_there = self.pictures.open.is_some() || self.has_finished_picture();
+        let can = is_there && !self.is_correcting();
+        can.then(|| {
+            chip("correct picture", "Correct", false).on_click(Self::act(cx, |s| {
+                let result = s.correct_picture();
+                s.or_say(result);
+            }))
+        })
+    }
+
     /// The controls for the picture on the bench, or the button that puts it there.
     pub fn bench_rows(
         &self,
@@ -286,14 +301,8 @@ impl Station {
             .child(div().font_weight(BOLD).child(TITLE))
             .children(self.info(TITLE, cx));
         let Some(bench) = &self.pictures.bench else {
-            let can = self.pictures.open.is_some() || self.has_finished_picture();
-            return can.then(|| {
-                let start = chip("correct picture", "Correct", false);
-                all().child(row().child(title).child(start.on_click(Self::act(cx, |s| {
-                    let result = s.correct_picture();
-                    s.or_say(result);
-                }))))
-            });
+            let start = self.correct_button(chip, cx)?;
+            return Some(all().child(row().child(title).child(start)));
         };
         let wanted = bench.wanted;
         // Two sizes of steps: the small one is a point of the picture.

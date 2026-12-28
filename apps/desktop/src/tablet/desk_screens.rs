@@ -517,19 +517,43 @@ impl Station {
                 cx,
             ))
             .child(self.value_line("Receiver mode", "Mode", mode, modes, cx));
-        // What does not fit is scrolled. Whoever corrects a picture or sends one needs more of it.
-        let is_long = self.is_correcting() || self.pictures.to_send.is_some();
-        let send = card()
-            .id("send picture card")
-            .pr(px(18.0))
-            .flex_initial()
-            .min_h(px(if is_long { 230.0 } else { 150.0 }))
-            .overflow_y_scroll()
-            .child(self.send_picture_rows(|id, label, on| chip(id, label, on), cx));
+        // What does not fit is scrolled.
+        let part = |id: &'static str, least: f32| {
+            card()
+                .id(id)
+                .pr(px(18.0))
+                .flex_initial()
+                .min_h(px(least))
+                .overflow_y_scroll()
+        };
+        let send = part(
+            "send picture card",
+            if self.is_send_open() { 230.0 } else { 48.0 },
+        )
+        .child(self.send_picture_part(|id, label, on| chip(id, label, on), cx));
+        let bench = self.is_correcting().then(|| {
+            let rows = self.bench_rows(&|id, label, on| chip(id, label, on), cx);
+            let bench = part("correct picture card", 180.0).children(rows);
+            self.scrolls("correct picture", bench, cx)
+        });
+        let head = row()
+            .flex_none()
+            .h(px(30.0))
+            .px(px(4.0))
+            .gap(px(8.0))
+            .child(
+                self.label("Receive", "SSTV picture", cx)
+                    .flex_1()
+                    .font_weight(BOLD)
+                    .text_color(rgb(hue().text_strong)),
+            )
+            .children(self.correct_button(&|id, label, on| chip(id, label, on), cx));
+        // In a low window the picture and its words stay in sight, and the controls make room for what is open.
+        let is_full = self.window.1 < 900.0 && (self.is_send_open() || self.is_correcting());
         // It becomes lower when a value is open below it. The line of words needs the rest.
         let picture = column()
             .flex_initial()
-            .min_h(px(160.0))
+            .min_h(px(if is_full { 230.0 } else { 160.0 }))
             .h(px(width * crate::sstv::SHAPE + 38.0))
             .child(self.picture_main(shown, cx));
         column()
@@ -537,10 +561,17 @@ impl Station {
             .w(px(width))
             .min_h_0()
             .gap(px(8.0))
-            .child(picture)
-            .child(controls)
-            .child(self.scrolls("send picture", send, cx))
+            .child(
+                column()
+                    .flex_initial()
+                    .min_h(px(if is_full { 262.0 } else { 192.0 }))
+                    .child(head)
+                    .child(picture),
+            )
+            .children(bench)
+            .when(!is_full, |d| d.child(controls))
             .child(self.saved_card(width, cx).min_h(px(110.0)))
+            .child(self.scrolls("send picture", send, cx))
     }
 
     // Conditions

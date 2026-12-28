@@ -5,7 +5,7 @@
 
 use std::path::Path;
 
-use gpui::{Context, Div, Stateful, div, px, rgb};
+use gpui::{Context, Div, Stateful, div, px, relative, rgb};
 use image::RgbImage;
 use perfect_sdr_dsp::sstv::Sending;
 use perfect_sdr_dsp::{AUDIO_RATE, morse};
@@ -16,7 +16,7 @@ use crate::card;
 use crate::dialogs::Item;
 use crate::outgoing::{Load, Way};
 use crate::records::FileWish;
-use crate::sstv::{Pictures, Shown, fitted, mode_from_label, name};
+use crate::sstv::{Pictures, fitted, mode_from_label, name};
 use crate::sstv_templates::Wish;
 use crate::station::*;
 use crate::theme::*;
@@ -100,7 +100,7 @@ pub const HELP: &[(&str, &str)] = &[
     ),
     (
         CLOCK,
-        "Every sound card runs a little too fast or too slow. Then your pictures lean at the other station. Write here by how many parts per million that of your transceiver is too fast, or with a minus too slow. To find it, send a picture and receive it with your SDR, or on a radio on the internet. Then choose Correct below it and Take for my sound card.",
+        "Every sound card runs a little too fast or too slow. Then your pictures lean at the other station. Write here by how many parts per million that of your transceiver is too fast, or with a minus too slow. To find it, send a picture and receive it with your SDR, or on a radio on the internet. Then choose Correct and Take for my sound card.",
     ),
     (
         crate::sstv::FOLDER,
@@ -211,7 +211,6 @@ impl Station {
         if self.is_picture_out() {
             return Err("A picture is being sent already".into());
         }
-        self.leave_bench();
         self.pictures.to_send = Some(to_send);
         Ok(())
     }
@@ -400,78 +399,129 @@ impl Station {
         test.or(over).unwrap_or(0.0)
     }
 
-    /// The picture that will be sent, for the large place of the screen.
-    pub fn shown_to_send(&self) -> Option<Shown> {
-        let to_send = self.pictures.to_send.as_ref()?;
-        if self.picture_screen() != Screen::Sstv {
-            return None;
-        }
-        // Until a template was drawn for the first time its place is empty.
-        let drawn = self.pictures.drawing.done.as_ref();
-        let picture = drawn.map_or_else(|| div().into_any_element(), |d| fitted(d.2.clone()));
-        let mode = self.sending_mode();
-        let is_out = self.is_picture_out();
-        let seconds = self
-            .pictures
-            .sending
-            .filter(|_| is_out)
-            .unwrap_or(mode.seconds());
-        let done = if is_out { self.picture_seconds() } else { 0.0 };
-        let left = (seconds - done).max(0.0);
-        Some(Shown {
-            note: to_send.name.clone(),
-            title: if is_out { "Sending" } else { "To send" }.into(),
-            lines: match is_out {
-                true => format!("{left:.0} s left"),
-                false => format!("{}, {seconds:.0} s", mode.label()),
-            },
-            progress: (done / seconds).min(1.0) as f32,
-            picture,
-        })
+    pub fn is_send_open(&self) -> bool {
+        self.pictures.is_send_open || self.pictures.to_send.is_some()
     }
 
-    /// Templates and files, the button that sends, and what corrects a received picture.
-    pub fn send_picture_rows(
+    /// Folds the part for sending. What was chosen is put away then, but what is on its way stays in sight.
+    pub fn press_send_part(&mut self) {
+        let open = self.is_send_open();
+        if self.is_picture_out() {
+            return;
+        }
+        if open {
+            self.drop_picture_to_send();
+        }
+        self.pictures.is_send_open = !open;
+    }
+
+    /// The part of the screen that sends, below all that receives. It is one line until somebody opens it.
+    pub fn send_picture_part(
         &self,
         chip: impl Fn(&'static str, &'static str, bool) -> Stateful<Div>,
         cx: &mut Context<Self>,
     ) -> Div {
         let gap = px(tight(8.0));
+        let open = self.is_send_open();
+        let is_out = self.is_picture_out();
+        let state = match self.outgoing_way() {
+            _ if !open => "A file or a template".into(),
+            Way::Test if !is_out => "Goes into a recording".into(),
+            _ => self.outgoing_words(),
+        };
+        let head = div()
+            .id("send part")
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(gap)
+            .min_h(px(tight(24.0)))
+            .cursor_pointer()
+            .child(
+                div()
+                    .flex_none()
+                    .font_weight(BOLD)
+                    .text_color(rgb(hue().text_strong))
+                    .child("Send a picture"),
+            )
+            .children(self.info("Send a picture", cx))
+            .child(dim(state).flex_1().min_w_0().truncate().text_right())
+            .child(
+                dim(if open { "\u{25be}" } else { "\u{203a}" })
+                    .flex_none()
+                    .w(px(10.0)),
+            )
+            .on_click(Self::act(cx, Self::press_send_part));
         let all = div().flex().flex_col().flex_none().min_w_0().gap(gap);
-        let bench = self.bench_rows(&chip, cx);
-        if self.is_correcting() {
-            return all.children(bench);
+        let all = all.child(head);
+        if !open {
+            return all;
         }
-        all.child(self.sending_rows(&chip, cx))
+        let ready = self
+            .pictures
+            .to_send
+            .as_ref()
+            .map(|to_send| self.ready_rows(to_send, &chip, cx));
+        if is_out {
+            return all.children(ready);
+        }
+        let file = chip("choose picture", "Choose a file", false)
+            .on_click(Self::act(cx, Self::choose_picture_to_send));
+        let received = self.pictures.open.is_some().then(|| {
+            chip("send open picture", "This picture", false)
+                .on_click(Self::act(cx, Self::send_open_picture))
+        });
+        let files = div().flex().flex_wrap().items_center().gap(gap);
+        all.children(ready)
+            .child(files.child(file).children(received))
             .child(self.template_row(&chip, cx))
-            .children(bench)
     }
 
-    fn sending_rows(
+    /// The picture as it will arrive, with all that belongs to it.
+    fn ready_rows(
         &self,
+        to_send: &ToSend,
         chip: &impl Fn(&'static str, &'static str, bool) -> Stateful<Div>,
         cx: &mut Context<Self>,
     ) -> Div {
         let gap = px(tight(8.0));
-        let title = div()
-            .flex()
-            .flex_none()
-            .items_center()
-            .gap(px(6.0))
-            .child(div().font_weight(BOLD).child("Send a picture"))
-            .children(self.info("Send a picture", cx));
         let row = || div().flex().flex_wrap().items_center().gap(gap);
-        let file = chip("choose picture", "Choose a file", false)
-            .on_click(Self::act(cx, Self::choose_picture_to_send));
-        let all = div().flex().flex_col().flex_none().gap(gap);
-        let Some(to_send) = &self.pictures.to_send else {
-            let open = self.pictures.open.is_some().then(|| {
-                chip("send open picture", "This picture", false)
-                    .on_click(Self::act(cx, Self::send_open_picture))
-            });
-            return all.child(row().child(title).child(file).children(open));
-        };
+        let mode = self.sending_mode();
         let is_out = self.is_picture_out();
+        let seconds = self.pictures.sending.filter(|_| is_out);
+        let seconds = seconds.unwrap_or(mode.seconds());
+        let done = if is_out { self.picture_seconds() } else { 0.0 };
+        let (columns, rows) = mode.size();
+        let wide = if touch() { 176.0 } else { 160.0 };
+        // Until a template was drawn for the first time its place is empty.
+        let drawn = self.pictures.drawing.done.as_ref();
+        let color = if is_out { hue().transmit } else { hue().line };
+        let picture = div()
+            .flex_none()
+            .w(px(wide))
+            .border_2()
+            .border_color(rgb(color))
+            .bg(rgb(hue().well))
+            .child(
+                div()
+                    .h(px(wide * rows as f32 / columns as f32))
+                    .children(drawn.map(|d| fitted(d.2.clone()))),
+            )
+            .child(
+                div().h(px(3.0)).child(
+                    div()
+                        .h_full()
+                        .w(relative((done / seconds).min(1.0) as f32))
+                        .bg(rgb(hue().transmit)),
+                ),
+            );
+        let title = div()
+            .font_weight(BOLD)
+            .child(if is_out { "Sending" } else { "To send" });
+        let lines = match is_out {
+            true => format!("{:.0} s left", (seconds - done).max(0.0)),
+            false => format!("{}, {seconds:.0} s", mode.label()),
+        };
         let send = match is_out {
             true => chip("send picture", "Stop", false)
                 .bg(rgb(hue().transmit))
@@ -482,21 +532,23 @@ impl Station {
                 .text_color(rgb(hue().selected_text)),
         };
         let send = send.on_click(Self::act(cx, Self::press_send_picture));
-        let state = match self.outgoing_way() {
-            _ if is_out => self.outgoing_words(),
-            Way::Test => "Goes into a recording".into(),
-            _ => self.outgoing_words(),
-        };
-        let all = all.child(
-            row()
-                .child(title)
-                .child(dim(state).flex_1().whitespace_nowrap()),
-        );
+        let words = div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_w_0()
+            .gap(gap)
+            .child(row().child(title).child(dim(lines)))
+            .child(dim(to_send.name.clone()).truncate());
+        let beside = div()
+            .flex()
+            .items_start()
+            .gap(px(tight(12.0)))
+            .child(picture);
+        let all = div().flex().flex_col().flex_none().gap(gap);
         if is_out {
-            return all.child(row().child(send));
+            return all.child(beside.child(words.child(row().child(send))));
         }
-        let words =
-            (to_send.file.is_some()).then(|| self.field(WORDS, "Your callsign", cx).flex_none());
         let fsk = self.is_on(FSK);
         let ident = row()
             .child(chip("fsk id", "FSK ID", fsk).on_click(Self::act(cx, move |s| s.toggle(FSK))))
@@ -504,18 +556,18 @@ impl Station {
             .child(dim("Morse callsign"))
             .child(self.option_chip(MORSE, chip, cx))
             .children(self.info(MORSE, cx));
-        all.children(words)
+        let words = words
+            .child(row().child(self.option_chip(MODE, chip, cx)))
             .child(
-                row()
-                    .child(send)
-                    .child(self.option_chip(MODE, chip, cx))
-                    .child(file)
-                    .child(
-                        chip("close picture", "Close", false)
-                            .on_click(Self::act(cx, Self::drop_picture_to_send)),
-                    ),
+                row().child(send).child(
+                    chip("close picture", "Close", false)
+                        .on_click(Self::act(cx, Self::drop_picture_to_send)),
+                ),
             )
-            .child(ident)
+            .child(ident);
+        let written =
+            (to_send.file.is_some()).then(|| self.field(WORDS, "Your callsign", cx).flex_none());
+        all.child(beside.child(words)).children(written)
     }
 
     /// For other programs: `file` is a path or the name of a saved picture.

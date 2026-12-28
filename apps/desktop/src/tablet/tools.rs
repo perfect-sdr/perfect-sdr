@@ -104,6 +104,15 @@ impl Station {
         let strip = self.picture_strip(shown.note, cx);
         let signal = column().flex_1().min_w_0().min_h_0().child(self.panes(cx));
         let controls = self.picture_controls(cx);
+        let open = self.is_send_open();
+        let send = card()
+            .id("send picture card")
+            .pr(px(tight(18.0)))
+            .flex_initial()
+            .min_h(px(tight(if open { 280.0 } else { 54.0 })))
+            .overflow_y_scroll()
+            .child(self.send_picture_part(|id, label, on| chip(id, label, on), cx));
+        let send = self.scrolls("send picture", send, cx);
         let gap = px(tight(10.0));
         let frame = div()
             .flex()
@@ -125,7 +134,15 @@ impl Station {
                 .h(px(tight(540.0)))
                 .gap(gap)
                 .child(left)
-                .child(column().flex_1().min_w_0().min_h_0().child(controls));
+                .child(
+                    column()
+                        .flex_1()
+                        .min_w_0()
+                        .min_h_0()
+                        .gap(gap)
+                        .child(controls)
+                        .child(send),
+                );
             frame.flex_col().gap(gap).child(signal).child(below)
         } else {
             let width = self.extent(Part::Picture);
@@ -136,7 +153,8 @@ impl Station {
                 .gap(gap)
                 .child(picture.flex_none().h(px(width * sstv::SHAPE)))
                 .child(strip)
-                .child(controls);
+                .child(controls)
+                .child(send);
             frame
                 .child(signal)
                 .child(self.border(Border::Part(Part::Picture), cx))
@@ -249,14 +267,14 @@ impl Station {
     fn picture_controls(&self, cx: &mut Context<Self>) -> Stateful<Div> {
         let (places, picture_modes) = (self.picture_places(cx), self.picture_modes(cx));
         let volume = self.receiver().map_or(0.0, |r| r.volume);
-        let send = self.send_picture_rows(|id, label, on| chip(id, label, on), cx);
+        let bench = self.bench_rows(&|id, label, on| chip(id, label, on), cx);
         let controls = card()
             .id("picture controls")
             .pr(px(tight(18.0)))
             .flex_initial()
             .min_h_0()
             .overflow_y_scroll()
-            .child(send)
+            .children(bench)
             .when(self.has_receiver_here(), |d| {
                 d.child(self.large_digits(330.0, cx))
             })

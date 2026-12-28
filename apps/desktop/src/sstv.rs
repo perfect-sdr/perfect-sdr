@@ -82,6 +82,8 @@ pub struct Pictures {
     grown: Vec<PathBuf>,
     /// The picture that will be sent, and how it looks.
     pub to_send: Option<crate::sstv_send::ToSend>,
+    /// The part of the screen that sends was opened.
+    pub is_send_open: bool,
     pub drawing: crate::sstv_templates::Drawing,
     /// Seconds that the picture on its way takes with everything around it.
     pub sending: Option<f64>,
@@ -662,7 +664,7 @@ pub struct Shown {
 
 impl Station {
     pub fn shown_picture(&self) -> Shown {
-        if let Some(shown) = self.shown_bench().or_else(|| self.shown_to_send()) {
+        if let Some(shown) = self.shown_bench() {
             return shown;
         }
         let radio = self.current();
@@ -745,15 +747,22 @@ impl Station {
             Some(_) if !hears => "Choose NFM for satellites and repeaters, or USB for shortwave.",
             Some(_) => "A picture appears here by itself, line by line.",
         };
+        let place = self.receiver().filter(|_| radio.is_some_and(|r| r.running));
+        let place = place.map(|r| {
+            let hz = r.frequency + self.lift();
+            format!("Listening on {:.4} MHz, {}", hz / 1e6, r.mode.label())
+        });
         let picture = div()
             .size_full()
             .flex()
+            .flex_col()
             .items_center()
             .justify_center()
+            .gap(px(8.0))
             .p(px(24.0))
             .text_center()
-            .text_color(rgb(hue().text_dim))
-            .child(hint);
+            .child(div().text_color(rgb(hue().text_strong)).child(hint))
+            .children(place.map(dim));
         Shown {
             note: "Pictures are saved by themselves".into(),
             title: "Waiting for a picture".into(),
@@ -769,7 +778,6 @@ impl Station {
             .current()
             .and_then(|r| self.pictures.live.get(&r.device));
         self.pictures.open.is_some()
-            || self.pictures.to_send.is_some()
             || self.pictures.bench.is_some()
             || live
                 .is_some_and(|l| (l.saved.as_ref()).is_some_and(|s| s.1 == l.received.picture.rows))

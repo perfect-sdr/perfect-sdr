@@ -80,8 +80,13 @@ impl Station {
             div()
                 .flex_none()
                 .px(px(SIDES))
+                .children(self.bench_rows(&|id, label, on| chip(id, label, on), cx))
+                .into_any_element(),
+            div()
+                .flex_none()
+                .px(px(SIDES))
                 .py(px(10.0))
-                .child(self.send_picture_rows(|id, label, on| chip(id, label, on), cx))
+                .child(self.send_picture_part(|id, label, on| chip(id, label, on), cx))
                 .into_any_element(),
             caption("Saved pictures").into_any_element(),
         ];
