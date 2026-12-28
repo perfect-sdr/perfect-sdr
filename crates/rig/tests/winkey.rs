@@ -131,7 +131,7 @@ fn connected(version: u8, letter: u64) -> (WinKeyer, Seat, Sender<u8>) {
 }
 
 #[track_caller]
-fn until(keyer: &WinKeyer, done: impl Fn(&KeyerStatus) -> bool) {
+fn until(keyer: &WinKeyer, mut done: impl FnMut(&KeyerStatus) -> bool) {
     let end = Instant::now() + Duration::from_secs(20);
     while !done(&keyer.status()) {
         assert!(Instant::now() < end, "{:?}", keyer.status());
@@ -244,8 +244,14 @@ fn the_paddle_and_the_knob_are_heard() {
     keyer.allow_sending(true);
     keyer.send_morse("PARIS PARIS PARIS PARIS").unwrap();
     pipe.send(0xc2).unwrap();
-    until(&keyer, |s| s.breaks_in && !s.sending && s.left == 0);
-    assert!(keyer.take_problem().unwrap().contains("paddle"));
+    let mut problem = None;
+    until(&keyer, |s| {
+        problem = problem.take().or_else(|| keyer.take_problem());
+        problem.is_some() && !s.sending && s.left == 0
+    });
+    assert!(problem.unwrap().contains("paddle"));
+    // The keyer also tells when its own text has ended, and then the paddle is no longer pressed.
+    until(&keyer, |s| pipe.send(0xc2).is_ok() && s.breaks_in);
     pipe.send(b'K').unwrap();
     until(&keyer, |s| s.echo.ends_with('K'));
 }

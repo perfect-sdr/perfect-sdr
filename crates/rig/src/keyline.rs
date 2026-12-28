@@ -391,15 +391,20 @@ pub struct KeyLine {
 impl KeyLine {
     /// Opens the port in the background, and again if it was lost.
     pub fn connect(lines: Lines) -> Self {
-        Self::start(lines, None)
+        Self::start(lines, None, KeyClock::default())
     }
 
     /// The same without a serial port: this is called instead.
     pub fn over(lines: Lines, switch: Switch) -> Self {
-        Self::start(lines, Some(switch))
+        Self::start(lines, Some(switch), KeyClock::default())
     }
 
-    fn start(lines: Lines, switch: Option<Switch>) -> Self {
+    /// The same with another clock, which that function can read too.
+    pub fn over_with(lines: Lines, switch: Switch, clock: KeyClock) -> Self {
+        Self::start(lines, Some(switch), clock)
+    }
+
+    fn start(lines: Lines, switch: Option<Switch>, clock: KeyClock) -> Self {
         let shared = Shared {
             status: KeyerStatus::default(),
             pieces: VecDeque::new(),
@@ -422,6 +427,7 @@ impl KeyLine {
             stop: stop.clone(),
             cut: cut.clone(),
             lines: lines.clone(),
+            clock,
         };
         std::thread::spawn(move || {
             worker.run(switch);
@@ -583,6 +589,7 @@ struct Worker {
     stop: Stop,
     cut: Arc<AtomicBool>,
     lines: Lines,
+    clock: KeyClock,
 }
 
 impl Worker {
@@ -710,7 +717,7 @@ impl Worker {
             (shared.fsk, shared.lead, self.lines.ptt.filter(|_| used))
         };
         let mut time = Time {
-            at: Instant::now(),
+            at: self.clock.now(),
             began: Instant::now(),
             worker: self,
         };
@@ -797,6 +804,37 @@ fn seconds(time: f32) -> Duration {
     Duration::from_secs_f32(time.max(0.0))
 }
 
+/// What the steps of a transmission are timed with.
+#[derive(Clone, Default)]
+pub struct KeyClock(Option<Arc<Mutex<Instant>>>);
+
+impl KeyClock {
+    /// Its time stands still during the work and jumps over the pauses, so that a busy computer cannot be late.
+    pub fn made_up() -> Self {
+        Self(Some(Arc::new(Mutex::new(Instant::now()))))
+    }
+
+    pub fn now(&self) -> Instant {
+        self.0
+            .as_ref()
+            .map_or_else(Instant::now, |now| *lock_time(now))
+    }
+
+    fn jumps(&self, to: Instant, over: Duration) -> bool {
+        let Some(now) = &self.0 else {
+            return false;
+        };
+        *lock_time(now) = to;
+        // Others can still say something in between.
+        std::thread::sleep(over / 20);
+        true
+    }
+}
+
+fn lock_time(time: &Mutex<Instant>) -> MutexGuard<'_, Instant> {
+    time.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 /// The clock of a transmission.
 struct Time<'a> {
     /// When the next step begins.
@@ -809,6 +847,9 @@ impl Time<'_> {
     /// Waits until this long after the last step, no matter how long the step itself took.
     fn hold(&mut self, time: Duration) -> std::result::Result<(), End> {
         self.at += time;
+        if self.worker.clock.jumps(self.at, time) {
+            return self.check();
+        }
         loop {
             self.check()?;
             let now = Instant::now();

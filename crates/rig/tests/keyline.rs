@@ -10,7 +10,8 @@ use perfect_sdr_dsp::digital::{Mode, Receiver};
 use perfect_sdr_dsp::morse::Decoder;
 use perfect_sdr_dsp::{AUDIO_RATE, CW_PITCH, Complex32};
 use perfect_sdr_rig::{
-    Connection, CwLine, Fsk, FskPin, KeyLine, KeyerStatus, Line, LinePort, Lines, MorseStyle,
+    Connection, CwLine, Fsk, FskPin, KeyClock, KeyLine, KeyerStatus, Line, LinePort, Lines,
+    MorseStyle,
 };
 
 type Changes = Arc<Mutex<Vec<(Instant, Line, bool)>>>;
@@ -26,18 +27,29 @@ fn lines(cw: CwLine, fsk: Line, ptt: Option<Line>) -> Lines {
 
 /// A keyer that may send, and what its wires do. Switching a wire on that is on is no change.
 fn keyer(lines: Lines) -> (KeyLine, Changes) {
+    keyer_with(lines, KeyClock::default())
+}
+
+/// What is decoded needs exact times, which a busy computer does not keep.
+fn exact_keyer(lines: Lines) -> (KeyLine, Changes) {
+    keyer_with(lines, KeyClock::made_up())
+}
+
+fn keyer_with(lines: Lines, clock: KeyClock) -> (KeyLine, Changes) {
     let changes = Changes::default();
     let noted = changes.clone();
     let mut now = [false; 2];
-    let keyer = KeyLine::over(
+    let time = clock.clone();
+    let keyer = KeyLine::over_with(
         lines,
         Box::new(move |line, on| {
             let place = &mut now[usize::from(line == Line::Rts)];
             if std::mem::replace(place, on) != on {
-                noted.lock().unwrap().push((Instant::now(), line, on));
+                noted.lock().unwrap().push((time.now(), line, on));
             }
             Ok(())
         }),
+        clock,
     );
     until(&keyer, |s| s.connection == Connection::Connected);
     keyer.allow_sending(true);
@@ -106,7 +118,7 @@ fn is_off(changes: &Changes) -> bool {
 
 #[test]
 fn morse_code_on_a_wire_can_be_read() {
-    let (keyer, changes) = keyer(lines(CwLine::Dtr, Line::Dtr, Some(Line::Rts)));
+    let (keyer, changes) = exact_keyer(lines(CwLine::Dtr, Line::Dtr, Some(Line::Rts)));
     keyer.set_times(Duration::from_millis(60), Duration::from_millis(90));
     keyer.set_style(MorseStyle {
         speed: 30.0,
@@ -172,7 +184,7 @@ fn teletype_on_a_wire_can_be_read() {
         ("RTTY 50", 50.0, true),
         ("RTTY 75", 75.0, false),
     ] {
-        let (keyer, changes) = keyer(lines(CwLine::Dtr, Line::Dtr, Some(Line::Rts)));
+        let (keyer, changes) = exact_keyer(lines(CwLine::Dtr, Line::Dtr, Some(Line::Rts)));
         keyer.set_times(Duration::from_millis(50), Duration::from_millis(50));
         keyer.set_fsk(Fsk {
             baud,

@@ -38,8 +38,9 @@ impl Shelf {
         self.values.get(&number)
     }
 
-    pub fn is_busy(&self) -> bool {
-        self.waits.is_some() || !self.next.is_empty()
+    /// Whether more than the setting that was just opened or changed is still to be read.
+    pub fn reads_all(&self) -> bool {
+        self.next.len() > 1
     }
 
     fn waits_for(&self, number: u32) -> bool {
@@ -118,7 +119,7 @@ impl Station {
 
     /// Reads every setting whose number is known, or stops doing so.
     pub fn read_whole_menu(&mut self) {
-        if self.transceiver.menu.is_busy() {
+        if self.transceiver.menu.reads_all() {
             return self.transceiver.menu.next.clear();
         }
         let items = &self.transceiver.status.portrait.menu_items;

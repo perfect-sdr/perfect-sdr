@@ -148,8 +148,9 @@ fn stations_of_the_band_are_listed_ring_and_are_reported(cx: &mut TestAppContext
     let saved = app.call("digital", json!({"history": "save"}));
     let text = std::fs::read_to_string(saved["file"].as_str().unwrap()).unwrap();
     assert!(text.contains("Q1ABC") && text.contains("20m"), "{text}");
-    app.call("digital", json!({"history": "clear"}));
+    // What is still being read would come back into the list.
     set(&mut app, json!({BAND: false, SWITCH: false}));
+    app.call("digital", json!({"history": "clear"}));
     assert!(app.try_call("digital", json!({"history": "save"})).is_err());
 }
 

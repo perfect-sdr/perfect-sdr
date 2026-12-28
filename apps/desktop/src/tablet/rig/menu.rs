@@ -37,7 +37,7 @@ impl Station {
             .children((!known).then(|| field(NUMBER, NUMBER, "As in the manual", cx)))
             .child(match known {
                 true => {
-                    let reads = shelf.is_busy();
+                    let reads = shelf.reads_all();
                     chip(
                         "read the menu",
                         if reads { "Stop" } else { "Read all" },

@@ -46,8 +46,8 @@ pub use find::{Found, Progress, Search, Tried};
 pub use flrig::PORT as FLRIG_PORT;
 pub use icom::PORT as ICOM_PORT;
 pub use keyline::{
-    CwLine, Fsk, FskPin, KeyLine, KeyerStatus, LinePort, Lines, MorseStyle, Switch, fit_fsk,
-    fit_morse,
+    CwLine, Fsk, FskPin, KeyClock, KeyLine, KeyerStatus, LinePort, Lines, MorseStyle, Switch,
+    fit_fsk, fit_morse,
 };
 use link::Link;
 pub use link::Portrait;
