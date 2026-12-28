@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.63.3](https://github.com/perfect-sdr/perfect-sdr/compare/v0.63.2...v0.63.3) (2026-12-28)
+
+
+### Bug Fixes
+
+* **logbook:** take over every file of Ham Radio Deluxe 6.10 completely ([2d4e998](https://github.com/perfect-sdr/perfect-sdr/commit/2d4e9986ef6922fcbaf89ff85daf286dd66558ac))
+
 ## [0.63.2](https://github.com/perfect-sdr/perfect-sdr/compare/v0.63.1...v0.63.2) (2026-12-28)
 
 
