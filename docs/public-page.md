@@ -125,6 +125,7 @@ All of them tell the station the real address of a visitor, so blocking and limi
 - See the waterfall of the whole band and look closer at a part of it, each as they like.
 - Tune by a tap on the waterfall, by typing a frequency, with the arrow keys or with the mouse wheel over the frequency.
 - Choose from the list **On the air now**. Who presses **Listen** without choosing begins on a strong signal, not in noise.
+- Read along: the station reads FT8 and FT4 in the band and shows each message with strength, country and distance.
 - LSB, USB, CW, AM, narrow and wide FM, the width of the filter, squelch, less noise, removing whistles and clicks.
 - Record the sound as a WAV file on their own device. Frequency, mode, station and time are in the file.
 - Keep frequencies, and copy a link that opens the same frequency and mode: `…/#f=7090&m=LSB`.
@@ -164,7 +165,8 @@ what to show, look at the preview, and copy the code. `/widgets` behind the addr
 |---|---|---|
 | Badge | name, bands and listeners in a small picture | no |
 | Station card | antenna, bands, listeners and a button to your page | no |
-| How busy the bands are | the signals in each band right now | no |
+| How lively the bands are | the signals in each band right now | no |
+| Read messages | FT8 and FT4 as they arrive | no |
 | Player | one frequency, such as a net, a repeater or a beacon, with a small waterfall | yes |
 | Receiver | the whole page | yes |
 
@@ -181,6 +183,7 @@ The player and the receiver appear only on websites that you name. In the app wr
 station is off.
 
 - Nobody takes a place before pressing **Listen**. Until then the widgets show a picture that is at most a minute old.
+- **Read messages** keeps the radio running as long as somebody looks at it.
 - Whoever starts a second player on the same page stops the first one.
 - Under **Manage** you see through which website somebody listens.
 - Colours, language and size follow the website or are chosen with the code. It sets no cookies there and loads nothing from others.
@@ -225,6 +228,7 @@ In `[public]`:
 | `idle` | minutes without a touch, after which a place goes to others when all are taken | 60 |
 | `behind` | programs on other computers that stand in front of the page | none |
 | `open` | what they may hear | `["amateur"]` |
+| `decode` | what the station reads for all visitors: `"FT8"`, `"FT4"`, or `[]` for nothing | both |
 | `logo` | a picture beside the settings (PNG, JPEG, WebP or GIF, at most 1 MB) | none |
 | `[public.sites]` | [websites that may show the receiver](#on-other-websites) | none |
 | `[public.domain]` | [a name on the internet](#a-name-on-the-internet) | none |
@@ -258,11 +262,12 @@ A file `station-labels.txt` beside the settings puts names into the waterfall, f
 Changes are on the page within a minute, without a new start.
 
 `http://…:7389/station.json` has the same facts and the number of listeners, for your own programs. `http://…:7389/now.json` says what is on the air
-in each band. Both may be read by scripts of other websites.
+in each band, and `http://…:7389/decodes.json` has the messages of the last hour. All of them may be read by scripts of other websites.
 
 ## How much it needs
 
 - **Upload:** up to about 80 kbit/s for each listener, and about 60 with the page in the background, where only the sound is sent. Ten listeners need less than 1 Mbit/s.
 - **Computer:** the waterfall and the first filter are made once for all. A listener with sound takes between 1 and 2 % of one core of a 2.8 GHz server
   processor, so 40 of them about half a core. Wide FM needs more. Somebody who only looks costs nearly nothing.
+- **Reading FT8 and FT4:** once for all, only while somebody is there.
 - A page that nobody listens to and nobody sees gives its place back after a minute.

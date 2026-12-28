@@ -10,9 +10,10 @@ const KINDS = {
   receiver: ["Receiver", "The whole receiver with waterfall and tuning"],
   card: ["Station card", "Antenna, radio, computer and free places"],
   activity: ["How lively the bands are", "For a home page: which band is worth a visit now"],
+  decodes: ["Read messages", "FT8 and FT4 as they arrive, for a screen at the club"],
   badge: ["Badge", "A small picture for forums and pages that allow nothing else"],
 };
-const HEIGHTS = { receiver: 640, player: 232, card: 260, activity: 200 };
+const HEIGHTS = { receiver: 640, player: 232, card: 260, activity: 200, decodes: 620 };
 const saved = remembered();
 let station, kind = "player", waits;
 

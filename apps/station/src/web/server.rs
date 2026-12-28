@@ -33,7 +33,9 @@ use tokio_tungstenite::tungstenite::protocol::{Role, WebSocketConfig};
 use tokio_tungstenite::tungstenite::{Error, Message};
 
 use super::certificate::Certificate;
+use super::crowd::POSTS;
 use super::crowd::{Crowd, Visitor, WAITING, Wish};
+use super::decodes::{Decodes, Posts, frequencies};
 use super::domain::{Keeper, is_cloudflare};
 use super::guard::{Guard, Ticket, Why, home};
 use super::labels;
@@ -123,6 +125,8 @@ struct Shared {
     widget: String,
     maker: String,
     bands: Vec<(Sender<Visitor>, Arc<AtomicUsize>, Arc<Peek>)>,
+    /// What the station has read in each band.
+    decodes: Vec<Arc<Decodes>>,
     guard: Arc<Guard>,
     /// The picture of the station, and what kind it is.
     logo: Option<(&'static str, Bytes)>,
@@ -171,6 +175,7 @@ impl Server {
             index: with_names(INDEX, &public),
             widget: with_names(WIDGET, &public),
             maker: with_names(MAKER, &public),
+            decodes: public.bands.iter().map(|_| Arc::default()).collect(),
             bands,
             guard: Arc::new(Guard::new(public.listeners, public.limits.clone(), file)),
             connected: Mutex::default(),
@@ -241,7 +246,11 @@ impl Server {
         let count = shared.bands[place].1.clone();
         let open = shared.public.open.clone();
         let peek = shared.bands[place].2.clone();
-        Some(Crowd::new(bands[place].clone(), open, door, count, peek))
+        let band = bands[place].clone();
+        let reads = frequencies(&shared.public.reads, &open, band.edges());
+        let grid = &shared.public.about.locator;
+        let posts = Posts::new(reads, POSTS, grid, shared.decodes[place].clone());
+        Some(Crowd::new(band, open, door, count, peek, posts))
     }
 }
 
@@ -340,6 +349,20 @@ impl Shared {
         .to_string()
     }
 
+    /// The newest messages that the station has read. `band` asks for one band, `count` for more or less of them, and `ask=1`
+    /// makes the station read although nobody listens.
+    fn read(&self, request: &Request<Incoming>) -> String {
+        let number = |name| asked(request, name)?.parse::<usize>().ok();
+        let (wanted, count) = (number("band"), number("count").unwrap_or(100));
+        let asks = asked(request, "ask") == Some("1");
+        let bands = self.public.bands.iter().zip(&self.decodes).enumerate();
+        let bands = bands.filter(|(i, _)| wanted.is_none_or(|w| w == *i));
+        let bands = bands.map(
+            |(_, (band, decodes))| json!({"name": band.name, "decodes": decodes.json(count, asks)}),
+        );
+        json!({"bands": bands.collect::<Vec<_>>()}).to_string()
+    }
+
     /// Where the receiver and the player may be shown, for the browser.
     fn sites(&self) -> String {
         let mut all = String::from(FRAMES);
@@ -384,6 +407,10 @@ impl Shared {
                 "mode": band.mode.label(),
                 "antenna": band.antenna,
                 "listeners": count.load(Ordering::Relaxed),
+                "reads": frequencies(&self.public.reads, &self.public.open, (low, high))
+                    .iter()
+                    .map(|(protocol, hz)| json!({"protocol": protocol.name(), "frequency": hz}))
+                    .collect::<Vec<_>>(),
             })
         });
         json!({
@@ -627,6 +654,7 @@ fn answer(
         "/" => file(&request, HTML, shared.index.clone().into(), FRAMES),
         "/station.json" => open_json(shared.station()),
         "/now.json" => open_json(shared.now(&request)),
+        "/decodes.json" => open_json(shared.read(&request)),
         "/badge.svg" => {
             let mut answer = file(&request, "image/svg+xml", shared.badge().into(), FRAMES);
             let minute = HeaderValue::from_static("max-age=60");
@@ -643,7 +671,7 @@ fn answer(
             shared.widget.clone().into(),
             &shared.sites(),
         ),
-        "/widget/card" | "/widget/activity" => {
+        "/widget/card" | "/widget/activity" | "/widget/decodes" => {
             file(&request, HTML, shared.widget.clone().into(), "*")
         }
         "/widgets" => file(&request, HTML, shared.maker.clone().into(), FRAMES),

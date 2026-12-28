@@ -10100,3 +10100,6 @@
 "Widgets for other websites" = "Başka siteler için widget'lar"
 "Tried in a browser with made-up signals, never on a real website." = "Tarayıcıda uydurma sinyallerle denendi, gerçek bir sitede hiç denenmedi."
 "Names of websites that may show the player and the whole receiver, with commas between them. A number behind a name is the most listeners from there at the same time. * is every website. The card, the badge and the bands need no permission. The button Widgets opens a page that makes the code for the website. Nobody takes a place before pressing Listen." = "Oynatıcıyı ve alıcının tamamını gösterebilecek sitelerin adları, aralarında virgülle. Adın arkasındaki sayı, oradan aynı anda en fazla kaç dinleyici gelebileceğidir. * her site demektir. Kart, rozet ve bantlar için izin gerekmez. Widget'lar düğmesi, site için kodu hazırlayan sayfayı açar. Dinle'ye basmadan kimse yer tutmaz."
+
+"FT8 and FT4 on the public page" = "Herkese açık sayfada FT8 ve FT4"
+"Tried in a browser with made-up signals, not with a real radio yet." = "Tarayıcıda uydurma sinyallerle denendi, henüz gerçek bir telsizle denenmedi."

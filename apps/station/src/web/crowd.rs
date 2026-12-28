@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 use tokio::sync::mpsc::Sender;
 use tokio_tungstenite::tungstenite::Message;
 
+use super::decodes::Posts;
 use super::peek::Peek;
 use super::picture::{Picture, Row, bins, piece};
 use super::ranges::{Ranges, usual_width};
@@ -25,6 +26,8 @@ use crate::room::{Heard, Radio, Who};
 const FIRST: Who = 1 << 40;
 /// Puts the band back when nobody else moves it.
 const HOME: Who = FIRST - 1;
+/// The first of those that read digital modes for everybody.
+pub const POSTS: Who = FIRST - 1000;
 /// So long a frequency may be out of reach, because the band has only just moved.
 const PATIENCE: Duration = Duration::from_secs(3);
 /// So long there may be no picture until the radio counts as gone.
@@ -148,6 +151,7 @@ pub struct Crowd {
     count: Arc<AtomicUsize>,
     peek: Arc<Peek>,
     peeks: bool,
+    posts: Posts,
     picture: Picture,
     /// The last one, and when it came.
     row: Option<(Row, Instant)>,
@@ -167,13 +171,15 @@ enum Home {
 }
 
 impl Crowd {
-    /// `count` is how many there are, for others, and `peek` is for those who only show the band.
+    /// `count` is how many there are, for others, and `peek` is for those who only show the band. `posts` read
+    /// digital modes.
     pub fn new(
         band: Band,
         open: Ranges,
         door: Receiver<Visitor>,
         count: Arc<AtomicUsize>,
         peek: Arc<Peek>,
+        posts: Posts,
     ) -> Self {
         Self {
             picture: Picture::new(open.clone()),
@@ -185,6 +191,7 @@ impl Crowd {
             count,
             peek,
             peeks: false,
+            posts,
             row: None,
             signals: Signals::default(),
             news: None,
@@ -241,9 +248,13 @@ impl Crowd {
             true
         });
         self.seats = seats;
-        self.peeks = self.peek.wants();
+        let is_asked = self.posts.is_asked();
+        self.peeks = self.peek.wants() || is_asked;
         self.count.store(self.seats.len(), Ordering::Relaxed);
         self.come_home(radio, may_move, is_used || !self.is_empty());
+        let reads = !self.seats.is_empty() || is_asked;
+        let usual = self.home_wanted(Gain::Auto);
+        self.posts.follow(radio, reads, &usual);
     }
 
     /// Nobody else moves the band, so it stands where the owner has put it for the visitors.
@@ -388,6 +399,11 @@ impl Crowd {
                 self.row = Some((row, Instant::now()));
                 fresh = true;
             }
+        }
+        let decodes = self.posts.read(radio);
+        if !decodes.is_empty() {
+            let news = json!({"type": "decodes", "decodes": decodes}).to_string();
+            self.seats.iter().for_each(|seat| seat.say(&news));
         }
         let row = self.row.as_ref();
         let state = row.map(|(row, since)| {

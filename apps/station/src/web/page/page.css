@@ -13,9 +13,9 @@ a { color: #e6c63c }
 .gap { flex: 1 }
 .dim, dt { color: #a3a3a3 }
 .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
-main { flex: 1; display: grid; gap: 10px; grid-template-columns: 340px minmax(0, 1fr) 300px; grid-template-rows: auto 1fr;
-  grid-template-areas: "receiver view now" "receiver view station" }
-#receiver { grid-area: receiver } #view { grid-area: view } #now { grid-area: now } #station { grid-area: station }
+main { flex: 1; display: grid; gap: 10px; grid-template-columns: 340px minmax(0, 1fr) 300px; grid-template-rows: auto auto 1fr;
+  grid-template-areas: "receiver view now" "receiver view read" "receiver view station" }
+#receiver { grid-area: receiver } #view { grid-area: view } #now { grid-area: now } #station { grid-area: station } #read { grid-area: read }
 .card { background: #1d1d1d; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 12px }
 button, select, input { font: inherit; color: inherit }
 button, select { border: 0; background: #2b2b2b; cursor: pointer }
@@ -52,6 +52,11 @@ select { height: 38px; border-radius: 10px; padding: 0 10px; font-size: 14px }
 .list div:first-child { border: 0 }
 .list button { background: none; min-height: 42px; border-radius: 8px; padding: 0 8px; display: flex; align-items: center; gap: 10px }
 .list button:first-child { flex: 1; text-align: left }
+#decodes { max-height: 420px; overflow-y: auto }
+#decodes button { flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px; min-height: 48px }
+#decodes b { font-weight: 500; font-size: 14px }
+#decodes .cq b { color: #e6c63c }
+#decodes small { color: #a3a3a3; font-size: 12px }
 .list button:hover { background: #2b2b2b }
 .list b { font-variant-numeric: tabular-nums; color: #fff }
 .list i { flex: none; height: 5px; border-radius: 3px; background: #e6c63c; margin-left: auto }
@@ -72,8 +77,8 @@ dl { display: grid; gap: 10px } dt { font-size: 13px } dd { margin: 0; color: #f
 .widget body { background: #121212; padding: 10px } .widget footer { padding: 8px 4px 0 } .widget #pane { min-height: 260px }
 .no-now #now, .no-station #station { display: none !important }
 @media (max-width: 1180px) {
-  main { grid-template-columns: 320px minmax(0, 1fr); grid-template-rows: minmax(480px, 1fr) auto auto;
-    grid-template-areas: "receiver view" "receiver now" "receiver station" }
+  main { grid-template-columns: 320px minmax(0, 1fr); grid-template-rows: minmax(480px, 1fr) auto auto auto;
+    grid-template-areas: "receiver view" "receiver now" "receiver read" "receiver station" }
 }
 @media (max-width: 760px) {
   main { display: flex; flex-direction: column }

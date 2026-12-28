@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: MPL-2.0
 // What the page and the widgets have in common.
 
+/** 10:15:30 in UTC, as everybody writes it down. */
+export const utc = (seconds) => new Date(seconds * 1000).toISOString().slice(11, 19);
+
+/** What the station knows about a message that it has read. */
+export const facts = (d, language) => [utc(d.time), `${d.snr} dB`, d.country,
+  d.km === null ? "" : `${d.rough ? "≈ " : ""}${d.km.toLocaleString(language)} km`].filter(Boolean).join(" · ");
+
 export const khz = (hz, digits = 2) => (hz / 1000).toLocaleString("en", { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: false });
 
 /** In dB of the radio, or if the owner has measured it in dBm and in S, whose steps are 6 dB below -73 dBm, on VHF below -93 dBm. */

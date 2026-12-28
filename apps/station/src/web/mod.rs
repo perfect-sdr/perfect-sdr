@@ -7,6 +7,7 @@
 //!
 //! - `server.rs` answers browsers.
 //! - `crowd.rs` belongs to a radio and serves its visitors, in the thread of that radio.
+//! - `decodes.rs` reads digital modes once for all visitors.
 //! - `guard.rs` knows who is here, and whom the owner has blocked.
 //! - `domain.rs` keeps the name of the page at the address of the home, and `certificate.rs` fetches its certificate.
 //! - `labels.rs` reads the names of frequencies that the owner has written down.
@@ -16,6 +17,7 @@
 
 mod certificate;
 pub(crate) mod crowd;
+mod decodes;
 mod domain;
 #[cfg(test)]
 mod fake;

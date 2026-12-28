@@ -147,6 +147,31 @@ impl Slots {
     }
 }
 
+/// Reads the slots in sound that somebody else has received.
+pub struct SlotReader {
+    slots: Slots,
+    found: Arc<Mutex<VecDeque<Slot>>>,
+}
+
+impl SlotReader {
+    pub fn new(channel: SlotChannel) -> Self {
+        let found = Arc::default();
+        let slots = Slots::start(Arc::clone(&found));
+        slots.give(Order::Channel(channel));
+        Self { slots, found }
+    }
+
+    /// Takes sound of the channel at [`AUDIO_RATE`] that has just come. Some is left out if it comes faster than it can be read.
+    pub fn push(&self, sound: Vec<f32>, now: SystemTime) {
+        self.slots.give(Order::Sound(sound, now, false));
+    }
+
+    /// What was read since the last time.
+    pub fn take(&self) -> Vec<Slot> {
+        lock(&self.found).drain(..).collect()
+    }
+}
+
 /// The right time, if the clock is so many millionths of a second slow.
 pub(crate) fn corrected(time: SystemTime, slow: i64) -> SystemTime {
     let apart = Duration::from_micros(slow.unsigned_abs());
@@ -408,6 +433,31 @@ mod tests {
             (0..row.levels.len()).max_by(|a, b| row.levels[*a].total_cmp(&row.levels[*b]));
         let bin = f64::from(row.sample_rate) / row.levels.len() as f64;
         assert_eq!(strongest.unwrap() as f64 * bin, 1_500.0);
+    }
+
+    #[test]
+    fn reads_what_somebody_else_has_received() {
+        let reader = SlotReader::new(channel(Protocol::Ft4));
+        let sound = band(Protocol::Ft4, 9.0, &[(0, "CQ Q1ABC JO62")]);
+        for (i, block) in sound.chunks(BLOCK).enumerate() {
+            let time = MINUTE + ((i + 1) * BLOCK) as f64 / f64::from(AUDIO_RATE);
+            let time = UNIX_EPOCH + Duration::from_secs_f64(time);
+            reader.push(block.to_vec(), time);
+        }
+        let start = std::time::Instant::now();
+        let slots = loop {
+            let slots = reader.take();
+            if !slots.is_empty() {
+                break slots;
+            }
+            assert!(
+                start.elapsed() < Duration::from_secs(60),
+                "nothing was read"
+            );
+            std::thread::sleep(Duration::from_millis(20));
+        };
+        assert_eq!(slots[0].decodes[0].message.to_string(), "CQ Q1ABC JO62");
+        assert_eq!(seconds(slots[0].start), MINUTE);
     }
 
     /// The sound of a band from the beginning of a minute, with one message in each slot of the list.

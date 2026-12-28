@@ -362,6 +362,11 @@ fn the_page_is_small_and_loads_nothing_from_elsewhere() {
     assert_eq!(facts["bands"][0]["name"], "2 m");
     assert_eq!(facts["places"], 10);
     assert!(!facts.to_string().contains(PASSWORD));
+    // FT8 at 144.174 MHz is outside of this band.
+    assert_eq!(facts["bands"][0]["reads"], json!([]));
+    let (_, decodes) = get(address, "/decodes.json?band=0&count=5&ask=1", "");
+    let decodes: Value = serde_json::from_str(&decodes).unwrap();
+    assert_eq!(decodes, json!({"bands": [{"name": "2 m", "decodes": []}]}));
     for path in ["/../Cargo.toml", "/station.toml", "/listen"] {
         let (head, _) = get(address, path, "");
         assert!(head.starts_with("HTTP/1.1 4"), "{path}: {head}");
@@ -383,7 +388,7 @@ fn only_named_websites_show_the_receiver() {
     for path in ["/", "/widgets", "/widget/receiver", "/widget/player"] {
         assert_eq!(frames(address, path), "'self'", "{path}");
     }
-    for path in ["/widget/card", "/widget/activity"] {
+    for path in ["/widget/card", "/widget/activity", "/widget/decodes"] {
         assert_eq!(frames(address, path), "*", "{path}");
     }
     assert!(Browser::open_from(address, "192.0.2.1", "&site=club.example").is_none());

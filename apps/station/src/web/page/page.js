@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // The page for listeners: what they press, and the line to the station.
 
-import { embedded, khz, onlyOne, remember, remembered, stepsOf, strength, tell } from "./shared.js";
+import { embedded, facts, khz, onlyOne, remember, remembered, stepsOf, strength, tell } from "./shared.js";
 import { Player } from "./sound.js";
 import { Waterfall, row } from "./waterfall.js";
 import { choose, t } from "./words.js";
@@ -114,6 +114,51 @@ function item(frequency, mode, words, more) {
   return line;
 }
 
+// What the station reads for everybody, the newest first.
+
+const MOST_READ = 300, SHOWN = 60;
+let decodes = [];
+
+function showDecodes() {
+  const reads = station?.bands[band].reads ?? [];
+  $("read").hidden = !reads.length;
+  $("cq").setAttribute("aria-pressed", !!saved.cq);
+  $("reads").textContent = reads.map((r) => `${r.protocol} ${khz(r.frequency, 1)}`).join(" · ");
+  if (!reads.length || $("decodes").contains(document.activeElement)) return;
+  const shown = decodes.filter((d) => d.cq || !saved.cq).slice(0, SHOWN);
+  $("decodes").replaceChildren(...shown.map((d) => {
+    const line = document.createElement("div"), button = document.createElement("button");
+    const part = (name, text) => Object.assign(document.createElement(name), { textContent: text });
+    button.append(part("b", d.text), part("small", facts(d, saved.language)));
+    button.classList.toggle("cq", d.cq);
+    button.title = `${d.protocol}, ${khz(d.dial, 1)} kHz`;
+    button.onclick = () => tune(d.dial, "USB", true);
+    line.append(button);
+    return line;
+  }));
+  if (!shown.length) $("decodes").textContent = t("Nothing was read yet. FT8 comes every 15 seconds.");
+}
+
+function read(fresh) {
+  decodes = [...fresh.slice().reverse(), ...decodes].slice(0, MOST_READ);
+  showDecodes();
+}
+
+/** What was read before somebody came. */
+async function readBefore() {
+  const mine = band;
+  decodes = [];
+  showDecodes();
+  if (!station.bands[mine].reads?.length) return;
+  try {
+    const told = await (await fetch(`/decodes.json?band=${mine}&count=${MOST_READ}`)).json();
+    if (mine !== band) return;
+    const newest = decodes.at(-1)?.time ?? Infinity;
+    decodes = [...decodes, ...told.bands[0].decodes.reverse().filter((d) => d.time < newest)].slice(0, MOST_READ);
+    showDecodes();
+  } catch { /* New ones come anyway. */ }
+}
+
 const kind = (s) => s.kind === "voice" ? `${t("Voice")}, ${s.mode}` : t(s.kind === "data" ? "Digital, FT8" : "Morse code");
 
 function showSignals() {
@@ -221,6 +266,7 @@ function hear(message) {
       player.stop();
     }
   }
+  if (message.type === "decodes") return read(message.decodes);
   if (message.type === "signals") {
     // In the order of the band, so that the lines do not change places all the time.
     signals = message.signals.sort((a, b) => a.frequency - b.frequency);
@@ -452,6 +498,11 @@ for (const mode of Object.keys(MODES)) {
 $("in").onclick = () => closer(isIn(wish.frequency) ? wish.frequency : (fall.low + fall.high) / 2, 0.5);
 $("out").onclick = () => closer(isIn(wish.frequency) ? wish.frequency : (fall.low + fall.high) / 2, 2);
 $("all").onclick = () => look(...edges());
+$("cq").onclick = () => {
+  saved.cq = !saved.cq;
+  save();
+  showDecodes();
+};
 $("keep").onclick = () => {
   const { frequency, mode } = wish;
   saved.kept = [{ frequency, mode }, ...(saved.kept ?? []).filter((k) => k.frequency !== frequency || k.mode !== mode)].slice(0, 30);
@@ -596,6 +647,7 @@ function speak() {
   pane.setAttribute("aria-label", t("Waterfall. Left and right arrow keys tune."));
   if (station) showStation();
   showSignals();
+  showDecodes();
   showKept();
   show();
 }
@@ -613,6 +665,7 @@ function enter(place, frequency, mode) {
   steps();
   speak();
   connect();
+  readBefore();
 }
 
 /** What is in the link: `#f=7090&m=LSB&w=2400&b=1`. */

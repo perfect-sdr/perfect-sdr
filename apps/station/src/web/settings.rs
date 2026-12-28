@@ -5,6 +5,7 @@
 use std::net::{IpAddr, Ipv4Addr};
 use std::time::Duration;
 
+use perfect_sdr_dsp::ft8::Protocol;
 use perfect_sdr_engine::{MAX_CORRECTION, Mode, SAMPLE_RATES};
 use toml::{Table, Value};
 
@@ -34,6 +35,8 @@ pub struct Public {
     pub open: Ranges,
     /// What the page says about the station, each part only if it is not empty.
     pub about: About,
+    /// What the station reads for everybody.
+    pub reads: Vec<Protocol>,
     /// Other websites that may show the receiver and the player, and the most listeners each may bring at the same time. `*` is any.
     pub sites: Vec<(String, Option<usize>)>,
     /// Its name on the internet.
@@ -111,6 +114,7 @@ impl Public {
             "text",
             "link",
             "logo",
+            "decode",
             "domain",
             "sites",
             "band",
@@ -177,6 +181,17 @@ impl Public {
                 text: word("text")?,
                 link,
                 logo: word("logo")?,
+            },
+            reads: match table.get("decode") {
+                None => vec![Protocol::Ft8, Protocol::Ft4],
+                Some(all) => {
+                    let all = all.as_array().map(|all| {
+                        let all = all.iter().map(|p| Protocol::from_name(p.as_str()?));
+                        all.collect::<Option<Vec<_>>>()
+                    });
+                    all.flatten()
+                        .ok_or("decode has to be a list such as [\"FT8\", \"FT4\"]")?
+                }
             },
             sites: match table.get("sites") {
                 None => Vec::new(),
@@ -394,6 +409,7 @@ mod tests {
             ("[[band]]\ncenter = 7100\nmode = \"SSB\"", "LSB"),
             ("[[band]]\ncenter = 7100\ngain = \"much\"", "auto"),
             ("[[band]]\ncentre = 7100", "centre"),
+            ("decode = [\"RTTY\"]\n[[band]]\ncenter = 7100", "FT8"),
             ("listeners = 0\n[[band]]\ncenter = 7100", "1 to 500"),
             ("open = \"amateur\"\n[[band]]\ncenter = 7100", "list"),
             ("[domain]\n[[band]]\ncenter = 7100", "myradio.duckdns.org"),

@@ -97,7 +97,7 @@ pub use play::{Band, band_in, has_two_channels, play, seconds_of};
 pub use remote::{Access, OtherWay, StationInfo};
 pub use sample::{SAMPLE_FREQUENCY, SAMPLE_NAME, sample_recording};
 use slots::{Rows, SLOT_DRIFT, Slots};
-pub use slots::{SLOT_ROW, Slot, SlotChannel};
+pub use slots::{SLOT_ROW, Slot, SlotChannel, SlotReader};
 use telegraph::Telegraph;
 pub use transmit::{Aerial, Message, SendPlan, SendState, SoundFeed, Transmission, Way};
 use transponder::{Lookout, Reception};

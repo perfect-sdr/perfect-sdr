@@ -2,7 +2,7 @@
 // The small widgets on other websites: the card of the station, the player of one frequency, and how lively the bands are.
 
 import { Player } from "./sound.js";
-import { embedded, khz, onlyOne, stepsOf, strength, tell } from "./shared.js";
+import { embedded, facts, khz, onlyOne, stepsOf, strength, tell } from "./shared.js";
 import { Waterfall, row } from "./waterfall.js";
 import { choose, t } from "./words.js";
 
@@ -12,6 +12,8 @@ const kind = location.pathname.split("/").pop(), asked = new URLSearchParams(loc
 const MODES = { LSB: [2700, 12e3], USB: [2700, 12e3], CW: [500, 4e3], AM: [10000, 30e3], NFM: [15000, 60e3], WFM: [180000, 600e3] };
 /** Between two looks at the station. */
 const PAUSE = 60e3;
+/** So often there are new messages in FT8. */
+const SLOT = 15e3;
 let station = null, seen = 0;
 
 function make(name, words = "", more = {}) {
@@ -88,6 +90,20 @@ async function activity() {
   }));
   // The station looks at a band only when somebody asks, and needs a few seconds.
   if (now.bands.some((b) => !b.signals)) setTimeout(refresh, 6000);
+}
+
+// What the station reads.
+
+async function decodes() {
+  const told = await fetched("/decodes.json?ask=1&count=12");
+  const all = told.bands.flatMap((band, i) => band.decodes.map((d) => ({ ...d, band: i }))).sort((a, b) => b.time - a.time);
+  $("more").textContent = t("Read by the station");
+  if (!all.length) return $("body").replaceChildren(make("p", t("Nothing was read yet. FT8 comes every 15 seconds."), { className: "dim" }));
+  $("body").replaceChildren(...all.slice(0, 12).map((d) => {
+    const line = make("a", "", { className: "decode", href: link({ b: d.band, f: d.dial / 1000, m: "USB" }), target: "_blank", rel: "noopener" });
+    line.append(make("b", d.text), make("span", facts(d, document.documentElement.lang), { className: "dim" }));
+    return line;
+  }));
 }
 
 // The player.
@@ -250,6 +266,7 @@ async function refresh() {
     say("");
     if (kind === "card") card();
     if (kind === "activity") await activity();
+    if (kind === "decodes") await decodes();
     if (kind === "player") {
       if (!fall) {
         pick();
@@ -277,5 +294,5 @@ document.addEventListener("visibilitychange", () => {
   send();
   refresh();
 });
-setInterval(refresh, PAUSE);
+setInterval(refresh, kind === "decodes" ? SLOT : PAUSE);
 refresh();

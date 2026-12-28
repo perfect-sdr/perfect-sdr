@@ -328,17 +328,24 @@ page = "features/public-page"
 
 [[feature]]
 group = "On the air"
+name = "FT8 and FT4 on the public page"
+proven = false
+about = "Tried in a browser with made-up signals, not with a real radio yet."
+page = "features/public-page"
+
+[[feature]]
+group = "On the air"
 name = "Widgets for other websites"
 proven = false
 about = "Tried in a browser with made-up signals, never on a real website."
-page = "features/remote"
+page = "features/public-page"
 
 [[feature]]
 group = "On the air"
 name = "Moving in from WebSDR or OpenWebRX"
 proven = false
 about = "Tried with settings that others have published, never at a real station."
-page = "features/remote"
+page = "features/public-page"
 
 [[feature]]
 group = "On the air"

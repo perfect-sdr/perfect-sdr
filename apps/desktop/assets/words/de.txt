@@ -10100,3 +10100,6 @@
 "Widgets for other websites" = "Widgets für andere Websites"
 "Tried in a browser with made-up signals, never on a real website." = "Im Browser mit erfundenen Signalen probiert, nie auf einer echten Website."
 "Names of websites that may show the player and the whole receiver, with commas between them. A number behind a name is the most listeners from there at the same time. * is every website. The card, the badge and the bands need no permission. The button Widgets opens a page that makes the code for the website. Nobody takes a place before pressing Listen." = "Namen von Websites, die den Player und den ganzen Empfänger zeigen dürfen, durch Kommas getrennt. Eine Zahl hinter einem Namen ist die höchste Zahl gleichzeitiger Hörer von dort. * ist jede Website. Karte, Abzeichen und Bänder brauchen keine Erlaubnis. Der Knopf Widgets öffnet eine Seite, die den Code für die Website macht. Niemand belegt einen Platz, bevor er auf Anhören drückt."
+
+"FT8 and FT4 on the public page" = "FT8 und FT4 auf der öffentlichen Seite"
+"Tried in a browser with made-up signals, not with a real radio yet." = "Im Browser mit erfundenen Signalen probiert, noch nicht mit einem echten Funkgerät."

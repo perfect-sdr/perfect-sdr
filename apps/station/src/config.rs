@@ -244,6 +244,7 @@ tailscale_key = \"\"
 #idle = 60                     # when all places are taken, who has touched nothing for so many minutes gives the place away
 #open = [\"amateur\"]           # what they may hear; also \"amateur americas\", \"amateur asia-pacific\", \"broadcast\", \"cb\"
 #                              # or a range in kHz such as \"7000-7200\". In many countries other services may not be shared.
+#decode = [\"FT8\", \"FT4\"]      # what the station reads for all visitors, [] is nothing
 #title = \"\"                    # the rest is shown on the page, each only if it is not empty
 #callsign = \"\"
 #locator = \"\"
