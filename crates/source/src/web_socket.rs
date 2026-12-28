@@ -151,6 +151,10 @@ pub(crate) mod tests {
         let address = listener.local_addr().unwrap().to_string();
         let thread = std::thread::spawn(move || {
             let (stream, _) = listener.accept().unwrap();
+            // A test that goes wrong has to end as well.
+            stream
+                .set_read_timeout(Some(Duration::from_secs(60)))
+                .unwrap();
             what(tungstenite::accept(stream).unwrap());
         });
         (address, thread)
@@ -171,6 +175,8 @@ pub(crate) mod tests {
         assert_eq!(connection.next().unwrap(), Message::text("done"));
         orders.close();
         assert!(connection.next().is_err());
+        // Twice this waited for ever on Windows, probably for the end that `close` announces. So nothing keeps it open.
+        drop((connection, orders));
         thread.join().unwrap();
     }
 
