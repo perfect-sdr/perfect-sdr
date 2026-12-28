@@ -234,7 +234,7 @@ impl Station {
         let chosen = self.awards.look.on_map.clone();
         let spots: Vec<_> = places.iter().map(|p| face.at(p.at)).collect();
         let marks: Vec<_> = spots.iter().copied().enumerate().collect();
-        let usual = around(&spots);
+        let usual = around(&spots, self.window.0 < self.window.1);
         let paint = move |b: &mut crate::draw::Brush| {
             scene.ground(b);
             scene.sky(b);
@@ -412,8 +412,8 @@ impl Station {
     }
 }
 
-/// The middle of some places, and how many degrees around it they need.
-fn around(spots: &[(f32, f32)]) -> ((f32, f32), f32) {
+/// The middle of some places, and how many degrees the shorter side of the map needs for them.
+fn around(spots: &[(f32, f32)], upright: bool) -> ((f32, f32), f32) {
     let Some(first) = spots.first() else {
         return ((190.0, 60.0), 180.0);
     };
@@ -421,7 +421,9 @@ fn around(spots: &[(f32, f32)]) -> ((f32, f32), f32) {
         ((a.0.min(s.0), a.1.min(s.1)), (b.0.max(s.0), b.1.max(s.1)))
     });
     let ((left, top), (right, bottom)) = edges;
-    let need = (right - left).max(bottom - top) * 1.1;
+    // A map that is not upright is about twice as wide as it is high.
+    let wide = if upright { 1.0 } else { 0.5 };
+    let need = ((right - left) * wide).max(bottom - top) * 1.15;
     (
         ((left + right) / 2.0, (top + bottom) / 2.0),
         need.clamp(24.0, 180.0),
