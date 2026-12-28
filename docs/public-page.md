@@ -125,6 +125,7 @@ All of them tell the station the real address of a visitor, so blocking and limi
 - See the waterfall of the whole band and look closer at a part of it, each as they like.
 - Tune by a tap on the waterfall, by typing a frequency, with the arrow keys or with the mouse wheel over the frequency.
 - Choose from the list **On the air now**. Who presses **Listen** without choosing begins on a strong signal, not in noise.
+  A narrow signal that never pauses is left out, because it is mostly a disturbance from a power supply or a computer.
 - Go back: **10 s back** plays again what was just said, on any frequency of the band, up to 30 seconds. The waterfall stays in the present.
 - Read along: the station reads FT8 and FT4 in the band and shows each message with strength, country and distance. It also reads everybody who sends
   Morse code in 40 kHz of the band, and shows their text, speed and callsign, which then stands on the waterfall too.
@@ -372,9 +373,12 @@ in each band, and `http://…:7389/decodes.json` has the messages of the last ho
 
 ## How much it needs
 
-- **Upload:** up to about 80 kbit/s for each listener, and about 60 with the page in the background, where only the sound is sent. Ten listeners need less than 1 Mbit/s.
+- **Upload:** up to about 80 kbit/s for each listener, and about 60 with the page in the background, where only the sound is sent. Wide FM has more high tones and needs up to 115. Ten listeners need about 1 Mbit/s.
 - **Computer:** the waterfall and the first filter are made once for all. A listener with sound takes between 1 and 2 % of one core of a 2.8 GHz server
-  processor, so 40 of them about half a core. Wide FM needs more. Somebody who only looks costs nearly nothing.
+  processor, so 40 of them about half a core. Wide FM needs more. Listeners who hear the same frequency with the same
+  settings share the work. Somebody who only looks costs nearly nothing.
+- **Raspberry Pi:** a Raspberry Pi 4 with an RTL-SDR and a band of 2400 kHz needs about 70 % of one core for the first listener, and gets warm. Give it a heat sink or a
+  fan before you open the page to the internet. A narrower band (`width`) is less work.
 - **Memory:** going back needs 2 MB for each second of a band of 960 kHz, so 58 MB for the usual 30 seconds, only while somebody is there.
 - **Reading FT8 and FT4:** once for all, only while somebody is there.
 - **Reading Morse code:** the same, about 1 % of a processor core for each station that sends. A slow computer reads fewer of them, the strongest.

@@ -20,14 +20,151 @@ use crate::sending::Progress;
 /// So many samples the radio stays ahead of the network.
 const RESERVE: usize = AUDIO_RATE as usize / 5;
 
-/// What one guest listens to.
+/// Somebody who listens. Guests who hear the same share the channel, because each one is work for the computer.
 struct Ear {
-    channel: Channel,
-    to: Listening,
+    /// Where it is in the list.
+    channel: u64,
+    /// Sound that another one with the same channel has fetched.
+    sound: Vec<f32>,
     /// Of the last wish.
     number: u64,
     /// The number of the wish about the band that came with it, if this guest may move that.
     asked: Option<u64>,
+}
+
+struct Shared {
+    channel: Channel,
+    to: Listening,
+    /// Plays the past, so nobody else may join.
+    is_past: bool,
+}
+
+/// The channels of all guests.
+#[derive(Default)]
+struct Ears {
+    all: HashMap<Who, Ear>,
+    channels: HashMap<u64, Shared>,
+    /// Number of the last channel.
+    last: u64,
+}
+
+impl Ears {
+    fn to(&self, who: Who) -> Option<&Listening> {
+        Some(&self.channels.get(&self.all.get(&who)?.channel)?.to)
+    }
+
+    fn is_alone(&self, number: u64) -> bool {
+        self.all.values().filter(|e| e.channel == number).count() < 2
+    }
+
+    /// The channel of a guest for this, their own or that of others. `is_own` says that nobody may share it.
+    fn find(&mut self, engine: &Engine, who: Who, to: &Listening, is_own: bool) -> u64 {
+        let old = self.all.get(&who).map(|e| e.channel);
+        let own = old.filter(|old| self.is_alone(*old));
+        let is_past = own.is_some_and(|own| self.channels.get(&own).is_some_and(|s| s.is_past));
+        if !is_own && !is_past {
+            let same = self
+                .channels
+                .iter()
+                .filter(|(_, s)| !s.is_past && s.to == *to);
+            // The oldest, so that all choose the same one.
+            if let Some(same) = same.map(|(number, _)| *number).min() {
+                return same;
+            }
+        }
+        // Goes on without a gap.
+        if let Some(own) = own
+            && let Some(shared) = self.channels.get_mut(&own)
+        {
+            if shared.to != *to {
+                shared.channel.listen(to.clone());
+                shared.to = to.clone();
+            }
+            return own;
+        }
+        self.last += 1;
+        let shared = Shared {
+            channel: engine.open_channel(to.clone()),
+            to: to.clone(),
+            is_past: false,
+        };
+        self.channels.insert(self.last, shared);
+        self.last
+    }
+
+    /// Lets a guest hear this.
+    fn put(&mut self, engine: &Engine, who: Who, to: &Listening, is_own: bool) {
+        let channel = self.find(engine, who, to, is_own);
+        let ear = self.all.entry(who).or_insert(Ear {
+            channel,
+            sound: Vec::new(),
+            number: 0,
+            asked: None,
+        });
+        if ear.channel != channel {
+            ear.channel = channel;
+            ear.sound.clear();
+        }
+        self.clean();
+    }
+
+    fn clean(&mut self) {
+        let all = &self.all;
+        (self.channels).retain(|number, _| all.values().any(|e| e.channel == *number));
+    }
+
+    fn rewind(&mut self, engine: &Engine, who: Who, ago: Option<Duration>) {
+        let Some(to) = self.to(who).cloned() else {
+            return;
+        };
+        let number = |ears: &Self| ears.all.get(&who).map(|e| e.channel);
+        let is_past = |ears: &Self| {
+            number(ears).is_some_and(|n| ears.channels.get(&n).is_some_and(|s| s.is_past))
+        };
+        if ago.is_none() && !is_past(self) {
+            return;
+        }
+        // The others stay in the present.
+        self.put(engine, who, &to, true);
+        if let Some(shared) = number(self).and_then(|n| self.channels.get_mut(&n)) {
+            shared.channel.rewind(ago);
+            shared.is_past = ago.is_some();
+        }
+        if ago.is_none() {
+            self.put(engine, who, &to, false);
+        }
+    }
+
+    fn hear(&mut self, who: Who) -> Heard {
+        let Some(number) = self.all.get(&who).map(|e| e.channel) else {
+            return Heard::default();
+        };
+        let Some(shared) = self.channels.get_mut(&number) else {
+            return Heard::default();
+        };
+        let state = shared.channel.state();
+        let new = shared.channel.hear();
+        for ear in self.all.values_mut().filter(|e| e.channel == number) {
+            ear.sound.extend(&new);
+            // Somebody who does not fetch it.
+            let old = ear.sound.len().saturating_sub(AUDIO_RATE as usize / 2);
+            ear.sound.drain(..old);
+        }
+        let ear = self.all.get_mut(&who);
+        let mut sound = ear
+            .map(|e| std::mem::take(&mut e.sound))
+            .unwrap_or_default();
+        if !state.received {
+            // Outside of the band there is silence, but the line is not dead.
+            sound.clear();
+        }
+        Heard {
+            sound,
+            level_db: state.level_db,
+            open: state.open,
+            ago: state.ago,
+        }
+    }
 }
 
 /// After a problem, such as a disk that was away for a moment, a recording is tried again.
@@ -64,7 +201,7 @@ pub struct Sdr {
     address: String,
     engine: Engine,
     on: bool,
-    ears: HashMap<Who, Ear>,
+    ears: Ears,
     bins: usize,
     window: Window,
     /// Counts the wishes about the band, whoever had them. The engine says which one it has done.
@@ -86,7 +223,7 @@ impl Sdr {
             address: address.into(),
             engine,
             on: false,
-            ears: HashMap::new(),
+            ears: Ears::default(),
             bins: 0,
             window: Window::default(),
             asked: 0,
@@ -244,8 +381,8 @@ impl Radio for Sdr {
             let settings = self.engine.status().settings;
             if !is_received(to.frequency, settings.center, settings.received(), to.mode) {
                 done = false;
-                let (frequency, mode) = match self.ears.get(&who) {
-                    Some(ear) => (ear.to.frequency, ear.to.mode),
+                let (frequency, mode) = match self.ears.to(who) {
+                    Some(to) => (to.frequency, to.mode),
                     None => (settings.frequency, settings.mode),
                 };
                 // A wider mode at the edge is refused too.
@@ -253,28 +390,16 @@ impl Radio for Sdr {
             }
         }
         let asked = holds.then_some(self.asked);
-        match self.ears.get_mut(&who) {
-            Some(ear) => {
-                if ear.to != to {
-                    ear.channel.listen(to.clone());
-                }
-                (ear.to, ear.number, ear.asked) = (to, w.number, asked);
-            }
-            None => {
-                let ear = Ear {
-                    channel: self.engine.open_channel(to.clone()),
-                    to,
-                    number: w.number,
-                    asked,
-                };
-                self.ears.insert(who, ear);
-            }
+        self.ears.put(&self.engine, who, &to, false);
+        if let Some(ear) = self.ears.all.get_mut(&who) {
+            (ear.number, ear.asked) = (w.number, asked);
         }
         done
     }
 
     fn forget(&mut self, who: Who) {
-        self.ears.remove(&who);
+        self.ears.all.remove(&who);
+        self.ears.clean();
     }
 
     fn show(&mut self, bins: usize) {
@@ -283,16 +408,18 @@ impl Radio for Sdr {
     }
 
     fn state(&mut self, who: Who) -> Option<State> {
-        let ear = self.ears.get_mut(&who)?;
+        let ear = self.ears.all.get(&who)?;
+        let (number, asked) = (ear.number, ear.asked);
+        let mut to = self.ears.to(who)?.clone();
         let status = self.engine.status();
         // If somebody else has moved the band since, there is nothing to wait for.
-        let is_last = ear.asked == Some(self.asked);
+        let is_last = asked == Some(self.asked);
         let has_moved = status.mark == self.asked;
         let settings = status.settings;
-        if is_last && has_moved && ear.to.frequency != settings.frequency {
+        if is_last && has_moved && to.frequency != settings.frequency {
             // The radio does not reach as far as was wanted.
-            ear.to.frequency = settings.frequency;
-            ear.channel.listen(ear.to.clone());
+            to.frequency = settings.frequency;
+            self.ears.put(&self.engine, who, &to, false);
         }
         // Until it is connected, `receiver` is the one from before.
         let is_there = status.connection == Connection::Connected;
@@ -300,7 +427,7 @@ impl Radio for Sdr {
             // Before the band has moved this is still the old one.
             number: match is_last && !has_moved {
                 true => 0,
-                false => ear.number,
+                false => number,
             },
             receiver: status.receiver.filter(|_| is_there),
             problem: match status.connection {
@@ -309,9 +436,9 @@ impl Radio for Sdr {
                 }
                 _ => None,
             },
-            frequency: ear.to.frequency,
+            frequency: to.frequency,
             center: settings.center,
-            mode: ear.to.mode,
+            mode: to.mode,
             sample_rate: settings.sample_rate,
             width: settings.width,
             delivery: status.delivery,
@@ -415,21 +542,7 @@ impl Radio for Sdr {
     }
 
     fn hear(&mut self, who: Who) -> Heard {
-        let Some(ear) = self.ears.get_mut(&who) else {
-            return Heard::default();
-        };
-        let state = ear.channel.state();
-        let mut sound = ear.channel.hear();
-        if !state.received {
-            // Outside of the band there is silence, but the line is not dead.
-            sound.clear();
-        }
-        Heard {
-            sound,
-            level_db: state.level_db,
-            open: state.open,
-            ago: state.ago,
-        }
+        self.ears.hear(who)
     }
 
     fn morse(&mut self, middle: Option<f64>) -> Vec<Station> {
@@ -449,9 +562,7 @@ impl Radio for Sdr {
     }
 
     fn rewind(&mut self, who: Who, ago: Option<Duration>) {
-        if let Some(ear) = self.ears.get(&who) {
-            ear.channel.rewind(ago);
-        }
+        self.ears.rewind(&self.engine, who, ago);
     }
 
     fn views(&mut self) -> Vec<View> {
@@ -527,5 +638,53 @@ impl Radio for Sdr {
             on_air: state.on_air,
             over: state.done.map(|done| done.map(|_| ())),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn to(frequency: f64) -> Listening {
+        Listening {
+            frequency,
+            shift: 0.0,
+            mode: perfect_sdr_dsp::Mode::Wfm,
+            squelch_db: None,
+            processing: Default::default(),
+        }
+    }
+
+    #[test]
+    fn who_hears_the_same_shares_the_work() {
+        let (engine, _) = Engine::start(Settings::default());
+        let mut ears = Ears::default();
+        for who in 1..=5 {
+            ears.put(&engine, who, &to(97.7e6), false);
+        }
+        assert_eq!(ears.channels.len(), 1);
+        // One tunes away, and another one follows.
+        ears.put(&engine, 2, &to(98.5e6), false);
+        assert_eq!(ears.channels.len(), 2);
+        ears.put(&engine, 3, &to(98.5e6), false);
+        assert_eq!(ears.channels.len(), 2);
+        assert_eq!(ears.to(1), Some(&to(97.7e6)));
+        assert_eq!(ears.to(3), Some(&to(98.5e6)));
+
+        // Nobody else goes back in time with one of them, or joins there.
+        ears.rewind(&engine, 1, Some(Duration::from_secs(10)));
+        assert_eq!(ears.channels.len(), 3);
+        ears.put(&engine, 6, &to(97.7e6), false);
+        ears.put(&engine, 1, &to(97.7e6), false);
+        assert_eq!(ears.channels.len(), 3);
+        assert_ne!(ears.all[&1].channel, ears.all[&6].channel);
+        ears.rewind(&engine, 1, None);
+        assert_eq!(ears.channels.len(), 2);
+
+        for who in 1..=6 {
+            ears.all.remove(&who);
+            ears.clean();
+        }
+        assert!(ears.channels.is_empty());
     }
 }
