@@ -6,6 +6,7 @@ mod address;
 mod anonymous;
 mod atlas;
 mod awards;
+mod beacon_watch;
 mod borders;
 mod card;
 mod cards;
@@ -20,6 +21,8 @@ mod dialogs;
 mod digital;
 mod draw;
 mod files;
+mod forecast;
+mod forecast_layers;
 mod ft8;
 mod help;
 mod icons;
@@ -93,6 +96,7 @@ mod welcome;
 mod windows;
 mod words;
 mod world;
+mod wspr_own;
 
 use std::borrow::Cow;
 

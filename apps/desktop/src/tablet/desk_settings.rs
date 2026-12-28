@@ -177,6 +177,18 @@ const ABOUT: &[(&str, &str)] = &[
     ),
     ("Heard paths", "Who heard whom in the last hour."),
     ("Night", "Darkens the part of the earth where it is night."),
+    (
+        crate::forecast_layers::COVERAGE,
+        "Colors where a contact is likely from your place.",
+    ),
+    (
+        crate::beacon_watch::NOTICE,
+        "Notes which beacons your receiver hears.",
+    ),
+    (
+        crate::wspr_own::ASK,
+        "Asks wspr.live, which then sees your callsign.",
+    ),
     // Recording
     ("Folder", "Where recordings and pictures are saved."),
     (

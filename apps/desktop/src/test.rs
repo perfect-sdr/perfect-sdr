@@ -9,6 +9,7 @@ mod awards;
 mod cards;
 mod digital;
 mod everywhere;
+mod forecast;
 mod ft8;
 mod logbook;
 mod on_air;

@@ -22,6 +22,8 @@ use crate::windows::{Inside, Module};
 use crate::words::prelude::*;
 
 mod air;
+mod air_beacons;
+mod air_forecast;
 mod awards;
 mod ft8;
 pub mod globe;
@@ -125,6 +127,7 @@ enum Page {
     AirBand,
     AirMap,
     AirOptions,
+    AirForecast,
     AirBeacons,
     AirBroadcast,
     AirSpace,
@@ -487,6 +490,7 @@ impl Station {
             Page::AirBand => self.air_band(cx),
             Page::AirMap => self.air_map(cx),
             Page::AirOptions => self.air_options(cx),
+            Page::AirForecast => self.air_forecast(cx),
             Page::AirBeacons => self.air_beacons(cx),
             Page::AirBroadcast => self.air_broadcast(cx),
             Page::AirSpace => self.air_space(area, cx),
@@ -886,6 +890,7 @@ mod tests {
             AirBand,
             AirMap,
             AirOptions,
+            AirForecast,
             AirBeacons,
             AirBroadcast,
             AirSpace,

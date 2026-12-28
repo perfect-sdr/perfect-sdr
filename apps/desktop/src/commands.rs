@@ -823,6 +823,41 @@ const TOOLS: &[Tool] = &[
         ],
     ),
     tool(
+        "forecast",
+        false,
+        "Estimates how likely a shortwave contact is, for every band and hour (UTC), from this station to a callsign or \
+         grid locator: chances in percent, the highest and lowest usable frequency, distance, direction, daylight at both \
+         ends and the best bands and times in words. Without a place it tells how all bands are around the station by day \
+         and night, and to each part of the world now. Power, antenna, mode and noise are the options that begin with \
+         Forecast. It is an own estimate from sun and magnetic field. Needs the text \"Grid locator\".",
+        &[
+            (
+                "to",
+                "string",
+                "Callsign, the beginning of one, or grid locator. Default: what is typed in the app",
+            ),
+            (
+                "long_path",
+                "boolean",
+                "The other way around the earth. Default: the option Forecast way",
+            ),
+            ("show", "boolean", "Also show it on the screen"),
+        ],
+    ),
+    tool(
+        "beacons",
+        false,
+        "Tells about the eighteen beacons of NCDXF and IARU: when each sends on which band, distance and direction, and \
+         which of them this app has heard by itself during the last day, with the number of dashes and the strength. Can \
+         follow one from band to band. Also tells who heard the WSPR signal of the user, if the switch \"Who heard my WSPR\" \
+         is on. The propagation tool tunes to the beacons of a band.",
+        &[(
+            "follow",
+            "string",
+            "Callsign of a beacon to follow with the selected receiver, or none to stop",
+        )],
+    ),
+    tool(
         "propagation",
         false,
         "Tells how far shortwave reaches right now: a verdict, how open each band is around the station (from WSPR \
@@ -1188,7 +1223,11 @@ const CHANGED_CONTACT: &[(&str, &str, &str)] = contact_arguments!(
 );
 
 /// The switches that are off at the start; [`ON`] has the others.
-const OFF: [&str; 47] = [
+const OFF: [&str; 51] = [
+    crate::forecast_layers::MUF,
+    crate::forecast_layers::ABOVE,
+    crate::forecast_layers::COVERAGE,
+    crate::wspr_own::ASK,
     crate::tailscale::ON,
     crate::sharing::ON,
     crate::sharing::MAY_SEND,
@@ -1948,6 +1987,35 @@ impl Station {
                     self.show(Screen::Awards);
                 }
                 return Ok(self.award_state(award, filter, lines));
+            }
+            "forecast" => {
+                let to = given.text("to")?;
+                let long = given.truth("long_path")?;
+                let long = long.unwrap_or_else(|| self.is_long_way());
+                let state = self.forecast_state(to.as_deref(), long)?;
+                if given.truth("show")? == Some(true) {
+                    if let Some(to) = to {
+                        self.set_goal(to.to_uppercase());
+                    }
+                    let way = crate::forecast::WAYS[usize::from(long)];
+                    self.set_option(crate::forecast::WAY, way);
+                    self.show_air("Forecast");
+                }
+                return Ok(state);
+            }
+            "beacons" => {
+                if let Some(call) = given.text("follow")? {
+                    if call.eq_ignore_ascii_case("none") {
+                        self.stop_following_beacon();
+                    } else {
+                        let all = beacons::BEACONS.iter().enumerate();
+                        let found = find("beacon", &call, all, |b| b.1.call)?;
+                        self.follow_beacon(found.0)?;
+                    }
+                }
+                let mut state = self.beacons_state();
+                state["who_heard_my_wspr"] = self.my_wspr_state();
+                return Ok(state);
             }
             "propagation" => {
                 if let Some(band) = given.text("listen")? {

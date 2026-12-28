@@ -334,7 +334,7 @@ impl Station {
     }
 
     /// The callsign of the contact that is being typed.
-    fn typed_call(&self) -> Option<String> {
+    pub fn typed_call(&self) -> Option<String> {
         let form = self.text("Call").trim();
         let call = match form.is_empty() {
             false => form.to_uppercase(),

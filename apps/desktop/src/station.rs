@@ -730,7 +730,7 @@ pub const FORM: [&str; 12] = [
 pub const SENT_MHZ: &str = "Sent on MHz";
 
 /// Switches that are on at the start.
-pub const ON: [&str; 33] = [
+pub const ON: [&str; 34] = [
     crate::ft8::send::LOG,
     crate::lookup::ITSELF,
     "Controls",
@@ -764,6 +764,7 @@ pub const ON: [&str; 33] = [
     "List of space stations",
     update::BY_ITSELF,
     cluster::ON_SCOPE,
+    crate::beacon_watch::NOTICE,
 ];
 
 /// Of these, what a computer leaves away until somebody wants to see it. An iPad shows them.
@@ -931,6 +932,7 @@ pub struct Station {
     pub distant: Remote,
     pub streets: Streets,
     pub propagation: Propagation,
+    pub air: crate::forecast::Air,
     pub transponder: Transponder,
     pub scan: Scan,
     /// Who is on the air where, see `cluster.rs`.
@@ -1161,6 +1163,7 @@ impl Station {
                 (crate::lookup::PASSWORD, String::new()),
                 (crate::lookup::FIND, String::new()),
                 (crate::awards::AWARD, "dxcc".into()),
+                (crate::forecast::GOAL, String::new()),
                 (remote::ADDRESS, String::new()),
                 (remote::PASSWORD, String::new()),
                 (crate::tailscale::SERVER, String::new()),
@@ -1296,6 +1299,7 @@ impl Station {
             .chain(rotor::OPTIONS)
             .chain(crate::digital::OPTIONS)
             .chain(crate::sstv_send::OPTIONS)
+            .chain(crate::forecast::OPTIONS)
             .collect(),
             choices: HashMap::new(),
             records,
@@ -1327,6 +1331,7 @@ impl Station {
             distant: Remote::default(),
             streets: Streets::default(),
             propagation: Propagation::new(),
+            air: Default::default(),
             transponder: Transponder::default(),
             scan: Scan::new(),
             cluster: Cluster::default(),
@@ -1545,6 +1550,8 @@ impl Station {
         self.at(At::On(Screen::Satellites), Self::note_transponder);
         self.at(At::On(self.talking_screen()), Self::follow_transponder);
         self.follow_propagation(cx);
+        self.at(At::On(Screen::Propagation), Self::follow_beacons);
+        self.follow_wspr();
         self.follow_cluster();
         self.follow_log_tools();
         self.follow_cards(cx);
@@ -3552,6 +3559,7 @@ impl Station {
                     | cluster::CALL
                     | cluster::ALARM
                     | crate::lookup::FIND
+                    | crate::forecast::GOAL
                     | crate::outgoing::TO
             ) {
                 *text = perfect_sdr_logbook::capitals(text);

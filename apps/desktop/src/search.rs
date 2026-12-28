@@ -441,7 +441,40 @@ impl Station {
         }
 
         // Things to do that are only beside a list, in a menu or on a key.
-        let more: [Extra; 24] = [
+        let more: [Extra; 28] = [
+            (
+                "Forecast to the newest DX spot",
+                "Propagation",
+                "Forecast",
+                |s| {
+                    s.show_air("Forecast");
+                    s.forecast_to_spot();
+                },
+            ),
+            (
+                "Forecast to the station in the log line",
+                "Propagation",
+                "Forecast",
+                |s| {
+                    s.show_air("Forecast");
+                    s.forecast_to_log();
+                },
+            ),
+            (
+                "Follow the nearest beacon",
+                "Propagation",
+                "Follow the beacon",
+                |s| {
+                    s.show_air("Beacons");
+                    s.follow_nearest_beacon();
+                },
+            ),
+            (
+                "Stop following the beacon",
+                "Propagation",
+                "Follow the beacon",
+                Self::stop_following_beacon,
+            ),
             ("Look up callsign", "Awards", "Look up", |s| {
                 s.show(Screen::Awards);
                 s.edit(crate::lookup::FIND);

@@ -1351,7 +1351,11 @@ pub fn text(key: &str) -> &'static str {
         .chain(crate::transceiver::HELP)
         .chain(crate::digital::HELP)
         .chain(crate::outgoing::HELP)
-        .chain(crate::sstv_send::HELP);
+        .chain(crate::sstv_send::HELP)
+        .chain(crate::forecast::HELP)
+        .chain(crate::forecast_layers::HELP)
+        .chain(crate::beacon_watch::HELP)
+        .chain(crate::wspr_own::HELP);
     let found = all.find(|t| t.0 == key).map(|t| t.1);
     let found = found.or_else(|| {
         crate::ready::READY
