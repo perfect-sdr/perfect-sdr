@@ -1,0 +1,587 @@
+// SPDX-License-Identifier: MPL-2.0
+// The page for listeners: what they press, and the line to the station.
+
+import { Player } from "./sound.js";
+import { Waterfall, row } from "./waterfall.js";
+import { choose, t } from "./words.js";
+
+const $ = (id) => document.getElementById(id);
+/** Usual width, narrowest and widest filter, step of the slider, and steps to tune in Hz. The first is the usual one. */
+const MODES = {
+  LSB: { width: [2700, 500, 6000, 100], steps: [100, 10, 500, 1000] },
+  USB: { width: [2700, 500, 6000, 100], steps: [100, 10, 500, 1000] },
+  CW: { width: [500, 50, 2000, 50], steps: [10, 1, 50, 100, 500] },
+  AM: { width: [10000, 3000, 10000, 500], steps: [5000, 1000, 9000, 10000, 100] },
+  NFM: { width: [15000, 6000, 15000, 500], steps: [12500, 5000, 6250, 10000, 25000, 1000] },
+  WFM: { width: [180000, 80000, 200000, 10000], steps: [100000, 50000, 200000] },
+};
+/** Narrowest part of the band that can be looked at, in Hz. */
+const NARROWEST = 2000;
+
+const player = new Player();
+const fall = new Waterfall($("pane"));
+const saved = JSON.parse(localStorage.getItem("perfect-sdr") ?? "{}");
+const wish = { frequency: 0, mode: "USB", width: null, squelch: null, agc: "medium", reduction: false, notch: false, blanker: false, fine: false,
+  sound: false, ...saved.wish };
+let station = null, band = 0, socket = null, state = {}, signals = [], refused = 0, tuned = false, tries = 0, resting = false;
+
+function save() {
+  const { agc, reduction, notch, blanker, fine } = wish;
+  Object.assign(saved, { wish: { agc, reduction, notch, blanker, fine }, volume: player.volume });
+  localStorage.setItem("perfect-sdr", JSON.stringify(saved));
+}
+
+// What the page says.
+
+let noticed;
+function say(text, seconds = 0) {
+  clearTimeout(noticed);
+  $("notice").textContent = text;
+  $("notice").hidden = !text;
+  if (seconds) noticed = setTimeout(show, seconds * 1000);
+}
+
+const khz = (hz, digits = 2) => (hz / 1000).toLocaleString("en", { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: false });
+const wide = (hz) => hz >= 1000 ? +(hz / 1000).toFixed(hz < 10000 ? 1 : 0) + " kHz" : Math.round(hz) + " Hz";
+const width = () => wish.width ?? MODES[wish.mode].width[0];
+const isIn = (hz) => hz >= state.low && hz <= state.high;
+/** The part of the band that is open to visitors. */
+const edges = () => state.open?.length ? [state.open[0][0], state.open.at(-1)[1]] : [state.low, state.high];
+
+/** What lasts: the reason why there is nothing to hear. */
+function trouble() {
+  if (!socket || socket.full) return socket?.full ? "The station is full. This page tries again by itself."
+    : tries > 1 ? "The station does not answer. This page tries again by itself." : "";
+  if (!state.ready && state.since < Date.now() - 6000) return "The radio of the station does not answer now.";
+  if (state.ready && !isIn(wish.frequency)) return "The frequency is not in the band any more. Choose another one.";
+  if (state.home === false) return "The owner uses the radio right now, so the band may change.";
+  return "";
+}
+
+function show() {
+  say(trouble() && t(trouble()));
+  const mode = MODES[wish.mode];
+  if (document.activeElement !== $("frequency")) $("frequency").value = khz(wish.frequency);
+  for (const button of $("modes").children) button.setAttribute("aria-pressed", button.textContent === wish.mode);
+  for (const button of document.querySelectorAll("[data-switch]")) button.setAttribute("aria-pressed", wish[button.dataset.switch]);
+  [, $("width").min, $("width").max, $("width").step] = mode.width;
+  $("width").value = width();
+  $("widthout").textContent = wide(width());
+  $("squelch").value = wish.squelch ?? -121;
+  $("squelchout").textContent = wish.squelch === null ? t("Off") : wish.squelch + " dB";
+  $("agc").value = wish.agc;
+  $("play").querySelector("span").textContent = t(player.on ? "Stop" : "Play");
+  $("playing").setAttribute("d", player.on ? "M6 5h4v14H6zM14 5h4v14h-4z" : "M7 4l13 8-13 8z");
+  $("record").querySelector("span").textContent = player.tape ? clock(player.recorded) : t("Record");
+  $("record").setAttribute("aria-pressed", !!player.tape);
+  $("begin").hidden = player.on;
+  $("span").textContent = wide(fall.high - fall.low);
+  $("crowd").textContent = station ? t("{} of {} places taken", station.listeners, station.places) : "";
+  const { frequency } = wish, side = { USB: [0, 1], LSB: [-1, 0] }[wish.mode] ?? [-0.5, 0.5];
+  fall.filter = { frequency, low: frequency + side[0] * width(), high: frequency + side[1] * width() };
+  fall.drawMarks();
+}
+
+const clock = (seconds) => Math.floor(seconds / 60) + ":" + String(Math.floor(seconds % 60)).padStart(2, "0");
+
+function steps() {
+  $("step").replaceChildren(...[...MODES[wish.mode].steps].sort((a, b) => a - b).map((hz) => new Option(wide(hz), hz)));
+  $("step").value = MODES[wish.mode].steps[0];
+}
+
+/** A line of a list, to be pressed. */
+function item(frequency, mode, words, more) {
+  const line = document.createElement("div"), button = document.createElement("button");
+  const number = document.createElement("b"), name = document.createElement("span");
+  number.textContent = khz(frequency, 1);
+  name.textContent = words;
+  button.append(number, name, ...more.inside ?? []);
+  button.onclick = () => tune(frequency, mode, true);
+  line.append(button, ...more.beside ?? []);
+  return line;
+}
+
+const kind = (s) => s.kind === "voice" ? `${t("Voice")}, ${s.mode}` : t(s.kind === "data" ? "Digital, FT8" : "Morse code");
+
+function showSignals() {
+  fall.names = signals.map((s) => ({ frequency: s.frequency, name: s.kind === "data" ? "FT8" : `${s.mode} ${khz(s.frequency, 1)}` }));
+  const focused = $("signals").contains(document.activeElement);
+  // Nothing moves away under the finger of somebody who uses the keyboard.
+  if (focused) return;
+  $("signals").replaceChildren(...signals.map((s) => {
+    const bar = document.createElement("i");
+    bar.style.width = Math.min(s.above, 60) + "px";
+    return item(s.frequency, s.mode, kind(s), { inside: [bar] });
+  }));
+  if (!signals.length) $("signals").textContent = t("Nothing stands out right now.");
+}
+
+function showKept() {
+  $("kept").replaceChildren(...(saved.kept ?? []).map((k, i) => {
+    const remove = document.createElement("button");
+    remove.textContent = "✕";
+    remove.setAttribute("aria-label", `${t("Remove")} ${khz(k.frequency, 1)}`);
+    remove.onclick = () => {
+      saved.kept.splice(i, 1);
+      save();
+      showKept();
+    };
+    return item(k.frequency, k.mode, k.mode, { beside: [remove] });
+  }));
+}
+
+function showStation() {
+  const facts = [["Callsign", station.callsign], ["Locator", station.locator], ["Antenna", station.bands[band].antenna || station.antenna],
+    ["Radio", station.radio], ["Computer", station.computer], ["", station.text], ["More", station.link]];
+  $("facts").replaceChildren(...facts.filter(([, fact]) => fact).map(([name, fact]) => {
+    const pair = document.createElement("div"), dt = document.createElement("dt"), dd = document.createElement("dd");
+    dt.textContent = name && t(name);
+    if (name === "More") {
+      const link = document.createElement("a");
+      [link.href, link.rel, link.textContent] = [fact, "noopener nofollow", fact];
+      dd.append(link);
+    } else dd.textContent = fact;
+    pair.append(...name ? [dt, dd] : [dd]);
+    return pair;
+  }));
+  $("station").hidden = !$("facts").children.length;
+  $("who").textContent = [station.callsign, station.locator].filter(Boolean).join(" · ");
+  $("bandname").textContent = station.bands[band].name;
+  $("antenna").textContent = station.bands[band].antenna;
+  $("bands").replaceChildren(...station.bands.length < 2 ? [] : station.bands.map((b, i) => {
+    const button = document.createElement("button");
+    button.className = "c";
+    button.textContent = b.name;
+    button.setAttribute("aria-pressed", i === band);
+    button.onclick = () => i !== band && enter(i);
+    return button;
+  }));
+}
+
+// The line to the station.
+
+function connect() {
+  clearTimeout(connect.later);
+  socket?.close();
+  const mine = socket = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/listen?band=${band}`);
+  mine.binaryType = "arraybuffer";
+  state = { since: Date.now() };
+  refused = 0;
+  mine.onopen = () => send();
+  mine.onmessage = ({ data }) => mine === socket && (typeof data === "string" ? hear(JSON.parse(data)) : receive(new DataView(data)));
+  mine.onclose = () => {
+    if (mine !== socket) return;
+    if (!mine.full) socket = null;
+    // Not all at the same time when the station comes back.
+    if (!resting) connect.later = setTimeout(connect, Math.min(2 ** tries++, 20) * 1000 * (0.7 + Math.random() * 0.6));
+    show();
+  };
+}
+
+/** Tells the station everything, but not more often than it helps. */
+function send() {
+  if (send.waits) return;
+  send.waits = setTimeout(() => {
+    send.waits = 0;
+    if (socket?.readyState !== WebSocket.OPEN || !wish.frequency) return;
+    const look = document.hidden ? null : { low: fall.low, high: fall.high, count: fall.count, every: 1 };
+    socket.send(JSON.stringify({ ...wish, sound: player.on, look }));
+  }, 60);
+}
+
+function hear(message) {
+  if (message.type === "full") socket.full = true;
+  if (message.type === "signals") {
+    // In the order of the band, so that the lines do not change places all the time.
+    signals = message.signals.sort((a, b) => a.frequency - b.frequency);
+    showSignals();
+    if (player.on && !tuned) begin();
+  }
+  if (message.type === "state") {
+    tries = 0;
+    const moved = message.low !== undefined && (message.low !== state.low || message.high !== state.high);
+    state = { ...message, since: message.ready === state.ready ? state.since : Date.now() };
+    station.listeners = Math.max(station.listeners, message.listeners);
+    if (moved) {
+      fall.clear();
+      // Who comes with a link sees what is around it.
+      if (tuned && isIn(wish.frequency) && wish.mode !== "WFM") zoom(wish.frequency, 50e3);
+      else look(...edges());
+    }
+    const [count, why] = message.refused;
+    if (count > refused) {
+      refused = count;
+      // Back to where the station still is.
+      if (message.frequency) [wish.frequency, wish.mode] = [message.frequency, message.mode];
+      show();
+      return say(t(why === "closed" ? "This frequency is not open to visitors." : "The radio does not receive this frequency now."), 5);
+    }
+  }
+  if ($("notice").hidden || !noticed) show();
+}
+
+function receive(view) {
+  if (view.getUint8(0) === 2) return fall.add(row(view));
+  player.take(view);
+  meter(view.getInt16(2, true) / 10, view.getUint8(1) === 1);
+}
+
+// The strength now and in the last minute, so that antennas and times can be compared.
+
+const levels = [];
+let level = null, metered = 0;
+function meter(db, open) {
+  level = level === null || db > level ? db : level + (db - level) * 0.15;
+  if (performance.now() - metered < 100) return;
+  metered = performance.now();
+  levels.push(level);
+  if (levels.length > 600) levels.shift();
+  $("level").textContent = level.toFixed(0) + " dB";
+  if (player.tape) $("record").querySelector("span").textContent = clock(player.recorded);
+  const canvas = $("history"), context = canvas.getContext("2d");
+  [canvas.width, canvas.height] = [600, 44];
+  const floor = Math.min(...levels) - 3, range = Math.max(Math.max(...levels) - floor, 30);
+  context.fillStyle = open ? "#e6c63c" : "#6a6a6a";
+  levels.forEach((l, i) => {
+    const high = (l - floor) / range * 40;
+    context.fillRect(600 - levels.length + i, 44 - high, 1, high);
+  });
+}
+
+// What the listener does.
+
+function tune(frequency, mode = wish.mode, isFar = false) {
+  tuned = true;
+  if (mode !== wish.mode) {
+    [wish.mode, wish.width] = [mode, null];
+    steps();
+  }
+  wish.frequency = Math.round(Math.max(0, frequency));
+  const span = fall.high - fall.low;
+  if (isFar && isIn(wish.frequency) && span > 100e3 && wish.mode !== "WFM") zoom(wish.frequency, 50e3);
+  else if (wish.frequency < fall.low + span * 0.03 || wish.frequency > fall.high - span * 0.03) zoom(wish.frequency, span);
+  changed();
+}
+
+function changed() {
+  const parts = { f: khz(wish.frequency, 3).replace(/\.?0+$/, ""), m: wish.mode };
+  if (wish.width) parts.w = wish.width;
+  if (station?.bands.length > 1) parts.b = band;
+  history.replaceState(null, "", "#" + new URLSearchParams(parts));
+  show();
+  send();
+  if ("mediaSession" in navigator && player.on) {
+    navigator.mediaSession.metadata = new MediaMetadata({ title: `${khz(wish.frequency)} kHz ${wish.mode}`, artist: station.title });
+  }
+}
+
+function look(low, high) {
+  if (state.low === undefined) return;
+  const [least, most] = edges(), span = Math.min(Math.max(high - low, NARROWEST), most - least);
+  const middle = (low + high) / 2, from = Math.max(least, Math.min(middle - span / 2, most - span));
+  fall.look(from, from + span);
+  $("span").textContent = wide(span);
+  send();
+}
+const zoom = (middle, span) => look(middle - span / 2, middle + span / 2);
+
+/** Zooms so that what is at `hz` stays where it is. */
+function closer(hz, factor) {
+  const [least, most] = edges(), all = (most - least) / (fall.high - fall.low);
+  factor = Math.max(NARROWEST / (fall.high - fall.low), Math.min(factor, all));
+  look(hz - (hz - fall.low) * factor, hz + (fall.high - hz) * factor);
+}
+
+function begin() {
+  // A voice is easier to like than Morse code.
+  const by = (a, b) => b.above + (b.kind === "voice" ? 25 : 0) - a.above - (a.kind === "voice" ? 25 : 0);
+  const best = [...signals].sort(by)[0];
+  if (!best) return;
+  tune(best.frequency, best.mode, true);
+  say(t("This is a strong signal right now: {}", `${khz(best.frequency, 1)} kHz, ${kind(best)}`), 8);
+}
+
+function play() {
+  if (player.on) {
+    player.finish();
+    player.stop();
+  } else {
+    player.start();
+    if (resting) wake();
+    if (!tuned) begin();
+  }
+  changed();
+}
+
+function record() {
+  if (player.tape) player.finish();
+  else {
+    if (!player.on) play();
+    const { frequency, mode } = wish, title = `${khz(frequency)} kHz ${mode}`;
+    player.record({ INAM: title, IART: station.title, ICMT: location.href, ISFT: `Perfect SDR ${station.version}` }, (file, begun) => {
+      const time = begun.toISOString().slice(0, 19).replaceAll(":", "").replace("T", "_"), link = document.createElement("a");
+      link.href = URL.createObjectURL(file);
+      link.download = `${time}Z_${khz(frequency)}kHz_${mode}_${station.title}`.replace(/[^\p{L}\p{N}._-]+/gu, "-") + ".wav";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 60e3);
+      show();
+    });
+  }
+  show();
+}
+
+function volume(value) {
+  player.setVolume(Math.max(0, Math.min(1, value)));
+  $("volume").value = player.volume * 100;
+  save();
+}
+
+/** Somebody typed 7090, 7.09 or 7090000. */
+function typed(text) {
+  const value = parseFloat(text.replace(/\s/g, "").replace(",", "."));
+  if (!(value > 0)) return show();
+  const all = [value * 1e3, value * 1e6, value];
+  tune(all.find(isIn) ?? all[0]);
+}
+
+const step = (count) => {
+  const by = +$("step").value;
+  // Onto the grid first.
+  tune((count > 0 ? Math.floor(wish.frequency / by + 1e-6) : Math.ceil(wish.frequency / by - 1e-6)) * by + count * by);
+};
+
+$("frequency").onchange = () => {
+  $("frequency").blur();
+  typed($("frequency").value);
+};
+$("frequency").onfocus = () => $("frequency").select();
+$("frequency").onkeydown = (e) => {
+  if (e.key === "Escape") $("frequency").value = khz(wish.frequency), $("frequency").blur();
+};
+$("frequency").addEventListener("wheel", (e) => {
+  e.preventDefault();
+  step(e.deltaY < 0 ? 1 : -1);
+}, { passive: false });
+$("up").onclick = () => step(1);
+$("down").onclick = () => step(-1);
+$("play").onclick = $("begin").onclick = play;
+$("record").onclick = record;
+$("volume").oninput = () => volume($("volume").value / 100);
+$("width").oninput = () => {
+  wish.width = +$("width").value;
+  changed();
+};
+$("squelch").oninput = () => {
+  wish.squelch = +$("squelch").value < -120 ? null : +$("squelch").value;
+  changed();
+};
+$("agc").onchange = () => {
+  wish.agc = $("agc").value;
+  save();
+  changed();
+};
+for (const button of document.querySelectorAll("[data-switch]")) {
+  button.onclick = () => {
+    wish[button.dataset.switch] = !wish[button.dataset.switch];
+    save();
+    changed();
+  };
+}
+for (const mode of Object.keys(MODES)) {
+  const button = document.createElement("button");
+  button.textContent = mode;
+  button.onclick = () => tune(wish.frequency, mode);
+  $("modes").append(button);
+}
+$("in").onclick = () => closer(isIn(wish.frequency) ? wish.frequency : (fall.low + fall.high) / 2, 0.5);
+$("out").onclick = () => closer(isIn(wish.frequency) ? wish.frequency : (fall.low + fall.high) / 2, 2);
+$("all").onclick = () => look(...edges());
+$("keep").onclick = () => {
+  const { frequency, mode } = wish;
+  saved.kept = [{ frequency, mode }, ...(saved.kept ?? []).filter((k) => k.frequency !== frequency || k.mode !== mode)].slice(0, 30);
+  save();
+  showKept();
+};
+$("link").onclick = async () => {
+  changed();
+  try {
+    await navigator.clipboard.writeText(location.href);
+    say(t("The link is copied."), 4);
+  } catch {
+    // Browsers allow it only on encrypted pages.
+    say(`${t("This is the link:")} ${location.href}`, 20);
+  }
+};
+$("language").onchange = () => {
+  saved.language = $("language").value;
+  save();
+  speak();
+};
+
+// Fingers and mouse on the waterfall.
+
+const pane = $("pane"), fingers = new Map();
+let gesture = null;
+const x = (e) => e.clientX - pane.getBoundingClientRect().left;
+/** Which edge of the filter is under the mouse. */
+function edge(at) {
+  const { low, high } = fall.filter, from = fall.place(low), to = fall.place(high);
+  if (to - from < 24) return 0;
+  const near = (place) => Math.abs(at - place) < 6;
+  return near(to) && wish.mode !== "LSB" ? 1 : near(from) && wish.mode !== "USB" ? -1 : 0;
+}
+pane.addEventListener("pointerdown", (e) => {
+  if (e.target === $("begin") || $("begin").contains(e.target)) return;
+  pane.setPointerCapture(e.pointerId);
+  fingers.set(e.pointerId, x(e));
+  gesture = { from: x(e), low: fall.low, high: fall.high, moved: fingers.size > 1, edge: fingers.size > 1 ? 0 : edge(x(e)), apart: apart() };
+});
+const apart = () => {
+  const [a, b] = fingers.values();
+  return b === undefined ? 0 : Math.max(Math.abs(a - b), 20);
+};
+pane.addEventListener("pointermove", (e) => {
+  if (!fingers.has(e.pointerId)) {
+    pane.style.cursor = edge(x(e)) ? "ew-resize" : "";
+    return;
+  }
+  fingers.set(e.pointerId, x(e));
+  const by = x(e) - gesture.from, perPixel = (gesture.high - gesture.low) / pane.clientWidth;
+  if (Math.abs(by) > 5) gesture.moved = true;
+  if (!gesture.moved) return;
+  if (fingers.size === 2) {
+    const [a, b] = fingers.values(), factor = gesture.apart / apart(), hz = gesture.low + (a + b) / 2 * perPixel;
+    look(hz - (hz - gesture.low) * factor, hz + (gesture.high - hz) * factor);
+  } else if (gesture.edge) {
+    const [, least, most, by] = MODES[wish.mode].width, away = Math.abs(fall.hz(x(e)) - wish.frequency);
+    const both = wish.mode === "USB" || wish.mode === "LSB" ? 1 : 2;
+    wish.width = Math.max(least, Math.min(most, Math.round(away * both / by) * by));
+    changed();
+  } else look(gesture.low - by * perPixel, gesture.high - by * perPixel);
+});
+for (const end of ["pointerup", "pointercancel"]) {
+  pane.addEventListener(end, (e) => {
+    if (!fingers.delete(e.pointerId)) return;
+    if (end === "pointerup" && !gesture.moved && !fingers.size) {
+      // As exact as the screen shows it.
+      const by = Math.max(+$("step").value, 10), hz = fall.hz(x(e));
+      const exact = (fall.high - fall.low) / pane.clientWidth < by ? by : Math.min(1000, by * 10);
+      tune(Math.round(hz / exact) * exact);
+    }
+    for (const at of fingers.values()) gesture = { from: at, low: fall.low, high: fall.high, moved: true, edge: 0 };
+  });
+}
+pane.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+    const by = e.deltaX / pane.clientWidth * (fall.high - fall.low);
+    look(fall.low + by, fall.high + by);
+  } else closer(fall.hz(x(e)), Math.exp(Math.max(-100, Math.min(e.deltaY, 100)) * 0.003));
+}, { passive: false });
+
+document.addEventListener("keydown", (e) => {
+  if (e.ctrlKey || e.altKey || e.metaKey || /^(INPUT|SELECT)$/.test(e.target.tagName)) return;
+  const isButton = e.target.tagName === "BUTTON";
+  const does = {
+    ArrowRight: () => step(e.shiftKey ? 10 : 1),
+    ArrowLeft: () => step(e.shiftKey ? -10 : -1),
+    ArrowUp: () => volume(player.volume + 0.05),
+    ArrowDown: () => volume(player.volume - 0.05),
+    "+": () => $("in").click(),
+    "-": () => $("out").click(),
+    " ": isButton ? null : play,
+    r: record,
+  }[e.key];
+  if (!does) return;
+  e.preventDefault();
+  does();
+});
+
+// Nobody looks: only the sound comes. Without sound too, the place goes to somebody else after a while.
+let rest;
+function wake() {
+  resting = false;
+  connect();
+}
+document.addEventListener("visibilitychange", () => {
+  clearTimeout(rest);
+  if (!document.hidden && resting) wake();
+  send();
+  if (document.hidden) {
+    rest = setTimeout(() => {
+      if (player.on) return;
+      resting = true;
+      socket?.close();
+    }, 60e3);
+  }
+});
+if ("mediaSession" in navigator) {
+  navigator.mediaSession.setActionHandler("play", () => player.on || play());
+  navigator.mediaSession.setActionHandler("pause", () => player.on && play());
+}
+
+// The beginning.
+
+function speak() {
+  $("language").value = choose(saved.language);
+  pane.setAttribute("aria-label", t("Waterfall. Left and right arrow keys tune."));
+  if (station) showStation();
+  showSignals();
+  showKept();
+  show();
+}
+
+/** Goes to a band of the station. */
+function enter(place, frequency, mode) {
+  player.finish();
+  band = place;
+  signals = [];
+  const usual = station.bands[band];
+  [wish.frequency, wish.mode, wish.width] = [frequency ?? usual.frequency, mode ?? usual.mode, null];
+  fall.clear();
+  fall.look(usual.low, usual.high);
+  tuned = frequency !== undefined;
+  steps();
+  speak();
+  connect();
+}
+
+/** What is in the link: `#f=7090&m=LSB&w=2400&b=1`. */
+function follow() {
+  const link = new URLSearchParams(location.hash.slice(1)), frequency = parseFloat(link.get("f")) * 1e3;
+  const mode = link.get("m")?.toUpperCase(), place = +(link.get("b") ?? -1);
+  if (!(frequency > 0)) return enter(0);
+  const found = station.bands.findIndex((b) => frequency >= b.low && frequency <= b.high);
+  enter(station.bands[place] ? place : Math.max(found, 0), frequency, mode in MODES ? mode : undefined);
+  const [, least, most] = MODES[wish.mode].width, width = parseFloat(link.get("w"));
+  if (width >= least && width <= most) wish.width = width;
+  show();
+}
+
+async function news() {
+  const answer = await fetch("/station.json");
+  station = await answer.json();
+}
+
+async function start() {
+  try {
+    await news();
+  } catch {
+    say(t("The station does not answer. This page tries again by itself."));
+    return setTimeout(start, 5000);
+  }
+  follow();
+  setInterval(async () => {
+    if (document.hidden) return;
+    try {
+      await news();
+      show();
+    } catch { /* The line to the station says it too. */ }
+  }, 20e3);
+}
+
+player.volume = saved.volume ?? 0.7;
+$("volume").value = player.volume * 100;
+speak();
+addEventListener("hashchange", () => station && follow());
+start();

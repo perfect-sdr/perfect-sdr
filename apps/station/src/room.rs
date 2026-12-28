@@ -22,6 +22,7 @@ use crate::lock;
 use crate::sending::{Desk, Progress};
 use crate::sky::Flight;
 use crate::users::Users;
+use crate::web::crowd::Crowd;
 
 /// Time between two looks at everything.
 const TURN: Duration = Duration::from_millis(20);
@@ -31,6 +32,9 @@ const NEWS: Duration = Duration::from_secs(1);
 const GRACE: Duration = Duration::from_secs(30);
 /// More would only be a mistake.
 const MOST_GUESTS: usize = 16;
+
+/// Moves the band while no app does, if the radio has a page for everybody.
+const PAGE: &str = "The public page";
 
 /// Tells the guests of a room apart.
 pub type Who = u64;
@@ -139,6 +143,7 @@ impl Room {
         name: RadioName,
         may_send: Arc<AtomicBool>,
         users: Arc<Users>,
+        crowd: Option<Crowd>,
         radio: impl FnOnce() -> Box<dyn Radio> + Send + 'static,
     ) -> Self {
         let board = Arc::new(Board {
@@ -158,6 +163,7 @@ impl Room {
                     radio: radio(),
                     board: inside,
                     takes: Vec::new(),
+                    crowd,
                     may_send,
                     changes: users.changes(),
                     users,
@@ -368,6 +374,9 @@ struct Party {
     board: Arc<Board>,
     /// What is recorded.
     takes: Vec<Take>,
+    /// Those who listen in a browser, if the owner lets them. Then the band stays where it was put for them, until an app takes
+    /// it over.
+    crowd: Option<Crowd>,
     may_send: Arc<AtomicBool>,
     users: Arc<Users>,
     /// How often they had changed when the rights of the guests were looked up.
@@ -422,7 +431,8 @@ impl Party {
         log::info!("{} is connected", guest.name);
         self.guests.push(guest);
         // Older apps do not know that somebody else may hold the band.
-        if about.rights.tunes && (held || !about.shares || self.holder.is_none()) {
+        let is_free = self.holder.is_none() && self.crowd.is_none();
+        if about.rights.tunes && (held || !about.shares || is_free) {
             self.holder = Some(who);
         }
         if self.guests.len() == 1 {
@@ -449,8 +459,11 @@ impl Party {
         self.show_names();
     }
 
-    /// Who is there the longest and may move the band.
+    /// Who is there the longest and may move the band. Nobody if it belongs to the public page, until an app takes it.
     fn next_holder(&self) -> Option<Who> {
+        if self.crowd.is_some() {
+            return None;
+        }
         self.guests.iter().find(|g| g.rights.tunes).map(|g| g.who)
     }
 
@@ -466,7 +479,7 @@ impl Party {
                 Some(rights) => self.guests[place].rights = rights,
                 None => {
                     self.dismiss(place, Some("Your access to this station has ended"));
-                    if self.guests.is_empty() && self.takes.is_empty() {
+                    if self.is_empty() {
                         self.left = Some(Instant::now());
                     }
                 }
@@ -490,7 +503,7 @@ impl Party {
             if said.gone {
                 log::info!("{} is gone", self.guests[place].name);
                 self.dismiss(place, None);
-                if self.guests.is_empty() && self.takes.is_empty() {
+                if self.is_empty() {
                     self.left = Some(Instant::now());
                 }
                 continue;
@@ -498,18 +511,21 @@ impl Party {
             self.follow(place, said, allowed);
         }
         self.follow_takes();
+        self.follow_crowd();
         self.radio.listen();
         *lock(&self.board.taken) = self.radio.taken();
         *lock(&self.board.width) = self.radio.width();
         let views = self.radio.views();
         let bands = self.radio.band(self.guests.iter().any(|g| g.band));
-        let bins = self.guests.iter().map(|g| g.bins).max().unwrap_or(0);
+        let crowd = self.crowd.as_ref().map_or(0, Crowd::bins);
+        let bins = self.guests.iter().map(|g| g.bins).fold(crowd, usize::max);
         if bins != self.bins && bins > 0 {
             self.bins = bins;
             self.radio.show(bins);
         }
         let holder = self.guests.iter().find(|g| Some(g.who) == self.holder);
         let holder = holder.map(|g| g.name.clone());
+        let holder = holder.or(self.crowd.as_ref().map(|_| PAGE.into()));
         let count = self.guests.len() as u32;
         let fixed = self.takes.first().map(|t| match t.name.is_empty() {
             true => "A recording".to_string(),
@@ -550,9 +566,34 @@ impl Party {
             });
             guest.tell(state);
         }
+        if let Some(crowd) = &mut self.crowd {
+            crowd.serve(self.radio.as_mut(), &views);
+        }
         if self.left.is_some_and(|t| t.elapsed() > GRACE) {
             self.radio.switch(false);
             self.left = None;
+        }
+    }
+
+    /// Nobody needs the radio.
+    fn is_empty(&self) -> bool {
+        let crowd = self.crowd.as_ref().is_none_or(Crowd::is_empty);
+        self.guests.is_empty() && self.takes.is_empty() && crowd
+    }
+
+    fn follow_crowd(&mut self) {
+        let is_used = !self.guests.is_empty();
+        let may_move = self.holder.is_none() && self.takes.is_empty();
+        let Some(crowd) = &mut self.crowd else { return };
+        let was_empty = crowd.is_empty();
+        crowd.follow(self.radio.as_mut(), may_move, is_used);
+        let is_empty = crowd.is_empty();
+        if was_empty && !is_empty {
+            self.radio.switch(true);
+            self.left = None;
+        }
+        if !was_empty && self.is_empty() {
+            self.left = Some(Instant::now());
         }
     }
 
@@ -570,7 +611,7 @@ impl Party {
             self.left = None;
             return;
         }
-        if self.guests.is_empty() {
+        if self.is_empty() {
             self.left = Some(Instant::now());
         }
         // The band goes back to where it was wanted.

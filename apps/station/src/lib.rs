@@ -21,6 +21,7 @@ mod sky;
 mod transceiver;
 pub mod update;
 mod users;
+pub mod web;
 
 use std::collections::HashSet;
 use std::net::{Ipv4Addr, SocketAddr};
@@ -37,6 +38,8 @@ use clerk::Clerk;
 use config::{ALL, Config};
 use room::Room;
 use users::Users;
+use web::Server;
+use web::crowd::Crowd;
 
 pub const VERSION: &str = env!("PERFECT_SDR_VERSION");
 
@@ -60,6 +63,7 @@ pub struct Station {
     rooms: Arc<Mutex<Vec<Room>>>,
     may_send: Arc<AtomicBool>,
     clerk: Arc<Clerk>,
+    page: Option<Arc<Server>>,
 }
 
 impl Station {
@@ -95,6 +99,15 @@ impl Station {
             };
             tailnet.share((near, address.port()).into(), config.port);
         }
+        let page = match config.public.clone() {
+            Some(mut public) => {
+                if public.about.title.is_empty() {
+                    public.about.title = config.name.clone();
+                }
+                Some(Arc::new(Server::start(public)?))
+            }
+            None => None,
+        };
         let stop = Arc::<AtomicBool>::default();
         let may_send = Arc::<AtomicBool>::default();
         let rooms = Arc::<Mutex<Vec<Room>>>::default();
@@ -116,6 +129,7 @@ impl Station {
             clerk: clerk.clone(),
             users,
             ticked: None,
+            page: page.clone(),
         };
         if let Some(transceiver) = &config.transceiver {
             let transceiver = transceiver.clone();
@@ -123,7 +137,7 @@ impl Station {
                 id: "transceiver".into(),
                 name: "Transceiver".into(),
             };
-            hall.open(name, move || {
+            hall.open(name, None, move || {
                 Box::new(transceiver::Transceiver::new(&transceiver))
             });
         }
@@ -158,6 +172,7 @@ impl Station {
             rooms,
             may_send,
             clerk,
+            page,
         })
     }
 
@@ -196,6 +211,16 @@ impl Station {
     pub fn address(&self) -> SocketAddr {
         self.address
     }
+
+    /// Where the page for everybody is, if there is one.
+    pub fn page(&self) -> Option<SocketAddr> {
+        self.page.as_ref().map(|page| page.address())
+    }
+
+    /// How many people listen in a browser.
+    pub fn listeners(&self) -> usize {
+        self.page.as_ref().map_or(0, |page| page.listeners())
+    }
 }
 
 impl Drop for Station {
@@ -218,12 +243,24 @@ struct Hall {
     clerk: Arc<Clerk>,
     users: Arc<Users>,
     ticked: Option<Instant>,
+    page: Option<Arc<Server>>,
 }
 
 impl Hall {
-    fn open(&self, name: RadioName, radio: impl FnOnce() -> Box<dyn room::Radio> + Send + 'static) {
+    fn open(
+        &self,
+        name: RadioName,
+        crowd: Option<Crowd>,
+        radio: impl FnOnce() -> Box<dyn room::Radio> + Send + 'static,
+    ) {
         log::info!("Radio: {} ({})", name.name, name.id);
-        let room = Room::open(name, self.may_send.clone(), self.users.clone(), radio);
+        let room = Room::open(
+            name,
+            self.may_send.clone(),
+            self.users.clone(),
+            crowd,
+            radio,
+        );
         lock(&self.rooms).push(room);
     }
 
@@ -240,7 +277,10 @@ impl Hall {
             name: name.or_else(known).unwrap_or_else(|| address.into()),
         };
         let address = address.to_string();
-        self.open(name, move || Box::new(sdr::Sdr::new(&address)));
+        let is_first = lock(&self.rooms).is_empty();
+        let page = self.page.as_ref();
+        let crowd = page.and_then(|page| page.crowd(&address, is_first));
+        self.open(name, crowd, move || Box::new(sdr::Sdr::new(&address)));
     }
 
     /// Uses radios that were plugged in since the last time. One that is gone keeps its room and is waited for.

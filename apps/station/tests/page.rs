@@ -1,0 +1,331 @@
+// SPDX-License-Identifier: MPL-2.0
+
+//! The page for everybody: a made-up radio, the station beside it, and browsers that listen.
+
+#[path = "../../../crates/engine/tests/spy/mod.rs"]
+mod spy;
+
+use std::io::{Read, Write};
+use std::net::{Ipv4Addr, SocketAddr, TcpStream};
+use std::time::{Duration, Instant};
+
+use perfect_sdr_engine::{Access, Connection, Engine, Mode, Settings};
+use perfect_sdr_remote::{Decoder, Wave};
+use perfect_sdr_station::Station;
+use perfect_sdr_station::config::Config;
+use perfect_sdr_station::web::Public;
+use serde_json::{Value, json};
+use tokio_tungstenite::tungstenite::{Message, WebSocket, client};
+
+/// A whistle in narrow FM, 1 kHz.
+const STATION: f64 = 145.5e6;
+/// Lower edge of the band. The made-up radio is asked for a modest rate, as one that belongs to others.
+const LOW: f64 = 145_100_007.5;
+const PASSWORD: &str = "abcd-efgh-ijkm";
+
+fn station(more: &str) -> Station {
+    let server = spy::Server {
+        station: STATION,
+        rate: 2_400_000,
+        range: (24_000_000, 1_800_000_000),
+        fixed: None,
+    };
+    let text = format!(
+        "callsign = \"Q0ABC\"\nlisten = \"127.0.0.1\"\nlink = \"https://example.org\"\n{more}\n\
+         [[band]]\nname = \"2 m\"\ncenter = 145400\nfrequency = 145500\nmode = \"NFM\""
+    );
+    let mut public = Public::read(&text.parse().unwrap()).unwrap();
+    public.port = 0;
+    Station::start(&Config {
+        name: "A <b>shack</b>".into(),
+        password: PASSWORD.into(),
+        listen: Ipv4Addr::LOCALHOST.into(),
+        port: 0,
+        findable: false,
+        radios: vec![server.start().0],
+        public: Some(public),
+        ..Config::default()
+    })
+    .unwrap()
+}
+
+fn get(address: SocketAddr, path: &str, more: &str) -> (String, String) {
+    let mut stream = TcpStream::connect(address).unwrap();
+    let request = format!("GET {path} HTTP/1.1\r\nHost: here\r\nConnection: close\r\n{more}\r\n");
+    stream.write_all(request.as_bytes()).unwrap();
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer).unwrap();
+    let (head, body) = answer.split_once("\r\n\r\n").unwrap();
+    (head.into(), body.into())
+}
+
+struct Browser {
+    socket: WebSocket<TcpStream>,
+    decoder: Decoder,
+    sound: Vec<f32>,
+    level: f32,
+    rows: Vec<Vec<u8>>,
+    bytes: usize,
+    state: Value,
+    signals: Value,
+    full: bool,
+}
+
+impl Browser {
+    fn open(address: SocketAddr) -> Self {
+        let stream = TcpStream::connect(address).unwrap();
+        let (socket, _) = client(format!("ws://{address}/listen?band=0"), stream).unwrap();
+        socket
+            .get_ref()
+            .set_read_timeout(Some(Duration::from_millis(50)))
+            .unwrap();
+        Self {
+            socket,
+            decoder: Decoder::default(),
+            sound: Vec::new(),
+            level: 0.0,
+            rows: Vec::new(),
+            bytes: 0,
+            state: Value::Null,
+            signals: Value::Null,
+            full: false,
+        }
+    }
+
+    fn wish(&mut self, frequency: f64, mode: &str, sound: bool) {
+        let wish = json!({
+            "frequency": frequency, "mode": mode, "sound": sound,
+            "look": {"low": 144.9e6, "high": 145.9e6, "count": 1024},
+        });
+        self.socket.send(Message::text(wish.to_string())).unwrap();
+    }
+
+    fn sound(&mut self, message: &[u8]) {
+        let two = |at: usize| [message[at], message[at + 1]];
+        self.level = f32::from(i16::from_le_bytes(two(2))) / 10.0;
+        let mut at = 4;
+        while at < message.len() {
+            let count = u16::from_le_bytes(two(at + 4));
+            let wave = match message[at] {
+                0 => Wave::Silence(count),
+                every => {
+                    let codes = message[at + 6..][..count.into()].to_vec();
+                    Wave::Small {
+                        every,
+                        step: message[at + 1],
+                        start: i16::from_le_bytes(two(at + 2)),
+                        codes,
+                    }
+                }
+            };
+            at += 6;
+            if message[at - 6] != 0 {
+                at += usize::from(count);
+            }
+            self.decoder.decode(&wave, &mut self.sound);
+        }
+    }
+
+    /// Reads until this is so.
+    fn wait(&mut self, what: &str, done: impl Fn(&Self) -> bool) {
+        let start = Instant::now();
+        while !done(self) {
+            assert!(
+                start.elapsed() < Duration::from_secs(20),
+                "{what}: {} {} {}",
+                self.state,
+                self.sound.len(),
+                self.rows.len()
+            );
+            match self.socket.read() {
+                Ok(Message::Binary(bytes)) => {
+                    self.bytes += bytes.len();
+                    match bytes[0] {
+                        1 => self.sound(&bytes),
+                        _ => self.rows.push(bytes.to_vec()),
+                    }
+                }
+                Ok(Message::Text(text)) => {
+                    let message: Value = serde_json::from_str(&text).unwrap();
+                    match message["type"].as_str().unwrap() {
+                        "state" => self.state = message,
+                        "signals" => self.signals = message,
+                        "full" => self.full = true,
+                        other => panic!("{other}"),
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// How often the last half second goes through zero, as a tone in Hz.
+    fn tone(&self) -> f32 {
+        let last = &self.sound[self.sound.len() - 24_000..];
+        let turns = last
+            .windows(2)
+            .filter(|w| w[0] < 0.0 && w[1] >= 0.0)
+            .count();
+        turns as f32 * 2.0
+    }
+}
+
+#[test]
+fn a_browser_hears_and_sees_the_band() {
+    let station = station("");
+    let address = station.page().unwrap();
+    let mut browser = Browser::open(address);
+    browser.wish(STATION, "NFM", false);
+    browser.wait("the picture", |b| b.rows.len() > 8);
+    assert!(browser.sound.is_empty(), "nobody has pressed play");
+    assert_eq!(browser.state["ready"], true);
+    let low = f64::from_le_bytes(browser.rows[8][4..12].try_into().unwrap());
+    assert_eq!(low, LOW);
+
+    browser.wish(STATION, "NFM", true);
+    browser.wait("the whistle", |b| b.sound.len() > 72_000);
+    assert!(
+        (950.0..1050.0).contains(&browser.tone()),
+        "{}",
+        browser.tone()
+    );
+    assert!((-40.0..-20.0).contains(&browser.level), "{}", browser.level);
+    browser.wait("what is on the air", |b| b.signals.is_object());
+    let first = &browser.signals["signals"][0];
+    assert_eq!(first["mode"], "NFM");
+    let place = first["frequency"].as_f64().unwrap();
+    assert!((place - STATION).abs() <= 1500.0, "{place}");
+
+    // Light enough for a slow line: less than 100 kbit/s.
+    let (start, before) = (Instant::now(), browser.bytes);
+    browser.wait("some seconds", |_| start.elapsed() > Duration::from_secs(3));
+    let rate = (browser.bytes - before) as f64 * 8.0 / start.elapsed().as_secs_f64();
+    assert!((40e3..90e3).contains(&rate), "{rate} bit/s");
+    assert_eq!(station.listeners(), 1);
+    assert!(station.guests().is_empty(), "visitors are no guests");
+}
+
+#[test]
+fn visitors_hear_only_what_is_open_and_do_not_move_the_band() {
+    let station = station("open = [\"145400-145600\"]");
+    let mut browser = Browser::open(station.page().unwrap());
+    browser.wish(STATION, "NFM", true);
+    browser.wait("sound", |b| b.sound.len() > 4800);
+    let refused = |b: &Browser| b.state["refused"][0].as_u64().unwrap_or(0);
+    for (hz, why) in [(145.7e6, "closed"), (99.7e6, "closed")] {
+        let before = refused(&browser);
+        browser.wish(hz, "NFM", true);
+        browser.wait("a refusal", |b| refused(b) > before);
+        assert_eq!(browser.state["refused"][1], why);
+        assert_eq!(browser.state["frequency"], STATION, "stays where it was");
+    }
+    assert_eq!(browser.state["low"], LOW);
+    // The upper end is closed, so nothing changes there, which is written as zeros.
+    let row = browser.rows.last().unwrap();
+    assert!(row[row.len() - 20..].iter().all(|b| *b == 0), "{row:?}");
+}
+
+#[test]
+fn an_app_can_take_the_band_and_gives_it_back() {
+    let station = station("");
+    let mut browser = Browser::open(station.page().unwrap());
+    browser.wish(STATION, "NFM", true);
+    browser.wait("sound", |b| b.sound.len() > 4800);
+    let (engine, _audio) = Engine::start(Settings {
+        mode: Mode::Nfm,
+        ..Default::default()
+    });
+    engine.set_access(Access {
+        password: PASSWORD.into(),
+        name: "Owner".into(),
+        ..Default::default()
+    });
+    engine.set_frequency(435e6);
+    engine.connect(&format!("station://{}", station.address()));
+    let start = Instant::now();
+    let share = loop {
+        let status = engine.status();
+        let share = status.station.and_then(|s| s.share);
+        if status.connection == Connection::Connected
+            && let Some(share) = share
+        {
+            break share;
+        }
+        assert!(start.elapsed() < Duration::from_secs(20));
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    assert!(!share.holds, "coming in moves nothing");
+    assert_eq!(share.holder.as_deref(), Some("The public page"));
+    let count = browser.sound.len();
+    browser.wait("sound as before", |b| b.sound.len() > count + 24_000);
+    assert_eq!(browser.state["home"], true);
+
+    engine.take_band();
+    browser.wait("the owner", |b| b.state["home"] == false);
+    engine.set_frequency(435e6);
+    browser.wait("another band", |b| {
+        b.state["low"].as_f64().is_some_and(|low| low > 400e6)
+    });
+    drop(engine);
+    browser.wait("the old band", |b| b.state["low"] == LOW);
+    let count = browser.sound.len();
+    browser.wait("sound again", |b| b.sound.len() > count + 48_000);
+    assert!((950.0..1050.0).contains(&browser.tone()));
+}
+
+#[test]
+fn a_full_station_says_so_and_a_place_becomes_free() {
+    let station = station("listeners = 2");
+    let address = station.page().unwrap();
+    let first = Browser::open(address);
+    let _second = Browser::open(address);
+    let start = Instant::now();
+    while station.listeners() < 2 {
+        assert!(start.elapsed() < Duration::from_secs(5));
+    }
+    let mut third = Browser::open(address);
+    third.wait("no place", |b| b.full);
+    drop(first);
+    while station.listeners() == 2 {
+        assert!(start.elapsed() < Duration::from_secs(10));
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let mut fourth = Browser::open(address);
+    fourth.wish(STATION, "NFM", false);
+    fourth.wait("a place", |b| b.state["frequency"] == STATION);
+}
+
+#[test]
+fn the_page_is_small_and_loads_nothing_from_elsewhere() {
+    let station = station("");
+    let address = station.page().unwrap();
+    let (head, page) = get(address, "/", "");
+    assert!(head.starts_with("HTTP/1.1 200"), "{head}");
+    assert!(page.contains("<title>A &lt;b>shack&lt;/b></title>"));
+    assert!(page.contains("2 m"));
+    let mut size = page.len();
+    let parts = page
+        .split(['"'])
+        .filter(|p| p.starts_with('/') && p.contains('.'));
+    for path in parts.chain(["/sound.js", "/waterfall.js", "/words.js"]) {
+        let (head, body) = get(address, path, "");
+        assert!(head.starts_with("HTTP/1.1 200"), "{path}: {head}");
+        assert!(head.contains("content-security-policy: default-src 'self'"));
+        let tag = head.lines().find_map(|l| l.strip_prefix("etag: ")).unwrap();
+        let (again, _) = get(address, path, &format!("If-None-Match: {tag}\r\n"));
+        assert!(again.starts_with("HTTP/1.1 304"), "{again}");
+        size += body.len();
+    }
+    assert!(size < 100_000, "{size} bytes");
+
+    let (_, facts) = get(address, "/station.json", "");
+    let facts: Value = serde_json::from_str(&facts).unwrap();
+    assert_eq!(facts["callsign"], "Q0ABC");
+    assert_eq!(facts["bands"][0]["name"], "2 m");
+    assert_eq!(facts["places"], 10);
+    assert!(!facts.to_string().contains(PASSWORD));
+    for path in ["/../Cargo.toml", "/station.toml", "/listen"] {
+        let (head, _) = get(address, path, "");
+        assert!(head.starts_with("HTTP/1.1 4"), "{path}: {head}");
+    }
+}

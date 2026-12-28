@@ -1,0 +1,21 @@
+// SPDX-License-Identifier: MPL-2.0
+
+//! A page for everybody: whoever opens it in a browser listens to a band of the station, each on a frequency of their own.
+//!
+//! It is off until the owner names a band in the settings. A visitor only listens. Visitors never move the band, never
+//! transmit, see nothing of the apps that use the station, and hear only what the owner has opened, see `ranges.rs`.
+//!
+//! - `server.rs` answers browsers.
+//! - `crowd.rs` belongs to a radio and serves its visitors, in the thread of that radio.
+//! - `picture.rs` makes the picture of the band once for all, and a small piece of it for each.
+//! - `page` is what the browser gets. It loads nothing from anywhere else.
+
+pub(crate) mod crowd;
+mod picture;
+mod ranges;
+mod server;
+mod settings;
+mod signals;
+
+pub(crate) use server::Server;
+pub use settings::{Band, DEFAULT_PORT, Public};

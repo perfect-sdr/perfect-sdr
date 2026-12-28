@@ -1,0 +1,74 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#121212">
+<title>{title}</title>
+<meta name="description" content="Listen to {bands} live in the browser.">
+<meta property="og:title" content="{title}">
+<meta property="og:description" content="Listen to {bands} live in the browser.">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/page.css">
+<script type="module" src="/page.js"></script>
+</head>
+<body>
+<header>
+  <h1>{title}</h1>
+  <p id="who" class="dim"></p>
+  <span class="gap"></span>
+  <p id="crowd" class="dim"></p>
+  <label class="pick"><span class="hidden" data-t="Language"></span>
+    <select id="language"><option value="en">English</option><option value="de">Deutsch</option><option value="tr">Türkçe</option></select></label>
+</header>
+<noscript>This page needs JavaScript to play the radio.</noscript>
+<p id="notice" role="status" hidden></p>
+<main>
+  <section id="receiver" class="card" data-l="Receiver">
+    <div id="bands" class="chips" role="group" data-l="Bands"></div>
+    <div class="dial">
+      <button id="down" class="b" data-l="Lower">−</button>
+      <label><span class="hidden" data-t="Frequency in kHz"></span>
+        <input id="frequency" inputmode="decimal" autocomplete="off" spellcheck="false" enterkeyhint="go"></label>
+      <button id="up" class="b" data-l="Higher">+</button>
+    </div>
+    <div class="line dim"><span>kHz</span><span class="gap"></span>
+      <label class="pick"><span data-t="Step"></span> <select id="step"></select></label></div>
+    <div class="meter"><canvas id="history" aria-hidden="true"></canvas><b id="level"></b></div>
+    <div class="line">
+      <button id="play" class="b big"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="playing" d="M7 4l13 8-13 8z"/></svg><span></span></button>
+      <button id="record" class="b big" aria-pressed="false"><i class="dot"></i><span></span></button>
+    </div>
+    <label class="slide"><span data-t="Volume"></span><input id="volume" type="range" min="0" max="100"></label>
+    <div id="modes" class="seg" role="group" data-l="Mode"></div>
+    <label class="slide"><span data-t="Filter"></span><input id="width" type="range"><output id="widthout"></output></label>
+    <label class="slide"><span data-t="Squelch"></span><input id="squelch" type="range" min="-121" max="-10"><output id="squelchout"></output></label>
+    <div class="chips">
+      <button class="c" data-switch="reduction" data-t="Less noise"></button>
+      <button class="c" data-switch="notch" data-t="Remove whistles"></button>
+      <button class="c" data-switch="blanker" data-t="Remove clicks"></button>
+      <button class="c" data-switch="fine" data-t="Better sound"></button>
+    </div>
+    <label class="slide"><span data-t="Evens out"></span>
+      <select id="agc"><option value="fast" data-t="Fast"></option><option value="medium" data-t="Medium"></option><option value="slow" data-t="Slow"></option><option value="off" data-t="Off"></option></select></label>
+    <div class="chips">
+      <button id="keep" class="c" data-t="Keep this frequency"></button>
+      <button id="link" class="c" data-t="Copy link"></button>
+    </div>
+    <div id="kept" class="list"></div>
+  </section>
+  <section id="view" class="card" data-l="Waterfall">
+    <div class="line top"><b id="bandname"></b><span id="antenna" class="dim"></span><span class="gap"></span>
+      <button id="out" class="c" data-l="Zoom out">−</button><span id="span" class="dim"></span><button id="in" class="c" data-l="Zoom in">+</button>
+      <button id="all" class="c" data-t="All"></button></div>
+    <div id="pane" tabindex="0" role="application"><canvas id="trace"></canvas><canvas id="fall"></canvas><canvas id="marks"></canvas>
+      <button id="begin" class="b big"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg><span data-t="Listen"></span></button></div>
+  </section>
+  <section id="now" class="card"><h2 data-t="On the air now"></h2><div id="signals" class="list"></div></section>
+  <section id="station" class="card"><h2 data-t="About this station"></h2><dl id="facts"></dl></section>
+</main>
+<footer class="dim"><a href="https://perfect-sdr.github.io" rel="noopener">Perfect SDR {version}</a><span id="keys" data-t="Keys"></span></footer>
+</body>
+</html>

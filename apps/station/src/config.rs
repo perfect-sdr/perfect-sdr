@@ -11,6 +11,8 @@ use perfect_sdr_remote::{DEFAULT_PORT, SHORTEST_PASSWORD, new_password};
 use perfect_sdr_rig::Address;
 use toml::{Table, Value};
 
+use crate::web::Public;
+
 /// Every receiver on USB, also one that is plugged in later.
 pub const ALL: &str = "all";
 
@@ -42,6 +44,8 @@ pub struct Config {
     pub restarts: bool,
     /// Where this was read from.
     pub file: Option<PathBuf>,
+    /// The page for everybody, off without it.
+    pub public: Option<Public>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -70,6 +74,7 @@ impl Default for Config {
             plans: None,
             restarts: false,
             file: None,
+            public: None,
         }
     }
 }
@@ -171,6 +176,32 @@ tailscale_server = \"\"
 # A key from the settings of the account, instead of the page to sign in.
 tailscale_key = \"\"
 
+# A page for everybody: whoever opens it in a browser listens to a band, each on a frequency of their own, without a
+# password. It is off until the lines below stand here without the # in front. Visitors only listen: they cannot move the
+# band and never transmit. Before others can reach it from the internet, one port of the router has to lead to it.
+#[public]
+#port = 7389
+#listeners = 10                # most people at the same time
+#open = [\"amateur\"]           # what they may hear; also \"amateur americas\", \"amateur asia-pacific\", \"broadcast\", \"cb\"
+#                              # or a range in kHz such as \"7000-7200\". In many countries other services may not be shared.
+#title = \"\"                    # the rest is shown on the page, each only if it is not empty
+#callsign = \"\"
+#locator = \"\"
+#antenna = \"\"
+#radio = \"\"
+#computer = \"\"
+#text = \"\"
+#link = \"\"
+#[[public.band]]               # one for each radio that visitors may use
+#name = \"40 m\"
+#radio = \"\"                    # as in the list above, \"\" is the first one
+#center = 7100                 # middle of the band in kHz
+#width = 960                   # or 1920 or 2400, in kHz
+#gain = \"auto\"                # or a number in dB
+#frequency = 7090              # where a visitor begins, in kHz
+#mode = \"LSB\"
+#antenna = \"\"
+
 # A transceiver. It is used instead of the receivers, or beside them if radio is a list. Its sound comes in through a sound card; perfect-sdr-station --sounds shows
 # the names to write here, and \"\" is the one the system uses.
 #[transceiver]
@@ -212,6 +243,7 @@ tailscale_key = \"\"
             "tailscale_server",
             "tailscale_key",
             "recordings",
+            "public",
         ];
         only(&table, &known)?;
         let (transceiver, radios) = (table.contains_key("transceiver"), table.get("radio"));
@@ -263,6 +295,11 @@ tailscale_key = \"\"
             plans: None,
             restarts: false,
             file: None,
+            public: match table.get("public") {
+                None => None,
+                Some(Value::Table(table)) => Some(Public::read(table)?),
+                Some(_) => return Err("[public] has to be a section".into()),
+            },
         };
         config.check()?;
         Ok(config)
@@ -282,6 +319,20 @@ tailscale_key = \"\"
         }
         if self.radios.iter().any(|r| is_remote(r)) {
             return Err("radio cannot be another remote station".into());
+        }
+        if let Some(public) = &self.public {
+            public.check()?;
+            let is_known = |radio: &String| self.radios.contains(radio);
+            let all = is_known(&ALL.into());
+            let named = public.bands.iter().map(|b| &b.radio);
+            if let Some(other) = named
+                .filter(|r| !r.is_empty() && !all)
+                .find(|r| !is_known(r))
+            {
+                return Err(format!(
+                    "[[public.band]] names \"{other}\", which is not in radio"
+                ));
+            }
         }
         Ok(())
     }
@@ -369,7 +420,7 @@ fn volume(table: &Table, name: &str) -> Result<f32, String> {
         .ok_or(format!("{name} has to be a number from -60 to 60"))
 }
 
-fn string(table: &Table, name: &str, usual: &str) -> Result<String, String> {
+pub(crate) fn string(table: &Table, name: &str, usual: &str) -> Result<String, String> {
     match table.get(name) {
         None => Ok(usual.into()),
         Some(Value::String(text)) => Ok(text.clone()),
@@ -378,7 +429,7 @@ fn string(table: &Table, name: &str, usual: &str) -> Result<String, String> {
 }
 
 /// A name with a mistake in it would otherwise do nothing, silently.
-fn only(table: &Table, known: &[&str]) -> Result<(), String> {
+pub(crate) fn only(table: &Table, known: &[&str]) -> Result<(), String> {
     match table.keys().find(|k| !known.contains(&k.as_str())) {
         Some(other) => Err(format!("there is no setting \"{other}\"")),
         None => Ok(()),
@@ -420,6 +471,23 @@ mod tests {
             (Some(expected), vec![])
         );
         std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn the_example_of_a_public_page_works() {
+        let text = Config::default().text();
+        let (before, rest) = text.split_once("#[public]").unwrap();
+        let (example, _) = rest.split_once("\n\n").unwrap();
+        let example = example.replace("\n#", "\n");
+        let whole = format!("{before}[public]{example}");
+        let public = Config::read(&whole).unwrap().public.unwrap();
+        assert_eq!(public.bands[0].name, "40 m");
+        assert_eq!((public.port, public.listeners), (7389, 10));
+        assert_eq!(Config::read(&text).unwrap().public, None, "off at first");
+        let elsewhere = whole
+            .replace("radio = \"all\"", "radio = \"usb:1\"")
+            .replace("name = \"40 m\"\nradio = \"\"", "radio = \"usb:2\"");
+        assert!(Config::read(&elsewhere).unwrap_err().contains("usb:2"));
     }
 
     #[test]

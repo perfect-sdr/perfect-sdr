@@ -531,6 +531,10 @@ Remote access in Settings lists the stations in the same network. From outside, 
 Tailscale account: it is built into the app and the station, so there is no port to open and nothing else to install. A Headscale server of your
 own, NetBird, any other VPN or an open port work too. 15 kB in a second are enough for a mobile network. How to set it up is in [docs/remote-station.md](docs/remote-station.md). On a Raspberry Pi or a mini PC it is a server that records all day, and a complete radio once you plug in a screen: [docs/home-server.md](docs/home-server.md).
 
+The station can also open a radio to everybody, like a WebSDR: visitors listen in the browser, each on a frequency of their own, with the waterfall, all
+modes, a list of what is on the air now, recording, and links to a frequency. It is off until you switch it on. See
+[docs/public-page.md](docs/public-page.md).
+
 ### Parts in windows of their own
 
 Every part, for example a waterfall, the satellite map or the receivers, can be taken out of the main window: with the

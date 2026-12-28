@@ -5418,7 +5418,12 @@ name = "perfect-sdr-station"
 version = "0.0.0"
 dependencies = [
  "ctrlc",
+ "futures-util",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
  "log",
+ "perfect-sdr-cluster",
  "perfect-sdr-dsp",
  "perfect-sdr-engine",
  "perfect-sdr-orbit",
@@ -5428,9 +5433,12 @@ dependencies = [
  "perfect-sdr-rig",
  "perfect-sdr-tailnet",
  "perfect-sdr-wait",
+ "ring",
  "rtrb",
  "rustix",
  "serde_json",
+ "tokio",
+ "tokio-tungstenite",
  "toml 1.2.3+spec-1.1.0",
  "ureq",
 ]
@@ -7553,6 +7561,18 @@ dependencies = [
  "pin-project-lite",
  "tokio",
  "tokio-util",
+]
+
+[[package]]
+name = "tokio-tungstenite"
+version = "0.28.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d25a406cddcc431a75d3d9afc6a7c0f7428d4891dd973e4d54c56b46127bf857"
+dependencies = [
+ "futures-util",
+ "log",
+ "tokio",
+ "tungstenite",
 ]
 
 [[package]]

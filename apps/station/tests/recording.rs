@@ -49,6 +49,7 @@ fn shack(name: &str) -> Shack {
         radios: vec![server.start().0],
         recordings: Some(folder.join("sound")),
         plans: Some(folder.join("plans.json")),
+        public: None,
         ..Default::default()
     };
     let station = Station::start(&config).unwrap();
@@ -305,6 +306,7 @@ fn plans_survive_a_restart_and_conflicts_are_told() {
         &mut shack._station,
         Station::start(&Config {
             plans: None,
+            public: None,
             radios: vec!["127.0.0.1:1".into()],
             ..port_free.clone()
         })

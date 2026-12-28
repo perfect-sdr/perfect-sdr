@@ -139,6 +139,7 @@ impl Station {
             plans: config::folder().map(|f| f.join("station-recordings.json")),
             restarts: false,
             file: None,
+            public: None,
         })
     }
 

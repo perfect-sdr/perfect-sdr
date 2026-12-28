@@ -14,7 +14,12 @@ path = "src/main.rs"
 
 [dependencies]
 ctrlc.workspace = true
+futures-util.workspace = true
+http-body-util.workspace = true
+hyper.workspace = true
+hyper-util.workspace = true
 log.workspace = true
+perfect-sdr-cluster.workspace = true
 perfect-sdr-dsp.workspace = true
 perfect-sdr-engine.workspace = true
 perfect-sdr-orbit.workspace = true
@@ -23,8 +28,11 @@ perfect-sdr-release.workspace = true
 perfect-sdr-remote.workspace = true
 perfect-sdr-rig.workspace = true
 perfect-sdr-tailnet.workspace = true
+ring.workspace = true
 rtrb.workspace = true
 serde_json.workspace = true
+tokio.workspace = true
+tokio-tungstenite.workspace = true
 toml.workspace = true
 ureq.workspace = true
 

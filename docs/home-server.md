@@ -38,6 +38,10 @@ Press **Manage** beside the station on the same page:
 
 There you also let [other people](remote-station.md#let-others-use-it) in and [update](remote-station.md#keep-it-up-to-date) the station.
 
+## Let everybody listen
+
+The station can have a [page for everybody](public-page.md), like a WebSDR. Visitors listen in their browser, without a password and without an app.
+
 ## Record
 
 Open **Recordings** and choose the station instead of this device. It records frequencies at once or by a plan, and satellites when they pass,

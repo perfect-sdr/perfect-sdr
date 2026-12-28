@@ -122,6 +122,11 @@ connected to the station. The station goes on recording meanwhile.
 
 `--install --no-screen` leaves this out. `perfect-sdr --at-station` starts the app the same way by hand.
 
+### Let everybody listen in a browser
+
+The station can also have a [page for everybody](public-page.md), like a WebSDR: visitors listen in the browser without a password. It is off
+until you switch it on.
+
 ## In the app
 
 **Remote access** is a page of its own in Settings. The start page, the list of radios and the search lead to it. It shows your

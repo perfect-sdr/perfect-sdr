@@ -282,6 +282,13 @@ page = "features/remote"
 
 [[feature]]
 group = "On the air"
+name = "Public page of a station"
+proven = false
+about = "Tried in a real browser with made-up signals, not with a real radio and listeners from the internet yet."
+page = "features/remote"
+
+[[feature]]
+group = "On the air"
 name = "Morse keys, WinKeyer and keying over a serial line"
 proven = false
 about = "Tried with a made-up keyer only, never with a real one."

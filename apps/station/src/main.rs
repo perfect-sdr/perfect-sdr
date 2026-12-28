@@ -173,6 +173,12 @@ fn run() -> Result<(), String> {
         config.name,
         station.address().port()
     );
+    if let Some(page) = station.page() {
+        println!(
+            "Everybody can listen at http://localhost:{}/ and, from other devices, at the address of this computer",
+            page.port()
+        );
+    }
     // Ctrl+C or the system ends it. Recordings get a proper end first.
     let ends = Arc::<AtomicBool>::default();
     let told_to_end = ends.clone();
