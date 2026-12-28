@@ -321,7 +321,13 @@ fn a_radio_works_through_a_transponder(cx: &mut TestAppContext) {
     app.wait(1.0);
     let turned = radio.hz("FA") - 6e3;
     radio.turn("FA", &format!("{turned:011.0}"));
-    until(&mut app, "knob", |_| near(radio.hz("FC"), up - 2e3, 900.0));
+    until(&mut app, "knob", |_| {
+        // The app may tune at the very same moment. Whoever turns the knob goes on then.
+        if !near(radio.hz("FA"), turned, 900.0) {
+            radio.turn("FA", &format!("{turned:011.0}"));
+        }
+        near(radio.hz("FC"), up - 2e3, 900.0)
+    });
     assert!(
         near(radio.hz("FA"), down + 2e3, 900.0),
         "{}",
