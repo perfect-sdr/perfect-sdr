@@ -12,6 +12,7 @@ impl Station {
     pub(super) fn rig_macros(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         vec![
             card()
+                .flex_none()
                 .child(headline("Commands and macros"))
                 .children(self.command_parts(cx))
                 .into_any_element(),

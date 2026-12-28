@@ -441,6 +441,12 @@ turns with the wheel, a click or the arrow keys, or type a frequency in MHz. The
 meters with their peak, and a button, list or slider for everything the radio can do. Change this page arranges them, makes buttons of
 your own and sets of sliders, for each model separately, and saves the arrangement as a file.
 
+Menu reads and changes the settings in the radio's own menu: by name for the IC-7300, FT-991A, FTDX10 and TS-590SG, by the number in the
+manual for many others. Most radios can be switched on and off from here too.
+
+Connections keeps as many radios as you like, each with its own way, model, buttons and macros, and several can be connected at the same
+time. One can lead and the others follow, with a distance between them for a transverter. Find my radio tries every serial port and
+speed.
 
 - **USB or serial cable**: Icom, Kenwood, Yaesu, Elecraft, Xiegu, Ten-Tec and others, more than 120 models. Choose the model and the
   port. No other program is needed. On Linux your user has to be in the group that may use serial ports (`dialout` or `uucp`).
@@ -464,7 +470,7 @@ and the radio does, or both. Connecting never changes what the radio is tuned to
 frequency with the Doppler shift.
 
 Spectrum of the transceiver takes over what newer Icoms and Kenwoods draw on their own screen, and shows it as a radio of the app
-with a waterfall. Satellite send frequency keeps the second frequency of the radio, or its only one, on the frequency where the
+with a waterfall, for radios with two receivers one for each. Satellite send frequency keeps the second frequency of the radio, or its only one, on the frequency where the
 satellite hears you, corrected for the Doppler shift during the whole pass.
 
 ### Antenna rotator

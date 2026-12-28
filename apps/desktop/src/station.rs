@@ -956,6 +956,8 @@ pub struct Station {
     pub transceiver: Transceiver,
     /// What is turned and arranged on its page, see `transceiver/face.rs`.
     pub face: transceiver::face::Face,
+    /// The other ones that are saved, see `transceiver/garage.rs`.
+    pub garage: transceiver::garage::Garage,
     /// What turns the antenna, see `rotor.rs`.
     pub antenna: rotor::Antenna,
     /// The radio on the programming cable, see `handheld.rs`.
@@ -1259,6 +1261,8 @@ impl Station {
                 (crate::sharing::RADIO, String::new()),
             ])
             .into_iter()
+            .chain(transceiver::garage::OWN_TEXTS.map(|name| (name, String::new())))
+            .chain(transceiver::menu::TYPED.map(|name| (name, String::new())))
             .chain(rotor::TEXTS.map(|name| (name, String::new())))
             .chain(cluster::list::TEXTS.map(|name| (name, String::new())))
             .chain(cluster::filters::TYPED.map(|name| (name, String::new())))
@@ -1420,6 +1424,7 @@ impl Station {
             .chain(cluster::list::OPTIONS)
             .chain(crate::sat::options())
             .chain(crate::handheld::OPTIONS)
+            .chain(transceiver::garage::OWN_OPTIONS)
             .chain(crate::digital::OPTIONS)
             .chain(crate::sstv_send::OPTIONS)
             .chain(cluster::alarms::OPTIONS)
@@ -1438,6 +1443,7 @@ impl Station {
             updates: Updates::new(),
             transceiver: Transceiver::default(),
             face: Default::default(),
+            garage: Default::default(),
             antenna: Default::default(),
             handheld: Default::default(),
             cards: Cards::default(),
@@ -1702,6 +1708,7 @@ impl Station {
         // These go on while another screen is open.
         self.at(At::On(Screen::Scan), Self::follow_scan);
         self.at(At::On(Screen::Satellites), Self::follow_satellites);
+        self.garage.behind = cx.active_window().is_none();
         self.at(At::On(Screen::Receive), Self::follow_transceiver);
         self.follow_face();
         self.follow_rotator();
@@ -2503,6 +2510,7 @@ impl Station {
         self.write_spots();
         self.close_alerts();
         self.sat.tuning.second.close();
+        self.garage.close();
         self.antenna.close();
         self.close_handheld();
     }
@@ -3284,6 +3292,11 @@ impl Station {
         self.sync();
     }
 
+    /// Exchanges what is set, for a radio that takes the place of another one.
+    pub fn swap_value(&mut self, slider: Slider, value: &mut f32) {
+        std::mem::swap(self.values.entry(slider).or_default(), value);
+    }
+
     pub fn grab(&mut self, slider: Slider, position: Point<Pixels>) {
         self.dragging = Some(Drag::Slider(slider));
         self.slide(slider, position);
@@ -3784,6 +3797,8 @@ impl Station {
                         }
                         rotor::TURN => self.turn_antenna_as_typed(),
                         transceiver::face::MORSE => self.send_rig_morse(),
+                        transceiver::menu::VALUE => self.write_typed_menu(),
+                        transceiver::menu::NUMBER => self.read_typed_menu(),
                         _ if crate::handheld::FORM.contains(&field) => self.save_typed_channel(),
                         cluster::CALL | cluster::COMMENT | cluster::deeds::QSX => {
                             self.send_typed_spot()

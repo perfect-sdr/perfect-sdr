@@ -241,6 +241,11 @@ impl Station {
                 .into_iter()
                 .flatten(),
         );
+        if self.can_switch_on() {
+            let run: Run = Box::new(Self::switch_radio_on);
+            all.push(("Transceiver: Switch the radio on".into(), run));
+        }
+        all.extend(self.menu_functions());
         let portrait = &self.transceiver.status.portrait;
         for mode in &portrait.modes {
             let name = mode.clone();
@@ -366,6 +371,7 @@ impl Station {
             .into_iter()
             .map(|(name, command)| json!({"name": name, "command": command}))
             .collect();
+        all["menu_values"] = self.transceiver.menu.values();
         all["last_command"] = json!(self.transceiver.asked.words());
         all
     }

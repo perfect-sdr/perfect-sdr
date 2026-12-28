@@ -104,6 +104,10 @@ const ABOUT: &[(&str, &str)] = &[
         "Shows what the radio has on its own screen as a radio of the app.",
     ),
     (
+        crate::transceiver::beside::SUB_SPECTRUM,
+        "For radios that show two, such as the IC-7610.",
+    ),
+    (
         crate::transceiver::beside::UPLINK,
         "Your radio follows the Doppler shift of the satellite you send to.",
     ),

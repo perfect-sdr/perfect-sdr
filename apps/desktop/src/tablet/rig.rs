@@ -7,6 +7,7 @@
 
 mod connections;
 mod macros;
+mod menu;
 mod programs;
 mod radio;
 mod tools;
@@ -42,7 +43,7 @@ impl Station {
                     if on { "Disconnect" } else { "Connect" },
                     !on,
                 )
-                .on_click(Self::act(cx, |s| s.toggle(SWITCH))),
+                .on_click(Self::act(cx, Self::press_connect)),
             );
         let body = column()
             .id("transceiver page")
@@ -52,6 +53,7 @@ impl Station {
             .px(px(tight(12.0)))
             .pb(px(tight(12.0)))
             .gap(px(tight(10.0)))
+            .children(self.rig_tabs(cx))
             .children(self.rig_parts(cx));
         vec![head.into_any_element(), body.into_any_element()]
     }
@@ -59,6 +61,7 @@ impl Station {
     /// What is on the open page, one part below the other.
     pub fn rig_parts(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         match self.option(PAGE) {
+            "Menu" => self.rig_menu(cx),
             "Macros" => self.rig_macros(cx),
             "Connections" => self.rig_connections(cx),
             "Programs" => self.rig_programs(cx),

@@ -18,7 +18,7 @@ impl Station {
             if on { "Disconnect" } else { "Connect" },
             !on,
         )
-        .on_click(Self::act(cx, |s| s.toggle(SWITCH)));
+        .on_click(Self::act(cx, Self::press_connect));
         let title = self.small_title("Transceiver", Some(connect), cx);
         let pages = PAGES.iter().map(|page| {
             chip(*page, *page, self.option(PAGE) == *page)
@@ -34,6 +34,7 @@ impl Station {
             .flex_none()
             .px(px(SIDES))
             .gap(px(10.0))
+            .children(self.rig_tabs(cx))
             .children(self.rig_parts(cx));
         let content = [
             pages.into_any_element(),

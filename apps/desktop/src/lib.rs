@@ -290,6 +290,7 @@ pub fn run() {
             #[cfg(target_os = "ios")]
             ios::prepare();
             themes::set_fonts(cx.text_system().all_font_names());
+            transceiver::garage::open_full(&mut config);
             let (bounds, display) = windows::main_window(config.main.as_ref(), cx);
             let options = WindowOptions {
                 window_bounds: Some(bounds),

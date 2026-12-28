@@ -462,7 +462,7 @@ pub struct Work {
     waits: RefCell<Option<Waits>>,
     arming: Option<Arming>,
     /// The satellite uses the radio now.
-    with: bool,
+    pub(super) with: bool,
     /// Somebody wants to know what suits the radio, as soon as it has told what it can do.
     suggests: bool,
     /// Why nothing may be sent now.
@@ -572,7 +572,9 @@ impl Station {
 
     /// Runs all the time while the transceiver is connected.
     pub(super) fn follow_satellite_links(&mut self) {
-        if self.transceiver.status.connection != Connection::Connected {
+        let connected = self.transceiver.status.connection == Connection::Connected;
+        // Of several radios it is the active one that goes along with a satellite.
+        if !connected || !self.garage.is_active() {
             let work = &mut self.transceiver.work;
             work.hand.lose();
             work.swap.there = None;
@@ -627,7 +629,7 @@ impl Station {
     fn tune_for(&mut self, link: Option<Link>) {
         let closed = self.why_closed(link.as_ref());
         let status = self.transceiver.status.clone();
-        let Some(((address, _), _)) = &self.transceiver.rig else {
+        let Some(((address, ..), _)) = &self.transceiver.rig else {
             return;
         };
         let (_, tunes) = Transceiver::abilities(Some(address));

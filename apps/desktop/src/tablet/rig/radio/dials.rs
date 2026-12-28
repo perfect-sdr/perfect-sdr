@@ -83,13 +83,13 @@ impl Station {
                 self.rig_list_button("mode", List::Mode, button, cx)
             }),
             // Some radios have a mode of its own for the second one.
-            SECOND => self.rig_control("mode_b").map(|c| {
+            SECOND => self.rig_control("b_mode").map(|c| {
                 let button = chip("mode of the second", "", false).h(px(tight(34.0)));
                 let value = self.rig_choice_words(c);
                 let button = button
                     .named(c.label.clone())
                     .child(format!("{value} {DOWN}"));
-                self.rig_list_button("mode_b", List::Control(c.name.clone()), button, cx)
+                self.rig_list_button("b_mode", List::Control(c.name.clone()), button, cx)
             }),
             _ => None,
         };
@@ -259,7 +259,16 @@ impl Station {
         }
         for control in &status.portrait.controls {
             let mut parts = control.name.split('_');
-            if !parts.any(|p| TELLING.contains(&p)) {
+            // A tone or a channel says nothing while it is not used.
+            let used = |switch: &str| self.rig_value(switch).is_none_or(|v| v > 0.0);
+            let idle = match control.name.as_str() {
+                "tone_hz" => !used("tone"),
+                "tone_squelch_hz" => !used("tone_squelch"),
+                "dcs_code" => !used("dcs"),
+                "memory" => !used("memory_mode"),
+                _ => false,
+            };
+            if idle || !parts.any(|p| TELLING.contains(&p)) {
                 continue;
             }
             let Some(value) = self.rig_value(&control.name) else {

@@ -131,7 +131,7 @@ const TEXTS: &[(&str, &str)] = &[
     ("Connection", "Connects your radio, and how that is done."),
     (
         "Connect transceiver",
-        "Connects the radio that is set up in the settings, also after the next start. Press again to disconnect.",
+        "Connects the radio that is set up in the settings. Press again to disconnect.",
     ),
     (
         "Transceiver settings",
@@ -1574,6 +1574,7 @@ static BY_KEY: LazyLock<HashMap<&str, &str>> = LazyLock::new(|| {
         .chain(crate::log_sound::HELP)
         .chain(crate::log_import::HELP)
         .chain(crate::transceiver::HELP)
+        .chain(crate::transceiver::garage_help::HELP)
         .chain(crate::digital::HELP)
         .chain(crate::outgoing::HELP)
         .chain(crate::sstv_send::HELP)

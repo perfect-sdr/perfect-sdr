@@ -374,6 +374,17 @@ impl Station {
             add(password, "(secret)");
         }
         add(self.text(remote::PASSWORD), "(secret)");
+        for (text, instead) in self.private_of_radios() {
+            let is_address = instead == "(transceiver)";
+            add(
+                if is_address {
+                    host(&text).unwrap_or_default()
+                } else {
+                    &text
+                },
+                instead,
+            );
+        }
         if let Some(page) = self.sharing_json()["waiting_for_person_at"].as_str() {
             add(page, "(secret)");
         }

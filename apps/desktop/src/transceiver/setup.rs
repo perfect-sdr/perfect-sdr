@@ -34,11 +34,12 @@ pub const KEY_PORT: &str = "Keying port";
 pub const COMMAND: &str = "Command";
 const RTS: &str = "RTS";
 const DTR: &str = "DTR";
+const BOTH_WIRES: &str = "RTS and DTR";
 /// The radio hears that there is sound and keys itself.
 pub const VOX: &str = "VOX";
 pub const KEYINGS: &[&str] = match cfg!(any(target_os = "ios", target_os = "android")) {
     true => &[COMMAND, VOX],
-    false => &[COMMAND, RTS, DTR, VOX],
+    false => &[COMMAND, RTS, DTR, BOTH_WIRES, VOX],
 };
 pub const SPEEDS: &[&str] = &[
     BY_ITSELF, "1200", "2400", "4800", "9600", "19200", "38400", "57600", "115200",
@@ -98,7 +99,25 @@ pub fn models() -> Vec<&'static str> {
     all
 }
 
-fn model(title: &str) -> Option<Arc<Definition>> {
+/// Maker and whole name of each, sorted. Those without a maker come last.
+pub fn models_by_maker() -> Vec<(&'static str, &'static str)> {
+    let all = all_models().map(|d| (keep(&d.maker), keep(&d.title())));
+    let mut all: Vec<(&'static str, &'static str)> = all.collect();
+    all.sort_by_key(|(maker, title)| {
+        (maker.is_empty(), maker.to_lowercase(), title.to_lowercase())
+    });
+    all.dedup();
+    all
+}
+
+/// How this model has to be set.
+pub fn note_about(title: &str) -> Option<&'static super::notes::Note> {
+    let radio = model(title)?;
+    super::notes::note(&radio.id, &radio.maker)
+}
+
+/// The one with this maker and name.
+pub(super) fn model(title: &str) -> Option<Arc<Definition>> {
     all_models().find(|d| d.title() == title)
 }
 
@@ -110,7 +129,16 @@ fn has_login(way: &str, model: Option<&Definition>) -> bool {
 /// What there is to set, which depends on the way.
 pub fn items(way: &str) -> Vec<(&'static str, Item)> {
     use Item::*;
-    let mut all = vec![(SWITCH, Check), (WAY, Options)];
+    let mut all = vec![
+        (
+            "Active radio",
+            State(Station::transceiver_name, |_| {
+                Some(("Saved radios", Station::open_connections))
+            }),
+        ),
+        (SWITCH, Check),
+        (WAY, Options),
+    ];
     let own = [CABLE, LAN].contains(&way);
     if own || way == PRETEND {
         all.push((MODEL, Options));
@@ -146,6 +174,7 @@ pub fn items(way: &str) -> Vec<(&'static str, Item)> {
     all.extend([
         (FOLLOW, Options),
         (beside::SPECTRUM, Check),
+        (beside::SUB_SPECTRUM, Check),
         (beside::UPLINK, Options),
     ]);
     all.extend([
@@ -156,6 +185,8 @@ pub fn items(way: &str) -> Vec<(&'static str, Item)> {
         (send::SOUND, Devices),
         (send::LEVEL, Slide(Slider::Radio)),
     ]);
+    all.push(("Options", Heading));
+    all.extend(garage::options(way));
     if own {
         all.extend([
             ("Own radio files", Heading),
@@ -243,6 +274,7 @@ impl Station {
         let line = match self.option(KEYING) {
             RTS => Line::Rts,
             DTR => Line::Dtr,
+            BOTH_WIRES => Line::Both,
             _ => return Keying::Command,
         };
         let port = Some(self.text(KEY_PORT).trim().to_string()).filter(|p| !p.is_empty());
@@ -338,10 +370,25 @@ pub(super) fn address_of(fields: Fields) -> Result<Address, String> {
 }
 
 /// Name and description of each.
-type Ports = Vec<(String, String)>;
+pub(super) type Ports = Vec<(String, String)>;
+
+#[cfg(test)]
+thread_local! {
+    /// The ports a test makes up.
+    pub static MADE_UP: RefCell<Ports> = const { RefCell::new(Vec::new()) };
+}
 
 /// Looks for the ports again only every two seconds, because the system takes a moment for it.
-fn ports() -> Ports {
+pub(super) fn ports() -> Ports {
+    // The tests are to be the same on every computer.
+    #[cfg(test)]
+    return MADE_UP.with_borrow(Clone::clone);
+    #[cfg(not(test))]
+    look_for_ports()
+}
+
+#[cfg(not(test))]
+fn look_for_ports() -> Ports {
     thread_local! {
         static LAST: RefCell<Option<(Instant, Ports)>> = const { RefCell::new(None) };
     }
@@ -350,13 +397,7 @@ fn ports() -> Ports {
             .as_ref()
             .is_some_and(|l| l.0.elapsed() < Duration::from_secs(2))
         {
-            // The tests are to be the same on every computer.
-            let all = if cfg!(test) {
-                Vec::new()
-            } else {
-                rig::serial_ports()
-            };
-            *last = Some((Instant::now(), all));
+            *last = Some((Instant::now(), rig::serial_ports()));
         }
         last.as_ref().map(|l| l.1.clone()).unwrap_or_default()
     })

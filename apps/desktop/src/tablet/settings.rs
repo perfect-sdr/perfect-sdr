@@ -138,7 +138,7 @@ impl Station {
         vec![body.into_any_element()]
     }
 
-    fn setting_rows(
+    pub(super) fn setting_rows(
         &self,
         items: Vec<(&'static str, Item)>,
         cx: &mut Context<Self>,

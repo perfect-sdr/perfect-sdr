@@ -1000,6 +1000,10 @@ impl Station {
             Kind::Do,
             Self::open_transceiver,
         ));
+        let radios = self.garage_functions().into_iter();
+        all.extend(
+            radios.map(|(name, help, run)| Function::new(name, "Transceiver", help, Kind::Do, run)),
+        );
         let radio = self.transceiver_functions().into_iter();
         all.extend(radio.map(|(name, run)| {
             Function::new(name, "Transceiver", "Transceiver controls", Kind::Do, run)

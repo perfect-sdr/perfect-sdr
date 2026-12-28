@@ -113,6 +113,9 @@ fn is_kept(name: &str) -> bool {
         && !crate::online_logs::texts().any(|t| t == name)
         && !crate::transceiver::panel::TYPED.contains(&name)
         && !crate::transceiver::face::TYPED.contains(&name)
+        && !crate::transceiver::menu::TYPED.contains(&name)
+        && name != crate::transceiver::garage::FIND
+        && name != crate::transceiver::SWITCH
         && name != layouts::NAME
         && name != schedule::MODE
         && !schedule::FIELDS.contains(&name)
@@ -203,6 +206,7 @@ impl Station {
             self.tracked = satellite;
         }
         self.learn_callsigns();
+        self.open_garage();
     }
 
     /// Sets one of them while the app runs, because it was changed on another device; `None` is the first state.
@@ -254,6 +258,7 @@ impl Station {
     /// Notes the controls in the settings.
     pub fn note_controls(&mut self) {
         self.note_callsigns();
+        self.note_garage();
         let start = &self.defaults;
         let mut now: Vec<(&'static str, Option<String>)> = Vec::new();
         for name in switches() {

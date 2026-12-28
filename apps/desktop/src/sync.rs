@@ -184,10 +184,11 @@ fn differences(
 #[derive(Clone, Default, PartialEq)]
 struct Accounts {
     password: String,
-    /// For the network port of an Icom.
+    /// For the network port of an Icom: of the active transceiver, as earlier versions know it, and of all by number.
     transceiver: String,
     /// The same for the radio that sends to satellites.
     second: String,
+    transceivers: BTreeMap<String, String>,
     /// For programs that control the app.
     mcp: String,
     /// For HamQTH and QRZ.com.
@@ -243,6 +244,7 @@ impl Accounts {
             nodes: by_address("nodes"),
             node: text("node_password"),
             mail: text("mail_password"),
+            transceivers: by_address("transceivers"),
             google: text("google"),
         }
     }
@@ -257,6 +259,7 @@ impl Accounts {
             "club_log_token": self.club_log,
             "stations": self.stations, "nodes": self.nodes, "node_password": self.node,
             "mail_password": self.mail,
+            "transceivers": self.transceivers,
         })
         .to_string();
         config::write_private(path, &text)
@@ -498,7 +501,8 @@ impl Station {
         let password = self.shared.accounts.password.clone();
         self.texts.insert(PASSWORD, password);
         let password = self.shared.accounts.transceiver.clone();
-        self.texts.insert(transceiver::PASSWORD, password);
+        let all = self.shared.accounts.transceivers.clone();
+        self.take_radio_passwords(&all, &password);
         let password = self.shared.accounts.second.clone();
         self.texts.insert(transceiver::second::PASSWORD, password);
         let password = self.shared.accounts.mcp.clone();
@@ -637,6 +641,7 @@ impl Station {
             password: self.text(PASSWORD).into(),
             transceiver: self.text(transceiver::PASSWORD).into(),
             second: self.text(transceiver::second::PASSWORD).into(),
+            transceivers: self.radio_passwords(),
             mcp: self.text(mcp::PASSWORD).into(),
             hamqth: self.text(crate::lookup::KEY).into(),
             qrz: self.text(crate::lookup::PASSWORD).into(),
@@ -1091,6 +1096,7 @@ mod tests {
             password: "a \"b\"".into(),
             transceiver: "d".into(),
             second: "e".into(),
+            transceivers: [("2".into(), "h".into())].into(),
             mcp: "e".into(),
             hamqth: "e".into(),
             qrz: "f".into(),

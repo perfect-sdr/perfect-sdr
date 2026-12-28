@@ -25,7 +25,7 @@ use crate::transceiver::send::{ALLOWED, SOUND};
 /// Every command that was heard, without the semicolon.
 pub type Told = Arc<Mutex<Vec<String>>>;
 
-fn radio() -> (String, Told) {
+pub fn radio() -> (String, Told) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap().to_string();
     let told = Told::default();

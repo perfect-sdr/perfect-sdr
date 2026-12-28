@@ -143,12 +143,14 @@ pub struct Layout {
 fn is_above(name: &str) -> bool {
     matches!(
         name,
-        "a" | "b" | "mode" | "mode_b" | "swap" | "equal" | "split"
+        "a" | "b" | "mode" | "b_mode" | "swap" | "equal" | "split"
     )
 }
 
 pub fn is_placed(control: &Control) -> bool {
-    !is_above(&control.name)
+    // What is shown here is on already.
+    control.name != "power_on"
+        && !is_above(&control.name)
         && !matches!(control.kind, Kind::Meter { .. } | Kind::Frequency)
         && (control.settable || !matches!(control.kind, Kind::Action))
 }
@@ -165,6 +167,14 @@ fn home(name: &str) -> &'static str {
         "break_in" | "speed" | "pitch" => "Morse code",
         "rit" | "xit" | "rit_offset" | "rit_clear" | "vfo" | "lock" | "band" | "band_up"
         | "band_down" => "Tuning",
+        "busy" | "beat_cancel" | "balance" | "voice_squelch" | "ip_plus" | "digisel"
+        | "digisel_shift" | "diversity" | "rx_antenna" => "Sound",
+        "twin_peak" | "narrow" | "rtty_filter" | "essb" => "Filter",
+        "voice_memory" | "carrier" | "drive" | "power_on" | "power_off" => "Transmit",
+        "zero_beat" | "break_in_delay" | "cw_memory" => "Morse code",
+        "satellite" | "sync" | "clarifier" | "fast_step" | "quick_split" | "tf_set" | "afc"
+        | "dual_watch" => "Tuning",
+        "quick_store" | "quick_recall" | "vfo_memory" => "Memories",
         _ if part(&["scope"]) => "Spectrum",
         _ if part(&["notch", "nb", "nr", "dnr", "dnf", "anf", "beat", "bc"]) => "Noise",
         _ if part(&["cw", "key", "keyer", "break", "sidetone", "apf"]) => "Morse code",

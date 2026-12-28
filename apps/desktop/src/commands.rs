@@ -1400,7 +1400,16 @@ const TOOLS: &[Tool] = &[
                  send (tunes the transceiver like the selected receiver), transmit (holds the key), stop (ends all \
                  transmitting), morse (sends text with the keyer of the radio), command (sends command or runs macro), \
                  save_macro or delete_macro, get_layout (how the controls are arranged on the page of this radio), \
-                 set_layout, reset_layout",
+                 set_layout, reset_layout, list_radios (the saved ones), add_radio (set changes it afterwards, because it \
+                 becomes the active one), copy_radio, choose_radio (makes it the active one), remove_radio (forgets it with \
+                 its settings), find_radio (tries all serial ports with the model of the radio; ask again to see how far \
+                 it is)",
+            ),
+            (
+                "radio",
+                "string",
+                "The name of a saved radio, for all actions. Without it the active one is meant. Several can be connected \
+                 at once",
             ),
             ("frequency_hz", "number", "Tunes the transceiver, in Hz"),
             ("mode", "string", "AM, NFM, WFM, USB, LSB or CW"),
@@ -1426,6 +1435,12 @@ const TOOLS: &[Tool] = &[
                 "As the manual of the radio has it: text such as FA; or bytes in hex for Icom and older Yaesu",
             ),
             ("macro", "string", "Name of a command that is kept"),
+            (
+                "menu",
+                "integer",
+                "Number of a setting in the menu of the radio, for read_menu and write_menu. Its value is under menu_values a \
+                 moment later",
+            ),
             (
                 "layout",
                 "string",
@@ -1546,7 +1561,7 @@ const CHANGED_CONTACT: &[(&str, &str, &str)] = contact_arguments!(
 );
 
 /// The switches that are off at the start; [`ON`] has the others.
-const OFF: [&str; 89] = [
+const OFF: [&str; 90] = [
     cluster::maps::OWN,
     cluster::overview::HEARD,
     crate::orbit::BODIES,
@@ -1571,6 +1586,7 @@ const OFF: [&str; 89] = [
     crate::digital::BAND,
     crate::digital::REVERSED,
     transceiver::beside::SPECTRUM,
+    transceiver::beside::SUB_SPECTRUM,
     transceiver::send::ALLOWED,
     crate::rotor::SWITCH,
     crate::rotor::FOLLOW,
@@ -1668,6 +1684,7 @@ pub fn switches() -> impl Iterator<Item = &'static str> {
         .chain(crate::members::switches())
         .chain(crate::lookup::switches())
         .chain(crate::ft8::needed::SWITCHES)
+        .chain(transceiver::garage::switches())
 }
 
 /// Finds something by its name, no matter how it is capitalised, and says what there is if it is unknown.
@@ -2438,7 +2455,9 @@ impl Station {
                     text: given.text("text")?,
                     command: given.text("command")?,
                     macro_name: given.text("macro")?,
+                    menu: given.number("menu")?,
                     layout: given.text("layout")?,
+                    radio: given.text("radio")?,
                 });
             }
             "satellite_radio" => return self.satellite_radio_command(given),

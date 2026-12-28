@@ -4,12 +4,17 @@
 //! mode together with those of the selected receiver.
 //!
 //! The switch "Transceiver" and the settings say what should be; [`Station::follow_transceiver`] makes it so.
+//! Several of them can be saved and connected, see `transceiver/garage.rs`; what is here works with the active one.
 //! What makes the radio transmit is in `transceiver/send.rs`, which connection it is in `transceiver/setup.rs`.
 
 pub mod beside;
 pub mod face;
+pub mod garage;
+pub mod garage_help;
 mod help;
 pub mod layout;
+pub mod menu;
+mod notes;
 pub mod panel;
 pub mod satellite;
 pub mod second;
@@ -20,7 +25,7 @@ pub use help::HELP;
 use std::path::PathBuf;
 
 use gpui::{Context, Div, Stateful, div, px, rgb};
-use perfect_sdr_rig::{self as rig, Address, Connection, Keying, Rig, Status};
+use perfect_sdr_rig::{self as rig, Address, Connection, Keying, Rig, Status, Tuning};
 use serde_json::{Value, json};
 
 use crate::ribbon::{Action::*, Entry};
@@ -33,7 +38,7 @@ use crate::words::prelude::*;
 pub const SWITCH: &str = "Transceiver";
 /// The open page of the Transceiver screen.
 pub const PAGE: &str = "Transceiver page";
-pub const PAGES: &[&str] = &["Radio", "Macros", "Connections"];
+pub const PAGES: &[&str] = &["Radio", "Menu", "Macros", "Connections"];
 pub const WAY: &str = "Transceiver connection";
 pub const HAMLIB: &str = "Hamlib";
 pub const ICOM: &str = "Icom network";
@@ -41,13 +46,15 @@ pub const ADDRESS: &str = "Transceiver address";
 pub const USER: &str = "Transceiver user";
 pub const PASSWORD: &str = "Transceiver password";
 /// Not connected again while one of them is being typed.
-const FIELDS: [&str; 6] = [
+const FIELDS: [&str; 8] = [
     ADDRESS,
     USER,
     PASSWORD,
     setup::PORT,
     setup::KEY_PORT,
     setup::CIV,
+    garage::S_OFFSET,
+    garage::S_SCALE,
 ];
 
 pub const FOLLOW: &str = "Follow transceiver";
@@ -163,9 +170,19 @@ impl Follower {
     }
 }
 
+/// The only place where a connection begins.
+fn connect(address: Address, keying: Keying, tuning: Tuning) -> Rig {
+    Rig::connect_tuned(address, keying, tuning)
+}
+
+/// Whether the radio is left alone for now.
+fn rest(rig: &Rig, on: bool) {
+    rig.pause(on);
+}
+
 #[derive(Default)]
 pub struct Transceiver {
-    rig: Option<((Address, Keying), Rig)>,
+    rig: Option<((Address, Keying, Tuning), Rig)>,
     /// What is missing in the settings.
     missing: Option<String>,
     pub status: Status,
@@ -176,6 +193,7 @@ pub struct Transceiver {
     /// The last thing the radio did not want to do.
     said: Option<String>,
     asked: panel::Asked,
+    pub menu: menu::Shelf,
     beside: beside::Beside,
     work: satellite::Work,
     /// A folder to show in the file manager.
@@ -211,8 +229,14 @@ impl Transceiver {
 }
 
 impl Station {
-    /// Connects or disconnects as the switch says, and moves whichever has to follow. Runs all the time.
+    /// Keeps all saved radios as their switches say. Runs all the time.
     pub fn follow_transceiver(&mut self) {
+        self.follow_this_transceiver();
+        self.follow_garage();
+    }
+
+    /// Connects or disconnects the active one as the switch says, and moves whichever has to follow.
+    pub(super) fn follow_this_transceiver(&mut self) {
         if !self.is_on(SWITCH) {
             if self.transceiver.rig.is_some() || self.transceiver.missing.is_some() {
                 self.transceiver = Transceiver::default();
@@ -220,11 +244,12 @@ impl Station {
             return;
         }
         if !self.editing.is_some_and(|f| FIELDS.contains(&f)) {
-            match self.transceiver_address() {
-                Ok(address) => {
-                    let wanted = (address, self.transceiver_keying());
+            let address = self.transceiver_address();
+            match address.and_then(|a| Ok((a, self.transceiver_keying(), self.tuning()?))) {
+                Ok(wanted) => {
                     if self.transceiver.rig.as_ref().map(|r| &r.0) != Some(&wanted) {
-                        let rig = Rig::connect_keyed_by(wanted.0.clone(), wanted.1.clone());
+                        let (address, keying, tuning) = wanted.clone();
+                        let rig = connect(address, keying, tuning);
                         self.transceiver = Transceiver {
                             rig: Some((wanted, rig)),
                             ..Default::default()
@@ -243,6 +268,7 @@ impl Station {
         let Some((_, rig)) = &self.transceiver.rig else {
             return;
         };
+        rest(rig, self.may_rest());
         let rejected = rig.take_rejected();
         self.transceiver.status = rig.status();
         if let Some(text) = rejected {
@@ -251,6 +277,7 @@ impl Station {
         }
         self.follow_over();
         self.follow_command();
+        self.follow_menu();
         self.follow_beside();
         let Some(there) = self.transceiver.there() else {
             // Much may have changed until it is connected again.
@@ -441,6 +468,8 @@ impl Station {
     pub fn transceiver_state(&self) -> Value {
         let status = &self.transceiver.status;
         json!({
+            "radio": self.transceiver_name(),
+            "saved_radios": self.garage_state(),
             "on": self.is_on(SWITCH),
             "connected": status.connection == Connection::Connected,
             "status": self.transceiver_words(),
@@ -455,7 +484,13 @@ impl Station {
     }
 
     /// The tool `transceiver`.
-    pub fn transceiver_command(&mut self, wish: Wish) -> Result<Value, String> {
+    pub fn transceiver_command(&mut self, mut wish: Wish) -> Result<Value, String> {
+        if let Some(done) = self.garage_command(&wish) {
+            return done;
+        }
+        if let Some(name) = wish.radio.take() {
+            return self.with_transceiver(&name, |s| s.transceiver_command(wish))?;
+        }
         let command = wish.command.as_deref();
         match wish.action.as_deref() {
             None | Some("state") => {}
@@ -463,7 +498,7 @@ impl Station {
                 if self.is_on(SWITCH) != (action == "connect") {
                     self.toggle(SWITCH);
                 }
-                self.follow_transceiver();
+                self.follow_this_transceiver();
             }
             Some("get_layout") => return self.layout_state(),
             Some("set_layout") => {
@@ -488,6 +523,19 @@ impl Station {
                 (None, Some(command)) => self.command_transceiver(command)?,
                 _ => return Err("command needs a command or a macro".into()),
             },
+            Some("switch_on") => self.switch_radio_on(),
+            Some("list_menu") => return Ok(self.menu_list()),
+            Some(action @ ("read_menu" | "write_menu")) => {
+                let number = wish.menu.filter(|n| *n >= 0.0 && n.fract() == 0.0);
+                let number = number.ok_or("menu needs the number of a setting")? as u32;
+                match action {
+                    "read_menu" => self.read_menu(number)?,
+                    _ => {
+                        let value = wish.value.as_deref().ok_or("write_menu needs a value")?;
+                        self.write_menu(number, value)?
+                    }
+                }
+            }
             Some("save_macro") => {
                 let name = wish.macro_name.as_deref().ok_or("macro is missing")?;
                 self.save_macro(name, command.ok_or("command is missing")?)?;
@@ -499,7 +547,8 @@ impl Station {
             Some(_) => {
                 return Err(
                     "action must be state, connect, disconnect, take_over, send, transmit, stop, morse, command, \
-                     save_macro, delete_macro, get_layout, set_layout or reset_layout"
+                     switch_on, list_menu, read_menu, write_menu, save_macro, delete_macro, get_layout, set_layout, reset_layout, list_radios, add_radio, copy_radio, \
+                     choose_radio, remove_radio or find_radio"
                         .into(),
                 );
             }
@@ -532,8 +581,11 @@ pub struct Wish {
     pub text: Option<String>,
     pub command: Option<String>,
     pub macro_name: Option<String>,
+    pub menu: Option<f64>,
     /// As JSON, see `transceiver/layout.rs`.
     pub layout: Option<String>,
+    /// The name of a saved radio. Without one it is about the active one.
+    pub radio: Option<String>,
 }
 
 #[cfg(test)]

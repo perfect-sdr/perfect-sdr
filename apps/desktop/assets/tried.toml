@@ -209,6 +209,12 @@ page = "features/transceiver"
 
 [[feature]]
 group = "On the air"
+name = "Several transceivers at once"
+proven = false
+about = "Only tried with the made-up radios of the app."
+
+[[feature]]
+group = "On the air"
 name = "Programming handheld radios"
 proven = false
 about = "Not tried with a real radio yet. Keep the first backup."

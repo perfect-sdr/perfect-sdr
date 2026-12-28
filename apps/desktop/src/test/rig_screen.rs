@@ -38,7 +38,7 @@ impl Running {
     /// Scrolls until it is in the window, as a person would.
     fn bring(&mut self, key: &str) -> Bounds<Pixels> {
         let size = self.device.size();
-        for _ in 0..30 {
+        for _ in 0..100 {
             let place = self.drawn(key);
             let steps = match () {
                 _ if place.bottom() > size.height - px(100.0) => -1,
@@ -377,4 +377,115 @@ fn the_page_speaks_other_languages(cx: &mut TestAppContext) {
         }
     }
     let _ = cx;
+}
+
+/// The settings in the menu of the radio are found, read and changed.
+#[gpui::test]
+fn the_menu_of_the_radio(cx: &mut TestAppContext) {
+    use crate::transceiver::PAGE;
+    use crate::transceiver::menu::{FIND, VALUE};
+    let mut app = connected(cx, Device::Computer);
+    let list = app.call("transceiver", json!({"action": "list_menu"}));
+    let first = &list["menu"][0];
+    assert_eq!(first["menu"], 1);
+    assert_eq!(list["menu_can_be_read"], true);
+    app.call(
+        "transceiver",
+        json!({"action": "write_menu", "menu": 2, "value": "07"}),
+    );
+    until(&mut app, "written", |s| s["menu_values"]["2"] == "07");
+    for wrong in [
+        json!({"action": "write_menu", "menu": 2}),
+        json!({"action": "read_menu"}),
+    ] {
+        app.try_call("transceiver", wrong).unwrap_err();
+    }
+
+    app.look(|s| {
+        s.set_option(PAGE, "Menu");
+        s.texts.insert(FIND, "treble".into());
+    });
+    let shown = app.look(|s| s.menu_shown().iter().map(|i| i.number).collect::<Vec<_>>());
+    assert!(!shown.is_empty() && shown.len() < 20, "{shown:?}");
+    app.wait(0.1);
+    app.look(|s| s.open_menu_setting(3));
+    until(&mut app, "read", |s| s["menu_values"]["3"].is_string());
+    app.look(|s| assert_eq!(s.text(VALUE), "0"));
+    app.look(|s| {
+        s.texts.insert(VALUE, "09".into());
+        s.write_typed_menu();
+    });
+    until(&mut app, "changed", |s| s["menu_values"]["3"] == "09");
+    // All of them, one after the other.
+    app.look(|s| s.read_whole_menu());
+    let count = list["menu"].as_array().unwrap().len();
+    until(&mut app, "all read", |s| {
+        s["menu_values"].as_object().unwrap().len() == count
+    });
+    app.look(|s| s.write_menu(1, " ").unwrap_err());
+}
+
+/// A radio with two receivers shows what both hear.
+#[gpui::test]
+fn two_spectra(cx: &mut TestAppContext) {
+    use crate::transceiver::beside::{SPECTRA, SUB_SPECTRUM};
+    let mut app = connected(cx, Device::Computer);
+    app.call(
+        "set",
+        json!({"values": {"Transceiver model": "Icom IC-7610"}}),
+    );
+    until(&mut app, "the other one", |s| {
+        s["status"].as_str().is_some_and(|n| n.contains("7610"))
+    });
+    for which in [1, 0] {
+        app.look(|s| s.toggle(SPECTRA[which]));
+        for _ in 0..400 {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            app.wait(0.05);
+            if app.look(|s| s.spectrum_radio(which).is_some()) {
+                break;
+            }
+        }
+        assert!(app.look(|s| s.spectrum_radio(which).is_some()), "{which}");
+    }
+    app.look(|s| assert_ne!(s.spectrum_radio(0), s.spectrum_radio(1)));
+    app.look(|s| s.toggle(SUB_SPECTRUM));
+    app.wait(0.2);
+    app.look(|s| {
+        assert!(s.spectrum_radio(1).is_none());
+        assert!(s.spectrum_radio(0).is_some());
+    });
+}
+
+/// What the files of the radios say is there in every language, not only that of the radio in the other tests.
+#[test]
+fn every_radio_speaks_other_languages() {
+    use perfect_sdr_rig::Kind;
+    for (language, texts) in [
+        (
+            words::Language::German,
+            include_str!("../../assets/words/de.txt"),
+        ),
+        (
+            words::Language::Turkish,
+            include_str!("../../assets/words/tr.txt"),
+        ),
+    ] {
+        words::set_language(language);
+        for radio in perfect_sdr_rig::definitions() {
+            for control in radio.controls() {
+                words::t(control.label.clone());
+                if let Kind::Choice(all) = &control.kind {
+                    all.iter().for_each(|c| _ = words::t(c.clone()));
+                }
+            }
+        }
+        let mut missed = words::tests::missed();
+        let plain = |w: &str| w.len() > 3 && w.chars().skip(1).all(|c| c.is_ascii_lowercase());
+        // Some words are the same in both.
+        let same = |t: &String| texts.contains(&format!("\n\"{t}\" = "));
+        missed.retain(|t| t.split(' ').any(plain) && !same(t));
+        assert!(missed.is_empty(), "{language:?}: {missed:#?}");
+    }
+    words::set_language(words::Language::English);
 }

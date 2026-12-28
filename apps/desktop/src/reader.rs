@@ -110,6 +110,13 @@ pub fn begin(window: &Window, cx: &App) {
     });
 }
 
+/// A test may run one app after the other in the same thread. Each counts its handles from the beginning, so those of the
+/// last one would be mistaken for its own.
+#[cfg(test)]
+pub fn start_over() {
+    READER.take();
+}
+
 /// Forgets a window that was closed.
 pub fn forget(window: WindowId) {
     // When the app ends this may be gone already.

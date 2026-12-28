@@ -11,89 +11,126 @@ use crate::config;
 
 /// The switch that shows the spectrum of the radio.
 pub const SPECTRUM: &str = "Spectrum of the transceiver";
-/// Name of that radio in the app.
-const NAME: &str = "transceiver";
+/// The same for its second receiver.
+pub const SUB_SPECTRUM: &str = "Spectrum of the second receiver";
+pub const SPECTRA: [&str; 2] = [SPECTRUM, SUB_SPECTRUM];
+/// Names of those radios in the app. Those of further transceivers have a number behind it.
+const NAMES: [&str; 2] = ["transceiver", "second receiver"];
+/// The control that lets a radio send both.
+const BOTH: &str = "scope_dual";
+/// The frequency of the second receiver, by its names.
+const SUB_DIAL: &str = "sub";
+const SECOND_DIAL: &str = "b";
 
 /// What the radio does with the frequency on which a satellite is reached.
 pub const UPLINK: &str = "Satellite send frequency";
 pub const SHOWN: &str = "Only shown";
 pub const UPLINKS: &[&str] = &[SHOWN, SECOND, MAIN, SWAPS, SUB, XIT];
 
+/// One of the two spectra a radio can have.
 #[derive(Default)]
-pub struct Beside {
-    /// The radio was asked for its spectrum.
+struct View {
+    /// Under which name it is in the app.
+    name: String,
+    /// The radio was asked for it.
     asked: bool,
-    /// Its spectrum is a radio of the app now.
+    /// It is a radio of the app now.
     shown: bool,
 }
 
-impl Drop for Beside {
+/// The spectrum of the main receiver, and of the second one.
+#[derive(Default)]
+pub struct Beside([View; 2]);
+
+impl Drop for View {
     fn drop(&mut self) {
         if self.asked {
-            scope::end(NAME);
+            scope::end(&self.name);
         }
     }
 }
 
 impl Station {
     pub(super) fn follow_beside(&mut self) {
-        self.follow_spectrum();
+        for which in 0..SPECTRA.len() {
+            self.follow_spectrum(which);
+        }
         self.follow_satellite_links();
     }
 
-    /// The place of the radio that shows the spectrum, while it is there.
-    pub fn spectrum_radio(&self) -> Option<usize> {
-        self.spectrum_place().filter(|d| self.radio(*d).is_some())
+    /// The place of the radio that shows one of [`SPECTRA`], while it is there.
+    pub fn spectrum_radio(&self, which: usize) -> Option<usize> {
+        self.spectrum_place(which)
+            .filter(|d| self.radio(*d).is_some())
     }
 
-    fn spectrum_place(&self) -> Option<usize> {
-        let address = scope::address(NAME);
+    fn spectrum_name(&self, which: usize) -> String {
+        let name = NAMES[which];
+        match self.garage.number() {
+            0 | 1 => name.into(),
+            more => format!("{name} {more}"),
+        }
+    }
+
+    fn spectrum_place(&self, which: usize) -> Option<usize> {
+        let address = scope::address(&self.spectrum_name(which));
         (0..ADDRESSES.len()).find(|d| config::is_same(self.address(*d), &address))
     }
 
-    fn follow_spectrum(&mut self) {
+    fn follow_spectrum(&mut self, which: usize) {
         let status = &self.transceiver.status;
         let (connected, able) = (
             status.connection == Connection::Connected,
-            status.portrait.spectrum,
+            [status.portrait.spectrum, status.portrait.sub_spectrum][which],
         );
-        if !self.is_on(SPECTRUM) {
-            if std::mem::take(&mut self.transceiver.beside.asked) {
-                if let Some((_, rig)) = &self.transceiver.rig {
-                    let _ = rig.show_spectrum(false);
-                }
-                self.transceiver.beside.shown = false;
-                self.leave_spectrum();
+        if !self.is_on(SPECTRA[which]) {
+            let view = &mut self.transceiver.beside.0[which];
+            view.shown = false;
+            if std::mem::take(&mut view.asked) {
+                self.ask_for_spectrum();
+                self.leave_spectrum(which);
             }
             return;
         }
         if !connected {
             // It has to be asked again after a break.
-            self.transceiver.beside.asked = false;
+            self.transceiver.beside.0[which].asked = false;
             return;
         }
         if !able {
-            self.toggle(SPECTRUM);
-            return self.say("This radio does not send its spectrum");
+            self.toggle(SPECTRA[which]);
+            return self.say(match which {
+                0 => "This radio does not send its spectrum",
+                _ => "This radio does not send the spectrum of a second receiver",
+            });
+        }
+        if !self.transceiver.beside.0[which].asked {
+            let name = self.spectrum_name(which);
+            self.transceiver.beside.0[which] = View {
+                name,
+                asked: self.ask_for_spectrum(),
+                shown: false,
+            };
         }
         let Some((_, rig)) = &self.transceiver.rig else {
             return;
         };
-        if !self.transceiver.beside.asked {
-            self.transceiver.beside.asked = rig.show_spectrum(true).is_ok();
-        }
-        let Some(sweep) = rig.take_sweep() else {
+        let sweep = match which {
+            0 => rig.take_sweep(),
+            _ => rig.take_sub_sweep(),
+        };
+        let Some(sweep) = sweep else {
             return;
         };
-        scope::feed(NAME, sweep.from, sweep.to, sweep.levels);
-        let place = self.spectrum_place();
-        let there = place.is_some_and(|d| self.radio(d).is_some());
-        if !self.transceiver.beside.shown {
-            self.transceiver.beside.shown = true;
+        let name = self.spectrum_name(which);
+        scope::feed(&name, sweep.from, sweep.to, sweep.levels);
+        let there = self.spectrum_radio(which).is_some();
+        if !self.transceiver.beside.0[which].shown {
+            self.transceiver.beside.0[which].shown = true;
             if !there {
-                self.prepare_spectrum();
-                self.connect_address(&scope::address(NAME));
-                let place = self.spectrum_place();
+                self.prepare_spectrum(which);
+                self.connect_address(&scope::address(&name));
+                let place = self.spectrum_place(which);
                 let new = self.receivers.iter_mut();
                 // There is nothing but noise in it. The radio itself is heard.
                 new.filter(|r| Some(r.device) == place)
@@ -101,29 +138,48 @@ impl Station {
             }
         } else if !there {
             // Somebody has closed it.
-            self.toggle(SPECTRUM);
+            self.toggle(SPECTRA[which]);
         }
     }
 
+    /// Tells the radio whether anybody looks at a spectrum. For the second one it has to send both.
+    fn ask_for_spectrum(&self) -> bool {
+        let [main, sub] = SPECTRA.map(|s| self.is_on(s));
+        let Some((_, rig)) = &self.transceiver.rig else {
+            return false;
+        };
+        if self.rig_control(BOTH).is_some() && sub {
+            let _ = rig.set(BOTH, 1.0);
+        }
+        rig.show_spectrum(main || sub).is_ok()
+    }
+
     /// Its receiver begins where the transceiver is. Otherwise a transceiver that follows would jump.
-    fn prepare_spectrum(&mut self) {
+    fn prepare_spectrum(&mut self, which: usize) {
         let free = |d: &usize| self.radio(*d).is_none() && self.address(*d).is_empty();
-        let place = self.spectrum_place();
+        let place = self.spectrum_place(which);
         let place = place.or_else(|| (0..ADDRESSES.len()).find(free));
         let (Some(device), Some(there)) = (place, self.transceiver.there()) else {
             return;
         };
-        self.texts.insert(ADDRESSES[device], scope::address(NAME));
+        let second = [SUB_DIAL, SECOND_DIAL]
+            .into_iter()
+            .find_map(|name| self.rig_value(name));
+        let address = scope::address(&self.spectrum_name(which));
+        self.texts.insert(ADDRESSES[device], address);
         let settings = &mut self.config.radios[device];
-        settings.frequency = there.hz;
+        settings.frequency = match which {
+            0 => there.hz,
+            _ => second.unwrap_or(there.hz),
+        };
         if let Some(mode) = there.mode {
             settings.mode = mode.demodulation();
         }
     }
 
     /// Takes the radio with the spectrum away, also out of the list of known radios.
-    fn leave_spectrum(&mut self) {
-        let Some(device) = self.spectrum_place() else {
+    fn leave_spectrum(&mut self, which: usize) {
+        let Some(device) = self.spectrum_place(which) else {
             return;
         };
         self.disconnect(device);

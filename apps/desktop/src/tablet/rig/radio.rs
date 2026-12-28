@@ -95,7 +95,8 @@ impl Station {
             all.extend(self.rig_bars(width, cx));
         }
         if shows(SPECTRUM) {
-            all.extend(self.rig_spectrum(cx));
+            all.extend(self.rig_spectrum(0, cx));
+            all.extend(self.rig_spectrum(1, cx));
         }
         let columns = match width {
             w if w >= wide(1080.0) => 3,
@@ -127,7 +128,7 @@ impl Station {
     }
 
     /// Room for the page.
-    fn rig_width(&self) -> f32 {
+    pub(super) fn rig_width(&self) -> f32 {
         match phone() {
             true => self.window.0 - 2.0 * PHONE_SIDES,
             false => self.window.0 - RAIL - 2.0 * tight(12.0),
@@ -165,7 +166,7 @@ impl Station {
     }
 
     /// Instead of the radio: what is missing, and what can be done about it.
-    fn rig_missing(&self, cx: &mut Context<Self>) -> Div {
+    pub(super) fn rig_missing(&self, cx: &mut Context<Self>) -> Div {
         let on = self.is_on(SWITCH);
         let made_up = self.option(crate::transceiver::WAY) == setup::PRETEND;
         let (title, words) = match on {
@@ -175,6 +176,10 @@ impl Station {
                 "Connect your radio to see its frequency, meters, buttons and sliders here.".into(),
             ),
         };
+        let wake = self.can_switch_on().then(|| {
+            chip("switch the radio on", "Switch the radio on", false)
+                .on_click(Self::act(cx, Self::switch_radio_on))
+        });
         let large = |chip: Stateful<Div>| chip.h(px(tight(44.0)));
         let connect = chip(
             "connect the radio",
@@ -192,6 +197,7 @@ impl Station {
                     .flex_wrap()
                     .gap(px(tight(8.0)))
                     .child(large(connect).on_click(Self::act(cx, |s| s.toggle(SWITCH))))
+                    .children(wake.map(large))
                     .children((!on || !made_up).then(|| {
                         large(chip("try a made-up radio", "Try it with a made-up radio", false))
                             .on_click(Self::act(cx, Self::try_made_up_radio))
@@ -208,28 +214,39 @@ impl Station {
             )
     }
 
-    /// The spectrum the radio itself shows, or a line to switch it on.
-    fn rig_spectrum(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        if !self.transceiver.status.portrait.spectrum {
+    /// One of the spectra the radio itself shows, or a line to switch it on.
+    fn rig_spectrum(&self, which: usize, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let portrait = &self.transceiver.status.portrait;
+        if ![portrait.spectrum, portrait.sub_spectrum][which] {
             return None;
         }
-        let on = self.is_on(beside::SPECTRUM);
+        let name = beside::SPECTRA[which];
+        let on = self.is_on(name);
+        let tuned = match which {
+            0 => self.rig_tuned(),
+            _ if self.rig_control("sub").is_some() => "sub",
+            _ => face::SECOND,
+        };
         let head = row()
             .flex_none()
             .flex_wrap()
             .gap(px(tight(8.0)))
-            .child(headline("Spectrum of the radio"))
-            .children(self.info(beside::SPECTRUM, cx))
+            .child(headline(["Spectrum of the radio", name][which]))
+            .children(self.info(name, cx))
             .child(div().flex_1());
-        let switch = chip("show the spectrum", if on { "Hide" } else { "Show" }, false)
-            .named(if on {
-                "Hide the spectrum"
-            } else {
-                "Show the spectrum"
-            })
-            .on_click(Self::act(cx, |s| s.toggle(beside::SPECTRUM)));
+        let switch = chip(
+            ("show the spectrum", which),
+            if on { "Hide" } else { "Show" },
+            false,
+        )
+        .named(if on {
+            "Hide the spectrum"
+        } else {
+            "Show the spectrum"
+        })
+        .on_click(Self::act(cx, move |s| s.toggle(name)));
         let radio = self
-            .spectrum_radio()
+            .spectrum_radio(which)
             .and_then(|d| self.radio(d))
             .filter(|_| on);
         let Some(radio) = radio else {
@@ -237,7 +254,7 @@ impl Station {
             let line = head.child(dim(words)).child(switch);
             return Some(
                 card()
-                    .id("radio spectrum")
+                    .id(("radio spectrum", which))
                     .flex_none()
                     .child(line)
                     .into_any_element(),
@@ -248,21 +265,26 @@ impl Station {
         let mut look = self.look(radio, center, span, true);
         look.marks.clear();
         look.flags.clear();
-        look.color = theme().radios[0];
+        look.color = theme().radios[which];
         let frequency = |name: &str, number| {
             let hz = self.rig_value(name)?;
             Some(crate::scope::Mark {
                 number,
                 frequency: hz,
                 edges: self.rig_edges(),
-                selected: name == self.rig_tuned(),
+                selected: name == tuned,
             })
         };
-        look.marks.extend(frequency(face::MAIN, 1));
-        look.marks
-            .extend(frequency(face::SECOND, 2).filter(|_| self.rig_value("split") == Some(1.0)));
+        if which == 0 {
+            let split = self.rig_value("split") == Some(1.0);
+            look.marks.extend(frequency(face::MAIN, 1));
+            look.marks
+                .extend(frequency(face::SECOND, 2).filter(|_| split));
+        } else {
+            look.marks.extend(frequency(tuned, 1));
+        }
         let zoom = |id: &'static str, sign: &'static str, name, by: i32, cx: &mut Context<Self>| {
-            chip(id, sign, false)
+            chip((id, which), sign, false)
                 .named(name)
                 .on_click(Self::act(cx, move |s| s.zoom(device, by)))
         };
@@ -271,7 +293,7 @@ impl Station {
         let lists = lists.filter(|c| c.name.starts_with("scope_") && c.settable);
         let lists = lists.filter(|c| matches!(c.kind, perfect_sdr_rig::Kind::Choice(_)));
         let lists: Vec<_> = lists
-            .take(3)
+            .take([3, 0][which])
             .map(|c| {
                 self.rig_choice(c, "beside the spectrum", cx)
                     .min_w(px(wide(120.0)))
@@ -283,17 +305,21 @@ impl Station {
             .child(dim(crate::screen::khz(span)))
             .child(zoom("narrower spectrum", "+", "Zoom in", -1, cx))
             .child(
-                chip("spectrum on Listen", format!("Listen {MORE}"), false)
-                    .named("Open it on the Listen screen")
-                    .on_click(Self::act(cx, move |s| {
-                        s.show(Screen::Receive);
-                        let _ = s.select_radio(device);
-                    })),
+                chip(
+                    ("spectrum on Listen", which),
+                    format!("Listen {MORE}"),
+                    false,
+                )
+                .named("Open it on the Listen screen")
+                .on_click(Self::act(cx, move |s| {
+                    s.show(Screen::Receive);
+                    let _ = s.select_radio(device);
+                })),
             )
             .child(switch);
         let scope = radio.scope.clone();
         let picture = div()
-            .id("picture of the radio")
+            .id(("picture of the radio", which))
             .picture(format!(
                 "Spectrum and waterfall, {} to {} MHz",
                 crate::screen::mhz(center - span / 2.0),
@@ -321,14 +347,14 @@ impl Station {
                         scope.frequency_at(event.position, r.center, r.span)
                     });
                     if let Some((hz, _)) = there {
-                        s.tune_rig(s.rig_tuned(), (hz / 100.0).round() * 100.0);
+                        s.tune_rig(tuned, (hz / 100.0).round() * 100.0);
                     }
                     cx.notify();
                 }),
             )
             .child(rounded_off(tight(10.0), None));
         let card = card()
-            .id("radio spectrum")
+            .id(("radio spectrum", which))
             .flex_none()
             .child(head)
             .child(picture);

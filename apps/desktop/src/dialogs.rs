@@ -204,6 +204,7 @@ fn all_items(page: &str, way: &str) -> Vec<(&'static str, Item)> {
             ("Theme", Options),
             (words::CHOICE, Options),
             (crate::units::DISTANCES, Options),
+            (transceiver::garage::FULL, Check),
             ("Spectrum", Heading),
             ("Signal display", Options),
             ("Smoothing", Options),
@@ -1377,6 +1378,7 @@ dim(crate::phone::KINDS)
             _ if let Some(all) = crate::ft8::needed::entries(name) => return all,
             _ if let Some(all) = crate::handheld::entries(name) => return all,
             _ if let Some(all) = crate::broadcast::entries(name) => return all,
+            _ if let Some(all) = transceiver::garage::entries(name) => return all,
             _ => {
                 return crate::log_tools::entries(name)
                     .or_else(|| crate::log_table::entries(name))

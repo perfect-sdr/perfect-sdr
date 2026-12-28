@@ -15,6 +15,7 @@ mod everywhere;
 mod forecast;
 mod forward;
 mod ft8;
+mod garage;
 mod handheld;
 mod logbook;
 mod lookup;
@@ -416,6 +417,7 @@ impl Running {
     }
 
     fn open_with(cx: &mut TestAppContext, device: Device, home: PathBuf, samples: bool) -> Self {
+        crate::reader::start_over();
         HOME.set(Some(home.clone()));
         IPAD.set(device != Device::Computer);
         let window = cx.open_window(device.size(), |window, cx| {

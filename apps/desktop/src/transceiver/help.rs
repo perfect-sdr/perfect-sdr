@@ -2,7 +2,7 @@
 
 //! The texts of the info buttons for everything a transceiver can do.
 
-use super::{beside, face, send, setup};
+use super::{beside, face, menu, send, setup};
 
 pub const HELP: &[(&str, &str)] = &[
     (
@@ -11,7 +11,7 @@ pub const HELP: &[(&str, &str)] = &[
     ),
     (
         super::PAGE,
-        "Radio has the controls, Macros your own buttons, Connections the radios you use, Programs lets other programs use \
+        "Radio has the controls, Menu the settings in the menu of the radio, Macros your own buttons, Connections the radios you use, Programs lets other programs use \
          the radio through this one, and Tools has the rest.",
     ),
     (
@@ -74,6 +74,17 @@ pub const HELP: &[(&str, &str)] = &[
         "Newer radios, such as the IC-7300, IC-705 and TS-890, send the spectrum of their own screen. It becomes a radio of the app with \
          its own waterfall. A click in it tunes your radio if Follow transceiver is Both ways. It has no sound; that comes from the \
          radio. On a USB cable the speed must be 115200.",
+    ),
+    (
+        beside::SUB_SPECTRUM,
+        "Radios with two receivers, such as the IC-7610 and IC-9700, can send the spectrum of the second one too. It becomes a radio \
+         of the app like the first one, and a click in it tunes the second frequency.",
+    ),
+    (
+        menu::FIND,
+        "The settings your radio has in its own menu, read and changed from here. For some radios the app knows them all by name; for \
+         the others use the numbers in the manual. A value is written as the radio has it, for example with zeros in front. Note the \
+         old value before you change one.",
     ),
     (
         beside::UPLINK,
