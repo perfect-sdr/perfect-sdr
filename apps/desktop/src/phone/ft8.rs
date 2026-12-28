@@ -135,6 +135,7 @@ impl Station {
         content.push(caption("PSK Reporter").into_any_element());
         content.push(
             entry(REPORT)
+                .named("Report who I hear")
                 .child(self.label("Report who I hear", REPORT, cx).flex_1())
                 .role(Role::Switch)
                 .pressed(self.is_on(REPORT))
