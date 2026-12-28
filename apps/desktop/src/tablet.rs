@@ -74,6 +74,18 @@ fn entry_height(room: f32, entries: usize, callsign: bool) -> f32 {
     ((room - rest) / entries).clamp(46.0, 68.0)
 }
 
+/// The same on a computer, where the time stands in the menu too. In a low window the entries move together, so that Search
+/// and Settings stay in view.
+fn entry_height_on_desk(room: f32, entries: usize, callsign: bool) -> f32 {
+    const TIME: f32 = 28.0;
+    let entries = entries as f32;
+    let mut rest = 8.0 + TIME + (entries + 1.0) * ENTRY_GAP;
+    if callsign {
+        rest += CALLSIGN_HEIGHT + ENTRY_GAP;
+    }
+    ((room - rest) / entries).floor().clamp(40.0, 56.0)
+}
+
 /// Height of the line above each screen.
 pub fn head_height() -> f32 {
     sized(60.0, 50.0)
@@ -654,7 +666,13 @@ impl Station {
         // And Search and Settings.
         let entries = screens.len() + 2 + usize::from(left_out);
         let several = self.has_several_callsigns();
-        let height = sized(entry_height(self.window.1, entries, several), 56.0);
+        let height = if desk() {
+            let more =
+                usize::from(self.updates.button().is_some()) + usize::from(self.whole_screen);
+            entry_height_on_desk(self.window.1, entries + more, several)
+        } else {
+            entry_height(self.window.1, entries, several)
+        };
         let entry = |label: &'static str, picture: &'static str, on: bool| {
             let color = match on {
                 true => hue().text_strong,
@@ -1448,6 +1466,16 @@ mod tests {
             }
         }
         assert_eq!(entry_height(1000.0, 11, false), 68.0);
+    }
+
+    #[test]
+    fn the_menu_fits_in_a_low_window() {
+        // All modules, Listen, Search and Settings, in a window of 1280 by 800 without its title.
+        let entries = MODULES.len() + 3;
+        let height = entry_height_on_desk(770.0, entries, false);
+        let needed = 8.0 + 28.0 + entries as f32 * (height + ENTRY_GAP) + ENTRY_GAP;
+        assert!(needed <= 770.0, "{needed}");
+        assert_eq!(entry_height_on_desk(1200.0, entries, false), 56.0);
     }
 
     #[gpui::test]
