@@ -17,6 +17,7 @@ use crate::phone::log::{OF_ME, joined};
 use crate::reader::Rows;
 use crate::records::{Contact, FileWish, plural};
 use crate::screen::mhz;
+use crate::turn_to::may_shrink;
 use crate::windows::{Inside, Module};
 use crate::words::prelude::*;
 use crate::words::raw;
@@ -213,6 +214,7 @@ impl Station {
             }))
             .children(self.own_pill(cx).filter(|_| !close))
             .child(div().flex_1())
+            .children(self.rotator_button(cx).map(may_shrink))
             .children(self.below_button(crate::cluster::list::BELOW_LOG, cx))
             .children((!close).then(|| {
                 pill("map", "Map", false).on_click(Self::act(cx, |s| {
@@ -1034,6 +1036,7 @@ impl Station {
                     .then(|| field(SENT_MHZ, "Such as 2400.150", cx)),
             )
             .child(field("Comment", "", cx))
+            .children(self.typed_turn_row(cx))
             .child(columns(2, rest))
             .children(self.own_choice(cx))
             .children(self.worked_typed())

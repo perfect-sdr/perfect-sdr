@@ -695,10 +695,12 @@ pub enum Screen {
     Handhelds,
     /// The transceiver beside the computer.
     Rig,
+    /// The rotator of the antenna.
+    Rotator,
 }
 
 impl Screen {
-    pub const ALL: [Screen; 16] = [
+    pub const ALL: [Screen; 17] = [
         Screen::Receive,
         Screen::Scan,
         Screen::Satellites,
@@ -715,6 +717,7 @@ impl Screen {
         Screen::Spots,
         Screen::Handhelds,
         Screen::Rig,
+        Screen::Rotator,
     ];
 
     pub fn label(self) -> &'static str {
@@ -735,6 +738,7 @@ impl Screen {
             Screen::Spots => "DX spots",
             Screen::Handhelds => "Handhelds",
             Screen::Rig => "Transceiver",
+            Screen::Rotator => "Rotator",
         }
     }
 }
@@ -1028,6 +1032,10 @@ pub struct Station {
     pub programs: transceiver::serve::Programs,
     /// What turns the antenna, see `rotor.rs`.
     pub antenna: rotor::Antenna,
+    /// The other rotators, other programs that turn the antenna, and how the Rotator screen looks.
+    pub rotators: rotor::Rotators,
+    pub others: rotor::Others,
+    pub looks: rotor::Looks,
     /// The radio on the programming cable, see `handheld.rs`.
     pub handheld: crate::handheld::Handheld,
     pub contacts: Vec<Contact>,
@@ -1540,6 +1548,9 @@ impl Station {
             radio_macros: Default::default(),
             programs: Default::default(),
             antenna: Default::default(),
+            rotators: Default::default(),
+            others: Default::default(),
+            looks: Default::default(),
             handheld: Default::default(),
             cards: Cards::default(),
             own: Owns::default(),
@@ -2171,6 +2182,9 @@ impl Station {
         if name == crate::sharing::MAY_SEND {
             return self.let_others_send(on);
         }
+        if name == crate::sharing::MAY_TURN {
+            return self.let_others_turn(on);
+        }
         if on && name == crate::sharing::ON && !self.choose_shared_radio() {
             return;
         }
@@ -2615,6 +2629,7 @@ impl Station {
         self.sat.tuning.second.close();
         self.garage.close();
         self.antenna.close();
+        self.rotators.close();
         self.close_handheld();
     }
 
@@ -3936,6 +3951,8 @@ impl Station {
                             self.enter_satellite_field(field)
                         }
                         rotor::TURN => self.turn_antenna_as_typed(),
+                        rotor::HEADING => self.add_typed_heading(),
+                        rotor::COMMAND => self.send_typed_to_rotator(),
                         transceiver::face::MORSE => self.send_rig_morse(),
                         transceiver::menu::VALUE => self.write_typed_menu(),
                         transceiver::menu::NUMBER => self.read_typed_menu(),
@@ -4118,7 +4135,7 @@ impl Station {
         if self.rig_key(key) {
             return;
         }
-        if self.spot_key(key) {
+        if self.rotator_key(key) || self.spot_key(key) {
             return;
         }
         if self.screen == Screen::Logbook && self.log_key(event, cx) {

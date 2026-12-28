@@ -167,6 +167,14 @@ at = ["Rotator"]
 page = "features/rotator"
 
 [[feature]]
+group = "Satellites"
+name = "Other programs turn the antenna"
+proven = false
+about = "Answers the test program of Hamlib. Not tried with a program for satellites or contests yet."
+at = []
+page = "features/rotator"
+
+[[feature]]
 group = "Digital modes and pictures"
 name = "Reading Morse code"
 proven = false

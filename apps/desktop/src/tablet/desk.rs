@@ -647,9 +647,7 @@ impl Station {
         }
         let transceiver = entry("Transceiver", "key").child(dim(MORE));
         lines.push(transceiver.on_click(Self::act(cx, Self::open_transceiver)));
-        let rotator = entry("Antenna rotator", "dish")
-            .child(dim(MORE))
-            .border_b_0();
+        let rotator = entry("Rotator", "dish").child(dim(MORE)).border_b_0();
         lines.push(rotator.on_click(Self::act(cx, |s| s.tablet.open(Sheet::Rotator))));
         column()
             .child(self.sheet_head("More", cx))

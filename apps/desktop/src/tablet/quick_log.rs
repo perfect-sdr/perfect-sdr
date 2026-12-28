@@ -578,6 +578,7 @@ impl Station {
                         .whitespace_nowrap()
                         .children(self.quick_words(&line, cx))
                         .child(div().flex_1())
+                        .children(self.typed_turn_row(cx))
                         .children(self.quick_recent(cx))
                         .children(self.quick_deeds(cx)),
                 );
@@ -590,11 +591,18 @@ impl Station {
             .child(self.quick_field(cx))
             .child(
                 row()
-                    .h(px(tight(38.0)))
+                    .min_h(px(tight(38.0)))
                     .gap(px(tight(16.0)))
-                    .overflow_hidden()
-                    .whitespace_nowrap()
-                    .children(self.quick_words(&line, cx)),
+                    .child(
+                        row()
+                            .flex_1()
+                            .min_w_0()
+                            .gap(px(tight(16.0)))
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            .children(self.quick_words(&line, cx)),
+                    )
+                    .children(self.typed_turn_row(cx)),
             )
     }
 

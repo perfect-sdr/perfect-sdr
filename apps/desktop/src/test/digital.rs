@@ -87,7 +87,7 @@ pub fn radio_with(signals: Vec<(f64, Vec<Complex32>)>, own: u32) -> String {
     address
 }
 
-fn connected(cx: &mut TestAppContext, device: Device) -> Running {
+pub fn connected(cx: &mut TestAppContext, device: Device) -> Running {
     let mode = digital::Mode::from_label("PSK125").unwrap();
     let of = |text: &str| text.parse().unwrap();
     let text = "!4930.00N/01000.00E>090/036 on the way";

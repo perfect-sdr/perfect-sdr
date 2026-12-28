@@ -493,6 +493,8 @@ impl Station {
                 content.push(line.into_any_element());
             }
         }
+        let turn = self.typed_turn_row(cx);
+        content.extend(turn.map(|r| r.px(px(SIDES)).my(px(6.0)).into_any_element()));
         let worked = self.worked_typed().into_iter();
         content.extend(worked.map(|w| w.px(px(SIDES)).py(px(10.0)).into_any_element()));
         content.push(caption("More fields").into_any_element());

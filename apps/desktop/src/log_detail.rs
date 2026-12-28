@@ -576,7 +576,12 @@ impl Station {
                     .min_w_0()
                     .gap(px(10.0))
                     .children(tables.collect::<Vec<_>>());
-                match beside {
+                let turn = self.turn_to_buttons(&c.call, &c.grid, cx);
+                let mut parts: Vec<AnyElement> = turn
+                    .into_iter()
+                    .map(IntoElement::into_any_element)
+                    .collect();
+                parts.extend(match beside {
                     1 => vec![
                         self.facts_part(&c, &entry, 1).into_any_element(),
                         self.sound_part(&c.id, &entry, cx).into_any_element(),
@@ -596,7 +601,8 @@ impl Station {
                             .into_any_element(),
                         self.sound_part(&c.id, &entry, cx).into_any_element(),
                     ],
-                }
+                });
+                parts
             }
         }
     }

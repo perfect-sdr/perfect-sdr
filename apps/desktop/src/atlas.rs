@@ -118,8 +118,25 @@ fn atlas() -> &'static Atlas {
     })
 }
 
+/// Every area of land, with the water inside of the land behind it, and the borders. The points are longitudes and
+/// latitudes in degrees.
+pub(crate) fn outlines() -> [Vec<Vec<(f64, f64)>>; 2] {
+    let atlas = atlas();
+    let turned = |&(x, y): &Point| {
+        let (latitude, longitude) = position((x.into(), y.into()));
+        // The land around the South Pole ends where the map does.
+        let latitude = if latitude < -85.0 { -90.0 } else { latitude };
+        (longitude, latitude)
+    };
+    let all = |area: &Area| area.points.iter().map(turned).collect();
+    [
+        atlas.land.iter().chain(&atlas.holes).map(all).collect(),
+        atlas.borders.iter().map(all).collect(),
+    ]
+}
+
 /// What can be seen of an area. Without this, a large map would draw the whole of Asia for one town.
-fn clipped(points: &[Point], [left, top, right, bottom]: [f32; 4]) -> Vec<Point> {
+pub(crate) fn clipped(points: &[Point], [left, top, right, bottom]: [f32; 4]) -> Vec<Point> {
     let sides: [(bool, f32, f32); 4] = [
         (true, left, 1.0),
         (true, right, -1.0),
@@ -147,7 +164,7 @@ fn clipped(points: &[Point], [left, top, right, bottom]: [f32; 4]) -> Vec<Point>
 }
 
 /// Leaves out points that are closer than this to the one before.
-fn thinned(points: &[Point], step: f32) -> Vec<Point> {
+pub(crate) fn thinned(points: &[Point], step: f32) -> Vec<Point> {
     let mut all: Vec<Point> = Vec::new();
     for (i, p) in points.iter().enumerate() {
         let near = |q: &Point| (p.0 - q.0).abs().max((p.1 - q.1).abs()) < step;

@@ -13,7 +13,7 @@ const LINES: [[(&str, &str); 2]; 4] = [
     [("Turn left", "10° left"), ("Turn right", "10° right")],
     [("Raise antenna", "5° up"), ("Lower antenna", "5° down")],
     [
-        ("Long path", "Long path"),
+        ("Turn around", "Turn around"),
         ("Turn to the contact", "To the contact"),
     ],
     [("Park the rotator", "Park"), ("Stop the rotator", "Stop")],
@@ -41,9 +41,17 @@ impl Station {
     pub(super) fn rotator_sheet(&self, cx: &mut Context<Self>) -> Div {
         let head = self.sheet_head("Antenna rotator", cx);
         let connect = self.switch_row("Connected", rotor::SWITCH, cx).border_b_0();
-        let settings = chip("rotator settings", format!("Settings {MORE}"), false)
-            .h(px(tight(44.0)))
-            .on_click(Self::act(cx, |s| s.open_settings(rotor::PAGE)));
+        let settings = columns(
+            2,
+            vec![
+                chip("rotator screen", format!("Dials and map {MORE}"), false)
+                    .h(px(tight(44.0)))
+                    .on_click(Self::act(cx, |s| s.show(Screen::Rotator))),
+                chip("rotator settings", format!("Settings {MORE}"), false)
+                    .h(px(tight(44.0)))
+                    .on_click(Self::act(cx, |s| s.open_settings(rotor::PAGE))),
+            ],
+        );
         let words = above(self.rotator_words()).whitespace_normal();
         if !self.is_on(rotor::SWITCH) {
             return column()
@@ -61,7 +69,7 @@ impl Station {
         let typed = row()
             .gap(px(tight(8.0)))
             .child(
-                self.named_field("Turn to", rotor::TURN, "245 30 or JN58", cx)
+                self.named_field("Turn to", rotor::TURN, rotor::PLACE_EXAMPLE, cx)
                     .flex_1(),
             )
             .child(

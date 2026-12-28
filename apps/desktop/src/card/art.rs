@@ -89,7 +89,7 @@ fn land() -> &'static [Vec<Place>] {
     })
 }
 
-fn is_inside(ring: &[Place], (x, y): Place) -> bool {
+pub fn is_inside(ring: &[Place], (x, y): Place) -> bool {
     let mut inside = false;
     let mut last = ring[ring.len() - 1];
     for &corner in ring {

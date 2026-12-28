@@ -265,6 +265,7 @@ impl Station {
             )
             .children(self.here_chip(cx))
             .children(self.log_understood(cx))
+            .children(self.typed_turn_row(cx))
             .child(self.log_buttons(cx))
             .when(roomy, |d| d.child(self.last_contacts(cx)))
     }

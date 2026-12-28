@@ -878,6 +878,13 @@ impl Station {
                             .child(dim(clock_at(seconds(heard))).flex_none())
                             .child(div().flex_none().font_weight(BOLD).child(from))
                             .child(line(words).flex_1())
+                            .children(self.turn_to_packet(heard, home, cx).map(|b| {
+                                // The line is as high as those without a place.
+                                div()
+                                    .id(("packet", heard.number as usize))
+                                    .flex_none()
+                                    .child(b.h(px(height)))
+                            }))
                     })
                     .collect();
                 let rows = div().flex().flex_col().w_full().children(rows);
@@ -968,10 +975,34 @@ impl Station {
                 .bg(rgb(hue().panel))
                 .child(head)
                 .child(body)
+                .children(self.digital_way(work, cx))
                 .when(rx.mode != Mode::Cw, |d| {
                     d.children(self.write_rows(&chip, cx))
                 }),
         )
+    }
+
+    /// Where the station is that is worked, below what is read.
+    fn digital_way(&self, work: DigitalWork, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
+        if matches!(work, DigitalWork::Packets(_)) {
+            return None;
+        }
+        let (call, grid) = self.typed_station()?;
+        let way = self.named_way_row(&call, &grid, cx)?;
+        Some(div().id("digital way").flex_none().child(way))
+    }
+
+    /// The button that turns the antenna to the place in a packet.
+    fn turn_to_packet(
+        &self,
+        heard: &HeardPacket,
+        home: Option<Location>,
+        cx: &mut Context<Self>,
+    ) -> Option<Stateful<Div>> {
+        let report = heard.report.as_ref()?;
+        let place = report.place?;
+        let (_, direction) = way_to(home?, place.latitude, place.longitude);
+        self.turn_the_way_button("Turn", &report.from, direction, false, cx)
     }
 
     /// For other programs.

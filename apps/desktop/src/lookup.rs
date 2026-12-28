@@ -547,23 +547,6 @@ impl Station {
         self.open_send_spot();
     }
 
-    /// Turns the antenna to the station that was looked up.
-    pub fn turn_to_looked_up(&mut self) {
-        let call = self.lookup.shown.clone().unwrap_or_default();
-        let done = match self.facts_of(&call).place {
-            Some((latitude, longitude)) => self.turn_antenna_to(&Location {
-                latitude,
-                longitude,
-                height: 0.0,
-            }),
-            None => Err(format!("Nobody knows where {call} is")),
-        };
-        match done {
-            Ok(()) => self.say(format!("The antenna turns to {call}")),
-            Err(e) => self.say(e),
-        }
-    }
-
     /// Opens a page about the callsign on the card in the browser. That works before anybody has answered.
     pub fn open_page_of(&mut self, which: usize) {
         let call = self.lookup.shown.clone().unwrap_or_default();

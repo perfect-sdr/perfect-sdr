@@ -10,7 +10,8 @@ use std::sync::mpsc::{Receiver as Inbox, TryRecvError, channel};
 use std::time::Duration;
 
 use perfect_sdr_engine::{
-    Access, FoundStation, Quality, divide, find_stations, full_address, is_remote, remote_address,
+    Access, FoundStation, Move, Quality, Rotator, divide, find_stations, full_address, is_remote,
+    remote_address,
 };
 use serde_json::{Value, json};
 
@@ -46,6 +47,13 @@ pub struct Remote {
     /// How often each radio was turned at its station, as far as this app has followed.
     turned: HashMap<usize, u64>,
     pub together: crate::together::Together,
+}
+
+/// The rotator at a remote station, which can be used like one here.
+pub struct StationRotor {
+    /// The radio of that station.
+    pub device: usize,
+    pub rotator: Rotator,
 }
 
 impl Remote {
@@ -256,6 +264,64 @@ impl Station {
         }
     }
 
+    /// The rotators at the remote stations in use, that of the selected receiver first.
+    pub fn station_rotors(&self) -> Vec<StationRotor> {
+        let current = self.current().map(|r| r.device);
+        let rotor = |radio: &Radio| match &radio.source {
+            Source::Live { engine, .. } => Some(StationRotor {
+                device: radio.device,
+                rotator: engine.station_rotor()?,
+            }),
+            Source::Sample { .. } => None,
+        };
+        let mut all: Vec<_> = self.radios.iter().filter_map(rotor).collect();
+        all.sort_by_key(|r| Some(r.device) != current);
+        all
+    }
+
+    /// The rotator at the station of the selected receiver, otherwise of any other one.
+    pub fn station_rotor(&self) -> Option<StationRotor> {
+        self.station_rotors().into_iter().next()
+    }
+
+    /// Moves the antenna at the station of this radio.
+    pub fn tell_rotor_of(&self, device: usize, order: Move) -> Result<(), String> {
+        match self.radio(device).map(|r| &r.source) {
+            Some(Source::Live { engine, .. }) => engine.tell_station_rotor(order),
+            _ => Err("The remote station has no rotator".into()),
+        }
+    }
+
+    /// Why the antenna there did not do that, once.
+    pub fn take_station_refusal(&self, device: usize) -> Option<String> {
+        match &self.radio(device)?.source {
+            Source::Live { engine, .. } => engine.take_rotor_refusal(),
+            Source::Sample { .. } => None,
+        }
+    }
+
+    /// For other programs.
+    fn station_rotors_json(&self) -> Value {
+        let place = |aim: Option<perfect_sdr_rotor::Aim>| {
+            aim.map(|a| json!({"azimuth": a.azimuth, "elevation": a.elevation}))
+        };
+        let rotors = self.station_rotors();
+        let all = rotors.iter().map(|r| {
+            let status = &r.rotator.status;
+            json!({
+                "radio": self.address(r.device),
+                "name": r.rotator.name,
+                "connected": status.connection == perfect_sdr_rotor::Connection::Connected,
+                "position": place(status.position),
+                "target": place(status.target),
+                "moving": status.moving,
+                "fault": status.fault,
+                "may_turn": r.rotator.may_turn,
+            })
+        });
+        all.collect()
+    }
+
     /// The tool `remote_stations`.
     pub fn remote_json(&mut self, search: bool) -> Value {
         if search {
@@ -267,7 +333,7 @@ impl Station {
             .iter()
             .map(|f| json!({"name": f.name, "address": f.address, "password_known": self.distant.passwords.contains_key(&f.address)}))
             .collect();
-        json!({"searching": self.distant.is_searching(), "stations": found, "in_use": self.together_json(), "tailscale": self.tailscale_json(), "sharing": self.sharing_json()})
+        json!({"searching": self.distant.is_searching(), "stations": found, "in_use": self.together_json(), "tailscale": self.tailscale_json(), "sharing": self.sharing_json(), "rotators": self.station_rotors_json()})
     }
 }
 

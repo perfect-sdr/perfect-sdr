@@ -6,249 +6,46 @@
 //! moves after somebody asked for it in this run of the app: following a satellite is off at every start, because
 //! somebody may stand at the mast.
 
+mod command;
+mod look;
+mod others;
+mod places;
+mod settings;
+mod several;
+
+use std::time::Duration;
+
 use gpui::{Context, Div, Stateful, div, px, rgb};
+use perfect_sdr_engine::{Move, is_remote};
 use perfect_sdr_orbit::Location;
 use perfect_sdr_rotor::{
-    Aim, Connection, Limits, Protocol, Rotor, Route, Setup, Sight, Status, Way, is_serial,
-    serial_ports,
+    Aim, Connection, Errand, Limits, Parity, Protocol, Rotor, Route, Setup, Sight, Status, Way,
+    is_serial,
 };
-use serde_json::{Value, json};
 
-use crate::dialogs::Item;
+use perfect_sdr_station::LentRotator;
+
 use crate::orbit::{Outlook, SATELLITES};
 use crate::ribbon::{Action::*, Entry};
 use crate::station::*;
 use crate::theme::*;
 use crate::words::prelude::*;
 
-/// The switch that connects it.
-pub const SWITCH: &str = "Rotator";
-pub const PAGE: &str = "Rotator";
-pub const TYPE: &str = "Rotator type";
-pub const ADDRESS: &str = "Rotator address";
-pub const PORTS: &str = "Serial ports";
-pub const BAUD: &str = "Rotator port speed";
-pub const AXES: &str = "Rotator turns";
-pub const LEFT: &str = "Rotator left end";
-pub const RIGHT: &str = "Rotator right end";
-pub const LOWEST: &str = "Rotator lowest elevation";
-pub const HIGHEST: &str = "Rotator highest elevation";
-pub const PARKING: &str = "Rotator parking place";
-pub const STEP: &str = "Rotator step";
-/// Both are switches.
-pub const FOLLOW: &str = "Rotator follows the satellite";
-pub const PARK_AFTER: &str = "Park after a pass";
-/// What is typed to turn by hand.
-pub const TURN: &str = "Turn the antenna to";
-
-/// Not connected again while one of them is being typed.
-const FIELDS: [&str; 5] = [ADDRESS, LEFT, RIGHT, LOWEST, HIGHEST];
-pub const TEXTS: [&str; 7] = [ADDRESS, LEFT, RIGHT, LOWEST, HIGHEST, PARKING, TURN];
-
-const YAESU: &str = "Yaesu GS-232";
-const EASYCOMM_1: &str = "EasyComm 1";
-const EASYCOMM_2: &str = "EasyComm 2";
-const EASYCOMM_3: &str = "EasyComm 3, SatNOGS";
-const SPID: &str = "SPID Rot2Prog, MD-01";
-const HAMLIB: &str = "Hamlib";
-const PST: &str = "PstRotator";
-pub const TYPES: &[&str] = &[YAESU, EASYCOMM_1, EASYCOMM_2, EASYCOMM_3, SPID, HAMLIB, PST];
-const USUAL: &str = "Usual";
-pub const BAUDS: &[&str] = &[
-    USUAL, "600", "1200", "2400", "4800", "9600", "19200", "38400", "57600", "115200", "460800",
-];
-pub const BOTH: &str = "Direction and elevation";
-const FLAT: &str = "Direction only";
-pub const AXES_ALL: &[&str] = &[BOTH, FLAT];
-pub const STEPS: &[&str] = &["1°", "2°", "3°", "5°", "10°"];
-
-/// The values of the options at the first start.
-pub const OPTIONS: [(&str, &str); 4] = [(TYPE, YAESU), (BAUD, USUAL), (AXES, BOTH), (STEP, "2°")];
+pub use look::{CALIBRATING, CALIBRATION_STEPS, Looks, View};
+pub use others::Others;
+pub use places::bearing;
+pub use settings::*;
+use settings::{AS_IT_IS, EVEN, FIELDS, FLAT, ODD, protocol};
+pub use several::Rotators;
 
 /// The antenna waits at the place of the rise from so many seconds before it. Slow rotators need two minutes for a turn.
 const EARLY: f64 = 180.0;
 /// It looks so far ahead, in seconds, because it is always a little late.
 const AHEAD: f64 = 1.5;
+/// What can be typed as a place, shown in the empty field.
+pub const PLACE_EXAMPLE: &str = "245 30, JN58, call or country";
 /// Ticks between two looks at a satellite.
 const LOOK: u64 = 10;
-
-/// The texts of the info buttons.
-pub const HELP: &[(&str, &str)] = &[
-    (
-        SWITCH,
-        "Connects the rotator that is set up here, also after the next start. The antenna does not move until you turn it or let it follow a satellite.",
-    ),
-    (
-        "Rotator settings",
-        "Which rotator you have, where it is connected and how far it can turn.",
-    ),
-    (
-        TYPE,
-        "What the controller of your rotator understands. Many self-built and other controllers imitate the Yaesu GS-232. Hamlib and PstRotator are programs that know many more; they have to run.",
-    ),
-    (
-        ADDRESS,
-        "The serial port with the cable, such as COM3 or /dev/ttyUSB0, or the address of a controller in the network with its port, such as 192.168.1.30:4001. For Hamlib and PstRotator the computer on which they run; empty is this one.",
-    ),
-    (
-        PORTS,
-        "What is plugged into this computer now. Use takes the next one as the address.",
-    ),
-    (
-        BAUD,
-        "How fast controller and computer talk over the cable. Usual fits as long as nobody changed it in the controller.",
-    ),
-    (AXES, "Whether the rotator can also raise the antenna."),
-    (
-        LEFT,
-        "Where the rotator stops when it turns to the left. 0 for a stop in the north, -180 for one in the south. Also keeps the antenna away from a wall or a cable.",
-    ),
-    (
-        RIGHT,
-        "Where it stops when it turns to the right: 360 for one turn from the north, 450 for a Yaesu with overlap, 180 for a stop in the south.",
-    ),
-    (LOWEST, "The antenna is never turned below this elevation."),
-    (
-        HIGHEST,
-        "The antenna is never raised beyond this. With 180 it may go over the top: then a pass across the stop or straight overhead is followed without a gap.",
-    ),
-    (
-        PARKING,
-        "Where the antenna goes with Park, such as 180 for the south, or 0 90 for north and straight up. Empty is the place that is set in the controller, if it has one.",
-    ),
-    (
-        STEP,
-        "The antenna moves when the satellite is this far from it. Small steps are exact, large ones spare the motor. A third of the beam width of the antenna is enough.",
-    ),
-    (
-        FOLLOW,
-        "Turns the antenna to the satellite you have chosen. It waits at the place of the rise three minutes before. Off after every start of the app, so that nothing moves by surprise.",
-    ),
-    (
-        PARK_AFTER,
-        "Turns the antenna to its parking place when the satellite has set.",
-    ),
-    (
-        TURN,
-        "A direction such as 245, direction and elevation such as 245 30, or a grid locator such as JN58. This ends following a satellite.",
-    ),
-    (
-        "Rotator now",
-        "Where the antenna points and what it is doing.",
-    ),
-    ("Move the antenna", "Turns it a little, or stops it."),
-    (
-        "Stop the rotator",
-        "Stops at once, also following a satellite.",
-    ),
-    (
-        "Park the rotator",
-        "Turns the antenna to its parking place.",
-    ),
-    ("Turn left", "Turns the antenna 10° to the left."),
-    ("Turn right", "Turns the antenna 10° to the right."),
-    ("Raise antenna", "Raises the antenna by 5°."),
-    ("Lower antenna", "Lowers the antenna by 5°."),
-    (
-        "Long path",
-        "Turns the antenna around, because shortwave also arrives the long way around the earth.",
-    ),
-    (
-        "Turn to the contact",
-        "Turns the antenna to the locator in the line of a new contact, or to the contact chosen in the logbook.",
-    ),
-    (
-        "Follow with the antenna",
-        "What the antenna does by itself.",
-    ),
-];
-
-/// One sentence about a setting.
-pub const ABOUT: &[(&str, &str)] = &[
-    (TYPE, "What the controller understands."),
-    (ADDRESS, "A serial port, or an address in the network."),
-    (PORTS, "Plugged in now."),
-    (AXES, "What the motors can do."),
-    (LEFT, "In degrees. -180 for a stop in the south."),
-    (RIGHT, "In degrees. More than 360 for an overlap."),
-    (HIGHEST, "180 if the antenna may go over the top."),
-    (PARKING, "Direction, and elevation behind it."),
-    (STEP, "It moves when the satellite is so far away."),
-    (FOLLOW, "Off after every start of the app."),
-];
-
-/// What there is to set. `way` is the chosen type.
-pub fn settings(way: &str) -> Vec<(&'static str, Item)> {
-    use Item::*;
-    let program = [HAMLIB, PST].contains(&way);
-    let mut items = vec![
-        (SWITCH, Check),
-        (TYPE, Options),
-        (
-            ADDRESS,
-            Text(match way {
-                HAMLIB => "localhost:4533",
-                PST => "localhost:12000",
-                _ if crate::MOBILE => "192.168.1.30:4001",
-                _ if cfg!(windows) => "COM3",
-                _ if cfg!(target_os = "macos") => "/dev/cu.usbserial",
-                _ => "/dev/ttyUSB0",
-            }),
-        ),
-    ];
-    if !program && !crate::MOBILE {
-        items.push((PORTS, State(Station::port_words, Station::port_deed)));
-        items.push((BAUD, Options));
-    }
-    items.extend([
-        ("How far it turns", Heading),
-        (AXES, Options),
-        (LEFT, Text("0")),
-        (RIGHT, Text("360")),
-        (LOWEST, Text("0")),
-        (HIGHEST, Text("90")),
-        (PARKING, Text("180 0")),
-        ("Satellites", Heading),
-        (STEP, Options),
-        (FOLLOW, Check),
-        (PARK_AFTER, Check),
-    ]);
-    items
-}
-
-pub fn note(way: &str) -> &'static str {
-    match way {
-        HAMLIB => {
-            "Start its program rotctld with the number of your rotator first, for example: rotctld -m 603 -r /dev/ttyUSB0. \
-             rotctl -l lists all numbers."
-        }
-        PST => {
-            "Switch on UDP Control in the setup of PstRotator. Its answers arrive on the port behind its own."
-        }
-        EASYCOMM_1 => {
-            "This version cannot tell where the antenna is and cannot stop it. Take a newer one if the controller has it."
-        }
-        _ if crate::MOBILE => {
-            "This device has no serial ports. Use a controller in the network, a small box that puts a serial port into the \
-             network, or Hamlib on a computer."
-        }
-        _ => {
-            "Try the ends with somebody in sight of the antenna first. The rotator is only turned between them."
-        }
-    }
-}
-
-fn protocol(name: &str) -> Protocol {
-    match name {
-        EASYCOMM_1 => Protocol::EasyComm1,
-        EASYCOMM_2 => Protocol::EasyComm2,
-        EASYCOMM_3 => Protocol::EasyComm3,
-        SPID => Protocol::Spid,
-        HAMLIB => Protocol::Rotctld,
-        PST => Protocol::PstRotator,
-        _ => Protocol::Yaesu,
-    }
-}
 
 /// One or two numbers in degrees, such as "245" or "245 30".
 fn degrees(text: &str) -> Option<(f64, Option<f64>)> {
@@ -264,15 +61,6 @@ fn degrees(text: &str) -> Option<(f64, Option<f64>)> {
     };
     let whole = words.next().is_none() && (-360.0..=720.0).contains(&first);
     whole.then_some((first, second))
-}
-
-/// The direction from one place to another in degrees.
-pub fn bearing(from: &Location, to: &Location) -> f64 {
-    let (a, b) = (from.latitude.to_radians(), to.latitude.to_radians());
-    let turn = (to.longitude - from.longitude).to_radians();
-    let east = turn.sin() * b.cos();
-    let north = a.cos() * b.sin() - a.sin() * b.cos() * turn.cos();
-    east.atan2(north).to_degrees().rem_euclid(360.0)
 }
 
 /// How the antenna goes through a pass.
@@ -298,6 +86,8 @@ pub struct Antenna {
     until: Option<f64>,
     /// Why it cannot follow, as far as that was said.
     said: Option<String>,
+    /// The speed the motor was set to since the controller is connected.
+    sent_speed: Option<u8>,
     /// Another time than now, to follow a pass that comes later.
     #[cfg(test)]
     pub clock: Option<f64>,
@@ -306,6 +96,7 @@ pub struct Antenna {
 impl Antenna {
     /// Ends the connection, which takes a moment.
     pub fn close(&mut self) {
+        self.sent_speed = None;
         if let Some((_, rotor)) = self.rotor.take() {
             rotor.close();
         }
@@ -319,96 +110,277 @@ impl Antenna {
             .ok_or("The rotator is not connected".into())
     }
 
+    /// Where it turns to, also if that was said only just now, or where it is.
+    fn goal(&self) -> Option<Aim> {
+        let turning = self.rotor().ok().and_then(|r| r.status().target);
+        turning.or(self.place())
+    }
+
     /// Where the antenna is, or should be if the controller does not tell.
     fn place(&self) -> Option<Aim> {
         self.status.position.or(self.status.target)
     }
 }
 
-impl Station {
-    fn rotator_limits(&self) -> Result<Limits, String> {
-        let end = |name: &'static str, usual: f64| match self.text(name).trim() {
-            "" => Ok(usual),
-            text => match degrees(text) {
-                Some((number, None)) => Ok(number),
-                _ => Err(format!("{name}: \"{text}\" is no number of degrees")),
-            },
-        };
-        let limits = Limits {
-            left: end(LEFT, 0.0)?,
-            right: end(RIGHT, 360.0)?,
-            elevation: match self.option(AXES) {
-                FLAT => None,
-                _ => Some((end(LOWEST, 0.0)?, end(HIGHEST, 90.0)?)),
-            },
-        };
-        limits.check()?;
-        Ok(limits)
+/// Reads the settings of one rotator. `get` has the text, the choice or `true` for each name.
+fn limits_of(get: &dyn Fn(&'static str) -> String) -> Result<Limits, String> {
+    let end = |name: &'static str, usual: f64| number(get, name, usual);
+    let limits = Limits {
+        left: end(LEFT, 0.0)?,
+        right: end(RIGHT, 360.0)?,
+        elevation: match get(AXES).as_str() {
+            FLAT => None,
+            _ => Some((end(LOWEST, 0.0)?, end(HIGHEST, 90.0)?)),
+        },
+    };
+    limits.check()?;
+    Ok(limits)
+}
+
+/// The degrees that are typed there, or the usual ones if nothing is.
+fn number(
+    get: &dyn Fn(&'static str) -> String,
+    name: &'static str,
+    usual: f64,
+) -> Result<f64, String> {
+    match get(name).trim() {
+        "" => Ok(usual),
+        text => match degrees(text) {
+            Some((number, None)) => Ok(number),
+            _ => Err(format!("{name}: \"{text}\" is no number of degrees")),
+        },
+    }
+}
+
+fn setup_of(get: &dyn Fn(&'static str) -> String) -> Result<Setup, String> {
+    let protocol = protocol(&get(TYPE));
+    let (address, second) = (get(ADDRESS), get(SECOND));
+    let address = match address.trim() {
+        "" if protocol.is_program() => "localhost",
+        address => address,
+    };
+    let mut setup = Setup::new(protocol, address, limits_of(get)?);
+    // What is not a number is Usual.
+    setup.baud = get(BAUD).parse().unwrap_or(setup.baud);
+    let serial = &mut setup.serial;
+    serial.data_bits = get(DATA_BITS).parse().unwrap_or(serial.data_bits);
+    serial.stop_bits = get(STOP_BITS).parse().unwrap_or(serial.stop_bits);
+    serial.parity = match get(PARITY).as_str() {
+        ODD => Parity::Odd,
+        EVEN => Parity::Even,
+        _ => serial.parity,
+    };
+    serial.dtr &= get(DTR_OFF) != "true";
+    serial.rts &= get(RTS_OFF) != "true";
+    let second = second.trim();
+    setup.elevation_address =
+        (!second.is_empty() && !protocol.is_program()).then(|| second.to_string());
+    setup.offset = (number(get, OFFSET, 0.0)?, number(get, OFFSET_UP, 0.0)?);
+    let poll = get(POLL).trim_end_matches(" s").parse();
+    setup.poll = poll.map_or(setup.poll, Duration::from_secs_f64);
+    for (name, speed) in [(SPEED, &mut setup.speed.0), (SPEED_UP, &mut setup.speed.1)] {
+        *speed = number(get, name, *speed)?;
+        if !(0.05..=90.0).contains(speed) {
+            return Err(format!("{name}: a rotator makes 0.05° to 90° in a second"));
+        }
+    }
+    setup.both_ways = get(BOTH_WAYS) == "true";
+    Ok(setup)
+}
+
+impl Antenna {
+    /// Makes the connection what it should be. Returns what the person should know.
+    fn tend(
+        &mut self,
+        setup: Result<Setup, String>,
+        speed: Option<u8>,
+    ) -> (Option<String>, Option<String>) {
+        match setup {
+            Err(wrong) => {
+                if self.wrong.as_ref() != Some(&wrong) {
+                    *self = Self {
+                        wrong: Some(wrong),
+                        ..Default::default()
+                    };
+                }
+                return (None, None);
+            }
+            Ok(setup) if self.rotor.as_ref().map(|r| &r.0) != Some(&setup) => {
+                *self = Self {
+                    rotor: Some(match is_remote(&setup.address) {
+                        true => (setup.clone(), Rotor::relay(&setup)),
+                        false => (setup.clone(), Rotor::connect(setup)),
+                    }),
+                    ..Default::default()
+                };
+            }
+            Ok(_) => {}
+        }
+        self.listen(speed)
     }
 
-    fn rotator_setup(&self) -> Result<Setup, String> {
-        let protocol = protocol(self.option(TYPE));
-        let address = match self.text(ADDRESS).trim() {
-            "" if protocol.is_program() => "localhost",
-            address => address,
+    /// Takes the news of the controller: what it refused, and what is wrong with it.
+    fn listen(&mut self, speed: Option<u8>) -> (Option<String>, Option<String>) {
+        let Some((_, rotor)) = &self.rotor else {
+            return (None, None);
         };
-        Ok(Setup {
-            baud: self
-                .option(BAUD)
-                .parse()
-                .unwrap_or_else(|_| protocol.usual_baud()),
-            ..Setup::new(protocol, address, self.rotator_limits()?)
-        })
+        let rejected = rotor.take_rejected();
+        let before = std::mem::replace(&mut self.status, rotor.status());
+        let fault = self.status.fault.clone();
+        let fault = fault.filter(|f| before.fault.as_ref() != Some(f));
+        if self.status.connection != Connection::Connected {
+            // It may have been turned by hand until it is back, and have forgotten its speed.
+            (self.sent, self.sent_speed) = (None, None);
+        } else if let Some(speed) = speed.filter(|s| self.sent_speed != Some(*s)) {
+            self.sent_speed = Some(speed);
+            if let Err(e) = rotor.set_speed(speed) {
+                return (Some(e), fault);
+            }
+        }
+        (rejected, fault)
+    }
+}
+
+impl Station {
+    /// A setting of the chosen rotator as text.
+    fn rotator_value(&self, name: &'static str) -> String {
+        if self.options.contains_key(name) {
+            self.option(name).into()
+        } else if self.texts.contains_key(name) {
+            self.text(name).into()
+        } else {
+            self.is_on(name).to_string()
+        }
+    }
+
+    fn rotator_limits(&self) -> Result<Limits, String> {
+        if self.option(TYPE) == FAR {
+            return self.far_setup().map(|s| s.limits);
+        }
+        limits_of(&|name| self.rotator_value(name))
+    }
+
+    fn motor_speed(way: &str, value: &str) -> Option<u8> {
+        let most = protocol(way).speeds();
+        let step = value.parse::<u8>().ok().filter(|_| value != AS_IT_IS);
+        // A number from another type of controller can be too high.
+        step.filter(|_| most > 0).map(|s| s.min(most))
+    }
+
+    /// How the rotator at the remote station is reached.
+    fn far_setup(&self) -> Result<Setup, String> {
+        let far = self.station_rotor();
+        let far = far.ok_or("Connect to a remote station that has a rotator first")?;
+        let address = self.address(far.device);
+        Ok(Setup::new(Protocol::Rotctld, address, far.rotator.limits))
+    }
+
+    /// Brings the orders for the rotator at a remote station there, and what is said about it back.
+    fn carry_to_station(&self, antenna: &Antenna) {
+        let Some((setup, rotor)) = &antenna.rotor else {
+            return;
+        };
+        let far = self.station_rotors().into_iter();
+        let Some(far) = far
+            .into_iter()
+            .find(|f| self.address(f.device) == setup.address)
+        else {
+            return;
+        };
+        if let Some(why) = self.take_station_refusal(far.device) {
+            rotor.refuse(why);
+        }
+        rotor.report(far.rotator.status);
+        let done = rotor.take_errand().map(|order| match order {
+            Errand::Turn(aim) => Move::Go(aim),
+            Errand::Stop => Move::Stop,
+            Errand::Park => Move::Park,
+        });
+        if let Some(Err(why)) = done.map(|order| self.tell_rotor_of(far.device, order)) {
+            rotor.refuse(why);
+        }
+    }
+
+    /// Whether the rotator at the remote station could be used instead of none.
+    pub fn offers_far_rotator(&self) -> bool {
+        !self.can_turn_antenna() && self.option(TYPE) != FAR && self.station_rotor().is_some()
+    }
+
+    /// Takes the rotator at the remote station, beside one that is set up here already.
+    pub fn use_far_rotator(&mut self) -> Result<(), String> {
+        if self.is_on(SWITCH) || !self.text(ADDRESS).trim().is_empty() {
+            let name = self.station_rotor().map(|f| f.rotator.name);
+            self.add_rotator(&name.unwrap_or_default())?;
+        }
+        self.set_option(TYPE, FAR);
+        if !self.is_on(SWITCH) {
+            self.toggle(SWITCH);
+        }
+        Ok(())
+    }
+
+    /// Lets other devices see and turn the antenna while a radio of this app is shared with them.
+    fn lend_rotator(&mut self) {
+        if let Some(order) = self.distant.sharing.rotor.order.take() {
+            let done = match order {
+                Move::Turn { azimuth, elevation } => self.turn_antenna(azimuth, elevation),
+                Move::Go(aim) => self.turn_antenna(aim.azimuth, aim.elevation),
+                Move::Stop => self.stop_antenna(),
+                Move::Park => self.park_antenna_now(),
+            };
+            self.distant.sharing.rotor.refusal = done.err();
+        }
+        // One at another station is not ours to give away.
+        let mine = self.is_on(SWITCH) && self.option(TYPE) != FAR;
+        let limits = self.rotator_limits().ok().filter(|_| mine);
+        let all = self.rotators().into_iter();
+        let name = all.filter(|r| r.chosen).map(|r| r.name).next();
+        let name = name.unwrap_or_else(|| self.option(TYPE).into());
+        self.distant.sharing.rotor.rotator = limits.map(|limits| LentRotator {
+            name,
+            status: self.antenna.status.clone(),
+            limits,
+        });
     }
 
     /// Connects or disconnects as the switch says, and turns the antenna after the satellite. Runs all the time.
     pub fn follow_rotator(&mut self) {
+        self.follow_other_rotators();
+        self.follow_other_programs();
+        self.choose_rotator_by_band();
+        self.follow_looks();
+        self.lend_rotator();
         if !self.is_on(SWITCH) {
             if self.antenna.rotor.is_some() || self.antenna.wrong.is_some() {
                 self.antenna = Antenna::default();
             }
             return;
         }
-        if !self.editing.is_some_and(|f| FIELDS.contains(&f)) {
-            match self.rotator_setup() {
-                Err(wrong) => {
-                    if self.antenna.wrong.as_ref() != Some(&wrong) {
-                        self.antenna = Antenna {
-                            wrong: Some(wrong),
-                            ..Default::default()
-                        };
-                    }
-                    return;
-                }
-                Ok(setup) if self.antenna.rotor.as_ref().map(|r| &r.0) != Some(&setup) => {
-                    self.antenna = Antenna {
-                        rotor: Some((setup.clone(), Rotor::connect(setup))),
-                        ..Default::default()
-                    };
-                }
-                Ok(_) => {}
+        let speed = Self::motor_speed(self.option(TYPE), self.option(MOTOR));
+        self.carry_to_station(&self.antenna);
+        let (rejected, fault) = match self.editing.is_some_and(|f| FIELDS.contains(&f)) {
+            true => self.antenna.listen(speed),
+            false => {
+                let setup = match self.option(TYPE) {
+                    FAR => self.far_setup(),
+                    _ => setup_of(&|name| self.rotator_value(name)),
+                };
+                self.antenna.tend(setup, speed)
             }
-        }
-        let Some((_, rotor)) = &self.antenna.rotor else {
-            return;
         };
-        if let Some(text) = rotor.take_rejected() {
+        if let Some(text) = rejected {
             self.notice = Some((text, self.ticks));
         }
-        let before = std::mem::replace(&mut self.antenna.status, rotor.status());
-        let fault = self.antenna.status.fault.clone();
-        if let Some(fault) = fault.filter(|f| before.fault.as_ref() != Some(f)) {
+        if let Some(fault) = fault {
             self.complain("rotator", format!("The rotator says that {fault}"));
         }
         if self.antenna.status.connection != Connection::Connected {
-            // It may have been turned by hand until it is back.
-            self.antenna.sent = None;
             return;
         }
-        if !self.is_on(FOLLOW) {
+        if !self.is_on(FOLLOW) && self.option(TRACKER) == NOBODY {
             (self.antenna.sent, self.antenna.until) = (None, None);
             (self.antenna.plan, self.antenna.said) = (None, None);
-        } else if self.ticks.is_multiple_of(LOOK) {
+        } else if self.is_on(FOLLOW) && self.ticks.is_multiple_of(LOOK) {
             #[cfg(test)]
             let now = self.antenna.clock.unwrap_or_else(now);
             #[cfg(not(test))]
@@ -456,6 +428,11 @@ impl Station {
             }
             _ => return,
         };
+        self.go_with_antenna(aim);
+    }
+
+    /// Turns it there if that is a step away. What stands in the way is only said once.
+    fn go_with_antenna(&mut self, aim: Result<Aim, String>) {
         let step = self.option(STEP).trim_end_matches('°');
         let step = step.parse::<f64>().unwrap_or(2.0);
         let done = aim.and_then(|aim| {
@@ -527,6 +504,9 @@ impl Station {
         if self.is_on(FOLLOW) {
             self.toggle(FOLLOW);
         }
+        if self.option(TRACKER) != NOBODY {
+            self.set_option(TRACKER, NOBODY);
+        }
         (self.antenna.sent, self.antenna.until) = (None, None);
         (self.antenna.plan, self.antenna.said) = (None, None);
     }
@@ -538,49 +518,6 @@ impl Station {
         Ok(())
     }
 
-    /// Turns the antenna to a place on the earth.
-    pub fn turn_antenna_to(&mut self, place: &Location) -> Result<(), String> {
-        let home = self.sky.home();
-        let home = home.ok_or("Enter the grid locator of your station first")?;
-        self.turn_antenna(bearing(&home, place), None)
-    }
-
-    /// Turns it to a station, as well as its place is known: by its locator, or by the country of its callsign.
-    /// `long` is the way around the back of the earth.
-    pub fn turn_antenna_to_station(
-        &mut self,
-        call: &str,
-        grid: &str,
-        long: bool,
-    ) -> Result<(), String> {
-        let place = self.place_of_station(call, grid)?;
-        let home = self.sky.home();
-        let home = home.ok_or("Enter the grid locator of your station first")?;
-        let turn = if long { 180.0 } else { 0.0 };
-        self.turn_antenna((bearing(&home, &place) + turn).rem_euclid(360.0), None)
-    }
-
-    /// Where a station is, as well as that is known.
-    pub fn place_of_station(&self, call: &str, grid: &str) -> Result<Location, String> {
-        if let Some(place) = Location::from_grid(grid.trim()) {
-            return Ok(place);
-        }
-        let call = call.trim().to_uppercase();
-        // From an earlier contact, which is what the other station said itself.
-        let earlier = self.contacts.iter().filter(|c| c.call == call);
-        let mut earlier = earlier.filter_map(|c| Location::from_grid(c.grid.trim()));
-        if let Some(place) = earlier.next().or_else(|| self.place_in_callbook(&call)) {
-            return Ok(place);
-        }
-        let countries = self.countries();
-        let country = countries.find(&call).map(|p| Location {
-            latitude: p.latitude,
-            longitude: p.longitude,
-            height: 0.0,
-        });
-        country.ok_or(format!("Nobody knows where {call} is"))
-    }
-
     /// Whether a rotator could turn now.
     pub fn can_turn_antenna(&self) -> bool {
         self.antenna.status.connection == Connection::Connected
@@ -589,7 +526,7 @@ impl Station {
     /// Turns it by so many degrees, without going beyond an end.
     pub fn nudge_antenna(&mut self, across: f64, up: f64) -> Result<(), String> {
         let limits = self.rotator_limits()?;
-        let place = self.antenna.status.target.or(self.antenna.place());
+        let place = self.antenna.goal();
         let place = place.ok_or("The rotator does not tell where it is. Type a direction")?;
         let aim = Aim {
             azimuth: (place.azimuth + across).clamp(limits.left, limits.right),
@@ -598,6 +535,28 @@ impl Station {
         self.antenna.rotor()?.go(aim)?;
         self.take_antenna();
         Ok(())
+    }
+
+    /// Alt and the arrow keys turn the antenna on the Rotator screen, with Shift only a degree.
+    pub fn rotator_key(&mut self, key: &gpui::Keystroke) -> bool {
+        let held = &key.modifiers;
+        let (across, up) = match key.key.as_str() {
+            "left" => (-1.0, 0.0),
+            "right" => (1.0, 0.0),
+            "up" => (0.0, 1.0),
+            "down" => (0.0, -1.0),
+            _ => return false,
+        };
+        if !held.alt || held.control || held.platform || self.place() != Screen::Rotator {
+            return false;
+        }
+        let (across, up) = match held.shift {
+            true => (across, up),
+            false => (across * 10.0, up * 5.0),
+        };
+        let done = self.nudge_antenna(across, up);
+        self.or_say(done);
+        true
     }
 
     pub fn stop_antenna(&mut self) -> Result<(), String> {
@@ -609,6 +568,7 @@ impl Station {
     fn park_antenna(&mut self) -> Result<(), String> {
         let rotor = self.antenna.rotor()?;
         match self.text(PARKING).trim() {
+            _ if self.option(TYPE) == FAR => rotor.park(),
             "" => rotor.park(),
             text => {
                 let place = degrees(text);
@@ -628,61 +588,11 @@ impl Station {
 
     /// The other way around the earth.
     pub fn turn_antenna_around(&mut self) -> Result<(), String> {
-        let place = self.antenna.status.target.or(self.antenna.place());
+        let place = self.antenna.goal();
         let place = place.ok_or("The rotator does not tell where it is. Type a direction")?;
         let (azimuth, elevation) = place.looks();
         let elevation = place.elevation.map(|_| elevation);
         self.turn_antenna(azimuth + 180.0, elevation)
-    }
-
-    /// Turns it to the direction or the grid locator that was typed.
-    pub fn turn_antenna_as(&mut self, text: &str) -> Result<(), String> {
-        if let Some((azimuth, elevation)) = degrees(text) {
-            return self.turn_antenna(azimuth, elevation);
-        }
-        let place = Location::from_grid(text);
-        let place = place.ok_or("Type a direction such as 245 or 245 30, or a grid locator")?;
-        self.turn_antenna_to(&place)
-    }
-
-    pub fn turn_antenna_as_typed(&mut self) {
-        let text = self.text(TURN).to_string();
-        let done = self.turn_antenna_as(&text);
-        if done.is_ok() {
-            self.texts.insert(TURN, String::new());
-        }
-        self.or_say(done);
-    }
-
-    /// Turns it to the locator of the contact that is typed or chosen.
-    pub fn turn_antenna_to_contact(&mut self) -> Result<(), String> {
-        let typed = self.typed_grid();
-        let chosen = || self.contacts.get(self.contact).map(|c| c.grid.clone());
-        let grid = typed.or_else(chosen).filter(|g| !g.trim().is_empty());
-        let grid = grid.ok_or("This contact has no grid locator")?;
-        let place = Location::from_grid(&grid);
-        self.turn_antenna_to(&place.ok_or(format!("\"{grid}\" is no grid locator"))?)
-    }
-
-    fn port_words(&self) -> String {
-        let ports = serial_ports();
-        match ports.len() {
-            0 => "None found".into(),
-            1..5 => ports.join(", "),
-            n => format!("{} and {} more", ports[..3].join(", "), n - 3),
-        }
-    }
-
-    fn port_deed(&self) -> Option<crate::dialogs::Deed> {
-        (!serial_ports().is_empty()).then_some(("Use", |s: &mut Self| {
-            let ports = serial_ports();
-            let now = ports.iter().position(|p| p == s.text(ADDRESS).trim());
-            let next = now.map_or(0, |i| i + 1) % ports.len().max(1);
-            if let Some(port) = ports.get(next) {
-                s.texts.insert(ADDRESS, port.clone());
-                s.unsaved = true;
-            }
-        }))
     }
 
     /// The address for the log, if it says something about the network of the person.
@@ -693,13 +603,7 @@ impl Station {
 
     /// Where the antenna points, such as "245°, 30° up".
     pub fn antenna_place(&self) -> Option<String> {
-        let place = self.antenna.place()?;
-        let (azimuth, elevation) = place.looks();
-        let azimuth = format!("{:.0}°", azimuth.round() % 360.0);
-        Some(match place.elevation {
-            Some(_) => format!("{azimuth}, {elevation:.0}° up").replace('-', "\u{2212}"),
-            None => azimuth,
-        })
+        self.antenna.words()
     }
 
     /// What it is doing, in a few words.
@@ -771,7 +675,7 @@ impl Station {
         let typed = row()
             .w(px(270.0))
             .gap(px(6.0))
-            .child(self.field(TURN, "245 30 or JN58", cx))
+            .child(self.field(TURN, PLACE_EXAMPLE, cx))
             .child(button("turn there", "Turn", false).on_click(self.does(
                 cx,
                 "Turn the antenna as typed",
@@ -814,92 +718,6 @@ impl Station {
             ),
         ]
     }
-
-    pub fn rotator_state(&self) -> Value {
-        let status = &self.antenna.status;
-        let tenth = |n: f64| (n * 10.0).round() / 10.0;
-        let place = |aim: Option<Aim>| {
-            aim.map(|a| {
-                let (azimuth, elevation) = a.looks();
-                json!({
-                    "azimuth": tenth(azimuth),
-                    "elevation": a.elevation.map(|_| tenth(elevation)),
-                    "over_the_top": a.elevation.is_some_and(|e| e > 90.0),
-                })
-            })
-        };
-        let plan = self.antenna.plan.as_ref().map(|p| {
-            json!({
-                "satellite": SATELLITES[p.satellite].name,
-                "way": match p.route.way {
-                    Way::Straight => "straight",
-                    Way::Flipped => "flipped",
-                    Way::Over => "over the top",
-                },
-                "largest_error": tenth(p.route.worst),
-            })
-        });
-        json!({
-            "on": self.is_on(SWITCH),
-            "connected": status.connection == Connection::Connected,
-            "status": self.rotator_words(),
-            "position": place(status.position),
-            "target": place(status.target),
-            "moving": status.moving,
-            "follows": self.is_on(FOLLOW).then(|| SATELLITES[self.tracked].name),
-            "pass": plan,
-        })
-    }
-
-    /// The tool `rotator`.
-    pub fn rotator_command(
-        &mut self,
-        action: Option<&str>,
-        azimuth: Option<f64>,
-        elevation: Option<f64>,
-        grid: Option<String>,
-    ) -> Result<Value, String> {
-        if azimuth.is_some() && grid.is_some() {
-            return Err("Give azimuth or grid, not both".into());
-        }
-        if azimuth.is_none() && elevation.is_some() {
-            return Err("elevation needs azimuth".into());
-        }
-        if azimuth.is_some_and(|a| !(-360.0..=720.0).contains(&a)) {
-            return Err("azimuth is not possible".into());
-        }
-        match action {
-            None | Some("state") => {}
-            Some("connect" | "disconnect") => {
-                if self.is_on(SWITCH) != (action == Some("connect")) {
-                    self.toggle(SWITCH);
-                }
-                self.follow_rotator();
-            }
-            Some("stop") => self.stop_antenna()?,
-            Some("park") => self.park_antenna_now()?,
-            Some("long_path") => self.turn_antenna_around()?,
-            Some("contact") => self.turn_antenna_to_contact()?,
-            Some("follow" | "stay") => {
-                if self.is_on(FOLLOW) != (action == Some("follow")) {
-                    self.toggle(FOLLOW);
-                }
-            }
-            Some(_) => {
-                return Err(
-                    "action must be state, connect, disconnect, stop, park, long_path, contact, follow or stay".into(),
-                );
-            }
-        }
-        if let Some(azimuth) = azimuth {
-            self.turn_antenna(azimuth, elevation)?;
-        }
-        if let Some(grid) = grid {
-            let place = Location::from_grid(&grid);
-            self.turn_antenna_to(&place.ok_or(format!("\"{grid}\" is no grid locator"))?)?;
-        }
-        Ok(self.rotator_state())
-    }
 }
 
 const UP_AND_DOWN: [&str; 2] = ["Raise antenna", "Lower antenna"];
@@ -924,7 +742,7 @@ pub const DEEDS: [Deed; 8] = [
         let done = s.nudge_antenna(0.0, -5.0);
         s.or_say(done);
     }),
-    ("Long path", "loop", |s| {
+    ("Turn around", "loop", |s| {
         let done = s.turn_antenna_around();
         s.or_say(done);
     }),
@@ -966,25 +784,5 @@ mod tests {
         let america = bearing(&place("KN41"), &place("FN30"));
         assert!((america - 309.0).abs() < 6.0, "{america}");
         assert!(bearing(&place("JO40"), &place("JO30")) > 260.0);
-    }
-
-    #[test]
-    fn everything_has_an_explanation() {
-        let named = |name: &str| HELP.iter().any(|h| h.0 == name);
-        for way in TYPES {
-            for (name, item) in settings(way) {
-                assert!(matches!(item, Item::Heading) || named(name), "{name}");
-            }
-            assert!(!note(way).is_empty());
-        }
-        for (name, ..) in DEEDS {
-            assert!(named(name), "{name}");
-        }
-        let all: std::collections::HashSet<_> = TYPES
-            .iter()
-            .map(|t| protocol(t))
-            .map(|p| format!("{p:?}"))
-            .collect();
-        assert_eq!(all.len(), Protocol::ALL.len());
     }
 }

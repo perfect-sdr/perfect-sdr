@@ -78,6 +78,8 @@ impl Station {
             let sent = entry("ft8 sent").child(two_lines(title, about));
             content.push(sent.into_any_element());
         }
+        let ways = self.ft8_ways(cx).into_iter();
+        content.extend(ways.map(|w| w.px(px(SIDES)).py(px(6.0)).into_any_element()));
         content.push(shown.into_any_element());
         let choosing = self.is_choosing_ft8();
         content.push(

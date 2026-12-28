@@ -124,6 +124,7 @@ fn everything_in_the_state_can_be_set(cx: &mut TestAppContext) {
         // There is only a radio that makes up its signals.
         crate::sharing::ON,
         crate::sharing::MAY_SEND,
+        crate::sharing::MAY_TURN,
     ];
     let unknown = |r: &&String| !known.iter().any(|k| r.starts_with(k));
     let unknown: Vec<&String> = refused.iter().filter(unknown).collect();

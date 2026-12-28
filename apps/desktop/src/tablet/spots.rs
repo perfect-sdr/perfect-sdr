@@ -12,6 +12,7 @@ use crate::cluster::{
     SKIMMERS, SOURCE, SWITCH, WEB, WORTH, WWFF, age,
 };
 use crate::screen::mhz;
+use crate::turn_to::may_shrink;
 use crate::words::prelude::*;
 
 impl Station {
@@ -37,6 +38,7 @@ impl Station {
                     .children(self.connection_heading().map(dim))
                     .child(self.spot_alarm_words()),
             )
+            .children(self.rotator_button(cx).map(may_shrink))
             .child(self.sheet_button(
                 "send spot",
                 Sheet::SendSpot,

@@ -140,6 +140,7 @@ pub fn items(way: &str) -> Vec<(&'static str, Item)> {
                 ),
             ),
             (sharing::MAY_SEND, Check),
+            (sharing::MAY_TURN, Check),
         ]);
     }
     items

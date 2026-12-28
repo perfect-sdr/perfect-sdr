@@ -1352,6 +1352,10 @@ const TEXTS: &[(&str, &str)] = &[
         "Lets whoever uses the shared radio also send with it, if it can transmit. You answer for what goes on the air, so switch it on only for people with a license. It is off again when sharing ends and after each start, and sending stops at once when you switch it off or the connection breaks.",
     ),
     (
+        "Other devices may turn the antenna",
+        "Lets whoever uses the shared radio also turn the rotator that is connected to this app. Without it they only see where the antenna points. Make sure that nobody stands at the mast. It is off again when sharing ends and after each start, and a turn they have begun stops when you switch it off.",
+    ),
+    (
         "Shared radio",
         "Whether another device uses the radio now. If something is in the way, it stands here.",
     ),

@@ -93,7 +93,7 @@ const MENUS: [(&str, &[Line]); 9] = [
                 s.open_settings("Transceiver")
             }),
             Do("Keyer\u{2026}", "", |s| s.open_settings("Keyer")),
-            Do("Rotator\u{2026}", "", |s| s.open_settings("Rotator")),
+            Do("Rotator", "", |s| s.show(Screen::Rotator)),
             Gap,
             Do("Back 10 s", "", |s| {
                 if s.has_receiver() {
@@ -172,9 +172,7 @@ const MENUS: [(&str, &[Line]); 9] = [
             Switch("Correct the Doppler shift", "Doppler"),
             Switch("Radio follows when it rises", "Follow receive"),
             Switch("Show where to send", "Follow send"),
-            Do("Antenna rotator\u{2026}", "", |s| {
-                s.open_settings("Rotator")
-            }),
+            Do("Rotator", "", |s| s.show(Screen::Rotator)),
             Gap,
             Do("Talk through QO-100", "", |s| {
                 s.show(Screen::Satellites);
@@ -240,6 +238,7 @@ const MENUS: [(&str, &[Line]); 9] = [
             Line::Screen(Screen::Weather, "cmd-shift-w"),
             Line::Screen(Screen::Handhelds, ""),
             Line::Screen(Screen::Rig, "cmd-t"),
+            Line::Screen(Screen::Rotator, "cmd-shift-a"),
             Gap,
             Switch("Controls", "Controls"),
             Switch("Log beside the waterfall", "Log part"),

@@ -550,6 +550,17 @@ impl Station {
         [message, format!("In {left:.0} s at {tone}")]
     }
 
+    /// Callsign and place of the station that is worked, and of the one that is chosen if that is another.
+    pub fn ft8_partners(&self) -> Vec<(String, String)> {
+        let run = self.ft8.sending.run.as_ref();
+        let worked = run.and_then(|r| r.contact.with()).map(String::from);
+        let chosen = self.ft8_chosen().and_then(|h| h.call.clone());
+        let chosen = chosen.filter(|c| Some(c) != worked.as_ref());
+        let both = worked.into_iter().chain(chosen);
+        both.map(|call| (call.clone(), self.ft8_grid(&call)))
+            .collect()
+    }
+
     pub(super) fn ft8_sending_state(&self) -> Value {
         let run = self.ft8.sending.run.as_ref();
         let words = self.ft8_sending_words();

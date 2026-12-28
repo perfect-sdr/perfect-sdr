@@ -329,7 +329,7 @@ impl Station {
     }
 
     /// The frequency of the receiver of the Listen screen.
-    pub(super) fn tuned_hz(&self) -> Option<f64> {
+    pub fn tuned_hz(&self) -> Option<f64> {
         self.seen_at(At::On(Screen::Receive), |s| Some(s.on_air(s.receiver()?)))
     }
 

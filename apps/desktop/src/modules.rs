@@ -152,6 +152,14 @@ pub const MODULES: &[Module] = &[
         help: "Shows Transceiver in the menu: the radio beside your computer with its frequency, meters, buttons and sliders.",
     },
     Module {
+        name: "Rotator",
+        switch: "Rotator module",
+        picture: "dish",
+        screen: Some(Screen::Rotator),
+        about: "Turns the antenna",
+        help: "Shows Rotator in the menu: where the antenna points on dials and a map, and everything to turn it.",
+    },
+    Module {
         name: "Transmit",
         switch: "Transmit module",
         picture: "tx",
@@ -192,6 +200,7 @@ pub const GROUPS: &[Group] = &[
             "Propagation",
             "Handhelds",
             "Transceiver",
+            "Rotator",
             "Transmit",
         ],
     },
@@ -202,6 +211,7 @@ pub const GROUPS: &[Group] = &[
         has: &[
             "Satellites",
             "Weather",
+            "Rotator",
             "Logbook",
             "SSTV",
             "Handhelds",

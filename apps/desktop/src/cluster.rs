@@ -33,7 +33,6 @@ use perfect_sdr_cluster::{
     Source as From, Spot, Spots, State, Thing, Wants, band_at, ready, set_region, text, web,
 };
 use perfect_sdr_entity::{Standing, Status};
-use perfect_sdr_orbit::Location;
 
 use crate::choice::At;
 use crate::orbit_data;
@@ -1086,7 +1085,7 @@ impl Station {
     /// Turns the antenna to a station, as well as its place is known.
     pub fn turn_to_spot(&mut self, spot: &Spot) -> Result<(), String> {
         // Never the locator of whoever heard it, which can be on another continent.
-        self.turn_antenna_to_station(&spot.call, &spot.grid, false)?;
+        self.turn_antenna_to_station(&spot.call, &spot.grid, self.takes_long_path())?;
         self.say(format!("The antenna turns to {}", spot.call));
         Ok(())
     }
@@ -1098,10 +1097,12 @@ impl Station {
             format!("turn {} {}", spot.call, spot.frequency),
         );
         self.may_turn().then(|| {
-            button(gpui::SharedString::from(id), "Turn", false).on_click(Self::act(cx, move |s| {
-                let done = s.turn_to_spot(&turned);
-                s.or_say(done);
-            }))
+            button(gpui::SharedString::from(id), "Turn", false)
+                .named(format!("Turn the antenna to {}", spot.call))
+                .on_click(Self::act(cx, move |s| {
+                    let done = s.turn_to_spot(&turned);
+                    s.or_say(done);
+                }))
         })
     }
 

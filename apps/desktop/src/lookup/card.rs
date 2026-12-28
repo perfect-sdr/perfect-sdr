@@ -202,11 +202,14 @@ impl Station {
                 s.spot_looked_up();
             })),
         ];
-        if self.may_turn() && facts.place.is_some() {
-            first.push(
-                button("turn to looked up", "Turn antenna", false)
-                    .on_click(Self::act(cx, Self::turn_to_looked_up)),
-            );
+        if let Some(way) = facts.way {
+            let ways = [
+                ("Turn antenna", way.bearing, false),
+                ("Long way", way.long().bearing, true),
+            ];
+            first.extend(ways.into_iter().filter_map(|(label, bearing, long)| {
+                self.turn_the_way_button(label, &facts.call, bearing, long, cx)
+            }));
         }
         if let Some(place) = facts.place {
             first.push(button("map of looked up", "Map", false).on_click(Self::act(

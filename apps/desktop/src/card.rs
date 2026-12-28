@@ -4,7 +4,7 @@
 //! the screen, the saved picture and the printed page all show this same picture. Templates for pictures that are sent with
 //! SSTV are designs too, of another size and with other fields; the [`Shelf`] says which ones are meant.
 
-mod art;
+pub(crate) mod art;
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;

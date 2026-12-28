@@ -365,6 +365,7 @@ impl Station {
                     .children(self.info("FT8 sending", cx))
                     .child(button),
             )
+            .children(self.ft8_ways(cx))
             .child(whom)
             .child(
                 row()

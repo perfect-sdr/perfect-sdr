@@ -220,7 +220,7 @@ const TOOLS: &[Tool] = &[
             (
                 "screen",
                 "string",
-                "Do it for this screen instead of the open one: Receive, Scan, Satellites, Propagation, SSTV, FT8, Weather, Logbook, DX spots or Transmit",
+                "Do it for this screen instead of the open one: Receive, Scan, Satellites, Propagation, SSTV, FT8, Weather, Logbook, DX spots, Rotator or Transmit",
             ),
             ("action", "string", "add, close or set (default)"),
             ("radio", "string", "For add: id of the radio"),
@@ -526,7 +526,9 @@ const TOOLS: &[Tool] = &[
          found, but can be connected by its address. The option Remote station data says how much it sends. The settings page Remote access shows all of it, with the ways from outside: Tailscale, NetBird, Headscale and an open port. \
          Those of the user's own Tailscale account are in the list too once its switch Tailscale is on and the person has \
          signed in at waiting_for_person_at. The switch Share this radio makes this computer such a station; its password only \
-         stands in the app. Whether other devices may transmit with it is switched on by a person only. With a station whose radio can \
+         stands in the app. Whether other devices may transmit with it is switched on by a person only. The switch Other devices may \
+         turn the antenna lets them turn the rotator of this app. rotators has those at the stations in use, and the Rotator type \
+         Remote station uses one. With a station whose radio can \
          transmit, transmit and digital work as with a radio here, once a person has allowed it at the station and in the app. \
          Several devices can use one radio of a station, each on a frequency of its own inside of the received band. One of them \
          moves the band: in_use tells which, and what other radios the station has, each with its address. Tuning outside \
@@ -1614,15 +1616,26 @@ const TOOLS: &[Tool] = &[
     tool(
         "rotator",
         false,
-        "Turns the antenna with a rotator. Set it up with set: Rotator type, Rotator address and the ends of the rotator. \
-         Only turn it if the person asked for it, because somebody may stand at the antenna. Directions are in degrees, \
-         clockwise from north. New values show in the state a moment later.",
+        "Turns the antenna with a rotator, and everything else of the Rotator screen. Set it up with set: Rotator type, \
+         Rotator address, the ends of the rotator and the rest of its page in the settings; these are the settings of the \
+         chosen rotator. Only turn it if the person asked for it, because somebody may stand at the antenna. Directions are \
+         in degrees, clockwise from north. New values show in the state a moment later. With set, Rotator server as Hamlib \
+         and its like let other programs turn the antenna.",
         &[
             (
                 "action",
                 "string",
-                "state (default), connect, disconnect, stop, park, long_path (turns around), contact (turns to the contact \
-                 that is typed or chosen in the logbook), follow (follows the chosen satellite) or stay (ends that)",
+                "state (default), connect, disconnect, stop, stop_all (every rotator), park, long_path (turns around), contact \
+                 (turns to the contact that is typed or chosen in the logbook), follow (follows the chosen satellite) or stay \
+                 (ends that), add (another rotator, with name), delete, move_up or move_down (the chosen one), keep (keeps a \
+                 direction under heading) or forget (deletes it), countries (all with their direction, or those with the \
+                 letters in to), bearing (direction and distance of to without turning), log (what the controller was sent and \
+                 said), clear_log, save_log, send (command to the controller) or speed (of the motor)",
+            ),
+            (
+                "name",
+                "string",
+                "Chooses the rotator with this name first. The others stay connected",
             ),
             ("azimuth", "number", "Turns the antenna there, in degrees"),
             (
@@ -1631,9 +1644,35 @@ const TOOLS: &[Tool] = &[
                 "In degrees, only together with azimuth. Default: as it is",
             ),
             (
+                "to",
+                "string",
+                "Turns the antenna there instead: a callsign, a country or its prefix, a grid locator, a kept direction, or \
+                 degrees",
+            ),
+            (
                 "grid",
                 "string",
                 "Turns the antenna to this grid locator instead, such as JN58",
+            ),
+            (
+                "path",
+                "string",
+                "short or long: the way around the earth for places, also for those to come",
+            ),
+            (
+                "heading",
+                "string",
+                "For keep and forget: the name of the direction. keep takes to, grid or azimuth, or where the antenna is",
+            ),
+            (
+                "command",
+                "string",
+                "For send: as the manual of the controller has it, bytes in hex for SPID",
+            ),
+            (
+                "speed",
+                "number",
+                "For speed: the step of the motor, 1 to 4 for Yaesu and 1 to 9 for M2",
             ),
         ],
     ),
@@ -1722,7 +1761,7 @@ const CHANGED_CONTACT: &[(&str, &str, &str)] = contact_arguments!(
 );
 
 /// The switches that are off at the start; [`ON`] has the others.
-const OFF: [&str; 111] = [
+const OFF: [&str; 112] = [
     crate::digital::history::REPORT,
     crate::digital::alarms::OWN,
     crate::digital::alarms::COUNTRIES,
@@ -1752,6 +1791,7 @@ const OFF: [&str; 111] = [
     crate::tailscale::ON,
     crate::sharing::ON,
     crate::sharing::MAY_SEND,
+    crate::sharing::MAY_TURN,
     crate::digital::SWITCH,
     crate::digital::BAND,
     crate::digital::REVERSED,
@@ -1871,6 +1911,7 @@ pub fn switches() -> impl Iterator<Item = &'static str> {
         .chain(crate::sat::switches())
         .chain(transceiver::serve::SWITCHES)
         .chain(modules::switches())
+        .chain(crate::rotor::SWITCHES)
         .chain(crate::members::switches())
         .chain(crate::lookup::switches())
         .chain(crate::ft8::needed::SWITCHES)
@@ -2714,10 +2755,7 @@ impl Station {
                 return self.programs_command(action.as_deref(), way.as_deref());
             }
             "rotator" => {
-                let action = given.text("action")?;
-                let azimuth = given.number("azimuth")?;
-                let (elevation, grid) = (given.number("elevation")?, given.text("grid")?);
-                return self.rotator_command(action.as_deref(), azimuth, elevation, grid);
+                return self.rotator_command(given);
             }
             "online_logs" => return self.online_logs_command(given),
             "sync" => {
@@ -4029,6 +4067,10 @@ mod tests {
             include_str!("sstv.rs"),
             include_str!("ft8.rs"),
             include_str!("weather.rs"),
+            include_str!("rotor.rs"),
+            include_str!("rotor/look.rs"),
+            include_str!("tablet/rotator_page.rs"),
+            include_str!("phone/rotator.rs"),
             include_str!("talk.rs"),
         ]
         .concat();

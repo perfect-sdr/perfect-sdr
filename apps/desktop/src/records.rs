@@ -446,6 +446,8 @@ pub enum Ask {
     /// Somebody who has access to the chosen station.
     RemovePerson(String),
     RemoveCallsign(String),
+    /// The one at this place of the list.
+    RemoveRotator(usize),
     SaveCards,
     PrintCards,
     MarkCards,
@@ -867,6 +869,16 @@ impl Station {
                     "Remove",
                 )
             }
+            Some(Ask::RemoveRotator(at)) => {
+                let all = self.rotators();
+                let name = all
+                    .get(*at)
+                    .map_or("this rotator".into(), |r| r.name.clone());
+                (
+                    format!("Delete {name}? Its settings are gone then."),
+                    "Delete",
+                )
+            }
             Some(Ask::SaveCards) => {
                 let count = plural(self.waiting_cards().map_or(0, |w| w.len()), "card");
                 (
@@ -957,6 +969,7 @@ impl Station {
             Some(Ask::DeleteAway(name)) => self.delete_away(&name),
             Some(Ask::RemovePerson(name)) => self.remove_person(&name),
             Some(Ask::RemoveCallsign(id)) => self.remove_callsign(&id),
+            Some(Ask::RemoveRotator(at)) => self.remove_rotator(at),
             Some(Ask::SaveCards) => self.save_cards(cx),
             Some(Ask::PrintCards) => self.print_cards(cx),
             Some(Ask::MarkCards) => self.mark_cards(),

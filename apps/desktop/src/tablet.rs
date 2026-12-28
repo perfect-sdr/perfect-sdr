@@ -34,6 +34,7 @@ pub mod quick_log;
 mod recordings;
 mod rig;
 mod rotator;
+mod rotator_page;
 mod sat;
 mod sat_menus;
 mod sat_page;
@@ -102,7 +103,7 @@ fn entry_height_on_desk(room: f32, entries: usize, callsign: bool) -> f32 {
     if callsign {
         rest += CALLSIGN_HEIGHT + ENTRY_GAP;
     }
-    ((room - rest) / entries).floor().clamp(36.0, 56.0)
+    ((room - rest) / entries).floor().clamp(34.0, 56.0)
 }
 
 /// Height of the line above each screen.
@@ -669,6 +670,7 @@ impl Station {
             (None, Screen::Propagation) => self.propagation_page(cx),
             (None, Screen::Transmit) => self.transmit_page(cx),
             (None, Screen::Rig) => self.rig_page(cx),
+            (None, Screen::Rotator) => self.rotator_page(cx),
         };
         let caution = self.caution(cx);
         let frame = row()
@@ -775,7 +777,7 @@ impl Station {
                 .when(on, |d| {
                     d.bg(rgb(hue().header)).font_weight(BOLD).pressed(true)
                 })
-                .child(icon(picture, sized(25.0, 21.0), color))
+                .child(icon(picture, sized(25.0, 21.0).min(height - 15.0), color))
                 .child(label)
         };
         let screens = screens.into_iter().map(|(label, picture, screen)| {
@@ -970,6 +972,7 @@ impl Station {
                     "Propagation" => "Propagation tab",
                     "Transmit test" => "Transmit tab",
                     "Transceiver" => "Transceiver tab",
+                    "Rotator" => "Rotator tab",
                     _ => return None,
                 };
                 self.info(help, cx)

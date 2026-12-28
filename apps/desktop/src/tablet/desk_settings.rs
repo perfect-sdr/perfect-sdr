@@ -83,6 +83,10 @@ const ABOUT: &[(&str, &str)] = &[
         crate::sharing::MAY_SEND,
         "If it can transmit. Off after each start.",
     ),
+    (
+        crate::sharing::MAY_TURN,
+        "The rotator of this app. Off after each start.",
+    ),
     (crate::sharing::STATE, "Whether somebody uses it now."),
     (
         "Start with the program",

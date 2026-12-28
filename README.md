@@ -509,20 +509,31 @@ satellite hears you, corrected for the Doppler shift during the whole pass.
 
 ### Antenna rotator
 
-The app turns an antenna to a satellite, to a station in your logbook, or to a direction you type. Set it up in Settings, Antenna
-rotator. Once it is connected, the button Antenna on the Satellites screen has everything to move it.
+The Rotator screen turns an antenna to a callsign, a country, a locator, a direction you type, or a place you double click on the
+map. Two dials show where the antenna points and where it is going, and a click on them turns it. The world map or a great-circle map around your station
+shows the beam, with land or a picture of your own as the ground, locator fields, the night and the DX spots. The buttons
+Turn and Long path stand wherever the app shows a station: in the logbook, the DX spots, FT8, APRS and the callbook.
 
-- **On a USB or serial cable, or through a serial server in the network:** controllers that speak Yaesu GS-232A or GS-232B, EasyComm I,
-  II or III, or SPID Rot2Prog. Many controllers of other makers and homemade ones imitate one of these.
-- **Through a program:** `rotctld` of [Hamlib](https://hamlib.github.io), which knows most of the others, for example for a
-  Green Heron RT-21 `rotctld -m 405 -r /dev/ttyUSB0`, or PstRotator with its UDP control switched on. Neither has a login, so use them only in a trusted
-  network.
+- **On a USB or serial cable, or through a serial server in the network:** Yaesu GS-232A and GS-232B, EasyComm I, II and III, SPID Rot1Prog
+  and Rot2Prog, Hy-Gain DCU-1 and Rotor-EZ, Green Heron RT-20 and RT-21, M2 RC2800, Prosistel, Radant, and rotators that are plugged into
+  a Yaesu transceiver. Many controllers of other makers and homemade ones imitate one of these.
+- **Through a program:** `rotctld` of [Hamlib](https://hamlib.github.io), which knows most of the others, or PstRotator with its UDP
+  control switched on. Neither has a login, so use them only in a trusted network.
+- **At a [remote station](#remote-station):** whoever uses the radio there sees its antenna, and turns it if that is allowed at the station.
+
+Several rotators can stay connected. Give each one its bands, and the app chooses the right one when you change the band. Directions you
+need often get a name of their own, and everything that goes to the controller and comes back can be read in a log, where you can also type commands
+to calibrate it.
 
 Phones and tablets reach the rotator through the network. **Follow the satellite** goes to where the satellite rises three minutes early, keeps
 the antenna on it and can park it afterwards. Before each pass the app works out whether the antenna gets there best straight, turned
 around with the elevation beyond 90°, or through the overlap, so that it does not have to go all the way around in the middle of a pass.
 It never goes beyond the ends you enter for your rotator. Turning it by hand or pressing Stop ends the following, and after
 a start of the app it is always off.
+
+Other programs can turn the antenna through the app: loggers and satellite trackers as if it were `rotctld` or PstRotator, and contest
+programs with the messages of N1MM. On Windows the app also follows trackers that offer their directions over DDE. All of this is off until
+you switch it on in Settings.
 
 ### Remote station
 
@@ -937,7 +948,7 @@ The microphone can only be switched on by hand, in the app.
 | `crates/rig` | Transceivers: serial, network, rigctld, flrig, OmniRig. Each model is a file in `src/radios` |
 | `crates/remote` | The encrypted connection between the app and a remote station, and how stations are found in the network |
 | `crates/tailnet` | The user's own Tailscale or Headscale network, for reaching a remote station from everywhere |
-| `crates/rotor` | Turns an antenna: Yaesu, EasyComm, SPID, rotctld, PstRotator, and the best way through a pass |
+| `crates/rotor` | Turns an antenna: 16 kinds of controllers and programs, the best way through a pass, and servers for other programs |
 | `crates/handheld` | Reads and writes the memory of handheld radios, keeps backups, and makes channels for satellites |
 | `crates/entity` | Countries, zones and distances, 25 awards as files, what was worked before, and the answers of HamQTH and QRZ.com. Pure computation |
 | `crates/logbook` | Contacts, how they are kept on the disk, and ADIF files |

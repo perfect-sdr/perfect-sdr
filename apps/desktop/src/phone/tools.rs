@@ -29,7 +29,7 @@ pub const SETTINGS: [(&str, &[(&str, &str)]); 4] = [
             ("Sound", "Audio"),
             ("Transceiver", "Transceiver"),
             ("Morse and RTTY keyer", crate::transceiver::keyer::PAGE),
-            ("Antenna rotator", crate::rotor::PAGE),
+            ("Rotator", crate::rotor::PAGE),
             ("Transmit", "Transmit"),
             ("Digital modes", crate::digital::PAGE),
         ],
@@ -112,6 +112,7 @@ impl Station {
                     "Weather",
                     "Pictures from weather satellites",
                 ),
+                (Screen::Rotator, "dish", "Rotator", "Turns the antenna"),
                 (
                     Screen::Handhelds,
                     "handheld",
@@ -265,10 +266,8 @@ impl Station {
                 }
                 if page == crate::rotor::PAGE {
                     content.push(self.deed_line("Turn the antenna", "", cx, |s| {
-                        s.show(Screen::Satellites);
-                        s.tabs.insert(Screen::Satellites, crate::rotor::PAGE);
+                        s.show(Screen::Rotator);
                         s.phone.back = vec![Page::Settings];
-                        s.phone.page = Page::Functions;
                     }));
                 }
             }
@@ -296,16 +295,6 @@ impl Station {
     pub fn show_functions(&mut self) {
         self.show(Screen::Rig);
         self.phone.back = vec![Page::Settings];
-    }
-
-    /// What the ribbon has for the transceiver or the rotator on a larger screen, one group below the other.
-    pub fn functions_page(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let title = self.small_title(self.tab(), None, cx);
-        let groups = self.ribbon_groups(cx);
-        let controls = column().flex_none().px(px(12.0)).py(px(8.0)).gap(px(6.0));
-        let groups = groups.into_iter().map(|g| g.into_any_element());
-        let all: Vec<_> = groups.chain([controls.into_any_element()]).collect();
-        self.rolls("functions", title, all, cx)
     }
 }
 

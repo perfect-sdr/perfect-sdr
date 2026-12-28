@@ -41,6 +41,7 @@ mod person;
 mod qsl;
 mod radios;
 mod rig;
+mod rotator;
 mod scan;
 mod settings;
 mod signal;
@@ -190,7 +191,6 @@ pub enum Page {
     OnlineLog,
     OnlineCard,
     /// The transceiver, with everything that is in the ribbon on a larger screen.
-    Functions,
     Settings,
 }
 
@@ -202,7 +202,6 @@ impl Page {
             Page::Passes => "passes",
             Page::Contact => "contact",
             Page::Edit => "edit contact",
-            Page::Functions => "functions",
             Page::ScanBand => "scan band",
             Page::ScanRun => "scan found",
             Page::SpotOptions => "spot options",
@@ -555,6 +554,7 @@ impl Station {
                 Screen::Transmit => self.test_page(cx),
                 Screen::Propagation => self.air_page(cx),
                 Screen::Rig => self.rig_phone(cx),
+                Screen::Rotator => self.rotator_phone(area, cx),
             },
             Page::Satellite => self.satellite_page(area, cx),
             Page::SatelliteMap => self.satellite_map(cx),
@@ -619,7 +619,6 @@ impl Station {
             Page::AirWeb => self.air_web(cx),
             Page::Recordings => self.recordings_page(cx),
             Page::Plan => self.plan_page(cx),
-            Page::Functions => self.functions_page(cx),
             Page::Settings => self.settings_page(cx),
         }
     }
@@ -673,7 +672,10 @@ impl Station {
         match (self.phone.page, self.screen) {
             _ if small => 0.0,
             (Page::ScanRun, _)
-            | (Page::Home, Screen::Scan | Screen::Sstv | Screen::Ft8 | Screen::Weather) => 66.0,
+            | (
+                Page::Home,
+                Screen::Scan | Screen::Sstv | Screen::Ft8 | Screen::Weather | Screen::Rotator,
+            ) => 66.0,
             (Page::Home, Screen::Transmit) if self.phone.morse => 66.0,
             (Page::Home, Screen::Transmit) => 84.0,
             (Page::Recordings, _) if self.tape().is_some() => 166.0,
@@ -985,8 +987,6 @@ mod tests {
         assert_eq!(of(Screen::Logbook, Page::Tools, &[]), Tab::Tools);
         let recordings = of(Screen::Receive, Page::Recordings, &[Page::Home]);
         assert_eq!(recordings, Tab::Tools);
-        let functions = of(Screen::Receive, Page::Functions, &[Page::Settings]);
-        assert_eq!(functions, Tab::Settings);
         assert_eq!(
             of(
                 Screen::Satellites,
@@ -1033,9 +1033,7 @@ mod tests {
             AirSpace,
             AirWeb,
         ];
-        let rest = [
-            Memories, Tools, Signal, Recordings, Plan, Functions, Settings,
-        ];
+        let rest = [Memories, Tools, Signal, Recordings, Plan, Settings];
         let pages = [
             (Screen::Satellites, &sky[..]),
             (Screen::Logbook, &log),

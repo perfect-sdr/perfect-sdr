@@ -22,11 +22,12 @@ use crate::tablet::quick_log;
 use crate::themes;
 
 /// Switches that start the same way every time, so that nothing is recorded, moved or opened to others by itself.
-const NEVER: [&str; 14] = [
+const NEVER: [&str; 15] = [
     crate::outgoing::options::LETTERS,
     crate::outgoing::options::LOCK,
     crate::outgoing::options::REPEAT,
     crate::sharing::MAY_SEND,
+    crate::sharing::MAY_TURN,
     crate::transceiver::send::ALLOWED,
     crate::transceiver::keyer::WINKEYER,
     crate::rotor::FOLLOW,
@@ -49,7 +50,7 @@ const ELSEWHERE: [&str; 5] = [
 ];
 
 /// Filters of the logbook, which would hide contacts after a start, and what was looked for.
-const PASSING: [&str; 39] = [
+const PASSING: [&str; 43] = [
     crate::digital::alarms::NEW,
     crate::cluster::console::ANNOUNCE,
     crate::broadcast::FIND,
@@ -62,6 +63,11 @@ const PASSING: [&str; 39] = [
     crate::cluster::COMMENT,
     crate::cluster::LINE,
     crate::rotor::TURN,
+    crate::rotor::HEADING,
+    crate::rotor::COMMAND,
+    crate::rotor::FOUND,
+    // It would turn the antenna by itself after a start.
+    crate::rotor::TRACKER,
     crate::lookup::FIND,
     crate::lookup::TEST,
     crate::lookup::OPEN,

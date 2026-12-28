@@ -1415,10 +1415,6 @@ dim(crate::phone::KINDS)
                     .map(|m| m.label())
                     .to_vec();
             }
-            rotor::TYPE => rotor::TYPES,
-            rotor::BAUD => rotor::BAUDS,
-            rotor::AXES => rotor::AXES_ALL,
-            rotor::STEP => rotor::STEPS,
             "AGC" => &["Off", "Fast", "Medium", "Slow"],
             "Hours ahead" => crate::sat::tables::AHEAD,
             "Band" => &["All", "HF", "2 m", "70 cm", "Other"],
@@ -1444,6 +1440,7 @@ dim(crate::phone::KINDS)
             schedule::REPEAT => schedule::REPEATS,
             crate::away::KEPT => crate::away::KEPT_CHOICES,
             schedule::MODE => return Mode::ALL.map(|m| m.label()).to_vec(),
+            _ if let Some(all) = rotor::entries(name) => return all,
             _ if let Some(all) = crate::cluster::entries(name) => return all,
             _ if let Some(all) = crate::digital::pictures::entries(name) => return all,
             _ if let Some(all) = crate::sounds::entries(name) => return all,

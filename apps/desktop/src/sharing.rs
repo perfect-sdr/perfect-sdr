@@ -8,9 +8,9 @@ use std::net::{IpAddr, Ipv4Addr};
 use std::thread::JoinHandle;
 
 use perfect_sdr_engine::is_remote;
-use perfect_sdr_remote::{DEFAULT_PORT, new_password};
-use perfect_sdr_station::Station as Shack;
+use perfect_sdr_remote::{DEFAULT_PORT, Move, new_password};
 use perfect_sdr_station::config::Config;
+use perfect_sdr_station::{LentRotator, Station as Shack};
 use perfect_sdr_tailnet::{STATION, Settings, State};
 use serde_json::{Value, json};
 
@@ -23,14 +23,28 @@ pub const STATE: &str = "Shared radio";
 pub const PASSWORD: &str = "Password for other devices";
 /// Lets them send with it too. Off after each start.
 pub const MAY_SEND: &str = "Other devices may transmit";
+/// Lets them turn the antenna of this app too. Off after each start.
+pub const MAY_TURN: &str = "Other devices may turn the antenna";
 /// Which radio it is, so that it is the same one after a start.
 pub const RADIO: &str = "Address of the shared radio";
 
 /// Where the password stands among those of the stations. No address looks like this.
 const OWN: &str = "this computer";
 
+/// The rotator of this app, which other devices see and turn while the radio is shared.
+#[derive(Default)]
+pub struct OwnRotor {
+    /// How it is now, or nothing without one. Kept up to date by `rotor.rs`.
+    pub rotator: Option<LentRotator>,
+    /// Where another device wants it, which was looked at before. `rotor.rs` takes it out and does it.
+    pub order: Option<Move>,
+    /// Why that did not work. `rotor.rs` puts it in, and it is taken out here.
+    pub refusal: Option<String>,
+}
+
 #[derive(Default)]
 pub struct Sharing {
+    pub rotor: OwnRotor,
     now: Option<(Config, Shack)>,
     problem: Option<String>,
     /// The radio is free again after this.
@@ -93,9 +107,39 @@ impl Station {
     fn follow_permission(&mut self) {
         if !self.is_on(ON) {
             self.on.remove(MAY_SEND);
+            self.on.remove(MAY_TURN);
         }
         if let Some(station) = self.distant.sharing.station() {
             station.allow_sending(self.is_on(MAY_SEND));
+            station.allow_turning(self.is_on(MAY_TURN));
+        }
+    }
+
+    /// The switch [`MAY_TURN`].
+    pub fn let_others_turn(&mut self, on: bool) {
+        if on && !self.is_on(ON) {
+            return self.say("Switch on Share this radio first");
+        }
+        match on {
+            true => self.on.insert(MAY_TURN),
+            false => self.on.remove(MAY_TURN),
+        };
+        self.follow_permission();
+    }
+
+    /// Carries what is said about the antenna between the station and `rotor.rs`.
+    fn lend_rotor(&mut self) {
+        let sharing = &mut self.distant.sharing;
+        let Some((_, station)) = &sharing.now else {
+            (sharing.rotor.order, sharing.rotor.refusal) = (None, None);
+            return;
+        };
+        station.lend_rotator(sharing.rotor.rotator.clone());
+        if let Some(order) = station.take_move() {
+            sharing.rotor.order = Some(order);
+        }
+        if let Some(why) = sharing.rotor.refusal.take() {
+            station.refuse_move(why);
         }
     }
 
@@ -133,6 +177,8 @@ impl Station {
             findable: !cfg!(test),
             radios: vec![radio],
             transceiver: None,
+            // The one of this app is lent to it, because it is connected already.
+            rotator: None,
             tailnet,
             // Apart from those of this app, because other devices can delete them.
             recordings: (files::folder(files::Folder::Music).ok()).map(|f| f.join("Station")),
@@ -151,6 +197,7 @@ impl Station {
     /// Starts and ends the station as the switches say. Runs with every refresh.
     pub fn follow_sharing(&mut self) {
         self.follow_permission();
+        self.lend_rotor();
         if self
             .distant
             .sharing
@@ -262,6 +309,7 @@ impl Station {
             "on": self.is_on(ON),
             "state": self.sharing_words(),
             "others_may_transmit": self.is_on(MAY_SEND),
+            "others_may_turn_the_antenna": self.is_on(MAY_TURN),
             "used_by": self.distant.sharing.station().map(Shack::guests).unwrap_or_default(),
             "waiting_for_person_at": page,
         })
