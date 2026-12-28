@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.75.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.74.0...v0.75.0) (2026-12-28)
+
+
+### Features
+
+* **remote:** use every control of a transceiver at a remote station ([e2fb375](https://github.com/perfect-sdr/perfect-sdr/commit/e2fb375a9b8180e0ce146f122f030deb509150fd))
+
+
+### Bug Fixes
+
+* **desktop:** keep a D-STAR text that is typed while the radio still answers ([3936780](https://github.com/perfect-sdr/perfect-sdr/commit/3936780c9cd2722ebc0c885a270f61fa2af26edd))
+* **engine:** keep the sound going at a remote station with a transceiver ([e2fb375](https://github.com/perfect-sdr/perfect-sdr/commit/e2fb375a9b8180e0ce146f122f030deb509150fd))
+* **station:** leave the transceiver where it is when an app connects ([e2fb375](https://github.com/perfect-sdr/perfect-sdr/commit/e2fb375a9b8180e0ce146f122f030deb509150fd))
+* **station:** list each FM station once and leave out steady carriers ([8960009](https://github.com/perfect-sdr/perfect-sdr/commit/896000956a4ecd20d53559b3a207e3abac4fcb9f))
+
+
+### Performance Improvements
+
+* **station:** let listeners of the same frequency share the work ([f215737](https://github.com/perfect-sdr/perfect-sdr/commit/f215737e34a71291d68634f54354b9af9c4ee52a))
+
 ## [0.74.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.73.0...v0.74.0) (2026-12-28)
 
 
