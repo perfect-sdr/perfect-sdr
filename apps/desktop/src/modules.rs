@@ -132,8 +132,8 @@ pub const MODULES: &[Module] = &[
         switch: "Handhelds module",
         picture: "handheld",
         screen: Some(Screen::Handhelds),
-        about: "Channels for your handheld",
-        help: "Shows Handhelds in the menu: programs a handheld radio over its cable, with backups and channels for satellites.",
+        about: "Your handheld radios and what is in them",
+        help: "Shows Handhelds in the menu: the list of your handheld radios with what is in each one, its backups and its battery. Programs them over their cable.",
     },
     Module {
         name: "Calendar",

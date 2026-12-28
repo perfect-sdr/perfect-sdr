@@ -175,6 +175,16 @@ impl Image {
         [&self.ident, &self.memory[MAIN], &self.memory[EXTRA]].concat()
     }
 
+    /// The same as a file in one line of text.
+    pub fn to_text(&self) -> String {
+        base64::engine::general_purpose::STANDARD.encode(self.to_file())
+    }
+
+    pub fn from_text(text: &str) -> Result<Self, String> {
+        let file = base64::engine::general_purpose::STANDARD.decode(text.trim());
+        Self::from_file(&file.map_err(|e| e.to_string())?)
+    }
+
     pub fn from_file(file: &[u8]) -> Result<Self, String> {
         let wrong = "This is no backup of a UV-5R";
         let whole = HEAD + MAIN.len() + EXTRA.len();
@@ -222,6 +232,8 @@ mod tests {
         assert_eq!(file.len(), 0x1948);
         assert_eq!(Image::from_file(&file).as_ref(), Ok(&image));
         assert_eq!(image.version(), "BFB297");
+        assert_eq!(Image::from_text(&image.to_text()).as_ref(), Ok(&image));
+        assert!(Image::from_text("nonsense").is_err());
 
         let chirp = |model: &str| {
             let about = format!(r#"{{"model": "{model}", "vendor": "Baofeng"}}"#);

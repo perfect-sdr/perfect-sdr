@@ -230,9 +230,6 @@ pub enum Sheet {
     Credits,
     /// Who is behind a callsign.
     Person,
-    /// What was in the handheld radios, and what their own menu has.
-    HandheldBackups,
-    HandheldSettings,
 }
 
 impl Tablet {
@@ -1340,14 +1337,6 @@ impl Station {
             }
             Sheet::Credits => (Stands::Middle, 620.0, self.credits_sheet(cx)),
             Sheet::Person => (Stands::Middle, 652.0, self.person_sheet(cx)),
-            Sheet::HandheldBackups => {
-                let content = self.handheld_backups_sheet(cx);
-                (Stands::BelowRight("handheld backups"), 440.0, content)
-            }
-            Sheet::HandheldSettings => {
-                let content = self.handheld_settings_sheet(cx);
-                (Stands::BelowRight("handheld settings"), 420.0, content)
-            }
             Sheet::PropagationMap => {
                 let content = self.propagation_map_sheet(cx);
                 (Stands::BelowRight("propagation map"), 300.0, content)
@@ -1622,8 +1611,6 @@ mod tests {
             (Screen::Spots, None, Sheet::EarlierSpots),
             (Screen::Spots, None, Sheet::ParkSpot),
             (Screen::Logbook, None, Sheet::Person),
-            (Screen::Handhelds, None, Sheet::HandheldBackups),
-            (Screen::Handhelds, None, Sheet::HandheldSettings),
             (Screen::Propagation, None, Sheet::PropagationMap),
             (Screen::Propagation, None, Sheet::WebPages),
             (Screen::Receive, Some(Page::Recordings), Sheet::Plan),

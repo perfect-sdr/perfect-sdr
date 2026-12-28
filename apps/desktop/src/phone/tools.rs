@@ -121,7 +121,7 @@ impl Station {
                     Screen::Handhelds,
                     "handheld",
                     "Handhelds",
-                    "Channels for your handheld",
+                    "What is in your handheld radios",
                 ),
                 (
                     Screen::Propagation,

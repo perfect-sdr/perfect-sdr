@@ -36,7 +36,7 @@ fn puts_the_space_station_into_the_radio_and_takes_it_out_again(cx: &mut TestApp
     let before = radio.image();
     let state = app.call("handheld", json!({}));
     let backup = state["backups"][0].as_str().unwrap().to_string();
-    assert!(backup.ends_with("Z Red one.img"), "{backup}");
+    assert!(backup.ends_with("Z 001 Red one.img"), "{backup}");
     assert!(
         app.try_call("handheld", json!({"action": "write"}))
             .is_err()
@@ -263,4 +263,134 @@ fn needs_a_cable(cx: &mut TestAppContext) {
     let state = done(&mut app);
     let problem = state["handheld"]["problem"].as_str().unwrap();
     assert!(problem.contains("port is missing"), "{problem}");
+}
+
+#[gpui::test]
+fn keeps_every_radio_apart(cx: &mut TestAppContext) {
+    let (mut app, red) = start(cx, Device::Computer);
+    app.call(
+        "handheld",
+        json!({"action": "add_satellite", "satellite": "ISS"}),
+    );
+    // A second one, while the first has channels that are not written yet.
+    let mut memory = image();
+    memory.set_channel(0, None).unwrap();
+    let blue = MadeUp::start(memory);
+    let second = json!({
+        "action": "add_radio", "label": "Blue one", "place": "Car", "battery": "BL-5", "battery_level": "Half",
+    });
+    let state = app.call("handheld", second);
+    let radio = &state["radios"][1];
+    assert_eq!(
+        (&radio["code"], &radio["place"]),
+        (&json!("002"), &json!("Car"))
+    );
+    assert_eq!(radio["battery_says"], "Half, noted today");
+    assert_eq!(radio["channels"], Value::Null);
+    assert_eq!(state["radios"][0]["is_changed"], true);
+    app.call(
+        "handheld",
+        json!({"action": "read", "port": blue.address()}),
+    );
+    let state = done(&mut app);
+    assert_eq!(state["handheld"]["channels"], 5);
+    app.look(|s| s.show(Screen::Handhelds));
+    app.wait(1.5);
+    let own = |s: &mut crate::station::Station| s.backups_of_handheld(true).len();
+    assert_eq!(app.look(own), 1, "only its own");
+    // They go along with its code.
+    app.call("handheld", json!({"action": "change_radio", "code": "b"}));
+    let state = app.call("handheld", json!({}));
+    let named = |b: &Value| b.as_str().unwrap().ends_with("Z B Blue one.img");
+    assert!(state["backups"].as_array().unwrap().iter().any(named));
+    app.call("handheld", json!({"action": "change_radio", "code": "002"}));
+    app.wait(1.5);
+    assert_eq!(app.look(own), 1);
+
+    // The channels that wait are still there, and go into their own radio.
+    let state = app.call("handheld", json!({"action": "choose_radio", "radio": "#1"}));
+    assert_eq!(state["channels"], 14);
+    let write = json!({"action": "write", "port": red.address()});
+    app.call("handheld", write);
+    done(&mut app);
+    assert!(red.image().channel(100).is_some() && blue.image().channel(100).is_none());
+    let state = app.call(
+        "handheld",
+        json!({"action": "charged", "radio": "Blue one"}),
+    );
+    assert_eq!(state["radios"][0]["satellites"], json!(["ISS"]));
+    assert_eq!(state["radios"][1]["battery_says"], "Charged today");
+
+    // The wrong one on the cable is noticed, and the second time it is meant so.
+    let wrong = json!({"action": "read", "port": red.address()});
+    app.call("handheld", wrong.clone());
+    let state = done(&mut app);
+    let problem = state["handheld"]["problem"].as_str().unwrap_or_default();
+    assert!(problem.contains("#001"), "{state:#}");
+    assert_eq!(state["handheld"]["channels"], 5);
+    app.call("handheld", wrong);
+    assert_eq!(done(&mut app)["handheld"]["channels"], 14);
+
+    // Everything is there after the next start.
+    let mut app = app.start_again(cx);
+    let state = app.call("handheld", json!({}));
+    let codes = [&state["radios"][0]["code"], &state["radios"][1]["code"]];
+    assert_eq!(codes, ["001", "002"]);
+    assert_eq!(state["radios"][1]["battery"], "BL-5");
+    // Its backups stay when one is taken out, and belong to nobody then.
+    app.call(
+        "handheld",
+        json!({"action": "remove_radio", "radio": "001"}),
+    );
+    app.call("show", json!({"screen": "Handhelds"}));
+    app.wait(1.5);
+    let (left, others) = app.look(|s| (s.handhelds().len(), s.backups_of_handheld(false).len()));
+    let state = app.call("handheld", json!({}));
+    assert!(left == 1 && others >= 2, "{others} of {}", state["backups"]);
+}
+
+#[gpui::test]
+fn writes_down_what_the_person_knows(cx: &mut TestAppContext) {
+    let mut app = Running::start(cx, Device::Iphone);
+    app.look(|s| {
+        s.show(Screen::Handhelds);
+        s.add_handheld_here();
+        s.add_handheld_here();
+        s.texts.insert(handheld::CODE, "van 7".into());
+        s.texts.insert(handheld::MODEL, "UV-5R Plus".into());
+    });
+    app.wait(0.5);
+    app.look(|s| {
+        let radio = s.chosen_handheld().unwrap();
+        assert_eq!((radio.code(), radio.model()), ("VAN7", "UV-5R Plus"));
+        assert_eq!(s.text(handheld::CODE), "VAN7");
+        s.texts.insert(handheld::CODE, "1".into());
+        assert!(s.save_handheld_details().is_err(), "that one is taken");
+        assert_eq!(s.text(handheld::CODE), "VAN7");
+        // Only the memory of radios that are known here can be read.
+        s.options.insert(handheld::KIND, handheld::KINDS[1]);
+        s.save_handheld_details().unwrap();
+        s.texts.insert(ADDRESS, "127.0.0.1:1".into());
+        assert!(s.read_handheld().unwrap_err().contains("kind"));
+        // Taking one out is asked first.
+        let id = s.chosen_handheld().unwrap().id.clone();
+        s.ask(crate::records::Ask::RemoveHandheld(id));
+        assert!(s.question_text().0.contains("VAN7"));
+        assert_eq!(s.handhelds().len(), 2);
+    });
+    let wrong = json!({"radio": "nobody"});
+    assert!(app.try_call("handheld", wrong).is_err());
+    let wrong = json!({"action": "change_radio", "battery_level": "Lots"});
+    assert!(app.try_call("handheld", wrong).is_err());
+}
+
+#[gpui::test]
+fn takes_over_the_radio_of_the_first_version(cx: &mut TestAppContext) {
+    let app = Running::start(cx, Device::Computer);
+    std::fs::write(handheld::kept().unwrap(), image().to_file()).unwrap();
+    let mut app = app.start_again(cx);
+    let state = app.call("handheld", json!({}));
+    assert_eq!(state["radios"][0]["code"], "001");
+    assert_eq!(state["radios"][0]["channels"], 6);
+    assert!(!handheld::kept().unwrap().exists());
 }

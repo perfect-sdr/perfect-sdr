@@ -6,6 +6,7 @@
 //! There are two copies of a memory: how the radio has it, and how it should be. Everything here changes only the second
 //! one, until somebody presses Write. Whatever is in the radio is kept in a file before anything is written.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -21,6 +22,14 @@ use crate::orbit::{Outlook, Purpose, SATELLITES, Satellite};
 use crate::records::{Ask, FileWish};
 use crate::ribbon::{Action::*, Entry};
 use crate::station::*;
+
+mod inventory;
+
+pub use inventory::{
+    BATTERY, CODE, KIND, KINDS, LEVEL, LEVELS, MODEL, NOTE, Owned, PLACE, Part, SERIAL, TYPED,
+    battery_sign, picture, satellites_in,
+};
+use inventory::{file_label, has_label, someone_else};
 
 pub const ADDRESS: &str = "Handheld port";
 /// What the person calls the radio, for the names of the backups.
@@ -44,11 +53,17 @@ pub const POWERS: &[&str] = &["High", "Low"];
 pub const BROADS: &[&str] = &["Wide", "Narrow"];
 pub const SCANS: &[&str] = &["Scanned", "Left out"];
 /// They belong to the form and are not kept.
-pub const CHOSEN: [&str; 3] = [POWER, BROAD, SCANNED];
+pub const CHOSEN: [&str; 5] = [POWER, BROAD, SCANNED, KIND, LEVEL];
 
-pub const TEXTS: [(&str, &str); 8] = [
+pub const TEXTS: [(&str, &str); 14] = [
     (ADDRESS, ""),
     (LABEL, ""),
+    (CODE, ""),
+    (MODEL, ""),
+    (SERIAL, ""),
+    (PLACE, ""),
+    (NOTE, ""),
+    (BATTERY, ""),
     (FIRST, "100"),
     (CALLED, ""),
     (RECEIVE, ""),
@@ -56,7 +71,9 @@ pub const TEXTS: [(&str, &str); 8] = [
     (SEND_TONE, ""),
     (RECEIVE_TONE, ""),
 ];
-pub const OPTIONS: [(&str, &str); 5] = [
+pub const OPTIONS: [(&str, &str); 7] = [
+    (KIND, KINDS[0]),
+    (LEVEL, LEVELS[0]),
     (SATELLITE, "ISS"),
     (WIDTH, "5 kHz"),
     (POWER, "High"),
@@ -68,7 +85,38 @@ pub const OPTIONS: [(&str, &str); 5] = [
 pub const HELP: &[(&str, &str)] = &[
     (
         "Handhelds tab",
-        "Programs a handheld radio over its cable: read it, change its channels, put a satellite into it, write it. It works with the Baofeng UV-5R and radios of the same kind.",
+        "Your handheld radios: what each one is called and where it is, what is in it, its backups and its battery. The Baofeng UV-5R and radios of the same kind are read and written over their cable.",
+    ),
+    (
+        "Add a handheld",
+        "Puts another radio into the list, with the next free number. Radios of other makers can be in the list too, only their memory cannot be read here yet.",
+    ),
+    (
+        CODE,
+        "A short number or word for this radio, such as 001. Write the same on a sticker on the radio, then you always know which one it is. The backups are named after it.",
+    ),
+    (
+        KIND,
+        "The UV-5R and radios of the same kind can be read and written over the cable. For all others the list keeps what you write about them.",
+    ),
+    (
+        MODEL,
+        "The exact name of the radio, if you like, such as UV-5R Plus.",
+    ),
+    (SERIAL, "It stands on the sticker below the battery."),
+    (PLACE, "Where the radio is, or who has it."),
+    (NOTE, "Anything else you want to remember about this radio."),
+    (
+        BATTERY,
+        "Which battery is in it, such as BL-5, 1800 mAh, bought in 2026.",
+    ),
+    (
+        LEVEL,
+        "These radios do not tell their battery over the cable, so you note it here: as it stands on the display of the radio.",
+    ),
+    (
+        "Charged today",
+        "Notes that the battery of this radio is full. The list then says how long ago that was.",
     ),
     (
         ADDRESS,
@@ -76,7 +124,7 @@ pub const HELP: &[(&str, &str)] = &[
     ),
     (
         LABEL,
-        "What you call this radio. The backups are named after it, so that you can tell several radios apart.",
+        "What you call this radio, such as Red one or Car. It stands in the list and on its backups.",
     ),
     (
         "Read the handheld",
@@ -155,7 +203,7 @@ pub const HELP: &[(&str, &str)] = &[
     ),
     (
         "Backups of the handheld",
-        "What was in your radios, saved every time one was read and before anything was written. Put back makes the radio as it was then.",
+        "What was in this radio, saved every time it was read and before anything was written. Put back makes the radio on the cable as it was then.",
     ),
     (
         "Import channels",
@@ -182,8 +230,10 @@ const NEAR: f64 = 0.001;
 /// A row is calculated for the next pass again after so many ticks.
 const LOOK: u64 = 40;
 
-/// The color of the channel that fits now.
+/// The color of the channel that fits now, and of a battery that has enough.
 pub const FITS: u32 = 0x4caf62;
+/// Of a battery that has little left.
+pub const LOW: u32 = 0xd9a02b;
 
 /// A signal of a satellite that a handheld radio can use.
 struct Signal {
@@ -313,6 +363,17 @@ pub struct Handheld {
     base: Option<Image>,
     wanted: Option<Image>,
     job: Option<(Job, &'static str)>,
+    /// The radios in the list, the chosen one, and which part of it is shown.
+    owned: Vec<Owned>,
+    pub radio: Option<String>,
+    pub part: Part,
+    /// Changes of the others that are not written yet: how the radio has it, and how it should be.
+    waiting: HashMap<String, (Image, Image)>,
+    shown: inventory::Shown,
+    /// A backup is shown in place of the memory.
+    is_visiting: bool,
+    /// The radio that takes the memory on the cable although it looks like that of another one.
+    sure: Option<String>,
     /// What went wrong last.
     pub problem: Option<String>,
     /// The channel in the form.
@@ -361,7 +422,7 @@ fn backup_folder() -> Result<PathBuf, String> {
     Ok(files::folder(Folder::Documents)?.join("Handheld radios"))
 }
 
-/// The memory of the last radio, so that its channels are there after a start.
+/// Where the first version had the memory of the only radio it knew.
 pub fn kept() -> Option<PathBuf> {
     Some(crate::config::folder()?.join("handheld.img"))
 }
@@ -397,18 +458,15 @@ fn backups_in(folder: &Path) -> Vec<PathBuf> {
 /// Saves a memory under the time and the name of the radio, if the newest backup is not the same.
 fn back_up(image: &Image, label: &str, folder: &Path) -> Result<(), String> {
     let file = image.to_file();
+    let label = file_label(label);
     let same = |p: &PathBuf| std::fs::read(p).is_ok_and(|old| old == file);
-    if backups_in(folder).first().is_some_and(same) {
+    let newest = backups_in(folder)
+        .into_iter()
+        .find(|p| has_label(p, &label));
+    if newest.is_some_and(|p| same(&p)) {
         return Ok(());
     }
     let time = now();
-    let allowed = |c: &char| c.is_alphanumeric() || " -_".contains(*c);
-    let label: String = label.trim().chars().filter(allowed).take(40).collect();
-    let label = if label.trim().is_empty() {
-        "UV-5R"
-    } else {
-        label.trim()
-    };
     let name = format!(
         "{}_{}Z {label}",
         date_at(time).replace('-', ""),
@@ -499,15 +557,30 @@ impl Station {
         {
             let (_, what) = self.handheld.job.take().expect("it was there");
             self.handheld.backups = None;
+            // The person saw whose memory it is and read once more.
+            let sure = self.handheld.sure.take().is_some();
+            let other = match &done {
+                Ok(done) if what == "Read" && !sure => self.other_with(&done.image),
+                _ => None,
+            };
             match done {
+                Ok(_) if let Some(other) = other => {
+                    self.handheld.sure = self.handheld.radio.clone();
+                    let problem = format!(
+                        "The radio on the cable has the channels of {other}. Choose that one, or read again to keep them here"
+                    );
+                    self.say(problem.clone());
+                    self.handheld.problem = Some(problem);
+                }
                 Ok(done) => {
-                    if let Some(path) = kept() {
-                        let result = save(&path, &done.image.to_file());
+                    let count = done.image.channels().count();
+                    self.handheld.is_visiting = false;
+                    self.handheld.base = Some(done.image.clone());
+                    self.handheld.wanted = Some(done.image.clone());
+                    if let Some(id) = self.handheld.radio.clone() {
+                        let result = self.keep_handheld_memory(&id, &done.image);
                         self.or_say(result);
                     }
-                    let count = done.image.channels().count();
-                    self.handheld.base = Some(done.image.clone());
-                    self.handheld.wanted = Some(done.image);
                     self.handheld.problem = None;
                     self.handheld.timetable = None;
                     self.leave_channel();
@@ -524,19 +597,11 @@ impl Station {
                 }
             }
         }
+        self.follow_handheld_details();
         if self.screen != Screen::Handhelds {
             return;
         }
-        if !self.handheld.asked {
-            self.handheld.asked = true;
-            let file = kept().and_then(|p| std::fs::read(p).ok());
-            if let Some(image) = file.and_then(|f| Image::from_file(&f).ok())
-                && self.handheld.wanted.is_none()
-            {
-                self.handheld.base = Some(image.clone());
-                self.handheld.wanted = Some(image);
-            }
-        }
+        self.take_over_handhelds();
         if self.handheld.backups.is_none() {
             self.handheld.backups = Some(all_backups());
         }
@@ -546,6 +611,22 @@ impl Station {
             }
             self.plan_handheld(now());
         }
+    }
+
+    /// The radio whose memory this is, if it is not the chosen one.
+    fn other_with(&self, image: &Image) -> Option<String> {
+        let chosen = self.chosen_handheld()?;
+        let others = self.handheld.owned.iter().filter(|o| o.id != chosen.id);
+        let others: Vec<(&Image, String)> = others
+            .filter_map(|o| Some((o.memory.as_ref()?, o.words())))
+            .collect();
+        let others = others.iter().map(|(image, words)| (*image, words.as_str()));
+        someone_else(image, chosen.memory.as_ref(), others).map(String::from)
+    }
+
+    /// Whether a backup is shown in place of what the radio has.
+    pub fn shows_backup(&self) -> bool {
+        self.handheld.is_visiting
     }
 
     pub fn handheld_backups(&self) -> &[PathBuf] {
@@ -576,10 +657,27 @@ impl Station {
         if self.handheld.is_busy() {
             return Err("The handheld is busy".into());
         }
+        if self.chosen_handheld().is_some_and(|o| !o.is_known()) {
+            return Err("The memory of this kind of radio cannot be read here yet".into());
+        }
         let address = self.handheld_address()?;
-        let label = self.text(LABEL).to_string();
+        if self.handheld.owned.is_empty() {
+            self.add_handheld()?;
+        }
+        self.save_handheld_details()?;
+        let chosen = self.chosen_handheld().ok_or("Choose a radio first")?;
+        let label = chosen.label();
+        let own = chosen.memory.clone();
+        let others = self.handheld.owned.iter().filter(|o| o.id != chosen.id);
+        let others: Vec<(Image, String)> = others
+            .filter_map(|o| Some((o.memory.clone()?, o.label())))
+            .collect();
         let folder = backup_folder()?;
-        let keep = Box::new(move |image: &Image| back_up(image, &label, &folder));
+        let keep = Box::new(move |image: &Image| {
+            let others = others.iter().map(|(image, label)| (image, label.as_str()));
+            let label = someone_else(image, own.as_ref(), others).unwrap_or(&label);
+            back_up(image, label, &folder)
+        });
         self.handheld.problem = None;
         self.handheld.job = Some((Job::start(address, task, keep), what));
         Ok(())
@@ -592,7 +690,10 @@ impl Station {
                     .into(),
             );
         }
-        self.start_handheld("Read", Task::Read)
+        let sure = self.handheld.sure.clone();
+        self.start_handheld("Read", Task::Read)?;
+        self.handheld.sure = sure.filter(|s| self.handheld.radio.as_ref() == Some(s));
+        Ok(())
     }
 
     /// Puts the changes into the radio.
@@ -642,8 +743,10 @@ impl Station {
         }
         let file = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
         let image = Image::from_file(&file)?;
-        self.handheld.base = Some(image.clone());
+        self.handheld.base = Some(image);
         self.undo_handheld();
+        self.handheld.is_visiting = true;
+        self.handheld.part = Part::Channels;
         Ok(())
     }
 
@@ -666,6 +769,7 @@ impl Station {
 
     /// Opens a channel in the form.
     pub fn choose_channel(&mut self, number: usize) {
+        self.handheld.part = Part::Channels;
         match self.handheld.wanted.is_some() {
             true => {
                 self.fill_channel(number);
@@ -851,10 +955,12 @@ impl Station {
             return self.say(format!("{name} sends nothing that a handheld can hear"));
         }
         self.show(Screen::Handhelds);
+        self.handheld.part = Part::Satellites;
         self.set_option(SATELLITE, name);
         // It may have been kept from the last time.
         self.follow_handheld();
         self.plan_handheld(now());
+        self.open_handheld_page();
         if self.handheld.wanted.is_some() {
             let done = self.add_satellite_channels();
             self.tell(done);
@@ -940,7 +1046,11 @@ impl Station {
         {
             let image = Image::from_file(&file)?;
             let stem = path.file_stem().unwrap_or_default().to_string_lossy();
-            back_up(&image, &stem, &backup_folder()?)?;
+            let label = match self.chosen_handheld() {
+                Some(chosen) => format!("{} {stem}", chosen.code()),
+                None => stem.into(),
+            };
+            back_up(&image, &label, &backup_folder()?)?;
             self.handheld.backups = Some(all_backups());
             return Ok("The memory is with the backups now".into());
         }
@@ -1002,8 +1112,8 @@ impl Station {
             deeds.iter().map(entry).collect()
         };
         vec![
-            self.pictures("Handheld", entries(&DEEDS[..4]), cx),
-            self.pictures("Channels of the handheld", entries(&DEEDS[4..]), cx),
+            self.pictures("Handheld", entries(&DEEDS[..6]), cx),
+            self.pictures("Channels of the handheld", entries(&DEEDS[6..]), cx),
         ]
     }
 
@@ -1042,6 +1152,7 @@ impl Station {
             })
         });
         json!({
+            "radios": self.handheld_list(),
             "says": self.handheld_words(),
             "busy": state.progress().map(|(doing, done)| json!({"doing": doing, "percent": (done * 100.0).round()})),
             "problem": state.problem,
@@ -1132,7 +1243,16 @@ fn timetable(
 /// Name, picture and what it does.
 type Deed = (&'static str, &'static str, fn(&mut Station));
 
-pub const DEEDS: [Deed; 9] = [
+pub const DEEDS: [Deed; 11] = [
+    ("Add a handheld", "plus", |s| {
+        s.show_handhelds();
+        s.add_handheld_here();
+    }),
+    ("Charged today", "power", |s| {
+        s.show_handhelds();
+        let done = s.handheld_charged();
+        s.or_say(done);
+    }),
     ("Read the handheld", "in", |s| {
         s.show_handhelds();
         let done = s.read_handheld();
@@ -1150,6 +1270,7 @@ pub const DEEDS: [Deed; 9] = [
     ("Stop the handheld", "stop", Station::stop_handheld),
     ("Put the satellite into the handheld", "sat", |s| {
         s.show_handhelds();
+        s.handheld.part = Part::Satellites;
         let done = s.add_satellite_channels();
         s.tell(done);
     }),
@@ -1187,6 +1308,8 @@ pub fn deed(name: &str) -> fn(&mut Station) {
 
 pub fn entries(name: &str) -> Option<Vec<&'static str>> {
     Some(match name {
+        KIND => KINDS.to_vec(),
+        LEVEL => LEVELS.to_vec(),
         SATELLITE => satellites(),
         WIDTH => WIDTHS.to_vec(),
         POWER => POWERS.to_vec(),

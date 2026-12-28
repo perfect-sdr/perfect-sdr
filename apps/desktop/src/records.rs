@@ -512,6 +512,8 @@ pub enum Ask {
     ShutDown,
     /// Makes a handheld radio as it was in this backup.
     RestoreHandheld(PathBuf),
+    /// Takes a handheld radio out of the list.
+    RemoveHandheld(String),
     /// Takes them out of the list, by number.
     RemoveSatellites(Vec<u64>),
     DeleteOrbitFile(PathBuf),
@@ -589,6 +591,7 @@ impl Station {
         memories.sort_by(|a, b| (a.0, &a.1.id).cmp(&(b.0, &b.1.id)));
         self.memories = memories.into_iter().map(|m| m.1).collect();
         self.list_folders();
+        self.list_handhelds();
     }
 
     /// Another window of the app, or a service that copies files, may have changed something.
@@ -997,6 +1000,14 @@ impl Station {
                     "Put back",
                 )
             }
+            Some(Ask::RemoveHandheld(id)) => {
+                let radio = self.handhelds().iter().find(|o| o.id == *id);
+                let words = crate::words::raw(radio.map_or(String::new(), |o| o.words()));
+                (
+                    format!("Take {words} out of the list? Its backups stay."),
+                    "Take out",
+                )
+            }
             Some(Ask::Restore(path)) => (
                 format!(
                     "Make the logbook as it was in {}? Contacts that were added since then are deleted, on all your devices.",
@@ -1056,6 +1067,9 @@ impl Station {
             Some(Ask::Online(question)) => self.answer_online(question),
             Some(Ask::ShutDown) => self.shut_down(),
             Some(Ask::RestoreHandheld(path)) => self.restore_handheld(&path),
+            Some(Ask::RemoveHandheld(id)) => self
+                .remove_handheld(&id)
+                .map(|()| "The radio is out of the list. Its backups are still there".into()),
             Some(Ask::RemoveSatellites(numbers)) => self.remove_satellites(&numbers),
             Some(Ask::DeleteOrbitFile(path)) => self.remove_orbit_file(&path),
             None => return,

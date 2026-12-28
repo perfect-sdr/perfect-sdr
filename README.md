@@ -400,9 +400,15 @@ season when the list is opened for the first time and then once a week, and work
 
 ### Handheld radios
 
-The Handhelds screen programs a handheld radio over its cable, without another program. It works with the Baofeng UV-5R and radios of the
-same kind. Plug the cable in, switch the radio on and press **Read**: its channels are listed, and a backup of everything in it is
-saved in Documents, Perfect SDR, Handheld radios. **Put back** in Backups makes the radio as it was then.
+The Handhelds screen is the list of all your handheld radios. Each one has a code for its sticker, such as #001, a name, its model and
+serial number, where it is, and a note. Beside it stands what is in it, when it was read, and its battery. These radios do not tell
+their battery over the cable, so you note it: one press after charging, or the level that the radio shows. The list is on all your
+devices if they are synced. Radios of any maker can be in it.
+
+A Baofeng UV-5R and radios of the same kind are also programmed over their cable, without another program. Plug the cable in, switch
+the radio on and press **Read**: its channels are listed, and a backup of everything in it is saved in Documents, Perfect SDR,
+Handheld radios. Every radio has its own backups, and **Put back** makes it as it was then. If another radio of the list is on the
+cable than the chosen one, the app says so.
 
 - **Channels** are changed in a form: name, receive and send frequency, tones, power and bandwidth. **Write** saves another backup, writes
   only what is different and checks it. A radio with other channels than the one that was read is not touched.
@@ -410,7 +416,7 @@ saved in Documents, Perfect SDR, Handheld radios. **Put back** in Backups makes 
   sending, and with the tone of the repeater. The same row fits every pass. Beside it stands which channel fits when in the next one.
 - **Files** of CHIRP can be read: lists of channels (CSV) and backups of a UV-5R (IMG).
 
-Phones and tablets cannot use the cable. They can use a serial port in the network, and show the channels for a pass.
+Phones and tablets cannot use the cable. They can use a serial port in the network, and show the list, the channels and what fits in a pass.
 
 ### DX spots
 
