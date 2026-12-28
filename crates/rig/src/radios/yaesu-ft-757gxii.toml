@@ -1,0 +1,92 @@
+# SPDX-License-Identifier: MPL-2.0
+# Asked for its state it sends 75 bytes: flags, the frequency, both VFOs and all memories. From the manual of the
+# FT-757GXII. It is keyed by a pin of its socket, not by a command.
+
+name = "FT-757GXII"
+maker = "Yaesu"
+protocol = "five"
+baud = [4800]
+two_stop_bits = true
+ready = true
+step = 10
+keyed_by_wire = true
+check = "00 00 00 00 10"
+
+[modes]
+LSB = "00"
+USB = "01"
+CW = "02"
+CW-N = "03"
+AM = "04"
+FM = "05"
+
+[item.a]
+ask = "00 00 00 00 10"
+answer = "{?:5} {f:4} {?:66}"
+set = "{f:4} 0A"
+scale = 10
+
+[item.b]
+ask = "00 00 00 00 10"
+answer = "{?:15} {f:4} {?:56}"
+set = ["00 00 00 01 05", "{f:4} 0A"]
+back = "00 00 00 00 05"
+scale = 10
+
+[item.mode]
+ask = "00 00 00 00 10"
+answer = "{?:9} {c:1} {?:65}"
+set = "00 00 00 {c:1} 0C"
+
+[item.split]
+ask = "00 00 00 00 10"
+answer = "{bit:1} {?:74}"
+on = "00 00 00 01 01"
+off = "00 00 00 00 01"
+
+[item.vfo]
+options = [["A", "00"], ["B", "01"]]
+heard = [["A", "00"], ["B", "08"]]
+ask = "00 00 00 00 10"
+answer = "{mask:08} {?:74}"
+set = "00 00 00 {c:1} 05"
+
+[item.lock]
+ask = "00 00 00 00 10"
+answer = "{bit:0} {?:74}"
+on = "00 00 00 01 04"
+off = "00 00 00 00 04"
+
+[item.rit]
+label = "Clarifier"
+ask = "00 00 00 00 10"
+answer = "{bit:2} {?:74}"
+on = "00 00 00 01 09"
+off = "00 00 00 00 09"
+
+[item.band_up]
+set = "00 00 00 00 07"
+
+[item.band_down]
+set = "00 00 00 00 08"
+
+[item.memory]
+range = [0, 9]
+ask = "00 00 00 00 10"
+answer = "{?:4} {x:1} {?:70}"
+set = "00 00 00 {x:1} 02"
+
+[item.to_memory]
+takes = "memory"
+set = "00 00 00 {x:1} 03"
+
+[item.from_memory]
+takes = "memory"
+set = "00 00 00 {x:1} 06"
+
+# From 0 to 15. S9 is taken to be where the newer ones have it.
+[item.s]
+when = "receiving"
+ask = "00 00 00 01 10"
+answer = "{low}"
+table = [[0, -54], [9, 0], [15, 60]]

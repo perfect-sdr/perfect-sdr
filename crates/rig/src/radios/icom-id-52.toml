@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MPL-2.0
+# No list of its commands was at hand, it is taken for one like its predecessor.
+base = "icom-id-51"
+name = "ID-52"
+address = 0xA6

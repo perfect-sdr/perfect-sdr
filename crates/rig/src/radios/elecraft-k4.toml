@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MPL-2.0
 base = "elecraft"
-name = "K4"
+name = "K4, K4D, K4HD"
 baud = [115200, 38400]
 # Takes the same commands over the network.
 port = 9200

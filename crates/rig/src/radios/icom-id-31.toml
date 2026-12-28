@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: MPL-2.0
+# One band only. No list of its commands was at hand, it is taken for one like the ID-51.
+base = "icom-id-51"
+name = "ID-31"
+address = 0x84
+without = ["main_sub", "dual_watch", "att"]

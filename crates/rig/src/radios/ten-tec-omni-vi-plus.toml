@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: MPL-2.0
+base = "ten-tec-omni-vi"
+name = "Omni VI Plus"
+
+[item.a]
+set = "05 {f}"
+
+[item.b]
+set = ["07 01", "05 {f}"]
+
+[item.filter]
+with_mode = true
+options = [["2.4 kHz", "02"], ["1.8 kHz", "03"], ["500 Hz", "04"], ["250 Hz", "05"]]
+ask = "04"
+answer = "04 {?} {c:1}"
+set = "06 {c:1} {c:1}"

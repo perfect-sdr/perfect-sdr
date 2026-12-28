@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: MPL-2.0
+base = "yaesu-ft-900"
+name = "FT-890"
+
+# The manual gives the codes for on and off the other way round than those of all its relatives, so it is only shown.
+[item.split]
+on = []
+off = []
+
+[item.rit_clear]
+set = "00 00 00 FF 09"
+
+[item.memory]
+range = [1, 32]
+
+[item.repeater_offset]
+range = [0, 200000]

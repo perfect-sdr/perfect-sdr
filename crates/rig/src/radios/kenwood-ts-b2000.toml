@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
+# The TS-2000 without a front panel.
+base = "kenwood-ts-2000"
+name = "TS-B2000"

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MPL-2.0
 base = "icom"
-name = "IC-775"
+name = "IC-775, IC-775DSP"
 address = 0x46
 without = ["s", "power_out", "swr", "alc", "af", "rf", "squelch", "nr_level", "power", "mic", "pitch", "speed", "compression", "nb_level", "monitor_level", "preamp", "agc", "nb", "nr", "notch", "compressor", "monitor", "vox", "break_in", "tuner", "tune", "busy", "vox_gain", "anti_vox", "break_in_delay", "notch_hz", "manual_notch", "twin_peak", "width", "agc_time", "tone", "tone_squelch", "dcs", "tone_hz", "tone_squelch_hz", "dcs_code", "att", "vfo", "b", "repeater_shift", "repeater_offset"]
 

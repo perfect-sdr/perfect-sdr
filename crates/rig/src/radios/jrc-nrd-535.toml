@@ -1,0 +1,95 @@
+# SPDX-License-Identifier: MPL-2.0
+# From its manual. It only listens to the computer after H1, and locks most of its knobs meanwhile.
+name = "NRD-535"
+maker = "JRC"
+protocol = "text"
+end = "\r"
+baud = [4800]
+receiver = true
+leave = ["H0\r"]
+check = "H1\rI1\r"
+
+[modes]
+RTTY = "0"
+CW = "1"
+USB = "2"
+LSB = "3"
+AM = "4"
+FM = "5"
+FAX = "6"
+ECSS-U = "7"
+ECSS-L = "8"
+
+# I1 asks for the state, and from then on it tells every change by itself.
+[item.a]
+ask = "I1\r"
+answer = "I{?:3}{n:8}{?}\r"
+set = "F{n:8}\r"
+
+[item.mode]
+ask = "I1\r"
+answer = "I{?:2}{c:1}{?:9}\r"
+set = "D{c:1}\r"
+
+[item.att]
+options = [["Off", "0"], ["20 dB", "1"]]
+ask = "I1\r"
+answer = "I{c:1}{?:11}\r"
+set = "A{c:1}\r"
+
+[item.filter]
+options = [["Wide", "0"], ["Mid", "1"], ["Narrow", "2"], ["Auxiliary", "3"]]
+ask = "I1\r"
+answer = "I{?}{c:1}{?:10}\r"
+set = "B{c:1}\r"
+
+[item.agc]
+options = [["Slow", "0"], ["Fast", "1"], ["Off", "2"]]
+ask = "I1\r"
+answer = "I{?:11}{c:1}\r"
+set = "G{c:1}\r"
+
+# It counts down as the signal gets stronger.
+[item.s]
+ask = "M\r"
+answer = "M{n:3}\r"
+table = [[72, 50], [81, 30], [93, 10], [100, 0], [106, -12], [118, -24]]
+
+[item.busy]
+codes = ["1", "0"]
+ask = "Q\r"
+answer = "Q{c:1}\r"
+
+[item.nb]
+kind = "choice"
+options = [["Off", "0"], ["1", "1"], ["2", "2"]]
+set = "N{c:1}\r"
+
+[item.shift]
+label = "Passband"
+range = [-2000, 2000]
+step = 10
+set = "P{s:5}\r"
+
+[item.width]
+range = [500, 2400]
+step = 10
+set = "W{n:4}\r"
+
+[item.pitch]
+label = "BFO"
+range = [-5000, 5000]
+step = 10
+set = "U2{s:5}\r"
+
+[item.tuning_step]
+options = [["1 Hz", "0"], ["10 Hz", "1"], ["100 Hz", "2"]]
+set = "V{c:1}\r"
+
+# Recalled like any other: it only changes the number, not what is heard.
+[item.memory]
+range = [0, 199]
+set = "C{n:3}\r"
+
+[item.to_memory]
+set = "E1\r"

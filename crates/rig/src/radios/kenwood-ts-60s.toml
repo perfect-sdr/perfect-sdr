@@ -1,0 +1,3 @@
+# SPDX-License-Identifier: MPL-2.0
+base = "kenwood-ts-50s"
+name = "TS-60S"

@@ -1,0 +1,99 @@
+# SPDX-License-Identifier: MPL-2.0
+# From the manual of the FT-736R. It does not say on which frequency it is, only how strong the signal is.
+
+name = "FT-736R"
+maker = "Yaesu"
+protocol = "five"
+baud = [4800]
+two_stop_bits = true
+ready = true
+step = 10
+gap = 50
+check = "00 00 00 00 E7"
+# It only listens after it was told that a computer is there.
+begin = "00 00 00 00 00"
+leave = "00 00 00 00 80"
+# The commands that key it, and those that send a call and a message.
+transmits = ["08", "0D", "46", "56", "66", "76"]
+
+[modes]
+LSB = "00"
+USB = "01"
+CW = "02"
+CW-N = "82"
+FM = "08"
+FM-N = "88"
+
+# Above 1200 MHz the first digit is C for 12.
+[item.a]
+set = "{fb:4} 01"
+scale = 10
+
+[item.mode]
+set = "{c:1} 00 00 00 07"
+
+[item.ptt]
+on = "00 00 00 00 08"
+off = "00 00 00 00 88"
+
+[item.satellite]
+label = "Full duplex"
+on = "00 00 00 00 0E"
+off = "00 00 00 00 8E"
+
+[item.b]
+label = "Duplex transmit frequency"
+set = "{fb:4} 2E"
+scale = 10
+
+[item.b_mode]
+label = "Duplex transmit mode"
+set = "{c:1} 00 00 00 27"
+
+[item.sub]
+label = "Duplex receive frequency"
+set = "{fb:4} 1E"
+scale = 10
+
+[item.sub_mode]
+kind = "choice"
+label = "Duplex receive mode"
+options = [["LSB", "00"], ["USB", "01"], ["CW", "02"], ["CW-N", "82"], ["FM", "08"], ["FM-N", "88"]]
+set = "{c:1} 00 00 00 17"
+
+# From 30 to AD, which are 48 and 173. S9 is taken to be in the middle.
+[item.s]
+when = "receiving"
+ask = "00 00 00 00 F7"
+answer = "{x:1} {?:3} F7"
+table = [[48, -54], [110, 0], [173, 60]]
+
+[item.busy]
+codes = ["0", "1"]
+ask = "00 00 00 00 E7"
+answer = "{bit:7} {?:3} E7"
+
+[item.repeater_shift]
+options = [["Simplex", "88"], ["-", "09"], ["+", "49"]]
+set = "00 00 00 00 {c:1}"
+
+[item.repeater_offset]
+set = "{b:4} F9"
+scale = 10
+range = [0, 99999990]
+step = 1000
+
+[item.tone]
+kind = "choice"
+options = [["Off", "8A"], ["Encode", "4A"], ["Encode and decode", "0A"]]
+set = "00 00 00 00 {c:1}"
+
+[item.tone_hz]
+options = [
+    ["67.0 Hz", "3E"], ["71.9 Hz", "3D"], ["77.0 Hz", "3C"], ["82.5 Hz", "3B"], ["88.5 Hz", "3A"], ["94.8 Hz", "39"], ["100.0 Hz", "38"], ["103.5 Hz", "37"],
+    ["107.2 Hz", "36"], ["110.9 Hz", "35"], ["114.8 Hz", "34"], ["118.8 Hz", "33"], ["123.0 Hz", "32"], ["127.3 Hz", "31"], ["131.8 Hz", "30"], ["136.5 Hz", "2F"],
+    ["141.3 Hz", "2E"], ["146.2 Hz", "2D"], ["151.4 Hz", "2C"], ["156.7 Hz", "2B"], ["162.2 Hz", "2A"], ["167.9 Hz", "29"], ["173.8 Hz", "28"], ["179.9 Hz", "27"],
+    ["186.2 Hz", "26"], ["192.8 Hz", "25"], ["203.5 Hz", "24"], ["210.7 Hz", "23"], ["218.1 Hz", "22"], ["225.7 Hz", "21"], ["233.6 Hz", "20"], ["241.8 Hz", "1F"],
+    ["250.3 Hz", "1E"],
+]
+set = "{c:1} 00 00 00 FA"

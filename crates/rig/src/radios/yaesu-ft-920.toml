@@ -1,0 +1,166 @@
+# SPDX-License-Identifier: MPL-2.0
+# Records of 14 bytes, one for each VFO. From the manual of the FT-920. Its table has no command to transmit, so that takes
+# a cable.
+
+name = "FT-920"
+maker = "Yaesu"
+protocol = "five"
+baud = [4800]
+two_stop_bits = true
+ready = true
+step = 10
+keyed_by_wire = true
+check = "00 00 00 03 10"
+# The commands that start the antenna tuner and the keyer.
+transmits = ["82", "70"]
+
+[modes]
+LSB = "00"
+USB = "01"
+CW = "02"
+CW-R = "03"
+AM = "04"
+FM = "06"
+FM-N = "07"
+DATA-L = "08"
+DATA-U = "0A"
+DATA-FM = "0B"
+
+[heard_modes]
+LSB = "00 00 -"
+USB = "00 40 -"
+CW = "01 40 -"
+CW-R = "01 00 -"
+AM = "02 - -"
+FM = "03 - 00"
+FM-N = "03 - 80"
+DATA-L = "04 - -"
+DATA-U = "05 - -"
+DATA-FM = "06 - -"
+
+[item.a]
+ask = "00 00 00 03 10"
+answer = "{?} {x:4} {?:23}"
+set = "{f:4} 0A"
+scale = 10
+
+[item.b]
+ask = "00 00 00 03 10"
+answer = "{?:15} {x:4} {?:9}"
+set = "{f:4} 8A"
+scale = 10
+
+[item.mode]
+ask = ["00 00 00 03 10", "00 00 00 03 10", "00 00 00 03 10"]
+answer = ["{?:7} {mask:07} {?:20}", "{?:7} {mask:40} {?:20}", "{?:7} {mask:80} {?:20}"]
+set = "00 00 00 {c:1} 0C"
+
+[item.split]
+ask = "00 00 00 01 FA"
+answer = "{bit:0} {?:7}"
+on = "00 00 00 01 01"
+off = "00 00 00 00 01"
+
+[item.busy]
+when = "receiving"
+codes = ["1", "0"]
+ask = "00 00 00 01 FA"
+answer = "{?:2} {bit:4} {?:5}"
+
+[item.tuner]
+ask = "00 00 00 01 FA"
+answer = "{?:2} {bit:1} {?:5}"
+on = "00 00 00 01 81"
+off = "00 00 00 00 81"
+
+[item.filter]
+options = [["Wide", "00"], ["Narrow", "02"]]
+heard = [["Wide", "00"], ["Narrow", "80"]]
+ask = "00 00 00 03 10"
+answer = "{?:7} {mask:80} {?:20}"
+set = "00 00 00 {c:1} 8C"
+
+[item.rit]
+label = "Clarifier"
+ask = "00 00 00 03 10"
+answer = "{?:8} {bit:1} {?:19}"
+on = "00 00 00 01 09"
+off = "00 00 00 00 09"
+
+[item.xit]
+label = "Clarifier while transmitting"
+ask = "00 00 00 03 10"
+answer = "{?:8} {bit:0} {?:19}"
+on = "00 00 00 81 09"
+off = "00 00 00 80 09"
+
+[item.rit_clear]
+set = "00 00 00 FF 09"
+
+[item.rit_offset]
+label = "Clarifier offset"
+ask = "00 00 00 03 10"
+answer = "{?:5} {sx:2} {?:21}"
+heard_scale = 1
+set = "{f-:3} FF 09"
+scale = 10
+range = [-9990, 9990]
+step = 10
+
+[item.tone_hz]
+options = [
+    ["Off", "00"], ["67.0 Hz", "01"], ["69.3 Hz", "02"], ["71.9 Hz", "03"], ["74.4 Hz", "04"], ["77.0 Hz", "05"], ["79.7 Hz", "06"], ["82.5 Hz", "07"],
+    ["85.4 Hz", "08"], ["88.5 Hz", "09"], ["91.5 Hz", "0A"], ["94.8 Hz", "0B"], ["97.4 Hz", "0C"], ["100.0 Hz", "0D"], ["103.5 Hz", "0E"], ["107.2 Hz", "0F"],
+    ["110.9 Hz", "10"], ["114.8 Hz", "11"], ["118.8 Hz", "12"], ["123.0 Hz", "13"], ["127.3 Hz", "14"], ["131.8 Hz", "15"], ["136.5 Hz", "16"], ["141.3 Hz", "17"],
+    ["146.2 Hz", "18"], ["151.4 Hz", "19"], ["156.7 Hz", "1A"], ["162.2 Hz", "1B"], ["167.9 Hz", "1C"], ["173.8 Hz", "1D"], ["179.9 Hz", "1E"], ["186.2 Hz", "1F"],
+    ["192.8 Hz", "20"], ["203.5 Hz", "21"], ["210.7 Hz", "22"], ["218.1 Hz", "23"], ["225.7 Hz", "24"], ["233.6 Hz", "25"], ["241.8 Hz", "26"], ["250.3 Hz", "27"],
+    ["1750 Hz", "28"],
+]
+ask = "00 00 00 03 10"
+answer = "{?:11} {c:1} {?:16}"
+set = "00 00 00 {c:1} 90"
+
+[item.vfo]
+ask = "00 00 00 01 FA"
+answer = "{bit:4} {?:7}"
+options = [["A", "00"], ["B", "01"]]
+set = "00 00 00 {c:1} 05"
+
+[item.tune]
+sends = true
+set = "00 00 00 00 82"
+
+[item.repeater_shift]
+options = [["Simplex", "00"], ["-", "01"], ["+", "02"]]
+set = "00 00 00 {c:1} 84"
+
+[item.memory]
+range = [1, 99]
+set = "00 00 00 {x:1} 02"
+
+[item.to_memory]
+takes = "memory"
+set = "00 00 00 {x:1} 03"
+
+[item.from_memory]
+takes = "memory"
+set = "00 00 00 {x:1} 06"
+
+# The manual gives the end of the scale, 240, but not where S9 is. That is taken from the middle of the printed scale.
+[item.s]
+when = "receiving"
+ask = "00 00 00 00 F7"
+answer = "{x:1} {?:4}"
+table = [[0, -54], [120, 0], [240, 60]]
+
+[item.power_out]
+when = "sending"
+ask = "00 00 00 00 F7"
+answer = "{x:1} {?:4}"
+table = [[0, 0], [240, 100]]
+
+[item.alc]
+when = "sending"
+ask = "00 00 00 00 F7"
+answer = "{?} {x:1} {?:3}"
+table = [[0, 0], [240, 100]]

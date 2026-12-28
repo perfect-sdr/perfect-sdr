@@ -516,8 +516,6 @@ fn two_lines(name: impl Into<SharedString>, about: impl Into<SharedString>) -> D
         )
 }
 
-/// Shows everything about each contact in the list of a computer.
-
 /// The marks at both sides of a value that opens more.
 const MORE: &str = "\u{203a}";
 const DOWN: &str = "\u{25be}";

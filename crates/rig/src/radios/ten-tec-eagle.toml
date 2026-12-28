@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: MPL-2.0
+# From the programmer's reference guide of the Argonaut VI, which says what the Eagle has too.
+base = "ten-tec-orion"
+name = "Eagle"
+baud = [57600]
+transmits = ["*TK"]
+without = ["mic", "monitor_level", "compression", "speed", "pitch", "shift", "rit_offset", "xit_offset", "att", "vox", "tuner", "tune", "lock", "squelch", "af", "rf"]
+
+# In dBm.
+[item.s]
+answer = "@SRM{s}{*}"
+table = [[-127, -54], [-73, 0], [-13, 60]]
+
+# These two follow their knobs only.
+[item.rf]
+ask = "?RMG\r"
+answer = "@RMG{n}\r"
+range = [0, 100]
+
+[item.shift]
+label = "Passband"
+ask = "?RMP\r"
+answer = "@RMP{s}\r"
+range = [-8192, 8192]
+
+[item.rit_offset]
+ask = "?RMR\r"
+answer = "@RMR{s}\r"
+range = [-8192, 8192]
+
+[item.agc]
+options = [["Fast", "F"], ["Mid", "M"], ["Slow", "S"]]
+
+[item.width]
+range = [100, 15000]
+
+[item.notch]
+ask = "?RMNA\r"
+answer = "@RMNA{c:1}\r"
+set = "*RMNA{c:1}\r"
+
+[item.nr]
+kind = "level"
+range = [0, 9]
+ask = "?RMNN\r"
+answer = "@RMNN{n}\r"
+set = "*RMNN{n}\r"
+
+[item.nb]
+kind = "level"
+range = [0, 9]
+ask = "?RMNB\r"
+answer = "@RMNB{n}\r"
+set = "*RMNB{n}\r"

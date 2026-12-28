@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: MPL-2.0
+# A receiver with the commands of the TS-440S, over the interface IF-232C. It does not tell how strong a signal is.
+base = "kenwood"
+name = "R-5000"
+baud = [4800]
+two_stop_bits = true
+receiver = true
+without = ["ptt", "split", "power_out", "af", "rf", "squelch", "power", "mic", "speed", "nr", "nb", "vox", "compressor", "preamp", "att", "morse", "xit", "s"]

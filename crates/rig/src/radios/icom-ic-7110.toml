@@ -1,0 +1,104 @@
+# SPDX-License-Identifier: MPL-2.0
+# From its CI-V reference guide.
+base = "icom-modern"
+name = "IC-7110"
+address = 0xBA
+without = ["swap", "equal", "voice_memory"]
+
+[modes]
+WFM = "06 00"
+DV = "17 00"
+
+[item.att]
+options = [["Off", "00"], ["10 dB", "10"], ["20 dB", "20"]]
+
+[item.amps]
+when = "sending"
+table = [[0, 0], [96, 10], [241, 25]]
+ask = "15 16"
+answer = "15 16 {b:2}"
+
+[item.comp]
+when = "sending"
+table = [[0, 0], [130, 15], [210, 30]]
+ask = "15 14"
+answer = "15 14 {b:2}"
+
+[item.equal]
+set = "07 A0"
+
+[item.swap]
+label = "Swap the bands"
+set = "07 B0"
+
+[item.main_sub]
+options = [["Main", "00"], ["Sub", "01"]]
+ask = "07 D2"
+answer = "07 D2 {c:1}"
+set = "07 D2 {c:1}"
+
+[item.dual_watch]
+ask = "16 59"
+answer = "16 59 {c:1}"
+set = "16 59 {c:1}"
+
+[item.apf]
+kind = "choice"
+options = [["Off", "00"], ["Wide", "01"], ["Mid", "02"], ["Narrow", "03"]]
+ask = "16 32"
+answer = "16 32 {c:1}"
+set = "16 32 {c:1}"
+
+[item.filter_shape]
+label = "Filter shape"
+kind = "choice"
+options = [["Sharp", "00"], ["Soft", "01"]]
+ask = "16 56"
+answer = "16 56 {c:1}"
+set = "16 56 {c:1}"
+
+[item.notch_width]
+label = "Manual notch width"
+kind = "choice"
+options = [["Wide", "00"], ["Mid", "01"], ["Narrow", "02"]]
+ask = "16 57"
+answer = "16 57 {c:1}"
+set = "16 57 {c:1}"
+
+[item.tx_width]
+label = "Transmit filter"
+kind = "choice"
+options = [["Wide", "00"], ["Mid", "01"], ["Narrow", "02"]]
+ask = "16 58"
+answer = "16 58 {c:1}"
+set = "16 58 {c:1}"
+
+[item.tx_block]
+label = "Never transmit"
+kind = "switch"
+ask = "16 66"
+answer = "16 66 {c:1}"
+set = "16 66 {c:1}"
+
+[item.tuning_step]
+options = [
+    ["Off", "00"], ["100 Hz", "01"], ["500 Hz", "02"], ["1 kHz", "03"], ["5 kHz", "04"], ["6.25 kHz", "05"], ["8.33 kHz", "06"],
+    ["9 kHz", "07"], ["10 kHz", "08"], ["12.5 kHz", "09"], ["20 kHz", "10"], ["25 kHz", "11"], ["50 kHz", "12"], ["100 kHz", "13"],
+]
+
+[item.repeater_shift]
+options = [["Simplex", "10"], ["-", "11"], ["+", "12"]]
+ask = "0F"
+answer = "0F {c:1}"
+set = "0F {c:1}"
+
+[item.repeater_offset]
+ask = "0C"
+answer = "0C {f:3}"
+set = "0D {f:3}"
+scale = 100
+range = [0, 99999900]
+step = 1000
+
+[item.scan]
+options = [["Off", "00"], ["Memories or between two ends", "01"], ["Between two ends", "02"], ["Around the frequency", "03"], ["Memories", "22"], ["Selected memories", "23"], ["Modes", "24"]]

@@ -1,0 +1,76 @@
+# SPDX-License-Identifier: MPL-2.0
+# From its programmer's reference guide.
+base = "ten-tec-eagle"
+name = "Argonaut VI"
+only_these_modes = true
+
+# It has one kind of Morse only, the lower one.
+[modes]
+USB = "0"
+LSB = "1"
+CW = "3"
+AM = "4"
+
+[item.power]
+range = [0, 10]
+
+[item.power_out]
+range = [0, 10]
+
+[item.width]
+range = [100, 6000]
+
+[item.lock]
+on = "*AL\r"
+off = "*AU\r"
+
+[item.speed]
+ask = "?CS\r"
+answer = "@CS{n}\r"
+set = "*CS{n}\r"
+range = [5, 50]
+
+[item.pitch]
+ask = "?CT\r"
+answer = "@CT{n}\r"
+set = "*CT{n}\r"
+range = [400, 1000]
+step = 10
+
+[item.monitor_level]
+ask = "?CV\r"
+answer = "@CV{n}\r"
+set = "*CV{n}\r"
+range = [0, 100]
+
+[item.break_in_delay]
+unit = "%"
+ask = "?CQ\r"
+answer = "@CQ{n}\r"
+set = "*CQ{n}\r"
+range = [0, 100]
+
+[item.weight]
+label = "Morse weight"
+kind = "level"
+unit = "%"
+ask = "?CW\r"
+answer = "@CW{n}\r"
+set = "*CW{n}\r"
+range = [0, 25]
+
+[item.memory]
+range = [1, 100]
+set = "*KRA{n}\r"
+
+[item.memory_up]
+of = "memory"
+by = 1
+
+[item.memory_down]
+of = "memory"
+by = -1
+
+[item.to_memory]
+takes = "memory"
+set = "*KWA{n}\r"

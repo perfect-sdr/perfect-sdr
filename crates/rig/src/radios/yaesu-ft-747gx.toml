@@ -1,0 +1,101 @@
+# SPDX-License-Identifier: MPL-2.0
+# Asked for its state it always sends all of it, 345 bytes: flags, the frequency, both VFOs, the memory, the mode, and all
+# memories. From the manual of the FT-747GX. It tunes in steps of 25 Hz.
+
+name = "FT-747GX"
+maker = "Yaesu"
+protocol = "five"
+baud = [4800]
+two_stop_bits = true
+ready = true
+step = 25
+gap = 50
+check = "00 00 00 00 10"
+# The command that keys it.
+transmits = "01 0F"
+
+[modes]
+LSB = "00"
+USB = "01"
+CW = "02"
+CW-N = "03"
+AM = "04"
+AM-N = "05"
+FM = "06"
+FM-N = "07"
+
+[heard_modes]
+LSB = "10"
+USB = "08"
+CW = "04"
+CW-N = "84"
+AM = "02"
+AM-N = "82"
+FM = "01"
+FM-N = "81"
+
+[item.a]
+ask = "00 00 00 00 10"
+answer = "{?:2} {b:4} {?:339}"
+heard_scale = 1
+set = "{f:4} 0A"
+scale = 10
+
+[item.b]
+ask = "00 00 00 00 10"
+answer = "{?:17} {b:4} {?:324}"
+heard_scale = 1
+set = ["00 00 00 01 05", "{f:4} 0A"]
+back = "00 00 00 00 05"
+scale = 10
+
+[item.mode]
+ask = "00 00 00 00 10"
+answer = "{?:24} {mask:9F} {?:320}"
+set = "00 00 00 {c:1} 0C"
+
+[item.ptt]
+ask = "00 00 00 00 10"
+answer = "{bit:5} {?:344}"
+on = "00 00 00 01 0F"
+off = "00 00 00 00 0F"
+
+[item.split]
+ask = "00 00 00 00 10"
+answer = "{bit:1} {?:344}"
+on = "00 00 00 01 01"
+off = "00 00 00 00 01"
+
+[item.vfo]
+options = [["A", "00"], ["B", "01"]]
+heard = [["A", "00"], ["B", "08"]]
+ask = "00 00 00 00 10"
+answer = "{mask:08} {?:344}"
+set = "00 00 00 {c:1} 05"
+
+[item.lock]
+ask = "00 00 00 00 10"
+answer = "{bit:0} {?:344}"
+on = "00 00 00 01 04"
+off = "00 00 00 00 04"
+
+[item.rit]
+label = "Clarifier"
+ask = "00 00 00 00 10"
+answer = "{bit:2} {?:344}"
+on = "00 00 00 01 09"
+off = "00 00 00 00 09"
+
+[item.memory]
+range = [0, 19]
+ask = "00 00 00 00 10"
+answer = "{?:23} {x:1} {?:321}"
+set = "00 00 00 {x:1} 02"
+
+[item.to_memory]
+takes = "memory"
+set = "00 00 00 {x:1} 03"
+
+[item.from_memory]
+takes = "memory"
+set = "00 00 00 {x:1} 06"

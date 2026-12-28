@@ -1,0 +1,97 @@
+# SPDX-License-Identifier: MPL-2.0
+# It repeats every command and does it once that was confirmed. Then it sends its state, the table of the manual from
+# the last byte to the first. From the manual of the FT-767GX. It is keyed by a pin of its socket, not by a command.
+
+name = "FT-767GX"
+maker = "Yaesu"
+protocol = "five"
+baud = [4800]
+two_stop_bits = true
+ready = true
+step = 10
+keyed_by_wire = true
+confirm = "00 00 00 00 0B"
+check = "00 00 00 00 01"
+# A computer is there, and is gone.
+begin = "00 00 00 00 00"
+leave = "00 00 00 01 00"
+
+[modes]
+LSB = "10"
+USB = "11"
+CW = "12"
+AM = "13"
+FM = "14"
+FSK = "15"
+
+[heard_modes]
+LSB = "00"
+USB = "01"
+CW = "02"
+AM = "03"
+FM = "04"
+FSK = "05"
+
+[item.a]
+ask = "00 00 00 00 01"
+answer = "{?:81} {f:4} {?}"
+set = "{f:4} 08"
+scale = 10
+
+[item.b]
+ask = "00 00 00 00 01"
+answer = "{?:62} {f:4} {?:20}"
+set = ["00 00 00 01 09", "{f:4} 08"]
+back = "00 00 00 00 09"
+scale = 10
+
+[item.mode]
+ask = "00 00 00 00 01"
+answer = "{?:79} {mask:07} {?:6}"
+set = "00 00 00 {c:1} 0A"
+
+[item.split]
+ask = "00 00 00 00 01"
+answer = "{?:85} {bit:3}"
+toggle = "00 00 00 30 0A"
+
+[item.rit]
+label = "Clarifier"
+ask = "00 00 00 00 01"
+answer = "{?:85} {bit:6}"
+toggle = "00 00 00 40 0A"
+
+[item.vfo]
+options = [["A", "00"], ["B", "01"], ["Memory", "02"]]
+heard = [["A", "00"], ["B", "10"], ["Memory", "20"], ["Memory", "30"]]
+ask = "00 00 00 00 01"
+answer = "{?:85} {mask:30}"
+set = "00 00 00 {c:1} 09"
+
+[item.band_up]
+set = "00 00 00 00 06"
+
+[item.band_down]
+set = "00 00 00 00 07"
+
+[item.memory]
+range = [0, 9]
+ask = "00 00 00 00 01"
+answer = "{?:78} {x:1} {?:7}"
+set = "00 00 00 {x:1} 0A"
+
+[item.to_memory]
+set = "00 00 00 60 0A"
+
+[item.from_memory]
+set = "00 00 00 50 0A"
+
+[item.tone_hz]
+options = [
+    ["67.0 Hz", "70 06"], ["71.9 Hz", "19 07"], ["77.0 Hz", "70 07"], ["82.5 Hz", "25 08"], ["88.5 Hz", "85 08"], ["94.8 Hz", "48 09"], ["100.0 Hz", "00 10"], ["103.5 Hz", "35 10"],
+    ["107.2 Hz", "72 10"], ["110.9 Hz", "09 11"], ["114.8 Hz", "48 11"], ["118.8 Hz", "88 11"], ["123.0 Hz", "30 12"], ["127.3 Hz", "73 12"], ["131.8 Hz", "18 13"], ["136.5 Hz", "65 13"],
+    ["141.3 Hz", "13 14"], ["146.2 Hz", "62 14"], ["151.4 Hz", "14 15"], ["156.7 Hz", "67 15"], ["162.2 Hz", "22 16"], ["167.9 Hz", "79 16"], ["173.8 Hz", "38 17"], ["179.9 Hz", "99 17"],
+    ["186.2 Hz", "62 18"], ["192.8 Hz", "28 19"], ["203.5 Hz", "35 20"], ["210.7 Hz", "07 21"], ["218.1 Hz", "81 21"], ["225.7 Hz", "57 22"], ["233.6 Hz", "36 23"], ["241.8 Hz", "18 24"],
+    ["250.3 Hz", "03 25"],
+]
+set = "00 00 {c:1} {c:1} 0C"

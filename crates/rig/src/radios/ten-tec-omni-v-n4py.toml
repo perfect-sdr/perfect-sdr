@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: MPL-2.0
+# The Omni V with the newer program in its memory. Only the commands other programs use for it are certain.
+name = "Omni V (V.9)"
+maker = "Ten-Tec"
+protocol = "civ"
+address = 0x1E
+baud = [1200, 9600, 19200, 4800, 2400]
+check = "03"
+step = 10
+keyed_by_wire = true
+transmits = []
+
+[modes]
+LSB = "00"
+USB = "01"
+AM = "02"
+CW = "03"
+FM = "05"
+FSK = "07"
+
+[item.a]
+ask = "03"
+answer = "03 {f}"
+set = "05 {f:4}"
+
+[item.mode]
+ask = "04"
+answer = "04 {c:1} {*}"
+set = "06 {c:1}"

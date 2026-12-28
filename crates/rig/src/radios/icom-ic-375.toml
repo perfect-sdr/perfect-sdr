@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
+base = "icom-ic-275"
+name = "IC-375"
+address = 0x12

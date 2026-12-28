@@ -168,12 +168,18 @@ fn home(name: &str) -> &'static str {
         "rit" | "xit" | "rit_offset" | "rit_clear" | "vfo" | "lock" | "band" | "band_up"
         | "band_down" => "Tuning",
         "busy" | "beat_cancel" | "balance" | "voice_squelch" | "ip_plus" | "digisel"
-        | "digisel_shift" | "diversity" | "rx_antenna" => "Sound",
-        "twin_peak" | "narrow" | "rtty_filter" | "essb" => "Filter",
-        "voice_memory" | "carrier" | "drive" | "power_on" | "power_off" => "Transmit",
-        "zero_beat" | "break_in_delay" | "cw_memory" => "Morse code",
+        | "digisel_shift" | "diversity" | "rx_antenna" | "mute" | "phones" | "strength"
+        | "line_gain" | "dig_gain" | "rx_tone" => "Sound",
+        "twin_peak" | "second_filter" | "narrow" | "rtty_filter" | "essb" => "Filter",
+        "voice_memory" | "position_sent" | "tune_power" | "carrier" | "drive" | "power_on"
+        | "power_off" => "Transmit",
+        "zero_beat" | "weight" | "spot" | "spot_level" | "break_in_delay" | "cw_memory" => {
+            "Morse code"
+        }
         "satellite" | "sync" | "clarifier" | "fast_step" | "quick_split" | "tf_set" | "afc"
         | "dual_watch" => "Tuning",
+        "full_duplex" | "b_mode" => "Tuning",
+        "digital_squelch" | "digital_squelch_code" => "Repeater",
         "quick_store" | "quick_recall" | "vfo_memory" => "Memories",
         _ if part(&["scope"]) => "Spectrum",
         _ if part(&["notch", "nb", "nr", "dnr", "dnf", "anf", "beat", "bc"]) => "Noise",

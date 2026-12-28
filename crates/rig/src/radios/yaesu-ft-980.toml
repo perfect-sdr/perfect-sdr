@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: MPL-2.0
+# The first radio of this kind. It confirms like the FT-767GX and sends 148 bytes. Its manual does not explain them, so
+# there is only what other programs were seen to use: the frequency and the mode.
+
+name = "FT-980"
+maker = "Yaesu"
+protocol = "five"
+baud = [4800]
+two_stop_bits = true
+ready = true
+step = 10
+keyed_by_wire = true
+confirm = "00 00 00 00 0B"
+check = "00 00 00 00 00"
+leave = "00 00 00 01 00"
+
+[modes]
+LSB = "10"
+USB = "11"
+CW = "12"
+CW-N = "13"
+AM = "14"
+AM-N = "15"
+FSK = "16"
+FM = "17"
+
+[heard_modes]
+LSB = "00"
+USB = "01"
+CW = "02"
+CW-N = "03"
+AM = "04"
+AM-N = "05"
+FSK = "06"
+FM = "07"
+
+[item.a]
+ask = "00 00 00 00 00"
+answer = "{?:143} {f:4} {?}"
+set = "{f:4} 08"
+scale = 10
+
+[item.mode]
+ask = "00 00 00 00 00"
+answer = "{?:142} {mask:07} {?:5}"
+set = "00 00 00 {c:1} 0A"

@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: MPL-2.0
+# A handheld. From the command table in its advanced manual.
+base = "icom-id-5100"
+name = "ID-51"
+address = 0x86
+baud = [19200, 9600, 4800, 1200]
+
+[item.power_out]
+table = [[0, 0], [5, 2], [26, 10], [51, 20], [128, 50], [255, 100]]
+
+# Only in the air band.
+[item.att]
+options = [["Off", "00"], ["30 dB", "30"]]
+ask = "11"
+answer = "11 {c:1}"
+set = "11 {c:1}"
+
+[item.power]
+step = 1
+
+[item.dual_watch]
+label = "Second band"

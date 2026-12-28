@@ -84,11 +84,21 @@ pub struct Item {
     pub when: When,
     /// Switching it on can make the radio transmit.
     pub sends: bool,
+    /// Turns a switch round, for a radio that has no command for on and off.
+    pub toggle: Vec<Vec<u8>>,
+    /// An action that needs the value of this item, such as the number of the memory.
+    pub takes: Option<String>,
+    /// Goes to the radio together with others in one command, see `Whole`.
+    pub in_whole: bool,
     /// Of a switch or a choice, with the value each one has.
     codes: Vec<(String, f64)>,
+    /// The codes in an answer, if they are not those of the command.
+    heard: Vec<(String, f64)>,
     /// What the radio says and what it means.
     table: Vec<(f64, f64)>,
     scale: f64,
+    /// The same for what the radio says, if it does not count as it is told.
+    heard_scale: f64,
     /// Instead of `set` for a value above and one below 0, which is filled in without its sign.
     above: Vec<Pattern>,
     below: Vec<Pattern>,
@@ -100,6 +110,14 @@ pub struct Item {
     other: Option<(Vec<String>, Points)>,
     /// The code of the mode comes first when it is set.
     with_mode: bool,
+}
+
+/// One command that says the frequency, the mode and more at once.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Whole {
+    pub set: Pattern,
+    /// The items whose codes follow each other in it, and what counts until one is set.
+    pub parts: Vec<(String, String)>,
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -190,6 +208,21 @@ pub struct Definition {
     pub morse: Option<Morse>,
     pub scope: Option<Scope>,
     pub menu: Option<Menu>,
+    /// The codes of the modes in an answer, if they are not those of the command.
+    pub heard_modes: Vec<(String, String)>,
+    /// How long it wants to wait between two bytes, in milliseconds.
+    pub gap: u64,
+    /// It repeats a command and does it after it was told this.
+    pub confirm: Vec<u8>,
+    /// It repeats every command before it answers.
+    pub echo: bool,
+    /// With what its answer to a command begins that it has taken.
+    pub accept: Vec<u8>,
+    /// Told at the end, for example to give the knobs back.
+    pub leave: Vec<Vec<u8>>,
+    pub whole: Option<Whole>,
+    /// No command keys it. That takes a cable or its own microphone.
+    pub keyed_by_wire: bool,
 }
 
 /// The names that mean the same for every radio, with how they are shown.
@@ -435,6 +468,7 @@ impl Item {
             "table",
             "range",
             "scale",
+            "heard_scale",
             "above",
             "below",
             "back",
@@ -443,6 +477,9 @@ impl Item {
             "other_modes",
             "other_table",
             "with_mode",
+            "toggle",
+            "takes",
+            "heard",
         ])?;
         let (label, kind, unit) = known(name).unwrap_or((name, "", ""));
         let label = r.text("label")?.unwrap_or(label);
@@ -479,6 +516,7 @@ impl Item {
             }
         };
         let mut codes = Vec::new();
+        let mut heard = Vec::new();
         let kind = match kind {
             "frequency" => Kind::Frequency,
             "level" => {
@@ -523,6 +561,13 @@ impl Item {
                     });
                     codes.push((code, at as f64));
                 }
+                for (label, code) in r
+                    .get("heard", |v| pairs(v, |a, b| Some((text(a)?, text(b)?))))?
+                    .unwrap_or_default()
+                {
+                    let at = labels.iter().position(|l| *l == label);
+                    heard.push((code, at.ok_or_else(|| r.wrong("heard"))? as f64));
+                }
                 Kind::Choice(labels)
             }
             "action" => Kind::Action,
@@ -550,9 +595,17 @@ impl Item {
                 Some(_) => return Err(r.wrong("when")),
             },
             sends: r.flag("sends")?,
+            toggle: r.bytes("toggle")?,
+            takes: r.text("takes")?.map(str::to_string),
+            heard,
+            in_whole: false,
             codes,
             table,
             scale: r.get("scale", number)?.unwrap_or(1.0),
+            heard_scale: match r.get("heard_scale", number)? {
+                Some(scale) => scale,
+                None => r.get("scale", number)?.unwrap_or(1.0),
+            },
             above: r.patterns("above")?,
             below: r.patterns("below")?,
             back: r.bytes("back")?,
@@ -576,6 +629,8 @@ impl Item {
             || (!self.on.is_empty() && !self.off.is_empty())
             || (!self.above.is_empty() && !self.below.is_empty())
             || self.of.is_some()
+            || !self.toggle.is_empty()
+            || self.in_whole
     }
 
     /// The same item as it is in this mode.
@@ -603,19 +658,42 @@ impl Item {
         &self.back
     }
 
+    /// The code of a choice or a switch with this value.
+    pub fn code(&self, value: f64) -> Option<&str> {
+        let code = self.codes.iter().find(|c| c.1 == value)?;
+        Some(&code.0)
+    }
+
+    /// What the radio itself calls this number.
+    pub fn raw(&self, value: f64) -> f64 {
+        let there = match self.is_rising() {
+            _ if self.table.is_empty() => value,
+            true => between(&self.table, value, |t| (t.1, t.0)),
+            false => {
+                let turned: Vec<_> = self.table.iter().rev().copied().collect();
+                between(&turned, value, |t| (t.1, t.0))
+            }
+        };
+        there / self.scale
+    }
+
     /// What an answer means.
     pub fn value(&self, found: &Content) -> Option<f64> {
         if let Some(raw) = found.number
             && self.codes.is_empty()
         {
-            let raw = raw * self.scale;
+            let raw = raw * self.heard_scale;
             return Some(if self.table.is_empty() {
                 raw
             } else {
                 between(&self.table, raw, |t| *t)
             });
         }
-        let code = self.codes.iter().find(|c| same_code(&c.0, &found.code));
+        let codes = match self.heard.is_empty() {
+            true => &self.codes,
+            false => &self.heard,
+        };
+        let code = codes.iter().find(|c| same_code(&c.0, &found.code));
         match (code, &self.control.kind) {
             (Some(code), _) => Some(code.1),
             // Everything that is not off is on, for example a noise blanker with two strengths.
@@ -626,6 +704,9 @@ impl Item {
 
     /// The commands that give it this value.
     pub fn commands(&self, value: f64) -> Option<Vec<Vec<u8>>> {
+        if !self.toggle.is_empty() {
+            return Some(self.toggle.clone());
+        }
         if self.set.is_empty() && self.control.kind == Kind::Switch {
             let commands = if value != 0.0 { &self.on } else { &self.off };
             return (!commands.is_empty()).then(|| commands.clone());
@@ -634,17 +715,7 @@ impl Item {
             Kind::Switch | Kind::Choice(_) => {
                 Content::code(&self.codes.iter().find(|c| c.1 == value)?.0)
             }
-            _ if self.table.is_empty() => Content::number(value / self.scale),
-            _ => {
-                let raw = match self.is_rising() {
-                    true => between(&self.table, value, |t| (t.1, t.0)),
-                    false => {
-                        let turned: Vec<_> = self.table.iter().rev().copied().collect();
-                        between(&turned, value, |t| (t.1, t.0))
-                    }
-                };
-                Content::number(raw / self.scale)
-            }
+            _ => Content::number(self.raw(value)),
         };
         if !self.above.is_empty() {
             let raw = content.number?;
@@ -668,7 +739,10 @@ impl Item {
         let mut commands = Vec::new();
         for pattern in &self.set {
             let own = Content {
-                code: parts.next().cloned().into_iter().collect(),
+                code: match pattern.has_code() {
+                    true => parts.next().cloned().into_iter().collect(),
+                    false => Vec::new(),
+                },
                 ..content.clone()
             };
             if own.code.first().is_some_and(|c| c == "-") {
@@ -748,6 +822,7 @@ fn whole(id: &str, files: &Files, depth: usize) -> Read<Table> {
     }
     if let Some(Value::Boolean(true)) = table.remove("only_these_modes") {
         whole.remove("modes");
+        whole.remove("heard_modes");
     }
     for name in without {
         if matches!(name.as_str(), Some("morse" | "scope" | "menu")) {
@@ -795,6 +870,14 @@ impl Definition {
             "morse",
             "scope",
             "menu",
+            "heard_modes",
+            "gap",
+            "confirm",
+            "echo",
+            "accept",
+            "leave",
+            "whole",
+            "keyed_by_wire",
         ])?;
         let protocol = match r.text("protocol")? {
             Some("civ") => Protocol::Civ,
@@ -810,6 +893,11 @@ impl Definition {
                 let code = code.as_str().ok_or_else(|| r.wrong("modes"))?;
                 modes.push((name.clone(), code.to_string()));
             }
+        }
+        let mut heard_modes = Vec::new();
+        for (name, code) in r.get("heard_modes", Value::as_table)?.into_iter().flatten() {
+            let code = code.as_str().ok_or_else(|| r.wrong("heard_modes"))?;
+            heard_modes.push((name.clone(), code.to_string()));
         }
         let mut items = Vec::new();
         if let Some(all) = r.get("item", Value::as_table)? {
@@ -888,6 +976,27 @@ impl Definition {
             })
             .map(|t| t.unwrap_or(usual))
         };
+        let whole = match part("whole", &["set", "parts"])? {
+            None => None,
+            Some(w) => {
+                let text = |v: &Value| v.as_str().map(str::to_string);
+                Some(Whole {
+                    set: w.patterns("set")?.pop().ok_or_else(|| w.wrong("set"))?,
+                    parts: w
+                        .get("parts", |v| pairs(v, |a, b| Some((text(a)?, text(b)?))))?
+                        .ok_or_else(|| w.wrong("parts"))?,
+                })
+            }
+        };
+        for item in &mut items {
+            let name = &item.control.name;
+            if let Some(whole) = &whole
+                && (name == "a" || whole.parts.iter().any(|p| p.0 == *name))
+            {
+                item.in_whole = true;
+                item.control.settable = true;
+            }
+        }
         let one_byte = |key: &str| {
             r.get(key, |v| u8::try_from(v.as_integer()?).ok())
                 .map(|b| b.unwrap_or(0))
@@ -932,6 +1041,17 @@ impl Definition {
             morse,
             scope,
             menu,
+            heard_modes,
+            gap: r
+                .get("gap", |v| u64::try_from(v.as_integer()?).ok())?
+                .unwrap_or(0)
+                .min(200),
+            confirm: r.bytes("confirm")?.pop().unwrap_or_default(),
+            echo: r.flag("echo")?,
+            accept: r.bytes("accept")?.pop().unwrap_or_default(),
+            leave: r.bytes("leave")?,
+            whole,
+            keyed_by_wire: r.flag("keyed_by_wire")?,
         })
     }
 
@@ -1063,12 +1183,27 @@ mod tests {
             for name in ["a", "mode"] {
                 assert!(d.item(name).is_some(), "{id} has no {name}");
             }
-            assert_eq!(d.item("ptt").is_none(), d.receiver, "{id}");
+            let cannot_be_keyed = d.receiver || d.keyed_by_wire;
+            assert_eq!(d.item("ptt").is_none(), cannot_be_keyed, "{id}");
             for mode in ["LSB", "USB", "CW", "AM", "FM"] {
-                let vhf_only = d.modes.iter().all(|m| like(&m.0) == Some(Mode::Fm));
-                assert!(vhf_only || d.mode(mode).is_some(), "{id} has no {mode}");
+                // Handhelds and radios for the car have FM, some also AM and a digital mode.
+                let vhf_only = d.modes.iter().all(|m| like(&m.0) == Some(Mode::Fm))
+                    || id.starts_with("icom-id-") && !matches!(mode, "AM" | "FM");
+                // Not every radio for the high bands hears AM, and not every one for shortwave knows FM.
+                let is_left_out = vhf_only
+                    || matches!(
+                        (id.as_str(), mode),
+                        (
+                            "yaesu-ft-736r" | "ten-tec-omni-vi" | "ten-tec-omni-vi-plus",
+                            "AM"
+                        ) | ("icom-ic-f8101" | "ten-tec-argonaut-vi", "FM")
+                    );
+                assert!(is_left_out || d.mode(mode).is_some(), "{id} has no {mode}");
             }
-            assert!(!d.transmits.is_empty(), "{id} does not say what transmits");
+            assert!(
+                !d.transmits.is_empty() || cannot_be_keyed,
+                "{id} does not say what transmits"
+            );
             // Whatever keys it is known to do so, or raw commands could.
             let Some(ptt) = d.item("ptt") else {
                 continue;
@@ -1100,6 +1235,10 @@ mod tests {
                     Kind::Action => {
                         if let Some((other, _)) = &item.of {
                             assert!(d.item(other).is_some_and(Item::is_settable), "{name}");
+                        } else if let Some(other) = &item.takes {
+                            let number = d.item(other).unwrap().raw(2.0);
+                            let filled = item.fill(&Content::number(number));
+                            assert!(filled.is_some_and(|c| !c.is_empty()), "{name}");
                         } else if item.control.name != "mode" {
                             assert!(
                                 item.fill(&Content::default())
@@ -1116,6 +1255,10 @@ mod tests {
                 }
                 let mode = d.modes.first().map(|m| m.1.as_str());
                 let item = &item.clone().with_mode(mode.unwrap_or_default());
+                // Alone it is not a whole command.
+                if item.in_whole {
+                    continue;
+                }
                 for value in values {
                     let commands = item.commands(value);
                     assert!(
@@ -1133,7 +1276,7 @@ mod tests {
                         value
                     };
                     // The number the radio would keep.
-                    let raw = item.raw(value).round();
+                    let raw = item.raw(value).round() * item.scale / item.heard_scale;
                     let there = item.value(&Content::number(raw)).unwrap();
                     let Kind::Level { low, high, .. } = item.control.kind else {
                         unreachable!()
@@ -1152,16 +1295,6 @@ mod tests {
                     d.id
                 );
             }
-        }
-    }
-
-    impl Item {
-        fn raw(&self, value: f64) -> f64 {
-            let mut turned = self.table.clone();
-            if !self.is_rising() {
-                turned.reverse();
-            }
-            between(&turned, value, |t| (t.1, t.0)) / self.scale
         }
     }
 

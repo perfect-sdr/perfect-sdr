@@ -1,0 +1,3 @@
+# SPDX-License-Identifier: MPL-2.0
+base = "yaesu-ft-100"
+name = "FT-100D"

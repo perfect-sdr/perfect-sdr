@@ -1,0 +1,170 @@
+# SPDX-License-Identifier: MPL-2.0
+# For professional services on shortwave. From its CI-V information for firmware 4.08 and later: it is set with
+# commands of its own.
+name = "IC-F8101"
+maker = "Icom"
+protocol = "civ"
+address = 0x8A
+baud = [38400, 19200, 9600, 4800, 1200]
+check = "03"
+transmits = ["1C 00 01", "1C 01 02", "1A 37 00 01", "1A 37 00 02"]
+
+[modes]
+LSB = "00 00"
+USB = "00 01"
+AM = "00 02"
+CW = "00 03"
+RTTY = "00 04"
+LSB-D1 = "00 18"
+USB-D1 = "00 19"
+LSB-D2 = "00 20"
+USB-D2 = "00 21"
+LSB-D3 = "00 22"
+USB-D3 = "00 23"
+
+[item.a]
+ask = "03"
+answer = "03 {f}"
+set = "1A 35 {f}"
+
+[item.mode]
+ask = "1A 34"
+answer = "1A 34 {c:1} {c:1}"
+set = "1A 36 {c:1} {c:1}"
+
+[item.ptt]
+ask = "1C 00"
+answer = "1C 00 {c:1}"
+set = "1C 00 {c:1}"
+on_data = "1A 37 00 02"
+
+[item.vfo]
+options = [["A", "00"], ["B", "01"]]
+set = "07 {c:1}"
+
+[item.busy]
+ask = "15 01"
+answer = "15 01 {c:1}"
+
+# From 0 to 5, without saying how many dB that is.
+[item.strength]
+label = "Signal strength"
+kind = "meter"
+when = "receiving"
+table = [[0, 0], [255, 5]]
+ask = "15 02"
+answer = "15 02 {b:2}"
+
+[item.power_out]
+when = "sending"
+table = [[0, 0], [255, 100]]
+ask = "15 11"
+answer = "15 11 {b:2}"
+
+[item.af]
+table = [[0, 0], [255, 100]]
+ask = "14 01"
+answer = "14 01 {b:2}"
+set = "14 01 {b:2}"
+
+[item.nr]
+ask = "16 40"
+answer = "16 40 {c:1}"
+set = "16 40 {c:1}"
+
+[item.memory_mode]
+on = "08"
+off = "07"
+
+[item.scan]
+options = [["Off", "00"], ["On", "01"]]
+set = "0E {c:1}"
+
+[item.squelch]
+unit = ""
+range = [0, 50]
+ask = "1A 05 03 00"
+answer = "1A 05 03 00 {b:2}"
+set = "1A 05 03 00 {b:2}"
+
+[item.nb]
+codes = ["00", "01"]
+ask = "1A 05 03 01"
+answer = "1A 05 03 01 00 {c:1}"
+set = "1A 05 03 01 00 {c:1}"
+
+[item.nb_level]
+range = [0, 15]
+ask = "1A 05 03 02"
+answer = "1A 05 03 02 {b:2}"
+set = "1A 05 03 02 {b:2}"
+
+[item.nb_depth]
+label = "Noise blanker depth"
+kind = "level"
+range = [0, 9]
+ask = "1A 05 03 03"
+answer = "1A 05 03 03 {b:2}"
+set = "1A 05 03 03 {b:2}"
+
+[item.preamp]
+options = [["On", "00"], ["Off", "01"], ["Attenuator", "02"]]
+ask = "1A 05 03 05"
+answer = "1A 05 03 05 00 {c:1}"
+set = "1A 05 03 05 00 {c:1}"
+
+[item.agc]
+options = [["Off", "00"], ["Fast", "01"], ["Slow", "02"], ["Auto", "03"]]
+ask = "1A 05 03 06"
+answer = "1A 05 03 06 00 {c:1}"
+set = "1A 05 03 06 00 {c:1}"
+
+[item.power]
+kind = "choice"
+unit = ""
+options = [["Low", "00"], ["Mid", "01"], ["High", "02"]]
+ask = "1A 05 03 07"
+answer = "1A 05 03 07 00 {c:1}"
+set = "1A 05 03 07 00 {c:1}"
+
+[item.compressor]
+codes = ["00", "01"]
+ask = "1A 05 03 09"
+answer = "1A 05 03 09 00 {c:1}"
+set = "1A 05 03 09 00 {c:1}"
+
+[item.compression]
+unit = ""
+range = [0, 10]
+ask = "1A 05 03 10"
+answer = "1A 05 03 10 {b:2}"
+set = "1A 05 03 10 {b:2}"
+
+[item.mic]
+unit = ""
+range = [0, 10]
+ask = "1A 05 03 11"
+answer = "1A 05 03 11 {b:2}"
+set = "1A 05 03 11 {b:2}"
+
+[item.break_in]
+options = [["Off", "00"], ["0.5 s", "01"], ["1 s", "02"], ["2 s", "03"], ["3 s", "04"]]
+ask = "1A 05 03 13"
+answer = "1A 05 03 13 00 {c:1}"
+set = "1A 05 03 13 00 {c:1}"
+
+[item.tuner]
+codes = ["00", "01"]
+ask = "1A 05 03 14"
+answer = "1A 05 03 14 00 {c:1}"
+set = "1A 05 03 14 00 {c:1}"
+
+[item.split]
+codes = ["00", "01"]
+ask = "1A 05 03 17"
+answer = "1A 05 03 17 00 {c:1}"
+set = "1A 05 03 17 00 {c:1}"
+
+[item.tune]
+sends = true
+set = "1C 01 02"

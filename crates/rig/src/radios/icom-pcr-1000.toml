@@ -1,0 +1,107 @@
+# SPDX-License-Identifier: MPL-2.0
+# A receiver without a front panel. It never tells where it is and takes the frequency, the mode and the filter in one
+# command. From its list of commands.
+name = "PCR-1000"
+maker = "Icom"
+protocol = "text"
+end = "\n"
+refuse = ["G001"]
+accept = "G000"
+baud = [9600, 38400, 19200]
+flow = true
+receiver = true
+# Switches it on, and lets it answer only when it is asked.
+begin = ["H101\r\n", "G300\r\n"]
+leave = ["H100\r\n"]
+check = "H1?\r\n"
+
+[modes]
+LSB = "00"
+USB = "01"
+AM = "02"
+CW = "03"
+FM = "05"
+WFM = "06"
+
+[whole]
+set = "K0{n:10}{c:2}{c:2}00\r\n"
+parts = [["mode", "05"], ["filter", "02"]]
+
+[item.a]
+set = "K0{n:10}\r\n"
+
+[item.mode]
+set = "{c:2}"
+
+[item.filter]
+options = [["2.8 kHz", "00"], ["6 kHz", "01"], ["15 kHz", "02"], ["50 kHz", "03"], ["230 kHz", "04"]]
+set = "{c:2}"
+
+[item.s]
+table = [[0, -54], [144, 0], [176, 20], [208, 40], [240, 60]]
+ask = "I1?\r\n"
+answer = "I1{h:2}{*}"
+
+[item.busy]
+kind = "switch"
+options = [["Off", "04"], ["On", "07"]]
+ask = "I0?\r\n"
+answer = "I0{c:2}{*}"
+
+[item.af]
+table = [[0, 0], [255, 100]]
+set = "J40{h:2}\r\n"
+
+[item.squelch]
+table = [[0, 0], [255, 100]]
+set = "J41{h:2}\r\n"
+
+[item.shift]
+table = [[0, -1280], [128, 0], [255, 1270]]
+step = 10
+set = "J43{h:2}\r\n"
+
+[item.pitch]
+label = "BFO"
+table = [[0, -1280], [128, 0], [255, 1270]]
+step = 10
+set = "J4A{h:2}\r\n"
+
+[item.agc]
+kind = "switch"
+codes = ["00", "01"]
+set = "J45{c:2}\r\n"
+
+[item.nb]
+codes = ["00", "01"]
+set = "J46{c:2}\r\n"
+
+[item.att]
+options = [["Off", "00"], ["On", "01"]]
+set = "J47{c:2}\r\n"
+
+[item.voice_squelch]
+label = "Squelch opens for voices only"
+kind = "switch"
+codes = ["00", "01"]
+set = "J50{c:2}\r\n"
+
+[item.tone_squelch_hz]
+options = [
+    ["Off", "00"], ["67.0 Hz", "01"], ["69.3 Hz", "02"], ["71.0 Hz", "03"], ["71.9 Hz", "04"], ["74.4 Hz", "05"], ["77.0 Hz", "06"],
+    ["79.7 Hz", "07"], ["82.5 Hz", "08"], ["85.4 Hz", "09"], ["88.5 Hz", "0A"], ["91.5 Hz", "0B"], ["94.8 Hz", "0C"], ["97.4 Hz", "0D"],
+    ["100.0 Hz", "0E"], ["103.5 Hz", "0F"], ["107.2 Hz", "10"], ["110.9 Hz", "11"], ["114.8 Hz", "12"], ["118.8 Hz", "13"], ["123.0 Hz", "14"],
+    ["127.3 Hz", "15"], ["131.8 Hz", "16"], ["136.5 Hz", "17"], ["141.3 Hz", "18"], ["146.2 Hz", "19"], ["151.4 Hz", "1A"], ["156.7 Hz", "1B"],
+    ["159.8 Hz", "1C"], ["162.2 Hz", "1D"], ["165.5 Hz", "1E"], ["167.9 Hz", "1F"],
+]
+set = "J51{c:2}\r\n"
+
+# With the DSP unit UT-106.
+[item.nr]
+kind = "level"
+range = [0, 16]
+set = ["J8001\r\n", "J8101\r\n", "J82{h:2}\r\n"]
+
+[item.notch]
+codes = ["00", "01"]
+set = ["J8001\r\n", "J8101\r\n", "J83{c:2}\r\n"]

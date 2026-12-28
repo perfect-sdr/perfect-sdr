@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MPL-2.0
+# The System 600. Its dealer's manual has the same commands and the same 1941 bytes as that of the FT-840.
+
+base = "yaesu-ft-840"
+name = "FT-600 (System 600)"

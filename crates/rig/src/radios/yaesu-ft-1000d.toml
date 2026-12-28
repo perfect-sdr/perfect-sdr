@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: MPL-2.0
+# The first FT-1000. Asked for its state it always sends all of it, 1636 bytes, which takes almost four seconds: four
+# bytes, then records of 16 for what it does now, for VFO A, VFO B and the memories. From its manual.
+
+base = "yaesu-ft-990"
+name = "FT-1000, FT-1000D"
+check = "00 00 00 00 FA"
+
+[item.a]
+ask = "00 00 00 00 10"
+answer = "{?:21} {x:3} {?:1612}"
+
+[item.b]
+ask = "00 00 00 00 10"
+answer = "{?:37} {x:3} {?:1596}"
+set = "{f:4} 8A"
+back = []
+
+[item.mode]
+ask = "00 00 00 00 10"
+answer = "{?:27} {mask:07} {mask:80} {?:1607}"
+
+[item.b_mode]
+options = [["LSB", "80"], ["USB", "81"], ["CW", "82"], ["AM", "84"], ["FM", "86"], ["RTTY-L", "88"], ["RTTY-U", "89"], ["DATA-L", "8A"], ["DATA-FM", "8B"]]
+heard = [["LSB", "00 -"], ["USB", "01 -"], ["CW", "02 -"], ["AM", "03 -"], ["FM", "04 -"], ["RTTY-L", "05 00"], ["RTTY-U", "05 80"], ["DATA-L", "06 00"], ["DATA-FM", "06 80"]]
+ask = "00 00 00 00 10"
+answer = "{?:43} {mask:07} {mask:80} {?:1591}"
+set = "00 00 00 {c:1} 0C"
+
+[item.sub_receiver]
+ask = "00 00 00 00 FA"
+answer = "{bit:1} {?:4}"
+on = "00 00 00 01 83"
+off = "00 00 00 00 83"
+
+[item.vfo]
+answer = "{bit:4} {?:4}"
+
+[item.rit]
+ask = "00 00 00 00 10"
+answer = "{?:24} {bit:1} {?:1611}"
+
+[item.xit]
+ask = "00 00 00 00 10"
+answer = "{?:24} {bit:0} {?:1611}"
+
+[item.filter]
+ask = "00 00 00 00 10"
+answer = "{?:28} {mask:07} {?:1607}"
+
+# Counted from 0 on the way to the radio.
+[item.memory]
+range = [1, 99]
+table = [[0, 1], [98, 99]]

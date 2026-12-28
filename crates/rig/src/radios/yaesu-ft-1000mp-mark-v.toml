@@ -1,0 +1,3 @@
+# SPDX-License-Identifier: MPL-2.0
+base = "yaesu-ft-1000mp"
+name = "Mark-V FT-1000MP"

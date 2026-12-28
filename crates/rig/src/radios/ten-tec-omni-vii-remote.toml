@@ -1,0 +1,249 @@
+# SPDX-License-Identifier: MPL-2.0
+# The same radio while it is switched to its remote mode, where nearly everything can be set.
+base = "ten-tec-omni-vii"
+name = "Omni-VII (remote mode)"
+transmits = ["*T", "*C2A", "*C2K", "*C2M"]
+
+[item.mic]
+table = [[0, 0], [127, 100]]
+ask = "?C1D\r"
+answer = "C1D{x:1}\r"
+set = "*C1D{x:1}\r"
+
+[item.line_gain]
+label = "Line gain"
+kind = "level"
+unit = "%"
+table = [[0, 0], [127, 100]]
+ask = "?C1E\r"
+answer = "C1E{x:1}\r"
+set = "*C1E{x:1}\r"
+
+[item.compression]
+table = [[0, 0], [127, 100]]
+ask = "?C1F\r"
+answer = "C1F{x:1}\r"
+set = "*C1F{x:1}\r"
+
+[item.tone_hz]
+options = [
+    ["Off", "00"], ["67.0 Hz", "01"], ["69.3 Hz", "02"], ["71.9 Hz", "03"], ["74.4 Hz", "04"], ["77.0 Hz", "05"], ["79.7 Hz", "06"],
+    ["82.5 Hz", "07"], ["85.4 Hz", "08"], ["88.5 Hz", "09"], ["91.5 Hz", "0A"], ["94.8 Hz", "0B"], ["97.4 Hz", "0C"], ["100.0 Hz", "0D"],
+    ["103.5 Hz", "0E"], ["107.2 Hz", "0F"], ["110.9 Hz", "10"], ["114.8 Hz", "11"], ["118.8 Hz", "12"], ["123.0 Hz", "13"], ["127.3 Hz", "14"],
+    ["131.8 Hz", "15"], ["136.5 Hz", "16"], ["141.3 Hz", "17"], ["146.2 Hz", "18"], ["151.4 Hz", "19"], ["156.7 Hz", "1A"], ["159.8 Hz", "1B"],
+    ["162.2 Hz", "1C"], ["165.5 Hz", "1D"], ["167.9 Hz", "1E"], ["171.3 Hz", "1F"], ["173.8 Hz", "20"], ["177.3 Hz", "21"], ["179.9 Hz", "22"],
+    ["183.5 Hz", "23"], ["186.2 Hz", "24"], ["189.9 Hz", "25"], ["192.8 Hz", "26"], ["199.5 Hz", "27"], ["203.5 Hz", "28"], ["206.5 Hz", "29"],
+    ["210.7 Hz", "2A"], ["218.1 Hz", "2B"], ["225.7 Hz", "2C"], ["229.1 Hz", "2D"], ["233.6 Hz", "2E"], ["241.8 Hz", "2F"], ["250.3 Hz", "30"],
+    ["254.1 Hz", "31"],
+]
+ask = "?C1G\r"
+answer = "C1G{cx}\r"
+set = "*C1G{cx}\r"
+
+[item.rx_tone]
+label = "Receive equalizer"
+kind = "level"
+unit = "dB"
+table = [[0, -20], [63, 0], [127, 20]]
+ask = "?C1H\r"
+answer = "C1H{x:1}\r"
+set = "*C1H{x:1}\r"
+
+[item.tx_tone]
+label = "Transmit equalizer"
+kind = "level"
+unit = "dB"
+table = [[0, -20], [63, 0], [127, 20]]
+ask = "?C1I\r"
+answer = "C1I{x:1}\r"
+set = "*C1I{x:1}\r"
+
+[item.tx_low_cut]
+label = "Transmit low cut"
+kind = "level"
+unit = "Hz"
+table = [[0, 70], [23, 300]]
+step = 10
+ask = "?C1J\r"
+answer = "C1J{x:1}\r"
+set = "*C1J{x:1}\r"
+
+[item.pitch]
+scale = 10
+range = [0, 1270]
+step = 10
+ask = "?C1L\r"
+answer = "C1L{x:1}\r"
+set = "*C1L{x:1}\r"
+
+[item.break_in_delay]
+table = [[0, 0], [127, 1000]]
+step = 10
+ask = "?C1M\r"
+answer = "C1M{x:1}\r"
+set = "*C1M{x:1}\r"
+
+[item.tx_enable]
+label = "Transmitter"
+kind = "switch"
+codes = ["\u0000", "\u0001"]
+ask = "?C1N\r"
+answer = "C1N{c:1}\r"
+set = "*C1N{c:1}\r"
+
+[item.tx_width]
+label = "Transmit filter"
+kind = "choice"
+options = [
+    ["4000 Hz", "00"], ["3800 Hz", "01"], ["3600 Hz", "02"], ["3400 Hz", "03"], ["3200 Hz", "04"], ["3000 Hz", "05"], ["2800 Hz", "06"],
+    ["2600 Hz", "07"], ["2500 Hz", "08"], ["2400 Hz", "09"], ["2200 Hz", "0A"], ["2000 Hz", "0B"], ["1800 Hz", "0C"], ["1600 Hz", "0D"],
+    ["1400 Hz", "0E"], ["1200 Hz", "0F"], ["1000 Hz", "10"],
+]
+ask = "?C1O\r"
+answer = "C1O{cx}\r"
+set = "*C1O{cx}\r"
+
+[item.tuner]
+codes = ["\u0000", "\u0001"]
+ask = "?C1P\r"
+answer = "C1P{c:1}\r"
+set = "*C1P{c:1}\r"
+
+[item.sidetone]
+label = "Sidetone level"
+kind = "level"
+unit = "%"
+table = [[0, 0], [127, 100]]
+ask = "?C1Q\r"
+answer = "C1Q{x:1}\r"
+set = "*C1Q{x:1}\r"
+
+[item.spot_level]
+label = "Spot level"
+kind = "level"
+unit = "%"
+table = [[0, 0], [127, 100]]
+ask = "?C1R\r"
+answer = "C1R{x:1}\r"
+set = "*C1R{x:1}\r"
+
+[item.roofing]
+options = [["20 kHz", "00"], ["6 kHz", "01"], ["2.5 kHz", "02"], ["500 Hz", "03"], ["300 Hz", "04"], ["Auto", "05"]]
+ask = "?C1T\r"
+answer = "C1T{cx}{?}\r"
+set = "*C1T{cx}\r"
+
+[item.antenna]
+options = [
+    ["1", "00"], ["2", "01"], ["Receive antenna, transmit on 1", "02"], ["Receive antenna, transmit on 2", "03"],
+]
+ask = "?C1V\r"
+answer = "C1V{cx}\r"
+set = "*C1V{cx}\r"
+
+[item.monitor_level]
+table = [[0, 0], [127, 100]]
+ask = "?C1W\r"
+answer = "C1W{x:1}\r"
+set = "*C1W{x:1}\r"
+
+[item.power]
+unit = "W"
+table = [[0, 0], [127, 100]]
+ask = "?C1X\r"
+answer = "C1X{x:1}{?:2}\r"
+set = "*C1X{x:1}\r"
+
+[item.spot]
+label = "Spot tone"
+kind = "switch"
+codes = ["\u0000", "\u0001"]
+ask = "?C1Y\r"
+answer = "C1Y{c:1}\r"
+set = "*C1Y{c:1}\r"
+
+[item.preamp]
+options = [["Off", "00"], ["On", "01"]]
+ask = "?C1Z\r"
+answer = "C1Z{cx}\r"
+set = "*C1Z{cx}\r"
+
+[item.tune]
+sends = true
+set = "*C2A\r"
+
+[item.vox_gain]
+table = [[0, 0], [127, 100]]
+ask = "?C2C\r"
+answer = "C2C{x:1}\r"
+set = "*C2C{x:1}\r"
+
+[item.anti_vox]
+table = [[0, 0], [127, 100]]
+ask = "?C2D\r"
+answer = "C2D{x:1}\r"
+set = "*C2D{x:1}\r"
+
+[item.vox_delay]
+unit = "%"
+table = [[0, 0], [127, 100]]
+ask = "?C2E\r"
+answer = "C2E{x:1}\r"
+set = "*C2E{x:1}\r"
+
+[item.weight]
+label = "Morse weight"
+kind = "level"
+unit = "%"
+table = [[0, 0], [127, 100]]
+ask = "?C2G\r"
+answer = "C2G{x:1}\r"
+set = "*C2G{x:1}\r"
+
+[item.manual_notch]
+codes = ["\u0000", "\u0001"]
+ask = "?C2H\r"
+answer = "C2H{c:1}\r"
+set = "*C2H{c:1}\r"
+
+[item.notch_hz]
+label = "Notch position"
+unit = "%"
+table = [[0, 0], [127, 100]]
+ask = "?C2I\r"
+answer = "C2I{x:1}\r"
+set = "*C2I{x:1}\r"
+
+[item.notch_width]
+label = "Manual notch width"
+kind = "level"
+unit = "%"
+table = [[0, 0], [127, 100]]
+ask = "?C2J\r"
+answer = "C2J{x:1}\r"
+set = "*C2J{x:1}\r"
+
+[item.speed]
+table = [[0, 0], [127, 63]]
+ask = "?C2L\r"
+answer = "C2L{x:1}\r"
+set = "*C2L{x:1}\r"
+
+[item.vox]
+sends = true
+codes = ["\u0000", "\u0001"]
+ask = "?C2M\r"
+answer = "C2M{c:1}\r"
+set = "*C2M{c:1}\r"
+
+[item.mute]
+label = "Mute"
+kind = "switch"
+ask = "?C2O\r"
+answer = "C2O{c:1}\r"
+set = "*C2O{c:1}\r"
+
+# One character in each command.
+[morse]
+send = "*C2K{t}\r"
+size = 1

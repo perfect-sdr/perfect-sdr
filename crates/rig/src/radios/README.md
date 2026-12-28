@@ -33,11 +33,19 @@ WFM = "06 00"
 | `port`, `login` | Its own network port, and whether that asks for a user as Kenwood does |
 | `check` | A harmless question every such radio answers |
 | `begin` | Told once after connecting |
+| `leave` | Told at the end, for example to give its knobs back |
+| `gap` | How long it wants to wait between two bytes, in ms |
+| `echo` | It repeats every command before it answers |
+| `confirm` | It repeats a command and does it after it was told this |
+| `accept` | With what its answer to a command begins that it has taken |
 | `hold` | It stops transmitting unless it is keyed again and again |
 | `receiver` | It cannot transmit |
+| `keyed_by_wire` | No command keys it, that takes a cable or its own microphone |
 | `transmits` | With what every command begins that makes it transmit. With `"five"`: with what it ends. Without permission to transmit such a command is never sent, so leave none out |
 
-`[modes]` gives each name its code. A code can have several parts with blanks between them, one for each place in the command. The part `-` is not sent and fits everything.
+`[modes]` gives each name its code. A code can have several parts with blanks between them, one for each place in the command. The part `-` is not sent and fits everything. `[heard_modes]` gives them the codes of an answer, if those are not the ones of the command.
+
+`[whole]` is for a radio that takes several things only together. `set` is that command, with a place for each, and `parts` are the items that fill the places after the frequency, with the code that counts until one is set.
 
 ## The items
 
@@ -50,7 +58,10 @@ WFM = "06 00"
 | `on_data` | For `ptt`: takes the sound of the computer |
 | `table` | Pairs of what the radio says and what it means. Between them it goes in straight lines |
 | `range` | The same numbers here and there, from the lowest to the highest |
-| `scale` | What one step of the radio is worth |
+| `scale`, `heard_scale` | What one step of the radio is worth, the second one for its answers if they count differently |
+| `toggle` | Turns a switch round, for a radio without commands for on and off |
+| `heard` | What the radio says and what that means, if those are not the codes of the command |
+| `takes` | An action that needs the value of this item, such as the number of the memory |
 | `codes`, `options` | The two codes of a switch, and names and codes of a choice |
 | `when` | `"receiving"` or `"sending"`, for a meter that only says something then, or a control that is only told then |
 | `sends` | Switching it on can make the radio transmit |

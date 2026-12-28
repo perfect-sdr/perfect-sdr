@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: MPL-2.0
+# From the command table in its advanced manual.
+base = "icom-id-4100"
+name = "ID-5100"
+address = 0x8C
+
+[item.main_sub]
+options = [["A", "D0"], ["B", "D1"]]
+set = "07 {c:1}"
+
+[item.dual_watch]
+ask = "16 59"
+answer = "16 59 {c:1}"
+set = "16 59 {c:1}"

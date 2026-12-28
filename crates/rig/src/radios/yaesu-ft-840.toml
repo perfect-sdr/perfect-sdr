@@ -1,0 +1,129 @@
+# SPDX-License-Identifier: MPL-2.0
+# Commands of five bytes, the last of which says what to do. The state comes in records of 19 bytes: a byte about the
+# memory, then nine for each VFO. From the manual of the FT-840.
+
+name = "FT-840"
+maker = "Yaesu"
+protocol = "five"
+baud = [4800]
+two_stop_bits = true
+ready = true
+step = 10
+check = "00 00 00 02 10"
+# The command that keys it, and the one that starts the antenna tuner.
+transmits = ["01 0F", "82"]
+
+[modes]
+LSB = "00"
+USB = "01"
+CW = "02"
+CW-N = "03"
+AM = "04"
+AM-N = "05"
+FM = "06"
+
+[heard_modes]
+LSB = "00 -"
+USB = "01 -"
+CW = "02 00"
+CW-N = "02 80"
+AM = "03 00"
+AM-N = "03 40"
+FM = "04 -"
+
+# The record begins with VFO A, also while B is in use. That is why A is chosen first.
+[item.a]
+ask = "00 00 00 02 10"
+answer = "{?:2} {x:3} {?:14}"
+set = ["00 00 00 00 05", "{f:4} 0A"]
+scale = 10
+
+[item.b]
+ask = "00 00 00 02 10"
+answer = "{?:11} {x:3} {?:5}"
+set = ["00 00 00 01 05", "{f:4} 0A"]
+back = "00 00 00 00 05"
+scale = 10
+
+[item.mode]
+ask = "00 00 00 02 10"
+answer = "{?:7} {mask:07} {?} {mask:C0} {?:9}"
+set = ["00 00 00 00 05", "00 00 00 {c:1} 0C"]
+
+[item.ptt]
+ask = "00 00 00 00 FA"
+answer = "{?:2} {bit:7} {?:2}"
+on = "00 00 00 01 0F"
+off = "00 00 00 00 0F"
+
+[item.split]
+ask = "00 00 00 00 FA"
+answer = "{bit:2} {?:4}"
+on = "00 00 00 01 01"
+off = "00 00 00 00 01"
+
+[item.lock]
+ask = "00 00 00 00 FA"
+answer = "{bit:0} {?:4}"
+on = "00 00 00 01 04"
+off = "00 00 00 00 04"
+
+[item.rit]
+label = "Clarifier"
+on = "00 00 00 01 09"
+off = "00 00 00 00 09"
+
+[item.tuner]
+ask = "00 00 00 00 FA"
+answer = "{?:2} {bit:5} {?:2}"
+on = "00 00 00 01 81"
+off = "00 00 00 00 81"
+
+[item.equal]
+set = "00 00 00 00 85"
+
+[item.vfo]
+options = [["A", "00"], ["B", "01"]]
+set = "00 00 00 {c:1} 05"
+
+[item.tune]
+sends = true
+set = "00 00 00 00 82"
+
+[item.repeater_shift]
+options = [["Simplex", "00"], ["-", "01"], ["+", "02"]]
+heard = [["Simplex", "00"], ["-", "08"], ["+", "10"]]
+ask = "00 00 00 02 10"
+answer = "{?:9} {mask:18} {?:9}"
+set = "00 00 00 {c:1} 84"
+
+[item.repeater_offset]
+set = "{f:3} 00 F9"
+scale = 10
+range = [0, 500000]
+step = 1000
+
+[item.memory]
+range = [1, 100]
+set = "00 00 00 {x:1} 02"
+
+[item.to_memory]
+takes = "memory"
+set = "00 00 00 {x:1} 03"
+
+[item.from_memory]
+takes = "memory"
+set = "00 00 00 {x:1} 06"
+
+# The manual gives the end of the scale, 240, but not where S9 is. That is taken from the middle of the printed scale.
+[item.s]
+when = "receiving"
+ask = "00 00 00 00 F7"
+answer = "{x:1} {?:4}"
+table = [[0, -54], [120, 0], [240, 60]]
+
+[item.power_out]
+when = "sending"
+ask = "00 00 00 00 F7"
+answer = "{x:1} {?:4}"
+table = [[0, 0], [240, 100]]

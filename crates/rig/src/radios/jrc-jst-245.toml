@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: MPL-2.0
+# The transceiver beside the NRD-535, with the same way to tell its state. No list of its commands was at hand, only
+# what other programs use for it, so there is no command here that keys it.
+name = "JST-245"
+maker = "JRC"
+protocol = "text"
+end = "\r"
+baud = [4800]
+keyed_by_wire = true
+transmits = []
+begin = ["H1\r"]
+leave = ["H0\r"]
+check = "I1\rI\r"
+
+[modes]
+FSK = "0"
+CW = "1"
+USB = "2"
+LSB = "3"
+AM = "4"
+FM = "5"
+
+[item.a]
+ask = "I1\rI\r"
+answer = "I{?:3}{n:8}{?}\r"
+set = "F{n:8}A\r"
+
+[item.mode]
+ask = "I1\rI\r"
+answer = "I{?:2}{c:1}{?:9}\r"
+set = "D{c:1}\r"

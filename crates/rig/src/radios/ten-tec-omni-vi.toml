@@ -1,0 +1,95 @@
+# SPDX-License-Identifier: MPL-2.0
+# It speaks like an IC-735 and knows some commands more. From its manual.
+name = "Omni VI"
+maker = "Ten-Tec"
+protocol = "civ"
+address = 0x04
+baud = [9600, 19200, 4800, 2400, 1200]
+check = "03"
+step = 10
+transmits = ["16 01"]
+
+[modes]
+LSB = "00"
+USB = "01"
+CW = "03"
+FSK = "04"
+FM = "05"
+
+[item.a]
+ask = "03"
+answer = "03 {f}"
+set = "05 {f:4}"
+
+[item.mode]
+ask = "04"
+answer = "04 {c:1} {*}"
+set = "06 {c:1}"
+
+# Its answer to 17 is one byte of eight switches, without the command in front.
+[item.ptt]
+ask = "17"
+answer = "{bit:2}"
+on = "16 01"
+off = "16 02"
+
+[item.split]
+ask = "17"
+answer = "{bit:0}"
+set = "0F {c:1}"
+codes = ["00", "01"]
+
+[item.vfo]
+ask = "17"
+answer = "{bit:1}"
+options = [["A", "00"], ["B", "01"]]
+set = "07 {c:1}"
+
+[item.rit]
+ask = "17"
+answer = "{bit:3}"
+
+[item.xit]
+ask = "17"
+answer = "{bit:4}"
+
+[item.vox]
+ask = "17"
+answer = "{bit:5}"
+
+[item.lock]
+ask = "17"
+answer = "{bit:6}"
+
+[item.b]
+set = ["07 01", "05 {f:4}"]
+back = "07 00"
+
+[item.equal]
+set = "07 A0"
+
+[item.swap]
+set = "07 B0"
+
+[item.memory]
+range = [0, 99]
+set = "08 {b:1}"
+
+[item.memory_up]
+of = "memory"
+by = 1
+
+[item.memory_down]
+of = "memory"
+by = -1
+
+[item.to_memory]
+set = "09"
+
+[item.from_memory]
+set = "0A"
+
+[item.speak]
+label = "Say the frequency"
+kind = "action"
+set = "13"

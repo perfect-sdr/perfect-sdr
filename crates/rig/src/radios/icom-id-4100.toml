@@ -1,0 +1,75 @@
+# SPDX-License-Identifier: MPL-2.0
+# The D-STAR radio for the car. From the command table in its advanced manual.
+base = "icom"
+name = "ID-4100"
+address = 0x9A
+baud = [19200, 9600, 4800]
+only_these_modes = true
+without = ["split", "vfo", "swap", "equal", "b", "swr", "alc", "rf", "nr_level", "pitch", "speed", "compression", "nb_level", "monitor_level", "preamp", "agc", "nb", "nr", "notch", "compressor", "monitor", "break_in", "tuner", "tune", "anti_vox", "break_in_delay", "notch_hz", "manual_notch", "twin_peak", "width", "agc_time", "tuning_step", "memory_mode", "memory", "memory_up", "memory_down", "to_memory", "from_memory", "scan", "morse", "att"]
+
+[modes]
+AM = "02 01"
+AM-N = "02 02"
+FM = "05 01"
+FM-N = "05 02"
+DV = "17 01"
+
+# The byte behind the mode is its filter.
+[item.mode]
+answer = "04 {c:1} {c:1}"
+set = "06 {c:1} {c:1}"
+
+[item.filter]
+options = [["Wide", "01"], ["Narrow", "02"]]
+
+[item.s]
+table = [[0, -54], [170, 0], [255, 60]]
+
+[item.power_out]
+table = [[0, 0], [26, 10], [77, 30], [255, 100]]
+
+# In three steps: up to 33 % low, up to 67 % middle.
+[item.power]
+step = 34
+
+# In four steps.
+[item.mic]
+step = 25
+
+[item.tone_squelch]
+kind = "choice"
+options = [["Off", "00"], ["On", "01"], ["Reversed", "02"]]
+
+[item.dcs]
+kind = "choice"
+options = [["Off", "00"], ["On", "01"], ["Reversed", "02"]]
+
+[item.digital_squelch]
+label = "D-STAR squelch"
+kind = "choice"
+options = [["Off", "00"], ["Callsign", "01"], ["Code", "02"]]
+ask = "16 5B"
+answer = "16 5B {c:1}"
+set = "16 5B {c:1}"
+
+[item.digital_squelch_code]
+label = "D-STAR code"
+kind = "level"
+range = [0, 99]
+ask = "1B 07"
+answer = "1B 07 {b:1}"
+set = "1B 07 {b:1}"
+
+[item.position_sent]
+label = "Send the position"
+kind = "choice"
+options = [["Off", "00"], ["D-PRS", "01"], ["NMEA", "02"]]
+ask = "16 5C"
+answer = "16 5C {c:1}"
+set = "16 5C {c:1}"
+
+[item.power_on]
+set = "18 01"
+
+[item.power_off]
+set = "18 00"

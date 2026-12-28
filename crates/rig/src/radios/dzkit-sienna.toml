@@ -1,0 +1,257 @@
+# SPDX-License-Identifier: MPL-2.0
+# From the list of commands in its manual. They look like Kenwood's and often mean something else.
+base = "kenwood"
+name = "Sienna"
+maker = "DZKit"
+answers = "ID710;"
+ready = false
+baud = [9600, 19200, 38400, 57600, 115200]
+transmits = ["TX", "KY", "VX1", "VX3", "VX4"]
+without = ["ptt", "s", "power_out", "af", "rf", "squelch", "mic", "speed", "notch", "vfo", "preamp", "att", "lock", "power"]
+only_these_modes = true
+
+[modes]
+LSB = "1"
+USB = "2"
+CW = "3"
+FM = "4"
+AM = "5"
+DIG-U = "6"
+CW-R = "7"
+DIG-L = "9"
+
+# It does not tell whether it transmits.
+[item.ptt]
+on = "TX;"
+off = "RX;"
+
+[item.s]
+when = "receiving"
+ask = "SM;"
+answer = "SM{n:4};"
+table = [[0, -54], [8, 0], [15, 60]]
+
+[item.split]
+off = "FT0;"
+
+[item.af]
+table = [[0, 0], [255, 100]]
+ask = "AG;"
+answer = "AG{n:3};"
+set = "AG{n:3};"
+
+[item.phones]
+label = "Headphones"
+kind = "level"
+unit = "%"
+table = [[0, 0], [255, 100]]
+ask = "AH;"
+answer = "AH{n:3};"
+set = "AH{n:3};"
+
+[item.rf]
+table = [[0, 0], [255, 100]]
+ask = "RG;"
+answer = "RG{n:3};"
+set = "RG{n:3};"
+
+[item.squelch]
+table = [[0, 0], [255, 100]]
+ask = "SQ;"
+answer = "SQ{n:3};"
+set = "SQ{n:3};"
+
+[item.mic]
+table = [[0, 0], [255, 100]]
+ask = "MG;"
+answer = "MG{n:3};"
+set = "MG{n:3};"
+
+[item.nb_level]
+unit = "%"
+table = [[0, 0], [255, 100]]
+ask = "NT;"
+answer = "NT{n:3};"
+set = "NT{n:3};"
+
+[item.compression]
+table = [[0, 0], [255, 100]]
+ask = "PL;"
+answer = "PL{n:3};"
+set = "PL{n:3};"
+
+[item.vox_gain]
+table = [[0, 0], [255, 100]]
+ask = "VG;"
+answer = "VG{n:3};"
+set = "VG{n:3};"
+
+[item.anti_vox]
+table = [[0, 0], [255, 100]]
+ask = "VA;"
+answer = "VA{n:3};"
+set = "VA{n:3};"
+
+[item.power]
+unit = "W"
+range = [0, 100]
+ask = "PC;"
+answer = "PC{n:3};"
+set = "PC{n:3};"
+
+[item.speed]
+range = [5, 63]
+ask = "KS;"
+answer = "KS{n:3};"
+set = "KS{n:3};"
+
+[item.pitch]
+table = [[0, 400], [12, 1000]]
+step = 50
+ask = "PT;"
+answer = "PT{n:2};"
+set = "PT{n:2};"
+
+[item.shift]
+range = [-9999, 9999]
+step = 10
+ask = "IS;"
+answer = "IS{s:5};"
+set = "IS{s:5};"
+
+[item.filter]
+label = "Filter at 9 MHz"
+options = [["1", "1"], ["2", "2"], ["3", "3"], ["4", "4"]]
+ask = "FY;"
+answer = "FY{c:1};"
+set = "FY{c:1};"
+
+[item.second_filter]
+label = "Filter at 455 kHz"
+kind = "choice"
+options = [["1", "1"], ["2", "2"], ["3", "3"], ["4", "4"]]
+ask = "FX;"
+answer = "FX{c:1};"
+set = "FX{c:1};"
+
+[item.agc]
+options = [["Auto", "000"], ["Fast", "002"], ["Slow", "004"], ["Off", "006"]]
+ask = "GT;"
+answer = "GT{c:3};"
+set = "GT{c:3};"
+
+[item.preamp]
+options = [["Off", "0"], ["1", "1"], ["Both", "2"]]
+ask = "PA;"
+answer = "PA{c:1};"
+set = "PA{c:1};"
+
+[item.att]
+options = [["Off", "00"], ["On", "01"]]
+ask = "RA;"
+answer = "RA{c:2};"
+set = "RA{c:2};"
+
+[item.lock]
+ask = "LK;"
+answer = "LK{c:1};"
+set = "LK{c:1};"
+
+[item.antenna]
+options = [["A", "1"], ["B", "2"]]
+ask = "AN;"
+answer = "AN{c:1};"
+set = "AN{c:1};"
+
+[item.rx_antenna]
+label = "Receive antenna"
+kind = "switch"
+codes = ["1", "2"]
+ask = "AR;"
+answer = "AR{c:1};"
+set = "AR{c:1};"
+
+[item.sub_receiver]
+ask = "DU;"
+answer = "DU{c:1};"
+set = "DU{c:1};"
+
+[item.mute]
+label = "Mute"
+kind = "switch"
+ask = "MU;"
+answer = "MU{c:1};"
+set = "MU{c:1};"
+
+[item.break_in]
+options = [["Semi", "0"], ["Full", "1"]]
+ask = "QS;"
+answer = "QS{c:1};"
+set = "QS{c:1};"
+
+[item.full_duplex]
+label = "Full duplex"
+kind = "switch"
+ask = "FD;"
+answer = "FD{c:1};"
+set = "FD{c:1};"
+
+[item.vox]
+sends = true
+ask = "VX;"
+answer = "VX{c:1};"
+set = "VX{c:1};"
+
+[item.break_in_delay]
+range = [10, 2550]
+step = 10
+ask = "SD;"
+answer = "SD{n:4};"
+set = "SD{n:4};"
+
+[item.vox_delay]
+range = [10, 2550]
+step = 10
+ask = "VD;"
+answer = "VD{n:4};"
+set = "VD{n:4};"
+
+[item.tuner]
+codes = ["00", "11"]
+ask = "AC;"
+answer = "AC0{c:2};"
+set = "AC {c:2};"
+
+[item.memory]
+range = [1, 85]
+ask = "MC;"
+answer = "MC {n:2};"
+set = "MC {n:2};"
+
+[item.memory_up]
+of = "memory"
+by = 1
+
+[item.memory_down]
+of = "memory"
+by = -1
+
+[item.from_memory]
+set = "FR2;"
+
+[item.scan]
+options = [["Off", "0"], ["On", "1"]]
+ask = "SC;"
+answer = "SC{c:1};"
+set = "SC{c:1};"
+
+[item.xit_clear]
+label = "Clear XIT"
+kind = "action"
+set = "XC;"
+
+[item.power_on]
+set = "PS1;"
+
+[item.power_off]
+set = "PS0;"

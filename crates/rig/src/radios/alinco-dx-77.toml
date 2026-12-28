@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: MPL-2.0
+# No list of its commands was at hand, only what other programs use for it.
+name = "DX-77"
+maker = "Alinco"
+protocol = "text"
+end = "\r"
+baud = [9600]
+keyed_by_wire = true
+transmits = []
+check = "AL3H\r"
+
+[modes]
+LSB = "0"
+USB = "1"
+CW-L = "2"
+CW-U = "3"
+AM = "4"
+FM = "5"
+
+[item.a]
+ask = "AL3H\r"
+answer = "{?:13}{n:10}{*}"
+set = "AL0B{n:10}\r"
+
+[item.mode]
+ask = "AL3H\r"
+answer = "{?:10}{c:1}{*}"
+set = "AL2G{c:1}\r"

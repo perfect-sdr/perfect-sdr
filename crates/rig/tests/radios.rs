@@ -2,6 +2,9 @@
 
 //! A made-up radio of each family, behind a serial port that is offered on the network. Nothing here is a real radio.
 
+#[path = "radios/others.rs"]
+mod others;
+
 use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -352,6 +355,286 @@ fn an_older_yaesu() {
     assert!(rig.raw("00 00 00 00 08").recv().unwrap().is_err());
     assert!(rig.raw("00 00 08").recv().unwrap().is_err());
     assert_eq!(rig.raw("00 00 00 00 E7").recv().unwrap(), Ok("89".into()));
+}
+
+/// How a number stands in the records of an older Yaesu.
+#[derive(Clone, Copy)]
+enum Digits {
+    /// Plain bytes, the first one first, which count in steps of so many Hz.
+    Plain(usize, f64),
+    /// Two decimal digits in a byte, the first ones first, in Hz.
+    First,
+    /// The last ones first, in steps of 10 Hz.
+    Last,
+}
+
+/// What the manual of an older Yaesu says about its state, which it sends as one long record.
+#[derive(Clone)]
+struct Records {
+    /// The question for the record, how long that is, and where the frequency and the mode of VFO A are.
+    state: ([u8; 5], usize, usize, usize),
+    digits: Digits,
+    /// The code of USB in the record.
+    usb: u8,
+    lsb: u8,
+    /// The question for the flags, how many there are, and the byte and the bit of the key.
+    flags: ([u8; 5], usize, usize, u8),
+    /// The numbers of the commands for the frequency and the mode.
+    sets: (u8, u8),
+    /// It repeats every command and waits for this one.
+    confirm: bool,
+}
+
+/// None for one that has no such record.
+fn records(id: &str) -> Option<Records> {
+    const ALL: [u8; 5] = [0, 0, 0, 0, 0x10];
+    const FLAGS: [u8; 5] = [0, 0, 0, 0, 0xfa];
+    const MORE_FLAGS: [u8; 5] = [0, 0, 0, 1, 0xfa];
+    let now = [0, 0, 0, 2, 0x10];
+    let both = [0, 0, 0, 3, 0x10];
+    let usual = Records {
+        state: (now, 19, 2, 7),
+        digits: Digits::Plain(3, 10.0),
+        usb: 1,
+        lsb: 0,
+        flags: (FLAGS, 5, 2, 7),
+        sets: (0x0a, 0x0c),
+        confirm: false,
+    };
+    Some(match id.strip_prefix("yaesu-").unwrap_or(id) {
+        "ft-840" | "ft-600" | "ft-890" | "ft-900" => usual,
+        "ft-990" => Records {
+            state: (now, 16, 1, 7),
+            flags: (FLAGS, 5, 0, 7),
+            ..usual
+        },
+        "ft-1000d" => Records {
+            state: (ALL, 1636, 21, 27),
+            flags: (FLAGS, 5, 0, 7),
+            ..usual
+        },
+        "ft-1000mp" | "ft-1000mp-mark-v" | "ft-1000mp-mark-v-field" => Records {
+            state: (both, 32, 1, 7),
+            digits: Digits::Plain(4, 0.625),
+            flags: (MORE_FLAGS, 6, 0, 7),
+            ..usual
+        },
+        "ft-920" => Records {
+            state: (both, 28, 1, 7),
+            digits: Digits::Plain(4, 10.0),
+            usb: 0x40,
+            flags: (MORE_FLAGS, 8, 0, 7),
+            ..usual
+        },
+        "ft-100" | "ft-100d" => Records {
+            state: (ALL, 16, 1, 5),
+            digits: Digits::Plain(4, 1.25),
+            flags: (MORE_FLAGS, 8, 0, 7),
+            ..usual
+        },
+        "ft-747gx" | "heathkit-sb-1400" => Records {
+            state: (ALL, 345, 2, 24),
+            digits: Digits::First,
+            usb: 0x08,
+            lsb: 0x10,
+            flags: (ALL, 345, 0, 5),
+            ..usual
+        },
+        "ft-757gxii" => Records {
+            state: (ALL, 75, 5, 9),
+            digits: Digits::Last,
+            flags: (ALL, 75, 0, 5),
+            ..usual
+        },
+        "ft-767gx" => Records {
+            state: ([0, 0, 0, 0, 1], 86, 81, 79),
+            digits: Digits::Last,
+            flags: ([0, 0, 0, 0, 1], 86, 85, 0),
+            sets: (0x08, 0x0a),
+            confirm: true,
+            ..usual
+        },
+        "ft-980" => Records {
+            state: ([0; 5], 148, 143, 142),
+            digits: Digits::Last,
+            flags: ([0; 5], 148, 147, 0),
+            sets: (0x08, 0x0a),
+            confirm: true,
+            ..usual
+        },
+        _ => return None,
+    })
+}
+
+fn two_digits(number: u64) -> u8 {
+    ((number / 10 % 10) << 4 | (number % 10)) as u8
+}
+
+/// An older Yaesu on 7.1 MHz with this record.
+fn with_records(radio: Records) -> (Brain, Told) {
+    let told = Told::default();
+    let shared = told.clone();
+    let write = move |state: &mut Vec<u8>, hz: f64| {
+        let bytes: Vec<u8> = match radio.digits {
+            Digits::Plain(width, step) => ((hz / step) as u64).to_be_bytes()[8 - width..].to_vec(),
+            Digits::First => (0..4)
+                .rev()
+                .map(|i| two_digits(hz as u64 / 100u64.pow(i)))
+                .collect(),
+            Digits::Last => (0..4)
+                .map(|i| two_digits(hz as u64 / 10 / 100u64.pow(i)))
+                .collect(),
+        };
+        state.splice(radio.state.2..radio.state.2 + bytes.len(), bytes);
+    };
+    let mut state = vec![0; radio.state.1];
+    let mut flags = vec![0; radio.flags.1];
+    write(&mut state, 7_100_000.0);
+    state[radio.state.3] = radio.lsb;
+    let mut waits: Option<Vec<u8>> = None;
+    let brain = move |heard: &mut Vec<u8>| {
+        let mut out = Vec::new();
+        while heard.len() >= 5 {
+            let mut command: Vec<u8> = heard.drain(..5).collect();
+            if radio.confirm {
+                if command != [0, 0, 0, 0, 0x0b] {
+                    out.extend(&command);
+                    waits = Some(command);
+                    continue;
+                }
+                command = waits.take().expect("nothing to confirm");
+            }
+            shared.lock().unwrap().push(command.clone());
+            let same = radio.state.0 == radio.flags.0;
+            if command == radio.state.0 {
+                out.extend(&state);
+            } else if command == radio.flags.0 {
+                out.extend(&flags);
+            } else if command[4] == 0xf7 {
+                // As many bytes as there may be. Only one of them counts.
+                out.extend(vec![
+                    120;
+                    if radio.state.1 == 16 && radio.usb == 1 {
+                        9
+                    } else {
+                        5
+                    }
+                ]);
+            } else if command[4] == radio.sets.0 {
+                let digits = command[..4].iter().rev();
+                let tens = digits.fold(0, |n, b| {
+                    n * 100 + u64::from(b >> 4) * 10 + u64::from(b & 15)
+                });
+                write(&mut state, tens as f64 * 10.0);
+            } else if command[4] == radio.sets.1 {
+                state[radio.state.3] = if command[3] & 15 == 1 {
+                    radio.usb
+                } else {
+                    radio.lsb
+                };
+            } else if command[4] == 0x0f {
+                let place = if same { &mut state } else { &mut flags };
+                place[radio.flags.2] = command[3] << radio.flags.3;
+            }
+            if radio.confirm && command != radio.state.0 {
+                // How much of its state follows depends on the command.
+                out.extend(&state[state.len() - 5..]);
+            }
+        }
+        out
+    };
+    (Box::new(brain), told)
+}
+
+#[test]
+fn older_yaesus_send_long_records() {
+    let connect = |id: &str| {
+        let (brain, told) = with_records(records(id).unwrap());
+        (Rig::connect(serve(id, brain)), told)
+    };
+    std::thread::scope(|scope| {
+        for id in [
+            "yaesu-ft-840",
+            "yaesu-ft-990",
+            "yaesu-ft-1000mp",
+            "yaesu-ft-100",
+            "yaesu-ft-747gx",
+        ] {
+            scope.spawn(move || {
+                let (rig, told) = connect(id);
+                usual_things(&rig);
+                // The example in the manuals.
+                assert!(has(&told, &[0x00, 0x50, 0x42, 0x01, 0x0a]), "{id}");
+                assert!(
+                    has(&told, &[0, 0, 0, 1, 0x0f]) && has(&told, &[0, 0, 0, 0, 0x0f]),
+                    "{id}"
+                );
+                rig.set("split", 1.0).unwrap();
+                wait(&rig, |_| has(&told, &[0, 0, 0, 1, 1]));
+                rig.allow_sending(false);
+                assert!(rig.raw("00 00 00 01 0F").recv().unwrap().is_err(), "{id}");
+            });
+        }
+    });
+
+    // Three and a half kHz up, as the manual of the FT-1000MP writes it.
+    let (rig, told) = connect("yaesu-ft-1000mp");
+    wait(&rig, |s| s.settled);
+    rig.set("rit_offset", 3500.0).unwrap();
+    wait(&rig, |_| has(&told, &[0x50, 0x03, 0x00, 0x01, 0x09]));
+    rig.set("rit_offset", -120.0).unwrap();
+    wait(&rig, |_| has(&told, &[0x12, 0x00, 0xff, 0x01, 0x09]));
+}
+
+#[test]
+fn older_yaesus_that_repeat_a_command() {
+    let (brain, told) = with_records(records("yaesu-ft-767gx").unwrap());
+    let rig = Rig::connect(serve("yaesu-ft-767gx", brain));
+    wait(&rig, |s| s.settled && s.frequency == Some(7.1e6));
+    rig.set_frequency(14_250_000.0);
+    rig.set_mode(Mode::Usb);
+    let status = wait(&rig, |s| s.settled);
+    assert_eq!(status.frequency, Some(14.25e6));
+    assert_eq!(status.mode.unwrap().like, Some(Mode::Usb));
+    assert!(has(&told, &[0x00, 0x50, 0x42, 0x01, 0x08]));
+    assert!(has(&told, &[0, 0, 0, 0x11, 0x0a]));
+    // It only has a command that turns this round.
+    rig.set("split", 1.0).unwrap();
+    wait(&rig, |_| has(&told, &[0, 0, 0, 0x30, 0x0a]));
+    assert!(!rig.status().portrait.keys);
+    rig.close();
+    let last = told.lock().unwrap().last().cloned();
+    assert_eq!(last.as_deref(), Some(&[0, 0, 0, 1, 0][..]));
+}
+
+#[test]
+fn an_ft_736() {
+    let told = Told::default();
+    let shared = told.clone();
+    let brain: Brain = Box::new(move |heard| {
+        let mut out = Vec::new();
+        while heard.len() >= 5 {
+            let command: Vec<u8> = heard.drain(..5).collect();
+            match command[4] {
+                0xe7 => out.extend([0x80, 0x80, 0x80, 0x80, 0xe7]),
+                0xf7 => out.extend([0xad, 0xad, 0xad, 0xad, 0xf7]),
+                _ => {}
+            }
+            shared.lock().unwrap().push(command);
+        }
+        out
+    });
+    let rig = Rig::connect(serve("yaesu-ft-736r", brain));
+    let status = wait(&rig, |s| {
+        s.connection == Connection::Connected && s.level.is_some()
+    });
+    // It does not say where it is.
+    assert_eq!((status.frequency, status.level), (None, Some(60.0)));
+    rig.set_frequency(1_295_000_000.0);
+    let status = wait(&rig, |s| s.settled && s.frequency.is_some());
+    assert_eq!(status.frequency, Some(1.295e9));
+    assert!(has(&told, &[0xc9, 0x50, 0, 0, 1]));
+    assert_eq!(told.lock().unwrap()[0], [0, 0, 0, 0, 0]);
 }
 
 /// Answers like an Icom or a Xiegu at this address, with its own commands coming back first as on a real bus.
@@ -817,9 +1100,18 @@ fn every_radio_connects() {
 
 fn connects(radio: &Arc<Definition>) {
     let id = &radio.id;
+    if radio.item("a").is_some_and(|a| a.ask.is_empty()) {
+        // One that does not tell where it is has a test of its own.
+        return;
+    }
+    let hears_ssb = radio.mode("LSB").is_some();
     let brain = match (radio.protocol, radio.maker.as_str()) {
-        (Protocol::Five, _) => five_bytes().0,
-        (_, "Ten-Tec") => return,
+        (Protocol::Five, _) => match records(id) {
+            Some(radio) => with_records(radio).0,
+            None => five_bytes().0,
+        },
+        // These have tests of their own.
+        (Protocol::Text, "Ten-Tec" | "JRC" | "Alinco") => return,
         (Protocol::Civ, _) => {
             // One that answers at the address in its file, with everything newer ones have too.
             let address = if radio.address == 0 {
@@ -831,8 +1123,9 @@ fn connects(radio: &Arc<Definition>) {
                 address,
                 &[
                     (&[0x03], &[0, 0, 0x10, 0x07, 0]),
-                    (&[0x04], &[0, 1]),
+                    (&[0x04], if hears_ssb { &[0, 1] } else { &[5, 1] }),
                     (&[0x26, 0x00], &[0, 0, 1]),
+                    (&[0x1a, 0x34], &[0, 0]),
                     (&[0x1c, 0x00], &[0]),
                 ],
             )
@@ -873,11 +1166,12 @@ fn connects(radio: &Arc<Definition>) {
     assert_eq!(status.frequency, Some(7.1e6), "{id}");
     assert_eq!(
         status.mode.as_ref().and_then(|m| m.like),
-        Some(Mode::Lsb),
+        Some(if hears_ssb { Mode::Lsb } else { Mode::Fm }),
         "{id}: {:?}",
         status.mode
     );
-    assert_eq!(status.portrait.keys, !radio.receiver, "{id}");
+    let can_be_keyed = !radio.receiver && !radio.keyed_by_wire;
+    assert_eq!(status.portrait.keys, can_be_keyed, "{id}");
     for control in &status.portrait.controls {
         if let Kind::Choice(all) = &control.kind {
             assert!(all.len() > 1, "{id}: {}", control.label);

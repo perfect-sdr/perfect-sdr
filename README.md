@@ -448,7 +448,7 @@ Connections keeps as many radios as you like, each with its own way, model, butt
 time. One can lead and the others follow, with a distance between them for a transverter. Find my radio tries every serial port and
 speed.
 
-- **USB or serial cable**: Icom, Kenwood, Yaesu, Elecraft, Xiegu, Ten-Tec and others, more than 120 models. Choose the model and the
+- **USB or serial cable**: Icom, Kenwood, Yaesu, Elecraft, Xiegu, Ten-Tec and others, more than 160 models. Choose the model and the
   port. No other program is needed. On Linux your user has to be in the group that may use serial ports (`dialout` or `uucp`).
 - **Network**: radios with a network port of their own, and every other model whose serial port is offered on the network, for example by
   `ser2net` on a Raspberry Pi. Works from phones and tablets too.

@@ -11,10 +11,17 @@
 //! | `{f:5}`     | a number in bytes of two decimal digits each, the last digits first; `{f}` takes 5 bytes, or 6 from 10 GHz |
 //! | `{b:2}`     | the same with the first digits first |
 //! | `{f+:3}`, `{b+:3}` | the same two with a byte behind them, 00 for + and 01 for -, this long in all |
+//! | `{f-:3}`    | the same as `{f+:3}` with FF for - |
+//! | `{fb:4}`    | the same as `{b:4}`, but the very first digit goes up to F, which is 15 |
 //! | `{x:4}`     | a number as plain bytes, the first one first |
+//! | `{sx:2}`    | the same with a sign, as computers count (FF FF is -1) |
+//! | `{h:2}`     | a number in this many hexadecimal digits, as text |
 //! | `{low}`     | the lower half of a byte, as a number |
 //! | `{c:1}`     | the code of a mode or a choice; several of them take its parts one after the other |
+//! | `{cx}`      | the same as one byte, written in the file as two hexadecimal digits, for radios with commands of text |
 //! | `{bit:7}`   | one bit of a byte, as the code `0` or `1` |
+//! | `{bits:1F}` | the same bits as a number |
+//! | `{mask:E0}` | the bits of a byte that are set in this mask, as a code of two hexadecimal digits |
 //! | `{t:24}`    | text, filled up with blanks; `{t}` just the text |
 //! | `{v}`       | the value of a menu item: text, or bytes for radios that speak in bytes |
 //! | `{?:3}`     | this many characters that do not matter |
@@ -34,10 +41,16 @@ enum Digits {
     /// Two digits in every byte.
     LastFirst,
     FirstFirst,
-    /// The same with a byte for the sign at the end.
-    LastFirstSigned,
-    FirstFirstSigned,
+    /// The same with a byte at the end, which is this one below 0 and otherwise 0.
+    LastFirstSigned(u8),
+    FirstFirstSigned(u8),
+    /// The first digits first, and the very first one may need more than nine.
+    FirstFirstWide,
     Binary,
+    /// Some bits of a byte.
+    Bits(u8),
+    BinarySigned,
+    Hexadecimal,
     LowHalf,
 }
 
@@ -46,7 +59,9 @@ enum Piece {
     Bytes(Vec<u8>),
     Number(Digits, Option<usize>),
     Code(usize),
+    ByteCode,
     Bit(u8),
+    Mask(u8),
     Text(Option<usize>),
     Value,
     Skip(usize),
@@ -91,7 +106,10 @@ pub fn same_code(written: &str, received: &[String]) -> bool {
     received.iter().all(|r| {
         parts
             .next()
-            .is_some_and(|p| p == ANY || p.eq_ignore_ascii_case(r))
+            // A bit is only one digit, also where everything else has two.
+            .is_some_and(|p| {
+                p == ANY || p.eq_ignore_ascii_case(r) || p.strip_prefix('0') == Some(r)
+            })
     }) && parts.next().is_none()
 }
 
@@ -156,8 +174,10 @@ impl Pattern {
             let (inner, after) = inner.split_once('}').ok_or_else(|| wrong(rest))?;
             left = after;
             let (kind, width) = inner.split_once(':').unwrap_or((inner, ""));
+            let mask = u8::from_str_radix(width, 16);
             let width = match width {
                 "" => None,
+                _ if matches!(kind, "mask" | "bits") => None,
                 w => Some(w.parse::<usize>().map_err(|_| wrong(inner))?),
             };
             let number = |digits| Piece::Number(digits, width);
@@ -166,14 +186,26 @@ impl Pattern {
                 "s" => number(Digits::Signed),
                 "d" => number(Digits::Tenths),
                 "+n" if width.is_some_and(|w| w > 1) => number(Digits::SignFirst),
-                "f+" if width.is_some_and(|w| w > 1) => number(Digits::LastFirstSigned),
-                "b+" if width.is_some_and(|w| w > 1) => number(Digits::FirstFirstSigned),
+                "f+" if width.is_some_and(|w| w > 1) => number(Digits::LastFirstSigned(1)),
+                "b+" if width.is_some_and(|w| w > 1) => number(Digits::FirstFirstSigned(1)),
                 "f" => number(Digits::LastFirst),
                 "b" => number(Digits::FirstFirst),
+                "f-" if width.is_some_and(|w| w > 1) => number(Digits::LastFirstSigned(0xff)),
+                "sx" if width.is_some_and(|w| (1..=6).contains(&w)) => number(Digits::BinarySigned),
+                "h" if width.is_some_and(|w| w <= 8) => number(Digits::Hexadecimal),
+                "fb" if width.is_some_and(|w| (1..=6).contains(&w)) => {
+                    number(Digits::FirstFirstWide)
+                }
                 "x" if width.is_some_and(|w| w <= 8) => number(Digits::Binary),
                 "low" => Piece::Number(Digits::LowHalf, Some(1)),
                 "c" => Piece::Code(width.unwrap_or(1)),
+                "cx" => Piece::ByteCode,
                 "bit" => Piece::Bit(width.filter(|w| *w < 8).ok_or_else(|| wrong(inner))? as u8),
+                "bits" => match mask {
+                    Ok(mask @ 1..) => Piece::Number(Digits::Bits(mask), Some(1)),
+                    _ => return Err(wrong(inner)),
+                },
+                "mask" => Piece::Mask(mask.map_err(|_| wrong(inner))?),
                 "t" => Piece::Text(width),
                 "v" => Piece::Value,
                 "?" => Piece::Skip(width.unwrap_or(1)),
@@ -203,11 +235,23 @@ impl Pattern {
                 Piece::Bytes(bytes) => bytes.len(),
                 Piece::Number(_, width) => width.unwrap_or(1),
                 Piece::Code(width) | Piece::Skip(width) => *width,
-                Piece::Bit(_) => 1,
+                Piece::ByteCode | Piece::Bit(_) | Piece::Mask(_) => 1,
                 Piece::Text(width) => width.unwrap_or(0),
                 Piece::Value | Piece::Rest => 0,
             })
             .sum()
+    }
+
+    /// Whether it has a place for the code of a mode or a choice.
+    pub fn has_code(&self) -> bool {
+        self.pieces
+            .iter()
+            .any(|p| matches!(p, Piece::Code(_) | Piece::ByteCode))
+    }
+
+    /// Whether more may follow behind what it describes.
+    pub fn is_open(&self) -> bool {
+        self.pieces.last() == Some(&Piece::Rest)
     }
 
     /// The command with this content, or nothing if it does not fit.
@@ -238,6 +282,7 @@ impl Pattern {
                         false => out.extend(code.bytes()),
                     }
                 }
+                Piece::ByteCode => out.extend(hex(codes.next()?)?),
                 Piece::Text(width) => {
                     let text = content.text.as_bytes();
                     if width.is_some_and(|w| w < text.len()) {
@@ -250,7 +295,7 @@ impl Pattern {
                     true => out.extend(hex(&content.text)?),
                     false => out.extend(content.text.bytes()),
                 },
-                Piece::Bit(_) | Piece::Skip(_) | Piece::Rest => return None,
+                Piece::Bit(_) | Piece::Mask(_) | Piece::Skip(_) | Piece::Rest => return None,
             }
         }
         Some(out)
@@ -284,9 +329,14 @@ impl Pattern {
                         false => String::from_utf8_lossy(part).into_owned(),
                     });
                 }
+                Piece::ByteCode => found.code.push(format!("{:02X}", take(1)?[0])),
                 Piece::Bit(bit) => {
                     let byte = take(1)?[0];
                     found.code.push((byte >> bit & 1).to_string());
+                }
+                Piece::Mask(mask) => {
+                    let byte = take(1)?[0];
+                    found.code.push(format!("{:02X}", byte & mask));
                 }
                 Piece::Text(width) => {
                     let end = match (width, pieces.peek()) {
@@ -338,23 +388,25 @@ fn free(digits: Digits, bytes: &[u8]) -> usize {
 fn write_number(number: f64, digits: Digits, width: Option<usize>) -> Option<Vec<u8>> {
     let plain = match digits {
         Digits::SignFirst => Some(Digits::Text),
-        Digits::LastFirstSigned => Some(Digits::LastFirst),
-        Digits::FirstFirstSigned => Some(Digits::FirstFirst),
+        Digits::LastFirstSigned(_) => Some(Digits::LastFirst),
+        Digits::FirstFirstSigned(_) => Some(Digits::FirstFirst),
         _ => None,
     };
     if let Some(plain) = plain {
         let mut bytes = write_number(number.abs(), plain, Some(width?.checked_sub(1)?))?;
-        let minus = u8::from(number < 0.0);
         match digits {
-            Digits::SignFirst => bytes.insert(0, b'0' + minus),
-            _ => bytes.push(minus),
+            Digits::LastFirstSigned(minus) | Digits::FirstFirstSigned(minus) => {
+                bytes.push(if number < 0.0 { minus } else { 0 })
+            }
+            _ => bytes.insert(0, b'0' + u8::from(number < 0.0)),
         }
         return Some(bytes);
     }
-    if !number.is_finite()
-        || (number < 0.0 && !matches!(digits, Digits::Signed | Digits::Tenths))
-        || number.abs() > 1e15
-    {
+    let signed = matches!(
+        digits,
+        Digits::Signed | Digits::Tenths | Digits::BinarySigned
+    );
+    if !number.is_finite() || (number < 0.0 && !signed) || number.abs() > 1e15 {
         return None;
     }
     let whole = number.abs() as u64;
@@ -375,6 +427,24 @@ fn write_number(number: f64, digits: Digits, width: Option<usize>) -> Option<Vec
             let width = width?;
             format!("{number:+0width$.1}").into_bytes()
         }
+        Digits::BinarySigned => {
+            let width = width?;
+            let half = 1i64 << (8 * width - 1);
+            let number = number as i64;
+            (-half..half)
+                .contains(&number)
+                .then(|| number.to_be_bytes()[8 - width..].to_vec())?
+        }
+        Digits::FirstFirstWide => {
+            let width = width?;
+            let unit = 10u64.pow(2 * width as u32 - 1);
+            let first = u8::try_from(whole / unit).ok().filter(|f| *f < 16)?;
+            let mut bytes = to_digits(whole % unit, width);
+            bytes.reverse();
+            bytes[0] |= first << 4;
+            bytes
+        }
+        Digits::Hexadecimal => format!("{whole:0width$X}", width = width?).into_bytes(),
         Digits::LastFirst => bytes(if whole >= 10_000_000_000 { 6 } else { 5 })?,
         Digits::FirstFirst => {
             let mut bytes = bytes(2)?;
@@ -409,18 +479,36 @@ fn find_number(bytes: &[u8], digits: Digits) -> Option<f64> {
             let number = find_number(rest, Digits::Text)?;
             Some(if *sign == b'1' { -number } else { number })
         }
-        Digits::LastFirstSigned | Digits::FirstFirstSigned => {
+        Digits::LastFirstSigned(_) | Digits::FirstFirstSigned(_) => {
             let (sign, rest) = bytes.split_last()?;
             let plain = match digits {
-                Digits::LastFirstSigned => Digits::LastFirst,
+                Digits::LastFirstSigned(_) => Digits::LastFirst,
                 _ => Digits::FirstFirst,
             };
             let number = find_number(rest, plain)?;
-            Some(if *sign == 1 { -number } else { number })
+            Some(if *sign == 0 { number } else { -number })
         }
         Digits::LastFirst => from_digits(bytes.iter().copied()).map(|n| n as f64),
         Digits::FirstFirst => from_digits(bytes.iter().rev().copied()).map(|n| n as f64),
+        Digits::BinarySigned => {
+            let all = bytes.iter().fold(0i64, |n, b| n << 8 | i64::from(*b));
+            let half = 1i64 << (8 * bytes.len()).checked_sub(1)?;
+            Some((if all >= half { all - 2 * half } else { all }) as f64)
+        }
+        Digits::Hexadecimal => u32::from_str_radix(std::str::from_utf8(bytes).ok()?, 16)
+            .ok()
+            .map(f64::from),
         Digits::Binary => Some(bytes.iter().fold(0.0, |n, b| n * 256.0 + f64::from(*b))),
+        Digits::Bits(mask) => bytes
+            .first()
+            .map(|b| f64::from((b & mask) >> mask.trailing_zeros())),
+        Digits::FirstFirstWide => {
+            let (first, rest) = bytes.split_first()?;
+            let low = std::iter::once(first & 15).chain(rest.iter().copied());
+            let number = from_digits(low.rev())? as f64;
+            let unit = 10f64.powi(2 * bytes.len() as i32 - 1);
+            Some(number + f64::from(first >> 4) * unit)
+        }
         Digits::LowHalf => bytes.first().map(|b| f64::from(b & 15)),
     }
 }
@@ -469,6 +557,14 @@ mod tests {
                 10_368_100_000.0,
                 vec![5, 0, 0, 0x10, 0x68, 3, 1],
             ),
+            (bytes("{f-:3} 01 09"), -1230.0, vec![0x30, 0x12, 0xff, 1, 9]),
+            (bytes("{f+:3} 01 09"), -50.0, vec![0x50, 0, 1, 1, 9]),
+            (bytes("{f-:3} 01 09"), 350.0, vec![0x50, 3, 0, 1, 9]),
+            (bytes("{fb:4} 01"), 129_500_000.0, vec![0xc9, 0x50, 0, 0, 1]),
+            (bytes("{fb:4} 01"), 14_500_000.0, vec![0x14, 0x50, 0, 0, 1]),
+            (bytes("{sx:2}"), -999.0, vec![0xfc, 0x19]),
+            (bytes("{sx:2}"), 999.0, vec![3, 0xe7]),
+            (text("J40{h:2}\r\n"), 175.0, b"J40AF\r\n".to_vec()),
             (bytes("14 0A {b:2}"), 128.0, vec![0x14, 0x0a, 1, 0x28]),
             (bytes("{b:4} 01"), 14_200_000.0, vec![0x14, 0x20, 0, 0, 1]),
             (
@@ -495,6 +591,11 @@ mod tests {
             (text("PC{n:3};"), f64::NAN),
             (text("*A{x:2}"), 70_000.0),
             (bytes("{b:1}"), 100.0),
+            (bytes("{f-:3}"), 10_000.0),
+            (bytes("{f:2}"), -1.0),
+            (bytes("{sx:1}"), 128.0),
+            (bytes("{fb:4}"), 160_000_000.0),
+            (text("{h:2}"), 256.0),
         ] {
             assert_eq!(pattern.write(&Content::number(number)), None, "{number}");
         }
@@ -522,9 +623,23 @@ mod tests {
         assert!(!same_code("01 00", &found.code) && !same_code("01", &found.code));
         let bit = bytes("{bit:7}");
         assert_eq!(bit.find(&[0x80]).unwrap().code, ["1"]);
+        let masked = bytes("{?}{mask:07}{?}").find(&[1, 0xfa, 2]).unwrap();
+        assert!(same_code("02", &masked.code));
+        assert_eq!(bytes("{bits:38}").find(&[0x2f]).unwrap().number, Some(5.0));
         assert_eq!(bytes("{low}").find(&[0x2a]).unwrap().number, Some(10.0));
         // A part that is left out sends nothing at all.
         assert_eq!(text("DA{c:1};").write(&Content::code("-")), None);
+    }
+
+    #[test]
+    fn a_code_can_be_one_byte_of_a_text() {
+        // The byte 2D is the character "-", which is not the part that fits everything.
+        for (code, byte) in [("2D", b'-'), ("0D", b'\r'), ("20", b' ')] {
+            let agc = text("*C1G{cx}\r");
+            let sent = [b"*C1G".as_slice(), &[byte], b"\r"].concat();
+            assert_eq!(agc.write(&Content::code(code)).unwrap(), sent);
+            assert!(same_code(code, &agc.find(&sent).unwrap().code), "{code}");
+        }
     }
 
     #[test]
@@ -581,6 +696,8 @@ mod tests {
             ("012", true),
             ("{bit:9}", true),
             ("{+n}", false),
+            ("{mask:G}", true),
+            ("{bits:0}", true),
             ("{f+:1}", true),
         ] {
             assert!(Pattern::read(pattern, hex).is_err(), "{pattern}");

@@ -2,7 +2,7 @@
 
 //! Speaks to a radio the way its file says, over any wire.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -64,6 +64,16 @@ pub struct Scripted {
     pause: Duration,
     quiet: Option<Instant>,
     answer: Option<Duration>,
+    /// The frequency and the mode that were set, for a radio that cannot tell them.
+    told: (Option<f64>, Option<String>),
+    /// The parts of its one command that were set.
+    parts: BTreeMap<String, String>,
+    /// We have keyed it.
+    keyed: bool,
+    /// The command it is going to repeat.
+    echo: Option<Vec<u8>>,
+    /// It was told what it is told once.
+    begun: bool,
 }
 
 impl Scripted {
@@ -81,6 +91,7 @@ impl Scripted {
             .tuning
             .pause
             .unwrap_or(Duration::from_millis(link.radio.pause));
+        link.begun = true;
         for command in link.radio.begin.clone() {
             match link.tell(&command) {
                 Ok(()) | Err(Error::Rejected) => {}
@@ -120,6 +131,11 @@ impl Scripted {
             pause: Duration::ZERO,
             quiet: None,
             answer: manner.tuning.answer,
+            told: (None, None),
+            parts: BTreeMap::new(),
+            keyed: false,
+            echo: None,
+            begun: false,
             radio,
         };
         if link.radio.protocol == Protocol::Nothing {
@@ -183,20 +199,24 @@ impl Scripted {
     }
 
     fn greet(&mut self, stop: &Stop) -> Result<Vec<u8>> {
-        let (check, end) = (
-            self.radio.check.clone(),
-            Instant::now() + Duration::from_millis(1200),
-        );
-        let length = match self.radio.protocol {
-            Protocol::Five => 5,
-            _ => 1,
-        };
+        let check = self.radio.check.clone();
+        let length = self.check_length();
+        let wait = Duration::from_millis(350) + travel(length);
+        let end = Instant::now() + (wait * 3).max(Duration::from_millis(1200));
         self.drain()?;
+        // Some of these answer nothing before they were told that a computer is there.
+        let first = match self.radio.protocol {
+            Protocol::Five => self.radio.begin.clone(),
+            _ => Vec::new(),
+        };
         while Instant::now() < end {
             stop.check()?;
+            for command in &first {
+                self.tell(command)?;
+            }
             // The first command after switching on often ends in the middle of something.
             self.send(&check)?;
-            if let Some(answer) = self.frame(Duration::from_millis(350), &[], length)? {
+            if let Some(answer) = self.frame(wait, &[], length)? {
                 if self.is_refusal(&answer) {
                     continue;
                 }
@@ -205,6 +225,35 @@ impl Scripted {
             }
         }
         Err(lost("the radio does not answer, is it switched on?"))
+    }
+
+    /// How long the answer to the harmless question is at least.
+    fn check_length(&self) -> usize {
+        if self.radio.protocol != Protocol::Five {
+            return 1;
+        }
+        let check = &self.radio.check;
+        let mut answers = self.radio.items.iter().flat_map(|i| {
+            let mine = i.ask.iter().zip(&i.answer);
+            mine.filter(|(ask, _)| *ask == check)
+                .map(|(_, a)| a.length())
+        });
+        answers.next().unwrap_or(5)
+    }
+
+    /// Waits until it says nothing any more, and forgets what that was.
+    fn hush(&mut self, silence: Duration, longest: Duration) -> Result<()> {
+        let end = Instant::now() + longest;
+        let mut last = Instant::now();
+        while last.elapsed() < silence && Instant::now() < end {
+            self.heard.clear();
+            self.wire.read(&mut self.heard, Duration::from_millis(10))?;
+            if !self.heard.is_empty() {
+                last = Instant::now();
+            }
+        }
+        self.heard.clear();
+        Ok(())
     }
 
     /// Asks at the address of this model, and then at all others that are known. Many people have changed it.
@@ -277,7 +326,33 @@ impl Scripted {
         }
         match self.radio.protocol {
             Protocol::Civ => self.wire.write(&envelope(self.address, command)),
-            _ => self.wire.write(command),
+            Protocol::Five if self.radio.gap > 0 => {
+                for byte in command {
+                    self.wire.write(&[*byte])?;
+                    std::thread::sleep(Duration::from_millis(self.radio.gap));
+                }
+                Ok(())
+            }
+            Protocol::Five if !self.radio.confirm.is_empty() => {
+                self.heard.clear();
+                self.wire.write(command)?;
+                let end = Instant::now() + Duration::from_millis(300);
+                while self.heard.len() < command.len() && Instant::now() < end {
+                    self.wire.read(&mut self.heard, Duration::from_millis(20))?;
+                }
+                // It heard something else, so it must not do it.
+                if !self.heard.starts_with(command) {
+                    return Ok(());
+                }
+                self.heard.drain(..command.len());
+                self.wire.write(&self.radio.confirm)
+            }
+            _ => {
+                if self.radio.echo {
+                    self.echo = Some(command.trim_ascii().to_vec());
+                }
+                self.wire.write(command)
+            }
         }
     }
 
@@ -287,6 +362,10 @@ impl Scripted {
         let end = Instant::now() + wait;
         loop {
             while let Some(frame) = self.cut(start, length) {
+                if self.echo.is_some() && self.echo.as_deref() == Some(frame.trim_ascii()) {
+                    self.echo = None;
+                    continue;
+                }
                 if !self.is_spectrum(&frame) {
                     return Ok(Some(frame));
                 }
@@ -390,16 +469,25 @@ impl Scripted {
     fn ask(&mut self, question: &[u8], pattern: &Pattern) -> Result<Content> {
         if let Some((asked, answer, when)) = &self.last
             && asked == question
-            && when.elapsed() < FRESH
+            // A long answer counts for as long as it took to arrive.
+            && (when.elapsed() < FRESH.max(travel(answer.len())) || self.is_too_long(answer.len()))
             && let Some(found) = pattern.find(answer)
         {
             return Ok(found);
         }
-        let (tries, wait) = self.patience();
+        let (tries, mut wait) = self.patience();
         let (start, length) = pattern.start();
         let start = start.to_vec();
         self.drain()?;
         for attempt in 1..=tries {
+            if self.radio.protocol == Protocol::Five {
+                if attempt == 1 {
+                    wait += travel(length);
+                } else {
+                    // The rest of an answer that came too late.
+                    self.hush(Duration::from_millis(40), wait)?;
+                }
+            }
             self.send(question)?;
             let end = Instant::now() + wait;
             while let left = end.saturating_duration_since(Instant::now())
@@ -412,6 +500,9 @@ impl Scripted {
                     return Err(Error::Rejected);
                 }
                 if let Some(found) = pattern.find(&answer) {
+                    if self.radio.protocol == Protocol::Five && pattern.is_open() {
+                        self.hush(Duration::from_millis(20), Duration::from_millis(200))?;
+                    }
                     self.last = Some((question.to_vec(), answer, Instant::now()));
                     return Ok(found);
                 }
@@ -435,13 +526,10 @@ impl Scripted {
     /// Whether it answers the harmless question.
     fn is_there(&mut self) -> Result<bool> {
         let check = self.radio.check.clone();
-        let length = if self.radio.protocol == Protocol::Five {
-            5
-        } else {
-            1
-        };
+        let length = self.check_length();
         self.send(&check)?;
-        let answer = self.frame(Duration::from_millis(400), &[], length)?;
+        let wait = Duration::from_millis(400) + travel(length);
+        let answer = self.frame(wait, &[], length)?;
         Ok(answer.is_some_and(|a| !self.is_refusal(&a)))
     }
 
@@ -455,6 +543,10 @@ impl Scripted {
             Protocol::Five => {
                 self.send(command)?;
                 self.rest();
+                if !self.radio.confirm.is_empty() {
+                    // It answers with its whole state.
+                    return self.hush(Duration::from_millis(50), Duration::from_secs(1));
+                }
                 // It may answer with a byte that means nothing.
                 let end = Instant::now() + Duration::from_millis(50);
                 while Instant::now() < end {
@@ -475,6 +567,25 @@ impl Scripted {
                             Some([0xfa]) => return Err(Error::Rejected),
                             Some([0xfb]) => return Ok(()),
                             _ => {}
+                        }
+                    }
+                }
+            }
+            Protocol::Text if !self.radio.accept.is_empty() => {
+                for _ in 0..tries {
+                    self.send(command)?;
+                    let end = Instant::now() + wait;
+                    while let left = end.saturating_duration_since(Instant::now())
+                        && !left.is_zero()
+                    {
+                        let Some(answer) = self.frame(left, &[], 1)? else {
+                            break;
+                        };
+                        if self.is_refusal(&answer) {
+                            return Err(Error::Rejected);
+                        }
+                        if answer.starts_with(&self.radio.accept) {
+                            return Ok(());
                         }
                     }
                 }
@@ -565,6 +676,31 @@ impl Scripted {
         Ok(all)
     }
 
+    /// Whether an answer takes so long that letting go of the key cannot wait for it.
+    fn is_too_long(&self, length: usize) -> bool {
+        self.keyed && self.radio.protocol == Protocol::Five && length > 60
+    }
+
+    /// Sends the one command that says everything.
+    fn tell_whole(&mut self) -> Result<()> {
+        let radio = self.radio.clone();
+        let (Some(whole), Some(hz)) = (&radio.whole, self.told.0) else {
+            // It goes along with the first frequency.
+            return Ok(());
+        };
+        let code = |(name, usual): &(String, String)| {
+            let set = self.parts.get(name);
+            set.unwrap_or(usual).clone()
+        };
+        let content = Content {
+            number: Some(self.item("a")?.raw(hz)),
+            code: whole.parts.iter().map(code).collect(),
+            ..Default::default()
+        };
+        let command = whole.set.write(&content).ok_or(Error::Rejected)?;
+        self.tell(&command)
+    }
+
     /// The bytes of a command somebody has typed.
     fn typed(&self, text: &str) -> Option<Vec<Vec<u8>>> {
         let bytes: Vec<u8> = match self.radio.protocol {
@@ -622,6 +758,21 @@ impl Scripted {
     }
 }
 
+/// How long so many bytes need at 4800 baud, the usual speed of the radios that answer with many.
+fn travel(bytes: usize) -> Duration {
+    Duration::from_micros(2300 * bytes as u64)
+}
+
+impl Drop for Scripted {
+    fn drop(&mut self) {
+        if self.begun {
+            for command in self.radio.leave.clone() {
+                let _ = self.send(&command);
+            }
+        }
+    }
+}
+
 fn envelope(address: u8, command: &[u8]) -> Vec<u8> {
     [&[0xfe, 0xfe, address, COMPUTER], command, &[0xfd]].concat()
 }
@@ -660,6 +811,9 @@ impl Link for Scripted {
         let Ok(item) = self.item("a") else {
             return Ok(None);
         };
+        if !item.is_readable() {
+            return Ok(self.told.0);
+        }
         let found = self.look(&item)?;
         let hz = found.and_then(|f| item.value(&f));
         self.frequency = hz.unwrap_or(self.frequency);
@@ -670,23 +824,25 @@ impl Link for Scripted {
         let Ok(item) = self.item("mode") else {
             return Ok(None);
         };
-        let Some(found) = self.look(&item)? else {
-            return Ok(None);
-        };
-        let mode = self
-            .radio
-            .modes
-            .iter()
-            .find(|m| same_code(&m.1, &found.code));
-        self.mode = mode.map(|m| m.0.clone()).unwrap_or_default();
-        Ok(mode.map(|(name, _)| RadioMode {
+        let named = |name: &String| RadioMode {
             name: name.clone(),
             like: like(name),
-        }))
+        };
+        let Some(found) = self.look(&item)? else {
+            return Ok(self.told.1.as_ref().map(named));
+        };
+        let modes = match self.radio.heard_modes.is_empty() {
+            true => &self.radio.modes,
+            false => &self.radio.heard_modes,
+        };
+        let mode = modes.iter().find(|m| same_code(&m.1, &found.code));
+        self.mode = mode.map(|m| m.0.clone()).unwrap_or_default();
+        Ok(mode.map(|m| named(&m.0)))
     }
 
     fn sending(&mut self) -> Result<Option<bool>> {
         match self.item("ptt") {
+            Ok(item) if item.answer.iter().any(|a| self.is_too_long(a.length())) => Ok(None),
             Ok(item) if !item.ask.is_empty() => {
                 let found = self.look(&item)?;
                 let sends = found.and_then(|f| item.value(&f)).map(|v| v != 0.0);
@@ -733,14 +889,27 @@ impl Link for Scripted {
     }
 
     fn set_frequency(&mut self, hz: f64) -> Result<()> {
-        self.set("a", hz)
+        if self.radio.whole.is_some() {
+            let before = self.told.0.replace(hz);
+            return self.tell_whole().inspect_err(|_| self.told.0 = before);
+        }
+        self.set("a", hz)?;
+        self.told.0 = Some(hz);
+        Ok(())
     }
 
     fn set_mode(&mut self, name: &str) -> Result<()> {
         let item = self.item("mode")?;
-        let (_, code) = self.radio.mode(name).ok_or(Error::Rejected)?;
-        let commands = item.fill(&Content::code(code)).ok_or(Error::Rejected)?;
-        self.tell_all(&commands)
+        let (name, code) = self.radio.mode(name).ok_or(Error::Rejected)?.clone();
+        if item.in_whole {
+            self.parts.insert("mode".into(), code);
+            self.tell_whole()?;
+        } else {
+            let commands = item.fill(&Content::code(&code)).ok_or(Error::Rejected)?;
+            self.tell_all(&commands)?;
+        }
+        self.told.1 = Some(name);
+        Ok(())
     }
 
     fn set(&mut self, name: &str, value: f64) -> Result<()> {
@@ -749,10 +918,29 @@ impl Link for Scripted {
             let next = self.next(other, *by)?;
             return self.set(other, next);
         }
+        if item.in_whole {
+            let code = item.code(value).ok_or(Error::Rejected)?;
+            self.parts.insert(name.into(), code.into());
+            self.tell_whole()?;
+            self.known.insert(name.into(), value);
+            return Ok(());
+        }
+        if !item.toggle.is_empty() {
+            self.last = None;
+            if self.value(name)? == Some(value) {
+                return Ok(());
+            }
+        }
         let mode = self.radio.modes.iter().find(|m| m.0 == self.mode);
         let item = item.with_mode(mode.map_or("", |m| m.1.as_str()));
         let commands = match item.control.kind {
-            Kind::Action => item.fill(&Content::default()),
+            Kind::Action => match &item.takes {
+                Some(other) => {
+                    let value = self.known.get(other).ok_or(Error::Rejected)?;
+                    item.fill(&Content::number(self.item(other)?.raw(*value)))
+                }
+                None => item.fill(&Content::default()),
+            },
             _ => item.commands(value),
         };
         let commands = commands.filter(|c| !c.is_empty()).ok_or(Error::Rejected)?;
@@ -778,7 +966,12 @@ impl Link for Scripted {
             true => Some(item.on_data.clone()),
             false => item.commands(if on { 1.0 } else { 0.0 }),
         };
-        self.tell_all(&commands.ok_or(Error::Rejected)?)
+        // What it said last is all there is to show while it transmits.
+        let last = self.last.take();
+        self.tell_all(&commands.ok_or(Error::Rejected)?)?;
+        self.keyed = on;
+        self.last = last.filter(|l| self.is_too_long(l.1.len()));
+        Ok(())
     }
 
     fn line(&mut self, line: Line, on: bool) -> Result<()> {
