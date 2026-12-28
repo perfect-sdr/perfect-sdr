@@ -373,6 +373,11 @@ fn all_items(page: &str, way: &str) -> Vec<(&'static str, Item)> {
             ("Type a frequency", Info("Digits in MHz, then Enter")),
             ("Tune up or down", Info("Arrow up, arrow down")),
             ("Next receiver", Info("Ctrl + Tab")),
+            ("Next or previous spot", Info("Alt + arrow up or down")),
+            (
+                "Next or previous new spot",
+                Info("Alt + Shift + arrow up or down"),
+            ),
             ("Mute", Info("M")),
             ("Start or stop", Info("Space")),
             ("Back 10 s", Info("Arrow left")),

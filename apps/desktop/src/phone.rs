@@ -35,6 +35,7 @@ mod settings;
 mod signal;
 mod sky;
 mod spot_list;
+mod spot_maps;
 mod spots;
 mod tape;
 pub mod tools;

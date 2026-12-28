@@ -23,6 +23,7 @@ mod rotator;
 mod shared;
 mod spots;
 mod spots_list;
+mod spots_maps;
 mod sync;
 mod tools;
 mod transceiver;

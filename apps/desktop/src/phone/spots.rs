@@ -19,6 +19,9 @@ use crate::words::prelude::*;
 
 impl Station {
     pub fn spots_page(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        if let Some(instead) = self.spots_instead_phone(cx) {
+            return instead;
+        }
         let options = chip_icon("spot options", "dsp", false)
             .on_click(Self::act(cx, |s| s.open_page(Page::SpotOptions)));
         let title = self.small_title("DX spots", Some(options), cx);
@@ -33,13 +36,14 @@ impl Station {
         } else {
             on.join(", ")
         };
-        let mut content = vec![
+        let mut content = self.spots_above(cx);
+        content.extend([
             self.page_line("Sources and filters", on, Page::SpotOptions, cx),
             self.page_line("Band map", "", Page::SpotMap, cx),
             self.page_line("Look of the list", "", Page::SpotColumns, cx),
-        ];
-        if self.asks_who_hears() {
-            let heard = &self.cluster.spots.heard_by;
+        ]);
+        if self.shows_who_hears() {
+            let heard = self.hearers();
             content.push(caption(format!("Who hears me, {}", heard.len())).into_any_element());
             content.extend(heard.iter().take(20).map(|r| {
                 let level = r.level.map_or(String::new(), |l| format!(", {l} dB"));
@@ -61,17 +65,6 @@ impl Station {
         }
         content.extend(self.spot_lines(cx));
         self.rolls("spots", title, content, cx)
-    }
-
-    /// One band with everybody on it.
-    pub fn spot_map(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let title = self.small_title("Band map", None, cx);
-        column()
-            .flex_1()
-            .min_h_0()
-            .child(title)
-            .child(self.band_map_box(cx))
-            .into_any_element()
     }
 
     /// Where spots come from and which are shown.
@@ -141,6 +134,7 @@ impl Station {
         );
         content.push(self.switch_line("Alarm for new countries", COUNTRIES, cx));
         content.push(self.switch_line(ON_SCOPE, ON_SCOPE, cx));
+        content.extend(self.map_lines(cx));
         content.push(self.deed_line("Send a spot", "", cx, Self::open_send_spot));
         content.push(caption("Connection to the cluster").into_any_element());
         let used = self.text(ADDRESS).trim();

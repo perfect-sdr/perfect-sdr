@@ -28,7 +28,45 @@ pub const TOOL: Tool = tool(
              everybody on the cluster about a station, only for one that is really heard), command (a line for the \
              node), clear, look_up, log (begins a contact), earlier (its older spots), park (spots it in its park again at Parks on the \
              Air, only if it is heard now), remove, leave_out or leave_out_spotter (never shown again), all with call; \
-             list_text, save (the list as a file), filters (the own ones as TOML), save_filter or delete_filter",
+             list_text, save (the list as a file), filters (the own ones as TOML), save_filter or delete_filter. For the band maps: maps \
+             (lists them), add_map, change_map and remove_map; next, previous, \
+             next_new and previous_new (tune to the next spot on the band, or the next that is new for the logbook); \
+             fill (writes the callsign at the tuned frequency into the log line). Also overview (spots per band, \
+             announcements, reports about the sun, who hears the user), console (the last lines of a node, and sends \
+             line to it) and announce (says comment to everybody on the node)",
+        ),
+        ("map", "number", "Which band map, from 1, the default"),
+        (
+            "map_band",
+            "string",
+            "For a band map: such as 40 m, As the list, As received or Second receiver",
+        ),
+        (
+            "map_filter",
+            "string",
+            "For a band map: As the list or the name of a filter, such as CW",
+        ),
+        (
+            "map_age",
+            "string",
+            "For a band map: As the list, 5 min to 2 h, or No limit",
+        ),
+        (
+            "from_hz",
+            "number",
+            "For a band map: shows the part of the band from here",
+        ),
+        ("to_hz", "number", "to here"),
+        ("whole", "boolean", "For a band map: shows the whole band"),
+        (
+            "node",
+            "string",
+            "For console and announce: the address of the node, default is the chosen one",
+        ),
+        (
+            "everywhere",
+            "boolean",
+            "For announce: to all nodes in the world and not only this one. Ask the user first",
         ),
         ("call", "string", "For tune, turn and send: the callsign"),
         (
@@ -106,6 +144,9 @@ impl Station {
             }
         }
         if let Some(answer) = self.spot_list_command(given)? {
+            return Ok(answer);
+        }
+        if let Some(answer) = self.spot_maps_command(given)? {
             return Ok(answer);
         }
         let call = given.text("call")?.map(|c| c.trim().to_uppercase());

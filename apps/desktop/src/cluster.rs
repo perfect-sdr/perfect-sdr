@@ -7,11 +7,14 @@
 //! callsign or the first four letters of the locator.
 
 pub mod alarms;
+pub mod console;
 pub mod deeds;
 pub mod facts;
 pub mod filters;
 pub mod list;
 pub mod map;
+pub mod maps;
+pub mod overview;
 pub mod standing;
 
 use std::collections::VecDeque;
@@ -240,6 +243,8 @@ pub fn entries(name: &str) -> Option<Vec<&'static str>> {
         WORTH => all(WORTHS.map(|w| w.0).to_vec()),
         SET => Station::filter_names(),
         AGE => AGES.map(|a| a.0).to_vec(),
+        console::VIEW => console::VIEWS.to_vec(),
+        maps::BESIDE => vec!["1", "2", "3"],
         PLAN => Region::ALL.map(Region::label).to_vec(),
         _ => return list::entries(name),
     })
@@ -372,7 +377,9 @@ pub struct Cluster {
     pub servers: Servers,
     /// What a spot has written into the line of the logbook.
     filled: String,
-    pub maps: map::Maps,
+    pub maps: maps::Maps,
+    pub console: console::Console,
+    pub overview: overview::Overview,
     pub list: list::List,
     pub alerts: alarms::Alerts,
     /// Whether the files were read, and when the spots were written the last time.
@@ -434,6 +441,59 @@ pub fn age(seconds: f64) -> String {
         s if s < 5400.0 => format!("{:.0} min", (s / 60.0).floor()),
         s => format!("{:.0} h", s / 3600.0),
     }
+}
+
+/// The functions of the band maps, for Ctrl+K.
+fn maps_entries() -> Vec<Entry> {
+    vec![
+        ("Band map", "scale", "Band map", Do(Station::open_map_page)),
+        (
+            "Next spot",
+            "after",
+            "Next spot",
+            Do(|s| s.step_spot(true, false)),
+        ),
+        (
+            "Previous spot",
+            "before",
+            "Next spot",
+            Do(|s| s.step_spot(false, false)),
+        ),
+        (
+            "Next new spot",
+            "fwd",
+            "Next new spot",
+            Do(|s| s.step_spot(true, true)),
+        ),
+        (
+            "Previous new spot",
+            "back",
+            "Next new spot",
+            Do(|s| s.step_spot(false, true)),
+        ),
+        (
+            "Callsign here into the log line",
+            "log",
+            "Callsign here",
+            Do(|s| {
+                let done = s.take_here();
+                s.say(done.unwrap_or_else(|e| e));
+            }),
+        ),
+        (
+            "Add a band map",
+            "plus",
+            maps::MAPS,
+            Do(|s| _ = s.add_map()),
+        ),
+        ("My contacts", "log", maps::OWN, Switch(maps::OWN)),
+        (
+            "Who hears me",
+            "tx",
+            overview::HEARD,
+            Switch(overview::HEARD),
+        ),
+    ]
 }
 
 impl Station {
@@ -1028,14 +1088,18 @@ impl Station {
     }
 
     pub fn send_cluster_line(&mut self, line: &str) -> Result<(), String> {
-        let node = self.cluster.nodes.first().ok_or("The DX cluster is off")?;
-        node.send(line)
+        self.send_to_node(line)
     }
 
     pub fn send_typed_line(&mut self) {
         let line = self.text(LINE).to_string();
         match self.send_cluster_line(&line) {
-            Ok(()) => _ = self.texts.insert(LINE, String::new()),
+            Ok(()) => {
+                self.texts.insert(LINE, String::new());
+                // The next command follows.
+                self.editing =
+                    Some(LINE).filter(|_| self.option(console::VIEW) == console::CONSOLE);
+            }
             Err(e) => self.say(e),
         }
     }
@@ -1093,6 +1157,7 @@ impl Station {
         vec![
             self.pictures("Sources of spots", sources, cx),
             self.pictures("Spots", deeds, cx),
+            self.pictures("Band maps", maps_entries(), cx),
         ]
     }
 }

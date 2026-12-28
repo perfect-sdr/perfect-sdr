@@ -263,6 +263,7 @@ impl Station {
                 self.quick_box("Callsign you hear", 23.0, 20, cx)
                     .flex_none(),
             )
+            .children(self.here_chip(cx))
             .children(self.log_understood(cx))
             .child(self.log_buttons(cx))
             .when(roomy, |d| d.child(self.last_contacts(cx)))
