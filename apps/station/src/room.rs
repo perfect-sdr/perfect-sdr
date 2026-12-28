@@ -12,6 +12,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use perfect_sdr_dsp::digital::Station;
 use perfect_sdr_engine::{Format, SAMPLE_RATES, SendInfo};
 use perfect_sdr_remote::{
     About, Band, Encoder, Link, Message, Mouth, Move, Order, PlanChannel, Quality, RadioName,
@@ -98,6 +99,10 @@ pub trait Radio {
     fn listen(&mut self) {}
     /// The sound for this guest since the last time.
     fn hear(&mut self, who: Who) -> Heard;
+    /// Reads all stations with Morse code around this frequency, or none any more. Gives those of the last minute.
+    fn morse(&mut self, _middle: Option<f64>) -> Vec<Station> {
+        Vec::new()
+    }
     /// Keeps so much of what is received, so that guests can go back. Zero keeps nothing.
     fn keep(&mut self, _length: Duration) {}
     /// This guest hears what was received so long ago and goes on from there. `None` is the present.

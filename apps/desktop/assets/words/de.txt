@@ -10671,3 +10671,5 @@
 "FT8 and FT4 on the public page" = "FT8 und FT4 auf der öffentlichen Seite"
 "Tried in a browser with made-up signals, not with a real radio yet." = "Im Browser mit erfundenen Signalen probiert, noch nicht mit einem echten Funkgerät."
 "Going back in time on the public page" = "Zurück in der Zeit auf der öffentlichen Seite"
+
+"Morse code on the public page" = "Morsezeichen auf der öffentlichen Seite"

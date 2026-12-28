@@ -6,9 +6,11 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use perfect_sdr_dsp::AUDIO_RATE;
+use perfect_sdr_dsp::digital::Station;
 use perfect_sdr_engine::{
-    Channel, ChannelRecording, Connection, Engine, Listening, Message, SAMPLE_RATES, SendInfo,
-    SendPlan, Settings, SoundFeed, Tap, Transmission, Way, Window, center_for, is_received,
+    Channel, ChannelRecording, Connection, Engine, Listening, Message, MorseReader, SAMPLE_RATES,
+    SendInfo, SendPlan, Settings, SoundFeed, Tap, Transmission, Way, Window, center_for,
+    is_received,
 };
 use perfect_sdr_remote::{Band, MOST_SAMPLES, Order, State, Steer, View, Wanted, What};
 
@@ -72,6 +74,8 @@ pub struct Sdr {
     tracks: Tracks,
     /// While somebody wants all of the band.
     tap: Option<Tap>,
+    /// What reads Morse code for the visitors of the public page, and around which frequency.
+    morse: Option<(f64, MorseReader)>,
 }
 
 impl Sdr {
@@ -89,6 +93,7 @@ impl Sdr {
             sending: None,
             tracks: Tracks::default(),
             tap: None,
+            morse: None,
         }
     }
 
@@ -425,6 +430,18 @@ impl Radio for Sdr {
             open: state.open,
             ago: state.ago,
         }
+    }
+
+    fn morse(&mut self, middle: Option<f64>) -> Vec<Station> {
+        let is_same = |m: &(f64, MorseReader)| Some(m.0) == middle;
+        self.morse = self.morse.take().filter(is_same);
+        let Some(middle) = middle else {
+            return Vec::new();
+        };
+        let reader = self
+            .morse
+            .get_or_insert_with(|| (middle, self.engine.read_morse(middle)));
+        reader.1.stations()
     }
 
     fn keep(&mut self, length: Duration) {

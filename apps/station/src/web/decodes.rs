@@ -28,7 +28,7 @@ const PLACES: usize = 5000;
 /// So long after the last question a widget still counts as there.
 const INTEREST: Duration = Duration::from_secs(90);
 
-static COUNTRIES: LazyLock<Countries> = LazyLock::new(Countries::default);
+pub static COUNTRIES: LazyLock<Countries> = LazyLock::new(Countries::default);
 
 /// What was read in a band. The server asks, and the thread of the radio writes.
 #[derive(Default)]
@@ -39,6 +39,8 @@ struct Inner {
     asked: Option<Instant>,
     /// The oldest is the first.
     all: VecDeque<Value>,
+    /// The stations with Morse code of the last minute.
+    morse: Vec<Value>,
 }
 
 impl Decodes {
@@ -56,6 +58,14 @@ impl Decodes {
         }
         let first = inner.all.len().saturating_sub(count);
         inner.all.iter().skip(first).cloned().collect()
+    }
+
+    pub fn morse(&self) -> Vec<Value> {
+        lock(&self.0).morse.clone()
+    }
+
+    pub fn keep_morse(&self, stations: &[Value]) {
+        lock(&self.0).morse = stations.to_vec();
     }
 
     fn keep(&self, new: &[Value], now: f64) {
@@ -81,7 +91,7 @@ struct Post {
 /// The frequencies of a band where the station reads, for the thread of its radio.
 pub struct Posts {
     posts: Vec<Post>,
-    decodes: Arc<Decodes>,
+    pub decodes: Arc<Decodes>,
     home: Option<Point>,
     /// Where callsigns are, as they have said.
     places: HashMap<String, String>,
@@ -133,7 +143,7 @@ impl Posts {
 
     /// Whether a widget needs the radio.
     pub fn is_asked(&self) -> bool {
-        !self.posts.is_empty() && self.decodes.wants()
+        self.decodes.wants()
     }
 
     /// Begins or ends to read. `usual` has the settings of the band.

@@ -39,6 +39,7 @@ pub struct Public {
     pub rewind: Duration,
     /// What the station reads for everybody.
     pub reads: Vec<Protocol>,
+    pub reads_morse: bool,
     /// Other websites that may show the receiver and the player, and the most listeners each may bring at the same time. `*` is any.
     pub sites: Vec<(String, Option<usize>)>,
     /// Its name on the internet.
@@ -85,6 +86,9 @@ pub struct Band {
     /// Where visitors begin who have not chosen.
     pub is_first: bool,
 }
+
+/// The word for Morse code in `decode`.
+const MORSE: &str = "CW";
 
 impl Public {
     /// Whether this website may show the receiver: its name, without what makes no difference, and its most listeners.
@@ -152,6 +156,19 @@ impl Public {
         if !link.is_empty() && !link.starts_with("https://") && !link.starts_with("http://") {
             return Err("link has to begin with https://".into());
         }
+        let (reads, reads_morse) = match table.get("decode") {
+            None => (vec![Protocol::Ft8, Protocol::Ft4], true),
+            Some(all) => {
+                let words = all.as_array().map(|all| all.iter().map(Value::as_str));
+                let words: Option<Vec<&str>> = words.and_then(Iterator::collect);
+                let words = words.unwrap_or(vec!["?"]);
+                let others = words.iter().filter(|w| **w != MORSE);
+                let reads: Option<_> = others.map(|w| Protocol::from_name(w)).collect();
+                let reads =
+                    reads.ok_or("decode has to be a list such as [\"FT8\", \"FT4\", \"CW\"]")?;
+                (reads, words.contains(&MORSE))
+            }
+        };
         Ok(Self {
             listen: string(table, "listen", &Ipv4Addr::UNSPECIFIED.to_string())?
                 .parse()
@@ -186,17 +203,8 @@ impl Public {
                 logo: word("logo")?,
             },
             rewind: Duration::from_secs(number("rewind", 30, 0, 600)? as u64),
-            reads: match table.get("decode") {
-                None => vec![Protocol::Ft8, Protocol::Ft4],
-                Some(all) => {
-                    let all = all.as_array().map(|all| {
-                        let all = all.iter().map(|p| Protocol::from_name(p.as_str()?));
-                        all.collect::<Option<Vec<_>>>()
-                    });
-                    all.flatten()
-                        .ok_or("decode has to be a list such as [\"FT8\", \"FT4\"]")?
-                }
-            },
+            reads,
+            reads_morse,
             sites: match table.get("sites") {
                 None => Vec::new(),
                 Some(Value::Table(sites)) => sites
@@ -382,6 +390,9 @@ mod tests {
             ("7.1 MHz", 7.1e6, Mode::Lsb)
         );
         assert_eq!((band.sample_rate, band.gain_db), (960_000, None));
+        assert!(public.reads_morse && public.reads.len() == 2);
+        let some = read("decode = [\"CW\"]\n[[band]]\ncenter = 7100").unwrap();
+        assert!(some.reads_morse && some.reads.is_empty());
         let slim = read("[[band]]\ncenter = 7100\nwidth = 192\nmeter = -12.5").unwrap();
         let slim = &slim.bands[0];
         assert_eq!((slim.sample_rate, slim.meter_db), (960_000, Some(-12.5)));
@@ -414,6 +425,7 @@ mod tests {
             ("[[band]]\ncenter = 7100\ngain = \"much\"", "auto"),
             ("[[band]]\ncentre = 7100", "centre"),
             ("decode = [\"RTTY\"]\n[[band]]\ncenter = 7100", "FT8"),
+            ("decode = \"CW\"\n[[band]]\ncenter = 7100", "FT8"),
             ("listeners = 0\n[[band]]\ncenter = 7100", "1 to 500"),
             ("open = \"amateur\"\n[[band]]\ncenter = 7100", "list"),
             ("[domain]\n[[band]]\ncenter = 7100", "myradio.duckdns.org"),

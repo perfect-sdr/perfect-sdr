@@ -98,8 +98,14 @@ async function decodes() {
   const told = await fetched("/decodes.json?ask=1&count=12");
   const all = told.bands.flatMap((band, i) => band.decodes.map((d) => ({ ...d, band: i }))).sort((a, b) => b.time - a.time);
   $("more").textContent = t("Read by the station");
-  if (!all.length) return $("body").replaceChildren(make("p", t("Nothing was read yet. FT8 comes every 15 seconds."), { className: "dim" }));
-  $("body").replaceChildren(...all.slice(0, 12).map((d) => {
+  const morse = told.bands.flatMap((band, i) => band.morse.map((m) => ({ ...m, band: i }))).slice(0, 6).map((m) => {
+    const line = make("a", "", { className: "decode", href: link({ b: m.band, f: m.frequency / 1000, m: "CW" }), target: "_blank", rel: "noopener" });
+    const about = [m.call, `${m.frequency / 1000} kHz`, m.speed && t("{} words/min", m.speed), m.country].filter(Boolean).join(" · ");
+    line.append(make("b", m.text.slice(-60)), make("span", about, { className: "dim" }));
+    return line;
+  });
+  if (!all.length && !morse.length) return $("body").replaceChildren(make("p", t("Nothing was read yet. FT8 comes every 15 seconds."), { className: "dim" }));
+  $("body").replaceChildren(...morse, ...all.slice(0, 12 - morse.length).map((d) => {
     const line = make("a", "", { className: "decode", href: link({ b: d.band, f: d.dial / 1000, m: "USB" }), target: "_blank", rel: "noopener" });
     line.append(make("b", d.text), make("span", facts(d, document.documentElement.lang), { className: "dim" }));
     return line;

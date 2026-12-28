@@ -44,9 +44,9 @@ pub(crate) struct Band {
 }
 
 /// The band and the slices of it that somebody has needed.
-struct Cut {
-    band: Band,
-    slicer: Option<Arc<Slicer>>,
+pub(crate) struct Cut {
+    pub band: Band,
+    pub slicer: Option<Arc<Slicer>>,
     /// The samples with those before them, which the filter needs.
     whole: Vec<Complex32>,
     /// Number of the first new one.
@@ -55,7 +55,19 @@ struct Cut {
 }
 
 impl Cut {
-    fn slice(&self, slicer: &Slicer, slice: i32) -> &[Complex32] {
+    /// One that is as narrow as the band.
+    #[cfg(test)]
+    pub fn plain(band: Band) -> Self {
+        Self {
+            band,
+            slicer: None,
+            whole: Vec::new(),
+            first: 0,
+            slices: Vec::new(),
+        }
+    }
+
+    pub fn slice(&self, slicer: &Slicer, slice: i32) -> &[Complex32] {
         let place = slice.rem_euclid(self.slices.len() as i32) as usize;
         self.slices[place].get_or_init(|| slicer.cut(&self.whole, self.first, slice))
     }
@@ -233,7 +245,7 @@ pub(crate) struct Channels {
 }
 
 /// All that is received, for somebody outside of the engine. It ends when this is dropped.
-pub struct Tap(Inbox<Arc<Cut>>);
+pub struct Tap(pub(crate) Inbox<Arc<Cut>>);
 
 impl Tap {
     /// What has come since the last time: the middle, the rate and the samples.

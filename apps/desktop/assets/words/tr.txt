@@ -10671,3 +10671,5 @@
 "FT8 and FT4 on the public page" = "Herkese açık sayfada FT8 ve FT4"
 "Tried in a browser with made-up signals, not with a real radio yet." = "Tarayıcıda uydurma sinyallerle denendi, henüz gerçek bir telsizle denenmedi."
 "Going back in time on the public page" = "Herkese açık sayfada zamanda geri gitme"
+
+"Morse code on the public page" = "Herkese açık sayfada Mors"

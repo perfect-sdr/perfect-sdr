@@ -53,10 +53,14 @@ select { height: 38px; border-radius: 10px; padding: 0 10px; font-size: 14px }
 .list button { background: none; min-height: 42px; border-radius: 8px; padding: 0 8px; display: flex; align-items: center; gap: 10px }
 .list button:first-child { flex: 1; text-align: left }
 #decodes { max-height: 420px; overflow-y: auto }
-#decodes button { flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px; min-height: 48px }
-#decodes b { font-weight: 500; font-size: 14px }
+#morse { max-height: 300px; overflow-y: auto }
+#morse button { display: block; width: 100% }
+#morse small { display: block }
+.letters { display: block; direction: rtl; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, monospace }
+#decodes button, #morse button { flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px; min-height: 48px }
+#decodes b, #morse b { font-weight: 500; font-size: 14px }
 #decodes .cq b { color: #e6c63c }
-#decodes small { color: #a3a3a3; font-size: 12px }
+#decodes small, #morse small { color: #a3a3a3; font-size: 12px }
 .list button:hover { background: #2b2b2b }
 .list b { font-variant-numeric: tabular-nums; color: #fff }
 .list i { flex: none; height: 5px; border-radius: 3px; background: #e6c63c; margin-left: auto }

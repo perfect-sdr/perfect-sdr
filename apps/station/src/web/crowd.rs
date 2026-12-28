@@ -15,6 +15,7 @@ use tokio::sync::mpsc::Sender;
 use tokio_tungstenite::tungstenite::Message;
 
 use super::decodes::Posts;
+use super::morse::Telegraph;
 use super::peek::Peek;
 use super::picture::{Picture, Row, bins, piece};
 use super::ranges::{Ranges, usual_width};
@@ -162,6 +163,7 @@ pub struct Crowd {
     peek: Arc<Peek>,
     peeks: bool,
     posts: Posts,
+    telegraph: Telegraph,
     /// How far visitors may go back, and whether the radio keeps it now.
     rewind: Duration,
     keeps: bool,
@@ -184,15 +186,15 @@ enum Home {
 }
 
 impl Crowd {
-    /// `count` is how many there are, for others, and `peek` is for those who only show the band. `posts` read
-    /// digital modes.
+    /// `count` is how many there are, for others, and `peek` is for those who only show the band. the last ones
+    /// read for everybody.
     pub fn new(
         band: Band,
         open: Ranges,
         door: Receiver<Visitor>,
         count: Arc<AtomicUsize>,
         peek: Arc<Peek>,
-        posts: Posts,
+        (posts, telegraph): (Posts, Telegraph),
     ) -> Self {
         Self {
             picture: Picture::new(open.clone()),
@@ -205,6 +207,7 @@ impl Crowd {
             peek,
             peeks: false,
             posts,
+            telegraph,
             rewind: Duration::ZERO,
             keeps: false,
             row: None,
@@ -413,6 +416,9 @@ impl Crowd {
     /// Gives everybody their sound and their piece of the picture.
     pub fn serve(&mut self, radio: &mut dyn Radio, views: &[View]) {
         if self.is_empty() {
+            if let Some(stations) = self.telegraph.read(radio, false, &self.open) {
+                self.posts.decodes.keep_morse(stations);
+            }
             self.row = None;
             return;
         }
@@ -434,6 +440,12 @@ impl Crowd {
                 self.row = Some((row, Instant::now()));
                 fresh = true;
             }
+        }
+        let reads = !self.seats.is_empty() || self.posts.is_asked();
+        if let Some(stations) = self.telegraph.read(radio, reads, &self.open) {
+            self.posts.decodes.keep_morse(stations);
+            let news = json!({"type": "morse", "stations": stations}).to_string();
+            self.seats.iter().for_each(|seat| seat.say(&news));
         }
         let decodes = self.posts.read(radio);
         if !decodes.is_empty() {

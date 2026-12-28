@@ -258,6 +258,7 @@ fn visitors_hear_only_what_is_open_and_do_not_move_the_band() {
         assert_eq!(browser.state["frequency"], STATION, "stays where it was");
     }
     assert_eq!(browser.state["low"], LOW);
+    browser.wait("a row", |b| !b.rows.is_empty());
     // The upper end is closed, so nothing changes there, which is written as zeros.
     let row = browser.rows.last().unwrap();
     assert!(row[row.len() - 20..].iter().all(|b| *b == 0), "{row:?}");
@@ -366,7 +367,10 @@ fn the_page_is_small_and_loads_nothing_from_elsewhere() {
     assert_eq!(facts["bands"][0]["reads"], json!([]));
     let (_, decodes) = get(address, "/decodes.json?band=0&count=5&ask=1", "");
     let decodes: Value = serde_json::from_str(&decodes).unwrap();
-    assert_eq!(decodes, json!({"bands": [{"name": "2 m", "decodes": []}]}));
+    assert_eq!(
+        decodes,
+        json!({"bands": [{"name": "2 m", "decodes": [], "morse": []}]})
+    );
     for path in ["/../Cargo.toml", "/station.toml", "/listen"] {
         let (head, _) = get(address, path, "");
         assert!(head.starts_with("HTTP/1.1 4"), "{path}: {head}");

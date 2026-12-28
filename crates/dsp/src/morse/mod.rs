@@ -9,7 +9,7 @@ use std::f32::consts::PI;
 
 use crate::AUDIO_RATE;
 
-pub use band::{Ear, MorseBand};
+pub use band::{Ear, MOST, MorseBand};
 pub use decoder::{Decoder, Reading, Wish};
 
 const CODES: [(&str, &str); 49] = [

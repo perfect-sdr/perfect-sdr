@@ -126,7 +126,8 @@ All of them tell the station the real address of a visitor, so blocking and limi
 - Tune by a tap on the waterfall, by typing a frequency, with the arrow keys or with the mouse wheel over the frequency.
 - Choose from the list **On the air now**. Who presses **Listen** without choosing begins on a strong signal, not in noise.
 - Go back: **10 s back** plays again what was just said, on any frequency of the band, up to 30 seconds. The waterfall stays in the present.
-- Read along: the station reads FT8 and FT4 in the band and shows each message with strength, country and distance.
+- Read along: the station reads FT8 and FT4 in the band and shows each message with strength, country and distance. It also reads everybody who sends
+  Morse code in 40 kHz of the band, and shows their text, speed and callsign, which then stands on the waterfall too.
 - LSB, USB, CW, AM, narrow and wide FM, the width of the filter, squelch, less noise, removing whistles and clicks.
 - Record the sound as a WAV file on their own device. Frequency, mode, station and time are in the file.
 - Keep frequencies, and copy a link that opens the same frequency and mode: `…/#f=7090&m=LSB`.
@@ -167,7 +168,7 @@ what to show, look at the preview, and copy the code. `/widgets` behind the addr
 | Badge | name, bands and listeners in a small picture | no |
 | Station card | antenna, bands, listeners and a button to your page | no |
 | How lively the bands are | the signals in each band right now | no |
-| Read messages | FT8 and FT4 as they arrive | no |
+| Read messages | FT8, FT4 and Morse code as they arrive | no |
 | Player | one frequency, such as a net, a repeater or a beacon, with a small waterfall | yes |
 | Receiver | the whole page | yes |
 
@@ -229,7 +230,7 @@ In `[public]`:
 | `idle` | minutes without a touch, after which a place goes to others when all are taken | 60 |
 | `behind` | programs on other computers that stand in front of the page | none |
 | `open` | what they may hear | `["amateur"]` |
-| `decode` | what the station reads for all visitors: `"FT8"`, `"FT4"`, or `[]` for nothing | both |
+| `decode` | what the station reads for all visitors: `"FT8"`, `"FT4"`, `"CW"` for Morse code, or `[]` for nothing | all three |
 | `rewind` | seconds that visitors can go back, up to 600, 0 switches it off | 30 |
 | `logo` | a picture beside the settings (PNG, JPEG, WebP or GIF, at most 1 MB) | none |
 | `[public.sites]` | [websites that may show the receiver](#on-other-websites) | none |
@@ -264,7 +265,7 @@ A file `station-labels.txt` beside the settings puts names into the waterfall, f
 Changes are on the page within a minute, without a new start.
 
 `http://…:7389/station.json` has the same facts and the number of listeners, for your own programs. `http://…:7389/now.json` says what is on the air
-in each band, and `http://…:7389/decodes.json` has the messages of the last hour. All of them may be read by scripts of other websites.
+in each band, and `http://…:7389/decodes.json` has the messages of the last hour and the Morse code of the last minute. All of them may be read by scripts of other websites.
 
 ## How much it needs
 
@@ -273,4 +274,5 @@ in each band, and `http://…:7389/decodes.json` has the messages of the last ho
   processor, so 40 of them about half a core. Wide FM needs more. Somebody who only looks costs nearly nothing.
 - **Memory:** going back needs 2 MB for each second of a band of 960 kHz, so 58 MB for the usual 30 seconds, only while somebody is there.
 - **Reading FT8 and FT4:** once for all, only while somebody is there.
+- **Reading Morse code:** the same, about 1 % of a processor core for each station that sends. A slow computer reads fewer of them, the strongest.
 - A page that nobody listens to and nobody sees gives its place back after a minute.

@@ -120,14 +120,36 @@ function item(frequency, mode, words, more) {
 // What the station reads for everybody, the newest first.
 
 const MOST_READ = 300, SHOWN = 60;
-let decodes = [];
+let decodes = [], morse = [];
+
+/** Who sends Morse code there, if the station has found out. */
+const caller = (frequency) => morse.find((m) => m.call && Math.abs(m.frequency - frequency) < 80)?.call;
+
+function showMorse() {
+  if ($("morse").contains(document.activeElement)) return;
+  $("morse").replaceChildren(...morse.map((m) => {
+    const line = document.createElement("div"), button = document.createElement("button");
+    const part = (name, text) => Object.assign(document.createElement(name), { textContent: text });
+    const about = [`${khz(m.frequency)} kHz`, m.speed && t("{} words/min", m.speed), m.country].filter(Boolean).join(" · ");
+    // The newest letters stand at the right, where the line ends.
+    const text = part("bdi", m.text);
+    const letters = Object.assign(document.createElement("b"), { className: "letters", title: m.text });
+    letters.append(text);
+    button.append(letters, part("small", m.call ? `${m.call} · ${about}` : about));
+    button.onclick = () => tune(m.frequency, "CW", true);
+    line.append(button);
+    return line;
+  }));
+}
 
 function showDecodes() {
   const reads = station?.bands[band].reads ?? [];
-  $("read").hidden = !reads.length;
+  $("read").hidden = !reads.length && !station?.bands[band].morse;
+  $("cq").hidden = !reads.length;
   $("cq").setAttribute("aria-pressed", !!saved.cq);
   $("reads").textContent = reads.map((r) => `${r.protocol} ${khz(r.frequency, 1)}`).join(" · ");
-  if (!reads.length || $("decodes").contains(document.activeElement)) return;
+  if (!reads.length) return $("decodes").replaceChildren();
+  if ($("decodes").contains(document.activeElement)) return;
   const shown = decodes.filter((d) => d.cq || !saved.cq).slice(0, SHOWN);
   $("decodes").replaceChildren(...shown.map((d) => {
     const line = document.createElement("div"), button = document.createElement("button");
@@ -151,21 +173,25 @@ function read(fresh) {
 async function readBefore() {
   const mine = band;
   decodes = [];
+  morse = [];
   showDecodes();
-  if (!station.bands[mine].reads?.length) return;
+  showMorse();
+  if ($("read").hidden) return;
   try {
     const told = await (await fetch(`/decodes.json?band=${mine}&count=${MOST_READ}`)).json();
     if (mine !== band) return;
     const newest = decodes.at(-1)?.time ?? Infinity;
     decodes = [...decodes, ...told.bands[0].decodes.reverse().filter((d) => d.time < newest)].slice(0, MOST_READ);
     showDecodes();
+    if (!morse.length) morse = told.bands[0].morse;
+    showMorse();
   } catch { /* New ones come anyway. */ }
 }
 
-const kind = (s) => s.kind === "voice" ? `${t("Voice")}, ${s.mode}` : t(s.kind === "data" ? "Digital, FT8" : "Morse code");
+const kind = (s) => caller(s.frequency) && s.kind === "morse" ? `${t("Morse code")}, ${caller(s.frequency)}` : s.kind === "voice" ? `${t("Voice")}, ${s.mode}` : t(s.kind === "data" ? "Digital, FT8" : "Morse code");
 
 function showSignals() {
-  fall.names = signals.map((s) => ({ frequency: s.frequency, mode: s.mode, name: s.kind === "data" ? "FT8" : `${s.mode} ${khz(s.frequency, 1)}` }));
+  fall.names = signals.map((s) => ({ frequency: s.frequency, mode: s.mode, name: s.kind === "data" ? "FT8" : caller(s.frequency) ?? `${s.mode} ${khz(s.frequency, 1)}` }));
   const focused = $("signals").contains(document.activeElement);
   // Nothing moves away under the finger of somebody who uses the keyboard.
   if (focused) return;
@@ -272,6 +298,10 @@ function hear(message) {
     }
   }
   if (message.type === "decodes") return read(message.decodes);
+  if (message.type === "morse") {
+    morse = message.stations;
+    return showMorse();
+  }
   if (message.type === "signals") {
     // In the order of the band, so that the lines do not change places all the time.
     signals = message.signals.sort((a, b) => a.frequency - b.frequency);
@@ -660,6 +690,7 @@ function speak() {
   if (station) showStation();
   showSignals();
   showDecodes();
+  showMorse();
   showKept();
   show();
 }

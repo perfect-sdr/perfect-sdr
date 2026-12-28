@@ -190,12 +190,70 @@ impl Way {
     }
 }
 
+/// The best ways to be at each point in the tree. Scores have a list of their own, so that many are compared at once.
+#[derive(Clone)]
+struct Ways {
+    scores: Vec<f32>,
+    from: Vec<u64>,
+    /// The best of all.
+    top: Way,
+}
+
+impl Ways {
+    fn none(nodes: usize) -> Self {
+        Self {
+            scores: vec![NEVER; nodes],
+            from: vec![0; nodes],
+            top: NO_WAY,
+        }
+    }
+
+    fn better(&mut self, node: usize, score: f32, from: u64) {
+        if score > self.scores[node] {
+            (self.scores[node], self.from[node]) = (score, from);
+        }
+    }
+
+    fn find_top(&mut self) {
+        self.top = NO_WAY;
+        for (score, from) in self.scores.iter().zip(&self.from) {
+            self.top.better(*score, *from);
+        }
+    }
+}
+
+/// The best of several steps for each point in the tree: its score, and how many steps ago it was.
+#[derive(Default)]
+struct Best {
+    scores: Vec<f32>,
+    back: Vec<u32>,
+}
+
+impl Best {
+    fn clear(&mut self, nodes: usize) {
+        self.scores.clear();
+        self.scores.resize(nodes, NEVER);
+        self.back.clear();
+        self.back.resize(nodes, 0);
+    }
+
+    fn try_all(&mut self, scores: &[f32], gain: f32, back: usize) {
+        let best = self.scores.iter_mut().zip(&mut self.back);
+        for ((best, best_back), score) in best.zip(scores) {
+            let score = score + gain;
+            let is_better = score > *best;
+            *best = if is_better { score } else { *best };
+            *best_back = if is_better { back as u32 } else { *best_back };
+        }
+    }
+}
+
 /// What is known about one step of a reader.
 #[derive(Clone)]
 struct Step {
     /// A mark or a pause inside a character ended here, for each point in the tree.
-    marks: Vec<Way>,
-    pauses: Vec<Way>,
+    marks: Ways,
+    pauses: Ways,
     /// The best character that ended here, and where in the tree.
     end: Way,
     sign: usize,
@@ -227,6 +285,8 @@ struct Reader {
     /// Samples at [`RATE`] in one step.
     hop: f64,
     taps: Vec<f32>,
+    /// Samples after which the noise is another one.
+    alike: f32,
     /// Levels in one step, and how many independent looks at the signal one level is.
     parts: usize,
     weight: f32,
@@ -255,6 +315,9 @@ struct Reader {
     /// The gain in score of the last seconds.
     gain: f32,
     best: f32,
+    /// Kept only to not ask for memory in every step.
+    scratch: Best,
+    sorted: Vec<f32>,
 }
 
 impl Reader {
@@ -275,8 +338,8 @@ impl Reader {
         let parts = (2.0 * hop as f32 / alike).ceil().max(1.0) as usize;
         let steps = |seconds: f32| (seconds / step) as usize;
         let empty = Step {
-            marks: vec![NO_WAY; nodes],
-            pauses: vec![NO_WAY; nodes],
+            marks: Ways::none(nodes),
+            pauses: Ways::none(nodes),
             end: NO_WAY,
             sign: 0,
             begin: 0.0,
@@ -289,6 +352,7 @@ impl Reader {
             origin,
             hop,
             taps,
+            alike,
             weight: hop as f32 / parts as f32 / alike,
             parts,
             dots: lengths(1.0, 0.18, (0.4, 2.0), step),
@@ -309,6 +373,8 @@ impl Reader {
             silence: empty,
             gain: 0.0,
             best: 0.0,
+            scratch: Best::default(),
+            sorted: Vec::new(),
         }
     }
 
@@ -353,17 +419,23 @@ impl Reader {
 
     /// Finds out how strong signal and noise are: which levels belong to which, and from that both, a few times over.
     fn measure(&mut self) {
-        let mut sorted: Vec<f32> = self.levels.iter().copied().collect();
+        let mut sorted = std::mem::take(&mut self.sorted);
+        sorted.clear();
+        // Levels much closer together tell the same twice.
+        let apart = (self.parts as f32 / self.hop as f32 * self.alike / 2.0) as usize;
+        sorted.extend(self.levels.iter().step_by(apart.max(1)));
         sorted.sort_unstable_by(f32::total_cmp);
         let at = |part: f32| sorted[((sorted.len() - 1) as f32 * part) as usize];
         self.noise = at(0.25) / 0.76;
         self.signal = at(0.97);
         self.top = at(0.85);
+        // Neighbours in the order are nearly the same, so one stands for a few.
+        let few = (sorted.len() / 160).max(1);
         let loudest = self.signal;
         for _ in 0..6 {
             self.noise = self.noise.max(loudest * 0.03).max(1e-9);
             let (mut off, mut off_count, mut on, mut on_count) = (0.0f32, 1e-6f32, 0.0f32, 1e-6f32);
-            for &level in &sorted {
+            for &level in sorted.iter().skip(few / 2).step_by(few) {
                 let more = self.compare(level);
                 let is_on = 1.0 / (1.0 + (-more).clamp(-30.0, 30.0).exp());
                 off += (1.0 - is_on) * level * level;
@@ -372,7 +444,7 @@ impl Reader {
                 on_count += is_on;
             }
             self.noise = (off / off_count / 2.0).sqrt();
-            if on_count > 1.0 {
+            if on_count * few as f32 > 1.0 {
                 self.signal = on / on_count;
             }
             // A quarter of the noise is below this part of its strength.
@@ -380,6 +452,7 @@ impl Reader {
             self.quiet = at(0.25 * pauses) / 0.76;
         }
         self.noise = self.noise.max(loudest * 0.03).max(1e-9);
+        self.sorted = sorted;
     }
 
     /// How much more likely this level is with the signal than without it, as a logarithm.
@@ -420,8 +493,8 @@ impl Reader {
         let sum = self.steps.back().map_or(0.0, |s| s.sum) + (more * self.weight) as f64;
         let now = self.first_step + self.steps.len() as u64;
         let mut new = Step {
-            marks: vec![NO_WAY; nodes.len()],
-            pauses: vec![NO_WAY; nodes.len()],
+            marks: Ways::none(nodes.len()),
+            pauses: Ways::none(nodes.len()),
             end: NO_WAY,
             sign: 0,
             begin: NEVER,
@@ -429,34 +502,50 @@ impl Reader {
             is_word: false,
             sum,
         };
+        let mut best = std::mem::take(&mut self.scratch);
         for (way, lengths) in [&self.dots, &self.dashes].into_iter().enumerate() {
+            best.clear(nodes.len());
             for &(length, likely) in lengths {
                 let Some(before) = self.step(length) else {
                     break;
                 };
                 let gain = (sum - before.sum) as f32 + likely;
                 if let Some(first) = nodes[0].next[way] {
-                    new.marks[first].better(before.begin + gain, now - length as u64);
+                    (new.marks).better(first, before.begin + gain, now - length as u64);
                 }
-                for (node, from) in nodes.iter().zip(&before.pauses).skip(1) {
-                    if let Some(next) = node.next[way] {
-                        new.marks[next].better(from.score + gain, from.from);
-                    }
+                best.try_all(&before.pauses.scores, gain, length);
+            }
+            for (i, node) in nodes.iter().enumerate().skip(1) {
+                if let Some(next) = node.next[way]
+                    && best.scores[i] > NEVER
+                    && let Some(before) = self.step(best.back[i] as usize)
+                {
+                    (new.marks).better(next, best.scores[i], before.pauses.from[i]);
                 }
             }
         }
+        best.clear(nodes.len());
         for &(length, likely) in &self.inside {
             let Some(before) = self.step(length) else {
                 break;
             };
-            for (to, from) in new.pauses.iter_mut().zip(&before.marks).skip(1) {
-                to.better(from.score + likely, from.from);
+            best.try_all(&before.marks.scores, likely, length);
+        }
+        for i in 1..nodes.len() {
+            if best.scores[i] > NEVER
+                && let Some(before) = self.step(best.back[i] as usize)
+            {
+                (new.pauses).better(i, best.scores[i], before.marks.from[i]);
             }
         }
-        for (i, (node, mark)) in nodes.iter().zip(&new.marks).enumerate().skip(1) {
-            let score = mark.score + node.likely;
+        self.scratch = best;
+        new.marks.find_top();
+        new.pauses.find_top();
+        for (i, node) in nodes.iter().enumerate().skip(1) {
+            let score = new.marks.scores[i] + node.likely;
             if node.sign.is_some() && score > new.end.score {
-                new.end = Way { score, ..*mark };
+                let from = new.marks.from[i];
+                new.end = Way { score, from };
                 new.sign = i;
             }
         }
@@ -496,8 +585,10 @@ impl Reader {
         if self.best > 1e4 {
             let off = self.best;
             for step in &mut self.steps {
-                let ways = step.marks.iter_mut().chain(&mut step.pauses);
-                ways.for_each(|w| w.score -= off);
+                for ways in [&mut step.marks, &mut step.pauses] {
+                    ways.scores.iter_mut().for_each(|s| *s -= off);
+                    ways.top.score -= off;
+                }
                 step.end.score -= off;
                 step.begin -= off;
             }
@@ -507,7 +598,7 @@ impl Reader {
         // Only the characters of older steps are still needed.
         if let Some(old) = self.steps.len().checked_sub(8 * UNIT) {
             let old = &mut self.steps[old];
-            (old.marks, old.pauses) = (Vec::new(), Vec::new());
+            (old.marks, old.pauses) = (Ways::none(0), Ways::none(0));
         }
         let longest = ((KEPT + 4.0) * RATE as f64 / self.hop) as usize;
         while self.steps.len() > longest {
@@ -541,9 +632,7 @@ impl Reader {
             if back >= 2 * UNIT {
                 try_way(step.end.score - 3.0, Some(number - back as u64));
             } else {
-                for way in &step.marks[1..] {
-                    try_way(way.score - 2.0, before(way.from));
-                }
+                try_way(step.marks.top.score - 2.0, before(step.marks.top.from));
             }
         }
         // A mark goes on.
@@ -553,9 +642,7 @@ impl Reader {
             };
             let gain = (now.sum - step.sum) as f32 - 3.0;
             try_way(step.begin + gain, step.last);
-            for way in &step.pauses[1..] {
-                try_way(way.score + gain, before(way.from));
-            }
+            try_way(step.pauses.top.score + gain, before(step.pauses.top.from));
         }
         best
     }

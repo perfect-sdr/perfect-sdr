@@ -15,6 +15,7 @@ mod examine;
 mod facts;
 mod file;
 mod history;
+mod morse_reader;
 mod ogg;
 mod outline;
 mod pace;
@@ -63,6 +64,7 @@ pub use facts::{Facts, iso, read_facts, time_of, write_facts};
 use file::{Early, Place, Recorder};
 pub use file::{Format, Making, Recorded};
 use history::{Block, History, Past, Replay, value};
+pub use morse_reader::{MORSE_WIDTH, MorseReader};
 pub use outline::Outline;
 use pace::Pace;
 pub use perfect_sdr_dsp::beacon::Frame as BeaconFrame;
@@ -542,6 +544,11 @@ impl Engine {
     /// Receives one more channel beside that of the engine, inside of the band that the engine receives.
     pub fn open_channel(&self, to: Listening) -> Channel {
         self.shared.channels.open(to)
+    }
+
+    /// Reads all stations with Morse code in the [`MORSE_WIDTH`] around this frequency, while it lies in the band.
+    pub fn read_morse(&self, middle: f64) -> MorseReader {
+        MorseReader::start(middle, self.shared.channels.tap().0)
     }
 
     /// All that is received from now on.

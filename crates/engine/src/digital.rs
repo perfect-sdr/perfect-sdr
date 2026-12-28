@@ -147,7 +147,7 @@ enum Order {
 }
 
 /// Cuts the 48 kHz around a frequency out of the band.
-struct Channel {
+pub(crate) struct Channel {
     rate: u32,
     hz: f64,
     now: Complex32,
@@ -159,7 +159,7 @@ struct Channel {
 }
 
 impl Channel {
-    fn new(rate: u32) -> Self {
+    pub fn new(rate: u32) -> Self {
         let wide = CHANNEL_RATE as f32;
         Self {
             rate,
@@ -179,7 +179,7 @@ impl Channel {
         }
     }
 
-    fn process(&mut self, samples: &[Complex32], hz: f64) -> Vec<Complex32> {
+    pub fn process(&mut self, samples: &[Complex32], hz: f64) -> Vec<Complex32> {
         if self.hz != hz {
             let step = -TAU * hz / f64::from(self.rate);
             self.step = Complex32::new(step.cos() as f32, step.sin() as f32);

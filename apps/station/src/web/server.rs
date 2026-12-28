@@ -39,6 +39,7 @@ use super::decodes::{Decodes, Posts, frequencies};
 use super::domain::{Keeper, is_cloudflare};
 use super::guard::{Guard, Ticket, Why, home};
 use super::labels;
+use super::morse::{self, Telegraph};
 use super::peek::Peek;
 use super::settings::{ANY, Band, Public};
 use crate::{VERSION, config, lock};
@@ -250,7 +251,9 @@ impl Server {
         let reads = frequencies(&shared.public.reads, &open, band.edges());
         let grid = &shared.public.about.locator;
         let posts = Posts::new(reads, POSTS, grid, shared.decodes[place].clone());
-        let crowd = Crowd::new(band, open, door, count, peek, posts);
+        let morse = morse::middle(&open, band.edges()).filter(|_| shared.public.reads_morse);
+        let telegraph = Telegraph::new(morse);
+        let crowd = Crowd::new(band, open, door, count, peek, (posts, telegraph));
         Some(crowd.with_rewind(shared.public.rewind))
     }
 }
@@ -358,9 +361,13 @@ impl Shared {
         let asks = asked(request, "ask") == Some("1");
         let bands = self.public.bands.iter().zip(&self.decodes).enumerate();
         let bands = bands.filter(|(i, _)| wanted.is_none_or(|w| w == *i));
-        let bands = bands.map(
-            |(_, (band, decodes))| json!({"name": band.name, "decodes": decodes.json(count, asks)}),
-        );
+        let bands = bands.map(|(_, (band, decodes))| {
+            json!({
+                "name": band.name,
+                "decodes": decodes.json(count, asks),
+                "morse": decodes.morse(),
+            })
+        });
         json!({"bands": bands.collect::<Vec<_>>()}).to_string()
     }
 
@@ -408,6 +415,7 @@ impl Shared {
                 "mode": band.mode.label(),
                 "antenna": band.antenna,
                 "listeners": count.load(Ordering::Relaxed),
+                "morse": morse::middle(&self.public.open, (low, high)).filter(|_| self.public.reads_morse),
                 "reads": frequencies(&self.public.reads, &self.public.open, (low, high))
                     .iter()
                     .map(|(protocol, hz)| json!({"protocol": protocol.name(), "frequency": hz}))

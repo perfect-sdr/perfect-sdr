@@ -15,7 +15,7 @@ const WIDTH: f64 = 50.0;
 /// So far a station may be from the place where it was found.
 const NEAR: f32 = 25.0;
 /// Stations that are read at the same time.
-const MOST: usize = 24;
+pub const MOST: usize = 24;
 /// Seconds without a letter after which a station is given up, before and after it was read.
 const PATIENCE: (usize, usize) = (12, 60);
 /// So many letters without a gap are more than chance.
@@ -102,6 +102,7 @@ pub struct MorseBand {
     places: Places,
     heard: Vec<Heard>,
     next: u64,
+    most: usize,
 }
 
 impl MorseBand {
@@ -114,7 +115,16 @@ impl MorseBand {
             places: Places::of_width(WIDTH),
             heard: Vec::new(),
             next: 0,
+            most: MOST,
         }
+    }
+
+    /// Reads no more stations than this at the same time, for slow computers. The weakest go first, voices give weak ones too.
+    pub fn read_at_most(&mut self, most: usize) {
+        self.most = most.min(MOST);
+        let snr = |h: &Heard| h.snr.unwrap_or(f32::MIN);
+        self.heard.sort_by(|a, b| snr(b).total_cmp(&snr(a)));
+        self.heard.truncate(self.most);
     }
 
     pub fn set(&mut self, wish: Wish) {
@@ -185,7 +195,7 @@ impl MorseBand {
                 .heard
                 .iter()
                 .any(|h| (h.ear.hz - hz).abs() < WIDTH / 2.0);
-            if is_known || self.heard.len() >= MOST {
+            if is_known || self.heard.len() >= self.most {
                 continue;
             }
             self.heard.push(Heard {
