@@ -19,6 +19,7 @@ use crate::words::prelude::*;
 
 /// The deed in the search.
 pub const TAKE: &str = "Take over the band";
+const ONLY_INSIDE: &str = "You may tune only inside the band that this station receives";
 
 #[derive(Default)]
 pub struct Together {
@@ -26,6 +27,8 @@ pub struct Together {
     radios: BTreeMap<String, Vec<RadioName>>,
     /// What each radio said last about who moves its band.
     known: HashMap<usize, Share>,
+    /// The welcome text of each radio that was shown.
+    welcomed: HashMap<usize, String>,
     /// The message that takes over the band of this radio when it is pressed.
     offer: Option<(String, usize)>,
 }
@@ -63,6 +66,12 @@ impl Station {
                 continue;
             };
             let (share, radios) = (info.share.clone(), info.radios.clone());
+            let (rights, welcome) = (info.rights, info.welcome.clone());
+            let said = format!("{}: {welcome}", info.name);
+            let shown = self.distant.together.welcomed.insert(device, said.clone());
+            if !welcome.is_empty() && shown.is_none_or(|s| s != said) {
+                self.say(crate::words::raw(&said).to_string());
+            }
             let together = &mut self.distant.together;
             if !radios.is_empty() {
                 let station = station_of(&self.texts[ADDRESSES[device]]);
@@ -73,7 +82,11 @@ impl Station {
             let last = together.known.insert(device, share.clone());
             let was_refused = share.refused > last.as_ref().map_or(0, |l| l.refused);
             let was_taken = last.is_some_and(|l| l.holds) && !share.holds;
-            if !share.holds && !holder.is_empty() && (was_refused || was_taken) {
+            if !rights.tunes {
+                if was_refused {
+                    self.say(ONLY_INSIDE);
+                }
+            } else if !share.holds && !holder.is_empty() && (was_refused || was_taken) {
                 offer = Some((device, holder));
             }
         }
@@ -100,6 +113,9 @@ impl Station {
     pub fn take_band(&mut self, device: usize) -> Result<(), &'static str> {
         let share = self.shared_band(device);
         let share = share.ok_or("Only the band of a remote station can be taken over")?;
+        if self.station_info(device).is_some_and(|i| !i.rights.tunes) {
+            return Err(ONLY_INSIDE);
+        }
         if share.holds {
             return Err("This device already moves the band");
         }
@@ -197,10 +213,12 @@ impl Station {
             };
             let words = match (&share.holder, share.holds) {
                 (Some(holder), false) => format!("{holder} moves the band"),
+                (None, false) => "Nobody moves the band".into(),
                 _ => "This device moves the band".into(),
             };
             let about = format!("{} devices use {}", share.guests, radio.name());
-            let deed = (!share.holds).then(|| {
+            let may = self.station_info(device).is_some_and(|i| i.rights.tunes);
+            let deed = (!share.holds && may).then(|| {
                 deed(100 + device, TAKE).on_click(Self::act(cx, move |s| {
                     let _ = s.take_band(device);
                 }))

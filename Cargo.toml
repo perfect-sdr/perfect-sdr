@@ -4,7 +4,7 @@ members = ["crates/*", "apps/desktop", "apps/station"]
 exclude = ["vendor"]
 
 [workspace.package]
-version = "0.57.1"
+version = "0.64.0"
 edition = "2024"
 license = "MPL-2.0"
 publish = false
@@ -13,6 +13,7 @@ publish = false
 perfect-sdr-cluster = { path = "crates/cluster" }
 perfect-sdr-dsp = { path = "crates/dsp" }
 perfect-sdr-orbit = { path = "crates/orbit" }
+perfect-sdr-orbit-data = { path = "crates/orbit-data" }
 perfect-sdr-propagation = { path = "crates/propagation" }
 perfect-sdr-source = { path = "crates/source" }
 perfect-sdr-engine = { path = "crates/engine" }
@@ -21,6 +22,7 @@ perfect-sdr-entity = { path = "crates/entity" }
 perfect-sdr-rig = { path = "crates/rig" }
 perfect-sdr-rotor = { path = "crates/rotor" }
 perfect-sdr-sync = { path = "crates/sync" }
+perfect-sdr-release = { path = "crates/release" }
 perfect-sdr-remote = { path = "crates/remote" }
 perfect-sdr-tailnet = { path = "crates/tailnet" }
 perfect-sdr-station = { path = "apps/station" }
@@ -73,7 +75,8 @@ ring = "0.17"
 spake2 = "0.4"
 tailscale = "0.8"
 url = "2"
-rustix = { version = "1", features = ["fs"] }
+rustix = { version = "1", features = ["fs", "process"] }
+ctrlc = { version = "3.5", features = ["termination"] }
 zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
 roxmltree = "0.21"
 serde = "1"

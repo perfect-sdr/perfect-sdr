@@ -12,7 +12,7 @@ use crate::award_lists::{
 };
 use crate::award_marks::Mark;
 use crate::award_reports::Form;
-use crate::awards::{self, ALL, AWARD, SHOWN, SHOWN_CHOICES, VIEW, VIEWS, day_of, folder};
+use crate::awards::{self, ALL, SHOWN, SHOWN_CHOICES, VIEW, VIEWS, day_of, folder};
 use crate::station::{Screen, Station};
 
 /// Lines in an answer if no other number is asked for.
@@ -196,7 +196,9 @@ impl Station {
                 return Ok(json!({ "trial": words }));
             }
             "write" => {
-                let id = id.ok_or("write needs award, the name of its file")?;
+                let id = id
+                    .clone()
+                    .ok_or("write needs award, the name of its file")?;
                 Some(self.save_own_award(&id, &needed("definition")?)?)
             }
             "credits" => return self.credits_command(given, &needed("contacts")?),
@@ -228,7 +230,9 @@ impl Station {
         let award = match (award, action) {
             (Some(award), _) => award,
             // A file with a mistake can be read and deleted too.
-            (None, "delete" | "read") if all.1.iter().any(|w| w.starts_with(&format!("{id}.toml"))) => {
+            (None, "delete" | "read")
+                if all.1.iter().any(|w| w.starts_with(&format!("{id}.toml"))) =>
+            {
                 return match action {
                     "read" => Ok(json!({"definition": self.award_text(&id)?})),
                     _ => Ok(json!({"done": self.delete_own_award(&id)?})),
@@ -293,8 +297,10 @@ impl Station {
             }
             Some(all) => self.known_ids(all)?,
         };
-        if matches!(action, "submitted" | "granted" | "unmark" | "cards" | "logbook")
-            && ids.is_empty()
+        if matches!(
+            action,
+            "submitted" | "granted" | "unmark" | "cards" | "logbook"
+        ) && ids.is_empty()
         {
             return Err(format!("{action} needs contacts, and there are none"));
         }
@@ -429,8 +435,7 @@ impl Station {
                 let matrix = self.award_matrix(award, view);
                 state["columns"] = json!(matrix.columns);
                 let one = |l: &crate::award_lists::Line| {
-                    let cells: Vec<&str> =
-                        l.cells.iter().map(|c| c.map_or("", letter)).collect();
+                    let cells: Vec<&str> = l.cells.iter().map(|c| c.map_or("", letter)).collect();
                     json!({"key": l.key, "prefix": l.prefix, "name": l.name, "cells": cells})
                 };
                 let lines = matrix.lines.iter().take(limit).map(one).collect();

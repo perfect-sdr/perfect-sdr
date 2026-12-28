@@ -75,6 +75,39 @@ impl Station {
     /// The radio one talks with.
     pub(super) fn quick_radio(&self, cx: &mut Context<Self>) -> Div {
         let place = self.quick_place().ok();
+        row()
+            .flex_none()
+            .gap(px(tight(10.0)))
+            .child(self.place_box(place.as_ref().map(|p| p.0), cx))
+            .child(self.mode_box(place.map_or("FM".into(), |p| p.1), cx))
+            .child(
+                row()
+                    .flex_1()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .gap(px(tight(8.0)))
+                    .children(self.quick_recent(cx)),
+            )
+            .children(self.quick_deeds(cx))
+    }
+
+    /// What else can be done with the line.
+    pub(super) fn quick_deeds(&self, cx: &mut Context<Self>) -> Vec<Stateful<Div>> {
+        let again = self.can_correct_last().then(|| {
+            chip("quick again", "Correct last", false).on_click(Self::act(cx, Self::quick_again))
+        });
+        let form =
+            chip("quick form", "All fields", false).on_click(Self::act(cx, Self::quick_to_form));
+        self.info(LINE, cx)
+            .into_iter()
+            .chain(again)
+            .chain([form])
+            .collect()
+    }
+
+    /// The satellite one talks through, and frequencies that were used before.
+    pub(super) fn quick_recent(&self, cx: &mut Context<Self>) -> Vec<Stateful<Div>> {
+        let place = self.quick_place().ok();
         let through = self.tablet.quick.satellite.map(|satellite| {
             let words = format!("Through {satellite}  \u{d7}");
             chip("quick satellite", words, MAIN)
@@ -92,31 +125,7 @@ impl Station {
                     .on_click(Self::act(cx, move |s| s.choose_place(hz, &mode)))
             })
             .collect();
-        row()
-            .flex_none()
-            .gap(px(tight(10.0)))
-            .child(self.place_box(place.as_ref().map(|p| p.0), cx))
-            .child(self.mode_box(place.map_or("FM".into(), |p| p.1), cx))
-            .child(
-                row()
-                    .flex_1()
-                    .min_w_0()
-                    .overflow_hidden()
-                    .gap(px(tight(8.0)))
-                    .children(through)
-                    .children(others),
-            )
-            .children(self.info(LINE, cx))
-            .when(self.can_correct_last(), |d| {
-                d.child(
-                    chip("quick again", "Correct last", false)
-                        .on_click(Self::act(cx, Self::quick_again)),
-                )
-            })
-            .child(
-                chip("quick form", "All fields", false)
-                    .on_click(Self::act(cx, Self::quick_to_form)),
-            )
+        through.into_iter().chain(others).collect()
     }
 
     fn choose_place(&mut self, hz: f64, mode: &str) {
@@ -126,7 +135,7 @@ impl Station {
     }
 
     /// The frequency as radios show it. A click on it lets one type another, the arrow opens the list.
-    fn place_box(&self, hz: Option<f64>, cx: &mut Context<Self>) -> Stateful<Div> {
+    pub(super) fn place_box(&self, hz: Option<f64>, cx: &mut Context<Self>) -> Stateful<Div> {
         let editing = self.editing == Some(TYPED);
         let open = self.tablet.sheet == Some(Sheet::LogPlaces);
         let label = match self.quick_by_hand() || hz.is_none() {
@@ -196,7 +205,7 @@ impl Station {
         self.opens("log place", both)
     }
 
-    fn mode_box(&self, mode: String, cx: &mut Context<Self>) -> Stateful<Div> {
+    pub(super) fn mode_box(&self, mode: String, cx: &mut Context<Self>) -> Stateful<Div> {
         let open = self.tablet.sheet == Some(Sheet::LogModes);
         let value = row()
             .h(px(wide(34.0)))

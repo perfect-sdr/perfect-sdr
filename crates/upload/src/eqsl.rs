@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: MPL-2.0
 
-//! eQSL.cc, written from <https://www.eqsl.cc/qslcard/ImportADIF.txt> and
-//! <https://www.eqsl.cc/qslcard/DownloadInBox.txt>.
+//! eQSL.cc, written from <https://www.eqsl.cc/qslcard/ImportADIF.txt>,
+//! <https://www.eqsl.cc/qslcard/DownloadInBox.txt> and <https://www.eqsl.cc/qslcard/GeteQSL.txt>.
 
-use perfect_sdr_logbook::Contact;
+use std::sync::{Mutex, PoisonError};
+use std::time::Instant;
+
+use perfect_sdr_logbook::{Contact, band_of};
 
 use crate::mark::{file, record};
 use crate::report::{moment, read};
@@ -12,13 +15,30 @@ use crate::{Account, Answer, Confirmed, Halt, Item, Tell, Web, in_groups};
 
 const NAME: &str = "eQSL";
 const GROUP: usize = 100;
+/// Everybody may use it to try things out.
+const TEST: (&str, &str) = ("TEST-SWL", "Testpswd1");
+/// More bytes than any card has.
+const LARGEST_CARD: u64 = 20 << 20;
+
+fn login(account: &Account) -> (&str, &str) {
+    match account.test {
+        true => TEST,
+        false => (account.user(), account.secret()),
+    }
+}
+
+/// The name of the place, which the account for tests does not have.
+fn nickname(account: &Account) -> &str {
+    match account.test {
+        true => "",
+        false => account.station.trim(),
+    }
+}
 
 pub fn upload(web: &Web, account: &Account, items: &[&Item], tell: Tell) -> Result<(), Halt> {
     let address = format!("{}/qslcard/ImportADIF.cfm", web.places.eqsl);
-    let login = [
-        ("EQSL_USER", account.user()),
-        ("EQSL_PSWD", account.secret()),
-    ];
+    let (user, password) = login(account);
+    let login = [("EQSL_USER", user), ("EQSL_PSWD", password)];
     in_groups(items, GROUP, tell, &mut |group| {
         let lines: Vec<String> = group
             .iter()
@@ -36,11 +56,15 @@ fn card(contact: &Contact, account: &Account) -> String {
     let mut line = record(contact, &account.call);
     let mut more = Vec::new();
     // Written to the other station, so it may go there.
-    if !contact.get("QSLMSG").is_empty() {
-        more.push(("QSLMSG", contact.get("QSLMSG")));
+    let message = match contact.get("QSLMSG").trim() {
+        "" => account.message.trim(),
+        message => message,
+    };
+    if !message.is_empty() {
+        more.push(("QSLMSG", message));
     }
-    if !account.station.trim().is_empty() {
-        more.push(("APP_EQSL_QTH_NICKNAME", account.station.trim()));
+    if !nickname(account).is_empty() {
+        more.push(("APP_EQSL_QTH_NICKNAME", nickname(account)));
     }
     for (name, text) in more {
         line.insert_str(0, &format!("<{name}:{}>{text} ", text.chars().count()));
@@ -48,15 +72,16 @@ fn card(contact: &Contact, account: &Account) -> String {
     line
 }
 
+/// The message on a page that begins like this. Each ends with a line break.
+fn says(page: &str, start: &str) -> Option<String> {
+    let text = &page[page.find(start)? + start.len()..];
+    let end = text.to_ascii_lowercase().find("<br").unwrap_or(text.len());
+    Some(plain(&text[..end]))
+}
+
 /// The answer for the whole group, or nothing if not all contacts share it.
 fn understand(page: &str, count: usize) -> Result<Option<Answer>, Halt> {
-    let says = |start: &str| {
-        let from = page.find(start)?;
-        let text = &page[from + start.len()..];
-        // Each message ends with a line break.
-        let end = text.to_ascii_lowercase().find("<br").unwrap_or(text.len());
-        Some(plain(&text[..end]))
-    };
+    let says = |start: &str| says(page, start);
     if let Some(error) = says("Error:") {
         let lower = error.to_lowercase();
         // One contact at a time that no account was meant for. The others can be fine.
@@ -94,16 +119,13 @@ pub fn confirmations(
     since: &str,
     now: f64,
 ) -> Result<Confirmed, Halt> {
-    let mut fields = vec![
-        ("UserName", account.user()),
-        ("Password", account.secret()),
-        ("HamOnly", "1"),
-    ];
+    let (user, password) = login(account);
+    let mut fields = vec![("UserName", user), ("Password", password), ("HamOnly", "1")];
     if !since.is_empty() {
         fields.push(("RcvdSince", since));
     }
-    if !account.station.trim().is_empty() {
-        fields.push(("QTHNickname", account.station.trim()));
+    if !nickname(account).is_empty() {
+        fields.push(("QTHNickname", nickname(account)));
     }
     let base = &web.places.eqsl;
     let address = format!("{base}/qslcard/DownloadInBox.cfm?{}", query(&fields));
@@ -137,14 +159,34 @@ pub fn confirmations(
     Ok(Confirmed { contacts, next })
 }
 
-/// The path of the file on the page. It must be on the same server, whatever the page says.
+/// The path of the file on the page.
 fn link(page: &str) -> Option<String> {
-    let mut links = page.split(['"', '\'']).filter(|part| {
-        let part = part.to_ascii_lowercase();
-        part.ends_with(".adi") && !part.contains("//") && !part.contains(char::is_whitespace)
-    });
+    let mut links = page.split(['"', '\'']);
+    links.find_map(|link| {
+        let is_file = link.to_ascii_lowercase().ends_with(".adi");
+        is_file.then(|| on_the_server(link)).flatten()
+    })
+}
+
+/// The path of the picture on the page.
+fn picture(page: &str) -> Option<String> {
+    // The letters keep their places.
+    let start = page.to_ascii_lowercase().find("<img src=")? + "<img src=".len();
+    let link = &page[start..];
+    let link = match link.chars().next()? {
+        quote @ ('"' | '\'') => link[1..].split(quote).next()?,
+        _ => link.split(|c: char| c == '>' || c.is_whitespace()).next()?,
+    };
+    on_the_server(link)
+}
+
+/// The path that a link on one of their pages leads to. It must be on the same server, whatever the page says.
+fn on_the_server(link: &str) -> Option<String> {
+    let odd = |c: char| c.is_whitespace() || c.is_control() || c == '\\' || c == ':';
+    if link.is_empty() || link.contains("//") || link.contains(odd) {
+        return None;
+    }
     let mut path = vec!["qslcard"];
-    let link = links.next()?;
     if link.starts_with('/') {
         path.clear();
     }
@@ -156,6 +198,88 @@ fn link(page: &str) -> Option<String> {
         }
     }
     Some(path.join("/"))
+}
+
+/// They draw a card when it is asked for, and want to be asked less often than six times in a minute, one after the
+/// other. So this waits if the last time was just now.
+fn wait_for_turn(web: &Web) {
+    static LAST: Mutex<Option<Instant>> = Mutex::new(None);
+    let mut last = LAST.lock().unwrap_or_else(PoisonError::into_inner);
+    // Twelve seconds.
+    let gap = web.pause * 40;
+    if let Some(last) = *last {
+        std::thread::sleep(gap.saturating_sub(last.elapsed()));
+    }
+    *last = Some(Instant::now());
+}
+
+pub fn card_picture(web: &Web, account: &Account, contact: &Contact) -> Result<Vec<u8>, Halt> {
+    let (date, time) = (contact.date(), contact.time());
+    let band = match contact.get("BAND") {
+        "" => contact.frequency().and_then(band_of).unwrap_or_default(),
+        band => band,
+    };
+    let (mode, submode) = (contact.get("MODE"), contact.get("SUBMODE"));
+    if date.len() < 10 || time.len() < 5 || band.is_empty() || mode.is_empty() {
+        return Err(Halt::Stop(
+            "To find the card the contact needs the date, the time, the band and the mode".into(),
+        ));
+    }
+    let (user, password) = login(account);
+    let ask = |mode: &str| -> Result<String, Halt> {
+        let fields = [
+            ("Username", user),
+            ("Password", password),
+            ("CallsignFrom", contact.get("CALL")),
+            ("QSOBand", band),
+            ("QSOMode", mode),
+            ("QSOYear", &date[..4]),
+            ("QSOMonth", &date[5..7]),
+            ("QSODay", &date[8..10]),
+            ("QSOHour", &time[..2]),
+            ("QSOMinute", &time[3..5]),
+        ];
+        wait_for_turn(web);
+        let address = format!("{}/qslcard/GeteQSL.cfm", web.places.eqsl);
+        let reply = web.form(NAME, &address, &fields)?;
+        match reply.status {
+            200 => Ok(reply.text()),
+            _ => Err(reply.halt(NAME, "")),
+        }
+    };
+    // The mode has to be the one that the other station has sent, such as FT4, which ADIF puts below MFSK.
+    let mut page = ask(match (mode, submode) {
+        ("SSB", _) | (_, "") => mode,
+        _ => submode,
+    })?;
+    let missing = page.contains("Error: I cannot find that log entry");
+    if missing && mode != "SSB" && !submode.is_empty() {
+        page = ask(mode)?;
+    }
+    if let Some(error) = says(&page, "Error:") {
+        return Err(match error.to_lowercase() {
+            lower if lower.contains("cannot find") => {
+                Halt::Stop(format!("{NAME} has no card for this contact"))
+            }
+            lower if lower.contains("down") => Halt::later(format!("{NAME}: {error}")),
+            _ => Halt::Stop(format!("{NAME}: {error}")),
+        });
+    }
+    let link = picture(&page)
+        .ok_or_else(|| Halt::later(format!("{NAME} gives an answer that makes no sense")))?;
+    let address = format!("{}/{link}", web.places.eqsl);
+    let reply = web.get_at_most(NAME, &address, LARGEST_CARD)?;
+    match reply.status {
+        200 if is_picture(&reply.body) => Ok(reply.body),
+        200 => Err(Halt::Stop(format!("{NAME} has sent no picture"))),
+        _ => Err(reply.halt(NAME, "")),
+    }
+}
+
+/// PNG, JPEG or GIF.
+fn is_picture(file: &[u8]) -> bool {
+    let starts: [&[u8]; 4] = [b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff", b"GIF87a", b"GIF89a"];
+    starts.iter().any(|start| file.starts_with(start))
 }
 
 #[cfg(test)]
@@ -176,6 +300,28 @@ mod tests {
         assert_eq!(link("/files/x.adi").as_deref(), Some("files/x.adi"));
         assert_eq!(link("https://example.org/x.adi"), None);
         assert_eq!(link("x.txt"), None);
+        let picture = |html: &str| picture(&format!("<!-- x --><{html}>"));
+        assert_eq!(
+            picture("img src=\"/CFFileServlet/_cf_image/1.PNG\" alt=\"\"").as_deref(),
+            Some("CFFileServlet/_cf_image/1.PNG")
+        );
+        assert_eq!(picture("IMG SRC=a.gif").as_deref(), Some("qslcard/a.gif"));
+        for wrong in [
+            "//example.org/a.png",
+            "https:/a.png",
+            "\\\\example.org\\a",
+            "",
+        ] {
+            assert_eq!(picture(&format!("IMG SRC=\"{wrong}\"")), None, "{wrong}");
+        }
+    }
+
+    #[test]
+    fn knows_a_picture() {
+        for start in [&b"\x89PNG\r\n\x1a\n1"[..], b"\xff\xd8\xff\xe0", b"GIF89a"] {
+            assert!(is_picture(start));
+        }
+        assert!(!is_picture(b"<html>") && !is_picture(b""));
     }
 
     #[test]

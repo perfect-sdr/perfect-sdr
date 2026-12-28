@@ -1058,6 +1058,7 @@ mod tests {
             qrz: "f".into(),
             qrzcq: "q".into(),
             hamcall: "h".into(),
+            club_log: "t".into(),
             google: "c".into(),
             stations: BTreeMap::from([("station://shack.local:7388".into(), "e".into())]),
         };

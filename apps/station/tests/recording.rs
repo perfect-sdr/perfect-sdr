@@ -61,11 +61,15 @@ fn shack(name: &str) -> Shack {
 }
 
 fn office(address: &str) -> Office {
+    office_of(address, PASSWORD)
+}
+
+fn office_of(address: &str, password: &str) -> Office {
     let about = About {
         name: "Test".into(),
         ..Default::default()
     };
-    Office::open(address, PASSWORD, about, None).unwrap()
+    Office::open(address, password, about, None).unwrap()
 }
 
 fn plan(name: &str, frequencies: &[f64], when: When) -> Plan {
@@ -357,4 +361,205 @@ fn space_is_looked_after() {
     assert!(names.contains(&"marked.flac".to_string()));
     assert!(names.contains(&"new.flac".to_string()));
     assert!(sound.join("notes.txt").exists());
+}
+
+/// Elements of an orbit like that of the ISS, made for this moment.
+fn elements(now: f64) -> String {
+    let days = (now / 86_400.0).floor();
+    // The date from the days, see http://howardhinnant.github.io/date_algorithms.html.
+    let z = days as i64 + 719_468;
+    let era = z / 146_097;
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let (day, month) = (
+        doy - (153 * mp + 2) / 5 + 1,
+        if mp < 10 { mp + 3 } else { mp - 9 },
+    );
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    let seconds = now - days * 86_400.0;
+    let (hour, rest) = ((seconds / 3600.0) as u32, seconds % 3600.0);
+    let epoch = format!(
+        "{year:04}-{month:02}-{day:02}T{hour:02}:{:02}:{:09.6}",
+        (rest / 60.0) as u32,
+        rest % 60.0
+    );
+    format!(
+        "OBJECT_NAME,OBJECT_ID,EPOCH,MEAN_MOTION,ECCENTRICITY,INCLINATION,RA_OF_ASC_NODE,ARG_OF_PERICENTER,\
+         MEAN_ANOMALY,EPHEMERIS_TYPE,CLASSIFICATION_TYPE,NORAD_CAT_ID,ELEMENT_SET_NO,REV_AT_EPOCH,BSTAR,\
+         MEAN_MOTION_DOT,MEAN_MOTION_DDOT\r\nMADE UP,1998-067A,{epoch},15.49963127,.0006709,51.6325,84.3206,158.3556,\
+         201.7718,0,U,99001,999,60106,.92815E-4,.4839E-4,0\r\n"
+    )
+}
+
+#[test]
+fn records_when_a_satellite_passes() {
+    let shack = shack("passes");
+    let mut office = office(&shack.address);
+    let text = elements(now());
+    let orbit = perfect_sdr_orbit::Orbit::from_csv(&text).remove(0);
+    // It is right above this place now.
+    let below = orbit.at(now()).unwrap();
+    let passes = |place, lowest| When::Passes {
+        satellite: 99_001,
+        place,
+        lowest,
+        coming: Vec::new(),
+    };
+    let here = passes([below.latitude, below.longitude, 0.0], 30.0);
+    let mut with = plan("Made up", &[WHISTLE], here).json();
+    with["orbit"] = json!(text);
+    let added = office.ask("add", with).unwrap();
+    let told = until(&mut office, "the pass is not recorded", |t| {
+        t["plans"][0]["running"]["growing"][0].is_string()
+    });
+    let name = told["plans"][0]["running"]["growing"][0].as_str().unwrap();
+    assert!(
+        name.contains("145500000Hz") && name.contains("Made up"),
+        "{name}"
+    );
+    let coming = told["plans"][0]["when"]["coming"].as_array().unwrap();
+    assert!(coming.len() > 1, "{told}");
+    // Stopped, it waits for the next one.
+    office.ask("stop", json!({"id": added["id"]})).unwrap();
+    let told = until(&mut office, "it goes on", |t| {
+        t["plans"][0]["running"].is_null()
+    });
+    assert!(told["plans"][0]["next"].as_f64().unwrap() > now());
+
+    // The other side of the earth waits too, also after a restart.
+    let there = passes(
+        [
+            -below.latitude,
+            below.longitude - 180.0 * below.longitude.signum(),
+            0.0,
+        ],
+        0.0,
+    );
+    office
+        .ask("add", plan("Far", &[WHISTLE], there).json())
+        .unwrap();
+    let told = office.ask("overview", Value::Null).unwrap();
+    assert!(told["plans"][1]["next"].as_f64().unwrap() > now());
+    assert!(told["plans"][1]["problem"].is_null());
+    drop(office);
+    let kept = std::fs::read_to_string(shack.config.plans.as_ref().unwrap()).unwrap();
+    assert!(kept.contains("passes") && kept.contains("99001"));
+}
+
+#[test]
+fn others_come_in_with_less_rights() {
+    let mut shack = shack("others");
+    let mut owner = office(&shack.address);
+    owner
+        .ask("welcome", json!({"text": " Turn the antenna back "}))
+        .unwrap();
+    let listens = json!({"tunes": false, "records": false, "transmits": false});
+    let new = json!({"name": "Anna", "rights": listens});
+    let code = owner.ask("add_user", new.clone()).unwrap()["code"].clone();
+    let code = code.as_str().unwrap().to_string();
+    assert!(owner.ask("add_user", new).is_err());
+
+    // She hears the radio, and is told what she reads and may do.
+    let (engine, _sound) = Engine::start(Settings::default());
+    engine.set_access(Access {
+        password: code.clone(),
+        name: "Phone".into(),
+        ..Default::default()
+    });
+    engine.connect(&shack.address);
+    let wait = |what: &str, done: &dyn Fn(&perfect_sdr_engine::Status) -> bool| {
+        let start = Instant::now();
+        while !done(&engine.status()) {
+            assert!(start.elapsed() < Duration::from_secs(20), "{what}");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    };
+    wait("a station", &|s| {
+        s.station.as_ref().is_some_and(|s| {
+            s.user == "Anna" && s.welcome == "Turn the antenna back" && !s.rights.tunes
+        })
+    });
+    let holds = |s: &perfect_sdr_engine::Status| {
+        let share = s.station.as_ref().and_then(|s| s.share.as_ref());
+        share.map(|s| s.holds)
+    };
+    wait("her place", &|s| holds(s) == Some(false));
+    engine.take_band();
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(holds(&engine.status()), Some(false));
+
+    // Recordings and everything of the owner are closed to her.
+    let mut hers = office_of(&shack.address, &code);
+    for what in [
+        "overview", "files", "read", "restart", "add_user", "settings",
+    ] {
+        assert!(hers.ask(what, json!({"name": "Eve"})).is_err(), "{what}");
+    }
+    let more = json!({"tunes": true, "records": true, "transmits": false});
+    owner
+        .ask("change_user", json!({"name": "Anna", "rights": more}))
+        .unwrap();
+    let seen = hers.ask("overview", Value::Null).unwrap();
+    assert!(seen["plans"].is_array() && seen["station"].is_null());
+    assert!(hers.ask("restart", Value::Null).is_err());
+    wait("the band", &|s| holds(s) == Some(true));
+
+    // The owner sees everything, and ends it.
+    let seen = owner.ask("overview", Value::Null).unwrap();
+    assert_eq!(seen["station"]["users"][0]["code"], json!(code));
+    assert!(owner.ask("restart", Value::Null).is_err());
+    owner.ask("remove_user", json!({"name": "Anna"})).unwrap();
+    wait("the end", &|s| {
+        format!("{:?}", s.connection).contains("access")
+    });
+    assert!(hers.ask("overview", Value::Null).is_err());
+
+    // Where somebody starts it again, the owner can ask for that from the app.
+    shack.config.restarts = true;
+    let again = Station::start(&shack.config).unwrap();
+    let mut owner = office(&format!("station://{}", again.address()));
+    assert!(!again.wants_restart());
+    owner.ask("restart", Value::Null).unwrap();
+    assert!(again.wants_restart());
+}
+
+#[test]
+fn the_owner_changes_the_settings_from_the_app() {
+    let folder = std::env::temp_dir().join(format!("psdr-setup-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    let file = folder.join("station.toml");
+    let mut config = Config {
+        listen: Ipv4Addr::LOCALHOST.into(),
+        port: 0,
+        findable: false,
+        restarts: true,
+        ..Config::load(&file).unwrap()
+    };
+    // Nothing that is plugged into the computer of the test.
+    config.radios = vec!["127.0.0.1:9".into()];
+    let station = Station::start(&config).unwrap();
+    let address = format!("station://{}", station.address());
+    let mut office = office_of(&address, &config.password);
+    let told = office.ask("overview", Value::Null).unwrap();
+    assert_eq!(
+        told["station"]["setup"]["radios"],
+        json!(["127.0.0.1:9"]),
+        "{told}"
+    );
+    assert_eq!(told["power_is_weak"], false);
+
+    let wrong = json!({"radios": ["no address"]});
+    assert!(office.ask("setup", wrong).is_err());
+    assert!(!station.wants_restart());
+    let with = json!({"name": "Hill", "radios": ["127.0.0.1:9", "all"]});
+    office.ask("setup", with).unwrap();
+    assert!(station.wants_restart());
+    let new = Config::load(&file).unwrap();
+    assert_eq!(new.name, "Hill");
+    assert_eq!(new.radios, ["127.0.0.1:9", "all"]);
+    assert_eq!(new.password, config.password);
+    drop(station);
+    std::fs::remove_dir_all(&folder).unwrap();
 }

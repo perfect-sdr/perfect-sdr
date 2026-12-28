@@ -89,7 +89,7 @@ impl Station {
         let title = self.small_title(name, None, cx);
         let source = self.award_source(&id);
         let mut content = Vec::new();
-        let deed = |name: &'static str, act: fn(&mut Self, &str)| {
+        let mut deed = |name: &'static str, act: fn(&mut Self, &str)| {
             let id = id.clone();
             entry(name)
                 .child(name)

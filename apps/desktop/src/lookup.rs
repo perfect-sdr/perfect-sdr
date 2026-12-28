@@ -354,7 +354,7 @@ impl Station {
     }
 
     /// What opens a callbook, or what is missing for it.
-    fn access(&self, source: Source) -> Result<Access, &'static str> {
+    fn source_access(&self, source: Source) -> Result<Access, &'static str> {
         let (user, secret) = source.fields();
         let text = |name: Option<&'static str>| name.map_or("", |n| self.text(n).trim());
         let access = Access {
@@ -395,7 +395,7 @@ impl Station {
     fn accesses(&self) -> Vec<Access> {
         let all = self.sources().into_iter();
         let all = all.filter(|s| *s != Source::Logbook);
-        all.filter_map(|s| self.access(s).ok()).collect()
+        all.filter_map(|s| self.source_access(s).ok()).collect()
     }
 
     /// Whether there is somebody to ask, or what is missing for it.
@@ -405,7 +405,7 @@ impl Station {
         if all.peek().is_none() {
             return Err("");
         }
-        let states: Vec<_> = all.map(|s| self.access(s)).collect();
+        let states: Vec<_> = all.map(|s| self.source_access(s)).collect();
         match states.iter().any(Result::is_ok) {
             true => Ok(()),
             false => Err(states
@@ -597,7 +597,7 @@ impl Station {
     }
 
     /// Opens a link that somebody wrote into a callbook. Only pages and mail.
-    pub fn open_link(&mut self, link: &str) {
+    pub fn open_person_link(&mut self, link: &str) {
         if ["https://", "http://", "mailto:"]
             .iter()
             .any(|s| link.starts_with(s))
@@ -620,6 +620,11 @@ impl Station {
         is_call(&call).then_some(call)
     }
 
+    /// Shows somebody at QRZ.com in the browser.
+    pub fn open_qrz_page(&mut self, call: &str) {
+        self.shared.open = Some(format!("https://www.qrz.com/db/{}", ask::escape(call)));
+    }
+
     /// Whether somebody waits for an answer about this callsign.
     pub fn is_asking(&self, call: &str) -> bool {
         let asked = self.lookup.asking.as_ref().map(|a| &a.call);
@@ -633,7 +638,7 @@ impl Station {
         let changed = self.take_replies()
             | self.take_country_file()
             | self.follow_callbook_files()
-            | self.follow_pictures();
+            | self.follow_station_pictures();
         self.note_typed();
         if self.lookup.asking.is_none()
             && let Some((call, accesses)) = self.next_call()
@@ -665,7 +670,7 @@ impl Station {
         let version = self.lookup.version;
         if let Some(call) = typed
             && self.lookup.filled_for != (call.clone(), version)
-            && let Some(found) = self.found(&call)
+            && let Some(found) = self.found_person(&call)
         {
             self.lookup.filled_for = (call.clone(), version);
             self.fill_form(&call, &found.person);
@@ -789,7 +794,7 @@ impl Station {
     fn take_reply(&mut self, call: &str, access: Access, reply: Reply) {
         let source = access.source;
         // The settings can have changed meanwhile.
-        let same = self.access(source).as_ref() == Ok(&access);
+        let same = self.source_access(source).as_ref() == Ok(&access);
         let state = self.lookup.states.entry(source).or_default();
         if same {
             state.session = reply.session;
@@ -833,7 +838,7 @@ impl Station {
     // Putting it together
 
     /// What is known about a callsign, from all callbooks and the logbook together.
-    pub fn found(&self, call: &str) -> Option<Rc<Found>> {
+    pub fn found_person(&self, call: &str) -> Option<Rc<Found>> {
         let log = self.award_log();
         let order = self.sources();
         let comment = self.is_on(COMMENT);
@@ -917,7 +922,7 @@ impl Station {
         let call = call.trim().to_uppercase();
         let countries = self.countries();
         let place = countries.find(&call);
-        let found = self.found(&call);
+        let found = self.found_person(&call);
         let person = found.as_ref().map(|f| f.person.clone());
         let of_person = person.as_deref().filter(|p| p.call == call);
         let exact = of_person.and_then(|p| p.place.or(grid_place(&p.grid)));
@@ -1023,7 +1028,7 @@ impl Station {
         if source == Source::Logbook {
             return crate::records::plural(self.contacts.len(), "contact");
         }
-        if self.access(source).is_err() {
+        if self.source_access(source).is_err() {
             return match source {
                 Source::HamQth => "Needs your key".into(),
                 _ => "Needs user and password".into(),
@@ -1077,7 +1082,7 @@ impl Station {
         let mut accesses = Vec::new();
         let mut answers = Vec::new();
         for source in self.sources() {
-            let words = match self.access(source) {
+            let words = match self.source_access(source) {
                 _ if source == Source::Logbook => {
                     let count = self.contacts.iter().filter(|c| c.call == call).count();
                     crate::records::plural(count, "contact")

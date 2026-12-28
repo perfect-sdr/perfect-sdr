@@ -25,7 +25,7 @@ const USA: &str = "https://data.fcc.gov/download/pub/uls/complete/l_amat.zip";
 const PATIENT: Duration = Duration::from_secs(60 * 60);
 const LARGEST: u64 = 1 << 30;
 
-fn folder() -> Option<PathBuf> {
+pub(super) fn folder() -> Option<PathBuf> {
     Some(crate::config::folder()?.join("callbooks"))
 }
 

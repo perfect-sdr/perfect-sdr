@@ -20,10 +20,13 @@ use perfect_sdr_source::station;
 use crate::find::Answerer;
 use crate::link::Link;
 use crate::message::{About, Message};
-use crate::secret::{EXCHANGE, Exchange, Side};
+use crate::secret::{EXCHANGE, Exchange, Side, new_password};
+use crate::user::{Tag, User, divide_code};
 
 /// The last number is the version of the protocol.
 const HELLO: [u8; 8] = *b"PSDRrem\x01";
+/// The same from somebody who is not the owner. The [`Tag`] of the name follows.
+const HELLO_AS: [u8; 8] = *b"PSDRrem\x02";
 
 const COME_IN: u8 = 0;
 const WRONG_PASSWORD: u8 = 1;
@@ -77,8 +80,12 @@ impl Tries {
     }
 }
 
+/// Finds somebody whom the owner has let in.
+pub type Guests = dyn Fn(&Tag) -> Option<User> + Send + Sync;
+
 struct Keeper {
     password: String,
+    others: Arc<Guests>,
     about: About,
     tries: Mutex<Tries>,
     crowd: AtomicUsize,
@@ -101,25 +108,39 @@ impl Keeper {
         if hello[..7] != HELLO[..7] {
             return Ok(());
         }
-        if hello != HELLO {
+        if hello != HELLO && hello != HELLO_AS {
             stream.write_all(&[OTHER_VERSION])?;
             // If the rest stayed unread, some systems would take the answer away again when this closes.
             stream.shutdown(Shutdown::Write)?;
             let _ = stream.read(&mut [0; 1024]);
             return Ok(());
         }
+        let user = match hello == HELLO_AS {
+            true => {
+                let mut tag = Tag::default();
+                stream.read_exact(&mut tag)?;
+                // Whether there is somebody with this name is nobody's business.
+                Some((self.others)(&tag).unwrap_or(User {
+                    name: "?".into(),
+                    password: new_password(),
+                    rights: crate::Rights::read(&serde_json::Value::Null),
+                }))
+            }
+            false => None,
+        };
+        let password = user.as_ref().map_or(&self.password, |u| &u.password);
         let mut heard = [0; EXCHANGE];
         stream.read_exact(&mut heard)?;
         if !self.tries().begin(from.ip()) {
             return stream.write_all(&[TOO_MANY_TRIES]);
         }
-        let (exchange, said) = Exchange::new(Side::Station, &self.password);
+        let (exchange, said) = Exchange::new(Side::Station, password);
         stream.write_all(&[&[COME_IN], said.as_slice()].concat())?;
         let (sealer, opener) = exchange.finish(&heard)?;
         let mut answer = stream.try_clone()?;
         // The app reads this byte before it reads messages, so nothing may be said before it.
         let mut hall = Hall { stream, opener };
-        let guest = match hall.first() {
+        let mut guest = match hall.first() {
             Ok(guest) => guest,
             Err(e) if e.kind() == io::ErrorKind::InvalidData => {
                 return answer.write_all(&[WRONG_PASSWORD]);
@@ -129,7 +150,13 @@ impl Keeper {
         self.tries().was_right(from.ip());
         answer.write_all(&[COME_IN])?;
         let link = Link::new(hall.stream, sealer, hall.opener)?;
-        link.say(Message::About(self.about.clone()));
+        // Whatever the app says about that.
+        (guest.user, guest.rights) = user.map_or_else(Default::default, |u| (u.name, u.rights));
+        link.say(Message::About(About {
+            user: guest.user.clone(),
+            rights: guest.rights,
+            ..self.about.clone()
+        }));
         let _ = self.guests.send((link, guest));
         Ok(())
     }
@@ -160,12 +187,14 @@ pub struct Door {
 }
 
 impl Door {
-    /// Opens it at this address of the computer. With `findable`, apps in the same network find it by its name.
+    /// Opens it at this address of the computer. With `findable`, apps in the same network find it by its name. `others` are
+    /// those who come with a code of their own.
     pub fn open(
         address: SocketAddr,
         password: &str,
         about: About,
         findable: bool,
+        others: Arc<Guests>,
     ) -> io::Result<Self> {
         let listener = TcpListener::bind(address)?;
         let address = listener.local_addr()?;
@@ -176,6 +205,7 @@ impl Door {
         let (guests, inbox) = sync_channel(1);
         let keeper = Arc::new(Keeper {
             password: password.into(),
+            others,
             about,
             tries: Mutex::default(),
             crowd: AtomicUsize::new(0),
@@ -278,8 +308,13 @@ pub fn dial_by(
     stream.set_nodelay(true)?;
     stream.set_read_timeout(Some(AT_THE_DOOR))?;
     stream.set_write_timeout(Some(AT_THE_DOOR))?;
+    let (tag, password) = divide_code(password);
     let (exchange, said) = Exchange::new(Side::App, password);
-    stream.write_all(&[&HELLO, said.as_slice()].concat())?;
+    let hello = match tag {
+        Some(tag) => [HELLO_AS, tag].concat(),
+        None => HELLO.to_vec(),
+    };
+    stream.write_all(&[hello, said].concat())?;
     let no_station = |e: io::Error| match e.kind() {
         io::ErrorKind::UnexpectedEof
         | io::ErrorKind::ConnectionReset

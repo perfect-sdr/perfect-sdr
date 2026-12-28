@@ -16,7 +16,6 @@ use std::time::Duration;
 
 use perfect_sdr_entity::{
     About, Class, Kind, Members, Proof, Proofs, Roll, Roster, Standings, Status, Worked, band_name,
-    day_words,
 };
 use perfect_sdr_logbook::{activity, band_of};
 use serde_json::{Value, json};
@@ -316,31 +315,7 @@ impl Station {
         all
     }
 
-    /// The lists a callsign is in, each with what it says.
-    pub fn member_facts(&self, call: &str) -> Vec<(&'static str, String)> {
-        let m = self.member_of(call);
-        let mut all = Vec::new();
-        if let Some(day) = m.lotw {
-            all.push(("LoTW upload", day_words(day)));
-        }
-        if m.eqsl {
-            all.push(("eQSL AG", "Yes".into()));
-        }
-        if m.club_log {
-            all.push((
-                "Club Log",
-                if m.oqrs { "Yes, with OQRS" } else { "Yes" }.into(),
-            ));
-        }
-        for (name, number) in [("SKCC", m.skcc), ("FISTS", m.fists)] {
-            if !number.is_empty() {
-                all.push((name, number));
-            }
-        }
-        all
-    }
-
-    /// The same in one line, such as "LoTW, eQSL, SKCC 123S".
+    /// The lists a callsign is in, in one line, such as "LoTW, eQSL, SKCC 123S".
     pub fn member_words(&self, m: &Members) -> String {
         let of = |roster: Roster| match roster {
             _ if !m.is_in(roster) => None,

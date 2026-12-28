@@ -64,6 +64,14 @@ pub const MODULES: &[Module] = &[
         help: "Shows Awards in the menu: which countries, zones and parks you have worked, and which are confirmed.",
     },
     Module {
+        name: "Online logs",
+        switch: "Online logs module",
+        picture: "cloud",
+        screen: Some(Screen::Online),
+        about: "LoTW, eQSL, QRZ and others",
+        help: "Shows Online logs in the menu: what LoTW, eQSL, QRZ, Club Log and others have of your logbook, what is missing there and what is confirmed.",
+    },
+    Module {
         name: "Scan",
         switch: "Scan module",
         picture: "spec",
@@ -94,6 +102,14 @@ pub const MODULES: &[Module] = &[
         screen: Some(Screen::Ft8),
         about: "Short messages from far away",
         help: "Shows FT8 in the menu: reads the short messages of everybody in an FT8 or FT4 channel at once.",
+    },
+    Module {
+        name: "Weather",
+        switch: "Weather module",
+        picture: "weather",
+        screen: Some(Screen::Weather),
+        about: "Pictures from weather satellites",
+        help: "Shows Weather in the menu: draws the pictures that the weather satellites Meteor-M send while they pass.",
     },
     Module {
         name: "Propagation",
@@ -145,6 +161,7 @@ pub const GROUPS: &[Group] = &[
             "Logbook",
             "QSL cards",
             "Awards",
+            "Online logs",
             "DX spots",
             "FT8",
             "Propagation",
@@ -155,7 +172,14 @@ pub const GROUPS: &[Group] = &[
         name: "Satellites",
         picture: "sat",
         about: "The space station, weather satellites, QO-100.",
-        has: &["Satellites", "Logbook", "SSTV", "Recordings", "Transmit"],
+        has: &[
+            "Satellites",
+            "Weather",
+            "Logbook",
+            "SSTV",
+            "Recordings",
+            "Transmit",
+        ],
     },
     Group {
         name: "Just listen",

@@ -376,11 +376,9 @@ impl Station {
     }
 
     pub fn toggle_ft8_unconfirmed(&mut self) {
-        let wanted = self.ft8_wanted();
-        self.set_ft8_wanted(Wanted {
-            unconfirmed: !wanted.unconfirmed,
-            ..wanted
-        });
+        let mut wanted = self.ft8_wanted();
+        wanted.unconfirmed = !wanted.unconfirmed;
+        self.set_ft8_wanted(wanted);
     }
 
     pub(super) fn needed_state(&self) -> Value {

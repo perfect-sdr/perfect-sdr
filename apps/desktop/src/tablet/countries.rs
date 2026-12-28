@@ -10,7 +10,7 @@ use perfect_sdr_entity::{Exception, Proof, Roster, Status};
 
 use super::*;
 use crate::country_data::{
-    CALL, CountryLine, FIND, FIND_OWN, FORM, ORDER, PART, PARTS, RENEW, SHOWN, wikipedia,
+    CALL, CountryLine, FIND, FIND_OWN, FORM, ORDER, PART, RENEW, SHOWN, wikipedia,
 };
 use crate::members::{PROOFS, TOKEN, WEEKLY, list_name};
 use crate::reader::Rows;

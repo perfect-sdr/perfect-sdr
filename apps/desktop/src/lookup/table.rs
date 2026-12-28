@@ -141,7 +141,7 @@ impl Station {
             );
             buttons.push(
                 button("callbook home", label, false).on_click(Self::act(cx, move |s| {
-                    s.open_link(home);
+                    s.open_person_link(home);
                 })),
             );
         }

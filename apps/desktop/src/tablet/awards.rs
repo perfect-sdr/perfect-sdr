@@ -55,7 +55,7 @@ impl Station {
         };
         let body = match (self.lookup.shown.clone(), view) {
             (Some(call), _) => split(self.awards_list(cx), self.person_card(&call, cx), body),
-            (_, COUNTRIES) => body.child(self.countries_view(cx).flex_1().min_w_0()),
+            (_, COUNTRIES) => body.child(self.countries_card(cx).flex_1().min_w_0()),
             (_, OWN) => split(self.own_awards_list(cx), self.own_award_card(cx), body),
             _ => split(self.awards_list(cx), self.award_card(cx), body),
         };
@@ -64,17 +64,6 @@ impl Station {
             .chain(below.map(IntoElement::into_any_element))
             .chain([body.into_any_element()])
             .collect()
-    }
-
-    /// The place of the table of all countries. `countries_card` of `countries.rs` goes in here.
-    fn countries_view(&self, cx: &mut Context<Self>) -> Div {
-        match self.award("dxcc") {
-            Some(award) => card()
-                .min_h_0()
-                .child(headline(award.name.clone()).flex_none())
-                .child(self.award_matrix_part(&award, cx)),
-            None => card().child(dim("Nothing here.")),
-        }
     }
 
     /// Which contacts count.

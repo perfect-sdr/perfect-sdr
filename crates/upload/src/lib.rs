@@ -15,6 +15,7 @@ mod hrd_log;
 mod lotw;
 mod mark;
 mod qrz;
+mod qrzcq;
 mod report;
 mod wavelog;
 mod web;
@@ -22,12 +23,13 @@ mod web;
 #[cfg(test)]
 mod test;
 
+use std::path::Path;
 use std::time::Duration;
 
 use perfect_sdr_logbook::Contact;
 
 pub use lotw::{Location, find_tqsl, locations};
-pub use mark::{Mark, State, note_sent, state, sum};
+pub use mark::{Mark, State, keep_from, note_sent, state, sum};
 pub use report::{Index, confirm, is_confirmed, minutes};
 pub use web::{Places, Web};
 
@@ -40,10 +42,11 @@ pub enum Service {
     HrdLog,
     Wavelog,
     HamQth,
+    Qrzcq,
 }
 
 impl Service {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Lotw,
         Self::Eqsl,
         Self::Qrz,
@@ -51,6 +54,7 @@ impl Service {
         Self::HrdLog,
         Self::Wavelog,
         Self::HamQth,
+        Self::Qrzcq,
     ];
 
     pub fn label(self) -> &'static str {
@@ -62,6 +66,7 @@ impl Service {
             Self::HrdLog => "HRDLog",
             Self::Wavelog => "Wavelog",
             Self::HamQth => "HamQTH",
+            Self::Qrzcq => "QRZCQ",
         }
     }
 
@@ -72,7 +77,44 @@ impl Service {
 
     /// Whether it tells which contacts were confirmed.
     pub fn can_confirm(self) -> bool {
-        !matches!(self, Self::HrdLog | Self::HamQth)
+        !matches!(self, Self::HrdLog | Self::HamQth | Self::Qrzcq)
+    }
+
+    /// Whether a contact can be deleted there.
+    pub fn can_remove(self) -> bool {
+        matches!(
+            self,
+            Self::Qrz | Self::ClubLog | Self::HrdLog | Self::HamQth
+        )
+    }
+
+    /// Whether it gives back whole contacts, to add those that are only there.
+    pub fn can_give(self) -> bool {
+        matches!(self, Self::Lotw | Self::Eqsl | Self::Qrz | Self::Wavelog)
+    }
+
+    /// Whether it shows others the frequency somebody is on.
+    pub fn shows_on_air(self) -> bool {
+        matches!(self, Self::HrdLog | Self::HamQth | Self::Wavelog)
+    }
+
+    /// Whether it has an account for trying things out.
+    pub fn has_test_account(self) -> bool {
+        matches!(self, Self::Eqsl | Self::HrdLog)
+    }
+
+    /// Its page for people. The server of Wavelog is their own.
+    pub fn website(self) -> &'static str {
+        match self {
+            Self::Lotw => "https://lotw.arrl.org",
+            Self::Eqsl => "https://www.eqsl.cc",
+            Self::Qrz => "https://logbook.qrz.com",
+            Self::ClubLog => "https://clublog.org",
+            Self::HrdLog => "https://www.hrdlog.net",
+            Self::Wavelog => "",
+            Self::HamQth => "https://www.hamqth.com",
+            Self::Qrzcq => "https://www.qrzcq.com",
+        }
     }
 
     /// Whether the band that somebody has sent on has to be known.
@@ -94,6 +136,12 @@ pub struct Account {
     pub place: String,
     /// The station location in TQSL, the QTH nickname at eQSL, or the number of the station in Wavelog.
     pub station: String,
+    /// The password of the certificate in TQSL, if it has one.
+    pub certificate: String,
+    /// What eQSL cards say if the contact says nothing itself.
+    pub message: String,
+    /// Uses the account that the service has for trying things out.
+    pub test: bool,
 }
 
 impl Account {
@@ -136,12 +184,17 @@ impl Account {
         if !is_call(self.call.trim()) {
             return Err("Enter your callsign in Callsign and place first".into());
         }
+        // Everybody knows the way into those.
+        if self.test && service.has_test_account() {
+            return Ok(());
+        }
         if self.secret().is_empty() {
             let what = match service {
                 Service::Lotw => "the user name and the password of the LoTW website",
                 Service::Eqsl => "the password of eQSL",
                 Service::HrdLog => "the upload code that HRDLog has sent you",
                 Service::Wavelog => "the address, the API key and the station ID of your server",
+                Service::Qrzcq => "the API key of QRZCQ",
                 _ => "the API key",
             };
             return Err(format!("Enter {what}"));
@@ -231,7 +284,92 @@ pub fn upload(
         Service::HrdLog => hrd_log::upload(web, account, &fine, tell),
         Service::Wavelog => wavelog::upload(web, account, &fine, tell),
         Service::HamQth => ham_qth::upload(web, account, &fine, tell),
+        Service::Qrzcq => qrzcq::upload(web, account, &fine, tell),
     }
+}
+
+/// Deletes contacts at a service. They have the note in them that they were sent, see [`Mark`]. `Known` means that the
+/// contact was not there any more.
+pub fn remove(
+    web: &Web,
+    service: Service,
+    account: &Account,
+    items: &[Item],
+    tell: Tell,
+) -> Result<(), Halt> {
+    account.can_send(service).map_err(Halt::Stop)?;
+    let items: Vec<&Item> = items.iter().collect();
+    match service {
+        Service::Qrz => qrz::remove(web, account, &items, tell),
+        Service::ClubLog => club_log::remove(web, account, &items, tell),
+        Service::HrdLog => hrd_log::remove(web, account, &items, tell),
+        Service::HamQth => ham_qth::remove(web, account, &items, tell),
+        _ => Err(Halt::Stop(format!(
+            "Nothing can be deleted at {} from here",
+            service.label()
+        ))),
+    }
+}
+
+/// Everything that the service has of this callsign, whether it is confirmed or not.
+pub fn whole_log(
+    web: &Web,
+    service: Service,
+    account: &Account,
+    now: f64,
+) -> Result<Vec<Contact>, Halt> {
+    account.has_access(service).map_err(Halt::Stop)?;
+    match service {
+        Service::Lotw => lotw::whole_log(web, account),
+        // The inbox is all there is: cards from others, also for contacts that are not in the logbook.
+        Service::Eqsl => eqsl::confirmations(web, account, "", now).map(|c| c.contacts),
+        Service::Qrz => qrz::whole_log(web, account),
+        Service::Wavelog => wavelog::whole_log(web, account),
+        _ => Err(Halt::Stop(format!(
+            "{} does not give its contacts back",
+            service.label()
+        ))),
+    }
+}
+
+/// What a station is doing at the moment.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct OnAir {
+    pub hz: f64,
+    /// As ADIF writes it, such as `SSB` or `FT8`.
+    pub mode: String,
+    /// The name of the radio.
+    pub radio: String,
+}
+
+/// Shows others where somebody is on the air. It has to be repeated:
+/// HamQTH forgets it after a minute.
+pub fn on_air(web: &Web, service: Service, account: &Account, now: &OnAir) -> Result<(), Halt> {
+    account.has_access(service).map_err(Halt::Stop)?;
+    match service {
+        Service::HrdLog => hrd_log::on_air(web, account, now),
+        Service::HamQth => ham_qth::on_air(web, account, now),
+        Service::Wavelog => wavelog::on_air(web, account, now),
+        _ => Ok(()),
+    }
+}
+
+/// The card that the other station has sent through eQSL, as a picture file.
+pub fn card_picture(web: &Web, account: &Account, contact: &Contact) -> Result<Vec<u8>, Halt> {
+    account.has_access(Service::Eqsl).map_err(Halt::Stop)?;
+    eqsl::card_picture(web, account, contact)
+}
+
+/// Only signs contacts with TQSL, for somebody who wants to send the file to LoTW themselves. Gives back what TQSL says.
+pub fn sign(web: &Web, account: &Account, items: &[Item], file: &Path) -> Result<String, Halt> {
+    account.can_send(Service::Lotw).map_err(Halt::Stop)?;
+    lotw::sign(web, account, items, file)
+}
+
+/// The contacts as a service would get them, as an ADIF file.
+pub fn as_file(account: &Account, items: &[Item]) -> String {
+    let one = |i: &Item| mark::record(&i.contact, &account.call);
+    mark::file(&items.iter().map(one).collect::<Vec<_>>())
 }
 
 /// What every service needs to know.
@@ -272,7 +410,7 @@ pub fn confirmations(
         Service::Qrz => qrz::confirmations(web, account, since, now),
         Service::ClubLog => club_log::confirmations(web, account, since, now),
         Service::Wavelog => wavelog::confirmations(web, account),
-        Service::HrdLog | Service::HamQth => Ok(Confirmed::default()),
+        Service::HrdLog | Service::HamQth | Service::Qrzcq => Ok(Confirmed::default()),
     }
 }
 

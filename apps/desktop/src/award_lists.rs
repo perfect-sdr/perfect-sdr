@@ -8,8 +8,7 @@ use std::collections::HashSet;
 use std::rc::Rc;
 
 use perfect_sdr_entity::{
-    Award, BANDS, Cell, Class, Filter, Kind, Proof, Proofs, Qso, Row, SATELLITE, Stage, Status,
-    Tally,
+    Award, BANDS, Cell, Class, Filter, Kind, Proof, Proofs, Row, SATELLITE, Stage, Status, Tally,
 };
 
 use crate::awards::{ALL, Log, MISSING};

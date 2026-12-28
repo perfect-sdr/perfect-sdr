@@ -23,6 +23,8 @@ use crate::room::{Heard, Radio, Take, Taken, Who};
 use crate::sending::Progress;
 
 /// Of the sound, up to this many Hz are shown.
+/// A satellite is followed in steps of this, in Hz. Each one is a command to the transceiver.
+const FOLLOWS: f64 = 50.0;
 const SHOWN: f64 = 4_000.0;
 const BINS: usize = 8192;
 /// Level at S9, relative to full scale like that of other receivers. A transceiver tells nothing else.
@@ -52,6 +54,8 @@ pub struct Transceiver {
     /// The sound of this turn, and how strong the signal is if the radio tells that.
     now: (Vec<f32>, Option<f32>),
     takes: Vec<Take>,
+    /// How far it is tuned beside the frequency of the plan, for a satellite.
+    shift: f64,
     /// The first of them is recorded, once the radio is tuned to it.
     tape: Option<SoundTape>,
     tape_problem: Option<String>,
@@ -150,6 +154,7 @@ impl Transceiver {
             volume_db,
             now: Default::default(),
             takes: Vec::new(),
+            shift: 0.0,
             tape: None,
             tape_problem: None,
             views: Vec::new(),
@@ -236,9 +241,15 @@ impl Transceiver {
             self.tape_problem = Some("The transceiver does not answer".into());
             return;
         };
+        let shift = take.flight.as_ref().map(|f| f.shift(to.frequency));
+        if let Some(shift) = shift.filter(|s| (s - self.shift).abs() > FOLLOWS) {
+            self.shift = shift;
+            rig.set_frequency(to.frequency + shift);
+        }
         if self.tape.is_none() {
+            self.shift = shift.unwrap_or(0.0);
             rig.set_mode(for_radio(to.mode));
-            rig.set_frequency(to.frequency);
+            rig.set_frequency(to.frequency + self.shift);
             self.tape = Some(SoundTape::new(ChannelRecording {
                 folder: take.folder.clone(),
                 label: take.name.clone(),
@@ -252,7 +263,9 @@ impl Transceiver {
             10.0 * (power / self.now.0.len().max(1) as f32).max(1e-12).log10()
         });
         let to = Listening {
-            frequency,
+            // The files of a satellite have its own frequency in their names.
+            frequency: shift.map_or(frequency, |_| to.frequency),
+            shift: 0.0,
             mode,
             squelch_db: to.squelch_db.filter(|_| self.now.1.is_some()),
             processing: Default::default(),
@@ -384,6 +397,7 @@ impl Radio for Transceiver {
             delivery: 1.0,
             sender: None,
             share: None,
+            band: false,
         })
     }
 
@@ -678,6 +692,7 @@ mod tests {
             bins: 8192,
             window: Window::Hann,
             quality: Quality::Normal,
+            band: false,
         }
     }
 

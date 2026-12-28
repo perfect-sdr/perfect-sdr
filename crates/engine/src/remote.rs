@@ -13,8 +13,8 @@ use std::time::{Duration, Instant};
 
 use perfect_sdr_dsp::Mode;
 use perfect_sdr_remote::{
-    About, Decoder, Link, Message, Mouth, Quality, RadioName, Sender, Share, State, View, Wanted,
-    Way, dial_by, divide,
+    About, Band, Decoder, Link, Message, Mouth, Quality, RadioName, Rights, Sender, Share, State,
+    View, Wanted, Way, dial_by, divide,
 };
 
 use crate::history::value;
@@ -35,6 +35,8 @@ pub struct Access {
     /// What the station calls this device.
     pub name: String,
     pub way: Option<OtherWay>,
+    /// The station runs on this computer, so that all of the band can come over, not only sound and pictures.
+    pub is_here: bool,
 }
 
 /// What a station has told about itself.
@@ -47,6 +49,11 @@ pub struct StationInfo {
     /// All it has. Older stations have one and do not say it.
     pub radios: Vec<RadioName>,
     pub share: Option<Share>,
+    /// Whom the password belongs to, empty for the owner, and what they may do.
+    pub user: String,
+    pub rights: Rights,
+    /// What the owner says to everybody.
+    pub welcome: String,
 }
 
 /// Another way to a station than the usual one, see `dial_by` in `crates/remote`.
@@ -73,6 +80,7 @@ pub(crate) enum Heard {
     About(About),
     State(Box<State>),
     View(View),
+    Band(Band),
 }
 
 /// What was said to the station, and what it was asked for by hand.
@@ -83,6 +91,8 @@ pub(crate) struct Talk {
     /// An interface repeats what it wants all the time. That must not undo what was turned at the station.
     frequency: Option<f64>,
     mode: Option<Mode>,
+    /// The station offers all of the band.
+    band: bool,
 }
 
 /// Keeps the line open until `stop` is set, like `receive` does for a radio.
@@ -152,6 +162,7 @@ fn listen(mut link: Link, events: &SyncSender<Event>, stop: &AtomicBool) -> (Str
                 Heard::Sound(sound, report.level_db, report.open)
             }
             Ok(Message::View(view)) => Heard::View(view),
+            Ok(Message::Band(band)) => Heard::Band(band),
             Ok(Message::About(about)) => Heard::About(about),
             Ok(Message::State(state)) => Heard::State(state),
             Ok(Message::Goodbye(why)) => return (why, false),
@@ -185,9 +196,21 @@ impl Talk {
 }
 
 impl Worker {
+    /// Whether all of the band comes from the station. Then it is used like that of a radio on this device.
+    pub(crate) fn has_the_band(&self) -> bool {
+        let said = self
+            .session
+            .as_ref()
+            .and_then(|s| s.talk.as_ref()?.said.as_ref());
+        said.is_some_and(|said| said.band)
+    }
+
     /// Tells the station what is wanted if that is new.
     pub(crate) fn ask_station(&mut self) {
-        let quality = lock(&self.access).quality;
+        let (quality, is_here) = {
+            let access = lock(&self.access);
+            (access.quality, access.is_here)
+        };
         let Some(talk) = self.session.as_mut().and_then(|s| s.talk.as_mut()) else {
             return;
         };
@@ -214,6 +237,7 @@ impl Worker {
             bins: s.bins,
             window: s.window,
             quality,
+            band: is_here && talk.band,
         };
         if talk.said.as_ref() != Some(&wanted) {
             wanted.number += 1;
@@ -249,9 +273,15 @@ impl Worker {
                     radio: about.radio,
                     radios: about.radios,
                     share,
+                    user: about.user,
+                    rights: about.rights,
+                    welcome: about.welcome,
                 });
             }
             Heard::State(state) => self.station_is(*state),
+            // The last ones before the band.
+            Heard::Sound(..) | Heard::View(_) if self.has_the_band() => {}
+            Heard::Band(band) => self.band_from_station(band),
             Heard::Sound(sound, level_db, open) => self.play_from_station(sound, level_db, open),
             Heard::View(view) => {
                 let mut queue = lock(&self.shared.spectra);
@@ -267,7 +297,21 @@ impl Worker {
         }
     }
 
+    fn band_from_station(&mut self, mut band: Band) {
+        let is_new = |settings: &crate::Settings| {
+            settings.sample_rate == band.sample_rate && (settings.center - band.center).abs() < 1.0
+        };
+        // What comes from before a move of the band is about other frequencies.
+        if self.has_the_band() && is_new(&self.settings) {
+            self.samples(&mut band.samples);
+        }
+    }
+
     fn station_is(&mut self, state: State) {
+        let before = self.settings.clone();
+        if let Some(talk) = self.session.as_mut().and_then(|s| s.talk.as_mut()) {
+            talk.band = state.band;
+        }
         let Some(said) = self
             .session
             .as_mut()
@@ -303,6 +347,12 @@ impl Worker {
             });
         }
         drop(status);
+        if self.settings != before {
+            self.apply(&before);
+            self.look_out();
+        }
+        // It may have offered the band just now.
+        self.ask_station();
         let sender = state
             .sender
             .filter(|_| has_radio && state.problem.is_none());

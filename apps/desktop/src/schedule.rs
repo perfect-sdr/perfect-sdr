@@ -7,6 +7,7 @@
 //! app was closed in the middle of goes on for the rest of its time.
 
 use gpui::{Context, Div, div, px, rgb};
+use perfect_sdr_remote::{Repeat, When};
 use serde_json::{Value, json};
 
 use crate::choice::At;
@@ -149,6 +150,24 @@ fn moment(date: &str, time: &str) -> Result<f64, String> {
     }
 }
 
+/// The same for the plan of a remote station.
+pub fn away_time(date: &str, time: &str, minutes: u32, repeat: &str) -> Result<When, String> {
+    let start = moment(date, time)?;
+    let repeat = match known(REPEATS, repeat).ok_or("repeat is Once, Daily or Weekly")? {
+        "Daily" => Repeat::Daily,
+        "Weekly" => Repeat::Weekly,
+        _ => Repeat::Once,
+    };
+    if repeat == Repeat::Once && start + f64::from(minutes) * 60.0 <= now() {
+        return Err("This time is over".into());
+    }
+    Ok(When::At {
+        start,
+        minutes,
+        repeat,
+    })
+}
+
 /// The recording that runs now.
 struct Job {
     plan: Plan,
@@ -240,13 +259,27 @@ impl Station {
         }
     }
 
-    pub fn add_typed_plan(&mut self) {
+    /// Returns whether nothing was wrong with it.
+    pub fn add_typed_plan(&mut self) -> bool {
         let result = self.keep_typed_plan();
-        self.tell(result);
+        self.tell(result)
     }
 
     /// Adds what is in the fields, and says when it is recorded.
     pub fn keep_typed_plan(&mut self) -> Result<String, String> {
+        if self.away.place.is_some() {
+            let minutes = self.text(LENGTH).trim().parse();
+            let when = away_time(
+                self.text(DATE),
+                self.text(START),
+                minutes.map_err(|_| "The length is no number of minutes")?,
+                self.option(REPEAT),
+            )?;
+            let all = Self::typed_frequencies(self.text(FREQUENCY))?;
+            let mode = mode_of(self.option(MODE)).unwrap_or(Mode::Nfm);
+            let only = self.option(crate::away::KEPT) == crate::away::ONLY_SIGNALS;
+            return self.add_away(&all, mode, when, self.option(RECORD), only);
+        }
         let typed = || -> Result<Plan, String> {
             let frequency = self.text(FREQUENCY).trim().replace(',', ".");
             let frequency: f64 = frequency
@@ -475,21 +508,25 @@ impl Station {
                     cx,
                 ),
             )
+            .children(self.place_choice(cx))
             .child(row().when(phone(), |d| d.flex_wrap()).items_end().gap(px(10.0)).children(fields))
             .children(choices)
+            .children(self.away_choices(cx))
             .child(
                 row()
                     .gap(px(14.0))
                     .justify_between()
-                    .child(div().flex_1().min_w_0().child(dim(format!(
+                    .child(div().flex_1().min_w_0().child(dim(self.away_remark().unwrap_or(format!(
                         "It is {} UTC. The app has to run and a radio has to be connected. The receiver you listen with is \
                          tuned when the time comes, and goes back afterwards.",
                         &clock()[..5]
-                    ))))
+                    )))))
                     .child(
                         button("add plan", "Add", MAIN)
                             .flex_none()
-                            .on_click(Self::act(cx, Self::add_typed_plan)),
+                            .on_click(Self::act(cx, |s| {
+                                s.add_typed_plan();
+                            })),
                     ),
             )
     }

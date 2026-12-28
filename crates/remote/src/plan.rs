@@ -33,6 +33,17 @@ pub enum When {
         minutes: u32,
         repeat: Repeat,
     },
+    /// Each time a satellite passes. Its frequencies are followed as it moves.
+    Passes {
+        /// In the catalog.
+        satellite: u64,
+        /// Where the station is, in degrees to the north and to the east, and its height in m.
+        place: [f64; 3],
+        /// Passes that do not get as high as this many degrees are left out.
+        lowest: f64,
+        /// Begin and end of the next ones. The station works them out.
+        coming: Vec<(f64, f64)>,
+    },
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -90,16 +101,20 @@ pub struct Plan {
 impl Plan {
     /// Begin and end of the recording that runs at this time, or else of the next one. Nothing if none comes any more.
     pub fn next(&self, now: f64) -> Option<(f64, f64)> {
-        let (start, minutes, every) = match self.when {
-            When::Now { since, minutes: 0 } => {
-                return (since > self.over).then_some((since, f64::INFINITY));
+        let (start, minutes, every) = match &self.when {
+            When::Passes { coming, .. } => {
+                let is_left = |p: &&(f64, f64)| p.1 > now && p.0 > self.over;
+                return coming.iter().find(is_left).copied();
             }
-            When::Now { since, minutes } => (since, minutes, None),
+            When::Now { since, minutes: 0 } => {
+                return (*since > self.over).then_some((*since, f64::INFINITY));
+            }
+            When::Now { since, minutes } => (*since, *minutes, None),
             When::At {
                 start,
                 minutes,
                 repeat,
-            } => (start, minutes, repeat.seconds()),
+            } => (*start, *minutes, repeat.seconds()),
         };
         let length = f64::from(minutes) * 60.0;
         let is_left = |begin: f64| begin + length > now && begin > self.over;
@@ -131,9 +146,26 @@ impl Plan {
         all
     }
 
+    /// Whether it goes on although nothing is known to come.
+    pub fn waits(&self) -> bool {
+        matches!(self.when, When::Passes { .. })
+    }
+
     /// Why it makes no sense, if so.
     pub fn check(&self) -> Result<(), String> {
         let minutes = match self.when {
+            When::Passes {
+                satellite,
+                place: [north, east, height],
+                lowest,
+                ..
+            } => {
+                let is_place = north.abs() <= 90.0 && east.abs() <= 180.0 && height.abs() < 1e4;
+                if satellite == 0 || !is_place || !(0.0..90.0).contains(&lowest) {
+                    return Err("The satellite or the place is not known".into());
+                }
+                (0.0, 1, 1)
+            }
             When::Now { since, minutes } => (since, minutes, 0),
             When::At { start, minutes, .. } => (start, minutes, 1),
         };
@@ -165,7 +197,19 @@ impl Plan {
         let channels: Vec<Value> = (self.channels.iter())
             .map(|c| json!({"frequency": c.frequency, "mode": c.mode.label(), "squelch_db": c.squelch_db}))
             .collect();
-        let when = match self.when {
+        let when = match &self.when {
+            When::Passes {
+                satellite,
+                place,
+                lowest,
+                coming,
+            } => json!({
+                "kind": "passes",
+                "satellite": satellite,
+                "place": place,
+                "lowest": lowest,
+                "coming": coming,
+            }),
             When::Now { since, minutes } => {
                 json!({"kind": "now", "start": since, "minutes": minutes})
             }
@@ -199,8 +243,9 @@ impl Plan {
             })
         });
         let when = &value["when"];
-        let start = when["start"].as_f64()?;
-        let minutes = when["minutes"].as_u64()?.try_into().ok()?;
+        let start = || when["start"].as_f64();
+        let minutes = || when["minutes"].as_u64()?.try_into().ok();
+        let pair = |v: &Value| Some((v[0].as_f64()?, v[1].as_f64()?));
         Some(Self {
             id: value["id"].as_u64().unwrap_or(0),
             name: text("name"),
@@ -211,12 +256,24 @@ impl Plan {
             raw: value["raw"].as_bool().unwrap_or(false),
             when: match when["kind"].as_str()? {
                 "now" => When::Now {
-                    since: start,
-                    minutes,
+                    since: start()?,
+                    minutes: minutes()?,
+                },
+                "passes" => When::Passes {
+                    satellite: when["satellite"].as_u64()?,
+                    place: [
+                        when["place"][0].as_f64()?,
+                        when["place"][1].as_f64()?,
+                        when["place"][2].as_f64()?,
+                    ],
+                    lowest: when["lowest"].as_f64().unwrap_or(0.0),
+                    coming: (when["coming"].as_array().into_iter().flatten())
+                        .filter_map(pair)
+                        .collect(),
                 },
                 kind => When::At {
-                    start,
-                    minutes,
+                    start: start()?,
+                    minutes: minutes()?,
                     repeat: Repeat::named(kind)?,
                 },
             },
@@ -286,6 +343,24 @@ mod tests {
     }
 
     #[test]
+    fn waits_for_the_next_pass() {
+        let mut plan = plan(When::Passes {
+            satellite: 25544,
+            place: [40.5, 29.0, 0.0],
+            lowest: 0.0,
+            coming: vec![(100.0, 200.0), (300.0, 400.0)],
+        });
+        assert_eq!(plan.next(50.0), Some((100.0, 200.0)));
+        assert_eq!(plan.next(200.0), Some((300.0, 400.0)));
+        assert_eq!(plan.between(0.0, 1e4).len(), 2);
+        // Somebody ended the first one.
+        plan.over = 150.0;
+        assert_eq!(plan.next(151.0), Some((300.0, 400.0)));
+        assert_eq!(plan.next(500.0), None);
+        assert!(plan.waits());
+    }
+
+    #[test]
     fn goes_there_and_back_and_is_checked() {
         for when in [
             When::Now {
@@ -296,6 +371,12 @@ mod tests {
                 start: 1.8e9,
                 minutes: 30,
                 repeat: Repeat::Weekly,
+            },
+            When::Passes {
+                satellite: 25544,
+                place: [40.5, 29.0, 12.0],
+                lowest: 20.0,
+                coming: vec![(1.8e9, 1.8e9 + 600.0)],
             },
         ] {
             let plan = plan(when);

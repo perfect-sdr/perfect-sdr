@@ -1225,6 +1225,7 @@ dim(crate::phone::KINDS)
             transmit::SPEED => &["12 wpm", "16 wpm", "20 wpm", "25 wpm"],
             sync::PLACE => sync::PLACES,
             online_logs::WHICH => return online_logs::labels(),
+            online_logs::lists::LIST => online_logs::lists::ALL,
             crate::lookup::WAY => crate::lookup::WAYS,
             crate::lookup::OPEN | crate::lookup::HOW => {
                 return crate::lookup::entries(name).unwrap_or_default();
@@ -1258,6 +1259,7 @@ dim(crate::phone::KINDS)
             "Satellites shown" => &["All", "Amateur", "Weather"],
             "Band" => &["All", "HF", "2 m", "70 cm", "Other"],
             crate::ft8::PROTOCOL => crate::ft8::PROTOCOLS,
+            crate::weather::VIEW => crate::weather::VIEWS,
             crate::ft8::SHOWN => crate::ft8::SHOWN_CHOICES,
             crate::ft8::send::CALL => crate::ft8::send::CALLS,
             "Contact mode" => &["All", "FM", "SSB", "CW"],
@@ -1277,12 +1279,17 @@ dim(crate::phone::KINDS)
             passes::REMIND => &["Off", "2 min", "5 min", "10 min", "30 min"],
             passes::RECORD_AS | schedule::RECORD => passes::RECORD_CHOICES,
             schedule::REPEAT => schedule::REPEATS,
+            crate::away::KEPT => crate::away::KEPT_CHOICES,
             schedule::MODE => return Mode::ALL.map(|m| m.label()).to_vec(),
             _ if let Some(all) = crate::cluster::entries(name) => return all,
             _ if let Some(all) = crate::country_data::entries(name) => return all,
             _ if let Some(all) = crate::ft8::needed::entries(name) => return all,
             _ => {
                 return crate::log_tools::entries(name)
+                    .or_else(|| crate::log_table::entries(name))
+                    .or_else(|| {
+                        (name == crate::log_import::TWICE).then(crate::log_import::twice_entries)
+                    })
                     .unwrap_or_else(|| crate::scan::entries(name));
             }
         };

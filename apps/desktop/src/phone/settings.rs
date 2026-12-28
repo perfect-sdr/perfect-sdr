@@ -119,7 +119,7 @@ impl Station {
                             .child(part)
                             .into_any_element(),
                     );
-                    }
+                }
                 Item::Callbooks | Item::CallbookTest => {
                     content.push(caption(name).into_any_element());
                     let list = match item {

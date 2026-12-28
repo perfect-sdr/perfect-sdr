@@ -5,9 +5,9 @@
 //! The tools call the same methods of [`Station`] as the buttons. What has no tool of its own can be done with
 //! `input`, which clicks and types in the window like a hand, so nothing in the app is out of reach.
 
+mod awards;
 mod countries;
 #[path = "log_commands.rs"]
-mod awards;
 mod log_commands;
 mod measure;
 mod online_logs;
@@ -197,7 +197,7 @@ const TOOLS: &[Tool] = &[
             (
                 "screen",
                 "string",
-                "Do it for this screen instead of the open one: Receive, Scan, Satellites, Propagation, SSTV, FT8, Logbook, DX spots or Transmit",
+                "Do it for this screen instead of the open one: Receive, Scan, Satellites, Propagation, SSTV, FT8, Weather, Logbook, DX spots or Transmit",
             ),
             ("action", "string", "add, close or set (default)"),
             ("radio", "string", "For add: id of the radio"),
@@ -239,7 +239,7 @@ const TOOLS: &[Tool] = &[
             (
                 "screen",
                 "string",
-                "Receive, Scan, Satellites, Propagation, SSTV, FT8, Logbook, QSL cards, DX spots, Awards or Transmit. On a computer Transmit is a part of \
+                "Receive, Scan, Satellites, Propagation, SSTV, FT8, Weather, Logbook, QSL cards, DX spots, Awards or Transmit. On a computer Transmit is a part of \
                  Receive; the switches Controls, Log part and Transmit part open and close its parts",
             ),
             (
@@ -363,6 +363,136 @@ const TOOLS: &[Tool] = &[
             ),
             ("record", "string", "Sound (default), Spectrum or Both"),
             ("repeat", "string", "Once (default), Daily or Weekly"),
+        ],
+    ),
+    tool(
+        "manage_station",
+        false,
+        "For the owner of a remote station: who else may use it, its welcome text, its newest log lines, its name, receivers and Tailscale, a new start, and newer versions. \
+         Everybody may listen and tune inside the received band; tunes lets a person move the band, records use the \
+         recordings, transmits transmit once that is switched on at the station. A new person needs a code, which only \
+         stands in the app under Remote access, Manage. The station is asked in the background: call it again a second \
+         later, last says how it went.",
+        &[
+            (
+                "action",
+                "string",
+                "list (default), welcome, add, change, remove, setup, restart, look_for_update or update. Ask the person before setup and update, both start the station again",
+            ),
+            (
+                "station",
+                "string",
+                "Name or address. Default: the one chosen last",
+            ),
+            (
+                "name",
+                "string",
+                "The person, for add, change and remove. For setup the name of the station",
+            ),
+            (
+                "radios",
+                "array",
+                "For setup: the receivers as addresses, all for every one on USB. What it has now stands in about, setup",
+            ),
+            (
+                "tailscale",
+                "boolean",
+                "For setup: reach the station with Tailscale. After that tailscale_sign_in in about is the page where the person signs in",
+            ),
+            ("tunes", "boolean", "May move the band"),
+            ("records", "boolean", "May use the recordings"),
+            ("transmits", "boolean", "May transmit"),
+            ("text", "string", "The welcome text. Empty for none"),
+        ],
+    ),
+    tool(
+        "shut_down",
+        false,
+        "Switches off the computer this app runs on. Only where the app fills the screen of a station, on a computer without \
+         a desktop. The station finishes its recordings first.",
+        &[],
+    ),
+    tool(
+        "station_recordings",
+        false,
+        "What a remote station records by itself, also while no app is connected: plans, files, and its disk. Adds and ends \
+         recordings, of several frequencies at once if one radio reaches them, and fetches files to this device. The \
+         station is asked in the background: call it again with list a second later to see what became of it, in last, now \
+         and files.",
+        &[
+            (
+                "action",
+                "string",
+                "list (default), record, stop (ends one that runs), remove (deletes a plan), delete (a file for good), keep \
+                 (a file is never deleted by itself), fetch, play, or settings",
+            ),
+            (
+                "station",
+                "string",
+                "Its name or address. Default: the one used last",
+            ),
+            ("id", "integer", "For stop and remove: of the plan"),
+            (
+                "file",
+                "string",
+                "For delete, keep, fetch and play: its name in the list",
+            ),
+            ("on", "boolean", "For keep. Default: true"),
+            (
+                "frequencies_hz",
+                "array",
+                "For record: numbers on the air. Default: that of the receiver",
+            ),
+            (
+                "mode",
+                "string",
+                "For record, as in schedule. Default: that of the receiver",
+            ),
+            (
+                "minutes",
+                "integer",
+                "For record. Default: until it is stopped, or 60 with a time",
+            ),
+            (
+                "time",
+                "string",
+                "For record: UTC time of the start, as 21:47. Without it, it begins now",
+            ),
+            ("date", "string", "UTC date, as 2026-12-24. Default: today"),
+            ("repeat", "string", "Once (default), Daily or Weekly"),
+            ("record", "string", "Sound (default), Spectrum or Both"),
+            (
+                "satellite",
+                "string",
+                "For record: every pass of this satellite, with its Doppler shift, instead of a time. Its name as in \
+                 satellites. frequencies_hz then chooses one of its signals. Needs the grid locator",
+            ),
+            (
+                "lowest_pass",
+                "number",
+                "For record with a satellite: passes that stay lower than so many degrees are left out",
+            ),
+            (
+                "only_signals",
+                "boolean",
+                "Records only while there is a signal, each into a file of its own",
+            ),
+            ("radio", "string", "Id of the radio at the station"),
+            (
+                "limit_gb",
+                "number",
+                "For settings: the most space of all recordings, 0 is no limit",
+            ),
+            (
+                "delete_oldest",
+                "boolean",
+                "For settings: whether the oldest recordings go when it is full",
+            ),
+            (
+                "folder",
+                "string",
+                "For settings: folder of one of the disks in the list",
+            ),
         ],
     ),
     tool(
@@ -620,6 +750,36 @@ const TOOLS: &[Tool] = &[
                 "Sends a picture: the path of a JPEG or PNG file or the name of a saved one, in the mode of the option Send \
                  pictures in, with the text Words on pictures. It stays a test in a recording until a person has switched on \
                  \"Send on the air\" or \"Allow transmitting\". The answer has the state and no picture; digital with stop ends it",
+            ),
+        ],
+    ),
+    tool(
+        "weather",
+        false,
+        "The picture that a weather satellite, Meteor-M2 3 or Meteor-M2 4, sends now or sent last, with the state of the \
+         reception, or a saved one. Every radio with a receiver near 137.9 or 137.1 MHz looks for it, whatever screen is \
+         open. frequency_hz tunes the receiver of the Weather screen there. A pass takes about ten minutes, next_pass \
+         says when. Afterwards the picture is saved in every view.",
+        &[
+            (
+                "frequency_hz",
+                "number",
+                "Go there first. 137900000 is usual, 137100000 the reserve",
+            ),
+            (
+                "view",
+                "string",
+                "How the current one is shown, one of views in the answer",
+            ),
+            (
+                "picture",
+                "string",
+                "current (default) or the name of a saved one, from saved_pictures in the answer",
+            ),
+            (
+                "save",
+                "boolean",
+                "Save the current one now, even if it is not complete",
             ),
         ],
     ),
@@ -946,7 +1106,8 @@ const TOOLS: &[Tool] = &[
                 "string",
                 "Parts of the callsign, name, grid, satellite or comment. A word with a colon is about one field, by its ADIF \
                  name or a short one: band:20m,40m mode:cw date:2026-12 date>=2026-05 call:DL* pota:* (filled) name: (empty) \
-                 is:confirmed (or card, lotw, eqsl, satellite, contest, split). A minus in front means the opposite",
+                 is:confirmed (or card, lotw, eqsl, satellite, contest, split). A minus in front means the opposite. \
+                 each:country leaves the latest contact for each country, each:country,band for each of them on each band",
             ),
             ("id", "string", "Only the contact with this id"),
             ("from", "string", "First date, as 2026-12-24"),
@@ -1010,28 +1171,36 @@ const TOOLS: &[Tool] = &[
     tool(
         "logbook",
         false,
-        "Files of the whole logbook. import reads contacts from ADIF, as a file or as text, and leaves out those that \
-         are there already. export and backup write all contacts into a new ADIF file in the documents folder, export with \
-         own_callsign only those made with it. With format, export writes ADIF, ADIF as XML, POTA, SOTA or WWFF files of the \
+        "Files of the whole logbook. import reads contacts from ADIF or ADX, as a file or as text, or from a CSV table, a \
+         backup (XML) or database file of Ham Radio Deluxe, and leaves out those that are there already, or does with them \
+         what duplicates says. open_import only shows on the screen what is in a file and what it would change, for the \
+         person to decide. export and backup write all contacts into a new ADIF file in the documents folder, export with \
+         own_callsign only those made with it. With format, export writes ADIF, ADIF as XML, Table (CSV), POTA, SOTA or WWFF files of the \
          contacts that search finds, or the Cabrillo file of the contest. backup writes everything into a file that restore \
          brings back: what is missing, or with exactly=true all of it as it was, which deletes newer contacts. \
          change sets one field in all contacts that search finds, delete deletes them, and undo takes the last of these back; \
          ask the person before changing many. fields lists the ADIF fields, programs says what was heard from WSJT-X, N1MM and \
-         others (switch Contacts from other programs). print_labels makes labels for cards, sorted for a bureau. \
+         others (switch Contacts from other programs), and what was sent to other programs (switch Send contacts to other \
+         programs, text Addresses for sent contacts). print_labels makes labels for cards, sorted for a bureau. \
          save_cards draws the QSL cards of all contacts in the list on the screen that need one, at most \
          500; set Search to choose them. print_cards puts them into a PDF file in the documents folder and opens it. mark_cards \
-         says that they are sent. On the screen QSL cards the list is that of Cards shown.",
+         says that they are sent. On the screen QSL cards the list is that of Cards shown. \
+         show sets view, layout, columns, sort and search of the table on the screen and says which there are; save_view, \
+         delete_view, save_layout and delete_layout keep own ones. choose chooses contacts by search, for the buttons on the \
+         screen. fill completes contacts: field is country (with zones), distance or callbook. mark notes for the card or an \
+         online log (field, such as LoTW) that contacts were sent, received, not sent or not received (value). write fills one \
+         field of the contact in the form. new_contacts lists or sets a value that each new contact gets.",
         &[
             ("action", "string", log_commands::MORE_ACTIONS),
             (
                 "file",
                 "string",
-                "For import and restore: path of the file on this computer",
+                "For import, open_import and restore: path of the file on this computer",
             ),
             (
                 "format",
                 "string",
-                "For export: ADIF, ADIF as XML, Cabrillo, POTA, SOTA or WWFF",
+                "For export: ADIF, ADIF as XML, Table (CSV), Cabrillo, POTA, SOTA or WWFF",
             ),
             (
                 "search",
@@ -1041,9 +1210,38 @@ const TOOLS: &[Tool] = &[
             (
                 "field",
                 "string",
-                "For change: name of the field, such as OPERATOR",
+                "For change, write and new_contacts: name of the field, such as OPERATOR. For fill and mark: see there",
             ),
-            ("value", "string", "For change: the new value"),
+            (
+                "value",
+                "string",
+                "For change, mark, write and new_contacts: the new value",
+            ),
+            (
+                "duplicates",
+                "string",
+                "For import: Leave them out, Fill in what is missing, Take those of the file or Add them again",
+            ),
+            (
+                "view",
+                "string",
+                "For show and the actions about views: its name",
+            ),
+            (
+                "layout",
+                "string",
+                "For show and the actions about layouts: its name",
+            ),
+            (
+                "columns",
+                "string",
+                "For show and save_layout: fields with commas between, such as QSO_DATE,CALL,MHZ,LOTW",
+            ),
+            (
+                "sort",
+                "string",
+                "For show: the column to sort by, with - in front from the end; empty is by time",
+            ),
             (
                 "exactly",
                 "boolean",
@@ -1269,7 +1467,8 @@ const CHANGED_CONTACT: &[(&str, &str, &str)] = contact_arguments!(
 );
 
 /// The switches that are off at the start; [`ON`] has the others.
-const OFF: [&str; 47] = [
+const OFF: [&str; 51] = [
+    crate::weather::TURN,
     crate::tailscale::ON,
     crate::sharing::ON,
     crate::sharing::MAY_SEND,
@@ -1291,7 +1490,10 @@ const OFF: [&str; 47] = [
     crate::log_tools::RUNS,
     crate::log_tools::LISTENS,
     crate::log_tools::OPEN,
-    crate::tablet::ALL_COLUMNS,
+    crate::forward::SENDS,
+    crate::log_import::AS_ME,
+    crate::log_form::ENDS,
+    crate::phone::log::AS_TABLE,
     qo100::AIM,
     journal::SWITCH,
     transceiver::SWITCH,
@@ -1516,6 +1718,15 @@ pub fn run(
                 let (file, state) = s.at(At::On(Screen::Sstv), |s| {
                     s.picture_file(picture.as_deref(), radio, save)
                 })?;
+                return Ok(Outcome::Image(file, state));
+            }
+            if tool == "weather" {
+                let (file, state) = s.weather_command(
+                    given.number("frequency_hz")?,
+                    given.text("view")?.as_deref(),
+                    given.text("picture")?.as_deref(),
+                    given.truth("save")?.unwrap_or(false),
+                )?;
                 return Ok(Outcome::Image(file, state));
             }
             if tool == "sound" {
@@ -1813,6 +2024,15 @@ impl Station {
                 let (action, file) = (given.text("action")?, given.text("file")?);
                 let seconds = given.number("seconds")?;
                 return self.playback_command(action.as_deref(), file.as_deref(), seconds);
+            }
+            "manage_station" => {
+                let given = Value::Object(given.0.clone());
+                return self.manage_command(&given);
+            }
+            "shut_down" => return self.shut_down().map(Value::from),
+            "station_recordings" => {
+                let given = Value::Object(given.0.clone());
+                return self.away_command(&given);
             }
             "schedule" => {
                 let mode = match given.text("mode")? {
@@ -2920,6 +3140,7 @@ impl Station {
             "sending_text": self.outgoing_state(),
             "sending_picture": self.picture_sending_state(),
             "ft8": self.ft8_state(),
+            "weather": self.weather_state(),
             "transceiver": self.transceiver_state(),
             "rotator": self.rotator_state(),
             "screen": self.screen.label(),
@@ -2977,7 +3198,10 @@ impl Station {
         texts.retain(|name, _| !cards::TYPED.contains(name));
         // Where somebody lives is nothing for a report.
         texts.remove(crate::address::FIND);
-        for name in sync::SECRETS.into_iter().chain(crate::online_logs::SECRETS) {
+        for name in sync::SECRETS
+            .into_iter()
+            .chain(crate::online_logs::secrets())
+        {
             if let Some(text) = texts.get_mut(name).filter(|t| !t.is_empty()) {
                 *text = "(set)".into();
             }
@@ -3056,6 +3280,7 @@ impl Station {
             "contacts_in_logbook": self.contacts.len(),
             "latest_contacts": contacts,
             "saved_pictures": self.saved_pictures(),
+            "saved_weather_pictures": self.saved_weather(),
             "logbook_problem": self.records.problem(),
             "passes": passes,
             "satellites": satellites,
@@ -3297,6 +3522,7 @@ mod tests {
             include_str!("scan.rs"),
             include_str!("sstv.rs"),
             include_str!("ft8.rs"),
+            include_str!("weather.rs"),
             include_str!("talk.rs"),
         ]
         .concat();

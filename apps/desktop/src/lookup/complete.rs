@@ -45,7 +45,7 @@ impl Station {
         if !self.may_complete(&call) || !is_call(&call) || self.entry(id).is_some() {
             return;
         }
-        if let Some(found) = self.found(&call) {
+        if let Some(found) = self.found_person(&call) {
             self.complete_from(&found.person, entry, How::Empty);
         }
         if !self.missing(&call).is_empty() {
@@ -59,7 +59,7 @@ impl Station {
         let (now, later): (Vec<_>, Vec<_>) = waiting.into_iter().partition(|w| w.0 == call);
         self.lookup.waiting = later;
         let ids: Vec<String> = now.into_iter().map(|w| w.1).collect();
-        if let Some(found) = self.found(call) {
+        if let Some(found) = self.found_person(call) {
             self.write_into(&ids, &found.person, How::Empty);
         }
     }
@@ -109,7 +109,7 @@ impl Station {
             return;
         }
         // With all fields also those that have a name can get a new address.
-        let lacks = |c: &&crate::station::Contact| {
+        let lacks = |c: &&crate::records::Contact| {
             how == How::All || c.name.is_empty() || c.grid.is_empty()
         };
         let ids: Vec<String> = self
@@ -133,6 +133,13 @@ impl Station {
             self.say("Stopped");
         }
         was
+    }
+
+    /// Asks about these contacts, for what is empty in them.
+    pub fn complete_these(&mut self, ids: &[String]) {
+        if let Err(e) = self.complete_with(ids, How::Empty) {
+            self.say(e);
+        }
     }
 
     /// Looks up the callsigns of these contacts one after the other and writes what is found into them. Everything is
@@ -187,7 +194,7 @@ impl Station {
     /// The person that is written in a round. With all fields it is what the callbooks say, not the logbook itself.
     fn found_for_round(&self, call: &str, how: How) -> Option<std::rc::Rc<Person>> {
         match how {
-            How::Empty => self.found(call).map(|f| f.person.clone()),
+            How::Empty => self.found_person(call).map(|f| f.person.clone()),
             How::All => {
                 let mut order = self.sources();
                 order.retain(|s| *s != Source::Logbook);

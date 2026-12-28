@@ -7,7 +7,7 @@ A software-defined radio application for ham radio operators, written in Rust wi
 
 It receives with RTL-SDR, Airspy, HackRF and SDRplay on USB, or with radios on the network, up to four at once, with a live spectrum and waterfall for each, and
 plays FM, AM, SSB and Morse code (CW). It records the sound and the raw signal, and can go back a minute to play a signal you
-missed. It shows where satellites are and when they pass, and follows their Doppler shift. It decodes SSTV pictures, FT8 and
+missed. It shows where satellites are and when they pass, and follows their Doppler shift. It decodes SSTV pictures, the pictures of weather satellites, FT8 and
 FT4, writes down Morse code, scans whole bands, shows the shortwave conditions, and keeps a logbook with QSL cards, memories and your settings.
 
 It runs on Linux, macOS, Windows and Android, and on the iPad and the iPhone if you build it yourself. With an ADALM-Pluto or a HackRF
@@ -27,7 +27,7 @@ part can also have a window of its own.
 
 | Satellites | Logbook | SSTV |
 |---|---|---|
-| ![Satellites beside the map with the ISS, where to look and what to listen to](docs/screens/desktop-satellites.png) | ![List of contacts with a QSL card and a map](docs/screens/desktop-logbook.png) | ![A picture that is being received beside the waterfall](docs/screens/desktop-sstv.png) |
+| ![Satellites beside the map with the ISS, where to look and what to listen to](docs/screens/desktop-satellites.png) | ![Table of contacts, and below it what is known about one of them, with a map](docs/screens/desktop-logbook.png) | ![A picture that is being received beside the waterfall](docs/screens/desktop-sstv.png) |
 
 ### iPad
 
@@ -253,7 +253,7 @@ in the wrong place. The step counts from the first frequency. Listening to some 
 ### Satellites
 
 Enter your grid locator, such as JO40 or JO40ab, in Settings, Callsign and place. The Satellites screen then shows the passes of the ISS,
-SO-50, RS-44, AO-7, FO-29 and Meteor-M2 4 over your station, and where QO-100 stands in your sky. While a satellite is followed,
+SO-50, RS-44, AO-7, FO-29, Meteor-M2 3 and Meteor-M2 4 over your station, and where QO-100 stands in your sky. While a satellite is followed,
 a receiver on one of its frequencies moves along with the Doppler shift. **All satellites**
 lists every one that sends something, about 1,300, to search by name or number and to narrow down to those one can send to, SSTV,
 weather or fixed ones. The star makes one a favorite, and the favorites are in front. **Orbit data** switches whole groups, such as
@@ -411,7 +411,7 @@ when the connection breaks.
 
 Remote access in Settings lists the stations in the same network. From outside, press Sign in and use your own
 Tailscale account: it is built into the app and the station, so there is no port to open and nothing else to install. A Headscale server of your
-own, NetBird, any other VPN or an open port work too. 15 kB in a second are enough for a mobile network. How to set it up is in [docs/remote-station.md](docs/remote-station.md).
+own, NetBird, any other VPN or an open port work too. 15 kB in a second are enough for a mobile network. How to set it up is in [docs/remote-station.md](docs/remote-station.md). On a Raspberry Pi or a mini PC it is a server that records all day, and a complete radio once you plug in a screen: [docs/home-server.md](docs/home-server.md).
 
 ### Parts in windows of their own
 
@@ -428,20 +428,36 @@ window in `Perfect SDR` in your pictures folder; only on Linux.
 ### Logbook, memories and QSL cards
 
 Type a callsign in the Logbook screen and press Enter: date, time, frequency and mode are filled in, and the contact is on
-the disk before the fields are empty again. Without a radio, frequency and mode are typed beside them. Import and Export exchange contacts with other logbooks as ADIF files (`.adi`);
-fields that the app does not show are kept, and contacts that are there already are left out. Contacts through a satellite
-are saved with both frequencies: the one you heard and, in **Sent on MHz**, the one you sent on. For QO-100 the app fills it in.
+the disk before the fields are empty again. Without a radio, frequency and mode are typed beside them. The strip above the list has
+everything else: change and delete, import and export, choose several, look up, send online, fetch confirmations.
+Contacts through a satellite are saved with both frequencies: the one you heard and, in **Sent on MHz**, the one you sent on.
+For QO-100 the app fills it in.
 
-The search understands fields too: `band:20m,40m date>=2026-05 -mode:cw is:confirmed`. Every field has the name it has in ADIF.
+The list is a table. **Columns** puts any field into it, and a press on the name above a column sorts by it. **View** shows
+contacts that belong together, such as those of the last 30 days or without a card, and keeps your own views. The right
+mouse button opens a menu for a contact, and Shift and Ctrl choose several. Below or beside the table stands what is known
+about the contact: which bands and modes you worked with that station and its country, earlier contacts, cards and online
+logs, all fields, the QSL card and the map. A phone shows the same on the page of the contact, and the table with **Table**.
+
+The search understands fields too: `band:20m,40m date>=2026-05 -mode:cw is:confirmed`. `each:country` leaves one contact for each country. Every field has the name it has in ADIF.
+`OR` between two parts takes either of them.
+
+**Import** takes over the logbook of another program: ADIF and ADX files, tables as CSV, and from Ham Radio Deluxe also the
+backup (XML) and the database file. It first shows what is in the file. For contacts that are there already you choose: fill
+in what is missing, leave them out, take those of the file, or add them again. One press takes all of it back.
+
 **Statistics, contests, files** under More in the Logbook screen opens the rest:
 
 - **Statistics** of the contacts in the list, by band, mode, country, year and hour.
 - **All fields** of ADIF 3.1.6 for each contact, and fields of your own.
-- **Change several** contacts in one step, and take that back.
+- **Change several** contacts in one step, fill in country, zones, distance or what the callbook knows, mark cards and online
+  logs as sent or received, and take that back.
 - **Contest log** with running numbers, a warning for stations you worked already, the rate, and a Cabrillo file for the organizers.
 - **Files** for POTA, SOTA and WWFF, as ADIF or as XML; backups, also by themselves every day; labels for QSL cards in the order
   of a bureau, straight to the printer.
 - **Other programs**: contacts from WSJT-X, JTDX, JTAlert, MSHV and N1MM land in the logbook the moment you log them there. Off until you switch it on.
+  The other way round, every contact you log here can go on to other programs, as messages like those of N1MM or as ADIF.
+- **New contacts**: what each of them gets by itself, such as your radio, country and zones, or the solar values.
 
 If you have several callsigns, add them under Settings, Callsign and place. The logbook and the QSL cards show the contacts of
 the callsign in use. Above the list you can switch to all contacts.
@@ -472,9 +488,11 @@ the lists of LoTW, eQSL, Club Log, SKCC and FISTS users. Where these come from i
 
 ### Online logs
 
-Settings > Online logs sends your contacts to LoTW (with TQSL on a computer), eQSL, QRZ, Club Log, HRDLog, Wavelog, Cloudlog and
-HamQTH, and fetches what was confirmed. Each of your callsigns has its own access, and contacts wait while there is no connection:
-[docs/online-logs.md](docs/online-logs.md).
+The Online logs screen sends your contacts to LoTW (with TQSL on a computer), eQSL, QRZ, Club Log, HRDLog, Wavelog, Cloudlog,
+HamQTH and QRZCQ, and fetches what was confirmed. For each service it lists what is not there yet, what was refused and why, what is
+only there and can be added to your logbook, what you deleted here but not there, and what is confirmed, with the pictures of your
+eQSL cards. HRDLog, HamQTH and Wavelog can show others where you are on the air. Each of your callsigns has its own access, and
+contacts wait while there is no connection: [docs/online-logs.md](docs/online-logs.md).
 
 ### Sync between devices
 
@@ -625,6 +643,20 @@ waterfall, or in Morse code while the receiver is in CW. You can go on typing wh
 - With APRS, type the callsign of a station to send it a message, or none for a status that everybody sees. **Position** sends the
   place of your grid locator. Packets are sent with 1200 baud in NFM and with 300 baud in USB, but not with 9600 baud.
 
+### Pictures of weather satellites
+
+The satellites Meteor-M2 3 and Meteor-M2 4 send what they see below them while they pass (LRPT). Open **Weather** and choose 137.9 MHz,
+or 137.1 MHz, their reserve. The picture appears by itself, line by line, and is saved when the satellite is gone: in color and once
+for each of the three channels that it sends, as PNG files in `Perfect SDR/Weather` in your pictures folder. This also works while
+another screen is open.
+
+- **Antenna**: a simple V-shaped dipole for 137 MHz with a free view of the sky is enough for high passes. The ordinary antenna for
+  2 m receives them weaker.
+- **Not needed**: tuning exactly, following the Doppler shift, or choosing the symbol rate. 72,000 and 80,000 symbols per second are
+  recognized.
+- **North is up** if your grid locator is set and the orbits are loaded. The screen then also says when the next satellite comes.
+- **Later**: record the spectrum of a pass, and play it again under Recordings with a receiver on 137.9 MHz. It gives the same picture.
+
 ### SSTV pictures
 
 Tune to a station that sends pictures, for example the ISS on 145.800 MHz in NFM. The SSTV screen draws each picture while it
@@ -683,7 +715,7 @@ In this folder Claude Code finds it by itself (`.mcp.json`), elsewhere:
 claude mcp add --transport http perfect-sdr http://127.0.0.1:7373/mcp
 ```
 
-An assistant can read the state, update the app, scan bands, use radios, receivers, screens, switches and options, search and change the logbook and the memories, find and run every function that Ctrl+K knows, look at and send SSTV pictures, read and send digital modes and APRS, read, call and answer in FT8 and FT4, measure and record the sound of
+An assistant can read the state, update the app, scan bands, use radios, receivers, screens, switches and options, search and change the logbook and the memories, find and run every function that Ctrl+K knows, look at and send SSTV pictures, look at pictures of weather satellites, read and send digital modes and APRS, read, call and answer in FT8 and FT4, measure and record the sound of
 each side, measure and identify signals, and take pictures of the window (only on Linux). For everything else it can click and type in the window.
 Without a password any program on this computer can connect while it is on. With an **MCP password** they have to send it, and
 **Add to Claude Code** copies a command that does. No web page can connect, and no other computer unless you allow it: enter its
@@ -729,7 +761,7 @@ The microphone can only be switched on by hand, in the app.
 
 | Crate | Contents |
 |---|---|
-| `crates/dsp` | Filters, demodulators, modulators, Morse code, gain control, noise reduction, spectrum, SSTV decoder, FT8 and FT4, kinds of signals, beacon and siren of QO-100. Pure computation |
+| `crates/dsp` | Filters, demodulators, modulators, Morse code, gain control, noise reduction, spectrum, SSTV decoder, pictures of weather satellites, FT8 and FT4, kinds of signals, beacon and siren of QO-100. Pure computation |
 | `crates/orbit` | Positions, passes and Doppler shift of satellites. Pure computation |
 | `crates/propagation` | Shortwave conditions: beacons, reception reports, sun and magnetic field. Pure computation |
 | `crates/cluster` | Who is on the air where: DX cluster over telnet, answers of POTA and PSK Reporter, filters and alarms |
@@ -764,7 +796,7 @@ each screen. A new screen or tool starts from `receiver()` or `current()`, says 
 with one by itself, as the scan does, and never takes "the first" or "the last" one. What runs in the background names its
 screen with `At::On`, because another one may be open.
 
-The desktop app has one full screen per job: Receive, Scan, Satellites, Propagation, SSTV, FT8, Logbook, QSL cards, DX spots, Awards; the transmitter and the log are parts of Receive (`tablet/beside.rs`). The screens are in the menu at
+The desktop app has one full screen per job: Receive, Scan, Satellites, Propagation, SSTV, FT8, Weather, Logbook, QSL cards, DX spots, Awards; the transmitter and the log are parts of Receive (`tablet/beside.rs`). The screens are in the menu at
 the left with Recordings, Search and Settings, and the radios keep playing when the screen changes. In `apps/desktop/src`, `station.rs` holds the state and what the controls
 do. `screen.rs` draws the window. `tablet.rs` and the files in `tablet` lay out the screens for the computer and the iPad: both have the
 same menu, `desk.rs` and `desk_screens.rs` hold what only a computer has, and `tight`, `wide` and `letters` in `theme.rs` make sizes smaller for

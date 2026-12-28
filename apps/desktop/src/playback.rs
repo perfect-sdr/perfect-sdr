@@ -140,7 +140,9 @@ pub fn stem(path: &Path) -> String {
 
 /// The recordings in this folder, the newest first. What is known already is not opened again.
 fn list(folder: &Path, known: &[Found]) -> Vec<Found> {
-    let entries = std::fs::read_dir(folder).into_iter().flatten().flatten();
+    let all = [folder.to_path_buf(), folder.join(crate::away::FETCHED)];
+    let entries = all.iter().filter_map(|f| std::fs::read_dir(f).ok());
+    let entries = entries.flatten().flatten();
     let mut files: Vec<(SystemTime, u64, PathBuf)> = entries
         .filter(|e| {
             let path = e.path();
@@ -301,6 +303,15 @@ impl Station {
         {
             self.list_recordings();
         }
+        self.follow_manage();
+        self.watch_power();
+        let looks = self.shows_recordings()
+            || self.manages()
+            || matches!(
+                self.opened(),
+                Some(Dialog::Recordings | Dialog::Schedule | Dialog::Question)
+            );
+        self.follow_away(looks);
     }
 
     fn plays_sample(&self) -> bool {
@@ -484,13 +495,16 @@ impl Station {
                         })),
                 )
         });
-        let lines: Vec<_> = lines.collect();
+        let lines = lines.map(gpui::IntoElement::into_any_element);
+        let own: Vec<_> = lines.collect();
+        let lines = self.away_lines(cx).unwrap_or(own);
         let none = lines.is_empty();
         let folder = self.recordings_folder();
         column()
             .px(px(14.0))
             .py(px(10.0))
             .gap(px(8.0))
+            .children(self.place_choice(cx))
             .child(
                 self.scrolls(
                     "recordings",
@@ -509,7 +523,7 @@ impl Station {
                 ),
             )
             .children(self.tape_controls(cx))
-            .child(
+            .children(self.away.place.is_none().then(|| {
                 row()
                     .flex_none()
                     .gap(px(8.0))
@@ -532,8 +546,8 @@ impl Station {
                     .child(
                         button("open folder", "Open folder", false)
                             .on_click(Self::act(cx, |s| s.open_recordings = true)),
-                    ),
-            )
+                    )
+            }))
     }
 
     fn tape_controls(&self, cx: &mut Context<Self>) -> Option<Div> {

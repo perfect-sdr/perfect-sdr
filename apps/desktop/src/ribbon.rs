@@ -40,10 +40,13 @@ pub fn tabs(screen: Screen) -> &'static [&'static str] {
         ],
         Screen::Propagation => &["Home", "Web pages", "Windows"],
         Screen::Logbook => &["Home", "Import and sync", "Windows"],
-        Screen::Cards | Screen::Awards => &["Home"],
-        Screen::Scan | Screen::Sstv | Screen::Ft8 | Screen::Transmit | Screen::Spots => {
-            &["Home", "Windows"]
-        }
+        Screen::Cards | Screen::Awards | Screen::Online => &["Home"],
+        Screen::Scan
+        | Screen::Sstv
+        | Screen::Ft8
+        | Screen::Weather
+        | Screen::Transmit
+        | Screen::Spots => &["Home", "Windows"],
     }
 }
 
@@ -607,6 +610,7 @@ impl Station {
             Screen::Logbook => self.logbook_ribbon(cx),
             Screen::Cards => self.cards_ribbon(cx),
             Screen::Awards => self.awards_ribbon(cx),
+            Screen::Online => self.online_ribbon(cx),
             Screen::Sstv => vec![
                 self.pictures("Receiver", vec![RADIOS], cx),
                 self.modes(cx),
@@ -645,6 +649,22 @@ impl Station {
                             "FT8 tab",
                             Do(Self::clear_ft8),
                         ),
+                    ],
+                    cx,
+                ),
+            ],
+            Screen::Weather => vec![
+                self.pictures("Receiver", vec![RADIOS], cx),
+                self.pictures(
+                    "Pictures",
+                    vec![
+                        (
+                            "Save weather picture",
+                            "save",
+                            "Saved weather pictures",
+                            Do(Self::save_this_weather),
+                        ),
+                        BROWSE,
                     ],
                     cx,
                 ),
@@ -1404,6 +1424,27 @@ impl Station {
         ]
     }
 
+    fn online_ribbon(&self, cx: &mut Context<Self>) -> Vec<Stateful<Div>> {
+        use crate::online_logs::{WHICH, labels};
+        vec![
+            self.choices(WHICH, WHICH, &labels(), cx),
+            self.pictures(
+                "All services",
+                vec![
+                    ("Send", "out", "Contacts to send", Do(Self::send_everywhere)),
+                    ("Fetch", "in", "Confirmations", Do(Self::fetch_everywhere)),
+                    (
+                        "Accounts",
+                        "key",
+                        "Online logs",
+                        Do(|s| s.open_settings("Online logs")),
+                    ),
+                ],
+                cx,
+            ),
+        ]
+    }
+
     fn cards_ribbon(&self, cx: &mut Context<Self>) -> Vec<Stateful<Div>> {
         vec![
             self.choices(PILE, PILE, &["To make", "Sent", "Received", "All"], cx),
@@ -1464,7 +1505,7 @@ impl Station {
                             "Online logs",
                             "out",
                             "Online logs",
-                            Do(|s| s.open_settings("Online logs")),
+                            Do(|s| s.show(Screen::Online)),
                         ),
                     ],
                     cx,

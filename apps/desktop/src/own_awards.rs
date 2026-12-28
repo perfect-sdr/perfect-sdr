@@ -737,7 +737,7 @@ impl Station {
     }
 
     /// Changes order and hidden ones and writes them down.
-    fn arrange(&mut self, change: impl FnOnce(&mut Vec<(String, bool)>)) {
+    fn arrange_awards(&mut self, change: impl FnOnce(&mut Vec<(String, bool)>)) {
         let hidden = self.award_order();
         let is_hidden = |id: &str| hidden.iter().any(|(o, hidden)| *hidden && o == id);
         let all = self.awards();
@@ -748,11 +748,12 @@ impl Station {
         let words: Vec<String> = order.into_iter().map(word).collect();
         self.texts.insert(ORDER, words.join(" "));
         self.unsaved = true;
-        self.forget_awards();
+        self.awards.all.take();
+        self.awards.forget();
     }
 
     pub fn move_award(&mut self, id: &str, up: bool) {
-        self.arrange(|order| {
+        self.arrange_awards(|order| {
             let Some(at) = order.iter().position(|o| o.0 == id) else {
                 return;
             };
@@ -764,7 +765,7 @@ impl Station {
     }
 
     pub fn hide_award(&mut self, id: &str, hide: bool) {
-        self.arrange(|order| {
+        self.arrange_awards(|order| {
             for one in order.iter_mut().filter(|o| o.0 == id) {
                 one.1 = hide;
             }
@@ -775,7 +776,8 @@ impl Station {
     pub fn usual_award_order(&mut self) {
         self.texts.insert(ORDER, String::new());
         self.unsaved = true;
-        self.forget_awards();
+        self.awards.all.take();
+        self.awards.forget();
     }
 
     // Files

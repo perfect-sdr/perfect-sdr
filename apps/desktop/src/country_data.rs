@@ -595,23 +595,20 @@ impl Station {
         self.say(self.special_words());
     }
 
-    /// What is known about a callsign from the lists of this file, with a name for each: the number and the days of the
-    /// country, and what the person noted.
+    /// What is known about a callsign from the lists of this file, with a name for each: the days of the country and
+    /// what the person noted.
     pub fn country_facts(&self, call: &str) -> Vec<(&'static str, String)> {
         let countries = self.countries();
         let day = date_at(now()).replace('-', "").parse().unwrap_or(0);
         let place = countries.find_on(call, day);
         let mut all = Vec::new();
         if let Some(entity) = place.map(|p| p.entity) {
-            all.push(("DXCC number", entity.number.to_string()));
             for (name, day) in [
                 ("Counts since", entity.start),
                 ("Counted until", entity.end),
             ] {
                 all.extend(day.map(|d| (name, day_words(d))));
             }
-            let wanted = self.most_wanted(entity.number);
-            all.extend(wanted.map(|w| ("Most wanted", w.to_string())));
         }
         if let Some(own) = countries.exception(call, day) {
             let days = match (own.from, own.to) {

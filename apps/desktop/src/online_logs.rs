@@ -4,7 +4,11 @@
 //!
 //! Talking to the services is the work of `perfect-sdr-upload`, in a thread for each of them. Which contacts still wait
 //! is seen from the logbook itself, so nothing is lost without a connection. How to get into the services is in a file
-//! of its own on this device, see `docs/online-logs.md`.
+//! of its own on this device, see `docs/online-logs.md`. What the screen with the lists needs is in `lists.rs`, and
+//! what only some services can do in `extras.rs`.
+
+pub mod extras;
+pub mod lists;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -21,6 +25,7 @@ use serde_json::{Value, json};
 use crate::config;
 use crate::dialogs::Item;
 use crate::orbit_data::agent;
+use crate::records::FileWish;
 use crate::station::*;
 use crate::sync::ago;
 
@@ -29,8 +34,10 @@ pub const PAGE: &str = "Online logs";
 /// The service that the page shows.
 pub const WHICH: &str = "Online log";
 
+const COUNT: usize = Service::ALL.len();
+
 /// The switches that send new contacts, in the order of [`Service::ALL`].
-const SEND: [&str; 7] = [
+const SEND: [&str; COUNT] = [
     "Send new contacts to LoTW",
     "Send new contacts to eQSL",
     "Send new contacts to QRZ",
@@ -38,9 +45,10 @@ const SEND: [&str; 7] = [
     "Send new contacts to HRDLog",
     "Send new contacts to Wavelog",
     "Send new contacts to HamQTH",
+    "Send new contacts to QRZCQ",
 ];
-/// The switches that fetch confirmations. The last ones do not exist.
-const FETCH: [&str; 7] = [
+/// The switches that fetch confirmations. An empty one does not exist.
+const FETCH: [&str; COUNT] = [
     "Fetch confirmations from LoTW",
     "Fetch confirmations from eQSL",
     "Fetch confirmations from QRZ",
@@ -48,16 +56,41 @@ const FETCH: [&str; 7] = [
     "",
     "Fetch confirmations from Wavelog",
     "",
+    "",
+];
+/// The switches that show others on which frequency one is.
+const AIR: [&str; COUNT] = [
+    "",
+    "",
+    "",
+    "",
+    "Show where I am on HRDLog",
+    "Show where I am on Wavelog",
+    "Show where I am on HamQTH",
+    "",
+];
+/// The switches for trying things out.
+const TEST: [&str; COUNT] = [
+    "",
+    "Use the test account of eQSL",
+    "",
+    "",
+    "Use the test account of HRDLog",
+    "",
+    "",
+    "",
 ];
 
 /// All switches. They are off at the start.
 pub fn switches() -> impl Iterator<Item = &'static str> {
     SEND.into_iter()
         .chain(FETCH)
+        .chain(AIR)
+        .chain(TEST)
         .filter(|name| !name.is_empty())
 }
 
-pub const SECRETS: [&str; 7] = [
+const SECRETS: [&str; COUNT] = [
     "LoTW password",
     "eQSL password",
     "QRZ API key",
@@ -65,36 +98,65 @@ pub const SECRETS: [&str; 7] = [
     "HRDLog upload code",
     "Wavelog API key",
     "HamQTH API key",
+    "QRZCQ API key",
 ];
+const CERTIFICATE: &str = "TQSL certificate password";
 
-/// The other fields: user, place and station of [`Account`], and what stands in them as long as they are empty.
+/// The fields whose text is never shown.
+pub fn secrets() -> impl Iterator<Item = &'static str> {
+    SECRETS.into_iter().chain([CERTIFICATE])
+}
+
+/// The other fields: user, place, station, certificate and message of [`Account`], and what stands in them as long as
+/// they are empty.
 type Field = Option<(&'static str, &'static str)>;
-const FIELDS: [[Field; 3]; 7] = [
+const FIELDS: [[Field; 5]; COUNT] = [
     [
         Some(("LoTW user name", "")),
-        Some(("TQSL program", "")),
+        Some((TQSL, "")),
         Some(("TQSL station location", "")),
+        Some((CERTIFICATE, "")),
+        None,
     ],
     [
         Some(("eQSL user name", "")),
         None,
         Some(("eQSL QTH nickname", "")),
+        None,
+        Some(("eQSL message", "TNX QSO 73")),
     ],
-    [None; 3],
-    [None; 3],
-    [None; 3],
+    [None; 5],
+    [Some(("Club Log account", "")), None, None, None, None],
+    [Some(("HRDLog user name", "")), None, None, None, None],
     [
         None,
         Some(("Wavelog address", "https://log.example.org")),
         Some(("Wavelog station ID", "1")),
+        None,
+        None,
     ],
-    [None; 3],
+    [None; 5],
+    [Some(("QRZCQ user name", "")), None, None, None, None],
 ];
+const TQSL: &str = "TQSL program";
+/// From which day on confirmations are fetched once more.
+pub const SINCE: &str = "Fetch since";
+
+/// The parts of an account in the order of [`FIELDS`].
+fn parts(a: &mut Account) -> [&mut String; 5] {
+    [
+        &mut a.user,
+        &mut a.place,
+        &mut a.station,
+        &mut a.certificate,
+        &mut a.message,
+    ]
+}
 
 /// Those of all services. They belong to one own callsign, so they are not among the usual settings.
 pub fn texts() -> impl Iterator<Item = &'static str> {
     let others = FIELDS.into_iter().flatten().flatten().map(|f| f.0);
-    SECRETS.into_iter().chain(others)
+    SECRETS.into_iter().chain(others).chain([SINCE])
 }
 
 /// The rows of the page that say how it goes.
@@ -102,6 +164,12 @@ const CONTACTS: &str = "Contacts to send";
 const CONFIRMATIONS: &str = "Confirmations";
 const EVERYTHING: &str = "From the beginning";
 const PROBLEM: &str = "How it goes";
+const FIND: &str = "Find TQSL";
+const LOCATIONS: &str = "Locations in TQSL";
+const FROM_DAY: &str = "From that day";
+const ON_AIR: &str = "On the air";
+const LISTS: &str = "Lists and history";
+const WEBSITE: &str = "Website";
 
 pub const ABOUT: &[(&str, &str)] = &[
     (WHICH, "Each needs an account that you have made there."),
@@ -142,6 +210,36 @@ pub const ABOUT: &[(&str, &str)] = &[
         "HamQTH API key",
         "On HamQTH.com, with the right to change your log.",
     ),
+    (CERTIFICATE, "Only if your certificate has one."),
+    (
+        LOCATIONS,
+        "Without a choice the locator of the contact decides.",
+    ),
+    (FIND, "Shows a window to choose the program."),
+    (
+        "eQSL message",
+        "For contacts without a message of their own.",
+    ),
+    ("Club Log account", "Only if it is of another callsign."),
+    ("HRDLog user name", "Empty means your callsign."),
+    (
+        "QRZCQ API key",
+        "On QRZCQ.com in the settings of your account.",
+    ),
+    ("QRZCQ user name", "Empty means your callsign."),
+    (
+        "Use the test account of eQSL",
+        "Nothing goes into your own account.",
+    ),
+    (
+        "Use the test account of HRDLog",
+        "Nothing goes into your own account.",
+    ),
+    (SINCE, "A day, such as 2026-01-31."),
+    (
+        LISTS,
+        "What waits, was refused, is missing here or was deleted.",
+    ),
     (EVERYTHING, "Useful after you have imported old contacts."),
 ];
 
@@ -168,7 +266,7 @@ pub const HELP: &[(&str, &str)] = &[
     ),
     (
         "TQSL station location",
-        "The name of the station location in TQSL that fits this callsign. If there is only one, the app takes it.",
+        "The name of a station location in TQSL. Leave it empty and the app takes the one that fits the callsign and the locator of each contact.",
     ),
     (
         "eQSL user name",
@@ -188,7 +286,7 @@ pub const HELP: &[(&str, &str)] = &[
     ),
     (
         "Club Log API key",
-        "Make it in the settings of Club Log on the page API. It works for the callsigns of your account there.",
+        "Sign in to Club Log, open Settings and then API, and make a token without test mode. It is shown only once. Your password is not needed.",
     ),
     (
         "HRDLog upload code",
@@ -275,6 +373,79 @@ pub const HELP: &[(&str, &str)] = &[
         "After an error the app waits. If the access is refused it stops completely, because some services lock out who keeps asking.",
     ),
     (
+        CERTIFICATE,
+        "If your certificate in TQSL has a password, TQSL would ask for it each time. TQSL takes it only in a way that other users of this computer can see while it runs.",
+    ),
+    (
+        LOCATIONS,
+        "The station locations that TQSL has. Next chooses one for all contacts of this callsign, or none, so that each contact finds the one with its own locator.",
+    ),
+    (
+        FIND,
+        "Where the program TQSL is on this computer. The app looks at the usual places by itself.",
+    ),
+    (
+        "eQSL message",
+        "Stands on your eQSL cards if the contact has no message of its own. Up to 240 letters.",
+    ),
+    (
+        "Club Log account",
+        "The callsign that your Club Log account belongs to, if it is not the one these contacts were made with.",
+    ),
+    (
+        "HRDLog user name",
+        "The callsign of your account at HRDLog, if it is another one.",
+    ),
+    (
+        "QRZCQ API key",
+        "The key of your QRZCQ account. Sign in at QRZCQ.com and look for it in the settings of your account.",
+    ),
+    (
+        "QRZCQ user name",
+        "Your main callsign at QRZCQ, if you sign in there with another one.",
+    ),
+    (
+        "Send new contacts to QRZCQ",
+        "Sends new contacts, at most once a minute as QRZCQ wants it, without the name, the place and your notes.",
+    ),
+    (
+        "Use the test account of eQSL",
+        "Sends to an account that is open to everybody, to see whether it works. Your contacts do not count as sent. Only what you send by hand goes there.",
+    ),
+    (
+        "Use the test account of HRDLog",
+        "Sends to an account that is open to everybody, to see whether it works. Your contacts do not count as sent. Only what you send by hand goes there.",
+    ),
+    (
+        "Show where I am on HRDLog",
+        "While a transceiver is connected, HRDLog shows everybody its frequency and mode.",
+    ),
+    (
+        "Show where I am on Wavelog",
+        "While a transceiver is connected, your Wavelog or Cloudlog shows its frequency and mode.",
+    ),
+    (
+        "Show where I am on HamQTH",
+        "While a transceiver is connected, HamQTH shows everybody its frequency and mode. Turn on the rig status in your settings there first.",
+    ),
+    (
+        ON_AIR,
+        "What the others see at the moment. It comes from the transceiver in Settings, Transceiver.",
+    ),
+    (
+        SINCE,
+        "Fetches all confirmations from this day on once more. Write it as 2026-01-31.",
+    ),
+    (
+        FROM_DAY,
+        "Asks for the confirmations from the day above on, also for those that were fetched before.",
+    ),
+    (
+        LISTS,
+        "Which contacts are not there yet, which were refused and why, which are only there and not in your logbook, and what was done when.",
+    ),
+    (WEBSITE, "Opens the page of the service in your browser."),
+    (
         "Send to all online logs",
         "Sends all contacts that are missing at the services you have set up.",
     ),
@@ -289,8 +460,16 @@ const DAY: f64 = 86_400.0;
 const JUST_NOW: f64 = 600.0;
 /// Signing starts a program, and LoTW works in batches anyway.
 const LOTW_EVERY: f64 = 600.0;
+/// They ask for no more than one request in a minute.
+const QRZCQ_EVERY: f64 = 60.0;
+/// Before more than so many contacts go out with one press, the person is asked.
+const MANY: usize = 1000;
 /// Contacts that are given to a thread at once. What became of them is saved about every two seconds.
 const LOAD: usize = 1000;
+/// How much of the history is kept.
+const KEPT: usize = 200;
+/// How many contacts that are only at the service are kept.
+const MOST_LOOSE: usize = 5000;
 /// How many minutes to wait after the first, the second... error in a row.
 const PAUSES: [f64; 5] = [1.0, 2.0, 5.0, 15.0, 60.0];
 
@@ -314,13 +493,34 @@ pub fn items(way: &str) -> Vec<(&'static str, Item)> {
         (WHICH, Item::Options),
         ("Access for", Item::State(Station::access_words, |_| None)),
     ];
-    let [user, place, station] = FIELDS[at(service)].map(|f| f.map(|(n, e)| (n, Item::Text(e))));
-    items.extend(place.filter(|_| service != Service::Lotw));
+    let fields = FIELDS[at(service)].map(|f| f.map(|(n, e)| (n, Item::Text(e))));
+    let [user, place, station, certificate, message] = fields;
+    let is_lotw = service == Service::Lotw;
+    items.extend(place.filter(|_| !is_lotw));
     items.extend(user);
     items.push((SECRETS[at(service)], Item::Text("")));
-    items.extend(station.filter(|_| service.can_send()));
-    if service == Service::Lotw && service.can_send() {
-        items.push(("TQSL program", Item::Text("")));
+    if service.can_send() {
+        items.extend([station, certificate, message].into_iter().flatten());
+    }
+    if is_lotw && service.can_send() {
+        items.extend([
+            (
+                LOCATIONS,
+                Item::State(Station::location_words, |s| {
+                    (!s.tqsl_locations().is_empty()).then_some(("Next", Station::next_location))
+                }),
+            ),
+            (TQSL, Item::Text("")),
+            (
+                FIND,
+                Item::State(Station::tqsl_words, |_| {
+                    Some(("Choose", |s| s.file_wish = Some(FileWish::Tqsl)))
+                }),
+            ),
+        ]);
+    }
+    if service.has_test_account() {
+        items.push((TEST[at(service)], Item::Check));
     }
     if service.can_send() {
         items.push((SEND[at(service)], Item::Check));
@@ -335,7 +535,7 @@ pub fn items(way: &str) -> Vec<(&'static str, Item)> {
             CONFIRMATIONS,
             Item::State(Station::confirmed_words, |s| {
                 s.can_fetch()
-                    .then_some(("Fetch now", |s| s.press_fetch(false)))
+                    .then_some(("Fetch now", |s| s.press_fetch(Want::New)))
             }),
         ));
         items.push((
@@ -344,8 +544,44 @@ pub fn items(way: &str) -> Vec<(&'static str, Item)> {
                 |_| String::new(),
                 |s| {
                     s.can_fetch()
-                        .then_some(("Fetch all again", |s| s.press_fetch(true)))
+                        .then_some(("Fetch all again", |s| s.press_fetch(Want::All)))
                 },
+            ),
+        ));
+        // Wavelog always tells all.
+        if service != Service::Wavelog {
+            items.extend([
+                (SINCE, Item::Text("2026-01-31")),
+                (
+                    FROM_DAY,
+                    Item::State(
+                        |_| String::new(),
+                        |s| {
+                            s.can_fetch()
+                                .then_some(("Fetch", Station::press_fetch_since))
+                        },
+                    ),
+                ),
+            ]);
+        }
+    }
+    if service.shows_on_air() {
+        items.push((AIR[at(service)], Item::Check));
+        items.push((ON_AIR, Item::State(Station::on_air_words, |_| None)));
+    }
+    items.push((
+        LISTS,
+        Item::State(
+            |_| String::new(),
+            |_| Some(("Open", |s| s.show(Screen::Online))),
+        ),
+    ));
+    if !service.website().is_empty() {
+        items.push((
+            WEBSITE,
+            Item::State(
+                |_| String::new(),
+                |_| Some(("Open", Station::open_online_website)),
             ),
         ));
     }
@@ -375,6 +611,18 @@ pub fn note(way: &str) -> &'static str {
              The access stays on this device."
         }
     }
+}
+
+/// What the person waits for.
+#[derive(Clone, PartialEq, Debug)]
+pub enum Want {
+    /// Confirmations since the last time.
+    New,
+    All,
+    /// From a day such as `2026-01-31` on.
+    Since(String),
+    /// Everything that the service has, to compare it with the logbook.
+    Log,
 }
 
 /// Why nothing is asked at the moment.
@@ -440,11 +688,27 @@ struct Access {
     fetched_at: Option<f64>,
     sending: Pause,
     fetching: Pause,
-    /// The person waits for the confirmations. True means all of them.
-    wants: Option<bool>,
+    wants: Option<Want>,
     sent_at: f64,
     /// What the last fetching has brought: new ones, and those that are not in the logbook.
     brought: Option<(usize, usize)>,
+    /// What was done when, the newest first.
+    history: Vec<(f64, String)>,
+    /// Contacts that were sent and deleted here afterwards.
+    gone: BTreeMap<String, Entry>,
+    /// Those of them that are to be deleted there too.
+    removing: BTreeSet<String>,
+    /// What the service has and the logbook has not.
+    loose: Vec<Loose>,
+    /// All that TQSL has said the last time.
+    words: String,
+}
+
+/// A contact that is only at the service, and why it fits none here.
+#[derive(Clone, PartialEq, Debug)]
+struct Loose {
+    contact: Entry,
+    why: String,
 }
 
 impl Access {
@@ -462,7 +726,17 @@ impl Access {
             wants: None,
             sent_at: 0.0,
             brought: None,
+            history: Vec::new(),
+            gone: BTreeMap::new(),
+            removing: BTreeSet::new(),
+            loose: Vec::new(),
+            words: String::new(),
         }
+    }
+
+    fn note(&mut self, words: String) {
+        self.history.insert(0, (now(), words));
+        self.history.truncate(KEPT);
     }
 
     fn is(&self, service: Service, call: &str) -> bool {
@@ -479,7 +753,25 @@ impl Access {
             secret: text("secret"),
             place: text("place"),
             station: text("station"),
+            certificate: text("certificate"),
+            message: text("message"),
+            test: false,
         };
+        let entry = |fields: &Value| {
+            let fields = serde_json::from_value(fields.clone()).ok()?;
+            Some(Entry { fields })
+        };
+        let history = all["history"].as_array().into_iter().flatten();
+        let history = history.filter_map(|h| Some((h[0].as_f64()?, h[1].as_str()?.into())));
+        let gone = all["gone"].as_object().into_iter().flatten();
+        let gone = gone.filter_map(|(id, f)| Some((id.clone(), entry(f)?)));
+        let loose = all["loose"].as_array().into_iter().flatten();
+        let loose = loose.filter_map(|l| {
+            Some(Loose {
+                contact: entry(&l[0])?,
+                why: l[1].as_str()?.into(),
+            })
+        });
         let pause = |name: &str| {
             let pause = &all[name];
             Pause {
@@ -503,6 +795,10 @@ impl Access {
             fetched_at: all["fetched_at"].as_f64(),
             sending: pause("sending"),
             fetching: pause("fetching"),
+            history: history.collect(),
+            gone: gone.collect(),
+            loose: loose.collect(),
+            words: text("words"),
             ..Self::new(service, account)
         })
     }
@@ -514,10 +810,18 @@ impl Access {
         let refused: serde_json::Map<_, _> = refused
             .map(|(id, (sum, why))| (id.clone(), json!([sum, why])))
             .collect();
+        let gone = self
+            .gone
+            .iter()
+            .map(|(id, c)| (id.clone(), json!(c.fields)));
+        let gone: serde_json::Map<_, _> = gone.collect();
+        let loose = self.loose.iter().map(|l| json!([l.contact.fields, l.why]));
+        let loose: Vec<Value> = loose.collect();
         json!({
             "service": self.service.label(), "callsign": a.call, "user": a.user, "secret": a.secret, "place": a.place,
             "station": a.station, "since": self.since, "asked": self.asked, "refused": refused,
-            "fetched_to": self.fetched_to, "fetched_at": self.fetched_at,
+            "certificate": a.certificate, "message": a.message, "history": self.history,
+            "gone": gone, "loose": loose, "words": self.words, "fetched_to": self.fetched_to, "fetched_at": self.fetched_at,
             "sending": pause(&self.sending), "fetching": pause(&self.fetching),
         })
     }
@@ -543,19 +847,44 @@ struct Row {
     call: String,
     /// When it began, in seconds since 1970.
     at: f64,
-    states: [State; 7],
-    confirmed: [bool; 7],
+    states: [State; COUNT],
+    confirmed: [bool; COUNT],
     sum: String,
+    /// What is needed to delete it at the services after it is gone here. Only if it was sent.
+    brief: Option<Box<Entry>>,
 }
 
 /// What a thread tells.
 enum News {
     Told(String, Answer),
-    Sent(Result<(), Halt>),
+    /// With what TQSL has said.
+    Sent(Result<(), Halt>, String),
     Fetched(Result<Confirmed, Halt>),
+    /// All contacts of the service.
+    Compared(Result<Vec<Entry>, Halt>),
+    /// They are signed and in this file.
+    Signed(Result<String, Halt>, PathBuf),
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Kind {
+    Send,
+    Fetch,
+    Compare,
+    Remove,
+    Sign,
+}
+
+impl Kind {
+    fn is_fetching(self) -> bool {
+        matches!(self, Self::Fetch | Self::Compare)
+    }
 }
 
 struct Job {
+    kind: Kind,
+    /// With the account for trying things out, so nothing counts as sent.
+    test: bool,
     service: Service,
     call: String,
     news: Receiver<News>,
@@ -580,8 +909,12 @@ pub struct OnlineLogs {
     jobs: Vec<Job>,
     rows: Vec<Row>,
     /// The state of the logbook that the rows were made from.
-    seen: Option<u64>,
+    seen: Option<(u64, String)>,
     unsaved: bool,
+    /// What was fetched last, to save it as a file.
+    fetched: Option<(Service, Vec<Entry>)>,
+    air: extras::Air,
+    pub card: extras::Card,
     /// Where the services are, if not at the usual places. For tests.
     pub places: Option<Places>,
 }
@@ -626,6 +959,7 @@ impl OnlineLogs {
             .flat_map(|a| {
                 [
                     (a.secret.as_str(), "(secret)"),
+                    (&a.certificate, "(secret)"),
                     (&a.user, "(user)"),
                     (&a.station, "(place)"),
                 ]
@@ -656,7 +990,7 @@ fn send(
         tell.send(News::Told(id.into(), answer)).is_ok() && wanted.load(Ordering::Relaxed)
     };
     let end = upload::upload(&web, service, &account, &items, &mut each);
-    let _ = tell.send(News::Sent(end));
+    let _ = tell.send(News::Sent(end, web.words()));
 }
 
 fn count(n: usize, what: &str) -> String {
@@ -679,15 +1013,17 @@ impl Station {
 
     /// The access that is in the fields.
     fn typed_access(&self, service: Service, call: &str) -> Account {
-        let field = |f: Field| f.map_or(String::new(), |f| self.text(f.0).trim().into());
-        let [user, place, station] = FIELDS[at(service)].map(field);
-        Account {
+        let mut account = Account {
             call: call.into(),
-            user,
             secret: self.text(SECRETS[at(service)]).trim().into(),
-            place,
-            station,
+            ..Account::default()
+        };
+        for (part, field) in parts(&mut account).into_iter().zip(FIELDS[at(service)]) {
+            if let Some((name, _)) = field {
+                *part = self.text(name).trim().into();
+            }
         }
+        account
     }
 
     /// Puts the access for the callsign in use into the fields.
@@ -695,12 +1031,12 @@ impl Station {
         let call = self.call_in_use();
         for service in Service::ALL {
             let account = self.online.get(service, &call).map(|a| a.account.clone());
-            let account = account.unwrap_or_default();
-            self.texts.insert(SECRETS[at(service)], account.secret);
-            let texts = [account.user, account.place, account.station];
-            for (field, text) in FIELDS[at(service)].into_iter().zip(texts) {
+            let mut account = account.unwrap_or_default();
+            let secret = std::mem::take(&mut account.secret);
+            self.texts.insert(SECRETS[at(service)], secret);
+            for (field, text) in FIELDS[at(service)].into_iter().zip(parts(&mut account)) {
                 if let Some((name, _)) = field {
-                    self.texts.insert(name, text);
+                    self.texts.insert(name, std::mem::take(text));
                 }
             }
         }
@@ -729,6 +1065,7 @@ impl Station {
             access.account = account;
             access.refused.clear();
             (access.sending, access.fetching) = Default::default();
+            online.air.forget(service);
         } else {
             online.all.push(Access::new(service, account));
         }
@@ -765,19 +1102,16 @@ impl Station {
         }
     }
 
-    /// The access with what the app can find out by itself.
+    fn is_test(&self, service: Service) -> bool {
+        service.has_test_account() && self.is_on(TEST[at(service)])
+    }
+
+    /// The access as it is used.
     fn whole_account(&self, access: &Access) -> Account {
-        let mut account = access.account.clone();
-        if access.service == Service::Lotw && account.station.is_empty() {
-            let all = config::home().map(|h| upload::locations(&h));
-            let mut fits = all.unwrap_or_default().into_iter();
-            let mut fits = fits.by_ref().filter(|l| l.call == account.call);
-            // With two of them the person has to choose.
-            if let (Some(one), None) = (fits.next(), fits.next()) {
-                account.station = one.name;
-            }
+        Account {
+            test: self.is_test(access.service),
+            ..access.account.clone()
         }
-        account
     }
 
     /// Runs every two seconds: saves what became of the contacts, and starts what is to be done.
@@ -806,25 +1140,28 @@ impl Station {
                 self.start_online_job(service);
             }
         }
+        self.follow_on_air();
+        self.follow_card();
         if let Err(e) = self.online.save() {
             self.complain("online", format!("The online logs could not be saved: {e}"));
         }
     }
 
     /// Looks through the logbook after something in it has changed.
-    fn count_contacts(&mut self) {
-        let state = self.records.changes;
-        if self.online.seen == Some(state) {
+    pub fn count_contacts(&mut self) {
+        // Contacts without a callsign of their own were made with the first one, which may come or change later.
+        let first = self.first_callsign();
+        let state = Some((self.records.changes, first.clone()));
+        if self.online.seen == state {
             return;
         }
-        self.online.seen = Some(state);
-        self.online.rows.clear();
+        self.online.seen = state;
+        let before = std::mem::take(&mut self.online.rows);
         // Most people do not use this.
         if self.online.all.is_empty() {
             self.online.seen = None;
             return;
         }
-        let first = self.first_callsign();
         let row = |(id, entry): (&str, Entry)| Row {
             id: id.into(),
             call: made_as(&entry, &first),
@@ -832,15 +1169,18 @@ impl Station {
             states: Service::ALL.map(|s| upload::state(s, &entry)),
             confirmed: Service::ALL.map(|s| upload::is_confirmed(s, &entry)),
             sum: upload::sum(&entry),
+            brief: lists::brief(&entry),
         };
         self.online.rows = self.records.entries().map(row).collect();
-        let there: BTreeSet<&str> = self.online.rows.iter().map(|r| r.id.as_str()).collect();
-        for access in &mut self.online.all {
+        let online = &mut self.online;
+        let there: BTreeSet<&str> = online.rows.iter().map(|r| r.id.as_str()).collect();
+        for access in &mut online.all {
             let before = access.asked.len() + access.refused.len();
             access.asked.retain(|id| there.contains(id.as_str()));
             access.refused.retain(|id, _| there.contains(id.as_str()));
-            self.online.unsaved |= before != access.asked.len() + access.refused.len();
+            online.unsaved |= before != access.asked.len() + access.refused.len();
         }
+        self.online.note_gone(&before);
     }
 
     fn start_online_job(&mut self, service: Service) {
@@ -855,20 +1195,40 @@ impl Station {
                 let changing = self.changing.as_deref();
                 let waiting = self.online.waiting(access);
                 let ids = waiting.filter(|r| Some(r.id.as_str()) != changing);
+                // The account for trying things out gets only what was sent by hand.
+                let ids = ids.filter(|r| !account.test || access.asked.contains(&r.id));
                 let ids: Vec<String> = ids.map(|r| r.id.clone()).take(LOAD).collect();
                 let asked = ids.iter().any(|id| access.asked.contains(id));
-                let soon = service == Service::Lotw && now() - access.sent_at < LOTW_EVERY;
-                if !ids.is_empty() && (asked || !soon) {
+                let passed = now() - access.sent_at;
+                let soon = match service {
+                    Service::Lotw => !asked && passed < LOTW_EVERY,
+                    Service::Qrzcq => passed < QRZCQ_EVERY,
+                    _ => false,
+                };
+                if !ids.is_empty() && !soon {
                     self.online.all[i].sent_at = now();
                     return self.start_sending(service, account, &ids);
+                }
+                if !access.removing.is_empty() && !account.test {
+                    return self.start_removing(i, account);
                 }
             }
             let old = access.fetched_at.is_none_or(|t| now() - t >= DAY);
             let daily = old && self.is_on(FETCH[at(service)]);
             let wanted = access.wants.is_some() || daily;
-            if wanted && access.fetching.is_over() && account.can_confirm(service).is_ok() {
-                let since = match access.wants {
-                    Some(true) => String::new(),
+            if wanted
+                && !account.test
+                && access.fetching.is_over()
+                && account.can_confirm(service).is_ok()
+            {
+                let since = match &access.wants {
+                    Some(Want::Log) => return self.start_comparing(service, account),
+                    Some(Want::All) => String::new(),
+                    // eQSL writes it with hours and minutes.
+                    Some(Want::Since(day)) if service == Service::Eqsl => {
+                        day.replace('-', "") + "0000"
+                    }
+                    Some(Want::Since(day)) => day.clone(),
                     _ => access.fetched_to.clone(),
                 };
                 return self.start_fetching(service, account, since);
@@ -878,26 +1238,40 @@ impl Station {
 
     fn web(&self) -> Web {
         let name = concat!("perfect-sdr/", env!("CARGO_PKG_VERSION"));
-        match &self.online.places {
+        let mut web = match &self.online.places {
             Some(places) => Web::new(&agent(), name, places.clone()).in_a_hurry(),
             None => Web::new(&agent(), name, Places::default()),
-        }
+        };
+        web.home = config::home();
+        web
     }
 
-    fn start_sending(&mut self, service: Service, account: Account, ids: &[String]) {
-        let item = |id: &String| {
-            Some(Upload {
-                id: id.clone(),
-                contact: self.entry(id)?,
-            })
+    fn uploads(&self, ids: impl IntoIterator<Item = String>) -> Vec<Upload> {
+        let one = |id: String| {
+            let contact = self.entry(&id)?;
+            Some(Upload { id, contact })
         };
-        let items: Arc<Vec<Upload>> = Arc::new(ids.iter().filter_map(item).collect());
+        ids.into_iter().filter_map(one).collect()
+    }
+
+    /// Starts a thread for one service. `run` gets the contacts and may go on while the flag is up.
+    fn start_job(
+        &mut self,
+        kind: Kind,
+        service: Service,
+        account: Account,
+        items: Vec<Upload>,
+        run: impl FnOnce(Web, Account, Arc<Vec<Upload>>, Sender<News>, Arc<AtomicBool>) + Send + 'static,
+    ) {
+        let items = Arc::new(items);
         let (tell, news) = channel();
         let wanted = Arc::new(AtomicBool::new(true));
-        let call = account.call.clone();
+        let (call, test) = (account.call.clone(), account.test);
         let (web, mine, goes_on) = (self.web(), items.clone(), wanted.clone());
-        std::thread::spawn(move || send(web, service, account, mine, tell, goes_on));
+        std::thread::spawn(move || run(web, account, mine, tell, goes_on));
         self.online.jobs.push(Job {
+            kind,
+            test,
             service,
             call,
             news,
@@ -908,22 +1282,43 @@ impl Station {
         });
     }
 
-    fn start_fetching(&mut self, service: Service, account: Account, since: String) {
-        let (tell, news) = channel();
-        let (web, call) = (self.web(), account.call.clone());
-        std::thread::spawn(move || {
-            let found = upload::confirmations(&web, service, &account, &since, now());
-            let _ = tell.send(News::Fetched(found));
-        });
-        self.online.jobs.push(Job {
+    fn start_sending(&mut self, service: Service, account: Account, ids: &[String]) {
+        let items = self.uploads(ids.iter().cloned());
+        self.start_job(
+            Kind::Send,
             service,
-            call,
-            news,
-            wanted: Arc::default(),
-            items: Arc::default(),
-            done: 0,
-            sent: 0,
-        });
+            account,
+            items,
+            move |web, account, items, tell, wanted| {
+                send(web, service, account, items, tell, wanted)
+            },
+        );
+    }
+
+    fn start_fetching(&mut self, service: Service, account: Account, since: String) {
+        self.start_job(
+            Kind::Fetch,
+            service,
+            account,
+            Vec::new(),
+            move |web, account, _, tell, _| {
+                let found = upload::confirmations(&web, service, &account, &since, now());
+                let _ = tell.send(News::Fetched(found));
+            },
+        );
+    }
+
+    fn start_comparing(&mut self, service: Service, account: Account) {
+        self.start_job(
+            Kind::Compare,
+            service,
+            account,
+            Vec::new(),
+            move |web, account, _, tell, _| {
+                let found = upload::whole_log(&web, service, &account, now());
+                let _ = tell.send(News::Compared(found));
+            },
+        );
     }
 
     /// Takes over what the threads have found out.
@@ -938,6 +1333,10 @@ impl Station {
                 match job.news.try_recv() {
                     Ok(News::Told(id, answer)) => {
                         job.done += 1;
+                        if job.kind == Kind::Remove {
+                            job.sent += self.note_removed(service, &call, &id, answer);
+                            continue;
+                        }
                         job.sent += usize::from(answer != Answer::Known);
                         let item = job.items.iter().find(|i| i.id == id);
                         let Some(sent) = item.map(|i| &i.contact) else {
@@ -961,6 +1360,9 @@ impl Station {
                                 continue;
                             }
                         };
+                        if job.test {
+                            continue;
+                        }
                         // It can have been changed or deleted meanwhile.
                         let entry = changed.remove(&id).or_else(|| self.entry(&id));
                         if let Some(mut entry) = entry {
@@ -968,9 +1370,26 @@ impl Station {
                             changed.insert(id, entry);
                         }
                     }
-                    Ok(News::Sent(end)) => break Some(end),
+                    Ok(News::Sent(end, words)) => {
+                        if let Some(access) = self.online.get_mut(service, &call)
+                            && !words.trim().is_empty()
+                        {
+                            access.words = words;
+                        }
+                        break Some(end);
+                    }
                     Ok(News::Fetched(Ok(found))) => {
-                        fetched.push((service, call.clone(), found));
+                        fetched.push((service, call.clone(), found, false));
+                        break Some(Ok(()));
+                    }
+                    Ok(News::Compared(Ok(contacts))) => {
+                        let next = String::new();
+                        fetched.push((service, call.clone(), Confirmed { contacts, next }, true));
+                        break Some(Ok(()));
+                    }
+                    Ok(News::Compared(Err(halt))) => break Some(Err(halt)),
+                    Ok(News::Signed(result, file)) => {
+                        said.push(self.note_signed(&call, result, &file));
                         break Some(Ok(()));
                     }
                     Ok(News::Fetched(Err(halt))) => break Some(Err(halt)),
@@ -985,16 +1404,33 @@ impl Station {
                 None => self.online.jobs.push(job),
                 Some(end) => {
                     if job.sent > 0 {
-                        let sent = count(job.sent, "contact");
-                        said.push(format!("{sent} sent to {}", service.label()));
+                        let what = count(job.sent, "contact");
+                        let name = service.label();
+                        let words = match (job.kind, job.test) {
+                            (Kind::Remove, _) => format!("{what} deleted at {name}"),
+                            (_, true) => format!("{what} sent to the test account of {name}"),
+                            _ => format!("{what} sent to {name}"),
+                        };
+                        self.note_online(service, &call, &words);
+                        said.push(words);
                     }
-                    let fetching = job.items.is_empty();
-                    said.extend(self.end_online_job(service, &call, fetching, end));
+                    let refused = job.done - job.sent.min(job.done);
+                    if job.kind == Kind::Send && refused > 0 {
+                        let words = format!("{} known or refused", count(refused, "contact"));
+                        self.note_online(service, &call, &words);
+                    }
+                    let end = self.end_online_job(service, &call, job.kind.is_fetching(), end);
+                    if let Some(why) = &end {
+                        self.note_online(service, &call, why);
+                    }
+                    said.extend(end);
                 }
             }
         }
-        for (service, call, found) in fetched {
-            said.push(self.note_confirmed(service, &call, found, &mut changed, &today));
+        for (service, call, found, is_all) in fetched {
+            let words = self.note_confirmed(service, &call, found, is_all, &mut changed, &today);
+            self.note_online(service, &call, &words);
+            said.push(words);
         }
         // One that came damaged from elsewhere must not keep the others from being saved.
         changed.retain(|_, entry| entry.check().is_ok());
@@ -1052,46 +1488,6 @@ impl Station {
         })
     }
 
-    /// Notes in the contacts what was confirmed.
-    fn note_confirmed(
-        &mut self,
-        service: Service,
-        call: &str,
-        found: Confirmed,
-        changed: &mut HashMap<String, Entry>,
-        today: &str,
-    ) -> String {
-        let first = self.first_callsign();
-        let own = |e: &(&str, Entry)| made_as(&e.1, &first) == call;
-        let entries: Vec<(&str, Entry)> = self.records.entries().filter(own).collect();
-        let index = upload::Index::new(entries.iter().map(|(id, e)| (*id, e)));
-        let by_id: HashMap<&str, &Entry> = entries.iter().map(|(id, e)| (*id, e)).collect();
-        let mut new = BTreeSet::new();
-        let mut unknown = 0;
-        for report in &found.contacts {
-            let Some(id) = index.find(report) else {
-                unknown += 1;
-                continue;
-            };
-            let mut entry = match changed.get(id) {
-                Some(entry) => entry.clone(),
-                None => by_id[id].clone(),
-            };
-            if upload::confirm(service, &mut entry, report, today) {
-                new.insert(id.to_string());
-                changed.insert(id.into(), entry);
-            }
-        }
-        if let Some(access) = self.online.get_mut(service, call) {
-            access.fetched_to = found.next;
-            access.fetched_at = Some(now());
-            access.brought = Some((new.len(), unknown));
-            self.online.unsaved = true;
-        }
-        let new = count(new.len(), "new confirmation");
-        format!("{new} from {}", service.label())
-    }
-
     // The page of the settings
 
     /// The service on the page, with its access for the callsign in use.
@@ -1117,7 +1513,11 @@ impl Station {
         }
         let job = self.online.job(service, &access.account.call);
         if let Some(job) = job.filter(|j| !j.items.is_empty()) {
-            return format!("Sending, {} of {}", job.done, job.items.len());
+            let word = match job.kind {
+                Kind::Remove => "Deleting",
+                _ => "Sending",
+            };
+            return format!("{word}, {} of {}", job.done, job.items.len());
         }
         let open = self.online.open(access).count();
         let waiting = self.online.waiting(access).count();
@@ -1139,11 +1539,7 @@ impl Station {
         let open = self.online.open(access).next().is_some();
         let busy = self.online.job(service, &access.account.call).is_some();
         (ready && open && !busy).then_some(("Send all", |s| {
-            let (service, call) = (s.shown_service().0, s.call_in_use());
-            let result = s.send_online(service, &call, None);
-            if let Err(e) = result {
-                s.say(e);
-            }
+            s.press_send_all();
         }))
     }
 
@@ -1165,7 +1561,7 @@ impl Station {
         }
         let call = &access.account.call;
         let job = self.online.job(service, call);
-        if job.is_some_and(|j| j.items.is_empty()) {
+        if job.is_some_and(|j| j.kind.is_fetching()) {
             return "Fetching".into();
         }
         let own = self.online.rows.iter().filter(|r| r.call == *call);
@@ -1180,9 +1576,9 @@ impl Station {
         words
     }
 
-    fn press_fetch(&mut self, all: bool) {
+    fn press_fetch(&mut self, want: Want) {
         let (service, call) = (self.shown_service().0, self.call_in_use());
-        if let Err(e) = self.fetch_online(service, &call, all) {
+        if let Err(e) = self.fetch_online(service, &call, want) {
             self.say(e);
         }
     }
@@ -1248,35 +1644,64 @@ impl Station {
         })
     }
 
-    /// Sends all contacts that the service does not have, or only one.
-    pub fn send_online(
-        &mut self,
-        service: Service,
-        call: &str,
-        only: Option<&str>,
-    ) -> Result<usize, String> {
+    /// Sends all contacts of an own callsign that the service does not have.
+    pub fn send_online(&mut self, service: Service, call: &str) -> Result<usize, String> {
         self.online_access(service, call)?;
         let online = &self.online;
         let access = online.get(service, call).ok_or("It is gone")?;
+        let ids = online.open(access).map(|r| r.id.clone()).collect();
+        self.queue_online(service, call, ids)
+    }
+
+    /// Sends these contacts, each with the access for the own callsign it was made with. Tells how many of them are not
+    /// there yet.
+    pub fn send_these(&mut self, service: Service, ids: &[String]) -> Result<usize, String> {
+        self.note_access();
+        self.count_contacts();
+        let wanted: BTreeSet<&str> = ids.iter().map(String::as_str).collect();
+        let first = self.first_callsign();
+        let mut calls: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        for id in &wanted {
+            let entry = self.entry(id);
+            let entry = entry.ok_or(format!("There is no contact with the id \"{id}\""))?;
+            let ids = calls.entry(made_as(&entry, &first)).or_default();
+            ids.insert(id.to_string());
+        }
+        // Not one half of them, and then an error.
+        for call in calls.keys() {
+            self.online_access(service, call)?;
+        }
+        let (mut sent, mut unwanted) = (0, 0);
+        for (call, ids) in calls {
+            let online = &self.online;
+            let access = online.get(service, &call).ok_or("It is gone")?;
+            let mine = online.rows.iter().filter(|r| ids.contains(&r.id));
+            let is_unwanted = |r: &&Row| r.states[at(service)] == State::Unwanted;
+            unwanted += mine.filter(is_unwanted).count();
+            let open = online.open(access).filter(|r| ids.contains(&r.id));
+            let open: BTreeSet<String> = open.map(|r| r.id.clone()).collect();
+            if !open.is_empty() {
+                sent += self.queue_online(service, &call, open)?;
+            }
+        }
+        match (sent, unwanted) {
+            (0, 0) => Err(format!("{} has them already", service.label())),
+            (0, _) => Err(format!("They are not meant for {}", service.label())),
+            _ => Ok(sent),
+        }
+    }
+
+    fn queue_online(
+        &mut self,
+        service: Service,
+        call: &str,
+        ids: BTreeSet<String>,
+    ) -> Result<usize, String> {
+        let access = self.online.get(service, call).ok_or("It is gone")?;
         self.whole_account(access).can_send(service)?;
         if access.sending.ordered && !access.sending.is_over() {
             return Err(access.sending.why.clone());
         }
-        let open = online.open(access).map(|r| r.id.clone());
-        let ids: BTreeSet<String> = match only {
-            None => open.collect(),
-            Some(id) => {
-                let row = online.rows.iter().find(|r| r.id == id);
-                let row = row.ok_or(format!("There is no contact with the id \"{id}\""))?;
-                if row.call != call {
-                    return Err(format!(
-                        "This contact was made as {}, not as {call}",
-                        row.call
-                    ));
-                }
-                open.filter(|o| o == id).collect()
-            }
-        };
         let access = self.online_access(service, call)?;
         access.sending.end();
         access.refused.retain(|id, _| !ids.contains(id));
@@ -1287,14 +1712,26 @@ impl Station {
         Ok(count)
     }
 
-    pub fn fetch_online(&mut self, service: Service, call: &str, all: bool) -> Result<(), String> {
+    pub fn fetch_online(&mut self, service: Service, call: &str, want: Want) -> Result<(), String> {
+        if self.is_test(service) {
+            return Err("The test account knows nothing about your contacts".into());
+        }
         let access = self.online_access(service, call)?;
-        access.account.can_confirm(service)?;
+        match want {
+            Want::Log if service.can_give() => {}
+            Want::Log => {
+                return Err(format!(
+                    "{} does not give its contacts back",
+                    service.label()
+                ));
+            }
+            _ => access.account.can_confirm(service)?,
+        }
         if access.fetching.ordered && !access.fetching.is_over() {
             return Err(access.fetching.why.clone());
         }
         access.fetching.end();
-        access.wants = Some(all);
+        access.wants = Some(want);
         self.follow_online_logs();
         Ok(())
     }
@@ -1341,8 +1778,10 @@ impl Station {
         Ok(())
     }
 
-    pub fn switch_online(&mut self, service: Service, send: Option<bool>, fetch: Option<bool>) {
-        for (name, wanted) in [(SEND[at(service)], send), (FETCH[at(service)], fetch)] {
+    /// Sending, fetching, showing where one is on the air, and the account for trying things out.
+    pub fn switch_online(&mut self, service: Service, wanted: [Option<bool>; 4]) {
+        let names = [SEND, FETCH, AIR, TEST].map(|names| names[at(service)]);
+        for (name, wanted) in names.into_iter().zip(wanted) {
             if let Some(wanted) = wanted.filter(|w| !name.is_empty() && *w != self.is_on(name)) {
                 match wanted {
                     true => self.on.insert(name),
@@ -1373,16 +1812,47 @@ impl Station {
         });
     }
 
+    /// Sends the contacts that are chosen in the logbook to every service that is set up.
+    pub fn send_chosen(&mut self) {
+        let ids = self.chosen_contacts();
+        if ids.is_empty() {
+            return self.say("Choose a contact first");
+        }
+        self.note_access();
+        let is_set_up = |s: &Service| self.online.all.iter().any(|a| a.service == *s);
+        let services = Service::ALL.into_iter().filter(|s| s.can_send());
+        let services: Vec<Service> = services.filter(is_set_up).collect();
+        if services.is_empty() {
+            self.say("Set up an online log first");
+            return self.open_settings(PAGE);
+        }
+        let (mut names, mut error) = (Vec::new(), String::new());
+        for service in services {
+            match self.send_these(service, &ids) {
+                Ok(_) => names.push(service.label()),
+                Err(e) => error = e,
+            }
+        }
+        self.say(match names.is_empty() {
+            true => error,
+            false => format!(
+                "Sending {} to {}",
+                count(ids.len(), "contact"),
+                names.join(", ")
+            ),
+        });
+    }
+
     pub fn send_everywhere(&mut self) {
         self.everywhere(|s, service, call| match service.can_send() {
-            true => s.send_online(service, call, None).map(|_| ()),
+            true => s.send_online(service, call).map(|_| ()),
             false => Ok(()),
         });
     }
 
     pub fn fetch_everywhere(&mut self) {
         self.everywhere(|s, service, call| match service.can_confirm() {
-            true => s.fetch_online(service, call, false),
+            true => s.fetch_online(service, call, Want::New),
             false => Ok(()),
         });
     }
@@ -1419,10 +1889,15 @@ impl Station {
                     "refused": refused,
                     "confirmed": own.count(),
                 },
-                "working": job.map(|j| match j.items.is_empty() {
-                    true => json!("fetching"),
-                    false => json!({"sent": j.done, "of": j.items.len()}),
+                "working": job.map(|j| match j.kind {
+                    Kind::Fetch | Kind::Compare => json!("fetching"),
+                    Kind::Sign => json!("signing"),
+                    Kind::Remove => json!({"deleted": j.done, "of": j.items.len()}),
+                    Kind::Send => json!({"sent": j.done, "of": j.items.len()}),
                 }),
+                "deleted_here_but_there": a.gone.len(),
+                "only_there": a.loose.len(),
+                "test_account": account.test,
                 "sending": pause(&a.sending),
                 "fetching": pause(&a.fetching),
                 "fetched_s_ago": a.fetched_at.map(|t| (now() - t).round()),
@@ -1437,6 +1912,7 @@ impl Station {
                     "service": s.label(),
                     "send_new": self.is_on(SEND[at(s)]),
                     "fetch_daily": s.can_confirm().then(|| self.is_on(FETCH[at(s)])),
+                    "on_air": s.shows_on_air().then(|| self.is_on(AIR[at(s)])),
                 })
             })
             .collect();
@@ -1495,6 +1971,8 @@ mod tests {
         for (name, service) in SEND
             .into_iter()
             .chain(FETCH)
+            .chain(AIR)
+            .chain(TEST)
             .zip(Service::ALL.into_iter().cycle())
         {
             assert!(name.is_empty() || name.ends_with(service.label()), "{name}");

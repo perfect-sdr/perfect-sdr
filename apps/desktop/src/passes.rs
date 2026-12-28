@@ -101,7 +101,7 @@ impl Station {
         Ticks::read(self.text(TICKS))
     }
 
-    fn lowest_pass(&self) -> f64 {
+    pub fn lowest_pass(&self) -> f64 {
         let lowest = self.option("Lowest pass").trim_end_matches('°').parse();
         lowest.unwrap_or(0.0)
     }

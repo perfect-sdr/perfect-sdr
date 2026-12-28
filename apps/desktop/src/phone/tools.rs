@@ -95,6 +95,12 @@ impl Station {
                     "Short messages from far away",
                 ),
                 (
+                    Screen::Weather,
+                    "weather",
+                    "Weather",
+                    "Pictures from weather satellites",
+                ),
+                (
                     Screen::Propagation,
                     "map",
                     "Propagation",
@@ -138,6 +144,12 @@ impl Station {
                 "award",
                 "Awards",
                 "Countries, zones, parks, and who is who",
+            ),
+            (
+                Screen::Online,
+                "cloud",
+                "Online logs",
+                "LoTW, eQSL, QRZ and others",
             ),
         ];
         let log = log.map(|(to, picture, name, about)| screen(to, picture, name, about, cx));

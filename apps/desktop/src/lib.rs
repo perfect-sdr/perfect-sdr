@@ -4,12 +4,14 @@
 
 mod address;
 mod anonymous;
+mod at_station;
 mod atlas;
 mod award_grid;
 mod award_lists;
 mod award_marks;
 mod award_reports;
 mod awards;
+mod away;
 mod borders;
 mod card;
 mod cards;
@@ -25,6 +27,7 @@ mod dialogs;
 mod digital;
 mod draw;
 mod files;
+mod forward;
 mod ft8;
 mod help;
 mod icons;
@@ -33,10 +36,16 @@ mod ios;
 mod journal;
 mod keep;
 mod layouts;
+mod log_detail;
+mod log_form;
+mod log_import;
+mod log_setup;
+mod log_table;
 mod log_tools;
 mod log_window;
 mod logbook;
 mod lookup;
+mod manage;
 mod mcp;
 mod measure;
 mod members;
@@ -96,6 +105,7 @@ mod touch;
 mod transceiver;
 mod transmit;
 mod update;
+mod weather;
 mod welcome;
 mod windows;
 mod words;
@@ -120,6 +130,11 @@ pluto://host a Pluto and station://host:port a remote station whose password is
 known.
 Without one it connects to the radios that were connected when it was closed.
 
+  --at-station[=FILE]
+                 connect to the station that runs on this computer, with the password in its
+                 settings
+  --screen       the same without a desktop: the app fills the screen and can switch the
+                 computer off
   --mute         start without sound
   --samples      show radios with made-up signals, to try the app without a radio
   --mcp[=PORT]   let programs on this computer control the app through MCP
@@ -181,10 +196,17 @@ fn android_main(app: perfect_sdr_android::AndroidApp) {
 
 pub fn run() {
     let (mut mute, mut samples, mut mcp, mut addresses) = (false, false, None, Vec::new());
+    let (mut at_station, mut whole_screen, mut settings) = (false, false, None);
     for argument in std::env::args().skip(1) {
         match argument.as_str() {
             "--mute" => mute = true,
             "--samples" => samples = true,
+            "--at-station" => at_station = true,
+            a if a.starts_with("--at-station=") => {
+                at_station = true;
+                settings = Some(a["--at-station=".len()..].into());
+            }
+            "--screen" => (at_station, whole_screen) = (true, true),
             "--mcp" => mcp = Some(mcp::PORT),
             a if a
                 .strip_prefix("--mcp=")
@@ -210,6 +232,18 @@ pub fn run() {
         }
     }
     journal::start();
+    let here = match at_station.then(|| at_station::Here::read(settings)) {
+        Some(Ok(here)) => {
+            addresses.push(here.address.clone());
+            Some(here)
+        }
+        // The app is still there for everything else.
+        Some(Err(e)) => {
+            log::error!(target: "radio", "{e}");
+            None
+        }
+        None => None,
+    };
     let mut config = config::load();
     let asked = !addresses.is_empty();
     let connect = if !asked && !samples {
@@ -251,6 +285,8 @@ pub fn run() {
                             mute,
                             samples,
                             mcp,
+                            here,
+                            whole_screen,
                         },
                         window,
                         cx,

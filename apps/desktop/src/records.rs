@@ -13,6 +13,7 @@ use gpui::Context;
 use gpui::PathPromptOptions;
 use std::collections::BTreeMap;
 
+use perfect_sdr_logbook::arrive::Twice;
 use perfect_sdr_logbook::{
     Card, Contact as Entry, Fields, Restore, Store, adif, fields, label, new_id,
 };
@@ -388,6 +389,8 @@ pub enum FileWish {
     PictureToSend,
     /// Callsigns with names, see `lookup/offline.rs`.
     Callbook,
+    /// The program that signs for LoTW.
+    Tqsl,
 }
 
 /// What a question in the middle of the window is about.
@@ -396,6 +399,10 @@ pub enum Ask {
     DeleteContact(String),
     DeleteMemory(String),
     DeleteRecording(PathBuf),
+    /// A file at the chosen station.
+    DeleteAway(String),
+    /// Somebody who has access to the chosen station.
+    RemovePerson(String),
     DeleteCardDesign(String),
     RemoveCallsign(String),
     SaveCards,
@@ -406,6 +413,10 @@ pub enum Ask {
     DeleteMany(Vec<String>),
     /// Makes the logbook as it was in this file.
     Restore(PathBuf),
+    /// Something for the online logs.
+    Online(crate::online_logs::lists::Question),
+    /// Switches the computer off.
+    ShutDown,
 }
 
 /// Largest ADIF file that is read; a million contacts are less.
@@ -513,6 +524,9 @@ impl Station {
 
     pub fn save_entry(&mut self, id: &str, mut entry: Entry) -> Result<(), String> {
         self.complete_entry(id, &mut entry);
+        if self.entry(id).is_none() {
+            self.fill_new(&mut entry);
+        }
         entry.check()?;
         if let Some(before) = self.entry(id) {
             entry.compare_with(&before);
@@ -629,6 +643,7 @@ impl Station {
                 }
                 entry.set_sent_frequency(number.map(|n| n * 1e6));
             }
+            self.save_groups(&mut entry)?;
             let id = changed.clone().unwrap_or_else(new_id);
             self.save_entry(&id, entry)?;
             Ok(format!("{call} is saved in the logbook"))
@@ -664,11 +679,15 @@ impl Station {
             SENT_MHZ => !self.text("Satellite").trim().is_empty(),
             _ => true,
         };
-        FORM.into_iter().filter(there).collect()
+        FORM.into_iter()
+            .filter(there)
+            .chain(self.group_fields())
+            .collect()
     }
 
     /// Empties the fields for the next contact.
     pub fn clear_form(&mut self) {
+        self.empty_groups();
         // Without a radio the next contact is mostly on the same band.
         let stays = self.changing.take().is_none() && self.types_frequency();
         for field in FORM {
@@ -704,7 +723,9 @@ impl Station {
         ] {
             self.texts.insert(field, text);
         }
-        let sent = self.entry(&c.id).as_ref().map_or(String::new(), sent_mhz);
+        let entry = self.entry(&c.id).unwrap_or_default();
+        self.fill_groups(&entry);
+        let sent = sent_mhz(&entry);
         self.texts.insert(SENT_MHZ, sent);
         self.changing = Some(c.id);
         self.edit("Call");
@@ -743,6 +764,20 @@ impl Station {
                     "Delete",
                 )
             }
+            Some(Ask::DeleteAway(name)) => (
+                format!(
+                    "Delete the recording {} at the station? It cannot be brought back.",
+                    crate::away::name_of(name)
+                ),
+                "Delete",
+            ),
+            Some(Ask::RemovePerson(name)) => (
+                format!(
+                    "Take the access to the station away from {}? The code does not work any more then.",
+                    crate::words::raw(name)
+                ),
+                "Remove",
+            ),
             Some(Ask::DeleteCardDesign(name)) => (
                 format!("Delete the card design {name}? It cannot be brought back."),
                 "Delete",
@@ -800,6 +835,11 @@ impl Station {
                 ),
                 "Restore",
             ),
+            Some(Ask::Online(question)) => self.online_question(question),
+            Some(Ask::ShutDown) => (
+                "Shut this computer down? It records nothing until it is switched on again.".into(),
+                crate::at_station::SHUT_DOWN,
+            ),
             None => (String::new(), "Close"),
         }
     }
@@ -810,6 +850,8 @@ impl Station {
             Some(Ask::DeleteContact(id)) => self.delete_contact(&id),
             Some(Ask::DeleteMemory(id)) => self.delete_memory(&id),
             Some(Ask::DeleteRecording(path)) => self.delete_recording(&path),
+            Some(Ask::DeleteAway(name)) => self.delete_away(&name),
+            Some(Ask::RemovePerson(name)) => self.remove_person(&name),
             Some(Ask::DeleteCardDesign(name)) => self.delete_design(&name),
             Some(Ask::RemoveCallsign(id)) => self.remove_callsign(&id),
             Some(Ask::SaveCards) => self.save_cards(cx),
@@ -818,6 +860,8 @@ impl Station {
             Some(Ask::ChangeMany(ids, name, value)) => self.change_many(&ids, &name, &value),
             Some(Ask::DeleteMany(ids)) => self.delete_many(&ids),
             Some(Ask::Restore(path)) => self.restore_file(&path, Restore::Exactly),
+            Some(Ask::Online(question)) => self.answer_online(question),
+            Some(Ask::ShutDown) => self.shut_down(),
             None => return,
         };
         self.tell(result);
@@ -853,22 +897,9 @@ impl Station {
 
     // Files
 
+    /// Reads contacts from any file that another logbook writes. Those that are there already are left out.
     pub fn import(&mut self, file: &[u8]) -> Result<String, String> {
-        let store = self.records.contacts.as_ref().map_err(|e| e.clone())?;
-        let found = adif::import(file, store.all().map(|(_, f)| f))?;
-        let count = found.contacts.len();
-        let new = found.contacts.into_iter().map(|c| (new_id(), c.fields));
-        let new = new.collect();
-        change(&mut self.records.contacts, |s| s.put(new))?;
-        self.list_records();
-        let mut text = format!("{} imported", plural(count, "contact"));
-        if found.known > 0 {
-            text += &format!(", {} already there", found.known);
-        }
-        if found.incomplete > 0 {
-            text += &format!(", {} without callsign or date left out", found.incomplete);
-        }
-        Ok(text)
+        self.import_with(file, Twice::LeaveOut)
     }
 
     pub fn import_file(&mut self, path: &Path) -> Result<String, String> {
@@ -962,7 +993,8 @@ impl Station {
             | FileWish::Recording
             | FileWish::CardPicture
             | FileWish::Callbook
-            | FileWish::PictureToSend => choose(Choice::Open),
+            | FileWish::PictureToSend
+            | FileWish::Tqsl => choose(Choice::Open),
             FileWish::SyncFolder => choose(Choice::Folder),
             FileWish::Export => {
                 let path = std::env::temp_dir().join(self.export_name());
@@ -997,6 +1029,7 @@ impl Station {
                 let result = self.use_callbook_file(&path);
                 self.or_say(result);
             }
+            FileWish::Tqsl => self.use_tqsl(&path),
         }
     }
 
@@ -1005,7 +1038,10 @@ impl Station {
         let result = match wish {
             FileWish::RestoreExactly => return self.ask(Ask::Restore(path.into())),
             FileWish::Restore => self.restore_file(path, Restore::Missing),
-            _ => self.import_file(path),
+            _ => {
+                let result = self.open_import(path);
+                return self.or_say(result);
+            }
         };
         self.tell(result);
     }
@@ -1047,13 +1083,20 @@ impl Station {
                 })
                 .detach();
             }
-            FileWish::Recording | FileWish::CardPicture | FileWish::PictureToSend => {
+            FileWish::Recording
+            | FileWish::CardPicture
+            | FileWish::PictureToSend
+            | FileWish::Tqsl => {
                 let plays = matches!(wish, FileWish::Recording);
                 let paths = cx.prompt_for_paths(PathPromptOptions {
                     files: true,
                     directories: false,
                     multiple: false,
-                    prompt: Some(t(if plays { "Play" } else { "Use this picture" })),
+                    prompt: Some(t(match wish {
+                        FileWish::Recording => "Play",
+                        FileWish::Tqsl => "Use this program",
+                        _ => "Use this picture",
+                    })),
                 });
                 cx.spawn(async move |this, cx| {
                     let chosen = paths.await;
@@ -1061,6 +1104,7 @@ impl Station {
                         match chosen {
                             Ok(Ok(Some(paths))) => match paths.first() {
                                 Some(path) if plays => this.play_chosen(path),
+                                Some(path) if wish == FileWish::Tqsl => this.use_tqsl(path),
                                 Some(path) if wish == FileWish::PictureToSend => {
                                     let result = this.picture_to_send(path);
                                     this.or_say(result);

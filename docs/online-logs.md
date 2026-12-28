@@ -1,7 +1,8 @@
 # Online logs
 
-The app sends contacts to online logbooks and fetches which of them were confirmed there. Set them up in Settings, Online logs. You
-can use several at the same time, and each of your own callsigns has its own access.
+The app sends contacts to online logbooks and fetches which of them were confirmed there. The screen Online logs shows how
+it goes with each of them; Settings, Online logs has the accounts. You can use several at the same time, and each of your own
+callsigns has its own access.
 
 | Service | What it needs | Sends | Corrects later changes | Fetches |
 |---|---|---|---|---|
@@ -12,6 +13,29 @@ can use several at the same time, and each of your own callsigns has its own acc
 | [HRDLog](https://www.hrdlog.net) | Upload code | Yes | Yes | No |
 | Wavelog, Cloudlog | Address of your server, API key and station ID | Yes | Only another call, time, band or mode, as a second contact | Confirmations, only from Wavelog |
 | [HamQTH](https://www.hamqth.com) | API key | Yes | Yes | No |
+| [QRZCQ](https://www.qrzcq.com) | API key, and your main callsign there if it is another one | Yes, at most once a minute | Sends the contact again | No |
+
+## The screen
+
+Choose a service, and then one of its lists:
+
+| List | What is in it | What you can do |
+|---|---|---|
+| Not there yet | Contacts that were not sent, or were changed since | Send one or all, save them as an ADIF file, never send one; for LoTW also sign without sending |
+| Refused | Contacts the service did not want, with its reason | Try again after you have corrected them |
+| Only there | Contacts that LoTW, eQSL, QRZ or Wavelog has and your logbook has not. **Compare** fetches all of them. If a similar contact is in your logbook, the list says what differs | Add one or all to the logbook |
+| Deleted here | Contacts you deleted after they were sent to QRZ, Club Log, HRDLog or HamQTH | Delete them there too, or leave them there |
+| Confirmed | What the service has confirmed | Look at the picture of an eQSL card; it is fetched once and kept in `Perfect SDR/eQSL cards` in your pictures folder |
+| History | What was sent and fetched, and when | |
+| TQSL says | Every word of TQSL from the last time | |
+
+- Nothing is deleted at a service by itself. Before more than 1000 contacts go out, the app asks.
+- **Show when I am on the air** tells HRDLog, HamQTH or your Wavelog the frequency and the mode of the connected transceiver. It is off
+  until you switch it on. HamQTH wants the rig status switched on in its settings too.
+- **Use the test account** sends to the account that eQSL and HRDLog keep for trials. Your contacts do not count as sent then.
+- For LoTW each contact finds the station location in TQSL that has its callsign and your locator. You can also choose one
+  for all. If your certificate has a password, the app can give it to TQSL; other users of the same computer can see it
+  while TQSL runs, because TQSL takes it in no other way.
 
 ## What is sent, and when
 
@@ -66,4 +90,5 @@ go only to the service they belong to, always encrypted; a Wavelog without `http
 - QRZ: [Logbook API](https://www.qrz.com/docs/logbook/QRZLogbookAPI.html)
 - Club Log: REST API in its [help pages](https://clublog.org)
 - HRDLog: [description](http://www.iw1qlh.net/projects/hrdlog/HRDLognet_3.pdf)
+- QRZCQ: [for developers](https://www.qrzcq.com/page/developers)
 - Wavelog: [API](https://docs.wavelog.org/developer/api/); HamQTH: [for developers](https://www.hamqth.com/developers.php)

@@ -86,6 +86,26 @@ fn hears_a_station_and_keeps_its_password_to_itself(cx: &mut TestAppContext) {
     app.look(|s| assert!(s.connect_station(&address, None).is_err()));
 }
 
+/// The app on the screen of a station can do all it could with a radio of its own.
+#[gpui::test]
+fn goes_back_and_measures_on_the_computer_of_the_station(cx: &mut TestAppContext) {
+    let (_shack, address) = shack();
+    let mut app = Running::start(cx, Device::Computer);
+    let here = crate::at_station::Here::known(&address, SECRET);
+    app.look(|s| s.know_station_here(here));
+    app.call("radio", json!({"action": "connect", "radio": address}));
+    app.call("receiver", json!({"frequency_hz": 145.5e6, "mode": "NFM"}));
+    app.until("the station is not heard", hears);
+    app.wait(4.0);
+    app.call("rewind", json!({"seconds_ago": 2}));
+    app.until("it stays in the present", |s| {
+        let all = s["radios"].as_array().unwrap();
+        all.iter()
+            .any(|r| r["heard_seconds_ago"].as_f64().is_some_and(|t| t >= 1.0))
+    });
+    app.call("rewind", json!({"seconds_ago": 0}));
+}
+
 #[gpui::test]
 fn says_that_the_password_is_wrong(cx: &mut TestAppContext) {
     let (_shack, address) = shack();
@@ -439,19 +459,22 @@ fn shares_a_station_and_takes_over_the_band(cx: &mut TestAppContext) {
         s["radios"].to_string().contains("SpyServer")
     });
     app.call("receiver", json!({"frequency_hz": 435e6, "mode": "NFM"}));
-    let said = (0..100).any(|_| {
-        app.wait(0.1);
-        app.look(|s| {
-            s.notice
-                .as_ref()
-                .is_some_and(|n| n.0.starts_with("Other moves"))
-        })
-    });
-    assert!(said, "nothing is said about the other device");
     let used = app.call("remote_stations", json!({"search": false}))["in_use"][0].clone();
     assert_eq!(used["band_moved_by"], "Other");
     assert_eq!(used["radios"].as_array().unwrap().len(), 2, "{used}");
-    app.look(Station::press_notice);
+    let said = (0..100).any(|_| {
+        app.wait(0.1);
+        // Pressed at once, before another message takes its place.
+        app.look(|s| {
+            let words = s.notice.as_ref().map(|n| n.0.clone());
+            let is_it = words.is_some_and(|w| w.starts_with("Other moves"));
+            if is_it {
+                s.press_notice();
+            }
+            is_it
+        })
+    });
+    assert!(said, "nothing is said about the other device");
     let moved = (0..100).any(|_| {
         app.wait(0.1);
         (other.status().settings.center - 435e6).abs() < 2e6
@@ -599,4 +622,268 @@ fn shares_nothing_that_is_not_there(cx: &mut TestAppContext) {
         s.toggle(ON);
         assert!(!s.is_on(ON));
     });
+}
+
+#[gpui::test]
+fn switches_the_computer_of_the_station_off(cx: &mut TestAppContext) {
+    let mut app = Running::start(cx, Device::Computer);
+    let refused = app.try_call("shut_down", json!({})).unwrap_err();
+    assert!(refused.contains("fills the screen"), "{refused}");
+    let name = crate::at_station::SHUT_DOWN;
+    let is_found = |s: &Station| s.others().iter().any(|f| f.name == name);
+    assert!(!app.look(|s| is_found(s)));
+    app.look(|s| s.whole_screen = true);
+    assert!(app.look(|s| is_found(s)));
+    app.look(|s| s.ask_shut_down());
+    app.cx.run_until_parked();
+    app.station.update(&mut app.cx, |s, cx| s.answer_yes(cx));
+    let said = app.look(|s| s.notice.clone().unwrap().0);
+    assert_eq!(said, "The computer shuts down");
+    app.call("shut_down", json!({}));
+}
+
+/// The station records, and every device shows it, plays it and tidies up there.
+#[gpui::test]
+fn shows_what_the_station_has_recorded(cx: &mut TestAppContext) {
+    use std::time::{Duration, Instant};
+    let languages = ["English", "Deutsch", "Türkçe"];
+    for (device, language) in Device::ALL.into_iter().zip(languages.into_iter().cycle()) {
+        let server = spy::Server {
+            station: 145.5e6,
+            rate: 2_400_000,
+            range: (24_000_000, 1_700_000_000),
+            fixed: None,
+        };
+        let mut app = Running::start(cx, device);
+        let folder = app.look(|_| crate::config::folder().unwrap());
+        let shack = Shack::start(&Config {
+            name: "Shack".into(),
+            password: SECRET.into(),
+            listen: Ipv4Addr::LOCALHOST.into(),
+            port: 0,
+            findable: false,
+            radios: vec![server.start().0],
+            recordings: Some(folder.join("recordings")),
+            plans: Some(folder.join("plans.json")),
+            file: Some(folder.join("station.toml")),
+            restarts: true,
+            ..Config::default()
+        })
+        .unwrap();
+        let settings = format!("password = \"{SECRET}\"\n");
+        std::fs::write(folder.join("station.toml"), settings).unwrap();
+        let address = format!("station://{}", shack.address());
+        app.call("set", json!({"values": {"Language": language}}));
+        let none = app.try_call("station_recordings", json!({}));
+        assert!(none.unwrap_err().contains("No remote station"));
+        app.look(|s| {
+            s.distant
+                .passwords
+                .insert(address.clone(), SECRET.to_string())
+        });
+        let until = |app: &mut Running, what: &str, done: &dyn Fn(&Value) -> bool| {
+            let limit = Instant::now() + Duration::from_secs(120);
+            loop {
+                let told = app.call("station_recordings", json!({}));
+                if done(&told) {
+                    return told;
+                }
+                assert!(Instant::now() < limit, "{what}: {told:#}");
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        };
+        let told = until(&mut app, "the station says nothing", &|t| {
+            t["now"].is_object()
+        });
+        assert_eq!(told["station"], "Shack");
+        assert!(!told.to_string().contains(SECRET));
+
+        // Two at once, one of them only when there is something.
+        let now = json!({"action": "record", "frequencies_hz": [145.5e6, 145.6e6], "mode": "NFM"});
+        app.call("station_recordings", now);
+        app.look(Station::show_away);
+        app.listen();
+        let growing = |t: &Value| {
+            t["now"]["plans"][0]["running"]["growing"]
+                .as_array()
+                .map(Vec::len)
+        };
+        let told = until(&mut app, "nothing is recorded", &|t| growing(t) == Some(2));
+        let id = told["now"]["plans"][0]["id"].clone();
+        app.wait(0.2);
+        let stop = shown(&mut app, "Stop");
+        let hears = |app: &mut Running, name: &str| {
+            let all = app.heard();
+            assert!(
+                all.iter().any(|n| n.name.starts_with(name)),
+                "{device:?}: {name}: {all:#?}"
+            );
+        };
+        hears(&mut app, &stop);
+        std::thread::sleep(Duration::from_secs(1));
+        app.call("station_recordings", json!({"action": "stop", "id": id}));
+        let told = until(&mut app, "the files are not ready", &|t| {
+            let files = t["files"].as_array();
+            files.is_some_and(|f| f.len() == 2 && f.iter().all(|f| f["grows"] != true))
+        });
+        app.wait(0.2);
+        let play = shown(&mut app, "Play");
+        hears(&mut app, &play);
+
+        // Plans from the fields, with several frequencies.
+        app.look(|s| {
+            s.prepare_plan();
+            s.texts
+                .insert(crate::schedule::FREQUENCY, "145,5, 145.6".into());
+            s.set_option(crate::away::KEPT, crate::away::ONLY_SIGNALS);
+            let result = s.keep_typed_plan();
+            assert!(result.is_ok(), "{result:?}");
+            assert!(s.plans().is_empty());
+        });
+        let planned = until(&mut app, "nothing is planned", &|t| {
+            t["now"]["plans"].as_array().is_some_and(|p| p.len() == 1)
+        });
+        let plan = &planned["now"]["plans"][0];
+        assert_eq!(plan["only_signals"], true, "{plan}");
+        assert_eq!(plan["channels"].as_array().unwrap().len(), 2, "{plan}");
+        app.call(
+            "station_recordings",
+            json!({"action": "remove", "id": plan["id"]}),
+        );
+
+        // Every pass of a satellite, with the orbit that the app knows.
+        app.call("set", json!({"values": {"Grid locator": "KN41"}}));
+        let iss = json!({"action": "record", "satellite": "iss", "frequencies_hz": [145.825e6]});
+        app.call("station_recordings", iss);
+        let told_passes = until(&mut app, "no pass is planned", &|t| {
+            let plans = t["now"]["plans"].as_array().unwrap();
+            let is_it = |p: &Value| p["when"]["satellite"] == 25544 && p["next"].is_number();
+            plans.len() == 1 && is_it(&plans[0])
+        });
+        let plan = &told_passes["now"]["plans"][0];
+        assert_eq!(plan["when"]["satellite"], 25544, "{plan}");
+        assert_eq!(plan["channels"][0]["frequency"], 145.825e6, "{plan}");
+        app.look(Station::show_away);
+        app.wait(0.2);
+        let satellites = shown(&mut app, "Satellites");
+        hears(&mut app, &satellites);
+        // At some hours it passes just now, and would be recorded beside the rest of this.
+        let id = plan["id"].clone();
+        app.call("station_recordings", json!({"action": "remove", "id": id}));
+        until(&mut app, "the passes are still planned", &|t| {
+            t["now"]["plans"].as_array().unwrap().is_empty()
+        });
+
+        // Fetched, played, kept, and gone.
+        let name = told["files"][0]["name"].as_str().unwrap().to_string();
+        app.call(
+            "station_recordings",
+            json!({"action": "play", "file": name}),
+        );
+        let state = app.until("it is not played", |s| !s["playing"].is_null());
+        assert!(
+            state["playing"].to_string().contains("1455")
+                || state["playing"].to_string().contains("1456"),
+            "{}",
+            state["playing"]
+        );
+        app.call(
+            "station_recordings",
+            json!({"action": "keep", "file": name}),
+        );
+        until(&mut app, "it is not kept", &|t| {
+            let files = t["files"].as_array().unwrap();
+            files.iter().any(|f| f["marked"] == true)
+        });
+        app.call(
+            "station_recordings",
+            json!({"action": "settings", "limit_gb": 5, "delete_oldest": true}),
+        );
+        until(&mut app, "the settings are not changed", &|t| {
+            t["now"]["limit"] == 5_000_000_000_u64 && t["now"]["delete_oldest"] == true
+        });
+        // Windows may say late when the file was written to last, and it is not deleted in the first moments after that.
+        let limit = Instant::now() + Duration::from_secs(30);
+        loop {
+            app.call(
+                "station_recordings",
+                json!({"action": "delete", "file": name}),
+            );
+            let told = until(&mut app, "no answer", &|t| !t["last"].is_null());
+            if told["last"]["failed"].is_null() {
+                break;
+            }
+            assert!(Instant::now() < limit, "{told:#}");
+            std::thread::sleep(Duration::from_millis(500));
+        }
+        until(&mut app, "it is not deleted", &|t| {
+            t["files"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|f| f["name"] != name)
+        });
+
+        crate::words::tests::missed();
+        // The owner lets somebody in, who only listens. The code is not for other programs.
+        app.look(Station::show_manage);
+        app.call(
+            "manage_station",
+            json!({"action": "welcome", "text": "Turn it back"}),
+        );
+        let anna = json!({"action": "add", "name": "Anna", "records": true});
+        app.call("manage_station", anna);
+        until(&mut app, "she has no access", &|t| {
+            let told = &t["now"]["station"];
+            told["users"][0]["rights"]["records"] == true
+                && told["users"][0]["rights"]["tunes"] == false
+                && told["users"][0]["code"].is_null()
+                && told["welcome"] == "Turn it back"
+        });
+        app.look(|s| {
+            let user = s.told().unwrap().0["station"]["users"][0].clone();
+            assert!(user["code"].as_str().unwrap().starts_with("Anna/"));
+            // The fields have what the station says.
+            s.follow_manage();
+            assert_eq!(s.text(crate::manage::NAME), "Shack");
+        });
+        app.call("manage_station", json!({"action": "setup", "name": "Hill"}));
+        let changed = |_: &Value| {
+            let text = std::fs::read_to_string(folder.join("station.toml")).unwrap();
+            text.contains("name = \"Hill\"")
+        };
+        until(&mut app, "the settings stay", &changed);
+        app.wait(0.2);
+        let copy = shown(&mut app, "Copy the code");
+        hears(&mut app, &copy);
+        app.press(30, |s| {
+            s.dialog = None;
+            s.show_manage();
+        });
+        app.look(|s| {
+            s.dialog = None;
+            s.show_manage();
+        });
+        app.wait(0.2);
+
+        // Everything on the page and in the window with the times can be pressed, and has a name.
+        app.press(30, |s| {
+            s.dialog = None;
+            s.show_away();
+        });
+        app.look(Station::show_away);
+        app.wait(0.2);
+        app.look(Station::show_schedule);
+        app.wait(0.2);
+        if language != "English" {
+            let mut missed = app.look(|_| crate::words::tests::missed());
+            missed.retain(|t| t.contains(" station") || t.contains("ecord") || t.contains("code"));
+            assert!(missed.is_empty(), "{device:?}: {missed:#?}");
+        }
+    }
+}
+
+/// How this is said in the language of the app.
+fn shown(app: &mut Running, text: &'static str) -> String {
+    app.look(|_| crate::words::t(text).to_string())
 }

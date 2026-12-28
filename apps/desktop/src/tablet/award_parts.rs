@@ -597,7 +597,7 @@ impl Station {
             .child(head)
             .child(lines.flex_1().min_h_0());
         let (left, right) = self.hidden_aside(Wide::Matrix);
-        let arrow =
+        let mut arrow =
             |id: &'static str, sign: &'static str, name: &'static str, on: bool, to: bool| {
                 chip(id, sign, false)
                     .named(name)

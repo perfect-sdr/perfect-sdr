@@ -19,6 +19,7 @@ mod ft8_page;
 mod listen;
 mod log_places;
 mod logbook;
+mod online;
 mod own_awards;
 mod person_card;
 pub mod qsl;
@@ -33,6 +34,7 @@ mod settings;
 mod sheets;
 mod spots;
 mod tools;
+mod weather_page;
 mod welcome;
 
 use std::sync::OnceLock;
@@ -150,6 +152,10 @@ pub enum Sheet {
     PassRecording,
     Orbits,
     LogMore,
+    /// Views, columns, and what is done with the chosen contacts.
+    LogView,
+    LogLayout,
+    LogContact,
     ScanMode,
     PropagationMap,
     WebPages,
@@ -445,7 +451,6 @@ fn two_lines(name: impl Into<SharedString>, about: impl Into<SharedString>) -> D
 }
 
 /// Shows everything about each contact in the list of a computer.
-pub const ALL_COLUMNS: &str = "All columns";
 
 /// The marks at both sides of a value that opens more.
 const MORE: &str = "\u{203a}";
@@ -583,10 +588,12 @@ impl Station {
             (None, Screen::Logbook) => self.logbook_page(cx),
             (None, Screen::Cards) => self.qsl_page(cx),
             (None, Screen::Awards) => self.awards_page(cx),
+            (None, Screen::Online) => self.online_page(cx),
             (None, Screen::Scan) => self.scan_wide(cx),
             (None, Screen::Spots) => self.spots_wide(cx),
             (None, Screen::Sstv) => self.sstv_page(cx),
             (None, Screen::Ft8) => self.ft8_page(cx),
+            (None, Screen::Weather) => self.weather_page(cx),
             (None, Screen::Propagation) => self.propagation_page(cx),
             (None, Screen::Transmit) => self.transmit_page(cx),
         };
@@ -671,6 +678,8 @@ impl Station {
                 .rounded(px(tight(12.0)))
                 .text_size(px(letters(11.5)))
                 .line_height(px(wide(15.0)))
+                // A long name takes two lines in some languages.
+                .text_center()
                 .text_color(rgb(color))
                 .cursor_pointer()
                 .when(on, |d| {
@@ -745,6 +754,10 @@ impl Station {
                 )
             })
             .children(several.then(|| self.callsign_button(cx)))
+            .children(self.whole_screen.then(|| {
+                entry(crate::at_station::SHUT_DOWN, "power", false)
+                    .on_click(Self::act(cx, |s| s.ask_shut_down()))
+            }))
             .child(entry("Search", "zoom", false).on_click(search))
             .child(
                 entry("Settings", "dsp", page == Some(Page::Settings))
@@ -857,6 +870,7 @@ impl Station {
                     "Logbook" => "Logbook tab",
                     "QSL cards" => "QSL cards tab",
                     "Awards" => "Awards tab",
+                    "Online logs" => "Online logs tab",
                     "Scan" => "Scan tab",
                     "DX spots" => "DX spots tab",
                     "SSTV" => "SSTV tab",
@@ -1195,6 +1209,13 @@ impl Station {
             }
             Sheet::Orbits => (Stands::BelowRight("orbits"), 300.0, self.orbits_sheet(cx)),
             Sheet::LogMore => (Stands::BelowRight("log more"), 330.0, self.log_sheet(cx)),
+            Sheet::LogView => (Stands::Below("log view"), 300.0, self.log_view_sheet(cx)),
+            Sheet::LogLayout => (
+                Stands::Below("log layout"),
+                260.0,
+                self.log_layout_sheet(cx),
+            ),
+            Sheet::LogContact => (Stands::Below("contact menu"), 330.0, self.contact_sheet(cx)),
             Sheet::ScanMode => (Stands::Middle, 420.0, self.scan_sheet(cx)),
             Sheet::Cluster => (Stands::Middle, 560.0, self.cluster_sheet(cx)),
             Sheet::SendSpot => (
@@ -1317,7 +1338,12 @@ impl Station {
                 box_.top(px(top)).max_h(px(floor - top))
             }
             _ => {
-                let top = (bottom + 8.0).min(floor - 200.0);
+                // A menu at the pointer is wanted whole.
+                let least = match stands {
+                    Stands::Below("contact menu") => 640.0,
+                    _ => 200.0,
+                };
+                let top = (bottom + 8.0).min(floor - least).max(ceiling);
                 box_.top(px(top)).max_h(px(floor - top))
             }
         };
@@ -1450,6 +1476,10 @@ mod tests {
             (Screen::Satellites, None, Sheet::Passes),
             (Screen::Satellites, None, Sheet::OnMap),
             (Screen::Logbook, None, Sheet::LogMore),
+            (Screen::Logbook, None, Sheet::LogView),
+            (Screen::Logbook, None, Sheet::LogLayout),
+            (Screen::Logbook, None, Sheet::LogContact),
+            (Screen::Logbook, None, Sheet::Filter),
             (Screen::Logbook, None, Sheet::LogPlaces),
             (Screen::Logbook, None, Sheet::LogModes),
             (Screen::Scan, None, Sheet::ScanMode),

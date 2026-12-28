@@ -201,7 +201,7 @@ pub struct Reply {
 }
 
 /// A text as part of an address.
-fn escape(text: &str) -> String {
+pub(super) fn escape(text: &str) -> String {
     let plain = |b: u8| b.is_ascii_alphanumeric() || b"-_.~".contains(&b);
     text.bytes()
         .map(|b| match plain(b) {
@@ -332,7 +332,7 @@ impl Talk<'_> {
             Source::Qrz => ("/xml/current/", read_qrz),
             _ => ("/xml", read_qrzcq),
         };
-        let mut ask = |talk: &mut Self, question: String| {
+        let ask = |talk: &mut Self, question: String| {
             let (status, text) = talk.get(&format!("{path}?{question};agent={program}"), None)?;
             read(&text).ok_or(match status {
                 200 => nonsense(),

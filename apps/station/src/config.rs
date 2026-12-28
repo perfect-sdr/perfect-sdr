@@ -16,6 +16,8 @@ pub const ALL: &str = "all";
 
 /// The file beside that with the settings.
 pub const PLANS: &str = "station-recordings.json";
+/// The file with those whom the owner lets in, beside it.
+pub const USERS: &str = "station-users.json";
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Config {
@@ -36,6 +38,10 @@ pub struct Config {
     pub recordings: Option<PathBuf>,
     /// The file in which the station remembers what it is to record.
     pub plans: Option<PathBuf>,
+    /// Whether the program around it starts it again when the owner asks for that.
+    pub restarts: bool,
+    /// Where this was read from.
+    pub file: Option<PathBuf>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -62,6 +68,8 @@ impl Default for Config {
             tailnet: None,
             recordings: None,
             plans: None,
+            restarts: false,
+            file: None,
         }
     }
 }
@@ -97,6 +105,7 @@ impl Config {
                 let mut config =
                     Self::read(&text).map_err(|e| format!("{}: {e}", path.display()))?;
                 config.plans = Some(path.with_file_name(PLANS));
+                config.file = Some(path.into());
                 if let Some(tailnet) = &mut config.tailnet {
                     tailnet.file = path.with_file_name("station-tailscale.json");
                 }
@@ -106,6 +115,7 @@ impl Config {
                 let mut config = Self::default();
                 config.save(path).map_err(failed)?;
                 config.plans = Some(path.with_file_name(PLANS));
+                config.file = Some(path.into());
                 Ok(config)
             }
             Err(e) => Err(failed(e)),
@@ -188,7 +198,7 @@ tailscale_key = \"\"
         )
     }
 
-    fn read(text: &str) -> Result<Self, String> {
+    pub(crate) fn read(text: &str) -> Result<Self, String> {
         let table: Table = text.parse().map_err(|e: toml::de::Error| e.to_string())?;
         let known = [
             "name",
@@ -251,6 +261,8 @@ tailscale_key = \"\"
                 .filter(|r| !r.trim().is_empty())
                 .map(Into::into),
             plans: None,
+            restarts: false,
+            file: None,
         };
         config.check()?;
         Ok(config)

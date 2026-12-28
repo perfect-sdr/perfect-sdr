@@ -11,6 +11,7 @@ mod cards;
 mod countries;
 mod digital;
 mod everywhere;
+mod forward;
 mod ft8;
 mod logbook;
 mod lookup;
@@ -28,6 +29,7 @@ mod spots;
 mod sync;
 mod tools;
 mod transceiver;
+mod weather;
 mod welcome;
 
 use std::cell::{Cell, RefCell};
@@ -94,7 +96,7 @@ pub fn is_ipad() -> bool {
     IPAD.get()
 }
 
-fn folder(name: &str) -> PathBuf {
+pub fn folder(name: &str) -> PathBuf {
     std::env::temp_dir().join(format!("perfect-sdr-test-{}-{name}", std::process::id()))
 }
 
@@ -290,6 +292,8 @@ impl Running {
                 mute: true,
                 samples,
                 mcp: None,
+                here: None,
+                whole_screen: false,
             };
             Station::new(start, window, cx)
         });

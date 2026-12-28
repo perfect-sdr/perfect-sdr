@@ -11,12 +11,12 @@ use std::time::Duration;
 
 use perfect_sdr_entity::{
     Award, BANDS, Class, Countries, Filter, Known, List, MODES, Proofs, Qso, Row, SATELLITE, Score,
-    Standing, Status, Tally, Way, Worked, band_name, built_in,
+    Standing, Status, Tally, Worked, band_name, built_in,
 };
 use perfect_sdr_logbook::band_of;
 
 use crate::award_lists::{COLUMNS, Made, Matrix, Sort, Thing, View};
-use crate::lookup::{Facts, fetch};
+use crate::lookup::fetch;
 use crate::orbit_data::keep;
 use crate::own::made_as;
 use crate::station::Station;
@@ -154,7 +154,7 @@ pub struct Awards {
     log: RefCell<Option<Rc<Log>>>,
     pub country_data: crate::country_data::Data,
     /// The awards, and what is wrong with files of the person.
-    all: RefCell<Option<Rc<(Vec<Award>, Vec<String>)>>>,
+    pub(crate) all: RefCell<Option<Rc<(Vec<Award>, Vec<String>)>>>,
     /// Ids of the files of the person.
     pub(crate) files: RefCell<Vec<String>>,
     names: RefCell<HashMap<List, Option<Names>>>,
@@ -409,50 +409,6 @@ impl Station {
             self.contact = at;
             self.show(crate::station::Screen::Logbook);
         }
-    }
-
-    /// The words and what they mean for each fact about a callsign that is known.
-    pub fn fact_words(&self, f: &Facts) -> Vec<(&'static str, String)> {
-        let mut all = Vec::new();
-        let mut add = |name, text: String| {
-            if !text.is_empty() {
-                all.push((name, text));
-            }
-        };
-        let number = |n: Option<u8>| n.map_or(String::new(), |n| n.to_string());
-        if f.country.is_empty() {
-            add("Country", "No country in the list has it".into());
-        } else {
-            add("Country", format!("{}, {}", f.country, f.prefix));
-        }
-        add("Continent", f.continent.clone());
-        add("CQ zone", number(f.cq));
-        add("ITU zone", number(f.itu));
-        if let Some(way) = f.way {
-            let about = if f.exact { "" } else { "About " };
-            let words = |w: Way| format!("{:.0} km, {:.0}\u{b0}", w.km, w.bearing);
-            add("Way", format!("{about}{}", words(way)));
-            add("Long way", format!("{about}{}", words(way.long())));
-        }
-        if let Some(p) = f.person.as_deref() {
-            let yes = |known: Option<bool>| match known {
-                Some(true) => "Yes".to_string(),
-                Some(false) => "No".into(),
-                None => String::new(),
-            };
-            add("Grid of the station", p.grid.clone());
-            add("State", p.state.clone());
-            add("County", p.county.clone());
-            add("DOK", p.dok.clone());
-            add("Island", p.iota.clone());
-            add("QSL through", p.manager.clone());
-            add("LoTW", yes(p.lotw));
-            add("eQSL", yes(p.eqsl));
-            add("Bureau", yes(p.bureau));
-        }
-        all.extend(self.country_facts(&f.call));
-        all.extend(self.member_facts(&f.call));
-        all
     }
 
     /// What a contact with a callsign would bring, in words. Empty if it brings nothing new.

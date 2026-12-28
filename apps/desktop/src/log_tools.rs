@@ -4,8 +4,8 @@
 //! contacts, labels, whole backups, and contacts that come from other programs. `log_window.rs` shows it.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
-use std::net::Ipv4Addr;
+use std::collections::{BTreeSet, HashMap};
+use std::net::{Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -14,10 +14,12 @@ use perfect_sdr_logbook::contest::{Again, Session, padded, receive, send};
 use perfect_sdr_logbook::link::{Listener, News, PORTS, Packet, Place as Port};
 use perfect_sdr_logbook::{
     Activity, Backup, Contact as Entry, Fields, Filter, Known, Restore, Stats, activity, adif,
-    cabrillo, fields, is_call, label, new_id, write_safely,
+    cabrillo, fields, is_call, label, new_id, sheet, write_safely,
 };
 
 use crate::files::{self, Folder};
+use crate::forward::{self, Forward};
+use crate::log_import::Arrived;
 use crate::print;
 use crate::records::{Ask, plural, today};
 use crate::station::*;
@@ -60,7 +62,7 @@ pub fn texts() -> impl Iterator<Item = (&'static str, String)> {
         USED,
         LAST_BACKUP,
     ];
-    let empty = TYPED.into_iter().chain(others);
+    let empty = TYPED.into_iter().chain(others).chain(forward::TEXTS);
     empty
         .map(|name| (name, String::new()))
         .chain([(EXCHANGE, "#".into()), (LISTEN_ON, ports)])
@@ -87,6 +89,7 @@ pub fn options() -> impl Iterator<Item = (&'static str, &'static str)> {
         (SHEET, label::SHEETS[0].name),
     ];
     some.into_iter()
+        .chain(forward::OPTIONS)
         .chain(cabrillo::CATEGORIES.into_iter().map(first))
 }
 
@@ -95,6 +98,7 @@ pub fn entries(name: &str) -> Option<Vec<&'static str>> {
         AGAIN => Again::ALL.map(Again::label).to_vec(),
         BY_ITSELF => vec!["Off", "Daily", "Weekly"],
         SHEET => label::SHEETS.map(|s| s.name).to_vec(),
+        name if forward::entries(name).is_some() => return forward::entries(name),
         name => cabrillo::CATEGORIES
             .iter()
             .find(|c| c.0 == name)?
@@ -108,14 +112,17 @@ pub fn entries(name: &str) -> Option<Vec<&'static str>> {
 pub enum Form {
     Adif,
     Xml,
+    /// A table for a spreadsheet.
+    Table,
     Cabrillo,
     For(Activity),
 }
 
 impl Form {
-    pub const ALL: [Form; 6] = [
+    pub const ALL: [Form; 7] = [
         Form::Adif,
         Form::Xml,
+        Form::Table,
         Form::Cabrillo,
         Form::For(Activity::Pota),
         Form::For(Activity::Sota),
@@ -126,6 +133,7 @@ impl Form {
         match self {
             Form::Adif => "ADIF",
             Form::Xml => "ADIF as XML",
+            Form::Table => "Table (CSV)",
             Form::Cabrillo => "Cabrillo",
             Form::For(activity) => activity.label(),
         }
@@ -133,16 +141,20 @@ impl Form {
 }
 
 /// The parts of the window for all this.
-pub const TABS: [&str; 6] = [
+pub const TABS: [&str; 10] = [
     "Statistics",
     "All fields",
     "Change several",
     "Contest log",
     "Files",
     "Other programs",
+    "Columns",
+    "Views and filter",
+    "Import",
+    "New contacts",
 ];
 
-type Cached<K, T> = RefCell<Option<(K, Rc<T>)>>;
+pub type Cached<K, T> = RefCell<Option<(K, Rc<T>)>>;
 
 /// So many backups that were made by themselves are kept.
 const KEPT: usize = 14;
@@ -155,6 +167,8 @@ pub struct Program {
     /// When it was heard last, in seconds since 1970.
     pub heard: f64,
     pub contacts: usize,
+    /// Names in its packets that nobody here has a place for.
+    pub unknown: Vec<String>,
 }
 
 /// Contacts as they were before the last change of many. Those without fields were not there.
@@ -168,7 +182,23 @@ pub struct LogTools {
     pub tab: usize,
     /// Goes up with every change of the logbook.
     pub revision: u64,
-    found: Cached<(u64, String), Vec<bool>>,
+    found: Cached<(u64, String, u64), Vec<bool>>,
+    pub viewed: Cached<(u64, String, u64), Vec<bool>>,
+    pub sorted: Cached<(u64, String, Vec<usize>), Vec<usize>>,
+    pub widths: Cached<(u64, Vec<String>, Vec<usize>), Vec<(String, f32)>>,
+    /// Ids of the contacts that something is done with together.
+    pub chosen: BTreeSet<String>,
+    /// Every touch chooses one more.
+    pub choosing: bool,
+    /// The line of the table that has to be in sight.
+    pub follow: Option<usize>,
+    /// The part of the details that is open, and the group of fields in the form.
+    pub detail: usize,
+    pub group: Option<&'static str>,
+    /// Own fields that are in the form.
+    pub own_fields: Vec<&'static str>,
+    /// What came with a file and is not in the logbook yet.
+    pub arrived: Option<Arrived>,
     stats: Cached<(u64, Vec<usize>), Stats>,
     contest: Cached<(u64, String), Vec<Entry>>,
     /// Name of the field that is being changed.
@@ -176,14 +206,17 @@ pub struct LogTools {
     before: Option<Before>,
     links: Vec<Listener>,
     listens_on: Option<Vec<Port>>,
+    /// When they are to be opened, as the ports may not be free yet.
+    links_at: u64,
     /// Why some of the ports do not work.
     pub link_problem: String,
-    news: Arc<Mutex<Vec<Packet>>>,
+    news: Arc<Mutex<Vec<(SocketAddr, Packet)>>>,
     pub programs: Vec<Program>,
     /// Contacts that another program deleted. Some do so just before they send the same one with changes.
     gone: HashMap<String, Fields>,
     /// Ids that another program uses for contacts that were here under another id.
     same: HashMap<String, String>,
+    pub forward: Forward,
     printers: Arc<Mutex<Vec<String>>>,
 }
 
@@ -193,12 +226,16 @@ impl LogTools {
         printers.unwrap_or_else(PoisonError::into_inner).clone()
     }
 
+    pub fn listens_at(&self, port: u16) -> bool {
+        self.links.iter().any(|l| l.address.port() == port)
+    }
+
     pub fn can_undo(&self) -> Option<&str> {
         self.before.as_ref().map(|b| b.what.as_str())
     }
 }
 
-fn cached<K: PartialEq, T>(cache: &Cached<K, T>, key: K, make: impl FnOnce() -> T) -> Rc<T> {
+pub fn cached<K: PartialEq, T>(cache: &Cached<K, T>, key: K, make: impl FnOnce() -> T) -> Rc<T> {
     let mut cache = cache.borrow_mut();
     if let Some((_, value)) = cache.as_ref().filter(|c| c.0 == key) {
         return value.clone();
@@ -264,16 +301,32 @@ impl Station {
     /// Which contacts what is typed into the search finds.
     pub fn found_contacts(&self) -> Rc<Vec<bool>> {
         let text = self.text("Search").trim().to_string();
-        let key = (self.log.revision, text);
+        // The last hours are other ones after a while.
+        let moment = if text.contains("last:") {
+            (now() / 600.0) as u64
+        } else {
+            0
+        };
+        let key = (self.log.revision, text, moment);
         cached(&self.log.found, key, || self.find(self.text("Search")))
     }
 
     pub fn find(&self, text: &str) -> Vec<bool> {
         let filter = Filter::read(text);
-        let plain = filter.is_plain();
+        // The newest are first.
+        let mut left = filter.newest.unwrap_or(usize::MAX);
+        let mut seen = std::collections::HashSet::new();
+        let mut is_first = |c: &crate::records::Contact| {
+            let entry = self.entry(&c.id);
+            let value = entry.and_then(|e| filter.value_of_each(&e));
+            value.is_some_and(|v| seen.insert(v))
+        };
         let fits = |c: &crate::records::Contact| {
-            filter.fits_words(&c.words)
-                && (plain || self.entry(&c.id).is_some_and(|e| filter.fits_fields(&e)))
+            let fits = left > 0
+                && filter.fits(&c.words, || self.entry(&c.id))
+                && (!filter.is_each() || is_first(c));
+            left -= usize::from(fits);
+            fits
         };
         self.contacts.iter().map(fits).collect()
     }
@@ -333,13 +386,8 @@ impl Station {
 
     // Many at once
 
-    fn ids_shown(&self) -> Vec<String> {
-        let shown = self.contacts_shown().into_iter();
-        shown.map(|i| self.contacts[i].id.clone()).collect()
-    }
-
     pub fn ask_change_many(&mut self) {
-        let ids = self.ids_shown();
+        let ids = self.log_ids();
         let value = self.text(CHANGED_TO).trim().to_string();
         let checked = field_named(self.text(CHANGED)).and_then(|name| {
             let value = fields::check(&name, &value)?;
@@ -355,7 +403,7 @@ impl Station {
     }
 
     pub fn ask_delete_many(&mut self) {
-        match self.ids_shown() {
+        match self.log_ids() {
             ids if ids.is_empty() => self.say("There is no contact in the list"),
             ids => self.ask(Ask::DeleteMany(ids)),
         }
@@ -389,6 +437,38 @@ impl Station {
             });
         }
         Ok(format!("{what} changed"))
+    }
+
+    /// Changes each of these contacts, with one step back for all of them.
+    pub fn fill_many(
+        &mut self,
+        ids: &[String],
+        what: &str,
+        mut fill: impl FnMut(&str, &mut Entry),
+    ) -> Result<String, String> {
+        let (mut before, mut after) = (Vec::new(), Vec::new());
+        for id in ids {
+            let Some(old) = self.entry(id) else { continue };
+            let mut entry = old.clone();
+            fill(id, &mut entry);
+            if entry != old {
+                entry.compare_with(&old);
+                before.push((id.clone(), Some(old.fields)));
+                after.push((id.clone(), entry));
+            }
+        }
+        if after.is_empty() {
+            return Err("Nothing is missing there".into());
+        }
+        let words = format!("{what} in {}", plural(after.len(), "contact"));
+        self.save_entries(after)?;
+        self.note_before(words.clone(), before);
+        Ok(format!("{words} changed"))
+    }
+
+    /// Notes how contacts were before, for one step back. Those without fields were not there.
+    pub fn note_before(&mut self, what: String, contacts: Vec<(String, Option<Fields>)>) {
+        self.log.before = Some(Before { what, contacts });
     }
 
     pub fn delete_many(&mut self, ids: &[String]) -> Result<String, String> {
@@ -647,6 +727,7 @@ impl Station {
                 named("adx"),
                 adif::export_xml(&entries(), version, &created),
             )],
+            Form::Table => vec![(named("csv"), sheet::write(&entries()))],
             Form::Cabrillo => {
                 let name = format!("{own} {} {}", self.contest_id(), date());
                 vec![((name, "log".into()), self.cabrillo()?)]
@@ -681,7 +762,10 @@ impl Station {
     }
 
     pub fn save_files(&mut self, form: Form) {
-        let result = self.write_files(form, &self.contacts_shown());
+        let ids: BTreeSet<String> = self.log_ids().into_iter().collect();
+        let mut places = self.contacts_shown();
+        places.retain(|i| ids.contains(&self.contacts[*i].id));
+        let result = self.write_files(form, &places);
         self.tell(result.map(|r| r.0));
     }
 
@@ -846,6 +930,13 @@ impl Station {
                 format!("\"{text}\" is no address of a group. Write it like this: 224.0.0.73")
             })?),
         };
+        let at = match self.text(forward::LISTEN_AT).trim() {
+            _ if !ALONE && !self.is_on(OPEN) => Ipv4Addr::LOCALHOST,
+            "" => Ipv4Addr::UNSPECIFIED,
+            text => text.parse::<Ipv4Addr>().map_err(|_| {
+                format!("{text} is no address of this computer. Write it like this: 192.168.1.5")
+            })?,
+        };
         let words = self.text(LISTEN_ON).split([' ', ',', ';']);
         let mut ports = Vec::new();
         for word in words.filter(|w| !w.is_empty()) {
@@ -853,11 +944,7 @@ impl Station {
             let port = port.ok_or(format!(
                 "\"{word}\" is no port. Write them like this: 2237 2333"
             ))?;
-            let place = Port {
-                port,
-                open: ALONE || self.is_on(OPEN),
-                group,
-            };
+            let place = Port { port, at, group };
             if !ports.contains(&place) {
                 ports.push(place);
             }
@@ -867,43 +954,73 @@ impl Station {
 
     fn follow_links(&mut self) {
         // Not after every letter that is typed.
-        if ![LISTEN_ON, GROUP].map(Some).contains(&self.editing) {
+        if ![LISTEN_ON, GROUP, forward::LISTEN_AT]
+            .map(Some)
+            .contains(&self.editing)
+        {
             let wanted = self.wanted_ports();
             let (wanted, problem) = match wanted {
                 Ok(wanted) => (wanted, String::new()),
                 Err(e) => (Vec::new(), e),
             };
-            if self.log.listens_on.as_ref() != Some(&wanted) {
+            let changed = self.log.listens_on.as_ref() != Some(&wanted);
+            if changed {
+                // The ones before need a moment to let go of their ports.
+                self.log.links_at = match self.log.links.is_empty() {
+                    true => self.ticks,
+                    false => self.ticks + 20,
+                };
                 self.log.links.clear();
-                let mut problems = vec![problem.clone()];
+                self.log.listens_on = Some(wanted.clone());
+            }
+            if self.ticks >= self.log.links_at {
+                let mut problems = vec![problem];
                 for place in &wanted {
+                    if let Some(link) = self
+                        .log
+                        .links
+                        .iter()
+                        .find(|l| l.address.port() == place.port)
+                    {
+                        problems.extend(link.problem());
+                        continue;
+                    }
                     let news = self.log.news.clone();
-                    let tell = move |packet| {
+                    let tell = move |from, packet| {
                         let mut news = news.lock().unwrap_or_else(PoisonError::into_inner);
                         // The app reads them many times a second. If it does not, something else is wrong.
                         if news.len() < 10_000 {
-                            news.push(packet);
+                            news.push((from, packet));
                         }
                     };
                     match Listener::start(place, tell) {
-                        Ok(link) => self.log.links.push(link),
-                        Err(e) => problems.push(e),
+                        Ok(link) => {
+                            problems.extend(link.problem());
+                            self.log.links.push(link);
+                        }
+                        Err(e) => {
+                            problems.push(e);
+                            // The other program may be closed some time.
+                            self.log.links_at = self.ticks + 80;
+                        }
                     }
                 }
                 problems.retain(|p| !p.is_empty());
                 self.log.link_problem = problems.join(". ");
-                self.log.listens_on = Some(wanted);
-            } else if !problem.is_empty() {
-                self.log.link_problem = problem;
             }
         }
+        // What was changed here goes to all, before something new comes from one of them.
+        self.forward_contacts(None);
         let news = {
             let mut news = self.log.news.lock().unwrap_or_else(PoisonError::into_inner);
             std::mem::take(&mut *news)
         };
-        for packet in news {
+        for (from, packet) in news {
+            let program = packet.program.clone();
             self.hear_program(packet);
+            self.forward_contacts(Some((from, &program)));
         }
+        self.follow_awaited_grids();
     }
 
     pub fn link_words(&self) -> String {
@@ -940,18 +1057,27 @@ impl Station {
                 Err(e) => _ = self.tell(Err(format!("{}: {e}", packet.program))),
             }
         }
+        let unknown = packet.unknown;
         let name: String = packet.program.chars().take(40).collect();
         let programs = &mut self.log.programs;
         match programs.iter().position(|p| p.name == name) {
             Some(place) => {
                 programs[place].heard = now();
                 programs[place].contacts += count;
+                let known = &mut programs[place].unknown;
+                for name in unknown {
+                    // There must be an end to these, too.
+                    if known.len() < 40 && !known.contains(&name) {
+                        known.push(name);
+                    }
+                }
             }
             // Names come from the network, so there must be an end to them.
             None if programs.len() < 20 => programs.push(Program {
                 name,
                 heard: now(),
                 contacts: count,
+                unknown,
             }),
             None => {}
         }
@@ -962,15 +1088,11 @@ impl Station {
         id: Option<String>,
         mut new: Entry,
     ) -> Result<Option<String>, String> {
-        let own = self.text("Callsign").trim().to_uppercase();
-        if new.get("STATION_CALLSIGN").is_empty() {
-            new.set("STATION_CALLSIGN", &own);
-        }
-        if new.get("MY_GRIDSQUARE").is_empty() && new.get("STATION_CALLSIGN") == own {
-            new.set("MY_GRIDSQUARE", self.text("Grid locator"));
-        }
         let call = new.get("CALL").to_string();
-        let named = id.map(|id| self.log.same.get(&id).cloned().unwrap_or(id));
+        let named = id.map(|id| match self.log.same.get(&id) {
+            Some(same) => same.clone(),
+            None => self.id_of_received(id),
+        });
         if let Some(id) = &named {
             let before = self.entry(id);
             let known = before.is_some();
@@ -980,7 +1102,7 @@ impl Station {
             }) {
                 // What was added here stays.
                 let mut entry = before.clone();
-                entry.fields.extend(new.fields);
+                forward::take_over(&mut entry, new);
                 if known && entry == before {
                     return Ok(None);
                 }
@@ -1008,7 +1130,10 @@ impl Station {
             self.save_entries(vec![(same, entry)])?;
             return Ok(Some(format!("{call} is complete now")));
         }
-        self.save_entries(vec![(named.unwrap_or_else(new_id), new)])?;
+        let id = named.unwrap_or_else(new_id);
+        self.complete_received(&id, &mut new);
+        self.fill_new(&mut new);
+        self.save_entries(vec![(id, new)])?;
         Ok(Some(format!("{call} is in the logbook")))
     }
 
@@ -1065,7 +1190,7 @@ pub const HELP: &[(&str, &str)] = &[
     ),
     (
         "Search the logbook",
-        "Words are looked for in callsign, name, grid, satellite and comment. With a colon you look into a field: band:20m,40m, mode:cw, date:2026-12, date>=2026-05, call:DL*, name:, is:confirmed, pota:*. Nothing after the colon finds contacts where it is empty, a star those where it is not. A minus in front means the opposite.",
+        "Words are looked for in callsign, name, grid, satellite and comment. With a colon you look into a field: band:20m,40m, mode:cw, date:2026-12, date>=2026-05, call:DL*, name:, is:confirmed, pota:*. Nothing after the colon finds contacts where it is empty, a star those where it is not. each:country leaves the latest contact for each country, each:country,band for each country on each band. A minus in front means the opposite.",
     ),
     (
         "Statistics",

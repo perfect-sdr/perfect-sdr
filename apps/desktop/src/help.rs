@@ -9,6 +9,10 @@ const TEXTS: &[(&str, &str)] = &[
         "What your logbook has of awards: countries, zones, states, squares, islands, parks and summits. The number is what is confirmed. Choose an award to see its totals, and click a number to see what is behind it. Beside the awards there is a table of all countries, and the place for your own awards.",
     ),
     (
+        "Online logs tab",
+        "What each online logbook has of your contacts. Choose a service, then a list: what is not there yet, what it refused and why, what is only there, and what is confirmed. Click a contact to see it in the logbook.",
+    ),
+    (
         "Look up",
         "Type a callsign to see its country, zones, distance and bearing, and with a callbook also name, address, license and more. It also tells what would be new for you and on which bands you worked the station and its country.",
     ),
@@ -1008,7 +1012,55 @@ const TEXTS: &[(&str, &str)] = &[
     ),
     (
         "Scheduled MHz",
-        "The frequency on the air. Your radio has to reach it.",
+        "The frequency on the air. Your radio has to reach it. For a remote station it may be several with spaces between them.",
+    ),
+    (
+        "Recordings at a station",
+        "What your station at home records by itself, also while no app is connected. Listen to it, fetch it or delete it here.",
+    ),
+    (
+        "Record at the station",
+        "Everything makes one long recording. Only when somebody talks leaves out silence, and each signal becomes a file of its own.",
+    ),
+    (
+        "Most space at the station",
+        "The recordings never take more than this. There is always some space left on the disk for the computer itself.",
+    ),
+    (
+        "Passes at the station",
+        "The station records these satellites each time they pass, and follows their shift. Passes lower than Lowest pass in the settings are left out. It loads the orbits by itself.",
+    ),
+    (
+        "Shut down",
+        "Switches this computer off, so that it can be unplugged. The station finishes its recordings first.",
+    ),
+    (
+        "Manage a station",
+        "Below a station on the page Remote access, its owner sees who else may use it, writes the welcome text, reads what the station has written down, updates it, and starts it again.",
+    ),
+    (
+        "Welcome text of the station",
+        "Everybody reads it who connects to the station, such as which antenna is on it.",
+    ),
+    (
+        "Name of the station",
+        "How the station is called in the apps. It counts after the station has started again.",
+    ),
+    (
+        "Receivers of the station",
+        "all is every receiver on USB, also one that is plugged in later. Otherwise the addresses of the receivers with spaces between them, for example usb:00000001 or sdr://192.168.1.20:5555. The first one is the usual one. The names on USB are shown by perfect-sdr-station --sticks.",
+    ),
+    (
+        "Tailscale at the station",
+        "Reaches the station from everywhere with your own Tailscale account, without opening a port. After the restart a button opens the page to sign in.",
+    ),
+    (
+        "People at the station",
+        "Each person gets a code of their own instead of your password. Everybody may listen, and tune inside the band that is received. You choose if they may also move the band for all, use the recordings, and transmit. Transmitting still has to be allowed at the station itself after each start.",
+    ),
+    (
+        "When the station is full",
+        "Stop records nothing more until there is space. Delete the oldest makes space, but never touches the ones with a star.",
     ),
     (
         "Scheduled mode",
@@ -1292,7 +1344,7 @@ const TEXTS: &[(&str, &str)] = &[
     ),
     (
         "List of weather satellites",
-        "Meteor-M2 4, which sends weather pictures. The app can record them but not draw them.",
+        "Meteor-M2 3 and Meteor-M2 4. The Weather screen draws the pictures they send.",
     ),
     (
         "List of space stations",
@@ -1408,9 +1460,14 @@ pub fn text(key: &str) -> &'static str {
         .chain(crate::ft8::needed::HELP)
         .chain(crate::members::HELP)
         .chain(crate::country_data::HELP)
+        .chain(crate::weather::HELP)
         .chain(crate::ft8::send::HELP)
         .chain(crate::online_logs::HELP)
         .chain(crate::log_tools::HELP)
+        .chain(crate::forward::HELP)
+        .chain(crate::log_table::HELP)
+        .chain(crate::log_form::HELP)
+        .chain(crate::log_import::HELP)
         .chain(crate::transceiver::HELP)
         .chain(crate::digital::HELP)
         .chain(crate::outgoing::HELP)

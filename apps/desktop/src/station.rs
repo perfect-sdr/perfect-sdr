@@ -23,6 +23,8 @@ use perfect_sdr_engine::{
 use perfect_sdr_orbit::Location;
 
 use crate::address::{self, Finder};
+use crate::at_station::Here;
+use crate::away::{self, Away};
 use crate::borders::{Border, Pull};
 use crate::cards::{self, Cards};
 use crate::catalog::{self, Catalog};
@@ -33,6 +35,7 @@ use crate::correct;
 use crate::files::{self, Folder};
 use crate::keep::Defaults;
 use crate::layouts;
+use crate::log_form::belongs;
 use crate::log_tools::{self, LogTools};
 use crate::mcp;
 use crate::measure::Measuring;
@@ -625,24 +628,30 @@ pub enum Screen {
     Sstv,
     /// FT8 and FT4.
     Ft8,
+    /// Pictures of weather satellites.
+    Weather,
     Logbook,
     Cards,
     Awards,
+    /// What the online logbooks have, and what they do not have yet.
+    Online,
     Transmit,
     Spots,
 }
 
 impl Screen {
-    pub const ALL: [Screen; 11] = [
+    pub const ALL: [Screen; 13] = [
         Screen::Receive,
         Screen::Scan,
         Screen::Satellites,
         Screen::Propagation,
         Screen::Sstv,
         Screen::Ft8,
+        Screen::Weather,
         Screen::Logbook,
         Screen::Cards,
         Screen::Awards,
+        Screen::Online,
         Screen::Transmit,
         Screen::Spots,
     ];
@@ -655,9 +664,11 @@ impl Screen {
             Screen::Propagation => "Propagation",
             Screen::Sstv => "SSTV",
             Screen::Ft8 => "FT8",
+            Screen::Weather => "Weather",
             Screen::Logbook => "Logbook",
             Screen::Cards => "QSL cards",
             Screen::Awards => "Awards",
+            Screen::Online => "Online logs",
             Screen::Transmit => "Transmit",
             Screen::Spots => "DX spots",
         }
@@ -729,9 +740,15 @@ pub const FORM: [&str; 12] = [
 pub const SENT_MHZ: &str = "Sent on MHz";
 
 /// Switches that are on at the start.
-pub const ON: [&str; 33] = [
+pub const ON: [&str; 39] = [
+    crate::log_table::DETAILS,
+    crate::log_import::PLACES,
+    crate::log_form::SOLAR,
+    crate::log_form::MINE,
+    crate::log_form::PLACES,
     crate::ft8::send::LOG,
     crate::lookup::ITSELF,
+    crate::forward::ADDS,
     "Controls",
     beside::LOG,
     beside::SEND,
@@ -778,7 +795,7 @@ pub const RECORDINGS: [&str; 2] = ["Record audio", "Record spectrum"];
 
 /// Whether this text is never shown as it is.
 pub fn is_secret(name: &str) -> bool {
-    let mut all = sync::SECRETS.into_iter().chain(online_logs::SECRETS);
+    let mut all = sync::SECRETS.into_iter().chain(online_logs::secrets());
     all.any(|s| s == name)
 }
 
@@ -809,6 +826,10 @@ pub struct Start {
     pub samples: bool,
     /// Port of the MCP server, if it runs even when it is off in the settings.
     pub mcp: Option<u16>,
+    /// The station that runs on this computer.
+    pub here: Option<Here>,
+    /// There is no desktop, only the app.
+    pub whole_screen: bool,
 }
 
 pub struct Station {
@@ -818,6 +839,8 @@ pub struct Station {
     /// The main window is to fill the screen but does not yet. The system does that later, or not at all while the
     /// screen is locked, which must not count as a wish for a normal window.
     pub opens_full: bool,
+    /// There is no desktop, only the app.
+    pub whole_screen: bool,
     /// Whether there are radios that make up their signals.
     pub samples: bool,
     pub radios: Vec<Radio>,
@@ -866,6 +889,7 @@ pub struct Station {
     /// A picture of the main window is to be saved.
     pub photo: bool,
     pub pictures: crate::sstv::Pictures,
+    pub weather: crate::weather::WeatherPictures,
     pub ft8: crate::ft8::Ft8,
     /// What is read from data, see `digital.rs`.
     pub digital: crate::digital::Desk,
@@ -929,6 +953,8 @@ pub struct Station {
     pub directory: Directory,
     /// Stations somewhere else, see `remote.rs`.
     pub distant: Remote,
+    pub away: Away,
+    pub manage: crate::manage::Manage,
     pub streets: Streets,
     pub propagation: Propagation,
     pub transponder: Transponder,
@@ -1163,6 +1189,10 @@ impl Station {
                 (crate::awards::AWARD, "dxcc".into()),
                 (remote::ADDRESS, String::new()),
                 (remote::PASSWORD, String::new()),
+                (crate::manage::WELCOME, String::new()),
+                (crate::manage::NEW, String::new()),
+                (crate::manage::NAME, String::new()),
+                (crate::manage::RADIOS, String::new()),
                 (crate::tailscale::SERVER, String::new()),
                 (crate::sharing::RADIO, String::new()),
             ])
@@ -1171,6 +1201,7 @@ impl Station {
             .chain(crate::lookup::texts())
             .collect(),
             opens_full: start.config.main.as_ref().is_some_and(|p| p.full),
+            whole_screen: start.whole_screen,
             config: start.config,
             written: None,
             samples: start.samples,
@@ -1207,6 +1238,7 @@ impl Station {
             photo: false,
             ft8: Default::default(),
             pictures: Default::default(),
+            weather: Default::default(),
             digital: Default::default(),
             outgoing: Default::default(),
             morse_large: false,
@@ -1239,6 +1271,7 @@ impl Station {
                 (schedule::MODE, "NFM"),
                 (schedule::RECORD, "Sound"),
                 (schedule::REPEAT, "Once"),
+                (away::KEPT, away::EVERYTHING),
                 ("Audio format", "FLAC"),
                 (rewind::KEEP, "1 min"),
                 (rewind::LEAD, "5 s"),
@@ -1247,6 +1280,7 @@ impl Station {
                 (transmit::WAY, transmit::SAME),
                 (sync::PLACE, sync::HERE),
                 (online_logs::WHICH, "LoTW"),
+                (online_logs::lists::LIST, online_logs::lists::NOT_THERE),
                 (transceiver::WAY, transceiver::HAMLIB),
                 (transceiver::FOLLOW, "Off"),
                 (crate::lookup::WAY, crate::lookup::HAMQTH),
@@ -1278,6 +1312,7 @@ impl Station {
                 ("Band", "All"),
                 ("Contact mode", "All"),
                 (crate::ft8::PROTOCOL, "FT8"),
+                (crate::weather::VIEW, crate::weather::VIEWS[0]),
                 (crate::ft8::SHOWN, "All"),
                 (crate::ft8::send::CALL, "All"),
                 ("Card state", "All"),
@@ -1326,6 +1361,8 @@ impl Station {
             finder: Finder::default(),
             directory: Directory::default(),
             distant: Remote::default(),
+            away: Away::default(),
+            manage: Default::default(),
             streets: Streets::default(),
             propagation: Propagation::new(),
             transponder: Transponder::default(),
@@ -1373,6 +1410,8 @@ impl Station {
         station.texts.extend(crate::members::texts());
         station.texts.extend(crate::country_data::texts());
         station.texts.extend(crate::ft8::needed::texts());
+        station.texts.extend(crate::log_table::texts());
+        station.texts.extend(crate::log_form::texts());
         station.texts.extend(crate::ready::texts());
         let words = (crate::sstv_send::WORDS, "{mycall}".to_string());
         station.texts.extend([words]);
@@ -1381,14 +1420,23 @@ impl Station {
         station.options.extend(crate::own_awards::options());
         station.options.extend(crate::country_data::options());
         station.options.extend(crate::ft8::needed::options());
+        station.options.extend(crate::log_table::options());
+        station.options.insert(
+            crate::log_import::TWICE,
+            crate::log_import::twice_entries()[0],
+        );
         station.reload_cards();
         station.defaults = station.defaults();
         station.restore();
         station.start_sound();
         station.load_accounts();
+        if let Some(here) = start.here {
+            station.know_station_here(here);
+        }
         station.load_online_logs();
         station.follow_journal();
         station.list_records();
+        station.count_contacts();
         if start.mcp.is_some() || station.config.mcp {
             station.serve(true);
         }
@@ -1597,6 +1645,7 @@ impl Station {
         if std::mem::take(&mut self.open_recordings) {
             let folder = match self.screen {
                 Screen::Sstv => crate::sstv::folder().unwrap_or_default(),
+                Screen::Weather => crate::weather::folder().unwrap_or_default(),
                 _ => self.recordings_folder(),
             };
             match std::fs::create_dir_all(&folder) {
@@ -1615,6 +1664,7 @@ impl Station {
         self.follow_recordings();
         self.follow_phone();
         self.follow_pictures(cx);
+        self.follow_weather(cx);
         self.follow_ft8();
         self.arrange_windows(cx);
         // Whatever changed, by whichever way, is on the disk within two seconds, also if the app is killed then.
@@ -2147,6 +2197,7 @@ impl Station {
             words::CHOICE => self.use_language(),
             own::LOGGED_AS => self.choose_shown(),
             crate::lookup::WAY => self.choose_old_service(),
+            crate::log_import::TWICE => self.weigh_import(),
             "Speed" => {
                 let time = self.row_time();
                 self.radios
@@ -2301,6 +2352,7 @@ impl Station {
         // Quitting does not drop the engines.
         (0..RECORDINGS.len()).for_each(|i| self.stop_recording(i));
         self.keep_unfinished_pictures(None);
+        self.keep_unfinished_weather(None);
         self.radios.clear();
         self.transceiver.close();
         self.antenna.close();
@@ -2633,6 +2685,7 @@ impl Station {
 
     pub fn disconnect(&mut self, device: usize) {
         self.keep_unfinished_pictures(Some(device));
+        self.keep_unfinished_weather(Some(device));
         self.note_radios();
         if let Some(kept) = self.config.radios.get_mut(device) {
             kept.connected = false;
@@ -2855,7 +2908,7 @@ impl Station {
         let Some(heard) = self.audible(rx.device).filter(|r| r.id != rx.id) else {
             return false;
         };
-        if !matches!(self.place(), Screen::Sstv | Screen::Ft8)
+        if !matches!(self.place(), Screen::Sstv | Screen::Ft8 | Screen::Weather)
             || radio.is_recording()
             || radio.left.is_some()
         {
@@ -3501,9 +3554,18 @@ impl Station {
                 "enter" => {
                     self.editing = None;
                     match field {
-                        _ if FORM.contains(&field) => self.save_contact(),
+                        crate::log_table::LAYOUT_NAME => self.save_typed_log_layout(),
+                        crate::log_table::VIEW_NAME => self.save_typed_view(),
+                        _ if crate::log_table::is_filter(field) => self.use_filter(),
+                        crate::log_form::GIVEN_FIELD | crate::log_form::GIVEN_VALUE => {
+                            self.give_typed()
+                        }
+                        _ if belongs(field) => self.save_contact(),
                         "Memory name" => self.rename_memory(),
                         log_tools::VALUE => self.save_log_field(),
+                        crate::manage::WELCOME => self.save_welcome(),
+                        crate::manage::NEW => self.add_person(),
+                        crate::manage::NAME | crate::manage::RADIOS => self.save_setup(),
                         log_tools::NEW_FIELD => self.add_own_field(),
                         log_tools::HEARD => self.add_contest_line(),
                         own::NEW => self.add_typed_callsign(),
@@ -3513,7 +3575,7 @@ impl Station {
                         crate::phone::NEW | crate::phone::PORT => self.connect_typed(),
                         layouts::NAME => self.save_typed_layout(),
                         cards::NAME => self.card_name_typed(),
-                        _ if schedule::FIELDS.contains(&field) => self.add_typed_plan(),
+                        _ if schedule::FIELDS.contains(&field) => _ = self.add_typed_plan(),
                         _ if crate::country_data::FORM.iter().any(|f| f.0 == field) => {
                             self.save_special()
                         }
@@ -3533,14 +3595,14 @@ impl Station {
                     }
                     return;
                 }
-                "tab" if let Some(place) = FORM.iter().position(|f| *f == field) => {
-                    let place = there.iter().position(|f| *f == FORM[place]).unwrap_or(0);
+                "tab" if belongs(field) => {
+                    let place = there.iter().position(|f| *f == field).unwrap_or(0);
                     self.editing = reader::beside(&there, place, key.modifiers.shift);
                 }
                 "tab" if let Some(place) = schedule::FIELDS.iter().position(|f| *f == field) => {
                     self.editing = reader::beside(&schedule::FIELDS, place, key.modifiers.shift);
                 }
-                "escape" if self.changing.is_some() && FORM.contains(&field) => {
+                "escape" if self.changing.is_some() && belongs(field) => {
                     self.editing = None;
                     self.clear_form();
                     return;
@@ -3634,6 +3696,9 @@ impl Station {
         }
         let key = &event.keystroke;
         if key.modifiers.secondary(cx) {
+            if self.screen == Screen::Logbook && self.dialog.is_none() && self.log_key(event, cx) {
+                return;
+            }
             if key.key == "l" {
                 self.start_contact();
             }
@@ -3656,6 +3721,9 @@ impl Station {
             return;
         }
         if self.dialog.is_some() {
+            return;
+        }
+        if self.screen == Screen::Logbook && self.log_key(event, cx) {
             return;
         }
         if self.quick_begins(key) {

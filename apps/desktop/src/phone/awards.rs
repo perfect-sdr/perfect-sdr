@@ -51,14 +51,13 @@ impl Station {
         let options = self.award_options_button(cx);
         let title = self.small_title("Awards", Some(options), cx);
         if view == COUNTRIES {
-            // `countries_page` of `countries.rs` goes in here.
-            let countries = self.award("dxcc").map(|a| self.award_matrix_phone(&a, cx));
+            let countries = self.countries_phone(cx);
             return column()
                 .flex_1()
                 .min_h_0()
                 .child(title)
                 .child(views)
-                .children(countries)
+                .child(countries)
                 .into_any_element();
         }
         let filter = self.award_filter();
@@ -494,6 +493,7 @@ impl Station {
         let each = Self::entries(EACH).into_iter().map(|e| {
             chip(e, e, e == view.each).on_click(Self::act(cx, move |s| s.set_option(EACH, e)))
         });
+        let each: Vec<_> = each.collect();
         let every = count > 0 && count == list.len();
         let all = chip("all contacts", "Choose all", every)
             .on_click(Self::act(cx, Self::choose_all_award_contacts));
@@ -843,7 +843,7 @@ impl Station {
     }
 
     /// Opens the page of a contact.
-    pub(super) fn open_logged(&mut self, id: &str) {
+    pub fn open_logged(&mut self, id: &str) {
         if let Some(index) = self.contacts.iter().position(|c| c.id == id) {
             self.open_contact(index);
         }

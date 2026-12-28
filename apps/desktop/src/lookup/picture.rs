@@ -77,7 +77,7 @@ impl Station {
         all.find(|p| p.0 == url).map(|p| &p.1)
     }
 
-    pub(super) fn follow_pictures(&mut self) -> bool {
+    pub(super) fn follow_station_pictures(&mut self) -> bool {
         let mut changed = false;
         for (_, picture) in &mut self.lookup.pictures {
             let Picture::Loading(waits) = picture else {
@@ -100,7 +100,7 @@ impl Station {
         }
         if self.is_on(ALWAYS)
             && let Some(call) = self.lookup.shown.clone()
-            && let Some(found) = self.found(&call)
+            && let Some(found) = self.found_person(&call)
             && !found.person.picture.is_empty()
             && self.station_picture(&found.person.picture).is_none()
         {

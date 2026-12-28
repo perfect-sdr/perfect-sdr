@@ -155,6 +155,12 @@ impl Link {
         self.mouth.clone()
     }
 
+    /// Whether the other side is on this computer.
+    pub fn is_here(&self) -> bool {
+        let ends = (self.stream.peer_addr(), self.stream.local_addr());
+        matches!(ends, (Ok(there), Ok(here)) if there.ip() == here.ip())
+    }
+
     pub fn say(&self, message: Message) {
         self.mouth.say(message);
     }

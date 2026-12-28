@@ -30,7 +30,7 @@ fn written(found: &Found) -> f64 {
 }
 
 /// `2026-12-26` as `Sat 26 Dec`, with the word for a day that is near.
-fn date_words(date: &str, now: f64) -> String {
+pub fn date_words(date: &str, now: f64) -> String {
     const MONTHS: [&str; 12] = [
         "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
     ];
@@ -99,6 +99,25 @@ impl Station {
                 )
                 .into_any_element(),
             );
+        }
+        if let Some(away) = self.away_lines(cx) {
+            content = away;
+            content.extend(
+                self.place_choice(cx)
+                    .map(|c| c.py(px(8.0)).into_any_element()),
+            );
+            content.rotate_right(1);
+            let page = self.rolls("recordings", title, content, cx);
+            let player = self.player_card(cx);
+            return column()
+                .flex_1()
+                .min_h_0()
+                .child(page)
+                .children(player)
+                .into_any_element();
+        }
+        if let Some(choice) = self.place_choice(cx) {
+            content.insert(0, choice.py(px(8.0)).into_any_element());
         }
         content.push(caption("Planned").into_any_element());
         let plans = self.plans();
@@ -272,7 +291,10 @@ impl Station {
                     row()
                         .gap(px(7.0))
                         .child(step("tape back", "\u{2212}10 s", Self::play_back, cx))
-                        .child(press("tape play", play, Self::toggle_playing, cx))
+                        .child(
+                            press("tape play", play, Self::toggle_playing, cx)
+                                .named(if tape.is_paused() { "Play" } else { "Pause" }),
+                        )
                         .child(step("tape forward", "+10 s", Self::play_forward, cx))
                         .child(
                             chip_icon("tape repeat", "loop", self.is_on(REPEAT))
@@ -451,12 +473,19 @@ impl Station {
             content.push(caption(label).into_any_element());
             content.push(segments(chips).into_any_element());
         }
+        if let Some(choice) = self.place_choice(cx) {
+            content.insert(0, choice.py(px(8.0)).into_any_element());
+        }
+        content.extend(
+            self.away_choices(cx)
+                .map(|c| c.pt(px(12.0)).into_any_element()),
+        );
         content.push(
-            remark(format!(
+            remark(self.away_remark().unwrap_or(format!(
                 "It is {} UTC. Perfect SDR has to be open and a radio connected when the time comes. The receiver of the \
                  page Listen is tuned for it, and goes back afterwards.",
                 &clock()[..5]
-            ))
+            )))
             .into_any_element(),
         );
         self.rolls("plan", title, content, cx)

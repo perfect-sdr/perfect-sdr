@@ -28,7 +28,7 @@ use gpui::{
 };
 
 use crate::scroll::bring_into_view;
-use crate::station::Station;
+use crate::station::{Screen, Station};
 use crate::theme::*;
 use crate::words::prelude::*;
 use crate::words::t;
@@ -172,8 +172,11 @@ impl Rows {
         let _behind = behind(self.behind);
         let some = all.get(range.clone()).unwrap_or_default();
         let mut made = Vec::with_capacity(some.len());
+        // The list makes its first line once more to see how high lines are. That one is never drawn, so the keyboard
+        // cannot go there.
+        let measuring = range == (0..1) && all.len() > 1;
         for (item, i) in some.iter().zip(range) {
-            READER.with_borrow_mut(|r| r.row = Some((self.name, i)));
+            READER.with_borrow_mut(|r| r.row = (!measuring).then_some((self.name, i)));
             made.push(line(i, item));
         }
         READER.with_borrow_mut(|r| r.row = None);
@@ -414,6 +417,11 @@ pub trait StatefulInteractiveElement: gpui::StatefulInteractiveElement {
 
     fn overflow_y_scroll(self) -> Self {
         gpui::StatefulInteractiveElement::overflow_y_scroll(self)
+    }
+
+    /// The wheel only moves it to the side with Shift.
+    fn restrict_scroll_to_axis(self) -> Self {
+        gpui::StatefulInteractiveElement::restrict_scroll_to_axis(self)
     }
 
     fn track_scroll(self, handle: &ScrollHandle) -> Self {
@@ -783,6 +791,9 @@ impl Station {
                 if let Some(next) = row_after(row, back) {
                     scroll_to(next);
                     self.steering().row = Some((next, back, FRAMES));
+                    if self.screen == Screen::Logbook && next.0 == "contacts" {
+                        self.arrive_at_contact(next.1);
+                    }
                 }
             }
             // A frequency was typed. Going away and back keeps the key from pressing the control as well.

@@ -401,6 +401,8 @@ impl Station {
                 way.push(("Most wanted", words.into(), None));
             }
         }
+        let of_country = self.country_facts(&f.call).into_iter();
+        way.extend(of_country.map(|(name, text)| (name, raw(text), None)));
         let members = &f.members;
         let nobody = Person::default();
         let p = f.person.as_deref().unwrap_or(&nobody);
@@ -491,7 +493,7 @@ impl Station {
                     Some(link) => d
                         .cursor_pointer()
                         .child(value.text_color(rgb(hue().text_strong)).underline())
-                        .on_click(Self::act(cx, move |s| s.open_link(&link))),
+                        .on_click(Self::act(cx, move |s| s.open_person_link(&link))),
                     None => d.child(value),
                 })
         });
@@ -601,7 +603,7 @@ impl Station {
     /// Copies where letters go, as it stands on an envelope.
     pub fn copy_person_address(&mut self) {
         let call = self.lookup.shown.clone().unwrap_or_default();
-        let person = self.found(&call).map(|f| f.person.clone());
+        let person = self.found_person(&call).map(|f| f.person.clone());
         let lines = person.map_or(Vec::new(), |p| p.mail.lines());
         match lines.is_empty() {
             true => self.say("No callbook knows the address"),
@@ -634,8 +636,7 @@ fn band_table(name: &'static str, places: &Places, width: f32) -> Div {
     let head = row()
         .text_color(rgb(hue().text_dim))
         .child(div().flex_none().w(px(first)))
-        .children(head)
-        .silent();
+        .children(head);
     let lines = Class::ALL.map(|class| {
         let cells = shown.iter().map(|band| {
             let status = places.iter().find(|p| p.0 == *band && p.1 == class);

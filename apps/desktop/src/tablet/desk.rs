@@ -802,8 +802,24 @@ impl Station {
                     .children(
                         self.logs_several()
                             .then(|| self.option_row("My callsign", crate::own::LOGGED_AS, cx)),
+                    ),
+            )
+            .child(
+                row()
+                    .gap(px(tight(8.0)))
+                    .child(
+                        chip("more conditions", "More conditions", false).on_click(Self::act(
+                            cx,
+                            |s| {
+                                s.tablet.sheet = None;
+                                s.open_log_tab("Views and filter");
+                            },
+                        )),
                     )
-                    .child(self.switch_row(ALL_COLUMNS, ALL_COLUMNS, cx).border_b_0()),
+                    .child(
+                        chip("clear filter", "Show all", false)
+                            .on_click(Self::act(cx, Self::clear_filter)),
+                    ),
             )
     }
 

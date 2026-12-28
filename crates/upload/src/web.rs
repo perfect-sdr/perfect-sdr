@@ -2,13 +2,15 @@
 
 //! Asking the services, and what their answers mean in general.
 
+use std::path::PathBuf;
+use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
-use perfect_sdr_logbook::new_id;
+use perfect_sdr_logbook::{Contact, new_id};
 use ureq::Agent;
 use ureq::http::Request;
 
-use crate::Halt;
+use crate::{Halt, Mark, Service};
 
 /// Where the services are. Only tests have others.
 #[derive(Clone)]
@@ -19,6 +21,23 @@ pub struct Places {
     pub club_log: String,
     pub hrd_log: String,
     pub ham_qth: String,
+    pub qrzcq: String,
+}
+
+impl Places {
+    /// All at the same address, for tests.
+    pub fn all_at(address: &str) -> Self {
+        let there = || address.to_string();
+        Self {
+            lotw: there(),
+            eqsl: there(),
+            qrz: there(),
+            club_log: there(),
+            hrd_log: there(),
+            ham_qth: there(),
+            qrzcq: there(),
+        }
+    }
 }
 
 impl Default for Places {
@@ -30,6 +49,7 @@ impl Default for Places {
             club_log: "https://clublog.org".into(),
             hrd_log: "https://robot.hrdlog.net".into(),
             ham_qth: "https://www.hamqth.com".into(),
+            qrzcq: "https://ssl.qrzcq.com".into(),
         }
     }
 }
@@ -44,6 +64,9 @@ pub struct Web {
     name: String,
     /// Between two contacts that are sent one by one.
     pub(crate) pause: Duration,
+    said: Mutex<String>,
+    /// The home folder of the person, in which TQSL keeps its station locations. Only tests have another one.
+    pub home: Option<PathBuf>,
 }
 
 pub(crate) struct Reply {
@@ -124,6 +147,8 @@ impl Web {
             places,
             name: name.into(),
             pause: Duration::from_millis(300),
+            said: Mutex::default(),
+            home: std::env::home_dir(),
         }
     }
 
@@ -133,7 +158,19 @@ impl Web {
         self
     }
 
-    /// Club Log wants to know whose program is asking.
+    /// Keeps what a program such as TQSL has said, for somebody who wants to read all of it.
+    pub(crate) fn note_words(&self, words: &str) {
+        let mut said = self.said.lock().unwrap_or_else(PoisonError::into_inner);
+        said.push_str(words.trim_end());
+        said.push('\n');
+    }
+
+    /// All that was said since the last question.
+    pub fn words(&self) -> String {
+        std::mem::take(&mut *self.said.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    /// Club Log wants to know who the account belongs to that is asking.
     pub(crate) fn name_with(&self, call: &str) -> String {
         format!("{} ({})", self.name, call.to_uppercase())
     }
@@ -145,6 +182,19 @@ impl Web {
         address: &str,
         headers: &[(&str, &str)],
         body: &[u8],
+    ) -> Result<Reply, Halt> {
+        self.ask_at_most(service, method, address, headers, body, LARGEST)
+    }
+
+    /// Does not read an answer that has more bytes than `most`.
+    fn ask_at_most(
+        &self,
+        service: &str,
+        method: &str,
+        address: &str,
+        headers: &[(&str, &str)],
+        body: &[u8],
+        most: u64,
     ) -> Result<Reply, Halt> {
         // The address can have a password in it, so an error must not repeat it.
         let wrong = || Halt::Stop(format!("The address of {service} is wrong"));
@@ -165,6 +215,9 @@ impl Web {
                 ureq::Error::HostNotFound => "there is no way to it",
                 ureq::Error::ConnectionFailed | ureq::Error::Io(_) => "there is no connection",
                 ureq::Error::BadUri(_) => return wrong(),
+                ureq::Error::BodyExceedsLimit(_) => {
+                    return Halt::Stop(format!("{service} sends more than the app can take"));
+                }
                 _ => "the connection failed",
             };
             Halt::later(format!("{service} does not answer, {why}"))
@@ -173,7 +226,7 @@ impl Web {
         let wait = answer.headers().get("Retry-After");
         let wait = wait.and_then(|w| w.to_str().ok()?.trim().parse().ok());
         let status = answer.status().as_u16();
-        let body = answer.body_mut().with_config().limit(LARGEST);
+        let body = answer.body_mut().with_config().limit(most);
         Ok(Reply {
             status,
             body: body.read_to_vec().map_err(silent)?,
@@ -183,6 +236,16 @@ impl Web {
 
     pub(crate) fn get(&self, service: &str, address: &str) -> Result<Reply, Halt> {
         self.ask(service, "GET", address, &[], &[])
+    }
+
+    /// Fetches something that should be small.
+    pub(crate) fn get_at_most(
+        &self,
+        service: &str,
+        address: &str,
+        most: u64,
+    ) -> Result<Reply, Halt> {
+        self.ask_at_most(service, "GET", address, &[], &[], most)
     }
 
     /// Sends the fields of a form.
@@ -220,6 +283,13 @@ impl Web {
         let headers = [("Content-Type", kind.as_str())];
         self.ask(service, "POST", address, &headers, body.as_bytes())
     }
+}
+
+/// The contact as the service has got it, to find it there. Without a note about that it is as the logbook has it now.
+pub(crate) fn as_sent(service: Service, contact: &Contact) -> Contact {
+    let before = Mark::read(service, contact).map(|m| m.before());
+    let before = before.filter(|b| !b.get("CALL").is_empty());
+    before.unwrap_or_else(|| contact.clone())
 }
 
 /// Everything but letters and digits is written as a number, so that nothing gets a meaning it should not have.

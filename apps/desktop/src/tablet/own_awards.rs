@@ -129,7 +129,7 @@ impl Station {
         let source = self.award_source(&award.id);
         let hidden = self.is_award_hidden(&award.id);
         let id = award.id.clone();
-        let deed = |name: &'static str, label: &'static str, act: fn(&mut Self, &str)| {
+        let mut deed = |name: &'static str, label: &'static str, act: fn(&mut Self, &str)| {
             let id = id.clone();
             chip(name, label, false).on_click(Self::act(cx, move |s| act(s, &id)))
         };

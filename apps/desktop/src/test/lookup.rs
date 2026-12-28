@@ -90,7 +90,7 @@ impl Running {
         asked
     }
 
-    fn until(&mut self, what: &str, done: impl Fn(&mut Station) -> bool) {
+    fn until_so(&mut self, what: &str, done: impl Fn(&mut Station) -> bool) {
         let limit = Instant::now() + Duration::from_secs(60);
         while !self.look(&done) {
             assert!(Instant::now() < limit, "{what}");
@@ -102,16 +102,16 @@ impl Running {
     fn found(&mut self, call: &str) -> Value {
         self.call("lookup", json!({"callsign": call}));
         let asked = call.to_string();
-        self.until("an answer", move |s| !s.is_asking(&asked));
+        self.until_so("an answer", move |s| !s.is_asking(&asked));
         self.look(|s| s.lookup_state(call))
     }
 
-    fn field(&mut self, id: &str, name: &str) -> String {
+    fn entry_field(&mut self, id: &str, name: &str) -> String {
         let entry = self.look(|s| s.entry(id)).unwrap();
         entry.get(name).to_string()
     }
 
-    fn log(&mut self, contact: Value) -> String {
+    fn log_one(&mut self, contact: Value) -> String {
         let new = self.call("log_contact", contact);
         new["id"].as_str().unwrap().to_string()
     }
@@ -175,7 +175,7 @@ fn the_test_shows_answers_without_secrets(cx: &mut TestAppContext) {
     let mut app = Running::start(cx, Device::Computer);
     app.callbooks("Your logbook, QRZCQ, HamQTH, HamCall.net, callook.info");
     app.call("lookup", json!({"test": "DL0XYZ"}));
-    app.until("answers", |s| {
+    app.until_so("answers", |s| {
         let test = &s.lookup.test.as_ref().unwrap().1;
         test.iter().all(|t| t.words != "Asking")
     });
@@ -207,26 +207,26 @@ fn the_test_shows_answers_without_secrets(cx: &mut TestAppContext) {
 fn completes_chosen_contacts(cx: &mut TestAppContext) {
     let mut app = Running::start(cx, Device::Computer);
     app.call("set", json!({"values": {"Look up while logging": false}}));
-    let first = app.log(json!({"call": "DL0XYZ", "name": "Old", "grid": "JO41"}));
-    let second = app.log(json!({"call": "DL0XYZ"}));
-    let other = app.log(json!({"call": "DL5ABC"}));
-    assert_eq!(app.field(&second, "NAME"), "");
+    let first = app.log_one(json!({"call": "DL0XYZ", "name": "Old", "grid": "JO41"}));
+    let second = app.log_one(json!({"call": "DL0XYZ"}));
+    let other = app.log_one(json!({"call": "DL5ABC"}));
+    assert_eq!(app.entry_field(&second, "NAME"), "");
     let asked = app.callbooks("Your logbook, HamQTH, QRZCQ");
     app.call("lookup", json!({"complete": [first, second]}));
-    app.until("done", |s| !s.is_completing());
+    app.until_so("done", |s| !s.is_completing());
     // What was there stays, and what an earlier contact says comes first.
-    assert_eq!(app.field(&first, "NAME"), "Old");
-    assert_eq!(app.field(&first, "GRIDSQUARE"), "JO41");
-    assert_eq!(app.field(&first, "EMAIL"), "eva@example.com");
-    assert_eq!(app.field(&second, "NAME"), "Old");
-    assert_eq!(app.field(&other, "NAME"), "");
+    assert_eq!(app.entry_field(&first, "NAME"), "Old");
+    assert_eq!(app.entry_field(&first, "GRIDSQUARE"), "JO41");
+    assert_eq!(app.entry_field(&first, "EMAIL"), "eva@example.com");
+    assert_eq!(app.entry_field(&second, "NAME"), "Old");
+    assert_eq!(app.entry_field(&other, "NAME"), "");
     assert!(!asked.lock().unwrap().iter().any(|p| p.contains("DL5ABC")));
 
     app.call("lookup", json!({"complete": [first], "fields": "all"}));
-    app.until("done", |s| !s.is_completing());
-    assert_eq!(app.field(&first, "NAME"), "Eva");
-    assert_eq!(app.field(&first, "GRIDSQUARE"), "JO40");
-    assert!(app.field(&first, "ADDRESS").contains("Test Road 1"));
+    app.until_so("done", |s| !s.is_completing());
+    assert_eq!(app.entry_field(&first, "NAME"), "Eva");
+    assert_eq!(app.entry_field(&first, "GRIDSQUARE"), "JO40");
+    assert!(app.entry_field(&first, "ADDRESS").contains("Test Road 1"));
     // Everything was saved before.
     let folder = crate::files::folder(crate::files::Folder::Documents).unwrap();
     let backups = std::fs::read_dir(folder).unwrap().filter_map(Result::ok);
@@ -251,16 +251,16 @@ fn completes_chosen_contacts(cx: &mut TestAppContext) {
 fn takes_over_the_last_comment_if_one_wants_it(cx: &mut TestAppContext) {
     let mut app = Running::start(cx, Device::Computer);
     app.call("lookup", json!({"callbooks": "Your logbook"}));
-    app.log(json!({"call": "DL0XYZ", "name": "Eva", "comment": "Has a new dog"}));
-    let next = app.log(json!({"call": "DL0XYZ"}));
-    assert_eq!(app.field(&next, "NAME"), "Eva");
-    assert_eq!(app.field(&next, "COMMENT"), "");
+    app.log_one(json!({"call": "DL0XYZ", "name": "Eva", "comment": "Has a new dog"}));
+    let next = app.log_one(json!({"call": "DL0XYZ"}));
+    assert_eq!(app.entry_field(&next, "NAME"), "Eva");
+    assert_eq!(app.entry_field(&next, "COMMENT"), "");
     app.call(
         "set",
         json!({"values": {"Comment from the last contact": true}}),
     );
-    let next = app.log(json!({"call": "DL0XYZ"}));
-    assert_eq!(app.field(&next, "COMMENT"), "Has a new dog");
+    let next = app.log_one(json!({"call": "DL0XYZ"}));
+    assert_eq!(app.entry_field(&next, "COMMENT"), "Has a new dog");
 }
 
 #[gpui::test]
@@ -268,7 +268,7 @@ fn loads_a_list_onto_this_device(cx: &mut TestAppContext) {
     let mut app = Running::start(cx, Device::Computer);
     let asked = app.callbooks("Your logbook");
     app.call("lookup", json!({"load": "List of Canada"}));
-    app.until("loaded", |s| !s.is_loading_callbook(Source::Canada));
+    app.until_so("loaded", |s| !s.is_loading_callbook(Source::Canada));
     // It is switched on by itself then.
     assert!(app.look(|s| s.sources()).contains(&Source::Canada));
     let state = app.found("VE9ZZZ");
@@ -282,7 +282,7 @@ fn loads_a_list_onto_this_device(cx: &mut TestAppContext) {
     let file = app.home.join("calls.csv");
     std::fs::write(&file, "Call,Name,Grid\nQ1ABC,Maria,JO62\n").unwrap();
     app.call("lookup", json!({"callbook_file": file}));
-    app.until("read", |s| !s.is_loading_callbook(Source::Own));
+    app.until_so("read", |s| !s.is_loading_callbook(Source::Own));
     assert_eq!(app.found("Q1ABC")["person"]["name"], "Maria");
 }
 
@@ -296,7 +296,7 @@ fn the_card_opens_on_every_screen(cx: &mut TestAppContext) {
         for screen in [Screen::Receive, Screen::Logbook, Screen::Awards] {
             app.look(|s| s.show(screen));
             app.look(|s| s.look_up_here("DL0XYZ"));
-            app.until("an answer", |s| !s.is_asking("DL0XYZ"));
+            app.until_so("an answer", |s| !s.is_asking("DL0XYZ"));
             app.listen();
             assert_eq!(app.look(|s| s.screen), screen);
             let names: Vec<_> = app.heard().into_iter().map(|n| n.name).collect();
@@ -338,7 +338,7 @@ fn the_card_can_be_pressed(cx: &mut TestAppContext) {
         });
         // The callbooks in the settings, with an answer that is open.
         app.look(|s| s.test_callbooks("DL0XYZ")).unwrap();
-        app.until("answers", |s| !s.is_asking("DL0XYZ"));
+        app.until_so("answers", |s| !s.is_asking("DL0XYZ"));
         app.press(60, |s| {
             s.open_settings(crate::lookup::PAGE);
             s.open_callbook(Source::Qrzcq);
@@ -359,12 +359,12 @@ fn a_click_looks_somebody_up_also_if_nothing_is_done_by_itself(cx: &mut TestAppC
     app.wait(0.5);
     assert!(asked.lock().unwrap().is_empty());
     app.look(Station::open_look_up);
-    app.until("an answer", |s| !s.is_asking("DL0XYZ"));
-    let id = app.log(json!({"call": "DL0XYZ"}));
-    assert_eq!(app.field(&id, "NAME"), "Eva");
-    let id = app.log(json!({"call": "DL5ABC"}));
+    app.until_so("an answer", |s| !s.is_asking("DL0XYZ"));
+    let id = app.log_one(json!({"call": "DL0XYZ"}));
+    assert_eq!(app.entry_field(&id, "NAME"), "Eva");
+    let id = app.log_one(json!({"call": "DL5ABC"}));
     app.wait(0.5);
-    assert_eq!(app.field(&id, "NAME"), "");
+    assert_eq!(app.entry_field(&id, "NAME"), "");
 }
 
 #[gpui::test]
@@ -377,7 +377,7 @@ fn the_card_stands_beside_the_spots(cx: &mut TestAppContext) {
         s.show(Screen::Spots);
         s.look_up_beside("DL0XYZ");
     });
-    app.until("an answer", |s| !s.is_asking("DL0XYZ"));
+    app.until_so("an answer", |s| !s.is_asking("DL0XYZ"));
     assert_eq!(
         app.look(|s| s.lookup.shown.clone()).as_deref(),
         Some("DL0XYZ")

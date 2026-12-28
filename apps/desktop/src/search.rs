@@ -409,7 +409,7 @@ impl Station {
     }
 
     /// What has no button in the ribbon.
-    fn others(&self) -> Vec<Function> {
+    pub fn others(&self) -> Vec<Function> {
         let mut all = Vec::new();
         for screen in Screen::ALL {
             all.push(Function::new(
@@ -443,7 +443,6 @@ impl Station {
         }
 
         // Things to do that are only beside a list, in a menu or on a key.
-        let more: [Extra; 25] = [
         let awards: [Extra; 6] = [
             ("Table of countries", "Awards", "Awards tab", |s| {
                 s.set_option(crate::awards::VIEW, crate::awards::COUNTRIES);
@@ -479,13 +478,19 @@ impl Station {
                 .map(|(name, place, help, run)| Function::new(name, place, help, Kind::Do, run)),
         );
 
-        let more: [Extra; 24] = [
+        let more: [Extra; 27] = [
             ("Look up callsign", "Awards", "Look up", Self::open_look_up),
             (
                 "Sample signals",
                 "Recordings",
                 "Sample signals",
                 Self::play_sample,
+            ),
+            (
+                crate::away::PAGE,
+                "Recordings",
+                crate::away::PAGE,
+                Self::show_away,
             ),
             ("Log contact", "Logbook", "Log contact", Self::start_contact),
             ("Talk through QO-100", "Satellites", "Go to", |s| {
@@ -565,6 +570,12 @@ impl Station {
                 Self::show_remote,
             ),
             (
+                crate::manage::PAGE,
+                "Radio",
+                crate::manage::PAGE,
+                Self::show_manage,
+            ),
+            (
                 crate::together::TAKE,
                 "Radio",
                 "Take over the band",
@@ -593,12 +604,65 @@ impl Station {
         all.extend(
             more.map(|(name, group, help, run)| Function::new(name, group, help, Kind::Do, run)),
         );
+        if self.whole_screen {
+            let name = crate::at_station::SHUT_DOWN;
+            all.push(Function::new(
+                name,
+                "Radio",
+                name,
+                Kind::Do,
+                Self::ask_shut_down,
+            ));
+        }
         for name in crate::log_tools::TABS {
             let run = move |s: &mut Self| s.open_log_tab(name);
             let title = format!("Logbook: {name}");
             all.push(Function::new(title, "Logbook", name, Kind::Do, run));
         }
-        let more: [Extra; 7] = [
+        for view in self.log_views() {
+            let title = format!("Contacts: {}", view.name);
+            let run = move |s: &mut Self| {
+                s.show(Screen::Logbook);
+                s.choose_log_view(&view.name);
+            };
+            all.push(Function::new(
+                title,
+                "Logbook",
+                "Views and filter",
+                Kind::Do,
+                run,
+            ));
+        }
+        for layout in self.log_layouts() {
+            let title = format!("Columns of the logbook: {}", layout.name);
+            let run = move |s: &mut Self| {
+                s.show(Screen::Logbook);
+                s.choose_log_layout(&layout.name);
+            };
+            all.push(Function::new(title, "Logbook", "Columns", Kind::Do, run));
+        }
+        let more: [Extra; 10] = [
+            ("Import a logbook", "Logbook", "Import", |s| {
+                s.file_wish = Some(FileWish::Import)
+            }),
+            (
+                "Choose all contacts in the list",
+                "Logbook",
+                "Change several",
+                |s| {
+                    s.show(Screen::Logbook);
+                    s.choose_all_contacts();
+                },
+            ),
+            (
+                "Fill in country and zones",
+                "Logbook",
+                "Change several",
+                |s| {
+                    let result = s.fill_places(&s.chosen_contacts(), false);
+                    s.tell(result);
+                },
+            ),
             ("Start the contest", "Logbook", "Contest log", |s| {
                 let result = s.start_contest();
                 s.tell(result);
