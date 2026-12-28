@@ -1447,6 +1447,10 @@ const TEXTS: &[(&str, &str)] = &[
     ),
     ("Full screen", "Fills the screen with the window, and back."),
     (
+        crate::windows::START_FULL,
+        "The main window fills the screen whenever the app starts. Without it the window opens the way it was at the end. F11 leaves the full screen, on a Mac also Control, Command and F.",
+    ),
+    (
         "Close what is open",
         "Closes the menu, the window on top or the box of a measurement.",
     ),
@@ -1574,10 +1578,22 @@ static BY_KEY: LazyLock<HashMap<&str, &str>> = LazyLock::new(|| {
         .chain(crate::log_sound::HELP)
         .chain(crate::log_import::HELP)
         .chain(crate::transceiver::HELP)
+        .chain(crate::transceiver::keyer::HELP)
+        .chain(crate::sound_card::HELP)
         .chain(crate::transceiver::garage_help::HELP)
         .chain(crate::digital::HELP)
+        .chain(crate::digital::pictures::HELP)
+        .chain(crate::digital::history::HELP)
+        .chain(crate::digital::alarms::HELP)
+        .chain(crate::digital::contact::HELP)
         .chain(crate::outgoing::HELP)
         .chain(crate::sstv_send::HELP)
+        .chain(crate::sounds::HELP)
+        .chain(crate::waterfall::HELP)
+        .chain(crate::clock_check::HELP)
+        .chain(crate::macros::HELP)
+        .chain(crate::sstv_templates::HELP)
+        .chain(crate::sstv::by_hand::HELP)
         .chain(crate::sat::help())
         .chain(crate::award_lists::HELP)
         .chain(crate::award_marks::HELP)
@@ -1599,11 +1615,6 @@ static BY_KEY: LazyLock<HashMap<&str, &str>> = LazyLock::new(|| {
 
 pub fn text(key: &str) -> &'static str {
     let found = BY_KEY.get(key).copied();
-    let found = found.or_else(|| {
-        crate::ready::READY
-            .contains(&key)
-            .then_some(crate::ready::HELP)
-    });
     found.unwrap_or_else(|| crate::modules::help(key))
 }
 

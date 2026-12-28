@@ -115,6 +115,7 @@ struct Air {
 fn kind_of(message: &Message, mode: Mode) -> Option<Kind> {
     match message {
         Message::Morse(..) => Some(Kind::Cw),
+        Message::Stream(feed) if feed.is_key() => Some(Kind::Cw),
         _ if mode != Mode::Usb => None,
         Message::Voice(_) => Some(Kind::Voice),
         Message::Stream(feed) if feed.is_voice() => Some(Kind::Voice),
@@ -336,6 +337,14 @@ impl Station {
         self.tests.allowed
     }
 
+    /// Whether Morse code can be made while it is sent, and not only from a whole text.
+    pub fn takes_key(&self) -> bool {
+        !self.sends_on_air()
+            || self
+                .aerial()
+                .is_none_or(|(_, aerial, _)| aerial.takes_key())
+    }
+
     /// Whether something is on the air now.
     pub fn is_on_air(&self) -> bool {
         self.is_testing() && self.tests.air.is_some()
@@ -434,7 +443,8 @@ impl Station {
             return Err("Something is being sent already".into());
         }
         let mut place = self.sending_place();
-        if matches!(message, Message::Morse(..)) {
+        let is_key = matches!(&message, Message::Stream(feed) if feed.is_key());
+        if is_key || matches!(message, Message::Morse(..)) {
             place.mode = Mode::Cw;
         }
         let (mut way, mut air) = (Way::Recording(self.recordings_folder()), None);
@@ -599,19 +609,13 @@ impl Station {
         self.send_or_say(Message::Voice(Some(id).filter(|id| !id.is_empty())));
         #[cfg(target_os = "ios")]
         if !self.is_testing() {
-            crate::ios::listen_only();
+            self.close_microphone();
         }
-    }
-
-    /// Words per minute.
-    pub fn morse_speed(&self) -> f32 {
-        let speed = self.option(SPEED).split(' ').next();
-        speed.and_then(|n| n.parse().ok()).unwrap_or(20.0)
     }
 
     pub fn send_morse(&mut self) {
         match self.fill_in(self.text(TEXT), "CW") {
-            Ok(text) => self.send_or_say(Message::Morse(text, self.morse_speed())),
+            Ok(text) => self.send_or_say(Message::Morse(text, self.morse_style())),
             Err(why) => self.say(why),
         }
     }
@@ -650,7 +654,7 @@ impl Station {
         self.tests.air = None;
         #[cfg(target_os = "ios")]
         if self.tests.speaks {
-            crate::ios::listen_only();
+            self.close_microphone();
         }
         match done {
             // It was on the air, and everybody could hear it.
@@ -677,12 +681,13 @@ impl Station {
             "state" => {}
             "morse" => {
                 let text = morse.0.unwrap_or_else(|| self.text(TEXT).to_string());
-                let speed = match morse.1 {
-                    Some(speed) if (5.0..=60.0).contains(&speed) => speed as f32,
+                let mut style = self.morse_style();
+                match morse.1 {
+                    Some(speed) if (5.0..=60.0).contains(&speed) => style.speed = speed as f32,
                     Some(_) => return Err("The speed can be 5 to 60 words per minute".into()),
-                    None => self.morse_speed(),
-                };
-                self.send_message(Message::Morse(text, speed))?;
+                    None => {}
+                }
+                self.send_message(Message::Morse(text, style))?;
             }
             "stop" => self.stop_sending(),
             "off" => {
@@ -902,10 +907,7 @@ impl Station {
                     .flex_none()
                     .flex_wrap()
                     .gap(px(5.0))
-                    .children(Self::entries(SPEED).into_iter().map(|speed| {
-                        button(speed, speed, self.option(SPEED) == speed)
-                            .on_click(Self::act(cx, move |s| s.set_option(SPEED, speed)))
-                    }))
+                    .child(self.morse_send_speed(Slider::Morse, cx))
                     .child(button("morse", "Send", MAIN).on_click(Self::act(cx, Self::send_morse))),
             )
             .child(rule())

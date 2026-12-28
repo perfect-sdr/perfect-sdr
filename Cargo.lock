@@ -5211,6 +5211,7 @@ dependencies = [
  "resvg",
  "ring",
  "rmcp",
+ "roxmltree",
  "rtrb",
  "rustls",
  "serde_json",
@@ -5383,6 +5384,7 @@ dependencies = [
 name = "perfect-sdr-rig"
 version = "0.0.0"
 dependencies = [
+ "perfect-sdr-dsp",
  "perfect-sdr-wait",
  "roxmltree",
  "serialport",

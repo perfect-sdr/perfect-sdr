@@ -131,14 +131,15 @@ fn morse_code_waits_in_a_row_and_can_be_stopped(cx: &mut TestAppContext) {
     let radio = MadeUp::start(Setup::default()).unwrap();
     let mut app = connected(cx, &radio);
     listen(&mut app, 145.05e6, "CW");
+    app.call("set", json!({"values": {"Morse speed": "25 wpm"}}));
     app.call(
-        "set",
-        json!({"values": {"Morse speed": "25 wpm", "Ready text 2": "Short: E{mycall}"}}),
+        "macros",
+        json!({"action": "save", "place": 2, "title": "Short", "text": "E{mycall}"}),
     );
     assert!(allow(&mut app));
     app.look(|s| s.outgoing.is_open = true);
     app.wait(0.1);
-    // A key sends a ready text, also while one types.
+    // A key sends a macro, also while one types.
     app.look(|s| s.edit(TEXT));
     key(&mut app, "f2");
     app.until("it does not begin", |s| {
@@ -149,7 +150,8 @@ fn morse_code_waits_in_a_row_and_can_be_stopped(cx: &mut TestAppContext) {
     assert_eq!(app.look(|s| s.text(TEXT).to_string()), "");
     assert_eq!(app.look(|s| s.editing), Some(TEXT));
     app.until("the second does not follow", |s| {
-        s["sending_text"]["text"] == "TT"
+        let text = s["sending_text"]["text"].as_str().unwrap_or("");
+        text.ends_with("TT")
     });
     app.until("it does not end", is_over);
 
@@ -171,7 +173,7 @@ fn morse_code_waits_in_a_row_and_can_be_stopped(cx: &mut TestAppContext) {
         .try_call("digital", json!({"send": "{call} k"}))
         .unwrap_err();
     assert!(error.contains("callsign of the other station"), "{error}");
-    assert!(app.try_call("digital", json!({"ready": 9})).is_err());
+    assert!(app.try_call("digital", json!({"ready": 99})).is_err());
 }
 
 #[gpui::test]

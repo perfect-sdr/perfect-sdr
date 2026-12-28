@@ -134,6 +134,7 @@ impl Station {
                 .py(px(tight(8.0)))
                 .bg(rgb(hue().panel))
                 .child(read)
+                .child(self.morse_send_speed(Slider::MorseHere, cx))
                 .children(self.write_rows(&chip, cx)),
         )
     }

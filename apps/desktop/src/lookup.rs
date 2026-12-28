@@ -695,6 +695,8 @@ impl Station {
         for (field, name) in [
             ("Name", "NAME"),
             ("Grid", "GRIDSQUARE"),
+            (crate::digital::contact::QTH, "QTH"),
+            (crate::digital::contact::STATE, "STATE"),
             ("Comment", "COMMENT"),
         ] {
             let text = entry.get(name).to_string();
@@ -953,9 +955,9 @@ impl Station {
         let exact = of_person.and_then(|p| p.place.or(grid_place(&p.grid)));
         let there = exact.or(place.map(|p| (p.latitude, p.longitude)));
         let home = self.sky.home().map(|h| (h.latitude, h.longitude));
-        let (hz, mode) = self
-            .receiver()
-            .map_or((0.0, ""), |rx| (self.on_air(rx), rx.mode.label()));
+        let (hz, mode) = self.receiver().map_or((0.0, String::new()), |rx| {
+            (self.on_air(rx), self.logged_mode(rx))
+        });
         let usual = place.map(|p| p.part.unwrap_or(p.entity));
         let text = |what: fn(&Person) -> &String| of_person.map_or("", |p| what(p).as_str());
         let island = text(|p| &p.iota);
@@ -975,8 +977,8 @@ impl Station {
             way: home.zip(there).map(|(home, there)| way(home, there)),
             place: there,
             exact: exact.is_some(),
-            standing: self.standing(&call, hz, mode),
-            standings: self.standings(&call, hz, mode, &about),
+            standing: self.standing(&call, hz, &mode),
+            standings: self.standings(&call, hz, &mode, &about),
             members: self.member_of(&call),
             earlier: self
                 .contacts

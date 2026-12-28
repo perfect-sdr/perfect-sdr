@@ -146,6 +146,8 @@ impl Station {
     fn typed(&self) -> &str {
         match self.editing {
             _ if self.search.is_open() => self.search.typed(),
+            // Where the caret is, the text ends for the keyboard.
+            Some(crate::macros::WORDS) => self.before_macro_caret(),
             Some(field) => self.text(field),
             None => "",
         }

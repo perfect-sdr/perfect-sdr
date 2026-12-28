@@ -252,7 +252,9 @@ impl Station {
             .filter(|r| !usb::is_address(&r.1))
             .collect();
         for (device, address) in there {
-            self.unsaved |= self.config.note_used(&address, time, NOTED);
+            let sound = crate::sound_card::name_of(&address);
+            // It stays in the list without that, and leaves nothing when it is taken out.
+            self.unsaved |= sound.is_none() && self.config.note_used(&address, time, NOTED);
             if self.phone.connecting == Some(device) {
                 self.phone.connecting = None;
                 self.texts.insert(NEW, String::new());
@@ -265,7 +267,10 @@ impl Station {
                     self.dialog = None;
                     self.tablet.leave();
                     self.show(Screen::Receive);
-                    self.say(format!("Connected to {address}"));
+                    self.say(match sound {
+                        Some(_) => "The transceiver is received".to_string(),
+                        None => format!("Connected to {address}"),
+                    });
                 }
             }
         }
@@ -302,11 +307,12 @@ impl Station {
                         .map(|(low, high)| format!("{} to {} MHz", low / 1e6, high / 1e6));
                     let parts = [
                         is_remote(self.address(device)).then(|| "Remote station".into()),
-                        Some(
-                            shown_address(self.address(device))
+                        Some(match crate::sound_card::name_of(self.address(device)) {
+                            Some((_, kind)) => kind.to_string(),
+                            None => shown_address(self.address(device))
                                 .trim_start_matches("station://")
                                 .to_string(),
-                        ),
+                        }),
                         range,
                         Some(radio.info()),
                     ];
@@ -363,6 +369,14 @@ impl Station {
             cx,
             Self::show_remote,
         ));
+        if self.offers_sound_card() {
+            content.push(self.deed_line(
+                crate::sound_card::LABEL,
+                "Use",
+                cx,
+                Self::press_sound_card,
+            ));
+        }
         content.extend(self.radios_before(cx));
         if !self.radios.iter().any(Radio::is_sample) {
             content.push(self.deed_line("Try with sample signals", "", cx, |s| {
@@ -584,7 +598,10 @@ impl Station {
             let gone = address.clone();
             let name = match usb::is_address(&address) {
                 true => usb::describe(&address).0.to_string(),
-                false => shown_address(&address),
+                false => match crate::sound_card::name_of(&address) {
+                    Some((name, _)) => name.to_string(),
+                    None => shown_address(&address),
+                },
             };
             entry(("used", i))
                 .cursor_default()

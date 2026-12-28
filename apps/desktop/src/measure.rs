@@ -436,7 +436,10 @@ impl Station {
         };
         let scope = radio.scope.borrow();
         let mut lines = vec![
-            line("Middle", format!("{} MHz", mhz(area.middle()))),
+            line(
+                "Middle",
+                format!("{} MHz", mhz(area.middle() + self.lift())),
+            ),
             line("Width of the box", width_text(area.width())),
         ];
         if let Some(time) = scope.duration(area) {
@@ -452,7 +455,7 @@ impl Station {
                 }
                 lines.push(line(
                     "Strongest",
-                    format!("{:.0} {unit}, {} MHz", m.peak, mhz(m.peak_at)),
+                    format!("{:.0} {unit}, {} MHz", m.peak, mhz(m.peak_at + self.lift())),
                 ));
                 lines.push(line(
                     "Above the noise",
@@ -511,7 +514,7 @@ impl Station {
                 .child(row().child(ask("Try again", cx))),
             Some(Progress::Found(found)) => {
                 let mode = found.finding.mode().map(Mode::from_engine);
-                content.child(Self::found(&found)).child(
+                content.child(self.found(&found)).child(
                     row()
                         .gap(px(6.0))
                         .pt(px(6.0))
@@ -526,7 +529,7 @@ impl Station {
         }
     }
 
-    fn found(found: &Examined) -> Div {
+    fn found(&self, found: &Examined) -> Div {
         let finding = &found.finding;
         let Some(best) = finding.guesses.first() else {
             let weak = finding.snr_db < perfect_sdr_engine::LEAST_SNR;
@@ -558,7 +561,7 @@ impl Station {
             .child(dim(format!(
                 "{} wide at {} MHz",
                 width_text(finding.width as f64),
-                mhz(found.frequency)
+                mhz(found.frequency + self.lift())
             )))
     }
 }

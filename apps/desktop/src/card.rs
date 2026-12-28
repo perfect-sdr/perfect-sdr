@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 
 //! QSL cards. A design is an open file with a list of parts, see `cards/README.md`. It becomes an SVG and that a picture;
-//! the screen, the saved picture and the printed page all show this same picture.
+//! the screen, the saved picture and the printed page all show this same picture. Templates for pictures that are sent with
+//! SSTV are designs too, of another size and with other fields; the [`Shelf`] says which ones are meant.
 
 mod art;
 
@@ -32,6 +33,18 @@ const EXAMPLE_PHOTO: &[u8] = include_bytes!("../../../cards/example-photo.jpg");
 /// The longer side of a picture inside a design; more would not be seen in print.
 const LARGEST: u32 = 2100;
 
+/// The size of a new template, in the shape of Martin and Scottie. That of other modes is a little lower.
+pub const PICTURE: (f32, f32) = (1280.0, 1024.0);
+
+const TEMPLATES: [&str; 6] = [
+    include_str!("../../../cards/pictures/cq.toml"),
+    include_str!("../../../cards/pictures/cq-with-photo.toml"),
+    include_str!("../../../cards/pictures/reply.toml"),
+    include_str!("../../../cards/pictures/report.toml"),
+    include_str!("../../../cards/pictures/73.toml"),
+    include_str!("../../../cards/pictures/test-picture.toml"),
+];
+
 const BUILT_IN: [&str; 5] = [
     include_str!("../../../cards/letterpress.toml"),
     include_str!("../../../cards/great-circle-map.toml"),
@@ -39,6 +52,14 @@ const BUILT_IN: [&str; 5] = [
     include_str!("../../../cards/morse.toml"),
     include_str!("../../../cards/satellite.toml"),
 ];
+
+/// The photo that comes with the app.
+pub fn example_photo() -> Arc<Vec<u8>> {
+    static PHOTO: OnceLock<Arc<Vec<u8>>> = OnceLock::new();
+    PHOTO
+        .get_or_init(|| Arc::new(EXAMPLE_PHOTO.to_vec()))
+        .clone()
+}
 
 /// Left, top, width and height.
 pub type Area = (f32, f32, f32, f32);
@@ -80,6 +101,40 @@ pub const FIELDS: [(&str, &str); 19] = [
     ("my_antenna", "My antenna"),
 ];
 
+/// The same for a picture that is sent. They are those of the texts to send with one press, see `ready.rs`.
+pub const PICTURE_FIELDS: [(&str, &str); 14] = [
+    ("mycall", "My callsign"),
+    ("call", "Their callsign"),
+    ("rst", "Report"),
+    ("name", "Their name"),
+    ("mygrid", "My locator"),
+    ("myname", "My name"),
+    ("myplace", "My place"),
+    ("mypower", "My power"),
+    ("myantenna", "My antenna"),
+    ("date", "Date"),
+    ("time", "UTC"),
+    ("band", "Band"),
+    ("frequency", "Frequency"),
+    ("mode", "Mode"),
+];
+
+/// Which designs are meant.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Shelf {
+    #[default]
+    Cards,
+    /// Templates for pictures that are sent.
+    Pictures,
+}
+
+/// The second color of a surface, and whether it is at the right edge and not at the lower one.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Ramp {
+    pub to: u32,
+    pub across: bool,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum Align {
     #[default]
@@ -101,7 +156,9 @@ pub struct Text {
     pub spacing: f32,
     /// A longer text becomes smaller until it is no wider than this.
     pub fit: Option<f32>,
+    /// The color of a shadow, and that of a line around the letters.
     pub outline: Option<u32>,
+    pub edge: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -112,6 +169,8 @@ pub struct Shape {
     pub opacity: f32,
     /// Fades away towards its lower edge.
     pub fade: bool,
+    pub round: bool,
+    pub ramp: Option<Ramp>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -128,6 +187,8 @@ pub enum Kind {
     Box(Shape),
     /// A JPEG or PNG file; `None` is the example that comes with the app.
     Picture(Option<Arc<Vec<u8>>>),
+    /// The picture that was received last, to send it back in a small place of the own one.
+    Received,
     Art(Art, Vec<u32>),
 }
 
@@ -137,6 +198,8 @@ pub struct Part {
     pub at: (f32, f32),
     /// Width and height; a text has its own.
     pub size: (f32, f32),
+    /// Turned to the right by so many degrees: a text around its place, everything else around its middle.
+    pub turn: f32,
     /// The part is left out while this field is empty.
     pub needs: String,
 }
@@ -144,16 +207,33 @@ pub struct Part {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Design {
     pub name: String,
+    pub shelf: Shelf,
+    pub size: (f32, f32),
     pub background: u32,
+    pub ramp: Option<Ramp>,
     pub parts: Vec<Part>,
     /// The file of an own design. The others come with the app.
     pub path: Option<PathBuf>,
+}
+
+/// Fields with their names for people.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Names(&'static [(&'static str, &'static str)]);
+
+impl Default for Names {
+    fn default() -> Self {
+        Self(&FIELDS)
+    }
 }
 
 /// What a card says about one contact.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Facts {
     fields: BTreeMap<&'static str, String>,
+    /// Those that a text may name.
+    names: Names,
+    /// The file of the picture that was received last.
+    pub received: Option<Arc<Vec<u8>>>,
     /// Longitude and latitude in degrees.
     pub home: Option<(f64, f64)>,
     pub there: Option<(f64, f64)>,
@@ -192,6 +272,20 @@ impl Facts {
             fields,
             home,
             there,
+            ..Self::default()
+        }
+    }
+
+    /// For a picture that is sent.
+    pub fn of_picture(
+        fields: impl IntoIterator<Item = (&'static str, String)>,
+        received: Option<Arc<Vec<u8>>>,
+    ) -> Self {
+        Self {
+            fields: fields.into_iter().collect(),
+            names: Names(&PICTURE_FIELDS),
+            received,
+            ..Self::default()
         }
     }
 
@@ -201,9 +295,9 @@ impl Facts {
 
     /// Empty fields show their name, so that the editor has something to take hold of.
     pub fn with_names(mut self) -> Self {
-        for (field, name) in FIELDS {
+        for (field, name) in self.names.0 {
             if self.get(field).is_empty() {
-                self.fields.insert(field, name.into());
+                self.fields.insert(field, (*name).into());
             }
         }
         self
@@ -218,7 +312,7 @@ impl Facts {
         for piece in text.split(", ") {
             let mut piece = piece.to_string();
             let (mut fields, mut full) = (0, 0);
-            for (field, _) in FIELDS {
+            for (field, _) in self.names.0 {
                 let mark = format!("{{{field}}}");
                 if piece.contains(&mark) {
                     fields += 1;
@@ -242,17 +336,9 @@ pub struct Drawn {
     pub places: Vec<Option<Area>>,
 }
 
-pub fn built_in() -> &'static [Arc<Design>] {
-    static DESIGNS: OnceLock<Vec<Arc<Design>>> = OnceLock::new();
-    DESIGNS.get_or_init(|| {
-        let designs = BUILT_IN.iter().map(|t| Design::read(t));
-        designs.filter_map(Result::ok).map(Arc::new).collect()
-    })
-}
-
 /// The designs that come with the app and then those in the folder, by name, and what is wrong with the others.
-pub fn all(folder: &Path) -> (Vec<Arc<Design>>, Vec<String>) {
-    let mut designs = built_in().to_vec();
+fn all(shelf: Shelf, folder: &Path) -> (Vec<Arc<Design>>, Vec<String>) {
+    let mut designs = shelf.built_in().to_vec();
     let mut problems = Vec::new();
     let mut paths: Vec<PathBuf> = std::fs::read_dir(folder)
         .into_iter()
@@ -265,7 +351,8 @@ pub fn all(folder: &Path) -> (Vec<Arc<Design>>, Vec<String>) {
         let file = path.file_name().unwrap_or_default().to_string_lossy();
         let design = std::fs::read_to_string(&path)
             .map_err(|e| e.to_string())
-            .and_then(|text| Design::read(&text));
+            .and_then(|text| Design::read(&text))
+            .and_then(|design| design.belongs(shelf));
         match design {
             Ok(design) if designs.iter().any(|d| d.name == design.name) => problems.push(format!(
                 "{file}: there is already a card design named {}",
@@ -278,66 +365,102 @@ pub fn all(folder: &Path) -> (Vec<Arc<Design>>, Vec<String>) {
             Err(problem) => problems.push(format!("{file}: {problem}")),
         }
     }
-    let own = built_in().len();
+    let own = shelf.built_in().len();
     designs[own..].sort_by_key(|d| d.name.to_lowercase());
     (designs, problems)
 }
 
 thread_local! {
     /// Those of the window; other threads get what they need handed over.
-    static DESIGNS: RefCell<Vec<Arc<Design>>> = const { RefCell::new(Vec::new()) };
+    static DESIGNS: RefCell<[Vec<Arc<Design>>; 2]> = const { RefCell::new([Vec::new(), Vec::new()]) };
 }
 
-/// Where the own designs are.
-pub fn folder() -> Option<PathBuf> {
-    if cfg!(target_os = "ios") {
-        // The Files app does not show the folder of the settings.
-        let own = files::folder(files::Folder::Documents).ok()?;
-        return Some(own.join("Cards"));
+impl Shelf {
+    pub fn built_in(self) -> &'static [Arc<Design>] {
+        static DESIGNS: OnceLock<[Vec<Arc<Design>>; 2]> = OnceLock::new();
+        let all = DESIGNS.get_or_init(|| {
+            [&BUILT_IN[..], &TEMPLATES[..]].map(|texts| {
+                let designs = texts.iter().map(|t| Design::read(t));
+                designs.filter_map(Result::ok).map(Arc::new).collect()
+            })
+        });
+        &all[self as usize]
     }
-    Some(crate::config::folder()?.join("cards"))
-}
 
-/// Reads the own designs again and returns what is wrong with their files.
-pub fn reload() -> Vec<String> {
-    let (designs, problems) = match folder() {
-        Some(folder) => all(&folder),
-        None => (built_in().to_vec(), Vec::new()),
-    };
-    DESIGNS.set(designs);
-    problems
-}
-
-/// Every design there is, first those that come with the app.
-pub fn designs() -> Vec<Arc<Design>> {
-    let designs = DESIGNS.with_borrow(Clone::clone);
-    if designs.is_empty() {
-        return built_in().to_vec();
+    /// Where the own designs are.
+    pub fn folder(self) -> Option<PathBuf> {
+        let (on_ipad, name) = match self {
+            Self::Cards => ("Cards", "cards"),
+            Self::Pictures => ("Picture templates", "picture-templates"),
+        };
+        if cfg!(target_os = "ios") {
+            // The Files app does not show the folder of the settings.
+            let own = files::folder(files::Folder::Documents).ok()?;
+            return Some(own.join(on_ipad));
+        }
+        Some(crate::config::folder()?.join(name))
     }
-    designs
-}
 
-/// The design with this name. The first one stands in for one that is gone, or from another device.
-pub fn find(name: &str) -> Arc<Design> {
-    let designs = designs();
-    let found = designs.iter().find(|d| d.name == name);
-    found.unwrap_or(&designs[0]).clone()
-}
-
-/// Puts a design in the place of the one with the name `old`, or behind the others.
-pub fn put(old: &str, design: Arc<Design>) {
-    let mut all = designs();
-    match all.iter_mut().find(|d| d.name == old) {
-        Some(place) => *place = design,
-        None => all.push(design),
+    /// Reads the own designs again and returns what is wrong with their files.
+    pub fn reload(self) -> Vec<String> {
+        let (designs, problems) = match self.folder() {
+            Some(folder) => all(self, &folder),
+            None => (self.built_in().to_vec(), Vec::new()),
+        };
+        self.set(designs);
+        problems
     }
-    DESIGNS.set(all);
-}
 
-pub fn remove(name: &str) {
-    let mut all = designs();
-    all.retain(|d| d.name != name);
-    DESIGNS.set(all);
+    fn set(self, designs: Vec<Arc<Design>>) {
+        DESIGNS.with_borrow_mut(|all| all[self as usize] = designs);
+    }
+
+    /// Every design there is, first those that come with the app.
+    pub fn designs(self) -> Vec<Arc<Design>> {
+        let designs = DESIGNS.with_borrow(|all| all[self as usize].clone());
+        if designs.is_empty() {
+            return self.built_in().to_vec();
+        }
+        designs
+    }
+
+    /// The design with this name. The first one stands in for one that is gone, or from another device.
+    pub fn find(self, name: &str) -> Arc<Design> {
+        let designs = self.designs();
+        let found = designs.iter().find(|d| d.name == name);
+        found.unwrap_or(&designs[0]).clone()
+    }
+
+    /// Puts a design in the place of the one with the name `old`, or behind the others.
+    pub fn put(self, old: &str, design: Arc<Design>) {
+        let mut all = self.designs();
+        match all.iter_mut().find(|d| d.name == old) {
+            Some(place) => *place = design,
+            None => all.push(design),
+        }
+        self.set(all);
+    }
+
+    pub fn remove(self, name: &str) {
+        let mut all = self.designs();
+        all.retain(|d| d.name != name);
+        self.set(all);
+    }
+
+    pub fn size(self) -> (f32, f32) {
+        match self {
+            Self::Cards => SIZE,
+            Self::Pictures => PICTURE,
+        }
+    }
+
+    /// What can be filled in, with its name for people.
+    pub fn fields(self) -> &'static [(&'static str, &'static str)] {
+        match self {
+            Self::Cards => &FIELDS,
+            Self::Pictures => &PICTURE_FIELDS,
+        }
+    }
 }
 
 pub fn hex(color: u32) -> String {
@@ -433,6 +556,22 @@ fn read_number(name: &str, value: &Value) -> Result<f32, String> {
         .ok_or(format!("{name} is not a number up to 10000"))
 }
 
+/// The second color, if there is one.
+fn read_ramp(values: &Values) -> Result<Option<Ramp>, String> {
+    let across = values.flag("across")?;
+    let to = values.color("to")?;
+    Ok(to.map(|to| Ramp { to, across }))
+}
+
+fn write_ramp(ramp: Option<Ramp>, out: &mut String) {
+    if let Some(ramp) = ramp {
+        let _ = writeln!(out, "to = \"{}\"", hex(ramp.to));
+        if ramp.across {
+            out.push_str("across = true\n");
+        }
+    }
+}
+
 impl Part {
     fn read(table: &Table) -> Result<Self, String> {
         let values = Values(table);
@@ -440,12 +579,14 @@ impl Part {
         let allowed: &[&str] = match kind {
             "text" => &[
                 "kind", "at", "needs", "text", "size", "font", "weight", "italic", "color",
-                "align", "spacing", "fit", "outline",
+                "align", "spacing", "fit", "outline", "edge", "turn",
             ],
             "box" => &[
-                "kind", "at", "needs", "size", "color", "line", "opacity", "fade",
+                "kind", "at", "needs", "size", "color", "line", "opacity", "fade", "round", "to",
+                "across", "turn",
             ],
-            "picture" => &["kind", "at", "needs", "size", "file", "data"],
+            "picture" => &["kind", "at", "needs", "size", "file", "data", "turn"],
+            "received" => &["kind", "at", "needs", "size", "turn"],
             _ => &["kind", "at", "needs", "size", "colors"],
         };
         values.only(allowed)?;
@@ -496,6 +637,7 @@ impl Part {
                     spacing: values.number("spacing")?.unwrap_or_default(),
                     fit: positive("fit")?,
                     outline: values.color("outline")?,
+                    edge: values.color("edge")?,
                 };
                 (Kind::Text(text), (0.0, 0.0))
             }
@@ -505,6 +647,8 @@ impl Part {
                     line: values.number("line")?.map(|l| l.max(0.1)),
                     opacity: values.number("opacity")?.unwrap_or(1.0).clamp(0.0, 1.0),
                     fade: values.flag("fade")?,
+                    round: values.flag("round")?,
+                    ramp: read_ramp(&values)?,
                 };
                 (Kind::Box(shape), size()?)
             }
@@ -524,6 +668,7 @@ impl Part {
                 };
                 (Kind::Picture(data), size()?)
             }
+            "received" => (Kind::Received, size()?),
             "map" => art(Art::Map, 4)?,
             "morse" => art(Art::Morse, 2)?,
             "earth" => art(Art::Earth, 4)?,
@@ -533,6 +678,7 @@ impl Part {
             kind,
             size,
             at: values.pair("at")?,
+            turn: values.number("turn")?.unwrap_or_default(),
             needs: values.text("needs")?.unwrap_or_default().into(),
         })
     }
@@ -552,6 +698,7 @@ impl Part {
             Kind::Text(_) => "text",
             Kind::Box(_) => "box",
             Kind::Picture(_) => "picture",
+            Kind::Received => "received",
             Kind::Art(Art::Map, _) => "map",
             Kind::Art(Art::Morse, _) => "morse",
             Kind::Art(Art::Earth, _) => "earth",
@@ -592,6 +739,9 @@ impl Part {
                 if let Some(outline) = t.outline {
                     let _ = writeln!(out, "outline = \"{}\"", hex(outline));
                 }
+                if let Some(edge) = t.edge {
+                    let _ = writeln!(out, "edge = \"{}\"", hex(edge));
+                }
             }
             Kind::Box(b) => {
                 size(out);
@@ -605,7 +755,12 @@ impl Part {
                 if b.fade {
                     out.push_str("fade = true\n");
                 }
+                if b.round {
+                    out.push_str("round = true\n");
+                }
+                write_ramp(b.ramp, out);
             }
+            Kind::Received => size(out),
             Kind::Picture(None) => {
                 size(out);
                 let _ = writeln!(out, "file = \"{EXAMPLE}\"");
@@ -624,6 +779,9 @@ impl Part {
                     colors.iter().map(|c| format!("\"{}\"", hex(*c))).collect();
                 let _ = writeln!(out, "colors = [{}]", colors.join(", "));
             }
+        }
+        if self.turn != 0.0 {
+            let _ = writeln!(out, "turn = {}", round(self.turn));
         }
         if !self.needs.is_empty() {
             let _ = writeln!(out, "needs = {}", quote(&self.needs));
@@ -647,6 +805,23 @@ impl Part {
     pub fn is_text(&self) -> bool {
         matches!(self.kind, Kind::Text(_))
     }
+
+    /// The place that something other than a text needs, also when it is turned.
+    pub fn area(&self) -> Area {
+        let ((x, y), (w, h)) = (self.at, self.size);
+        let (sin, cos) = self.turn.to_radians().sin_cos();
+        let wide = w * cos.abs() + h * sin.abs();
+        let high = w * sin.abs() + h * cos.abs();
+        (x + (w - wide) / 2.0, y + (h - high) / 2.0, wide, high)
+    }
+
+    /// The point around which it is turned.
+    fn middle(&self) -> (f32, f32) {
+        match self.kind {
+            Kind::Text(_) => self.at,
+            _ => (self.at.0 + self.size.0 / 2.0, self.at.1 + self.size.1 / 2.0),
+        }
+    }
 }
 
 fn escape(text: &str) -> String {
@@ -663,8 +838,7 @@ fn escape(text: &str) -> String {
         .collect()
 }
 
-fn wrap(body: &str) -> String {
-    let (width, height) = SIZE;
+fn wrap((width, height): (f32, f32), body: &str) -> String {
     format!(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{width}\" height=\"{height}\" \
          viewBox=\"0 0 {width} {height}\">{body}</svg>"
@@ -714,6 +888,15 @@ fn letters(part: &Part, t: &Text, words: &str, index: usize, by: f32) -> String 
             y + off,
         );
     }
+    if let Some(edge) = t.edge {
+        let _ = write!(
+            text,
+            "<text x=\"{x}\" y=\"{y}\" fill=\"{0}\" stroke=\"{0}\" stroke-width=\"{1}\" stroke-linejoin=\"round\" \
+             {common}>{words}</text>",
+            hex(edge),
+            size * 0.17,
+        );
+    }
     let _ = write!(
         text,
         "<text id=\"p{index}\" x=\"{x}\" y=\"{y}\" fill=\"{}\" {common}>{words}</text>",
@@ -751,6 +934,20 @@ fn options(pictures: Vec<Option<Arc<Vec<u8>>>>) -> Options<'static> {
     }
 }
 
+/// The colors of a surface, which are defined in `body` first if there are two.
+fn paint(body: &mut String, name: &str, color: u32, ramp: Option<Ramp>) -> String {
+    let Some(ramp) = ramp else { return hex(color) };
+    let (x, y) = if ramp.across { (1, 0) } else { (0, 1) };
+    let _ = write!(
+        body,
+        "<linearGradient id=\"{name}\" x1=\"0\" y1=\"0\" x2=\"{x}\" y2=\"{y}\"><stop stop-color=\"{}\"/>\
+         <stop offset=\"1\" stop-color=\"{}\"/></linearGradient>",
+        hex(color),
+        hex(ramp.to),
+    );
+    format!("url(#{name})")
+}
+
 fn place(tree: &Tree, index: usize) -> Option<Area> {
     let node = tree.node_by_id(&format!("p{index}"))?;
     let b = node.abs_bounding_box();
@@ -760,7 +957,29 @@ fn place(tree: &Tree, index: usize) -> Option<Area> {
 impl Design {
     /// Whether it comes with the app. Such a design never changes; the editor makes a copy.
     pub fn is_built_in(&self) -> bool {
-        built_in().iter().any(|d| d.name == self.name)
+        self.shelf.built_in().iter().any(|d| d.name == self.name)
+    }
+
+    /// An error unless it is one of these.
+    fn belongs(self, shelf: Shelf) -> Result<Self, String> {
+        match (self.shelf == shelf, shelf) {
+            (true, _) => Ok(self),
+            (_, Shelf::Cards) => Err("it is a template for pictures and not a card".into()),
+            (_, Shelf::Pictures) => Err("it is a card and not a template for pictures".into()),
+        }
+    }
+
+    /// The same for a picture of another shape. What stands at the edges stays there, and nothing becomes flat.
+    pub fn shaped(&self, width: usize, height: usize) -> Self {
+        let mut new = self.clone();
+        let high = self.size.0 * height as f32 / width.max(1) as f32;
+        let by = high / self.size.1;
+        new.size.1 = high;
+        for part in &mut new.parts {
+            part.at.1 *= by;
+            part.size.1 *= by;
+        }
+        new
     }
 
     pub fn read(text: &str) -> Result<Self, String> {
@@ -770,7 +989,16 @@ impl Design {
             format!("{line}{}", e.message())
         })?;
         let values = Values(&table);
-        values.only(&["format", "name", "background", "part"])?;
+        values.only(&[
+            "format",
+            "name",
+            "for",
+            "size",
+            "background",
+            "to",
+            "across",
+            "part",
+        ])?;
         match table.get("format").and_then(Value::as_integer) {
             Some(FORMAT) => {}
             Some(newer) if newer > FORMAT => {
@@ -792,8 +1020,24 @@ impl Design {
             let part = table.and_then(Part::read);
             part.map_err(|e| format!("part {}: {e}", i + 1))
         };
+        let shelf = match values.text("for")? {
+            None | Some("cards") => Shelf::Cards,
+            Some("pictures") => Shelf::Pictures,
+            Some(_) => return Err("for must be cards or pictures".into()),
+        };
+        let size = match table.get("size").map(|_| values.pair("size")).transpose()? {
+            None => shelf.size(),
+            _ if shelf == Shelf::Cards => return Err("a card has no size of its own".into()),
+            Some((w, h)) if (100.0..=4000.0).contains(&w) && (0.5..=2.0).contains(&(h / w)) => {
+                (w, h)
+            }
+            Some(_) => return Err("the size is from 100 to 4000, and not very narrow".into()),
+        };
         Ok(Self {
             name,
+            shelf,
+            size,
+            ramp: read_ramp(&values)?,
             background: values.color("background")?.unwrap_or(0xffffff),
             parts: parts
                 .iter()
@@ -811,7 +1055,13 @@ impl Design {
             .parse()
             .map_err(|e: toml::de::Error| e.message().to_string())?;
         let name = table.get("name").and_then(Value::as_str);
-        let same = name.map(find).filter(|d| Some(d.name.as_str()) == name);
+        let shelf = match table.get("for").and_then(Value::as_str) {
+            Some("pictures") => Shelf::Pictures,
+            _ => Shelf::Cards,
+        };
+        let same = name
+            .map(|n| shelf.find(n))
+            .filter(|d| Some(d.name.as_str()) == name);
         let from = from.or(same.as_deref());
         let parts = table.get_mut("part").and_then(Value::as_array_mut);
         for part in parts.into_iter().flatten().filter_map(Value::as_table_mut) {
@@ -860,6 +1110,11 @@ impl Design {
             Value::from(self.name.as_str()),
             hex(self.background)
         );
+        write_ramp(self.ramp, &mut out);
+        if self.shelf == Shelf::Pictures {
+            let (width, height) = self.size;
+            let _ = writeln!(out, "for = \"pictures\"\nsize = [{width}, {height}]");
+        }
         for part in &self.parts {
             part.write(&mut out);
         }
@@ -896,6 +1151,7 @@ impl Design {
         match &part.kind {
             _ if !needed => None,
             Kind::Text(t) => facts.fill(&t.text).filter(|words| !words.is_empty()),
+            Kind::Received if facts.received.is_none() => None,
             _ => Some(String::new()),
         }
     }
@@ -909,12 +1165,15 @@ impl Design {
                 full += &letters(part, t, words, i, 1.0);
             }
         }
-        let full = Tree::from_str(&wrap(&full), &options(Vec::new())).map_err(|e| e.to_string())?;
+        let full = Tree::from_str(&wrap(self.size, &full), &options(Vec::new()))
+            .map_err(|e| e.to_string())?;
 
-        let (width, height) = SIZE;
-        let mut body = format!(
-            "<rect width=\"{width}\" height=\"{height}\" fill=\"{}\"/>",
-            hex(self.background)
+        let (width, height) = self.size;
+        let mut body = String::new();
+        let color = paint(&mut body, "ground", self.background, self.ramp);
+        let _ = write!(
+            body,
+            "<rect width=\"{width}\" height=\"{height}\" fill=\"{color}\"/>"
         );
         for (i, (part, words)) in self.parts.iter().zip(&words).enumerate() {
             let Some(words) = words else {
@@ -922,6 +1181,10 @@ impl Design {
             };
             let ((x, y), (w, h)) = (part.at, part.size);
             let area = (x, y, w, h);
+            if part.turn != 0.0 {
+                let (x, y) = part.middle();
+                let _ = write!(body, "<g transform=\"rotate({} {x} {y})\">", part.turn);
+            }
             match &part.kind {
                 Kind::Text(t) => {
                     let wide = t.fit.and(place(&full, i)).map_or(0.0, |p| p.2);
@@ -929,7 +1192,7 @@ impl Design {
                     body += &letters(part, t, words, i, by);
                 }
                 Kind::Box(b) => {
-                    let color = hex(b.color);
+                    let color = paint(&mut body, &format!("r{i}"), b.color, b.ramp);
                     let paint = match (b.line, b.fade) {
                         (Some(line), _) => {
                             format!("fill=\"none\" stroke=\"{color}\" stroke-width=\"{line}\"")
@@ -945,13 +1208,20 @@ impl Design {
                             format!("fill=\"url(#f{i})\"")
                         }
                     };
-                    let _ = write!(
-                        body,
-                        "<rect x=\"{x}\" y=\"{y}\" width=\"{w}\" height=\"{h}\" opacity=\"{}\" {paint}/>",
-                        b.opacity
-                    );
+                    let shape = match b.round {
+                        true => {
+                            let (rx, ry) = (w / 2.0, h / 2.0);
+                            format!(
+                                "ellipse cx=\"{}\" cy=\"{}\" rx=\"{rx}\" ry=\"{ry}\"",
+                                x + rx,
+                                y + ry
+                            )
+                        }
+                        false => format!("rect x=\"{x}\" y=\"{y}\" width=\"{w}\" height=\"{h}\""),
+                    };
+                    let _ = write!(body, "<{shape} opacity=\"{}\" {paint}/>", b.opacity);
                 }
-                Kind::Picture(_) => {
+                Kind::Picture(_) | Kind::Received => {
                     let _ = write!(
                         body,
                         "<image x=\"{x}\" y=\"{y}\" width=\"{w}\" height=\"{h}\" \
@@ -962,27 +1232,26 @@ impl Design {
                 Kind::Art(Art::Morse, colors) => body += &art::morse(area, colors, facts),
                 Kind::Art(Art::Earth, colors) => body += &art::earth(area, colors, facts),
             }
+            if part.turn != 0.0 {
+                body += "</g>";
+            }
         }
-        static PHOTO: OnceLock<Arc<Vec<u8>>> = OnceLock::new();
         let picture = |part: &Part| match &part.kind {
             Kind::Picture(Some(file)) => Some(file.clone()),
-            Kind::Picture(None) => Some(
-                PHOTO
-                    .get_or_init(|| Arc::new(EXAMPLE_PHOTO.to_vec()))
-                    .clone(),
-            ),
+            Kind::Picture(None) => Some(example_photo()),
+            Kind::Received => facts.received.clone(),
             _ => None,
         };
         let pictures = self.parts.iter().map(picture).collect();
-        Tree::from_str(&wrap(&body), &options(pictures)).map_err(|e| e.to_string())
+        Tree::from_str(&wrap(self.size, &body), &options(pictures)).map_err(|e| e.to_string())
     }
 
     /// The card as a picture that is so many dots wide.
     pub fn draw(&self, facts: &Facts, dots: u32) -> Result<Drawn, String> {
         let tree = self.tree(facts)?;
-        let scale = dots as f32 / SIZE.0;
-        let mut pixels =
-            Pixmap::new(dots, (SIZE.1 * scale).round() as u32).ok_or("The picture is too large")?;
+        let scale = dots as f32 / self.size.0;
+        let mut pixels = Pixmap::new(dots, (self.size.1 * scale).round() as u32)
+            .ok_or("The picture is too large")?;
         resvg::render(
             &tree,
             Transform::from_scale(scale, scale),
@@ -992,7 +1261,7 @@ impl Design {
             self.words(part, facts)?;
             match part.kind {
                 Kind::Text(_) => place(&tree, i),
-                _ => Some((part.at.0, part.at.1, part.size.0, part.size.1)),
+                _ => Some(part.area()),
             }
         });
         let places = places.collect();
@@ -1012,6 +1281,58 @@ impl Design {
             .write_to(&mut file, image::ImageFormat::Png)
             .map_err(|e| e.to_string())?;
         Ok(file.into_inner())
+    }
+}
+
+impl Design {
+    /// The template as it is sent, in the size of a mode: three bytes for each point, red first.
+    pub fn picture(
+        &self,
+        facts: &Facts,
+        width: usize,
+        height: usize,
+    ) -> Result<image::RgbImage, String> {
+        // Drawn larger first, so that thin lines and small letters become soft and not ragged.
+        let larger = (1280 / width).max(2) as u32;
+        let (width, height) = (width as u32, height as u32);
+        let drawn = self
+            .shaped(width as usize, height as usize)
+            .draw(facts, width * larger)?
+            .pixels;
+        let large = image::RgbaImage::from_raw(drawn.width(), drawn.height(), drawn.take());
+        let large = image::DynamicImage::from(large.ok_or("The picture is damaged")?).to_rgb8();
+        let filter = image::imageops::FilterType::Triangle;
+        Ok(image::imageops::resize(&large, width, height, filter))
+    }
+
+    /// The fields in its texts that are empty, by their names for people.
+    pub fn missing(&self, facts: &Facts) -> Vec<&'static str> {
+        let texts = self.parts.iter().filter_map(|p| match &p.kind {
+            Kind::Text(t) => Some(&t.text),
+            _ => None,
+        });
+        let texts: Vec<&String> = texts.collect();
+        let fields = facts.names.0.iter();
+        let is_missing = |field: &str| {
+            let mark = format!("{{{field}}}");
+            facts.get(field).is_empty() && texts.iter().any(|t| t.contains(&mark))
+        };
+        fields.filter(|f| is_missing(f.0)).map(|f| f.1).collect()
+    }
+
+    /// Whether the picture that was received last has a place in it.
+    pub fn has_received(&self) -> bool {
+        self.parts.iter().any(|p| p.kind == Kind::Received)
+    }
+
+    /// Whether letters stand in this part of the height from the top, which may be hidden at the other station.
+    pub fn has_words_above(&self, facts: &Facts, part: f32) -> bool {
+        let Ok(drawn) = self.draw(facts, 320) else {
+            return false;
+        };
+        let places = self.parts.iter().zip(drawn.places);
+        let mut words = places.filter(|(p, _)| p.is_text()).filter_map(|p| p.1);
+        words.any(|place| place.1 < part * self.size.1)
     }
 }
 
@@ -1095,8 +1416,8 @@ pub mod tests {
 
     #[test]
     fn draws_every_design() {
-        assert_eq!(built_in().len(), BUILT_IN.len());
-        for design in built_in() {
+        assert_eq!(Shelf::Cards.built_in().len(), BUILT_IN.len());
+        for design in Shelf::Cards.built_in() {
             for (own, their) in [("Q0ABC", "<Q1&Z>"), ("Q0/Q99ABCDE/P", "Q99/Q1ABCDE/MM")] {
                 let facts = facts(own, their);
                 let file = design.png(&facts).unwrap();
@@ -1121,7 +1442,7 @@ pub mod tests {
             ..Default::default()
         };
         let facts = Facts::new(&contact, &[("my_callsign", String::new())], None);
-        for design in built_in() {
+        for design in Shelf::Cards.built_in() {
             design.draw(&facts, 420).unwrap();
         }
     }
@@ -1129,7 +1450,7 @@ pub mod tests {
     /// The land at the opposite side of the earth lies around the edge of the map, the sea does as well.
     #[test]
     fn fills_the_land_of_the_map() {
-        let design = &built_in()[1];
+        let design = &Shelf::Cards.built_in()[1];
         for (home, edge_is_land) in [("OM75", true), ("JO40", false)] {
             let facts = Facts::new(&contact("Q1ABC"), &[], Location::from_grid(home));
             let pixels = design.draw(&facts, 1400).unwrap().pixels;
@@ -1146,10 +1467,10 @@ pub mod tests {
 
     #[test]
     fn files_come_back_as_they_were() {
-        for design in built_in() {
+        for design in Shelf::Cards.built_in() {
             assert_eq!(Design::read(&design.write()).as_ref(), Ok(&**design));
         }
-        let mut own = Design::clone(&built_in()[2]);
+        let mut own = Design::clone(&Shelf::Cards.built_in()[2]);
         own.name = "Mine \"&\" <yours>".into();
         own.parts[0].kind = Kind::Picture(Some(Arc::new(shrink(EXAMPLE_PHOTO).unwrap())));
         assert_eq!(Design::read(&own.write()), Ok(own));
@@ -1219,14 +1540,14 @@ pub mod tests {
     #[test]
     fn own_designs_have_their_file() {
         let folder = std::env::temp_dir().join(format!("perfect-sdr-cards-{}", std::process::id()));
-        let mut own = Design::clone(&built_in()[0]);
+        let mut own = Design::clone(&Shelf::Cards.built_in()[0]);
         own.name = "Mine".into();
         own.save(&folder).unwrap();
         own.name = "Yours".into();
         own.save(&folder).unwrap();
         std::fs::write(folder.join("bad.toml"), "format = 1").unwrap();
-        std::fs::write(folder.join("same.toml"), built_in()[1].write()).unwrap();
-        let (designs, problems) = all(&folder);
+        std::fs::write(folder.join("same.toml"), Shelf::Cards.built_in()[1].write()).unwrap();
+        let (designs, problems) = all(Shelf::Cards, &folder);
         std::fs::remove_dir_all(&folder).unwrap();
         assert_eq!(designs.len(), 6);
         assert_eq!(*designs[5], own);

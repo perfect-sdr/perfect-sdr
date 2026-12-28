@@ -19,6 +19,7 @@ use gpui::{
 use crate::borders::Part;
 use crate::choice::At;
 use crate::cluster::maps;
+use crate::config::Config;
 use crate::config::Place;
 use crate::orbit::SATELLITES;
 use crate::reader;
@@ -74,6 +75,10 @@ pub enum Module {
     Talk,
     /// Who is on the air, as a list and beside the scale of a band.
     Spots,
+    /// The parts of the Digital screen.
+    DigitalText,
+    DigitalMacros,
+    DigitalContact,
     /// One of the band maps, counted from 0.
     BandMap(usize),
     /// Which shortwave stations send when.
@@ -84,8 +89,11 @@ pub enum Module {
 
 impl Module {
     /// All but the radios and the satellites.
-    const BOXES: [Module; 27] = [
+    const BOXES: [Module; 30] = [
         Module::Schedule,
+        Module::DigitalText,
+        Module::DigitalMacros,
+        Module::DigitalContact,
         Module::Spots,
         Module::BandMap(0),
         Module::Controls,
@@ -134,6 +142,8 @@ impl Module {
                 | Module::CloseUp
                 | Module::Beacon
                 | Module::Talk
+                | Module::DigitalText
+                | Module::DigitalContact
         )
     }
 
@@ -190,6 +200,9 @@ impl Module {
             Module::Dish => "Dish",
             Module::Talk => "Talk",
             Module::Spots => "Spots",
+            Module::DigitalText => "Received text",
+            Module::DigitalMacros => "Macros",
+            Module::DigitalContact => "Contact",
             Module::BandMap(_) => "Band map",
             Module::Satellite(_) => "Satellite",
             Module::Schedule => crate::broadcast::TITLE,
@@ -222,6 +235,9 @@ impl Module {
             Module::Dish => "dish",
             Module::Talk => "radio",
             Module::Spots => "tag",
+            Module::DigitalText => "data",
+            Module::DigitalMacros => "key",
+            Module::DigitalContact => "log",
             Module::BandMap(_) => "scale",
             Module::Schedule => "listen",
         }
@@ -249,6 +265,11 @@ impl Module {
             ],
             Screen::Scan => &[Module::Panorama, Module::Found, Module::ScanControls],
             Screen::Sstv => &[Module::Picture],
+            Screen::Digital => &[
+                Module::DigitalText,
+                Module::DigitalMacros,
+                Module::DigitalContact,
+            ],
             Screen::Ft8 | Screen::Weather => &[],
             Screen::Logbook => &[Module::Card, Module::ContactMap],
             Screen::Cards | Screen::Awards | Screen::Online | Screen::Handhelds => &[],
@@ -298,6 +319,9 @@ impl Module {
             Module::Dish => (380.0, 340.0),
             Module::Talk => (400.0, 780.0),
             Module::Spots => (980.0, 620.0),
+            Module::DigitalText => (820.0, 560.0),
+            Module::DigitalMacros => (560.0, 260.0),
+            Module::DigitalContact => (400.0, 560.0),
             Module::BandMap(_) => (300.0, 860.0),
             Module::Satellite(_) => (720.0, 580.0),
             Module::Schedule => (1320.0, 720.0),
@@ -430,11 +454,25 @@ fn place_of(window: &Window, old: Place, cx: &App) -> Place {
 /// Size of the main window at the first start.
 const USUAL: (f32, f32) = (1440.0, 900.0);
 
+/// The switch for a main window that always begins like that.
+pub const START_FULL: &str = "Start in full screen";
+
+/// Whether the main window fills the screen at the start: because it did at the end, or because it always shall.
+pub fn starts_full(config: &Config) -> bool {
+    let always = config.set.get(START_FULL).is_some_and(|on| on == "true");
+    always || config.main.as_ref().is_some_and(|p| p.full)
+}
+
 /// Where the main window opens: where it was, if that is still on a monitor, or in the middle.
-pub fn main_window(kept: Option<&Place>, cx: &App) -> (WindowBounds, Option<DisplayId>) {
+pub fn main_window(config: &Config, cx: &App) -> (WindowBounds, Option<DisplayId>) {
     let middle = |width: f32, height: f32| Bounds::centered(None, size(px(width), px(height)), cx);
-    let Some(place) = kept else {
-        return (WindowBounds::Windowed(middle(USUAL.0, USUAL.1)), None);
+    let full = starts_full(config);
+    let whole = |bounds| match full {
+        true => WindowBounds::Fullscreen(bounds),
+        false => WindowBounds::Windowed(bounds),
+    };
+    let Some(place) = &config.main else {
+        return (whole(middle(USUAL.0, USUAL.1)), None);
     };
     let bounds = Bounds {
         origin: point(px(place.x), px(place.y)),
@@ -450,12 +488,7 @@ pub fn main_window(kept: Option<&Place>, cx: &App) -> (WindowBounds, Option<Disp
         Some(_) => bounds,
         None => middle(place.width, place.height),
     };
-    let bounds = if place.full {
-        WindowBounds::Fullscreen(bounds)
-    } else {
-        WindowBounds::Windowed(bounds)
-    };
-    (bounds, display.map(|d| d.id()))
+    (whole(bounds), display.map(|d| d.id()))
 }
 
 impl Station {
@@ -731,6 +764,7 @@ impl Station {
         let module = inside.module;
         let menus = self.front == Some(module);
         let open = [
+            (reader::POPUP, self.popup.is_some()),
             (
                 reader::MENU,
                 self.menu.is_some() || self.cluster.list.menu.is_some(),
@@ -814,6 +848,10 @@ impl Station {
                     .min_h_0()
                     .child(content),
             )
+            .children(self.popup.filter(|_| menus).map(|popup| {
+                let _below = below(reader::POPUP);
+                self.list(popup, window, cx)
+            }))
             .children(self.menu.filter(|_| menus).map(|menu| {
                 let _below = below(reader::MENU);
                 self.context_menu(menu, window, cx)
@@ -862,6 +900,9 @@ impl Station {
             Module::Dish => self.dish_box(cx).into_any_element(),
             Module::Talk => self.talk(cx).into_any_element(),
             Module::Spots => self.spot_list(cx).into_any_element(),
+            Module::DigitalText => self.digital_text_part(cx).into_any_element(),
+            Module::DigitalMacros => self.digital_macros_part(cx).into_any_element(),
+            Module::DigitalContact => self.digital_contact_part(cx).flex_1().into_any_element(),
             Module::BandMap(map) => self.band_map_box(map, cx),
             Module::Satellite(number) => match SATELLITES.iter().position(|s| s.number == number) {
                 Some(index) => self.satellite_window(index, cx).into_any_element(),

@@ -99,7 +99,7 @@ impl Station {
 
     pub fn memory_list(&self, cx: &mut Context<Self>) -> Stateful<Div> {
         let group = GROUPS[self.choice("Group")];
-        let tuned = self.receiver().map(|r| r.frequency);
+        let tuned = self.receiver().map(|r| r.frequency + self.lift());
         let line = |name: Div, mode: Div, hz: Div| {
             row()
                 .w_full()

@@ -29,7 +29,7 @@ use crate::station::*;
 use crate::theme::hue;
 use crate::words::prelude::*;
 use needed::Worth;
-use reports::{Own, Reports, Spot};
+use reports::{Reports, Spot};
 
 /// The switches. The first is off at every start.
 pub const READ: &str = "Read FT8";
@@ -160,7 +160,7 @@ pub struct Ft8 {
     slots: u64,
     last: Option<(f64, usize)>,
     /// The middle of how late the stations of the last slots were.
-    late: Option<f32>,
+    pub late: Option<f32>,
     pub reports: Reports,
     pub sending: send::Sending,
     sample: Option<Sample>,
@@ -230,10 +230,10 @@ pub fn places(protocol: Protocol) -> Vec<(String, f64)> {
         .collect()
 }
 
-/// The moment in the time that the waterfall uses.
-fn instant(time: f64) -> Instant {
+/// The moment so many seconds ago, in the time that the waterfall uses.
+fn instant(ago: f64) -> Instant {
     let now = Instant::now();
-    let ago = Duration::try_from_secs_f64(crate::station::now() - time).unwrap_or_default();
+    let ago = Duration::try_from_secs_f64(ago).unwrap_or_default();
     now.checked_sub(ago).unwrap_or(now)
 }
 
@@ -258,7 +258,7 @@ impl Station {
         self.options.insert(PROTOCOL, name);
         self.unsaved = true;
         self.at(At::On(Screen::Ft8), |s| {
-            let tuned = s.receiver().map(|r| r.frequency);
+            let tuned = s.receiver().map(|r| r.frequency + s.lift());
             let place = old.iter().find(|p| tuned == Some(p.1));
             let new = place.and_then(|p| {
                 let all = places(s.ft8_protocol());
@@ -332,15 +332,6 @@ impl Station {
         if self.ticks.is_multiple_of(80) {
             self.look_up_worked();
         }
-        let own = Own {
-            call: self.text("Callsign").trim().to_uppercase(),
-            grid: self.text("Grid locator").trim().to_uppercase(),
-        };
-        match self.is_on(REPORT) && !own.call.is_empty() && !own.grid.is_empty() {
-            true => self.ft8.reports.follow(&own, now()),
-            false if self.ft8.reports.waiting() > 0 => self.ft8.reports.clear(),
-            false => {}
-        }
     }
 
     /// The band that is made up for radios without an antenna. At first it looks as after some minutes.
@@ -349,7 +340,7 @@ impl Station {
         let Some(rx) = self.receivers.get(self.selected_on(Screen::Ft8)) else {
             return;
         };
-        let (frequency, slot, time) = (rx.frequency, protocol.slot(), now());
+        let (frequency, slot, time) = (rx.frequency, protocol.slot(), self.true_now());
         let old = self.ft8.sample.take();
         let old = old.filter(|s| (s.protocol, s.frequency) == (protocol, frequency));
         let mut sample = old.unwrap_or_else(|| {
@@ -380,7 +371,7 @@ impl Station {
                 .row(frequency, sample.until - number as f64 * slot);
             sample.until += row;
             let mut scope = self.ft8.scope.borrow_mut();
-            scope.push_row_at(row_of, instant(sample.until));
+            scope.push_row_at(row_of, instant(time - sample.until));
         }
         self.ft8.sample = Some(sample);
     }
@@ -482,6 +473,9 @@ impl Station {
             if is_live && self.is_on(REPORT) {
                 self.report_heard(&heard, &own);
             }
+            if is_live && heard.for_me {
+                self.ring_for(crate::sounds::Kind::Message);
+            }
             self.ft8.count += 1;
             if is_live && self.is_on(needed::ALARM) {
                 new.push(heard.clone());
@@ -513,8 +507,8 @@ impl Station {
             call: call.clone(),
             grid,
             frequency: heard.frequency,
-            snr: heard.snr,
-            mode: heard.protocol.name(),
+            snr: Some(heard.snr),
+            mode: heard.protocol.name().into(),
             time: heard.start,
         };
         self.ft8.reports.add(spot, &heard.band());
@@ -639,7 +633,8 @@ impl Station {
         if !self.is_in_band(rx.device, rx.received(), Mode::Usb) {
             return "The radio is on another band now".into();
         }
-        if let Some(late) = self.ft8.late.filter(|l| l.abs() > WRONG) {
+        let late = self.ft8.late.or_else(|| self.clock_ahead());
+        if let Some(late) = late.filter(|l| l.abs() > WRONG) {
             // Everybody seems late to somebody who is early.
             let how = if late > 0.0 { "ahead" } else { "behind" };
             return format!(
@@ -658,7 +653,8 @@ impl Station {
 
     /// Words on the waterfall, the newest first.
     fn ft8_notes(&self) -> (Vec<Note>, Vec<Instant>) {
-        let oldest = now() - PAST.as_secs_f64();
+        let time = self.true_now();
+        let oldest = time - PAST.as_secs_f64();
         let mut starts: Vec<Instant> = Vec::new();
         let mut last = None;
         let notes = self
@@ -667,7 +663,7 @@ impl Station {
             .filter_map(|h| {
                 if last != Some(h.start) {
                     last = Some(h.start);
-                    starts.push(instant(h.start));
+                    starts.push(instant(time - h.start));
                 }
                 let from = *starts.last()?;
                 Some(Note {
@@ -718,6 +714,7 @@ impl Station {
             (look.marks, look.names) = (Vec::new(), Vec::new());
             (look.part, look.relief) = (SPECTRUM, false);
             look.transmitting = false;
+            look.wave = self.wave(radio);
             look
         });
         div()

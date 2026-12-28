@@ -11,6 +11,7 @@ use perfect_sdr_engine::usb;
 
 use crate::card;
 use crate::cards;
+use crate::clock_check;
 use crate::correct;
 use crate::digital;
 use crate::help;
@@ -26,10 +27,12 @@ use crate::records::{self, FileWish};
 use crate::rewind;
 use crate::rotor;
 use crate::schedule;
+use crate::scope::Palette;
 use crate::screen::mhz;
 use crate::search;
 use crate::solar_layers;
 use crate::sound;
+use crate::sound_card;
 use crate::space_weather;
 use crate::station::*;
 use crate::sync;
@@ -37,6 +40,7 @@ use crate::theme::*;
 use crate::themes;
 use crate::transceiver;
 use crate::transmit;
+use crate::waterfall;
 use crate::words::{self, prelude::*};
 use perfect_sdr_propagation::reports::BANDS;
 
@@ -62,11 +66,15 @@ pub enum Item {
     Steps,
     /// How far off each radio is, see `correct.rs`.
     Corrections,
+    /// Lamps and buttons of the keyer, see `transceiver/keyer.rs`.
+    Keyer,
+    /// The editor for the colors of the waterfall, see `waterfall.rs`.
+    Ramp,
+    /// How loud something is at the moment.
+    Level(fn(&Station) -> Div),
     /// Where callsigns are looked up, and a test of it, see `lookup/table.rs`.
     Callbooks,
     CallbookTest,
-    /// How loud the left and the right side are at the moment.
-    Level,
     /// Something that is said by the app, and what can be done about it.
     State(fn(&Station) -> String, fn(&Station) -> Option<Deed>),
     /// A list with buttons that a part of the app draws itself.
@@ -76,16 +84,19 @@ pub enum Item {
 /// Label of a button and what it does.
 pub type Deed = (&'static str, fn(&mut Station));
 
-pub const PAGES: [&str; 24] = [
+pub const PAGES: [&str; 27] = [
     "Station",
     modules::PAGE,
     "Radios",
     crate::remote::PAGE,
     "Transceiver",
+    transceiver::keyer::PAGE,
     rotor::PAGE,
     crate::lookup::PAGE,
     "Audio",
     "Display",
+    waterfall::PAGE,
+    clock_check::PAGE,
     "Satellites",
     crate::sat::sources::PAGE,
     "Propagation",
@@ -119,6 +130,8 @@ pub fn items(page: &str, way: &str) -> Vec<(&'static str, Item)> {
     let mut all = all_items(page, way);
     let updates = ["Update", crate::update::BY_ITSELF];
     all.retain(|(name, _)| crate::update::ASKS || !updates.contains(name));
+    // A window of a phone always fills the screen.
+    all.retain(|(name, _)| !crate::MOBILE || *name != crate::windows::START_FULL);
     all
 }
 
@@ -156,6 +169,7 @@ fn all_items(page: &str, way: &str) -> Vec<(&'static str, Item)> {
         ],
         crate::remote::PAGE => crate::remote_page::items(way),
         "Transceiver" => transceiver::setup::items(way),
+        transceiver::keyer::PAGE => transceiver::keyer::items(way),
         rotor::PAGE => rotor::settings(way),
         crate::lookup::PAGE => {
             let mut items = crate::lookup::settings();
@@ -182,6 +196,8 @@ fn all_items(page: &str, way: &str) -> Vec<(&'static str, Item)> {
         }
         modules::PAGE => modules::settings(),
         digital::PAGE => digital::settings(),
+        waterfall::PAGE => waterfall::settings(),
+        clock_check::PAGE => clock_check::settings(),
         "Audio" => vec![
             (sound::SPEAKER, Devices),
             (
@@ -190,7 +206,7 @@ fn all_items(page: &str, way: &str) -> Vec<(&'static str, Item)> {
                     Some(("Test", Station::test_sound))
                 }),
             ),
-            ("Output level", Level),
+            ("Output level", Level(Station::output_meter)),
             (sound::MAIN, Slide(Slider::Main)),
             (sound::LOW_CUT, Options),
             (sound::HIGH_CUT, Options),
@@ -198,13 +214,19 @@ fn all_items(page: &str, way: &str) -> Vec<(&'static str, Item)> {
             (sound::SWAPPED, Check),
             ("Delay", Options),
             ("Gaps in the sound", State(Station::gap_words, |_| None)),
+            ("Sounds of the app", Heading),
+            (crate::sounds::ALARM, Options),
+            (crate::sounds::MESSAGE, Options),
+            (crate::sounds::OVER, Options),
+            (crate::sounds::ERROR, Options),
+            (crate::sounds::VOLUME, Slide(Slider::Sounds)),
         ],
         "Display" => vec![
             ("Look", Heading),
             ("Theme", Options),
             (words::CHOICE, Options),
+            (crate::windows::START_FULL, Check),
             (crate::units::DISTANCES, Options),
-            (transceiver::garage::FULL, Check),
             ("Spectrum", Heading),
             ("Signal display", Options),
             ("Smoothing", Options),
@@ -317,7 +339,7 @@ fn all_items(page: &str, way: &str) -> Vec<(&'static str, Item)> {
             ("Microphone level", Slide(Slider::Microphone)),
             ("Lower sound while sending", Check),
             ("Longest transmission", Options),
-            ("Morse speed", Options),
+            ("Morse speed", Slide(Slider::Morse)),
             (transmit::ON_AIR, Check),
             (transmit::POWER, Slide(Slider::Power)),
             (transmit::TRIM, Text("0")),
@@ -414,7 +436,10 @@ fn all_items(page: &str, way: &str) -> Vec<(&'static str, Item)> {
             ("Search", Info(search::KEYS)),
             ("Full screen", Info("F11")),
             ("Close what is open", Info("Escape")),
-        ],
+        ]
+        .into_iter()
+        .chain(crate::outgoing::KEYS.map(|(name, keys)| (name, Info(keys))))
+        .collect(),
         "Control" => vec![
             ("Control through MCP", Check),
             (
@@ -536,10 +561,6 @@ fn all_items(page: &str, way: &str) -> Vec<(&'static str, Item)> {
     }
 }
 
-const COLORS: [&str; 9] = [
-    FROM_THEME, "Thermal", "Green", "Gray", "Classic", "Ice", "Plasma", "Viridis", "Rainbow",
-];
-
 const LOG_KEYS: &str = if cfg!(target_os = "macos") {
     "Cmd L"
 } else {
@@ -642,6 +663,11 @@ impl Station {
                 Some(px(620.0)),
                 self.log_window(cx).flex_none(),
             ),
+            Dialog::Macros => (
+                crate::macros::PAGE,
+                Some(px(660.0)),
+                self.macro_window(cx).flex_none(),
+            ),
             Dialog::ReportsOff => (
                 "Error reports are off",
                 None,
@@ -655,7 +681,8 @@ impl Station {
             _ => title,
         };
         // The others scroll by themselves or are short.
-        let scrolls = fills && height.is_none() || matches!(dialog, Dialog::Reports | Dialog::Log);
+        let scrolls = fills && height.is_none()
+            || matches!(dialog, Dialog::Reports | Dialog::Log | Dialog::Macros);
         let content = match scrolls {
             true => column().flex_1().min_h_0().child(
                 self.scrolls(
@@ -869,7 +896,26 @@ impl Station {
             })
             .collect();
         order.sort_by_key(|i| !is_usb(*i));
+        if self.offers_sound_card() {
+            let action = button(("sound card", 0), false)
+                .named(sound_card::USE)
+                .on_click(Self::act(cx, Self::press_sound_card));
+            rows.push(bordered(line(
+                Some(hue().mark),
+                [
+                    div()
+                        .truncate()
+                        .child(sound_card::LABEL)
+                        .font_weight(MEDIUM),
+                    text("Sound card"),
+                    text(sound_card::REACH),
+                    text(DEVICES[0].can),
+                    div().child(action),
+                ],
+            )));
+        }
         rows.extend(order.into_iter().map(|i| {
+            let sound = sound_card::name_of(self.address(i));
             let (device, radio) = (&DEVICES[i], self.radio(i));
             let stick = self.sticks.iter().find(|s| s.address == self.address(i));
             let name = match (is_usb(i), radio) {
@@ -877,9 +923,10 @@ impl Station {
                 (true, None) => {
                     stick.map_or(usb::describe(self.address(i)).0.into(), |s| s.name.clone())
                 }
-                _ => device.name.into(),
+                _ => sound.map_or(device.name, |s| s.0).into(),
             };
             let connection = match (device.sample, radio) {
+                _ if let Some((_, kind)) = sound => text(kind),
                 (Some(_), _) => text("Sample signals"),
                 _ if is_usb(i) && stick.is_some() => text("USB"),
                 _ if is_usb(i) => text("USB, not plugged in"),
@@ -896,6 +943,7 @@ impl Station {
             }));
             let usual = match is_usb(i) {
                 true => usb::describe(self.address(i)).1,
+                false if sound.is_some() => sound_card::REACH,
                 false => device.range,
             };
             let range = radio
@@ -944,6 +992,9 @@ dim(crate::phone::KINDS)
                 ""
             };
         }
+        if page == transceiver::keyer::PAGE {
+            return self.keyer_page();
+        }
         self.option(match page {
             "Transceiver" => transceiver::WAY,
             rotor::PAGE => rotor::TYPE,
@@ -965,7 +1016,7 @@ dim(crate::phone::KINDS)
             ("Help", _) => {
                 "With info buttons, a small i beside every control explains what it does."
             }
-            ("Display" | "Keyboard", _) => "",
+            ("Display" | "Keyboard" | waterfall::PAGE | clock_check::PAGE, _) => "",
             ("About", _) => self.updates.by_hand(),
             ("Control", _) => {
                 "Lets Claude and other assistants use everything in the app. Only you can switch the microphone on. Without \
@@ -994,6 +1045,7 @@ dim(crate::phone::KINDS)
                 "The app can only see its own files in your Drive. Works offline and catches up later."
             }
             (crate::lookup::PAGE, _) => crate::lookup::NOTE,
+            (transceiver::keyer::PAGE, _) => transceiver::keyer::NOTE,
             ("Transceiver", way) => transceiver::setup::note(way),
             (rotor::PAGE, way) => rotor::note(way),
             (crate::remote::PAGE, _) => crate::remote::ABOUT,
@@ -1097,19 +1149,21 @@ dim(crate::phone::KINDS)
                                 .flex_none()
                                 .justify_end()
                                 .text_color(rgb(hue().text_soft))
-                                .child(format!("{:.0} %", self.value(slider))),
+                                .child(self.slider_words(slider)),
                         ),
                     Item::Own(draw) => draw(self, cx),
                     Item::Devices => self.device_list(name, cx),
-                    Item::Ports(empty) => self.port_list(empty, cx),
+                    Item::Ports(empty) => self.port_list(name, empty, cx),
                     Item::Callsigns => self.callsign_list(cx),
                     Item::Stations => self.station_list(cx),
                     Item::Ways => self.way_list(cx),
                     Item::Steps => self.way_steps(),
                     Item::Corrections => self.corrections(cx),
+                    Item::Keyer => self.keyer_panel(cx),
+                    Item::Ramp => self.ramp_editor(cx).w(wide(425.0)),
+                    Item::Level(meter) => meter(self),
                     Item::Callbooks => self.callbook_list(cx),
                     Item::CallbookTest => self.callbook_test(cx),
-                    Item::Level => self.output_meter(),
                     Item::Info(text) | Item::Fact(text) => {
                         div().text_color(rgb(hue().text_soft)).child(text)
                     }
@@ -1232,7 +1286,7 @@ dim(crate::phone::KINDS)
                     .px(px(7.0))
                     .py(px(4.0))
                     .text_color(rgb(hue().text_soft))
-                    .child(format!("{} MHz", mhz(frequency)))
+                    .child(format!("{} MHz", mhz(frequency + self.lift())))
                     .children(self.info("Spectrum menu", cx)),
             )
             .child(
@@ -1286,8 +1340,13 @@ dim(crate::phone::KINDS)
             crate::world::FACE => &crate::world::FACES,
             cards::DESIGN => {
                 let name = |d: std::sync::Arc<card::Design>| themes::keep(&d.name);
-                return card::designs().into_iter().map(name).collect();
+                return card::Shelf::Cards.designs().into_iter().map(name).collect();
             }
+            crate::sstv_templates::TEMPLATE => {
+                let designs = card::Shelf::Pictures.designs();
+                return designs.iter().map(|d| themes::keep(&d.name)).collect();
+            }
+            crate::sstv_send::MORSE => crate::sstv_send::MORSES,
             "Delay" => &["Low", "Normal", "Safe"],
             sound::LOW_CUT => &["Off", "100 Hz", "200 Hz", "300 Hz"],
             sound::HIGH_CUT => &["Off", "3 kHz", "5 kHz", "8 kHz"],
@@ -1311,7 +1370,8 @@ dim(crate::phone::KINDS)
             rewind::LEAD => rewind::LEAD_CHOICES,
             transmit::LONGEST => &["1 min", "3 min", "10 min"],
             transmit::WAY => &[transmit::SAME, transmit::REPEATER, transmit::OTHER],
-            transmit::SPEED => &["12 wpm", "16 wpm", "20 wpm", "25 wpm"],
+            transceiver::send::DATA_KEY => &transceiver::send::DATA_KEYS,
+            _ if let Some(all) = crate::outgoing::options::entries(name) => return all,
             sync::PLACE => sync::PLACES,
             online_logs::WHICH => return online_logs::labels(),
             online_logs::lists::LIST => online_logs::lists::ALL,
@@ -1333,10 +1393,16 @@ dim(crate::phone::KINDS)
             crate::remote::DATA => crate::remote::AMOUNTS,
             crate::remote_page::WAY => crate::remote_page::WAYS,
             transceiver::FOLLOW => transceiver::FOLLOWS,
+            sound_card::CHANNEL => sound_card::CHANNELS,
+            sound_card::DIAL_MODE => sound_card::DIAL_MODES,
+            sound_card::SIDEBAND => sound_card::SIDEBANDS,
             transceiver::PAGE => transceiver::PAGES,
             transceiver::face::CLOCK => transceiver::face::CLOCKS,
             transceiver::face::DATE => transceiver::face::DATES,
             digital::MODE => return digital::modes(),
+            digital::water::SPAN => &digital::water::SPANS,
+            digital::text::SIZE => &digital::text::SIZES,
+            digital::text::COLORS => &digital::text::COLOR_CHOICES,
             crate::sstv_send::MODE => {
                 return perfect_sdr_engine::PictureMode::ALL
                     .map(|m| m.label())
@@ -1363,8 +1429,7 @@ dim(crate::phone::KINDS)
             ],
             "Smoothing" => &["Off", "Low", "Medium", "High"],
             "Level range" => &["60 dB", "90 dB", "120 dB"],
-            "Colors" => &COLORS,
-            "Speed" => &["Slow", "Normal", "Fast"],
+            "Colors" => return Palette::names(),
             "Resolution" => &["Low", "Medium", "High"],
             "Window" => &["Hann", "Blackman-Harris", "Flat top"],
             passes::REMIND => &["Off", "2 min", "5 min", "10 min", "30 min"],
@@ -1373,6 +1438,11 @@ dim(crate::phone::KINDS)
             crate::away::KEPT => crate::away::KEPT_CHOICES,
             schedule::MODE => return Mode::ALL.map(|m| m.label()).to_vec(),
             _ if let Some(all) = crate::cluster::entries(name) => return all,
+            _ if let Some(all) = crate::digital::pictures::entries(name) => return all,
+            _ if let Some(all) = crate::sounds::entries(name) => return all,
+            _ if let Some(all) = transceiver::keyer::entries(name) => return all,
+            _ if let Some(all) = waterfall::entries(name) => return all,
+            _ if let Some(all) = clock_check::entries(name) => return all,
             _ if let Some(all) = crate::sat::entries(name) => return all,
             _ if let Some(all) = crate::country_data::entries(name) => return all,
             _ if let Some(all) = crate::ft8::needed::entries(name) => return all,
@@ -1400,7 +1470,10 @@ dim(crate::phone::KINDS)
                     .text_color(rgb(hue().selected_text))
             })
         };
-        let rows: Vec<_> = if name == "History" {
+        let own = self.digital_menu(name, cx);
+        let rows: Vec<_> = if let Some(own) = own {
+            own.into_iter().map(|e| e.w_full()).collect()
+        } else if name == "History" {
             let tune = |(i, past): (usize, &(f64, Mode, f64))| {
                 let past = *past;
                 entry(i, format!("{} MHz", mhz(past.0)).into(), false)
@@ -1429,6 +1502,12 @@ dim(crate::phone::KINDS)
             let more = entry(rows.len(), "Add or change callsigns".into(), false);
             rows.push(more.on_click(Self::act(cx, |s| s.open_settings("Station"))));
             rows
+        } else if let Some(all) = self.macro_list(name) {
+            let choose =
+                |(i, (label, on, run)): (usize, (SharedString, bool, crate::macros::Deed))| {
+                    entry(i, label, on).on_click(Self::act(cx, move |s| run(s)))
+                };
+            all.into_iter().enumerate().map(choose).collect()
         } else if name == crate::cluster::nodes::LIST {
             let choose = |(i, (label, address)): (usize, (String, String))| {
                 entry(i, label.into(), self.is_chosen_node(&address))

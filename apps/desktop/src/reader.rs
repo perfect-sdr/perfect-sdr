@@ -648,7 +648,7 @@ impl Station {
         let sheet = !self.welcome.is_open() && !self.cards.open && (self.tablet.covers() || phone);
         [
             (SHEET, sheet),
-            (POPUP, self.popup.is_some()),
+            (POPUP, menus && self.popup.is_some()),
             (
                 MENU,
                 menus && (self.menu.is_some() || self.cluster.list.menu.is_some()),

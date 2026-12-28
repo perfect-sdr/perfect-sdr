@@ -205,6 +205,8 @@ More radios on the network, also for phones and tablets:
 - `tci://host:port` is a transceiver behind a program with TCI, such as ExpertSDR3 for the SunSDR, 384 kHz at a time; without a
   port it is 50001. Turn TCI on in that program.
 
+The **sound card of a transceiver** is a radio too, see [Transceiver](#transceiver). If that is your only radio, nothing else is needed.
+
 `station://host:port` is a remote station, see [below](#remote-station).
 
 A click on the selected receiver at the top opens the list of radios, and Add radio there shows the sticks that are plugged in and takes addresses. Without an address on the command line the app
@@ -461,9 +463,28 @@ speed.
 
 Another radio is a file: see [the radio files](crates/rig/src/radios/README.md).
 
+**Receive with the transceiver** makes a radio of the app out of its sound, for the waterfall, the digital modes, Morse code, FT8 and
+pictures. Choose the sound card at Sound from the radio, often USB Audio CODEC, and press Use. It is also offered where you add a radio.
+It shows the 4 kHz beside the frequency on the dial, or what the filter of the radio lets through of it: click a signal there to read it, and tune further away
+to tune the transceiver. If the app is not connected to the transceiver, type the dial frequency and the mode, and the app says when you
+have to turn the dial. The input level should reach about 75 % on strong signals; the lamp beside it lights up when the sound is too loud.
+You hear nothing twice, because this radio starts muted. What you send goes back to the same transceiver while Allow transmitting is on. A sound card
+that was pulled out comes back by itself. Computers, iPad and iPhone can do this. A program that controls the app cannot choose the sound
+card, because it could be a microphone.
+
 **Transmitting** is off after every start. Switch on Allow transmitting to key the radio, speak through it or send Morse code with its
 keyer. The radio is let go when the connection breaks, the app hangs, or the longest transmission is over. You need a licence for the
 frequency you send on.
+
+**Keyer** in the settings is for a keyer beside the radio, which works with and without a connection to the transceiver:
+
+- **WinKeyer** of K1EL, versions 1 to 3, on a serial port or through a serial server on the network (`192.168.1.20:4001`, 1200 baud, 2 stop
+  bits), so also from a phone. Speed, paddle, PTT and sidetone are set in the app, which shows what the paddle
+  sends. From version 3.1 it also keys RTTY.
+- **Serial line** keys Morse code with DTR or RTS, and true FSK for RTTY with 45, 50 or 75 baud with DTR, RTS or TX data. PTT is
+  the other wire or the transceiver. It can be the port the transceiver is already connected to.
+
+Interface box sets which line does what for a RIGblaster Advantage, microHAM, Navigator or SignaLink USB.
 
 Macros keep commands from the manual of the radio under a name. Follow transceiver keeps the radio and the selected receiver together: turn the knob and the app goes along, click in the spectrum
 and the radio does, or both. Connecting never changes what the radio is tuned to. With a satellite, the radio gets the
@@ -669,7 +690,7 @@ In CW the Listen screen writes down the Morse code you hear, below the waterfall
 - `<SK>` is the end of a contact, `<KN>` means that only the called station shall answer, `<AS>` asks to wait, and `<HH>` is a
   mistake of the sender.
 - Volume, squelch and noise reduction do not affect it. Very weak signals and crowded frequencies give wrong letters.
-- **Write** opens a line for text to send in Morse code, see [Sending text](#sending-text). A transceiver uses its own keyer and speed.
+- **Write** opens a line for text to send in Morse code, see [Sending text](#sending-text).
 
 ### FT8 and FT4
 
@@ -703,25 +724,31 @@ cargo run --release -p perfect-sdr-dsp --example ft8 -- recording.wav
 
 ### Digital modes and APRS
 
-Many stations send text as tones instead of speaking. Turn on **Digital decoder** in the Mode menu or in Settings > Digital modes, and
-the text appears below the waterfall of the Listen screen. The sound stays as it is.
+Many stations send text as tones instead of speaking. The **Digital** screen reads and answers them. Choose a mode at the left, one of its
+usual frequencies at the top, and click a signal in the waterfall. **Digital decoder** in the Mode menu shows the same text below the
+waterfall of the Listen screen.
 
 | Modes | |
 | --- | --- |
+| Morse code | also all signals of a band at once |
 | RTTY | 45, 50, 75 and 100 baud, with 170 Hz and wider shifts |
 | PSK31, 63, 125, 250, 500 | also as QPSK |
-| Olivia, Contestia | for very weak signals, 4 to 64 tones |
-| MFSK, DominoEX, THOR, MT63 | |
+| Olivia, Contestia, RTTYM | for very weak signals, 4 to 64 tones |
+| MFSK, DominoEX, THOR, Throb, MT63, FSQ | MFSK16, 32 and 64 also with pictures between the text |
 | Hell | drawn as a picture, because its letters are meant for the eye |
 | Packet radio (AX.25), APRS | 1200 and 9600 baud on VHF and UHF, 300 baud on shortwave |
 
 - In USB or LSB, click a signal in the waterfall to read it. It does not have to be exact: the decoder finds the middle and follows it.
-- **Whole band** reads all signals of the mode in the 40 kHz around the receiver at the same time. Click one to listen to it. A gray
-  line is likely another mode.
+  A right click or a long press shows what else can be done there.
+- **Tabs** read several modes at the same time. Each has the places Main, A and B for three stations, and text is sent at Main.
+- **Read the whole band** reads all signals of the mode in the 40 kHz around the receiver at the same time, and Morse code too. The
+  callsigns stand beside the signals, with what a contact would bring.
+- **Read again** goes through the last minute at the marked place once more, for what you missed.
+- Strength, IMD, quality and a tuning picture show how well a signal is heard. **RSID** tells the mode of a station and offers to switch.
+- **Save** writes the text into a file in your documents folder, and Texts lists what was saved.
 - **Other sideband** is for a station that sends upside down.
-- **Receive APRS**, in the search (Ctrl+K), tunes to the APRS frequency of your region. It shows who is where, with distance and
-  direction from your station, speed, weather and messages.
-- Click the text to make it larger.
+- **Receive APRS** tunes to the APRS frequency of your region. It shows who is where, with distance and direction from your station,
+  speed, weather and messages.
 
 JS8 is left out, because there is no description of it that may be used here.
 
@@ -733,14 +760,33 @@ waterfall, or in Morse code while the receiver is in CW. You can go on typing wh
 - It goes out with an SDR that can transmit, after "Send on the air" was switched on, or with a transceiver, after "Allow
   transmitting" was. Both are off at every start. The transceiver is tuned to the receiver's frequency and put into its data
   mode. Without either it goes into a recording. Escape or **Stop** ends it at once.
-- Eight **ready texts** are sent with a press on their button or with F1 to F8. Change them in Settings > Digital modes. Words in
-  braces are filled in: `{mycall}`, `{myname}`, `{myplace}`, `{mygrid}`, `{mypower}` and `{myantenna}` about your station, `{call}`,
-  `{name}` and `{rst}` from the line for a new contact, `{exchange}` from the contest, `{date}` and `{time}` in UTC. They can be typed
-  into the line too.
+- **Send** stays on the air after the text, **Auto** goes back to receiving. **Pause** stops in the middle and gives back what was not sent.
+  Options has sending letter by letter, a tone of its own beside the one that is read, repeating, RSID and Video ID.
+- **Picture** sends one between the text, in MFSK16, 32 and 64. Those that arrive are shown below the text and saved with the SSTV pictures.
+- **Macros** are texts that are sent with a press on their button or with F1 to F12. They come in sets that can be saved, shared and
+  loaded, also from XML files of Ham Radio Deluxe. Words in braces are filled in, such as `{mycall}`, `{call}`, `{name}`, `{rst}` or
+  `{time}`, and some do something: `{log}` saves the contact, `{repeat:15}` calls again after 15 seconds. The editor lists them all.
+  A macro can also set the transceiver.
+- Without a serial line or a keyer, a transceiver sends Morse code with its own keyer, or as tones in USB.
 - In USB and LSB the signal has to lie 300 to 2700 Hz beside the frequency.
 - With APRS, type the callsign of a station to send it a message, or none for a status that everybody sees. **Position** sends the
   place of your grid locator. Packets are sent with 1200 baud in NFM and with 300 baud in USB, but not with 9600 baud.
 
+#### Contacts and stations heard
+
+A click on a word of the received text puts it into the contact that you are making, as callsign, name, QTH, locator, report, number or
+exchange. The callsign is looked up, and the app says whether it would be a new country, band or mode, how far away the station is and
+in which direction. **Turn the antenna** points a rotator there. Tab goes through the fields, and Enter saves the contact with
+frequency, begin and end, and with the mode as ADIF knows it, such as PSK31 or OLIVIA 8/500. In contest mode numbers and exchange are
+filled in.
+
+- **Heard stations** lists the callsigns in the text of all digital modes and of Morse code, with band, country and what a contact would
+  bring. A callsign counts after DE or CQ, or once it was read twice. **Save as text** writes the list into your documents folder. It is
+  empty after a start.
+- **Alarms** ring for words such as CQ DX, for callsigns, for beginnings of callsigns such as 3Y*, for your own callsign and for new
+  countries. Each can be switched off alone, and the text it was found in stands out.
+- **Report text modes to PSK Reporter** tells [pskreporter.info](https://pskreporter.info) every five minutes whose text you read, as
+  with FT8. It is off until you switch it on, and recordings are never reported.
 ### Pictures of weather satellites
 
 The satellites Meteor-M2 3 and Meteor-M2 4 send what they see below them while they pass (LRPT). Open **Weather** and choose 137.9 MHz,
@@ -770,7 +816,9 @@ the picture.
 - **Corrected by themselves**: slant, a receiver that is up to 200 Hz off the frequency, and gaps when the network loses samples.
 
 To send a picture, choose a JPEG or PNG file or a saved picture under **Send a picture**. It is cut to the size of the mode, in any of the
-modes above, and your callsign is written at its top. It leaves the same way as [text](#sending-text). Modes that take longer than
+modes above, and your callsign is written at its top. **Templates** put words, frames and the picture you received into one for CQ, a
+report or the goodbye, and can be changed and saved. **Correct** below a received picture puts it straight by hand or reads it once more
+in another mode. A picture leaves the same way as [text](#sending-text). Modes that take longer than
 "Longest transmission" in Settings > Transmit need a higher value there.
 
 To decode a WAV recording of the app, without the app:

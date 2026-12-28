@@ -45,6 +45,7 @@ pub fn tabs(screen: Screen) -> &'static [&'static str] {
         Screen::Scan
         | Screen::Sstv
         | Screen::Ft8
+        | Screen::Digital
         | Screen::Weather
         | Screen::Transmit
         | Screen::Spots => &["Home", "Windows"],
@@ -73,14 +74,18 @@ pub const SERVICES: [(&str, f64, Mode); 7] = [
     ("Time", 10.0, Mode::Am),
 ];
 
-/// Where SSTV is usual: shortwave in Europe and America, 2 m, and the space station when it sends pictures.
-pub const PICTURES: [(&str, f64, Mode); 7] = [
+/// Where SSTV is usual: shortwave by the plans of IARU region 1, with those of the ARRL where they are others, 2 m, 70 cm,
+/// and the space station when it sends pictures.
+pub const PICTURES: [(&str, f64, Mode); 10] = [
     ("80 m", 3.73, Mode::Lsb),
+    ("80 m America", 3.845, Mode::Lsb),
     ("40 m", 7.165, Mode::Lsb),
+    ("40 m America", 7.171, Mode::Lsb),
     ("20 m", 14.23, Mode::Usb),
     ("15 m", 21.34, Mode::Usb),
     ("10 m", 28.68, Mode::Usb),
     ("2 m", 144.5, Mode::Nfm),
+    ("70 cm", 433.4, Mode::Nfm),
     ("ISS", 145.8, Mode::Nfm),
 ];
 
@@ -634,6 +639,7 @@ impl Station {
                     cx,
                 ),
             ],
+            Screen::Digital => vec![self.pictures("Receiver", vec![RADIOS], cx), self.modes(cx)],
             Screen::Ft8 => vec![
                 self.pictures("Receiver", vec![RADIOS], cx),
                 self.pictures(
@@ -695,12 +701,7 @@ impl Station {
                     ]),
                     cx,
                 ),
-                self.choices(
-                    "Morse speed",
-                    "Morse speed",
-                    &["12 wpm", "20 wpm", "16 wpm", "25 wpm"],
-                    cx,
-                ),
+                self.group("Morse speed", self.morse_send_speed(Slider::Morse, cx), cx),
                 self.pictures(
                     "Set up",
                     vec![(
@@ -882,7 +883,7 @@ impl Station {
                     .iter()
                     .enumerate()
                     .map(|(i, rx)| {
-                        let top = bold(format!("{:.3}", rx.frequency / 1e6))
+                        let top = bold(format!("{:.3}", (rx.frequency + self.lift()) / 1e6))
                             .text_size(px(15.0))
                             .line_height(px(21.0))
                             .into_any_element();

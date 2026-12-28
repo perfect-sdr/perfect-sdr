@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: MPL-2.0
+# Put a photo of your own into it. The format is described in cards/README.md.
+
+format = 1
+name = "CQ with photo"
+for = "pictures"
+size = [1280, 1024]
+background = "#0b1c2c"
+
+[[part]]
+kind = "picture"
+at = [0, 0]
+size = [1280, 1024]
+file = "example"
+
+[[part]]
+kind = "box"
+at = [0, 640]
+size = [1280, 384]
+color = "#0b1c2c"
+opacity = 0.75
+
+[[part]]
+kind = "text"
+text = "CQ SSTV"
+at = [70, 220]
+size = 150
+font = "Work Sans"
+weight = 700
+color = "#ffffff"
+fit = 1140
+edge = "#0b1c2c"
+
+[[part]]
+kind = "text"
+text = "{mycall}"
+at = [70, 870]
+size = 220
+font = "Work Sans"
+weight = 700
+color = "#ffffff"
+fit = 1140
+
+[[part]]
+kind = "text"
+text = "{myplace}, {mygrid}"
+at = [74, 970]
+size = 66
+font = "Work Sans"
+weight = 500
+color = "#ffffff"
+fit = 1130
+
+[[part]]
+kind = "text"
+text = "Photo: NASA/JPL-Caltech"
+at = [1250, 1005]
+size = 24
+font = "Work Sans"
+weight = 400
+color = "#ffffff"
+align = "right"
+needs = "example_photo"

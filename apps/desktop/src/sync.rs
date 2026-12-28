@@ -76,7 +76,7 @@ const SECOND_TRY: Duration = Duration::from_secs(5);
 
 /// Settings that a person wants everywhere. What is not here belongs to one computer: its devices and folders, what is
 /// used while listening, such as filters and steps, and the microphone.
-const EVERYWHERE: [&str; 21] = [
+const EVERYWHERE: [&str; 34] = [
     "Callsign",
     crate::cards::OWN[0].0,
     crate::cards::OWN[1].0,
@@ -98,6 +98,19 @@ const EVERYWHERE: [&str; 21] = [
     "List of space stations",
     "List of CubeSats",
     "Card design",
+    crate::macros::fields::FIRST_NAME,
+    crate::macros::fields::ABOUT[0].0,
+    crate::macros::fields::ABOUT[1].0,
+    crate::macros::fields::ABOUT[2].0,
+    crate::macros::fields::ABOUT[3].0,
+    crate::macros::fields::ABOUT[4].0,
+    crate::macros::fields::ABOUT[5].0,
+    crate::macros::fields::ABOUT[6].0,
+    crate::macros::fields::ABOUT[7].0,
+    crate::macros::fields::ABOUT[8].0,
+    crate::macros::fields::ABOUT[9].0,
+    crate::macros::fields::ABOUT[10].0,
+    crate::macros::fields::ABOUT[11].0,
 ];
 
 /// The other parts of the look depend on how fast the computer and its connection are.
@@ -122,6 +135,7 @@ fn is_reachable(address: &str) -> bool {
     let here = host == "localhost" || host.starts_with("127.") || host == "[::1]";
     !here
         && host != "usb"
+        && !crate::sound_card::is_address(address)
         && !host.is_empty()
         && port.parse::<u16>().is_ok()
         && !address.chars().any(|c| c.is_whitespace() || c.is_control())
@@ -137,7 +151,7 @@ fn is_shared(name: &str) -> bool {
             EVERYWHERE.contains(&name) || own::is_line(name) || Station::is_satellite_line(name)
         }
         Some(("view", name)) => LOOKS.contains(&name),
-        _ => ["colors", "peak_hold", "names", "help"].contains(&name),
+        _ => ["colors", "peak_hold", "names", "help", "macros"].contains(&name),
     }
 }
 
@@ -156,6 +170,9 @@ fn shared(config: &Config) -> BTreeMap<String, String> {
         if value != usual {
             all.insert(name.into(), value.to_string());
         }
+    }
+    if !config.macros.is_empty() {
+        all.insert("macros".into(), config.macros.clone());
     }
     let set = config.set.iter().map(|(n, v)| (format!("set.{n}"), v));
     let view = config.view.iter().map(|(n, v)| (format!("view.{n}"), v));
@@ -882,15 +899,12 @@ impl Station {
         let truth = |usual: bool| value.and_then(|v| v.parse().ok()).unwrap_or(usual);
         match (name, name.split_once('.')) {
             ("colors", _) => {
-                let chosen = Palette::ALL
-                    .into_iter()
-                    .find(|p| Some(p.label()) == value)
-                    .unwrap_or(first.palette);
-                self.config.palette = chosen;
+                self.config.palette = value.map_or(first.palette, Palette::named);
             }
             ("peak_hold", _) => self.config.peak_hold = truth(first.peak_hold),
             ("names", _) => self.config.names = truth(first.names),
             ("help", _) => self.config.help = truth(first.help),
+            ("macros", _) => self.use_macros(value),
             _ if name.starts_with(RADIO) => {
                 // One that is gone elsewhere may still be wanted here.
                 if value.is_some() {
@@ -992,8 +1006,9 @@ mod tests {
                 || crate::panels::CHOICES.iter().any(|c| c.0 == name)
                 || !Station::entries(name).is_empty()
                 || ["Callsign", "Grid locator", "Height, m"].contains(&name)
-                || crate::sat::texts().any(|t| t.0 == name)
-                || crate::cards::OWN.iter().any(|o| o.0 == name);
+                || crate::cards::OWN.iter().any(|o| o.0 == name)
+                || crate::macros::fields::ABOUT.iter().any(|a| a.0 == name)
+                || crate::sat::texts().any(|t| t.0 == name);
             assert!(known, "{name}");
         }
     }

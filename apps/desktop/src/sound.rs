@@ -10,6 +10,7 @@ use gpui::{Context, Div, div, px};
 use perfect_sdr_engine::{AudioOutput, Delay, OutputState, Sound, SoundDevice, Wish};
 use serde_json::{Value, json};
 
+use crate::sound_card;
 use crate::station::*;
 use crate::theme::*;
 use crate::transceiver::send;
@@ -40,6 +41,7 @@ fn name_of(kind: &str) -> &'static str {
     match kind {
         MICROPHONE => MICROPHONE_NAME,
         send::SOUND => send::SOUND_NAME,
+        sound_card::INPUT => sound_card::INPUT_NAME,
         _ => SPEAKER_NAME,
     }
 }
@@ -85,7 +87,7 @@ impl Station {
     /// Opens the speaker once the settings are known.
     pub fn start_sound(&mut self) {
         // Up to version 0.11 there were two words to choose from that meant nothing.
-        for kind in [SPEAKER, MICROPHONE, send::SOUND] {
+        for kind in [SPEAKER, MICROPHONE, send::SOUND, sound_card::INPUT] {
             if !self.text(kind).contains(':') {
                 self.texts.insert(kind, String::new());
                 self.texts.insert(name_of(kind), String::new());
@@ -135,7 +137,7 @@ impl Station {
 
     fn devices(&self, kind: &str) -> &[SoundDevice] {
         match kind {
-            MICROPHONE => &self.output.state.microphones,
+            MICROPHONE | sound_card::INPUT => &self.output.state.microphones,
             _ => &self.output.state.speakers,
         }
     }
@@ -144,12 +146,9 @@ impl Station {
     /// is unplugged.
     pub fn device_choices(&self, kind: &'static str) -> Vec<(String, String)> {
         let chosen = self.text(kind);
-        // The loudspeaker of the computer is no radio.
-        let nothing = if kind == send::SOUND {
-            "Not chosen"
-        } else {
-            DEFAULT
-        };
+        // The loudspeaker of the computer is no radio, and its microphone only where nothing else can be connected.
+        let is_radio = kind == send::SOUND || kind == sound_card::INPUT && !crate::MOBILE;
+        let nothing = if is_radio { "Not chosen" } else { DEFAULT };
         let mut all = vec![(String::new(), nothing.to_string())];
         let there = self.devices(kind).iter();
         all.extend(there.map(|d| (d.id.clone(), d.name.clone())));

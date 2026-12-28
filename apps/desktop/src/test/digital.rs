@@ -107,7 +107,7 @@ fn connected(cx: &mut TestAppContext, device: Device) -> Running {
 }
 
 /// Asks until the answer is as wanted.
-fn read(app: &mut Running, wanted: impl Fn(&Value) -> bool) -> Value {
+pub fn read(app: &mut Running, wanted: impl Fn(&Value) -> bool) -> Value {
     let limit = Instant::now() + Duration::from_secs(60);
     loop {
         std::thread::sleep(Duration::from_millis(100));

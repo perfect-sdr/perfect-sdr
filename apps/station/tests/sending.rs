@@ -155,7 +155,7 @@ fn tones_voice_and_morse_reach_the_antenna() {
     assert!((1.4..1.7).contains(&state.seconds), "{state:?}");
     chain.falls_silent("after the tones");
 
-    let sent = chain.send(Message::Morse("EE E".into(), 20.0), Mode::Cw);
+    let sent = chain.send(Message::Morse("EE E".into(), 20.0.into()), Mode::Cw);
     let sent = sent.unwrap();
     until("no Morse code", || chain.loudest() > 0.02);
     assert_eq!(over(&sent).done, Some(Ok(None)));

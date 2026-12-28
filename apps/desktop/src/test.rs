@@ -9,22 +9,28 @@ mod award_screen;
 mod awards;
 mod broadcast;
 mod cards;
+mod clock;
 mod countries;
 mod digital;
+mod digital_screen;
 mod everywhere;
 mod forecast;
 mod forward;
 mod ft8;
 mod garage;
 mod handheld;
+mod heard;
+mod keyer;
 mod logbook;
 mod lookup;
+mod macros;
 mod maps;
 mod on_air;
 mod online_logs;
 mod outgoing;
 mod own;
 mod pan;
+mod pictures_between;
 mod radio;
 mod radios;
 mod reader;
@@ -38,6 +44,7 @@ mod sat_sources;
 mod sat_tables;
 mod sat_tuning;
 mod shared;
+mod sound_card;
 mod spots;
 mod spots_alarms;
 mod spots_list;
@@ -46,6 +53,7 @@ mod sun;
 mod sync;
 mod tools;
 mod transceiver;
+mod waterfall;
 mod weather;
 mod welcome;
 
@@ -421,9 +429,16 @@ impl Running {
         HOME.set(Some(home.clone()));
         IPAD.set(device != Device::Computer);
         let window = cx.open_window(device.size(), |window, cx| {
+            let config = config::load();
+            // Made-up sound cards are the only ones here.
+            let mut connect: Vec<usize> = (0..config.radios.len()).collect();
+            connect.retain(|r| {
+                let radio = &config.radios[*r];
+                radio.connected && crate::sound_card::is_address(&radio.address)
+            });
             let start = Start {
-                config: config::load(),
-                connect: Vec::new(),
+                config,
+                connect,
                 asked: false,
                 mute: true,
                 samples,

@@ -84,7 +84,7 @@ fn makes_a_card_of_ones_own(cx: &mut TestAppContext) {
         });
 
         app.look(|s| s.close_card_editor());
-        let folder = card::folder().unwrap();
+        let folder = card::Shelf::Cards.folder().unwrap();
         let text = std::fs::read_to_string(folder.join("My letterpress.toml")).unwrap();
         assert!(text.contains("{my_callsign} {mode} ok"));
 

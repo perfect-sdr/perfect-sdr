@@ -30,6 +30,7 @@ use crate::broadcast::{self, Broadcasts};
 use crate::cards::{self, Cards};
 use crate::catalog::{self, Catalog};
 use crate::choice::{At, Choice, next_number};
+use crate::clock_check;
 use crate::cluster::{self, Cluster};
 use crate::config::{self, Config, Heard};
 use crate::correct;
@@ -59,11 +60,12 @@ use crate::sample;
 use crate::sat::together;
 use crate::scan::Scan;
 use crate::schedule::{self, Schedule};
-use crate::scope::{Aim, Mark, Palette, ROW_TIME, Scope};
+use crate::scope::{Aim, Mark, Palette, Scope};
 use crate::scroll::{Scrolled, Typing};
 use crate::search::Search;
 use crate::shared::{self, Directory};
 use crate::sound::{self, Output};
+use crate::sound_card;
 use crate::stay::Stay;
 use crate::streets::Streets;
 use crate::sync::{self, Sync};
@@ -73,6 +75,7 @@ use crate::transceiver::{self, Transceiver};
 use crate::transmit;
 use crate::units;
 use crate::update::{self, Updates};
+use crate::waterfall;
 use crate::welcome::Welcome;
 use crate::windows::{Inside, Module, Opened};
 use crate::words::{self, Language, set_language};
@@ -347,6 +350,11 @@ impl Radio {
         }
     }
 
+    /// The smallest part of the band that can be shown.
+    pub fn closest(&self) -> f64 {
+        SPANS[0].min(self.rate() / 4.0)
+    }
+
     /// Keeps the picture of a real radio inside the band it receives, where there is something to see.
     pub fn fit(&mut self) {
         if let Source::Live { status, .. } = &self.source {
@@ -583,15 +591,35 @@ pub enum Slider {
     PassTime,
     /// How far above the noise a signal is, to be found by a scan.
     Threshold,
+    /// How clear a digital signal has to be before its text is written.
+    TextSquelch,
     /// Of everything that is played, on top of the volume of each receiver.
     Main,
     /// Of the sound that goes to the transceiver.
     Radio,
+    /// Of the sound that comes from the transceiver.
+    FromRadio,
     /// In the recording that is played.
     Position,
     /// How little of the band is shown.
     Zoom,
-    Speed,
+    /// Of what the app itself plays, such as an alarm.
+    Sounds,
+    /// Speed of the Morse code that is sent, and the same beside what is read.
+    Morse,
+    MorseHere,
+    /// How strong a text is sent, with an SDR or with a transceiver.
+    Sent,
+    /// How far above the noise a signal has to be to be shown.
+    NoiseCut,
+    /// Of the amplifier for weak signals in the waterfall, and the neighborhood it compares them with.
+    WeakGain,
+    WeakWidth,
+    /// Of the chosen step of the own colors.
+    StepPlace,
+    StepRed,
+    StepGreen,
+    StepBlue,
     /// Of the sound of an alarm, and of the voice that reads it.
     Alarm,
     Speech,
@@ -617,11 +645,22 @@ impl Slider {
             Self::Power => "Power",
             Self::PassTime => "Moment in the pass",
             Self::Threshold => "Threshold",
+            Self::TextSquelch => "Text squelch",
             Self::Main => "Main volume",
             Self::Radio => "Sound to the transceiver",
+            Self::FromRadio => sound_card::LEVEL,
             Self::Position => "Place in the recording",
             Self::Zoom => "Zoom",
-            Self::Speed => "Speed of the waterfall",
+            Self::Sounds => crate::sounds::VOLUME,
+            Self::Morse | Self::MorseHere => transmit::SPEED,
+            Self::Sent => "Level of what is sent",
+            Self::NoiseCut => waterfall::CUT,
+            Self::WeakGain => waterfall::GAIN,
+            Self::WeakWidth => waterfall::WIDTH,
+            Self::StepPlace => "Place",
+            Self::StepRed => "Red part",
+            Self::StepGreen => "Green part",
+            Self::StepBlue => "Blue part",
             Self::Alarm => cluster::ways::SOUND_LEVEL,
             Self::Speech => cluster::ways::SPEECH_LEVEL,
             Self::SpeechSpeed => cluster::ways::SPEECH_SPEED,
@@ -641,6 +680,8 @@ pub enum Screen {
     Sstv,
     /// FT8 and FT4.
     Ft8,
+    /// Text, pictures and packets that are sent as data.
+    Digital,
     /// Pictures of weather satellites.
     Weather,
     Logbook,
@@ -657,13 +698,14 @@ pub enum Screen {
 }
 
 impl Screen {
-    pub const ALL: [Screen; 15] = [
+    pub const ALL: [Screen; 16] = [
         Screen::Receive,
         Screen::Scan,
         Screen::Satellites,
         Screen::Propagation,
         Screen::Sstv,
         Screen::Ft8,
+        Screen::Digital,
         Screen::Weather,
         Screen::Logbook,
         Screen::Cards,
@@ -683,6 +725,7 @@ impl Screen {
             Screen::Propagation => "Propagation",
             Screen::Sstv => "SSTV",
             Screen::Ft8 => "FT8",
+            Screen::Digital => "Digital",
             Screen::Weather => "Weather",
             Screen::Logbook => "Logbook",
             Screen::Cards => "QSL cards",
@@ -722,6 +765,8 @@ pub enum Dialog {
     ReportsOff,
     /// What else the logbook can do, see `log_window.rs`.
     Log,
+    /// Texts that are sent with one press, see `macros.rs`.
+    Macros,
 }
 
 /// The menu of the right mouse button in a spectrum.
@@ -761,7 +806,15 @@ pub const FORM: [&str; 12] = [
 pub const SENT_MHZ: &str = "Sent on MHz";
 
 /// Switches that are on at the start.
-pub const ON: [&str; 52] = [
+pub const ON: [&str; 64] = [
+    crate::digital::history::SWITCH,
+    crate::digital::alarms::NOTIFY,
+    crate::outgoing::options::MORE,
+    crate::digital::meters::FOLLOWS,
+    crate::digital::families::PANE,
+    waterfall::GRID,
+    clock_check::FOLLOW,
+    crate::sstv_send::FSK,
     cluster::ways::NOTIFY,
     crate::chart::GREY,
     crate::chart::SUN,
@@ -811,6 +864,10 @@ pub const ON: [&str; 52] = [
     "List of space stations",
     update::BY_ITSELF,
     cluster::ON_SCOPE,
+    transceiver::keyer::PADDLE_ECHO,
+    transceiver::keyer::TEXT_ECHO,
+    transceiver::keyer::WATCHDOG,
+    transceiver::keyer::IDLES,
     broadcast::ON_SCOPE,
     broadcast::ON_NOW,
     crate::beacon_watch::NOTICE,
@@ -888,6 +945,9 @@ pub struct Station {
     pub audio_error: Option<String>,
     /// What the output was asked for and how it stands, see `sound.rs`.
     pub output: Output,
+    pub sounds: crate::sounds::Sounds,
+    pub waterfall: waterfall::Waterfall,
+    pub clock: clock_check::ClockCheck,
     pub player: Player,
     /// Sound switched off for the whole program by `--mute`.
     pub silent: bool,
@@ -932,6 +992,7 @@ pub struct Station {
     pub digital: crate::digital::Desk,
     /// What is sent as text, packets and pictures, see `outgoing.rs`.
     pub outgoing: crate::outgoing::Outgoing,
+    pub macros: crate::macros::Macros,
     /// The strip with the text of Morse code was made larger.
     pub morse_large: bool,
     /// Device of the radio that is being recorded, for each of [`RECORDINGS`].
@@ -954,6 +1015,9 @@ pub struct Station {
     pub updates: Updates,
     /// The radio beside the computer, see `transceiver.rs`.
     pub transceiver: Transceiver,
+    pub keyer: transceiver::keyer::Keyer,
+    /// Its sound as a radio of the app.
+    pub sound_card: sound_card::SoundCard,
     /// What is turned and arranged on its page, see `transceiver/face.rs`.
     pub face: transceiver::face::Face,
     /// The other ones that are saved, see `transceiver/garage.rs`.
@@ -1183,6 +1247,12 @@ impl Station {
                 (quick_log::MHZ, String::new()),
                 (quick_log::MODE, String::new()),
                 (catalog::FIND, String::new()),
+                (crate::digital::tabs::KEPT, String::new()),
+                (crate::digital::families::FAVORITES, String::new()),
+                (
+                    crate::digital::families::STARRED,
+                    crate::digital::families::FIRST.into(),
+                ),
                 (address::FIND, String::new()),
                 (shared::FIND, String::new()),
                 ("Sent", "59".into()),
@@ -1264,6 +1334,9 @@ impl Station {
             .chain(transceiver::garage::OWN_TEXTS.map(|name| (name, String::new())))
             .chain(transceiver::menu::TYPED.map(|name| (name, String::new())))
             .chain(rotor::TEXTS.map(|name| (name, String::new())))
+            .chain(transceiver::keyer::TEXTS.map(|name| (name, String::new())))
+            .chain(crate::outgoing::options::TEXTS.map(|t| (t.0, t.1.into())))
+            .chain(sound_card::TEXTS.map(|(name, text)| (name, text.into())))
             .chain(cluster::list::TEXTS.map(|name| (name, String::new())))
             .chain(cluster::filters::TYPED.map(|name| (name, String::new())))
             .chain(cluster::deeds::TYPED.map(|name| (name, String::new())))
@@ -1275,7 +1348,7 @@ impl Station {
             .chain(crate::lookup::texts())
             .chain(crate::handheld::TEXTS.map(|(name, text)| (name, text.into())))
             .collect(),
-            opens_full: start.config.main.as_ref().is_some_and(|p| p.full),
+            opens_full: crate::windows::starts_full(&start.config),
             whole_screen: start.whole_screen,
             config: start.config,
             written: None,
@@ -1286,6 +1359,9 @@ impl Station {
             audio: None,
             audio_error: None,
             output: Output::default(),
+            sounds: Default::default(),
+            waterfall: Default::default(),
+            clock: Default::default(),
             player: Player::default(),
             silent: start.mute,
             screen: Screen::Receive,
@@ -1316,6 +1392,7 @@ impl Station {
             weather: Default::default(),
             digital: Default::default(),
             outgoing: Default::default(),
+            macros: Default::default(),
             morse_large: false,
             recording: [None; 2],
             tests: Default::default(),
@@ -1329,8 +1406,11 @@ impl Station {
                 // Weak at first, because nobody knows what stands behind the radio.
                 (Slider::Power, 25.0),
                 (Slider::PassTime, 50.0),
+                (Slider::TextSquelch, 50.0),
                 (Slider::Main, 100.0),
                 (Slider::Radio, 50.0),
+                (Slider::Sounds, 60.0),
+                (Slider::FromRadio, 50.0),
             ])
             .into_iter()
             .chain(cluster::ways::LEVELS)
@@ -1358,7 +1438,6 @@ impl Station {
                 (rewind::KEEP, "1 min"),
                 (rewind::LEAD, "5 s"),
                 (transmit::LONGEST, "3 min"),
-                (transmit::SPEED, "20 wpm"),
                 (transmit::WAY, transmit::SAME),
                 (sync::PLACE, sync::HERE),
                 (online_logs::WHICH, "LoTW"),
@@ -1389,7 +1468,7 @@ impl Station {
                 (units::DISTANCES, units::UNITS[0]),
                 (
                     cards::DESIGN,
-                    themes::keep(&crate::card::built_in()[0].name),
+                    themes::keep(&crate::card::Shelf::Cards.built_in()[0].name),
                 ),
                 ("Signal display", FROM_THEME),
                 ("Window", "Blackman-Harris"),
@@ -1421,12 +1500,20 @@ impl Station {
             ])
             .into_iter()
             .chain(rotor::OPTIONS)
+            .chain(sound_card::OPTIONS)
+            .chain(crate::digital::OPTIONS)
+            .chain(crate::sstv_send::OPTIONS)
+            .chain(crate::outgoing::options::OPTIONS)
+            .chain([(transceiver::send::DATA_KEY, transceiver::send::DATA_KEYS[0])])
+            .chain(crate::sounds::OPTIONS)
+            .chain(transceiver::keyer::OPTIONS)
+            .chain(waterfall::OPTIONS)
+            .chain(clock_check::OPTIONS)
+            .chain(crate::macros::OPTIONS)
             .chain(cluster::list::OPTIONS)
             .chain(crate::sat::options())
             .chain(crate::handheld::OPTIONS)
             .chain(transceiver::garage::OWN_OPTIONS)
-            .chain(crate::digital::OPTIONS)
-            .chain(crate::sstv_send::OPTIONS)
             .chain(cluster::alarms::OPTIONS)
             .chain(cluster::nodes::OPTIONS)
             .chain(cluster::ways::OPTIONS)
@@ -1442,6 +1529,8 @@ impl Station {
             online: OnlineLogs::default(),
             updates: Updates::new(),
             transceiver: Transceiver::default(),
+            keyer: Default::default(),
+            sound_card: Default::default(),
             face: Default::default(),
             garage: Default::default(),
             antenna: Default::default(),
@@ -1519,16 +1608,23 @@ impl Station {
         };
         station.prepare_scan();
         station.texts.extend(log_tools::texts());
+        station.texts.extend(crate::digital::texts());
+        station.texts.extend(crate::macros::texts());
         station.texts.extend(crate::members::texts());
         station.texts.extend(crate::country_data::texts());
         station.texts.extend(crate::ft8::needed::texts());
         station.texts.extend(crate::log_table::texts());
         station.texts.extend(crate::log_form::texts());
         station.texts.extend(crate::books::texts());
-        station.texts.extend(crate::ready::texts());
         let words = (crate::sstv_send::WORDS, "{mycall}".to_string());
         station.texts.extend([words]);
+        station.texts.extend(crate::sstv_send::texts());
         station.options.extend(log_tools::options());
+        let waterfall = waterfall::TEXTS.map(|(name, text)| (name, text.to_string()));
+        station.texts.extend(waterfall);
+        let clock = clock_check::TEXTS.map(|(name, text)| (name, text.to_string()));
+        station.texts.extend(clock);
+        station.values.extend(waterfall::VALUES);
         station.texts.extend(crate::own_awards::texts());
         station.options.extend(crate::own_awards::options());
         station.options.extend(crate::country_data::options());
@@ -1539,8 +1635,10 @@ impl Station {
             crate::log_import::twice_entries()[0],
         );
         station.reload_cards();
+        station.with_shelf(crate::card::Shelf::Pictures, Station::reload_cards);
         station.defaults = station.defaults();
         station.restore();
+        station.load_macros();
         station.start_sound();
         station.load_accounts();
         if let Some(here) = start.here {
@@ -1633,6 +1731,7 @@ impl Station {
                 crate::ios::Event::Pinch(place, factor) => self.pinch(place, factor),
                 crate::ios::Event::Chosen(path) => self.chosen(path),
                 crate::ios::Event::Reopened(path) => self.use_sync_folder(&path),
+                crate::ios::Event::Microphone if self.sound_card.asks => self.hear_transceiver(),
                 crate::ios::Event::Microphone => self.speak(),
                 crate::ios::Event::Problem(problem) => self.say(problem),
             }
@@ -1669,7 +1768,7 @@ impl Station {
                         && !radio.searching
                         && self
                             .ticks
-                            .is_multiple_of(scope.row_time().as_millis() as u64 / 23) =>
+                            .is_multiple_of((scope.row_time().as_millis() as u64 / 23).max(1)) =>
                 {
                     *step += 1;
                     let frame = sample::frame(radio.center, *step);
@@ -1710,10 +1809,14 @@ impl Station {
         self.at(At::On(Screen::Satellites), Self::follow_satellites);
         self.garage.behind = cx.active_window().is_none();
         self.at(At::On(Screen::Receive), Self::follow_transceiver);
+        self.follow_keyer();
+        self.at(At::On(Screen::Receive), Self::follow_sound_card);
         self.follow_face();
         self.follow_rotator();
         self.follow_digital(cx);
         self.follow_outgoing();
+        self.follow_sounds();
+        self.follow_macros();
         self.at(At::On(Screen::Satellites), Self::note_transponder);
         self.at(At::On(self.talking_screen()), Self::follow_transponder);
         self.follow_propagation(cx);
@@ -1735,6 +1838,8 @@ impl Station {
             self.follow_themes();
             self.follow_updates(cx);
         }
+        self.follow_waterfall(cx);
+        self.follow_clock();
         if std::mem::take(&mut self.open_themes) {
             match themes::prepare_folder() {
                 Ok(folder) => files::show(&folder, cx),
@@ -1768,7 +1873,7 @@ impl Station {
         }
         if std::mem::take(&mut self.open_recordings) {
             let folder = match self.screen {
-                Screen::Sstv => crate::sstv::folder().unwrap_or_default(),
+                Screen::Sstv => self.picture_folder().unwrap_or_default(),
                 Screen::Weather => crate::weather::folder().unwrap_or_default(),
                 _ => self.recordings_folder(),
             };
@@ -1791,6 +1896,7 @@ impl Station {
         self.follow_pictures(cx);
         self.follow_weather(cx);
         self.follow_ft8();
+        self.follow_heard_text();
         self.arrange_windows(cx);
         // Whatever changed, by whichever way, is on the disk within two seconds, also if the app is killed then.
         if self
@@ -1974,6 +2080,7 @@ impl Station {
             .view(self.tracked, now)
             .filter(|v| v.elevation > -5.0 && self.is_on("Doppler"));
         let mut changed = false;
+        let lift = self.lift();
         let beacon: Vec<_> = self
             .receivers
             .iter()
@@ -1990,8 +2097,8 @@ impl Station {
             .map_or(0.0, |_| correction);
         for (rx, (beacon, converter)) in self.receivers.iter_mut().zip(beacon) {
             let shift = beacon.unwrap_or_else(|| {
-                // The shift belongs to the frequency on the air, also behind a converter.
-                let sky = rx.frequency + converter;
+                // The shift belongs to the frequency on the air, also behind a converter or a transverter.
+                let sky = rx.frequency + if converter == 0.0 { lift } else { converter };
                 match satellite.channel_at(sky / 1e6) {
                     Some(_) => view.map_or(0.0, |v| v.doppler(sky).round()) + correction,
                     None => 0.0,
@@ -2314,16 +2421,13 @@ impl Station {
     }
 
     pub fn set_option(&mut self, name: &'static str, value: &'static str) {
-        if name == cards::DESIGN {
+        if [cards::DESIGN, crate::sstv_templates::TEMPLATE].contains(&name) {
             self.leave_design();
         }
         if name == crate::ft8::PROTOCOL {
             return self.set_ft8_protocol(value);
         }
-        match Palette::ALL
-            .into_iter()
-            .find(|p| name == "Colors" && p.label() == value)
-        {
+        match (name == "Colors").then(|| Palette::named(value)) {
             Some(palette) => {
                 self.config.palette = palette;
                 self.save();
@@ -2347,17 +2451,13 @@ impl Station {
             words::CHOICE => self.use_language(),
             units::DISTANCES => units::choose(value),
             own::LOGGED_AS => self.choose_shown(),
+            waterfall::SPEED => self.use_speed(),
             crate::lookup::WAY => self.choose_old_service(),
             crate::log_import::TWICE => self.weigh_import(),
-            "Speed" => {
-                let time = self.row_time();
-                self.radios
-                    .iter()
-                    .for_each(|r| r.scope.borrow_mut().set_row_time(time));
-                self.transponder.near.borrow_mut().set_row_time(time);
-            }
             "AGC" | rewind::KEEP | rewind::LEAD | remote::DATA => self.sync(),
-            cards::DESIGN => self.fill_card_fields(),
+            cards::DESIGN | crate::sstv_templates::TEMPLATE => self.fill_card_fields(),
+            transceiver::keyer::BOX => self.use_box(),
+            _ if crate::sounds::entries(name).is_some() => self.play_tones(value),
             "Bandwidth" | "Resolution" | "Window" => {
                 self.sync();
                 if self.radios.iter().all(Radio::is_sample) {
@@ -2376,15 +2476,6 @@ impl Station {
         set_language(Language::chosen(self.option(words::CHOICE)));
         // The menu bar of a Mac is built again.
         self.menu_ticks.clear();
-    }
-
-    /// Time between two rows of the waterfall.
-    pub fn row_time(&self) -> Duration {
-        match self.option("Speed") {
-            "Slow" => ROW_TIME * 2,
-            "Fast" => ROW_TIME * 2 / 3,
-            _ => ROW_TIME,
-        }
     }
 
     pub fn pull(&mut self, pull: Pull) {
@@ -2506,6 +2597,7 @@ impl Station {
         self.keep_unfinished_pictures(None);
         self.keep_unfinished_weather(None);
         self.radios.clear();
+        self.keyer.close();
         self.transceiver.close();
         self.write_spots();
         self.close_alerts();
@@ -2730,6 +2822,9 @@ impl Station {
             }
             return;
         }
+        self.prepare_sound_card(device);
+        // It is heard from the transceiver itself, until somebody wants it otherwise.
+        let is_loud = sound_card::is_address(self.address(device));
         // Two stations at once are only noise, so the first one keeps the sound.
         let muted = device < SAMPLES
             && self
@@ -2778,10 +2873,9 @@ impl Station {
                 (source, c.frequency, mode, c.volume)
             }
         };
-        let label = if usb::is_address(self.address(device)) {
-            usb::describe(self.address(device)).0
-        } else {
-            DEVICES[device].name
+        let label = match self.address(device) {
+            address if usb::is_address(address) => usb::describe(address).0,
+            address => sound_card::name_of(address).map_or(DEVICES[device].name, |n| n.0),
         };
         if let Some(kept) = self.config.radios.get_mut(device) {
             kept.connected = true;
@@ -2818,14 +2912,14 @@ impl Station {
             let index = self.receivers.len() - 1;
             self.choose_receiver(index);
             let rx = &mut self.receivers[index];
-            (rx.muted, rx.waiting) = (muted, muted);
+            (rx.muted, rx.waiting) = (muted || is_loud, muted && !is_loud);
             if let Some(kept) = self.config.radios.get(device) {
                 (rx.squelch, rx.output) = (kept.squelch, kept.output);
                 if (0.2..=rx.mode.widest()).contains(&kept.width) {
                     rx.width = kept.width;
                 }
             }
-            if muted {
+            if muted && !is_loud {
                 self.notice = Some((
                     "This radio starts muted, the first one keeps the sound".into(),
                     self.ticks,
@@ -2938,6 +3032,7 @@ impl Station {
         if let Some(satellite) = self.heard_through() {
             self.quick_through(satellite);
         }
+        self.offer_sender();
         if self.has_columns() && self.screen == Screen::Receive {
             self.show(Screen::Receive);
             self.open_beside(beside::LOG);
@@ -3101,16 +3196,21 @@ impl Station {
     /// Tunes the selected receiver, also if another radio shows this frequency already. Without any receiver, a radio that
     /// shows it gets one.
     pub fn jump(&mut self, frequency: f64) {
+        let wanted = frequency;
         let frequency = self.at_radio(frequency);
         let shown = |r: &&Radio| (frequency - r.center).abs() < r.span / 2.0;
         let selected = self.receiver().map(|r| r.device);
         let Some(device) = selected.or_else(|| Some(self.radios.iter().find(shown)?.device)) else {
             return;
         };
-        let before = self.receiver().map(|r| (r.frequency, r.mode, r.width));
+        // As they are shown, because the way back leads through here again.
+        let lift = self.lift();
+        let before = self
+            .receiver()
+            .map(|r| (r.frequency + lift, r.mode, r.width));
         self.tune_radio(device, frequency);
-        if let Some(before) = before.filter(|b| b.0 != frequency) {
-            self.history.retain(|h| h.0 != frequency && h.0 != before.0);
+        if let Some(before) = before.filter(|b| b.0 != frequency + lift) {
+            self.history.retain(|h| h.0 != wanted && h.0 != before.0);
             self.history.insert(0, before);
             self.history.truncate(8);
         }
@@ -3119,7 +3219,8 @@ impl Station {
     /// Goes back to a frequency, and listens to it as before.
     pub fn go_back_to(&mut self, (frequency, mode, width): (f64, Mode, f64)) {
         self.jump_with(frequency, mode);
-        if let Some(rx) = self.receiver_mut().filter(|r| r.frequency == frequency) {
+        let arrives = self.at_radio(frequency);
+        if let Some(rx) = self.receiver_mut().filter(|r| r.frequency == arrives) {
             rx.width = width;
         }
         self.sync();
@@ -3155,13 +3256,15 @@ impl Station {
             true => self.step.min(rx.mode.raster()),
             false => self.step,
         };
-        let current = rx.frequency / step;
+        // Round on the air, also behind a transverter.
+        let lift = self.lift();
+        let current = (rx.frequency + lift) / step;
         let base = if steps > 0.0 {
             (current + 1e-6).floor()
         } else {
             (current - 1e-6).ceil()
         };
-        self.tune((base + steps) * step);
+        self.tune((base + steps) * step - lift);
     }
 
     pub fn zoom(&mut self, device: usize, direction: i32) {
@@ -3172,10 +3275,10 @@ impl Station {
         if let Some(radio) = self.radio_mut(device) {
             let rate = radio.rate();
             radio.span = if direction < 0 {
-                SPANS
-                    .into_iter()
-                    .rfind(|s| *s < radio.span)
-                    .unwrap_or(SPANS[0])
+                let closer = SPANS.into_iter().rfind(|s| *s < radio.span.min(rate));
+                closer.unwrap_or((radio.span / 2.0).max(radio.closest()))
+            } else if radio.span < SPANS[0] {
+                (radio.span * 2.0).min(rate)
             } else {
                 let wider = SPANS.into_iter().find(|s| *s > radio.span);
                 wider.map_or(rate, |s| s.min(rate))
@@ -3245,7 +3348,11 @@ impl Station {
             Slider::Gain => self.current().map_or(0.0, |r| r.gain),
             Slider::Position => self.played_part(),
             Slider::Zoom => self.zoom_part(),
-            Slider::Speed => self.speed_part(),
+            Slider::Morse | Slider::MorseHere => self.morse_speed_part(),
+            Slider::Sent => self.value(self.level_to_send()),
+            Slider::StepPlace | Slider::StepRed | Slider::StepGreen | Slider::StepBlue => {
+                self.step_value(slider)
+            }
             _ => self.values.get(&slider).copied().unwrap_or(0.0),
         }
     }
@@ -3283,7 +3390,11 @@ impl Station {
             }
             Slider::Position => self.play_from_part(value),
             Slider::Zoom => self.zoom_to_part(value),
-            Slider::Speed => self.set_speed_part(value),
+            Slider::Morse | Slider::MorseHere => self.set_morse_speed_part(value),
+            Slider::Sent => self.set_value(self.level_to_send(), value),
+            Slider::StepPlace | Slider::StepRed | Slider::StepGreen | Slider::StepBlue => {
+                self.set_step_value(slider, value)
+            }
             _ => {
                 self.values.insert(slider, value);
             }
@@ -3742,10 +3853,18 @@ impl Station {
 
     pub fn edit_key(&mut self, field: &'static str, event: &KeyDownEvent, cx: &mut Context<Self>) {
         let key = &event.keystroke;
+        if field == crate::macros::WORDS {
+            let is_command = key.modifiers.secondary(cx);
+            let pasted = (is_command && key.key == "v").then(|| copied(cx)).flatten();
+            return self.macro_key(key, pasted, is_command);
+        }
         self.unsaved |= !cards::TYPED.contains(&field);
         if quick_log::FIELDS.contains(&field) {
             let paste = key.modifiers.secondary(cx) && key.key == "v";
             return self.quick_key(field, key, paste.then(|| copied(cx)).flatten(), cx);
+        }
+        if !key.modifiers.secondary(cx) && self.digital_contact_key(field, key) {
+            return;
         }
         let there = self.form_fields();
         let text = self.texts.entry(field).or_default();
@@ -3756,6 +3875,9 @@ impl Station {
             }
         } else {
             match key.key.as_str() {
+                "enter" if key.modifiers.shift && field == crate::outgoing::TEXT => {
+                    text.push('\n');
+                }
                 "enter" => {
                     self.editing = None;
                     match field {
@@ -3792,6 +3914,7 @@ impl Station {
                             self.editing = Some(crate::outgoing::TEXT);
                             self.send_typed();
                         }
+                        crate::digital::alarms::NEW => self.add_text_alarm(),
                         _ if crate::sat::lists::is_field(field) => {
                             self.enter_satellite_field(field)
                         }
@@ -3836,13 +3959,19 @@ impl Station {
                 }
                 "escape" | "tab" => self.editing = None,
                 "backspace" => {
-                    text.pop();
+                    if text.pop().is_none() && field == crate::outgoing::TEXT {
+                        self.take_letter_back();
+                    }
                 }
                 _ => typed = key.key_char.clone(),
             }
         }
         if let Some(typed) = typed {
-            text.extend(typed.chars().filter(|c| !c.is_control()));
+            let text = self.texts.entry(field).or_default();
+            // What is sent may have several lines.
+            let is_long = field == crate::outgoing::TEXT;
+            let fits = |c: &char| !c.is_control() || is_long && *c == '\n';
+            text.extend(typed.chars().filter(fits));
             if matches!(
                 field,
                 "Call"
@@ -3853,6 +3982,11 @@ impl Station {
                     | own::NEW
                     | cluster::CALL
                     | cluster::ALARM
+                    | crate::digital::alarms::NEW
+                    | crate::digital::alarms::ALARMS
+                    | crate::digital::contact::STATE
+                    | crate::digital::contact::EXCHANGE_SENT
+                    | crate::digital::contact::EXCHANGE_HEARD
                     | cluster::list::LEFT_OUT
                     | cluster::filters::WITHOUT
                     | crate::lookup::FIND
@@ -3903,8 +4037,15 @@ impl Station {
         if pressed == "escape" && self.is_ft8_sending() {
             return self.stop_ft8();
         }
-        if pressed == "escape" && self.is_outgoing() {
+        if pressed == "escape" && (self.has_outgoing() || self.macro_waits().is_some()) {
             return self.stop_outgoing();
+        }
+        if event.keystroke.modifiers.secondary(cx) && self.has_writing_keys() {
+            match pressed {
+                "enter" => return self.send_and_stay(),
+                "p" => return self.pause_or_go_on(),
+                _ => {}
+            }
         }
         if pressed == "escape" && self.is_on_air() {
             return self.stop_sending();
@@ -3916,13 +4057,9 @@ impl Station {
             return self.send_or_stop();
         }
         if self.has_memory_keys()
-            && !event.keystroke.modifiers.modified()
-            && let Some(number) = pressed
-                .strip_prefix('f')
-                .and_then(|n| n.parse::<usize>().ok())
-            && (1..=8).contains(&number)
+            && let Some(number) = crate::macros::key_number(&event.keystroke)
         {
-            return self.send_ready(number - 1);
+            return self.press_macro(number);
         }
         if let Some(field) = self.editing {
             return self.edit_key(field, event, cx);

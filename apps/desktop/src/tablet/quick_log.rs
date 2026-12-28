@@ -6,7 +6,7 @@
 //! line is read is in the crate `perfect_sdr_logbook`.
 
 use gpui::{Context, Div, Keystroke, div, px, rgb};
-use perfect_sdr_logbook::{Contact as Entry, Line, band_of, capital_calls, new_id};
+use perfect_sdr_logbook::{Contact as Entry, Line, ModeGroup, band_of, capital_calls, new_id};
 
 use super::*;
 use crate::log_tools::RUNS;
@@ -50,11 +50,21 @@ fn usual_mode(hz: f64) -> &'static str {
     }
 }
 
+/// The report most people give in a mode, as ADIF or the list of digital modes calls it.
 pub fn usual_report(mode: &str) -> &'static str {
     match mode {
-        "CW" | "RTTY" | "PSK" | "PSK31" => "599",
-        "FT8" | "FT4" | "JS8" => "",
-        _ => "59",
+        "" => "59",
+        // They send the strength in dB.
+        "FT8" | "FT4" | "JS8" | "FST4" | "Q65" | "MSK144" | "JT65" | "JT9" | "WSPR" => "",
+        "SSTV" => "595",
+        mode => {
+            let mut entry = Entry::default();
+            entry.set_mode(mode);
+            match entry.mode_group() {
+                ModeGroup::Phone => "59",
+                _ => "599",
+            }
+        }
     }
 }
 
@@ -115,15 +125,20 @@ impl Station {
         let (hz, usual) = if self.quick_by_hand() {
             let hz = self.typed_hz();
             let hz = hz.ok_or("The frequency is no number in MHz")?;
-            (hz, usual_mode(hz))
+            (hz, usual_mode(hz).to_string())
         } else {
-            let rx = self.receiver().map(|rx| (self.on_air(rx), rx.mode.label()));
+            let rx = self
+                .receiver()
+                .map(|rx| (self.on_air(rx), self.logged_mode(rx)));
             // A satellite that only the transceiver hears.
-            let there = rx.or_else(|| self.heard_by_radio(self.tablet.quick.satellite?));
+            let there = rx.or_else(|| {
+                let (hz, mode) = self.heard_by_radio(self.tablet.quick.satellite?)?;
+                Some((hz, mode.to_string()))
+            });
             there.ok_or("Type the frequency first, such as 145.500")?
         };
         Ok(match mode.is_empty() {
-            true => (hz, usual.into()),
+            true => (hz, usual),
             false => (hz, mode),
         })
     }
@@ -294,11 +309,16 @@ impl Station {
         self.edit(TYPED);
     }
 
+    /// The line got something without the keyboard. Its contact began now, if it was empty before.
+    pub fn quick_began(&mut self) {
+        self.tablet.quick.since.get_or_insert_with(now);
+    }
+
     pub(super) fn can_correct_last(&self) -> bool {
         self.tablet.quick.last.is_some() && self.text(LINE).trim().is_empty()
     }
 
-    pub(super) fn quick_clear(&mut self) {
+    pub fn quick_clear(&mut self) {
         self.texts.insert(LINE, String::new());
         self.tablet.quick.since = None;
         self.tablet.quick.fixing.clear();
@@ -319,7 +339,7 @@ impl Station {
     }
 
     /// Does what the line says: adds the contacts in it, or only changes frequency and mode.
-    pub(super) fn quick_add(&mut self) {
+    pub fn quick_add(&mut self) {
         if self.is_contest_line(self.text(LINE)) {
             return self.quick_contest();
         }
@@ -771,6 +791,26 @@ impl Station {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn knows_the_usual_reports() {
+        for (mode, report) in [
+            ("USB", "59"),
+            ("NFM", "59"),
+            ("CW", "599"),
+            ("PSK31", "599"),
+            ("RTTY", "599"),
+            ("OLIVIA 8/250", "599"),
+            ("Olivia 8/250", "599"),
+            ("HELL", "599"),
+            ("DOM11", "599"),
+            ("SSTV", "595"),
+            ("FT4", ""),
+            ("", "59"),
+        ] {
+            assert_eq!(usual_report(mode), report, "{mode}");
+        }
+    }
 
     #[test]
     fn writes_frequencies_as_people_do() {

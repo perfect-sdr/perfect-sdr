@@ -28,6 +28,7 @@ pub const SETTINGS: [(&str, &[(&str, &str)]); 4] = [
             (crate::remote::PAGE, crate::remote::PAGE),
             ("Sound", "Audio"),
             ("Transceiver", "Transceiver"),
+            ("Morse and RTTY keyer", crate::transceiver::keyer::PAGE),
             ("Antenna rotator", crate::rotor::PAGE),
             ("Transmit", "Transmit"),
             ("Digital modes", crate::digital::PAGE),
@@ -38,6 +39,8 @@ pub const SETTINGS: [(&str, &[(&str, &str)]); 4] = [
         &[
             ("Modules in the menu", crate::modules::PAGE),
             ("Appearance", "Display"),
+            (crate::waterfall::PAGE, crate::waterfall::PAGE),
+            (crate::clock_check::PAGE, crate::clock_check::PAGE),
             ("Satellites", "Satellites"),
             ("Orbits of satellites", crate::sat::sources::PAGE),
             ("Propagation", "Propagation"),
@@ -96,6 +99,12 @@ impl Station {
                     "ft8",
                     "FT8 and FT4",
                     "Short messages from far away",
+                ),
+                (
+                    Screen::Digital,
+                    "data",
+                    "Digital modes",
+                    "Text by PSK31, RTTY and Morse",
                 ),
                 (
                     Screen::Weather,
@@ -270,7 +279,10 @@ impl Station {
     /// The spectrum of the radio a tool works with.
     pub fn spectrum_page(&mut self, area: (f32, f32), cx: &mut Context<Self>) -> AnyElement {
         let above = !self.phone.cramped;
-        let title = above.then(|| self.small_title("Spectrum", None, cx));
+        let title = above.then(|| {
+            let view = flat("view", "View").on_click(Self::act(cx, Self::open_view));
+            self.small_title("Spectrum", Some(view), cx)
+        });
         let area = (area.0, area.1 - if above { 50.0 } else { 0.0 });
         let content = self.signal_page(area, cx);
         column()

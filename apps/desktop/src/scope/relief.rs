@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use gpui::{App, RenderImage, Window};
 
-use super::{Columns, Scope, View, picture};
+use super::{Row, Scope, Treat, View, picture};
 
 /// Rows that are shown, and how much smaller the far end is.
 const DEPTH: usize = 220;
@@ -39,40 +39,43 @@ pub struct Relief {
 /// A row as it is needed here.
 struct Slice {
     number: u64,
-    levels: Arc<Vec<f32>>,
-    band: (f64, f64),
-    colors: Option<(f32, f32)>,
+    row: Row,
 }
+
+/// What the levels of a row depend on: the part of the band, and what is done to them.
+type Basis = (f64, f64, u32, Treat, Option<(f32, f32)>);
 
 /// The levels of the rows for each column. They stay the same while the picture shows the same part of the band.
 #[derive(Default)]
 struct Lines {
-    view: Option<(f64, f64, u32)>,
+    view: Option<Basis>,
     rows: VecDeque<(u64, Vec<f32>)>,
 }
 
 impl Lines {
     fn update(&mut self, view: &View, rows: &[Slice]) {
-        let now = Some((view.center, view.span, view.width));
+        // The amplifier brings everything to the level of the noise, which goes with the sliders.
+        let level = (view.treat.gain > 0.0).then_some((view.floor, view.reach));
+        let now = Some((view.center, view.span, view.width, view.treat, level));
         if self.view != now {
             self.view = now;
             self.rows.clear();
         }
-        let mut columns: Option<Columns> = None;
         let mut old = std::mem::take(&mut self.rows);
-        for row in rows {
-            // Both begin with the newest one.
-            while old.front().is_some_and(|o| o.0 > row.number) {
-                old.pop_front();
-            }
-            if old.front().is_some_and(|o| o.0 == row.number) {
-                self.rows.extend(old.pop_front());
-                continue;
-            }
-            let columns = Columns::fit(&mut columns, view, row.band, row.levels.len());
-            let levels = columns.read(&row.levels).map(|l| l.unwrap_or(f32::MIN));
+        // Both begin with the newest one, so everything that is missing comes before what is known already.
+        let is_known = |row: &Slice| old.iter().any(|o| o.0 == row.number);
+        let new = rows.iter().position(is_known).unwrap_or(rows.len());
+        let last = rows.last().map_or(0, |r| r.number);
+        old.retain(|o| o.0 >= last && rows.get(new).is_some_and(|r| o.0 <= r.number));
+        // Some rows before them, because levels can be averages over time.
+        let from = (new + view.treat.rows - 1).min(rows.len());
+        let upwards: Vec<&Row> = rows[..from].iter().rev().map(|r| &r.row).collect();
+        let lines = view.treat.lines(view, &upwards, from - new);
+        for (row, line) in rows[..new].iter().zip(lines.into_iter().rev()) {
+            let levels = line.into_iter().map(|l| l.unwrap_or(f32::MIN));
             self.rows.push_back((row.number, levels.collect()));
         }
+        self.rows.extend(old);
     }
 }
 
@@ -141,13 +144,8 @@ impl Scope {
             // The one in front of the edge is needed too.
             let top = (front.ceil() as u64).min(self.count - 1);
             let rows = (oldest..=top).rev().take(DEPTH + 1).map(|number| {
-                let row = &self.rows[(number - oldest) as usize];
-                Slice {
-                    number,
-                    levels: row.levels.clone(),
-                    band: (row.center, row.rate),
-                    colors: row.colors,
-                }
+                let row = self.rows[(number - oldest) as usize].clone();
+                Slice { number, row }
             });
             let rows: Vec<Slice> = rows.collect();
             let mut lines = std::mem::take(&mut self.relief_picture.lines);
@@ -187,7 +185,7 @@ fn landscape(view: &View, height: usize, front: f64, rows: &[Slice], lines: &Lin
     let mut covered = vec![(height, 0.0f32, [0.0f32; 3]); w];
     let part = front.fract() as f32;
     let shade = |i: usize| {
-        let colors = rows[i].colors;
+        let colors = rows[i].row.colors;
         let levels = lines.rows[i].1.iter();
         levels.map(move |l| view.shade(colors, *l))
     };
@@ -291,6 +289,7 @@ mod tests {
         floor: -100.0,
         reach: 50.0,
         sliders: (0.0, 1.0),
+        treat: Treat::PLAIN,
     };
 
     /// Quiet rows, of which one has a strong signal in the middle.
@@ -302,9 +301,13 @@ mod tests {
             }
             Slice {
                 number,
-                levels: Arc::new(levels),
-                band: (100e6, 1e6),
-                colors: None,
+                row: Row {
+                    time: std::time::Instant::now(),
+                    center: 100e6,
+                    rate: 1e6,
+                    levels: Arc::new(levels),
+                    colors: None,
+                },
             }
         };
         (0..count).rev().map(row).collect()

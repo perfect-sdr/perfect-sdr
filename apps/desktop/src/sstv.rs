@@ -5,6 +5,9 @@
 //! The engines find the pictures in the sound of their radios, also while another screen is open. Every picture is
 //! saved when it ends.
 
+pub mod by_hand;
+
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -42,6 +45,10 @@ pub const SHAPE: f32 = 0.775;
 const SHOWN: usize = 12;
 /// Less than this part of a picture is not saved by itself.
 const LEAST: f32 = 0.1;
+/// So many received pictures can be read again, if their signal is still there.
+const TAKEN: usize = 12;
+/// The text with another folder for received pictures.
+pub const FOLDER: &str = "Folder for pictures";
 
 /// A file in the folder of the pictures.
 pub struct Saved {
@@ -73,9 +80,17 @@ pub struct Pictures {
     changed: bool,
     /// Files that were written once more since then, because their picture has grown.
     grown: Vec<PathBuf>,
-    /// The picture that will be sent, and whether it is on its way.
+    /// The picture that will be sent, and how it looks.
     pub to_send: Option<crate::sstv_send::ToSend>,
-    pub is_sending: bool,
+    pub drawing: crate::sstv_templates::Drawing,
+    /// Seconds that the picture on its way takes with everything around it.
+    pub sending: Option<f64>,
+    /// The saved picture that stands in a template, with its content.
+    pub answered: RefCell<Option<(PathBuf, Arc<Vec<u8>>)>>,
+    /// The file and radio of pictures that were received a short time ago.
+    taken: Vec<(PathBuf, usize, Picture)>,
+    /// The picture that is being corrected.
+    bench: Option<by_hand::Bench>,
     /// What was drawn for one that is gone.
     pub unused: Vec<Arc<RenderImage>>,
 }
@@ -86,9 +101,11 @@ fn take_known(saved: &mut Vec<Saved>, grown: &[PathBuf], path: &Path) -> Option<
     (!grown.iter().any(|g| g == path)).then(|| saved.remove(place))
 }
 
-/// Where pictures are saved.
-pub fn folder() -> Result<PathBuf, String> {
-    Ok(files::folder(Folder::Pictures)?.join("SSTV"))
+/// The callsign in the name of a file, where it stands behind the mode.
+pub fn call_in_name(name: &str) -> Option<String> {
+    let name = name.trim_end_matches(".png");
+    let call = name.split(' ').next()?.split('_').nth(4)?;
+    (!call.is_empty()).then(|| call.replace('-', "/"))
 }
 
 pub fn mode_from_label(label: &str) -> Option<PictureMode> {
@@ -104,16 +121,26 @@ fn file_name(received: &ReceivedPicture, now: f64) -> String {
     let picture = &received.picture;
     let part = picture.rows as f64 / picture.height as f64;
     let start = now - picture.mode.seconds() * part;
+    let label = picture.mode.label();
+    name_of(start, received.frequency, label, received.call.as_deref())
+}
+
+fn name_of(start: f64, hz: f64, mode: &str, call: Option<&str>) -> String {
+    // A callsign with a slash cannot stand in a name as it is.
+    let call = call.map(|c| c.replace('/', "-"));
     format!(
-        "{}_{}Z_{:.0}Hz_{}",
+        "{}_{}Z_{:.0}Hz_{}{}{}",
         date_at(start).replace('-', ""),
         clock_at(start).replace(':', ""),
-        received.frequency,
-        picture.mode.label().replace(' ', "")
+        hz,
+        mode.replace(' ', ""),
+        if call.is_some() { "_" } else { "" },
+        call.unwrap_or_default(),
     )
 }
 
-/// The time in the name of a file, as `21:04`, with the date if it is not `today`. Other names stay as they are.
+/// The time in the name of a file, as `21:04`, with the date if it is not `today`, and the callsign if there is one. Other
+/// names stay as they are.
 pub fn time_label(name: &str, today: &str) -> String {
     let digits = |from: usize, to: usize| {
         name.get(from..to)
@@ -129,18 +156,23 @@ pub fn time_label(name: &str, today: &str) -> String {
     let (Some(year), Some(month), Some(day), Some(hour), Some(minute)) = parts else {
         return name.trim_end_matches(".png").chars().take(12).collect();
     };
+    let call = call_in_name(name).map_or(String::new(), |c| format!(" {c}"));
     if format!("{year}-{month}-{day}") == today {
-        format!("{hour}:{minute}")
+        format!("{hour}:{minute}{call}")
     } else {
-        format!("{month}-{day} {hour}:{minute}")
+        format!("{month}-{day} {hour}:{minute}{call}")
     }
 }
 
 fn png(picture: &Picture) -> Result<Vec<u8>, String> {
     let (width, height) = (picture.width as u32, picture.height as u32);
+    let picture = image::RgbImage::from_raw(width, height, picture.pixels.to_vec());
+    as_png(&picture.ok_or("The picture is damaged")?)
+}
+
+fn as_png(picture: &image::RgbImage) -> Result<Vec<u8>, String> {
     let mut file = std::io::Cursor::new(Vec::new());
-    image::RgbImage::from_raw(width, height, picture.pixels.to_vec())
-        .ok_or("The picture is damaged")?
+    picture
         .write_to(&mut file, image::ImageFormat::Png)
         .map_err(|e| e.to_string())?;
     Ok(file.into_inner())
@@ -163,6 +195,92 @@ fn read(path: &Path) -> Result<image::RgbImage, String> {
 }
 
 impl Station {
+    /// Where pictures are saved: beside the other pictures of the app, unless there is another folder in the settings.
+    pub fn picture_folder(&self) -> Result<PathBuf, String> {
+        let usual = files::folder(Folder::Pictures)?.join("SSTV");
+        // An iPad only shows its own folder.
+        match self.text(FOLDER).trim() {
+            "" => Ok(usual),
+            _ if cfg!(target_os = "ios") => Ok(usual),
+            own => {
+                let own = match own.strip_prefix("~/") {
+                    Some(rest) => crate::config::home().unwrap_or_default().join(rest),
+                    None => files::desktop(Folder::Pictures)?.join(own),
+                };
+                Ok(own)
+            }
+        }
+    }
+
+    pub fn use_picture_folder(&mut self, path: &Path) {
+        self.texts
+            .insert(FOLDER, path.to_string_lossy().into_owned());
+        self.unsaved = true;
+        self.pictures.changed = true;
+    }
+
+    /// The files in the folder, the newest first.
+    fn picture_list(&self) -> Vec<PathBuf> {
+        self.picture_folder().map_or(Vec::new(), |f| list(&f))
+    }
+
+    /// Only what is in the folder of the pictures, whatever else is asked for.
+    fn saved_picture(&self, wanted: &str) -> Result<PathBuf, String> {
+        let path = self.picture_list().into_iter().find(|p| name(p) == wanted);
+        path.ok_or(format!("There is no saved picture \"{wanted}\""))
+    }
+
+    pub fn is_correcting(&self) -> bool {
+        self.pictures.bench.is_some()
+    }
+
+    /// Chooses the received picture that goes into a template.
+    pub fn answer_picture(&mut self, wanted: Option<&str>) -> Result<(), String> {
+        let list = self.picture_list();
+        if let Some(wanted) = wanted {
+            let path = self.saved_picture(wanted)?;
+            let image = rendered(read(&path)?);
+            let old = self.pictures.open.replace((path, image));
+            self.pictures.unused.extend(old.map(|o| o.1));
+        }
+        // The list is only read while the screen is open.
+        if self.pictures.saved.is_empty()
+            && let Some(path) = list.into_iter().next()
+        {
+            self.pictures.saved.push(Saved {
+                path,
+                image: None,
+                read: false,
+            });
+        }
+        Ok(())
+    }
+
+    /// A contact that is begun beside a picture gets the callsign that came with it.
+    pub fn offer_sender(&mut self) {
+        let path = self
+            .picture_to_answer()
+            .filter(|_| self.screen == Screen::Sstv);
+        let Some(call) = path.and_then(|p| call_in_name(name(&p))) else {
+            return;
+        };
+        let field = match self.tablet.on {
+            true => crate::tablet::quick_log::LINE,
+            false => "Call",
+        };
+        if self.text(field).trim().is_empty() {
+            self.texts.insert(field, call);
+        }
+    }
+
+    /// Whether the last picture of the radio is complete.
+    fn has_finished_picture(&self) -> bool {
+        let live = self
+            .current()
+            .and_then(|r| self.pictures.live.get(&r.device));
+        live.is_some_and(|l| l.received.picture.finished)
+    }
+
     /// The radio whose picture the screen shows.
     fn picture_device(&self) -> Option<usize> {
         let rx = self.receivers.get(self.selected_on(self.picture_screen()));
@@ -175,8 +293,9 @@ impl Station {
     }
 
     /// Fetches new rows and saves pictures that are complete. Runs with every tick.
-    pub fn follow_pictures(&mut self, cx: &mut App) {
+    pub fn follow_pictures(&mut self, cx: &mut Context<Self>) {
         self.follow_picture_to_send(cx);
+        self.follow_bench(cx);
         let mut finished = Vec::new();
         for radio in &self.radios {
             let Source::Live { engine, .. } = &radio.source else {
@@ -193,8 +312,15 @@ impl Station {
             }
         }
         for (device, picture) in finished {
-            self.pictures.take(device, picture, cx);
-            self.keep_picture(device);
+            let call = picture.call.clone();
+            let is_new = self.pictures.take(device, picture, cx);
+            if is_new || call.is_none() {
+                self.keep_picture(device);
+            }
+            if let Some(call) = call {
+                self.pictures.name_after(device, &call);
+                self.say(format!("The picture came from {call}"));
+            }
         }
         // What was drawn for radios that are gone.
         let gone: Vec<usize> = (self.pictures.live.keys().copied())
@@ -219,7 +345,8 @@ impl Station {
             || self.picture_screen() != Screen::Sstv
             || self.is_out(crate::windows::Module::Picture);
         if shown && (self.pictures.changed || self.ticks.is_multiple_of(80)) {
-            self.pictures.look(cx);
+            let list = self.picture_list();
+            self.pictures.look(list, cx);
         }
         // One after the other, so that the window does not stop.
         if shown {
@@ -258,6 +385,7 @@ impl Station {
 
     /// Saves what is there of the picture of this radio. A picture that has grown replaces its earlier file.
     fn save_picture(&mut self, device: usize) -> Result<PathBuf, String> {
+        let folder = self.picture_folder();
         let live = self.pictures.live.get_mut(&device);
         let live = live.ok_or("There is no picture yet")?;
         let rows = live.received.picture.rows;
@@ -267,7 +395,7 @@ impl Station {
             }
             Some((path, _)) => path.clone(),
             None => {
-                let folder = folder()?;
+                let folder = folder?;
                 std::fs::create_dir_all(&folder)
                     .map_err(|e| format!("{}: {e}", folder.display()))?;
                 files::free(&folder, &file_name(&live.received, now()), "png")
@@ -276,11 +404,34 @@ impl Station {
         std::fs::write(&path, png(&live.received.picture)?)
             .map_err(|e| format!("{}: {e}", path.display()))?;
         live.saved = Some((path.clone(), rows));
+        let taken = (path.clone(), device, live.received.picture.clone());
+        self.pictures.taken.retain(|t| t.0 != path);
+        self.pictures.taken.push(taken);
+        if self.pictures.taken.len() > TAKEN {
+            self.pictures.taken.remove(0);
+        }
         self.pictures.changed = true;
         self.pictures.grown.push(path.clone());
         if (self.pictures.open.as_ref()).is_some_and(|open| open.0 == path) {
             self.pictures.wanted = Some(Some(path.clone()));
         }
+        Ok(path)
+    }
+
+    /// Saves a picture that did not come with SSTV beside the others.
+    pub fn save_other_picture(
+        &mut self,
+        picture: &image::RgbImage,
+        mode: &str,
+        hz: f64,
+        call: Option<&str>,
+    ) -> Result<PathBuf, String> {
+        let folder = self.picture_folder()?;
+        let told = |e: std::io::Error| format!("{}: {e}", folder.display());
+        std::fs::create_dir_all(&folder).map_err(told)?;
+        let path = files::free(&folder, &name_of(now(), hz, mode, call), "png");
+        std::fs::write(&path, as_png(picture)?).map_err(told)?;
+        self.pictures.changed = true;
         Ok(path)
     }
 
@@ -325,13 +476,14 @@ impl Station {
             "tones_off_hz": p.offset.round(),
             "slant_corrected_ppm": p.slant.round(),
             "above_noise_db": p.quality.round(),
+            "callsign": live.received.call,
             "file": live.saved.as_ref().map(|s| &s.0),
         })
     }
 
     /// The names of the saved pictures, the newest first.
     pub fn saved_pictures(&self) -> Vec<String> {
-        let all = list().into_iter().take(100);
+        let all = self.picture_list().into_iter().take(100);
         all.map(|p| name(&p).to_string()).collect()
     }
 
@@ -343,9 +495,7 @@ impl Station {
         save: bool,
     ) -> Result<(Option<Vec<u8>>, Value), String> {
         if let Some(wanted) = wanted.filter(|w| *w != "current") {
-            // Only what is in the folder of the pictures, whatever else is asked for.
-            let path = list().into_iter().find(|p| name(p) == wanted);
-            let path = path.ok_or(format!("There is no saved picture \"{wanted}\""))?;
+            let path = self.saved_picture(wanted)?;
             let file = std::fs::read(&path).map_err(|e| e.to_string())?;
             return Ok((Some(file), json!({"file": path})));
         }
@@ -359,9 +509,9 @@ impl Station {
     }
 }
 
-/// The files in the folder, the newest first.
-fn list() -> Vec<PathBuf> {
-    let Some(files) = folder().ok().and_then(|f| std::fs::read_dir(f).ok()) else {
+/// The files in this folder, the newest first.
+fn list(folder: &Path) -> Vec<PathBuf> {
+    let Ok(files) = std::fs::read_dir(folder) else {
         return Vec::new();
     };
     let mut all: Vec<PathBuf> = files
@@ -374,7 +524,14 @@ fn list() -> Vec<PathBuf> {
 }
 
 impl Pictures {
-    fn take(&mut self, device: usize, new: ReceivedPicture, cx: &mut App) {
+    /// Returns whether there is something new to see.
+    fn take(&mut self, device: usize, new: ReceivedPicture, cx: &mut App) -> bool {
+        if let Some(old) = self.live.get_mut(&device)
+            && old.received.number == new.number
+            && new.call.is_some()
+        {
+            old.received.call.clone_from(&new.call);
+        }
         let old = self.live.get(&device);
         if old.is_some_and(|l| {
             l.received.number == new.number
@@ -382,12 +539,12 @@ impl Pictures {
                 || l.received.number > new.number
                 || (l.received.number == new.number && l.received.picture.finished)
         }) {
-            return;
+            return false;
         }
         let p = &new.picture;
         let image = image::RgbImage::from_raw(p.width as u32, p.height as u32, p.pixels.to_vec());
         let Some(image) = image.map(rendered) else {
-            return;
+            return false;
         };
         let old = self.live.remove(&device);
         let begins = old.as_ref().is_none_or(|l| l.received.number != new.number);
@@ -410,13 +567,51 @@ impl Pictures {
                 saved,
             },
         );
+        true
     }
 
-    fn look(&mut self, cx: &mut App) {
+    /// Writes the callsign that came after a picture into the name of its file.
+    fn name_after(&mut self, device: usize, call: &str) {
+        let Some((path, _)) = self.live.get_mut(&device).and_then(|l| l.saved.as_mut()) else {
+            return;
+        };
+        if call_in_name(name(path)).is_some() {
+            return;
+        }
+        let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+        // A number behind the name is only there because of the name.
+        let stem = stem.split(' ').next().unwrap_or(stem);
+        let folder = path.parent().unwrap_or(Path::new(""));
+        let new = files::free(folder, &format!("{stem}_{}", call.replace('/', "-")), "png");
+        if let Err(e) = std::fs::rename(&*path, &new) {
+            return log::warn!(target: "pictures", "{}: {e}", path.display());
+        }
+        let old = std::mem::replace(path, new.clone());
+        for taken in self.taken.iter_mut().filter(|t| t.0 == old) {
+            taken.0.clone_from(&new);
+        }
+        if let Some(bench) = self.bench.as_mut().filter(|b| b.path == old) {
+            bench.path.clone_from(&new);
+        }
+        if let Some(open) = self.open.as_mut().filter(|o| o.0 == old) {
+            open.0 = new;
+        }
+        self.changed = true;
+    }
+
+    /// The folder has changed.
+    fn look_again(&mut self) {
+        self.changed = true;
+    }
+
+    fn look(&mut self, list: Vec<PathBuf>, cx: &mut App) {
         self.changed = false;
         let mut old = std::mem::take(&mut self.saved);
         let grown = std::mem::take(&mut self.grown);
-        for path in list().into_iter().take(SHOWN) {
+        if !grown.is_empty() {
+            self.answered.take();
+        }
+        for path in list.into_iter().take(SHOWN) {
             let known = take_known(&mut old, &grown, &path);
             self.saved.push(known.unwrap_or(Saved {
                 path,
@@ -467,7 +662,7 @@ pub struct Shown {
 
 impl Station {
     pub fn shown_picture(&self) -> Shown {
-        if let Some(shown) = self.shown_to_send() {
+        if let Some(shown) = self.shown_bench().or_else(|| self.shown_to_send()) {
             return shown;
         }
         let radio = self.current();
@@ -524,11 +719,11 @@ impl Station {
             };
             return Shown {
                 note: format!("{:.0} dB over the noise{tones}{start}", p.quality),
-                title: format!(
-                    "{} {}",
-                    if p.finished { "Received" } else { "Receiving" },
-                    p.mode.label()
-                ),
+                title: match &live.received.call {
+                    Some(call) => format!("{} from {call}", p.mode.label()),
+                    None if p.finished => format!("Received {}", p.mode.label()),
+                    None => format!("Receiving {}", p.mode.label()),
+                },
                 lines: format!("Line {} of {}", p.rows, p.height),
                 progress: p.rows as f32 / p.height as f32,
                 picture: fitted(live.image.clone()),
@@ -575,6 +770,7 @@ impl Station {
             .and_then(|r| self.pictures.live.get(&r.device));
         self.pictures.open.is_some()
             || self.pictures.to_send.is_some()
+            || self.pictures.bench.is_some()
             || live
                 .is_some_and(|l| (l.saved.as_ref()).is_some_and(|s| s.1 == l.received.picture.rows))
     }
@@ -755,6 +951,7 @@ mod tests {
         ReceivedPicture {
             number: 1,
             frequency: 145.8e6,
+            call: None,
             picture: Picture {
                 mode,
                 width,
@@ -766,6 +963,7 @@ mod tests {
                 offset: 0.0,
                 slant: 0.0,
                 quality: 20.0,
+                start: 0.0,
             },
         }
     }
@@ -790,6 +988,24 @@ mod tests {
             time_label("\u{fc}\u{fc}\u{fc}\u{fc}\u{fc}.png", ""),
             "\u{fc}\u{fc}\u{fc}\u{fc}\u{fc}"
         );
+    }
+
+    #[test]
+    fn the_callsign_stands_in_the_name() {
+        let mut picture = received(496);
+        picture.call = Some("EA8/Q1ABC".into());
+        let name = file_name(&picture, 1_798_085_226.0);
+        assert!(name.ends_with("_PD120_EA8-Q1ABC"), "{name}");
+        for ending in [".png", " 2.png", " corrected.png"] {
+            let name = format!("{name}{ending}");
+            assert_eq!(call_in_name(&name).as_deref(), Some("EA8/Q1ABC"));
+            assert_eq!(time_label(&name, "2026-12-24"), "04:04 EA8/Q1ABC");
+        }
+        assert_eq!(
+            call_in_name("20261224_040459Z_145800000Hz_PD120 corrected.png"),
+            None
+        );
+        assert_eq!(call_in_name("holiday.png"), None);
     }
 
     #[test]

@@ -19,7 +19,6 @@ use super::panel::Run;
 use super::send::{ALLOWED, LEVEL, SOUND, SOUND_NAME};
 use super::setup::{self, CABLE, CIV, KEY_PORT, KEYING, LAN, MODEL, NO_MODEL, PORT, SPEED};
 use super::*;
-use crate::config::Config;
 use crate::dialogs::Item;
 use crate::outgoing::Way;
 use crate::themes::keep;
@@ -36,7 +35,6 @@ pub const FIND: &str = "Find a model";
 pub const AT_START: &str = "Connect at start";
 pub const IN_FRONT: &str = "Only while the app is in front";
 pub const ASK_OFF: &str = "Ask to switch the radio off";
-pub const FULL: &str = "Start in full screen";
 
 pub const ROUND: &str = "Time between two looks";
 const ROUNDS: &[&str] = &["100 ms", "200 ms", "300 ms", "400 ms", "500 ms", "1000 ms"];
@@ -101,7 +99,7 @@ const NOT_KEPT: [&str; 3] = [SWITCH, ALLOWED, PASSWORD];
 
 /// What this file adds to the switches, options and texts of the app.
 pub fn switches() -> impl Iterator<Item = &'static str> {
-    [AT_START, IN_FRONT, ASK_OFF, BACK, FULL].into_iter()
+    [AT_START, IN_FRONT, ASK_OFF, BACK].into_iter()
 }
 
 pub const OWN_OPTIONS: [(&str, &str); 7] = [
@@ -145,15 +143,6 @@ pub fn options(way: &str) -> Vec<(&'static str, Item)> {
     }
     all.extend([(S_OFFSET, Item::Text("0")), (S_SCALE, Item::Text("100"))]);
     all
-}
-
-/// The window opens as large as the screen if that was chosen, whatever it was when the app was closed.
-pub fn open_full(config: &mut Config) {
-    if config.set.get(FULL).is_some_and(|v| v == "true")
-        && let Some(main) = &mut config.main
-    {
-        main.full = true;
-    }
 }
 
 /// The settings of one radio, in the order of the lists above.

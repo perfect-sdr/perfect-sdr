@@ -239,6 +239,8 @@ pub struct Config {
     pub layouts: BTreeMap<String, String>,
     /// The main window; `main_window` in the file.
     pub main: Option<Place>,
+    /// The macros for the other devices; they have a file of their own. Empty while nobody has changed them.
+    pub macros: String,
 }
 
 impl Default for Config {
@@ -261,6 +263,7 @@ impl Default for Config {
             windows: BTreeMap::new(),
             layouts: BTreeMap::new(),
             main: None,
+            macros: String::new(),
         }
     }
 }
@@ -370,7 +373,8 @@ pub fn host_and_port(address: &str) -> Option<(String, String)> {
     let host = host.trim_start_matches('[').trim_end_matches(']');
     let fits = !host.is_empty()
         && !host.contains(|c: char| c.is_whitespace() || c == '/')
-        && !crate::usb::is_address(&full);
+        && !crate::usb::is_address(&full)
+        && !crate::sound_card::is_address(&full);
     (fits && port.parse::<u16>().is_ok()).then(|| (format!("{scheme}{host}"), port.into()))
 }
 
@@ -620,10 +624,9 @@ fn parse(text: &str) -> Config {
             // Before there were themes, "palette" was always there, with Thermal if nobody had chosen.
             "palette" if value == "Thermal" => {}
             "palette" | "colors" => {
-                c.palette = Palette::ALL
-                    .into_iter()
-                    .find(|p| p.label() == value)
-                    .unwrap_or(c.palette)
+                if !value.is_empty() {
+                    c.palette = Palette::named(value);
+                }
             }
             "peak_hold" => c.peak_hold = value.parse().unwrap_or(c.peak_hold),
             "names" => c.names = value.parse().unwrap_or(c.names),
@@ -741,6 +744,7 @@ mod tests {
             )]),
             layouts: BTreeMap::from([("Two radios.".into(), "{\"a\":\"x = 1\"}".into())]),
             main: Place::parse("0 0 1600 1000 normal"),
+            macros: String::new(),
         };
         assert_eq!(parse(&format(&config)), config);
         assert_eq!(

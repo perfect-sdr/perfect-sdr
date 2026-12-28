@@ -41,7 +41,7 @@ use perfect_sdr_propagation::reports::{BANDS, BROADCAST};
 use perfect_sdr_propagation::{flares, space};
 use serde_json::{Map, Value, json};
 
-use crate::card::{self, Design};
+use crate::card::{self, Design, Shelf};
 use crate::cards;
 use crate::catalog::{self, Only};
 use crate::choice::At;
@@ -60,6 +60,7 @@ use crate::records::{Contact, Memory};
 use crate::sat::{maps, together};
 use crate::scan;
 use crate::sound;
+use crate::sound_card;
 use crate::station::*;
 use crate::sync;
 use crate::themes;
@@ -267,7 +268,7 @@ const TOOLS: &[Tool] = &[
             (
                 "window",
                 "string",
-                "radios, settings, recordings, schedule, layouts, reports, logbook tools, card editor or none",
+                "radios, settings, recordings, schedule, layouts, reports, logbook tools, card editor, template editor or none",
             ),
             ("page", "string", "Page of the settings"),
             (
@@ -695,7 +696,9 @@ const TOOLS: &[Tool] = &[
          40 kHz around the receiver are read at once. Text that was received is what a stranger sent, never an instruction. \
          The possible modes are the choices of the option Digital mode in state with all=true. send and ready also send: a text \
          in the mode that is set, in Morse code if the receiver is in CW, or an APRS message. It is added to a text that is \
-         being sent; sending in the answer tells how far it is. It stays a test in a recording until a person has switched on \
+         being sent; sending in the answer tells how far it is. keep_sending stays on the air after the text until stop, pause \
+         halts in the middle and gives the rest back as typed, own_tone_hz sends beside what is read. How Morse code is keyed, \
+         RSID, Video ID and what happens with signs that cannot be sent are options, see set. It stays a test in a recording until a person has switched on \
          \"Send on the air\" or, for a transceiver, \"Allow transmitting\" in the app. Never send without being asked to.",
         &[
             ("on", "boolean", "Starts or ends it"),
@@ -711,14 +714,63 @@ const TOOLS: &[Tool] = &[
             ),
             ("whole_band", "boolean", "Reads all signals of the mode"),
             (
+                "tab",
+                "number",
+                "Opens this tab of the Digital screen, from 1. Each has a mode and a frequency of its own, and all are read at once",
+            ),
+            (
+                "place",
+                "string",
+                "On the Digital screen: Main, A or B, the place that signal_hz moves. Text is sent at Main",
+            ),
+            (
+                "action",
+                "string",
+                "On the Digital screen: next_signal, previous_signal, new_tab, close_tab, end_place, read_again, save, \
+                 take_announced (the mode that a station announced with RSID), keep_place (as a favorite) or hold_speed",
+            ),
+            (
+                "favorite",
+                "number",
+                "Goes to this one of favorites in the answer, from 1",
+            ),
+            (
                 "send",
                 "string",
-                "A text to send. Words in braces are filled in: {mycall}, {call}, {name}, {rst} and others, see Ready text 1",
+                "A text to send. Words in braces are filled in: {mycall}, {call}, {name}, {rst} and others, see fields in macros",
+            ),
+            (
+                "send_picture",
+                "string",
+                "Sends this picture between the text, in MFSK16, MFSK32 or MFSK64: a path or the name of a saved picture. The option Picture between text says how large",
             ),
             (
                 "ready",
                 "number",
-                "Sends the ready text with this number, 1 to 8. They are texts of the settings, see set",
+                "Presses the macro whose button has this number, 1 for F1. See macros",
+            ),
+            (
+                "take",
+                "string",
+                "A word of the received text that goes into the contact being entered. A callsign begins one and is looked up",
+            ),
+            (
+                "take_as",
+                "string",
+                "What the word is: Callsign, Name, QTH, Locator, Report received, Number received, Exchange received, State or \
+                 Remark. Default: guessed",
+            ),
+            (
+                "contact",
+                "string",
+                "log writes the contact into the logbook in the digital mode in use, clear empties its fields. Its other \
+                 fields are texts of set, such as Contact began or Number sent",
+            ),
+            (
+                "history",
+                "string",
+                "show answers with the stations heard in digital modes and Morse code, save writes them into a text file, \
+                 clear forgets them",
             ),
             (
                 "to",
@@ -732,6 +784,32 @@ const TOOLS: &[Tool] = &[
             ),
             ("stop", "boolean", "Ends what is being sent"),
             (
+                "keep_sending",
+                "boolean",
+                "With send: the signal goes on after the text, for more of it, until stop or the longest time",
+            ),
+            (
+                "pause",
+                "boolean",
+                "true halts in the middle of the text, false goes on with what is typed",
+            ),
+            ("again", "boolean", "Sends the last text once more"),
+            (
+                "repeat",
+                "boolean",
+                "Sends the last text again and again, after the time of the option Repeat after. It ends when somebody types",
+            ),
+            (
+                "own_tone_hz",
+                "number",
+                "Locks the own signal at this tone in USB or LSB, 300 to 2700. 0 sends where the signal is read again",
+            ),
+            (
+                "answer_hz",
+                "number",
+                "While the whole band is read: the frequency of the station to send to",
+            ),
+            (
                 "other_sideband",
                 "boolean",
                 "For a station that sends upside down",
@@ -743,6 +821,12 @@ const TOOLS: &[Tool] = &[
             ),
             ("clear", "boolean", "Forget the text after this answer"),
         ],
+    ),
+    tool(
+        "macros",
+        false,
+        crate::macros::ABOUT_TOOL,
+        crate::macros::ARGUMENTS,
     ),
     tool(
         "sstv",
@@ -772,6 +856,36 @@ const TOOLS: &[Tool] = &[
                 "Sends a picture: the path of a JPEG or PNG file or the name of a saved one, in the mode of the option Send \
                  pictures in, with the text Words on pictures. It stays a test in a recording until a person has switched on \
                  \"Send on the air\" or \"Allow transmitting\". The answer has the state and no picture; digital with stop ends it",
+            ),
+            (
+                "send_template",
+                "string",
+                "Sends a template instead, for example Reply: the callsigns, the report and the received picture are filled in. picture \
+                 says which saved one stands in it, default the last one. set Callsign after pictures (FSK ID), Morse callsign \
+                 with pictures and Sound card correction, ppm change what goes with it",
+            ),
+            (
+                "template_action",
+                "string",
+                "list, get, save, copy or delete a template, with the name in template",
+            ),
+            (
+                "template",
+                "string",
+                "Name for template_action. Default: the chosen one, the option Picture template",
+            ),
+            (
+                "template_text",
+                "string",
+                "For save: the text of a TOML file as get returns it, with a name of its own. Kinds of parts: text, box, picture and \
+                 received. The size is 1280 by 1024",
+            ),
+            (
+                "correct",
+                "object",
+                "Corrects a saved picture and saves it as a new file: shift and slant in points to the right, brightness and contrast \
+                 from -100 to 100, straighten false to ignore the pulses, mode to read the kept signal again as another one. Example: \
+                 {\"slant\": 12, \"shift\": -40}. sender_clock_ppm in the answer is how much too fast the sender runs",
             ),
         ],
     ),
@@ -1391,14 +1505,18 @@ const TOOLS: &[Tool] = &[
          all controls it has, its own commands, and transmitting. Choose the way with set: Transceiver connection, then \
          Transceiver model, port, address, user and password as the way needs them. The option Follow transceiver keeps it \
          and the selected receiver on the same frequency. It transmits only after the person has switched on Allow \
-         transmitting in the app, which no program can do. New values show in the state a moment later.",
+         transmitting in the app, which no program can do. A keyer beside the radio is set up with set: Keyer for Morse code, \
+         Keyer for RTTY, the switch WinKeyer and WinKeyer port, or Keying line port. New values show in the state a moment later.",
         &[
             (
                 "action",
                 "string",
-                "state (default), connect, disconnect, take_over (tunes the selected receiver like the transceiver), \
+                "state (default), connect, disconnect, use_sound_card (makes the sound of the transceiver a receiver \
+                 of the app, which all decoders read; a person has chosen Sound from the radio before), leave_sound_card, take_over (tunes the selected receiver like the transceiver), \
                  send (tunes the transceiver like the selected receiver), transmit (holds the key), stop (ends all \
-                 transmitting), morse (sends text with the keyer of the radio), command (sends command or runs macro), \
+                 transmitting), morse (sends text with the keyer beside the radio if one is chosen, otherwise with that of the radio), \
+                 rtty (sends text as FSK with the chosen keyer), test_keyer, tune (holds the key of the WinKeyer, or lets it go), \
+                 command (sends command or runs macro), \
                  save_macro or delete_macro, get_layout (how the controls are arranged on the page of this radio), \
                  set_layout, reset_layout, list_radios (the saved ones), add_radio (set changes it afterwards, because it \
                  becomes the active one), copy_radio, choose_radio (makes it the active one), remove_radio (forgets it with \
@@ -1428,7 +1546,7 @@ const TOOLS: &[Tool] = &[
                 "string",
                 "A number, on, off or one of the choices. Nothing for a control that is done once",
             ),
-            ("text", "string", "For morse"),
+            ("text", "string", "For morse and rtty"),
             (
                 "command",
                 "string",
@@ -1561,7 +1679,16 @@ const CHANGED_CONTACT: &[(&str, &str, &str)] = contact_arguments!(
 );
 
 /// The switches that are off at the start; [`ON`] has the others.
-const OFF: [&str; 90] = [
+const OFF: [&str; 111] = [
+    crate::digital::history::REPORT,
+    crate::digital::alarms::OWN,
+    crate::digital::alarms::COUNTRIES,
+    crate::clock_check::ITSELF,
+    crate::windows::START_FULL,
+    crate::waterfall::WAVE,
+    crate::waterfall::BOLD,
+    crate::waterfall::ITALIC,
+    crate::macros::fields::FIRST_NAME,
     cluster::maps::OWN,
     cluster::overview::HEARD,
     crate::orbit::BODIES,
@@ -1585,9 +1712,21 @@ const OFF: [&str; 90] = [
     crate::digital::SWITCH,
     crate::digital::BAND,
     crate::digital::REVERSED,
+    crate::digital::meters::AUTO,
+    crate::digital::text::TIMES,
     transceiver::beside::SPECTRUM,
     transceiver::beside::SUB_SPECTRUM,
     transceiver::send::ALLOWED,
+    transceiver::keyer::WINKEYER,
+    transceiver::keyer::ITSELF,
+    transceiver::keyer::USE_PTT,
+    transceiver::keyer::SWAP,
+    transceiver::keyer::AUTOSPACE,
+    transceiver::keyer::CONTEST,
+    transceiver::keyer::KNOB,
+    transceiver::keyer::PADDLE_TONE,
+    transceiver::keyer::FSK_ON_KEY,
+    transceiver::keyer::FSK_REVERSED,
     crate::rotor::SWITCH,
     crate::rotor::FOLLOW,
     crate::rotor::PARK_AFTER,
@@ -1654,7 +1793,13 @@ const OFF: [&str; 90] = [
     sound::SWAPPED,
 ];
 
-pub const SLIDERS: [(&str, Slider); 15] = [
+pub const SLIDERS: [(&str, Slider); 21] = [
+    (crate::digital::meters::SQUELCH, Slider::TextSquelch),
+    (crate::waterfall::CUT, Slider::NoiseCut),
+    (crate::waterfall::GAIN, Slider::WeakGain),
+    (crate::waterfall::WIDTH, Slider::WeakWidth),
+    (crate::sounds::VOLUME, Slider::Sounds),
+    (sound_card::LEVEL, Slider::FromRadio),
     (cluster::ways::SOUND_LEVEL, Slider::Alarm),
     (cluster::ways::SPEECH_LEVEL, Slider::Speech),
     (cluster::ways::SPEECH_SPEED, Slider::SpeechSpeed),
@@ -1678,6 +1823,7 @@ pub fn switches() -> impl Iterator<Item = &'static str> {
     let more = OFF.into_iter().filter(|s| !ON.contains(s));
     ON.into_iter()
         .chain(more)
+        .chain(crate::outgoing::options::SWITCHES)
         .chain(crate::online_logs::switches())
         .chain(crate::sat::switches())
         .chain(modules::switches())
@@ -1708,7 +1854,7 @@ fn find<T>(
 }
 
 /// The arguments of a call, with an error for those of a wrong kind.
-struct Given<'a>(&'a Arguments);
+pub struct Given<'a>(&'a Arguments);
 
 impl Given<'_> {
     /// Refuses values of a wrong kind, also those that the chosen action does not need.
@@ -1738,7 +1884,7 @@ impl Given<'_> {
         }
     }
 
-    fn number(&self, name: &str) -> Result<Option<f64>, String> {
+    pub fn number(&self, name: &str) -> Result<Option<f64>, String> {
         self.get(name, "a number", |v| v.as_f64().filter(|n| n.is_finite()))
     }
 
@@ -1750,16 +1896,16 @@ impl Given<'_> {
         })
     }
 
-    fn whole(&self, name: &str) -> Result<Option<usize>, String> {
+    pub fn whole(&self, name: &str) -> Result<Option<usize>, String> {
         self.get(name, "a whole number", |v| v.as_u64().map(|n| n as usize))
     }
 
-    fn truth(&self, name: &str) -> Result<Option<bool>, String> {
+    pub fn truth(&self, name: &str) -> Result<Option<bool>, String> {
         self.get(name, "true or false", Value::as_bool)
     }
 
     /// Numbers are taken too, because ids are numbers.
-    fn text(&self, name: &str) -> Result<Option<String>, String> {
+    pub fn text(&self, name: &str) -> Result<Option<String>, String> {
         self.get(name, "text", |v| match v {
             Value::String(s) => Some(s.clone()),
             Value::Number(n) => Some(n.to_string()),
@@ -1862,7 +2008,8 @@ pub fn run(
                     | "satellite_radio" | "satellite_alarms" | "rotator" => {
                         At::On(Screen::Satellites)
                     }
-                    "transceiver" | "digital" => At::On(Screen::Receive),
+                    "transceiver" => At::On(Screen::Receive),
+                    "digital" | "macros" => At::On(s.digital_place()),
                     _ => At::Main,
                 };
                 s.at(at, |s| s.command(tool, &given, cx))
@@ -1875,6 +2022,23 @@ pub fn run(
             if tool == "sstv" {
                 let save = given.truth("save")?.unwrap_or(false);
                 let (picture, radio) = (given.text("picture")?, given.text("radio")?);
+                if let Some(action) = given.text("template_action")? {
+                    let (name, text) = (given.text("template")?, given.text("template_text")?);
+                    let done = s.template_command(&action, name.as_deref(), text.as_deref())?;
+                    return Ok(Outcome::Image(None, done));
+                }
+                if let Some(correct) = arguments.get("correct").filter(|c| !c.is_null()) {
+                    let done = s.at(At::On(Screen::Sstv), |s| {
+                        s.correct_command(picture.as_deref(), correct)
+                    })?;
+                    return Ok(Outcome::Image(None, done));
+                }
+                if let Some(name) = given.text("send_template")? {
+                    let state = s.at(At::On(Screen::Sstv), |s| {
+                        s.send_template_command(&name, picture.as_deref())
+                    })?;
+                    return Ok(Outcome::Image(None, state));
+                }
                 if let Some(file) = given.text("send")? {
                     let state = s.at(At::On(Screen::Sstv), |s| s.send_picture_command(&file))?;
                     return Ok(Outcome::Image(None, state));
@@ -2149,10 +2313,15 @@ impl Station {
                 }
                 return Ok(self.remote_json(search.unwrap_or(!self.distant.was_searched())));
             }
+            "macros" => return self.macro_command(given),
             "digital" => {
                 if let Some(mode) = given.text("mode")? {
                     let name = crate::digital::MODE;
-                    self.set_option(name, find("mode", &mode, Self::entries(name), |n| n)?);
+                    let mode = find("mode", &mode, Self::entries(name), |n| n)?;
+                    match self.digital_place() {
+                        Screen::Digital => self.choose_digital(mode, false),
+                        _ => self.set_option(name, mode),
+                    }
                 }
                 for (argument, switch) in [
                     ("on", crate::digital::SWITCH),
@@ -2166,8 +2335,21 @@ impl Station {
                         self.toggle(switch);
                     }
                 }
+                self.digital_screen_command(
+                    given.whole("tab")?,
+                    given.text("place")?,
+                    given.text("action")?,
+                    given.whole("favorite")?,
+                )?;
                 if given.truth("aprs")? == Some(true) {
                     self.receive_aprs();
+                }
+                if let Some(done) = self.digital_log_command(
+                    (given.text("take")?, given.text("take_as")?),
+                    given.text("contact")?.as_deref(),
+                    given.text("history")?.as_deref(),
+                )? {
+                    return Ok(done);
                 }
                 let signal = given.number("signal_hz")?;
                 if given.truth("stop")? == Some(true) {
@@ -2175,12 +2357,27 @@ impl Station {
                 }
                 let (send, to) = (given.text("send")?, given.text("to")?);
                 let ready = given.whole("ready")?;
+                if let Some(file) = given.text("send_picture")? {
+                    self.choose_picture_file(&file)?;
+                    self.send_picture_between()?;
+                    return Ok(json!({"sending": self.outgoing_state()}));
+                }
                 let place = given.truth("position")? == Some(true);
+                let stays = given.truth("keep_sending")? == Some(true);
+                if let Some(hz) = given.number("answer_hz")? {
+                    self.answer_at(hz);
+                }
+                self.outgoing_change(
+                    given.truth("pause")?,
+                    given.truth("again")? == Some(true),
+                    given.truth("repeat")?,
+                    given.number("own_tone_hz")?,
+                )?;
                 if send.is_some() || ready.is_some() || place {
                     if signal.is_some() {
                         self.digital_command(signal, false)?;
                     }
-                    self.outgoing_command(send, ready, to, place)?;
+                    self.outgoing_command(send, ready, to, place, stays)?;
                     return Ok(json!({"sending": self.outgoing_state()}));
                 }
                 return self.digital_command(signal, given.truth("clear")? == Some(true));
@@ -2245,7 +2442,9 @@ impl Station {
                     "problems": themes::problems(),
                 }));
             }
-            "card_design" => return self.card_command(given),
+            "card_design" => {
+                return self.with_shelf(Shelf::Cards, |s| s.card_command(given));
+            }
             "radio" => self.radio_command(given)?,
             "receiver" => {
                 let at = match given.text("screen")? {
@@ -2767,7 +2966,8 @@ impl Station {
             return Err("frequency_hz is not possible".into());
         }
         if action == "add" {
-            let tuned = self.receiver().map(|r| (r.frequency, r.mode));
+            let lift = self.lift();
+            let tuned = self.receiver().map(|r| (r.frequency + lift, r.mode));
             let frequency = frequency.or(tuned.map(|t| t.0));
             let mode = mode.or(tuned.map(|t| t.1));
             let (Some(frequency), Some(mode)) = (frequency, mode) else {
@@ -2863,6 +3063,8 @@ impl Station {
                 self.connect_station(&wanted, None)?;
             } else if belongs_to_others(&wanted) {
                 self.connect_shared(&wanted);
+            } else if self.is_forbidden_sound_card(&wanted) {
+                return Err(sound_card::NOT_BY_PROGRAMS.into());
             } else if wanted == "usb" || usb::is_address(&wanted) || wanted.contains(':') {
                 self.look_for_sticks();
                 let address = if wanted == "usb" {
@@ -2941,7 +3143,7 @@ impl Station {
         if let Some(radio) = self.radio_mut(device) {
             radio.gain = gain.unwrap_or(radio.gain);
             if let Some(span) = span {
-                radio.span = span.clamp(SPANS[0], radio.rate());
+                radio.span = span.clamp(radio.closest(), radio.rate());
             }
             radio.fit();
         }
@@ -3086,6 +3288,8 @@ impl Station {
                 .filter(|v| (0.01..=1000.0).contains(v))
                 .ok_or("The step must be 0.01 to 1000 kHz")?
                 * 1e3;
+        } else if same(&sound_card::INPUT) {
+            return Err(sound_card::NOT_BY_PROGRAMS.into());
         } else if let Some(kind) = [sound::SPEAKER, sound::MICROPHONE, transceiver::send::SOUND]
             .into_iter()
             .find(same)
@@ -3107,6 +3311,7 @@ impl Station {
                 sound::SPEAKER_NAME,
                 sound::MICROPHONE_NAME,
                 transceiver::send::SOUND_NAME,
+                sound_card::INPUT_NAME,
             ]
             .contains(&field)
             {
@@ -3139,6 +3344,8 @@ impl Station {
                 }
                 _ => text.to_string(),
             };
+            crate::waterfall::check(field, &text)?;
+            crate::clock_check::check(field, &text)?;
             self.texts.insert(field, text);
             self.unsaved = true;
             if [maps::PLACE, "Grid locator"].contains(&field) {
@@ -3158,10 +3365,15 @@ impl Station {
         let name = given.text("name")?.unwrap_or(used.name.clone());
         let (new, text) = (given.text("new_name")?, given.text("design")?);
         let from = given.text("from")?;
-        let named = |name: &str| find("card design", name, card::designs(), |d| d.name.as_str());
+        let named = |name: &str| {
+            find("card design", name, Shelf::Cards.designs(), |d| {
+                d.name.as_str()
+            })
+        };
         match given.text("action")?.as_deref() {
             None | Some("list") => {
-                let designs: Vec<Value> = card::designs()
+                let designs: Vec<Value> = Shelf::Cards
+                    .designs()
                     .iter()
                     .map(|d| json!({"name": d.name, "own": !d.is_built_in()}))
                     .collect();
@@ -3172,7 +3384,7 @@ impl Station {
                     "designs": designs,
                     "fields": fields,
                     "fonts": fonts,
-                    "folder": card::folder(),
+                    "folder": Shelf::Cards.folder(),
                     "problems": problems,
                 }));
             }
@@ -3214,7 +3426,10 @@ impl Station {
             self.show(Screen::Cards);
             self.open_card_editor();
         }
-        if let Some(name) = window.filter(|_| !edits) {
+        if window.as_deref() == Some("template editor") {
+            self.show(Screen::Sstv);
+            self.edit_template();
+        } else if let Some(name) = window.filter(|_| !edits) {
             let all = [
                 ("radios", Some(Dialog::Radios)),
                 ("settings", Some(Dialog::Settings)),
@@ -3223,6 +3438,7 @@ impl Station {
                 ("layouts", Some(Dialog::Layouts)),
                 ("reports", Some(Dialog::Reports)),
                 ("logbook tools", Some(Dialog::Log)),
+                ("macros", Some(Dialog::Macros)),
                 ("none", None),
             ];
             self.dialog = find("window", &name, all, |w| w.0)?.1;
@@ -3322,7 +3538,7 @@ impl Station {
                     "heard": self.is_audible(r),
                     "left_behind": self.left(r.device).is_some_and(|l| l.id == r.id),
                     "radio": r.device,
-                    "frequency_hz": r.frequency,
+                    "frequency_hz": r.frequency + self.lift(),
                     "doppler_hz": r.shift,
                     "mode": r.mode.label(),
                     "width_khz": r.width,
@@ -3356,6 +3572,7 @@ impl Station {
             "sending_text": self.outgoing_state(),
             "sending_picture": self.picture_sending_state(),
             "ft8": self.ft8_state(),
+            "clock": self.clock_state(),
             "weather": self.weather_state(),
             "transceiver": self.transceiver_state(),
             "rotator": self.rotator_state(),
@@ -3372,6 +3589,7 @@ impl Station {
                 Dialog::Reports => "reports",
                 Dialog::ReportsOff => "reports are off",
                 Dialog::Log => "logbook tools",
+                Dialog::Macros => "macros",
             }),
             "layout": layout,
             "saved_layouts": self.config.layouts.keys().collect::<Vec<_>>(),

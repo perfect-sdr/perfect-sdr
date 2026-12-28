@@ -13,7 +13,7 @@ use crate::cluster::list::BELOW_LISTEN;
 use crate::own::made_as;
 use crate::phone::log::{day_words, joined};
 use crate::screen::mhz;
-use crate::transmit::{self, LONGEST, LOWER, ON_AIR, OTHER, REPEATER, SAME, SHIFT, SPEED, WAY};
+use crate::transmit::{self, LONGEST, LOWER, ON_AIR, OTHER, REPEATER, SAME, SHIFT, WAY};
 use crate::windows::Module;
 use crate::words::prelude::*;
 
@@ -682,7 +682,7 @@ impl Station {
         let text = self.named_field("Text", transmit::TEXT, "CQ CQ DE YOURCALL K", cx);
         [
             text.into_any_element(),
-            self.option_segments(SPEED, cx).into_any_element(),
+            self.morse_send_speed(Slider::Morse, cx).into_any_element(),
         ]
     }
 

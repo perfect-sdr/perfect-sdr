@@ -109,7 +109,7 @@ pub struct Function {
 }
 
 impl Function {
-    fn new(
+    pub fn new(
         name: impl Into<String>,
         group: impl Into<String>,
         help: &'static str,
@@ -483,7 +483,7 @@ impl Station {
                 .map(|(name, place, help, run)| Function::new(name, place, help, Kind::Do, run)),
         );
 
-        let more: [Extra; 38] = [
+        let more: [Extra; 67] = [
             (
                 "Grey line map",
                 "Propagation",
@@ -584,10 +584,130 @@ impl Station {
                 Self::receive_aprs,
             ),
             (
+                "Next digital signal",
+                "Digital modes",
+                "Digital places",
+                |s| {
+                    s.show(Screen::Digital);
+                    s.next_signal(true);
+                },
+            ),
+            (
+                "Previous digital signal",
+                "Digital modes",
+                "Digital places",
+                |s| {
+                    s.show(Screen::Digital);
+                    s.next_signal(false);
+                },
+            ),
+            ("New digital tab", "Digital modes", "Digital places", |s| {
+                s.show(Screen::Digital);
+                s.add_digital_tab();
+            }),
+            (
+                "Close digital tab",
+                "Digital modes",
+                "Digital places",
+                |s| {
+                    s.show(Screen::Digital);
+                    s.close_digital_tab(s.digital.tabs.open);
+                },
+            ),
+            (
+                "Read digital signal again",
+                "Digital modes",
+                "Read again",
+                |s| {
+                    s.show(Screen::Digital);
+                    s.read_digital_again();
+                },
+            ),
+            (
+                "Save digital text",
+                "Digital modes",
+                "Read again",
+                Self::save_digital_text,
+            ),
+            ("Saved digital texts", "Digital modes", "Read again", |s| {
+                s.show(Screen::Digital);
+                s.show_digital_side(crate::digital::parts::Side::Texts);
+            }),
+            (
+                "Center the digital signal",
+                "Digital modes",
+                "Center on",
+                |s| {
+                    s.show(Screen::Digital);
+                    s.center_signal(1_500.0);
+                },
+            ),
+            (
+                "Keep this frequency and mode",
+                "Digital modes",
+                "Usual frequencies",
+                |s| {
+                    s.show(Screen::Digital);
+                    s.toggle_favorite();
+                },
+            ),
+            (
+                "Switch to the announced mode",
+                "Digital modes",
+                crate::digital::meters::AUTO,
+                |s| {
+                    s.show(Screen::Digital);
+                    s.take_announced();
+                },
+            ),
+            (
+                crate::digital::meters::HOLD,
+                "Digital modes",
+                "Digital meters",
+                Self::toggle_speed_lock,
+            ),
+            ("Read Morse code", "Digital modes", "Digital tab", |s| {
+                s.show(Screen::Digital);
+                s.choose_digital(crate::digital::CW, false);
+            }),
+            (
                 "Clear digital text",
                 "Digital modes",
                 crate::digital::SWITCH,
                 Self::clear_digital,
+            ),
+            (
+                "Log the digital contact",
+                "Digital modes",
+                "Contact on Digital",
+                Self::log_digital_contact,
+            ),
+            (
+                "Clear the digital contact",
+                "Digital modes",
+                "Contact on Digital",
+                Self::clear_digital_contact,
+            ),
+            (
+                "Turn the antenna to the digital contact",
+                "Digital modes",
+                "Contact on Digital",
+                |s| {
+                    let done = s.turn_antenna_to_digital_contact();
+                    s.or_say(done);
+                },
+            ),
+            (
+                "Save the stations heard as text",
+                "Digital modes",
+                crate::digital::history::SWITCH,
+                Self::save_history,
+            ),
+            (
+                "Erase the stations heard",
+                "Digital modes",
+                crate::digital::history::SWITCH,
+                Self::clear_digital_history,
             ),
             (
                 "Write a text to send",
@@ -600,6 +720,42 @@ impl Station {
                 "Send",
                 crate::outgoing::TEXT,
                 Self::stop_outgoing,
+            ),
+            (
+                "Send and stay on the air",
+                "Send",
+                crate::outgoing::TEXT,
+                Self::send_and_stay,
+            ),
+            (
+                "Send and go back to receiving",
+                "Send",
+                crate::outgoing::TEXT,
+                Self::send_and_end,
+            ),
+            (
+                "Pause or go on sending",
+                "Send",
+                crate::outgoing::options::MORE,
+                Self::pause_or_go_on,
+            ),
+            (
+                "Send again from the start",
+                "Send",
+                crate::outgoing::TEXT,
+                Self::press_again,
+            ),
+            (
+                "Clear the text to send",
+                "Send",
+                crate::outgoing::TEXT,
+                Self::clear_outgoing,
+            ),
+            (
+                "Send a text file",
+                "Send",
+                crate::outgoing::TEXT,
+                Self::choose_text_file,
             ),
             (
                 crate::outgoing::PLACE,
@@ -621,6 +777,43 @@ impl Station {
                 "Send",
                 "Send a picture",
                 Self::press_send_picture,
+            ),
+            (
+                "Answer with the received picture",
+                "Send",
+                crate::sstv_templates::TEMPLATE,
+                |s| {
+                    s.show(Screen::Sstv);
+                    let result = s.template_to_send("Reply");
+                    s.or_say(result);
+                },
+            ),
+            ("Edit picture templates", "Send", "Template editor", |s| {
+                s.show(Screen::Sstv);
+                s.edit_template();
+            }),
+            ("New picture template", "Send", "Template editor", |s| {
+                s.show(Screen::Sstv);
+                s.new_template();
+            }),
+            ("Load a picture template", "Send", "Template editor", |s| {
+                s.file_wish = Some(FileWish::Template)
+            }),
+            (
+                "Save the picture template as a file",
+                "Send",
+                "Template editor",
+                |s| s.file_wish = Some(FileWish::SaveTemplate),
+            ),
+            (
+                "Correct a received picture",
+                "SSTV",
+                crate::sstv::by_hand::TITLE,
+                |s| {
+                    s.show(Screen::Sstv);
+                    let result = s.correct_picture();
+                    s.or_say(result);
+                },
             ),
             ("Tune up", "Frequency", "Tune up or down", |s| s.nudge(1.0)),
             ("Tune down", "Frequency", "Tune up or down", |s| {
@@ -817,17 +1010,7 @@ impl Station {
             let run = move |s: &mut Self| s.save_files(form);
             all.push(Function::new(name, "Logbook", help, Kind::Do, run));
         }
-        for (number, name) in crate::ready::READY.into_iter().enumerate() {
-            let run = move |s: &mut Self| s.send_ready(number);
-            let name = format!("Send {}", name.to_lowercase());
-            all.push(Function::new(
-                name,
-                "Send",
-                crate::outgoing::TEXT,
-                Kind::Do,
-                run,
-            ));
-        }
+        all.extend(self.macro_functions());
         for (name, group, help, run) in crate::sat::functions() {
             all.push(Function::new(*name, *group, help, Kind::Do, *run));
         }
@@ -955,6 +1138,13 @@ impl Station {
                         let name = "Add a callsign";
                         all.push(Function::new(name, &group, own::LIST, Kind::Do, run));
                     }
+                    Item::Keyer => {
+                        let test =
+                            Function::new("Keyer: Test", &group, name, Kind::Do, Self::test_keyer);
+                        let tune =
+                            Function::new("Keyer: Tune", &group, name, Kind::Do, Self::tune_keyer);
+                        all.extend([test, tune]);
+                    }
                     Item::Ways => {
                         all.extend(Self::entries(name).into_iter().map(|entry| Function {
                             group: group.clone(),
@@ -985,7 +1175,8 @@ impl Station {
                     | Item::Info(_)
                     | Item::Fact(_)
                     | Item::Slide(_)
-                    | Item::Level
+                    | Item::Ramp
+                    | Item::Level(_)
                     | Item::Stations
                     | Item::Steps
                     | Item::Corrections => {}
@@ -1111,7 +1302,8 @@ impl Station {
             | Dialog::Schedule
             | Dialog::Layouts
             | Dialog::Reports
-            | Dialog::Log,
+            | Dialog::Log
+            | Dialog::Macros,
         ) = self.dialog
             && self.screen != before
         {
@@ -1328,8 +1520,11 @@ impl Station {
     pub fn search_command(&mut self, text: &str, run: Option<String>) -> Result<Value, String> {
         let functions = self.search.functions.clone();
         if let Some(name) = run {
-            let hits = find(&functions, &[], &name);
             let wanted = |f: &&Function| f.name.eq_ignore_ascii_case(name.trim());
+            // Only the values of sliders are not among them, such as "Volume 40".
+            let named: Vec<Function> = functions.iter().filter(wanted).cloned().collect();
+            let among = if named.is_empty() { &functions } else { &named };
+            let hits = find(among, &[], &name);
             let function = hits.iter().find(wanted).ok_or(format!(
                 "There is no function \"{name}\"; search lists the names"
             ))?;

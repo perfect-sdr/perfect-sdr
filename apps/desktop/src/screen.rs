@@ -122,7 +122,10 @@ impl Station {
                 let open = this.dialog.is_some() || this.menu.is_some() || this.popup.is_some();
                 let open = open || this.search.is_open();
                 let busy = open || this.hint.is_some() || this.editing.is_some();
-                if (busy && event.keystroke.key != "f11") || !screen_key(event, window) {
+                let number = crate::macros::key_number(&event.keystroke);
+                let is_macro = this.has_memory_keys() && number.is_some_and(|n| this.has_macro(n));
+                if is_macro || (busy && event.keystroke.key != "f11") || !screen_key(event, window)
+                {
                     this.at(At::Main, |s| s.key(event, cx));
                     this.steered();
                     // Android would hand the letter over once more, as text.
@@ -154,7 +157,7 @@ impl Station {
             .pb(insets.bottom)
             .children(content)
             .children(rails())
-            .children(self.popup.map(|popup| {
+            .children(self.popup.filter(|_| menus).map(|popup| {
                 let _below = below(reader::POPUP);
                 self.list(popup, window, cx)
             }))
@@ -283,7 +286,7 @@ impl Station {
     }
 
     /// What a slider is set to, in words.
-    fn slider_words(&self, slider: Slider) -> String {
+    pub fn slider_words(&self, slider: Slider) -> String {
         match slider {
             Slider::Width => {
                 let width = self.receiver().map_or(0.0, |r| r.width);
@@ -291,7 +294,9 @@ impl Station {
             }
             Slider::Squelch => self.squelch_words(),
             Slider::Gain => self.gain_words(),
-            _ => format!("{:.0} %", self.value(slider)),
+            Slider::Morse | Slider::MorseHere => self.morse_speed_words(),
+            _ => (self.waterfall_words(slider))
+                .unwrap_or_else(|| format!("{:.0} %", self.value(slider))),
         }
     }
 
@@ -610,12 +615,13 @@ impl Station {
         };
         let scope = radio.scope.clone();
         let hovered = radio.scope.clone();
+        let own = self.own_mark(device);
         let spectrum = div()
             .id("spectrum")
             .picture(format!(
                 "Spectrum and waterfall, {} to {} MHz",
-                mhz(radio.center - radio.span / 2.0),
-                mhz(radio.center + radio.span / 2.0)
+                mhz(radio.center - radio.span / 2.0 + self.lift()),
+                mhz(radio.center + radio.span / 2.0 + self.lift())
             ))
             .flex_1()
             .min_h_0()
@@ -625,7 +631,11 @@ impl Station {
                 canvas(
                     |_, _, _| {},
                     move |bounds, (), window, cx| {
-                        scope.borrow_mut().paint(bounds, &look, window, cx)
+                        let mut scope = scope.borrow_mut();
+                        scope.paint(bounds, &look, window, cx);
+                        if let Some((hz, width)) = own {
+                            scope.paint_place(hz, width, window, cx);
+                        }
                     },
                 )
                 .size_full(),
@@ -763,6 +773,11 @@ impl Station {
             },
             ages: None,
             air,
+            treat: self.treat(),
+            writing: self.writing(),
+            grid: self.is_on(crate::waterfall::GRID),
+            shifted: (self.lift(), self.transverter()),
+            wave: self.wave(radio).filter(|_| !small),
         }
     }
 
@@ -822,7 +837,7 @@ impl Station {
         let rx = self.left(device)?;
         let id = rx.id;
         let index = self.receivers.iter().position(|r| r.id == id)?;
-        let place = mhz(rx.frequency);
+        let place = mhz(rx.frequency + self.lift());
         Some(
             row()
                 .absolute()
@@ -877,9 +892,10 @@ impl Station {
             .find(|s| whole / s < 12.0)
             .unwrap_or(10e6);
         let decimals = usize::from(step < 1e6);
-        let first = ((around - whole / 2.0) / step).ceil() as i64;
+        let lift = self.lift();
+        let first = ((around - whole / 2.0 + lift) / step).ceil() as i64;
         let names = (first..first + 13)
-            .map(|n| n as f64 * step)
+            .map(|n| n as f64 * step - lift)
             .filter(|hz| (0.025..0.975).contains(&place(*hz)))
             .map(|hz| {
                 let bright = (hz - center).abs() < span / 2.0;
@@ -895,7 +911,7 @@ impl Station {
                     } else {
                         hue().text_dim
                     }))
-                    .child(format!("{:.decimals$}", hz / 1e6))
+                    .child(format!("{:.decimals$}", (hz + lift) / 1e6))
             });
         // Where the receivers are, also those outside of the picture.
         let marks = self
@@ -1080,7 +1096,7 @@ impl Station {
                     div().truncate().child(radio.name()).into_any_element(),
                     div()
                         .font_weight(MEDIUM)
-                        .child(mhz(rx.frequency))
+                        .child(mhz(rx.frequency + self.lift()))
                         .into_any_element(),
                     rx.mode.label().into_any_element(),
                     format!("{} kHz", rx.width).into_any_element(),

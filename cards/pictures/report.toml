@@ -1,0 +1,115 @@
+# SPDX-License-Identifier: MPL-2.0
+# Report, name and place in large letters. The format is described in cards/README.md.
+
+format = 1
+name = "Report"
+for = "pictures"
+size = [1280, 1024]
+background = "#f3ead6"
+
+[[part]]
+kind = "box"
+at = [0, 64]
+size = [1280, 260]
+color = "#1f3352"
+
+[[part]]
+kind = "text"
+text = "{call} de {mycall}"
+at = [640, 235]
+size = 130
+font = "Work Sans"
+weight = 700
+color = "#ffffff"
+align = "center"
+fit = 1160
+
+[[part]]
+kind = "text"
+text = "Report"
+at = [90, 470]
+size = 56
+font = "Work Sans"
+weight = 500
+color = "#6d6a66"
+
+[[part]]
+kind = "text"
+text = "{rst}"
+at = [420, 470]
+size = 110
+font = "Work Sans"
+weight = 700
+color = "#c2301f"
+fit = 780
+
+[[part]]
+kind = "text"
+text = "Name"
+at = [90, 610]
+size = 56
+font = "Work Sans"
+weight = 500
+color = "#6d6a66"
+needs = "myname"
+
+[[part]]
+kind = "text"
+text = "{myname}"
+at = [420, 610]
+size = 110
+font = "Work Sans"
+weight = 700
+color = "#1f3352"
+fit = 780
+
+[[part]]
+kind = "text"
+text = "Place"
+at = [90, 750]
+size = 56
+font = "Work Sans"
+weight = 500
+color = "#6d6a66"
+needs = "myplace"
+
+[[part]]
+kind = "text"
+text = "{myplace}"
+at = [420, 750]
+size = 110
+font = "Work Sans"
+weight = 700
+color = "#1f3352"
+fit = 780
+
+[[part]]
+kind = "text"
+text = "Locator"
+at = [90, 890]
+size = 56
+font = "Work Sans"
+weight = 500
+color = "#6d6a66"
+needs = "mygrid"
+
+[[part]]
+kind = "text"
+text = "{mygrid}"
+at = [420, 890]
+size = 110
+font = "Work Sans"
+weight = 700
+color = "#1f3352"
+fit = 780
+
+[[part]]
+kind = "text"
+text = "{date}, {time} UTC"
+at = [1200, 990]
+size = 44
+font = "Work Sans"
+weight = 500
+color = "#6d6a66"
+align = "right"
+fit = 1100

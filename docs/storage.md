@@ -11,6 +11,7 @@ on a Mac and `%APPDATA%\perfect-sdr` on Windows.
 | `settings/DEVICE.jsonl` | Settings for all devices that were changed on this device, only with sync |
 | `designs/DEVICE.jsonl` | Own card designs for all devices that were changed on this device, only with sync |
 | `cards-shared.json` | How each card design was when this device and the others last agreed, only with sync |
+| `macros.toml` | Your sets of macros for Morse code and the digital modes |
 | `awards` | Your own awards, and the country file and lists of parks, summits and islands that you have loaded |
 | `online-logs.json` | Access to the online logs and how far they are, see [online-logs.md](online-logs.md). Never copied |
 | `accounts.json` | Passwords and keys for sync, the callbook, the transceiver, remote stations and control through MCP, and access for sync. Never copied |

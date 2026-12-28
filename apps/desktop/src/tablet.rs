@@ -20,6 +20,7 @@ mod countries;
 mod desk;
 mod desk_screens;
 mod desk_settings;
+mod digital_page;
 mod ft8_page;
 mod handhelds;
 mod listen;
@@ -48,6 +49,7 @@ mod spot_nodes;
 pub mod spot_parts;
 mod spots;
 mod tools;
+mod view;
 mod weather_page;
 mod welcome;
 
@@ -405,7 +407,7 @@ fn round(id: impl Into<ElementId>, picture: &'static str, on: bool) -> Stateful<
 }
 
 /// A choice in a sheet.
-fn chip(
+pub fn chip(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
     lit: impl Into<Lit>,
@@ -465,7 +467,7 @@ fn columns_apart(count: usize, room: f32, cells: impl IntoIterator<Item = Statef
     column().flex_none().gap(px(tight(7.0))).children(lines)
 }
 
-fn card() -> Div {
+pub fn card() -> Div {
     column()
         .relative()
         .overflow_hidden()
@@ -662,6 +664,7 @@ impl Station {
             (None, Screen::Handhelds) => self.handhelds_wide(cx),
             (None, Screen::Sstv) => self.sstv_page(cx),
             (None, Screen::Ft8) => self.ft8_page(cx),
+            (None, Screen::Digital) => self.digital_page(cx),
             (None, Screen::Weather) => self.weather_page(cx),
             (None, Screen::Propagation) => self.propagation_page(cx),
             (None, Screen::Transmit) => self.transmit_page(cx),
@@ -707,7 +710,14 @@ impl Station {
                 self.page = "Display";
                 (Page::Settings, None)
             }
-            Some(Dialog::Question | Dialog::Reports | Dialog::ReportsOff | Dialog::Log) | None => {
+            Some(
+                Dialog::Question
+                | Dialog::Reports
+                | Dialog::ReportsOff
+                | Dialog::Log
+                | Dialog::Macros,
+            )
+            | None => {
                 return;
             }
         };
@@ -830,7 +840,7 @@ impl Station {
                         .py(px(4.0))
                         .text_size(px(small()))
                         .text_color(rgb(hue().text_dim))
-                        .child(format!("{} UTC", &clock()[..5])),
+                        .child(raw(self.clock_face())),
                 )
             })
             .children(several.then(|| self.callsign_button(cx)))
@@ -956,6 +966,7 @@ impl Station {
                     "Handhelds" => "Handhelds tab",
                     "SSTV" => "SSTV tab",
                     "FT8" => "FT8 tab",
+                    "Digital" => "Digital tab",
                     "Propagation" => "Propagation tab",
                     "Transmit test" => "Transmit tab",
                     "Transceiver" => "Transceiver tab",
@@ -1244,6 +1255,9 @@ impl Station {
         let (stands, width, content) = match sheet {
             Sheet::Radios => (radios, 640.0, self.radios_sheet(cx)),
             Sheet::Saved => (Stands::BelowRight("saved"), 420.0, self.saved_sheet(cx)),
+            Sheet::View if self.screen != Screen::Receive => {
+                (Stands::BelowRight("view"), 380.0, self.view_other(cx))
+            }
             Sheet::View if desk() => (Stands::BelowRight("view"), 340.0, self.view_desk(cx)),
             Sheet::More if desk() => (Stands::BelowRight("more"), 290.0, self.more_desk(cx)),
             Sheet::View => (Stands::BelowRight("view"), 440.0, self.view_sheet(cx)),
@@ -1570,6 +1584,9 @@ mod tests {
             (Screen::Receive, None, Sheet::Radios),
             (Screen::Receive, None, Sheet::Saved),
             (Screen::Receive, None, Sheet::View),
+            (Screen::Digital, None, Sheet::View),
+            (Screen::Ft8, None, Sheet::View),
+            (Screen::Sstv, None, Sheet::View),
             (Screen::Receive, None, Sheet::More),
             (Screen::Receive, None, Sheet::Mode),
             (Screen::Receive, None, Sheet::Gain),

@@ -100,6 +100,26 @@ const ABOUT: &[(&str, &str)] = &[
         "Which of the two changes the frequency of the other.",
     ),
     (
+        crate::sound_card::INPUT,
+        "The sound card that hears the radio, often called USB Audio CODEC.",
+    ),
+    (
+        crate::sound_card::USE,
+        "Makes your transceiver a radio of the app, for everything that reads signals.",
+    ),
+    (
+        crate::sound_card::METER,
+        "Strong signals should go to about 75 %.",
+    ),
+    (
+        crate::sound_card::DIAL,
+        "The dial of your radio, if the app is not connected to it.",
+    ),
+    (
+        crate::sound_card::PITCH,
+        "In Hz, as in the menu of the radio.",
+    ),
+    (
         crate::transceiver::beside::SPECTRUM,
         "Shows what the radio has on its own screen as a radio of the app.",
     ),
@@ -239,6 +259,7 @@ fn about(name: &str) -> &'static str {
         .chain(crate::rotor::ABOUT)
         .chain(crate::online_logs::ABOUT)
         .chain(crate::digital::ABOUT)
+        .chain(crate::transceiver::keyer::ABOUT)
         .chain(crate::cluster::mail::about())
         .chain(crate::sat::sources::ABOUT);
     let found = all.find(|a| a.0 == name).map(|a| a.1);
@@ -518,7 +539,7 @@ impl Station {
                 .gap(px(14.0))
                 .child(self.slider(slider, cx))
                 .child(
-                    quiet(format!("{:.0} %", self.value(slider)))
+                    quiet(self.slider_words(slider))
                         .flex_none()
                         .min_w(px(48.0))
                         .text_right(),
@@ -534,7 +555,7 @@ impl Station {
             }
             Item::Ports(empty) => {
                 below = true;
-                self.port_list(empty, cx)
+                self.port_list(name, empty, cx)
             }
             Item::Callsigns => {
                 below = true;
@@ -564,7 +585,15 @@ impl Station {
                 below = true;
                 self.corrections(cx).max_w(px(560.0))
             }
-            Item::Level => self.output_meter(),
+            Item::Keyer => {
+                below = true;
+                self.keyer_panel(cx)
+            }
+            Item::Ramp => {
+                below = true;
+                self.ramp_editor(cx).w(px(560.0))
+            }
+            Item::Level(meter) => meter(self),
             Item::Options => {
                 let key = if name == "Waterfall colors" {
                     "Colors"
@@ -836,31 +865,34 @@ impl Station {
         // Menu, list and the gaps on both sides.
         let room = (self.window.0 - 88.0 - list - 84.0).min(WIDE);
         let width = ((room - 52.0 - 32.0) / 3.0 - 6.0).floor();
-        let cards = crate::card::designs().into_iter().map(|design| {
-            let on = design.name == chosen.name;
-            let name = SharedString::from(design.name.clone());
-            column()
-                .id(SharedString::from(format!("design {name}")))
-                .flex_none()
-                .gap(px(8.0))
-                .cursor_pointer()
-                .child(
-                    div()
-                        .p(px(1.0))
-                        .border_2()
-                        .border_color(rgb(if on { hue().selected } else { hue().panel }))
-                        .child(self.card_in(&design, width, &contact)),
-                )
-                .child(
-                    div()
-                        .text_center()
-                        .when(on, |d| {
-                            d.font_weight(BOLD).text_color(rgb(hue().text_strong))
-                        })
-                        .child(name.clone()),
-                )
-                .on_click(Self::act(cx, move |s| s.choose_card(&name)))
-        });
+        let cards = crate::card::Shelf::Cards
+            .designs()
+            .into_iter()
+            .map(|design| {
+                let on = design.name == chosen.name;
+                let name = SharedString::from(design.name.clone());
+                column()
+                    .id(SharedString::from(format!("design {name}")))
+                    .flex_none()
+                    .gap(px(8.0))
+                    .cursor_pointer()
+                    .child(
+                        div()
+                            .p(px(1.0))
+                            .border_2()
+                            .border_color(rgb(if on { hue().selected } else { hue().panel }))
+                            .child(self.card_in(&design, width, &contact)),
+                    )
+                    .child(
+                        div()
+                            .text_center()
+                            .when(on, |d| {
+                                d.font_weight(BOLD).text_color(rgb(hue().text_strong))
+                            })
+                            .child(name.clone()),
+                    )
+                    .on_click(Self::act(cx, move |s| s.choose_card(&name)))
+            });
         let cards: Vec<_> = cards.collect();
         column()
             .flex_none()

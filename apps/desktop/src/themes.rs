@@ -254,6 +254,24 @@ pub fn blend(colors: &[u32], t: f32) -> u32 {
     )
 }
 
+/// The colors of a waterfall as places from 0 to 1 with colors, or what is wrong with them.
+pub fn steps(value: &Value) -> Result<Vec<(f32, u32)>, String> {
+    let step = |s: &Value| {
+        let step = s.as_array().filter(|s| s.len() == 2)?;
+        Some((amount(&step[0])? as f32, hex(&step[1])?))
+    };
+    let steps: Option<Vec<(f32, u32)>> = value
+        .as_array()
+        .and_then(|steps| steps.iter().map(step).collect());
+    let steps = steps.ok_or("each step must look like [0.5, \"#1e90ff\"]")?;
+    let rising = steps.windows(2).all(|s| s[0].0 < s[1].0);
+    let last = steps.last().map(|s| s.0);
+    if steps.len() < 2 || steps[0].0 != 0.0 || last != Some(1.0) || !rising {
+        return Err("must start at 0.0, end at 1.0 and rise in between".into());
+    }
+    Ok(steps)
+}
+
 /// Says what is wrong with a value, in the words of someone who writes a theme.
 fn check(section: &str, key: &str, value: &Value) -> Result<(), String> {
     let colors = |least: usize, most: usize| match value.as_array() {
@@ -272,22 +290,7 @@ fn check(section: &str, key: &str, value: &Value) -> Result<(), String> {
             Some(1) => Err("one color is not a gradient, use none or at least two".into()),
             _ => colors(0, 32),
         },
-        ("waterfall", "palette") => {
-            let step = |s: &Value| {
-                let step = s.as_array().filter(|s| s.len() == 2)?;
-                hex(&step[1])?;
-                amount(&step[0])
-            };
-            let places: Option<Vec<f64>> = value
-                .as_array()
-                .and_then(|steps| steps.iter().map(step).collect());
-            let places = places.ok_or("each step must look like [0.5, \"#1e90ff\"]")?;
-            let rising = places.windows(2).all(|p| p[0] < p[1]);
-            if places.len() < 2 || places[0] != 0.0 || places.last() != Some(&1.0) || !rising {
-                return Err("must start at 0.0, end at 1.0 and rise in between".into());
-            }
-            Ok(())
-        }
+        ("waterfall", "palette") => steps(value).map(|_| ()),
         ("style", _) => {
             let names = STYLES.iter().find(|s| s.0 == key).map_or(&[][..], |s| s.1);
             match value.as_str() {
@@ -670,8 +673,10 @@ pub fn prepare_folder() -> Result<PathBuf, String> {
     let folder = folder().ok_or("There is no home folder")?;
     let failed = |e: std::io::Error| format!("{}: {e}", folder.display());
     std::fs::create_dir_all(&folder).map_err(failed)?;
-    let mut entries = std::fs::read_dir(&folder).map_err(failed)?;
-    if entries.next().is_none() {
+    let entries = std::fs::read_dir(&folder).map_err(failed)?;
+    // The folder with waterfall colors may be there already.
+    let is_theme = |path: PathBuf| path.extension().is_some_and(|e| e == "toml");
+    if !entries.flatten().any(|e| is_theme(e.path())) {
         let text = GRAPHITE
             .replace(
                 "# Perfect SDR theme: Graphite (the default)\n# Copy this file, change the name and edit the values.",

@@ -539,7 +539,7 @@ impl Station {
             (
                 "Transceiver",
                 "tx",
-                "Icom, Kenwood, Yaesu and others follow the waterfall.",
+                "Its sound is enough to receive with, and the app can control it.",
                 |s| s.open_settings("Transceiver"),
             ),
             (

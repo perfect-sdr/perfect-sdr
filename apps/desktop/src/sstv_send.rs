@@ -4,18 +4,20 @@
 //! into it. It leaves the way all else does, see `outgoing.rs`.
 
 use std::path::Path;
-use std::sync::Arc;
 
-use gpui::{App, Context, Div, RenderImage, Stateful, div, px, rgb};
+use gpui::{Context, Div, Stateful, div, px, rgb};
 use image::RgbImage;
-use perfect_sdr_dsp::sstv::sound;
+use perfect_sdr_dsp::sstv::Sending;
+use perfect_sdr_dsp::{AUDIO_RATE, morse};
 use perfect_sdr_engine::PictureMode;
 use serde_json::{Value, json};
 
 use crate::card;
+use crate::dialogs::Item;
 use crate::outgoing::{Load, Way};
 use crate::records::FileWish;
-use crate::sstv::{Shown, fitted, mode_from_label, name, rendered};
+use crate::sstv::{Pictures, Shown, fitted, mode_from_label, name};
+use crate::sstv_templates::Wish;
 use crate::station::*;
 use crate::theme::*;
 use crate::words::prelude::*;
@@ -23,7 +25,57 @@ use crate::words::prelude::*;
 /// The option for the mode in which pictures are sent, and the text that is written into them.
 pub const MODE: &str = "Send pictures in";
 pub const WORDS: &str = "Words on pictures";
-pub const OPTIONS: [(&str, &str); 1] = [(MODE, "Martin 1")];
+/// The callsign behind the picture as tones, as many programs read it, and in Morse code.
+pub const FSK: &str = "Callsign after pictures (FSK ID)";
+pub const MORSE: &str = "Morse callsign with pictures";
+pub const MORSES: &[&str] = &["No", AFTER, BEFORE];
+const AFTER: &str = "After the picture";
+const BEFORE: &str = "Before the picture";
+/// How much too fast the sound card of the transceiver runs.
+pub const CLOCK: &str = "Sound card correction, ppm";
+/// More is no sound card, but a mistake.
+pub const MOST: f64 = 1_000.0;
+pub const OPTIONS: [(&str, &str); 3] = [
+    (MODE, "Martin 1"),
+    (MORSE, "No"),
+    (crate::sstv_templates::TEMPLATE, "CQ"),
+];
+
+pub fn texts() -> [(&'static str, String); 2] {
+    [CLOCK, crate::sstv::FOLDER].map(|name| (name, String::new()))
+}
+
+/// The lines in the settings.
+pub fn settings() -> Vec<(&'static str, Item)> {
+    let mut all = vec![
+        ("Pictures", Item::Heading),
+        (MODE, Item::Options),
+        (WORDS, Item::Text("{mycall}")),
+        (FSK, Item::Check),
+        (MORSE, Item::Options),
+        (CLOCK, Item::Text("0")),
+    ];
+    // The Files app of an iPad shows only the folder of the app.
+    if !cfg!(target_os = "ios") {
+        all.push((crate::sstv::FOLDER, Item::Text("Pictures/Perfect SDR/SSTV")));
+        let choose = |_: &Station| {
+            let wish: fn(&mut Station) = |s| s.file_wish = Some(FileWish::PictureFolder);
+            Some(("Choose", wish))
+        };
+        all.push(("Find the folder", Item::State(|_| String::new(), choose)));
+    }
+    all
+}
+
+/// What the settings say about them in a few words.
+pub const ABOUT: [(&str, &str); 6] = [
+    (MODE, "How SSTV pictures are sent"),
+    (WORDS, "At the top of a picture from a file"),
+    (FSK, "Other programs show it beside your picture"),
+    (MORSE, "At the speed for Morse code"),
+    (CLOCK, "Only for sending with a transceiver"),
+    (crate::sstv::FOLDER, "Empty for the usual one"),
+];
 
 pub const HELP: &[(&str, &str)] = &[
     (
@@ -36,7 +88,23 @@ pub const HELP: &[(&str, &str)] = &[
     ),
     (
         WORDS,
-        "Written at the top of every picture you send, because your callsign has to be in it. {mycall} is your callsign, {call} that of the other station.",
+        "Written at the top of every picture you send from a file, because your callsign has to be in it. {mycall} is your callsign, {call} that of the other station.",
+    ),
+    (
+        FSK,
+        "Sends your callsign as tones for one or two seconds after the picture. Most SSTV programs read them and know from whom the picture is. This app does too: it shows the callsign, writes it into the name of the file and fills it into your answer.",
+    ),
+    (
+        MORSE,
+        "Sends DE and your callsign in Morse code before or after the picture, for everybody who listens.",
+    ),
+    (
+        CLOCK,
+        "Every sound card runs a little too fast or too slow. Then your pictures lean at the other station. Write here by how many parts per million that of your transceiver is too fast, or with a minus too slow. To find it, send a picture and receive it with your SDR, or on a radio on the internet. Then choose Correct below it and Take for my sound card.",
+    ),
+    (
+        crate::sstv::FOLDER,
+        "Where received pictures are saved. A name without a slash at its beginning is a folder in your pictures. Pictures that are there already stay where they are.",
     ),
 ];
 
@@ -45,33 +113,45 @@ const LOUDER: f32 = 1.8;
 
 pub struct ToSend {
     name: String,
-    picture: RgbImage,
-    /// As it will be sent, with what it was made for.
-    ready: Option<(PictureMode, String, RgbImage)>,
-    shown: Option<Arc<RenderImage>>,
+    /// The picture of a file with a number of its own, `None` for the chosen template.
+    file: Option<(u64, RgbImage)>,
+}
+
+impl ToSend {
+    pub fn template(name: &str) -> Self {
+        Self {
+            name: name.into(),
+            file: None,
+        }
+    }
+}
+
+impl Pictures {
+    pub fn sends_template(&self) -> bool {
+        self.to_send.as_ref().is_some_and(|p| p.file.is_none())
+    }
+}
+
+/// Before and after a callsign, in seconds.
+const PAUSE: f32 = 0.3;
+/// The tone of the callsign in Morse code, in Hz.
+const PITCH: f32 = 800.0;
+
+/// A callsign in Morse code, as loud as the tones of a picture.
+fn in_morse(call: &str, speed: f32) -> Vec<f32> {
+    let turn = std::f32::consts::TAU * PITCH / AUDIO_RATE as f32;
+    let key = morse::key(&format!("DE {call}"), speed);
+    let place = |i: usize| (i % AUDIO_RATE as usize) as f32;
+    let tone = key.iter().enumerate();
+    tone.map(|(i, key)| 0.5 * key * (place(i) * turn).sin())
+        .collect()
 }
 
 /// Cuts a picture to the size of a mode and writes something at its top.
 fn prepared(picture: &RgbImage, mode: PictureMode, words: &str) -> RgbImage {
     let (width, height) = mode.size();
     let (width, height) = (width as u32, height as u32);
-    let shape = f64::from(width) / f64::from(height);
-    let (w, h) = (f64::from(picture.width()), f64::from(picture.height()));
-    let part = match w / h > shape {
-        true => (h * shape, h),
-        false => (w, w / shape),
-    };
-    let part = (
-        part.0.round().max(1.0) as u32,
-        part.1.round().max(1.0) as u32,
-    );
-    let from = (
-        picture.width().saturating_sub(part.0) / 2,
-        picture.height().saturating_sub(part.1) / 2,
-    );
-    let cut = image::imageops::crop_imm(picture, from.0, from.1, part.0, part.1).to_image();
-    let filter = image::imageops::FilterType::Triangle;
-    let mut done = image::imageops::resize(&cut, width, height, filter);
+    let mut done = cut(picture, width, height);
     if let Some(letters) = card::lettered(width, height, words) {
         for (under, over) in done.pixels_mut().zip(letters.pixels()) {
             // The colors of the letters are already as strong as they cover.
@@ -88,8 +168,29 @@ fn prepared(picture: &RgbImage, mode: PictureMode, words: &str) -> RgbImage {
     done
 }
 
+/// Cuts a picture from its middle and makes it this large.
+fn cut(picture: &RgbImage, width: u32, height: u32) -> RgbImage {
+    let shape = f64::from(width) / f64::from(height);
+    let (w, h) = (f64::from(picture.width()), f64::from(picture.height()));
+    let part = match w / h > shape {
+        true => (h * shape, h),
+        false => (w, w / shape),
+    };
+    let part = (
+        part.0.round().max(1.0) as u32,
+        part.1.round().max(1.0) as u32,
+    );
+    let from = (
+        picture.width().saturating_sub(part.0) / 2,
+        picture.height().saturating_sub(part.1) / 2,
+    );
+    let cut = image::imageops::crop_imm(picture, from.0, from.1, part.0, part.1).to_image();
+    let filter = image::imageops::FilterType::Triangle;
+    image::imageops::resize(&cut, width, height, filter)
+}
+
 impl Station {
-    fn sending_mode(&self) -> PictureMode {
+    pub fn sending_mode(&self) -> PictureMode {
         mode_from_label(self.option(MODE)).unwrap_or(PictureMode::Martin1)
     }
 
@@ -97,16 +198,21 @@ impl Station {
     pub fn picture_to_send(&mut self, path: &Path) -> Result<(), String> {
         let file = crate::cards::read_picture(path)?;
         let picture = image::load_from_memory(&file).map_err(|e| e.to_string())?;
+        // The tick alone would be the same for two files in a row.
+        let last = self.pictures.to_send.as_ref().and_then(|p| p.file.as_ref());
+        let number = last.map_or(self.ticks, |f| f.0 + 1);
+        self.put_to_send(ToSend {
+            name: name(path).to_string(),
+            file: Some((number, picture.to_rgb8())),
+        })
+    }
+
+    pub fn put_to_send(&mut self, to_send: ToSend) -> Result<(), String> {
         if self.is_picture_out() {
             return Err("A picture is being sent already".into());
         }
-        self.drop_picture_to_send();
-        self.pictures.to_send = Some(ToSend {
-            name: name(path).to_string(),
-            picture: picture.to_rgb8(),
-            ready: None,
-            shown: None,
-        });
+        self.leave_bench();
+        self.pictures.to_send = Some(to_send);
         Ok(())
     }
 
@@ -120,74 +226,157 @@ impl Station {
     }
 
     pub fn drop_picture_to_send(&mut self) {
-        let old = self.pictures.to_send.take().and_then(|p| p.shown);
-        self.pictures.unused.extend(old);
+        self.pictures.to_send = None;
     }
 
     /// Whether a picture is on its way.
     fn is_picture_out(&self) -> bool {
-        self.pictures.is_sending && self.is_outgoing()
+        self.pictures.sending.is_some() && self.is_outgoing()
     }
 
-    /// Cuts the picture again if its mode or its words have changed. Runs with every tick.
-    pub fn follow_picture_to_send(&mut self, cx: &mut App) {
-        for old in self.pictures.unused.drain(..) {
-            cx.drop_image(old, None);
+    /// What the picture that will be sent is made from now.
+    fn wished_picture(&self) -> Option<Wish> {
+        if self.edits_template() || self.pictures.sends_template() {
+            return Some(self.wished_template());
         }
-        if !self.is_outgoing() {
-            self.pictures.is_sending = false;
-        }
-        let is_drawn = self.pictures.to_send.as_ref().map(|p| p.shown.is_some());
-        // What is on its way stays as it is.
-        if is_drawn != Some(false) && self.is_picture_out() || is_drawn.is_none() {
-            return;
-        }
-        let mode = self.sending_mode();
+        let (number, _) = self.pictures.to_send.as_ref()?.file.as_ref()?;
         let words = self.fill_in(self.text(WORDS), "SSTV").unwrap_or_default();
-        let Some(to_send) = &mut self.pictures.to_send else {
+        Some(Wish::File(*number, self.sending_mode(), words))
+    }
+
+    /// Makes the picture again if its mode or its words have changed. Runs with every tick.
+    pub fn follow_picture_to_send(&mut self, cx: &mut Context<Self>) {
+        self.pictures.drop_all(cx);
+        if !self.is_outgoing() {
+            self.pictures.sending = None;
+        }
+        // What is on its way stays as it is.
+        if self.is_picture_out() {
             return;
+        }
+        // A few times a second is enough, and the letters that somebody types come together.
+        let is_there = self.pictures.drawing.done.is_some();
+        if is_there && !self.ticks.is_multiple_of(4) {
+            return;
+        }
+        match self.wished_picture() {
+            Some(wish @ Wish::Template(..)) => self.draw_template(wish, cx),
+            Some(wish) => {
+                let done = self.pictures.drawing.done.as_ref();
+                if done.is_none_or(|d| d.0 != wish)
+                    && let Some(picture) = self.made(&wish)
+                {
+                    self.pictures.put_drawing(wish, picture);
+                }
+            }
+            None => {
+                let old = self.pictures.drawing.done.take();
+                self.pictures.unused.extend(old.map(|d| d.2));
+            }
+        }
+    }
+
+    pub fn name_to_send(&self) -> Option<&str> {
+        self.pictures.to_send.as_ref().map(|p| p.name.as_str())
+    }
+
+    /// The chosen picture for a mode that is no SSTV mode, cut to this size.
+    pub fn picture_for_text(&self, (width, height): (u32, u32)) -> Result<RgbImage, String> {
+        let wish = self.wished_picture().ok_or("Choose a picture first")?;
+        let picture = match &wish {
+            Wish::Template(design, facts, _) => {
+                self.template_lacks(design, facts)?;
+                self.made(&wish).ok_or("The picture is damaged")?
+            }
+            Wish::File(..) => {
+                let file = self.pictures.to_send.as_ref().and_then(|p| p.file.as_ref());
+                file.ok_or("Choose a picture first")?.1.clone()
+            }
         };
-        let ready = to_send.ready.as_ref();
-        if ready.is_some_and(|(m, w, _)| (*m, w) == (mode, &words)) {
-            return;
+        Ok(cut(&picture, width, height))
+    }
+
+    /// The picture for this wish, made at once.
+    fn made(&self, wish: &Wish) -> Option<RgbImage> {
+        match wish {
+            Wish::File(_, mode, words) => {
+                let file = self.pictures.to_send.as_ref()?.file.as_ref()?;
+                Some(prepared(&file.1, *mode, words))
+            }
+            Wish::Template(design, facts, mode) => {
+                let (width, height) = mode.size();
+                design.picture(facts, width, height).ok()
+            }
         }
-        let picture = prepared(&to_send.picture, mode, &words);
-        let old = to_send.shown.replace(rendered(picture.clone()));
-        to_send.ready = Some((mode, words, picture));
-        if let Some(old) = old {
-            cx.drop_image(old, None);
+    }
+
+    /// By how many parts per million the sound card of the transceiver is too fast.
+    pub fn sound_card_clock(&self) -> f64 {
+        let typed = self.text(CLOCK).trim().replace(',', ".");
+        let typed = typed.replace('\u{2212}', "-").parse::<f64>();
+        let sane = |ppm: &f64| ppm.is_finite() && ppm.abs() <= MOST;
+        typed.ok().filter(sane).unwrap_or(0.0)
+    }
+
+    /// The picture with everything that is sent around it.
+    fn picture_sound(&self, mode: PictureMode, picture: &RgbImage) -> Result<Vec<f32>, String> {
+        // Only the sound card of a transceiver has a clock of its own. An SDR counts by that of its radio.
+        let sending = match self.outgoing_way() {
+            Way::Radio => Sending::through(self.sound_card_clock()),
+            _ => Sending::default(),
+        };
+        let call = self.text("Callsign").trim();
+        let pause = || std::iter::repeat_n(0.0, (PAUSE * AUDIO_RATE as f32) as usize);
+        let mut sound = Vec::new();
+        if self.option(MORSE) == BEFORE && !call.is_empty() {
+            sound.extend(in_morse(call, self.morse_speed()));
+            sound.extend(pause());
         }
+        let picture = sending.picture(mode, picture.as_raw());
+        sound.extend(picture.ok_or("The picture is damaged")?);
+        if self.is_on(FSK) {
+            sound.extend(sending.call(call));
+        }
+        if self.option(MORSE) == AFTER && !call.is_empty() {
+            sound.extend(pause());
+            sound.extend(in_morse(call, self.morse_speed()));
+        }
+        sound.iter_mut().for_each(|x| *x *= LOUDER);
+        Ok(sound)
     }
 
     /// Sends the picture as it is shown.
     pub fn send_picture(&mut self) -> Result<(), String> {
         let mode = self.sending_mode();
-        let words = self.fill_in(self.text(WORDS), "SSTV")?;
-        let to_send = self.pictures.to_send.as_ref();
-        let to_send = to_send.ok_or("Choose a picture first")?;
+        let wish = self.wished_picture().ok_or("Choose a picture first")?;
+        match &wish {
+            Wish::Template(design, facts, _) => self.template_lacks(design, facts)?,
+            // Says what is missing in the words.
+            Wish::File(..) => _ = self.fill_in(self.text(WORDS), "SSTV")?,
+        }
         let screen = self.picture_screen();
         let rx = self.receivers.get(self.selected_on(screen));
         let rx = rx.ok_or("Connect a radio first")?;
         if !matches!(rx.mode, Mode::Usb | Mode::Lsb | Mode::Nfm) {
             return Err("Choose USB or LSB to send a picture, or NFM on VHF and UHF".into());
         }
-        // The header takes about a second.
-        let (seconds, longest) = (mode.seconds() + 1.5, self.longest_test());
-        if seconds > longest {
+        let picture = match &self.pictures.drawing.done {
+            Some((made, picture, _)) if *made == wish => picture.clone(),
+            _ => self.made(&wish).ok_or("The picture is damaged")?,
+        };
+        let sound = self.picture_sound(mode, &picture)?;
+        let seconds = sound.len() as f64 / f64::from(AUDIO_RATE);
+        let longest = self.longest_test();
+        if seconds + 0.5 > longest {
             return Err(format!(
                 "A picture in {} takes {seconds:.0} s, but \"{}\" in Settings, Transmit is {longest:.0} s",
                 mode.label(),
                 crate::transmit::LONGEST
             ));
         }
-        let picture = match &to_send.ready {
-            Some((m, w, picture)) if (*m, w) == (mode, &words) => picture.clone(),
-            _ => prepared(&to_send.picture, mode, &words),
-        };
-        let mut tones = sound(mode, picture.as_raw()).ok_or("The picture is damaged")?;
-        tones.iter_mut().for_each(|x| *x *= LOUDER);
-        self.send_load("SSTV picture".into(), Load::Sound(tones), screen)?;
-        self.pictures.is_sending = true;
+        self.send_load("SSTV picture".into(), Load::Sound(sound), screen)?;
+        self.pictures.put_drawing(wish, picture);
+        self.pictures.sending = Some(seconds);
         Ok(())
     }
 
@@ -217,11 +406,18 @@ impl Station {
         if self.picture_screen() != Screen::Sstv {
             return None;
         }
-        let picture = to_send.shown.clone()?;
+        // Until a template was drawn for the first time its place is empty.
+        let drawn = self.pictures.drawing.done.as_ref();
+        let picture = drawn.map_or_else(|| div().into_any_element(), |d| fitted(d.2.clone()));
         let mode = self.sending_mode();
-        let (is_out, seconds) = (self.is_picture_out(), mode.seconds());
+        let is_out = self.is_picture_out();
+        let seconds = self
+            .pictures
+            .sending
+            .filter(|_| is_out)
+            .unwrap_or(mode.seconds());
         let done = if is_out { self.picture_seconds() } else { 0.0 };
-        let left = (seconds + 1.0 - done).max(0.0);
+        let left = (seconds - done).max(0.0);
         Some(Shown {
             note: to_send.name.clone(),
             title: if is_out { "Sending" } else { "To send" }.into(),
@@ -230,14 +426,30 @@ impl Station {
                 false => format!("{}, {seconds:.0} s", mode.label()),
             },
             progress: (done / seconds).min(1.0) as f32,
-            picture: fitted(picture),
+            picture,
         })
     }
 
-    /// The buttons that choose a picture and send it.
+    /// Templates and files, the button that sends, and what corrects a received picture.
     pub fn send_picture_rows(
         &self,
         chip: impl Fn(&'static str, &'static str, bool) -> Stateful<Div>,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let gap = px(tight(8.0));
+        let all = div().flex().flex_col().flex_none().min_w_0().gap(gap);
+        let bench = self.bench_rows(&chip, cx);
+        if self.is_correcting() {
+            return all.children(bench);
+        }
+        all.child(self.sending_rows(&chip, cx))
+            .child(self.template_row(&chip, cx))
+            .children(bench)
+    }
+
+    fn sending_rows(
+        &self,
+        chip: &impl Fn(&'static str, &'static str, bool) -> Stateful<Div>,
         cx: &mut Context<Self>,
     ) -> Div {
         let gap = px(tight(8.0));
@@ -252,13 +464,13 @@ impl Station {
         let file = chip("choose picture", "Choose a file", false)
             .on_click(Self::act(cx, Self::choose_picture_to_send));
         let all = div().flex().flex_col().flex_none().gap(gap);
-        if self.pictures.to_send.is_none() {
+        let Some(to_send) = &self.pictures.to_send else {
             let open = self.pictures.open.is_some().then(|| {
                 chip("send open picture", "This picture", false)
                     .on_click(Self::act(cx, Self::send_open_picture))
             });
             return all.child(row().child(title).child(file).children(open));
-        }
+        };
         let is_out = self.is_picture_out();
         let send = match is_out {
             true => chip("send picture", "Stop", false)
@@ -275,34 +487,59 @@ impl Station {
             Way::Test => "Goes into a recording".into(),
             _ => self.outgoing_words(),
         };
-        all.child(
+        let all = all.child(
             row()
                 .child(title)
                 .child(dim(state).flex_1().whitespace_nowrap()),
-        )
-        .when(!is_out, |d| {
-            d.child(self.field(WORDS, "Your callsign", cx).flex_none())
-        })
-        .child(
-            row()
-                .when(!is_out, |d| {
-                    d.child(self.option_chip(MODE, &chip, cx)).child(file)
-                })
-                .child(send)
-                .when(!is_out, |d| {
-                    d.child(
+        );
+        if is_out {
+            return all.child(row().child(send));
+        }
+        let words =
+            (to_send.file.is_some()).then(|| self.field(WORDS, "Your callsign", cx).flex_none());
+        let fsk = self.is_on(FSK);
+        let ident = row()
+            .child(chip("fsk id", "FSK ID", fsk).on_click(Self::act(cx, move |s| s.toggle(FSK))))
+            .children(self.info(FSK, cx))
+            .child(dim("Morse callsign"))
+            .child(self.option_chip(MORSE, chip, cx))
+            .children(self.info(MORSE, cx));
+        all.children(words)
+            .child(
+                row()
+                    .child(send)
+                    .child(self.option_chip(MODE, chip, cx))
+                    .child(file)
+                    .child(
                         chip("close picture", "Close", false)
                             .on_click(Self::act(cx, Self::drop_picture_to_send)),
-                    )
-                }),
-        )
+                    ),
+            )
+            .child(ident)
     }
 
     /// For other programs: `file` is a path or the name of a saved picture.
     pub fn send_picture_command(&mut self, file: &str) -> Result<Value, String> {
-        let saved = crate::sstv::folder()?.join(file);
+        self.choose_picture_file(file)?;
+        self.send_picture()?;
+        Ok(self.picture_sending_state())
+    }
+
+    /// `file` is a path or the name of a saved picture.
+    pub fn choose_picture_file(&mut self, file: &str) -> Result<(), String> {
+        let saved = self.picture_folder()?.join(file);
         let is_saved = !file.contains(['/', '\\']) && saved.is_file();
-        self.picture_to_send(if is_saved { &saved } else { Path::new(file) })?;
+        self.picture_to_send(if is_saved { &saved } else { Path::new(file) })
+    }
+
+    /// The same with a template. `with` is the received picture that stands in it, else the last one.
+    pub fn send_template_command(
+        &mut self,
+        name: &str,
+        with: Option<&str>,
+    ) -> Result<Value, String> {
+        self.answer_picture(with)?;
+        self.template_to_send(name)?;
         self.send_picture()?;
         Ok(self.picture_sending_state())
     }
@@ -310,8 +547,9 @@ impl Station {
     pub fn picture_sending_state(&self) -> Value {
         json!({
             "picture": self.pictures.to_send.as_ref().map(|p| &p.name),
+            "template": self.pictures.sends_template(),
             "mode": self.sending_mode().label(),
-            "seconds": self.sending_mode().seconds(),
+            "seconds": self.pictures.sending.unwrap_or(self.sending_mode().seconds()),
             "running": self.is_picture_out(),
             "on_the_air": self.outgoing_way() != Way::Test,
         })
@@ -360,5 +598,17 @@ mod tests {
             assert!(changed.iter().all(|c| (1..319).contains(&c.0)), "{words}");
             assert!(done.pixels().any(|p| p[0] > 240) && done.pixels().any(|p| p[0] < 20));
         }
+    }
+
+    #[test]
+    fn the_callsign_in_morse_code_can_be_read() {
+        let sound = in_morse("Q0AAA", 20.0);
+        let mut decoder = morse::Decoder::new();
+        decoder.process(&vec![0.0; 24_000]);
+        decoder.process(&sound);
+        decoder.process(&vec![0.0; 96_000]);
+        let text = decoder.reading().text.clone();
+        assert!(text.contains("DE Q0AAA"), "{text}");
+        assert!(sound.iter().all(|x| x.abs() <= 0.5));
     }
 }

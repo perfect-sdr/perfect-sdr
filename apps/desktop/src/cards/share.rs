@@ -96,7 +96,7 @@ fn agreed_path() -> Option<PathBuf> {
 }
 
 fn own_designs() -> Vec<Arc<Design>> {
-    let designs = card::designs().into_iter();
+    let designs = Shelf::Cards.designs().into_iter();
     designs.filter(|d| !d.is_built_in()).collect()
 }
 
@@ -170,7 +170,7 @@ impl Station {
                             std::fs::remove_file(path)
                                 .map_err(|e| format!("Cannot delete {}: {e}", own.name))?;
                         }
-                        card::remove(&own.name);
+                        Shelf::Cards.remove(&own.name);
                     }
                     agreed.remove(&name);
                 }
@@ -191,10 +191,10 @@ impl Station {
                             continue;
                         }
                     };
-                    let folder = card::folder().ok_or("There is no home folder")?;
+                    let folder = Shelf::Cards.folder().ok_or("There is no home folder")?;
                     if let Some(own) = own.filter(|_| what == Step::KeepBoth) {
                         let mut kept = Design::clone(own);
-                        kept.name = Self::free_name(&own.name);
+                        kept.name = Self::free_name(Shelf::Cards, &own.name);
                         kept.path = None;
                         kept.save(&folder)?;
                         let (text, pictures) = pack(&kept);
@@ -205,7 +205,7 @@ impl Station {
                             "{} was also changed on another device. Yours is now {}",
                             own.name, kept.name
                         ));
-                        card::put(&kept.name.clone(), Arc::new(kept));
+                        Shelf::Cards.put(&kept.name.clone(), Arc::new(kept));
                     }
                     new.path = own.and_then(|d| d.path.clone());
                     let file = folder.join(format!("{}.toml", crate::files::clean(&new.name)));
@@ -219,7 +219,7 @@ impl Station {
                     agreed.insert(name, pack(&new).0);
                     self.cards.undo.clear();
                     self.cards.redo.clear();
-                    card::put(&before, Arc::new(new));
+                    Shelf::Cards.put(&before, Arc::new(new));
                 }
             }
         }
@@ -262,7 +262,7 @@ mod tests {
 
     #[test]
     fn pictures_travel_on_their_own() {
-        let mut design = Design::clone(&card::built_in()[0]);
+        let mut design = Design::clone(&Shelf::Cards.built_in()[0]);
         design.name = "Mine".into();
         let photo = image::DynamicImage::new_rgb8(300, 200);
         let mut file = std::io::Cursor::new(Vec::new());

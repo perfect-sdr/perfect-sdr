@@ -13,7 +13,7 @@ use crate::propagation::{MAP_SWITCHES, PAGES, hours, kilometres, steps};
 use crate::ribbon::PICTURES;
 use crate::screen::mhz;
 use crate::sstv;
-use crate::transmit::{LONGEST, LOWER, SPEED, TEXT, is_ham};
+use crate::transmit::{LONGEST, LOWER, TEXT, is_ham};
 use crate::words::prelude::*;
 use crate::world;
 
@@ -65,6 +65,7 @@ impl Station {
             .child(
                 pill("add", "Add to logbook", false).on_click(Self::act(cx, Self::start_contact)),
             )
+            .child(self.view_button(cx))
             .child(folder.on_click(Self::act(cx, |s| s.open_recordings = true)))
             .child(
                 pictured(
@@ -217,11 +218,16 @@ impl Station {
 
     /// The frequencies on which pictures are sent.
     pub(super) fn picture_places(&self, cx: &mut Context<Self>) -> Div {
-        let tuned = self.receiver().map(|r| r.frequency);
+        let tuned = self.receiver().map(|r| r.frequency + self.lift());
         let places = PICTURES.iter().map(|&(name, mhz, mode)| {
             let hz = (mhz * 1e6).round();
             let on = tuned.is_some_and(|t| (t - hz).abs() < 500.0);
-            chip(name, format!("{name} {mhz:.3}"), on).on_click(Self::act(cx, move |s| {
+            chip(
+                name,
+                format!("{} {mhz:.3} {}", crate::words::t(name), mode.label()),
+                on,
+            )
+            .on_click(Self::act(cx, move |s| {
                 if s.has_radio() {
                     s.jump_with(hz, mode)
                 }
@@ -840,7 +846,7 @@ impl Station {
             .flex_none()
             .child(headline("Morse"))
             .child(self.named_field("Text", TEXT, "CQ CQ DE YOURCALL K", cx))
-            .child(self.option_segments(SPEED, cx))
+            .child(self.morse_send_speed(Slider::Morse, cx))
             .child(
                 chip("morse", "", false)
                     .h(px(tight(44.0)))

@@ -40,8 +40,10 @@ perfect-sdr-station.workspace = true
 perfect-sdr-sync.workspace = true
 perfect-sdr-tailnet.workspace = true
 perfect-sdr-upload.workspace = true
+perfect-sdr-wait.workspace = true
 resvg.workspace = true
 ring.workspace = true
+roxmltree.workspace = true
 rtrb.workspace = true
 rmcp.workspace = true
 rustls.workspace = true
@@ -75,6 +77,5 @@ gpui_platform = { workspace = true, features = ["wayland", "x11"] }
 gpui_renderer_wgpu.workspace = true
 
 [dev-dependencies]
-perfect-sdr-wait.workspace = true
 gpui = { workspace = true, features = ["test-support"] }
 tungstenite.workspace = true

@@ -9,7 +9,7 @@ use crate::dialogs::{Item, items};
 use crate::phone::tools::SETTINGS;
 use crate::phone::{NEW, PORT, shown_address};
 use crate::words::{self, prelude::*};
-use crate::{config, shared, themes, usb};
+use crate::{config, shared, sound_card, themes, usb};
 use perfect_sdr_engine::is_remote;
 
 /// Up to so many choices stand beside each other. More are in a list.
@@ -154,7 +154,7 @@ impl Station {
                 .into_any_element(),
             Item::Options => self.option_setting(name, cx),
             Item::Slide(slider) => {
-                let value = format!("{:.0} %", self.value(slider));
+                let value = self.slider_words(slider);
                 self.slide_row(name, slider, value, cx).into_any_element()
             }
             Item::State(words, deed) => line()
@@ -173,7 +173,7 @@ impl Station {
                 .into_any_element(),
             Item::Own(draw) => self.wide_setting(name, draw(self, cx), cx),
             Item::Devices => self.wide_setting(name, self.device_list(name, cx), cx),
-            Item::Ports(empty) => self.wide_setting(name, self.port_list(empty, cx), cx),
+            Item::Ports(empty) => self.wide_setting(name, self.port_list(name, empty, cx), cx),
             Item::Callsigns => column()
                 .flex_none()
                 .py(px(tight(8.0)))
@@ -181,6 +181,7 @@ impl Station {
                 .child(self.label(name, name, cx))
                 .child(self.callsign_list(cx))
                 .into_any_element(),
+            Item::Keyer => self.wide_setting(name, self.keyer_panel(cx), cx),
             Item::Stations => self.wide_setting(name, self.station_list(cx), cx),
             Item::Ways => self.wide_setting(name, self.way_list(cx), cx),
             Item::Steps => self.wide_setting(name, self.way_steps(), cx),
@@ -195,9 +196,10 @@ impl Station {
                 })
                 .into_any_element(),
             Item::Corrections => self.wide_setting(name, self.corrections(cx), cx),
-            Item::Level => line()
+            Item::Ramp => self.wide_setting(name, self.ramp_editor(cx).max_w(px(560.0)), cx),
+            Item::Level(meter) => line()
                 .child(self.label(name, name, cx).flex_1())
-                .child(self.output_meter())
+                .child(meter(self))
                 .into_any_element(),
         });
         rows.collect()
@@ -258,6 +260,9 @@ impl Station {
             let kind = match () {
                 () if radio.is_sample() => "Sample signals".to_string(),
                 () if usb::is_address(self.address(device)) => "USB".to_string(),
+                () if let Some((_, kind)) = sound_card::name_of(self.address(device)) => {
+                    kind.to_string()
+                }
                 () if is_remote(self.address(device)) => {
                     format!("Remote station, {}", shown_address(self.address(device)))
                 }
@@ -355,7 +360,10 @@ impl Station {
                 let gone = address.clone();
                 let name = match usb::is_address(&address) {
                     true => usb::describe(&address).0.to_string(),
-                    false => shown_address(&address),
+                    false => match sound_card::name_of(&address) {
+                        Some((name, _)) => name.to_string(),
+                        None => shown_address(&address),
+                    },
                 };
                 offer(name, about)
                     .children(self.change_radio(("change", i), &address, cx))
@@ -372,6 +380,19 @@ impl Station {
                     .into_any_element()
             })
             .collect();
+        if self.offers_sound_card() {
+            let about = "If a transceiver is your only radio".to_string();
+            rows.push(
+                offer(sound_card::LABEL.into(), about)
+                    .child(
+                        chip("sound card", "Use", false)
+                            .named(sound_card::USE)
+                            .h(px(tight(44.0)))
+                            .on_click(Self::act(cx, Self::press_sound_card)),
+                    )
+                    .into_any_element(),
+            );
+        }
         for (device, known) in DEVICES.iter().enumerate().take(PLAYED) {
             if known.sample.is_none() || !self.samples || self.radio(device).is_some() {
                 continue;
@@ -483,7 +504,8 @@ impl Station {
                     .on_click(Self::act(cx, Self::connect_typed)),
             );
         let typed = self.text(NEW);
-        let is_rtl_tcp = !typed.contains("://");
+        let tried = self.phone.connecting.map_or("", |d| self.address(d));
+        let is_rtl_tcp = !typed.contains("://") && !sound_card::is_address(tried);
         let problem = attempt.flatten().map(|problem| {
             // Some are questions already.
             let end = if problem.ends_with(['?', '.']) {

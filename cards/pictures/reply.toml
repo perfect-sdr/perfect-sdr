@@ -1,0 +1,71 @@
+# SPDX-License-Identifier: MPL-2.0
+# The answer to a picture, with that picture in it. The format is described in cards/README.md.
+
+format = 1
+name = "Reply"
+for = "pictures"
+size = [1280, 1024]
+background = "#1f3352"
+to = "#0f1b2e"
+
+[[part]]
+kind = "text"
+text = "{call}"
+at = [70, 250]
+size = 190
+font = "Work Sans"
+weight = 700
+color = "#ffffff"
+fit = 1140
+
+[[part]]
+kind = "text"
+text = "de {mycall}"
+at = [70, 370]
+size = 100
+font = "Work Sans"
+weight = 700
+color = "#e8b02e"
+fit = 900
+
+[[part]]
+kind = "box"
+at = [546, 426]
+size = [668, 540]
+color = "#ffffff"
+turn = -4
+
+[[part]]
+kind = "received"
+at = [560, 440]
+size = [640, 512]
+turn = -4
+
+[[part]]
+kind = "text"
+text = "Report"
+at = [70, 600]
+size = 64
+font = "Work Sans"
+weight = 500
+color = "#b9c6d8"
+
+[[part]]
+kind = "text"
+text = "{rst}"
+at = [66, 780]
+size = 190
+font = "Work Sans"
+weight = 700
+color = "#ffffff"
+fit = 430
+
+[[part]]
+kind = "text"
+text = "{time}"
+at = [70, 930]
+size = 64
+font = "Work Sans"
+weight = 500
+color = "#b9c6d8"
+fit = 430

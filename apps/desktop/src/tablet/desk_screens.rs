@@ -368,6 +368,7 @@ impl Station {
             .head(Some("SSTV"), cx)
             .child(self.radio_button(cx))
             .child(div().flex_1())
+            .child(self.view_button(cx))
             .child(
                 pill("add", "Add to logbook", false).on_click(Self::act(cx, Self::start_contact)),
             )
@@ -516,6 +517,15 @@ impl Station {
                 cx,
             ))
             .child(self.value_line("Receiver mode", "Mode", mode, modes, cx));
+        // What does not fit is scrolled. Whoever corrects a picture or sends one needs more of it.
+        let is_long = self.is_correcting() || self.pictures.to_send.is_some();
+        let send = card()
+            .id("send picture card")
+            .pr(px(18.0))
+            .flex_initial()
+            .min_h(px(if is_long { 230.0 } else { 150.0 }))
+            .overflow_y_scroll()
+            .child(self.send_picture_rows(|id, label, on| chip(id, label, on), cx));
         // It becomes lower when a value is open below it. The line of words needs the rest.
         let picture = column()
             .flex_initial()
@@ -529,11 +539,7 @@ impl Station {
             .gap(px(8.0))
             .child(picture)
             .child(controls)
-            .child(
-                card()
-                    .flex_none()
-                    .child(self.send_picture_rows(|id, label, on| chip(id, label, on), cx)),
-            )
+            .child(self.scrolls("send picture", send, cx))
             .child(self.saved_card(width, cx).min_h(px(110.0)))
     }
 

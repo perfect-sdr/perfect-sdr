@@ -23,7 +23,8 @@ const LINES: usize = DRAWN / 3;
 impl Station {
     pub fn ft8_phone(&mut self, area: (f32, f32), cx: &mut Context<Self>) -> AnyElement {
         let lies = area.0 > area.1;
-        let title = self.small_title("FT8 and FT4", None, cx);
+        let view = flat("view", "View").on_click(Self::act(cx, Self::open_view));
+        let title = self.small_title("FT8 and FT4", Some(view), cx);
         let waterfall = div()
             .relative()
             .flex_none()
@@ -34,7 +35,7 @@ impl Station {
                 false => d.w_full().h(px((area.1 * 0.36).max(180.0))),
             })
             .children(self.has_ft8_waterfall().then(|| self.ft8_waterfall(cx)));
-        let tuned = self.receiver().map(|r| r.frequency);
+        let tuned = self.receiver().map(|r| r.frequency + self.lift());
         let bands = places(self.ft8_protocol()).into_iter().map(|(name, hz)| {
             chip(
                 SharedString::from(format!("ft8 {name}")),
@@ -132,6 +133,7 @@ impl Station {
             content.push(self.switch_line("Send with the transceiver", ALLOWED, cx));
         }
         content.push(self.switch_line("Log finished contacts", LOG, cx));
+        content.push(self.deed_line("WSJT-X and JTAlert", "Set up", cx, |s| s.open_log_tools(5)));
         content.push(caption("PSK Reporter").into_any_element());
         content.push(
             entry(REPORT)

@@ -12,6 +12,7 @@ pub mod face;
 pub mod garage;
 pub mod garage_help;
 mod help;
+pub mod keyer;
 pub mod layout;
 pub mod menu;
 mod notes;
@@ -30,6 +31,7 @@ use serde_json::{Value, json};
 
 use crate::ribbon::{Action::*, Entry};
 use crate::screen::mhz;
+use crate::sound_card;
 use crate::station::*;
 use crate::theme::*;
 use crate::words::prelude::*;
@@ -78,7 +80,7 @@ fn for_radio(mode: Mode) -> rig::Mode {
     }
 }
 
-fn for_receiver(mode: rig::Mode) -> Option<Mode> {
+pub(crate) fn for_receiver(mode: rig::Mode) -> Option<Mode> {
     Mode::ALL.into_iter().find(|m| for_radio(*m) == mode)
 }
 
@@ -190,6 +192,8 @@ pub struct Transceiver {
     /// What the app sends with it, and how far that is.
     now: Option<send::Now>,
     progress: Option<send::Progress>,
+    /// The frequency the app has asked for, until the radio is there.
+    pub(crate) asked_hz: Option<f64>,
     /// The last thing the radio did not want to do.
     said: Option<String>,
     asked: panel::Asked,
@@ -216,7 +220,8 @@ impl Transceiver {
         })
     }
 
-    fn ask(&self, hz: Option<f64>, mode: Option<Mode>) {
+    fn ask(&mut self, hz: Option<f64>, mode: Option<Mode>) {
+        self.asked_hz = hz.or(self.asked_hz);
         if let Some((_, rig)) = &self.rig {
             if let Some(hz) = hz {
                 rig.set_frequency(hz);
@@ -287,8 +292,9 @@ impl Station {
         if !self.transceiver.status.settled {
             return;
         }
-        if self.is_tuned_by_satellite() {
-            // The satellite decides where it is.
+        // The satellite decides where it is, or the receiver listens elsewhere, or to the radio itself, see
+        // `sound_card.rs`.
+        if self.is_tuned_by_satellite() || self.holds_transceiver() || self.hears_transceiver() {
             self.transceiver.follower = Follower::default();
             return;
         }
@@ -399,6 +405,7 @@ impl Station {
                     .children(self.sending_keys(cx)),
                 cx,
             ),
+            self.group(sound_card::INPUT, self.sound_card_group(cx), cx),
             self.choices(FOLLOW, FOLLOW, FOLLOWS, cx),
             self.pictures(
                 "Once",
@@ -480,6 +487,8 @@ impl Station {
             "transmitting": status.sending || status.keyed,
             "may_transmit": self.is_on(send::ALLOWED),
             "sending": self.over_words(),
+            "keyer": self.keyer_json(),
+            "sound_card": self.sound_card_state(),
         })
     }
 
@@ -500,6 +509,8 @@ impl Station {
                 }
                 self.follow_this_transceiver();
             }
+            Some("use_sound_card") => self.use_sound_card()?,
+            Some("leave_sound_card") => self.leave_sound_card(),
             Some("get_layout") => return self.layout_state(),
             Some("set_layout") => {
                 let layout = wish.layout.as_deref().ok_or("set_layout needs a layout")?;
@@ -516,8 +527,17 @@ impl Station {
             Some("stop") => self.stop_over(),
             Some("morse") => {
                 let text = wish.text.as_deref().ok_or("morse needs a text")?;
-                self.send_morse_over(text)?;
+                match self.keyer_way() {
+                    Some(_) => self.send_keyer(text)?,
+                    None => self.send_morse_over(text)?,
+                }
             }
+            Some("rtty") => {
+                let text = wish.text.as_deref().ok_or("rtty needs a text")?;
+                self.send_fsk(text)?;
+            }
+            Some("test_keyer") => self.test_keyer(),
+            Some("tune") => self.tune_keyer(),
             Some("command") => match (wish.macro_name.as_deref(), command) {
                 (Some(name), None) => self.run_macro(name)?,
                 (None, Some(command)) => self.command_transceiver(command)?,
@@ -546,7 +566,8 @@ impl Station {
             }
             Some(_) => {
                 return Err(
-                    "action must be state, connect, disconnect, take_over, send, transmit, stop, morse, command, \
+                    "action must be state, connect, disconnect, use_sound_card, leave_sound_card, take_over, send, \
+                     transmit, stop, morse, rtty, test_keyer, tune, command, \
                      switch_on, list_menu, read_menu, write_menu, save_macro, delete_macro, get_layout, set_layout, reset_layout, list_radios, add_radio, copy_radio, \
                      choose_radio, remove_radio or find_radio"
                         .into(),

@@ -100,6 +100,14 @@ about = "The stick tunes there, but no clear station was heard yet for want of a
 page = "radios"
 
 [[feature]]
+group = "Receiving"
+name = "Receiving with the sound card of a transceiver"
+proven = false
+about = "Tried with a made-up sound card only."
+radios = ["sound:"]
+page = "features/digital"
+
+[[feature]]
 group = "Satellites"
 name = "Orbits, passes and map"
 proven = true
@@ -191,6 +199,42 @@ at = ["SSTV"]
 page = "features/sstv"
 
 [[feature]]
+group = "Digital modes and pictures"
+name = "The Digital screen"
+proven = false
+about = "Every mode reads what this app sends itself. Several signals at once were not tried on a real band yet."
+at = ["Digital"]
+page = "features/digital"
+
+[[feature]]
+group = "Digital modes and pictures"
+name = "Pictures between text in MFSK"
+proven = false
+about = "Only exchanged between two copies of this app."
+page = "features/digital"
+
+[[feature]]
+group = "Digital modes and pictures"
+name = "RSID and Video ID"
+proven = false
+about = "Not checked against another program on the air yet."
+page = "features/digital"
+
+[[feature]]
+group = "Digital modes and pictures"
+name = "Macros and their transfer from Ham Radio Deluxe"
+proven = false
+about = "Files of Ham Radio Deluxe were made by hand after its description, no real one was loaded yet."
+page = "features/digital"
+
+[[feature]]
+group = "Digital modes and pictures"
+name = "Picture templates and corrected pictures"
+proven = false
+about = "Tried with made-up pictures only."
+page = "features/sstv"
+
+[[feature]]
 group = "On the air"
 name = "Transmitting"
 proven = false
@@ -228,6 +272,14 @@ about = "Not tried with a real radio at the station yet."
 at = ["Remote access"]
 radios = ["station://"]
 page = "features/remote"
+
+[[feature]]
+group = "On the air"
+name = "Morse keys, WinKeyer and keying over a serial line"
+proven = false
+about = "Tried with a made-up keyer only, never with a real one."
+at = ["Keyer"]
+page = "features/transmit"
 
 [[feature]]
 group = "Logbook"

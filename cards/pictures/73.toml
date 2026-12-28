@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: MPL-2.0
+# The last picture of a contact. The format is described in cards/README.md.
+
+format = 1
+name = "73"
+for = "pictures"
+size = [1280, 1024]
+background = "#dfe8e4"
+to = "#a9c2ba"
+
+[[part]]
+kind = "text"
+text = "73"
+at = [60, 600]
+size = 560
+font = "Work Sans"
+weight = 700
+color = "#2c7a78"
+
+[[part]]
+kind = "box"
+at = [746, 156]
+size = [468, 380]
+color = "#ffffff"
+turn = 5
+
+[[part]]
+kind = "received"
+at = [760, 170]
+size = [440, 352]
+turn = 5
+
+[[part]]
+kind = "text"
+text = "{call} de {mycall}"
+at = [640, 760]
+size = 130
+font = "Work Sans"
+weight = 700
+color = "#1f3352"
+align = "center"
+fit = 1140
+
+[[part]]
+kind = "text"
+text = "Thank you for the pictures"
+at = [640, 900]
+size = 76
+font = "Work Sans"
+weight = 500
+color = "#1f3352"
+align = "center"
+fit = 1100

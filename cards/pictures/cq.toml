@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: MPL-2.0
+# A call to everybody, without a photo. The format is described in cards/README.md.
+
+format = 1
+name = "CQ"
+for = "pictures"
+size = [1280, 1024]
+background = "#f3ead6"
+to = "#e2d3b1"
+
+[[part]]
+kind = "box"
+at = [90, 300]
+size = [1100, 6]
+color = "#1f3352"
+
+[[part]]
+kind = "box"
+at = [90, 800]
+size = [1100, 6]
+color = "#1f3352"
+
+[[part]]
+kind = "text"
+text = "CQ CQ SSTV"
+at = [640, 250]
+size = 140
+font = "Work Sans"
+weight = 700
+color = "#c2301f"
+align = "center"
+fit = 1100
+
+[[part]]
+kind = "text"
+text = "{mycall}"
+at = [640, 665]
+size = 330
+font = "Work Sans"
+weight = 700
+color = "#1f3352"
+align = "center"
+fit = 1100
+
+[[part]]
+kind = "text"
+text = "{myname}, {myplace}, {mygrid}"
+at = [640, 905]
+size = 72
+font = "Work Sans"
+weight = 500
+color = "#1f3352"
+align = "center"
+fit = 1100

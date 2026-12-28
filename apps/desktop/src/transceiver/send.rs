@@ -23,6 +23,10 @@ pub const ALLOWED: &str = "Allow transmitting";
 pub const SOUND: &str = "Sound to the radio";
 pub const SOUND_NAME: &str = "Name of the sound to the radio";
 pub const LEVEL: &str = "Level to the radio";
+/// Radios with two ways of being keyed listen to the data socket or to the microphone.
+pub const DATA_KEY: &str = "Transmit sound from";
+const MICROPHONE_KEY: &str = "Microphone";
+pub const DATA_KEYS: [&str; 3] = ["By itself", "Data", MICROPHONE_KEY];
 
 /// The radio needs a moment from the key to the full power, in seconds.
 const LEAD: f64 = 0.06;
@@ -87,7 +91,7 @@ impl Station {
 
     /// Whether the app transmits, or is about to.
     pub fn is_over(&self) -> bool {
-        self.transceiver.now.is_some() || self.transceiver.status.morse_left > 0
+        self.is_keying() || self.transceiver.now.is_some() || self.transceiver.status.morse_left > 0
     }
 
     /// Sends sound. With `at`, in seconds since 1970, the first sample leaves at that time and the radio is keyed a
@@ -166,6 +170,7 @@ impl Station {
 
     /// Ends whatever is being sent, at once.
     pub fn stop_over(&mut self) {
+        self.stop_keyer();
         self.forget_waiting();
         self.transceiver.now = None;
         if let Some((_, rig)) = &self.transceiver.rig {
@@ -177,7 +182,7 @@ impl Station {
         self.transceiver.progress.clone()
     }
 
-    fn ask_to_key(&self, sound: bool) -> Result<(), String> {
+    pub(super) fn ask_to_key(&self, sound: bool) -> Result<(), String> {
         if let Some(done) = self.key_for_satellite(sound) {
             return done;
         }
@@ -186,7 +191,7 @@ impl Station {
         }
         let rig = self.transceiver.rig.as_ref();
         let (_, rig) = rig.ok_or("The transceiver is not connected")?;
-        rig.key(true, sound)
+        rig.key(true, sound && self.option(DATA_KEY) != MICROPHONE_KEY)
     }
 
     /// Runs all the time, after the status was read.

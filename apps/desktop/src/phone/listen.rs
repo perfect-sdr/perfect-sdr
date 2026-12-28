@@ -517,7 +517,7 @@ impl Station {
             }
             _ => {
                 if let Some(rx) = self.receiver() {
-                    let name = format!("Save {} {}", mhz(rx.frequency), rx.mode.label());
+                    let name = format!("Save {} {}", mhz(self.on_air(rx)), rx.mode.label());
                     lines.push(self.plus_line(name, cx, |s| {
                         // Where it is saved is where it can be seen.
                         s.set_choice("Group", s.phone.saved);
@@ -646,7 +646,36 @@ impl Station {
         ]
     }
 
+    /// The same for FT8, whose waterfall always shows the whole channel.
     fn view_lines(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let is_ft8 = self.screen == Screen::Ft8;
+        let mut lines = match is_ft8 {
+            true => vec![
+                self.sheet_slider("Floor", Slider::Floor, self.slider_words(Slider::Floor), cx),
+                self.sheet_slider(
+                    "Contrast",
+                    Slider::Contrast,
+                    self.slider_words(Slider::Contrast),
+                    cx,
+                ),
+                self.option_line("Colors", "Colors", cx),
+                self.option_line("Signal display", "Signal display", cx),
+                self.switch_line("Peak hold", "Peak hold", cx),
+            ],
+            false => self.spectrum_lines(cx),
+        };
+        if is_ft8 {
+            lines.extend(self.setting_lines(crate::clock_check::comparing(), cx));
+        }
+        lines.extend(self.setting_lines(crate::waterfall::items(!is_ft8), cx));
+        lines.push(self.deed_line("Make your own colors", "", cx, |s| {
+            s.close_sheet();
+            s.open_settings(crate::waterfall::PAGE)
+        }));
+        lines
+    }
+
+    fn spectrum_lines(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let Some(radio) = self.current() else {
             return vec![remark("Connect a radio first.").into_any_element()];
         };
@@ -677,7 +706,6 @@ impl Station {
                 format!("{contrast:.0} dB"),
                 cx,
             ),
-            self.option_line("Speed", "Speed", cx),
             self.option_line("Colors", "Colors", cx),
             self.switch_line("Peak hold", "Peak hold", cx),
             self.switch_line("Band plan", "Band plan", cx),

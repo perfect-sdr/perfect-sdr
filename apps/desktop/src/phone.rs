@@ -28,6 +28,7 @@ mod air_forecast;
 mod air_sun;
 mod awards;
 mod countries;
+mod digital;
 mod ft8;
 pub mod globe;
 mod handhelds;
@@ -82,7 +83,7 @@ pub struct Phone {
     /// The line of a plan whose choices are open.
     picker: Option<&'static str>,
     /// The radio that was asked for last, until it answers.
-    connecting: Option<usize>,
+    pub connecting: Option<usize>,
     /// The address of the radio whose address is being changed.
     changing: Option<String>,
     /// How the sample signals stood that made room for it. They come back if it does not answer.
@@ -339,6 +340,7 @@ impl Station {
             Screen::Receive => "Listen",
             Screen::Sstv => "Pictures",
             Screen::Ft8 => "FT8",
+            Screen::Digital => "Digital",
             Screen::Transmit => "Test",
             screen => screen.label(),
         };
@@ -420,6 +422,12 @@ impl Station {
         }
     }
 
+    /// Whether a page beside Listen has a waterfall, so that View can be opened there.
+    fn shows_waterfall(&self) -> bool {
+        self.phone.page == Page::Signal
+            || self.phone.page == Page::Home && self.screen == Screen::Ft8
+    }
+
     /// Opens what belongs to the spectrum from below.
     pub fn open_view(&mut self) {
         self.open_sheet(Sheet::View);
@@ -459,8 +467,11 @@ impl Station {
 
     /// Whether something from below lies over the page.
     pub fn has_phone_sheet(&self) -> bool {
-        let listens = self.phone.page == Page::Home && self.screen == Screen::Receive;
-        self.phone.keys && self.receiver().is_some() || listens && self.phone.sheet.is_some()
+        let listens = self.phone.page == Page::Home
+            && matches!(self.screen, Screen::Receive | Screen::Digital);
+        self.phone.keys && self.receiver().is_some()
+            || listens && self.phone.sheet.is_some()
+            || self.shows_waterfall() && self.phone.sheet == Some(Sheet::View)
     }
 
     /// Everything between the edges of the screen that are left free by `insets`.
@@ -492,7 +503,9 @@ impl Station {
         let area = (area.0, area.1 - room);
         let page = self.page_content(area, cx);
         // On the page to listen the message lies over the waterfall, not over the buttons.
-        let listens = self.phone.page == Page::Home && self.screen == Screen::Receive;
+        let listens = self.phone.page == Page::Home
+            && matches!(self.screen, Screen::Receive | Screen::Digital);
+        let views = self.shows_waterfall() && self.phone.sheet == Some(Sheet::View);
         let content = column()
             .relative()
             .flex_1()
@@ -504,7 +517,7 @@ impl Station {
         drop(below);
         let over = match (self.phone.keys, self.phone.sheet) {
             (true, _) if self.receiver().is_some() => Some(self.key_sheet(insets, lies, cx)),
-            (_, Some(sheet)) if listens => Some(self.listen_sheet(sheet, insets, cx)),
+            (_, Some(sheet)) if listens || views => Some(self.listen_sheet(sheet, insets, cx)),
             _ => None,
         };
         div()
@@ -537,6 +550,7 @@ impl Station {
                 Screen::Handhelds => self.handhelds_page(cx),
                 Screen::Sstv => self.pictures_page(area, cx),
                 Screen::Ft8 => self.ft8_phone(area, cx),
+                Screen::Digital => self.digital_phone(area, cx),
                 Screen::Weather => self.weather_phone(area, cx),
                 Screen::Transmit => self.test_page(cx),
                 Screen::Propagation => self.air_page(cx),
@@ -1078,5 +1092,10 @@ mod tests {
                 (s.phone.page, s.phone.sheet) = (Home, Some(sheet));
             });
         }
+        app.press(80, |s| {
+            s.show(Screen::Ft8);
+            s.dialog = None;
+            s.phone.sheet = Some(Sheet::View);
+        });
     }
 }

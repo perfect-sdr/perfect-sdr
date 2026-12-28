@@ -11,6 +11,7 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use perfect_sdr_dsp::{AUDIO_RATE, CW_PITCH, Complex32, Mode, Spectrum, Window};
+use perfect_sdr_engine::sound_card::{self, Way};
 use perfect_sdr_engine::{
     ChannelRecording, Listening, Microphone, Over, ReceiverInfo, SendInfo, SoundTape, Voice,
 };
@@ -25,7 +26,7 @@ use crate::sending::Progress;
 /// Of the sound, up to this many Hz are shown.
 /// A satellite is followed in steps of this, in Hz. Each one is a command to the transceiver.
 const FOLLOWS: f64 = 50.0;
-const SHOWN: f64 = 4_000.0;
+const SHOWN: f64 = sound_card::WIDTH;
 const BINS: usize = 8192;
 /// Level at S9, relative to full scale like that of other receivers. A transceiver tells nothing else.
 const S9: f32 = -50.0;
@@ -114,12 +115,11 @@ fn for_app(mode: rig::Mode) -> Mode {
 
 /// The part of the band that the sound shows: its middle in Hz, and whether low tones are at its upper end.
 fn part(frequency: f64, mode: Mode) -> Option<(f64, bool)> {
-    let pitch = CW_PITCH;
-    match mode {
-        Mode::Usb => Some((frequency + SHOWN / 2.0, false)),
-        Mode::Lsb => Some((frequency - SHOWN / 2.0, true)),
-        Mode::Cw => Some((frequency - pitch + SHOWN / 2.0, false)),
-        Mode::Am | Mode::Nfm | Mode::Wfm => None,
+    let dial = sound_card::dial(frequency, mode, CW_PITCH);
+    match dial.way {
+        Way::Upper | Way::Lower => Some((dial.center(), dial.way == Way::Lower)),
+        // There a tone lies on both sides, or everywhere.
+        Way::Am | Way::Fm => None,
     }
 }
 
@@ -525,9 +525,9 @@ impl Radio for Transceiver {
         let _ = rig.take_rejected();
         rig.set_longest(longest);
         match &order.what {
-            What::Morse(text, speed) => {
+            What::Morse(text, style) => {
                 if status.portrait.controls.iter().any(|c| c.name == "speed") {
-                    rig.set("speed", f64::from(*speed))?;
+                    rig.set("speed", f64::from(style.speed))?;
                 }
                 rig.allow_sending(true);
                 rig.send_morse(text)?;
@@ -809,7 +809,7 @@ mod tests {
                 },
                 ..order(What::Voice, Mode::Lsb)
             },
-            order(What::Morse("E".into(), 20.0), Mode::Cw),
+            order(What::Morse("E".into(), 20.0.into()), Mode::Cw),
         ] {
             assert!(radio.send(&wrong).is_err());
         }
@@ -845,7 +845,7 @@ mod tests {
     fn its_keyer_sends_the_text() {
         let (mut radio, said) = ready("CW");
         assert!(radio.send(&order(What::Voice, Mode::Cw)).is_err());
-        let text = What::Morse("CQ".into(), 25.0);
+        let text = What::Morse("CQ".into(), 25.0.into());
         radio.send(&order(text, Mode::Cw)).unwrap();
         let end = until(&mut radio, "the end", |p| p.over.is_some());
         assert_eq!(end.over, Some(Ok(())));

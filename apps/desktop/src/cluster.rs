@@ -32,7 +32,7 @@ use perfect_sdr_cluster::{
     BANDS, Bulletin, Filter, Kind, Level, Login, Node, Pattern, Program, Region, Rule, Rules, Rung,
     Source as From, Spot, Spots, State, Thing, Wants, band_at, ready, set_region, text, web,
 };
-use perfect_sdr_entity::Status;
+use perfect_sdr_entity::{Standing, Status};
 use perfect_sdr_orbit::Location;
 
 use crate::choice::At;
@@ -277,6 +277,18 @@ pub enum Worked {
 }
 
 impl Worked {
+    pub fn of(is: &Standing) -> Self {
+        let known = is.entity.is_some();
+        match () {
+            _ if is.call_slot != Status::New => Worked::Here,
+            _ if known && is.country == Status::New => Worked::Country,
+            _ if known && is.band == Status::New => Worked::Band,
+            _ if known && is.mode == Status::New => Worked::Mode,
+            _ if is.call == Status::New => Worked::New,
+            _ => Worked::Elsewhere,
+        }
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             Worked::Country => "New country",
@@ -805,16 +817,7 @@ impl Station {
     }
 
     pub fn worked(&self, spot: &Spot) -> Worked {
-        let is = self.standing(&spot.call, spot.frequency, &spot.mode);
-        let known = is.entity.is_some();
-        match () {
-            _ if is.call_slot != Status::New => Worked::Here,
-            _ if known && is.country == Status::New => Worked::Country,
-            _ if known && is.band == Status::New => Worked::Band,
-            _ if known && is.mode == Status::New => Worked::Mode,
-            _ if is.call == Status::New => Worked::New,
-            _ => Worked::Elsewhere,
-        }
+        Worked::of(&self.standing(&spot.call, spot.frequency, &spot.mode))
     }
 
     /// The name of the country a station is in, or nothing.

@@ -34,6 +34,9 @@ const PANELS: [&str; 7] = [
     "Navigator",
 ];
 
+/// Parts of the spectrum and waterfall. A layout that was saved before they existed leaves them as they are.
+const PARTS: [&str; 2] = [crate::waterfall::GRID, crate::waterfall::WAVE];
+
 /// A name that fits in a line of the settings file.
 fn clean(name: &str) -> String {
     let allowed = name.chars().filter(|c| !c.is_control() && *c != '=');
@@ -44,6 +47,7 @@ fn clean(name: &str) -> String {
 impl Station {
     fn present_layout(&self) -> String {
         let on: Vec<&str> = PANELS.into_iter().filter(|p| self.is_on(p)).collect();
+        let parts: BTreeMap<&str, bool> = PARTS.iter().map(|p| (*p, self.is_on(p))).collect();
         let radios = LAYOUTS.iter().find(|l| l.1 == self.layout).map(|l| l.0);
         let windows: BTreeMap<&String, String> = self
             .config
@@ -51,7 +55,7 @@ impl Station {
             .iter()
             .map(|(name, place)| (name, place.to_string()))
             .collect();
-        json!({"radios": radios, "panels": on, "sizes": self.config.sizes, "windows": windows})
+        json!({"radios": radios, "panels": on, "parts": parts, "sizes": self.config.sizes, "windows": windows})
             .to_string()
     }
 
@@ -90,6 +94,14 @@ impl Station {
                 if self.is_on(panel) != on.iter().any(|o| o == panel) {
                     self.toggle(panel);
                 }
+            }
+        }
+        for part in PARTS {
+            if layout["parts"][part]
+                .as_bool()
+                .is_some_and(|on| on != self.is_on(part))
+            {
+                self.toggle(part);
             }
         }
         if let Some(found) = LAYOUTS.iter().find(|l| layout["radios"] == l.0) {

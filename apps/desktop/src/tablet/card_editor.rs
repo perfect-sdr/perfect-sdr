@@ -6,7 +6,7 @@
 use gpui::{AnyElement, Bounds, Context, Div, MouseButton, MouseDownEvent, canvas, div, px, rgb};
 
 use super::*;
-use crate::card::{self, Align, Art, Design, FIELDS, FONTS, Kind, Part, SIZE, Text};
+use crate::card::{Align, Art, Design, FONTS, Kind, Part, Ramp, Shelf, Text};
 use crate::cards::{COLOR, DESIGN, NAME, OWN, WORDS, paints, part_name};
 use crate::records::FileWish;
 
@@ -53,8 +53,9 @@ impl Station {
     pub fn card_editor_window(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         // It is read and not watched, and there is room.
         let _room = roomy();
-        let design = self.card_design();
+        let design = self.edited_design();
         let shown = self.card_layout();
+        let shape = design.size.0 / design.size.1;
         let (back, again) = self.card_steps();
         let faint = |button: Stateful<Div>, on: bool| button.when(!on, |d| d.opacity(0.4));
         let head = row()
@@ -64,12 +65,18 @@ impl Station {
             .gap(px(tight(8.0)))
             .whitespace_nowrap()
             .children((shown == Shown::Wide).then(|| {
-                bold("Card editor")
-                    .text_size(px(letters(26.0)))
-                    .line_height(px(wide(32.0)))
-                    .text_color(rgb(hue().text_strong))
+                bold(match design.shelf {
+                    Shelf::Cards => "Card editor",
+                    Shelf::Pictures => "Template editor",
+                })
+                .text_size(px(letters(26.0)))
+                .line_height(px(wide(32.0)))
+                .text_color(rgb(hue().text_strong))
             }))
-            .children(self.info("Card editor", cx))
+            .children(match design.shelf {
+                Shelf::Cards => self.info("Card editor", cx),
+                Shelf::Pictures => self.info("Template editor", cx),
+            })
             .child(div().flex_1())
             .child(faint(
                 pictured("undo", "prev", "Undo", false)
@@ -87,10 +94,10 @@ impl Station {
         let room = height - head_height() - gap - 30.0;
         let (wide_card, high) = match shown {
             Shown::Wide => (width - wide(LIST) - wide(SIDE) - 4.0 * gap, room),
-            Shown::Flat => ((width * 0.55).min(room * SIZE.0 / SIZE.1), room),
+            Shown::Flat => ((width * 0.55).min(room * shape), room),
             Shown::Upright => (width - 2.0 * gap, height * 0.42),
         };
-        let wide_card = wide_card.min(high * SIZE.0 / SIZE.1).max(120.0).floor();
+        let wide_card = wide_card.min(high * shape).max(120.0).floor();
         let picture = self.card_canvas(&design, wide_card, cx);
         let content = match shown {
             Shown::Wide => {
@@ -105,7 +112,10 @@ impl Station {
                 let upright = shown == Shown::Upright;
                 let pages = Self::segments(
                     "editor pages",
-                    [(0, "Card"), (1, "Designs")],
+                    match design.shelf {
+                        Shelf::Cards => [(0, "Card"), (1, "Designs")],
+                        Shelf::Pictures => [(0, "Picture"), (1, "Templates")],
+                    },
                     Some(self.cards.page),
                     cx,
                     |s, page| s.cards.page = page,
@@ -159,7 +169,7 @@ impl Station {
     ) -> Div {
         let (picture, _) = self.card_with(design, width, self.editor_facts());
         let area = self.cards.area.clone();
-        let scale = width / SIZE.0;
+        let scale = width / design.size.0;
         let press = cx.listener(|this, event: &MouseDownEvent, _, cx| {
             this.press_card(event.position);
             cx.notify();
@@ -190,7 +200,7 @@ impl Station {
         });
         let (across, down) = self.cards.guides;
         let guide = || div().absolute().bg(rgb(0xe4351b));
-        let height = width * SIZE.1 / SIZE.0;
+        let height = width * design.size.1 / design.size.0;
         column()
             .flex_none()
             .items_center()
@@ -223,8 +233,14 @@ impl Station {
             )
             .child(
                 dim(match self.cards.selected {
+                    _ if touch() && design.shelf == Shelf::Pictures => {
+                        "Touch something on the picture to move or change it."
+                    }
                     _ if touch() => "Touch something on the card to move or change it.",
                     Some(_) => "Drag to move, pull the corner to change the size.",
+                    None if design.shelf == Shelf::Pictures => {
+                        "Click something on the picture to move or change it."
+                    }
                     None => "Click something on the card to move or change it.",
                 })
                 .truncate()
@@ -258,9 +274,13 @@ impl Station {
         let count = ((width / 170.0) as usize).max(1);
         let inner = width - 24.0;
         let small_card = ((inner - 10.0 * (count - 1) as f32) / count as f32 - 6.0).floor();
-        let contact = self.card_contact();
+        let facts = self.editor_facts();
+        let facts = match self.cards.shelf {
+            Shelf::Cards => self.card_facts(&self.card_contact()),
+            Shelf::Pictures => facts,
+        };
         // The own ones first, because a new one has to be seen.
-        let mut designs = card::designs();
+        let mut designs = self.cards.shelf.designs();
         designs.sort_by_key(|d| d.is_built_in());
         let cards = designs.into_iter().map(|design| {
             let on = design.name == chosen.name;
@@ -276,7 +296,7 @@ impl Station {
                         .p(px(1.0))
                         .border_2()
                         .border_color(rgb(if on { hue().selected } else { hue().panel }))
-                        .child(self.card_in(&design, small_card, &contact)),
+                        .child(self.card_with(&design, small_card, facts.clone()).0),
                 )
                 .child(
                     div()
@@ -307,7 +327,16 @@ impl Station {
                 .child(
                     chip("design folder", "Open folder", false)
                         .on_click(Self::act(cx, |s| s.cards.open_folder = true)),
-                ),
+                )
+                .children((self.cards.shelf == Shelf::Pictures).then(|| {
+                    chip("load design", "Load a file", false)
+                        .on_click(Self::act(cx, |s| s.file_wish = Some(FileWish::Template)))
+                }))
+                .children((self.cards.shelf == Shelf::Pictures).then(|| {
+                    chip("save design", "Save as a file", false).on_click(Self::act(cx, |s| {
+                        s.file_wish = Some(FileWish::SaveTemplate)
+                    }))
+                })),
             );
         let list = self.scrolls(
             "designs",
@@ -331,7 +360,13 @@ impl Station {
             .w(px(width))
             .p(px(10.0))
             .gap(px(tight(8.0)))
-            .child(self.label("Designs", "Card designs", cx).flex_none())
+            .child(
+                match self.cards.shelf {
+                    Shelf::Cards => self.label("Designs", "Card designs", cx),
+                    Shelf::Pictures => self.label("Templates", crate::sstv_templates::TEMPLATE, cx),
+                }
+                .flex_none(),
+            )
             .child(column().flex_1().min_h_0().child(list))
             .child(deeds)
     }
@@ -373,19 +408,35 @@ impl Station {
         let mut add = |name: &'static str, run: fn(&mut Self)| {
             chip(name, name, false).on_click(Self::act(cx, run))
         };
-        let new = [
+        let picture = |s: &mut Self| {
+            s.cards.picture_for = None;
+            s.file_wish = Some(FileWish::CardPicture);
+        };
+        let is_card = design.shelf == Shelf::Cards;
+        // A frame with the same distance to every edge.
+        let mut new = vec![
             add("Text", |s| s.add_text("Text")),
-            add("Picture", |s| {
-                s.cards.picture_for = None;
-                s.file_wish = Some(FileWish::CardPicture);
-            }),
+            add("Picture", picture),
             add("Line", |s| s.add_shape(None, (600.0, 4.0))),
             add("Area", |s| s.add_shape(None, (500.0, 200.0))),
-            add("Frame", |s| s.add_shape(Some(5.0), (1320.0, 820.0))),
-            add("World map", |s| s.add_art(Art::Map)),
-            add("Morse code", |s| s.add_art(Art::Morse)),
-            add("Earth", |s| s.add_art(Art::Earth)),
+            add("Frame", |s| {
+                let (wide, high) = s.edited_design().size;
+                s.add_shape(Some(5.0), (wide - 80.0, high - 80.0));
+            }),
+            add("Circle", Self::add_circle),
         ];
+        if is_card {
+            new.extend([
+                add("World map", |s| s.add_art(Art::Map)),
+                add("Morse code", |s| s.add_art(Art::Morse)),
+                add("Earth", |s| s.add_art(Art::Earth)),
+            ]);
+        } else {
+            new.extend([
+                add("Received picture", Self::add_received),
+                add("Scale of grays", Self::add_grays),
+            ]);
+        }
         let own = OWN.map(|(name, _, example)| self.named_field(name, name, example, cx));
         let parts = design.parts.iter().enumerate().rev().map(|(i, part)| {
             row()
@@ -400,22 +451,58 @@ impl Station {
                 .on_click(Self::act(cx, move |s| s.select_part(Some(i))))
         });
         let parts: Vec<_> = parts.collect();
-        vec![
+        let mut all: Vec<Div> = Vec::new();
+        if !is_card {
+            all.extend(self.template_preview(cx).into_iter().flatten());
+        }
+        all.extend([
             self.label("Add", "Card parts", cx),
             wrap(new),
-            self.label("Add from the contact", "Card fields", cx),
+            match is_card {
+                true => self.label("Add from the contact", "Card fields", cx),
+                false => self.label("Add from the contact", "Template fields", cx),
+            },
             self.field_chips(cx),
             self.label("Background", COLOR, cx),
             self.color_choice(design, cx),
-            self.label("About you", "Card about you", cx),
-            column().gap(px(tight(7.0))).children(own),
-            self.label("On this card", "Card list", cx),
+            self.ramp_choice(design.ramp, cx),
+        ]);
+        if is_card {
+            all.extend([
+                self.label("About you", "Card about you", cx),
+                column().gap(px(tight(7.0))).children(own),
+            ]);
+        }
+        all.extend([
+            match is_card {
+                true => self.label("On this card", "Card list", cx),
+                false => self.label("On this picture", "Card list", cx),
+            },
             column().children(parts),
-        ]
+        ]);
+        all
+    }
+
+    /// Whether a surface goes over into a second color, and in which direction.
+    fn ramp_choice(&self, ramp: Option<Ramp>, cx: &mut Context<Self>) -> Div {
+        let ways = [
+            ("one color", "One color", None),
+            ("down", "Changes downwards", Some(false)),
+            ("across", "Changes sideways", Some(true)),
+        ];
+        let now = ramp.map(|r| r.across);
+        wrap(ways.map(|(id, name, way)| {
+            chip(id, name, now == way).on_click(Self::act(cx, move |s| {
+                s.change_ramp(|ramp, color| {
+                    let to = ramp.map_or(color >> 1 & 0x7f7f7f, |r| r.to);
+                    *ramp = way.map(|across| Ramp { to, across });
+                })
+            }))
+        }))
     }
 
     fn field_chips(&self, cx: &mut Context<Self>) -> Div {
-        wrap(FIELDS.map(|(field, name)| {
+        wrap(self.cards.shelf.fields().iter().map(|&(field, name)| {
             chip(field, name, false)
                 .h(px(tight(34.0)))
                 .px(px(tight(10.0)))
@@ -478,7 +565,12 @@ impl Station {
                             })
                         },
                     )),
+                    chip("round", "Round", shape.round)
+                        .on_click(Self::act(cx, |s| s.change_shape(|b| b.round = !b.round))),
                 ]));
+                if shape.line.is_none() && !shape.fade {
+                    all.push(self.ramp_choice(shape.ramp, cx));
+                }
                 if let Some(line) = shape.line {
                     all.push(
                         self.stepper("Thickness", format!("{line:.0}"), cx, |s, more| {
@@ -508,6 +600,9 @@ impl Station {
                     "JPEG or PNG. The picture fills its place; what does not fit is cut off.",
                 ));
             }
+            Kind::Received => all.push(dim(
+                "The picture that was received last stands here, or the saved one that is open. Without one this place stays empty.",
+            )),
             Kind::Art(..) => {}
         }
         if !paints(design, self.cards.selected).is_empty() {
@@ -520,6 +615,11 @@ impl Station {
                 s.scale_part(if more { 1.05 } else { 1.0 / 1.05 })
             }));
         }
+        all.push(
+            self.stepper("Turned", format!("{:.0}°", part.turn), cx, |s, more| {
+                s.turn_part(if more { 2.0 } else { -2.0 });
+            }),
+        );
         all.push(self.label("Order", "Card order", cx));
         all.push(wrap([
             chip("to front", "To the front", false).on_click(Self::act(cx, |s| s.order_part(true))),
@@ -528,7 +628,10 @@ impl Station {
             chip("delete part", "Delete", false).on_click(Self::act(cx, Self::delete_part)),
         ]));
         if part.is_text() {
-            all.push(self.label("Insert from the contact", "Card fields", cx));
+            all.push(match design.shelf {
+                Shelf::Cards => self.label("Insert from the contact", "Card fields", cx),
+                Shelf::Pictures => self.label("Insert from the contact", "Template fields", cx),
+            });
             all.push(self.field_chips(cx));
         }
         all
@@ -572,6 +675,15 @@ impl Station {
                 s.choose_paint(0);
             })),
         );
+        let edge = text.edge.is_some();
+        styles.push(
+            chip("outline", "Outline", edge).on_click(Self::act(cx, move |s| {
+                s.change_text("outline", |t| {
+                    t.edge = if edge { None } else { Some(0x161616) }
+                });
+                s.choose_paint(0);
+            })),
+        );
         let sides = Self::segments(
             "sides",
             [
@@ -605,12 +717,13 @@ impl Station {
                 },
             ),
             self.stepper("Widest", widest, cx, |s, more| {
+                let whole = s.edited_design().size.0;
                 s.change_text("widest", |t| {
                     t.fit = match (t.fit, more) {
                         (None, true) => None,
-                        (None, false) => Some(SIZE.0 - 40.0),
+                        (None, false) => Some(whole - 40.0),
                         // Wider than the card is no limit.
-                        (Some(f), true) if f + 40.0 >= SIZE.0 => None,
+                        (Some(f), true) if f + 40.0 >= whole => None,
                         (Some(f), true) => Some(f + 40.0),
                         (Some(f), false) => Some((f - 40.0).max(60.0)),
                     }
@@ -625,7 +738,7 @@ impl Station {
         let chosen = self.cards.paint.min(paints.len().saturating_sub(1));
         let now = paints.get(chosen).map(|p| p.1);
         let names = (paints.len() > 1).then(|| {
-            wrap(paints.iter().enumerate().map(|(i, (name, _))| {
+            wrap(paints.iter().enumerate().map(|(i, (name, ..))| {
                 chip(("paint", i), *name, i == chosen)
                     .on_click(Self::act(cx, move |s| s.choose_paint(i)))
             }))
@@ -636,7 +749,7 @@ impl Station {
                 Kind::Text(t) => colors.push(t.color),
                 Kind::Box(b) => colors.push(b.color),
                 Kind::Art(_, own) => colors.extend(own),
-                Kind::Picture(_) => {}
+                Kind::Picture(_) | Kind::Received => {}
             }
         }
         colors.extend(COLORS.map(|c| c.0));

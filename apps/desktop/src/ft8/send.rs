@@ -198,7 +198,7 @@ impl Station {
 
     /// Looks for a place in which nobody was heard in the last minute.
     pub fn find_ft8_tone(&mut self) {
-        let recent = now() - 60.0;
+        let recent = self.true_now() - 60.0;
         let heard = self.ft8.heard.iter().rev();
         let used: Vec<f64> = heard
             .take_while(|h| h.start > recent)
@@ -280,7 +280,7 @@ impl Station {
         let way = self.ft8_way();
         self.stop_ft8();
         if way == Way::Radio {
-            self.tune_radio_for_ft8(dial + self.ft8_shift())?;
+            self.tune_radio_for_ft8(dial + self.ft8_shift() - self.lift())?;
         }
         if !self.is_on(READ) {
             self.read_ft8();
@@ -294,7 +294,7 @@ impl Station {
                 .0
                 .is_multiple_of(2),
             None => {
-                let (number, into) = slot_at(protocol, now());
+                let (number, into) = slot_at(protocol, self.true_now());
                 let is_late = into > START;
                 (number + u64::from(is_late)).is_multiple_of(2)
             }
@@ -339,8 +339,9 @@ impl Station {
     /// As if the message that is being sent should have ended long ago.
     #[cfg(test)]
     pub fn delay_ft8(&mut self) {
+        let time = self.true_now();
         let run = self.ft8.sending.run.as_mut().unwrap();
-        run.out = Some(now() - 2.0 * LATE);
+        run.out = Some(time - 2.0 * LATE);
     }
 
     /// Ends what is being sent now, on whichever way it is.
@@ -409,7 +410,7 @@ impl Station {
 
     /// Sends what is next when its slot begins. Runs with every tick.
     pub(super) fn follow_ft8_sending(&mut self) {
-        let time = now();
+        let time = self.true_now();
         let (reads, way) = (self.is_on(READ), self.ft8_way());
         let (dial, protocol) = (self.ft8_dial(), self.ft8_protocol());
         let busy = self.is_testing() || self.is_over();
@@ -501,12 +502,14 @@ impl Station {
 
     /// Sends with the transceiver. If there is no time to key it before the signal has to begin, the beginning is missing.
     fn send_ft8_over(&mut self, whole: Vec<f32>, into: f64) -> Result<(), String> {
-        let dial = self.ft8_dial().ok_or("Connect a radio first")? + self.ft8_shift();
+        let dial = self.ft8_dial().ok_or("Connect a radio first")?;
+        let dial = dial + self.ft8_shift() - self.lift();
         let there = self.transceiver_hz();
         if there.is_none_or(|hz| (hz - dial).abs() > NEAR) {
             return Err("The transceiver is on another frequency than the receiver".into());
         }
         let late = (into + KEYED - START).max(0.0);
+        // By the clock of this device, which the sound goes by.
         let at = now() - into + START + late;
         // No silence before it: the radio begins at the right moment.
         let sound = part(&whole, START - LEAD + late);
@@ -536,7 +539,7 @@ impl Station {
             };
             return [message, format!("{how} now, at {tone}")];
         }
-        let (number, into) = slot_at(run.protocol, now());
+        let (number, into) = slot_at(run.protocol, self.true_now());
         let is_ours = number.is_multiple_of(2) == run.even && into < waits(run.protocol).1;
         let slots = match number.is_multiple_of(2) == run.even {
             _ if is_ours && run.last != Some(number) => 0.0,

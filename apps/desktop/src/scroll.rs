@@ -23,7 +23,7 @@ const WIDE: f32 = 7.0;
 pub struct Scrolled(RefCell<HashMap<SharedString, ScrollHandle>>);
 
 impl Scrolled {
-    fn of(&self, name: impl Into<SharedString>) -> ScrollHandle {
+    pub fn of(&self, name: impl Into<SharedString>) -> ScrollHandle {
         self.0.borrow_mut().entry(name.into()).or_default().clone()
     }
 }

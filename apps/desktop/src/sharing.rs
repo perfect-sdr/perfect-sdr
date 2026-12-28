@@ -57,6 +57,13 @@ impl Station {
     pub fn choose_shared_radio(&mut self) -> bool {
         let device = self.current().filter(|r| !r.is_sample()).map(|r| r.device);
         let address = device.map(|d| self.address(d).to_string());
+        if address
+            .as_deref()
+            .is_some_and(crate::sound_card::is_address)
+        {
+            self.say("The sound card of a transceiver cannot be shared from here");
+            return false;
+        }
         let address = address.filter(|a| !a.trim().is_empty() && !is_remote(a));
         let found = address.is_some();
         match address {

@@ -539,7 +539,6 @@ impl Station {
             let set = (self.value(Slider::Floor), self.value(Slider::Contrast));
             r.scope.borrow().colors(set.0, set.1)
         });
-        let rows = 1.0 / self.row_time().as_secs_f64();
         let floor = minus(format!("{floor:.0} {unit}"));
         let layouts = [
             (Layout::Stacked, "Stacked"),
@@ -578,7 +577,6 @@ impl Station {
                 format!("{contrast:.0} dB"),
                 cx,
             ))
-            .child(self.slide_row("Speed", Slider::Speed, format!("{rows:.0} / s"), cx))
             .when(self.radios.len() > 1, |d| {
                 let choice = Self::segments("layouts", layouts, layout, cx, Self::arrange);
                 d.child(choice.bg(rgb(hue().panel)))
@@ -588,6 +586,7 @@ impl Station {
                     .child(self.option_row("Signal", "Signal display", cx))
                     .child(self.option_row("Colors", "Colors", cx))
                     .children(switches)
+                    .children(self.waterfall_rows(cx))
                     .child(further("Layouts and own windows", cx, |s| {
                         s.tablet.open(Sheet::Windows)
                     }))
@@ -694,7 +693,7 @@ impl Station {
 
     /// Bands and services, one click away.
     pub(super) fn band_chips(&self, cx: &mut Context<Self>) -> Div {
-        let tuned = self.receiver().map(|r| r.frequency);
+        let tuned = self.receiver().map(|r| r.frequency + self.lift());
         let bands = |count, all: &[(&'static str, f64, Mode)], cx: &mut Context<Self>| {
             let chips = all.iter().map(|&(name, mhz, mode)| {
                 let hz = (mhz * 1e6).round();

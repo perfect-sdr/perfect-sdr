@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 
-//! Tells PSK Reporter who was heard. The site shows on a map how far everybody is received.
+//! Tells PSK Reporter who was heard in FT8, in the text modes and in Morse code. The site shows on a map how far everybody is received.
 //!
 //! A report is a packet of IPFIX (RFC 5101) as <https://pskreporter.info/pskdev.html> describes it: what the records look
 //! like, who receives, and who was heard.
@@ -32,6 +32,8 @@ const WAITING: usize = 500;
 const ENTERPRISE: u32 = 30_351;
 const RECEIVER: u16 = 0x9992;
 const SENDER: u16 = 0x9993;
+/// The same without the strength, which not every decoder knows.
+const UNMEASURED: u16 = 0x9994;
 /// A text of any length.
 const TEXT: u16 = 0xffff;
 
@@ -42,9 +44,10 @@ pub struct Spot {
     pub grid: String,
     /// In Hz.
     pub frequency: f64,
-    pub snr: f32,
-    pub mode: &'static str,
-    /// The beginning of the slot, in seconds since 1970.
+    pub snr: Option<f32>,
+    /// As ADIF calls it.
+    pub mode: String,
+    /// The beginning of the slot, or when it was read, in seconds since 1970.
     pub time: f64,
 }
 
@@ -61,7 +64,7 @@ pub struct Reports {
     next: Option<Instant>,
     pub wait: Duration,
     waiting: Vec<Spot>,
-    /// When each station was told last on each band.
+    /// When each station was told last on each band in each mode.
     told: HashMap<(String, String), f64>,
     socket: Option<Arc<UdpSocket>>,
     /// Tells the packets of this start of the app from others.
@@ -143,26 +146,30 @@ fn packet(own: &Own, spots: &[Spot], now: f64, sequence: u32, id: u32, forms: bo
         // Callsign, frequency, strength, mode, how it is known and place; the time is a usual field of IPFIX.
         let fields = [(1, TEXT), (5, 5), (6, 1), (10, TEXT), (11, 1), (3, TEXT)];
         content.extend(form(2, SENDER, &fields, &[0, 150, 0, 4]));
+        let fields = [(1, TEXT), (5, 5), (10, TEXT), (11, 1), (3, TEXT)];
+        content.extend(form(2, UNMEASURED, &fields, &[0, 150, 0, 4]));
     }
     let mut receiver = Vec::new();
     text(&mut receiver, &own.call);
     text(&mut receiver, &own.grid);
     text(&mut receiver, &format!("Perfect SDR {}", crate::VERSION));
     content.extend(part(RECEIVER, receiver));
-    let mut senders = Vec::new();
-    for spot in spots {
-        text(&mut senders, &spot.call);
-        // Four bytes would end at 4.3 GHz.
-        senders.extend(&(spot.frequency.max(0.0) as u64).to_be_bytes()[3..]);
-        senders.push(spot.snr.round() as i8 as u8);
-        text(&mut senders, spot.mode);
-        // Found by a program.
-        senders.push(1);
-        text(&mut senders, &spot.grid);
-        senders.extend((spot.time as u32).to_be_bytes());
-    }
-    if !spots.is_empty() {
-        content.extend(part(SENDER, senders));
+    for kind in [SENDER, UNMEASURED] {
+        let mut senders = Vec::new();
+        for spot in spots.iter().filter(|s| s.snr.is_some() == (kind == SENDER)) {
+            text(&mut senders, &spot.call);
+            // Four bytes would end at 4.3 GHz.
+            senders.extend(&(spot.frequency.max(0.0) as u64).to_be_bytes()[3..]);
+            senders.extend(spot.snr.map(|snr| snr.round() as i8 as u8));
+            text(&mut senders, &spot.mode);
+            // Found by a program.
+            senders.push(1);
+            text(&mut senders, &spot.grid);
+            senders.extend((spot.time as u32).to_be_bytes());
+        }
+        if !senders.is_empty() {
+            content.extend(part(kind, senders));
+        }
     }
     let mut all = 10u16.to_be_bytes().to_vec();
     all.extend((content.len() as u16 + 16).to_be_bytes());
@@ -176,7 +183,7 @@ fn packet(own: &Own, spots: &[Spot], now: f64, sequence: u32, id: u32, forms: bo
 impl Reports {
     /// Notes somebody for the next packet, unless the station was told not long ago.
     pub fn add(&mut self, spot: Spot, band: &str) {
-        let key = (spot.call.clone(), band.to_string());
+        let key = (spot.call.clone(), format!("{band} {}", spot.mode));
         let is_new = self
             .told
             .get(&key)
@@ -184,16 +191,32 @@ impl Reports {
         if is_new && self.waiting.len() < WAITING {
             self.told.insert(key, spot.time);
             self.waiting.push(spot);
+        } else if !spot.grid.is_empty() {
+            // Many say only later where they are.
+            let same = |s: &&mut Spot| s.call == spot.call && s.grid.is_empty();
+            for waiting in self.waiting.iter_mut().filter(same) {
+                waiting.grid = spot.grid.clone();
+            }
         }
     }
 
-    /// Forgets what was not sent yet.
-    pub fn clear(&mut self) {
-        self.waiting.clear();
-        self.told.clear();
-        self.next = None;
+    /// Forgets what was not sent yet and is not wanted any more.
+    pub fn keep(&mut self, wanted: impl Fn(&Spot) -> bool) {
+        let before = self.waiting.len();
+        let told = &mut self.told;
+        self.waiting.retain(|spot| {
+            let stays = wanted(spot);
+            if !stays {
+                told.retain(|(call, _), _| *call != spot.call);
+            }
+            stays
+        });
+        if before > 0 && self.waiting.is_empty() {
+            self.next = None;
+        }
     }
 
+    #[cfg(test)]
     pub fn waiting(&self) -> usize {
         self.waiting.len()
     }
@@ -283,7 +306,7 @@ pub mod tests {
                 match kind {
                     2 | 3 => self.learn(kind, content),
                     RECEIVER => receiver = self.records(kind, content).remove(0),
-                    _ => heard = self.records(kind, content),
+                    _ => heard.extend(self.records(kind, content)),
                 }
             }
             (receiver, heard)
@@ -342,8 +365,8 @@ pub mod tests {
             call: call.into(),
             grid: "JO62".into(),
             frequency: 14_075_234.0,
-            snr: -12.4,
-            mode: "FT8",
+            snr: Some(-12.4),
+            mode: "FT8".into(),
             time,
         }
     }
@@ -385,6 +408,17 @@ pub mod tests {
         assert_eq!(heard[0][&10], b"FT8");
         assert_eq!(heard[0][&11], [1]);
         assert_eq!(heard[1][&150], (1_800_000_015u32).to_be_bytes());
+        // A text has no strength, and its own form.
+        let text = Spot {
+            snr: None,
+            mode: "PSK31".into(),
+            ..spots[0].clone()
+        };
+        let mixed = [text, spots[1].clone()];
+        let (_, heard) = site.read(&packet(&own(), &mixed, 1.8e9, 0, 7, true));
+        assert_eq!((heard.len(), &heard[1][&1][..]), (2, &b"Q1ABC"[..]));
+        assert_eq!(heard[1][&10], b"PSK31");
+        assert!(!heard[1].contains_key(&6) && heard[0].contains_key(&6));
         // Later packets come without the forms.
         let (_, heard) = site.read(&packet(&own(), &all[..1], 1.8e9, 3, 7, false));
         assert_eq!(heard[0][&1], b"Q1ABC");
@@ -420,6 +454,25 @@ pub mod tests {
         assert_eq!(packet[8..12], [0, 0, 0, 2]);
         assert_eq!(first, second);
         assert_eq!((reports.sent, reports.problem()), (3, None));
+    }
+
+    #[test]
+    fn what_is_not_wanted_any_more_is_not_sent() {
+        let mut reports = Reports::default();
+        let mut text = spot("Q2DEF", 1.8e9);
+        (text.mode, text.grid) = ("PSK31".into(), String::new());
+        reports.add(spot("Q1ABC", 1.8e9), "20m");
+        reports.add(text.clone(), "20m");
+        // The place comes later, but the station is told only once.
+        text.grid = "KN41".into();
+        reports.add(text, "20m");
+        assert_eq!(reports.waiting(), 2);
+        assert_eq!(reports.waiting[1].grid, "KN41");
+        reports.keep(|s| s.mode == "PSK31");
+        assert_eq!(reports.waiting(), 1);
+        reports.keep(|_| false);
+        reports.add(spot("Q1ABC", 1.8e9), "20m");
+        assert_eq!(reports.waiting(), 1);
     }
 
     #[test]

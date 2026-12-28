@@ -18,7 +18,7 @@ use perfect_sdr_logbook::{
     Card, Contact as Entry, Fields, LOGBOOK, Restore, Store, adif, fields, label, new_id,
 };
 
-use crate::card::{Design, Facts};
+use crate::card::{Design, Facts, Shelf};
 use crate::cluster::deeds::SpotFile;
 use crate::cluster::ways::AlarmFile;
 use crate::files::{self, Folder};
@@ -391,6 +391,19 @@ pub enum FileWish {
     MapPicture,
     /// For SSTV.
     PictureToSend,
+    /// For the field of the digital modes and Morse code.
+    TextToSend,
+    /// For the waterfall.
+    Colors,
+    /// Sets of macros from a file.
+    LoadMacros,
+    /// The set of macros that is in use.
+    SaveMacros,
+    /// The folder of the received pictures.
+    PictureFolder,
+    /// A template for pictures, to take it over, and where a copy of the chosen one goes.
+    Template,
+    SaveTemplate,
     /// The list of DX spots or its filters.
     Spots(SpotFile),
     /// The alarms for DX spots, or a sound for one.
@@ -420,11 +433,15 @@ pub enum Ask {
     DeleteContact(String),
     DeleteMemory(String),
     DeleteRecording(PathBuf),
+    DeleteCardDesign(Shelf, String),
+    /// The set in use.
+    DeleteMacroSet,
+    /// All macros become those that come with the app.
+    ResetMacros,
     /// A file at the chosen station.
     DeleteAway(String),
     /// Somebody who has access to the chosen station.
     RemovePerson(String),
-    DeleteCardDesign(String),
     RemoveCallsign(String),
     SaveCards,
     PrintCards,
@@ -600,7 +617,7 @@ impl Station {
         entry.set("QSO_DATE", &today());
         entry.set("TIME_ON", &clock().replace(':', ""));
         if let Some(rx) = self.receiver() {
-            entry.set_mode(rx.mode.label());
+            entry.set_mode(&self.logged_mode(rx));
             entry.set_frequency(self.on_air(rx));
         }
         entry.set("STATION_CALLSIGN", &self.text("Callsign").to_uppercase());
@@ -682,6 +699,7 @@ impl Station {
                 }
                 entry.set_sent_frequency(number.map(|n| n * 1e6));
             }
+            self.hand_over_more(&mut entry);
             self.save_groups(&mut entry)?;
             if changed.is_none() {
                 self.note_satellite(&mut entry);
@@ -820,9 +838,21 @@ impl Station {
                 ),
                 "Remove",
             ),
-            Some(Ask::DeleteCardDesign(name)) => (
+            Some(Ask::DeleteCardDesign(Shelf::Pictures, name)) => (
+                format!("Delete the template {name}? It cannot be brought back."),
+                "Delete",
+            ),
+            Some(Ask::DeleteCardDesign(Shelf::Cards, name)) => (
                 format!("Delete the card design {name}? It cannot be brought back."),
                 "Delete",
+            ),
+            Some(Ask::DeleteMacroSet) => (
+                format!("Delete the set {} with all its macros?", self.macro_set_name()),
+                "Delete",
+            ),
+            Some(Ask::ResetMacros) => (
+                "Bring back the macros that came with the app? Your own sets stay, and sets with the names General, Contests and Morse code become as they were at the start.".into(),
+                "Bring back",
             ),
             Some(Ask::RemoveCallsign(id)) => {
                 let own = self.own_callsigns().into_iter().find(|o| o.id == *id);
@@ -916,9 +946,13 @@ impl Station {
             Some(Ask::DeleteContact(id)) => self.delete_contact(&id),
             Some(Ask::DeleteMemory(id)) => self.delete_memory(&id),
             Some(Ask::DeleteRecording(path)) => self.delete_recording(&path),
+            Some(Ask::DeleteCardDesign(shelf, name)) => {
+                self.with_shelf(shelf, |s| s.delete_design(&name))
+            }
+            Some(Ask::DeleteMacroSet) => self.delete_macro_set(),
+            Some(Ask::ResetMacros) => self.reset_macros(),
             Some(Ask::DeleteAway(name)) => self.delete_away(&name),
             Some(Ask::RemovePerson(name)) => self.remove_person(&name),
-            Some(Ask::DeleteCardDesign(name)) => self.delete_design(&name),
             Some(Ask::RemoveCallsign(id)) => self.remove_callsign(&id),
             Some(Ask::SaveCards) => self.save_cards(cx),
             Some(Ask::PrintCards) => self.print_cards(cx),
@@ -1074,13 +1108,31 @@ impl Station {
             | FileWish::CardPicture
             | FileWish::MapPicture
             | FileWish::Callbook
-            | FileWish::PictureToSend
             | FileWish::HandheldImport
             | FileWish::OrbitFile
+            | FileWish::Tqsl
             | FileWish::LoadRadioLayout
-            | FileWish::Tqsl => choose(Choice::Open),
+            | FileWish::Colors
+            | FileWish::PictureToSend
+            | FileWish::TextToSend
+            | FileWish::LoadMacros
+            | FileWish::Template => choose(Choice::Open),
+            FileWish::SyncFolder | FileWish::PictureFolder | FileWish::OrbitFolder => {
+                choose(Choice::Folder)
+            }
+            FileWish::SaveMacros => {
+                let path = std::env::temp_dir().join(self.macros_file_name());
+                self.save_macros_to(&path)?;
+                self.choosing = Some((wish, "The macros are saved".into()));
+                choose(Choice::Save(&path))
+            }
+            FileWish::SaveTemplate => {
+                let path = std::env::temp_dir().join(self.template_file_name());
+                self.write_template(&path)?;
+                self.choosing = Some((wish, "The template is saved".into()));
+                choose(Choice::Save(&path))
+            }
             FileWish::OrbitText => Ok(()),
-            FileWish::SyncFolder | FileWish::OrbitFolder => choose(Choice::Folder),
             FileWish::Alarms(AlarmFile::Save) => {
                 let path = std::env::temp_dir().join("alarms.toml");
                 self.save_alarms(&path)?;
@@ -1137,9 +1189,17 @@ impl Station {
             FileWish::Export
             | FileWish::HandheldExport
             | FileWish::Table
+            | FileWish::SaveMacros
+            | FileWish::SaveTemplate
             | FileWish::SaveRadioLayout => {
                 self.tell(Ok(done));
             }
+            FileWish::LoadMacros => {
+                let result = self.load_macros_from(&path);
+                self.tell(result);
+            }
+            FileWish::Template => self.load_template(&path),
+            FileWish::PictureFolder => self.use_picture_folder(&path),
             FileWish::LoadRadioLayout => {
                 let result = self.load_layout_file(&path);
                 self.tell(result);
@@ -1154,7 +1214,15 @@ impl Station {
                 let result = self.picture_to_send(&path);
                 self.or_say(result);
             }
+            FileWish::TextToSend => {
+                let result = self.use_text_file(&path);
+                self.or_say(result);
+            }
             FileWish::SyncFolder => self.use_sync_folder(&path),
+            FileWish::Colors => {
+                let result = self.open_colors(&path);
+                self.tell(result);
+            }
             FileWish::Spots(SpotFile::LoadFilters) => {
                 let result = self.read_spot_file(&path);
                 self.tell(result);
@@ -1180,6 +1248,7 @@ impl Station {
     /// A file with contacts was chosen.
     fn read_chosen(&mut self, wish: FileWish, path: &Path) {
         let result = match wish {
+            FileWish::Colors => self.open_colors(path),
             FileWish::HandheldImport => self.import_handheld(path),
             FileWish::RestoreExactly => return self.ask(Ask::Restore(path.into())),
             FileWish::Restore => self.restore_file(path, Restore::Missing),
@@ -1209,6 +1278,7 @@ impl Station {
             FileWish::Import
             | FileWish::Restore
             | FileWish::RestoreExactly
+            | FileWish::Colors
             | FileWish::HandheldImport => {
                 let paths = cx.prompt_for_paths(PathPromptOptions {
                     files: true,
@@ -1216,6 +1286,7 @@ impl Station {
                     multiple: false,
                     prompt: Some(t(match wish {
                         FileWish::Import | FileWish::HandheldImport => "Import",
+                        FileWish::Colors => "Open",
                         _ => "Restore",
                     })),
                 });
@@ -1243,18 +1314,23 @@ impl Station {
             | FileWish::MapPicture
             | FileWish::PictureToSend
             | FileWish::OrbitFile
-            | FileWish::Tqsl => {
+            | FileWish::Tqsl
+            | FileWish::TextToSend
+            | FileWish::Template => {
                 let plays = matches!(wish, FileWish::Recording);
+                let prompt = match wish {
+                    FileWish::Recording => "Play",
+                    FileWish::TextToSend => "Use this text",
+                    FileWish::Template => "Load",
+                    FileWish::Tqsl => "Use this program",
+                    FileWish::OrbitFile => "Add file",
+                    _ => "Use this picture",
+                };
                 let paths = cx.prompt_for_paths(PathPromptOptions {
                     files: true,
                     directories: false,
                     multiple: false,
-                    prompt: Some(t(match wish {
-                        FileWish::Recording => "Play",
-                        FileWish::Tqsl => "Use this program",
-                        FileWish::OrbitFile => "Add file",
-                        _ => "Use this picture",
-                    })),
+                    prompt: Some(t(prompt)),
                 });
                 cx.spawn(async move |this, cx| {
                     let chosen = paths.await;
@@ -1274,6 +1350,13 @@ impl Station {
                                 Some(path) if wish == FileWish::PictureToSend => {
                                     let result = this.picture_to_send(path);
                                     this.or_say(result);
+                                }
+                                Some(path) if wish == FileWish::TextToSend => {
+                                    let result = this.use_text_file(path);
+                                    this.or_say(result);
+                                }
+                                Some(path) if wish == FileWish::Template => {
+                                    this.load_template(path)
                                 }
                                 Some(path) => this.use_picture(path),
                                 None => {}
@@ -1310,7 +1393,7 @@ impl Station {
                 })
                 .detach();
             }
-            FileWish::SyncFolder | FileWish::OrbitFolder => {
+            FileWish::SyncFolder | FileWish::PictureFolder | FileWish::OrbitFolder => {
                 let paths = cx.prompt_for_paths(PathPromptOptions {
                     files: false,
                     directories: true,
@@ -1325,7 +1408,10 @@ impl Station {
                                 Some(path) if wish == FileWish::OrbitFolder => {
                                     this.use_orbit_folder(path)
                                 }
-                                Some(path) => this.use_sync_folder(path),
+                                Some(path) if wish == FileWish::SyncFolder => {
+                                    this.use_sync_folder(path);
+                                }
+                                Some(path) => this.use_picture_folder(path),
                                 None => {}
                             },
                             Ok(Err(e)) => this.say(format!(
@@ -1333,6 +1419,49 @@ impl Station {
                             )),
                             _ => return,
                         }
+                        cx.notify();
+                    });
+                })
+                .detach();
+            }
+            FileWish::LoadMacros => {
+                let paths = cx.prompt_for_paths(PathPromptOptions {
+                    files: true,
+                    directories: false,
+                    multiple: false,
+                    prompt: Some(t("Load")),
+                });
+                cx.spawn(async move |this, cx| {
+                    let chosen = paths.await;
+                    let _ = this.update(cx, |this, cx| {
+                        match chosen {
+                            Ok(Ok(Some(paths))) => {
+                                if let Some(path) = paths.first() {
+                                    let result = this.load_macros_from(path);
+                                    this.tell(result);
+                                }
+                            }
+                            Ok(Err(e)) => this.say(format!("No window to choose a file: {e}")),
+                            _ => return,
+                        }
+                        cx.notify();
+                    });
+                })
+                .detach();
+            }
+            FileWish::SaveMacros => {
+                let _ = std::fs::create_dir_all(&folder);
+                let path = cx.prompt_for_new_path(&folder, Some(&self.macros_file_name()));
+                cx.spawn(async move |this, cx| {
+                    let chosen = path.await;
+                    let _ = this.update(cx, |this, cx| {
+                        let result = match chosen {
+                            Ok(Ok(Some(path))) => this.save_macros_to(&path),
+                            // Without such a window it goes into the documents.
+                            Ok(Err(_)) => this.save_macros_in_documents(),
+                            _ => return,
+                        };
+                        this.tell(result);
                         cx.notify();
                     });
                 })
@@ -1351,6 +1480,27 @@ impl Station {
                             _ => return,
                         };
                         this.tell(result);
+                        cx.notify();
+                    });
+                })
+                .detach();
+            }
+            FileWish::SaveTemplate => {
+                let _ = std::fs::create_dir_all(&folder);
+                let name = self.template_file_name();
+                let path = cx.prompt_for_new_path(&folder, Some(&name));
+                let usual = folder.join(name);
+                cx.spawn(async move |this, cx| {
+                    let chosen = path.await;
+                    let _ = this.update(cx, |this, cx| {
+                        let path = match chosen {
+                            Ok(Ok(Some(path))) => path,
+                            // Without such a window it goes into the documents.
+                            Ok(Err(_)) => usual,
+                            _ => return,
+                        };
+                        let done = this.write_template(&path);
+                        this.tell(done.map(|()| format!("The file is {}", path.display())));
                         cx.notify();
                     });
                 })
@@ -1609,7 +1759,8 @@ impl Station {
 
     /// Saves the frequency of the selected receiver in the group that is shown.
     pub fn save_memory(&mut self) {
-        let Some((frequency, mode)) = self.receiver().map(|r| (r.frequency, r.mode)) else {
+        let lift = self.lift();
+        let Some((frequency, mode)) = self.receiver().map(|r| (r.frequency + lift, r.mode)) else {
             return self.say("There is no receiver");
         };
         let group = match GROUPS[self.choice("Group")] {

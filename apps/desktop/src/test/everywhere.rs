@@ -41,6 +41,7 @@ fn draws_every_screen_and_page(cx: &mut TestAppContext) {
             "layouts",
             "reports",
             "logbook tools",
+            "macros",
             "none",
         ] {
             app.call("show", json!({"window": window}));
@@ -92,6 +93,7 @@ fn speaks_other_languages(cx: &mut TestAppContext) {
                 "layouts",
                 "reports",
                 "logbook tools",
+                "macros",
             ] {
                 app.call("show", json!({"window": window}));
             }

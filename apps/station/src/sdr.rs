@@ -461,7 +461,7 @@ impl Radio for Sdr {
             mode: order.mode,
             width: order.width,
             message: match &order.what {
-                What::Morse(text, speed) => Message::Morse(text.clone(), *speed),
+                What::Morse(text, style) => Message::Morse(text.clone(), *style),
                 _ => Message::Stream(feed.clone()),
             },
             longest: Duration::from_secs_f64(order.longest),

@@ -18,7 +18,7 @@ use gpui::{
 use image::{Frame, RgbaImage};
 
 use crate::borders::Part as Border;
-use crate::card::{self, Align, Area, Art, Design, Facts, Kind, Part, SIZE, Shape, Text};
+use crate::card::{self, Align, Area, Art, Design, Facts, Kind, Part, Shape, Shelf, Text};
 use crate::records::{Ask, Contact};
 use crate::station::*;
 use crate::themes;
@@ -57,6 +57,7 @@ type Places = Rc<Vec<Option<Area>>>;
 struct Slot {
     /// The design can be renamed while its picture is drawn.
     id: u64,
+    shelf: Shelf,
     name: String,
     dots: u32,
     wanted: (Arc<Design>, Facts),
@@ -91,6 +92,8 @@ struct Grab {
 pub struct Cards {
     /// The editor fills the window.
     pub open: bool,
+    /// Whether it works on cards or on templates for pictures.
+    pub shelf: Shelf,
     /// Place of the selected part in the design.
     pub selected: Option<usize>,
     /// Which color of the selected part, or of the card, is being changed.
@@ -141,24 +144,42 @@ pub fn example() -> Contact {
     }
 }
 
+/// Something whose color can be chosen.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Paint {
+    Main,
+    Shadow,
+    Edge,
+    To,
+    Of(usize),
+}
+
 /// The names of the colors of a part, with the colors.
-pub fn paints(design: &Design, selected: Option<usize>) -> Vec<(&'static str, u32)> {
+pub fn paints(design: &Design, selected: Option<usize>) -> Vec<(&'static str, u32, Paint)> {
+    let main = |name, color| vec![(name, color, Paint::Main)];
+    let to = |ramp: Option<card::Ramp>| ramp.map(|r| ("Second color", r.to, Paint::To));
     let Some(part) = selected.and_then(|i| design.parts.get(i)) else {
-        return vec![("Background", design.background)];
+        let ground = main("Background", design.background).into_iter();
+        return ground.chain(to(design.ramp)).collect();
     };
     match &part.kind {
-        Kind::Text(t) => std::iter::once(("Text", t.color))
-            .chain(t.outline.map(|o| ("Shadow", o)))
+        Kind::Text(t) => (main("Text", t.color).into_iter())
+            .chain(t.outline.map(|o| ("Shadow", o, Paint::Shadow)))
+            .chain(t.edge.map(|e| ("Outline", e, Paint::Edge)))
             .collect(),
-        Kind::Box(b) => vec![("Color", b.color)],
-        Kind::Picture(_) => Vec::new(),
+        Kind::Box(b) => (main("Color", b.color).into_iter())
+            .chain(to(b.ramp))
+            .collect(),
+        Kind::Picture(_) | Kind::Received => Vec::new(),
         Kind::Art(art, colors) => {
             let names: &[&str] = match art {
                 Art::Map => &["Path", "Land", "Sea", "Lines"],
                 Art::Morse => &["Code", "Letters"],
                 Art::Earth => &["In sight", "Land", "Stations", "Earth"],
             };
-            names.iter().copied().zip(colors.iter().copied()).collect()
+            let all = names.iter().zip(colors).enumerate();
+            all.map(|(i, (name, color))| (*name, *color, Paint::Of(i)))
+                .collect()
         }
     }
 }
@@ -168,15 +189,18 @@ pub fn part_name(part: &Part) -> String {
     match &part.kind {
         Kind::Text(t) => {
             let mut text = t.text.clone();
-            for (field, name) in card::FIELDS {
+            for (field, name) in card::FIELDS.iter().chain(&card::PICTURE_FIELDS) {
                 text = text.replace(&format!("{{{field}}}"), name);
             }
             text
         }
+        Kind::Box(b) if b.round && b.line.is_some() => "Ring".into(),
+        Kind::Box(b) if b.round => "Circle".into(),
         Kind::Box(b) if b.line.is_some() => "Frame".into(),
         Kind::Box(_) if part.size.0.min(part.size.1) < 12.0 => "Line".into(),
         Kind::Box(_) => "Area".into(),
         Kind::Picture(_) => "Picture".into(),
+        Kind::Received => "Received picture".into(),
         Kind::Art(Art::Map, _) => "World map".into(),
         Kind::Art(Art::Morse, _) => "Callsign in Morse code".into(),
         Kind::Art(Art::Earth, _) => "Earth with satellite".into(),
@@ -187,7 +211,43 @@ impl Station {
     // On the screen
 
     pub fn card_design(&self) -> Arc<Design> {
-        card::find(self.option(DESIGN))
+        Shelf::Cards.find(self.option(DESIGN))
+    }
+
+    /// The option with the design that is used of this kind.
+    fn design_option(shelf: Shelf) -> &'static str {
+        match shelf {
+            Shelf::Cards => DESIGN,
+            Shelf::Pictures => crate::sstv_templates::TEMPLATE,
+        }
+    }
+
+    /// The design on which the editor works, or would.
+    pub fn edited_design(&self) -> Arc<Design> {
+        let shelf = self.cards.shelf;
+        shelf.find(self.option(Self::design_option(shelf)))
+    }
+
+    /// Does something with the other kind of designs, whatever the editor works on.
+    pub fn with_shelf<T>(&mut self, shelf: Shelf, run: impl FnOnce(&mut Self) -> T) -> T {
+        let before = self.cards.shelf;
+        if before == shelf {
+            return run(self);
+        }
+        self.save_design();
+        self.cards.shelf = shelf;
+        let done = run(self);
+        self.save_design();
+        self.cards.shelf = before;
+        done
+    }
+
+    /// Lets the editor work on this kind.
+    fn use_shelf(&mut self, shelf: Shelf) {
+        if self.cards.shelf != shelf {
+            self.leave_design();
+            self.cards.shelf = shelf;
+        }
     }
 
     /// What the card for this contact says.
@@ -229,15 +289,16 @@ impl Station {
     /// The card with these facts, and where its parts are.
     pub fn card_with(&self, design: &Arc<Design>, width: f32, facts: Facts) -> (Div, Places) {
         // Twice as many dots as pixels, for screens that have them.
-        let dots = ((width * 2.0).round() as u32).clamp(40, 2 * SIZE.0 as u32);
+        let dots = ((width * 2.0).round() as u32).clamp(40, 2_800);
         let cards = &self.cards;
         cards.count.set(cards.count.get() + 1);
         let mut slots = cards.slots.borrow_mut();
         let wanted = (design.clone(), facts);
-        let same = |s: &Slot| s.dots == dots && s.name == design.name;
+        let same = |s: &Slot| s.dots == dots && s.shelf == design.shelf && s.name == design.name;
         let index = slots.iter().position(same).unwrap_or_else(|| {
             slots.push(Slot {
                 id: cards.count.get(),
+                shelf: design.shelf,
                 name: design.name.clone(),
                 dots,
                 wanted: wanted.clone(),
@@ -260,7 +321,7 @@ impl Station {
             .relative()
             .flex_none()
             .w(px(width))
-            .h(px((width * SIZE.1 / SIZE.0).round()))
+            .h(px((width * design.size.1 / design.size.0).round()))
             .overflow_hidden()
             .bg(rgb(design.background))
             .children(picture);
@@ -270,7 +331,7 @@ impl Station {
     /// Draws what the screen asked for, beside the window. Runs all the time.
     pub fn follow_cards(&mut self, cx: &mut Context<Self>) {
         if std::mem::take(&mut self.cards.open_folder)
-            && let Some(folder) = card::folder()
+            && let Some(folder) = self.cards.shelf.folder()
         {
             match std::fs::create_dir_all(&folder) {
                 Ok(()) => crate::files::show(&folder, cx),
@@ -281,7 +342,7 @@ impl Station {
             self.save_design();
         }
         let mut slots = self.cards.slots.borrow_mut();
-        if slots.len() > KEPT.max(2 * card::designs().len()) {
+        if slots.len() > KEPT.max(2 * self.cards.shelf.designs().len()) {
             let oldest = slots.iter().enumerate().filter(|s| !s.1.busy);
             if let Some((i, _)) = oldest.min_by_key(|s| s.1.used) {
                 let old = slots.swap_remove(i);
@@ -332,7 +393,7 @@ impl Station {
     // Designs
 
     pub fn choose_card(&mut self, name: &str) {
-        self.set_option(DESIGN, themes::keep(name));
+        self.set_option(Self::design_option(self.cards.shelf), themes::keep(name));
     }
 
     /// Another design is about to be used.
@@ -345,6 +406,12 @@ impl Station {
     }
 
     pub fn open_card_editor(&mut self) {
+        self.open_editor(Shelf::Cards);
+    }
+
+    /// Opens the editor for a card or for a template.
+    pub fn open_editor(&mut self, shelf: Shelf) {
+        self.use_shelf(shelf);
         self.cards.open = true;
         self.cards.changed = true;
         self.cards.selected = None;
@@ -366,16 +433,19 @@ impl Station {
         self.cards.selected = None;
         self.cards.grab = None;
         self.editing = None;
+        self.use_shelf(Shelf::Cards);
     }
 
+    /// Reads the files of the designs once more. Returns what is wrong with them.
     pub fn reload_cards(&mut self) -> Vec<String> {
         self.save_design();
-        let before = card::designs();
-        let problems = card::reload();
+        let shelf = self.cards.shelf;
+        let before = shelf.designs();
+        let problems = shelf.reload();
         // What did not change keeps its pictures.
         for old in before {
-            if *card::find(&old.name) == *old {
-                card::put(&old.name.clone(), old);
+            if *shelf.find(&old.name) == *old {
+                shelf.put(&old.name.clone(), old);
             }
         }
         for problem in &problems {
@@ -390,17 +460,17 @@ impl Station {
             return;
         }
         self.cards.changed = true;
-        if let Err(e) = self.write_design(Design::clone(&self.card_design())) {
+        if let Err(e) = self.write_design(Design::clone(&self.edited_design())) {
             self.complain("files", e);
         }
     }
 
     fn write_design(&mut self, mut design: Design) -> Result<(), String> {
-        let folder = card::folder().ok_or("There is no home folder")?;
+        let folder = self.cards.shelf.folder().ok_or("There is no home folder")?;
         let before = design.path.clone();
         design.save(&folder)?;
         if design.path != before {
-            card::put(&design.name.clone(), Arc::new(design));
+            self.cards.shelf.put(&design.name.clone(), Arc::new(design));
         }
         Ok(())
     }
@@ -414,18 +484,29 @@ impl Station {
             ));
         }
         self.save_design();
-        let old = card::designs().into_iter().find(|d| d.name == design.name);
+        let old = self
+            .cards
+            .shelf
+            .designs()
+            .into_iter()
+            .find(|d| d.name == design.name);
         design.path = old.and_then(|d| d.path.clone());
-        design.save(&card::folder().ok_or("There is no home folder")?)?;
+        design.save(&self.cards.shelf.folder().ok_or("There is no home folder")?)?;
         let name = design.name.clone();
-        card::put(&name, Arc::new(design));
+        self.cards.shelf.put(&name, Arc::new(design));
         self.cards.changed = true;
         self.choose_card(&name);
         Ok(())
     }
 
-    fn free_name(wanted: &str) -> String {
-        let designs = card::designs();
+    /// The same under a name that is still free.
+    pub fn take_new_design(&mut self, mut design: Design) -> Result<(), String> {
+        design.name = Self::free_name(design.shelf, &design.name);
+        self.take_design(design)
+    }
+
+    fn free_name(shelf: Shelf, wanted: &str) -> String {
+        let designs = shelf.designs();
         // Two names can have the same file.
         let file = |name: &str| crate::files::clean(name).to_lowercase();
         let free = |name: &String| designs.iter().all(|d| file(&d.name) != file(name));
@@ -439,14 +520,14 @@ impl Station {
     /// The name for an own copy of this design.
     fn copy_name(design: &Design) -> String {
         match design.is_built_in() {
-            true => Self::free_name(&format!("My {}", design.name.to_lowercase())),
-            false => Self::free_name(&design.name),
+            true => Self::free_name(design.shelf, &format!("My {}", design.name.to_lowercase())),
+            false => Self::free_name(design.shelf, &design.name),
         }
     }
 
     /// Makes an own copy of the chosen design.
     pub fn copy_design(&mut self) {
-        let mut design = Design::clone(&self.card_design());
+        let mut design = Design::clone(&self.edited_design());
         design.name = Self::copy_name(&design);
         design.path = None;
         let result = self.take_design(design);
@@ -457,7 +538,7 @@ impl Station {
 
     pub fn rename_design(&mut self, name: &str) -> Result<(), String> {
         let name = name.trim();
-        let mut design = Design::clone(&self.card_design());
+        let mut design = Design::clone(&self.edited_design());
         if design.name == name {
             return Ok(());
         }
@@ -467,45 +548,49 @@ impl Station {
         }
         let old = std::mem::replace(&mut design.name, name.to_string());
         // Only capital letters may differ from the old name.
-        if name.to_lowercase() != old.to_lowercase() && Self::free_name(name) != name {
+        if name.to_lowercase() != old.to_lowercase() && Self::free_name(design.shelf, name) != name
+        {
             return Err(format!("There is already a card design named {name}"));
         }
-        design.save(&card::folder().ok_or("There is no home folder")?)?;
+        design.save(&self.cards.shelf.folder().ok_or("There is no home folder")?)?;
         self.cards.unsaved = false;
-        card::put(&old, Arc::new(design));
-        if share::key(&old) != share::key(name) {
+        self.cards.shelf.put(&old, Arc::new(design));
+        if self.cards.shelf == Shelf::Cards && share::key(&old) != share::key(name) {
             self.forget_design(&old);
         }
         self.cards.changed = true;
         self.rename_pictures(&old, name);
-        self.options.insert(DESIGN, themes::keep(name));
+        self.options
+            .insert(Self::design_option(self.cards.shelf), themes::keep(name));
         self.unsaved = true;
         Ok(())
     }
 
     pub fn ask_delete_design(&mut self) {
-        let design = self.card_design();
+        let design = self.edited_design();
         if !design.is_built_in() {
-            self.ask(Ask::DeleteCardDesign(design.name.clone()));
+            self.ask(Ask::DeleteCardDesign(design.shelf, design.name.clone()));
         }
     }
 
     pub fn delete_design(&mut self, name: &str) -> Result<String, String> {
-        let designs = card::designs();
+        let designs = self.cards.shelf.designs();
         let design = designs.iter().find(|d| d.name == name);
         let design = design.ok_or(format!("There is no card design named {name}"))?;
         if design.is_built_in() {
             return Err("A design that comes with the app cannot be deleted".into());
         }
-        if self.card_design().name == name {
+        if self.edited_design().name == name {
             self.cards.unsaved = false;
             self.choose_card(&designs[0].name);
         }
         if let Some(path) = &design.path {
             std::fs::remove_file(path).map_err(|e| format!("Cannot delete {name}: {e}"))?;
         }
-        card::remove(name);
-        self.forget_design(name);
+        self.cards.shelf.remove(name);
+        if self.cards.shelf == Shelf::Cards {
+            self.forget_design(name);
+        }
         Ok(format!("{name} is deleted"))
     }
 
@@ -514,7 +599,7 @@ impl Station {
     /// Changes the chosen design. One that comes with the app is copied first. `what` names the kind of change: the same
     /// one again belongs to the same step.
     fn change_design(&mut self, what: &'static str, change: impl FnOnce(&mut Design)) {
-        let old = self.card_design();
+        let old = self.edited_design();
         let mut new = Design::clone(&old);
         change(&mut new);
         if new == *old {
@@ -549,10 +634,13 @@ impl Station {
             self.rename_pictures(&old, &new.name);
             new.path = None;
             self.texts.insert(NAME, new.name.clone());
-            self.options.insert(DESIGN, themes::keep(&new.name));
+            self.options.insert(
+                Self::design_option(self.cards.shelf),
+                themes::keep(&new.name),
+            );
             self.unsaved = true;
         }
-        card::put(&new.name.clone(), Arc::new(new));
+        self.cards.shelf.put(&new.name.clone(), Arc::new(new));
         self.cards.unsaved = true;
     }
 
@@ -596,7 +684,7 @@ impl Station {
             &mut cards.redo
         };
         let Some(wanted) = from.pop() else { return };
-        let now = self.card_design();
+        let now = self.edited_design();
         // The own copy that the first change made stays, and so does its name.
         let mut design = Design::clone(&wanted);
         (design.name, design.path) = (now.name.clone(), now.path.clone());
@@ -616,7 +704,7 @@ impl Station {
     }
 
     pub fn select_part(&mut self, index: Option<usize>) {
-        self.cards.selected = index.filter(|i| *i < self.card_design().parts.len());
+        self.cards.selected = index.filter(|i| *i < self.edited_design().parts.len());
         self.cards.paint = 0;
         self.cards.step = None;
         self.fill_card_fields();
@@ -629,7 +717,7 @@ impl Station {
 
     /// The fields show what is selected.
     pub fn fill_card_fields(&mut self) {
-        let design = self.card_design();
+        let design = self.edited_design();
         let part = self.cards.selected.and_then(|i| design.parts.get(i));
         let words = match part.map(|p| &p.kind) {
             Some(Kind::Text(t)) => t.text.clone(),
@@ -667,27 +755,63 @@ impl Station {
             let name = self.text(NAME).to_string();
             self.rename_design(&name)
         };
-        self.texts.insert(NAME, self.card_design().name.clone());
+        self.texts.insert(NAME, self.edited_design().name.clone());
         if let Err(e) = result {
             self.say(e);
         }
     }
 
     fn paint_card(&mut self, color: u32) {
-        let index = self.cards.paint;
+        let paints = paints(&self.edited_design(), self.cards.selected);
+        let Some(paint) = paints.get(self.cards.paint).or(paints.first()).map(|p| p.2) else {
+            return;
+        };
+        let ramp = |ramp: &mut Option<card::Ramp>| {
+            if let Some(ramp) = ramp {
+                ramp.to = color;
+            }
+        };
         if self.cards.selected.is_none() {
-            return self.change_design("color", |d| d.background = color);
+            return self.change_design("color", |d| match paint {
+                Paint::To => ramp(&mut d.ramp),
+                _ => d.background = color,
+            });
         }
-        self.change_part("color", |p| match &mut p.kind {
-            Kind::Text(t) if index == 1 && t.outline.is_some() => t.outline = Some(color),
-            Kind::Text(t) => t.color = color,
-            Kind::Box(b) => b.color = color,
-            Kind::Art(_, colors) => {
+        self.change_part("color", |p| match (&mut p.kind, paint) {
+            (Kind::Text(t), Paint::Shadow) => t.outline = Some(color),
+            (Kind::Text(t), Paint::Edge) => t.edge = Some(color),
+            (Kind::Text(t), _) => t.color = color,
+            (Kind::Box(b), Paint::To) => ramp(&mut b.ramp),
+            (Kind::Box(b), _) => b.color = color,
+            (Kind::Art(_, colors), Paint::Of(index)) => {
                 if let Some(old) = colors.get_mut(index) {
                     *old = color;
                 }
             }
-            Kind::Picture(_) => {}
+            _ => {}
+        });
+    }
+
+    /// Lets the background, or the selected surface, go over into a second color, or takes that away.
+    pub fn change_ramp(&mut self, change: impl FnOnce(&mut Option<card::Ramp>, u32)) {
+        if self.cards.selected.is_none() {
+            self.change_design("ramp", |d| change(&mut d.ramp, d.background));
+        } else {
+            self.change_part("ramp", |p| {
+                if let Kind::Box(b) = &mut p.kind {
+                    change(&mut b.ramp, b.color);
+                }
+            });
+        }
+        self.cards.paint = 0;
+        self.fill_card_fields();
+    }
+
+    /// Turns the selected part to the right by so many degrees.
+    pub fn turn_part(&mut self, by: f32) {
+        self.change_part("turn", |p| {
+            let turn = (p.turn + by).rem_euclid(360.0);
+            p.turn = if turn > 180.0 { turn - 360.0 } else { turn };
         });
     }
 
@@ -699,7 +823,7 @@ impl Station {
 
     /// Writes a field of the contact behind the selected text, or as a text of its own.
     pub fn insert_field(&mut self, field: &'static str) {
-        let design = self.card_design();
+        let design = self.edited_design();
         let part = self.cards.selected.and_then(|i| design.parts.get(i));
         if !part.is_some_and(Part::is_text) {
             return self.add_text(&format!("{{{field}}}"));
@@ -716,43 +840,90 @@ impl Station {
     }
 
     pub fn add_part(&mut self, part: Part) {
-        let index = self.card_design().parts.len();
+        let index = self.edited_design().parts.len();
         self.change_design("add", |d| d.parts.push(part));
         self.select_part(Some(index));
     }
 
     /// Black or white, whatever can be read on the card.
     fn readable(&self) -> u32 {
-        let [_, r, g, b] = self.card_design().background.to_be_bytes();
+        let [_, r, g, b] = self.edited_design().background.to_be_bytes();
         let light = 0.3 * f32::from(r) + 0.59 * f32::from(g) + 0.11 * f32::from(b);
         if light > 128.0 { 0x161616 } else { 0xf4f4f4 }
     }
 
     pub fn add_text(&mut self, text: &str) {
         // It speaks the language of the card.
-        let design = self.card_design();
+        let design = self.edited_design();
         let font = design.parts.iter().find_map(|p| match &p.kind {
             Kind::Text(t) => Some(t.font.clone()),
             _ => None,
         });
         let text = Text {
             text: text.into(),
-            size: 60.0,
+            // A picture has far fewer points than a card.
+            size: if design.shelf == Shelf::Cards {
+                60.0
+            } else {
+                110.0
+            },
             font: font.unwrap_or(card::FONTS[0].0.into()),
             weight: 400,
             italic: false,
             color: self.readable(),
             align: Align::Center,
             spacing: 0.0,
-            fit: Some(SIZE.0 - 2.0 * EDGE),
+            fit: Some(design.size.0 - 2.0 * EDGE),
             outline: None,
+            edge: None,
         };
         self.add_part(Part {
             kind: Kind::Text(text),
-            at: (SIZE.0 / 2.0, SIZE.1 / 2.0),
+            at: (design.size.0 / 2.0, design.size.1 / 2.0),
             size: (0.0, 0.0),
+            turn: 0.0,
             needs: String::new(),
         });
+    }
+
+    /// Puts something of this size in the middle.
+    fn add_in_middle(&mut self, kind: Kind, size: (f32, f32)) {
+        let whole = self.edited_design().size;
+        self.add_part(Part {
+            kind,
+            at: ((whole.0 - size.0) / 2.0, (whole.1 - size.1) / 2.0),
+            size,
+            turn: 0.0,
+            needs: String::new(),
+        });
+    }
+
+    /// The place for the picture that is received.
+    pub fn add_received(&mut self) {
+        self.add_in_middle(Kind::Received, (640.0, 512.0));
+    }
+
+    /// From black to white, to see what the way does to the brightness.
+    pub fn add_grays(&mut self) {
+        let wide = self.edited_design().size.0;
+        let shape = Shape {
+            color: 0x000000,
+            line: None,
+            opacity: 1.0,
+            fade: false,
+            round: false,
+            ramp: Some(card::Ramp {
+                to: 0xffffff,
+                across: true,
+            }),
+        };
+        self.add_in_middle(Kind::Box(shape), (wide, 64.0));
+        self.change_part("add", |p| p.at.1 = 0.0);
+    }
+
+    pub fn add_circle(&mut self) {
+        self.add_shape(None, (300.0, 300.0));
+        self.change_shape(|b| b.round = true);
     }
 
     pub fn add_shape(&mut self, line: Option<f32>, size: (f32, f32)) {
@@ -761,19 +932,16 @@ impl Station {
             line,
             opacity: 1.0,
             fade: false,
+            round: false,
+            ramp: None,
         };
-        self.add_part(Part {
-            kind: Kind::Box(shape),
-            at: ((SIZE.0 - size.0) / 2.0, (SIZE.1 - size.1) / 2.0),
-            size,
-            needs: String::new(),
-        });
+        self.add_in_middle(Kind::Box(shape), size);
     }
 
     /// Adds a drawing the way the design that comes with the app has it.
     pub fn add_art(&mut self, art: Art) {
         let of_kind = |p: &&Part| matches!(p.kind, Kind::Art(a, _) if a == art);
-        let mut parts = card::built_in().iter().flat_map(|d| &d.parts);
+        let mut parts = Shelf::Cards.built_in().iter().flat_map(|d| &d.parts);
         if let Some(part) = parts.find(of_kind) {
             self.add_part(part.clone());
         }
@@ -791,7 +959,7 @@ impl Station {
     }
 
     pub fn copy_part(&mut self) {
-        let design = self.card_design();
+        let design = self.edited_design();
         let part = self.cards.selected.and_then(|i| design.parts.get(i));
         if let Some(mut part) = part.cloned() {
             part.at = (part.at.0 + 30.0, part.at.1 + 30.0);
@@ -804,7 +972,7 @@ impl Station {
         let Some(index) = self.cards.selected else {
             return;
         };
-        let last = self.card_design().parts.len().saturating_sub(1);
+        let last = self.edited_design().parts.len().saturating_sub(1);
         let to = if front { last } else { 0 };
         self.change_design("order", |d| {
             if index < d.parts.len() {
@@ -855,7 +1023,7 @@ impl Station {
             Ok(done) => done,
             Err(e) => return self.say(e),
         };
-        let design = self.card_design();
+        let design = self.edited_design();
         let old = index.and_then(|i| design.parts.get(i));
         if old.is_some_and(|p| matches!(p.kind, Kind::Picture(_))) {
             self.cards.selected = index;
@@ -863,26 +1031,24 @@ impl Station {
         }
         let height = (600.0 / shape).clamp(60.0, 700.0);
         let size = (height * shape, height);
-        self.add_part(Part {
-            kind: Kind::Picture(Some(file)),
-            at: ((SIZE.0 - size.0) / 2.0, (SIZE.1 - size.1) / 2.0),
-            size,
-            needs: String::new(),
-        });
+        self.add_in_middle(Kind::Picture(Some(file)), size);
     }
 
     // With the mouse or a finger
 
     /// What the editor writes on the card.
     pub fn editor_facts(&self) -> Facts {
-        self.card_facts(&self.card_contact()).with_names()
+        match self.cards.shelf {
+            Shelf::Cards => self.card_facts(&self.card_contact()).with_names(),
+            Shelf::Pictures => self.picture_facts(true).with_names(),
+        }
     }
 
     /// Where the parts are in the editor.
     fn editor_places(&self) -> Places {
-        let name = &self.card_design().name;
+        let (shelf, name) = (self.cards.shelf, &self.edited_design().name);
         let slots = self.cards.slots.borrow();
-        let shown = slots.iter().filter(|s| s.name == *name);
+        let shown = slots.iter().filter(|s| s.shelf == shelf && s.name == *name);
         let newest = shown.max_by_key(|s| s.used);
         newest.map_or(Places::default(), |s| s.places.clone())
     }
@@ -890,10 +1056,10 @@ impl Station {
     /// Where the selected part is, also while it is moved and the picture has not followed yet.
     pub fn selected_area(&self) -> Option<Area> {
         let index = self.cards.selected?;
-        let design = self.card_design();
+        let design = self.edited_design();
         let part = design.parts.get(index)?;
         if !part.is_text() {
-            return Some((part.at.0, part.at.1, part.size.0, part.size.1));
+            return Some(part.area());
         }
         if let Some(grab) = &self.cards.grab {
             let (x, y, w, h) = grab.area;
@@ -912,7 +1078,7 @@ impl Station {
     /// A place in the window in units of the card.
     fn on_card(&self, position: Point<Pixels>) -> Option<(f32, f32)> {
         let area = self.cards.area.get();
-        let scale = SIZE.0 / f32::from(area.size.width);
+        let scale = self.edited_design().size.0 / f32::from(area.size.width);
         let moved = position - area.origin;
         scale
             .is_finite()
@@ -925,9 +1091,9 @@ impl Station {
         let Some((x, y)) = self.on_card(position) else {
             return false;
         };
-        let pixel = SIZE.0 / f32::from(self.cards.area.get().size.width);
+        let design = self.edited_design();
+        let pixel = design.size.0 / f32::from(self.cards.area.get().size.width);
         let reach = if crate::theme::touch() { 22.0 } else { 10.0 } * pixel;
-        let design = self.card_design();
         let corner = self
             .selected_area()
             .filter(|(l, t, w, h)| (x - l - w).abs() < reach && (y - t - h).abs() < reach);
@@ -973,9 +1139,9 @@ impl Station {
 
     /// Lines to which something keeps while it is moved: margins, the middle and the other parts.
     fn lines(&self, index: usize) -> (Vec<f32>, Vec<f32>) {
-        let mut x = vec![0.0, EDGE, SIZE.0 / 2.0, SIZE.0 - EDGE, SIZE.0];
-        let mut y = vec![0.0, EDGE, SIZE.1 / 2.0, SIZE.1 - EDGE, SIZE.1];
-        let design = self.card_design();
+        let design = self.edited_design();
+        let edges = |size: f32| vec![0.0, EDGE, size / 2.0, size - EDGE, size];
+        let (mut x, mut y) = (edges(design.size.0), edges(design.size.1));
         for (i, place) in self.editor_places().iter().enumerate() {
             let (Some((l, t, w, h)), Some(part)) = (place, design.parts.get(i)) else {
                 continue;
@@ -1019,6 +1185,14 @@ impl Station {
                         p.at = (l + (p.at.0 - l) * by, t + (p.at.1 - t) * by);
                     }
                 }
+                _ if part.turn != 0.0 => {
+                    let by = (((w + x) / w).max((h + y) / h)).max(0.05);
+                    *p = part;
+                    p.scale(by);
+                    // Its upper left corner stays, as far as one can see it.
+                    let (left, top, ..) = p.area();
+                    p.at = (p.at.0 + l - left, p.at.1 + t - top);
+                }
                 _ => p.size = ((w + x).max(4.0), (h + y).max(1.0)),
             });
         }
@@ -1043,9 +1217,10 @@ impl Station {
         y = upright.map_or(y, |a| a.0);
         self.cards.guides = (across.map(|a| a.1), upright.map(|a| a.1));
         let at = grab.part.at;
+        let size = self.edited_design().size;
         // It can leave the card, but not get lost.
-        let x = x.clamp(20.0 - l - w, SIZE.0 - 20.0 - l);
-        let y = y.clamp(20.0 - t - h, SIZE.1 - 20.0 - t);
+        let x = x.clamp(20.0 - l - w, size.0 - 20.0 - l);
+        let y = y.clamp(20.0 - t - h, size.1 - 20.0 - t);
         self.change_part("drag", |p| p.at = (at.0 + x, at.1 + y));
     }
 

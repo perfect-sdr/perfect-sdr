@@ -19,6 +19,7 @@ const ICONS: &[(&str, &str)] = &[
         "M9 9l6 6M7 5l4 4-3 3-4-4zM16 13l4 4-3 3-4-4zM14 5a5 5 0 0 1 5 5M14 9a1 1 0 0 1 1 1",
     ),
     ("sstv", "M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 9h1"),
+    ("data", "M4 5h16v14H4zM8 10l3 2-3 2M13 15h4"),
     // The sun behind a cloud.
     (
         "weather",

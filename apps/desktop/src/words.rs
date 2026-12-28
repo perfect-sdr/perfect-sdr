@@ -86,7 +86,8 @@ fn system_locale() -> Option<String> {
 }
 
 /// Remembered translations. Numbers that change all the time would make it grow without end.
-const REMEMBERED: usize = 4096;
+/// The search alone needs three for every function.
+const REMEMBERED: usize = 16384;
 
 thread_local! {
     static LANGUAGE: Cell<Language> = const { Cell::new(Language::English) };
@@ -299,16 +300,22 @@ impl Words {
     fn filled(&self, text: &str, depth: usize, may: impl Fn(&Pattern) -> bool) -> Option<String> {
         // Those with hardly a word of their own would swallow whole sentences.
         let sentence = |part: &&str| JOINTS.iter().any(|j| part.contains(j));
-        self.patterns.iter().filter(|p| may(p)).find_map(|pattern| {
-            let parts = fit(&pattern.pieces, text)?;
-            if pattern.fixed < SHORT && parts.iter().any(sentence) {
-                return None;
-            }
-            let parts = parts
-                .into_iter()
-                .map(|p| self.find(p, depth + 1).unwrap_or_else(|| p.to_string()));
-            Some(fill(pattern.to, &parts.collect::<Vec<_>>()))
-        })
+        // Most cannot fit, which is cheaper to see than to try.
+        let long = self.patterns.partition_point(|p| p.fixed > text.len());
+        let may = |p: &&Pattern| may(p) && ends_like(&p.pieces, text);
+        self.patterns[long..]
+            .iter()
+            .filter(may)
+            .find_map(|pattern| {
+                let parts = fit(&pattern.pieces, text)?;
+                if pattern.fixed < SHORT && parts.iter().any(sentence) {
+                    return None;
+                }
+                let parts = parts
+                    .into_iter()
+                    .map(|p| self.find(p, depth + 1).unwrap_or_else(|| p.to_string()));
+                Some(fill(pattern.to, &parts.collect::<Vec<_>>()))
+            })
     }
 
     /// Two texts with a joint between them, of which one is known as a whole. With `both` the other is known too, or
@@ -379,6 +386,13 @@ fn pieces(text: &str) -> Vec<Piece> {
         pieces.push(Piece::Fixed(rest.into()));
     }
     pieces
+}
+
+fn ends_like(pieces: &[Piece], text: &str) -> bool {
+    match pieces.last() {
+        Some(Piece::Fixed(end)) => text.ends_with(end.as_str()),
+        _ => true,
+    }
 }
 
 /// The parts of the text that change, if it is made like this.

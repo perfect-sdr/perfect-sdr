@@ -105,7 +105,10 @@ impl Station {
                     usb::describe(address).0.into(),
                     "USB, not plugged in".into(),
                 ),
-                None => ("Network radio".into(), shown_address(address)),
+                None => match crate::sound_card::name_of(address) {
+                    Some((name, kind)) => (name.into(), kind.into()),
+                    None => ("Network radio".into(), shown_address(address)),
+                },
             };
             let change = config::host_and_port(address).map(|_| {
                 let address = address.to_string();
@@ -129,6 +132,19 @@ impl Station {
                 "Plug in an RTL-SDR, Airspy, HackRF or SDRplay and it appears here. You can also add the address of a radio in the network or choose a public radio."
             }
         };
+        if self.offers_sound_card() {
+            rows.push(
+                line(
+                    crate::sound_card::LABEL.into(),
+                    "If a transceiver is your only radio".into(),
+                )
+                .child(
+                    button("start sound card", "Use", MAIN)
+                        .named(crate::sound_card::USE)
+                        .on_click(Self::act(cx, Self::press_sound_card)),
+                ),
+            );
+        }
         let more = [
             (
                 "Add a radio",

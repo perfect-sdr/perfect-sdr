@@ -9,6 +9,7 @@ use crate::borders::{Border, Part};
 use crate::ft8::needed::{ALARM, FRESH, FROM, NEEDED, Room, THINGS, letters_of, step_word};
 use crate::ft8::send::{CALL, CALLS, LOG};
 use crate::ft8::{DRAWN, Heard, PROTOCOL, READ, REPORT, SHOWN, SHOWN_CHOICES, Worked, places};
+use crate::log_tools::LISTENS;
 use crate::screen::mhz;
 use crate::transceiver::send::ALLOWED;
 use crate::words::prelude::*;
@@ -47,6 +48,7 @@ impl Station {
                     .pl(px(tight(6.0))),
             )
             .children(self.info(READ, cx))
+            .child(self.view_button(cx))
             .child(
                 pictured(
                     READ,
@@ -108,7 +110,7 @@ impl Station {
 
     /// The usual frequencies.
     fn ft8_bands(&self, cx: &mut Context<Self>) -> Div {
-        let tuned = self.receiver().map(|r| r.frequency);
+        let tuned = self.receiver().map(|r| r.frequency + self.lift());
         let chips = places(self.ft8_protocol()).into_iter().map(|(name, hz)| {
             chip(
                 SharedString::from(format!("ft8 {name}")),
@@ -364,6 +366,21 @@ impl Station {
                     .child(button),
             )
             .child(whom)
+            .child(
+                row()
+                    .flex_none()
+                    .gap(px(tight(8.0)))
+                    .child(
+                        dim("WSJT-X and JTAlert can log here too")
+                            .flex_1()
+                            .min_w_0(),
+                    )
+                    .children(self.info(LISTENS, cx))
+                    .child(
+                        chip("other programs", "Set up", false)
+                            .on_click(Self::act(cx, |s| s.open_log_tools(5))),
+                    ),
+            )
             .children(self.air_rows(cx))
             .children(self.has_transceiver().then_some(radio))
             .child(log)

@@ -11,7 +11,7 @@ use crate::screen::mhz;
 use crate::sstv::{MODES, fitted, name, time_label};
 use crate::station::*;
 use crate::theme::*;
-use crate::transmit::{ON_AIR, SPEED, TEXT};
+use crate::transmit::{ON_AIR, TEXT};
 use crate::words::prelude::*;
 
 /// Height of a picture for its width.
@@ -76,10 +76,7 @@ impl Station {
                 .into_any_element(),
             self.page_line("Frequency", self.tuned_words(), Page::PictureTune, cx),
             self.page_line("Picture mode", mode, Page::PictureMode, cx),
-            self.deed_line("Write a contact", "", cx, |s| {
-                s.show_with_receiver(Screen::Logbook);
-                s.edit("Call");
-            }),
+            self.deed_line("Write a contact", "", cx, Self::start_contact),
             div()
                 .flex_none()
                 .px(px(SIDES))
@@ -195,7 +192,7 @@ impl Station {
     pub fn picture_tune(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let title = self.small_title("Frequency", None, cx);
         let mut content = vec![caption("Where pictures are sent").into_any_element()];
-        let tuned = self.receiver().map(|r| r.frequency);
+        let tuned = self.receiver().map(|r| r.frequency + self.lift());
         content.extend(PICTURES.iter().map(|(place, megahertz, mode)| {
             let (hz, mode) = ((megahertz * 1e6).round(), *mode);
             let on = tuned.is_some_and(|f| (f - hz).abs() < 500.0);
@@ -301,7 +298,12 @@ impl Station {
                 self.typing_line("Text", TEXT, "CQ CQ DE YOURCALL K", cx)
                     .into_any_element(),
             );
-            content.push(self.option_line("Morse speed", SPEED, cx));
+            content.push(self.sheet_slider(
+                "Morse speed",
+                Slider::Morse,
+                self.morse_speed_words(),
+                cx,
+            ));
         } else {
             content.push(
                 self.deed_line("Microphone", self.microphone_name(), cx, |s| {

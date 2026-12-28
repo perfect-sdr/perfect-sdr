@@ -22,6 +22,7 @@ mod cards;
 mod catalog;
 mod chart;
 mod choice;
+mod clock_check;
 mod cluster;
 mod commands;
 mod config;
@@ -55,6 +56,7 @@ mod log_tools;
 mod log_window;
 mod logbook;
 mod lookup;
+mod macros;
 mod manage;
 mod mcp;
 mod measure;
@@ -79,7 +81,6 @@ mod propagation_data;
 mod qo100;
 mod radio_screen;
 mod reader;
-mod ready;
 mod records;
 mod remote;
 mod remote_page;
@@ -100,9 +101,12 @@ mod shared;
 mod sharing;
 mod solar_layers;
 mod sound;
+pub mod sound_card;
+mod sounds;
 mod space_weather;
 mod sstv;
 mod sstv_send;
+mod sstv_templates;
 mod start;
 mod station;
 mod stay;
@@ -123,6 +127,7 @@ mod transmit;
 mod tried;
 mod units;
 mod update;
+mod waterfall;
 mod weather;
 mod welcome;
 mod windows;
@@ -290,8 +295,7 @@ pub fn run() {
             #[cfg(target_os = "ios")]
             ios::prepare();
             themes::set_fonts(cx.text_system().all_font_names());
-            transceiver::garage::open_full(&mut config);
-            let (bounds, display) = windows::main_window(config.main.as_ref(), cx);
+            let (bounds, display) = windows::main_window(&config, cx);
             let options = WindowOptions {
                 window_bounds: Some(bounds),
                 display_id: display,

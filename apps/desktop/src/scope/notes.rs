@@ -26,6 +26,25 @@ pub struct Note {
     pub chosen: bool,
 }
 
+/// The newest words of a station that sends all the time, beside its signal.
+pub struct Trace {
+    pub id: u64,
+    /// The middle of the signal and its width, in Hz.
+    pub hz: f64,
+    pub width: f64,
+    pub text: String,
+    /// The callsign with what is known about it, and the color for it.
+    pub mark: Option<(String, u32)>,
+    /// Somebody waits for what is in the text.
+    pub is_loud: bool,
+}
+
+/// Where the words of a [`Trace`] were painted.
+pub struct Placed {
+    pub id: u64,
+    pub bounds: Bounds<Pixels>,
+}
+
 /// Finds a line for the words from `x` to `right` in which nothing stands yet.
 fn free_line(used: &[(f32, f32, usize)], x: f32, right: f32, lines: usize) -> Option<usize> {
     let is_free = |line: &usize| {
@@ -84,6 +103,120 @@ impl Scope {
                 clear(hue().accent, 0x80),
             );
         }
+    }
+
+    /// Marks a place that is read: a bar of the width of the signal in the curve, and two lines in the waterfall.
+    pub fn paint_mark(
+        &self,
+        (hz, width): (f64, f64),
+        color: u32,
+        name: &'static str,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let (w, h) = (
+            f32::from(self.bounds.size.width),
+            f32::from(self.bounds.size.height),
+        );
+        let right = w - self.levels;
+        let (center, span) = self.seen;
+        let x_of =
+            |hz: f64| GUTTER + ((hz - center) / span + 0.5) as f32 * (w - GUTTER - self.levels);
+        // A narrow signal still needs a bar that can be seen.
+        let middle = x_of(hz);
+        let half = ((x_of(hz + width / 2.0) - middle).abs()).max(2.0);
+        let (from, to) = ((middle - half).max(GUTTER), (middle + half).min(right));
+        if h < 60.0 || to <= from {
+            return;
+        }
+        let mut pen = Pen {
+            left: f32::from(self.bounds.origin.x),
+            top: f32::from(self.bounds.origin.y),
+            window,
+            cx,
+        };
+        let above = (h * self.part).round();
+        pen.rect(from, 0.0, to - from, above, clear(color, 0x40));
+        pen.rect(from, above, to - from, 3.0, rgb(color));
+        for x in [from - 1.0, to] {
+            pen.rect(x, 0.0, 1.0, above, rgb(color));
+            let below = above + SCALE;
+            pen.rect(x, below, 1.0, h - below, clear(color, 0xa0));
+        }
+        if !name.is_empty() {
+            let name = crate::words::t(name);
+            let wide = pen.width(&name) + 2.0 * SIDE;
+            pen.rect(from, 0.0, wide, LINE, rgb(color));
+            pen.text(&name, from + SIDE, 11.0, TextAlign::Left, rgb(theme().plot));
+        }
+    }
+
+    /// Writes the newest words of the stations beside their signals, below each other where they would meet. Returns where
+    /// each of them stands.
+    pub fn paint_traces(&self, all: &[Trace], window: &mut Window, cx: &mut App) -> Vec<Placed> {
+        let (w, h) = (
+            f32::from(self.bounds.size.width),
+            f32::from(self.bounds.size.height),
+        );
+        let (width, below) = (w - GUTTER - self.levels, (h * self.part).round() + SCALE);
+        if width < 40.0 || h < 60.0 {
+            return Vec::new();
+        }
+        let (center, span) = self.seen;
+        let x_of = |hz: f64| GUTTER + ((hz - center) / span + 0.5) as f32 * width;
+        let (left, top) = (
+            f32::from(self.bounds.origin.x),
+            f32::from(self.bounds.origin.y),
+        );
+        let mut pen = Pen {
+            left,
+            top,
+            window,
+            cx,
+        };
+        let lines = ((h - below) / LINE) as usize;
+        let mut used: Vec<(f32, f32, usize)> = Vec::new();
+        let mut places = Vec::new();
+        for trace in all {
+            let (from, to) = (
+                x_of(trace.hz - trace.width / 2.0),
+                x_of(trace.hz + trace.width / 2.0),
+            );
+            if to < GUTTER || from > GUTTER + width {
+                continue;
+            }
+            let text = pen.width(&trace.text);
+            let mark = trace.mark.as_ref().map_or(0.0, |m| pen.width(&m.0) + SIDE);
+            let wide = text + mark + 2.0 * SIDE;
+            let x = match to + 2.0 + wide > GUTTER + width {
+                true => (from - 2.0 - wide).max(GUTTER),
+                false => to + 2.0,
+            };
+            let Some(line) = free_line(&used, x, x + wide, lines) else {
+                continue;
+            };
+            used.push((x, x + wide, line));
+            let y = below + line as f32 * LINE;
+            pen.rect(x, y + 1.0, wide, LINE - 1.0, clear(theme().plot, 0xc8));
+            let color = if trace.is_loud {
+                hue().accent
+            } else {
+                hue().text_strong
+            };
+            pen.text(&trace.text, x + SIDE, y + 12.0, TextAlign::Left, rgb(color));
+            if let Some((mark, color)) = &trace.mark {
+                let x = x + text + 2.0 * SIDE;
+                pen.text(mark, x, y + 12.0, TextAlign::Left, rgb(*color));
+            }
+            places.push(Placed {
+                id: trace.id,
+                bounds: Bounds {
+                    origin: point(px(left + x), px(top + y)),
+                    size: size(px(wide), px(LINE)),
+                },
+            });
+        }
+        places
     }
 
     /// Distance of this moment from the top of the waterfall, in rows.

@@ -352,7 +352,7 @@ impl Transponder {
 }
 
 impl Station {
-    fn is_on_qo100(&self) -> bool {
+    pub fn is_on_qo100(&self) -> bool {
         is_it(self.tracked)
     }
 
@@ -374,8 +374,9 @@ impl Station {
 
     /// What the selected receiver listens to in MHz, before the converter.
     pub fn listened_mhz(&self) -> f64 {
-        self.receiver()
-            .map_or(0.0, |r| (r.frequency + self.converter()) / 1e6)
+        self.receiver().map_or(0.0, |r| {
+            (r.frequency + self.converter() + self.lift()) / 1e6
+        })
     }
 
     fn is_on_transponder(&self, rx: &Receiver) -> bool {
@@ -388,7 +389,7 @@ impl Station {
         match self.is_on_qo100() {
             true if self.is_on_transponder(rx) => rx.frequency + self.converter(),
             true => rx.frequency,
-            false => rx.frequency + self.converted_back(rx.frequency),
+            false => rx.frequency + self.taken_off(rx.frequency),
         }
     }
 
@@ -412,19 +413,30 @@ impl Station {
     pub fn shown_offset(&self, rx: &Receiver) -> f64 {
         match self.shows_qo100() && self.is_on_transponder(rx) {
             true => self.converter(),
-            false if self.place() == Screen::Satellites && !self.is_on_qo100() => {
-                self.converted_back(rx.frequency)
-            }
-            false => 0.0,
+            false if self.place() == Screen::Satellites => self.taken_off(rx.frequency),
+            false => self.lift(),
         }
     }
 
-    /// Where a frequency on the air arrives at the radio. Only those of the followed satellite pass a converter.
+    /// What is added to a frequency at the radio: by the converter of the followed satellite if it is heard there,
+    /// otherwise by a transverter.
+    fn taken_off(&self, hz: f64) -> f64 {
+        match self.converted_back(hz) {
+            0.0 => self.lift(),
+            converter => converter,
+        }
+    }
+
+    /// Where a frequency on the air arrives at the radio. Those of the followed satellite pass its converter, all others
+    /// the transverter if there is one.
     pub fn at_radio(&self, hz: f64) -> f64 {
         match self.is_on_qo100() {
             true if (10_400e6..=10_600e6).contains(&hz) => hz - self.converter(),
             true => hz,
-            false => self.behind_converter(hz),
+            false => match self.behind_converter(hz) {
+                same if same == hz => hz - self.lift(),
+                behind => behind,
+            },
         }
     }
 

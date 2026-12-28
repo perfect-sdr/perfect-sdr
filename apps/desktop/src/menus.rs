@@ -92,6 +92,7 @@ const MENUS: [(&str, &[Line]); 9] = [
             Do("Transceiver\u{2026}", "", |s| {
                 s.open_settings("Transceiver")
             }),
+            Do("Keyer\u{2026}", "", |s| s.open_settings("Keyer")),
             Do("Rotator\u{2026}", "", |s| s.open_settings("Rotator")),
             Gap,
             Do("Back 10 s", "", |s| {
@@ -234,6 +235,7 @@ const MENUS: [(&str, &[Line]); 9] = [
             Line::Screen(Screen::Spots, "cmd-9"),
             Line::Screen(Screen::Awards, "cmd-0"),
             Line::Screen(Screen::Ft8, "cmd-d"),
+            Line::Screen(Screen::Digital, "cmd-shift-d"),
             Line::Screen(Screen::Online, "cmd-u"),
             Line::Screen(Screen::Weather, "cmd-shift-w"),
             Line::Screen(Screen::Handhelds, ""),
@@ -254,6 +256,11 @@ const MENUS: [(&str, &[Line]); 9] = [
             ),
             Switch("Peak hold", "Peak hold"),
             Switch("3D waterfall", "3D view"),
+            Gap,
+            InWindow("Full screen", "ctrl-cmd-f", |_, window, _| {
+                window.toggle_fullscreen()
+            }),
+            Switch("Start in full screen", crate::windows::START_FULL),
             Do("Display settings\u{2026}", "", |s| {
                 s.open_settings("Display")
             }),
@@ -264,9 +271,6 @@ const MENUS: [(&str, &[Line]); 9] = [
         &[
             InWindow("Minimize", "cmd-m", |_, window, _| window.minimize_window()),
             InWindow("Zoom", "", |_, window, _| window.zoom_window()),
-            InWindow("Full screen", "ctrl-cmd-f", |_, window, _| {
-                window.toggle_fullscreen()
-            }),
             Gap,
             Do("Radio Screen", "", Station::show_radio_screen),
             Do("Layouts\u{2026}", "", |s| s.dialog = Some(Dialog::Layouts)),

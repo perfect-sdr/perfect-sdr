@@ -16,7 +16,6 @@ use crate::transceiver;
 use crate::words::prelude::*;
 
 /// The least of the band that can be shown.
-const CLOSEST: f64 = SPANS[0];
 
 /// In the order in which they are usually named.
 pub(super) const MODES: [Mode; 6] = [
@@ -27,8 +26,6 @@ pub(super) const MODES: [Mode; 6] = [
     Mode::Lsb,
     Mode::Cw,
 ];
-
-const SPEEDS: [&str; 3] = ["Slow", "Normal", "Fast"];
 
 impl Station {
     pub(super) fn mode_segments(&self, cx: &mut Context<Self>) -> Stateful<Div> {
@@ -142,7 +139,7 @@ impl Station {
                 s.unsaved = true;
             }))
         }));
-        let tuned = self.receiver().map(|r| r.frequency);
+        let tuned = self.receiver().map(|r| r.frequency + self.lift());
         let here = |hz: f64| tuned.is_some_and(|t| (t - hz).abs() < 500.0);
         let bands = |all: &[(&'static str, f64, Mode)], cx: &mut Context<Self>| {
             wrap(all.iter().map(|&(name, mhz, mode)| {
@@ -200,7 +197,7 @@ impl Station {
             chip(*group, *group, i == chosen)
                 .on_click(Self::act(cx, move |s| s.set_choice("Group", i)))
         }));
-        let tuned = self.receiver().map(|r| r.frequency);
+        let tuned = self.receiver().map(|r| r.frequency + self.lift());
         let save = self.receiver().map(|r| {
             chip("save", "", false)
                 .w_full()
@@ -296,7 +293,6 @@ impl Station {
                 .borrow()
                 .colors(self.value(Slider::Floor), self.value(Slider::Contrast))
         });
-        let rows = 1.0 / self.row_time().as_secs_f64();
         let style = match self.signal_style() {
             crate::themes::Signal::Trace => "Line",
             crate::themes::Signal::Glow => "Glow",
@@ -359,7 +355,6 @@ impl Station {
                 format!("{contrast:.0} dB"),
                 cx,
             ))
-            .child(self.slide_row("Speed", Slider::Speed, format!("{rows:.0} / s"), cx))
             .child(above("Signal and colors"))
             .child(styles)
             .child(wrap(colors))
@@ -371,6 +366,8 @@ impl Station {
                     .child(column().flex_1().min_w_0().children(first))
                     .child(column().flex_1().min_w_0().children(second)),
             )
+            .child(above("Waterfall"))
+            .child(column().flex_none().children(self.waterfall_rows(cx)))
             .child(self.switch_row(crate::cluster::ON_SCOPE, crate::cluster::ON_SCOPE, cx))
             .child(above("Several radios"))
             .child(
@@ -883,9 +880,13 @@ impl Station {
                     .h(px(tight(40.0)))
                     .justify_between()
                     .child(
-                        self.label(format!("{} MHz", mhz(frequency)), "Spectrum menu", cx)
-                            .font_weight(BOLD)
-                            .text_color(rgb(hue().text_strong)),
+                        self.label(
+                            format!("{} MHz", mhz(frequency + self.lift())),
+                            "Spectrum menu",
+                            cx,
+                        )
+                        .font_weight(BOLD)
+                        .text_color(rgb(hue().text_strong)),
                     )
                     .children(name.map(|n| dim(n).truncate())),
             )
@@ -898,7 +899,7 @@ impl Station {
     /// 0 shows the whole band, 100 the least of it.
     pub fn zoom_part(&self) -> f32 {
         self.current().map_or(0.0, |r| {
-            let deepest = (r.rate() / CLOSEST).ln();
+            let deepest = (r.rate() / r.closest()).ln();
             ((r.rate() / r.span).ln() / deepest * 100.0) as f32
         })
     }
@@ -910,7 +911,7 @@ impl Station {
         let Some(radio) = self.radio_mut(device) else {
             return;
         };
-        let deepest = (radio.rate() / CLOSEST).ln();
+        let deepest = (radio.rate() / radio.closest()).ln();
         let span = radio.rate() / (deepest * f64::from(percent) / 100.0).exp();
         // The receiver stays in the picture if it was there.
         if (tuned - radio.center).abs() < radio.span / 2.0 && span < radio.span {
@@ -918,19 +919,6 @@ impl Station {
         }
         radio.span = span;
         radio.fit();
-    }
-
-    pub fn speed_part(&self) -> f32 {
-        let chosen = self.option("Speed");
-        let place = SPEEDS.iter().position(|s| *s == chosen).unwrap_or(1);
-        place as f32 * 50.0
-    }
-
-    pub fn set_speed_part(&mut self, percent: f32) {
-        let speed = SPEEDS[((percent / 50.0).round() as usize).min(2)];
-        if self.option("Speed") != speed {
-            self.set_option("Speed", speed);
-        }
     }
 }
 

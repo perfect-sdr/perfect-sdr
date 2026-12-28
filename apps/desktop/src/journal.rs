@@ -355,6 +355,7 @@ impl Station {
         let text = text.into();
         log::error!(target: area, "{text}");
         self.say(text);
+        self.ring_for(crate::sounds::Kind::Error);
     }
 
     pub fn private(&self) -> Vec<Private> {
@@ -422,13 +423,19 @@ impl Station {
         add(grid, "(place)");
         add(grid.get(..4).unwrap_or_default(), "(place)");
         add(self.text("Sync folder"), "(sync folder)");
-        for name in [sound::SPEAKER, sound::MICROPHONE, transceiver::send::SOUND] {
+        for name in [
+            sound::SPEAKER,
+            sound::MICROPHONE,
+            transceiver::send::SOUND,
+            crate::sound_card::INPUT,
+        ] {
             add(self.text(name), "(sound device)");
         }
         for name in [
             sound::SPEAKER_NAME,
             sound::MICROPHONE_NAME,
             transceiver::send::SOUND_NAME,
+            crate::sound_card::INPUT_NAME,
         ] {
             add(self.text(name), "(sound device)");
         }
@@ -443,6 +450,8 @@ impl Station {
         ] {
             add(host(self.text(name).trim()).unwrap_or_default(), instead);
         }
+        let keyer = host(self.text(transceiver::keyer::PORT).trim());
+        add(keyer.unwrap_or_default(), "(keyer)");
         let rotator = self.rotator_host().and_then(host);
         add(rotator.unwrap_or_default(), "(rotator)");
         for radio in &self.config.radios {

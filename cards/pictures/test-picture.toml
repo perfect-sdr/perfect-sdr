@@ -1,0 +1,91 @@
+# SPDX-License-Identifier: MPL-2.0
+# A scale of grays and colors, to see what the way does to a picture. The format is described in cards/README.md.
+
+format = 1
+name = "Test picture"
+for = "pictures"
+size = [1280, 1024]
+background = "#808080"
+
+[[part]]
+kind = "box"
+at = [0, 0]
+size = [1280, 64]
+color = "#000000"
+to = "#ffffff"
+across = true
+
+[[part]]
+kind = "box"
+at = [0.0, 64]
+size = [183, 560]
+color = "#ffffff"
+
+[[part]]
+kind = "box"
+at = [182.9, 64]
+size = [183, 560]
+color = "#e8b02e"
+
+[[part]]
+kind = "box"
+at = [365.7, 64]
+size = [183, 560]
+color = "#2c7a78"
+
+[[part]]
+kind = "box"
+at = [548.6, 64]
+size = [183, 560]
+color = "#4f7d3a"
+
+[[part]]
+kind = "box"
+at = [731.4, 64]
+size = [183, 560]
+color = "#7a3b69"
+
+[[part]]
+kind = "box"
+at = [914.3, 64]
+size = [183, 560]
+color = "#c2301f"
+
+[[part]]
+kind = "box"
+at = [1097.1, 64]
+size = [183, 560]
+color = "#2f6db5"
+
+[[part]]
+kind = "box"
+at = [0, 624]
+size = [1280, 150]
+color = "#ffffff"
+to = "#000000"
+across = true
+
+[[part]]
+kind = "box"
+at = [0, 774]
+size = [1280, 250]
+color = "#101418"
+
+[[part]]
+kind = "box"
+at = [520, 204]
+size = [240, 240]
+color = "#ffffff"
+round = true
+line = 12
+
+[[part]]
+kind = "text"
+text = "{mycall}"
+at = [640, 945]
+size = 170
+font = "Work Sans"
+weight = 700
+color = "#ffffff"
+align = "center"
+fit = 1160

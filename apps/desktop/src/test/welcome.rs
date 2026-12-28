@@ -65,7 +65,14 @@ fn a_new_user_is_led_through(cx: &mut TestAppContext) {
     assert_eq!(app.look(|s| s.welcome.step()), None);
     assert_eq!(
         in_menu(&mut app),
-        ["Scan", "SSTV", "FT8", "Propagation", "Recordings"]
+        [
+            "Scan",
+            "SSTV",
+            "FT8",
+            "Digital",
+            "Propagation",
+            "Recordings"
+        ]
     );
 }
 

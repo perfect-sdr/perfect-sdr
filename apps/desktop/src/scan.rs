@@ -1056,6 +1056,15 @@ impl Station {
             follow: (1.0, 1.0),
             ages: Some(ages),
             air: None,
+            // Its rows are rounds of the scan, which must not be mixed.
+            treat: crate::scope::Treat {
+                rows: 1,
+                ..self.treat()
+            },
+            writing: self.writing(),
+            grid: self.is_on(crate::waterfall::GRID),
+            shifted: (self.lift(), self.transverter()),
+            wave: None,
         };
         // Up to where the present round has come.
         let position = searching.map(|r| (r.scanner.position() - center) / span + 0.5);

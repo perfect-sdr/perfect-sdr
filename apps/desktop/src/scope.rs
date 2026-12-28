@@ -7,8 +7,11 @@
 
 mod area;
 mod notes;
+pub mod ramps;
 mod relief;
 mod spots;
+mod treat;
+mod wave;
 
 use std::collections::VecDeque;
 use std::sync::Arc;
@@ -22,9 +25,12 @@ use image::{Frame, RgbaImage};
 use perfect_sdr_engine::SpectrumFrame;
 
 pub use area::{Area, Spot};
-pub use notes::Note;
+pub use notes::{Note, Placed, Trace};
 use relief::{Relief, distance};
 pub use spots::Flag;
+use treat::Line;
+pub use treat::{Scale, Treat};
+pub use wave::Wave;
 
 use crate::theme::{clear, hue, small, theme};
 use crate::themes::{Signal, blend, mix, version};
@@ -41,6 +47,8 @@ pub const LEVELS: f32 = 46.0;
 const PLAN: f32 = 12.0;
 /// Usual time between two rows of the waterfall, which are one pixel high.
 pub const ROW_TIME: Duration = Duration::from_millis(70);
+/// Time between two spectra of a radio.
+const FRAME: Duration = Duration::from_millis(40);
 const TILE_ROWS: u64 = 64;
 /// Fewer are kept only if the past that can be listened to is shorter than they are.
 const MAX_ROWS: usize = 1536;
@@ -59,6 +67,12 @@ pub enum Palette {
     Plasma,
     Viridis,
     Rainbow,
+    /// One of [`ramps::MADE`].
+    Made(usize),
+    /// The colors that are put together in the settings.
+    Own,
+    /// From a file of the person.
+    File(&'static str),
 }
 
 impl Palette {
@@ -85,13 +99,17 @@ impl Palette {
             Palette::Plasma => "Plasma",
             Palette::Viridis => "Viridis",
             Palette::Rainbow => "Rainbow",
+            Palette::Made(index) => ramps::MADE[index].0,
+            Palette::Own => ramps::OWN,
+            Palette::File(name) => name,
         }
     }
 
     /// Position and color; all but those of a theme start with black.
     fn stops(self) -> &'static [(f32, [f32; 3])] {
         match self {
-            Palette::Theme => &[],
+            // These have steps of their own, see `ramps.rs`.
+            Palette::Theme | Palette::Made(_) | Palette::Own | Palette::File(_) => &[],
             Palette::Thermal => &[
                 (0.0, [0.0, 0.0, 0.0]),
                 (0.12, [18.0, 6.0, 4.0]),
@@ -161,26 +179,12 @@ impl Palette {
 
     /// 256 colors as blue, green, red, opaque, which is the order GPUI expects.
     pub fn table(self) -> Vec<[u8; 4]> {
-        let bytes = |c: u32| [16, 8, 0].map(|shift| (c >> shift & 0xff) as f32);
-        let stops: Vec<_> = match self {
-            Palette::Theme => {
-                let steps = &theme().palette;
-                steps.iter().map(|(x, c)| (*x, bytes(*c))).collect()
-            }
-            _ => self.stops().to_vec(),
-        };
+        let steps = self.steps();
         (0..256)
             .map(|i| {
                 let x = i as f32 / 255.0;
-                let upper = stops
-                    .iter()
-                    .position(|s| x <= s.0)
-                    .unwrap_or(stops.len() - 1)
-                    .max(1);
-                let ((from, a), (to, b)) = (stops[upper - 1], stops[upper]);
-                let t = (x - from) / (to - from);
-                let c = |i: usize| (a[i] + (b[i] - a[i]) * t) as u8;
-                [c(2), c(1), c(0), 255]
+                let [_, r, g, b] = ramps::color_at(&steps, x).to_be_bytes();
+                [b, g, r, 255]
             })
             .collect()
     }
@@ -265,6 +269,28 @@ pub struct Look {
     pub ages: Option<Vec<(f32, String)>>,
     /// A band behind a converter.
     pub air: Option<Air>,
+    pub treat: Treat,
+    pub writing: Writing,
+    /// Lines behind the spectrum.
+    pub grid: bool,
+    /// Added to the frequencies at the radio to get those that are shown, in Hz, and the part of it that comes from a
+    /// transverter.
+    pub shifted: (f64, f64),
+    /// The sound of the receiver, if it is shown.
+    pub wave: Option<Wave>,
+}
+
+/// How the numbers of the scales are written.
+#[derive(Clone, Default, PartialEq, Debug)]
+pub struct Writing {
+    /// Added to the usual size.
+    pub larger: f32,
+    /// The usual ones of the theme if there are none.
+    pub color: Option<u32>,
+    pub ground: Option<u32>,
+    pub font: Option<&'static str>,
+    pub bold: bool,
+    pub italic: bool,
 }
 
 /// What is known about a band that reaches the radio through a converter.
@@ -278,6 +304,7 @@ pub struct Air {
     pub limit: Option<(f32, &'static str)>,
 }
 
+#[derive(Clone)]
 struct Row {
     time: Instant,
     center: f64,
@@ -307,6 +334,7 @@ struct View {
     reach: f32,
     /// What the sliders add to the first and multiply the second with.
     sliders: (f32, f32),
+    treat: Treat,
 }
 
 impl View {
@@ -315,7 +343,7 @@ impl View {
         let (floor, reach) = colors.map_or((self.floor, self.reach), |c| {
             (c.0 + self.sliders.0, c.1 * self.sliders.1)
         });
-        ((level - floor) / reach).clamp(0.0, 1.0)
+        self.treat.shade(level, self.noise(colors), floor, reach)
     }
 }
 
@@ -582,6 +610,18 @@ impl Scope {
                 self.last_row = Instant::now();
             }
             self.finish_row();
+            // Faster than spectra come, so each of them fills several rows.
+            while self.row_time < FRAME && self.last_row.elapsed() >= self.row_time {
+                self.last_row += self.row_time;
+                self.repeat_row();
+            }
+        }
+    }
+
+    fn repeat_row(&mut self) {
+        if let Some(mut row) = self.rows.back().cloned() {
+            row.time = Instant::now();
+            self.add_row(row);
         }
     }
 
@@ -622,15 +662,26 @@ impl Scope {
         )
     }
 
-    /// Changes the time between two rows. Rows of another speed would not fit the time scale, so they go.
+    /// Changes the time between two rows. Those that are there are repeated or left out, so that they fit the time scale.
     pub fn set_row_time(&mut self, time: Duration) {
         if time != self.row_time {
+            let part = time.as_secs_f64() / self.row_time.as_secs_f64();
+            let count = ((self.rows.len() as f64 / part) as usize).min(self.max_rows);
+            let newest = self.rows.len().saturating_sub(1);
+            let at = |back: usize| newest.saturating_sub((back as f64 * part) as usize);
+            self.rows = (0..count).rev().map(|n| self.rows[at(n)].clone()).collect();
+            // Every row has a number from 0 on.
+            self.count = self.count.max(count as u64);
             self.row_time = time;
-            self.rows.clear();
             self.past = None;
             self.view = None;
             self.relief_picture.clear();
         }
+    }
+
+    /// Whether it has been on the screen.
+    pub fn is_drawn(&self) -> bool {
+        self.bounds.size.height > px(0.0)
     }
 
     pub fn row_time(&self) -> Duration {
@@ -660,13 +711,17 @@ impl Scope {
             return;
         };
         frame.levels.iter_mut().for_each(|l| *l /= frames);
-        self.rows.push_back(Row {
+        self.add_row(Row {
             time: Instant::now(),
             center: frame.center,
             rate: frame.sample_rate as f64,
             levels: Arc::new(frame.levels),
             colors: None,
         });
+    }
+
+    fn add_row(&mut self, row: Row) {
+        self.rows.push_back(row);
         self.count += 1;
         while self.rows.len() > self.max_rows {
             self.rows.pop_front();
@@ -908,8 +963,17 @@ impl Scope {
         window: &mut Window,
         cx: &mut App,
     ) {
-        self.bounds = bounds;
-        let (w, h) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
+        let (w, mut h) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
+        // Not where it would leave no waterfall.
+        let wave = look.wave.as_ref().filter(|_| h > wave::HIGH * 4.0);
+        if wave.is_some() {
+            h -= wave::HIGH;
+        }
+        // The mouse finds nothing in the strip below.
+        self.bounds = Bounds {
+            origin: bounds.origin,
+            size: size(bounds.size.width, px(h)),
+        };
         self.levels = if look.level_scale { LEVELS } else { 0.0 };
         self.follow = look.follow;
         self.part = look.part;
@@ -958,23 +1022,29 @@ impl Scope {
             .map(|n| n as f32 * 20.0)
             .filter(|db| (8.0..spectrum - 2.0).contains(&y_of(*db)))
             .collect();
-        for db in &lines {
+        for db in lines.iter().filter(|_| look.grid) {
             pen.rect(GUTTER, y_of(*db).round(), width, 1.0, rgb(theme().grid));
         }
+        // Large numbers need more room.
+        let room = match look.air.is_some() || look.shifted.0.abs() >= 1e8 {
+            true => 76.0,
+            false => 62.0,
+        };
+        let room = room * (1.0 + look.writing.larger.max(0.0) / 12.0);
         const STEPS: [f64; 13] = [
             1e3, 2e3, 5e3, 10e3, 20e3, 25e3, 50e3, 100e3, 200e3, 250e3, 500e3, 1e6, 2e6,
         ];
         let step = STEPS
             .into_iter()
-            .find(|s| s / look.span * width as f64 > if look.air.is_some() { 76.0 } else { 62.0 })
+            .find(|s| s / look.span * width as f64 > f64::from(room))
             .unwrap_or(5e6);
         let low = look.center - look.span / 2.0;
-        let offset = look.air.as_ref().map_or(0.0, |a| a.offset);
+        let offset = look.air.as_ref().map_or(look.shifted.0, |a| a.offset);
         let ticks: Vec<f64> = (((low + offset) / step).ceil() as i64..)
             .map(|n| n as f64 * step - offset)
             .take_while(|f| *f < low + look.span)
             .collect();
-        for f in &ticks {
+        for f in ticks.iter().filter(|_| look.grid) {
             pen.rect(x_of(*f).round(), 0.0, 1.0, spectrum, rgb(theme().grid));
         }
 
@@ -1017,8 +1087,10 @@ impl Scope {
         }
         let curve = line(now);
         let table = look.palette.table();
+        let noise = self.colors.0 + self.colors.1 * NOISE;
         let color_of = |db: f32| {
-            let [b, g, r, _] = table[((db - floor) / reach * 255.0).clamp(0.0, 255.0) as usize];
+            let part = look.treat.shade(db, noise, floor, reach);
+            let [b, g, r, _] = table[(part * 255.0) as usize];
             u32::from_be_bytes([0, r, g, b])
         };
         match look.style {
@@ -1120,10 +1192,11 @@ impl Scope {
             span: look.span,
             width: columns as u32,
             palette: look.palette,
-            version: version(),
+            version: version() + ramps::version(),
             floor,
             reach,
             sliders: (floor - self.colors.0, reach / self.colors.1),
+            treat: look.treat,
         };
         if !look.relief {
             self.relief_picture.close(pen.window, pen.cx);
@@ -1167,15 +1240,19 @@ impl Scope {
         }
 
         // Scales
-        pen.rect(0.0, spectrum, w, SCALE, rgb(hue().panel));
-        pen.rect(0.0, 0.0, GUTTER, h, rgb(hue().panel));
+        let writing = &look.writing;
+        let ground = writing.ground.unwrap_or(hue().panel);
+        let faint = writing.color.unwrap_or(hue().text_dim);
+        pen.rect(0.0, spectrum, w, SCALE, rgb(ground));
+        pen.rect(0.0, 0.0, GUTTER, h, rgb(ground));
         for db in &lines {
-            pen.text(
+            pen.text_as(
+                writing,
                 &format!("{db:.0}"),
                 GUTTER - 6.0,
                 y_of(*db) + 4.0,
                 TextAlign::Right,
-                rgb(hue().text_dim),
+                rgb(faint),
             );
         }
         // One row is one pixel. Labels need some distance, whatever the speed.
@@ -1184,7 +1261,7 @@ impl Scope {
         for (y, text) in look.ages.iter().flatten() {
             if below + y < h - 6.0 {
                 let y = below + y + 4.0;
-                pen.text(text, GUTTER - 6.0, y, TextAlign::Right, rgb(hue().text_dim));
+                pen.text_as(writing, text, GUTTER - 6.0, y, TextAlign::Right, rgb(faint));
             }
         }
         // The rows between the present and the top one.
@@ -1194,12 +1271,13 @@ impl Scope {
             if y > h - 6.0 || look.relief || look.ages.is_some() {
                 break;
             }
-            pen.text(
+            pen.text_as(
+                writing,
                 &raw(format!("{} s", n * every)),
                 GUTTER - 6.0,
                 y + 4.0,
                 TextAlign::Right,
-                rgb(hue().text_dim),
+                rgb(faint),
             );
         }
         let decimals = if step >= 100e3 {
@@ -1212,15 +1290,21 @@ impl Scope {
         for f in &ticks {
             let x = x_of(*f);
             pen.rect(x.round(), spectrum, 1.0, 4.0, rgb(hue().mark));
-            if x > GUTTER + 22.0 && x < right - 24.0 {
-                pen.text(
+            let half = room / 2.0 - 8.0;
+            if x > GUTTER + half && x < right - half {
+                pen.text_as(
+                    writing,
                     &format!("{:.decimals$}", (f + offset) / 1e6),
                     x,
                     spectrum + 15.0,
                     TextAlign::Center,
-                    rgb(hue().text_soft),
+                    rgb(writing.color.unwrap_or(hue().text_soft)),
                 );
             }
+        }
+
+        if let Some(wave) = wave {
+            pen.wave(wave, h, w - GUTTER, look.color);
         }
 
         if look.band_plan {
@@ -1238,6 +1322,8 @@ impl Scope {
                     pen.text(name, x, y, TextAlign::Center, rgb(hue().text));
                 }
             }
+            // The plan belongs to the frequencies on the air.
+            let x_of = |hz: f64| x_of(hz - look.shifted.1);
             let shown = |p: &&Part| x_of(p.1 * 1e3) > GUTTER + 8.0 && x_of(p.0 * 1e3) < right - 8.0;
             let parts = BAND_PLAN.iter().filter(shown).any(|p| p.3);
             for (from, to, name, inner) in BAND_PLAN {
@@ -1454,6 +1540,18 @@ impl Scope {
         }
     }
 
+    /// The levels of these rows for each pixel, the oldest first.
+    fn lines(&self, view: &View, first: u64, end: u64) -> Vec<Line> {
+        let oldest = self.count - self.rows.len() as u64;
+        let before = first
+            .saturating_sub(view.treat.rows as u64 - 1)
+            .max(oldest)
+            .min(first);
+        let range = (before - oldest) as usize..(end - oldest) as usize;
+        let rows: Vec<&Row> = self.rows.range(range).collect();
+        view.treat.lines(view, &rows, (first - before) as usize)
+    }
+
     fn draw_tile(
         &self,
         view: &View,
@@ -1463,13 +1561,11 @@ impl Scope {
         oldest: u64,
     ) -> Arc<RenderImage> {
         let table = view.palette.table();
-        let mut columns = None;
+        let mut lines = self.lines(view, first, end).into_iter();
         let mut pixels = Vec::with_capacity((view.width as u64 * height * 4) as usize);
         for number in (first..end).rev() {
             let row = &self.rows[(number - oldest) as usize];
-            let band = (row.center, row.rate);
-            let columns = Columns::fit(&mut columns, view, band, row.levels.len());
-            for level in columns.read(&row.levels) {
+            for level in lines.next_back().into_iter().flatten() {
                 // Black only where nothing was received.
                 pixels.extend(level.map_or(table[0], |l| {
                     table[(view.shade(row.colors, l) * 255.0) as usize]
@@ -1817,11 +1913,21 @@ impl Pen<'_> {
         }
     }
 
-    fn shape(&self, text: &str, color: Hsla) -> gpui::ShapedLine {
+    fn shape(&self, writing: &Writing, text: &str, color: Hsla) -> gpui::ShapedLine {
         let text = t(text.to_string());
+        let mut letters = font(match writing.font {
+            Some(name) => name.to_string(),
+            None => theme().font.clone(),
+        });
+        if writing.bold {
+            letters.weight = gpui::FontWeight::BOLD;
+        }
+        if writing.italic {
+            letters.style = gpui::FontStyle::Italic;
+        }
         let run = TextRun {
             len: text.len(),
-            font: font(theme().font.clone()),
+            font: letters,
             color,
             background_color: None,
             underline: None,
@@ -1829,23 +1935,37 @@ impl Pen<'_> {
         };
         self.window
             .text_system()
-            .shape_line(text, px(small()), &[run], None)
+            .shape_line(text, px(small() + writing.larger), &[run], None)
     }
 
     fn width(&self, text: &str) -> f32 {
-        f32::from(self.shape(text, rgb(0).into()).width())
+        f32::from(self.shape(&Writing::default(), text, rgb(0).into()).width())
     }
 
     /// `y` is the line the letters stand on.
     fn text(&mut self, text: &str, x: f32, y: f32, align: TextAlign, color: impl Into<Hsla>) {
-        let line = self.shape(text, color.into());
+        self.text_as(&Writing::default(), text, x, y, align, color);
+    }
+
+    fn text_as(
+        &mut self,
+        writing: &Writing,
+        text: &str,
+        x: f32,
+        y: f32,
+        align: TextAlign,
+        color: impl Into<Hsla>,
+    ) {
+        let line = self.shape(writing, text, color.into());
         let width = f32::from(line.width());
         let x = match align {
             TextAlign::Left => x,
             TextAlign::Center => x - width / 2.0,
             TextAlign::Right => x - width,
         };
-        let origin = point(px(self.left + x), px(self.top + y - 12.0));
+        // Larger letters reach a little below the line, so that they stay in the middle.
+        let low = writing.larger * 0.35;
+        let origin = point(px(self.left + x), px(self.top + y - 12.0 + low));
         let _ = line.paint(
             origin,
             px(16.0),
@@ -2004,6 +2124,84 @@ mod tests {
                 .iter()
                 .all(|r| r.levels.iter().all(|l| *l == -60.0))
         );
+    }
+
+    /// A carrier 100 Hz wide that is on in every other row, drawn as the waterfall draws it.
+    #[test]
+    fn a_picture_shows_what_was_received() {
+        let mut scope = Scope::new();
+        for i in 0..64 {
+            let mut levels = vec![-100.0; 1000];
+            if i % 2 == 0 {
+                levels[495..505].fill(-60.0);
+            }
+            scope.push_row(SpectrumFrame {
+                center: 1e6,
+                sample_rate: 10_000,
+                levels,
+            });
+        }
+        let mut view = View {
+            center: 1e6,
+            span: 10_000.0,
+            width: 200,
+            palette: Palette::named("Gray"),
+            version: 0,
+            floor: -104.0,
+            reach: 44.0,
+            sliders: (0.0, 1.0),
+            treat: Treat::default(),
+        };
+        scope.rows.iter_mut().for_each(|r| r.colors = None);
+        let bright = |scope: &Scope, view: &View, x: usize, y: usize| {
+            let image = scope.draw_tile(view, 0, 64, 64, 0);
+            image.as_bytes(0).unwrap()[(y * 200 + x) * 4]
+        };
+        // The newest row is at the top, and without the carrier.
+        let (quiet, loud) = (bright(&scope, &view, 100, 0), bright(&scope, &view, 100, 1));
+        assert!(loud > 220 && quiet < 60, "{loud} {quiet}");
+        assert_eq!(bright(&scope, &view, 20, 1), quiet);
+        // Cut at the noise, and as a square root.
+        view.treat.cut = 6.0;
+        assert_eq!(bright(&scope, &view, 20, 1), 0);
+        assert!(bright(&scope, &view, 100, 1) > 220);
+        view.treat = Treat {
+            rows: 2,
+            ..Treat::default()
+        };
+        let (even, odd) = (
+            bright(&scope, &view, 100, 10),
+            bright(&scope, &view, 100, 11),
+        );
+        assert!(
+            even.abs_diff(odd) < 3 && even > quiet && even < loud,
+            "{even} {odd}"
+        );
+    }
+
+    #[test]
+    fn rows_fit_the_time_scale_at_every_speed() {
+        let mut scope = Scope::new();
+        scope.set_row_time(Duration::from_millis(100));
+        for i in 0..200 {
+            scope.push_rows(
+                SpectrumFrame {
+                    center: 1e6,
+                    sample_rate: 10_000,
+                    levels: vec![i as f32; 16],
+                },
+                1,
+            );
+        }
+        let level = |scope: &Scope, back: usize| scope.rows[scope.rows.len() - 1 - back].levels[0];
+        for (time, there) in [(50, 400), (25, 800), (200, 100), (100, 200)] {
+            scope.set_row_time(Duration::from_millis(time));
+            assert_eq!(scope.rows.len(), there, "{time}");
+            // What came 5 s ago stays 5 s below the top.
+            let back = 5000 / time as usize;
+            assert!((level(&scope, back) - 149.0).abs() <= 2.0, "{time}");
+            assert!(scope.count >= scope.rows.len() as u64);
+        }
     }
 
     #[test]

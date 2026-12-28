@@ -22,9 +22,13 @@ use crate::tablet::quick_log;
 use crate::themes;
 
 /// Switches that start the same way every time, so that nothing is recorded, moved or opened to others by itself.
-const NEVER: [&str; 10] = [
+const NEVER: [&str; 14] = [
+    crate::outgoing::options::LETTERS,
+    crate::outgoing::options::LOCK,
+    crate::outgoing::options::REPEAT,
     crate::sharing::MAY_SEND,
     crate::transceiver::send::ALLOWED,
+    crate::transceiver::keyer::WINKEYER,
     crate::rotor::FOLLOW,
     crate::transmit::ON_AIR,
     crate::ft8::READ,
@@ -45,7 +49,8 @@ const ELSEWHERE: [&str; 5] = [
 ];
 
 /// Filters of the logbook, which would hide contacts after a start, and what was looked for.
-const PASSING: [&str; 38] = [
+const PASSING: [&str; 39] = [
+    crate::digital::alarms::NEW,
     crate::cluster::console::ANNOUNCE,
     crate::broadcast::FIND,
     crate::broadcast::HERE,
@@ -102,6 +107,8 @@ fn is_kept(name: &str) -> bool {
         && !crate::cluster::filters::TYPED.contains(&name)
         && !crate::cluster::deeds::TYPED.contains(&name)
         && !crate::log_tools::TYPED.contains(&name)
+        && !crate::digital::contact::TYPED.contains(&name)
+        && !crate::macros::TYPED.contains(&name)
         && !crate::sat::is_typed(name)
         && !crate::own_awards::passing().any(|t| t == name)
         && !crate::country_data::TYPED.contains(&name)
@@ -174,7 +181,13 @@ impl Station {
         for (name, value) in set.iter().filter(|s| is_kept(s.0)) {
             if let Some(option) = self.options.keys().copied().find(|o| o == name) {
                 // A design or filter of one's own can be unknown now. Its name stays until there is another choice.
-                if [cards::DESIGN, crate::cluster::SET].contains(&option) {
+                if [
+                    cards::DESIGN,
+                    crate::sstv_templates::TEMPLATE,
+                    crate::cluster::SET,
+                ]
+                .contains(&option)
+                {
                     self.options.insert(option, themes::keep(value));
                 } else if let Some(value) = Self::entries(option).into_iter().find(|e| e == value) {
                     self.options.insert(option, value);
@@ -206,6 +219,7 @@ impl Station {
             self.tracked = satellite;
         }
         self.learn_callsigns();
+        self.restore_tabs();
         self.open_garage();
     }
 
@@ -240,7 +254,9 @@ impl Station {
         } else if let Some(usual) = self.defaults.option(name) {
             let option = self.options.keys().copied().find(|o| *o == name);
             let entry = match name {
-                cards::DESIGN | crate::cluster::SET => value.map(themes::keep),
+                cards::DESIGN | crate::sstv_templates::TEMPLATE | crate::cluster::SET => {
+                    value.map(themes::keep)
+                }
                 _ => Self::entries(name).into_iter().find(|e| Some(*e) == value),
             };
             if let Some(option) = option {
@@ -326,9 +342,8 @@ mod tests {
         let mut names: Vec<&str> = switches().chain(SLIDERS.map(|s| s.0)).collect();
         names.extend(CHOICES.iter().map(|c| c.0));
         names.extend([STEP, LAYOUT, FOLLOWED]);
-        let count = names.len();
         names.sort_unstable();
-        names.dedup();
-        assert_eq!(names.len(), count);
+        let twice: Vec<_> = names.windows(2).filter(|n| n[0] == n[1]).collect();
+        assert!(twice.is_empty(), "{twice:?}");
     }
 }

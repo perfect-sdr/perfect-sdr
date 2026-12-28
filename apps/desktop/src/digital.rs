@@ -3,8 +3,29 @@
 //! Text, pictures and packets that are sent as data: the strip below the waterfall of the Listen screen, and what
 //! programs ask for. The engine of the radio reads them beside the sound, whatever is heard.
 
-use std::cell::RefCell;
+pub mod alarms;
+mod command;
+pub mod contact;
+pub mod families;
+pub mod history;
+pub mod kit;
+pub mod log;
+mod menu;
+pub mod meters;
+pub mod parts;
+pub mod pictures;
+pub mod places;
+mod sample;
+pub mod tabs;
+pub mod text;
+pub mod viewer;
+pub mod water;
+pub mod words;
+
+use std::cell::{Cell, RefCell};
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
+use std::time::SystemTime;
 
 use gpui::{AnyElement, App, Context, Div, ObjectFit, RenderImage, Stateful, div, img, px, rgb};
 use perfect_sdr_engine::{
@@ -17,7 +38,6 @@ use serde_json::{Value, json};
 use crate::choice::At;
 use crate::dialogs::Item;
 use crate::orbit::compass;
-use crate::ready::READY;
 use crate::rotor::bearing;
 use crate::screen::mhz;
 use crate::station::*;
@@ -32,6 +52,8 @@ pub const MODE: &str = "Digital mode";
 pub const BAND: &str = "Read the whole band";
 pub const REVERSED: &str = "Other sideband";
 
+/// Morse code in the list of modes.
+pub const CW: &str = "CW";
 const APRS: &str = "Packet 1200, APRS";
 const PACKETS: [(&str, PacketWay); 3] = [
     (APRS, PacketWay::Afsk1200),
@@ -40,7 +62,13 @@ const PACKETS: [(&str, PacketWay); 3] = [
 ];
 
 /// The values of the options at the first start.
-pub const OPTIONS: [(&str, &str); 1] = [(MODE, "PSK31")];
+pub const OPTIONS: [(&str, &str); 5] = [
+    (MODE, "PSK31"),
+    (water::SPAN, "3 kHz"),
+    (text::SIZE, "Normal"),
+    (pictures::SIZE, pictures::USUAL),
+    (text::COLORS, "From the theme"),
+];
 
 /// So much of the end of a text is drawn, in bytes. More does not fit.
 const SHOWN: usize = 1200;
@@ -72,6 +100,50 @@ pub const HELP: &[(&str, &str)] = &[
         "For a station that sends upside down, on the other sideband than usual. Try it if a clear signal gives only nonsense.",
     ),
     (
+        meters::FOLLOWS,
+        "AFC: finds a signal that lies a little beside the marked place, and stays with it when it drifts. Switch it off if a strong neighbor pulls the reading away.",
+    ),
+    (
+        meters::SQUELCH,
+        "How clear a signal has to be before its text is written. Turn it down for a weak station, up if letters appear out of the noise.",
+    ),
+    (
+        meters::AUTO,
+        "RSID: some stations say with a short row of tones in which mode they send. The app shows it and offers to switch. With this on it switches by itself, but never while you send.",
+    ),
+    (
+        "Digital meters",
+        "Signal to noise is the strength against the noise in 2500 Hz. IMD tells how clean a PSK31 signal is while nothing is typed: -30 dB is fine, -15 dB is not. A good quality means that the text makes sense. The round picture shows whether you are on the signal: two bunches of lines for PSK31, a cross for RTTY.",
+    ),
+    (
+        "Digital places",
+        "Each tab has a mode and a frequency of its own, and all of them are read at once. In a tab, Main is the place where you also send. A and B read two more stations of the same mode. Choose one, then click in the waterfall.",
+    ),
+    (
+        "Digital voice",
+        "Other sideband is for stations that send upside down. Receive APRS goes to the packets with positions and weather. Speak uses the microphone, for a few words by voice at the same place; press it again to end.",
+    ),
+    (
+        "Usual frequencies",
+        "Where stations in this mode are usually found, from the band plans and the lists of the groups that use it. They change with the mode. Keep adds the frequency of now together with the mode.",
+    ),
+    (
+        water::SPAN,
+        "How much of the band the waterfall shows. The wheel of the mouse moves the marked place.",
+    ),
+    (
+        water::CENTER_MENU,
+        "Moves the dial while the station stays the same, so that its tone lies in the middle of the filter of your radio. The two buttons beside it move the dial by 500 Hz.",
+    ),
+    (
+        "Read again",
+        "Reads the last minute at the marked place once more, for what you missed. The radio has to keep its past: Settings, Recordings. Save writes the text into a file in your documents, and Texts lists them.",
+    ),
+    (
+        "Digital tab",
+        "Text that is sent as data, and Morse code. Choose a mode at the left and a usual frequency at the top, then click a signal in the waterfall. A right click, or a long press, shows what can be read there. Every word of the text can be pressed to take it into the logbook.",
+    ),
+    (
         "Receive APRS",
         "Tunes to the frequency for APRS where you are and lists the stations with their position, weather and messages.",
     ),
@@ -83,11 +155,31 @@ pub const ABOUT: &[(&str, &str)] = &[
     (MODE, "Has to be the one of the station"),
     (BAND, "All signals of the mode at once"),
     (REVERSED, "For signals that are upside down"),
-    (crate::sstv_send::MODE, "How SSTV pictures are sent"),
+    (history::SWITCH, "Lists the callsigns that are read"),
+    (history::REPORT, "Tells the site whose text you read"),
     (
-        crate::sstv_send::WORDS,
-        "At the top of every picture you send",
+        alarms::ALARMS,
+        "Separated by commas; a minus switches one off",
     ),
+    (alarms::OWN, "When somebody calls you"),
+    (alarms::COUNTRIES, "Not in your logbook yet"),
+    (alarms::NOTIFY, "Seen while another program is in front"),
+    (meters::FOLLOWS, "Stays with a signal that drifts"),
+    (meters::AUTO, "When a station sends RSID"),
+    (text::TIMES, "When each line came, in UTC"),
+    (text::SIZE, "On the Digital screen"),
+    (text::COLORS, "On the Digital screen"),
+    (pictures::SIZE, "In MFSK16, MFSK32 and MFSK64"),
+    crate::macros::ABOUT[0],
+    crate::macros::ABOUT[1],
+    crate::macros::ABOUT[2],
+    crate::macros::ABOUT[3],
+    crate::sstv_send::ABOUT[0],
+    crate::sstv_send::ABOUT[1],
+    crate::sstv_send::ABOUT[2],
+    crate::sstv_send::ABOUT[3],
+    crate::sstv_send::ABOUT[4],
+    crate::sstv_send::ABOUT[5],
 ];
 
 pub const NOTE: &str = "The radio reads near the frequency of the receiver on the Listen screen. FT8 and FT4 have a screen of their own. \
@@ -99,30 +191,71 @@ pub fn settings() -> Vec<(&'static str, Item)> {
         (MODE, Item::Options),
         (BAND, Item::Check),
         (REVERSED, Item::Check),
+        (meters::FOLLOWS, Item::Check),
+        (meters::AUTO, Item::Check),
+        (text::TIMES, Item::Check),
+        (text::SIZE, Item::Options),
+        (text::COLORS, Item::Options),
+        (pictures::SIZE, Item::Options),
     ]
     .into_iter()
-    .chain([("Texts to send with one press", Item::Heading)])
-    .chain(READY.map(|name| (name, Item::Text("Name: text"))))
     .chain([
-        ("Pictures", Item::Heading),
-        (crate::sstv_send::MODE, Item::Options),
-        (crate::sstv_send::WORDS, Item::Text("{mycall}")),
+        ("Stations and alarms", Item::Heading),
+        (history::SWITCH, Item::Check),
+        (history::REPORT, Item::Check),
+        (alarms::ALARMS, Item::Text("CQ DX, 3Y*")),
+        (alarms::OWN, Item::Check),
+        (alarms::COUNTRIES, Item::Check),
+        (alarms::NOTIFY, Item::Check),
     ])
+    .chain(crate::macros::settings())
+    .chain(crate::sstv_send::settings())
+    .chain(crate::outgoing::options::settings())
     .collect()
+}
+
+/// The texts of this part, with what is there at the start.
+pub fn texts() -> impl Iterator<Item = (&'static str, String)> {
+    let empty = contact::TYPED.into_iter().chain([alarms::NEW]);
+    empty
+        .map(|name| (name, String::new()))
+        .chain([(alarms::ALARMS, alarms::USUAL.into())])
 }
 
 /// Everything that can be read.
 pub fn modes() -> Vec<&'static str> {
     let packets = PACKETS.iter().map(|p| p.0);
-    DigitalMode::all()
-        .map(|m| m.label())
+    std::iter::once(CW)
+        .chain(DigitalMode::all().map(|m| m.label()))
         .chain(packets)
         .collect()
+}
+
+/// The group that a mode belongs to in the lists.
+pub fn family_of(mode: &str) -> &'static str {
+    match DigitalMode::from_label(mode) {
+        Some(mode) => mode.family(),
+        None if mode == CW => CW,
+        None => "Packet",
+    }
+}
+
+pub fn name_of(mode: &str, reversed: bool) -> String {
+    match reversed {
+        true => format!("{mode} reversed"),
+        false => mode.into(),
+    }
 }
 
 fn work(label: &str, whole_band: bool) -> DigitalWork {
     if let Some((_, way)) = PACKETS.iter().find(|p| p.0 == label) {
         return DigitalWork::Packets(*way);
+    }
+    if label == CW {
+        return match whole_band {
+            true => DigitalWork::MorseBand,
+            false => DigitalWork::Morse,
+        };
     }
     let mode = DigitalMode::from_label(label).unwrap_or_default();
     match whole_band && !mode.is_picture() {
@@ -134,7 +267,8 @@ fn work(label: &str, whole_band: bool) -> DigitalWork {
 /// How far from the dial the middle of a signal usually is, in Hz.
 fn usual_offset(mode: Mode, work: DigitalWork) -> f64 {
     let tone = match work {
-        DigitalWork::Band(_) => return 0.0,
+        DigitalWork::Band(_) | DigitalWork::MorseBand => return 0.0,
+        DigitalWork::Morse => 700.0,
         DigitalWork::Packets(PacketWay::Hf300) => 1_700.0,
         DigitalWork::Packets(_) => return 0.0,
         // The tones that radios and programs have used for it for a long time.
@@ -230,6 +364,20 @@ fn words(heard: &HeardPacket, home: Option<Location>) -> (String, String) {
     (report.from.clone(), parts.join(", "))
 }
 
+/// The same with what the station said marked as its own words, which are not translated.
+fn shown_words(heard: &HeardPacket, home: Option<Location>) -> (String, String) {
+    let (from, words) = words(heard, home);
+    let said = match &heard.report {
+        Some(report) => report.text.clone(),
+        None => heard.packet.text().to_string(),
+    };
+    let words = match words.strip_suffix(said.as_str()) {
+        Some(before) => format!("{before}{}", raw(&said)),
+        None => words,
+    };
+    (from, words)
+}
+
 /// The end of a text that is drawn.
 fn end_of(text: &str) -> &str {
     let mut from = text.len().saturating_sub(SHOWN);
@@ -249,13 +397,53 @@ fn tail(text: &str, letters: usize) -> String {
 
 #[derive(Default)]
 pub struct Desk {
-    /// The signal that was clicked: its distance from the dial, for a receiver in a mode and one way to read.
-    chosen: Option<(u64, Mode, DigitalWork, f64)>,
+    /// Whether the Digital screen was open after the Listen screen, so that its receiver is the one that is read.
+    on_own_screen: bool,
+    /// The pictures that came between the text, by the number of their reader.
+    between: HashMap<u64, pictures::Between>,
+    /// The signal that was clicked: its distance from the dial, for a receiver in a mode.
+    chosen: Option<(u64, Mode, f64)>,
     /// The strip was made larger.
     pub large: bool,
+    /// Who was heard, see `history.rs`.
+    pub notes: history::Notes,
+    /// The contact that is being entered, see `contact.rs`.
+    pub making: contact::Making,
+    /// The alarms that rang, see `alarms.rs`.
+    pub rung: alarms::Rung,
+    /// Texts, as a hash, with whether an alarm is in them.
+    pub loud: std::cell::RefCell<std::collections::HashMap<u64, bool>>,
+    #[cfg(test)]
+    pub rang: Vec<String>,
     /// The picture with the number of columns there were, and one that is no longer needed.
     picture: RefCell<Option<(usize, Arc<RenderImage>)>>,
     old: RefCell<Vec<Arc<RenderImage>>>,
+    /// What the Digital screen reads.
+    pub tabs: tabs::Tabs,
+    pub water: water::Water,
+    pub viewer: viewer::Viewer,
+    pub side: parts::Side,
+    pub page: parts::Page,
+    /// The group whose modes the list at a signal shows.
+    menu_family: Option<&'static str>,
+    /// The word whose list is open.
+    word: String,
+    /// The receiver of the screen and its mode at the last tick, and the last mode that was not Morse code.
+    was_in: Option<(u64, Mode)>,
+    text_mode: Option<&'static str>,
+    /// Groups of modes that are not as they are by themselves: open for the chosen mode, closed for the others.
+    folded: HashSet<&'static str>,
+    /// What is known about callsigns, and until which tick that is good.
+    known: RefCell<HashMap<String, (u64, text::Known)>>,
+    /// How often more of the text was asked for.
+    more_lines: usize,
+    /// The place and the length of the text when its end was brought into sight.
+    stuck: Cell<(u64, usize)>,
+    /// Words per minute at which Morse code is read.
+    speed: Option<f32>,
+    /// The last announced mode that was taken or refused.
+    answered: Option<(SystemTime, i64)>,
+    shows_again: bool,
 }
 
 /// Dark points on a light ground, twice above each other, because the lines of a letter may begin anywhere.
@@ -290,65 +478,185 @@ fn painted(reading: &DigitalReading) -> Arc<RenderImage> {
 }
 
 impl Station {
+    /// What is read at the marked place. The Digital screen reads the whole band beside it.
     pub fn digital_work(&self) -> DigitalWork {
-        work(self.option(MODE), self.is_on(BAND))
+        work(
+            self.option(MODE),
+            self.is_on(BAND) && !self.digital.on_own_screen,
+        )
     }
 
-    /// The receiver of the Listen screen if it belongs to a radio that can read.
+    /// The screen whose receiver is read: the Digital screen or, once that was opened again, the Listen screen.
+    pub fn digital_place(&self) -> Screen {
+        match self.digital.on_own_screen {
+            true => Screen::Digital,
+            false => Screen::Receive,
+        }
+    }
+
+    /// Whether data is read. The Digital screen is there for it, on the Listen screen it is a switch.
+    pub fn reads_digital(&self) -> bool {
+        self.digital.on_own_screen || self.is_on(SWITCH)
+    }
+
+    /// The receiver of that screen if it belongs to a radio that can read.
     fn digital_receiver(&self) -> Option<&Receiver> {
-        let rx = self.receivers.get(self.selected_on(Screen::Receive))?;
+        let rx = self.receivers.get(self.selected_on(self.digital_place()))?;
         let is_live = matches!(self.radio(rx.device)?.source, Source::Live { .. });
-        is_live.then_some(rx)
+        // The Digital screen has made-up stations.
+        (is_live || self.digital.on_own_screen).then_some(rx)
+    }
+
+    /// The radio that reads, unless it is a made-up one.
+    pub fn digital_engine(&self) -> Option<&perfect_sdr_engine::Engine> {
+        match &self.radio(self.digital_receiver()?.device)?.source {
+            Source::Live { engine, .. } => Some(engine),
+            Source::Sample { .. } => None,
+        }
     }
 
     /// Distance of the signal from the dial.
     pub fn digital_offset(&self, rx: &Receiver) -> f64 {
         let work = self.digital_work();
         match self.digital.chosen {
-            Some((id, mode, chosen, offset)) if (id, mode, chosen) == (rx.id, rx.mode, work) => {
-                offset
-            }
+            // The whole band is read around the dial.
+            _ if usual_offset(rx.mode, work) == 0.0 => 0.0,
+            Some((id, mode, offset)) if (id, mode) == (rx.id, rx.mode) => offset,
             _ => usual_offset(rx.mode, work),
         }
     }
 
     /// Lets the radio of the Listen screen read what is wanted. Runs with every tick.
     pub fn follow_digital(&mut self, cx: &mut App) {
-        let wanted = self.digital_receiver().filter(|_| self.is_on(SWITCH));
+        match self.screen {
+            Screen::Digital => {
+                // The field for the own text belongs to this screen.
+                self.outgoing.is_open |= !self.digital.on_own_screen;
+                self.digital.on_own_screen = true;
+            }
+            Screen::Receive => self.digital.on_own_screen = false,
+            _ => {}
+        }
+        self.follow_morse_mode();
+        let wanted = self.digital_receiver().filter(|_| self.reads_digital());
         let wanted = wanted.and_then(|rx| {
             // The radio is tuned to the receiver that is heard, which may be another one.
             let heard = self.audible(rx.device)?.received();
-            let plan = Digital {
-                work: self.digital_work(),
-                offset: rx.received() - heard + self.digital_offset(rx),
-                is_reversed: self.is_on(REVERSED),
+            let plans = match self.digital.on_own_screen {
+                true => self.digital_plans(rx, heard),
+                false => {
+                    let offset = rx.received() - heard + self.digital_offset(rx);
+                    let plan = Digital {
+                        is_reversed: self.is_on(REVERSED),
+                        ..Digital::new(self.digital_work(), offset)
+                    };
+                    vec![(0, plan)]
+                }
             };
-            Some((rx.device, plan))
+            Some((rx.device, plans))
         });
         for radio in &self.radios {
             if let Source::Live { engine, .. } = &radio.source {
-                let plan = wanted.filter(|(device, _)| *device == radio.device);
-                engine.set_digital(plan.map(|p| p.1));
+                let plans = wanted.as_ref().filter(|w| w.0 == radio.device);
+                engine.set_digitals(plans.map_or(&[], |p| &p.1));
             }
         }
+        self.follow_texts();
+        self.follow_water();
+        self.follow_announced();
+        self.follow_pictures_between();
         for old in self.digital.old.take() {
             cx.drop_image(old, None);
+        }
+    }
+
+    /// The number of the reader whose text is shown.
+    fn place_id(&self) -> u64 {
+        match self.digital.on_own_screen {
+            true => self.digital.tabs.chosen().id,
+            false => 0,
         }
     }
 
     /// What was read, and what has to be added to its frequencies for the dial.
     fn digital_reading(&self) -> Option<(DigitalReading, f64)> {
         let rx = self.digital_receiver()?;
-        match &self.radio(rx.device)?.source {
-            Source::Live { engine, .. } => Some((engine.digital(), rx.frequency - rx.received())),
-            Source::Sample { .. } => None,
+        let id = self.place_id();
+        let reading = match &self.radio(rx.device)?.source {
+            Source::Live { engine, .. } => engine.digital_of(id),
+            // Radios without an antenna have texts only on the Digital screen.
+            Source::Sample { .. } => self.reading_of(id)?.clone(),
+        };
+        Some((reading, rx.frequency - rx.received()))
+    }
+
+    /// The strength of the signal that is read and the distance of its side tones, as they are written into a report.
+    pub fn heard_quality(&self) -> (String, String) {
+        let reading = self.digital_reading().map(|r| r.0);
+        let words = |db: Option<f32>| db.map_or(String::new(), |db| format!("{db:+.0} dB"));
+        reading.map_or(Default::default(), |r| {
+            (words(r.text.snr), words(r.text.imd))
+        })
+    }
+
+    /// All texts that are read now, for the callsigns in them.
+    pub fn texts_heard(&self) -> Vec<history::HeardText> {
+        let Some(rx) = self.receivers.get(self.selected_on(self.digital_place())) else {
+            return Vec::new();
+        };
+        let Some(radio) = self.radio(rx.device) else {
+            return Vec::new();
+        };
+        // What is received through a converter is somewhere else on the air.
+        let shift = self.on_air(rx) - rx.received();
+        if self.digital.on_own_screen {
+            let is_live = !radio.is_sample() && !radio.is_recording();
+            return self.texts_of_tabs(shift, is_live);
         }
+        let Source::Live { engine, .. } = &radio.source else {
+            return Vec::new();
+        };
+        let text = |id, text: String, hz: f64, mode: &str| history::HeardText {
+            id,
+            text,
+            hz,
+            mode: mode.into(),
+            snr: None,
+            is_live: !radio.is_recording(),
+        };
+        let mut all = Vec::new();
+        if self.audible(rx.device).is_some_and(|a| a.mode == Mode::Cw) {
+            let morse = engine.morse();
+            // The rest may still change.
+            let settled = morse.text.get(..morse.settled).unwrap_or_default();
+            all.push(text((u64::MAX, 0), settled.into(), self.on_air(rx), "CW"));
+        }
+        if self.reads_digital() {
+            let reading = engine.digital();
+            let mode = self.option(MODE);
+            match self.digital_work() {
+                DigitalWork::Text(m) if !m.is_picture() => {
+                    let usual = rx.received() + self.digital_offset(rx);
+                    let hz = reading.text.found.unwrap_or(usual) + shift;
+                    all.push(text((0, 0), reading.text.text, hz, mode));
+                }
+                DigitalWork::Band(_) => all.extend(
+                    (reading.stations.into_iter())
+                        .map(|s| text((0, s.number + 1), s.text, s.hz + shift, mode)),
+                ),
+                _ => {}
+            }
+        }
+        all
     }
 
     /// Whether a click in the spectrum of this radio chooses a signal to read.
     pub fn picks_digital(&self, device: usize) -> bool {
-        self.is_on(SWITCH)
-            && matches!(self.digital_work(), DigitalWork::Text(_))
+        self.reads_digital()
+            && matches!(
+                self.digital_work(),
+                DigitalWork::Text(_) | DigitalWork::Morse
+            )
             && self
                 .digital_receiver()
                 .is_some_and(|r| r.device == device && matches!(r.mode, Mode::Usb | Mode::Lsb))
@@ -374,7 +682,7 @@ impl Station {
                 (Some(hz - offset), offset)
             }
         };
-        self.digital.chosen = Some((id, mode, work, offset));
+        self.digital.chosen = Some((id, mode, offset));
         dial
     }
 
@@ -385,7 +693,7 @@ impl Station {
             return None;
         };
         let is_beside = matches!(rx.mode, Mode::Usb | Mode::Lsb);
-        (is_read && is_beside && self.is_on(SWITCH)).then(|| {
+        (is_read && is_beside && self.reads_digital()).then(|| {
             let (middle, half) = (self.digital_offset(rx), mode.width() / 2.0);
             (middle - half, middle + half)
         })
@@ -393,10 +701,13 @@ impl Station {
 
     /// Goes to a signal of the list and reads only this one.
     fn open_digital(&mut self, hz: f64) {
+        if self.digital.on_own_screen {
+            return self.set_digital_place(self.digital.tabs.active, hz);
+        }
         if self.is_on(BAND) {
             self.toggle(BAND);
         }
-        self.at(At::On(Screen::Receive), |s| {
+        self.at(At::On(self.digital_place()), |s| {
             let Some(device) = s.digital_receiver().map(|r| r.device) else {
                 return;
             };
@@ -407,6 +718,9 @@ impl Station {
     }
 
     pub fn clear_digital(&mut self) {
+        if self.digital.on_own_screen {
+            return self.clear_digital_text();
+        }
         if let Some(rx) = self.digital_receiver()
             && let Some(radio) = self.radio(rx.device)
             && let Source::Live { engine, .. } = &radio.source
@@ -417,6 +731,10 @@ impl Station {
 
     /// Tunes to the packets with positions, weather and messages.
     pub fn receive_aprs(&mut self) {
+        if self.screen == Screen::Digital {
+            self.choose_digital(APRS, false);
+            return self.go_to_usual(aprs_frequency(self.sky.home()));
+        }
         self.show(Screen::Receive);
         self.set_option(MODE, APRS);
         if !self.is_on(SWITCH) {
@@ -445,7 +763,7 @@ impl Station {
         chip: impl Fn(&'static str, &'static str, bool) -> Stateful<Div>,
         cx: &mut Context<Self>,
     ) -> Option<Div> {
-        if !self.is_on(SWITCH) {
+        if !self.reads_digital() {
             return None;
         }
         let rx = self.digital_receiver()?;
@@ -463,15 +781,16 @@ impl Station {
                 .child(text)
         };
         let line_count = lines as usize;
+        let is_picture = matches!(work, DigitalWork::Text(m) if m.is_picture());
         let (state, is_empty, body): (String, bool, AnyElement) = match work {
-            DigitalWork::Text(mode) => {
+            DigitalWork::Text(_) | DigitalWork::Morse => {
                 let text = &reading.text;
                 let found = text.found.filter(|_| text.is_locked);
                 let state = match found {
                     Some(hz) => format!("{} MHz", mhz(hz + beside + shown)),
                     None => "Waiting for a signal".into(),
                 };
-                if mode.is_picture() {
+                if is_picture {
                     let image = self.painted_digital(&reading);
                     let picture = img(image)
                         .w_full()
@@ -488,7 +807,7 @@ impl Station {
                     (state, is_empty, words.into_any_element())
                 }
             }
-            DigitalWork::Band(_) => {
+            DigitalWork::Band(_) | DigitalWork::MorseBand => {
                 let count = reading.stations.len();
                 let state = match count {
                     0 => "Looking for signals".into(),
@@ -520,6 +839,15 @@ impl Station {
                                 .when(is_long, |d| d.justify_end())
                                 .child(div().flex_none().whitespace_nowrap().child(raw(words))),
                         )
+                        .child(
+                            div()
+                                .id(("answer", station.number))
+                                .flex_none()
+                                .px(px(tight(8.0)))
+                                .text_color(rgb(hue().accent))
+                                .child("Answer")
+                                .on_click(Self::act(cx, move |s| s.answer_at(hz))),
+                        )
                         .on_click(Self::act(cx, move |s| s.open_digital(hz)))
                 });
                 let rows = div()
@@ -541,15 +869,7 @@ impl Station {
                 let newest = reading.packets.iter().rev().take(line_count);
                 let rows: Vec<_> = newest
                     .map(|heard| {
-                        let (from, words) = words(heard, home);
-                        let said = match &heard.report {
-                            Some(report) => report.text.clone(),
-                            None => heard.packet.text().to_string(),
-                        };
-                        let words = match words.strip_suffix(said.as_str()) {
-                            Some(before) => format!("{before}{}", raw(&said)),
-                            None => words,
-                        };
+                        let (from, words) = shown_words(heard, home);
                         div()
                             .flex()
                             .flex_none()
@@ -629,10 +949,13 @@ impl Station {
                                 .on_click(Self::act(cx, Self::clear_digital)),
                         )
                     })
-                    .child(
-                        chip("close digital", "Close", false)
-                            .on_click(Self::act(cx, |s| s.toggle(SWITCH))),
-                    ),
+                    // The Digital screen is there for it.
+                    .when(!self.digital.on_own_screen, |d| {
+                        d.child(
+                            chip("close digital", "Close", false)
+                                .on_click(Self::act(cx, |s| s.toggle(SWITCH))),
+                        )
+                    }),
             );
         Some(
             div()
@@ -665,21 +988,22 @@ impl Station {
         }
         let rx = self.digital_receiver().ok_or("The receiver is gone")?;
         let mut state = json!({
-            "on": self.is_on(SWITCH),
+            "on": self.reads_digital(),
             "mode": self.option(MODE),
             "dial_hz": rx.frequency,
             "sending": self.outgoing_state(),
         });
+        let is_picture = matches!(work, DigitalWork::Text(m) if m.is_picture());
         let more = match work {
-            DigitalWork::Text(mode) => json!({
+            DigitalWork::Text(_) | DigitalWork::Morse => json!({
                 "signal_hz": rx.frequency + self.digital_offset(rx),
                 "found_hz": reading.text.found.map(|f| f + beside),
                 "is_locked": reading.text.is_locked,
                 "quality": (reading.text.quality * 100.0).round() / 100.0,
-                "text": if mode.is_picture() { Value::Null } else { reading.text.text.into() },
-                "picture": mode.is_picture().then(|| drawn(&reading.text.columns)),
+                "text": if is_picture { Value::Null } else { reading.text.text.into() },
+                "picture": is_picture.then(|| drawn(&reading.text.columns)),
             }),
-            DigitalWork::Band(_) => {
+            DigitalWork::Band(_) | DigitalWork::MorseBand => {
                 let signals = reading.stations.iter().map(
                     |s| json!({"signal_hz": s.hz + beside, "text": s.text, "quality": s.quality}),
                 );
@@ -691,8 +1015,18 @@ impl Station {
                 json!({"packets": packets.map(|p| told(p, home)).collect::<Vec<_>>()})
             }
         };
-        if let (Some(state), Value::Object(more)) = (state.as_object_mut(), more) {
-            state.extend(more);
+        let screen = match self.digital.on_own_screen {
+            true => self.digital_screen_state(),
+            false => json!({}),
+        };
+        let id = self.place_id();
+        if self.digital.between.contains_key(&id) {
+            state["picture_between"] = self.picture_between_state(id);
+        }
+        for more in [more, screen] {
+            if let (Some(state), Value::Object(more)) = (state.as_object_mut(), more) {
+                state.extend(more);
+            }
         }
         Ok(state)
     }
@@ -730,12 +1064,13 @@ mod tests {
     fn every_name_in_the_list_can_be_read() {
         let all = modes();
         let different: std::collections::HashSet<_> = all.iter().collect();
-        assert_eq!((all.len(), different.len()), (73, 73));
+        assert_eq!((all.len(), different.len()), (113, 113));
         for label in all {
             match work(label, false) {
                 DigitalWork::Text(mode) => assert_eq!(mode.label(), label),
                 DigitalWork::Packets(_) => assert!(label.starts_with("Packet")),
-                DigitalWork::Band(_) => panic!("{label}"),
+                DigitalWork::Morse => assert_eq!(label, "CW"),
+                _ => panic!("{label}"),
             }
         }
         assert!(matches!(work("PSK31", true), DigitalWork::Band(_)));

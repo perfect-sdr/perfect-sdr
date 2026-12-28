@@ -58,9 +58,10 @@ All of this is off until you set it up.
   grid locator for "Heard around me", or your callsign for "Who hears me", every five minutes. [Parks on the Air](https://pota.app)
   is asked every two minutes and gets neither. To stop, switch them off on the DX spots screen.
 - **Reports to PSK Reporter** tell [pskreporter.info](https://pskreporter.info), a public site of Philip Gladstone in the USA, which
-  stations you hear in FT8 and FT4. It gets your callsign, your grid locator, the name and version of the app, and for each station
-  the callsign, grid locator, frequency, strength and time. Everybody can see that on its map. To stop, switch off "Report to PSK
-  Reporter" on the FT8 screen; what was sent stays there.
+  stations you hear in FT8 and FT4, and with a second switch those whose text you read in other digital modes and in Morse code. It gets
+  your callsign, your grid locator, the name and version of the app, and for each station the callsign, grid locator, frequency, mode,
+  strength and time. Everybody can see that on its map. To stop, switch off "Report to PSK Reporter" on the FT8 screen and "Report text
+  modes to PSK Reporter" in Settings > Digital modes; what was sent stays there.
 - **Sync** copies the logbook, memories and some settings, with your callsign and place among them, to a folder, a server of your
   own, iCloud Drive or Google Drive, whichever you choose. Nothing of it goes to the developer. [What is copied](sync.md). To stop,
   choose "This device" in Settings, Sync, and delete the files where they were kept.

@@ -104,6 +104,14 @@ pub const MODULES: &[Module] = &[
         help: "Shows FT8 in the menu: reads the short messages of everybody in an FT8 or FT4 channel at once.",
     },
     Module {
+        name: "Digital",
+        switch: "Digital module",
+        picture: "data",
+        screen: Some(Screen::Digital),
+        about: "Text by PSK31, RTTY and Morse",
+        help: "Shows Digital in the menu: writes and reads text in PSK31, RTTY, Olivia, Morse code and many other modes.",
+    },
+    Module {
         name: "Weather",
         switch: "Weather module",
         picture: "weather",
@@ -180,6 +188,7 @@ pub const GROUPS: &[Group] = &[
             "Online logs",
             "DX spots",
             "FT8",
+            "Digital",
             "Propagation",
             "Handhelds",
             "Transceiver",
@@ -204,7 +213,14 @@ pub const GROUPS: &[Group] = &[
         name: "Just listen",
         picture: "listen",
         about: "Find signals, hear them, record them.",
-        has: &["Scan", "SSTV", "FT8", "Propagation", "Recordings"],
+        has: &[
+            "Scan",
+            "SSTV",
+            "FT8",
+            "Digital",
+            "Propagation",
+            "Recordings",
+        ],
     },
 ];
 

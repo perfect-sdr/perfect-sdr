@@ -14,8 +14,25 @@ impl Station {
     /// The page that is opened where a larger screen has the window with the settings.
     pub fn setting_page(&self, cx: &mut Context<Self>) -> Div {
         let way = self.way(self.page);
+        let mut content = self.setting_lines(items(self.page, way), cx);
+        let note = self.setting_note();
+        if !note.is_empty() {
+            content.push(remark(note).into_any_element());
+        }
+        column()
+            .flex_1()
+            .min_h_0()
+            .children(self.caution(cx))
+            .child(self.rolls(self.page, div(), content, cx))
+    }
+
+    pub(super) fn setting_lines(
+        &self,
+        items: Vec<(&'static str, Item)>,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
         let mut content: Vec<AnyElement> = Vec::new();
-        for (name, item) in items(self.page, way) {
+        for (name, item) in items {
             match item {
                 Item::Heading => content.push(caption(name).into_any_element()),
                 Item::Text(empty) => {
@@ -30,7 +47,7 @@ impl Station {
                     content.push(self.option_line(name, key, cx));
                 }
                 Item::Slide(slider) => {
-                    let value = format!("{:.0} %", self.value(slider));
+                    let value = self.slider_words(slider);
                     content.push(
                         column()
                             .flex_none()
@@ -107,7 +124,7 @@ impl Station {
                             .flex_none()
                             .px(px(SIDES))
                             .py(px(8.0))
-                            .child(self.port_list(empty, cx))
+                            .child(self.port_list(name, empty, cx))
                             .into_any_element(),
                     );
                 }
@@ -147,27 +164,40 @@ impl Station {
                     content.push(list.into_any_element());
                 }
                 Item::Corrections => content.extend(self.correction_lines(cx)),
-                Item::Level => content.push(
+                Item::Keyer => {
+                    content.push(caption(name).into_any_element());
+                    content.push(
+                        div()
+                            .flex_none()
+                            .px(px(SIDES))
+                            .py(px(8.0))
+                            .child(self.keyer_panel(cx))
+                            .into_any_element(),
+                    );
+                }
+                Item::Ramp => content.push(
                     column()
                         .flex_none()
                         .px(px(SIDES))
                         .py(px(12.0))
                         .gap(px(8.0))
                         .child(self.label(name, name, cx))
-                        .child(self.output_meter())
+                        .child(self.ramp_editor(cx))
+                        .into_any_element(),
+                ),
+                Item::Level(meter) => content.push(
+                    column()
+                        .flex_none()
+                        .px(px(SIDES))
+                        .py(px(12.0))
+                        .gap(px(8.0))
+                        .child(self.label(name, name, cx))
+                        .child(meter(self))
                         .into_any_element(),
                 ),
             }
         }
-        let note = self.setting_note();
-        if !note.is_empty() {
-            content.push(remark(note).into_any_element());
-        }
-        column()
-            .flex_1()
-            .min_h_0()
-            .children(self.caution(cx))
-            .child(self.rolls(self.page, div(), content, cx))
+        content
     }
 
     /// How far off each radio is, with a line of buttons below it.

@@ -40,10 +40,6 @@ pub const HELP: &[(&str, &str)] = &[
         "When you disconnect the radio, the app asks whether it shall also switch it off, if the radio can do that.",
     ),
     (
-        FULL,
-        "The window fills the screen whenever the app starts. Without it the app opens as you left it.",
-    ),
-    (
         ROUND,
         "How often the app looks at frequency, mode and meters. A longer time helps with a slow cable or when other programs use \
          the same radio.",

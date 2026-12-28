@@ -133,7 +133,9 @@ impl Station {
     pub fn set_transceiver_control(&mut self, name: &str, value: f64) -> Result<(), String> {
         let rig = self.transceiver.rig.as_ref();
         let (_, rig) = rig.ok_or("The transceiver is not connected")?;
-        rig.set(name, value)
+        rig.set(name, value)?;
+        self.note_control(name, value);
+        Ok(())
     }
 
     /// Chooses a mode by the name the radio has for it, such as `USB-D` for digital modes.
@@ -151,6 +153,7 @@ impl Station {
         if let Some((_, rig)) = &self.transceiver.rig {
             rig.set_mode_named(&mode);
         }
+        self.note_order("mode", Some(&mode));
         Ok(())
     }
 
@@ -377,7 +380,7 @@ impl Station {
     }
 
     /// Changes one control for another program.
-    pub(super) fn set_control_from_text(&mut self, name: &str, value: &str) -> Result<(), String> {
+    pub fn set_control_from_text(&mut self, name: &str, value: &str) -> Result<(), String> {
         let control = self.control(name)?;
         let value = meant(&control, value)?;
         self.set_transceiver_control(&control.name, value)

@@ -177,6 +177,7 @@ pub fn items(way: &str) -> Vec<(&'static str, Item)> {
         (beside::SUB_SPECTRUM, Check),
         (beside::UPLINK, Options),
     ]);
+    all.extend(crate::sound_card::items());
     all.extend([
         ("Transmitting", Heading),
         (send::ALLOWED, Check),
@@ -184,6 +185,7 @@ pub fn items(way: &str) -> Vec<(&'static str, Item)> {
         (KEY_PORT, Text("The same port")),
         (send::SOUND, Devices),
         (send::LEVEL, Slide(Slider::Radio)),
+        (send::DATA_KEY, Options),
     ]);
     all.push(("Options", Heading));
     all.extend(garage::options(way));
@@ -282,8 +284,14 @@ impl Station {
     }
 
     /// The serial ports there are, below the field with the chosen one.
-    pub fn port_list(&self, empty: &'static str, cx: &mut Context<Self>) -> Div {
-        let chosen = self.text(PORT).trim().to_string();
+    pub fn port_list(
+        &self,
+        name: &'static str,
+        empty: &'static str,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let field = name;
+        let chosen = self.text(field).trim().to_string();
         let ports = ports().into_iter().enumerate();
         let ports = ports.map(|(i, (name, what))| {
             let label = match what.is_empty() {
@@ -295,7 +303,7 @@ impl Station {
                 .justify_start()
                 .child(div().min_w_0().truncate().child(label))
                 .on_click(Self::act(cx, move |s| {
-                    s.texts.insert(PORT, name.clone());
+                    s.texts.insert(field, name.clone());
                     s.unsaved = true;
                 }))
         });
@@ -305,7 +313,7 @@ impl Station {
             .py(px(4.0))
             .gap(px(3.0))
             .children(ports)
-            .child(self.field(PORT, empty, cx))
+            .child(self.field(field, empty, cx))
     }
 }
 
