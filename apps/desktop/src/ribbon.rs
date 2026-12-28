@@ -32,9 +32,12 @@ pub fn tabs(screen: Screen) -> &'static [&'static str] {
         Screen::Satellites => &["Home", "Passes", "Recording", "Data files", "Windows"],
         Screen::Propagation => &["Home", "Web pages", "Windows"],
         Screen::Logbook => &["Home", "Import and sync", "Windows"],
-        Screen::Cards | Screen::Awards | Screen::Online | Screen::Handhelds | Screen::Rig => {
-            &["Home"]
-        }
+        Screen::Cards
+        | Screen::Awards
+        | Screen::Online
+        | Screen::Handhelds
+        | Screen::Rig
+        | Screen::Calendar => &["Home"],
         Screen::Rotator => &["Rotator"],
         Screen::Scan
         | Screen::Sstv
@@ -632,6 +635,7 @@ impl Station {
             Screen::Online => self.online_ribbon(cx),
             Screen::Rig => self.transceiver_ribbon(cx),
             Screen::Rotator => self.rotator_ribbon(cx),
+            Screen::Calendar => Vec::new(),
             Screen::Sstv => vec![
                 self.pictures("Receiver", vec![RADIOS], cx),
                 self.modes(cx),

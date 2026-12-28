@@ -405,6 +405,10 @@ impl Station {
                 hub.answer(&order, Err("Too late".into()));
                 continue;
             }
+            if let Some(why) = self.refuses_programs() {
+                hub.answer(&order, Err(why.into()));
+                continue;
+            }
             if let Wish::Raw(command) = &order.wish {
                 match &self.transceiver.rig {
                     Some((_, rig)) if self.programs_use_transceiver() => {

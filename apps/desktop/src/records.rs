@@ -468,6 +468,8 @@ pub enum FileWish {
     Write(crate::picked::Saved),
     /// A WAV file for the voice messages.
     VoiceMessage,
+    /// The file of another calendar.
+    Calendar,
 }
 
 /// What a question in the middle of the window is about.
@@ -1209,6 +1211,7 @@ impl Station {
             | FileWish::LoadMacros
             | FileWish::RadioMacros
             | FileWish::Read(_)
+            | FileWish::Calendar
             | FileWish::Template => choose(Choice::Open),
             FileWish::SyncFolder
             | FileWish::PictureFolder
@@ -1288,7 +1291,8 @@ impl Station {
             FileWish::Import
             | FileWish::Restore
             | FileWish::RestoreExactly
-            | FileWish::RadioMacros => self.read_chosen(wish, &path),
+            | FileWish::RadioMacros
+            | FileWish::Calendar => self.read_chosen(wish, &path),
             FileWish::HandheldImport => {
                 let result = self.import_handheld(&path);
                 self.tell(result);
@@ -1364,6 +1368,7 @@ impl Station {
             FileWish::HandheldImport => self.import_handheld(path),
             FileWish::RestoreExactly => return self.ask(Ask::Restore(path.into())),
             FileWish::Restore => self.restore_file(path, Restore::Missing),
+            FileWish::Calendar => self.import_calendar_file(path),
             FileWish::RadioMacros => self.import_macro_file(path),
             _ => {
                 let result = self.open_import(path);
@@ -1391,6 +1396,7 @@ impl Station {
                 self.choose_layout_file(matches!(wish, FileWish::SaveRadioLayout), folder, cx)
             }
             FileWish::Import
+            | FileWish::Calendar
             | FileWish::Restore
             | FileWish::RestoreExactly
             | FileWish::Colors
@@ -1401,9 +1407,10 @@ impl Station {
                     directories: false,
                     multiple: false,
                     prompt: Some(t(match wish {
-                        FileWish::Import | FileWish::HandheldImport | FileWish::RadioMacros => {
-                            "Import"
-                        }
+                        FileWish::Import
+                        | FileWish::Calendar
+                        | FileWish::HandheldImport
+                        | FileWish::RadioMacros => "Import",
                         FileWish::Colors => "Open",
                         _ => "Restore",
                     })),

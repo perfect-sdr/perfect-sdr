@@ -466,6 +466,19 @@ about = "Nothing was printed on paper yet."
 page = "features/qsl-cards"
 
 [[feature]]
+group = "Programs"
+name = "Calendar with nets and contests"
+proven = false
+about = "Files of other calendars were only read from made-up examples. Tuning by the calendar was only tried with a made-up transceiver."
+at = ["Calendar"]
+
+[[feature]]
+group = "Programs"
+name = "Program lock"
+proven = false
+about = "Only tried by automatic tests."
+
+[[feature]]
 group = "Devices"
 name = "Linux, Mac, iPhone and iPad"
 proven = true

@@ -124,6 +124,8 @@ fn everything_in_the_state_can_be_set(cx: &mut TestAppContext) {
         crate::transmit::ON_AIR,
         // Switching it off is for a person.
         crate::bands::INSIDE,
+        // So is letting programs in while it is locked.
+        crate::lock::PROGRAMS,
         // There is only a radio that makes up its signals.
         crate::sharing::ON,
         crate::sharing::MAY_SEND,

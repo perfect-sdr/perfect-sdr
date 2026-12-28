@@ -8,9 +8,11 @@
 mod awards;
 mod bands;
 mod broadcasts;
+mod calendar;
 mod countries;
 mod handheld;
 mod keys;
+mod lock;
 #[path = "log_commands.rs"]
 mod log_commands;
 mod measure;
@@ -140,6 +142,8 @@ const TOOLS: &[Tool] = &[
     world_map::TOOL,
     keys::KEYS_TOOL,
     keys::KNOBS_TOOL,
+    calendar::TOOL,
+    lock::TOOL,
     online_logs::TOOL,
     log_commands::CONTEST_TOOL,
     tool(
@@ -2022,6 +2026,8 @@ pub fn switches() -> impl Iterator<Item = &'static str> {
         .chain(crate::lookup::switches())
         .chain(crate::ft8::needed::SWITCHES)
         .chain(transceiver::garage::switches())
+        .chain(crate::calendar::SWITCHES)
+        .chain([crate::lock::PROGRAMS])
 }
 
 /// Finds something by its name, no matter how it is capitalised, and says what there is if it is unknown.
@@ -2137,6 +2143,12 @@ pub fn run(
         }
     }
     let gone = |_| "The window is closed".to_string();
+    if let Some(why) = station
+        .update(cx, |s, _| s.refuses_programs())
+        .map_err(gone)?
+    {
+        return Err(why.into());
+    }
 
     let (module, target) = match tool {
         "screenshot" | "input" | "window" => target(station, tool, &given, window, cx)?,
@@ -2470,6 +2482,8 @@ impl Station {
             "broadcasts" => return self.broadcasts_command(given),
             "keys" => return self.keys_command(given),
             "knobs" => return self.knobs_command(given),
+            "calendar" => return self.calendar_command(given),
+            "lock" => return self.lock_command(given),
             "transmit" => return self.transmit_command(given),
             "setup" => {
                 let (action, groups) = (given.text("action")?, given.text("groups")?);
@@ -3482,6 +3496,11 @@ impl Station {
             {
                 return Err("Set Speaker, Microphone or Sound to the radio instead".into());
             }
+            if crate::lock::FIELDS.contains(&field) {
+                return Err(
+                    "Only the person can choose the password of the lock, in the app".into(),
+                );
+            }
             if [mcp::PASSWORD, mcp::ALLOWED].contains(&field) {
                 return Err("Only the person can say in the app who may control it".into());
             }
@@ -3801,6 +3820,7 @@ impl Station {
         for name in sync::SECRETS
             .into_iter()
             .chain(crate::online_logs::secrets())
+            .chain(crate::lock::FIELDS)
         {
             if let Some(text) = texts.get_mut(name).filter(|t| !t.is_empty()) {
                 *text = "(set)".into();

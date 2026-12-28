@@ -697,10 +697,11 @@ pub enum Screen {
     Rig,
     /// The rotator of the antenna.
     Rotator,
+    Calendar,
 }
 
 impl Screen {
-    pub const ALL: [Screen; 17] = [
+    pub const ALL: [Screen; 18] = [
         Screen::Receive,
         Screen::Scan,
         Screen::Satellites,
@@ -718,6 +719,7 @@ impl Screen {
         Screen::Handhelds,
         Screen::Rig,
         Screen::Rotator,
+        Screen::Calendar,
     ];
 
     pub fn label(self) -> &'static str {
@@ -739,6 +741,7 @@ impl Screen {
             Screen::Handhelds => "Handhelds",
             Screen::Rig => "Transceiver",
             Screen::Rotator => "Rotator",
+            Screen::Calendar => "Calendar",
         }
     }
 }
@@ -888,6 +891,7 @@ fn on_at_start() -> impl Iterator<Item = &'static str> {
         .filter(left_away)
         .chain(modules::switches())
         .chain(crate::sat::on_at_start())
+        .chain([crate::calendar::SOUND])
 }
 
 /// What can be recorded: the sound and the raw signal.
@@ -895,7 +899,10 @@ pub const RECORDINGS: [&str; 2] = ["Record audio", "Record spectrum"];
 
 /// Whether this text is never shown as it is.
 pub fn is_secret(name: &str) -> bool {
-    let mut all = sync::SECRETS.into_iter().chain(online_logs::secrets());
+    let mut all = sync::SECRETS
+        .into_iter()
+        .chain(online_logs::secrets())
+        .chain(crate::lock::FIELDS);
     all.any(|s| s == name)
 }
 
@@ -1098,6 +1105,8 @@ pub struct Station {
     pub cluster: Cluster,
     /// Which shortwave stations send when, see `broadcast.rs`.
     pub broadcasts: Broadcasts,
+    pub calendar: crate::calendar::Calendar,
+    pub lock: crate::lock::Lock,
     /// Position of the followed satellite in [`SATELLITES`], and whether it was in view a moment ago.
     pub tracked: usize,
     pub was_up: bool,
@@ -1115,7 +1124,7 @@ pub struct Station {
     pub entry: String,
     /// Where things are on the screen, noted while drawing.
     pub places: Rc<RefCell<HashMap<Place, Bounds<Pixels>>>>,
-    dragging: Option<Drag>,
+    pub dragging: Option<Drag>,
     /// The radio whose band a finger moves, and the center it has reached.
     pub swiped: Option<(usize, f64)>,
     /// Two fingers zoom, so that the first of them does not also move the band.
@@ -1174,7 +1183,7 @@ pub enum Place {
 }
 
 #[derive(Clone, Copy, PartialEq)]
-enum Drag {
+pub enum Drag {
     Slider(Slider),
     /// Edge of the selected receiver's channel in the spectrum of this device.
     Edge(usize),
@@ -1542,6 +1551,8 @@ impl Station {
             .chain(crate::bands::OPTIONS)
             .chain(crate::favorites::OPTIONS)
             .chain(transceiver::tools::OPTIONS)
+            .chain(crate::calendar::OPTIONS)
+            .chain(crate::lock::OPTIONS)
             .chain(crate::digital::OPTIONS)
             .chain(crate::keys::wheel::STEPS)
             .chain(crate::recorder::OPTIONS)
@@ -1623,6 +1634,8 @@ impl Station {
             scan: Scan::new(),
             cluster: Cluster::default(),
             broadcasts: Broadcasts::new(),
+            calendar: Default::default(),
+            lock: Default::default(),
             tracked: 0,
             was_up: true,
             went_to: None,
@@ -1670,6 +1683,8 @@ impl Station {
         station.texts.extend(crate::log_table::texts());
         station.texts.extend(crate::log_form::texts());
         station.texts.extend(crate::books::texts());
+        station.texts.extend(crate::calendar::texts());
+        station.texts.extend(crate::lock::texts());
         let words = (crate::sstv_send::WORDS, "{mycall}".to_string());
         station.texts.extend([words]);
         station.texts.extend(crate::sstv_send::texts());
@@ -1885,6 +1900,8 @@ impl Station {
         self.follow_wspr();
         self.follow_cluster();
         self.follow_handheld();
+        self.follow_calendar();
+        self.follow_lock();
         self.follow_log_tools();
         self.follow_cards(cx);
         if self.ticks.is_multiple_of(4) && (self.follow_callbook() | self.follow_awards()) {
@@ -2207,6 +2224,9 @@ impl Station {
         let on = !self.is_on(name);
         if on && self.remote && name == transceiver::send::ALLOWED {
             return self.say("Only a person can allow transmitting, in the app");
+        }
+        if on && self.remote && name == crate::lock::PROGRAMS {
+            return self.say("Only the person can allow this, in the app");
         }
         if on && self.remote && name == transceiver::serve::OPEN {
             return self.say("Only a person can let other computers in, in the app");
@@ -4027,6 +4047,8 @@ impl Station {
                         cluster::LINE => self.send_typed_line(),
                         crate::sat::maps::AT => self.go_to_typed_time(),
                         _ if together::FIELDS.contains(&field) => self.add_typed_station(),
+                        _ if crate::calendar::FIELDS.contains(&field) => self.save_appointment(),
+                        _ if crate::lock::FIELDS.contains(&field) => self.lock_typed(field),
                         _ if let Some(device) = ADDRESSES.iter().position(|a| *a == field) => {
                             self.connect(device)
                         }
@@ -4037,6 +4059,9 @@ impl Station {
                 "tab" if belongs(field) => {
                     let place = there.iter().position(|f| *f == field).unwrap_or(0);
                     self.editing = reader::beside(&there, place, key.modifiers.shift);
+                }
+                "tab" if let Some(next) = crate::calendar::beside(field, key.modifiers.shift) => {
+                    self.editing = next;
                 }
                 "tab" if let Some(place) = schedule::FIELDS.iter().position(|f| *f == field) => {
                     self.editing = reader::beside(&schedule::FIELDS, place, key.modifiers.shift);
@@ -4104,6 +4129,9 @@ impl Station {
 
     pub fn key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
         cx.notify();
+        if self.lock_key(event, cx) {
+            return;
+        }
         if self.use_radio_screen() {
             return;
         }

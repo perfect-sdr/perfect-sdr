@@ -354,6 +354,10 @@ impl Station {
         let Some(own) = self.knob_does(&place.0, &place.1) else {
             return;
         };
+        // Nobody is meant to use the station then.
+        if self.lock.is_on() && !matches!(event.what, What::Up | What::Held(0)) {
+            return;
+        }
         match event.what {
             What::Turned(steps) => self.knob_turned(&own, f64::from(steps)),
             What::Held(0) => _ = self.knobs.rings.remove(&place),

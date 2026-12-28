@@ -83,7 +83,7 @@ impl Station {
         self.keys.talk.0.as_ref().is_some_and(|h| h.sends)
     }
 
-    fn end_talk(&mut self) {
+    pub fn end_talk(&mut self) {
         // What was begun since then belongs to somebody else.
         if self.keys.talk.0.take().is_some_and(|h| h.sends) {
             self.stop_over();

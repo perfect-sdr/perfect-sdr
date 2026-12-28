@@ -62,6 +62,10 @@ gpui_platform.workspace = true
 [target.'cfg(target_os = "android")'.dependencies]
 perfect-sdr-android.workspace = true
 
+# Asks the system for the place whose time it has.
+[target.'cfg(target_vendor = "apple")'.dependencies]
+iana-time-zone.workspace = true
+
 [target.'cfg(windows)'.build-dependencies]
 embed-resource = "3"
 

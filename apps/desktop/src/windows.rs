@@ -273,7 +273,7 @@ impl Module {
             Screen::Ft8 | Screen::Weather => &[],
             Screen::Logbook => &[Module::Card, Module::ContactMap],
             Screen::Cards | Screen::Awards | Screen::Online | Screen::Handhelds => &[],
-            Screen::Transmit | Screen::Rig | Screen::Rotator => &[],
+            Screen::Transmit | Screen::Rig | Screen::Rotator | Screen::Calendar => &[],
             Screen::Spots => &[Module::Spots, Module::BandMap(0)],
         }
     }
@@ -409,6 +409,9 @@ impl Render for PartWindow {
             module: self.module,
             bare,
         };
+        if self.station.read(cx).lock.is_on() {
+            return crate::lock::covered().into_any_element();
+        }
         self.station
             .update(cx, |s, cx| s.part_window(inside, &self.focus, window, cx))
     }
@@ -671,6 +674,7 @@ impl Station {
     pub fn touched(&mut self, module: Option<Module>) {
         self.use_radio_screen();
         self.leave_digit();
+        self.lock.touched();
         if module.is_none() {
             // Somebody uses it the way it is.
             self.opens_full = false;

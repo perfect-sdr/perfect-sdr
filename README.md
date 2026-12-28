@@ -580,6 +580,20 @@ Put back, or closing the window, returns the part to its screen. Windows are ope
 the parts in windows of their own. Each saved layout then has a button there. **Screenshot** under More on the Listen screen saves a picture of the
 window in `Perfect SDR` in your pictures folder; only on Linux.
 
+### Calendar
+
+The Calendar screen keeps nets, contests and other appointments, once or repeated, in UTC or in your own time. It shows them as a list or a
+month, together with planned recordings and the satellite passes that are recorded. It reminds you with a notification and a short sound.
+If you want it, the app does something when the time comes: tune the receiver, the transceiver or both, record, run a macro of the
+transceiver or open a screen. Files of other calendars (.ics) can be read and written. The app has to run for all of this.
+
+### Program lock
+
+Settings, Program lock keeps others away from your station with a password. Ctrl+Shift+L (Cmd+Shift+L on a Mac) covers the window, or it
+locks by itself when nobody has used it for a while. Receiving and recording go on, what you are sending ends, and transmitting is no
+longer allowed. Knobs and other programs can change nothing until the lock is open. It keeps people away from the window and does not
+protect the files on the computer. The settings page says how to get in again without the password.
+
 ### Bands and memories
 
 Every band has a button, on the Listen screen and for the transceiver. It remembers the last three places on the band with their mode:

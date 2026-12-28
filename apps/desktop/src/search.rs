@@ -214,6 +214,10 @@ pub struct Search {
 }
 
 impl Search {
+    pub fn close(&mut self) {
+        self.open = false;
+    }
+
     pub fn is_open(&self) -> bool {
         self.open
     }
@@ -1207,6 +1211,10 @@ impl Station {
             }
         }
 
+        all.extend(
+            crate::calendar::functions()
+                .map(|(name, group, help, run)| Function::new(name, group, help, Kind::Do, run)),
+        );
         all.push(Function::new(
             "Transceiver controls",
             "Transceiver",

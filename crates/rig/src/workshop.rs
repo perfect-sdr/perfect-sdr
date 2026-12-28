@@ -79,7 +79,7 @@ fn line_of(text: &str, message: &str) -> Option<usize> {
         None => 0,
     };
     let ends = |l: &&str| l.starts_with('[') && l.ends_with(']');
-    let end = lines[start..].iter().skip(1).position(|l| ends(&l));
+    let end = lines[start..].iter().skip(1).position(|l| ends(l));
     let end = match place {
         Some(_) => end.map_or(lines.len(), |e| start + 1 + e),
         None => lines.len(),

@@ -102,6 +102,7 @@ regex = "1"
 roxmltree = "0.21"
 serde = "1"
 serde_json = "1"
+iana-time-zone = "0.1"
 socket2 = { version = "0.6", features = ["all"] }
 toml = "1"
 base64 = "0.22"

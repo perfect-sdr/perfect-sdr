@@ -136,6 +136,14 @@ pub const MODULES: &[Module] = &[
         help: "Shows Handhelds in the menu: programs a handheld radio over its cable, with backups and channels for satellites.",
     },
     Module {
+        name: "Calendar",
+        switch: "Calendar module",
+        picture: "cal",
+        screen: Some(Screen::Calendar),
+        about: "Nets, contests and reminders",
+        help: "Shows Calendar in the menu: your appointments with reminders, and what the app does when their time comes.",
+    },
+    Module {
         name: "Recordings",
         switch: "Recordings module",
         picture: "folder",
@@ -199,6 +207,7 @@ pub const GROUPS: &[Group] = &[
             "Digital",
             "Propagation",
             "Handhelds",
+            "Calendar",
             "Transceiver",
             "Rotator",
             "Transmit",

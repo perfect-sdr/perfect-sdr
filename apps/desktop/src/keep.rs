@@ -152,6 +152,8 @@ fn is_kept(name: &str) -> bool {
         && name != layouts::NAME
         && name != schedule::MODE
         && !schedule::FIELDS.contains(&name)
+        && !crate::calendar::is_passing(name)
+        && !crate::lock::FIELDS.contains(&name)
         && name != "Moment in the pass"
         && !crate::handheld::FORM.contains(&name)
         && !crate::handheld::CHOSEN.contains(&name)

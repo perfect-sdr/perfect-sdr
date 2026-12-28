@@ -88,7 +88,7 @@ pub enum Item {
 /// Label of a button and what it does.
 pub type Deed = (&'static str, fn(&mut Station));
 
-pub const PAGES: [&str; 29] = [
+pub const PAGES: [&str; 30] = [
     "Station",
     modules::PAGE,
     "Radios",
@@ -113,6 +113,7 @@ pub const PAGES: [&str; 29] = [
     online_logs::PAGE,
     "Keyboard",
     crate::knobs::PAGE,
+    crate::lock::PAGE,
     "Control",
     journal::PAGE,
     "Help",
@@ -202,6 +203,7 @@ fn all_items(page: &str, way: &str) -> Vec<(&'static str, Item)> {
             items
         }
         modules::PAGE => modules::settings(),
+        crate::lock::PAGE => crate::lock::settings(),
         digital::PAGE => digital::settings(),
         waterfall::PAGE => waterfall::settings(),
         clock_check::PAGE => clock_check::settings(),
@@ -1018,6 +1020,9 @@ dim(crate::phone::KINDS)
             }
             ("Display" | "Keyboard" | waterfall::PAGE | clock_check::PAGE, _) => "",
             (crate::knobs::PAGE, _) => crate::knobs::NOTE,
+            (crate::lock::PAGE, _) => {
+                "The lock keeps others from using the window. It does not protect the files on this device."
+            }
             ("About", _) => self.updates.by_hand(),
             ("Control", _) => {
                 "Lets Claude and other assistants use everything in the app. Only you can switch the microphone on. Without \
@@ -1465,6 +1470,8 @@ dim(crate::phone::KINDS)
             _ if let Some(all) = crate::handheld::entries(name) => return all,
             _ if let Some(all) = crate::broadcast::entries(name) => return all,
             _ if let Some(all) = transceiver::garage::entries(name) => return all,
+            _ if let Some(all) = crate::calendar::entries(name) => return all,
+            crate::lock::IDLE => crate::lock::TIMES,
             _ => {
                 return crate::log_tools::entries(name)
                     .or_else(|| crate::log_table::entries(name))

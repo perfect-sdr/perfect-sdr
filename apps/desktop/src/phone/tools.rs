@@ -57,6 +57,7 @@ pub const SETTINGS: [(&str, &[(&str, &str)]); 4] = [
             ("Error log", crate::journal::PAGE),
             ("Control by other programs", "Control"),
             ("Keyboard", "Keyboard"),
+            ("Program lock", crate::lock::PAGE),
             #[cfg(not(any(target_os = "ios", target_os = "android")))]
             ("Knobs and pads", crate::knobs::PAGE),
             ("About", "About"),
@@ -183,6 +184,10 @@ impl Station {
         let about = "Your radio, on the screen";
         if let Some(rig) = screen(Screen::Rig, "radio", "Transceiver", about, cx) {
             content.extend([caption("Your radio").into_any_element(), rig]);
+        }
+        let about = "Nets, contests and reminders";
+        if let Some(plan) = screen(Screen::Calendar, "cal", "Calendar", about, cx) {
+            content.extend([caption("Appointments").into_any_element(), plan]);
         }
         let test = "Nothing goes on the air";
         if let Some(test) = screen(Screen::Transmit, "tx", "Test transmitter", test, cx) {

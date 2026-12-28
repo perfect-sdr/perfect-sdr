@@ -15,6 +15,7 @@ mod air_sun;
 mod award_parts;
 mod awards;
 pub mod beside;
+mod calendar;
 mod card_editor;
 mod countries;
 mod desk;
@@ -669,6 +670,7 @@ impl Station {
             (None, Screen::Transmit) => self.transmit_page(cx),
             (None, Screen::Rig) => self.rig_page(cx),
             (None, Screen::Rotator) => self.rotator_page(cx),
+            (None, Screen::Calendar) => self.calendar_page(cx),
         };
         let caution = self.caution(cx);
         let frame = row()
@@ -971,6 +973,7 @@ impl Station {
                     "Transmit test" => "Transmit tab",
                     "Transceiver" => "Transceiver tab",
                     "Rotator" => "Rotator tab",
+                    "Calendar" => "Calendar tab",
                     _ => return None,
                 };
                 self.info(help, cx)

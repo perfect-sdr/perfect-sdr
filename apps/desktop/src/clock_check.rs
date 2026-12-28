@@ -28,7 +28,7 @@ pub const FORMAT: &str = "Clock format";
 const STATE: &str = "Clock of this device";
 const NOW: &str = "Time now";
 
-const LOCAL: &str = "Local time";
+pub const LOCAL: &str = "Local time";
 const TWELVE: &str = "12 hours";
 
 /// Anyone may ask this one. The tests ask nobody by accident.

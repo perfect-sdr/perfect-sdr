@@ -50,6 +50,7 @@ const MENUS: [(&str, &[Line]); 9] = [
             Gap,
             Services,
             Gap,
+            Do("Lock the program", "cmd-shift-l", Station::lock_program),
             InWindow("Hide Perfect SDR", "cmd-h", |_, _, cx| cx.hide()),
             InWindow("Hide others", "alt-cmd-h", |_, _, cx| cx.hide_other_apps()),
             InWindow("Show all", "", |_, _, cx| cx.unhide_other_apps()),
@@ -239,6 +240,7 @@ const MENUS: [(&str, &[Line]); 9] = [
             Line::Screen(Screen::Handhelds, ""),
             Line::Screen(Screen::Rig, "cmd-t"),
             Line::Screen(Screen::Rotator, "cmd-shift-a"),
+            Line::Screen(Screen::Calendar, "cmd-y"),
             Gap,
             Switch("Controls", "Controls"),
             Switch("Log beside the waterfall", "Log part"),
@@ -374,6 +376,10 @@ pub fn has_key(key: &str) -> bool {
 impl Station {
     fn choose_line(&mut self, chosen: &Choose, window: &mut Window, cx: &mut Context<Self>) {
         let line = MENUS.get(chosen.menu).and_then(|m| m.1.get(chosen.line));
+        // Only to hide or close the program while it is locked.
+        if self.lock.is_on() && !(chosen.menu == 0 && matches!(line, Some(InWindow(..)))) {
+            return;
+        }
         (self.popup, self.menu, self.editing) = (None, None, None);
         match line {
             Some(Do(_, _, run)) => run(self),

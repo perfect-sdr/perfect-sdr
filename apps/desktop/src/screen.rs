@@ -42,6 +42,9 @@ pub fn mhz(hz: f64) -> String {
 
 impl Render for Station {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.is_locked_window(window) {
+            return self.at(At::Main, |s| s.locked_window(window, cx));
+        }
         self.at(At::Main, |s| s.main_window(window, cx))
     }
 }
