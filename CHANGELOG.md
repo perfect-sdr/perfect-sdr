@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.78.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.77.0...v0.78.0) (2026-12-28)
+
+
+### Features
+
+* **desktop:** give receiving and sending of SSTV pictures a tab each ([5891b06](https://github.com/perfect-sdr/perfect-sdr/commit/5891b060074988a69975c172ca88ff2a729fa0e9))
+* **desktop:** guide newcomers to a station and show its public page at a glance ([4c19e39](https://github.com/perfect-sdr/perfect-sdr/commit/4c19e39563a2bac82a76034b89a40f84811eb2be))
+* **handheld:** keep a list of all handheld radios with their codes, batteries and backups ([470db1f](https://github.com/perfect-sdr/perfect-sdr/commit/470db1faf42fd6d3b112aac3c760922e1c6dfd97))
+
+
+### Bug Fixes
+
+* **engine:** begin to send only after a change of the sample rate ([262f6b5](https://github.com/perfect-sdr/perfect-sdr/commit/262f6b58cf134d68ac4b8798205b5915b97f1b42))
+
 ## [0.77.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.76.0...v0.77.0) (2026-12-28)
 
 
