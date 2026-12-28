@@ -253,6 +253,13 @@ page = "features/transceiver"
 
 [[feature]]
 group = "On the air"
+name = "Transceiver macros"
+proven = false
+about = "Not tried with a real transceiver or a real file of Ham Radio Deluxe yet."
+page = "features/transceiver"
+
+[[feature]]
+group = "On the air"
 name = "Several transceivers at once"
 proven = false
 about = "Only tried with the made-up radios of the app."

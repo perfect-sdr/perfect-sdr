@@ -16,11 +16,13 @@ pub const BANDS: &str = "#bands";
 pub const MODES: &str = "#modes";
 pub const KEYS: &str = "#transmit";
 pub const FOLLOW: &str = "#receiver";
+pub const MACROS: &str = "#macros";
 /// With the group each is in, and what it is called while the layout is changed.
-const PARTS: [(&str, &str, &str); 4] = [
+const PARTS: [(&str, &str, &str); 5] = [
     (KEYS, "Transmit", "Transmit keys"),
     (MODES, "Modes", "All modes"),
     (BANDS, "Bands", "All bands"),
+    (MACROS, "Macros", "Buttons of the macros"),
     (FOLLOW, "Receiver of the app", "Follow the receiver"),
 ];
 /// Those at the top, which can only be hidden.
@@ -205,10 +207,11 @@ fn home(name: &str) -> &'static str {
 }
 
 /// The usual order of the groups.
-const GROUPS: [&str; 13] = [
+const GROUPS: [&str; 14] = [
     "Transmit",
     "Modes",
     "Bands",
+    "Macros",
     "Sound",
     "Filter",
     "Noise",

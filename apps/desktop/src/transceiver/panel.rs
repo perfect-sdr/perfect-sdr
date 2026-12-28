@@ -4,8 +4,6 @@
 //!
 //! Which controls there are says the radio itself (see `crates/rig/src/radios`), so nothing here knows a model.
 
-use std::sync::mpsc::{Receiver, TryRecvError};
-
 use gpui::{Context, Div, Stateful};
 use perfect_sdr_rig::{Control, Kind};
 use serde_json::{Map, Value, json};
@@ -13,44 +11,8 @@ use serde_json::{Map, Value, json};
 use super::*;
 use crate::words::prelude::*;
 
-/// Named commands of the person, as JSON.
-pub const MACROS: &str = "Transceiver macros";
-pub const MACRO_NAME: &str = "Macro name";
-pub const COMMAND: &str = "Command to the radio";
-/// The fields that are only typed into.
-pub const TYPED: [&str; 2] = [MACRO_NAME, COMMAND];
-
 /// What pressing something does.
 pub type Run = Box<dyn Fn(&mut Station)>;
-
-/// The last command of the person and what the radio said.
-#[derive(Default)]
-pub struct Asked {
-    command: String,
-    waits: Option<Receiver<Result<String, String>>>,
-    answer: Option<Result<String, String>>,
-}
-
-impl Asked {
-    fn words(&self) -> Option<String> {
-        if self.command.is_empty() {
-            return None;
-        }
-        Some(match &self.answer {
-            None => format!("{}: waiting for the answer", self.command),
-            Some(Ok(answer)) if answer.is_empty() => format!("{}: done", self.command),
-            Some(Ok(answer)) => format!("{}: {answer}", self.command),
-            Some(Err(reason)) => format!("{}: {reason}", self.command),
-        })
-    }
-}
-
-impl Transceiver {
-    /// The last command and its answer.
-    pub fn command_words(&self) -> Option<String> {
-        self.asked.words()
-    }
-}
 
 /// A value in words.
 pub fn shown(kind: &Kind, value: f64) -> String {
@@ -89,7 +51,7 @@ pub fn further(kind: &Kind, value: f64, up: bool) -> f64 {
 }
 
 /// Reads a value as a person or a program writes it: a number, on or off, or the name of a choice.
-fn meant(control: &Control, text: &str) -> Result<f64, String> {
+pub(super) fn meant(control: &Control, text: &str) -> Result<f64, String> {
     let text = text.trim();
     if let Kind::Choice(all) = &control.kind {
         let same = |c: &String| c.eq_ignore_ascii_case(text);
@@ -117,14 +79,16 @@ impl Station {
         self.set_option(PAGE, PAGES[0]);
     }
 
-    fn control(&self, name: &str) -> Result<Control, String> {
+    pub(super) fn control(&self, name: &str) -> Result<Control, String> {
         let all = &self.transceiver.status.portrait.controls;
-        let same =
-            |c: &&Control| c.name.eq_ignore_ascii_case(name) || c.label.eq_ignore_ascii_case(name);
         if self.transceiver.status.connection != Connection::Connected {
             return Err("The transceiver is not connected".into());
         }
-        all.iter().find(same).cloned().ok_or_else(|| {
+        let named = all.iter().find(|c| c.name.eq_ignore_ascii_case(name));
+        // A meter can have the label of the control it belongs to.
+        let labels = || all.iter().filter(|c| c.label.eq_ignore_ascii_case(name));
+        let labelled = || labels().max_by_key(|c| c.settable);
+        named.or_else(labelled).cloned().ok_or_else(|| {
             let names: Vec<&str> = all.iter().map(|c| c.name.as_str()).collect();
             format!("There is no \"{name}\". Possible: {}", names.join(", "))
         })
@@ -165,79 +129,9 @@ impl Station {
         }
     }
 
-    /// Sends a command as the manual of the radio has it. What it answers is shown a moment later.
-    pub fn command_transceiver(&mut self, command: &str) -> Result<(), String> {
-        self.connected_transceiver_at_all()?;
-        if !self.transceiver.status.portrait.raw {
-            return Err("This connection takes no commands".into());
-        }
-        let command = command.trim();
-        if command.is_empty() {
-            return Err("Type a command from the manual of your radio".into());
-        }
-        if let Some((_, rig)) = &self.transceiver.rig {
-            self.transceiver.asked = Asked {
-                command: command.into(),
-                waits: Some(rig.raw(command)),
-                answer: None,
-            };
-        }
-        Ok(())
-    }
-
-    pub(super) fn follow_command(&mut self) {
-        let asked = &mut self.transceiver.asked;
-        let Some(waits) = &asked.waits else { return };
-        asked.answer = match waits.try_recv() {
-            Ok(answer) => Some(answer),
-            Err(TryRecvError::Empty) => return,
-            Err(TryRecvError::Disconnected) => Some(Err("the connection is gone".into())),
-        };
-        asked.waits = None;
-    }
-
-    /// The named commands of the person.
-    pub fn macros(&self) -> Vec<(String, String)> {
-        serde_json::from_str(self.text(MACROS)).unwrap_or_default()
-    }
-
-    /// Keeps a command under a name. An empty command forgets the name.
-    pub fn save_macro(&mut self, name: &str, command: &str) -> Result<(), String> {
-        let (name, command) = (name.trim(), command.trim());
-        if name.is_empty() {
-            return Err("Give the macro a name".into());
-        }
-        let mut all = self.macros();
-        let there = all.iter().position(|m| m.0.eq_ignore_ascii_case(name));
-        match (there, command.is_empty()) {
-            (Some(i), true) => _ = all.remove(i),
-            (None, true) => return Err(format!("There is no macro \"{name}\"")),
-            (Some(i), false) => all[i].1 = command.into(),
-            (None, false) => all.push((name.into(), command.into())),
-        }
-        self.texts.insert(MACROS, json!(all).to_string());
-        self.unsaved = true;
-        Ok(())
-    }
-
-    pub fn run_macro(&mut self, name: &str) -> Result<(), String> {
-        let all = self.macros();
-        let found = all.iter().find(|m| m.0.eq_ignore_ascii_case(name.trim()));
-        let (_, command) = found.ok_or(format!("There is no macro \"{name}\""))?;
-        self.command_transceiver(command)
-    }
-
     /// What Ctrl+K finds of the connected radio: a name and what it does.
     pub fn transceiver_functions(&self) -> Vec<(String, Run)> {
-        let mut all: Vec<(String, Run)> = Vec::new();
-        for (name, _) in self.macros() {
-            let label = format!("Transceiver macro: {name}");
-            let run = move |s: &mut Self| {
-                let done = s.run_macro(&name);
-                s.or_say(done);
-            };
-            all.push((label, Box::new(run)));
-        }
+        let mut all = self.radio_macro_functions();
         all.extend(
             self.rig_is_there()
                 .then(|| self.face_functions())
@@ -369,13 +263,9 @@ impl Station {
         all["controls"] = controls.into();
         all["radio_modes"] = json!(modes);
         all["morse_keyer"] = json!(portrait.morse);
-        all["macros"] = self
-            .macros()
-            .into_iter()
-            .map(|(name, command)| json!({"name": name, "command": command}))
-            .collect();
+        all["macros"] = self.radio_macros_json();
+        all["last_command"] = json!(self.last_command());
         all["menu_values"] = self.transceiver.menu.values();
-        all["last_command"] = json!(self.transceiver.asked.words());
         all
     }
 

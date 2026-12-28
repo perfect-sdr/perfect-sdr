@@ -17,6 +17,7 @@ use perfect_sdr_rig::{Control, Kind};
 use serde_json::Value;
 
 use super::layout::{self, Deed, FINE, Item, Layout, Own, SPREADS, Style, named};
+use super::macros::Macro;
 use super::panel::Run;
 use super::*;
 use crate::records::FileWish;
@@ -828,7 +829,7 @@ impl Station {
         let mut all: Vec<_> = modes
             .map(|m| (format!("Mode: {m}"), Deed::Mode(m.clone())))
             .collect();
-        for (name, _) in self.macros() {
+        for (_, Macro { name, .. }) in self.macros_here() {
             all.push((format!("Macro: {name}"), Deed::Macro(name)));
         }
         for control in &portrait.controls {

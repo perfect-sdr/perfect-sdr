@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 use crate::definition::{Definition, Item, Kind, Protocol, When, definitions, like};
 use crate::link::{Link, Portrait};
+use crate::notation::{makes_it_send, typed};
 use crate::pattern::{Content, Pattern, same_code};
 use crate::scope::{Collector, Pieces, Sweep, kenwood};
 use crate::tuning::Tuning;
@@ -112,7 +113,7 @@ impl Scripted {
     ) -> Result<(Self, Vec<u8>)> {
         let mut link = Self {
             address: address.unwrap_or(radio.address),
-            wire,
+            wire: crate::trace::over(wire),
             heard: Vec::new(),
             greeting: Vec::new(),
             last: None,
@@ -701,50 +702,6 @@ impl Scripted {
         self.tell(&command)
     }
 
-    /// The bytes of a command somebody has typed.
-    fn typed(&self, text: &str) -> Option<Vec<Vec<u8>>> {
-        let bytes: Vec<u8> = match self.radio.protocol {
-            Protocol::Nothing => return None,
-            Protocol::Text => {
-                let mut bytes = text
-                    .trim()
-                    .replace("\\r", "\r")
-                    .replace("\\n", "\n")
-                    .into_bytes();
-                if bytes.last() != Some(&self.radio.end) {
-                    bytes.push(self.radio.end);
-                }
-                bytes
-            }
-            _ => Pattern::read(text, true)
-                .ok()?
-                .write(&Content::default())
-                .filter(|b| !b.is_empty())?,
-        };
-        Some(match self.radio.protocol {
-            Protocol::Five => {
-                let (all, rest) = bytes.as_chunks::<5>();
-                if !rest.is_empty() {
-                    return None;
-                }
-                all.iter().map(|c| c.to_vec()).collect()
-            }
-            Protocol::Civ => bytes
-                .split(|b| *b == 0xfd)
-                .map(|c| match c {
-                    // With its envelope, as in many lists of commands.
-                    [0xfe, 0xfe, _, _, content @ ..] => content.to_vec(),
-                    content => content.to_vec(),
-                })
-                .filter(|c| !c.is_empty())
-                .collect(),
-            _ => bytes
-                .split_inclusive(|b| *b == self.radio.end)
-                .map(<[u8]>::to_vec)
-                .collect(),
-        })
-    }
-
     fn show(&self, answer: &[u8]) -> String {
         match self.radio.protocol {
             Protocol::Civ if answer == [0xfb] => "OK".into(),
@@ -1024,7 +981,7 @@ impl Link for Scripted {
     }
 
     fn raw(&mut self, text: &str) -> Result<String> {
-        let commands = self.typed(text).ok_or(Error::Rejected)?;
+        let commands = typed(&self.radio, text).ok_or(Error::Rejected)?;
         self.last = None;
         self.drain()?;
         let mut answers = Vec::new();
@@ -1043,21 +1000,7 @@ impl Link for Scripted {
     }
 
     fn raw_sends(&self, text: &str) -> bool {
-        // What cannot be read might do anything.
-        let Some(commands) = self.typed(text) else {
-            return true;
-        };
-        commands.iter().any(|command| {
-            let command = command.to_ascii_uppercase();
-            let command = command.trim_ascii_start();
-            self.radio
-                .transmits
-                .iter()
-                .any(|t| match self.radio.protocol {
-                    Protocol::Five => command.ends_with(t),
-                    _ => command.starts_with(t),
-                })
-        })
+        makes_it_send(&self.radio, text)
     }
 
     fn spectrum(&mut self, on: bool) -> Result<()> {

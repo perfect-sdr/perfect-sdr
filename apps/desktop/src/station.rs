@@ -1022,6 +1022,8 @@ pub struct Station {
     pub face: transceiver::face::Face,
     /// The other ones that are saved, see `transceiver/garage.rs`.
     pub garage: transceiver::garage::Garage,
+    /// The page with its macros, see `transceiver/macros.rs`.
+    pub radio_macros: transceiver::macros::Macros,
     /// What turns the antenna, see `rotor.rs`.
     pub antenna: rotor::Antenna,
     /// The radio on the programming cable, see `handheld.rs`.
@@ -1308,9 +1310,6 @@ impl Station {
                 (transceiver::setup::CIV, String::new()),
                 (transceiver::setup::KEY_PORT, String::new()),
                 (transceiver::send::SOUND, String::new()),
-                (transceiver::panel::MACROS, String::new()),
-                (transceiver::panel::MACRO_NAME, String::new()),
-                (transceiver::panel::COMMAND, String::new()),
                 (transceiver::send::SOUND_NAME, String::new()),
                 (transceiver::face::LAYOUTS, String::new()),
                 (mcp::PASSWORD, String::new()),
@@ -1347,6 +1346,7 @@ impl Station {
             .chain(crate::sat::texts())
             .chain(crate::lookup::texts())
             .chain(crate::handheld::TEXTS.map(|(name, text)| (name, text.into())))
+            .chain(transceiver::macros::TEXTS.map(|name| (name, String::new())))
             .collect(),
             opens_full: crate::windows::starts_full(&start.config),
             whole_screen: start.whole_screen,
@@ -1533,6 +1533,7 @@ impl Station {
             sound_card: Default::default(),
             face: Default::default(),
             garage: Default::default(),
+            radio_macros: Default::default(),
             antenna: Default::default(),
             handheld: Default::default(),
             cards: Cards::default(),
@@ -3865,6 +3866,12 @@ impl Station {
         }
         if !key.modifiers.secondary(cx) && self.digital_contact_key(field, key) {
             return;
+        }
+        if field == transceiver::macros::LINE {
+            let paste = key.modifiers.secondary(cx) && key.key == "v";
+            if self.step_key(key, paste.then(|| copied(cx)).flatten()) {
+                return;
+            }
         }
         let there = self.form_fields();
         let text = self.texts.entry(field).or_default();

@@ -35,6 +35,7 @@ mod radio;
 mod radios;
 mod reader;
 mod remote;
+mod rig_macros;
 mod rig_screen;
 mod rotator;
 mod sat_alarms;

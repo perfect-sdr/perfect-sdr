@@ -152,13 +152,17 @@ impl OmniRig {
 
     fn line(&mut self, time: Duration) -> Result<String> {
         match self.lines.recv_timeout(time) {
-            Ok(line) => Ok(line.trim().to_string()),
+            Ok(line) => {
+                crate::trace::heard(&line);
+                Ok(line.trim().to_string())
+            }
             Err(RecvTimeoutError::Timeout) => Err(lost("OmniRig does not answer")),
             Err(RecvTimeoutError::Disconnected) => Err(lost("OmniRig has ended")),
         }
     }
 
     fn ask(&mut self, command: &str) -> Result<String> {
+        crate::trace::sent(command);
         self.input
             .write_all(format!("{command}\n").as_bytes())
             .and_then(|()| self.input.flush())

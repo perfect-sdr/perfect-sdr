@@ -127,18 +127,28 @@ impl Station {
 
     /// Changes one setting and reads it again.
     pub fn write_menu(&mut self, number: u32, value: &str) -> Result<(), String> {
+        let answer = self.set_in_menu(number, value)?;
+        self.transceiver.menu.waits = Some((number, answer));
+        Ok(())
+    }
+
+    /// The same, for whoever waits for the answer.
+    pub(super) fn set_in_menu(
+        &mut self,
+        number: u32,
+        value: &str,
+    ) -> Result<Receiver<Answer>, String> {
         self.with_menu()?;
         if value.trim().is_empty() {
             return Err("Type the new value first".into());
         }
-        if let Some((_, rig)) = &self.transceiver.rig {
-            let shelf = &mut self.transceiver.menu;
-            // What was asked before would come with the old value.
-            shelf.next.retain(|n| *n != number);
-            shelf.next.push_front(number);
-            shelf.waits = Some((number, rig.write_menu(number, value.trim())));
-        }
-        Ok(())
+        let (_, rig) = (self.transceiver.rig.as_ref()).ok_or("The transceiver is not connected")?;
+        let answer = rig.write_menu(number, value.trim());
+        // What was asked before would come with the old value.
+        let next = &mut self.transceiver.menu.next;
+        next.retain(|n| *n != number);
+        next.push_front(number);
+        Ok(answer)
     }
 
     /// Opens a setting to change it, or closes it again.

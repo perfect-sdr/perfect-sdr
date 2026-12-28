@@ -118,11 +118,11 @@ fn is_kept(name: &str) -> bool {
         && !crate::cluster::alarms::TYPED.contains(&name)
         && !crate::cluster::nodes::TYPED.contains(&name)
         && !crate::online_logs::texts().any(|t| t == name)
-        && !crate::transceiver::panel::TYPED.contains(&name)
         && !crate::transceiver::face::TYPED.contains(&name)
         && !crate::transceiver::menu::TYPED.contains(&name)
         && name != crate::transceiver::garage::FIND
         && name != crate::transceiver::SWITCH
+        && !crate::transceiver::macros::TYPED.contains(&name)
         && name != layouts::NAME
         && name != schedule::MODE
         && !schedule::FIELDS.contains(&name)

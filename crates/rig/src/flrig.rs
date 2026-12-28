@@ -162,12 +162,14 @@ impl Flrig {
             self.port,
             body.len()
         );
+        crate::trace::sent(&body);
         stream.write_all((head + &body).as_bytes()).map_err(lost)?;
         // It may keep the connection open, so the length in its answer counts.
         let mut answer = Vec::new();
         let mut buffer = [0; 4096];
         loop {
             if let Some(body) = whole(&answer) {
+                crate::trace::heard(body);
                 return values(&String::from_utf8_lossy(body));
             }
             match stream.read(&mut buffer) {

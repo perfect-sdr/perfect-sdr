@@ -21,12 +21,14 @@ mod icom;
 mod keyline;
 mod link;
 mod menu;
+mod notation;
 mod omnirig;
 mod pattern;
 mod pretend;
 mod rigctld;
 mod scope;
 mod scripted;
+mod trace;
 mod tuning;
 mod winkey;
 mod wire;
@@ -53,6 +55,8 @@ pub use menu::MenuItem;
 pub use rigctld::PORT as RIGCTLD_PORT;
 pub use scope::Sweep;
 use scripted::{Manner, Scripted};
+use trace::Trace;
+pub use trace::Traced;
 pub use tuning::Tuning;
 pub use winkey::{Output, Paddle, WinKeyer, WinKeyerPlace, WinKeyerSettings};
 pub use wire::{Line, serial_ports};
@@ -303,6 +307,7 @@ pub struct Rig {
     state: State,
     stop: Stop,
     ended: Receiver<()>,
+    trace: Trace,
 }
 
 const NOT_ALLOWED: &str = "Transmitting is not switched on";
@@ -323,11 +328,19 @@ impl Rig {
         let (state, stop) = (State::default(), Stop::default());
         let (end, ended) = channel::<()>();
         let (shared, stopped) = (state.clone(), stop.clone());
+        let trace = Trace::default();
+        let traced = trace.clone();
         std::thread::spawn(move || {
+            traced.follow();
             run(&address, &keying, &tuning, &shared, &stopped);
             drop(end);
         });
-        Self { state, stop, ended }
+        Self {
+            state,
+            stop,
+            ended,
+            trace,
+        }
     }
 
     /// Has to be called again and again while the radio transmits. It is let go when nobody does.
@@ -432,6 +445,16 @@ impl Rig {
             let _ = answer.send(Err(e));
         }
         receiver
+    }
+
+    /// Whether to remember what goes to the radio and comes back. Switched off it is forgotten.
+    pub fn watch(&self, on: bool) {
+        self.trace.switch(on);
+    }
+
+    /// What was remembered, the oldest first. Without any login.
+    pub fn trace(&self) -> Vec<Traced> {
+        self.trace.all()
     }
 
     /// Asks the radio for the spectrum it shows itself, see [`Rig::take_sweep`].

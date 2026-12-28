@@ -33,8 +33,7 @@ pub const HELP: &[(&str, &str)] = &[
     ),
     (
         "Transceiver controls",
-        "What the connected radio can do by itself: its modes, switches and values, and your macros. A macro is a command from the \
-         manual of the radio that you keep under a name.",
+        "What the connected radio can do by itself: its modes, switches and values, and your macros.",
     ),
     (
         "Frequencies of the radio",

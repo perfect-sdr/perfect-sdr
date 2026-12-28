@@ -232,7 +232,10 @@ impl Rigctld {
         let mut line = String::new();
         match self.stream.read_line(&mut line) {
             Ok(0) => Err(lost("rigctld has closed the connection")),
-            Ok(_) => Ok(line.trim().to_string()),
+            Ok(_) => {
+                crate::trace::heard(&line);
+                Ok(line.trim().to_string())
+            }
             Err(e)
                 if matches!(
                     e.kind(),
@@ -247,6 +250,7 @@ impl Rigctld {
 
     /// Sends a command and returns the first line of the answer.
     fn ask(&mut self, command: &str) -> Result<String> {
+        crate::trace::sent(command);
         let stream = self.stream.get_mut();
         stream
             .write_all(format!("{command}\n").as_bytes())
@@ -431,6 +435,7 @@ impl Link for Rigctld {
         while (!self.stream.buffer().is_empty() || arrives(self.stream.get_ref(), wait).is_ok())
             && self.stream.read_line(&mut line).is_ok_and(|n| n > 0)
         {
+            crate::trace::heard(&line);
             answer.push(line.trim().into());
             line.clear();
         }

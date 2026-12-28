@@ -9,8 +9,9 @@ use std::time::{Duration, Instant};
 
 use crate::definition::{Definition, Kind, When, like};
 use crate::link::{Link, Portrait};
+use crate::notation::{makes_it_send, typed};
 use crate::scope::Sweep;
-use crate::{Error, RadioMode, Result};
+use crate::{Error, RadioMode, Result, trace};
 
 /// Time between two lines of its spectrum.
 const LINE: Duration = Duration::from_millis(100);
@@ -189,16 +190,19 @@ impl Link for Pretend {
     }
 
     fn set_frequency(&mut self, hz: f64) -> Result<()> {
+        trace::sent(format!("frequency {hz}"));
         self.frequency = hz;
         Ok(())
     }
 
     fn set_mode(&mut self, name: &str) -> Result<()> {
+        trace::sent(format!("mode {name}"));
         self.mode = self.radio.mode(name).ok_or(Error::Rejected)?.0.clone();
         Ok(())
     }
 
     fn set(&mut self, name: &str, value: f64) -> Result<()> {
+        trace::sent(format!("{name} {value}"));
         let second = self.values.get("b").copied();
         match (name, second) {
             ("swap", Some(b)) => {
@@ -246,13 +250,18 @@ impl Link for Pretend {
         Ok(())
     }
 
-    /// Gives back what it was told, so that one sees what would go to a real radio.
+    /// Gives back what it was told, so that one sees what would go to a real radio. Refuses what is no command for it.
     fn raw(&mut self, text: &str) -> Result<String> {
+        let commands = typed(&self.radio, text).ok_or(Error::Rejected)?;
+        for command in commands {
+            trace::sent(&command);
+            trace::heard(&command);
+        }
         Ok(text.to_string())
     }
 
-    fn raw_sends(&self, _text: &str) -> bool {
-        false
+    fn raw_sends(&self, text: &str) -> bool {
+        makes_it_send(&self.radio, text)
     }
 
     fn menu(&mut self, number: u32) -> Result<String> {

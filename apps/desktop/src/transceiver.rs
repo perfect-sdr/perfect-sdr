@@ -14,6 +14,7 @@ pub mod garage_help;
 mod help;
 pub mod keyer;
 pub mod layout;
+pub mod macros;
 pub mod menu;
 mod notes;
 pub mod panel;
@@ -196,7 +197,7 @@ pub struct Transceiver {
     pub(crate) asked_hz: Option<f64>,
     /// The last thing the radio did not want to do.
     said: Option<String>,
-    asked: panel::Asked,
+    command: macros::AtRadio,
     pub menu: menu::Shelf,
     beside: beside::Beside,
     work: satellite::Work,
@@ -278,10 +279,11 @@ impl Station {
         self.transceiver.status = rig.status();
         if let Some(text) = rejected {
             self.transceiver.said = Some(text.clone());
+            self.transceiver.command.refused = Some(text.clone());
             self.notice = Some((text, self.ticks));
         }
         self.follow_over();
-        self.follow_command();
+        self.follow_radio_macros();
         self.follow_menu();
         self.follow_beside();
         let Some(there) = self.transceiver.there() else {
@@ -539,7 +541,7 @@ impl Station {
             Some("test_keyer") => self.test_keyer(),
             Some("tune") => self.tune_keyer(),
             Some("command") => match (wish.macro_name.as_deref(), command) {
-                (Some(name), None) => self.run_macro(name)?,
+                (Some(name), None) => self.run_macro(name).map_err(|e| macros::plain(&e))?,
                 (None, Some(command)) => self.command_transceiver(command)?,
                 _ => return Err("command needs a command or a macro".into()),
             },
@@ -556,19 +558,15 @@ impl Station {
                     }
                 }
             }
-            Some("save_macro") => {
-                let name = wish.macro_name.as_deref().ok_or("macro is missing")?;
-                self.save_macro(name, command.ok_or("command is missing")?)?;
-            }
-            Some("delete_macro") => {
-                let name = wish.macro_name.as_deref().ok_or("macro is missing")?;
-                self.save_macro(name, "")?;
+            Some(action) if macros::ACTIONS.contains(&action) => {
+                return self.radio_macro_command(action, &wish);
             }
             Some(_) => {
                 return Err(
                     "action must be state, connect, disconnect, use_sound_card, leave_sound_card, take_over, send, \
                      transmit, stop, morse, rtty, test_keyer, tune, command, \
-                     switch_on, list_menu, read_menu, write_menu, save_macro, delete_macro, get_layout, set_layout, reset_layout, list_radios, add_radio, copy_radio, \
+                     switch_on, list_menu, read_menu, write_menu, list_macros, save_macro, delete_macro, run_macro, stop_macro, \
+                     snapshot, import_macros, export_macros, trace, get_layout, set_layout, reset_layout, list_radios, add_radio, copy_radio, \
                      choose_radio, remove_radio or find_radio"
                         .into(),
                 );
@@ -607,6 +605,12 @@ pub struct Wish {
     pub layout: Option<String>,
     /// The name of a saved radio. Without one it is about the active one.
     pub radio: Option<String>,
+    /// The rest is for macros, see `macros.rs`.
+    pub steps: Option<String>,
+    pub group: Option<String>,
+    pub description: Option<String>,
+    pub for_radio: Option<String>,
+    pub file: Option<String>,
 }
 
 #[cfg(test)]

@@ -446,6 +446,11 @@ your own and sets of sliders, for each model separately, and saves the arrangeme
 Menu reads and changes the settings in the radio's own menu: by name for the IC-7300, FT-991A, FTDX10 and TS-590SG, by the number in the
 manual for many others. Most radios can be switched on and off from here too.
 
+Macros do several things with one press, one step in each line: a mode, a frequency, any control, a command from the manual, a pause or
+Morse code. They come in groups, for all radios or for one model, and have buttons on the page Radio. Take a snapshot keeps how the whole
+radio is set, to bring it back later. The macro files of Ham Radio Deluxe can be taken over. The command tester shows every byte that goes
+to the radio and comes back.
+
 Connections keeps as many radios as you like, each with its own way, model, buttons and macros, and several can be connected at the same
 time. One can lead and the others follow, with a distance between them for a transverter. Find my radio tries every serial port and
 speed.
@@ -486,7 +491,7 @@ frequency you send on.
 
 Interface box sets which line does what for a RIGblaster Advantage, microHAM, Navigator or SignaLink USB.
 
-Macros keep commands from the manual of the radio under a name. Follow transceiver keeps the radio and the selected receiver together: turn the knob and the app goes along, click in the spectrum
+Follow transceiver keeps the radio and the selected receiver together: turn the knob and the app goes along, click in the spectrum
 and the radio does, or both. Connecting never changes what the radio is tuned to. With a satellite, the radio gets the
 frequency with the Doppler shift.
 

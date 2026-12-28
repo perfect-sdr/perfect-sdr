@@ -375,6 +375,9 @@ impl Records {
 /// Something that needs a window of the desktop to choose a file.
 #[derive(Clone, Copy, PartialEq)]
 pub enum FileWish {
+    /// Macros for the transceiver, to be read or written.
+    RadioMacros,
+    SaveRadioMacros,
     Import,
     /// A backup, for what is missing.
     Restore,
@@ -1116,6 +1119,7 @@ impl Station {
             | FileWish::PictureToSend
             | FileWish::TextToSend
             | FileWish::LoadMacros
+            | FileWish::RadioMacros
             | FileWish::Template => choose(Choice::Open),
             FileWish::SyncFolder | FileWish::PictureFolder | FileWish::OrbitFolder => {
                 choose(Choice::Folder)
@@ -1169,6 +1173,12 @@ impl Station {
                 self.choosing = Some((wish, "The table is saved".into()));
                 choose(Choice::Save(&path))
             }
+            FileWish::SaveRadioMacros => {
+                let path = std::env::temp_dir().join(Self::macro_file_name());
+                self.export_macro_file(&path)?;
+                self.choosing = Some((wish, "The macros are saved".into()));
+                choose(Choice::Save(&path))
+            }
         }
     }
 
@@ -1179,9 +1189,10 @@ impl Station {
             return;
         };
         match wish {
-            FileWish::Import | FileWish::Restore | FileWish::RestoreExactly => {
-                self.read_chosen(wish, &path)
-            }
+            FileWish::Import
+            | FileWish::Restore
+            | FileWish::RestoreExactly
+            | FileWish::RadioMacros => self.read_chosen(wish, &path),
             FileWish::HandheldImport => {
                 let result = self.import_handheld(&path);
                 self.tell(result);
@@ -1191,6 +1202,7 @@ impl Station {
             | FileWish::Table
             | FileWish::SaveMacros
             | FileWish::SaveTemplate
+            | FileWish::SaveRadioMacros
             | FileWish::SaveRadioLayout => {
                 self.tell(Ok(done));
             }
@@ -1252,6 +1264,7 @@ impl Station {
             FileWish::HandheldImport => self.import_handheld(path),
             FileWish::RestoreExactly => return self.ask(Ask::Restore(path.into())),
             FileWish::Restore => self.restore_file(path, Restore::Missing),
+            FileWish::RadioMacros => self.import_macro_file(path),
             _ => {
                 let result = self.open_import(path);
                 return self.or_say(result);
@@ -1279,13 +1292,16 @@ impl Station {
             | FileWish::Restore
             | FileWish::RestoreExactly
             | FileWish::Colors
+            | FileWish::RadioMacros
             | FileWish::HandheldImport => {
                 let paths = cx.prompt_for_paths(PathPromptOptions {
                     files: true,
                     directories: false,
                     multiple: false,
                     prompt: Some(t(match wish {
-                        FileWish::Import | FileWish::HandheldImport => "Import",
+                        FileWish::Import | FileWish::HandheldImport | FileWish::RadioMacros => {
+                            "Import"
+                        }
                         FileWish::Colors => "Open",
                         _ => "Restore",
                     })),
@@ -1459,6 +1475,24 @@ impl Station {
                             Ok(Ok(Some(path))) => this.save_macros_to(&path),
                             // Without such a window it goes into the documents.
                             Ok(Err(_)) => this.save_macros_in_documents(),
+                            _ => return,
+                        };
+                        this.tell(result);
+                        cx.notify();
+                    });
+                })
+                .detach();
+            }
+            FileWish::SaveRadioMacros => {
+                let _ = std::fs::create_dir_all(&folder);
+                let path = cx.prompt_for_new_path(&folder, Some(&Self::macro_file_name()));
+                cx.spawn(async move |this, cx| {
+                    let chosen = path.await;
+                    let _ = this.update(cx, |this, cx| {
+                        let result = match chosen {
+                            Ok(Ok(Some(path))) => this.export_macro_file(&path),
+                            // Without such a window the file goes where the backups are.
+                            Ok(Err(_)) => this.export_macros_to_documents(),
                             _ => return,
                         };
                         this.tell(result);

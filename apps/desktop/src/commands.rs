@@ -1517,7 +1517,10 @@ const TOOLS: &[Tool] = &[
                  transmitting), morse (sends text with the keyer beside the radio if one is chosen, otherwise with that of the radio), \
                  rtty (sends text as FSK with the chosen keyer), test_keyer, tune (holds the key of the WinKeyer, or lets it go), \
                  command (sends command or runs macro), \
-                 save_macro or delete_macro, get_layout (how the controls are arranged on the page of this radio), \
+                 list_macros, save_macro, delete_macro, run_macro (goes on by itself, list_macros tells how far it is), \
+                 stop_macro, snapshot (keeps how the radio is set as a macro), import_macros (own ones or those of Ham \
+                 Radio Deluxe), export_macros, trace (what went to the radio and came back), \
+                 get_layout (how the controls are arranged on the page of this radio), \
                  set_layout, reset_layout, list_radios (the saved ones), add_radio (set changes it afterwards, because it \
                  becomes the active one), copy_radio, choose_radio (makes it the active one), remove_radio (forgets it with \
                  its settings), find_radio (tries all serial ports with the model of the radio; ask again to see how far \
@@ -1544,7 +1547,13 @@ const TOOLS: &[Tool] = &[
             (
                 "value",
                 "string",
-                "A number, on, off or one of the choices. Nothing for a control that is done once",
+                "A number, on, off or one of the choices. Nothing for a control that is done once. For snapshot: Frequency, \
+                 Mode, Filter, Receiving and Values for sending, with commas, default as chosen on the screen",
+            ),
+            (
+                "text",
+                "string",
+                "For morse, or for import_macros the text of a file",
             ),
             ("text", "string", "For morse and rtty"),
             (
@@ -1552,7 +1561,26 @@ const TOOLS: &[Tool] = &[
                 "string",
                 "As the manual of the radio has it: text such as FA; or bytes in hex for Icom and older Yaesu",
             ),
-            ("macro", "string", "Name of a command that is kept"),
+            ("macro", "string", "Name of a macro"),
+            (
+                "steps",
+                "string",
+                "For save_macro, one step in each line: a command of the radio, mode USB, frequency 14.200 MHz, frequency \
+                 +5 kHz, power 50 or another control with its value, press swap, menu 048 005, @ 250 (pause in ms), morse \
+                 TEXT, macro NAME, # remark. try in front of a step goes on if the radio refuses it",
+            ),
+            ("group", "string", "Of a macro"),
+            ("description", "string", "Of a macro"),
+            (
+                "for_radio",
+                "string",
+                "For save_macro: all, this (the connected one) or maker and model",
+            ),
+            (
+                "file",
+                "string",
+                "For import_macros: a path, or with text only the name of the file, which has the radio in it",
+            ),
             (
                 "menu",
                 "integer",
@@ -2657,6 +2685,11 @@ impl Station {
                     menu: given.number("menu")?,
                     layout: given.text("layout")?,
                     radio: given.text("radio")?,
+                    steps: given.text("steps")?,
+                    group: given.text("group")?,
+                    description: given.text("description")?,
+                    for_radio: given.text("for_radio")?,
+                    file: given.text("file")?,
                 });
             }
             "satellite_radio" => return self.satellite_radio_command(given),
