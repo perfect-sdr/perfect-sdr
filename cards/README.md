@@ -7,12 +7,13 @@ picture is on the screen, in the saved file and on the printed page. These five 
 
 ## Make your own
 
-Choose Logbook > Card > Edit card, or Settings > Callsign and place > QSL card > Edit. Click something on the card to move it
-or change it. The first change to one of the five makes a copy with its own name, and every change is saved by itself.
+Open QSL cards in the menu, on a phone under Tools. New design begins with one of the designs or [almost empty](start/plain.toml),
+and Edit changes one that is there. Click something on the card to move it or change it. The first change to one of the five
+makes a copy with its own name, and every change is saved by itself. A design works for all your callsigns.
 
 An own design is one text file, with its pictures inside, so you can give it to others. The files are in `cards` in the folder
 for settings, on Linux `~/.config/perfect-sdr/cards`; on an iPad or iPhone in the Files app, under On My iPad, Perfect SDR,
-Perfect SDR, Cards. Open folder in the editor leads there. A file you put there is in the list the next time the editor opens.
+Perfect SDR, Cards. Open folder on the screen for QSL cards leads there. A file you put there is in the list the next time the editor opens.
 
 ## The file
 

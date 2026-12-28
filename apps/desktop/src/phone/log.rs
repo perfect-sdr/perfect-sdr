@@ -269,6 +269,7 @@ impl Station {
             ("Export", "Files"),
             ("Columns", "Columns"),
             ("Statistics", "Statistics"),
+            ("Cards", "Cards and labels"),
             ("Contest", "Contest log"),
             ("New contacts", "New contacts"),
             ("Logbooks", "Logbooks"),
@@ -703,7 +704,10 @@ impl Station {
         }
         content.extend([
             caption("Cards").into_any_element(),
-            self.deed_line("QSL cards", self.card_design().name.clone(), cx, |s| {
+            self.deed_line("Print or save QSL cards", "", cx, |s| {
+                s.open_log_tab("Cards and labels")
+            }),
+            self.deed_line("Card designs", self.card_design().name.clone(), cx, |s| {
                 s.show(Screen::Cards)
             }),
             caption("ADIF file").into_any_element(),

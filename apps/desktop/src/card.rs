@@ -53,6 +53,15 @@ const BUILT_IN: [&str; 5] = [
     include_str!("../../../cards/satellite.toml"),
 ];
 
+/// With what a new design begins if it does not begin with another one.
+pub fn plain() -> Arc<Design> {
+    static PLAIN: OnceLock<Arc<Design>> = OnceLock::new();
+    let read = || Design::read(include_str!("../../../cards/start/plain.toml"));
+    PLAIN
+        .get_or_init(|| Arc::new(read().expect("the design comes with the app")))
+        .clone()
+}
+
 /// The photo that comes with the app.
 pub fn example_photo() -> Arc<Vec<u8>> {
     static PHOTO: OnceLock<Arc<Vec<u8>>> = OnceLock::new();

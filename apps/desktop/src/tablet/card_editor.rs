@@ -55,6 +55,8 @@ impl Station {
         let _room = roomy();
         let design = self.edited_design();
         let shown = self.card_layout();
+        // The other designs are on the screen for QSL cards, one press on Done away.
+        let is_card = design.shelf == Shelf::Cards;
         let shape = design.size.0 / design.size.1;
         let (back, again) = self.card_steps();
         let faint = |button: Stateful<Div>, on: bool| button.when(!on, |d| d.opacity(0.4));
@@ -93,6 +95,7 @@ impl Station {
         // Below the card is one line of text.
         let room = height - head_height() - gap - 30.0;
         let (wide_card, high) = match shown {
+            Shown::Wide if is_card => (width - wide(SIDE) - 3.0 * gap, room),
             Shown::Wide => (width - wide(LIST) - wide(SIDE) - 4.0 * gap, room),
             Shown::Flat => ((width * 0.55).min(room * shape), room),
             Shown::Upright => (width - 2.0 * gap, height * 0.42),
@@ -104,27 +107,27 @@ impl Station {
                 let settings = self.card_settings(&design, wide(SIDE), cx);
                 row()
                     .items_stretch()
-                    .child(self.design_list(&design, wide(LIST), cx))
+                    .children((!is_card).then(|| self.design_list(&design, wide(LIST), cx)))
                     .child(column().flex_1().min_w_0().items_center().child(picture))
                     .child(settings.w(px(wide(SIDE))))
             }
             Shown::Flat | Shown::Upright => {
                 let upright = shown == Shown::Upright;
-                let pages = Self::segments(
-                    "editor pages",
-                    match design.shelf {
-                        Shelf::Cards => [(0, "Card"), (1, "Designs")],
-                        Shelf::Pictures => [(0, "Picture"), (1, "Templates")],
-                    },
-                    Some(self.cards.page),
-                    cx,
-                    |s, page| s.cards.page = page,
-                );
+                let pages = (!is_card).then(|| {
+                    Self::segments(
+                        "editor pages",
+                        [(0, "Picture"), (1, "Templates")],
+                        Some(self.cards.page),
+                        cx,
+                        |s, page| s.cards.page = page,
+                    )
+                });
                 let side = match upright {
                     true => width - 2.0 * gap,
                     false => width - wide_card - 3.0 * gap,
                 };
                 let page = match self.cards.page {
+                    _ if is_card => self.card_settings(&design, side, cx),
                     0 => self.card_settings(&design, side, cx),
                     _ => self.design_list(&design, side, cx).flex_1(),
                 };
@@ -133,7 +136,7 @@ impl Station {
                     .min_w_0()
                     .min_h_0()
                     .gap(px(tight(8.0)))
-                    .child(pages)
+                    .children(pages)
                     .child(page);
                 match upright {
                     true => column().child(picture).child(page),
@@ -264,7 +267,7 @@ impl Station {
         wrap(names.into_iter().chain([edit]))
     }
 
-    /// Every design as a small card. A click uses it.
+    /// Every template as a small picture. A click uses it.
     pub(super) fn design_list(
         &self,
         chosen: &std::sync::Arc<Design>,
@@ -275,10 +278,6 @@ impl Station {
         let inner = width - 24.0;
         let small_card = ((inner - 10.0 * (count - 1) as f32) / count as f32 - 6.0).floor();
         let facts = self.editor_facts();
-        let facts = match self.cards.shelf {
-            Shelf::Cards => self.card_facts(&self.card_contact()),
-            Shelf::Pictures => facts,
-        };
         // The own ones first, because a new one has to be seen.
         let mut designs = self.cards.shelf.designs();
         designs.sort_by_key(|d| d.is_built_in());
@@ -328,15 +327,15 @@ impl Station {
                     chip("design folder", "Open folder", false)
                         .on_click(Self::act(cx, |s| s.cards.open_folder = true)),
                 )
-                .children((self.cards.shelf == Shelf::Pictures).then(|| {
+                .child(
                     chip("load design", "Load a file", false)
-                        .on_click(Self::act(cx, |s| s.file_wish = Some(FileWish::Template)))
-                }))
-                .children((self.cards.shelf == Shelf::Pictures).then(|| {
+                        .on_click(Self::act(cx, |s| s.file_wish = Some(FileWish::Template))),
+                )
+                .child(
                     chip("save design", "Save as a file", false).on_click(Self::act(cx, |s| {
                         s.file_wish = Some(FileWish::SaveTemplate)
-                    }))
-                })),
+                    })),
+                ),
             );
         let list = self.scrolls(
             "designs",
@@ -361,11 +360,8 @@ impl Station {
             .p(px(10.0))
             .gap(px(tight(8.0)))
             .child(
-                match self.cards.shelf {
-                    Shelf::Cards => self.label("Designs", "Card designs", cx),
-                    Shelf::Pictures => self.label("Templates", crate::sstv_templates::TEMPLATE, cx),
-                }
-                .flex_none(),
+                self.label("Templates", crate::sstv_templates::TEMPLATE, cx)
+                    .flex_none(),
             )
             .child(column().flex_1().min_h_0().child(list))
             .child(deeds)
@@ -454,6 +450,13 @@ impl Station {
         let mut all: Vec<Div> = Vec::new();
         if !is_card {
             all.extend(self.template_preview(cx).into_iter().flatten());
+        } else if design.is_built_in() {
+            all.extend([
+                headline(design.name.clone()),
+                dim("Comes with the app. Your first change makes a design of your own from it."),
+            ]);
+        } else {
+            all.push(div().child(self.named_field("Name of the design", NAME, "", cx)));
         }
         all.extend([
             self.label("Add", "Card parts", cx),
@@ -467,7 +470,20 @@ impl Station {
             self.color_choice(design, cx),
             self.ramp_choice(design.ramp, cx),
         ]);
-        if is_card {
+        if is_card && self.has_several_callsigns() {
+            all.extend([
+                self.label("About you", "Card about you", cx),
+                dim(
+                    "Your place, power and antenna are filled in for the callsign of each contact.",
+                ),
+                wrap([
+                    chip("my callsigns", "My callsigns", false).on_click(Self::act(cx, |s| {
+                        s.close_card_editor();
+                        s.open_settings("Station");
+                    })),
+                ]),
+            ]);
+        } else if is_card {
             all.extend([
                 self.label("About you", "Card about you", cx),
                 column().gap(px(tight(7.0))).children(own),

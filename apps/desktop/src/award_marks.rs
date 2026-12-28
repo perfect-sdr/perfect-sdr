@@ -6,7 +6,7 @@
 use perfect_sdr_entity::{Award, Filter};
 use perfect_sdr_logbook::Contact as Entry;
 
-use crate::records::{PILE, plural};
+use crate::records::plural;
 use crate::station::*;
 
 const SUBMITTED: &str = "CREDIT_SUBMITTED";
@@ -470,19 +470,21 @@ impl Station {
         self.tell(result);
     }
 
-    /// Opens the QSL cards with these contacts ticked, where cards are printed, saved and marked as sent.
+    /// Chooses these contacts in the logbook, whatever was filtered there, and opens what is done with their cards.
     pub fn cards_for(&mut self, ids: &[String]) -> Result<String, String> {
         if ids.is_empty() {
             return Err("Choose contacts first".into());
         }
-        self.texts.insert("Search", String::new());
-        self.set_option(PILE, "All");
-        self.show(Screen::Cards);
-        self.cards.ticked = ids.iter().cloned().collect();
-        Ok(format!(
-            "{} are ticked for QSL cards",
-            plural(ids.len(), "contact")
-        ))
+        for text in ["Search", "Call", crate::log_table::VIEW] {
+            self.texts.insert(text, String::new());
+        }
+        for filter in ["Band", "Contact mode", "Card state", crate::own::LOGGED_AS] {
+            self.set_option(filter, "All");
+        }
+        self.show(Screen::Logbook);
+        self.log.chosen = ids.iter().cloned().collect();
+        self.open_log_tab("Cards and labels");
+        Ok(format!("{} chosen", plural(ids.len(), "contact")))
     }
 
     pub fn cards_of_chosen(&mut self) {

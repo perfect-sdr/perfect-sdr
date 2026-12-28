@@ -235,7 +235,7 @@ impl Station {
         type Deed = fn(&mut Station, &mut Context<Station>);
         const GAP: (&str, &str, &str, Deed) = ("", "", "", |_, _| {});
         let undo = self.log.can_undo().is_some();
-        let deeds: [(&'static str, &'static str, &'static str, Deed); 20] = [
+        let deeds: [(&'static str, &'static str, &'static str, Deed); 21] = [
             ("add contact", "plus", "New contact", |s, _| {
                 s.clear_form();
                 s.tablet.writing = true;
@@ -275,6 +275,9 @@ impl Station {
             GAP,
             ("statistics", "stats", "Statistics", |s, _| {
                 s.open_log_tab("Statistics")
+            }),
+            ("cards", "qsl", "Cards", |s, _| {
+                s.open_log_tab("Cards and labels")
             }),
             ("contest", "clock", "Contest", |s, _| {
                 s.open_log_tab("Contest log")
@@ -1212,12 +1215,12 @@ impl Station {
                 s.file_wish = Some(FileWish::Export)
             }),
             self.log_deed("copy", "Paste contacts", cx, |s, cx| s.paste_contacts(cx)),
-            self.log_deed("qsl", "QSL cards", cx, |s, _| s.show(Screen::Cards)),
+            self.log_deed("qsl", "Cards and labels", cx, |s, _| {
+                s.open_log_tab("Cards and labels")
+            }),
+            self.log_deed("edit", "Card designs", cx, |s, _| s.show(Screen::Cards)),
             self.log_deed("cloud", sync, cx, |s, _| s.press_sync()),
             self.log_deed("data", "Back up the logbook", cx, |s, _| s.save_backup()),
-            self.log_deed("print", "Labels and printing", cx, |s, _| {
-                s.open_log_tab("Files")
-            }),
             self.log_deed("stats", "Statistics", cx, |s, _| {
                 s.open_log_tab("Statistics")
             }),
@@ -1337,6 +1340,10 @@ impl Station {
             self.log_deed("out", "Save as a file", cx, |s, _| {
                 s.log.chosen.extend(s.chosen_contacts());
                 s.open_log_tab("Files");
+            }),
+            self.log_deed("qsl", "Print or save QSL cards", cx, |s, _| {
+                s.log.chosen.extend(s.chosen_contacts());
+                s.open_log_tab("Cards and labels");
             }),
             self.log_deed("dsp", "Change a field", cx, |s, _| {
                 s.log.chosen.extend(s.chosen_contacts());

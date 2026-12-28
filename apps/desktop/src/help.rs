@@ -278,7 +278,7 @@ const TEXTS: &[(&str, &str)] = &[
     ),
     (
         "QSL cards tab",
-        "Cards that confirm your contacts: choose a design or make your own, print or save the cards, and note which are sent.",
+        "The designs of the cards that confirm your contacts: look at them, change them or make your own. The logbook makes, prints and saves the card of each contact.",
     ),
     (
         "In its own window",
@@ -560,7 +560,7 @@ const TEXTS: &[(&str, &str)] = &[
     ),
     (
         "Card designs",
-        "Click a design to use it for your cards. Own designs are files in one folder. Put a file from a friend there and it is in this list the next time you open the editor.",
+        "Own designs are files in one folder. Put a file from a friend there and it is with your designs the next time you open the editor.",
     ),
     (
         "Card parts",
@@ -1484,12 +1484,8 @@ const TEXTS: &[(&str, &str)] = &[
     ("Delete", "Deletes the selected contact after asking you."),
     ("Card", "Shows the card of the selected contact."),
     (
-        "Cards shown",
-        "Which contacts are in the list: those without a card, those whose card is sent or received, or all.",
-    ),
-    (
         "Many cards",
-        "The buttons are for the contacts you ticked. Without ticks they are for all in the list that still need a card.",
+        "The buttons are for the contacts that you chose in the logbook. If you chose none, they are for all in the list that still need a card.",
     ),
     (
         "Mark as sent",

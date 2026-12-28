@@ -55,6 +55,7 @@ impl Station {
             8 => self.import_part(cx),
             9 => self.new_part(cx),
             10 => self.books_part(cx),
+            11 => self.cards_part(cx),
             _ => self.programs_part(cx),
         };
         column()
@@ -560,22 +561,70 @@ impl Station {
         let wish = |id: &'static str, name, wish: FileWish, cx: &mut Context<Self>| {
             button(id, name, false).on_click(Self::act(cx, move |s| s.file_wish = Some(wish)))
         };
+        vec![
+            part(self.title("Files for others", "Files for others", cx))
+                .child(dim(format!("{count}.")))
+                .child(buttons(forms)),
+            part(self.title("Backup", "Bring back a backup", cx))
+                .child(buttons([
+                    button("back up", "Back up now", MAIN)
+                        .on_click(Self::act(cx, Self::save_backup)),
+                    wish(
+                        "restore",
+                        "Bring back what is missing",
+                        FileWish::Restore,
+                        cx,
+                    ),
+                    wish(
+                        "restore all",
+                        "Make it as it was",
+                        FileWish::RestoreExactly,
+                        cx,
+                    ),
+                ]))
+                .child(self.choice_part("By itself", BY_ITSELF, cx)),
+        ]
+    }
+
+    // Cards and labels
+
+    /// What is done with the cards of the contacts that are chosen, or of all that wait.
+    fn cards_part(&self, cx: &mut Context<Self>) -> Vec<Div> {
+        let (count, chosen) = self.cards_at_once();
+        let words = match (chosen, count) {
+            (true, 1) => "1 contact is chosen in the logbook.".to_string(),
+            (true, n) => format!("{n} contacts are chosen in the logbook."),
+            (_, 0) => "Every contact in the list has its card. Choose contacts in the logbook to make their cards again.".into(),
+            (_, 1) => "1 contact in the list still needs a card.".into(),
+            (_, n) => format!("{n} contacts in the list still need a card."),
+        };
+        let faint = |button: Stateful<Div>| button.when(count == 0, |d| d.opacity(0.4));
         let labels = cx.listener(|this, _: &gpui::ClickEvent, _, cx| {
             let result = this.print_labels(cx);
             this.tell(result);
             cx.notify();
         });
         let mut all = vec![
-            part(self.title("Files for others", "Files for others", cx))
-                .child(dim(format!("{count}.")))
-                .child(buttons(forms)),
-            part(self.title("Backup", "Bring back a backup", cx))
+            part(self.title("QSL cards", "Many cards", cx))
+                .child(dim(words))
                 .child(buttons([
-                    button("back up", "Back up now", MAIN).on_click(Self::act(cx, Self::save_backup)),
-                    wish("restore", "Bring back what is missing", FileWish::Restore, cx),
-                    wish("restore all", "Make it as it was", FileWish::RestoreExactly, cx),
-                ]))
-                .child(self.choice_part("By itself", BY_ITSELF, cx)),
+                    faint(button("print cards", "Print", MAIN))
+                        .on_click(Self::act(cx, Self::ask_print_cards)),
+                    faint(button("save cards", "Save as pictures", false))
+                        .on_click(Self::act(cx, Self::ask_save_cards)),
+                    faint(button("cards sent", "Mark as sent", false))
+                        .on_click(Self::act(cx, Self::ask_mark_cards)),
+                ])),
+            self.choice_part("Contacts in the list", "Card state", cx),
+            self.choice_part("Card design", crate::cards::DESIGN, cx).child(buttons([button(
+                "card designs",
+                "See and change the designs",
+                false,
+            )
+            .on_click(Self::act(cx, |s| {
+                s.dialog = None;
+                s.show(Screen::Cards);
+            }))])),
             part(self.title("Labels for cards", SHEET, cx))
                 .child(self.choice_part("Sheet", SHEET, cx))
                 .child(
@@ -588,7 +637,7 @@ impl Station {
                         ),
                 )
                 .child(dim(
-                    "For the contacts in the list whose card is still to be made, or those with a tick on the screen for QSL cards.",
+                    "For the contacts in the list whose card is still to be made, or those that are chosen there.",
                 )),
         ];
         if print::PRINTS {

@@ -291,14 +291,13 @@ fn the_logbook_and_the_cards_follow_the_callsign_in_use(cx: &mut TestAppContext)
     let choose = |app: &mut Running, call: &str| {
         app.call("own_callsign", json!({"action": "use", "callsign": call}));
     };
-    for screen in ["Logbook", "QSL cards"] {
-        app.look(|s| s.set_option(crate::records::PILE, "All"));
-        app.call("show", json!({ "screen": screen }));
+    {
+        app.call("show", json!({"screen": "Logbook"}));
         choose(&mut app, "Q1ABC");
-        assert_eq!(shown(&mut app), ["Q7OLD", "Q8AA"], "{screen}");
+        assert_eq!(shown(&mut app), ["Q7OLD", "Q8AA"]);
         assert_eq!(card(&mut app), ("Q1ABC".into(), false));
         choose(&mut app, "Q2XYZ");
-        assert_eq!(shown(&mut app), ["Q9BB"], "{screen}");
+        assert_eq!(shown(&mut app), ["Q9BB"]);
         assert_eq!(card(&mut app), ("Q2XYZ".into(), false));
 
         // All of them on request, also after a new contact, until another callsign is chosen.
@@ -341,6 +340,34 @@ fn the_logbook_and_the_cards_follow_the_callsign_in_use(cx: &mut TestAppContext)
         );
     }
     assert_eq!(shown(&mut app).len(), 4);
+}
+
+/// The designs are for all callsigns, and the screen shows them with each one.
+#[gpui::test]
+fn every_design_is_for_all_callsigns(cx: &mut TestAppContext) {
+    let mut app = Running::start(cx, Device::Computer);
+    app.with_two();
+    app.call("show", json!({"screen": "QSL cards"}));
+    app.call("set", json!({"values": {"Card design": "Morse"}}));
+    let says = |s: &mut crate::station::Station| {
+        let example = s.card_contact();
+        assert!(example.id.is_empty());
+        s.card_facts(&example).get("my_callsign").to_string()
+    };
+    let all = app.look(|s| s.own_callsigns());
+    assert_eq!(all.len(), 2);
+    for own in all {
+        app.look(|s| {
+            let used = s.text("Callsign").to_string();
+            s.cards.shown_as = Some(own.id.clone());
+            assert_eq!(says(s), own.call());
+            // Nothing else changes by looking at it.
+            assert_eq!(s.text("Callsign"), used);
+        });
+        let call = own.call().to_string();
+        app.call("own_callsign", json!({"action": "use", "callsign": call}));
+        assert_eq!(app.look(|s| s.card_design().name.clone()), "Morse");
+    }
 }
 
 #[gpui::test]

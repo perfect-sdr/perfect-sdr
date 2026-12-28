@@ -205,8 +205,9 @@ const MENUS: [(&str, &[Line]); 9] = [
                 s.open_log_tab("Change several")
             }),
             Do("Contest\u{2026}", "", |s| s.open_log_tab("Contest log")),
-            Do("Files, backups and labels\u{2026}", "", |s| {
-                s.open_log_tab("Files")
+            Do("Files and backups\u{2026}", "", |s| s.open_log_tab("Files")),
+            Do("Cards and labels\u{2026}", "", |s| {
+                s.open_log_tab("Cards and labels")
             }),
             Do("Contacts from other programs\u{2026}", "", |s| {
                 s.open_log_tab("Other programs")

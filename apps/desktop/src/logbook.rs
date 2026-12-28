@@ -11,7 +11,7 @@ use perfect_sdr_propagation::way;
 use crate::cards::DESIGN;
 use crate::draw::section;
 use crate::own::made_as;
-use crate::records::{Contact, PILE};
+use crate::records::Contact;
 use crate::station::*;
 use crate::theme::*;
 use crate::windows::Module;
@@ -105,19 +105,12 @@ impl Station {
         );
         let own = self.only_logged_as();
         let first = self.first_callsign();
-        // The screen for the cards has a choice of its own and no fields for a new contact.
-        let cards = self.screen == Screen::Cards;
-        let (band, mode, card) = match (cards, self.option(PILE)) {
-            (false, _) => (band, mode, card),
-            (_, "To make") => ("All", "All", "Make card"),
-            (_, pile) => ("All", "All", pile),
-        };
-        let call = if cards { "" } else { self.text("Call") };
+        let call = self.text("Call");
         // While a contact is changed the list stays as it was.
         let find = call.trim().to_uppercase();
         // The field of a new contact holds only a callsign, the search knows more.
         let found = (call.is_empty() || self.changing.is_some()).then(|| self.found_contacts());
-        let viewed = (!cards).then(|| self.viewed()).flatten();
+        let viewed = self.viewed();
         let fits = |i: usize, c: &Contact| {
             if viewed.as_ref().is_some_and(|v| v.get(i) != Some(&true)) {
                 return false;

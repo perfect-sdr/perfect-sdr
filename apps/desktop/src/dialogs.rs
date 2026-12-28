@@ -23,7 +23,7 @@ use crate::orbit;
 use crate::own;
 use crate::passes;
 use crate::qo100;
-use crate::records::{self, FileWish};
+use crate::records::FileWish;
 use crate::rewind;
 use crate::rotor;
 use crate::schedule;
@@ -1439,7 +1439,6 @@ dim(crate::phone::KINDS)
             crate::ft8::SHOWN => crate::ft8::SHOWN_CHOICES,
             crate::ft8::send::CALL => crate::ft8::send::CALLS,
             "Contact mode" => &["All", "FM", "SSB", "CW"],
-            records::PILE => &["To make", "Sent", "Received", "All"],
             own::LOGGED_AS => return own::logged(),
             "Card state" => &["All", "Make card", "Sent", "Received"],
             "Bandwidth" => &["Automatic", "0.96 MHz", "1.92 MHz", "2.4 MHz"],

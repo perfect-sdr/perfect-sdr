@@ -9,7 +9,7 @@ use crate::panels::CHOICES;
 use crate::passes;
 use crate::propagation::PAGES;
 use crate::qo100;
-use crate::records::{FileWish, PILE};
+use crate::records::FileWish;
 use crate::search::Kind;
 use crate::station::*;
 use crate::tablet::beside;
@@ -1482,17 +1482,20 @@ impl Station {
 
     fn cards_ribbon(&self, cx: &mut Context<Self>) -> Vec<Stateful<Div>> {
         vec![
-            self.choices(PILE, PILE, &["To make", "Sent", "Received", "All"], cx),
             self.pictures(
-                "Waiting cards",
+                "Card designs",
                 vec![
-                    ("Save all", "save", "Save all", Do(Self::ask_save_cards)),
-                    ("Print", "print", "Print", Do(Self::ask_print_cards)),
                     (
-                        "Mark as sent",
-                        "check",
-                        "Mark as sent",
-                        Do(Self::ask_mark_cards),
+                        "New design",
+                        "plus",
+                        "New design",
+                        Do(|s| s.cards.starting = true),
+                    ),
+                    (
+                        "Open folder",
+                        "folder",
+                        "Card designs",
+                        Do(|s| s.cards.open_folder = true),
                     ),
                 ],
                 cx,
@@ -1584,6 +1587,20 @@ impl Station {
                     vec![
                         ("Card", "qsl", "Card", Switch("Card")),
                         ("Contact map", "map", "Contact map", Switch("Contact map")),
+                    ],
+                    cx,
+                ),
+                self.pictures(
+                    "Waiting cards",
+                    vec![
+                        ("Save all", "save", "Save all", Do(Self::ask_save_cards)),
+                        ("Print", "print", "Print", Do(Self::ask_print_cards)),
+                        (
+                            "Mark as sent",
+                            "check",
+                            "Mark as sent",
+                            Do(Self::ask_mark_cards),
+                        ),
                     ],
                     cx,
                 ),

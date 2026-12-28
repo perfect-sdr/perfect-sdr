@@ -1530,7 +1530,6 @@ impl Station {
                 (crate::ft8::send::CALL, "All"),
                 ("Card state", "All"),
                 (own::LOGGED_AS, "All"),
-                (crate::records::PILE, "To make"),
                 (cluster::REPORTER, "Off"),
                 (cluster::BAND, "All"),
                 (cluster::MODE, "All"),
@@ -2517,6 +2516,7 @@ impl Station {
     pub fn set_option(&mut self, name: &'static str, value: &'static str) {
         if [cards::DESIGN, crate::sstv_templates::TEMPLATE].contains(&name) {
             self.leave_design();
+            self.cards.edited = None;
         }
         if name == crate::ft8::PROTOCOL {
             return self.set_ft8_protocol(value);
@@ -2591,9 +2591,7 @@ impl Station {
         let sends = self.has_columns() && screen == Screen::Transmit;
         let screen = if sends { Screen::Receive } else { screen };
         self.screen = screen;
-        if screen == Screen::Cards {
-            self.fill_card_fields();
-        }
+        self.cards.starting = false;
         self.leave_page();
         self.popup = None;
         self.menu = None;

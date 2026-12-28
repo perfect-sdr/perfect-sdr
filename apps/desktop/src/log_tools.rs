@@ -150,7 +150,7 @@ impl Form {
 }
 
 /// The parts of the window for all this.
-pub const TABS: [&str; 11] = [
+pub const TABS: [&str; 12] = [
     "Statistics",
     "All fields",
     "Change several",
@@ -162,6 +162,7 @@ pub const TABS: [&str; 11] = [
     "Import",
     "New contacts",
     "Logbooks",
+    "Cards and labels",
 ];
 
 pub type Cached<K, T> = RefCell<Option<(K, Rc<T>)>>;

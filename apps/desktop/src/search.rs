@@ -487,7 +487,7 @@ impl Station {
                 .map(|(name, place, help, run)| Function::new(name, place, help, Kind::Do, run)),
         );
 
-        let more: [Extra; 74] = [
+        let more: [Extra; 75] = [
             (
                 "Grey line map",
                 "Propagation",
@@ -894,6 +894,10 @@ impl Station {
             ("Edit QSL card", "QSL cards", "Card editor", |s| {
                 s.show(Screen::Cards);
                 s.open_card_editor()
+            }),
+            ("New QSL card design", "QSL cards", "New design", |s| {
+                s.show(Screen::Cards);
+                s.cards.starting = true;
             }),
             (
                 "Send to all online logs",

@@ -6,7 +6,6 @@
 mod share;
 
 use std::cell::{Cell, RefCell};
-use std::collections::BTreeSet;
 use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -94,6 +93,12 @@ pub struct Cards {
     pub open: bool,
     /// Whether it works on cards or on templates for pictures.
     pub shelf: Shelf,
+    /// The card design on which the editor works. It can be another one than that of the cards in the logbook.
+    pub edited: Option<String>,
+    /// The screen shows with what a new design can begin.
+    pub starting: bool,
+    /// Id of the own callsign with which the screen shows the designs, if not with the one in use.
+    pub shown_as: Option<String>,
     /// Place of the selected part in the design.
     pub selected: Option<usize>,
     /// Which color of the selected part, or of the card, is being changed.
@@ -117,8 +122,6 @@ pub struct Cards {
     unsaved: bool,
     /// The designs here and on the other devices may differ.
     pub changed: bool,
-    /// Contacts whose cards are chosen to do something with all of them.
-    pub ticked: BTreeSet<String>,
     slots: RefCell<Vec<Slot>>,
     count: Cell<u64>,
 }
@@ -225,6 +228,9 @@ impl Station {
     /// The design on which the editor works, or would.
     pub fn edited_design(&self) -> Arc<Design> {
         let shelf = self.cards.shelf;
+        if let (Shelf::Cards, Some(name)) = (shelf, &self.cards.edited) {
+            return shelf.find(name);
+        }
         shelf.find(self.option(Self::design_option(shelf)))
     }
 
@@ -270,8 +276,11 @@ impl Station {
         Facts::new(c, &fields, self.home_of(c))
     }
 
-    /// The contact that the editor and the settings show.
+    /// The contact that the editor and the settings show. The screen for the designs has nothing to do with contacts.
     pub fn card_contact(&self) -> Contact {
+        if self.screen == Screen::Cards {
+            return example();
+        }
         let chosen = self.contacts.get(self.contact);
         chosen.cloned().unwrap_or_else(example)
     }
@@ -405,8 +414,44 @@ impl Station {
         cards.redo.clear();
     }
 
+    /// Opens the editor for the design that the cards have.
     pub fn open_card_editor(&mut self) {
+        let name = self.card_design().name.clone();
+        self.edit_design(&name);
+    }
+
+    /// Opens the editor for this card design. Which one the cards have stays as it is.
+    pub fn edit_design(&mut self, name: &str) {
+        self.use_shelf(Shelf::Cards);
+        self.leave_design();
+        self.cards.starting = false;
+        self.cards.edited = Some(name.into());
         self.open_editor(Shelf::Cards);
+    }
+
+    /// Makes a card design that begins like this one, or almost empty, and opens it.
+    pub fn start_design(&mut self, from: Option<&str>) {
+        self.use_shelf(Shelf::Cards);
+        let from = from.map_or_else(card::plain, |name| Shelf::Cards.find(name));
+        let mut design = Design::clone(&from);
+        design.name = Self::free_name(Shelf::Cards, &crate::words::t("My card"));
+        design.path = None;
+        let name = design.name.clone();
+        match self.keep_design(design) {
+            Ok(()) => self.edit_design(&name),
+            Err(e) => self.say(e),
+        }
+    }
+
+    /// Makes a copy of an own card design. It stands beside the others.
+    pub fn copy_card(&mut self, name: &str) {
+        self.use_shelf(Shelf::Cards);
+        let mut design = Design::clone(&Shelf::Cards.find(name));
+        design.name = Self::copy_name(&design);
+        design.path = None;
+        if let Err(e) = self.keep_design(design) {
+            self.say(e);
+        }
     }
 
     /// Opens the editor for a card or for a template.
@@ -430,6 +475,7 @@ impl Station {
     pub fn close_card_editor(&mut self) {
         self.save_design();
         self.cards.open = false;
+        self.cards.edited = None;
         self.cards.selected = None;
         self.cards.grab = None;
         self.editing = None;
@@ -476,7 +522,15 @@ impl Station {
     }
 
     /// Takes a new or changed design, for example from an assistant, and uses it.
-    pub fn take_design(&mut self, mut design: Design) -> Result<(), String> {
+    pub fn take_design(&mut self, design: Design) -> Result<(), String> {
+        let name = design.name.clone();
+        self.keep_design(design)?;
+        self.choose_card(&name);
+        Ok(())
+    }
+
+    /// Writes a new or changed design to its file.
+    fn keep_design(&mut self, mut design: Design) -> Result<(), String> {
         if design.is_built_in() {
             return Err(format!(
                 "{} comes with the app and stays as it is. Give the design another name",
@@ -495,7 +549,6 @@ impl Station {
         let name = design.name.clone();
         self.cards.shelf.put(&name, Arc::new(design));
         self.cards.changed = true;
-        self.choose_card(&name);
         Ok(())
     }
 
@@ -554,20 +607,46 @@ impl Station {
         }
         design.save(&self.cards.shelf.folder().ok_or("There is no home folder")?)?;
         self.cards.unsaved = false;
+        self.goes_on_as(&old, name);
         self.cards.shelf.put(&old, Arc::new(design));
         if self.cards.shelf == Shelf::Cards && share::key(&old) != share::key(name) {
             self.forget_design(&old);
         }
         self.cards.changed = true;
         self.rename_pictures(&old, name);
-        self.options
-            .insert(Self::design_option(self.cards.shelf), themes::keep(name));
-        self.unsaved = true;
         Ok(())
     }
 
+    /// Renames the card design with this name, whichever one the cards have.
+    pub fn rename_card(&mut self, name: &str, new: &str) -> Result<(), String> {
+        self.save_design();
+        let before = self.cards.edited.replace(name.into());
+        let result = self.rename_design(new);
+        if before.as_deref() != Some(name) {
+            self.cards.edited = before;
+        }
+        result
+    }
+
+    /// The design with the name `old` is about to get another name, or a copy takes its place. Whoever used it uses
+    /// the new one.
+    fn goes_on_as(&mut self, old: &str, new: &str) {
+        let shelf = self.cards.shelf;
+        let option = Self::design_option(shelf);
+        if shelf.find(self.option(option)).name == old {
+            self.options.insert(option, themes::keep(new));
+            self.unsaved = true;
+        }
+        if shelf == Shelf::Cards && self.cards.edited.is_some() {
+            self.cards.edited = Some(new.into());
+        }
+    }
+
     pub fn ask_delete_design(&mut self) {
-        let design = self.edited_design();
+        self.ask_delete(&self.edited_design());
+    }
+
+    pub fn ask_delete(&mut self, design: &Design) {
         if !design.is_built_in() {
             self.ask(Ask::DeleteCardDesign(design.shelf, design.name.clone()));
         }
@@ -582,6 +661,9 @@ impl Station {
         }
         if self.edited_design().name == name {
             self.cards.unsaved = false;
+        }
+        let option = Self::design_option(self.cards.shelf);
+        if self.cards.shelf.find(self.option(option)).name == name {
             self.choose_card(&designs[0].name);
         }
         if let Some(path) = &design.path {
@@ -631,14 +713,10 @@ impl Station {
         if new.is_built_in() {
             let old = new.name.clone();
             new.name = Self::copy_name(&new);
+            self.goes_on_as(&old, &new.name);
             self.rename_pictures(&old, &new.name);
             new.path = None;
             self.texts.insert(NAME, new.name.clone());
-            self.options.insert(
-                Self::design_option(self.cards.shelf),
-                themes::keep(&new.name),
-            );
-            self.unsaved = true;
         }
         self.cards.shelf.put(&new.name.clone(), Arc::new(new));
         self.cards.unsaved = true;

@@ -53,7 +53,7 @@ pub const MODULES: &[Module] = &[
         picture: "qsl",
         screen: Some(Screen::Cards),
         about: "Design and print your cards",
-        help: "Shows QSL cards in the menu: cards with your callsign for every contact, as pictures or to print.",
+        help: "Shows QSL cards in the menu: the designs of the cards for your contacts, and an editor to make your own.",
     },
     Module {
         name: "Awards",

@@ -168,12 +168,11 @@ fn many_cards_at_once(cx: &mut TestAppContext) {
         for call in ["Q1ABC", "Q2ABC", "Q3ABC"] {
             app.call("log_contact", json!({"call": call}));
         }
-        app.call("show", json!({"screen": "QSL cards"}));
-        // Filters of the logbook do not count here.
-        app.call("set", json!({"values": {"Card state": "Received"}}));
+        app.call("show", json!({"screen": "Logbook"}));
+        app.look(|s| s.open_log_tab("Cards and labels"));
         assert_eq!(app.look(|s| s.cards_at_once()), (3, false));
         let id = app.look(|s| s.contacts[1].id.clone());
-        app.look(|s| s.tick_card(&id));
+        app.look(|s| _ = s.log.chosen.insert(id.clone()));
         assert_eq!(app.look(|s| s.cards_at_once()), (1, true));
         app.look(|s| s.ask_mark_cards());
         app.station.update(&mut app.cx, |s, cx| s.answer_yes(cx));
@@ -182,10 +181,77 @@ fn many_cards_at_once(cx: &mut TestAppContext) {
             assert_eq!(s.cards_at_once(), (2, false));
         });
         app.call("logbook", json!({"action": "mark_cards"}));
-        app.call("set", json!({"values": {"Cards shown": "Sent"}}));
+        app.call("set", json!({"values": {"Card state": "Sent"}}));
         app.look(|s| assert_eq!(s.contacts_shown().len(), 3));
-        // Those that were sent already are only made again if somebody ticks them.
+        // Those that were sent already are only made again if somebody chooses them.
         assert_eq!(app.look(|s| s.cards_at_once()), (0, false));
         app.press(40, |_| ());
+    }
+}
+
+/// The screen is for designs: one is changed there without another one being used for the cards.
+#[gpui::test]
+fn designs_are_made_without_using_them(cx: &mut TestAppContext) {
+    for device in [Device::Computer, Device::Iphone] {
+        let mut app = Running::start(cx, device);
+        app.call("show", json!({"screen": "QSL cards"}));
+        app.look(|s| {
+            s.start_design(None);
+            assert!(s.cards.open);
+            assert_eq!(s.edited_design().name, "My card");
+            assert_eq!(s.card_design().name, "Letterpress");
+            s.add_text("73");
+            s.rename_design("For the field day").unwrap();
+            assert_eq!(s.edited_design().name, "For the field day");
+            s.close_card_editor();
+
+            // One that comes with the app becomes an own one, and the cards stay as they are.
+            s.edit_design("Morse");
+            s.add_text("73");
+            assert_eq!(s.edited_design().name, "My morse");
+            s.close_card_editor();
+            assert_eq!(s.option(DESIGN), "Letterpress");
+
+            // The one that is used goes on as its own copy.
+            s.edit_design("Letterpress");
+            s.add_text("73");
+            s.close_card_editor();
+            assert_eq!(s.option(DESIGN), "My letterpress");
+
+            s.copy_card("My morse");
+            s.start_design(Some("Photo"));
+            s.close_card_editor();
+        });
+        let own = app.look(|s| {
+            let all = card::Shelf::Cards.designs();
+            let gone = card::Shelf::Cards.find("My morse");
+            s.ask_delete(&gone);
+            all.iter().filter(|d| !d.is_built_in()).count()
+        });
+        assert_eq!(own, 5);
+        app.station.update(&mut app.cx, |s, cx| s.answer_yes(cx));
+        let folder = card::Shelf::Cards.folder().unwrap();
+        assert!(!folder.join("My morse.toml").exists());
+        assert!(folder.join("For the field day.toml").exists());
+        assert_eq!(app.look(|s| s.option(DESIGN)), "My letterpress");
+
+        let rename = json!({"action": "rename", "name": "My card", "new_name": "Club"});
+        assert_eq!(app.call("card_design", rename)["chosen"], "My letterpress");
+        assert!(folder.join("Club.toml").exists());
+    }
+}
+
+#[gpui::test]
+fn a_child_presses_everything_among_the_designs(cx: &mut TestAppContext) {
+    for device in [Device::Computer, Device::Ipad, Device::Iphone] {
+        let mut app = Running::start(cx, device);
+        for starting in [false, true] {
+            app.press(53, |s| {
+                s.question = None;
+                s.dialog = None;
+                s.show(crate::station::Screen::Cards);
+                s.cards.starting = starting;
+            });
+        }
     }
 }

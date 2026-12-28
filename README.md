@@ -649,21 +649,22 @@ play it. A contact marked as a listener report counts for no award.
   The other way round, every contact you log here can go on to other programs, as messages like those of N1MM or as ADIF.
 - **New contacts**: what each of them gets by itself, such as your radio, country and zones, or the solar values.
 
-If you have several callsigns, add them under Settings, Callsign and place. The logbook and the QSL cards show the contacts of
-the callsign in use. Above the list you can switch to all contacts.
+If you have several callsigns, add them under Settings, Callsign and place. The logbook shows the contacts of
+the callsign in use. Above the list you can switch to all contacts. Every card design works for all your callsigns.
 
 A QSL card is saved as a PNG picture of 1680 by 1080 dots in `Perfect SDR` in your pictures folder; backups of the logbook
 go to `Perfect SDR` in your documents folder. Everything else is in the folder for settings of your system, on Linux
 `~/.config/perfect-sdr`. How contacts are written there, and why nothing is lost when the power fails, is in
 [docs/storage.md](docs/storage.md).
 
-Five card designs come with the app: Letterpress, Great circle map, Photo, Morse and Satellite. **Edit card** opens an editor in
-which you move and change everything on them, add texts, pictures and details of the contact, and keep your own designs. A design is an open
-text file: see [cards/README.md](cards/README.md).
+**QSL cards** in the menu (on a phone under Tools) shows the designs of the cards. Five come with the app: Letterpress, Great circle
+map, Photo, Morse and Satellite. **New design** begins with one of them or almost empty, and **Edit** opens an editor in which you move
+and change everything, and add texts, pictures and details of the contact. With several callsigns you see the designs with each of
+them. A design is an open text file: see [cards/README.md](cards/README.md).
 
-**QSL cards** in the menu (on a phone under Tools) shows which contacts still need a card, and which cards are sent or received. Tick
-contacts there, or take all that wait: **Save** makes pictures, **Print** puts them into a PDF file, four in real size (14 by 9 cm) on an A4
-page, and opens it with your PDF program, and **Mark sent** notes that they went out.
+What is done with the cards of your contacts is in the logbook, under **Cards**. Choose contacts there, or take all that still need a
+card: **Save as pictures** makes pictures, **Print** puts them into a PDF file, four in real size (14 by 9 cm) on an A4 page, and opens it
+with your PDF program, and **Mark as sent** notes that they went out.
 
 The Awards screen shows what your logbook has of DXCC, WAS, WAZ, WAC, VUCC, WPX, IOTA, POTA, SOTA, WWFF, the German DLD and
 others, what is missing, and which contacts are not confirmed yet. An award is a small text file, and you can
@@ -989,7 +990,7 @@ The microphone can only be switched on by hand, in the app.
 | Make a box larger or smaller | Drag the border between two boxes; double-click it for the usual size |
 | Divide spectrum and waterfall | Drag the frequency scale between them |
 | Change the look | View on the Listen screen: colors, speed, style, persistence; Settings, Appearance: theme, 3D, smoothing, resolution |
-| Change the QSL card | QSL cards, Edit card; then drag what is on the card, pull its corner, or press the arrows. Ctrl+Z takes a step back |
+| Change the QSL card | QSL cards, Edit below a design; then drag what is on the card, pull its corner, or press the arrows. Ctrl+Z takes a step back |
 | Measure a signal | More, Measure, then drag a box over it |
 | Find out what a signal is | Right mouse button on it, What is this signal? |
 | More | Right mouse button in the spectrum |

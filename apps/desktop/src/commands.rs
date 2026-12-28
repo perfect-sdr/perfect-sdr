@@ -1455,9 +1455,9 @@ const TOOLS: &[Tool] = &[
          ask the person before changing many. fields lists the ADIF fields, programs says what was heard from WSJT-X, N1MM and \
          others (switch Contacts from other programs), and what was sent to other programs (switch Send contacts to other \
          programs, text Addresses for sent contacts). print_labels makes labels for cards, sorted for a bureau. \
-         save_cards draws the QSL cards of all contacts in the list on the screen that need one, at most \
-         500; set Search to choose them. print_cards puts them into a PDF file in the documents folder and opens it. mark_cards \
-         says that they are sent. On the screen QSL cards the list is that of Cards shown. \
+         save_cards draws the QSL cards of the contacts that choose has chosen, or of all in the list on the screen that \
+         need one, at most 500; set Search to have fewer in the list. print_cards puts them into a PDF file in the documents folder and opens it. mark_cards \
+         says that they are sent. \
          show sets view, layout, columns, sort and search of the table on the screen and says which there are; save_view, \
          delete_view, save_layout and delete_layout keep own ones. choose chooses contacts by search, for the buttons on the \
          screen. fill completes contacts: field is country (with zones), distance or callbook. mark notes for the card or an \
@@ -3600,8 +3600,8 @@ impl Station {
             }
             Some("rename") => {
                 let new = new.ok_or("rename needs new_name")?;
-                self.choose_card(&named(&name)?.name);
-                self.rename_design(&new)?;
+                let name = named(&name)?.name.clone();
+                self.rename_card(&name, &new)?;
                 self.fill_card_fields();
             }
             Some("delete") => {

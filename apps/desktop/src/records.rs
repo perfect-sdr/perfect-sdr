@@ -516,9 +516,6 @@ pub enum Ask {
 /// Largest ADIF file that is read; a million contacts are less.
 const LARGEST: u64 = 500 << 20;
 
-/// Which contacts the screen for cards shows.
-pub const PILE: &str = "Cards shown";
-
 /// So many cards are drawn at once. More are hardly meant, for example after an import.
 const MOST_CARDS: usize = 500;
 
@@ -1744,29 +1741,23 @@ impl Station {
         self.tell(result.map(|path| format!("Saved: {}", path.display())));
     }
 
-    pub fn tick_card(&mut self, id: &str) {
-        if !self.cards.ticked.remove(id) {
-            self.cards.ticked.insert(id.into());
-        }
-    }
-
-    /// The contacts that are ticked on the screen for cards, or else those in the list whose card is still to be made.
+    /// The contacts that are chosen in the logbook, or else those in the list whose card is still to be made.
     fn chosen_cards(&self) -> (Vec<&Contact>, bool) {
         let shown = self.contacts_shown().into_iter().map(|i| &self.contacts[i]);
         let mut shown: Vec<&Contact> = shown.collect();
-        let is_ticked = |c: &&Contact| self.cards.ticked.contains(&c.id);
-        if self.screen == Screen::Cards && shown.iter().any(is_ticked) {
-            shown.retain(is_ticked);
+        if !self.log.chosen.is_empty() {
+            // Whatever is out of sight is not touched.
+            shown.retain(|c| self.log.chosen.contains(&c.id));
             return (shown, true);
         }
         shown.retain(|c| c.card == Card::Make.label());
         (shown, false)
     }
 
-    /// How many cards the buttons for several are about, and whether these are ticked.
+    /// How many cards the buttons for several are about, and whether these are chosen.
     pub fn cards_at_once(&self) -> (usize, bool) {
-        let (cards, ticked) = self.chosen_cards();
-        (cards.len(), ticked)
+        let (cards, chosen) = self.chosen_cards();
+        (cards.len(), chosen)
     }
 
     fn which_cards(&self) -> &'static str {
@@ -1777,8 +1768,10 @@ impl Station {
     }
 
     pub fn waiting_cards(&self) -> Result<Vec<Contact>, String> {
-        let waiting: Vec<Contact> = self.chosen_cards().0.into_iter().cloned().collect();
+        let (cards, chosen) = self.chosen_cards();
+        let waiting: Vec<Contact> = cards.into_iter().cloned().collect();
         match waiting.len() {
+            0 if chosen => Err("The chosen contacts are not in the list".into()),
             0 => Err("No contact in the list needs a card".into()),
             n if n > MOST_CARDS => Err(format!(
                 "{n} cards are too many at once. Search for fewer contacts first, at most {MOST_CARDS}"
@@ -1814,7 +1807,7 @@ impl Station {
         }
         let count = plural(changed.len(), "card");
         change(&mut self.records.contacts, |s| s.put(changed))?;
-        self.cards.ticked.clear();
+        self.choose_no_contacts();
         self.list_records();
         Ok(format!("{count} marked as sent"))
     }

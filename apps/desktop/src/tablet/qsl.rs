@@ -1,294 +1,236 @@
 // SPDX-License-Identifier: MPL-2.0
 
-//! The screen for QSL cards: the contacts by the state of their card, the card itself, and the designs. What is done
-//! with many cards at once is in `records.rs`.
+//! The screen for the designs of QSL cards: all of them as pictures, and with what a new one can begin. It has nothing
+//! to do with single contacts; their cards are in the logbook. The editor is in `card_editor.rs`.
 
-use gpui::{AnyElement, Context, Div, Stateful, div, px, rgb, uniform_list};
+use std::sync::Arc;
+
+use gpui::{AnyElement, Context, Div, Stateful, div, px, rgb};
 
 use super::*;
-use crate::card::SIZE;
-use crate::phone::log::joined;
-use crate::reader::Rows;
-use crate::records::PILE;
+use crate::card::{self, Design, Shelf};
 use crate::words::prelude::*;
+use crate::words::raw;
 
-/// Room for the lines and buttons below the large card.
-const BELOW: f32 = 170.0;
+/// Room between the cards.
+const GAP: f32 = 16.0;
+/// No card is wider than this, and so many stand beside each other that none is much smaller.
+const WIDEST: f32 = 460.0;
 
-fn line_height() -> f32 {
-    sized(64.0, 50.0)
-}
-
-/// A small box to choose a line of a list.
-pub fn tick(id: impl Into<ElementId>, on: bool) -> Stateful<Div> {
-    let (line, back) = match on {
-        true => (hue().selected, hue().selected),
-        false => (hue().mark, hue().input),
-    };
-    let size = sized(24.0, 17.0);
-    // Easier to hit than the box looks.
-    row()
-        .id(id)
-        .role(Role::CheckBox)
-        .pressed(on)
-        .named("Choose")
-        .flex_none()
-        .justify_center()
-        .w(px(sized(44.0, 30.0)))
-        .h_full()
-        .cursor_pointer()
-        .child(
-            row()
-                .justify_center()
-                .size(px(size))
-                .rounded(px(4.0))
-                .border_1()
-                .border_color(rgb(line))
-                .bg(rgb(back))
-                .when(on, |d| {
-                    d.child(icon("check", size - 4.0, hue().selected_text))
-                }),
-        )
+/// How many cards stand beside each other, and how wide each of them is.
+fn sizes(room: f32) -> (usize, f32) {
+    let count = ((room + GAP) / (WIDEST * 0.75 + GAP)).floor().max(1.0);
+    let width = (room - GAP * (count - 1.0)) / count;
+    (count as usize, width.min(WIDEST).floor())
 }
 
 impl Station {
     pub(super) fn qsl_page(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let upright = self.is_upright();
+        let starting = self.cards.starting;
         let head = self
             .head(Some("QSL cards"), cx)
-            .child(self.log_search(true, cx).w(px(wide(240.0))))
-            .children(self.own_pill(cx))
             .child(div().flex_1())
-            .child(
-                pictured("edit card", "edit", "Edit card", false)
-                    .on_click(Self::act(cx, Self::open_card_editor)),
-            );
-        let gap = tight(10.0);
-        let room = self.window.0 - RAIL - 2.0 * tight(12.0);
-        let narrow = self.window.0 < 1300.0;
-        let designs = match (upright, narrow) {
-            (true, _) => wide(200.0),
-            (_, true) => 210.0,
-            _ => 270.0,
-        };
-        let list = if narrow { 310.0 } else { 380.0 };
-        let beside = if upright { 0.0 } else { list + gap };
-        let width = room - designs - gap - beside - 2.0 * tight(14.0);
-        let high = match upright {
-            true => self.window.1 * 0.5,
-            false => self.window.1 - head_height() - tight(40.0),
-        };
-        // As large as it fits with what stands below it.
-        let width = width.min((high - tight(BELOW)) * SIZE.0 / SIZE.1);
-        let chosen = self.card_design();
-        let card = self.large_card(width.max(200.0).floor(), cx);
-        let designs = self.design_list(&chosen, designs, cx);
-        let list = self.card_list(cx);
-        let above = div()
-            .flex()
-            .min_h_0()
-            .gap(px(gap))
-            .child(card.flex_1().min_w_0())
-            .child(designs);
-        let body = div()
-            .flex()
-            .flex_1()
-            .min_h_0()
-            .px(px(tight(12.0)))
-            .pb(px(tight(12.0)))
-            .gap(px(gap));
-        let body = match upright {
-            true => body
-                .flex_col()
-                .child(above.flex_none().h(px(high)))
-                .child(list.flex_1()),
-            false => body
-                .child(list.flex_none().w(px(if narrow { 310.0 } else { 380.0 })))
-                .child(above.flex_1().min_w_0()),
-        };
+            .child(match starting {
+                true => pill("cancel", "Cancel", false)
+                    .on_click(Self::act(cx, |s| s.cards.starting = false)),
+                false => pictured("design folder", "folder", "Open folder", false)
+                    .on_click(Self::act(cx, |s| s.cards.open_folder = true)),
+            })
+            .children((!starting).then(|| self.new_design_button(cx)));
+        let side = tight(14.0);
+        let content = self.card_gallery(self.window.0 - RAIL - 2.0 * side - 12.0, cx);
+        let body = self.scrolls(
+            "card designs",
+            div()
+                .id("card designs")
+                .flex_1()
+                .min_h_0()
+                .overflow_y_scroll()
+                .child(content.px(px(side)).pb(px(side))),
+            cx,
+        );
         vec![head.into_any_element(), body.into_any_element()]
     }
 
-    /// The contacts whose cards are in the chosen state, and what can be done with many of them.
-    fn card_list(&self, cx: &mut Context<Self>) -> Div {
-        let shown = self.contacts_shown();
-        let none = self.none_as();
-        let empty = match (self.contacts.len(), shown.len(), self.option(PILE)) {
-            (0, ..) => Some("No contacts yet. Each contact in your logbook can get a card."),
-            (_, 0, _) if !self.text("Search").trim().is_empty() => {
-                Some("No contact here fits the search.")
+    pub(crate) fn new_design_button(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        pictured("new design", "plus", "New design", MAIN)
+            .on_click(Self::act(cx, |s| s.cards.starting = true))
+    }
+
+    /// All designs, or what a new one can begin with, in so many pixels.
+    pub(crate) fn card_gallery(&self, room: f32, cx: &mut Context<Self>) -> Div {
+        let (count, width) = sizes(room);
+        let lines = |tiles: Vec<Div>| {
+            let mut tiles = tiles.into_iter().peekable();
+            let mut lines = Vec::new();
+            while tiles.peek().is_some() {
+                let line: Vec<_> = tiles.by_ref().take(count).collect();
+                lines.push(row().items_start().gap(px(GAP)).children(line));
             }
-            (_, 0, _) if none.is_some() => none.as_deref(),
-            (_, 0, "To make") => Some("Every contact has its card."),
-            (_, 0, _) => Some("No card is in this state."),
-            _ => None,
+            column().gap(px(tight(18.0))).children(lines)
         };
-        let count = shown.len();
-        let list = Rows::of("cards", count);
-        let handle = list.scroll();
-        let rows = uniform_list(
-            "cards",
-            count,
-            cx.processor(
-                move |this: &mut Self, range: std::ops::Range<usize>, _, cx| {
-                    list.lines(&shown, range, |_, line| this.card_line(*line, cx))
-                },
-            ),
+        let about = |words: &'static str| dim(words).max_w(px(wide(760.0)));
+        let page = column().flex_none().gap(px(tight(12.0)));
+        if self.cards.starting {
+            let mut tiles = vec![self.start_tile(&card::plain(), None, width, cx)];
+            tiles.extend(Shelf::Cards.designs().iter().map(|design| {
+                let name = design.name.clone();
+                self.start_tile(design, Some(name), width, cx)
+            }));
+            return page
+                .child(headline("With what should your new design begin?"))
+                .child(about(
+                    "Choose one. It becomes a design of your own, and you can change everything on it.",
+                ))
+                .child(lines(tiles));
+        }
+        let (built_in, own): (Vec<_>, Vec<_>) = Shelf::Cards
+            .designs()
+            .into_iter()
+            .partition(|d| d.is_built_in());
+        let tiles = |designs: Vec<Arc<Design>>, cx: &mut Context<Self>| {
+            let tiles = designs.iter().map(|d| self.design_tile(d, width, cx));
+            lines(tiles.collect())
+        };
+        let none = own.is_empty();
+        page.child(about(
+            "Every design works for all your callsigns. The callsign, its place and the contact are filled in by the logbook.",
+        ))
+        .children(self.shown_as(cx))
+        .child(headline("My designs"))
+        .child(match none {
+            true => about("None yet. Make a new one, or edit one of those below."),
+            false => tiles(own, cx),
+        })
+        .child(headline("Come with the app").pt(px(tight(8.0))))
+        .child(about(
+            "These stay as they are. If you edit one, it becomes a design of your own.",
+        ))
+        .child(tiles(built_in, cx))
+    }
+
+    /// The own callsigns, to see the designs with each of them.
+    fn shown_as(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let shown = self.shown_own().id;
+        self.has_several_callsigns().then(|| {
+            let calls = self.own_callsigns().into_iter().map(|own| {
+                let id = own.id.clone();
+                let name = SharedString::from(format!("shown as {id}"));
+                chip(name, raw(&own.call().to_uppercase()), own.id == shown)
+                    .on_click(Self::act(cx, move |s| s.cards.shown_as = Some(id.clone())))
+            });
+            let calls: Vec<_> = calls.collect();
+            row()
+                .items_center()
+                .gap(px(tight(10.0)))
+                .child(dim("Preview as").flex_none())
+                .child(wrap(calls).flex_1())
+        })
+    }
+
+    fn design_picture(&self, design: &Arc<Design>, width: f32, on: bool) -> Div {
+        div()
+            .flex_none()
+            .p(px(1.0))
+            .border_2()
+            .border_color(rgb(if on { hue().selected } else { hue().line }))
+            .child(self.card_in(design, width - 6.0, &crate::cards::example()))
+    }
+
+    /// Something that a new design can begin with.
+    fn start_tile(
+        &self,
+        design: &Arc<Design>,
+        name: Option<String>,
+        width: f32,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let label = match &name {
+            Some(name) => name.clone(),
+            None => "Almost empty".into(),
+        };
+        div().child(
+            column()
+                .id(SharedString::from(format!("begin with {label}")))
+                .w(px(width))
+                .flex_none()
+                .gap(px(tight(6.0)))
+                .cursor_pointer()
+                .child(self.design_picture(design, width, false))
+                .child(bold(label).truncate())
+                .on_click(Self::act(cx, move |s| s.start_design(name.as_deref()))),
         )
-        .track_scroll(&handle);
-        card()
-            .min_h_0()
-            .gap(px(tight(8.0)))
-            .child(self.option_segments(PILE, cx))
-            .children(empty.map(|e| dim(e.to_string()).p(px(tight(6.0)))))
-            .child(rows.flex_1().min_h_0())
-            .child(self.many_cards(cx))
     }
 
-    fn card_line(&self, index: usize, cx: &mut Context<Self>) -> AnyElement {
-        let Some(c) = self.contacts.get(index) else {
-            return div().h(px(line_height())).into_any_element();
+    /// A design with everything that can be done with it. A press on the picture opens the editor.
+    fn design_tile(&self, design: &Arc<Design>, width: f32, cx: &mut Context<Self>) -> Div {
+        let name = design.name.clone();
+        // What somebody called their own design is not translated.
+        let shown: SharedString = match design.is_built_in() {
+            true => name.clone().into(),
+            false => raw(&name).into(),
         };
-        let id = c.id.clone();
-        let through = match c.satellite.as_str() {
-            "" => c.band.clone(),
-            satellite => satellite.into(),
+        let used = self.card_design().name == name;
+        let id = |what: &str| SharedString::from(format!("{what} {name}"));
+        let deed = |what: &'static str, picture: &'static str, label: &'static str| {
+            chip(id(what), "", false)
+                .gap(px(tight(6.0)))
+                .child(icon(picture, wide(16.0), hue().text))
+                .child(label)
         };
-        let state = match c.card {
-            "Make card" => "",
-            state => state,
-        };
-        let about = joined([c.date.clone(), through, c.mode.clone()]);
-        row()
-            .id(("card of", index))
-            .w_full()
-            .h(px(line_height()))
-            .pr(px(tight(10.0)))
-            .border_b_1()
-            .border_color(rgb(hue().line))
-            .cursor_pointer()
-            .when(index == self.contact, |d| {
-                d.bg(rgb(hue().button)).rounded(px(tight(10.0)))
-            })
-            .child(
-                tick(("tick", index), self.cards.ticked.contains(&c.id)).on_click(cx.listener(
-                    move |this, _: &gpui::ClickEvent, _, cx| {
-                        cx.stop_propagation();
-                        this.tick_card(&id);
-                        cx.notify();
-                    },
-                )),
-            )
-            .child(two_lines(c.call.clone(), about).flex_1())
-            .child(dim(state).text_size(px(small())))
-            .on_click(Self::act(cx, move |s| {
-                s.contact = index;
-                s.editing = None;
-            }))
-            .into_any_element()
-    }
-
-    /// Buttons for all cards that wait, or for those that are ticked.
-    fn many_cards(&self, cx: &mut Context<Self>) -> Div {
-        let (count, ticked) = self.cards_at_once();
-        let words = match (ticked, count) {
-            (true, 1) => "1 card chosen".to_string(),
-            (true, n) => format!("{n} cards chosen"),
-            (_, 0) => "Tick contacts to do something with several cards.".into(),
-            (_, 1) => "1 card in this list is to be made".into(),
-            (_, n) => format!("{n} cards in this list are to be made"),
-        };
-        let button = |id: &'static str, picture, name: &'static str| {
-            chip(id, "", false)
-                .justify_center()
-                .gap(px(tight(7.0)))
-                .child(icon(picture, wide(17.0), hue().text))
-                .child(name)
-                .when(count == 0, |d| d.opacity(0.4))
-        };
-        let buttons = [
-            button("save cards", "save", "Save").on_click(Self::act(cx, Self::ask_save_cards)),
-            button("print cards", "print", "Print").on_click(Self::act(cx, Self::ask_print_cards)),
-            button("cards sent", "check", "Mark sent")
-                .on_click(Self::act(cx, Self::ask_mark_cards)),
+        let (open, edit, copy) = (name.clone(), name.clone(), name.clone());
+        let mut deeds = vec![
+            deed("edit", "edit", "Edit").on_click(Self::act(cx, move |s| s.edit_design(&edit))),
         ];
+        if !design.is_built_in() {
+            let gone = design.clone();
+            deeds.push(
+                deed("copy", "copy", "Copy").on_click(Self::act(cx, move |s| s.copy_card(&copy))),
+            );
+            deeds.push(
+                deed("delete", "trash", "Delete")
+                    .on_click(Self::act(cx, move |s| s.ask_delete(&gone))),
+            );
+        }
+        if !used {
+            let name = name.clone();
+            deeds.push(
+                chip(id("use"), "Use for my cards", false)
+                    .on_click(Self::act(cx, move |s| s.choose_card(&name))),
+            );
+        }
         column()
+            .w(px(width))
             .flex_none()
             .gap(px(tight(8.0)))
             .child(
-                row()
-                    .min_h(px(tight(32.0)))
-                    .gap(px(tight(6.0)))
-                    .child(dim(words).flex_1().text_size(px(small())))
-                    .children(ticked.then(|| {
-                        chip("no ticks", "Clear", false)
-                            .on_click(Self::act(cx, |s| s.cards.ticked.clear()))
-                    }))
-                    .children(self.info("Many cards", cx)),
+                div()
+                    .id(id("open"))
+                    .named(shown.clone())
+                    .cursor_pointer()
+                    .child(self.design_picture(design, width, used))
+                    .on_click(Self::act(cx, move |s| s.edit_design(&open))),
             )
-            .child(columns(3, buttons))
+            .child(
+                row()
+                    .gap(px(tight(8.0)))
+                    .child(bold(shown).min_w_0().truncate())
+                    .children(used.then(|| dim("In use for your cards").flex_none())),
+            )
+            .child(wrap(deeds))
     }
+}
 
-    /// The card of the chosen contact, and what one does with it.
-    fn large_card(&self, width: f32, cx: &mut Context<Self>) -> Div {
-        let contact = self.contacts.get(self.contact).cloned();
-        let known = contact.is_some();
-        let c = contact.unwrap_or_else(crate::cards::example);
-        let picture = self.card_in(&self.card_design(), width, &c);
-        let frame = card()
-            .min_h_0()
-            .items_center()
-            .justify_center()
-            .gap(px(tight(12.0)))
-            .child(picture);
-        if !known {
-            let words = match self.has_several_callsigns() {
-                true => format!(
-                    "The card of {}. Log a contact and its card is shown here.",
-                    self.text("Callsign").trim()
-                ),
-                false => "An example. Log a contact and its card is shown here.".into(),
-            };
-            return frame.child(dim(words));
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cards_fit_beside_each_other() {
+        for room in [300.0, 380.0, 700.0, 1100.0, 1800.0] {
+            let (count, width) = sizes(room);
+            assert!(width * count as f32 + GAP * (count as f32 - 1.0) <= room);
+            assert!(width >= 290.0 && width <= WIDEST, "{room}: {width}");
         }
-        let who = joined([c.name.clone(), c.grid.clone(), self.how_far(&c)]);
-        let (sent, received) = (c.card_sent, c.card == "Received");
-        let (id, same) = (c.id.clone(), c.id.clone());
-        let button = |id: &'static str, picture, name: &'static str| {
-            chip(id, "", false)
-                .gap(px(tight(7.0)))
-                .child(icon(picture, wide(17.0), hue().text))
-                .child(name)
-        };
-        let deeds = wrap([
-            button("save card", "save", "Save as picture")
-                .on_click(Self::act(cx, Self::save_selected_card)),
-            button("print card", "print", "Print").on_click(cx.listener(
-                |this, _: &gpui::ClickEvent, _, cx| {
-                    this.print_selected_card(cx);
-                    cx.notify();
-                },
-            )),
-            chip("sent", "Card sent", sent).on_click(Self::act(cx, move |s| {
-                s.alter(&id, |c, today| c.set_card_sent(!sent, today))
-            })),
-            chip("received", "Card received", received).on_click(Self::act(cx, move |s| {
-                s.alter(&same, |c, today| c.set_card_received(!received, today))
-            })),
-        ]);
-        frame.child(
-            column()
-                .flex_none()
-                .w(px(width))
-                .gap(px(tight(10.0)))
-                .child(
-                    row()
-                        .gap(px(tight(10.0)))
-                        .child(headline(c.call.clone()).flex_none())
-                        .child(dim(who).flex_1().truncate())
-                        .children(self.info("Card actions", cx)),
-                )
-                .child(deeds),
-        )
     }
 }

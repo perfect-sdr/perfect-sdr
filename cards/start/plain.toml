@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: MPL-2.0
+# With what a new design begins if it does not begin with another one. The format is described in cards/README.md.
+
+format = 1
+name = "Plain"
+background = "#ffffff"
+
+[[part]]
+kind = "text"
+text = "{my_callsign}"
+at = [700, 400]
+size = 260
+font = "Work Sans"
+weight = 700
+color = "#161616"
+align = "center"
+fit = 1200
+
+[[part]]
+kind = "text"
+text = "{my_place}, {my_locator}"
+at = [700, 530]
+size = 44
+font = "Work Sans"
+color = "#161616"
+align = "center"
+fit = 1200
+
+[[part]]
+kind = "text"
+text = "To {their_callsign}"
+at = [700, 690]
+size = 60
+font = "Work Sans"
+weight = 700
+color = "#161616"
+align = "center"
+fit = 1200
+
+[[part]]
+kind = "text"
+text = "{date}, {utc} UTC, {band}, {mode}, {report}"
+at = [700, 770]
+size = 44
+font = "Work Sans"
+color = "#161616"
+align = "center"
+fit = 1200

@@ -404,10 +404,23 @@ impl Station {
         first.map_or(String::new(), |o| capitals(o.call()))
     }
 
+    /// The own callsign with which the screen for the card designs shows them.
+    pub fn shown_own(&self) -> Own {
+        let id = self.cards.shown_as.as_ref();
+        let id = id.filter(|_| self.screen == Screen::Cards);
+        let all = self.own_callsigns().into_iter();
+        let chosen = id.and_then(|id| all.into_iter().find(|o| o.id == *id));
+        chosen.unwrap_or_else(|| self.own_in_use())
+    }
+
     /// The own station as it was in this contact, for the card.
     pub fn station_of(&self, c: &Contact) -> Own {
-        let used = self.own_in_use();
-        // An example is not in the logbook and has no id. It shows the callsign in use.
+        // An example is not in the logbook and has no id. It shows the callsign in use, or the one that was chosen
+        // to look at the designs.
+        let used = match c.id.is_empty() {
+            true => self.shown_own(),
+            false => self.own_in_use(),
+        };
         let first = self.first_callsign();
         let made = match c.id.is_empty() {
             true => capitals(used.call()),
