@@ -73,6 +73,8 @@ class Smoother {
 export class Player {
   constructor() {
     this.volume = 0.7;
+    /** -1 is only the left ear, 1 only the right one. Counts from the next start. */
+    this.side = 0;
     /** Seconds that are kept ready. Grows if the network is uneven. */
     this.lead = 0.16;
     this.every = 4;
@@ -88,7 +90,14 @@ export class Player {
     if (this.on) return;
     this.context = new AudioContext({ sampleRate: RATE, latencyHint: "interactive" });
     this.gain = this.context.createGain();
-    this.gain.connect(this.context.destination);
+    let out = this.context.destination;
+    if (this.side) {
+      const pan = this.context.createStereoPanner();
+      pan.pan.value = this.side;
+      pan.connect(out);
+      out = pan;
+    }
+    this.gain.connect(out);
     this.next = 0;
     this.smoother = null;
     this.setVolume(this.volume);

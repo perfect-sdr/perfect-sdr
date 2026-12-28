@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // The small widgets on other websites: the card of the station, the player of one frequency, and how lively the bands are.
 
+import { drawMap, loadLand, place } from "./map.js";
 import { Player } from "./sound.js";
 import { embedded, facts, khz, onlyOne, stepsOf, strength, tell } from "./shared.js";
 import { Waterfall, row } from "./waterfall.js";
@@ -110,6 +111,44 @@ async function decodes() {
     line.append(make("b", d.text), make("span", facts(d, document.documentElement.lang), { className: "dim" }));
     return line;
   }));
+}
+
+// What comes next.
+
+function event() {
+  const next = station.events.find((e) => e.to > Date.now() / 1000), language = document.documentElement.lang;
+  $("more").textContent = t("Announced");
+  if (!next) return $("body").replaceChildren(make("p", t("Nothing is announced."), { className: "dim" }));
+  const from = new Date(next.from * 1000), clock = { hour: "2-digit", minute: "2-digit" }, line = make("div", "", { className: "decode" });
+  const when = `${from.toLocaleString(language, { weekday: "long", day: "numeric", month: "long", ...clock })}–${new Date(next.to * 1000).toLocaleTimeString(language, clock)}`;
+  line.append(make("b", next.name), make("span", when, { className: "dim" }));
+  if (next.text) line.append(make("span", next.text, { className: "dim" }));
+  const minutes = Math.ceil((next.from - Date.now() / 1000) / 60), days = Math.floor(minutes / 1440), hours = Math.floor(minutes / 60);
+  const wait = minutes <= 0 ? t("Now") : minutes < 60 ? t("In {} min", minutes) : hours < 48 ? t("In {} h {} min", hours, minutes % 60) : t("In {} days", days);
+  const spot = next.frequency ? { f: next.frequency / 1000, m: next.mode } : null;
+  const go = make("a", minutes <= 0 ? t("Listen") : t("To the station"), { className: "go", href: link(spot), target: "_blank", rel: "noopener" });
+  const row = make("div", "", { className: "line" });
+  row.append(make("b", wait, { className: "wait" }), make("span", spot ? `${khz(next.frequency, 1)} kHz ${next.mode}` : "", { className: "dim gap" }), go);
+  $("body").replaceChildren(line, row);
+}
+
+// Whom the station hears.
+
+async function map() {
+  const told = await fetched("/decodes.json?ask=1&count=300");
+  if (!$("map")) {
+    await loadLand();
+    $("body").replaceChildren(make("canvas", "", { id: "map", role: "img" }), make("p", "", { id: "under", className: "dim" }));
+  }
+  const calls = new Map();
+  for (const d of told.bands.flatMap((b) => b.decodes)) if (d.from && place(d.grid)) calls.set(d.from, { point: place(d.grid), at: [true], km: d.km });
+  const color = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
+  drawMap($("map"), [{ name: station.title, point: place(station.locator), is_there: true }], [...calls.values()], color);
+  const far = Math.max(0, ...[...calls.values()].map((c) => c.km ?? 0));
+  const words = [t("{} callsigns in the last hour", calls.size), far && t("the farthest {} km away", far.toLocaleString(document.documentElement.lang))];
+  $("under").textContent = words.filter(Boolean).join(", ");
+  $("map").setAttribute("aria-label", $("under").textContent);
+  $("more").textContent = bandNames();
 }
 
 // The player.
@@ -273,6 +312,8 @@ async function refresh() {
     if (kind === "card") card();
     if (kind === "activity") await activity();
     if (kind === "decodes") await decodes();
+    if (kind === "event") event();
+    if (kind === "map") await map();
     if (kind === "player") {
       if (!fall) {
         pick();

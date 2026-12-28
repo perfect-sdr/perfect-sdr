@@ -65,7 +65,7 @@ const LETTER: usize = 16 * 1024;
 const LONGEST: usize = 4096;
 
 /// The files, each with its type.
-const FILES: [(&str, &str, &str); 13] = [
+const FILES: [(&str, &str, &str); 14] = [
     (
         "/page.css",
         "text/css; charset=utf-8",
@@ -87,6 +87,7 @@ const FILES: [(&str, &str, &str); 13] = [
         include_str!("page/widget-page.js"),
     ),
     ("/widgets.js", SCRIPT, include_str!("page/widgets.js")),
+    ("/map.js", SCRIPT, include_str!("page/map.js")),
     ("/stations.js", SCRIPT, include_str!("page/stations.js")),
     (
         "/land.txt",
@@ -778,9 +779,8 @@ fn answer(
             shared.widget.clone().into(),
             &shared.sites(),
         ),
-        "/widget/card" | "/widget/activity" | "/widget/decodes" => {
-            file(&request, HTML, shared.widget.clone().into(), "*")
-        }
+        "/widget/card" | "/widget/activity" | "/widget/decodes" | "/widget/event"
+        | "/widget/map" => file(&request, HTML, shared.widget.clone().into(), "*"),
         "/widgets" => file(&request, HTML, shared.maker.clone().into(), FRAMES),
         "/stations" if shared.stations.is_some() => {
             file(&request, HTML, shared.many.clone().into(), FRAMES)

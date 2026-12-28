@@ -170,6 +170,8 @@ what to show, look at the preview, and copy the code. `/widgets` behind the addr
 | Station card | antenna, bands, listeners and a button to your page | no |
 | How lively the bands are | the signals in each band right now | no |
 | Read messages | FT8, FT4 and Morse code as they arrive | no |
+| Next event | the next [event](#events-and-kept-places) with the time until then | no |
+| Map | whom the station hears in FT8 and FT4, and where it is night | no |
 | Player | one frequency, such as a net, a repeater or a beacon, with a small waterfall | yes |
 | Receiver | the whole page | yes |
 
@@ -186,7 +188,7 @@ The player and the receiver appear only on websites that you name. In the app wr
 station is off.
 
 - Nobody takes a place before pressing **Listen**. Until then the widgets show a picture that is at most a minute old.
-- **Read messages** keeps the radio running as long as somebody looks at it.
+- **Read messages** and **Map** keep the radio running as long as somebody looks at them.
 - Whoever starts a second player on the same page stops the first one.
 - Under **Manage** you see through which website somebody listens.
 - Colours, language and size follow the website or are chosen with the code. It sets no cookies there and loads nothing from others.
@@ -283,6 +285,7 @@ it best. One press goes there with the same frequency and mode.
 **All on one page**, or `/stations` behind the address, shows all of them together:
 
 - **One frequency, several stations:** press one station, then another. The frequency stays, so visitors hear at once who receives it best. The keys 1 to 9 do the same.
+  **One station in each ear** plays two of them at once.
 - **Map:** where the stations are, whom they read in FT8 and FT4, and where it is night.
 - **Who is heard where:** each callsign with its strength at every station.
 

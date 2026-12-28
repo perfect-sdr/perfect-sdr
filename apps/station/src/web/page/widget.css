@@ -35,3 +35,6 @@ svg { width: 18px; height: 18px; fill: currentColor }
 .decode:first-child { border: 0 }
 .decode b { font-weight: 600 }
 .decode span { font-size: 12px }
+.gap { flex: 1 }
+.wait { font-size: 20px; font-variant-numeric: tabular-nums; white-space: nowrap }
+#map { width: 100%; height: 240px; border-radius: 10px }

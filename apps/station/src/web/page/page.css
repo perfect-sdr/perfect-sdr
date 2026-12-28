@@ -146,3 +146,5 @@ kbd { font: inherit; font-size: 12px; color: #a3a3a3; width: 14px; flex: none }
 #calls th button { background: none; padding: 0; font-weight: 700; color: #fff }
 #calls small { display: block; color: #a3a3a3; font-size: 12px }
 @media (max-width: 900px) { .many .sides { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: "compare" "place" "around" } #map { height: 300px } }
+.many .list em { font-style: normal; font-size: 12px; font-weight: 700; color: var(--on); background: var(--accent); border-radius: 6px; padding: 1px 7px }
+#both { align-self: flex-start }

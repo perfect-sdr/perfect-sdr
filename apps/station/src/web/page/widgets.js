@@ -11,9 +11,11 @@ const KINDS = {
   card: ["Station card", "Antenna, radio, computer and free places"],
   activity: ["How lively the bands are", "For a home page: which band is worth a visit now"],
   decodes: ["Read messages", "FT8, FT4 and Morse code as they arrive, for a screen at the club"],
+  event: ["Next event", "The next net, class or contest with the time until then"],
+  map: ["Map", "Whom the station hears right now, for schools and talks"],
   badge: ["Badge", "A small picture for forums and pages that allow nothing else"],
 };
-const HEIGHTS = { receiver: 640, player: 232, card: 260, activity: 200, decodes: 620 };
+const HEIGHTS = { receiver: 640, player: 232, card: 260, activity: 200, decodes: 620, event: 150, map: 330 };
 const saved = remembered();
 $("accent").value = accent();
 let station, kind = "player", waits;

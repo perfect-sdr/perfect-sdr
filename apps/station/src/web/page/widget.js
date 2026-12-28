@@ -6,7 +6,7 @@
 
 (() => {
   const home = new URL(document.currentScript.src).origin;
-  const HEIGHTS = { receiver: 640, player: 232, card: 260, activity: 200, decodes: 620 };
+  const HEIGHTS = { receiver: 640, player: 232, card: 260, activity: 200, decodes: 620, event: 150, map: 330 };
   const frames = new Map();
 
   function grow(link) {
