@@ -1,3 +1,24 @@
 # SPDX-License-Identifier: MPL-2.0
 base = "elecraft"
 name = "K3, K3S"
+
+[item.rx_antenna]
+label = "Receive antenna"
+kind = "switch"
+ask = "AR;"
+answer = "AR{c:1};"
+set = "AR{c:1};"
+
+[item.diversity]
+label = "Diversity"
+kind = "switch"
+ask = "DV;"
+answer = "DV{c:1};"
+set = "DV{c:1};"
+
+[item.essb]
+label = "Wide SSB"
+kind = "switch"
+ask = "ES;"
+answer = "ES{c:1};"
+set = "ES{c:1};"

@@ -4,4 +4,4 @@ maker = "Xiegu"
 name = "X6100"
 address = 0x70
 baud = [19200, 115200, 9600, 38400, 57600]
-without = ["scope", "scope_span"]
+without = ["scope", "scope_span", "busy", "vox_gain", "anti_vox", "break_in_delay", "notch_hz", "manual_notch", "twin_peak", "filter", "width", "agc_time", "tuning_step", "tone", "tone_squelch", "tone_hz", "tone_squelch_hz", "memory_mode", "memory", "memory_up", "memory_down", "to_memory", "from_memory", "scan", "b_mode", "rit_offset", "data_mode", "scope_mode", "scope_edge", "scope_hold", "scope_reference", "scope_speed", "voice_memory", "power_on", "power_off", "menu"]

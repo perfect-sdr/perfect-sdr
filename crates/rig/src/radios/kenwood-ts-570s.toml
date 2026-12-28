@@ -1,25 +1,4 @@
 # SPDX-License-Identifier: MPL-2.0
-base = "kenwood"
+base = "kenwood-ts-570d"
 name = "TS-570S"
 answers = "ID018;"
-two_stop_bits = false
-
-[item.af]
-ask = "AG;"
-answer = "AG{n:3};"
-set = "AG{n:3};"
-
-[item.squelch]
-ask = "SQ;"
-answer = "SQ{n:3};"
-set = "SQ{n:3};"
-
-[item.s]
-ask = "SM;"
-answer = "SM{n:4};"
-table = [[0, -54], [8, 0], [15, 60]]
-
-[item.power_out]
-ask = "SM;"
-answer = "SM{n:4};"
-table = [[0, 0], [15, 100]]

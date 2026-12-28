@@ -2,6 +2,62 @@
 base = "icom"
 name = "IC-756PROII"
 address = 0x64
+without = ["vfo", "twin_peak", "morse", "repeater_shift", "repeater_offset", "dcs", "dcs_code"]
+
+# Has a main and a sub band instead of two VFOs. This writes the sub band and goes back to the main one.
+[item.b]
+set = ["07 D1", "05 {f}"]
+back = "07 D0"
+
+[item.swap]
+set = "07 B0"
+
+[item.equal]
+set = "07 B1"
+
+[item.dual_watch]
+on = "07 C1"
+off = "07 C0"
+
+[item.main_sub]
+options = [["Main", "D0"], ["Sub", "D1"]]
+set = "07 {c:1}"
 
 [item.att]
 options = [["Off", "00"], ["6 dB", "06"], ["12 dB", "12"], ["18 dB", "18"]]
+
+[item.tuning_step]
+ask = []
+answer = []
+
+# The second byte is the antenna that only receives.
+[item.antenna]
+options = [["1", "00 00"], ["2", "01 00"]]
+ask = "12"
+answer = "12 {c:1} {*}"
+set = "12 {c:1} {c:1}"
+
+[item.rtty_filter]
+label = "RTTY filter"
+kind = "switch"
+ask = "16 49"
+answer = "16 49 {c:1}"
+set = "16 49 {c:1}"
+
+[item.vox_delay]
+scale = 100
+range = [0, 2000]
+step = 100
+ask = "1A 05 60"
+answer = "1A 05 60 {b:1}"
+set = "1A 05 60 {b:1}"
+
+[item.data_mode]
+ask = "1A 06"
+answer = "1A 06 {c:1}"
+set = "1A 06 {c:1}"
+
+[menu]
+ask = "1A {b:2}"
+answer = "1A {b:2} {v}"
+set = "1A {b:2} {v}"

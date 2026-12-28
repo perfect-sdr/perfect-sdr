@@ -4,4 +4,92 @@ name = "K4"
 baud = [115200, 38400]
 # Takes the same commands over the network.
 port = 9200
-without = ["swap", "equal", "width", "agc", "rit_offset", "power", "att", "preamp", "nb"]
+transmits = ["TX", "KY", "KYW", "SWH16", "SWT16", "VX", "PB", "TU"]
+without = ["swap", "equal", "width", "agc", "rit_offset", "power", "preamp", "nb", "apf", "shift", "monitor_level", "memory", "memory_up", "memory_down", "data_type", "roofing", "vox", "break_in_delay", "menu"]
+
+[item.pitch]
+ask = "CW;"
+answer = "CW{n:2};"
+table = [[25, 250], [95, 950]]
+set = "CW{n:2};"
+
+[item.rit_offset]
+ask = "RO;"
+answer = "RO{s:5};"
+range = [-9999, 9999]
+step = 10
+set = "RO{s:5};"
+
+[item.voice_memory]
+options = [["Stop", "0"], ["1", "1"], ["2", "2"], ["3", "3"], ["4", "4"], ["5", "5"], ["6", "6"], ["7", "7"], ["8", "8"]]
+sends = true
+set = "PB{c:1};"
+
+[item.tune]
+sends = true
+set = "TU3;"
+
+[item.antenna]
+options = [["1", "1"], ["2", "2"], ["3", "3"]]
+ask = "AN;"
+answer = "AN{c:1};"
+set = "AN{c:1};"
+
+[item.filter]
+options = [["1", "1"], ["2", "2"], ["3", "3"]]
+ask = "FP;"
+answer = "FP{c:1};"
+set = "FP{c:1};"
+
+[item.width]
+ask = "BW;"
+answer = "BW{n:4};"
+table = [[5, 50], [500, 5000]]
+step = 50
+set = "BW{n:4};"
+
+[item.squelch]
+ask = "SQ;"
+answer = "SQ{n:3};"
+table = [[0, 0], [40, 100]]
+set = "SQ{n:3};"
+
+[item.mic]
+ask = "MG;"
+answer = "MG{n:3};"
+table = [[0, 0], [80, 100]]
+set = "MG{n:3};"
+
+[item.compression]
+ask = "CP;"
+answer = "CP{n:3};"
+range = [0, 30]
+set = "CP{n:3};"
+
+[item.notch]
+ask = "NA;"
+answer = "NA{c:1};"
+set = "NA{c:1};"
+
+[item.att]
+options = [["Off", "00 0"], ["3 dB", "03 1"], ["6 dB", "06 1"], ["9 dB", "09 1"], ["12 dB", "12 1"], ["15 dB", "15 1"], ["18 dB", "18 1"], ["21 dB", "21 1"]]
+ask = "RA;"
+answer = "RA{c:2}{c:1};"
+set = "RA{c:2}{c:1};"
+
+[item.anti_vox]
+ask = "VI;"
+answer = "VI{n:3};"
+table = [[0, 0], [60, 100]]
+set = "VI{n:3};"
+
+[item.vox]
+ask = "VXV;"
+answer = "VXV{c:1};"
+sends = true
+set = "VXV{c:1};"
+
+[item.scope_hold]
+ask = "#FRZ;"
+answer = "#FRZ{c:1};"
+set = "#FRZ{c:1};"

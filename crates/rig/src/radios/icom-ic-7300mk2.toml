@@ -2,3 +2,34 @@
 base = "icom-modern"
 name = "IC-7300MK2"
 address = 0xB6
+
+[item.filter_shape]
+label = "Filter shape"
+kind = "choice"
+options = [["Sharp", "00"], ["Soft", "01"]]
+ask = "16 56"
+answer = "16 56 {c:1}"
+set = "16 56 {c:1}"
+
+[item.notch_width]
+label = "Manual notch width"
+kind = "choice"
+options = [["Wide", "00"], ["Mid", "01"], ["Narrow", "02"]]
+ask = "16 57"
+answer = "16 57 {c:1}"
+set = "16 57 {c:1}"
+
+[item.tx_width]
+label = "Transmit filter"
+kind = "choice"
+options = [["Wide", "00"], ["Mid", "01"], ["Narrow", "02"]]
+ask = "16 58"
+answer = "16 58 {c:1}"
+set = "16 58 {c:1}"
+
+[item.ip_plus]
+label = "IP+"
+kind = "switch"
+ask = "16 65"
+answer = "16 65 {c:1}"
+set = "16 65 {c:1}"

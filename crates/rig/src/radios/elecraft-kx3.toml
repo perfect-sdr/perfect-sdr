@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 base = "elecraft"
 name = "KX3, KX2"
+without = ["sub_receiver", "vox"]
 
 [item.power]
 answer = "PC{n:3};"
@@ -19,3 +20,13 @@ set = "SWT24;"
 
 [item.equal]
 set = "SWT25;"
+
+# Can only be read.
+[item.vox]
+ask = "VX;"
+answer = "VX{c:1};"
+
+[item.dual_watch]
+ask = "SB;"
+answer = "SB{c:1};"
+set = "SB{c:1};"

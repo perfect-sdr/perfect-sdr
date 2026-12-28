@@ -1,4 +1,51 @@
 # SPDX-License-Identifier: MPL-2.0
 base = "yaesu"
 name = "FT-710"
+without = ["rit", "xit", "roofing", "anti_vox", "scope_hold", "quick_split"]
 answers = "ID0800;"
+
+[item.clarifier]
+label = "Clarifier"
+kind = "choice"
+options = [["Off", "0 0"], ["Receive", "1 0"], ["Transmit", "0 1"], ["Both", "1 1"]]
+ask = "CF000;"
+answer = "CF000{c:1}{c:1}{*}"
+set = "CF000{c:1}{c:1}000;"
+
+[item.rit_offset]
+label = "Clarifier offset"
+ask = "CF001;"
+answer = "CF001{s:5};"
+range = [-9990, 9990]
+step = 10
+set = "CF001{s:5};"
+
+[item.rit_clear]
+set = "CF001+0000;"
+
+[item.busy]
+ask = "RI0;"
+answer = "RI0{?:6}{c:1};"
+
+[item.scope_speed]
+options = [["Slow 1", "0"], ["Slow 2", "1"], ["Fast 1", "2"], ["Fast 2", "3"], ["Fast 3", "4"], ["Stop", "5"]]
+ask = "SS00;"
+answer = "SS00{c:1}0000;"
+set = "SS00{c:1}0000;"
+
+[item.tune]
+sends = true
+set = "AC003;"
+
+[item.fine_step]
+kind = "choice"
+options = [["Off", "0"], ["Fine", "1"], ["Fast", "2"]]
+ask = "FN;"
+answer = "FN{c:1};"
+set = "FN{c:1};"
+
+# A setting of the menu, by its six digits.
+[menu]
+ask = "EX{n:6};"
+answer = "EX{n:6}{v};"
+set = "EX{n:6}{v};"

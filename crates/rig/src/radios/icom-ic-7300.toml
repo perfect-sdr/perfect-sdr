@@ -2,3 +2,61 @@
 base = "icom-modern"
 name = "IC-7300"
 address = 0x94
+
+[item.vox_delay]
+scale = 100
+range = [0, 2000]
+step = 100
+ask = "1A 05 01 91"
+answer = "1A 05 01 91 {b:1}"
+set = "1A 05 01 91 {b:1}"
+
+[item.nb_depth]
+label = "Noise blanker depth"
+kind = "level"
+table = [[0, 1], [9, 10]]
+ask = "1A 05 01 89"
+answer = "1A 05 01 89 {b:1}"
+set = "1A 05 01 89 {b:1}"
+
+[item.nb_width]
+label = "Noise blanker width"
+kind = "level"
+table = [[0, 1], [255, 100]]
+ask = "1A 05 01 90"
+answer = "1A 05 01 90 {b:2}"
+set = "1A 05 01 90 {b:2}"
+
+[item.filter_shape]
+label = "Filter shape"
+kind = "choice"
+options = [["Sharp", "00"], ["Soft", "01"]]
+ask = "16 56"
+answer = "16 56 {c:1}"
+set = "16 56 {c:1}"
+
+[item.notch_width]
+label = "Manual notch width"
+kind = "choice"
+options = [["Wide", "00"], ["Mid", "01"], ["Narrow", "02"]]
+ask = "16 57"
+answer = "16 57 {c:1}"
+set = "16 57 {c:1}"
+
+[item.tx_width]
+label = "Transmit filter"
+kind = "choice"
+options = [["Wide", "00"], ["Mid", "01"], ["Narrow", "02"]]
+ask = "16 58"
+answer = "16 58 {c:1}"
+set = "16 58 {c:1}"
+
+[item.ip_plus]
+label = "IP+"
+kind = "switch"
+ask = "16 65"
+answer = "16 65 {c:1}"
+set = "16 65 {c:1}"
+
+[menu]
+list = "ic-7300"

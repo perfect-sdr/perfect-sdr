@@ -6,3 +6,79 @@ answers = "ID0460;"
 [item.power]
 table = [[5, 5], [100, 100]]
 unit = "W"
+
+[item.compressor]
+ask = "PR0;"
+answer = "PR0{c:1};"
+codes = ["1", "2"]
+set = "PR0{c:1};"
+
+[item.mic_equalizer]
+ask = "PR1;"
+answer = "PR1{c:1};"
+codes = ["1", "2"]
+set = "PR1{c:1};"
+
+[item.contour]
+kind = "choice"
+options = [["Off", "00"], ["Contour", "01"], ["Audio peak filter", "02"]]
+ask = "CO00;"
+answer = "CO00{c:2};"
+set = "CO00{c:2};"
+
+[item.roofing]
+options = [["Auto", "0"], ["15 kHz", "1"], ["6 kHz", "2"], ["3 kHz", "3"], ["600 Hz", "4"], ["300 Hz", "5"]]
+ask = "RF0;"
+answer = "RF0{c:1};"
+set = "RF0{c:1};"
+
+[item.pitch]
+ask = "KP;"
+answer = "KP{n:2};"
+table = [[0, 300], [75, 1050]]
+step = 10
+set = "KP{n:2};"
+
+[item.vox_gain]
+ask = "VG;"
+answer = "VG{n:3};"
+range = [0, 100]
+set = "VG{n:3};"
+
+[item.break_in_delay]
+ask = "SD;"
+answer = "SD{n:4};"
+range = [30, 3000]
+step = 10
+set = "SD{n:4};"
+
+[item.vox_delay]
+ask = "VD;"
+answer = "VD{n:4};"
+range = [30, 3000]
+step = 10
+set = "VD{n:4};"
+
+[item.mic]
+ask = "MG;"
+answer = "MG{n:3};"
+table = [[0, 0], [100, 100]]
+set = "MG{n:3};"
+
+[item.compression]
+ask = "PL;"
+answer = "PL{n:3};"
+table = [[0, 0], [100, 100]]
+set = "PL{n:3};"
+
+[item.monitor_level]
+ask = "ML1;"
+answer = "ML1{n:3};"
+table = [[0, 0], [100, 100]]
+set = "ML1{n:3};"
+
+[item.nb_level]
+ask = "NL0;"
+answer = "NL0{n:3};"
+table = [[0, 0], [100, 100]]
+set = "NL0{n:3};"

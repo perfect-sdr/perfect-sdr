@@ -1,0 +1,100 @@
+000	Version information (read only)
+001	Power on message	up to 8 characters
+002	Display brightness	0: OFF, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6
+003	Back light color	0: 1, 1: 2, 2: 3, 3: 4, 4: 5, 5: 6, 6: 7, 7: 8, 8: 9, 9: 10
+004	Panel key response for double function	0: 1, 1: 2, 2: 3
+005	Beep volume	0: OFF, 1 to 20
+006	Sidetone volume	0: OFF, 1 to 20
+007	Message playback volume	0: OFF, 1 to 20
+008	Voice guide volume	0: OFF, 1 to 20
+009	Voice guide speed	0: 0, 1: 1, 2: 2, 3: 3, 4: 4
+010	Voice guide language	0: EN, 1: JP
+011	Auto announcement	0: OFF, 1: 1, 2: 2
+012	MHz step	0: 0.1 MHz, 1: 0.5 MHz, 2: 1 MHz
+013	Tuning control adjustment rate	0: 250 Hz, 1: 500 Hz, 2: 1000 Hz
+014	MULTI/CH control rounding off	0: OFF, 1: ON
+015	Dedicated step change inside the BC band (AM)	0: OFF, 1: ON
+016	MULTI/CH control step for SSB (kHz)	see the manual
+017	MULTI/CH control step for CW/FSK (kHz)	see the manual
+018	MULTI/CH control step for AM (kHz)	0: OFF, 1: 5, 2: 6.25, 3: 10, 4: 12.5, 5: 15, 6: 20, 7: 25, 8: 30, 9: 50, 10: 100
+019	MULTI/CH control step for FM (kHz)	0: OFF, 1: 5, 2: 6.25, 3: 10, 4: 12.5, 5: 15, 6: 20, 7: 25, 8: 30, 9: 50, 10: 100
+020	Shiftable RX frequency during split transmission	0: OFF, 1: ON
+021	Maximum number of Quick Memory channels	0: 3, 1: 5, 2: 10
+022	Temporary variable of the memory frequency	0: OFF, 1: ON
+023	Program scan slow down	0: OFF, 1: ON
+024	Program scan slow down range	0: 100 Hz, 1: 200 Hz, 2: 300 Hz, 3: 400 Hz, 4: 500 Hz
+025	Program scan hold	0: OFF, 1: ON
+026	Scan resume method	0: TO, 1: CO
+027	Auto mode change	0: OFF, 1: ON
+028	Low/high cut or width/shift (SSB)	0: HI/LO, 1: WIDTH/SHIFT
+029	Low/high cut or width/shift (SSB-DATA)	0: HI/LO, 1: WIDTH/SHIFT
+030	Following speed of AUTO NOTCH	0: 0, 1: 1, 2: 2, 3: 3, 4: 4
+031	SSB/AM low cut transmit filter	0: 10 Hz, 1: 100 Hz, 2: 200 Hz, 3: 300 Hz, 4: 400 Hz, 5: 500 Hz
+032	SSB/AM high cut transmit filter	0: 2500 Hz, 1: 2600 Hz, 2: 2700 Hz, 3: 2800 Hz, 4: 2900 Hz, 5: 3000 Hz
+033	SSB-DATA low cut transmit filter	0: 10 Hz, 1: 100 Hz, 2: 200 Hz, 3: 300 Hz, 4: 400 Hz, 5: 500 Hz
+034	SSB-DATA high cut transmit filter	0: 2500 Hz, 1: 2600 Hz, 2: 2700 Hz, 3: 2800 Hz, 4: 2900 Hz, 5: 3000 Hz
+035	Speech processor effect	0: SOFT, 1: HARD
+036	Transmit equalizer	0: OFF, 1: HB1, 2: HB2, 3: FP, 4: BB1, 5: BB2, 6: C, 7: U
+037	Receive equalizer	0: OFF, 1: HB1, 2: HB2, 3: FP, 4: BB1, 5: BB2, 6: FLAT, 7: U
+038	Electronic keyer operation mode	0: A, 1: B
+039	Insert keying	0: OFF, 1: ON
+040	Side tone/pitch frequency	0: 300 Hz to 14: 1000 Hz, steps of 50
+041	CW clipping	0: 1 ms, 1: 2 ms, 2: 4 ms, 3: 6 ms
+042	Keying weight ratio	0: AUTO, 1: 2.5 to 16: 4.0, steps of 0.1
+043	Reverse keying auto weight ratio	0: OFF, 1: ON
+044	Bug key function	0: OFF, 1: ON
+045	Paddle dot/dash replacement	0: OFF, 1: ON
+046	Mic paddle function	0: PF, 1: PA
+047	Auto CW TX in SSB mode	0: OFF, 1: ON
+048	Frequency correction for changing SSB to CW	0: OFF, 1: ON
+049	No break-in while the keying speed is changed	0: OFF, 1: ON
+050	FSK shift	0: 170 Hz, 1: 200 Hz, 2: 425 Hz, 3: 850 Hz
+051	FSK keying polarity	0: OFF, 1: ON
+052	FSK tone frequency	0: 1275 Hz, 1: 2125 Hz
+053	Mic gain for FM	0: 1, 1: 2, 2: 3
+054	Power fine	0: OFF, 1: ON
+055	Time-out timer	0: OFF, 1: 3 min, 2: 5 min, 3: 10 min, 4: 20 min, 5: 30 min
+056	Transverter function and power down	0: OFF, 1: 1, 2: 2
+057	TX hold when AT completes the tuning	0: OFF, 1: ON
+058	AT operation when receiving	0: OFF, 1: ON
+059	HF linear amplifier control	0: OFF, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5
+060	50 MHz linear amplifier control	0: OFF, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5
+061	Constant recording	0: OFF, 1: ON
+062	Voice/message playback repeat	0: OFF, 1: ON
+063	Voice/message playback repeat duration	0 to 60 seconds
+064	Split transfer	0: OFF, 1: ON
+065	Write split transfer data to the VFO	0: OFF, 1: ON
+066	Transmit inhibit	0: OFF, 1: ON
+067	COM port communication speed	0: 4800, 1: 9600, 2: 19200, 3: 38400, 4: 57600, 5: 115200
+068	USB port communication speed	0: 4800, 1: 9600, 2: 19200, 3: 38400, 4: 57600, 5: 115200
+069	DATA modulation line	0: ACC2, 1: USB
+070	Audio source of SEND/PTT for data mode	0: FRONT, 1: REAR
+071	USB audio input level	0 to 9
+072	USB audio output level	0 to 9
+073	ACC2 terminal AF input level	0 to 9
+074	ACC2 terminal AF output level	0 to 9
+075	External AF output beep mix	0: OFF, 1: ON
+076	DATA VOX	0: OFF, 1: ON
+077	DATA VOX delay	0: 0 to 20: 100, steps of 5
+078	DATA VOX gain for USB audio input	0 to 9
+079	DATA VOX gain for ACC2 terminal input	0 to 9
+080	PKS polarity change	0: OFF, 1: ON
+081	Busy transmit inhibit	0: OFF, 1: ON
+082	CTCSS mute operation	0: 1, 1: 2
+083	PSQ control signal logic	0: LO, 1: OPEN
+084	PSQ control signal output condition	0: OFF, 1: BSY, 2: SQL, 3: SND, 4: BSY-SND, 5: SQL-SND
+085	DRV connector output function	0: DRO, 1: ANT
+086	APO function	0: OFF, 1: 60 min, 2: 120 min, 3: 180 min
+087	Panel PF A function	000 to 255, 255: OFF
+088	Panel PF B function	000 to 255, 255: OFF
+089	RIT key function	000 to 255, 255: OFF
+090	XIT key function	000 to 255, 255: OFF
+091	CL key function	000 to 255, 255: OFF
+092	Front panel MULTI/CH key assignment (except CW)	000 to 255, 255: OFF
+093	Front panel MULTI/CH key assignment (CW)	000 to 255, 255: OFF
+094	Mic PF 1 function	000 to 255, 255: OFF
+095	Mic PF 2 function	000 to 255, 255: OFF
+096	Mic PF 3 function	000 to 255, 255: OFF
+097	Mic PF 4 function	000 to 255, 255: OFF
+098	Mic PF (DWN) function	000 to 255, 255: OFF
+099	Mic PF (UP) function	000 to 255, 255: OFF

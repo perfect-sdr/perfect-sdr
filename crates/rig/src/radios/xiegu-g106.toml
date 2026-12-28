@@ -3,4 +3,5 @@ base = "icom"
 maker = "Xiegu"
 name = "G106"
 address = 0x76
+without = ["busy", "vox_gain", "anti_vox", "break_in_delay", "notch_hz", "manual_notch", "twin_peak", "filter", "width", "agc_time", "tuning_step", "tone", "tone_squelch", "dcs", "tone_hz", "tone_squelch_hz", "dcs_code", "repeater_shift", "repeater_offset", "b", "memory_mode", "memory", "memory_up", "memory_down", "to_memory", "from_memory", "scan"]
 baud = [19200, 115200, 9600, 38400, 57600]

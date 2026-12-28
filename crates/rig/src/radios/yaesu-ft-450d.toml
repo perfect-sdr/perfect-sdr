@@ -1,4 +1,39 @@
 # SPDX-License-Identifier: MPL-2.0
 base = "yaesu-ft-2000"
 name = "FT-450D"
+# Only what could be confirmed of its CAT manual.
+without = ["busy", "manual_notch", "notch_hz", "contour", "contour_hz", "roofing", "tone", "tone_hz", "repeater_shift", "to_memory", "from_memory", "memory", "memory_up", "memory_down", "vfo_memory", "voice_memory", "power_on", "power_off", "menu", "pitch"]
 answers = "ID0244;"
+
+[item.rit_offset]
+label = "Clarifier offset"
+above = ["RC;", "RU{n:4};"]
+below = ["RC;", "RD{n:4};"]
+range = [-9999, 9999]
+step = 10
+
+[item.break_in_delay]
+ask = "SD;"
+answer = "SD{n:4};"
+range = [30, 3000]
+step = 10
+set = "SD{n:4};"
+
+[item.vox_delay]
+ask = "VD;"
+answer = "VD{n:4};"
+range = [100, 3000]
+step = 100
+set = "VD{n:4};"
+
+[item.vox_gain]
+ask = "VG;"
+answer = "VG{n:3};"
+table = [[0, 0], [255, 100]]
+set = "VG{n:3};"
+
+[item.scan]
+options = [["Off", "0"], ["Up", "1"], ["Down", "2"]]
+ask = "SC;"
+answer = "SC{c:1};"
+set = "SC{c:1};"

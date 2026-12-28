@@ -2,6 +2,74 @@
 base = "icom"
 name = "IC-7000"
 address = 0x70
+without = ["morse", "manual_notch", "twin_peak"]
 
 [item.att]
 options = [["Off", "00"], ["12 dB", "12"]]
+
+[item.memory]
+range = [1, 105]
+
+[item.scan]
+options = [["Off", "00"], ["Memories or between two ends", "01"], ["Between two ends", "02"], ["Memories", "22"], ["Selected memories", "23"]]
+
+[item.tuning_step]
+options = [["10 Hz", "00"], ["100 Hz", "01"], ["1 kHz", "02"], ["5 kHz", "03"], ["9 kHz", "04"], ["10 kHz", "05"], ["12.5 kHz", "06"], ["20 kHz", "07"], ["25 kHz", "08"], ["100 kHz", "09"], ["1 MHz", "10"]]
+ask = []
+answer = []
+
+[item.preamp]
+options = [["Off", "00"], ["On", "01"]]
+
+[item.notch_1]
+label = "Manual notch 1"
+kind = "switch"
+ask = "16 48"
+answer = "16 48 {c:1}"
+set = "16 48 {c:1}"
+
+[item.notch_2]
+label = "Manual notch 2"
+kind = "switch"
+ask = "16 51"
+answer = "16 51 {c:1}"
+set = "16 51 {c:1}"
+
+[item.notch_2_position]
+label = "Notch 2 position"
+kind = "level"
+unit = "%"
+table = [[0, -100], [128, 0], [255, 100]]
+ask = "14 1A"
+answer = "14 1A {b:2}"
+set = "14 1A {b:2}"
+
+[item.twin_peak]
+ask = "16 4F"
+answer = "16 4F {c:1}"
+set = "16 4F {c:1}"
+
+[item.voice_squelch]
+label = "Voice squelch"
+kind = "switch"
+ask = "16 4C"
+answer = "16 4C {c:1}"
+set = "16 4C {c:1}"
+
+[item.lock]
+ask = "16 50"
+answer = "16 50 {c:1}"
+set = "16 50 {c:1}"
+
+[item.vox_delay]
+scale = 100
+range = [0, 2000]
+step = 100
+ask = "1A 05 01 17"
+answer = "1A 05 01 17 {b:1}"
+set = "1A 05 01 17 {b:1}"
+
+[menu]
+ask = "1A 05 {b:2}"
+answer = "1A 05 {b:2} {v}"
+set = "1A 05 {b:2} {v}"

@@ -2,3 +2,69 @@
 base = "icom"
 name = "IC-910"
 address = 0x60
+without = ["power_out", "swr", "alc", "monitor_level", "notch_hz", "nb_level", "vox_gain", "anti_vox", "manual_notch", "twin_peak", "dcs", "dcs_code", "tone_hz", "tone_squelch_hz", "width", "agc_time", "tuner", "tune", "morse", "monitor"]
+
+[item.memory]
+range = [1, 99]
+
+[item.scan]
+options = [["Off", "00"], ["Memories or between two ends", "01"]]
+
+# This radio has its own number for FM, and neither AM nor RTTY.
+[modes]
+FM = "04"
+
+[item.tuning_step]
+options = [["1 Hz", "00"], ["10 Hz", "01"], ["50 Hz", "02"], ["100 Hz", "03"], ["1 kHz", "04"], ["5 kHz", "05"], ["6.25 kHz", "06"], ["10 kHz", "07"], ["12.5 kHz", "08"], ["20 kHz", "09"], ["25 kHz", "10"], ["100 kHz", "11"]]
+ask = []
+answer = []
+
+[item.agc]
+options = [["Slow", "00"], ["Fast", "01"]]
+ask = "16 12"
+answer = "16 12 {c:1}"
+set = "16 12 {c:1}"
+
+[item.att]
+options = [["Off", "00"], ["10 dB", "10"], ["20 dB", "20"], ["30 dB", "30"]]
+
+[item.preamp]
+options = [["Off", "00"], ["On", "01"]]
+
+[item.speed]
+table = [[0, 6], [255, 60]]
+
+[item.shift]
+unit = "%"
+table = [[0, -100], [128, 0], [255, 100]]
+ask = "14 04"
+answer = "14 04 {b:2}"
+set = "14 04 {b:2}"
+
+[item.satellite]
+ask = "1A 07"
+answer = "1A 07 {c:1}"
+set = "1A 07 {c:1}"
+
+[item.main_sub]
+options = [["Main", "D0"], ["Sub", "D1"]]
+set = "07 {c:1}"
+
+[item.swap]
+label = "Swap the bands"
+set = "07 B0"
+
+[item.vox_delay]
+scale = 100
+range = [0, 2000]
+step = 100
+ask = "1A 03"
+answer = "1A 03 {b:1}"
+set = "1A 03 {b:1}"
+
+[item.afc]
+label = "Automatic frequency control"
+kind = "switch"
+ask = "16 4A"
+answer = "16 4A {c:1}"
+set = "16 4A {c:1}"

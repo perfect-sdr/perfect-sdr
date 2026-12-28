@@ -2,6 +2,59 @@
 base = "icom"
 name = "IC-7200"
 address = 0x76
+without = ["repeater_shift", "repeater_offset", "dcs", "dcs_code", "tone", "tone_squelch", "tone_hz", "tone_squelch_hz", "width", "agc_time"]
 
 [item.preamp]
 options = [["Off", "00"], ["On", "01"]]
+
+[item.memory]
+range = [1, 199]
+
+[item.scan]
+options = [["Off", "00"], ["Memories or between two ends", "01"], ["Between two ends", "02"], ["Memories", "22"]]
+
+[item.tuning_step]
+options = [["10 Hz", "00"], ["100 Hz", "01"], ["1 kHz", "02"], ["5 kHz", "03"], ["9 kHz", "04"], ["10 kHz", "05"]]
+
+[item.agc]
+options = [["Off", "00"], ["Fast", "01"], ["Slow", "02"]]
+ask = "16 12"
+answer = "16 12 {c:1}"
+set = "16 12 {c:1}"
+
+[item.speed]
+table = [[0, 6], [255, 60]]
+
+[item.width]
+table = [[0, 50], [9, 500], [10, 600], [40, 3600]]
+other_modes = "AM"
+other_table = [[0, 200], [49, 10000]]
+step = 50
+ask = "1A 02"
+answer = "1A 02 {b:1}"
+set = "1A 02 {b:1}"
+
+[item.lock]
+ask = "16 50"
+answer = "16 50 {c:1}"
+set = "16 50 {c:1}"
+
+[item.vox_delay]
+scale = 100
+range = [0, 2000]
+step = 100
+ask = "1A 03 55"
+answer = "1A 03 55 {b:1}"
+set = "1A 03 55 {b:1}"
+
+# Behind the switch comes the filter.
+[item.data_mode]
+codes = ["00 00", "01 01"]
+ask = "1A 04"
+answer = "1A 04 {c:1} {*}"
+set = "1A 04 {c:1} {c:1}"
+
+[menu]
+ask = "1A {b:2}"
+answer = "1A {b:2} {v}"
+set = "1A {b:2} {v}"

@@ -2,3 +2,18 @@
 base = "icom"
 name = "IC-746"
 address = 0x56
+without = ["compression", "twin_peak", "manual_notch", "notch_hz", "morse", "dcs", "dcs_code", "width", "agc_time"]
+
+[item.agc]
+options = [["Fast", "01"], ["Slow", "02"]]
+ask = "16 12"
+answer = "16 12 {c:1}"
+set = "16 12 {c:1}"
+
+[item.tuning_step]
+ask = []
+answer = []
+
+[item.antenna]
+options = [["1", "01"], ["2", "02"]]
+set = "12 {c:1}"

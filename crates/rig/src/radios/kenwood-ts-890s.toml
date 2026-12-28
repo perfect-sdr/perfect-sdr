@@ -7,7 +7,7 @@ baud = [115200, 9600, 57600, 38400, 19200, 4800]
 port = 60000
 login = true
 only_these_modes = true
-without = ["vfo", "lock", "notch"]
+without = ["vfo", "notch"]
 
 [modes]
 LSB = "1"
@@ -51,8 +51,6 @@ answer = "SM{n:4};"
 table = [[0, 0], [50, 100], [70, 200]]
 
 [item.scope_span]
-label = "Spectrum width"
-kind = "choice"
 options = [["5 kHz", "0"], ["10 kHz", "1"], ["25 kHz", "2"], ["50 kHz", "3"], ["100 kHz", "4"], ["200 kHz", "5"], ["500 kHz", "6"]]
 ask = "BS4;"
 answer = "BS4{c:1};"
@@ -87,9 +85,309 @@ ask = "PR0;"
 answer = "PR0{c:1};"
 set = "PR0{c:1};"
 
-# Only over its network connection. The picture has 640 points, from 0 down to 100 dB.
+[item.roofing]
+label = "Roofing filter of filter A"
+options = [["Auto", "0"], ["270 Hz", "1"], ["500 Hz", "2"], ["2.7 kHz", "3"], ["6 kHz", "4"], ["15 kHz", "5"]]
+ask = "FL10;"
+answer = "FL10{c:1}{*}"
+set = "FL10{c:1};"
+
+# The picture has 640 points, from 0 down to 100 dB. Over the serial port and USB it comes in parts, and only at 115200
+# baud.
 [scope]
 highest = 140
 range = 100
 on = ["AI2;", "DD02;"]
 off = ["DD00;", "AI0;"]
+on_serial = "DD05;"
+off_serial = "DD00;"
+
+[item.busy]
+ask = "BY;"
+answer = "BY{c:1}{*}"
+
+[item.filter]
+options = [["A", "0"], ["B", "1"], ["C", "2"]]
+ask = "FL0;"
+answer = "FL0{c:1};"
+set = "FL0{c:1};"
+
+[item.low_cut]
+ask = "SL0;"
+answer = "SL0{n:2};"
+table = [[0, 0], [1, 50], [2, 100], [21, 2000]]
+other_modes = "AM"
+other_table = [[0, 0], [3, 300]]
+step = 50
+set = "SL0{n:2};"
+
+[item.high_cut]
+ask = "SH0;"
+answer = "SH0{n:3};"
+table = [[0, 600], [24, 3000], [25, 3400], [26, 4000], [27, 5000]]
+other_modes = "AM"
+other_table = [[0, 2000], [10, 3000], [13, 5000]]
+step = 100
+set = "SH0{n:3};"
+
+[item.shift]
+ask = "IS;"
+answer = "IS{s:5};"
+range = [-800, 2500]
+step = 10
+set = "IS{s:5};"
+
+[item.nb_level]
+ask = "NL1;"
+answer = "NL1{n:3};"
+range = [1, 20]
+set = "NL1{n:3};"
+
+[item.nb_2]
+label = "Noise blanker 2"
+kind = "switch"
+ask = "NB2;"
+answer = "NB2{c:1};"
+set = "NB2{c:1};"
+
+[item.nb_2_level]
+label = "Noise blanker 2 level"
+kind = "level"
+ask = "NL2;"
+answer = "NL2{n:3};"
+range = [1, 10]
+set = "NL2{n:3};"
+
+[item.nr_level]
+ask = "RL1;"
+answer = "RL1{n:2};"
+range = [1, 10]
+set = "RL1{n:2};"
+
+[item.nr_2_time]
+label = "Noise reduction 2 time"
+kind = "level"
+unit = "ms"
+ask = "RL2;"
+answer = "RL2{n:2};"
+table = [[0, 2], [9, 20]]
+step = 2
+set = "RL2{n:2};"
+
+[item.manual_notch]
+ask = "NT;"
+answer = "NT{c:1};"
+set = "NT{c:1};"
+
+[item.notch_hz]
+label = "Notch position"
+unit = "%"
+ask = "BP;"
+answer = "BP{n:3};"
+table = [[0, 0], [255, 100]]
+set = "BP{n:3};"
+
+[item.notch_width]
+label = "Manual notch width"
+kind = "choice"
+options = [["Normal", "0"], ["Mid", "1"], ["Wide", "2"]]
+ask = "NW;"
+answer = "NW{c:1};"
+set = "NW{c:1};"
+
+[item.beat_cancel]
+kind = "choice"
+options = [["Off", "0"], ["1", "1"], ["2", "2"]]
+ask = "BC;"
+answer = "BC{c:1};"
+set = "BC{c:1};"
+
+[item.apf]
+ask = "AP0;"
+answer = "AP0{c:1};"
+codes = ["1", "2"]
+set = "AP0{c:1};"
+
+[item.apf_shift]
+label = "Audio peak filter shift"
+kind = "level"
+unit = "%"
+ask = "AP1;"
+answer = "AP1{n:2};"
+table = [[0, -100], [40, 0], [80, 100]]
+set = "AP1{n:2};"
+
+[item.apf_width]
+label = "Audio peak filter width"
+kind = "choice"
+options = [["Narrow", "0"], ["Mid", "1"], ["Wide", "2"]]
+ask = "AP2;"
+answer = "AP2{c:1};"
+set = "AP2{c:1};"
+
+# Of the microphone.
+[item.vox_delay]
+ask = "VD0;"
+answer = "VD0{n:3};"
+scale = 150
+range = [0, 3000]
+step = 150
+set = "VD0{n:3};"
+
+[item.break_in_delay]
+ask = "SD;"
+answer = "SD{n:4};"
+range = [0, 1000]
+step = 50
+set = "SD{n:4};"
+
+[item.monitor_level]
+ask = "ML;"
+answer = "ML{n:3};"
+table = [[0, 0], [20, 100]]
+set = "ML{n:3};"
+
+[item.rit_offset]
+label = "RIT and XIT offset"
+ask = "RF;"
+answer = "RF{+n:5};"
+above = ["RC;", "RU{n:5};"]
+below = ["RC;", "RD{n:5};"]
+range = [-9999, 9999]
+step = 10
+
+[item.tone]
+kind = "choice"
+options = [["Off", "0"], ["Tone", "1"], ["Tone squelch", "2"], ["Cross", "3"]]
+ask = "TO;"
+answer = "TO{c:1};"
+set = "TO{c:1};"
+
+[item.tone_hz]
+options = [
+    ["67.0 Hz", "00"], ["69.3 Hz", "01"], ["71.9 Hz", "02"], ["74.4 Hz", "03"], ["77.0 Hz", "04"], ["79.7 Hz", "05"], ["82.5 Hz", "06"], ["85.4 Hz", "07"],
+    ["88.5 Hz", "08"], ["91.5 Hz", "09"], ["94.8 Hz", "10"], ["97.4 Hz", "11"], ["100.0 Hz", "12"], ["103.5 Hz", "13"], ["107.2 Hz", "14"], ["110.9 Hz", "15"],
+    ["114.8 Hz", "16"], ["118.8 Hz", "17"], ["123.0 Hz", "18"], ["127.3 Hz", "19"], ["131.8 Hz", "20"], ["136.5 Hz", "21"], ["141.3 Hz", "22"], ["146.2 Hz", "23"],
+    ["151.4 Hz", "24"], ["156.7 Hz", "25"], ["159.8 Hz", "26"], ["162.2 Hz", "27"], ["165.5 Hz", "28"], ["167.9 Hz", "29"], ["171.3 Hz", "30"], ["173.8 Hz", "31"],
+    ["177.3 Hz", "32"], ["179.9 Hz", "33"], ["183.5 Hz", "34"], ["186.2 Hz", "35"], ["189.9 Hz", "36"], ["192.8 Hz", "37"], ["196.6 Hz", "38"], ["199.5 Hz", "39"],
+    ["203.5 Hz", "40"], ["206.5 Hz", "41"], ["210.7 Hz", "42"], ["218.1 Hz", "43"], ["225.7 Hz", "44"], ["229.1 Hz", "45"], ["233.6 Hz", "46"], ["241.8 Hz", "47"],
+    ["250.3 Hz", "48"], ["254.1 Hz", "49"], ["1750 Hz", "50"],
+]
+ask = "TN;"
+answer = "TN{c:2};"
+set = "TN{c:2};"
+
+[item.tone_squelch_hz]
+options = [
+    ["67.0 Hz", "00"], ["69.3 Hz", "01"], ["71.9 Hz", "02"], ["74.4 Hz", "03"], ["77.0 Hz", "04"], ["79.7 Hz", "05"], ["82.5 Hz", "06"], ["85.4 Hz", "07"],
+    ["88.5 Hz", "08"], ["91.5 Hz", "09"], ["94.8 Hz", "10"], ["97.4 Hz", "11"], ["100.0 Hz", "12"], ["103.5 Hz", "13"], ["107.2 Hz", "14"], ["110.9 Hz", "15"],
+    ["114.8 Hz", "16"], ["118.8 Hz", "17"], ["123.0 Hz", "18"], ["127.3 Hz", "19"], ["131.8 Hz", "20"], ["136.5 Hz", "21"], ["141.3 Hz", "22"], ["146.2 Hz", "23"],
+    ["151.4 Hz", "24"], ["156.7 Hz", "25"], ["159.8 Hz", "26"], ["162.2 Hz", "27"], ["165.5 Hz", "28"], ["167.9 Hz", "29"], ["171.3 Hz", "30"], ["173.8 Hz", "31"],
+    ["177.3 Hz", "32"], ["179.9 Hz", "33"], ["183.5 Hz", "34"], ["186.2 Hz", "35"], ["189.9 Hz", "36"], ["192.8 Hz", "37"], ["196.6 Hz", "38"], ["199.5 Hz", "39"],
+    ["203.5 Hz", "40"], ["206.5 Hz", "41"], ["210.7 Hz", "42"], ["218.1 Hz", "43"], ["225.7 Hz", "44"], ["229.1 Hz", "45"], ["233.6 Hz", "46"], ["241.8 Hz", "47"],
+    ["250.3 Hz", "48"], ["254.1 Hz", "49"],
+]
+ask = "CN;"
+answer = "CN{c:2};"
+set = "CN{c:2};"
+
+[item.fine_step]
+ask = "FS;"
+answer = "FS{c:1}{*}"
+set = "FS{c:1};"
+
+[item.memory_mode]
+ask = "MV;"
+answer = "MV{c:1};"
+set = "MV{c:1};"
+
+[item.memory]
+ask = "MN;"
+answer = "MN{n:3};"
+range = [0, 119]
+set = "MN{n:3};"
+
+[item.memory_up]
+of = "memory"
+by = 1
+
+[item.memory_down]
+of = "memory"
+by = -1
+
+[item.from_memory]
+set = "SV;"
+
+[item.scan]
+options = [["Off", "0"], ["On", "1"]]
+ask = "SC0;"
+answer = "SC0{c:1}{*}"
+set = "SC0{c:1};"
+
+[item.zero_beat]
+label = "Zero beat in CW"
+kind = "switch"
+ask = "CA;"
+answer = "CA{c:1};"
+set = "CA{c:1};"
+
+# Only while the radio shows the list of its messages. 5 transmits what is recorded.
+[item.voice_memory]
+options = [["Stop", "1 0"], ["1", "1 5"], ["2", "2 5"], ["3", "3 5"], ["4", "4 5"], ["5", "5 5"], ["6", "6 5"]]
+sends = true
+set = "PB1{c:1}{c:1};"
+
+[item.swap]
+set = "EC;"
+
+[item.equal]
+set = "VV;"
+
+[item.lock]
+ask = "LK;"
+answer = "LK{c:1};"
+set = "LK{c:1};"
+
+[item.scope_mode]
+options = [["Around the frequency", "0"], ["Between two ends", "1"], ["Scrolling by itself", "2"]]
+ask = "BS3;"
+answer = "BS3{c:1};"
+set = "BS3{c:1};"
+
+[item.scope_hold]
+ask = "BS6;"
+answer = "BS6{c:1};"
+set = "BS6{c:1};"
+
+[item.scope_reference]
+ask = "BSC;"
+answer = "BSC{n:3};"
+table = [[0, -20], [60, 10]]
+step = 0.5
+set = "BSC{n:3};"
+
+[item.scope_speed]
+label = "Waterfall speed"
+options = [["1", "1"], ["2", "2"], ["3", "3"], ["4", "4"]]
+ask = "BSB;"
+answer = "BSB{c:1};"
+set = "BSB{c:1};"
+
+[item.tf_set]
+label = "Show the transmit frequency"
+kind = "switch"
+ask = "TS;"
+answer = "TS{c:1};"
+set = "TS{c:1};"
+
+[item.power_on]
+set = "PS1;"
+
+[item.power_off]
+set = "PS0;"
+
+# A setting of the menu: 0 or 1 for the advanced ones, then two digits for the group and two for the setting.
+[menu]
+ask = "EX{n:5};"
+answer = "EX{n:5} {v};"
+set = "EX{n:5} {v};"

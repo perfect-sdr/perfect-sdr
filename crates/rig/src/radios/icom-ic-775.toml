@@ -2,3 +2,29 @@
 base = "icom"
 name = "IC-775"
 address = 0x46
+without = ["s", "power_out", "swr", "alc", "af", "rf", "squelch", "nr_level", "power", "mic", "pitch", "speed", "compression", "nb_level", "monitor_level", "preamp", "agc", "nb", "nr", "notch", "compressor", "monitor", "vox", "break_in", "tuner", "tune", "busy", "vox_gain", "anti_vox", "break_in_delay", "notch_hz", "manual_notch", "twin_peak", "width", "agc_time", "tone", "tone_squelch", "dcs", "tone_hz", "tone_squelch_hz", "dcs_code", "att", "vfo", "b", "repeater_shift", "repeater_offset"]
+
+[item.scan]
+options = [["Off", "00"], ["Memories or between two ends", "01"]]
+
+[item.swap]
+set = "07 B0"
+
+[item.equal]
+set = "07 B1"
+
+[item.dual_watch]
+on = "07 C1"
+off = "07 C0"
+
+[item.antenna]
+options = [["1", "00"], ["2", "01"]]
+set = "12 {c:1}"
+
+[item.filter]
+options = [["Wide", "01"], ["Narrow", "02"]]
+
+[item.tuning_step]
+options = [["10 Hz", "00"], ["1 kHz", "01"], ["2 kHz", "02"], ["3 kHz", "03"], ["4 kHz", "04"], ["5 kHz", "05"], ["6 kHz", "06"], ["7 kHz", "07"], ["8 kHz", "08"], ["9 kHz", "09"], ["10 kHz", "10"]]
+ask = []
+answer = []

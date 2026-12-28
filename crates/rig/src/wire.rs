@@ -16,6 +16,8 @@ use crate::{Error, Result, Stop, lost};
 pub enum Line {
     Rts,
     Dtr,
+    /// Both together.
+    Both,
 }
 
 pub trait Wire {
@@ -128,7 +130,9 @@ pub struct Setting {
     pub baud: u32,
     pub two_stop_bits: bool,
     pub flow: bool,
+    /// Whether RTS and DTR are on from the beginning.
     pub ready: bool,
+    pub dtr: bool,
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
@@ -149,7 +153,8 @@ mod serial {
                 true => FlowControl::Hardware,
                 false => FlowControl::None,
             };
-            // Many radios can be told to transmit while one of the two wires is on. Neither may ever be on by accident.
+            // Many radios can be told to transmit while one of the two wires is on. Neither may ever be on by accident,
+            // only when the radio needs it or somebody wants it.
             let mut port = serialport::new(name, setting.baud)
                 .stop_bits(stop)
                 .flow_control(flow)
@@ -161,7 +166,7 @@ mod serial {
                 // Some adapters, and the made-up ports of the tests, have no such wires.
                 let _ = port.write_request_to_send(setting.ready);
             }
-            let _ = port.write_data_terminal_ready(false);
+            let _ = port.write_data_terminal_ready(setting.dtr);
             Ok(Self(port))
         }
 
@@ -194,6 +199,11 @@ mod serial {
             match line {
                 Line::Rts => self.0.write_request_to_send(on),
                 Line::Dtr => self.0.write_data_terminal_ready(on),
+                // Both have to be tried, or one could stay on.
+                Line::Both => {
+                    let first = self.0.write_request_to_send(on);
+                    self.0.write_data_terminal_ready(on).and(first)
+                }
             }
             .map_err(lost)
         }
@@ -292,6 +302,7 @@ mod tests {
             two_stop_bits: false,
             flow: false,
             ready: false,
+            dtr: false,
         };
         let Err(Error::Lost(reason)) = Serial::open("/dev/no-such-port", setting) else {
             panic!("it was opened");

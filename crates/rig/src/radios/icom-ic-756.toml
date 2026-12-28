@@ -2,3 +2,27 @@
 base = "icom"
 name = "IC-756"
 address = 0x50
+without = ["vfo", "twin_peak", "morse", "repeater_shift", "repeater_offset", "dcs", "dcs_code", "tone_hz", "tone_squelch_hz", "width", "agc_time", "manual_notch"]
+
+# Has a main and a sub band instead of two VFOs. This writes the sub band and goes back to the main one.
+[item.b]
+set = ["07 D1", "05 {f}"]
+back = "07 D0"
+
+[item.swap]
+set = "07 B0"
+
+[item.equal]
+set = "07 B1"
+
+[item.dual_watch]
+on = "07 C1"
+off = "07 C0"
+
+[item.main_sub]
+options = [["Main", "D0"], ["Sub", "D1"]]
+set = "07 {c:1}"
+
+[item.tuning_step]
+ask = []
+answer = []

@@ -191,3 +191,74 @@ size = 24
 ask = "KY;"
 answer = "KY{c:1}{*}"
 stop = "RX;"
+
+[item.apf]
+ask = "AP;"
+answer = "AP{c:1};"
+set = "AP{c:1};"
+
+[item.sub_receiver]
+ask = "SB;"
+answer = "SB{c:1};"
+set = "SB{c:1};"
+
+[item.shift]
+label = "Passband centre"
+ask = "IS;"
+answer = "IS {n:4};"
+range = [0, 9999]
+step = 10
+set = "IS {n:4};"
+
+[item.pitch]
+ask = "CW;"
+answer = "CW{n:2};"
+table = [[30, 300], [80, 800]]
+
+[item.monitor_level]
+ask = "ML;"
+answer = "ML{n:3};"
+table = [[0, 0], [60, 100]]
+set = "ML{n:3};"
+
+[item.vox]
+ask = "VX;"
+answer = "VX{c:1};"
+sends = true
+set = "VX{c:1};"
+
+[item.memory]
+ask = "MC;"
+answer = "MC{n:3};"
+range = [0, 99]
+set = "MC{n:3};"
+
+[item.memory_up]
+of = "memory"
+by = 1
+
+[item.memory_down]
+of = "memory"
+by = -1
+
+[item.data_type]
+label = "Kind of data"
+kind = "choice"
+options = [["DATA A", "0"], ["AFSK A", "1"], ["FSK D", "2"], ["PSK D", "3"]]
+ask = "DT;"
+answer = "DT{c:1};"
+set = "DT{c:1};"
+
+[item.roofing]
+options = [["1", "1"], ["2", "2"], ["3", "3"], ["4", "4"], ["5", "5"]]
+ask = "XF;"
+answer = "XF{c:1};"
+
+[item.power_off]
+set = "PS0;"
+
+# A setting of the menu by its number in the tables of the manual: opens it, asks or sets, and closes it again.
+[menu]
+ask = "MN{n:3};MP;MN255;"
+answer = "MP{v};"
+set = "MN{n:3};MP{v};MN255;"

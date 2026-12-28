@@ -15,15 +15,18 @@
 //! letting go is the first thing that happens when it is back.
 
 mod definition;
+mod find;
 mod flrig;
 mod icom;
 mod link;
+mod menu;
 mod omnirig;
 mod pattern;
 mod pretend;
 mod rigctld;
 mod scope;
 mod scripted;
+mod tuning;
 mod wire;
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
@@ -35,18 +38,19 @@ use std::time::{Duration, Instant};
 pub use definition::{
     Control, Definition, Kind, Protocol, definition, definitions, definitions_in, like,
 };
+pub use find::{Found, Progress, Search, Tried};
 pub use flrig::PORT as FLRIG_PORT;
 pub use icom::PORT as ICOM_PORT;
 use link::Link;
 pub use link::Portrait;
+pub use menu::MenuItem;
 pub use rigctld::PORT as RIGCTLD_PORT;
 pub use scope::Sweep;
-use scripted::Scripted;
+use scripted::{Manner, Scripted};
+pub use tuning::Tuning;
 pub use wire::{Line, serial_ports};
 use wire::{Serial, Setting, Tcp, Wire};
 
-/// Time between two rounds of looking at the radio.
-const POLL: Duration = Duration::from_millis(200);
 /// Time until a lost connection is tried again.
 const PAUSE: Duration = Duration::from_secs(4);
 /// A value the radio does not tell is asked for again after this, because it may depend on the mode. The next time it
@@ -216,11 +220,16 @@ enum Order {
     Frequency(f64),
     Mode(String),
     Set(String, f64),
-    Key { on: bool, sound: bool },
+    Key {
+        on: bool,
+        sound: bool,
+    },
     Morse(String),
     StopMorse,
     Raw(String, Sender<Said<String>>),
     Spectrum(bool),
+    /// Reads a setting of the menu, or changes it.
+    Menu(u32, Option<String>, Sender<Said<String>>),
 }
 
 impl Order {
@@ -230,7 +239,11 @@ impl Order {
             (Order::Frequency(_), Order::Frequency(_)) | (Order::Mode(_), Order::Mode(_)) => true,
             // Actions count each time.
             (Order::Set(a, _), Order::Set(b, _)) => {
-                a == b && !matches!(a.as_str(), "swap" | "equal" | "band_up" | "band_down")
+                a == b
+                    && !matches!(
+                        a.as_str(),
+                        "swap" | "equal" | "band_up" | "band_down" | "memory_up" | "memory_down"
+                    )
             }
             (Order::Key { .. } | Order::Morse(_), Order::Key { on: false, .. }) => true,
             (Order::Morse(_), Order::StopMorse) => true,
@@ -248,6 +261,11 @@ struct Shared {
     /// When the program has last looked at the status.
     alive: Instant,
     sweep: Option<Sweep>,
+    sub_sweep: Option<Sweep>,
+    /// The radio is not asked anything by itself.
+    paused: bool,
+    /// It shall be switched on when the next connection is tried.
+    wake: bool,
 }
 
 impl Default for Shared {
@@ -260,6 +278,9 @@ impl Default for Shared {
             longest: LONGEST,
             alive: Instant::now(),
             sweep: None,
+            sub_sweep: None,
+            paused: false,
+            wake: false,
         }
     }
 }
@@ -286,11 +307,17 @@ impl Rig {
     }
 
     pub fn connect_keyed_by(address: Address, keying: Keying) -> Self {
+        Self::connect_tuned(address, keying, Tuning::default())
+    }
+
+    /// With settings of ones own for the port and the questions.
+    pub fn connect_tuned(address: Address, keying: Keying, tuning: Tuning) -> Self {
+        let tuning = tuning.sane();
         let (state, stop) = (State::default(), Stop::default());
         let (end, ended) = channel::<()>();
         let (shared, stopped) = (state.clone(), stop.clone());
         std::thread::spawn(move || {
-            run(&address, &keying, &shared, &stopped);
+            run(&address, &keying, &tuning, &shared, &stopped);
             drop(end);
         });
         Self { state, stop, ended }
@@ -336,6 +363,21 @@ impl Rig {
             return Err(format!("{} cannot be {value}", control.label));
         }
         self.order(Order::Set(name.into(), value))
+    }
+
+    /// Leaves the radio alone, for example while another program on the same cable talks to it. It still does what it is
+    /// told. While it transmits because of this program it is asked nevertheless.
+    pub fn pause(&self, paused: bool) {
+        lock(&self.state).paused = paused;
+        self.state.1.notify_all();
+    }
+
+    /// Switches a radio on that is asleep and keeps its port alive. The connection follows as soon as it has started,
+    /// which can take several seconds. Does nothing for a radio without a control of the name "power_on".
+    pub fn switch_on(&self) {
+        let mut shared = lock(&self.state);
+        shared.wake = shared.status.connection != Connection::Connected;
+        self.state.1.notify_all();
     }
 
     /// Whether the user lets this program make the radio transmit. It never does before.
@@ -393,6 +435,31 @@ impl Rig {
     /// The newest line of its spectrum since the last call.
     pub fn take_sweep(&self) -> Option<Sweep> {
         lock(&self.state).sweep.take()
+    }
+
+    /// The same of its second receiver, see [`Portrait::sub_spectrum`].
+    pub fn take_sub_sweep(&self) -> Option<Sweep> {
+        lock(&self.state).sub_sweep.take()
+    }
+
+    /// Asks for a setting of its menu by the number in its manual, see [`Portrait::menu`] and
+    /// [`Definition::menu_items`]. The answer comes a little later: text, or bytes in hexadecimal digits for a radio
+    /// that speaks in bytes.
+    pub fn read_menu(&self, number: u32) -> Receiver<Said<String>> {
+        self.menu(number, None)
+    }
+
+    /// Changes a setting of its menu. The value is written as `read_menu` gives it.
+    pub fn write_menu(&self, number: u32, value: &str) -> Receiver<Said<String>> {
+        self.menu(number, Some(value.into()))
+    }
+
+    fn menu(&self, number: u32, value: Option<String>) -> Receiver<Said<String>> {
+        let (answer, receiver) = channel();
+        if let Err(e) = self.order(Order::Menu(number, value, answer.clone())) {
+            let _ = answer.send(Err(e));
+        }
+        receiver
     }
 
     fn may_send(&self) -> Said<()> {
@@ -454,7 +521,12 @@ impl Drop for Rig {
     }
 }
 
-fn open(address: &Address, stop: &Stop) -> Result<Box<dyn Link>> {
+fn open(address: &Address, tuning: &Tuning, wake: bool, stop: &Stop) -> Result<Box<dyn Link>> {
+    let manner = |lan: bool, baud: u32| Manner {
+        lan,
+        wake: wake.then_some(baud),
+        tuning: tuning.clone(),
+    };
     Ok(match address {
         Address::Rigctld(host) => Box::new(rigctld::Rigctld::connect(host)?),
         Address::Flrig(host) => Box::new(flrig::Flrig::connect(host)?),
@@ -479,6 +551,7 @@ fn open(address: &Address, stop: &Stop) -> Result<Box<dyn Link>> {
                 Box::new(wire),
                 name,
                 Some(civ),
+                manner(true, 0),
                 stop,
             )?)
         }
@@ -494,11 +567,13 @@ fn open(address: &Address, stop: &Stop) -> Result<Box<dyn Link>> {
                     let setting = Setting {
                         baud,
                         two_stop_bits: radio.two_stop_bits,
-                        flow: radio.flow,
-                        ready: radio.ready,
+                        flow: tuning.flow.unwrap_or(radio.flow),
+                        ready: tuning.rts.unwrap_or(radio.ready),
+                        dtr: tuning.dtr.unwrap_or(radio.dtr),
                     };
                     let wire = Box::new(Serial::open(port, setting)?);
-                    match Scripted::connect(radio.clone(), wire, None, *civ, stop) {
+                    let radio = radio.clone();
+                    match Scripted::connect(radio, wire, None, *civ, manner(false, baud), stop) {
                         Ok(link) => return Ok(Box::new(link)),
                         Err(e) => last = e,
                     }
@@ -511,10 +586,11 @@ fn open(address: &Address, stop: &Stop) -> Result<Box<dyn Link>> {
                 user,
                 password,
             } => {
+                let own = radio.port.is_some() && radio.login && !user.is_empty();
                 let wire: Box<dyn Wire> = match radio.port {
                     Some(usual) => {
                         let (host, port) = host_and_port(host, usual)?;
-                        match radio.login && !user.is_empty() {
+                        match own {
                             true => Box::new(Tcp::login(&host, port, user, password, stop)?),
                             false => Box::new(Tcp::connect(&host, port)?),
                         }
@@ -524,7 +600,16 @@ fn open(address: &Address, stop: &Stop) -> Result<Box<dyn Link>> {
                         Box::new(Tcp::connect(&host, port)?)
                     }
                 };
-                Box::new(Scripted::connect(radio.clone(), wire, None, *civ, stop)?)
+                let usual = radio.baud.first().copied().unwrap_or(9600);
+                let manner = manner(own, usual);
+                Box::new(Scripted::connect(
+                    radio.clone(),
+                    wire,
+                    None,
+                    *civ,
+                    manner,
+                    stop,
+                )?)
             }
         },
     })
@@ -544,16 +629,19 @@ fn open_key(keying: &Keying) -> Result<Option<(Serial, Line)>> {
         two_stop_bits: false,
         flow: false,
         ready: false,
+        dtr: false,
     };
     Ok(Some((Serial::open(port, setting)?, *line)))
 }
 
 /// Connects again and again until it is stopped or there is no point in it.
-fn run(address: &Address, keying: &Keying, state: &State, stop: &Stop) {
+fn run(address: &Address, keying: &Keying, tuning: &Tuning, state: &State, stop: &Stop) {
     // The radio may still transmit, because the connection broke at the wrong moment.
     let mut keyed = false;
     while !stop.is_set() {
-        let connected = open(address, stop).and_then(|link| Ok((link, open_key(keying)?)));
+        let wake = std::mem::take(&mut lock(state).wake);
+        let connected =
+            open(address, tuning, wake, stop).and_then(|link| Ok((link, open_key(keying)?)));
         let error = match connected {
             Ok((link, own)) => {
                 let key = match (own, keying) {
@@ -561,7 +649,7 @@ fn run(address: &Address, keying: &Keying, state: &State, stop: &Stop) {
                     (None, Keying::Wire { line, .. }) => Key::Same(*line),
                     (None, Keying::Command) => Key::Command,
                 };
-                let mut worker = Worker::new(link, key, keyed);
+                let mut worker = Worker::new(link, key, keyed, tuning.clone());
                 let error = worker.serve(state, stop);
                 keyed = !worker.let_go();
                 error
@@ -570,11 +658,11 @@ fn run(address: &Address, keying: &Keying, state: &State, stop: &Stop) {
         };
         let mut shared = lock(state);
         for order in std::mem::take(&mut shared.orders) {
-            if let Order::Raw(_, answer) = order {
+            if let Order::Raw(_, answer) | Order::Menu(_, _, answer) = order {
                 let _ = answer.send(Err(NOT_CONNECTED.into()));
             }
         }
-        shared.sweep = None;
+        (shared.sweep, shared.sub_sweep) = (None, None);
         let (connection, again) = match error {
             Error::Refused(reason) => (Connection::Refused(reason), false),
             Error::Lost(reason) => (Connection::Retrying(reason), true),
@@ -591,7 +679,7 @@ fn run(address: &Address, keying: &Keying, state: &State, stop: &Stop) {
             return;
         }
         let end = Instant::now() + PAUSE;
-        while !stop.is_set() && Instant::now() < end {
+        while !stop.is_set() && !shared.wake && Instant::now() < end {
             let wait = Duration::from_millis(100);
             shared = match state.1.wait_timeout(shared, wait) {
                 Ok(woken) => woken.0,
@@ -628,9 +716,18 @@ struct Worker {
     step: Step,
     /// When the next round begins.
     next: Instant,
-    /// The names of the controls that can be read, and the place of the next one.
-    readable: Vec<String>,
-    place: usize,
+    /// The names of the controls that can be read: those one changes all the time, those one hardly ever does, and
+    /// those that were just changed.
+    often: Turns,
+    seldom: Turns,
+    /// How many of the last kind were not asked for yet.
+    unseen: usize,
+    soon: VecDeque<String>,
+    tuning: Tuning,
+    /// It tells whether its squelch is open.
+    busy: bool,
+    /// Only what is asked for, no questions of our own.
+    paused: bool,
     /// Values that are not told now: when to ask again, and how long that was.
     later: HashMap<String, (Instant, Duration)>,
     /// Since when the radio is keyed by us, and whether it takes the sound of the computer.
@@ -655,16 +752,38 @@ struct Worker {
     values: BTreeMap<String, f64>,
 }
 
+/// Names that have their turn one after the other.
+struct Turns {
+    names: Vec<String>,
+    place: usize,
+}
+
+impl Turns {
+    fn new(names: Vec<String>) -> Self {
+        Self { names, place: 0 }
+    }
+
+    fn next(&mut self) -> Option<String> {
+        let name = self.names.get(self.place % self.names.len().max(1))?;
+        self.place = (self.place + 1) % self.names.len();
+        Some(name.clone())
+    }
+}
+
 impl Worker {
-    fn new(link: Box<dyn Link>, key: Key, letting_go: bool) -> Self {
+    fn new(link: Box<dyn Link>, key: Key, letting_go: bool, tuning: Tuning) -> Self {
         let mut portrait = link.portrait();
         portrait.keys |= !matches!(key, Key::Command);
         let readable = portrait
             .controls
             .iter()
-            .filter(|c| !matches!(c.kind, Kind::Action) && !METERS.contains(&c.name.as_str()))
-            .map(|c| c.name.clone())
-            .collect();
+            .filter(|c| {
+                let name = c.name.as_str();
+                !matches!(c.kind, Kind::Action) && !METERS.contains(&name) && name != "busy"
+            })
+            .map(|c| c.name.clone());
+        let busy = portrait.controls.iter().any(|c| c.name == "busy");
+        let (often, seldom) = readable.partition(|n| OFTEN.contains(&n.as_str()));
         let now = Instant::now();
         Self {
             link,
@@ -672,8 +791,13 @@ impl Worker {
             portrait: Arc::new(portrait),
             step: Step::Frequency,
             next: now,
-            readable,
-            place: 0,
+            often: Turns::new(often),
+            unseen: seldom.len(),
+            seldom: Turns::new(seldom),
+            soon: VecDeque::new(),
+            tuning,
+            busy,
+            paused: false,
             later: HashMap::new(),
             keyed: None,
             loose: None,
@@ -708,13 +832,20 @@ impl Worker {
     }
 
     fn is_idle(&self) -> bool {
-        self.step == Step::Frequency && Instant::now() < self.next && !self.letting_go
+        let resting = self.step == Step::Frequency && Instant::now() < self.next;
+        (resting || self.is_paused()) && !self.letting_go
+    }
+
+    /// What has made the radio transmit wants to know when it stops.
+    fn is_paused(&self) -> bool {
+        self.paused && self.complete && self.keyed.is_none() && self.loose.is_none()
     }
 
     fn turn(&mut self, state: &State) -> Result<()> {
         self.guard(state)?;
         let order = {
             let mut shared = lock(state);
+            self.paused = shared.paused;
             shared.orders.pop_front()
         };
         match order {
@@ -724,7 +855,9 @@ impl Worker {
                 self.pass_on_sweep(state);
                 return Ok(());
             }
-            None if self.step != Step::Frequency || Instant::now() >= self.next => {
+            None if !self.is_paused()
+                && (self.step != Step::Frequency || Instant::now() >= self.next) =>
+            {
                 self.look()?;
                 self.publish(state);
             }
@@ -739,6 +872,9 @@ impl Worker {
     fn pass_on_sweep(&mut self, state: &State) {
         if let Some(sweep) = self.link.sweep() {
             lock(state).sweep = Some(sweep);
+        }
+        if let Some(sweep) = self.link.sub_sweep() {
+            lock(state).sub_sweep = Some(sweep);
         }
     }
 
@@ -856,13 +992,31 @@ impl Worker {
 
     fn obey(&mut self, order: Order, state: &State) -> Result<()> {
         // Everything may be different afterwards.
-        self.fresh = false;
+        self.fresh = self.is_paused();
         self.step = Step::Frequency;
         self.next = Instant::now();
         let allowed = lock(state).allowed;
         let (what, done) = match order {
-            Order::Frequency(hz) => (format!("{} MHz", hz / 1e6), self.link.set_frequency(hz)),
-            Order::Mode(name) => (format!("the mode {name}"), self.link.set_mode(&name)),
+            Order::Frequency(hz) => {
+                let done = self.link.set_frequency(hz);
+                if done.is_ok() && self.fresh {
+                    self.frequency = Some(hz);
+                }
+                (format!("{} MHz", hz / 1e6), done)
+            }
+            Order::Mode(name) => {
+                let done = self.link.set_mode(&name);
+                // What the last mode did not have may be there now.
+                self.later.retain(|name, _| METERS.contains(&name.as_str()));
+                if done.is_ok() && self.fresh {
+                    let like = like(&name);
+                    self.mode = Some(RadioMode {
+                        name: name.clone(),
+                        like,
+                    });
+                }
+                (format!("the mode {name}"), done)
+            }
             Order::Set(name, value) => {
                 let control = self.portrait.controls.iter().find(|c| c.name == name);
                 let label = control.map_or(name.clone(), |c| c.label.clone());
@@ -880,10 +1034,8 @@ impl Worker {
                     // Until it is read again, and for good if it cannot be read.
                     self.values.insert(name.clone(), value);
                     self.later.remove(&name);
-                    // Asked for soon.
-                    if let Some(place) = self.readable.iter().position(|r| *r == name) {
-                        self.place = place;
-                    }
+                    self.soon.retain(|n| *n != name);
+                    self.soon.push_back(name.clone());
                 }
                 (format!("\"{label}\""), done)
             }
@@ -946,6 +1098,21 @@ impl Worker {
                 let _ = answer.send(result);
                 return Ok(());
             }
+            Order::Menu(number, value, answer) => {
+                let result = match &value {
+                    None => self.link.menu(number),
+                    Some(value) => self.link.set_menu(number, value).map(|()| value.clone()),
+                };
+                let (told, ended) = match result {
+                    Ok(value) => (Ok(value), Ok(())),
+                    Err(Error::Rejected) => {
+                        (Err("The transceiver does not accept it".into()), Ok(()))
+                    }
+                    Err(e) => (Err(NOT_CONNECTED.into()), Err(e)),
+                };
+                let _ = answer.send(told);
+                return ended;
+            }
             Order::Spectrum(on) => ("a request for its spectrum".into(), self.link.spectrum(on)),
         };
         match done {
@@ -996,11 +1163,15 @@ impl Worker {
         match self.step {
             Step::Frequency => {
                 self.frequency = self.link.frequency()?;
-                self.next = Instant::now() + POLL;
+                self.next = Instant::now() + self.tuning.poll;
                 self.step = Step::Mode;
             }
             Step::Mode => {
-                self.mode = soft(self.link.mode())?;
+                let mode = soft(self.link.mode())?;
+                if mode != self.mode {
+                    self.later.retain(|name, _| METERS.contains(&name.as_str()));
+                }
+                self.mode = mode;
                 self.fresh = true;
                 self.step = Step::Sending;
             }
@@ -1026,14 +1197,25 @@ impl Worker {
                 for name in now {
                     self.read(name)?;
                 }
+                if self.busy {
+                    self.read("busy")?;
+                }
                 self.complete = true;
                 self.step = Step::Controls;
             }
             Step::Controls => {
                 // A few each time, so that all have their turn.
-                for _ in 0..3.min(self.readable.len()) {
-                    let name = self.readable[self.place % self.readable.len()].clone();
-                    self.place = (self.place + 1) % self.readable.len();
+                let mut next = vec![
+                    self.soon.pop_front().or_else(|| self.often.next()),
+                    self.often.next(),
+                    self.seldom.next(),
+                ];
+                // At the beginning everything should be there soon.
+                if self.unseen > 0 {
+                    next.extend((0..AT_FIRST).map(|_| self.seldom.next()));
+                    self.unseen = self.unseen.saturating_sub(AT_FIRST + 1);
+                }
+                for name in next.into_iter().flatten() {
                     self.read(&name)?;
                 }
                 self.step = Step::Frequency;
@@ -1047,8 +1229,11 @@ impl Worker {
             return Ok(());
         }
         match self.link.value(name) {
-            Ok(Some(value)) => {
+            Ok(Some(mut value)) => {
                 self.later.remove(name);
+                if name == "s" {
+                    value = self.tuning.signal(value);
+                }
                 self.values.insert(name.into(), value);
             }
             // What was set and cannot be read stays as it was set.
@@ -1067,6 +1252,45 @@ impl Worker {
 
 /// The meters of each round: the signal while it receives, the others while it transmits.
 const METERS: &[&str] = &["s", "power_out", "swr", "alc", "comp", "amps"];
+
+/// So many more of the others are asked for in each round until all were.
+const AT_FIRST: usize = 4;
+
+/// The controls somebody turns all the time, at the radio or here. They have two of three turns, all others the third.
+const OFTEN: &[&str] = &[
+    "b",
+    "b_mode",
+    "sub",
+    "split",
+    "vfo",
+    "band",
+    "satellite",
+    "main_sub",
+    "af",
+    "rf",
+    "squelch",
+    "power",
+    "speed",
+    "shift",
+    "width",
+    "low_cut",
+    "high_cut",
+    "rit",
+    "xit",
+    "rit_offset",
+    "xit_offset",
+    "filter",
+    "agc",
+    "preamp",
+    "att",
+    "antenna",
+    "nb",
+    "nr",
+    "notch",
+    "tuner",
+    "scope_span",
+    "memory",
+];
 
 /// About how long a text takes in Morse code.
 fn morse_time(text: &str, speed: f64) -> Duration {

@@ -27,6 +27,8 @@ pub struct Pretend {
     keyed: bool,
     morse_until: Instant,
     spectrum: Option<Instant>,
+    second: Option<Sweep>,
+    menu: HashMap<u32, String>,
 }
 
 impl Pretend {
@@ -46,8 +48,26 @@ impl Pretend {
             };
             values.insert(control.name, value);
         }
-        if let Some(squelch) = values.get_mut("squelch") {
-            *squelch = 0.0;
+        for control in radio.controls() {
+            let usual = match (control.name.as_str(), &control.kind) {
+                ("squelch", _) => 0.0,
+                ("busy", _) => 1.0,
+                ("low_cut", _) => 100.0,
+                ("high_cut", _) => 2_800.0,
+                ("width", _) => 2_400.0,
+                ("repeater_offset", _) => 600_000.0,
+                ("memory", _) => 1.0,
+                ("tone_hz", Kind::Choice(all)) => {
+                    let usual = all.iter().position(|t| t.starts_with("88.5"));
+                    usual.unwrap_or(0) as f64
+                }
+                _ => continue,
+            };
+            let usual = match control.kind {
+                Kind::Level { low, high, .. } => usual.clamp(low, high),
+                _ => usual,
+            };
+            values.insert(control.name, usual);
         }
         let now = Instant::now();
         Self {
@@ -59,6 +79,32 @@ impl Pretend {
             keyed: false,
             morse_until: now,
             spectrum: None,
+            second: None,
+            menu: HashMap::new(),
+        }
+    }
+
+    fn has_second_spectrum(&self) -> bool {
+        self.radio.scope.as_ref().is_some_and(|s| s.sub)
+    }
+
+    /// What the spectrum shows around this frequency.
+    fn around(&self, center: f64) -> Sweep {
+        let from = center - WIDTH / 2.0;
+        let step = WIDTH / (POINTS - 1) as f64;
+        // Signals stay where they are when the radio is tuned.
+        let levels = (0..POINTS).map(|i| {
+            let hz = from + i as f64 * step;
+            let near = hz.rem_euclid(9_000.0) - 4_500.0;
+            let strength = 25.0 + (hz / 9_000.0).floor().rem_euclid(5.0) * 6.0;
+            let signal = strength * (-(near / 900.0).powi(2)).exp() * (0.6 + 0.4 * self.swing());
+            let noise = (hz * 0.013 + self.since.elapsed().as_secs_f64() * 90.0).sin() * 2.0;
+            (-70.0 + signal + noise) as f32
+        });
+        Sweep {
+            from,
+            to: from + WIDTH,
+            levels: levels.collect(),
         }
     }
 
@@ -105,6 +151,10 @@ impl Link for Pretend {
             spectrum: self.radio.scope.is_some(),
             raw: true,
             hold: false,
+            sub_spectrum: self.has_second_spectrum(),
+            menu: self.radio.menu.is_some(),
+            menu_items: self.radio.menu_items(),
+            step: self.radio.step,
         }
     }
 
@@ -155,6 +205,12 @@ impl Link for Pretend {
                 self.frequency = b;
             }
             ("equal", Some(_)) => _ = self.values.insert("b".into(), self.frequency),
+            ("memory_up" | "memory_down", _) => {
+                let by = if name == "memory_up" { 1.0 } else { -1.0 };
+                if let Some(memory) = self.values.get_mut("memory") {
+                    *memory = (*memory + by).max(1.0);
+                }
+            }
             ("rit_clear", _) => _ = self.values.insert("rit_offset".into(), 0.0),
             _ => _ = self.values.insert(name.into(), value),
         }
@@ -198,6 +254,15 @@ impl Link for Pretend {
         false
     }
 
+    fn menu(&mut self, number: u32) -> Result<String> {
+        Ok(self.menu.get(&number).cloned().unwrap_or("0".into()))
+    }
+
+    fn set_menu(&mut self, number: u32, value: &str) -> Result<()> {
+        self.menu.insert(number, value.into());
+        Ok(())
+    }
+
     fn spectrum(&mut self, on: bool) -> Result<()> {
         if self.radio.scope.is_none() {
             return Err(Error::Rejected);
@@ -209,21 +274,14 @@ impl Link for Pretend {
     fn sweep(&mut self) -> Option<Sweep> {
         let last = self.spectrum.filter(|l| l.elapsed() >= LINE)?;
         self.spectrum = Some(last.max(Instant::now() - LINE) + LINE);
-        let from = self.frequency - WIDTH / 2.0;
-        let step = WIDTH / (POINTS - 1) as f64;
-        // Signals stay where they are when the radio is tuned.
-        let levels = (0..POINTS).map(|i| {
-            let hz = from + i as f64 * step;
-            let near = hz.rem_euclid(9_000.0) - 4_500.0;
-            let strength = 25.0 + (hz / 9_000.0).floor().rem_euclid(5.0) * 6.0;
-            let signal = strength * (-(near / 900.0).powi(2)).exp() * (0.6 + 0.4 * self.swing());
-            let noise = (hz * 0.013 + self.since.elapsed().as_secs_f64() * 90.0).sin() * 2.0;
-            (-70.0 + signal + noise) as f32
-        });
-        Some(Sweep {
-            from,
-            to: from + WIDTH,
-            levels: levels.collect(),
-        })
+        if self.has_second_spectrum() {
+            let second = self.values.get("sub").or(self.values.get("b"));
+            self.second = second.map(|center| self.around(*center));
+        }
+        Some(self.around(self.frequency))
+    }
+
+    fn sub_sweep(&mut self) -> Option<Sweep> {
+        self.second.take()
     }
 }

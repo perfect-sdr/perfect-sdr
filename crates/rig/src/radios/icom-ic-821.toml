@@ -2,3 +2,17 @@
 base = "icom"
 name = "IC-821"
 address = 0x4C
+without = ["s", "power_out", "swr", "alc", "af", "rf", "squelch", "nr_level", "power", "mic", "pitch", "speed", "compression", "nb_level", "monitor_level", "preamp", "agc", "nb", "nr", "notch", "compressor", "monitor", "vox", "break_in", "tuner", "tune", "morse", "busy", "vox_gain", "anti_vox", "break_in_delay", "notch_hz", "manual_notch", "twin_peak", "width", "agc_time", "tone", "tone_squelch", "dcs", "tone_hz", "tone_squelch_hz", "dcs_code", "att", "filter", "tuning_step"]
+
+[item.memory]
+range = [1, 99]
+
+[item.scan]
+options = [["Off", "00"], ["Memories or between two ends", "01"]]
+
+[item.swap]
+label = "Swap the bands"
+
+[item.main_sub]
+options = [["Main", "D0"], ["Sub", "D1"]]
+set = "07 {c:1}"

@@ -2,3 +2,10 @@
 base = "yaesu"
 name = "FTDX10"
 answers = "ID0761;"
+
+# A setting of the menu, by its six digits.
+[menu]
+ask = "EX{n:6};"
+answer = "EX{n:6}{v};"
+set = "EX{n:6}{v};"
+list = "ftdx10"

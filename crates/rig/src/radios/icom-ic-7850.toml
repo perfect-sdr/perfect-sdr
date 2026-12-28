@@ -2,6 +2,7 @@
 base = "icom-modern"
 name = "IC-7850/7851"
 address = 0x8E
+without = ["vfo"]
 
 [item.att]
 options = [["Off", "00"], ["3 dB", "03"], ["6 dB", "06"], ["9 dB", "09"], ["12 dB", "12"], ["15 dB", "15"], ["18 dB", "18"], ["21 dB", "21"]]
@@ -9,3 +10,146 @@ options = [["Off", "00"], ["3 dB", "03"], ["6 dB", "06"], ["9 dB", "09"], ["12 d
 [scope]
 highest = 200
 range = 100
+# The second receiver sends one of its own.
+sub = true
+
+[item.dual_watch]
+ask = "07 C2"
+answer = "07 C2 {c:1}"
+set = "07 C2 {c:1}"
+
+[item.main_sub]
+options = [["Main", "00"], ["Sub", "01"]]
+ask = "07 D2"
+answer = "07 D2 {c:1}"
+set = "07 D2 {c:1}"
+
+[item.equal]
+set = "07 B1"
+
+# The second byte is the antenna that only receives.
+[item.antenna]
+options = [["1", "00 00"], ["2", "01 00"], ["3", "02 00"], ["4", "03 00"]]
+ask = "12"
+answer = "12 {c:1} {*}"
+set = "12 {c:1} {c:1}"
+
+[item.apf]
+kind = "choice"
+options = [["Off", "00"], ["Wide", "01"], ["Mid", "02"], ["Narrow", "03"]]
+ask = "16 32"
+answer = "16 32 {c:1}"
+set = "16 32 {c:1}"
+
+# Three kinds of data mode, each with its own socket. Behind them comes the filter.
+[item.data_mode]
+kind = "choice"
+options = [["Off", "00 00"], ["D1", "01 01"], ["D2", "02 01"], ["D3", "03 01"]]
+ask = "1A 06"
+answer = "1A 06 {c:1} {*}"
+set = "1A 06 {c:1} {c:1}"
+
+[item.drive]
+label = "Drive gain"
+kind = "level"
+unit = "%"
+table = [[0, 0], [255, 100]]
+ask = "14 14"
+answer = "14 14 {b:2}"
+set = "14 14 {b:2}"
+
+[item.digisel]
+label = "DIGI-SEL"
+kind = "switch"
+ask = "16 4E"
+answer = "16 4E {c:1}"
+set = "16 4E {c:1}"
+
+[item.digisel_shift]
+label = "DIGI-SEL shift"
+kind = "level"
+unit = "%"
+table = [[0, 0], [255, 100]]
+ask = "14 13"
+answer = "14 13 {b:2}"
+set = "14 13 {b:2}"
+
+[item.roofing]
+options = [["15 kHz", "00"], ["6 kHz", "01"], ["3 kHz", "02"], ["1.2 kHz", "03"]]
+ask = "16 55"
+answer = "16 55 {c:1}"
+set = "16 55 {c:1}"
+
+[item.filter_shape]
+label = "Filter shape"
+kind = "choice"
+options = [["Sharp", "00"], ["Soft", "01"]]
+ask = "16 56"
+answer = "16 56 {c:1}"
+set = "16 56 {c:1}"
+
+[item.notch_width]
+label = "Manual notch width"
+kind = "choice"
+options = [["Wide", "00"], ["Mid", "01"], ["Narrow", "02"]]
+ask = "16 57"
+answer = "16 57 {c:1}"
+set = "16 57 {c:1}"
+
+[item.tx_width]
+label = "Transmit filter"
+kind = "choice"
+options = [["Wide", "00"], ["Mid", "01"], ["Narrow", "02"]]
+ask = "16 58"
+answer = "16 58 {c:1}"
+set = "16 58 {c:1}"
+
+[item.volts]
+table = [[0, 0], [151, 44], [180, 48], [211, 52]]
+ask = "15 15"
+answer = "15 15 {b:2}"
+
+[item.amps]
+when = "sending"
+table = [[0, 0], [165, 10], [241, 15]]
+ask = "15 16"
+answer = "15 16 {b:2}"
+
+[item.vox_delay]
+scale = 100
+range = [0, 2000]
+step = 100
+ask = "1A 05 03 09"
+answer = "1A 05 03 09 {b:1}"
+set = "1A 05 03 09 {b:1}"
+
+[item.nb_depth]
+label = "Noise blanker depth"
+kind = "level"
+table = [[0, 1], [9, 10]]
+ask = "1A 05 03 11"
+answer = "1A 05 03 11 {b:1}"
+set = "1A 05 03 11 {b:1}"
+
+[item.nb_width]
+label = "Noise blanker width"
+kind = "level"
+table = [[0, 1], [255, 100]]
+ask = "1A 05 03 12"
+answer = "1A 05 03 12 {b:2}"
+set = "1A 05 03 12 {b:2}"
+
+[item.scope_receiver]
+label = "Spectrum of"
+kind = "choice"
+options = [["Main", "00"], ["Sub", "01"]]
+ask = "27 12"
+answer = "27 12 {c:1}"
+set = "27 12 {c:1}"
+
+[item.scope_dual]
+label = "Both spectra"
+kind = "switch"
+ask = "27 13"
+answer = "27 13 {c:1}"
+set = "27 13 {c:1}"

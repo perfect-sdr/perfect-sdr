@@ -2,8 +2,8 @@
 base = "kenwood-ts-890s"
 name = "TS-990S"
 answers = "ID022;"
-# Answers for each of its two receivers.
-without = ["scope", "scope_span", "nr", "nb", "agc", "preamp", "att", "compressor", "rf"]
+# Answers for each of its two receivers. The digit 0 behind the letters is the main one.
+without = ["manual_notch", "notch_width", "nb_2", "nb_2_level", "nr_2_time", "apf_shift", "shift", "equal", "zero_beat", "nr", "nb", "preamp", "att"]
 
 [item.s]
 ask = "SM0;"
@@ -12,3 +12,241 @@ answer = "SM0{n:4};"
 [item.power_out]
 ask = "SM0;"
 answer = "SM0{n:4};"
+
+[item.scope_span]
+options = [["±2.5 kHz", "0"], ["±5 kHz", "1"], ["±10 kHz", "2"], ["±25 kHz", "3"], ["±50 kHz", "4"], ["±100 kHz", "5"], ["±250 kHz", "6"]]
+ask = "BS4;"
+answer = "BS4{c:1};"
+set = "BS4{c:1};"
+
+[item.busy]
+ask = "BY;"
+answer = "BY{c:1}{*}"
+
+[item.filter]
+options = [["A", "0"], ["B", "1"], ["C", "2"]]
+ask = "FL00;"
+answer = "FL00{c:1};"
+set = "FL00{c:1};"
+
+[item.nb]
+ask = "NB10;"
+answer = "NB10{c:1};"
+set = "NB10{c:1};"
+
+[item.nb_level]
+ask = "NL10;"
+answer = "NL10{n:3};"
+range = [1, 32]
+set = "NL10{n:3};"
+
+[item.nr]
+kind = "choice"
+options = [["Off", "0"], ["1", "1"], ["2", "2"]]
+ask = "NR0;"
+answer = "NR0{c:1};"
+set = "NR0{c:1};"
+
+[item.nr_level]
+ask = "RL10;"
+answer = "RL10{n:2};"
+range = [1, 10]
+set = "RL10{n:2};"
+
+[item.rf]
+ask = "RG0;"
+answer = "RG0{n:3};"
+set = "RG0{n:3};"
+
+[item.agc]
+options = [["Off", "0"], ["Slow", "1"], ["Mid", "2"], ["Fast", "3"]]
+ask = "GC0;"
+answer = "GC0{c:1};"
+set = "GC0{c:1};"
+
+[item.preamp]
+options = [["Off", "0"], ["On", "1"]]
+ask = "PA0;"
+answer = "PA0{c:1};"
+set = "PA0{c:1};"
+
+[item.att]
+options = [["Off", "0"], ["6 dB", "1"], ["12 dB", "2"], ["18 dB", "3"]]
+ask = "RA0;"
+answer = "RA0{c:1};"
+set = "RA0{c:1};"
+
+[item.compressor]
+ask = "PR0;"
+answer = "PR0{c:1};"
+set = "PR0{c:1};"
+
+[item.low_cut]
+ask = "SL0;"
+answer = "SL0{n:2};"
+table = [[0, 0], [1, 50], [2, 100], [11, 1000]]
+other_modes = "AM"
+other_table = [[0, 0], [2, 200]]
+step = 50
+set = "SL0{n:2};"
+
+[item.high_cut]
+ask = "SH0;"
+answer = "SH0{n:2};"
+table = [[0, 1000], [5, 2000], [10, 3000], [11, 3400], [12, 4000], [13, 5000]]
+other_modes = "AM"
+other_table = [[0, 2500], [1, 3000], [2, 4000], [3, 5000]]
+step = 100
+set = "SH0{n:2};"
+
+[item.notch]
+label = "Notch"
+kind = "choice"
+options = [["Off", "0"], ["Automatic", "1"], ["Manual", "2"], ["Band eliminator", "3"]]
+ask = "NT0;"
+answer = "NT0{c:1};"
+set = "NT0{c:1};"
+
+[item.notch_hz]
+label = "Notch position"
+unit = "%"
+ask = "BP0;"
+answer = "BP0{n:3};"
+table = [[0, 0], [127, 100]]
+set = "BP0{n:3};"
+
+[item.beat_cancel]
+kind = "choice"
+options = [["Off", "0"], ["1", "1"], ["2", "2"]]
+ask = "BC0;"
+answer = "BC0{c:1};"
+set = "BC0{c:1};"
+
+[item.apf]
+ask = "AP00;"
+answer = "AP00{c:1};"
+codes = ["1", "2"]
+set = "AP00{c:1};"
+
+[item.apf_width]
+label = "Audio peak filter width"
+kind = "choice"
+options = [["Narrow", "0"], ["Mid", "1"], ["Wide", "2"]]
+ask = "AP20;"
+answer = "AP20{c:1};"
+set = "AP20{c:1};"
+
+[item.roofing]
+label = "Roofing filter of filter A"
+options = [["Auto", "0"], ["270 Hz", "1"], ["500 Hz", "2"], ["2.7 kHz", "3"], ["6 kHz", "4"], ["15 kHz", "5"]]
+ask = "FL100;"
+answer = "FL100{c:1}{*}"
+set = "FL100{c:1};"
+
+[item.break_in]
+options = [["Off", "0"], ["Semi", "1"], ["Full", "2"]]
+ask = "BI;"
+answer = "BI{c:1};"
+set = "BI{c:1};"
+
+[item.monitor_level]
+ask = "ML;"
+answer = "ML{n:3};"
+table = [[0, 0], [255, 100]]
+set = "ML{n:3};"
+
+[item.fine_step]
+ask = "FS0;"
+answer = "FS0{c:1};"
+set = "FS0{c:1};"
+
+[item.lock]
+ask = "LK;"
+answer = "LK{c:2};"
+codes = ["00", "11"]
+set = "LK{c:2};"
+
+[item.tone]
+kind = "choice"
+options = [["Off", "0"], ["Tone", "1"], ["Tone squelch", "2"], ["Cross", "3"]]
+ask = "TO0;"
+answer = "TO0{c:1};"
+set = "TO0{c:1};"
+
+[item.tone_hz]
+options = [
+    ["67.0 Hz", "00"], ["69.3 Hz", "01"], ["71.9 Hz", "02"], ["74.4 Hz", "03"], ["77.0 Hz", "04"], ["79.7 Hz", "05"], ["82.5 Hz", "06"], ["85.4 Hz", "07"],
+    ["88.5 Hz", "08"], ["91.5 Hz", "09"], ["94.8 Hz", "10"], ["97.4 Hz", "11"], ["100.0 Hz", "12"], ["103.5 Hz", "13"], ["107.2 Hz", "14"], ["110.9 Hz", "15"],
+    ["114.8 Hz", "16"], ["118.8 Hz", "17"], ["123.0 Hz", "18"], ["127.3 Hz", "19"], ["131.8 Hz", "20"], ["136.5 Hz", "21"], ["141.3 Hz", "22"], ["146.2 Hz", "23"],
+    ["151.4 Hz", "24"], ["156.7 Hz", "25"], ["159.8 Hz", "26"], ["162.2 Hz", "27"], ["165.5 Hz", "28"], ["167.9 Hz", "29"], ["171.3 Hz", "30"], ["173.8 Hz", "31"],
+    ["177.3 Hz", "32"], ["179.9 Hz", "33"], ["183.5 Hz", "34"], ["186.2 Hz", "35"], ["189.9 Hz", "36"], ["192.8 Hz", "37"], ["196.6 Hz", "38"], ["199.5 Hz", "39"],
+    ["203.5 Hz", "40"], ["206.5 Hz", "41"], ["210.7 Hz", "42"], ["218.1 Hz", "43"], ["225.7 Hz", "44"], ["229.1 Hz", "45"], ["233.6 Hz", "46"], ["241.8 Hz", "47"],
+    ["250.3 Hz", "48"], ["254.1 Hz", "49"], ["1750 Hz", "50"],
+]
+ask = "TN0;"
+answer = "TN0{c:2};"
+set = "TN0{c:2};"
+
+[item.tone_squelch_hz]
+options = [
+    ["67.0 Hz", "00"], ["69.3 Hz", "01"], ["71.9 Hz", "02"], ["74.4 Hz", "03"], ["77.0 Hz", "04"], ["79.7 Hz", "05"], ["82.5 Hz", "06"], ["85.4 Hz", "07"],
+    ["88.5 Hz", "08"], ["91.5 Hz", "09"], ["94.8 Hz", "10"], ["97.4 Hz", "11"], ["100.0 Hz", "12"], ["103.5 Hz", "13"], ["107.2 Hz", "14"], ["110.9 Hz", "15"],
+    ["114.8 Hz", "16"], ["118.8 Hz", "17"], ["123.0 Hz", "18"], ["127.3 Hz", "19"], ["131.8 Hz", "20"], ["136.5 Hz", "21"], ["141.3 Hz", "22"], ["146.2 Hz", "23"],
+    ["151.4 Hz", "24"], ["156.7 Hz", "25"], ["159.8 Hz", "26"], ["162.2 Hz", "27"], ["165.5 Hz", "28"], ["167.9 Hz", "29"], ["171.3 Hz", "30"], ["173.8 Hz", "31"],
+    ["177.3 Hz", "32"], ["179.9 Hz", "33"], ["183.5 Hz", "34"], ["186.2 Hz", "35"], ["189.9 Hz", "36"], ["192.8 Hz", "37"], ["196.6 Hz", "38"], ["199.5 Hz", "39"],
+    ["203.5 Hz", "40"], ["206.5 Hz", "41"], ["210.7 Hz", "42"], ["218.1 Hz", "43"], ["225.7 Hz", "44"], ["229.1 Hz", "45"], ["233.6 Hz", "46"], ["241.8 Hz", "47"],
+    ["250.3 Hz", "48"], ["254.1 Hz", "49"],
+]
+ask = "CN0;"
+answer = "CN0{c:2};"
+set = "CN0{c:2};"
+
+[item.memory_mode]
+ask = "MV0;"
+answer = "MV0{c:1};"
+set = "MV0{c:1};"
+
+[item.memory]
+ask = "MN0;"
+answer = "MN0{n:3};"
+set = "MN0{n:3};"
+
+[item.scan]
+options = [["Off", "0"], ["On", "1"], ["On", "2"]]
+ask = "SC0;"
+answer = "SC0{c:1}{*}"
+set = "SC0{c:1};"
+
+[item.sub_receiver]
+ask = "SB;"
+answer = "SB{c:1};"
+set = "SB{c:1};"
+
+[item.main_sub]
+options = [["Main", "0"], ["Sub", "1"]]
+ask = "CB;"
+answer = "CB{c:1};"
+set = "CB{c:1};"
+
+[item.scope_reference]
+ask = "BSC;"
+answer = "BSC{n:3};"
+table = [[0, -20], [80, 20]]
+step = 0.5
+set = "BSC{n:3};"
+
+[item.scope_speed]
+label = "Waterfall speed"
+options = [["1", "1"], ["2", "2"], ["3", "3"]]
+ask = "BSB;"
+answer = "BSB{c:1};"
+set = "BSB{c:1};"
+
+# Over the serial port and USB the picture comes in parts without its frequencies, and only while the radio shows it.
+[scope]
+highest = 140
+range = 100
+on = ["AI2;", "DD01;"]
+off = ["DD00;", "AI0;"]
+on_serial = ["AI2;", "DD02;"]
+off_serial = ["DD00;", "AI0;"]

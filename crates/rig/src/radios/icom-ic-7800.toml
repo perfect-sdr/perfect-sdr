@@ -2,6 +2,7 @@
 base = "icom"
 name = "IC-7800"
 address = 0x6A
+without = ["vfo", "morse", "repeater_shift", "repeater_offset", "dcs", "dcs_code"]
 
 [item.att]
 options = [["Off", "00"], ["3 dB", "03"], ["6 dB", "06"], ["9 dB", "09"], ["12 dB", "12"], ["15 dB", "15"], ["18 dB", "18"], ["21 dB", "21"]]
@@ -9,3 +10,113 @@ options = [["Off", "00"], ["3 dB", "03"], ["6 dB", "06"], ["9 dB", "09"], ["12 d
 [modes]
 PSK = "12"
 PSK-R = "13"
+
+# Has a main and a sub band instead of two VFOs. This writes the sub band and goes back to the main one.
+[item.b]
+set = ["07 D1", "05 {f}"]
+back = "07 D0"
+
+[item.swap]
+set = "07 B0"
+
+[item.equal]
+set = "07 B1"
+
+[item.dual_watch]
+on = "07 C1"
+off = "07 C0"
+
+[item.main_sub]
+options = [["Main", "D0"], ["Sub", "D1"]]
+set = "07 {c:1}"
+
+[item.agc]
+options = [["Slow", "01"], ["Mid", "02"], ["Fast", "03"]]
+ask = "16 12"
+answer = "16 12 {c:1}"
+set = "16 12 {c:1}"
+
+[item.tuning_step]
+ask = []
+answer = []
+
+# The second byte is the antenna that only receives.
+[item.antenna]
+options = [["1", "00 00"], ["2", "01 00"], ["3", "02 00"], ["4", "03 00"]]
+ask = "12"
+answer = "12 {c:1} {*}"
+set = "12 {c:1} {c:1}"
+
+[item.apf]
+kind = "choice"
+options = [["Off", "00"], ["Wide", "01"], ["Mid", "02"], ["Narrow", "03"]]
+ask = "16 32"
+answer = "16 32 {c:1}"
+set = "16 32 {c:1}"
+
+[item.drive]
+label = "Drive gain"
+kind = "level"
+unit = "%"
+table = [[0, 0], [255, 100]]
+ask = "14 14"
+answer = "14 14 {b:2}"
+set = "14 14 {b:2}"
+
+[item.digisel]
+label = "DIGI-SEL"
+kind = "switch"
+ask = "16 4E"
+answer = "16 4E {c:1}"
+set = "16 4E {c:1}"
+
+[item.digisel_shift]
+label = "DIGI-SEL shift"
+kind = "level"
+unit = "%"
+table = [[0, 0], [255, 100]]
+ask = "14 13"
+answer = "14 13 {b:2}"
+set = "14 13 {b:2}"
+
+[item.lock]
+ask = "16 50"
+answer = "16 50 {c:1}"
+set = "16 50 {c:1}"
+
+[item.vox_delay]
+scale = 100
+range = [0, 2000]
+step = 100
+ask = "1A 05 01 83"
+answer = "1A 05 01 83 {b:1}"
+set = "1A 05 01 83 {b:1}"
+
+[item.nb_depth]
+label = "Noise blanker depth"
+kind = "level"
+table = [[0, 1], [9, 10]]
+ask = "1A 05 01 85"
+answer = "1A 05 01 85 {b:1}"
+set = "1A 05 01 85 {b:1}"
+
+[item.nb_width]
+label = "Noise blanker width"
+kind = "level"
+table = [[0, 1], [255, 100]]
+ask = "1A 05 01 86"
+answer = "1A 05 01 86 {b:2}"
+set = "1A 05 01 86 {b:2}"
+
+# Three kinds of data mode, each with its own socket. Behind them comes the filter.
+[item.data_mode]
+kind = "choice"
+options = [["Off", "00 00"], ["D1", "01 01"], ["D2", "02 01"], ["D3", "03 01"]]
+ask = "1A 06"
+answer = "1A 06 {c:1} {*}"
+set = "1A 06 {c:1} {c:1}"
+
+[menu]
+ask = "1A 05 {b:2}"
+answer = "1A 05 {b:2} {v}"
+set = "1A 05 {b:2} {v}"

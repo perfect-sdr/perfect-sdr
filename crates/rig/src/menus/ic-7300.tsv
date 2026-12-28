@@ -1,0 +1,197 @@
+0001	SSB RX HPF/LPF settings
+0002	SSB RX Tone (Bass) level	00: -5 to 10: +5
+0003	SSB RX Tone (Treble) level	00: -5 to 10: +5
+0004	AM RX HPF/LPF settings
+0005	AM RX Tone (Bass) level	00: -5 to 10: +5
+0006	AM RX Tone (Treble) level	00: -5 to 10: +5
+0007	FM RX HPF/LPF settings
+0008	FM RX Tone (Bass) level	00: -5 to 10: +5
+0009	FM RX Tone (Treble) level	00: -5 to 10: +5
+0010	CW RX HPF/LPF settings
+0011	RTTY RX HPF/LPF settings
+0012	SSB TX Tone (Bass) level	00: -5 to 10: +5
+0013	SSB TX Tone (Treble) level	00: -5 to 10: +5
+0014	SSB TX bandwidth for wide
+0015	SSB TX bandwidth for mid
+0016	SSB TX bandwidth for narrow
+0017	AM TX Tone (Bass) level	00: -5 to 10: +5
+0018	AM TX Tone (Treble) level	00: -5 to 10: +5
+0019	FM TX Tone (Bass) level	00: -5 to 10: +5
+0020	FM TX Tone (Treble) level	00: -5 to 10: +5
+0021	Beep gain	0000: min. to 0255: max.
+0022	Beep gain limit	00: OFF, 01: ON
+0023	Confirmation beep	00: OFF, 01: ON
+0024	Band edge beep	00: OFF, 01: Default amateur bands, 02: User setting, 03: User setting with TX limit
+0025	RF/SQL Control	00: Auto, 01: SQL, 02: RF+SQL
+0026	TX Delay setting (HF)	00: OFF, 01: 10 ms, 02: 15 ms, 03: 20 ms, 04: 25 ms, 05: 30 ms
+0027	TX Delay setting (50 MHz)	00: OFF, 01: 10 ms, 02: 15 ms, 03: 20 ms, 04: 25 ms, 05: 30 ms
+0028	TX Delay setting (70 MHz)	00: OFF, 01: 10 ms, 02: 15 ms, 03: 20 ms, 04: 25 ms, 05: 30 ms
+0029	Time-Out Timer	00: OFF, 01: 3 min., 02: 5 min., 03: 10min., 04: 20 min., 05: 30 min.
+0030	Quick split	00: OFF, 01: ON
+0031	FM split offset -9.999 to +9.999 MHz for HF
+0032	FM split offset -9.999 to +9.999 MHz for 50 MHz
+0033	Split lock	00: OFF, 01: ON
+0034	[TUNER] Switch	00: Manual, 01: Auto
+0035	PTT tune	00: OFF, 01: ON
+0036	RTTY mark frequency	00: 1275 Hz, 01: 1615 Hz, 02: 2125 Hz
+0037	RTTY shift width	00: 170 Hz, 01: 200 Hz, 02: 425 Hz
+0038	RTTY keying polarity	00: Normal, 01: Reverse
+0039	Speech language	00: English, 01: Japanese
+0040	Speech speed	00: Low, 01: High
+0041	S-level speech	00: OFF, 01: ON
+0042	Speech with a mode switch operation	00: OFF, 01: ON
+0043	Speech level	0000: 0% to 0255: 100%
+0044	[SPEECH/LOCK] key function	00: Push: SPEECH, Hold down: LOCK, 01: Push: LOCK, Hold down: SPEECH
+0045	Lock function	00: MAIN DIAL, 01: PANEL
+0046	Memo pad numbers	00: 5 ch, 01: 10 ch
+0047	Main dial auto TS	00: OFF, 01: Low, 02: High
+0048	Mic. up/down speed	00: Low, 01: High
+0049	Quick RIT/ΔTX clear function	00: OFF, 01: ON
+0050	SSB notch operation	00: Auto, 01: Manual, 02: Auto/Manual
+0051	AM notch operation	00: Auto, 01: Manual, 02: Auto/Manual
+0052	SSB/CW synchronous tuning function	00: OFF, 01: ON
+0053	CW normal side	00: LSB, 01: USB
+0054	Screen capture by the [POWER] switch	00: OFF, 01: ON
+0055	Screen capture image data saving format	00: PNG format, 01: BMP format
+0056	Keyboard type	00: Ten-key, 01: Full Keyboard
+0057	Calibration marker	00: OFF, 01: ON
+0058	Reference frequency	0000: 0%, 0255: 100%
+0059	AF/IF signal output to ACC/USB	00: AF, 01: IF
+0060	AF output level to ACC/USB	0000: 0% to 0255: 100%
+0061	Squelch function for the AF signal output to ACC/USB	00: OFF (Open), 01: ON
+0062	Beep and speech output setting to ACC/USB (when AF signal output is set)	00: OFF, 01: ON
+0063	IF signal output level to ACC/USB	0000: 0%, 0255: 100%
+0064	MOD input level from ACC	0000: 0% to 0255: 100%
+0065	MOD input level from USB	0000: 0% to 0255: 100%
+0066	MOD input connector during DATA OFF	00: MIC, 01: ACC, 02: MIC/ACC, 03: USB, 04: MIC/USB
+0067	MOD input connector during DATA	00: MIC, 01: ACC, 02: MIC/ACC, 03: USB, 04: MIC/USB
+0068	External keypad setting for VOICE	00: OFF, 01: ON
+0069	External keypad setting for Memory KEYER	00: OFF, 01: ON
+0070	External keypad setting for RTTY Memory	00: OFF, 01: ON
+0071	CI-V transceive	00: OFF, 01: ON
+0072	Transceive CI-V Address for USB to REMOTE in hexadecimal code	0000: 00h to 0223: DFh
+0073	CI-V Output (for ANT) capability	00: OFF, 01: ON
+0074	CI-V USB port (read only)	00: Link to [REMOTE], 01: Unlink from [REMOTE]
+0075	Echo back setting for CI-V operation from USB	00: ON, 01: OFF
+0076	USB (serial port) function	00: CI-V, 01: RTTY Decode
+0077	Data transfer speed for RTTY decode output	00: 4800 bps, 01: 9600 bps, 02: 19200 bps, 03: 38400 bps
+0078	Transmission control line for USB	00: OFF, 01: DTR, 02: RTS
+0079	CW keying line for USB	00: OFF, 01: DTR, 02: RTS
+0080	RTTY (FSK) line for USB	00: OFF, 01: DTR, 02: RTS
+0081	LCD unit backlight brightness	0000: 0% to 0255: 100%
+0082	Screen image type	00: A, 01: B
+0083	Frequency readout font	00: Basic, 01: Round
+0084	Peak hold set for meter	00: OFF, 01: ON
+0085	Memory name indication	00: OFF, 01: ON
+0086	Manual notch width pop-up indication	00: OFF, 01: ON
+0087	PBT shifting value display setting while rotating [TWIN PBT]	00: OFF, 01: ON
+0088	IF filter width and shifting value display setting when the IF filter is switched	00: OFF, 01: ON
+0089	Screen saver function	00: OFF, 01: 15 minutes, 02: 30 minutes, 03: 60 minutes
+0090	Opening message indication	00: OFF, 01: ON
+0091	Opening message	up to 10 characters
+0092	Power ON Check	00: OFF, 01: ON
+0093	Display Language	00: English, 01: Japanese
+0094	Date	20000101 to 20991231
+0095	Time	0000 to 2359
+0096	UTC offset time
+0097	Scope indication during TX	00: OFF, 01: ON
+0098	Scope max. hold	00: OFF, 01: ON
+0099	Scope center frequency	00: Filter center, 01: Carrier point center, 02: Carrier point center (Abs. Freq.)
+0100	Scope marker position setting during fix type scope	00: Filter center, 01: Carrier point
+0101	External monitor signal width	00: Narrow, 01: Wide
+0102	Averaging function for spectrum scope	00: OFF, 01: 2, 02: 3, 03: 4
+0103	Spectrum display type	00: Fill, 01: Fill+Line
+0104	Spectrum fill color
+0105	Spectrum line color
+0106	Spectrum color for peak hold
+0107	Waterfall set for spectrum scope	00: OFF, 01: ON
+0108	Waterfall speed	00: Slow, 01: Mid, 02: Fast
+0109	Waterfall height when expanded scope is selected	00: Small, 01: Mid, 02: Larger
+0110	Peak color level set for waterfall of the spectrum scope	00: Grid 1, 01: Grid 2, 02: Grid 3, 03: Grid 4, 04: Grid 5, 05: Grid 6, 06: Grid 7, 07: Grid 8
+0111	Scope waterfall marker auto-hide	00: OFF, 01: ON
+0112	Scope edge 1 frequencies for 0.03 to 1.60 MHz band
+0113	Scope edge 2 frequencies for 0.03 to 1.60 MHz band
+0114	Scope edge 3 frequencies for 0.03 to 1.60 MHz band
+0115	Scope edge 1 frequencies for 1.60 to 2.00 MHz band
+0116	Scope edge 2 frequencies for 1.60 to 2.00 MHz band
+0117	Scope edge 3 frequencies for 1.60 to 2.00 MHz band
+0118	Scope edge 1 frequencies for 2.00 to 6.00 MHz band
+0119	Scope edge 2 frequencies for 2.00 to 6.00 MHz band
+0120	Scope edge 3 frequencies for 2.00 to 6.00 MHz band
+0121	Scope edge 1 frequencies for 6.00 to 8.00 MHz band
+0122	Scope edge 2 frequencies for 6.00 to 8.00 MHz band
+0123	Scope edge 3 frequencies for 6.00 to 8.00 MHz band
+0124	Scope edge 1 frequencies for 8.00 to 11.00 MHz band
+0125	Scope edge 2 frequencies for 8.00 to 11.00 MHz band
+0126	Scope edge 3 frequencies for 8.00 to 11.00 MHz band
+0127	Scope edge 1 frequencies for 11.00 to 15.00 MHz band
+0128	Scope edge 2 frequencies for 11.00 to 15.00 MHz band
+0129	Scope edge 3 frequencies for 11.00 to 15.00 MHz band
+0130	Scope edge 1 frequencies for 15.00 to 20.00 MHz band
+0131	Scope edge 2 frequencies for 15.00 to 20.00 MHz band
+0132	Scope edge 3 frequencies for 15.00 to 20.00 MHz band
+0133	Scope edge 1 frequencies for 20.00 to 22.00 MHz band
+0134	Scope edge 2 frequencies for 20.00 to 22.00 MHz band
+0135	Scope edge 3 frequencies for 20.00 to 22.00 MHz band
+0136	Scope edge 1 frequencies for 22.00 to 26.00 MHz band
+0137	Scope edge 2 frequencies for 22.00 to 26.00 MHz band
+0138	Scope edge 3 frequencies for 22.00 to 26.00 MHz band
+0139	Scope edge 1 frequencies for 26.00 to 30.00 MHz band
+0140	Scope edge 2 frequencies for 26.00 to 30.00 MHz band
+0141	Scope edge 3 frequencies for 26.00 to 30.00 MHz band
+0142	Scope edge 1 frequencies for 30.00 to 45.00 MHz band
+0143	Scope edge 2 frequencies for 30.00 to 45.00 MHz band
+0144	Scope edge 3 frequencies for 30.00 to 45.00 MHz band
+0145	Scope edge 1 frequencies for 45.00 to 60.00 MHz band
+0146	Scope edge 2 frequencies for 45.00 to 60.00 MHz band
+0147	Scope edge 3 frequencies for 45.00 to 60.00 MHz band
+0148	Scope edge 1 frequencies for 60.00 to 74.80 MHz band
+0149	Scope edge 2 frequencies for 60.00 to 74.80 MHz band
+0150	Scope edge 3 frequencies for 60.00 to 74.80 MHz band
+0151	Audio FFT scope display type	00: Fill, 01: Fill+Line
+0152	Audio FFT scope waveform color
+0153	Audio FFT scope waterfall display	00: OFF, 01: ON
+0154	Audio Oscilloscope scope waveform color
+0155	Contest number style	00: Normal, 01: 190 is ANO, 02: 190 is ANT, 03: 90 is NO, 04: 90 is NT
+0156	Count up trigger channel	01: M1, 02: M2, 03: M3, 04: M4, 05: M5, 06: M6, 07: M7, 08: M8
+0157	Present number	0001: 1 to 9999: 9999
+0158	CW side tone gain	0000: 0% to 0255: 100%
+0159	CW side tone gain limit	00: OFF, 01: ON
+0160	CW keyer repeat time	01: 1 sec. to 60: 60 sec.
+0161	CW keyer dot/dash ratio	28: 1:1:2.8 to 45: 1:1:4.5
+0162	Rise time	00: 2 msec., 01: 4 msec., 02: 6 msec., 03: 8 msec.
+0163	Paddle polarity	00: Normal, 01: Reverse
+0164	Keyer type	00: Straight, 01: Bug, 02: Paddle
+0165	Mic. up/down keyer	00: OFF, 01: ON
+0166	Averaging function for RTTY FFT scope	00: OFF, 01: 2, 02: 3, 03: 4
+0167	RTTY FFT scope waveform color
+0168	RTTY decode USOS	00: OFF, 01: ON
+0169	RTTY decode new line code	00: CR,LF,CR+LF, 01: CR+LF
+0170	RTTY TX USOS	00: OFF, 01: ON
+0171	Received RTTY text font color
+0172	Transmitted RTTY text font color
+0173	RTTY log function	00: OFF, 01: ON
+0174	File saving format for the RTTY log	00: Text, 01: HTML
+0175	RTTY time stamp	00: OFF, 01: ON
+0176	RTTY Decode Log Time Stamp	00: Local, 01: UTC
+0177	RTTY frequency stamp	00: OFF, 01: ON
+0178	Scan speed	00: Low, 01: High
+0179	Scan resume	00: OFF, 01: ON
+0180	Auto monitor function setting when transmitting a recorded voice memory	00: OFF, 01: ON
+0181	Repeat interval to transmit recorded voice audio	01: 1 sec. to 15: 15 sec.
+0182	Recording mode for QSO recorder	00: TX&RX, 01: RX Only
+0183	Recording TX audio for QSO recorder	00: Microphone audio, 01: TX monitor audio
+0184	Squelch relation to recording RX audio for QSO recorder	00: Always, 01: Squelch Auto
+0185	QSO record file split function	00: OFF, 01: ON
+0186	PTT Automatic Recording function	00: OFF, 01: ON
+0187	RX audio recording status for PTT Automatic Recording function	00: OFF (records no RX audio), 01: Records the RX audio just before 5 sec., 02: Records the RX audio just before 10 sec., 03: Records the RX audio just before 15 sec.
+0188	QSO PLAY Skip time	00: 3 sec., 01: 5 sec., 02: 10 sec., 03: 30 sec.
+0189	NB depth	00: 1 to 09: 10
+0190	NB width	0000: 1 to 0255: 100
+0191	VOX delay	00: 0.0 sec. to 20: 2.0 sec.
+0192	VOX voice delay	00: OFF, 01: Short, 02: Mid., 03: Long
+0193	MF band attenuator	00: OFF, 01: ON
+0194	On-screen keyboard layout	00: English, 01: German, 02: French
+0195	Voice TX level	0000: 0% to 0255: 100%
+0196	SSB-D TX bandwidth	see the manual
+0197	Inhibit timer at USB connection	00: OFF, 01: ON

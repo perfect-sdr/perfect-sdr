@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: MPL-2.0
 base = "yaesu-ft-2000"
 name = "FTDX1200"
+# Its CAT manual was not at hand, so the newer names are left out.
+without = ["busy", "manual_notch", "notch_hz", "contour", "contour_hz", "roofing", "vox_gain", "break_in_delay", "rit_offset", "tone", "tone_hz", "repeater_shift", "to_memory", "from_memory", "memory", "memory_up", "memory_down", "vfo_memory", "quick_store", "quick_recall", "scan", "voice_memory", "power_on", "power_off", "vox_delay", "menu", "pitch"]
 answers = "ID0583;"
 
 [item.power]

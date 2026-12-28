@@ -26,6 +26,10 @@ WFM = "06 00"
 | `end`, `refuse` | What ends a command, and what an answer begins with that means no |
 | `address` | On the CI-V bus |
 | `baud`, `two_stop_bits`, `flow`, `ready` | The serial port: speeds to try, stop bits, hardware flow control, RTS on |
+| `dtr` | The same for DTR |
+| `pause` | How long it needs after a command, in ms |
+| `wake` | How long it needs to wake up before it can be told to switch on, in ms |
+| `step` | The smallest step of its frequency, in Hz |
 | `port`, `login` | Its own network port, and whether that asks for a user as Kenwood does |
 | `check` | A harmless question every such radio answers |
 | `begin` | Told once after connecting |
@@ -48,9 +52,16 @@ WFM = "06 00"
 | `range` | The same numbers here and there, from the lowest to the highest |
 | `scale` | What one step of the radio is worth |
 | `codes`, `options` | The two codes of a switch, and names and codes of a choice |
-| `when` | `"receiving"` or `"sending"`, for a meter that only says something then |
+| `when` | `"receiving"` or `"sending"`, for a meter that only says something then, or a control that is only told then |
 | `sends` | Switching it on can make the radio transmit |
+| `above`, `below` | Instead of `set` for a value above and one below 0, which is filled in without its sign |
+| `back` | Told after everything else, also when the radio did not take that |
+| `of`, `by` | An action that changes another item by so much |
+| `other_modes`, `other_table` | Another table for the modes that begin like one of these |
+| `with_mode` | The code of the mode comes first when it is set |
 
 How commands and answers are written, with places such as `{n:11}`, is explained at the top of `pattern.rs`.
 
-`[morse]` has `send`, `size` (characters in one command), `ask` and `answer` (code 0: there is room), and `stop`. `[scope]` has the commands `on` and `off` for the radio's own spectrum, the value of the `highest` signal and the `range` in dB.
+`[morse]` has `send`, `size` (characters in one command), `ask` and `answer` (code 0: there is room), and `stop`. `[scope]` has the commands `on` and `off` for the radio's own spectrum, the value of the `highest` signal and the `range` in dB. `on_serial` and `off_serial` are for the serial port if they differ there, and `sub` says that the second receiver has a spectrum too.
+
+`[menu]` has `ask`, `answer` and `set` for the settings in the radio's own menu, with places for the number and the value `{v}`, and `list` for a file with their names in `src/menus`.

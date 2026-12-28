@@ -3,6 +3,7 @@
 //! What every way to a radio can do for it.
 
 use crate::definition::{Control, When};
+use crate::menu::MenuItem;
 use crate::scope::Sweep;
 use crate::wire::Line;
 use crate::{Error, RadioMode, Result};
@@ -22,6 +23,14 @@ pub struct Portrait {
     pub raw: bool,
     /// It has to be keyed again and again.
     pub hold: bool,
+    /// Its second receiver has a spectrum of its own.
+    pub sub_spectrum: bool,
+    /// The settings of its menu can be read and changed by their number.
+    pub menu: bool,
+    /// Those that are known. The others are in its manual.
+    pub menu_items: Vec<MenuItem>,
+    /// The smallest step of its frequency in Hz, or 0 if that is not known.
+    pub step: f64,
 }
 
 /// A connection to a radio. Dropping it says goodbye.
@@ -81,6 +90,19 @@ pub trait Link {
     }
     fn sweep(&mut self) -> Option<Sweep> {
         None
+    }
+
+    /// The same of the second receiver.
+    fn sub_sweep(&mut self) -> Option<Sweep> {
+        None
+    }
+
+    /// A setting of its menu, as text, or as bytes for a radio that speaks in bytes.
+    fn menu(&mut self, _number: u32) -> Result<String> {
+        Err(Error::Rejected)
+    }
+    fn set_menu(&mut self, _number: u32, _value: &str) -> Result<()> {
+        Err(Error::Rejected)
     }
 
     /// Called often while there is nothing to do.

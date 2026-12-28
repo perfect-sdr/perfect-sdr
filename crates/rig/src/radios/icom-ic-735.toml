@@ -2,8 +2,13 @@
 base = "icom"
 name = "IC-735"
 address = 0x04
+# No list of its commands was at hand, only what every CI-V radio has.
+without = ["busy", "vox_gain", "anti_vox", "break_in_delay", "notch_hz", "manual_notch", "twin_peak", "filter", "width", "agc_time", "tuning_step", "tone", "tone_squelch", "dcs", "tone_hz", "tone_squelch_hz", "dcs_code", "repeater_shift", "repeater_offset"]
 baud = [1200, 9600, 4800]
 
 # Four bytes for a frequency, as only this one has them.
 [item.a]
 set = "05 {f:4}"
+
+[item.scan]
+options = [["Off", "00"], ["Memories or between two ends", "01"]]

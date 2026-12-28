@@ -4,7 +4,17 @@ name = "K2"
 baud = [4800]
 two_stop_bits = true
 begin = []
-without = ["mic", "compression", "width", "swr", "squelch", "swap", "equal", "power", "lock", "rit_offset", "af", "rf"]
+without = ["mic", "compression", "width", "swr", "squelch", "swap", "equal", "power", "lock", "rit_offset", "af", "rf", "apf", "sub_receiver", "shift", "pitch", "monitor_level", "memory", "memory_up", "memory_down", "data_type", "roofing", "power_off", "vox", "menu"]
 
 [item.s]
 table = [[0, -54], [6, 0], [15, 60]]
+
+[item.rit_up]
+label = "RIT up"
+kind = "action"
+set = "RU;"
+
+[item.rit_down]
+label = "RIT down"
+kind = "action"
+set = "RD;"

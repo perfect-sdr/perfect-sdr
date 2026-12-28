@@ -2,3 +2,87 @@
 base = "icom"
 name = "IC-7410"
 address = 0x80
+without = ["repeater_shift", "repeater_offset", "dcs", "dcs_code"]
+
+[item.memory]
+range = [1, 99]
+
+[item.antenna]
+options = [["1", "00"], ["2", "01"]]
+ask = "12"
+answer = "12 {c:1}"
+set = "12 {c:1}"
+
+[item.lock]
+ask = "16 50"
+answer = "16 50 {c:1}"
+set = "16 50 {c:1}"
+
+[item.swr]
+table = [[0, 1], [41, 1.5], [81, 2], [120, 3], [240, 6]]
+
+[item.vox_delay]
+scale = 100
+range = [0, 2000]
+step = 100
+ask = "1A 05 00 89"
+answer = "1A 05 00 89 {b:1}"
+set = "1A 05 00 89 {b:1}"
+
+[item.nb_depth]
+label = "Noise blanker depth"
+kind = "level"
+table = [[0, 1], [9, 10]]
+ask = "1A 05 00 85"
+answer = "1A 05 00 85 {b:1}"
+set = "1A 05 00 85 {b:1}"
+
+[item.nb_width]
+label = "Noise blanker width"
+kind = "level"
+table = [[0, 1], [255, 100]]
+ask = "1A 05 00 86"
+answer = "1A 05 00 86 {b:2}"
+set = "1A 05 00 86 {b:2}"
+
+# Behind the switch comes the filter.
+[item.data_mode]
+codes = ["00 00", "01 01"]
+ask = "1A 06"
+answer = "1A 06 {c:1} {*}"
+set = "1A 06 {c:1} {c:1}"
+
+[item.roofing]
+options = [["15 kHz", "00"], ["6 kHz", "01"], ["3 kHz", "02"]]
+ask = "16 55"
+answer = "16 55 {c:1}"
+set = "16 55 {c:1}"
+
+[item.filter_shape]
+label = "Filter shape"
+kind = "choice"
+options = [["Sharp", "00"], ["Soft", "01"]]
+ask = "16 56"
+answer = "16 56 {c:1}"
+set = "16 56 {c:1}"
+
+[item.notch_width]
+label = "Manual notch width"
+kind = "choice"
+options = [["Wide", "00"], ["Mid", "01"], ["Narrow", "02"]]
+ask = "16 57"
+answer = "16 57 {c:1}"
+set = "16 57 {c:1}"
+
+[item.tx_width]
+label = "Transmit filter"
+kind = "choice"
+options = [["Wide", "00"], ["Mid", "01"], ["Narrow", "02"]]
+ask = "16 58"
+answer = "16 58 {c:1}"
+set = "16 58 {c:1}"
+
+[menu]
+ask = "1A 05 {b:2}"
+answer = "1A 05 {b:2} {v}"
+set = "1A 05 {b:2} {v}"

@@ -23,3 +23,124 @@ table = [[0, -54], [8, 0], [15, 60]]
 ask = "SM;"
 answer = "SM{n:4};"
 table = [[0, 0], [15, 100]]
+
+[item.busy]
+ask = "BY;"
+answer = "BY{c:1}{*}"
+
+# In SSB and AM this is the low cut.
+[item.width]
+ask = "FW;"
+answer = "FW{n:4};"
+scale = 10
+range = [0, 1400]
+step = 50
+other_modes = ["LSB", "USB", "AM"]
+other_table = [[0, 0], [1000, 1000]]
+set = "FW{n:4};"
+
+[item.agc_time]
+unit = ""
+ask = "GT;"
+answer = "GT{n:3};"
+range = [0, 255]
+set = "GT{n:3};"
+
+[item.beat_cancel]
+kind = "choice"
+options = [["Off", "0"], ["1", "1"], ["2", "2"]]
+ask = "BC;"
+answer = "BC{c:1};"
+set = "BC{c:1};"
+
+[item.monitor_level]
+ask = "ML;"
+answer = "ML{n:3};"
+table = [[0, 0], [255, 100]]
+set = "ML{n:3};"
+
+[item.break_in_delay]
+ask = "SD;"
+answer = "SD{n:4};"
+range = [50, 800]
+step = 50
+set = "SD{n:4};"
+
+[item.vox_delay]
+ask = "VD;"
+answer = "VD{n:4};"
+range = [150, 2700]
+step = 150
+set = "VD{n:4};"
+
+[item.att]
+options = [["Off", "00"], ["6 dB", "01"], ["12 dB", "02"], ["18 dB", "03"]]
+ask = "RA;"
+answer = "RA{c:2};"
+set = "RA{c:2};"
+
+[item.rit_offset]
+label = "RIT and XIT offset"
+ask = "IF;"
+answer = "IF{?:16}{s:5}{*}"
+range = [-9999, 9999]
+step = 10
+
+[item.rit_up]
+label = "RIT up"
+kind = "action"
+set = "RU;"
+
+[item.rit_down]
+label = "RIT down"
+kind = "action"
+set = "RD;"
+
+[item.fine_step]
+ask = "FS;"
+answer = "FS{c:1};"
+set = "FS{c:1};"
+
+[item.memory_mode]
+ask = "FR;"
+answer = "FR{c:1};"
+on = "FR2;"
+off = "FR0;"
+codes = ["0", "2"]
+
+[item.memory]
+ask = "MC;"
+answer = "MC{?}{n:2};"
+range = [0, 99]
+set = "MC {n:2};"
+
+[item.memory_up]
+of = "memory"
+by = 1
+
+[item.memory_down]
+of = "memory"
+by = -1
+
+[item.scan]
+options = [["Off", "0"], ["On", "1"]]
+ask = "SC;"
+answer = "SC{c:1};"
+set = "SC{c:1};"
+
+[item.voice_memory]
+options = [["Stop", "0"], ["1", "1"], ["2", "2"], ["3", "3"], ["4", "4"]]
+sends = true
+set = "PB{c:1};"
+
+[item.antenna]
+options = [["1", "1"], ["2", "2"]]
+ask = "AN;"
+answer = "AN{c:1};"
+set = "AN{c:1};"
+
+[item.power_on]
+set = "PS1;"
+
+[item.power_off]
+set = "PS0;"

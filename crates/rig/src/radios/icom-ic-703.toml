@@ -2,3 +2,33 @@
 base = "icom"
 name = "IC-703"
 address = 0x68
+without = ["notch_hz", "nb_level", "monitor_level", "vox_gain", "anti_vox", "manual_notch", "twin_peak", "width", "agc_time", "dcs", "dcs_code", "repeater_offset", "repeater_shift", "morse"]
+
+[item.memory]
+range = [1, 99]
+
+[item.scan]
+options = [["Off", "00"], ["Memories or between two ends", "01"]]
+
+[item.tuning_step]
+options = [["10 Hz", "00"], ["100 Hz", "01"], ["1 kHz", "02"], ["5 kHz", "03"], ["9 kHz", "04"], ["10 kHz", "05"], ["12.5 kHz", "06"], ["20 kHz", "07"], ["25 kHz", "08"], ["100 kHz", "09"]]
+ask = []
+answer = []
+
+[item.agc]
+options = [["Fast", "01"], ["Slow", "02"]]
+ask = "16 12"
+answer = "16 12 {c:1}"
+set = "16 12 {c:1}"
+
+[item.shift]
+unit = "%"
+table = [[0, -100], [128, 0], [255, 100]]
+ask = "14 04"
+answer = "14 04 {b:2}"
+set = "14 04 {b:2}"
+
+[item.data_mode]
+ask = "1A 04"
+answer = "1A 04 {c:1}"
+set = "1A 04 {c:1}"

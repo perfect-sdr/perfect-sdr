@@ -2,3 +2,18 @@
 base = "icom"
 name = "IC-706MKIIG"
 address = 0x58
+without = ["power_out", "swr", "alc", "af", "rf", "squelch", "nr_level", "power", "mic", "pitch", "speed", "compression", "nb_level", "monitor_level", "nr", "notch", "monitor", "tuner", "tune", "morse", "vox_gain", "anti_vox", "break_in_delay", "notch_hz", "manual_notch", "twin_peak", "width", "agc_time", "tone", "tone_squelch", "dcs", "tone_hz", "tone_squelch_hz", "dcs_code"]
+
+[item.memory]
+range = [1, 99]
+
+[item.scan]
+options = [["Off", "00"], ["Memories or between two ends", "01"]]
+
+[item.tuning_step]
+options = [["10 Hz", "00"], ["100 Hz", "01"], ["1 kHz", "02"], ["5 kHz", "03"], ["9 kHz", "04"], ["10 kHz", "05"], ["12.5 kHz", "06"], ["20 kHz", "07"], ["25 kHz", "08"], ["100 kHz", "09"]]
+ask = []
+answer = []
+
+[item.preamp]
+options = [["Off", "00"], ["On", "01"]]

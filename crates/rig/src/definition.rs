@@ -67,6 +67,9 @@ pub enum When {
     Sending,
 }
 
+/// What the radio says and what that means.
+type Points = Vec<(f64, f64)>;
+
 #[derive(Clone, PartialEq, Debug)]
 pub struct Item {
     pub control: Control,
@@ -86,6 +89,17 @@ pub struct Item {
     /// What the radio says and what it means.
     table: Vec<(f64, f64)>,
     scale: f64,
+    /// Instead of `set` for a value above and one below 0, which is filled in without its sign.
+    above: Vec<Pattern>,
+    below: Vec<Pattern>,
+    /// Told after everything else, also when the radio did not take that.
+    back: Vec<Vec<u8>>,
+    /// An action that changes another item by so much.
+    pub of: Option<(String, f64)>,
+    /// Another table for the modes that begin like one of these.
+    other: Option<(Vec<String>, Points)>,
+    /// The code of the mode comes first when it is set.
+    with_mode: bool,
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -106,6 +120,22 @@ pub struct Scope {
     pub range: f64,
     pub on: Vec<Vec<u8>>,
     pub off: Vec<Vec<u8>>,
+    /// Instead of those over a serial port, if they differ.
+    pub on_serial: Vec<Vec<u8>>,
+    pub off_serial: Vec<Vec<u8>>,
+    /// The second receiver has a spectrum of its own.
+    pub sub: bool,
+}
+
+/// How the settings in the radio's own menu are read and changed.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Menu {
+    /// With the number of the setting.
+    pub ask: Pattern,
+    pub answer: Pattern,
+    pub set: Pattern,
+    /// The name of the list of its settings, see `menu.rs`.
+    pub list: Option<String>,
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -132,6 +162,14 @@ pub struct Definition {
     pub flow: bool,
     /// It only answers while this wire says that the computer is ready.
     pub ready: bool,
+    /// The same for the other wire.
+    pub dtr: bool,
+    /// How long it needs after a command, in milliseconds.
+    pub pause: u64,
+    /// How long it needs to wake up before it can be told to switch on, in milliseconds.
+    pub wake: u64,
+    /// The smallest step of its frequency, in Hz.
+    pub step: f64,
     /// Port of its own network connection, if it has one.
     pub port: Option<u16>,
     /// That connection asks for a user and a password as Kenwood does.
@@ -151,18 +189,26 @@ pub struct Definition {
     pub items: Vec<Item>,
     pub morse: Option<Morse>,
     pub scope: Option<Scope>,
+    pub menu: Option<Menu>,
 }
 
 /// The names that mean the same for every radio, with how they are shown.
 const KNOWN: &[(&str, &str, &str, &str)] = &[
     ("a", "Frequency", "frequency", ""),
     ("b", "Second frequency", "frequency", ""),
+    ("b_mode", "Mode of the second frequency", "choice", ""),
+    ("sub", "Frequency of the sub band", "frequency", ""),
     ("mode", "Mode", "", ""),
     ("ptt", "Transmit", "switch", ""),
     ("split", "Split", "switch", ""),
     ("vfo", "VFO", "choice", ""),
+    ("satellite", "Satellite mode", "switch", ""),
+    ("dual_watch", "Dual watch", "switch", ""),
+    ("sub_receiver", "Second receiver", "switch", ""),
+    ("main_sub", "Band in use", "choice", ""),
     ("band", "Band", "choice", ""),
     ("s", "Signal", "meter", "dB"),
+    ("busy", "Squelch open", "switch", ""),
     ("power_out", "Power out", "meter", "%"),
     ("swr", "SWR", "meter", ""),
     ("alc", "ALC", "meter", "%"),
@@ -172,26 +218,44 @@ const KNOWN: &[(&str, &str, &str, &str)] = &[
     ("af", "Volume", "level", "%"),
     ("rf", "RF gain", "level", "%"),
     ("squelch", "Squelch", "level", "%"),
+    ("agc_time", "AGC time", "level", "s"),
     ("mic", "Microphone gain", "level", "%"),
     ("power", "Power", "level", "%"),
     ("speed", "Morse speed", "level", "wpm"),
     ("pitch", "Morse pitch", "level", "Hz"),
     ("compression", "Compressor level", "level", "%"),
+    ("vox_gain", "VOX gain", "level", "%"),
+    ("anti_vox", "Anti-VOX", "level", "%"),
+    ("vox_delay", "VOX delay", "level", "ms"),
+    ("break_in_delay", "Break-in delay", "level", "ms"),
     ("monitor_level", "Monitor level", "level", "%"),
     ("nr_level", "Noise reduction level", "level", ""),
     ("nb_level", "Noise blanker level", "level", ""),
+    ("notch_hz", "Notch frequency", "level", "Hz"),
+    ("contour_hz", "Contour frequency", "level", "Hz"),
     ("shift", "IF shift", "level", "Hz"),
     ("width", "Filter width", "level", "Hz"),
+    ("low_cut", "Low cut", "level", "Hz"),
+    ("high_cut", "High cut", "level", "Hz"),
     ("rit_offset", "RIT offset", "level", "Hz"),
+    ("xit_offset", "XIT offset", "level", "Hz"),
     ("filter", "Filter", "choice", ""),
+    ("roofing", "Roofing filter", "choice", ""),
     ("agc", "AGC", "choice", ""),
     ("preamp", "Preamplifier", "choice", ""),
     ("att", "Attenuator", "choice", ""),
     ("antenna", "Antenna", "choice", ""),
     ("nb", "Noise blanker", "switch", ""),
     ("nr", "Noise reduction", "switch", ""),
+    ("digital_nr_type", "Noise reduction type", "choice", ""),
     ("notch", "Automatic notch", "switch", ""),
+    ("manual_notch", "Manual notch", "switch", ""),
+    ("beat_cancel", "Beat cancel", "switch", ""),
+    ("contour", "Contour", "switch", ""),
+    ("apf", "Audio peak filter", "switch", ""),
+    ("twin_peak", "Twin peak filter", "switch", ""),
     ("compressor", "Compressor", "switch", ""),
+    ("mic_equalizer", "Microphone equalizer", "switch", ""),
     ("monitor", "Monitor", "switch", ""),
     ("vox", "VOX", "switch", ""),
     ("break_in", "Break-in", "choice", ""),
@@ -199,12 +263,39 @@ const KNOWN: &[(&str, &str, &str, &str)] = &[
     ("rit", "RIT", "switch", ""),
     ("xit", "XIT", "switch", ""),
     ("lock", "Lock", "switch", ""),
+    ("data_mode", "Data mode", "switch", ""),
+    ("fine_step", "Fine tuning", "switch", ""),
+    ("tuning_step", "Tuning step", "choice", ""),
+    ("tone", "Tone", "switch", ""),
+    ("tone_hz", "Tone frequency", "choice", ""),
+    ("tone_squelch", "Tone squelch", "switch", ""),
+    ("tone_squelch_hz", "Tone squelch frequency", "choice", ""),
+    ("dcs", "Digital code squelch", "switch", ""),
+    ("dcs_code", "Digital code", "choice", ""),
+    ("repeater_shift", "Repeater shift", "choice", ""),
+    ("repeater_offset", "Repeater offset", "level", "Hz"),
+    ("memory_mode", "Memory mode", "switch", ""),
+    ("memory", "Memory channel", "level", ""),
+    ("scan", "Scan", "choice", ""),
+    ("scope_mode", "Spectrum mode", "choice", ""),
+    ("scope_span", "Spectrum width", "choice", ""),
+    ("scope_edge", "Spectrum edges", "choice", ""),
+    ("scope_reference", "Spectrum reference level", "level", "dB"),
+    ("scope_speed", "Spectrum speed", "choice", ""),
+    ("scope_hold", "Hold the spectrum", "switch", ""),
+    ("voice_memory", "Voice memory", "choice", ""),
     ("swap", "Swap the frequencies", "action", ""),
     ("equal", "Copy to the second frequency", "action", ""),
     ("band_up", "Next band", "action", ""),
     ("band_down", "Previous band", "action", ""),
     ("rit_clear", "Clear RIT", "action", ""),
+    ("memory_up", "Next memory", "action", ""),
+    ("memory_down", "Previous memory", "action", ""),
+    ("to_memory", "Store in the memory", "action", ""),
+    ("from_memory", "Copy the memory to the VFO", "action", ""),
     ("tune", "Tune the antenna", "action", ""),
+    ("power_on", "Switch the radio on", "action", ""),
+    ("power_off", "Switch the radio off", "action", ""),
 ];
 
 /// The label and the kind of a name that means the same for every radio.
@@ -308,22 +399,56 @@ fn pairs<T>(value: &Value, read: impl Fn(&Value, &Value) -> Option<T>) -> Option
         .collect()
 }
 
+fn points(value: &Value) -> Option<Vec<(f64, f64)>> {
+    pairs(value, |a, b| Some((number(a)?, number(b)?)))
+}
+
 impl Item {
-    fn read(name: &str, table: &Table, place: &str, hex: bool) -> Read<Self> {
+    /// `modes` are those of the radio, for an item that has the same choices.
+    fn read(
+        name: &str,
+        table: &Table,
+        place: &str,
+        hex: bool,
+        modes: &[(String, String)],
+    ) -> Read<Self> {
         let r = Reader {
             table,
             place: format!("{place}, {name}"),
             hex,
         };
         r.only_known(&[
-            "label", "kind", "unit", "step", "ask", "answer", "set", "on", "off", "on_data",
-            "when", "sends", "codes", "options", "table", "range", "scale",
+            "label",
+            "kind",
+            "unit",
+            "step",
+            "ask",
+            "answer",
+            "set",
+            "on",
+            "off",
+            "on_data",
+            "when",
+            "sends",
+            "codes",
+            "options",
+            "table",
+            "range",
+            "scale",
+            "above",
+            "below",
+            "back",
+            "of",
+            "by",
+            "other_modes",
+            "other_table",
+            "with_mode",
         ])?;
         let (label, kind, unit) = known(name).unwrap_or((name, "", ""));
         let label = r.text("label")?.unwrap_or(label);
         let kind = r.text("kind")?.unwrap_or(kind);
         let unit = r.text("unit")?.unwrap_or(unit);
-        let table = r.get("table", |v| pairs(v, |a, b| Some((number(a)?, number(b)?))))?;
+        let table = r.get("table", points)?;
         let range = r.get("range", |v| match v.as_array()?.as_slice() {
             [low, high] => Some((number(low)?, number(high)?)),
             _ => None,
@@ -331,11 +456,20 @@ impl Item {
         let table = table
             .or(range.map(|(low, high)| vec![(low, low), (high, high)]))
             .unwrap_or_default();
-        if table.windows(2).any(|w| w[0].0 >= w[1].0) {
+        let others = r.texts("other_modes")?;
+        let other = r
+            .get("other_table", points)?
+            .map(|t| (others.iter().map(|m| m.to_string()).collect::<Vec<_>>(), t));
+        let own = other.as_ref().map(|o| o.1.as_slice()).unwrap_or_default();
+        if [&table, own]
+            .iter()
+            .any(|t| t.windows(2).any(|w| w[0].0 >= w[1].0))
+        {
             return Err(r.wrong("table"));
         }
         let (low, high) = table
             .iter()
+            .chain(own)
             .fold((f64::MAX, f64::MIN), |(l, h), t| (l.min(t.1), h.max(t.1)));
         let needs_table = || {
             if table.is_empty() {
@@ -379,6 +513,7 @@ impl Item {
                 let text = |v: &Value| v.as_str().map(str::to_string);
                 let options = r
                     .get("options", |v| pairs(v, |a, b| Some((text(a)?, text(b)?))))?
+                    .or_else(|| (name == "b_mode").then(|| modes.to_vec()))
                     .ok_or_else(|| r.wrong("options"))?;
                 let mut labels: Vec<String> = Vec::new();
                 for (label, code) in options {
@@ -418,6 +553,12 @@ impl Item {
             codes,
             table,
             scale: r.get("scale", number)?.unwrap_or(1.0),
+            above: r.patterns("above")?,
+            below: r.patterns("below")?,
+            back: r.bytes("back")?,
+            of: r.text("of")?.map(str::to_string).zip(r.get("by", number)?),
+            other,
+            with_mode: r.flag("with_mode")?,
         };
         if item.ask.len() != item.answer.len() {
             return Err(r.wrong("answer"));
@@ -431,7 +572,35 @@ impl Item {
     }
 
     pub fn is_settable(&self) -> bool {
-        !self.set.is_empty() || (!self.on.is_empty() && !self.off.is_empty())
+        !self.set.is_empty()
+            || (!self.on.is_empty() && !self.off.is_empty())
+            || (!self.above.is_empty() && !self.below.is_empty())
+            || self.of.is_some()
+    }
+
+    /// The same item as it is in this mode.
+    pub fn in_mode(mut self, mode: &str) -> Self {
+        if let Some((modes, table)) = &self.other
+            && modes.iter().any(|m| mode.starts_with(m.as_str()))
+        {
+            self.table = table.clone();
+        }
+        self
+    }
+
+    /// The same item for setting it, with the code of the mode where the command wants it.
+    pub fn with_mode(mut self, mode: &str) -> Self {
+        if self.with_mode {
+            for code in &mut self.codes {
+                code.0 = format!("{mode} {}", code.0);
+            }
+        }
+        self
+    }
+
+    /// What has to be told after setting it, whatever became of that.
+    pub fn back(&self) -> &[Vec<u8>] {
+        &self.back
     }
 
     /// What an answer means.
@@ -477,6 +646,12 @@ impl Item {
                 Content::number(raw / self.scale)
             }
         };
+        if !self.above.is_empty() {
+            let raw = content.number?;
+            let commands = if raw < 0.0 { &self.below } else { &self.above };
+            let size = Content::number(raw.abs());
+            return commands.iter().map(|p| p.write(&size)).collect();
+        }
         self.fill(&content)
     }
 
@@ -575,7 +750,7 @@ fn whole(id: &str, files: &Files, depth: usize) -> Read<Table> {
         whole.remove("modes");
     }
     for name in without {
-        if matches!(name.as_str(), Some("morse" | "scope")) {
+        if matches!(name.as_str(), Some("morse" | "scope" | "menu")) {
             whole.remove(name.as_str().unwrap_or_default());
         }
     }
@@ -604,6 +779,10 @@ impl Definition {
             "two_stop_bits",
             "flow",
             "ready",
+            "dtr",
+            "pause",
+            "wake",
+            "step",
             "port",
             "login",
             "check",
@@ -615,6 +794,7 @@ impl Definition {
             "item",
             "morse",
             "scope",
+            "menu",
         ])?;
         let protocol = match r.text("protocol")? {
             Some("civ") => Protocol::Civ,
@@ -635,7 +815,7 @@ impl Definition {
         if let Some(all) = r.get("item", Value::as_table)? {
             for (name, table) in all {
                 let table = table.as_table().ok_or_else(|| r.wrong(name))?;
-                items.push(Item::read(name, table, id, r.hex)?);
+                items.push(Item::read(name, table, id, r.hex, &modes)?);
             }
         }
         // The known ones in their usual order, then those of the radio itself.
@@ -667,14 +847,46 @@ impl Definition {
                 stop: m.bytes("stop")?,
             }),
         };
-        let scope = match part("scope", &["highest", "range", "on", "off"])? {
+        let scope = match part(
+            "scope",
+            &[
+                "highest",
+                "range",
+                "on",
+                "off",
+                "on_serial",
+                "off_serial",
+                "sub",
+            ],
+        )? {
             None => None,
             Some(s) => Some(Scope {
                 highest: s.get("highest", number)?.unwrap_or(160.0),
                 range: s.get("range", number)?.unwrap_or(80.0),
                 on: s.bytes("on")?,
                 off: s.bytes("off")?,
+                on_serial: s.bytes("on_serial")?,
+                off_serial: s.bytes("off_serial")?,
+                sub: s.flag("sub")?,
             }),
+        };
+        let menu = match part("menu", &["ask", "answer", "set", "list"])? {
+            None => None,
+            Some(m) => {
+                let one = |key: &str| m.patterns(key)?.pop().ok_or_else(|| m.wrong(key));
+                Some(Menu {
+                    ask: one("ask")?,
+                    answer: one("answer")?,
+                    set: one("set")?,
+                    list: m.text("list")?.map(str::to_string),
+                })
+            }
+        };
+        let time = |key: &str, usual: u64| {
+            r.get(key, |v| {
+                u64::try_from(v.as_integer()?).ok().filter(|t| *t <= 5000)
+            })
+            .map(|t| t.unwrap_or(usual))
         };
         let one_byte = |key: &str| {
             r.get(key, |v| u8::try_from(v.as_integer()?).ok())
@@ -704,6 +916,10 @@ impl Definition {
             two_stop_bits: r.flag("two_stop_bits")?,
             flow: r.flag("flow")?,
             ready: r.flag("ready")?,
+            dtr: r.flag("dtr")?,
+            pause: time("pause", 0)?,
+            wake: time("wake", 1200)?,
+            step: r.get("step", number)?.filter(|s| *s > 0.0).unwrap_or(1.0),
             port: r.get("port", |v| u16::try_from(v.as_integer()?).ok())?,
             login: r.flag("login")?,
             check: r.bytes("check")?.pop().unwrap_or_default(),
@@ -715,6 +931,7 @@ impl Definition {
             items,
             morse,
             scope,
+            menu,
         })
     }
 
@@ -881,7 +1098,9 @@ mod tests {
                     Kind::Choice(all) => (0..all.len()).map(|i| i as f64).collect(),
                     Kind::Meter { .. } => continue,
                     Kind::Action => {
-                        if item.control.name != "mode" {
+                        if let Some((other, _)) = &item.of {
+                            assert!(d.item(other).is_some_and(Item::is_settable), "{name}");
+                        } else if item.control.name != "mode" {
                             assert!(
                                 item.fill(&Content::default())
                                     .is_some_and(|c| !c.is_empty()),
@@ -895,6 +1114,8 @@ mod tests {
                     assert!(item.is_readable(), "{name}");
                     continue;
                 }
+                let mode = d.modes.first().map(|m| m.1.as_str());
+                let item = &item.clone().with_mode(mode.unwrap_or_default());
                 for value in values {
                     let commands = item.commands(value);
                     assert!(
@@ -904,6 +1125,13 @@ mod tests {
                     if item.answer.len() != 1 || !matches!(item.control.kind, Kind::Level { .. }) {
                         continue;
                     }
+                    // Only in some modes it goes that far.
+                    let most = item.table.iter().map(|t| t.1).fold(f64::MIN, f64::max);
+                    let value = if item.other.is_some() {
+                        value.min(most)
+                    } else {
+                        value
+                    };
                     // The number the radio would keep.
                     let raw = item.raw(value).round();
                     let there = item.value(&Content::number(raw)).unwrap();

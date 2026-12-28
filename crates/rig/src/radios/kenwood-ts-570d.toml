@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 base = "kenwood"
 name = "TS-570D"
+without = ["notch"]
 answers = "ID017;"
 two_stop_bits = false
 
@@ -23,3 +24,162 @@ table = [[0, -54], [8, 0], [15, 60]]
 ask = "SM;"
 answer = "SM{n:4};"
 table = [[0, 0], [15, 100]]
+
+[item.busy]
+ask = "BY;"
+answer = "BY{c:1}{*}"
+
+# The nearest width below, only in CW and FSK.
+[item.width]
+ask = "FW;"
+answer = "FW{n:4};"
+range = [50, 2600]
+step = 10
+set = "FW{n:4};"
+
+[item.agc]
+options = [["Fast", "002"], ["Slow", "004"]]
+ask = "GT;"
+answer = "GT{c:3};"
+set = "GT{c:3};"
+
+[item.beat_cancel]
+kind = "choice"
+options = [["Off", "0"], ["1", "1"], ["2", "2"]]
+ask = "BC;"
+answer = "BC{c:1};"
+set = "BC{c:1};"
+
+[item.nr]
+kind = "choice"
+options = [["Off", "0"], ["1", "1"], ["2", "2"]]
+ask = "NR;"
+answer = "NR{c:1};"
+set = "NR{c:1};"
+
+[item.vox_gain]
+ask = "VG;"
+answer = "VG{n:3};"
+table = [[1, 0], [9, 100]]
+set = "VG{n:3};"
+
+[item.vox_delay]
+ask = "VD;"
+answer = "VD{n:4};"
+range = [0, 3000]
+step = 150
+set = "VD{n:4};"
+
+[item.break_in_delay]
+ask = "SD;"
+answer = "SD{n:4};"
+range = [0, 1000]
+step = 50
+set = "SD{n:4};"
+
+[item.rit_offset]
+label = "RIT and XIT offset"
+ask = "IF;"
+answer = "IF{?:16}{s:5}{*}"
+range = [-9999, 9999]
+step = 10
+
+[item.rit_up]
+label = "RIT up"
+kind = "action"
+set = "RU;"
+
+[item.rit_down]
+label = "RIT down"
+kind = "action"
+set = "RD;"
+
+[item.tone]
+ask = "TO;"
+answer = "TO{c:1};"
+set = "TO{c:1};"
+
+[item.tone_hz]
+options = [
+    ["67.0 Hz", "01"], ["71.9 Hz", "02"], ["74.4 Hz", "03"], ["77.0 Hz", "04"], ["79.7 Hz", "05"], ["82.5 Hz", "06"], ["85.4 Hz", "07"], ["88.5 Hz", "08"],
+    ["91.5 Hz", "09"], ["94.8 Hz", "10"], ["97.4 Hz", "11"], ["100.0 Hz", "12"], ["103.5 Hz", "13"], ["107.2 Hz", "14"], ["110.9 Hz", "15"], ["114.8 Hz", "16"],
+    ["118.8 Hz", "17"], ["123.0 Hz", "18"], ["127.3 Hz", "19"], ["131.8 Hz", "20"], ["136.5 Hz", "21"], ["141.3 Hz", "22"], ["146.2 Hz", "23"], ["151.4 Hz", "24"],
+    ["156.7 Hz", "25"], ["162.2 Hz", "26"], ["167.9 Hz", "27"], ["173.8 Hz", "28"], ["179.9 Hz", "29"], ["186.2 Hz", "30"], ["192.8 Hz", "31"], ["203.5 Hz", "32"],
+    ["210.7 Hz", "33"], ["218.1 Hz", "34"], ["225.7 Hz", "35"], ["233.6 Hz", "36"], ["241.8 Hz", "37"], ["250.3 Hz", "38"], ["1750 Hz", "39"],
+]
+ask = "TN;"
+answer = "TN{c:2};"
+set = "TN{c:2};"
+
+[item.tone_squelch]
+ask = "CT;"
+answer = "CT{c:1};"
+set = "CT{c:1};"
+
+[item.tone_squelch_hz]
+options = [
+    ["67.0 Hz", "01"], ["71.9 Hz", "02"], ["74.4 Hz", "03"], ["77.0 Hz", "04"], ["79.7 Hz", "05"], ["82.5 Hz", "06"], ["85.4 Hz", "07"], ["88.5 Hz", "08"],
+    ["91.5 Hz", "09"], ["94.8 Hz", "10"], ["97.4 Hz", "11"], ["100.0 Hz", "12"], ["103.5 Hz", "13"], ["107.2 Hz", "14"], ["110.9 Hz", "15"], ["114.8 Hz", "16"],
+    ["118.8 Hz", "17"], ["123.0 Hz", "18"], ["127.3 Hz", "19"], ["131.8 Hz", "20"], ["136.5 Hz", "21"], ["141.3 Hz", "22"], ["146.2 Hz", "23"], ["151.4 Hz", "24"],
+    ["156.7 Hz", "25"], ["162.2 Hz", "26"], ["167.9 Hz", "27"], ["173.8 Hz", "28"], ["179.9 Hz", "29"], ["186.2 Hz", "30"], ["192.8 Hz", "31"], ["203.5 Hz", "32"],
+    ["210.7 Hz", "33"], ["218.1 Hz", "34"], ["225.7 Hz", "35"], ["233.6 Hz", "36"], ["241.8 Hz", "37"], ["250.3 Hz", "38"], ["1750 Hz", "39"],
+]
+ask = "CN;"
+answer = "CN{c:2};"
+set = "CN{c:2};"
+
+[item.fine_step]
+ask = "FS;"
+answer = "FS{c:1};"
+set = "FS{c:1};"
+
+[item.memory_mode]
+ask = "FR;"
+answer = "FR{c:1};"
+on = "FR2;"
+off = "FR0;"
+codes = ["0", "2"]
+
+[item.memory]
+ask = "MC;"
+answer = "MC{?}{n:2};"
+range = [0, 99]
+set = "MC {n:2};"
+
+[item.memory_up]
+of = "memory"
+by = 1
+
+[item.memory_down]
+of = "memory"
+by = -1
+
+[item.scan]
+options = [["Off", "0"], ["On", "1"]]
+ask = "SC;"
+answer = "SC{c:1};"
+set = "SC{c:1};"
+
+[item.voice_memory]
+options = [["Stop", "0"], ["1", "1"], ["2", "2"], ["3", "3"]]
+sends = true
+set = "PB{c:1};"
+
+[item.zero_beat]
+label = "Zero beat in CW"
+kind = "switch"
+ask = "CA;"
+answer = "CA{c:1};"
+set = "CA{c:1};"
+
+[item.antenna]
+options = [["1", "1"], ["2", "2"]]
+ask = "AN;"
+answer = "AN{c:1};"
+set = "AN{c:1};"
+
+[item.power_on]
+set = "PS1;"
+
+[item.power_off]
+set = "PS0;"

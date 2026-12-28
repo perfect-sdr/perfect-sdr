@@ -1,8 +1,35 @@
 # SPDX-License-Identifier: MPL-2.0
 base = "yaesu-ft-2000"
 name = "FTDX5000"
-answers = "ID0362;"
 without = ["lock"]
+answers = "ID0362;"
 
 [item.preamp]
 options = [["IPO 1", "0"], ["1", "1"], ["2", "2"], ["IPO 2", "3"]]
+
+[item.roofing]
+options = [["Auto", "0"], ["15 kHz", "1"], ["6 kHz", "2"], ["3 kHz", "3"], ["600 Hz", "4"], ["300 Hz", "5"]]
+ask = "RF0;"
+answer = "RF0{c:1};"
+set = "RF0{c:1};"
+
+[item.pitch]
+ask = "KP;"
+answer = "KP{n:2};"
+table = [[0, 300], [75, 1050]]
+step = 10
+set = "KP{n:2};"
+
+[item.vox_delay]
+ask = "VD;"
+answer = "VD{n:4};"
+range = [20, 5000]
+step = 10
+set = "VD{n:4};"
+
+[item.break_in_delay]
+ask = "SD;"
+answer = "SD{n:4};"
+range = [20, 5000]
+step = 10
+set = "SD{n:4};"

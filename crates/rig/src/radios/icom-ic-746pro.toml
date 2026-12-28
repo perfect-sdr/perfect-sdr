@@ -2,3 +2,44 @@
 base = "icom"
 name = "IC-746PRO/7400"
 address = 0x66
+without = ["twin_peak", "morse"]
+
+[item.memory]
+range = [1, 99]
+
+[item.agc]
+options = [["Off", "00"], ["Slow", "01"], ["Mid", "02"], ["Fast", "03"]]
+ask = "16 12"
+answer = "16 12 {c:1}"
+set = "16 12 {c:1}"
+
+[item.att]
+options = [["Off", "00"], ["On", "01"]]
+
+[item.tuning_step]
+ask = []
+answer = []
+
+[item.rtty_filter]
+label = "RTTY filter"
+kind = "switch"
+ask = "16 49"
+answer = "16 49 {c:1}"
+set = "16 49 {c:1}"
+
+[item.voice_squelch]
+label = "Voice squelch"
+kind = "switch"
+ask = "16 4C"
+answer = "16 4C {c:1}"
+set = "16 4C {c:1}"
+
+[item.data_mode]
+ask = "1A 06"
+answer = "1A 06 {c:1}"
+set = "1A 06 {c:1}"
+
+[menu]
+ask = "1A {b:2}"
+answer = "1A {b:2} {v}"
+set = "1A {b:2} {v}"

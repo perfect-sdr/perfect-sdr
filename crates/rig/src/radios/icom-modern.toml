@@ -5,6 +5,7 @@ base = "icom"
 name = "IC-7300 and newer"
 baud = [115200, 19200, 57600, 38400, 9600, 4800]
 only_these_modes = true
+without = ["repeater_shift", "repeater_offset", "dcs", "dcs_code"]
 
 [modes]
 LSB = "00 00"
@@ -81,12 +82,82 @@ set = "14 08 {b:2}"
 table = [[0, -100], [128, 0], [255, 100]]
 
 [item.scope_span]
-label = "Spectrum width"
-kind = "choice"
 options = [["±2.5 kHz", "00 25 00 00 00"], ["±5 kHz", "00 50 00 00 00"], ["±10 kHz", "00 00 01 00 00"], ["±25 kHz", "00 50 02 00 00"], ["±50 kHz", "00 00 05 00 00"], ["±100 kHz", "00 00 10 00 00"], ["±250 kHz", "00 00 25 00 00"], ["±500 kHz", "00 00 50 00 00"]]
 ask = "27 15 00"
 answer = "27 15 00 {c:1} {c:1} {c:1} {c:1} {c:1}"
 set = "27 15 00 {c:1} {c:1} {c:1} {c:1} {c:1}"
+
+[item.b_mode]
+ask = "26 01"
+answer = "26 01 {c:1} {c:1} {*}"
+set = "26 01 {c:1} {c:1}"
+
+[item.filter]
+ask = "26 00"
+answer = "26 00 {?} {?} {c:1}"
+set = "26 00 {c:1} {c:1} {c:1}"
+
+[item.rit_offset]
+range = [-9999, 9999]
+ask = "21 00"
+answer = "21 00 {f+:3}"
+set = "21 00 {f+:3}"
+
+# Behind the switch comes the filter.
+[item.data_mode]
+codes = ["00 00", "01 01"]
+ask = "1A 06"
+answer = "1A 06 {c:1} {*}"
+set = "1A 06 {c:1} {c:1}"
+
+[item.scope_mode]
+options = [["Around the frequency", "00"], ["Between two ends", "01"]]
+ask = "27 14 00"
+answer = "27 14 00 {c:1}"
+set = "27 14 00 {c:1}"
+
+[item.scope_edge]
+options = [["1", "01"], ["2", "02"], ["3", "03"]]
+ask = "27 16 00"
+answer = "27 16 00 {c:1}"
+set = "27 16 00 {c:1}"
+
+[item.scope_hold]
+ask = "27 17 00"
+answer = "27 17 00 {c:1}"
+set = "27 17 00 {c:1}"
+
+[item.scope_reference]
+scale = 0.01
+range = [-20, 20]
+step = 0.5
+ask = "27 19 00"
+answer = "27 19 00 {b+:3}"
+set = "27 19 00 {b+:3}"
+
+[item.scope_speed]
+options = [["Fast", "00"], ["Mid", "01"], ["Slow", "02"]]
+ask = "27 1A 00"
+answer = "27 1A 00 {c:1}"
+set = "27 1A 00 {c:1}"
+
+# The radio transmits what is recorded there.
+[item.voice_memory]
+options = [["Stop", "00"], ["1", "01"], ["2", "02"], ["3", "03"], ["4", "04"], ["5", "05"], ["6", "06"], ["7", "07"], ["8", "08"]]
+set = "28 00 {c:1}"
+sends = true
+
+[item.power_on]
+set = "18 01"
+
+[item.power_off]
+set = "18 00"
+
+# A setting of the menu, by the four digits in the manual.
+[menu]
+ask = "1A 05 {b:2}"
+answer = "1A 05 {b:2} {v}"
+set = "1A 05 {b:2} {v}"
 
 # The spectrum as the radio shows it: on, and sent to us. Off only ends the sending.
 [scope]
