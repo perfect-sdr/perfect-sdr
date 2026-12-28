@@ -18,14 +18,16 @@ pub const KEYS: &str = "#transmit";
 pub const FOLLOW: &str = "#receiver";
 pub const MACROS: &str = "#macros";
 pub const MEMORIES: &str = "#memories";
+pub const RECORDER: &str = "#recorder";
 /// With the group each is in, and what it is called while the layout is changed.
-const PARTS: [(&str, &str, &str); 6] = [
+const PARTS: [(&str, &str, &str); 7] = [
     (KEYS, "Transmit", "Transmit keys"),
     (MODES, "Modes", "All modes"),
     (BANDS, "Bands", "All bands"),
     (MEMORIES, "Saved frequencies", "List of the memories"),
     (MACROS, "Macros", "Buttons of the macros"),
     (FOLLOW, "Receiver of the app", "Follow the receiver"),
+    (RECORDER, "Receiver of the app", "Recorder"),
 ];
 /// Those at the top, which can only be hidden.
 pub const METERS: &str = "#meters";

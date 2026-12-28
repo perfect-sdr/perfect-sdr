@@ -16,8 +16,8 @@ use gpui::{
     Pixels, Point, ScrollDelta, Window, px,
 };
 use perfect_sdr_engine::{
-    Agc, AudioOutput, Connection, Ear, Engine, Format, Gain, Mode as Demodulation, Notch,
-    Processing, RANGE, Recorded, Settings, Side, Status, WEB_PAGE, Window as Shape, is_received,
+    Agc, AudioOutput, Connection, Ear, Engine, Gain, Mode as Demodulation, Notch, Processing,
+    RANGE, Recorded, Settings, Side, Status, WEB_PAGE, Window as Shape, is_received,
     possible_center, usb,
 };
 use perfect_sdr_orbit::Location;
@@ -996,6 +996,7 @@ pub struct Station {
     pub ft8: crate::ft8::Ft8,
     /// What is read from data, see `digital.rs`.
     pub digital: crate::digital::Desk,
+    pub tapes: crate::tapes::Tapes,
     /// What is sent as text, packets and pictures, see `outgoing.rs`.
     pub outgoing: crate::outgoing::Outgoing,
     pub macros: crate::macros::Macros,
@@ -1159,6 +1160,8 @@ pub struct Station {
 pub enum Place {
     Slider(Slider),
     Timeline,
+    /// The picture of the open recording.
+    Tape,
     /// The map that fills the screen of a phone.
     Globe,
     Navigator(usize),
@@ -1198,6 +1201,8 @@ enum Drag {
     BandMap(usize),
     /// Something on the page of the transceiver, see `transceiver/face.rs`.
     Rig,
+    /// The picture of the open recording, from here.
+    Tape(Pixels),
 }
 
 /// The text that was copied, in this app or in another one.
@@ -1372,6 +1377,8 @@ impl Station {
             .chain(transceiver::serve::TEXTS.map(|name| (name, String::new())))
             .chain(crate::bands::texts())
             .chain(crate::favorites::texts())
+            .chain(crate::tapes::TYPED.map(|name| (name, String::new())))
+            .chain([(crate::recorder::REMARK, String::new())])
             .collect(),
             opens_full: crate::windows::starts_full(&start.config),
             whole_screen: start.whole_screen,
@@ -1416,6 +1423,7 @@ impl Station {
             pictures: Default::default(),
             weather: Default::default(),
             digital: Default::default(),
+            tapes: Default::default(),
             outgoing: Default::default(),
             macros: Default::default(),
             morse_large: false,
@@ -1531,6 +1539,8 @@ impl Station {
             .chain(crate::favorites::OPTIONS)
             .chain(crate::digital::OPTIONS)
             .chain(crate::keys::wheel::STEPS)
+            .chain(crate::recorder::OPTIONS)
+            .chain(crate::tapes::OPTIONS)
             .chain(crate::sstv_send::OPTIONS)
             .chain(crate::outgoing::options::OPTIONS)
             .chain([(transceiver::send::DATA_KEY, transceiver::send::DATA_KEYS[0])])
@@ -1935,6 +1945,7 @@ impl Station {
         }
         self.follow_recordings();
         self.follow_contact_sound();
+        self.follow_recorder();
         self.follow_phone();
         self.follow_pictures(cx);
         self.follow_weather(cx);
@@ -2281,10 +2292,11 @@ impl Station {
             }
         }
         let folder = self.recordings_folder();
-        let format = match self.option("Audio format") {
-            "WAV" => Format::Wav,
-            _ => Format::Flac,
-        };
+        let making = self.making(index);
+        self.pause_recording(false);
+        if index == 0 {
+            self.begin_recorder();
+        }
         let problem = match self.current() {
             Some(radio) if !radio.running => "The radio is stopped, there is nothing to record",
             Some(Radio {
@@ -2294,8 +2306,8 @@ impl Station {
             }) => {
                 let _ = engine.take_record_error();
                 match index {
-                    0 => engine.record_sound(Some((folder, format))),
-                    _ => engine.record_signal(Some(folder)),
+                    0 => engine.record_sound_as(Some((folder, making))),
+                    _ => engine.record_signal_as(Some((folder, making))),
                 }
                 self.recording[index] = Some(*device);
                 return;
@@ -3795,6 +3807,7 @@ impl Station {
             Drag::Column(column, from, width) => self.drag_column(column, position.x - from, width),
             Drag::BandMap(map) => self.pull_map(map, position.y),
             Drag::Rig => self.drag_rig(position),
+            Drag::Tape(from) => self.pull_tape(from, position),
             Drag::Scroll(name, from, place) => self.pull_bar(name, place, position.y - from),
             Drag::Level(_, from, floor) => {
                 let moved = f32::from(position.y - from);
@@ -3846,6 +3859,10 @@ impl Station {
         self.dragging = Some(Drag::Globe(position));
     }
 
+    pub fn hold_tape(&mut self, from: Pixels) {
+        self.dragging = Some(Drag::Tape(from));
+    }
+
     /// Something on a card is in the hand.
     pub fn hold_part(&mut self) {
         self.dragging = Some(Drag::Part);
@@ -3877,6 +3894,7 @@ impl Station {
             Some(Drag::Part) => self.drop_part(),
             Some(Drag::BandMap(_)) => self.drop_map(),
             Some(Drag::Rig) => self.let_rig_go(),
+            Some(Drag::Tape(from)) => self.drop_tape(from),
             // The sound follows when the waterfall is where it should be.
             Some(Drag::Time(device, ..)) => {
                 let time = self.radio(device).and_then(|r| r.scope.borrow().past());
@@ -3972,6 +3990,7 @@ impl Station {
                         address::FIND => self.find_address(),
                         crate::phone::NEW | crate::phone::PORT => self.connect_typed(),
                         layouts::NAME => self.save_typed_layout(),
+                        _ if crate::tapes::TYPED.contains(&field) => self.tape_typed(field),
                         cards::NAME => self.card_name_typed(),
                         _ if schedule::FIELDS.contains(&field) => _ = self.add_typed_plan(),
                         _ if crate::country_data::FORM.iter().any(|f| f.0 == field) => {

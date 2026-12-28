@@ -87,6 +87,7 @@ mod public_page;
 mod qo100;
 mod radio_screen;
 mod reader;
+mod recorder;
 mod records;
 mod remote;
 mod remote_page;
@@ -124,6 +125,8 @@ mod sync;
 mod tablet;
 mod tailscale;
 mod talk;
+mod tapes;
+mod tapes_view;
 #[cfg(test)]
 mod test;
 mod theme;

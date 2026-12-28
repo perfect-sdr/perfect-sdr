@@ -421,6 +421,8 @@ pub enum FileWish {
     Recording,
     /// The folder that all devices share.
     SyncFolder,
+    /// A folder for recordings, see `tapes.rs`.
+    TapeFolder(crate::tapes::Way),
     /// For the card editor.
     CardPicture,
     /// The earth, as the ground of the maps.
@@ -481,6 +483,8 @@ pub enum Ask {
     DeleteAway(String),
     /// Somebody who has access to the chosen station.
     RemovePerson(String),
+    DeleteRecordings(Vec<PathBuf>),
+    ResetRecording,
     RemoveCallsign(String),
     /// The one at this place of the list.
     RemoveRotator(usize),
@@ -866,6 +870,21 @@ impl Station {
                 let name = name.map_or("this memory", |m| m.name.as_str());
                 (format!("Delete {name} from the memories?"), "Delete")
             }
+            Some(Ask::DeleteRecordings(paths)) if paths.len() != 1 => (
+                format!(
+                    "Delete {} recordings? They cannot be brought back.",
+                    paths.len()
+                ),
+                "Delete",
+            ),
+            Some(Ask::DeleteRecordings(_)) => (
+                "Delete the selected recording? It cannot be brought back.".into(),
+                "Delete",
+            ),
+            Some(Ask::ResetRecording) => (
+                "Stop and delete what was recorded since you pressed Record?".into(),
+                "Delete",
+            ),
             Some(Ask::DeleteRecording(path)) => {
                 let what = crate::playback::title(&crate::playback::stem(path));
                 (
@@ -1017,6 +1036,8 @@ impl Station {
             Some(Ask::ResetMacros) => self.reset_macros(),
             Some(Ask::DeleteAway(name)) => self.delete_away(&name),
             Some(Ask::RemovePerson(name)) => self.remove_person(&name),
+            Some(Ask::DeleteRecordings(paths)) => self.delete_recordings(&paths),
+            Some(Ask::ResetRecording) => self.reset_recording(),
             Some(Ask::RemoveCallsign(id)) => self.remove_callsign(&id),
             Some(Ask::RemoveRotator(at)) => self.remove_rotator(at),
             Some(Ask::DeleteBandLayout(name)) => self.delete_band_layout(&name),
@@ -1186,9 +1207,10 @@ impl Station {
             | FileWish::RadioMacros
             | FileWish::Read(_)
             | FileWish::Template => choose(Choice::Open),
-            FileWish::SyncFolder | FileWish::PictureFolder | FileWish::OrbitFolder => {
-                choose(Choice::Folder)
-            }
+            FileWish::SyncFolder
+            | FileWish::PictureFolder
+            | FileWish::OrbitFolder
+            | FileWish::TapeFolder(_) => choose(Choice::Folder),
             FileWish::SaveMacros => {
                 let path = std::env::temp_dir().join(self.macros_file_name());
                 self.save_macros_to(&path)?;
@@ -1327,6 +1349,7 @@ impl Station {
             }
             FileWish::OrbitFolder => self.use_orbit_folder(&path),
             FileWish::OrbitText => {}
+            FileWish::TapeFolder(way) => self.use_tape_folder(way, &path),
         }
     }
 
@@ -1484,7 +1507,10 @@ impl Station {
                 })
                 .detach();
             }
-            FileWish::SyncFolder | FileWish::PictureFolder | FileWish::OrbitFolder => {
+            FileWish::SyncFolder
+            | FileWish::PictureFolder
+            | FileWish::OrbitFolder
+            | FileWish::TapeFolder(_) => {
                 let paths = cx.prompt_for_paths(PathPromptOptions {
                     files: false,
                     directories: true,
@@ -1496,6 +1522,9 @@ impl Station {
                     let _ = this.update(cx, |this, cx| {
                         match chosen {
                             Ok(Ok(Some(paths))) => match paths.first() {
+                                Some(path) if let FileWish::TapeFolder(way) = wish => {
+                                    this.use_tape_folder(way, path)
+                                }
                                 Some(path) if wish == FileWish::OrbitFolder => {
                                     this.use_orbit_folder(path)
                                 }

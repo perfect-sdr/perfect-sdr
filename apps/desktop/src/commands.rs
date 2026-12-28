@@ -350,22 +350,59 @@ const TOOLS: &[Tool] = &[
     tool(
         "recordings",
         false,
-        "Lists the recordings of sound and of bands, and plays them. A recording of a band becomes a radio of its own with \
+        "Lists the recordings of sound and of bands with what the files say about themselves, plays and describes them, and \
+         puts them in order. Option \"Sort recordings\" is the order of the list; at most 200 are listed. The switch \"Record \
+         audio\" of the tool set starts a recording. A recording of a band becomes a radio of its own with \
          a receiver that can be tuned and used like any other, but not outside of the band. The other receivers are muted \
          until it is closed. The switch Repeat starts it again at the end.",
         &[
             (
                 "action",
                 "string",
-                "list (default), play, pause, close, or sample, which plays signals the app makes itself, to try it \
-                 without a radio; it begins a moment later",
+                "list (default), play, pause, again (from the start), no_loop, close, or sample, which plays signals the app \
+                 makes itself, to try it without a radio; it begins a moment later. rename (file, name), describe (file, and \
+                 what changes of title, note, callsign, radio), copy and move (file or files, folder), delete (file or files), \
+                 make_folder (name). For a recording that runs: pause_recording, go_on_recording, restart_recording begins \
+                 another file, reset_recording stops it and deletes it",
             ),
             (
                 "file",
                 "string",
-                "Opens this one and plays it: a name from the list, or the path of a WAV or FLAC file",
+                "A name from the list. Without another action it is opened and played; then it can also be the path of a WAV, \
+                 FLAC, Opus or MP3 file",
             ),
+            ("files", "array", "Several names, for copy, move and delete"),
             ("seconds", "number", "Goes to this moment of the recording"),
+            (
+                "loop_from",
+                "number",
+                "Plays only what is between this second and loop_to, again and again",
+            ),
+            ("loop_to", "number", "Default: the end"),
+            (
+                "speed",
+                "number",
+                "0.5 to 2, for a recording of sound; the pitch stays",
+            ),
+            (
+                "find",
+                "string",
+                "Lists only recordings with all of these words",
+            ),
+            (
+                "folder",
+                "string",
+                "Shows this folder inside the main one, or is where copy and move go. Empty for the main one",
+            ),
+            ("name", "string", "The new name for rename and make_folder"),
+            (
+                "title",
+                "string",
+                "For describe. Empty deletes it, as with the next three",
+            ),
+            ("note", "string", "For describe"),
+            ("callsign", "string", "For describe"),
+            ("radio", "string", "For describe"),
         ],
     ),
     tool(
@@ -1786,7 +1823,7 @@ const CHANGED_CONTACT: &[(&str, &str, &str)] = contact_arguments!(
 );
 
 /// The switches that are off at the start; [`ON`] has the others.
-const OFF: [&str; 118] = [
+const OFF: [&str; 119] = [
     crate::digital::history::REPORT,
     crate::digital::alarms::OWN,
     crate::digital::alarms::COUNTRIES,
@@ -1819,6 +1856,7 @@ const OFF: [&str; 118] = [
     crate::keys::wheel::BY_MODE,
     crate::keys::wheel::COARSE,
     crate::knobs::SWITCH,
+    crate::recorder::ONLY_OPEN,
     crate::tailscale::ON,
     crate::sharing::ON,
     crate::sharing::MAY_SEND,
@@ -2511,11 +2549,7 @@ impl Station {
                 return Ok(self.shared_json(&wanted, count));
             }
             "signals" => return self.signals(given),
-            "recordings" => {
-                let (action, file) = (given.text("action")?, given.text("file")?);
-                let seconds = given.number("seconds")?;
-                return self.playback_command(action.as_deref(), file.as_deref(), seconds);
-            }
+            "recordings" => return self.recordings_command(given.0),
             "manage_station" => {
                 let given = Value::Object(given.0.clone());
                 return self.manage_command(&given);

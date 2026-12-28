@@ -1257,6 +1257,12 @@ impl Station {
             };
             all.push(Function::new(name, "Keys and knobs", name, Kind::Do, run));
         }
+        let tapes = self.recorder_functions().into_iter();
+        all.extend(
+            tapes
+                .chain(self.tape_functions())
+                .map(|(name, help, run)| Function::new(name, "Recordings", help, Kind::Do, run)),
+        );
 
         // Whatever programs can set and has not been found yet.
         all.extend(switches().map(|name| match name {

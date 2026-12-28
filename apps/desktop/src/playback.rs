@@ -8,12 +8,12 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
-use std::time::SystemTime;
+use std::time::{Duration, Instant, SystemTime};
 
 use gpui::{Context, Div, div, px, rgb};
 use perfect_sdr_engine::{
-    AudioReceiver, SAMPLE_FREQUENCY, SAMPLE_NAME, Tape, band_in, file_address, has_two_channels,
-    play, sample_recording, seconds_of,
+    AudioReceiver, Facts, SAMPLE_FREQUENCY, SAMPLE_NAME, Tape, band_in, file_address,
+    has_two_channels, play, read_facts, sample_recording, seconds_of, time_of,
 };
 use serde_json::{Value, json};
 
@@ -21,15 +21,20 @@ use crate::config::Remembered;
 use crate::records::FileWish;
 use crate::screen::mhz;
 use crate::station::*;
+use crate::tapes_view::{length_words, line_words};
 use crate::theme::*;
-use crate::words::prelude::*;
+use crate::words::{prelude::*, raw};
 
 pub const REPEAT: &str = "Repeat";
 const PREPARING: &str = "Preparing sample signals\u{2026}";
 /// How far the buttons go, in seconds.
 const JUMP: f64 = 10.0;
 /// More are not listed; the newest come first.
-const LISTED: usize = 200;
+const LISTED: usize = 5000;
+/// The endings of what can be played.
+const ENDINGS: [&str; 5] = ["wav", "flac", "opus", "ogg", "mp3"];
+/// So long new files may be looked at in one go. The others follow with the next refresh.
+const LOOKING: Duration = Duration::from_millis(150);
 
 /// A recording in the folder.
 #[derive(Clone)]
@@ -41,13 +46,17 @@ pub struct Found {
     pub center: Option<f64>,
     /// `None` if it cannot be played.
     pub seconds: Option<f64>,
+    /// What the file says about itself.
+    pub facts: Facts,
+    /// Nobody has looked into it yet.
+    pub unread: bool,
 }
 
 /// What is being played, and what there is to play.
 #[derive(Default)]
 pub struct Player {
     /// The controls of a recording of sound.
-    sound: Option<Tape>,
+    pub(crate) sound: Option<Tape>,
     /// The recording that is played.
     pub path: Option<PathBuf>,
     /// The same as the address of a radio, if it is the recording of a band.
@@ -96,6 +105,7 @@ pub struct Named {
     pub hz: f64,
     /// The mode, or nothing for the recording of a band.
     pub mode: Option<String>,
+    pub start: Option<SystemTime>,
 }
 
 /// Reads a name such as `20261224_040506Z_145800000Hz_NFM`.
@@ -110,6 +120,7 @@ pub fn named(name: &str) -> Option<Named> {
     let hz: f64 = rest.strip_suffix("Hz")?.parse().ok()?;
     let kind = parts.next()?;
     Some(Named {
+        start: time_of(&format!("{day}{time}")),
         day: format!("{}-{}-{}", &day[..4], &day[4..6], &day[6..]),
         time: format!("{}:{}", &time[..2], &time[2..4]),
         hz,
@@ -131,6 +142,11 @@ pub fn title(name: &str) -> String {
     )
 }
 
+/// Whether files with this ending can be played.
+pub fn is_recording(ending: &str) -> bool {
+    ENDINGS.iter().any(|e| e.eq_ignore_ascii_case(ending))
+}
+
 pub fn stem(path: &Path) -> String {
     path.file_stem()
         .unwrap_or_default()
@@ -138,16 +154,17 @@ pub fn stem(path: &Path) -> String {
         .into_owned()
 }
 
-/// The recordings in this folder, the newest first. What is known already is not opened again.
-fn list(folder: &Path, known: &[Found]) -> Vec<Found> {
+/// The recordings in this folder, the newest first. What is known already is not opened again, and no other file is after
+/// `until`.
+fn list(folder: &Path, known: &[Found], until: Instant) -> Vec<Found> {
     let all = [folder.to_path_buf(), folder.join(crate::away::FETCHED)];
     let entries = all.iter().filter_map(|f| std::fs::read_dir(f).ok());
     let entries = entries.flatten().flatten();
     let mut files: Vec<(SystemTime, u64, PathBuf)> = entries
         .filter(|e| {
             let path = e.path();
-            let ending = path.extension().unwrap_or_default().to_ascii_lowercase();
-            ending == "wav" || ending == "flac"
+            let ending = path.extension().unwrap_or_default();
+            is_recording(&ending.to_string_lossy())
         })
         .filter_map(|e| {
             let about = e.metadata().ok().filter(|m| m.is_file())?;
@@ -156,18 +173,26 @@ fn list(folder: &Path, known: &[Found]) -> Vec<Found> {
         .collect();
     files.sort_by(|a, b| b.cmp(a));
     files.truncate(LISTED);
+    let known: HashMap<&Path, &Found> = known.iter().map(|f| (f.path.as_path(), f)).collect();
     let look = |(changed, size, path): (SystemTime, u64, PathBuf)| {
-        let same = |f: &&Found| f.path == path && f.changed == changed && f.size == size;
-        if let Some(known) = known.iter().find(same) {
-            return known.clone();
+        let same = |f: &&&Found| !f.unread && f.changed == changed && f.size == size;
+        if let Some(known) = known.get(path.as_path()).filter(same) {
+            return (*known).clone();
         }
-        let band = band_in(&path).ok();
+        let unread = Instant::now() >= until;
+        let band = (!unread).then(|| band_in(&path).ok()).flatten();
+        let seconds = || (!unread).then(|| seconds_of(&path).ok()).flatten();
         Found {
             center: band.map(|b| b.center),
-            seconds: band.map(|b| b.seconds).or_else(|| seconds_of(&path).ok()),
+            seconds: band.map(|b| b.seconds).or_else(seconds),
+            facts: match unread {
+                true => Facts::default(),
+                false => read_facts(&path).unwrap_or_default(),
+            },
             path,
             changed,
             size,
+            unread,
         }
     };
     files.into_iter().map(look).collect()
@@ -242,6 +267,7 @@ impl Station {
             self.player.sound = Some(tape);
         }
         self.player.path = Some(path.to_path_buf());
+        self.look_at_tape(path);
         for rx in &mut self.receivers {
             if rx.device != PLAYED && !rx.muted {
                 rx.set_muted(true);
@@ -252,9 +278,9 @@ impl Station {
         Ok(())
     }
 
-    /// Whether the name says the frequency. Without it, a file with two channels is music.
+    /// Whether the name or the file says the frequency. Without it, a file with two channels is music.
     fn player_knows_band(&self, path: &Path) -> bool {
-        stem(path).contains("Hz")
+        stem(path).contains("Hz") || read_facts(path).is_ok_and(|f| f.frequency.is_some())
     }
 
     /// How the radios are arranged without the recording that is played.
@@ -278,6 +304,7 @@ impl Station {
             self.choose_again(choices);
         }
         self.player.path = None;
+        self.leave_tape();
         self.player.address.clear();
         for id in std::mem::take(&mut self.player.silenced) {
             if let Some(rx) = self.receivers.iter_mut().find(|r| r.id == id) {
@@ -293,19 +320,19 @@ impl Station {
             tape.set_repeat(self.is_on(REPEAT) || self.plays_sample());
         }
         self.follow_sample();
+        self.follow_tapes();
         // Its radio was closed like any other.
         if self.player.path.is_some() && self.player.sound.is_none() && self.radio(PLAYED).is_none()
         {
             self.close_recording();
         }
-        if (self.shows_recordings() || self.opened() == Some(Dialog::Recordings))
-            && self.ticks.is_multiple_of(40)
-        {
+        let more = self.player.found.iter().any(|f| f.unread);
+        if self.sees_recordings() && (more || self.ticks.is_multiple_of(40)) {
             self.list_recordings();
         }
         self.follow_manage();
         self.watch_power();
-        let looks = self.shows_recordings()
+        let looks = self.sees_recordings()
             || self.manages()
             || matches!(
                 self.opened(),
@@ -360,17 +387,16 @@ impl Station {
         self.list_recordings();
     }
 
-    fn shows_recordings(&self) -> bool {
-        self.dialog == Some(Dialog::Recordings) || self.has_recordings_page()
+    /// Whether the list of the recordings is open, on whatever device.
+    pub fn sees_recordings(&self) -> bool {
+        self.dialog == Some(Dialog::Recordings)
+            || self.has_recordings_page()
+            || self.opened() == Some(Dialog::Recordings)
     }
 
     /// Deletes a file from the list for good.
     pub fn delete_recording(&mut self, path: &Path) -> Result<String, String> {
-        let fresh = |f: &Found| f.changed.elapsed().is_ok_and(|e| e.as_secs() < 10);
-        let grows = self.player.found.iter().any(|f| f.path == path && fresh(f));
-        if grows && self.recording.iter().any(Option::is_some) {
-            return Err("This is being recorded now. Stop it first".into());
-        }
+        self.may_change(path)?;
         if self.player.path.as_deref() == Some(path) {
             self.close_recording();
         }
@@ -380,7 +406,10 @@ impl Station {
     }
 
     pub fn list_recordings(&mut self) {
-        self.player.found = list(&self.recordings_folder(), &self.player.found);
+        self.look_for_folders();
+        let until = Instant::now() + LOOKING;
+        self.player.found = list(&self.folder_shown(), &self.player.found, until);
+        self.forget_missing();
     }
 
     pub fn show_recordings(&mut self) {
@@ -431,7 +460,12 @@ impl Station {
     }
 
     fn playing_title(&self) -> Option<String> {
-        self.player.path.as_deref().map(|p| title(&stem(p)))
+        let path = self.player.path.as_deref()?;
+        let facts = self.tapes.facts();
+        Some(match facts.title.is_empty() {
+            true => title(&stem(path)),
+            false => raw(&facts.title).to_string(),
+        })
     }
 
     pub fn try_recording(&mut self, path: &Path) {
@@ -447,64 +481,66 @@ impl Station {
 
     /// The window with the recordings.
     pub fn recording_list(&self, cx: &mut Context<Self>) -> Div {
-        let lines = self.player.found.iter().enumerate().map(|(i, found)| {
+        let shown = self.tapes_shown();
+        let count = shown.len();
+        let lines = shown.into_iter().take(self.tapes.lines).enumerate();
+        let lines = lines.map(|(i, found)| {
             let on = self.player.path.as_ref() == Some(&found.path);
             let path = found.path.clone();
-            let length = found.seconds.map_or("Cannot be played".into(), time_text);
+            let marking = self.tapes.marking;
+            let marked = self.tapes.marked.contains(&found.path);
+            let (name, about) = line_words(found);
+            let day = date_at(found.begun());
             row()
                 .flex_none()
-                .h(px(either(52.0, 34.0)))
+                .h(px(either(58.0, 42.0)))
                 .gap(px(10.0))
                 .border_b_1()
                 .border_color(rgb(hue().line))
                 .whitespace_nowrap()
+                .children(self.mark_of(found))
                 .child(
-                    div()
+                    column()
                         .flex_1()
                         .min_w_0()
-                        .map(|d| match phone() {
-                            true => d.whitespace_normal(),
-                            false => d.truncate(),
-                        })
-                        .child(title(&stem(&found.path))),
+                        .child(div().truncate().child(name))
+                        .child(dim(format!("{day}, {about}")).truncate()),
                 )
                 .child(
                     row()
-                        .w(px(either(74.0, 110.0)))
                         .flex_none()
                         .justify_end()
                         .text_color(rgb(hue().text_soft))
-                        .child(length),
+                        .child(length_words(found)),
                 )
                 .child(
-                    row()
-                        .when(phone(), |d| d.hidden())
-                        .w(px(70.0))
-                        .flex_none()
-                        .justify_end()
-                        .text_color(rgb(hue().text_dim))
-                        .child(size_text(found.size)),
-                )
-                .child(
-                    button(("play file", i), if on { "Close" } else { "Play" }, on)
-                        .w(px(66.0))
-                        .flex_none()
-                        .on_click(Self::act(cx, move |s| match on {
-                            true => s.close_recording(),
-                            false => s.try_recording(&path),
-                        })),
+                    match marking {
+                        true => button(("play file", i), "Select", marked),
+                        false => button(("play file", i), if on { "Close" } else { "Play" }, on),
+                    }
+                    .w(px(76.0))
+                    .flex_none()
+                    .on_click(Self::act(cx, move |s| s.touch_tape(&path))),
                 )
         });
         let lines = lines.map(gpui::IntoElement::into_any_element);
         let own: Vec<_> = lines.collect();
-        let lines = self.away_lines(cx).unwrap_or(own);
-        let none = lines.is_empty();
-        let folder = self.recordings_folder();
+        let away = self.away_lines(cx);
+        let is_own = away.is_none();
+        let lines = away.unwrap_or(own);
+        let none = lines.is_empty().then(|| {
+            self.nothing_found()
+                .unwrap_or("There are no recordings yet. Record sound or spectrum first.")
+        });
+        let folder = self.folder_shown();
+        let open = is_own && self.player.path.is_some() && self.tapes.details;
+        let details = open.then(|| self.tape_about(cx).py(px(8.0)));
         column()
             .px(px(14.0))
             .py(px(10.0))
             .gap(px(8.0))
             .children(self.place_choice(cx))
+            .children(is_own.then(|| self.tape_tools(cx)))
             .child(
                 self.scrolls(
                     "recordings",
@@ -513,12 +549,10 @@ impl Station {
                         .flex_1()
                         .min_h_0()
                         .overflow_y_scroll()
+                        .children(details)
                         .children(lines)
-                        .when(none, |d| {
-                            d.child(dim(
-                                "There are no recordings yet. Record sound or spectrum first.",
-                            ))
-                        }),
+                        .children(none.map(dim))
+                        .children(is_own.then(|| self.more_tapes(count, cx)).flatten()),
                     cx,
                 ),
             )
@@ -579,7 +613,22 @@ impl Station {
             column()
                 .flex_none()
                 .gap(px(6.0))
-                .child(div().truncate().children(self.playing_title()))
+                .child(
+                    row()
+                        .gap(px(8.0))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .truncate()
+                                .children(self.playing_title()),
+                        )
+                        .child(
+                            button("tape details", "Details", self.tapes.details)
+                                .on_click(Self::act(cx, |s| s.tapes.details = !s.tapes.details)),
+                        ),
+                )
+                .child(self.tape_picture(44.0, cx))
                 .children(above)
                 .child(
                     row()
@@ -589,7 +638,8 @@ impl Station {
                         .child(press("Forward 10 s", false, Self::play_forward, cx))
                         .children(between)
                         .child(press(REPEAT, self.is_on(REPEAT), |s| s.toggle(REPEAT), cx)),
-                ),
+                )
+                .child(self.tape_deeds(cx)),
         )
     }
 
@@ -606,57 +656,9 @@ impl Station {
             "position_seconds": whole(tape.position()),
             "length_seconds": whole(tape.length()),
             "repeat": self.is_on(REPEAT) || self.plays_sample(),
+            "loop_seconds": tape.looped().map(|(a, b)| [whole(a), whole(b)]),
+            "speed": tape.speed(),
         })
-    }
-
-    pub fn playback_command(
-        &mut self,
-        action: Option<&str>,
-        file: Option<&str>,
-        seconds: Option<f64>,
-    ) -> Result<Value, String> {
-        if let Some(file) = file {
-            // A name from the list, or a path.
-            self.open_recording(&self.recordings_folder().join(file))?;
-            if let Some(tape) = self.tape().filter(|_| action == Some("pause")) {
-                tape.set_paused(true);
-            }
-        }
-        if let Some(seconds) = seconds {
-            // The engine of a band that was just opened begins in a moment.
-            let tape = self.tape().ok_or("Nothing is played yet; try again")?;
-            tape.go_to(seconds);
-        }
-        match action {
-            None | Some("list") => {}
-            Some("play" | "pause") if file.is_some() => {}
-            Some(way @ ("play" | "pause")) => self
-                .tape()
-                .ok_or("No recording is open")?
-                .set_paused(way == "pause"),
-            Some("close") => self.close_recording(),
-            Some("sample") => self.play_sample(),
-            Some(_) => return Err("action must be list, play, pause, close or sample".into()),
-        }
-        self.list_recordings();
-        let files: Vec<Value> = self
-            .player
-            .found
-            .iter()
-            .map(|f| {
-                json!({
-                    "file": f.path.file_name().unwrap_or_default().to_string_lossy(),
-                    "seconds": f.seconds.map(f64::round),
-                    "center_hz": f.center,
-                    "bytes": f.size,
-                })
-            })
-            .collect();
-        Ok(json!({
-            "playing": self.playback_state(),
-            "folder": self.recordings_folder(),
-            "files": files,
-        }))
     }
 }
 

@@ -330,7 +330,26 @@ fn all_items(page: &str, way: &str) -> Vec<(&'static str, Item)> {
         "Recording" => {
             vec![
                 ("Folder", Text("")),
-                ("Audio format", Options),
+                (
+                    "Find the folder",
+                    State(
+                        |_| String::new(),
+                        |_| {
+                            let choose: Deed = ("Choose", |s| {
+                                s.choose_tape_folder(crate::tapes::Way::Record)
+                            });
+                            // There all recordings are where the app Files shows them.
+                            (!cfg!(target_os = "ios")).then_some(choose)
+                        },
+                    ),
+                ),
+                (crate::recorder::FORMAT, Options),
+                (crate::recorder::BITS, Options),
+                (crate::recorder::WIDTH, Options),
+                (crate::recorder::MINUTES, Options),
+                (crate::recorder::SIZE, Options),
+                (crate::recorder::ONLY_OPEN, Check),
+                (crate::recorder::REMARK, Text("")),
                 (rewind::LEAD, Options),
                 (rewind::KEEP, Options),
                 (passes::EVERY, Check),
@@ -1349,7 +1368,11 @@ dim(crate::phone::KINDS)
             crate::forecast::NOISE => &crate::forecast::NOISES,
             "Map band" => return BANDS.iter().map(|b| b.name).collect(),
             "Lowest pass" => &["0°", "10°", "20°", "40°"],
-            "Audio format" => &["WAV", "FLAC"],
+            _ if let Some(all) =
+                crate::recorder::entries(name).or_else(|| crate::tapes::entries(name)) =>
+            {
+                return all;
+            }
             rewind::KEEP => rewind::KEEP_CHOICES,
             rewind::LEAD => rewind::LEAD_CHOICES,
             transmit::LONGEST => &["1 min", "3 min", "10 min"],

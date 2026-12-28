@@ -39,6 +39,7 @@ mod programs;
 mod radio;
 mod radios;
 mod reader;
+mod recordings;
 mod remote;
 mod rig_macros;
 mod rig_screen;

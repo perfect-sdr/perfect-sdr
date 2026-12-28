@@ -6,38 +6,13 @@ use gpui::{Context, Div, div, px, rgb};
 
 use super::*;
 use crate::phone::log::day_words;
-use crate::playback::{self, Found, size_text, stem, time_text};
+use crate::playback::{self, stem, time_text};
 use crate::records::FileWish;
 use crate::schedule::{DATE, FREQUENCY, LENGTH, MODE, RECORD, REPEAT, START};
 use crate::screen::mhz;
+use crate::tapes;
+use crate::tapes_view::{length_words, line_words};
 use crate::words::prelude::*;
-
-/// Day, name and what else there is to say about it.
-fn words(found: &Found) -> (String, String, String) {
-    let size = size_text(found.size);
-    let changed = found.changed.duration_since(std::time::UNIX_EPOCH);
-    let changed = changed.map_or(0.0, |d| d.as_secs_f64());
-    let name = playback::title(&stem(&found.path));
-    // "2026-12-24 04:05 UTC, 145.8000 MHz NFM"
-    let told = name.split_once(" UTC, ").and_then(|(when, what)| {
-        let (day, time) = when.split_once(' ')?;
-        Some((day.to_string(), what.to_string(), time.to_string()))
-    });
-    let kind = |sound| {
-        if found.center.is_some() {
-            "spectrum"
-        } else {
-            sound
-        }
-    };
-    match told {
-        Some((day, what, time)) => {
-            let what = what.trim_end_matches(" band").to_string();
-            (day, what, format!("{time}, {}, {size}", kind("sound")))
-        }
-        None => (date_at(changed), name, format!("{}, {size}", kind("sound"))),
-    }
-}
 
 impl Station {
     pub(super) fn recordings_screen(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
@@ -94,9 +69,18 @@ impl Station {
     fn recordings_card(&self, cx: &mut Context<Self>) -> Div {
         let mut lines: Vec<AnyElement> = Vec::new();
         let mut last = String::new();
-        for (i, found) in self.player.found.iter().enumerate() {
-            let (day, name, about) = words(found);
-            if day != last {
+        let shown = self.tapes_shown();
+        let count = shown.len();
+        // In another order the days would come again and again.
+        let by_day = matches!(self.option(tapes::SORT), tapes::NEWEST | "Oldest first");
+        for (i, found) in shown.into_iter().take(self.tapes.lines).enumerate() {
+            let (name, about) = line_words(found);
+            let day = date_at(found.begun());
+            let about = match by_day {
+                true => about,
+                false => format!("{day}, {about}"),
+            };
+            if by_day && day != last {
                 lines.push(
                     above(day_words(&day, now()))
                         .pt(px(tight(9.0)))
@@ -105,25 +89,26 @@ impl Station {
                 last = day;
             }
             let on = self.player.path.as_ref() == Some(&found.path);
+            let marked = self.tapes.marked.contains(&found.path);
             let path = found.path.clone();
-            let length = found.seconds.map_or("Cannot be played".into(), time_text);
             lines.push(
                 line()
                     .id(("recording", i))
                     .px(px(tight(10.0)))
                     .cursor_pointer()
                     .when(on, |d| d.bg(rgb(hue().button)).rounded(px(tight(10.0))))
+                    .when(marked, |d| d.pressed(true))
+                    .children(self.mark_of(found))
                     .child(two_lines(name, about))
-                    .child(dim(length).flex_none())
-                    .on_click(Self::act(cx, move |s| match on {
-                        true => s.close_recording(),
-                        false => s.try_recording(&path),
-                    }))
+                    .child(dim(length_words(found)).flex_none())
+                    .on_click(Self::act(cx, move |s| s.touch_tape(&path)))
                     .into_any_element(),
             );
         }
+        lines.extend(self.more_tapes(count, cx).map(|m| m.into_any_element()));
         if lines.is_empty() {
             let text = match desk() {
+                _ if let Some(text) = self.nothing_found() => text,
                 true => "There are no recordings yet. Press Record while you listen to make one.",
                 false => "There are no recordings yet. Touch REC while you listen to make one.",
             };
@@ -169,12 +154,13 @@ impl Station {
         card()
             .flex_none()
             .min_h_0()
-            .pt(px(2.0))
-            .gap(px(0.0))
+            .pt(px(tight(10.0)))
+            .gap(px(tight(6.0)))
             .children(
                 self.place_choice(cx)
                     .map(|c| c.flex_none().py(px(tight(8.0)))),
             )
+            .children(is_own.then(|| self.tape_tools(cx)))
             .child(self.scrolls("recordings", list, cx))
     }
 
@@ -187,10 +173,15 @@ impl Station {
             )));
         };
         let found = self.player.found.iter().find(|f| f.path == *path);
-        let (name, about) = match found.map(words) {
-            Some((day, name, about)) => (name, format!("{}, {about}", day_words(&day, now()))),
+        let (name, about) = match found {
+            Some(found) => {
+                let (name, about) = line_words(found);
+                let day = day_words(&date_at(found.begun()), now());
+                (name, format!("{day}, {about}"))
+            }
             None => (playback::title(&stem(path)), String::new()),
         };
+        let band = self.radio(PLAYED);
         let title = row()
             .flex_none()
             .h(px(tight(52.0)))
@@ -199,7 +190,12 @@ impl Station {
             .gap(px(tight(10.0)))
             .rounded(px(tight(14.0)))
             .bg(rgb(hue().panel))
-            .child(bold(name).flex_none().text_color(rgb(hue().text_strong)))
+            .child(
+                bold(name)
+                    .min_w_0()
+                    .truncate()
+                    .text_color(rgb(hue().text_strong)),
+            )
             .child(
                 dim(about)
                     .flex_1()
@@ -207,21 +203,32 @@ impl Station {
                     .truncate()
                     .text_size(px(small())),
             )
+            .children(band.map(|_| {
+                chip("details", "Details", self.tapes.details)
+                    .on_click(Self::act(cx, |s| s.tapes.details = !s.tapes.details))
+            }))
             .child(chip("close", "Close", false).on_click(Self::act(cx, Self::close_recording)));
-        let band = self.radio(PLAYED);
         let signal = match band {
-            Some(radio) => self
+            Some(radio) if !self.tapes.details => self
                 .pane(radio, true, cx)
                 .flex_1()
                 .min_h_0()
                 .into_any_element(),
-            None => card()
-                .flex_1()
-                .items_center()
-                .justify_center()
-                .child(icon("sound", wide(72.0), hue().mark))
-                .child(dim("This is a recording of sound."))
-                .into_any_element(),
+            // The fields are for reading and typing, so they do not get wider than a line of text.
+            _ => {
+                let about = column()
+                    .id("about the recording")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .pr(px(tight(8.0)))
+                    .child(self.tape_about(cx).w_full().max_w(px(640.0)));
+                card()
+                    .flex_1()
+                    .min_h_0()
+                    .child(self.scrolls("about the recording", about, cx))
+                    .into_any_element()
+            }
         };
         let paused = tape.is_paused();
         let again = self.is_on(playback::REPEAT);
@@ -288,8 +295,10 @@ impl Station {
             card()
                 .flex_none()
                 .gap(px(tight(6.0)))
+                .child(self.tape_picture(tight(64.0), cx))
                 .child(place)
-                .child(buttons),
+                .child(buttons)
+                .child(self.tape_deeds(cx)),
         )
     }
 
@@ -361,31 +370,5 @@ impl Station {
                 .text_size(px(small()))
                 .line_height(px(wide(18.0))),
             )
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::time::{Duration, UNIX_EPOCH};
-
-    #[test]
-    fn says_what_a_recording_is() {
-        let found = |name: &str, center| Found {
-            path: name.into(),
-            changed: UNIX_EPOCH + Duration::from_secs(1_798_200_000),
-            size: 1000,
-            center,
-            seconds: Some(3.0),
-        };
-        let (day, name, about) = words(&found("20261224_040506Z_145800000Hz_NFM.wav", None));
-        assert_eq!(
-            (day.as_str(), name.as_str(), about.as_str()),
-            ("2026-12-24", "145.8000 MHz NFM", "04:05, sound, 1 kB")
-        );
-        let (_, name, about) = words(&found("20261224_040506Z_137900000Hz_IQ.wav", Some(1.0)));
-        assert_eq!(name, "137.9000 MHz");
-        assert!(about.contains("spectrum"));
-        assert_eq!(words(&found("own.wav", None)).1, "own");
     }
 }

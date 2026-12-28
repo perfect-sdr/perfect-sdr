@@ -127,6 +127,7 @@ fn is_kept(name: &str) -> bool {
         && !cards::TYPED.contains(&name)
         && !crate::cluster::filters::TYPED.contains(&name)
         && !crate::cluster::deeds::TYPED.contains(&name)
+        && !crate::tapes::TYPED.contains(&name)
         && !crate::log_tools::TYPED.contains(&name)
         && !crate::digital::contact::TYPED.contains(&name)
         && !crate::macros::TYPED.contains(&name)

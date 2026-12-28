@@ -60,7 +60,7 @@ pub fn iso(time: SystemTime) -> String {
 }
 
 /// Reads it, or a part of it such as `2026-12-24`.
-fn time_of(text: &str) -> Option<SystemTime> {
+pub fn time_of(text: &str) -> Option<SystemTime> {
     let digits: Vec<i64> = text
         .bytes()
         .filter(u8::is_ascii_digit)

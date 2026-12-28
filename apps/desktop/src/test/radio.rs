@@ -74,7 +74,7 @@ fn receiver(state: &Value) -> &Value {
     all.find(|r| r["selected"] == true).unwrap_or(&Value::Null)
 }
 
-fn connected(cx: &mut TestAppContext) -> Running {
+pub(super) fn connected(cx: &mut TestAppContext) -> Running {
     let mut app = Running::start(cx, Device::Computer);
     app.call("radio", json!({"action": "connect", "radio": radio()}));
     app.call("radio", json!({"center_hz": STATION}));
@@ -87,7 +87,7 @@ fn connected(cx: &mut TestAppContext) -> Running {
     app
 }
 
-fn files(folder: &Path) -> Vec<PathBuf> {
+pub(super) fn files(folder: &Path) -> Vec<PathBuf> {
     let all = std::fs::read_dir(folder).into_iter().flatten().flatten();
     all.map(|f| f.path()).collect()
 }

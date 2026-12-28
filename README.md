@@ -690,14 +690,22 @@ The app collects no data about you. What it stores and what it loads: [docs/priv
   to this part of the band.
 - **Play back**: The Recordings screen lists your recordings. Sound is just played. A recording of the spectrum becomes a radio
   of its own, whose receiver you can tune inside the recorded band, with any mode and filter. Recordings of other programs work
-  too if their name has the frequency, such as `145800000Hz`, and their sample rate is a multiple of 240,000.
+  too if their name has the frequency, such as `145800000Hz`, and their sample rate is a multiple of 240,000. Sound can be WAV,
+  FLAC, Opus or MP3.
+- **A part again and again**: pull over the picture of the sound to repeat a part, or press From here and To here while it plays. Sound
+  also plays at half to twice the speed with the same pitch.
+- **Facts in the file**: each recording says its frequency, mode, time, radio, your callsign and a note, and other players show them.
+  Details changes the title, the note, the callsign, the radio and the name of the file.
+- **Tidy up**: find recordings by any of these words, sort them, make folders, and copy, move or delete several at once with Select.
 - **Without a radio**: Try sample signals on the start page plays four signals that the app makes itself.
 - **Calibrate**: sticks are often a little off frequency. Tune to a signal whose frequency you know, type it in Settings, Radios and correction
   and press Calibrate, or enter the correction in ppm. Each radio has its own.
 - **Sound**: Settings, Sound chooses the speaker, with a test sound, the level of both sides, a main volume, filters against hum
   and hiss, the same sound in both ears, left and right swapped, and how much sound is kept in reserve against gaps. If the
   chosen speaker is unplugged, the system default plays until it is back.
-- **Recording**: Audio records the sound of the selected radio as FLAC or WAV, no matter how loud it is played. Spectrum records
+- **Recording**: Audio records the sound of the selected radio as FLAC, WAV, Opus or MP3, no matter how loud it is played. Settings, Recording
+  chooses the quality and the bandwidth, begins a new file after some time or size, and can leave out what the squelch hides. Pause,
+  Restart and Reset are on the Recordings screen and on the page Radio of the transceiver. Spectrum records
   everything the radio receives as a WAV file with I and Q, about 10 MB per second at 2.4 MHz; when the radio moves to another
   part of the band, a new file begins. The files are in `Perfect SDR` in the music folder, which can be changed in Settings,
   Recording. Above 4 GB they are RF64 files, which not every program reads.

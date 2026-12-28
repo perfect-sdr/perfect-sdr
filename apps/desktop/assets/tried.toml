@@ -41,6 +41,13 @@ about = "Real stations, also from the time before the button was pressed."
 page = "features/recording"
 
 [[feature]]
+group = "Listening"
+name = "Recordings with facts, loops and folders"
+proven = false
+about = "MP3 and Opus files, what was heard written into the file, a part again and again, and slow playing. Only heard with made-up signals."
+page = "features/recording"
+
+[[feature]]
 group = "Receiving"
 name = "Scanning, measuring and identifying"
 proven = true

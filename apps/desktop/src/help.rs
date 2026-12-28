@@ -750,10 +750,6 @@ const TEXTS: &[(&str, &str)] = &[
         "Where recordings are saved: a folder in your music folder, or a full path.",
     ),
     (
-        "Audio format",
-        "WAV is the simplest. FLAC is smaller with the same quality.",
-    ),
-    (
         "Record every pass",
         "Records every pass that gets as high as Lowest pass says. The ticks in the list of passes then leave out single ones. Weather satellites are only recorded as spectrum, because their pictures are too wide for the sound.",
     ),
@@ -1682,6 +1678,10 @@ static BY_KEY: LazyLock<HashMap<&str, &str>> = LazyLock::new(|| {
         crate::favorites::HELP,
         crate::keys::HELP,
         crate::knobs::HELP,
+        crate::recorder::HELP,
+        crate::tapes::HELP,
+        crate::recorder::HELP,
+        crate::tapes::HELP,
     ];
     let all = parts
         .iter()

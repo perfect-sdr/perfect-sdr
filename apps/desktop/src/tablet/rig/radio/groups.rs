@@ -9,7 +9,9 @@ use perfect_sdr_rig::{Control, Kind};
 use super::*;
 use crate::screen::paint_slider;
 use crate::transceiver::face::{List, label_of};
-use crate::transceiver::layout::{BANDS, FOLLOW, Item, KEYS, MACROS, MEMORIES, MODES, Own, Style};
+use crate::transceiver::layout::{
+    BANDS, FOLLOW, Item, KEYS, MACROS, MEMORIES, MODES, Own, RECORDER, Style,
+};
 use crate::transceiver::panel::shown;
 
 /// Things of the same kind that stand together.
@@ -80,6 +82,7 @@ impl Station {
                 BANDS => lines(self.rig_bands().len(), 4),
                 MODES => lines(portrait.modes.len(), 4),
                 MEMORIES => tight(400.0),
+                RECORDER => tight(100.0),
                 MACROS => lines(self.macros_here().iter().filter(|m| m.1.button).count(), 3),
                 _ => tight(150.0),
             },
@@ -109,6 +112,7 @@ impl Station {
             MODES => Some(self.rig_mode_buttons(cx)?),
             MACROS => Some(self.rig_macro_buttons(cx)?),
             MEMORIES => Some(self.memories_of_radio(cx)),
+            RECORDER => (!self.receivers.is_empty()).then(|| div().child(self.recorder_strip(cx))),
             FOLLOW => Some(self.rig_and_receiver(cx)),
             _ => None,
         };

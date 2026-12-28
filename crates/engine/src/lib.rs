@@ -59,7 +59,7 @@ pub use digital::{Again, Announced, Digital, DigitalReading, HeardPacket, Work a
 use digital::{Found, Readers};
 use examine::Examiner;
 pub use examine::{Examination, Examined, Progress};
-pub use facts::{Facts, read_facts, write_facts};
+pub use facts::{Facts, iso, read_facts, time_of, write_facts};
 use file::{Early, Place, Recorder};
 pub use file::{Format, Making, Recorded};
 use history::{Block, History, Past, Replay, value};
