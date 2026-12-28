@@ -459,19 +459,22 @@ fn shares_a_station_and_takes_over_the_band(cx: &mut TestAppContext) {
         s["radios"].to_string().contains("SpyServer")
     });
     app.call("receiver", json!({"frequency_hz": 435e6, "mode": "NFM"}));
-    let said = (0..100).any(|_| {
-        app.wait(0.1);
-        app.look(|s| {
-            s.notice
-                .as_ref()
-                .is_some_and(|n| n.0.starts_with("Other moves"))
-        })
-    });
-    assert!(said, "nothing is said about the other device");
     let used = app.call("remote_stations", json!({"search": false}))["in_use"][0].clone();
     assert_eq!(used["band_moved_by"], "Other");
     assert_eq!(used["radios"].as_array().unwrap().len(), 2, "{used}");
-    app.look(Station::press_notice);
+    let said = (0..100).any(|_| {
+        app.wait(0.1);
+        // Pressed at once, before another message takes its place.
+        app.look(|s| {
+            let words = s.notice.as_ref().map(|n| n.0.clone());
+            let is_it = words.is_some_and(|w| w.starts_with("Other moves"));
+            if is_it {
+                s.press_notice();
+            }
+            is_it
+        })
+    });
+    assert!(said, "nothing is said about the other device");
     let moved = (0..100).any(|_| {
         app.wait(0.1);
         (other.status().settings.center - 435e6).abs() < 2e6
@@ -754,7 +757,8 @@ fn shows_what_the_station_has_recorded(cx: &mut TestAppContext) {
         app.call("station_recordings", iss);
         let told_passes = until(&mut app, "no pass is planned", &|t| {
             let plans = t["now"]["plans"].as_array().unwrap();
-            plans.len() == 1 && plans[0]["next"].is_number()
+            let is_it = |p: &Value| p["when"]["satellite"] == 25544 && p["next"].is_number();
+            plans.len() == 1 && is_it(&plans[0])
         });
         let plan = &told_passes["now"]["plans"][0];
         assert_eq!(plan["when"]["satellite"], 25544, "{plan}");
