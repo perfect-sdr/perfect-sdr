@@ -47,7 +47,7 @@ function say(text, seconds = 0) {
   if (seconds) noticed = setTimeout(show, seconds * 1000);
 }
 
-const wide = (hz) => hz >= 1000 ? +(hz / 1000).toFixed(hz < 10000 ? 1 : 0) + " kHz" : Math.round(hz) + " Hz";
+const wide = (hz) => hz >= 1000 ? +(hz / 1000).toFixed(1) + " kHz" : Math.round(hz) + " Hz";
 const told = (db) => strength(db, wish.frequency, station?.bands[band].is_measured);
 const width = () => wish.width ?? MODES[wish.mode].width[0];
 const isIn = (hz) => hz >= state.low && hz <= state.high;
