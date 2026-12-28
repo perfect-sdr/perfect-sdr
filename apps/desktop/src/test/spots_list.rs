@@ -5,7 +5,7 @@
 use std::time::{Duration, Instant};
 
 use gpui::{Modifiers, MouseButton, TestAppContext, point, px};
-use perfect_sdr_cluster::{Level, Program, Spot, Thing, Wants, read_line};
+use perfect_sdr_cluster::{Level, Member, Program, Spot, Thing, Wants, read_line};
 use serde_json::{Value, json};
 
 use super::spots::{connected, hears, known, service, waits};
@@ -736,4 +736,45 @@ fn other_programs_hear_more_about_a_spot(cx: &mut TestAppContext) {
     app.call("spots", json!({"action": "remove", "call": "Q5ABC"}));
     let gone: Value = app.call("spots", json!({}));
     assert_eq!(gone["known"], 3);
+}
+
+/// The lists of members and the callbook know more about a station than its spot says.
+#[gpui::test]
+fn members_and_states_come_into_the_list(cx: &mut TestAppContext) {
+    let mut app = open(cx, Device::Computer);
+    let state = |s: &Station, call: &str| s.facts(&the(s, call)).state.clone();
+    let (users, _asked) = service("Q1DX,2026-01-02,10:00:00\r\n".into());
+    app.look(|s| {
+        let spot = the(s, "Q1DX");
+        assert_eq!(s.is_member(&s.facts(&spot), Member::Lotw), None);
+        s.members.server = Some(users);
+        s.load_roll(perfect_sdr_entity::Roster::Lotw).unwrap();
+    });
+    waits(&mut app, "the list", |app| {
+        let is_in = app.look(|s| s.is_member(&s.facts(&the(s, "Q1DX")), Member::Lotw));
+        is_in.filter(|m| *m)
+    });
+    app.look(|s| {
+        assert_eq!(
+            s.is_member(&s.facts(&the(s, "Q5ABC")), Member::Lotw),
+            Some(false)
+        );
+        assert!(!s.lists_not_here().contains(&"LoTW"));
+        s.load_filters("[[filters]]\ntitle = \"Users\"\nmembers = \"LoTW\"\n");
+        s.use_spot_filter("Users");
+    });
+    assert_eq!(calls(&mut app), ["Q1DX"]);
+
+    assert_eq!(app.look(|s| state(s, "Q1DX")), "");
+    let answer = r#"{"callsign":"Q1DX","nick":"Eva","region":{"usState":"MA"}}"#;
+    let (callbook, _asked) = service(answer.into());
+    app.look(|s| s.lookup.server = Some(callbook));
+    app.call("set", json!({"values": {"HamQTH key": "hqk_secret"}}));
+    app.call("lookup", json!({"callbooks": "HamQTH"}));
+    app.call("lookup", json!({"callsign": "Q1DX"}));
+    waits(&mut app, "the state", |app| {
+        Some(app.look(|s| state(s, "Q1DX"))).filter(|s| s == "MA")
+    });
+    let new = app.look(|s| s.facts(&the(s, "Q1DX")).new);
+    assert!(new.has(Thing::State, Level::Ever));
 }
