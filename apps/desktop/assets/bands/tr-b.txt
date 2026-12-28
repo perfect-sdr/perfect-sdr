@@ -1,0 +1,72 @@
+# Frequencies in kHz. Each band: from, to, usual mode and first frequency; below it its segments.
+#
+# Limits: technical criteria for amateur stations of the Bilgi Teknolojileri ve Iletisim Kurumu, as copied by a radio
+# amateur; the date of that copy is not known, so compare it with your licence. Segments: IARU Region 1.
+# 7000-7100 and 28000-29700 kHz, which class B may use only with transmitters built by hand, are left out.
+
+layout Turkey, class B
+
+band 6 m: 50000-52000 USB 50150
+  50000-50100 CW
+  50100-50300 All USB
+  50300-50400 Digital
+  50400-50500 Beacons
+  50500-50700 All
+  50700-50900 FM
+  50900-51200 All
+  51200-51400 FM
+  51400-52000 All
+
+band 2 m: 144000-146000 NFM 145500
+  144000-144025 Satellites
+  144025-144100 CW
+  144100-144150 Digital
+  144150-144400 All USB
+  144400-144490 Beacons
+  144491-144493 Digital
+  144500-144794 All
+  144794-144962.5 Digital
+  144975-145194 FM
+  145194-145206 Satellites
+  145206-145794 FM
+  145794-146000 Satellites
+
+band 70 cm: 430200-439425 NFM 433500
+  430200-430700 All
+  430700-431550 Closed
+  431550-431825 All
+  431825-432000 Closed
+  432000-432400 All USB
+  432400-432490 Beacons
+  432491-432493 Digital
+  432500-432975 All USB
+  432975-433400 Closed
+  433400-433575 FM
+  433575-435000 Closed
+  435000-437975 Satellites
+  437975-439150 Closed
+  439150-439425 All
+
+band 23 cm: 1240000-1300000 USB 1296200
+  1240000-1240500 All
+  1240500-1240750 Beacons
+  1240750-1241000 FM
+  1241000-1260000 All
+  1260000-1270000 Satellites
+  1270000-1290994 All
+  1290994-1291481 FM
+  1291494-1296000 All
+  1296000-1296150 CW
+  1296150-1296800 All USB
+  1296800-1296994 Beacons
+  1296994-1297981 FM
+  1298000-1300000 All
+
+band 6 cm: 5650000-5850000 USB 5668200
+  5650000-5670000 Satellites
+  5670000-5820000 Closed
+  5820000-5830000 All
+  5830000-5850000 Satellites
+
+band 3 cm: 10450000-10452000 USB 10450100
+  10450000-10452000 Satellites

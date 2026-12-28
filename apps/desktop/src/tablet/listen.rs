@@ -131,6 +131,7 @@ impl Station {
             .overflow_y_scroll()
             .child(name)
             .child(self.opens("frequency", digits.relative().flex_none()))
+            .children(self.band_sign(false))
             .child(self.level_bar().flex_none())
             .child(self.step_row(cx).flex_none())
             .child(volume)

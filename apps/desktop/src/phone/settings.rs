@@ -163,6 +163,14 @@ impl Station {
                     let list = div().flex_none().px(px(SIDES)).py(px(8.0)).child(list);
                     content.push(list.into_any_element());
                 }
+                Item::Bands => content.push(
+                    div()
+                        .flex_none()
+                        .px(px(SIDES))
+                        .py(px(8.0))
+                        .child(self.band_layouts(cx))
+                        .into_any_element(),
+                ),
                 Item::Corrections => content.extend(self.correction_lines(cx)),
                 Item::Keyer => {
                     content.push(caption(name).into_any_element());

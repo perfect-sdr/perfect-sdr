@@ -83,6 +83,7 @@ impl Station {
         if !self.is_on(ALLOWED) {
             return Err("Switch on Allow transmitting first".into());
         }
+        self.transceiver_may_send()?;
         if self.is_over() {
             return Err("Something else is being sent".into());
         }
@@ -215,6 +216,13 @@ impl Station {
         }
         let Some(mut now) = self.transceiver.now.take() else {
             let left = self.transceiver.status.morse_left;
+            if left > 0
+                && let Err(e) = self.transceiver_may_send()
+            {
+                self.stop_over();
+                self.say(e);
+                return;
+            }
             self.transceiver.progress = (left > 0).then(|| Progress {
                 what: format!("Morse code, {left} characters left"),
                 on_air: true,
@@ -256,6 +264,8 @@ impl Station {
         if !allowed {
             return Err("Transmitting was switched off".into());
         }
+        // Somebody may have turned the dial.
+        self.transceiver_may_send()?;
         let sound = now.over.as_ref().map(|o| o.state());
         if let Some(problem) = sound.as_ref().and_then(|s| s.problem.clone()) {
             return Err(problem);

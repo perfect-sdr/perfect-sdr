@@ -1,0 +1,39 @@
+# Frequencies in kHz. Each band: from, to, usual mode and first frequency; below it its segments.
+#
+# Limits: Amateurfunkverordnung, Anlage 1, as changed in 2024 (BGBl. 2024 I Nr. 175). Segments: IARU Region 1.
+# 4 m is not in that table and so is left out. Limits of power are not part of a layout.
+
+layout Germany, class N
+
+band 10 m: 28000-29700 USB 28500
+  28000-28070 CW
+  28070-28190 Digital
+  28190-28225 Beacons
+  28225-29300 All
+  29300-29510 Satellites
+  29510-29520 Closed
+  29520-29700 FM
+
+band 2 m: 144000-146000 NFM 145500
+  144000-144025 Satellites
+  144025-144100 CW
+  144100-144150 Digital
+  144150-144400 All USB
+  144400-144490 Beacons
+  144491-144493 Digital
+  144500-144794 All
+  144794-144962.5 Digital
+  144975-145194 FM
+  145194-145206 Satellites
+  145206-145794 FM
+  145794-146000 Satellites
+
+band 70 cm: 430000-440000 NFM 433500
+  430000-432400 All
+  432400-432490 Beacons
+  432491-432493 Digital
+  432500-433000 All USB
+  433000-433600 FM
+  433600-435000 All
+  435000-438000 Satellites
+  438000-440000 All

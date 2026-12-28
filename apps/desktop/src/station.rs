@@ -810,7 +810,7 @@ pub const FORM: [&str; 12] = [
 pub const SENT_MHZ: &str = "Sent on MHz";
 
 /// Switches that are on at the start.
-pub const ON: [&str; 64] = [
+pub const ON: [&str; 66] = [
     crate::digital::history::SWITCH,
     crate::digital::alarms::NOTIFY,
     crate::outgoing::options::MORE,
@@ -834,6 +834,8 @@ pub const ON: [&str; 64] = [
     crate::sun_charts::ROWS[3].1,
     crate::sun_charts::ROWS[4].1,
     crate::sun_charts::ROWS[5].1,
+    crate::bands::INSIDE,
+    crate::favorites::ON_SCOPE,
     crate::ft8::send::LOG,
     crate::lookup::ITSELF,
     crate::forward::ADDS,
@@ -1030,6 +1032,8 @@ pub struct Station {
     pub radio_macros: transceiver::macros::Macros,
     /// The programs that use it, see `transceiver/serve.rs`.
     pub programs: transceiver::serve::Programs,
+    pub bands: crate::bands::Bands,
+    pub favorites: crate::favorites::Favorites,
     /// What turns the antenna, see `rotor.rs`.
     pub antenna: rotor::Antenna,
     /// The other rotators, other programs that turn the antenna, and how the Rotator screen looks.
@@ -1359,6 +1363,8 @@ impl Station {
             .chain(crate::handheld::TEXTS.map(|(name, text)| (name, text.into())))
             .chain(transceiver::macros::TEXTS.map(|name| (name, String::new())))
             .chain(transceiver::serve::TEXTS.map(|name| (name, String::new())))
+            .chain(crate::bands::texts())
+            .chain(crate::favorites::texts())
             .collect(),
             opens_full: crate::windows::starts_full(&start.config),
             whole_screen: start.whole_screen,
@@ -1514,6 +1520,8 @@ impl Station {
             .chain(rotor::OPTIONS)
             .chain(sound_card::OPTIONS)
             .chain(transceiver::serve::OPTIONS)
+            .chain(crate::bands::OPTIONS)
+            .chain(crate::favorites::OPTIONS)
             .chain(crate::digital::OPTIONS)
             .chain(crate::sstv_send::OPTIONS)
             .chain(crate::outgoing::options::OPTIONS)
@@ -1548,6 +1556,8 @@ impl Station {
             garage: Default::default(),
             radio_macros: Default::default(),
             programs: Default::default(),
+            bands: Default::default(),
+            favorites: Default::default(),
             antenna: Default::default(),
             rotators: Default::default(),
             others: Default::default(),
@@ -1831,6 +1841,8 @@ impl Station {
         self.at(At::On(Screen::Receive), Self::follow_sound_card);
         self.follow_face();
         self.follow_programs();
+        self.follow_bands();
+        self.follow_favorites();
         self.follow_rotator();
         self.follow_digital(cx);
         self.follow_outgoing();
@@ -2168,6 +2180,10 @@ impl Station {
         }
         if on && self.remote && name == transceiver::serve::OPEN {
             return self.say("Only a person can let other computers in, in the app");
+        }
+        if !on && self.remote && name == crate::bands::INSIDE {
+            return self
+                .say("Only a person can allow transmitting outside of the bands, in the app");
         }
         if let Some(index) = RECORDINGS.iter().position(|r| *r == name) {
             if on {
@@ -3256,6 +3272,7 @@ impl Station {
     /// Tunes and sets the mode, unless the frequency cannot be reached.
     pub fn jump_with(&mut self, frequency: f64, mode: Mode) {
         self.close_over();
+        self.note_jump(frequency);
         self.jump(frequency);
         let arrives = self.at_radio(frequency);
         if self.receiver().is_some_and(|r| r.frequency == arrives) {
@@ -3698,6 +3715,10 @@ impl Station {
         if let Some((call, hz)) = scope.and_then(|s| s.borrow().flag_at(position)) {
             return self.take_name(device, &call, hz);
         }
+        let scope = self.radio(device).map(|r| r.scope.clone());
+        if let Some(key) = scope.and_then(|s| s.borrow().mark_at(position)) {
+            return self.take_scope_mark(device, &key);
+        }
         if self.grab_box(device, position) {
             self.dragging = Some(Drag::Box);
         } else if self.on_edge(device, position) {
@@ -3922,7 +3943,8 @@ impl Station {
                         }
                         crate::books::NEW => self.add_typed_book(),
                         _ if belongs(field) => self.save_contact(),
-                        "Memory name" => self.rename_memory(),
+                        _ if crate::favorites::TYPED.contains(&field) => self.favorite_typed(field),
+                        _ if crate::bands::TYPED.contains(&field) => self.band_typed(field),
                         log_tools::VALUE => self.save_log_field(),
                         crate::manage::WELCOME => self.save_welcome(),
                         crate::manage::NEW => self.add_person(),
@@ -4096,6 +4118,9 @@ impl Station {
             && let Some(number) = crate::macros::key_number(&event.keystroke)
         {
             return self.press_macro(number);
+        }
+        if self.favorites_key(&event.keystroke) {
+            return;
         }
         if let Some(field) = self.editing {
             return self.edit_key(field, event, cx);

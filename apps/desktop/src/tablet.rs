@@ -143,8 +143,6 @@ pub struct Tablet {
     pub writing: bool,
     /// The line to add contacts while talking.
     pub quick: quick_log::Quick,
-    /// The name of the selected memory can be changed.
-    memory: bool,
     /// Opens as soon as the page behind it is there.
     pub wanted: Option<Sheet>,
     /// The map of the contacts fills the screen.

@@ -77,7 +77,9 @@ const SECOND_TRY: Duration = Duration::from_secs(5);
 
 /// Settings that a person wants everywhere. What is not here belongs to one computer: its devices and folders, what is
 /// used while listening, such as filters and steps, and the microphone.
-const EVERYWHERE: [&str; 34] = [
+const EVERYWHERE: [&str; 36] = [
+    crate::bands::CHOSEN,
+    crate::bands::OWN,
     "Callsign",
     crate::cards::OWN[0].0,
     crate::cards::OWN[1].0,

@@ -1,0 +1,42 @@
+# What is heard outside of the amateur bands, and the space station. These are only received.
+# Frequencies in kHz. "off" leaves the button away.
+#
+# Limits: ITU Radio Regulations; broadcast bands as they are used in Europe. CB is that of CEPT, PMR446 that of Europe.
+
+layout Services
+
+service FM: 87500-108000 WFM 100000
+
+service Air: 118000-137000 AM 121500
+
+service Marine: 156000-162050 NFM 156800
+
+service Weather: 137000-138000 NFM 137900
+
+service ISS: 145794-145806 NFM 145800
+
+service ISM: 433050-434790 NFM 433920
+
+service Time: 9995-10005 AM 10000
+
+service Long wave: 148.5-283.5 AM 198 off
+
+service Medium wave: 526.5-1606.5 AM 1000 off
+
+service 49 m: 5900-6200 AM 6000 off
+
+service 41 m: 7200-7450 AM 7300 off
+
+service 31 m: 9400-9900 AM 9600 off
+
+service 25 m: 11600-12100 AM 11800 off
+
+service 22 m: 13570-13870 AM 13700 off
+
+service 19 m: 15100-15830 AM 15400 off
+
+service 16 m: 17480-17900 AM 17700 off
+
+service CB: 26965-27405 NFM 27065 off
+
+service PMR446: 446000-446200 NFM 446006.25 off

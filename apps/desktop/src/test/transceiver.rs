@@ -44,6 +44,8 @@ pub fn radio() -> (String, Told) {
         ("NB", "0"),
         ("GC", "1"),
         ("KY", "0"),
+        ("TO", "0"),
+        ("TN", "00"),
     ]
     .map(|(k, v)| (k, v.to_string()))
     .into();

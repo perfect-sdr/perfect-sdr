@@ -79,7 +79,7 @@ impl Running {
         self.wait(0.05);
     }
 
-    fn names(&mut self) -> Vec<String> {
+    pub fn names(&mut self) -> Vec<String> {
         self.wait(0.05);
         self.heard().into_iter().map(|n| n.name).collect()
     }

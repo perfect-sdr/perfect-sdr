@@ -6,10 +6,7 @@ use gpui::{Context, Div, Stateful, div, px, rgb};
 
 use super::*;
 use crate::orbit::SATELLITES;
-use crate::panels::GROUPS;
 use crate::phone::ERASE;
-use crate::records::Ask;
-use crate::ribbon::{AMATEUR, SERVICES};
 use crate::scope::Palette;
 use crate::screen::{khz, mhz};
 use crate::transceiver;
@@ -139,18 +136,6 @@ impl Station {
                 s.unsaved = true;
             }))
         }));
-        let tuned = self.receiver().map(|r| r.frequency + self.lift());
-        let here = |hz: f64| tuned.is_some_and(|t| (t - hz).abs() < 500.0);
-        let bands = |all: &[(&'static str, f64, Mode)], cx: &mut Context<Self>| {
-            wrap(all.iter().map(|&(name, mhz, mode)| {
-                let hz = (mhz * 1e6).round();
-                chip(name, name, here(hz)).on_click(Self::act(cx, move |s| {
-                    if s.has_radio() {
-                        s.jump_with(hz, mode)
-                    }
-                }))
-            }))
-        };
         let last = self.history.iter().enumerate().map(|(i, past)| {
             let past = *past;
             chip(("last", i), mhz(past.0), false).on_click(Self::act(cx, move |s| {
@@ -181,10 +166,7 @@ impl Station {
                             .text_color(rgb(hue().text_dim)),
                     )
                     .child(steps)
-                    .child(above("Amateur bands"))
-                    .child(bands(&AMATEUR, cx))
-                    .child(above("Services"))
-                    .child(bands(&SERVICES, cx))
+                    .child(self.band_chips(cx))
                     .when(!self.history.is_empty(), |d| {
                         d.child(above("Last frequencies")).child(last)
                     }),
@@ -192,93 +174,18 @@ impl Station {
     }
 
     pub(super) fn saved_sheet(&self, cx: &mut Context<Self>) -> Div {
-        let chosen = self.choice("Group");
-        let groups = wrap(GROUPS.iter().enumerate().map(|(i, group)| {
-            chip(*group, *group, i == chosen)
-                .on_click(Self::act(cx, move |s| s.set_choice("Group", i)))
-        }));
-        let tuned = self.receiver().map(|r| r.frequency + self.lift());
-        let save = self.receiver().map(|r| {
-            chip("save", "", false)
-                .w_full()
-                .h(px(tight(44.0)))
-                .gap(px(tight(8.0)))
-                .child(icon("plus", wide(20.0), hue().text))
-                .child(format!("Save {} {}", mhz(r.frequency), r.mode.label()))
-                .on_click(Self::act(cx, Self::save_memory))
-        });
-        let mut lines = Vec::new();
-        let all = self.memories.iter().enumerate();
-        for (i, m) in all.filter(|(_, m)| chosen == 0 || m.group == GROUPS[chosen]) {
-            let on = tuned == Some(m.frequency);
-            let (id, name) = (m.id.clone(), m.name.clone());
-            let changing = self.memory.as_ref() == Some(&m.id) && self.editing_memory();
-            lines.push(
-                line()
-                    .id(("memory", i))
-                    .cursor_pointer()
-                    .when(on, |d| d.bg(rgb(hue().button)).rounded(px(tight(10.0))))
-                    .pl(px(if on { 12.0 } else { 0.0 }))
-                    .child(two_lines(m.name.clone(), m.mode.label()))
-                    .child(dim(mhz(m.frequency)).flex_none())
-                    .child(
-                        round("change", "more", false)
-                            .bg(gpui::transparent_black())
-                            .on_click(Self::act(cx, move |s| {
-                                if changing {
-                                    s.editing = None;
-                                    s.tablet.memory = false;
-                                    return;
-                                }
-                                s.memory = Some(id.clone());
-                                s.texts.insert("Memory name", name.clone());
-                                s.tablet.memory = true;
-                            })),
-                    )
-                    .on_click(Self::act(cx, move |s| s.select_memory(i)))
-                    .into_any_element(),
-            );
-            if changing {
-                let id = m.id.clone();
-                let rename = chip("rename", "Rename", MAIN).h(px(tight(44.0)));
-                let delete = chip("delete", "Delete", false).h(px(tight(44.0)));
-                lines.push(
-                    line()
-                        .gap(px(tight(7.0)))
-                        .child(div().flex_1().child(self.field("Memory name", "Name", cx)))
-                        .child(rename.on_click(Self::act(cx, |s| {
-                            s.rename_memory();
-                            s.tablet.memory = false;
-                        })))
-                        .child(
-                            delete.on_click(Self::act(cx, move |s| {
-                                s.ask(Ask::DeleteMemory(id.clone()))
-                            })),
-                        )
-                        .into_any_element(),
-                );
-            }
-        }
-        let none = lines.is_empty();
         column()
             .child(self.sheet_head("Saved frequencies", cx).when(desk(), |d| {
                 d.children(self.out_button(crate::windows::Module::Memories, cx))
             }))
-            .child(groups)
-            .children(save)
             .child(
                 chip("shortwave stations", "Shortwave stations", false)
                     .on_click(Self::act(cx, Self::open_broadcasts)),
             )
-            .child(column().children(lines))
-            .when(none, |d| d.child(dim("Nothing is saved here yet.")))
+            .child(self.saved_list(cx))
             .when(desk() && !self.has_bands_beside(), |d| {
                 d.child(self.band_chips(cx))
             })
-    }
-
-    fn editing_memory(&self) -> bool {
-        self.tablet.memory
     }
 
     pub(super) fn view_sheet(&self, cx: &mut Context<Self>) -> Div {
@@ -822,7 +729,7 @@ impl Station {
                 cx,
                 Box::new(move |s| {
                     s.tune_radio(device, frequency);
-                    s.save_memory();
+                    s.save_memory(false);
                 }),
             ),
             entry(

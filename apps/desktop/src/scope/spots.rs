@@ -7,7 +7,7 @@ use gpui::{Pixels, Point, SharedString, TextAlign};
 use super::{GUTTER, Pen, Scope, clear, theme};
 
 /// Height of a row of names.
-const ROW: f32 = 17.0;
+pub(super) const ROW: f32 = 17.0;
 /// More rows would hide the signals.
 const ROWS: usize = 7;
 /// The part of the waterfall they may take.

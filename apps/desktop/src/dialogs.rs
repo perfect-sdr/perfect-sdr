@@ -75,6 +75,8 @@ pub enum Item {
     /// Where callsigns are looked up, and a test of it, see `lookup/table.rs`.
     Callbooks,
     CallbookTest,
+    /// The band layouts and the editor for them, see `bands.rs`.
+    Bands,
     /// Something that is said by the app, and what can be done about it.
     State(fn(&Station) -> String, fn(&Station) -> Option<Deed>),
     /// A list with buttons that a part of the app draws itself.
@@ -84,13 +86,14 @@ pub enum Item {
 /// Label of a button and what it does.
 pub type Deed = (&'static str, fn(&mut Station));
 
-pub const PAGES: [&str; 27] = [
+pub const PAGES: [&str; 28] = [
     "Station",
     modules::PAGE,
     "Radios",
     crate::remote::PAGE,
     "Transceiver",
     transceiver::keyer::PAGE,
+    crate::bands::PAGE,
     rotor::PAGE,
     crate::lookup::PAGE,
     "Audio",
@@ -170,6 +173,7 @@ fn all_items(page: &str, way: &str) -> Vec<(&'static str, Item)> {
         crate::remote::PAGE => crate::remote_page::items(way),
         "Transceiver" => transceiver::setup::items(way),
         transceiver::keyer::PAGE => transceiver::keyer::items(way),
+        crate::bands::PAGE => crate::bands::settings(),
         rotor::PAGE => rotor::settings(way),
         crate::lookup::PAGE => {
             let mut items = crate::lookup::settings();
@@ -236,6 +240,8 @@ fn all_items(page: &str, way: &str) -> Vec<(&'static str, Item)> {
             ("Signal names", Check),
             ("Band plan", Check),
             ("Level scale", Check),
+            (crate::favorites::ON_SCOPE, Check),
+            (crate::favorites::SIZE, Options),
             ("Navigator", Check),
             ("Waterfall", Heading),
             ("Waterfall colors", Options),
@@ -435,6 +441,9 @@ fn all_items(page: &str, way: &str) -> Vec<(&'static str, Item)> {
             ("Log contact", Info(LOG_KEYS)),
             ("Search", Info(search::KEYS)),
             ("Full screen", Info("F11")),
+            (crate::favorites::MARK, Info(crate::favorites::KEY_MARK)),
+            (crate::favorites::NEXT, Info(crate::favorites::KEY_NEXT)),
+            (crate::favorites::BEFORE, Info(crate::favorites::KEY_BEFORE)),
             ("Close what is open", Info("Escape")),
         ]
         .into_iter()
@@ -1167,6 +1176,7 @@ dim(crate::phone::KINDS)
                     Item::Info(text) | Item::Fact(text) => {
                         div().text_color(rgb(hue().text_soft)).child(text)
                     }
+                    Item::Bands => self.band_layouts(cx).max_w(px(425.0)),
                     Item::Options => {
                         let key = if name == "Waterfall colors" {
                             "Colors"
@@ -1306,7 +1316,7 @@ dim(crate::phone::KINDS)
                 s.tune_radio(device, frequency);
                 s.show_with_receiver(Screen::Receive);
                 s.show_memories();
-                s.save_memory();
+                s.save_memory(false);
             })))
             .child(
                 entry("What is this signal?").on_click(Self::act(cx, move |s| {
@@ -1415,6 +1425,9 @@ dim(crate::phone::KINDS)
                     .map(|m| m.label())
                     .to_vec();
             }
+            crate::bands::SOUND => crate::bands::SOUNDS,
+            crate::favorites::ORDER => crate::favorites::ORDERS,
+            crate::favorites::SIZE => crate::favorites::SIZES,
             "AGC" => &["Off", "Fast", "Medium", "Slow"],
             "Hours ahead" => crate::sat::tables::AHEAD,
             "Band" => &["All", "HF", "2 m", "70 cm", "Other"],

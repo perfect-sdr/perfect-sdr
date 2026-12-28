@@ -566,6 +566,19 @@ Put back, or closing the window, returns the part to its screen. Windows are ope
 the parts in windows of their own. Each saved layout then has a button there. **Screenshot** under More on the Listen screen saves a picture of the
 window in `Perfect SDR` in your pictures folder; only on Linux.
 
+### Bands and memories
+
+Every band has a button, on the Listen screen and for the transceiver. It remembers the last three places on the band with their mode:
+press it again for the next one. Settings, Bands chooses the layout: IARU region 1, 2 or 3, which goes by your locator, or the bands of a
+licence in Germany, Turkey and the USA. Copy one to change bands, their order and what each part is for, and save it as a file. The app
+can set the mode by the part of the band, play a sound when you leave the bands, and refuse to send outside of them.
+
+Saved keeps frequencies in folders inside folders. A memory can also hold the filter, the shift of a repeater, the tone, the second
+frequency and the controls of the transceiver, which are set when you take it. Useful frequencies come with the app: calling
+frequencies, time signals and more. Folders can be hidden, sorted by hand, by name or by frequency, and go out and come in as JSON, CSV or a file for
+CHIRP; lists of favourites of Ham Radio Deluxe come in too. The names stand in the spectrum, and a click goes there. Ctrl+F7 marks a frequency without a
+name, and Ctrl+F5 and Ctrl+F6 go through the marks. The page Radio of the transceiver has the same memories for the transceiver alone.
+
 ### Logbook, memories and QSL cards
 
 Type a callsign in the Logbook screen and press Enter: date, time, frequency and mode are filled in, and the contact is on
@@ -924,6 +937,7 @@ The microphone can only be switched on by hand, in the app.
 | Measure a signal | More, Measure, then drag a box over it |
 | Find out what a signal is | Right mouse button on it, What is this signal? |
 | More | Right mouse button in the spectrum |
+| Mark a frequency, next mark, mark before | Ctrl+F7, Ctrl+F5, Ctrl+F6 |
 | Next receiver, mute, stop, log a contact | Ctrl+Tab, M, Space, Ctrl+L |
 | Reach every button without a mouse | Tab and Shift+Tab, then Space or Enter; see [Keyboard and screen readers](#keyboard-and-screen-readers) |
 | Make room for the waterfall | Receiver, Transmit and Log at the upper right of the Listen screen open and close the parts beside it |

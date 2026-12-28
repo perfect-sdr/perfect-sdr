@@ -21,6 +21,7 @@ use perfect_sdr_logbook::{
 use crate::card::{Design, Facts, Shelf};
 use crate::cluster::deeds::SpotFile;
 use crate::cluster::ways::AlarmFile;
+use crate::favorites::{BESIDE, More};
 use crate::files::{self, Folder};
 use crate::own::{OF_CONTACT, made_as};
 use crate::panels::GROUPS;
@@ -97,13 +98,15 @@ impl Contact {
 }
 
 /// A saved frequency.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Memory {
     pub id: String,
     pub name: String,
     pub frequency: f64,
     pub mode: Mode,
+    /// Its folder, with a stroke between the levels.
     pub group: String,
+    pub more: More,
 }
 
 impl Memory {
@@ -117,8 +120,15 @@ impl Memory {
             frequency: frequency.filter(|hz| hz.is_finite() && *hz > 0.0)?,
             mode: Mode::ALL.into_iter().find(|m| m.label() == text("MODE"))?,
             group: text("GROUP").into(),
+            more: More::default(),
         };
         Some((text("ORDER").parse().unwrap_or(u64::MAX), memory))
+    }
+
+    /// The memory and what it holds besides, each as a record.
+    pub fn records(&self, order: u64) -> Vec<(String, Fields)> {
+        let more = (format!("{BESIDE}{}", self.id), self.more.fields());
+        vec![(self.id.clone(), self.fields(order)), more]
     }
 
     fn fields(&self, order: u64) -> Fields {
@@ -180,6 +190,7 @@ fn first_memories() -> Vec<(String, Fields)> {
             frequency,
             mode,
             group: group.into(),
+            more: More::default(),
         };
         (memory.id.clone(), memory.fields(i as u64))
     })
@@ -237,6 +248,28 @@ impl Records {
             changes: 0,
             memories,
         }
+    }
+
+    /// Everything in the store of the memories: they, what belongs to them, and folders. See `favorites.rs`.
+    pub fn memory_records(&self) -> impl Iterator<Item = (&str, &Fields)> {
+        self.memories.iter().flat_map(Store::all)
+    }
+
+    pub fn memory_fields(&self, id: &str) -> Option<Fields> {
+        self.memories.as_ref().ok()?.get(id).cloned()
+    }
+
+    /// Writes records whole. Empty texts are left out.
+    pub fn put_memories(&mut self, mut new: Vec<(String, Fields)>) -> Result<(), String> {
+        // They stand on one line in the list and on the buttons.
+        for text in new.iter_mut().flat_map(|(_, f)| f.values_mut()) {
+            *text = text.replace(|c: char| c.is_control(), " ");
+        }
+        change(&mut self.memories, |s| s.put(new))
+    }
+
+    pub fn delete_memories(&mut self, ids: &[String]) -> Result<(), String> {
+        change(&mut self.memories, |s| s.delete(ids))
     }
 
     /// All contacts with their ids.
@@ -428,6 +461,9 @@ pub enum FileWish {
     /// How the controls of the transceiver are arranged.
     SaveRadioLayout,
     LoadRadioLayout,
+    /// For band layouts and memories, see `picked.rs`.
+    Read(crate::picked::Picked),
+    Write(crate::picked::Saved),
 }
 
 /// What a question in the middle of the window is about.
@@ -448,6 +484,8 @@ pub enum Ask {
     RemoveCallsign(String),
     /// The one at this place of the list.
     RemoveRotator(usize),
+    DeleteBandLayout(String),
+    DeleteFolder(String),
     SaveCards,
     PrintCards,
     MarkCards,
@@ -530,12 +568,18 @@ impl Station {
         let mut memories: Vec<(u64, Memory)> = match &self.records.memories {
             Ok(store) => store
                 .all()
-                .filter_map(|(id, f)| Memory::read(id, f))
+                .filter_map(|(id, f)| {
+                    let (order, mut memory) = Memory::read(id, f)?;
+                    let more = store.get(&format!("{BESIDE}{id}"));
+                    memory.more = more.map(More::read).unwrap_or_default();
+                    Some((order, memory))
+                })
                 .collect(),
             Err(_) => Vec::new(),
         };
         memories.sort_by(|a, b| (a.0, &a.1.id).cmp(&(b.0, &b.1.id)));
         self.memories = memories.into_iter().map(|m| m.1).collect();
+        self.list_folders();
     }
 
     /// Another window of the app, or a service that copies files, may have changed something.
@@ -879,6 +923,11 @@ impl Station {
                     "Delete",
                 )
             }
+            Some(Ask::DeleteBandLayout(name)) => (
+                format!("Delete the band layout {}? It cannot be brought back.", crate::words::raw(name)),
+                "Delete",
+            ),
+            Some(Ask::DeleteFolder(path)) => (self.folder_question(path), "Delete"),
             Some(Ask::SaveCards) => {
                 let count = plural(self.waiting_cards().map_or(0, |w| w.len()), "card");
                 (
@@ -970,6 +1019,8 @@ impl Station {
             Some(Ask::RemovePerson(name)) => self.remove_person(&name),
             Some(Ask::RemoveCallsign(id)) => self.remove_callsign(&id),
             Some(Ask::RemoveRotator(at)) => self.remove_rotator(at),
+            Some(Ask::DeleteBandLayout(name)) => self.delete_band_layout(&name),
+            Some(Ask::DeleteFolder(path)) => self.delete_folder(&path),
             Some(Ask::SaveCards) => self.save_cards(cx),
             Some(Ask::PrintCards) => self.print_cards(cx),
             Some(Ask::MarkCards) => self.mark_cards(),
@@ -1133,6 +1184,7 @@ impl Station {
             | FileWish::TextToSend
             | FileWish::LoadMacros
             | FileWish::RadioMacros
+            | FileWish::Read(_)
             | FileWish::Template => choose(Choice::Open),
             FileWish::SyncFolder | FileWish::PictureFolder | FileWish::OrbitFolder => {
                 choose(Choice::Folder)
@@ -1165,6 +1217,12 @@ impl Station {
             FileWish::SaveRadioLayout => {
                 let path = std::env::temp_dir().join(self.layout_file_name());
                 let done = self.save_layout_file(&path)?;
+                self.choosing = Some((wish, done));
+                choose(Choice::Save(&path))
+            }
+            FileWish::Write(what) => {
+                let path = std::env::temp_dir().join(self.saved_name(what));
+                let done = self.write_saved(what, &path)?;
                 self.choosing = Some((wish, done));
                 choose(Choice::Save(&path))
             }
@@ -1210,7 +1268,9 @@ impl Station {
                 let result = self.import_handheld(&path);
                 self.tell(result);
             }
+            FileWish::Read(what) => self.read_picked(what, &path),
             FileWish::Export
+            | FileWish::Write(_)
             | FileWish::HandheldExport
             | FileWish::Table
             | FileWish::SaveMacros
@@ -1296,6 +1356,8 @@ impl Station {
     fn choose_on_desktop(&mut self, wish: FileWish, cx: &mut Context<Self>) {
         let folder = files::folder(Folder::Documents).unwrap_or_default();
         match wish {
+            FileWish::Read(what) => self.pick_file(what, cx),
+            FileWish::Write(what) => self.save_file(what, cx),
             FileWish::Spots(file) => self.choose_spot_file(file, cx),
             FileWish::Alarms(file) => self.choose_alarm_file(file, cx),
             FileWish::SaveRadioLayout | FileWish::LoadRadioLayout => {
@@ -1804,20 +1866,6 @@ impl Station {
 
     // Memories
 
-    /// Saves the frequency of the selected receiver in the group that is shown.
-    pub fn save_memory(&mut self) {
-        let lift = self.lift();
-        let Some((frequency, mode)) = self.receiver().map(|r| (r.frequency + lift, r.mode)) else {
-            return self.say("There is no receiver");
-        };
-        let group = match GROUPS[self.choice("Group")] {
-            "All" => "Other",
-            group => group,
-        };
-        let result = self.add_memory(None, frequency, mode, group);
-        self.tell(result.map(|m| format!("Saved as {}", m.name)));
-    }
-
     pub fn add_memory(
         &mut self,
         name: Option<&str>,
@@ -1840,6 +1888,7 @@ impl Station {
             frequency,
             mode,
             group: group.into(),
+            more: More::default(),
         };
         // Behind all others, whatever device they were saved on.
         self.keep_memory(&memory, (now() * 1000.0) as u64)?;
@@ -1860,23 +1909,24 @@ impl Station {
         if memory.name.trim().is_empty() {
             return Err("The memory needs a name".into());
         }
-        // It stands on one line in the list and on the buttons.
-        let mut fields = memory.fields(order);
-        for text in fields.values_mut() {
-            *text = text.replace(|c: char| c.is_control(), " ");
+        let mut memory = memory.clone();
+        memory.group = crate::favorites::clean_path(&memory.group);
+        if memory.group.is_empty() || GROUPS[0] == memory.group {
+            memory.group = "Other".into();
         }
-        let new = vec![(memory.id.clone(), fields)];
-        change(&mut self.records.memories, |s| s.put(new))?;
+        if crate::favorites::in_folder(&memory.group, crate::favorites::USEFUL) {
+            return Err("This folder comes with the app. Choose another one".into());
+        }
+        // A newer version of the app may have written more than this one knows.
+        let known = memory.records(order).into_iter().map(|(id, new)| {
+            let mut fields = self.records.memory_fields(&id).unwrap_or_default();
+            fields.extend(new);
+            (id, fields)
+        });
+        let known = known.collect();
+        self.records.put_memories(known)?;
         self.list_records();
         Ok(())
-    }
-
-    pub fn select_memory(&mut self, index: usize) {
-        if let Some(m) = self.memories.get(index).cloned() {
-            self.texts.insert("Memory name", m.name);
-            self.memory = Some(m.id);
-            self.jump_with(m.frequency, m.mode);
-        }
     }
 
     /// The memory that was selected last, if it is still there.
@@ -1900,7 +1950,13 @@ impl Station {
             .find(|m| m.id == id)
             .map(|m| m.name.clone())
             .ok_or(format!("There is no memory with the id \"{id}\""))?;
-        change(&mut self.records.memories, |s| s.delete(&[id.to_string()]))?;
+        let more = format!("{BESIDE}{id}");
+        let gone = [id.to_string(), more];
+        let gone: Vec<String> = gone
+            .into_iter()
+            .filter(|id| self.records.memory_fields(id).is_some())
+            .collect();
+        self.records.delete_memories(&gone)?;
         self.list_records();
         Ok(format!("{name} is deleted"))
     }

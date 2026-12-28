@@ -422,7 +422,11 @@ impl Station {
         match self.qo100_send_as(kind) {
             Some(Err(why)) => Some(why.into()),
             Some(Ok(_)) => None,
-            None if fits_ham(place) => None,
+            // The layout can be narrower, never wider.
+            None if fits_ham(place) => {
+                let (low, high) = edges(place);
+                self.may_send(low, high).err()
+            }
             None => Some("Outside the ham bands, so nothing is sent".into()),
         }
     }
@@ -968,8 +972,5 @@ mod tests {
     fn knows_the_ham_bands() {
         assert!(is_ham(145.5e6) && is_ham(7.1e6) && is_ham(2400.1e6));
         assert!(!is_ham(100e6) && !is_ham(27.2e6) && !is_ham(156.8e6));
-        for (_, hz, _) in crate::ribbon::AMATEUR {
-            assert!(is_ham(hz * 1e6), "{hz}");
-        }
     }
 }

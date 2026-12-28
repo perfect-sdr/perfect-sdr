@@ -46,28 +46,6 @@ pub fn tabs(screen: Screen) -> &'static [&'static str] {
     }
 }
 
-pub const AMATEUR: [(&str, f64, Mode); 9] = [
-    ("80 m", 3.7, Mode::Lsb),
-    ("40 m", 7.1, Mode::Lsb),
-    ("20 m", 14.2, Mode::Usb),
-    ("15 m", 21.3, Mode::Usb),
-    ("10 m", 28.5, Mode::Usb),
-    ("6 m", 50.15, Mode::Usb),
-    ("2 m", 145.5, Mode::Nfm),
-    ("70 cm", 433.5, Mode::Nfm),
-    ("23 cm", 1296.2, Mode::Usb),
-];
-
-pub const SERVICES: [(&str, f64, Mode); 7] = [
-    ("FM", 100.0, Mode::Wfm),
-    ("Air", 121.5, Mode::Am),
-    ("Marine", 156.8, Mode::Nfm),
-    ("Weather", 137.9, Mode::Nfm),
-    ("ISS", 145.8, Mode::Nfm),
-    ("ISM", 433.92, Mode::Nfm),
-    ("Time", 10.0, Mode::Am),
-];
-
 /// Where SSTV is usual: shortwave by the plans of IARU region 1, with those of the ARRL where they are others, 2 m, 70 cm,
 /// and the space station when it sends pictures.
 pub const PICTURES: [(&str, f64, Mode); 10] = [
@@ -485,7 +463,50 @@ impl Station {
         self.small(name, buttons.collect(), cx)
     }
 
-    fn bands(
+    /// The bands of the chosen layout in two rows, because there can be many.
+    fn bands(&self, name: &'static str, services: bool, cx: &mut Context<Self>) -> Stateful<Div> {
+        let bands = crate::bands::shown(self);
+        let bands: Vec<_> = bands
+            .into_iter()
+            .filter(|b| b.service == services)
+            .collect();
+        let half = bands.len().div_ceil(2).max(1);
+        let rows: Vec<_> = bands
+            .chunks(half)
+            .map(|part| {
+                let buttons = part.iter().map(|b| self.band_button(b, cx));
+                row()
+                    .flex_wrap()
+                    .gap(px(3.0))
+                    .children(buttons.collect::<Vec<_>>())
+            })
+            .collect();
+        let rows = column().justify_center().gap(px(3.0)).children(rows);
+        self.group(name, rows, cx)
+    }
+
+    fn band_button(&self, band: &crate::bands::Band, cx: &mut Context<Self>) -> Stateful<Div> {
+        let name = band.name.clone();
+        let title = band.title();
+        button(
+            SharedString::from(format!("band {name}")),
+            title.clone(),
+            self.is_on_band(band, false),
+        )
+        .min_w(px(46.0))
+        .on_click(self.does(
+            cx,
+            format!("{title}, {} MHz", band.home / 1e6),
+            "Bands tab",
+            Kind::Do,
+            move |s| {
+                let result = s.go_to_band(&name, false);
+                s.or_say(result);
+            },
+        ))
+    }
+
+    fn stations(
         &self,
         name: &'static str,
         bands: &[(&'static str, f64, Mode)],
@@ -512,10 +533,7 @@ impl Station {
         let mut buttons: Vec<AnyElement> = Vec::new();
         for i in first..first + 5 {
             match self.memories.get(i) {
-                Some(m) => buttons.push(
-                    self.station_button(format!("slot {i}"), m.frequency, &m.name, m.mode, cx)
-                        .into_any_element(),
-                ),
+                Some(m) => buttons.push(self.memory_button(i, m, cx).into_any_element()),
                 None => {
                     let save = self.large(
                         "save here",
@@ -524,7 +542,7 @@ impl Station {
                         false,
                     );
                     buttons.push(
-                        save.on_click(Self::act(cx, Self::save_memory))
+                        save.on_click(Self::act(cx, |s| s.save_memory(false)))
                             .into_any_element(),
                     );
                     break;
@@ -619,7 +637,7 @@ impl Station {
                 self.modes(cx),
                 self.pictures("Record", vec![AUDIO], cx),
                 self.choices_of("Picture mode", cx),
-                self.bands("Where pictures are sent, MHz", &PICTURES, cx),
+                self.stations("Where pictures are sent, MHz", &PICTURES, cx),
                 self.pictures(
                     "Pictures",
                     vec![
@@ -1007,8 +1025,18 @@ impl Station {
                 ),
             ],
             "Bands" => vec![
-                self.bands("Amateur, MHz", &AMATEUR, cx),
-                self.bands("Services, MHz", &SERVICES, cx),
+                self.bands("Amateur bands", false, cx),
+                self.bands("Services", true, cx),
+                self.pictures(
+                    "Layout",
+                    vec![(
+                        "Band layouts",
+                        "dsp",
+                        "Layouts",
+                        Do(|s| s.open_settings(crate::bands::PAGE)),
+                    )],
+                    cx,
+                ),
             ],
             "Memories" => {
                 let mut groups = vec![
@@ -1020,7 +1048,10 @@ impl Station {
                 }
                 groups.push(self.pictures(
                     "All memories",
-                    vec![("List", "mem", "List", Do(Self::show_memories))],
+                    vec![
+                        ("List", "mem", "List", Do(Self::show_memories)),
+                        ("Quick marks", "tag", "Mark", Do(|s| s.quick_mark(false))),
+                    ],
                     cx,
                 ));
                 groups

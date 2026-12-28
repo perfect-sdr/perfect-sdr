@@ -6,12 +6,14 @@
 //! `input`, which clicks and types in the window like a hand, so nothing in the app is out of reach.
 
 mod awards;
+mod bands;
 mod broadcasts;
 mod countries;
 mod handheld;
 #[path = "log_commands.rs"]
 mod log_commands;
 mod measure;
+mod memory;
 mod online_logs;
 mod sat_alarms;
 mod sat_lists;
@@ -53,7 +55,7 @@ use crate::mcp;
 use crate::modules;
 use crate::orbit::{Outlook, SATELLITES, Satellite};
 use crate::own;
-use crate::panels::{CHOICES, GROUPS};
+use crate::panels::CHOICES;
 use crate::propagation;
 use crate::qo100::{self, Kind};
 use crate::records::{Contact, Memory};
@@ -1727,27 +1729,8 @@ const TOOLS: &[Tool] = &[
             ),
         ],
     ),
-    tool(
-        "memory",
-        false,
-        "Saves a frequency in the memories, changes, tunes to or deletes one. The memories are in state with all=true.",
-        &[
-            ("action", "string", "add, set, tune or delete"),
-            ("id", "string", "Id of the memory, for all but add"),
-            ("name", "string", "Its name"),
-            (
-                "frequency_hz",
-                "number",
-                "In Hz. Default for add: that of the selected receiver",
-            ),
-            ("mode", "string", "AM, NFM, WFM, USB, LSB or CW"),
-            (
-                "group",
-                "string",
-                "Satellites, Repeaters, Broadcast or Other",
-            ),
-        ],
-    ),
+    memory::TOOL,
+    bands::TOOL,
 ];
 
 /// What a contact can have.
@@ -1793,7 +1776,7 @@ const CHANGED_CONTACT: &[(&str, &str, &str)] = contact_arguments!(
 );
 
 /// The switches that are off at the start; [`ON`] has the others.
-const OFF: [&str; 112] = [
+const OFF: [&str; 114] = [
     crate::digital::history::REPORT,
     crate::digital::alarms::OWN,
     crate::digital::alarms::COUNTRIES,
@@ -1820,6 +1803,8 @@ const OFF: [&str; 112] = [
     crate::forecast_layers::ABOVE,
     crate::forecast_layers::COVERAGE,
     crate::wspr_own::ASK,
+    crate::bands::AUTO,
+    crate::favorites::SHOW_HIDDEN,
     crate::tailscale::ON,
     crate::sharing::ON,
     crate::sharing::MAY_SEND,
@@ -2015,6 +2000,10 @@ impl Given<'_> {
 
     pub fn whole(&self, name: &str) -> Result<Option<usize>, String> {
         self.get(name, "a whole number", |v| v.as_u64().map(|n| n as usize))
+    }
+
+    fn has(&self, name: &str) -> bool {
+        self.0.get(name).is_some_and(|v| !v.is_null())
     }
 
     pub fn truth(&self, name: &str) -> Result<Option<bool>, String> {
@@ -2760,6 +2749,7 @@ impl Station {
             "logbook" => return self.logbook_command(given, cx),
             "contest" => return self.contest_command(given),
             "memory" => return self.memory_command(given),
+            "bands" => return self.bands_command(given),
             "transceiver" => {
                 let mode = match given.text("mode")? {
                     Some(name) => Some(find("mode", &name, Mode::ALL, |m| m.label())?),
@@ -3075,54 +3065,6 @@ impl Station {
             }
         };
         Ok(json!({"done": done, "in_logbook": self.contacts.len()}))
-    }
-
-    fn memory_command(&mut self, given: &Given) -> Result<Value, String> {
-        let action = given.text("action")?.unwrap_or_default();
-        let name = given.text("name")?;
-        let mode = match given.text("mode")? {
-            Some(name) => Some(find("mode", &name, Mode::ALL, |m| m.label())?),
-            None => None,
-        };
-        let group = match given.text("group")? {
-            Some(name) => Some(find("group", &name, GROUPS.into_iter().skip(1), |g| g)?),
-            None => None,
-        };
-        let frequency = given.number("frequency_hz")?;
-        if frequency.is_some_and(|hz| !(1.0..=1e12).contains(&hz)) {
-            return Err("frequency_hz is not possible".into());
-        }
-        if action == "add" {
-            let lift = self.lift();
-            let tuned = self.receiver().map(|r| (r.frequency + lift, r.mode));
-            let frequency = frequency.or(tuned.map(|t| t.0));
-            let mode = mode.or(tuned.map(|t| t.1));
-            let (Some(frequency), Some(mode)) = (frequency, mode) else {
-                return Err("There is no receiver, so frequency_hz and mode are needed".into());
-            };
-            let new = self.add_memory(name.as_deref(), frequency, mode, group.unwrap_or("Other"));
-            return Ok(memory_json(&new?));
-        }
-        let id = given.text("id")?.ok_or("memory needs an id")?;
-        let place = self.memories.iter().position(|m| m.id == id);
-        let place = place.ok_or(format!("There is no memory with the id \"{id}\""))?;
-        match action.as_str() {
-            "set" => {
-                let mut memory = self.memories[place].clone();
-                memory.name = name.unwrap_or(memory.name);
-                memory.frequency = frequency.unwrap_or(memory.frequency);
-                memory.mode = mode.unwrap_or(memory.mode);
-                memory.group = group.map_or(memory.group, String::from);
-                self.change_memory(&memory)?;
-                Ok(memory_json(&memory))
-            }
-            "tune" => {
-                self.select_memory(place);
-                Ok(Value::Null)
-            }
-            "delete" => self.delete_memory(&id).map(Value::from),
-            _ => Err("action must be add, set, tune or delete".into()),
-        }
     }
 
     /// Finds a connected radio by its id or address.
@@ -4009,9 +3951,9 @@ fn contact_json(c: &Contact) -> Value {
 }
 
 fn memory_json(m: &Memory) -> Value {
-    json!({
-        "id": m.id, "name": m.name, "frequency_hz": m.frequency, "mode": m.mode.label(), "group": m.group,
-    })
+    let mut all = crate::favorites::to_json(m);
+    all["id"] = json!(m.id);
+    all
 }
 
 /// Sets what was given in a contact. Nothing is saved if one of the values is wrong.

@@ -575,7 +575,7 @@ impl Station {
             ("Save to memories", "Memories", "Memories", |s| {
                 s.show_with_receiver(Screen::Receive);
                 s.show_memories();
-                s.save_memory();
+                s.save_memory(false);
             }),
             (
                 "Receive APRS",
@@ -1073,9 +1073,12 @@ impl Station {
         // The first ones are buttons in the ribbon.
         let buttons = if self.memories.len() < 10 { 10 } else { 15 };
         for memory in self.memories.iter().skip(buttons) {
-            let (hz, mode) = (memory.frequency, memory.mode);
+            let (id, hz) = (memory.id.clone(), memory.frequency);
             let name = format!("{}, {} MHz", memory.name, hz / 1e6);
-            let run = move |s: &mut Self| s.jump_with(hz, mode);
+            let run = move |s: &mut Self| {
+                let result = s.take_memory(&id);
+                s.or_say(result);
+            };
             all.push(Function::new(name, "Memories", "", Kind::Do, run));
         }
 
@@ -1178,6 +1181,7 @@ impl Station {
                     }
                     // The sliders are found among all the others.
                     Item::Heading
+                    | Item::Bands
                     | Item::Info(_)
                     | Item::Fact(_)
                     | Item::Slide(_)
@@ -1214,6 +1218,15 @@ impl Station {
         let radio = self.transceiver_functions().into_iter();
         all.extend(radio.map(|(name, run)| {
             Function::new(name, "Transceiver", "Transceiver controls", Kind::Do, run)
+        }));
+
+        let bands = self.band_functions().into_iter();
+        all.extend(bands.map(|(name, run)| {
+            Function::new(name, "Bands", crate::bands::PAGE, Kind::Do, move |s| run(s))
+        }));
+        let saved = self.favorite_functions().into_iter();
+        all.extend(saved.map(|(name, run)| {
+            Function::new(name, "Memories", "Memories", Kind::Do, move |s| run(s))
         }));
 
         // Whatever programs can set and has not been found yet.

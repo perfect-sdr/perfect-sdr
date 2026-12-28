@@ -11,7 +11,7 @@ use gpui::{
 use super::*;
 use crate::screen::mhz;
 use crate::themes::mix;
-use crate::transceiver::face::{Band, List, khz, rig_bands};
+use crate::transceiver::face::{Band, List, khz};
 use crate::transceiver::layout::SPREADS;
 
 /// A round distance between two marks, so that there are at most so many.
@@ -55,7 +55,7 @@ impl Station {
             w if w >= wide(700.0) => 2,
             _ => 1,
         };
-        let bands = rig_bands();
+        let bands = self.rig_bands();
         let present = bands.iter().find(|b| (b.from..=b.to).contains(&hz));
         let spreads = SPREADS.map(|parts| {
             let name = match parts {
@@ -129,7 +129,7 @@ impl Station {
             .map(|band| {
                 let bar = Bar {
                     key: format!("band {}", band.name),
-                    name: band.name.to_string(),
+                    name: band.title.to_string(),
                     from: band.from,
                     to: band.to,
                     at: Some(hz).filter(|hz| (band.from..=band.to).contains(hz)),

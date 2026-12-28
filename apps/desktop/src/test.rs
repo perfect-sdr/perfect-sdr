@@ -7,6 +7,7 @@
 
 mod award_screen;
 mod awards;
+mod bands;
 mod broadcast;
 mod cards;
 mod clock;
@@ -15,6 +16,7 @@ mod digital;
 mod digital_screen;
 mod everywhere;
 mod far_rotator;
+mod favorites;
 mod forecast;
 mod forward;
 mod ft8;

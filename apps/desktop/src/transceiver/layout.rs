@@ -17,11 +17,13 @@ pub const MODES: &str = "#modes";
 pub const KEYS: &str = "#transmit";
 pub const FOLLOW: &str = "#receiver";
 pub const MACROS: &str = "#macros";
+pub const MEMORIES: &str = "#memories";
 /// With the group each is in, and what it is called while the layout is changed.
-const PARTS: [(&str, &str, &str); 5] = [
+const PARTS: [(&str, &str, &str); 6] = [
     (KEYS, "Transmit", "Transmit keys"),
     (MODES, "Modes", "All modes"),
     (BANDS, "Bands", "All bands"),
+    (MEMORIES, "Saved frequencies", "List of the memories"),
     (MACROS, "Macros", "Buttons of the macros"),
     (FOLLOW, "Receiver of the app", "Follow the receiver"),
 ];
@@ -207,11 +209,12 @@ fn home(name: &str) -> &'static str {
 }
 
 /// The usual order of the groups.
-const GROUPS: [&str; 14] = [
+const GROUPS: [&str; 15] = [
     "Transmit",
     "Modes",
     "Bands",
     "Macros",
+    "Saved frequencies",
     "Sound",
     "Filter",
     "Noise",

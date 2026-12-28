@@ -6,23 +6,16 @@
 use gpui::{Context, Div, SharedString, Stateful, div, px, rgb};
 
 use crate::borders::Part;
-use crate::records::Ask;
-use crate::screen::mhz;
 use crate::station::*;
 use crate::theme::*;
 use crate::windows::Module;
 use crate::words::prelude::*;
 
 /// Rows of buttons of which one is chosen, and what is on them. The first is chosen at the start.
-pub const CHOICES: [(&str, &[&str]); 2] =
-    [("Picture mode", &crate::sstv::MODES), ("Group", &GROUPS)];
+pub const CHOICES: [(&str, &[&str]); 1] = [("Picture mode", &crate::sstv::MODES)];
 
-/// The kinds of memories; the first shows them all.
+/// The usual folders of memories; the first shows them all. See `favorites.rs` for all the others.
 pub const GROUPS: [&str; 5] = ["All", "Satellites", "Repeaters", "Broadcast", "Other"];
-
-fn right(text: impl Into<SharedString>) -> Div {
-    row().justify_end().child(text.into())
-}
 
 /// What can be chosen for one of them.
 pub fn choices(name: &str) -> &'static [&'static str] {
@@ -98,84 +91,7 @@ impl Station {
     }
 
     pub fn memory_list(&self, cx: &mut Context<Self>) -> Stateful<Div> {
-        let group = GROUPS[self.choice("Group")];
-        let tuned = self.receiver().map(|r| r.frequency + self.lift());
-        let line = |name: Div, mode: Div, hz: Div| {
-            row()
-                .w_full()
-                .px(px(6.0))
-                .child(name.flex_1())
-                .child(mode.w(px(70.0)))
-                .child(hz.w(px(90.0)))
-        };
-        let head = line(
-            self.label("Name", "Memory list", cx),
-            div().child("Mode"),
-            right("Frequency"),
-        );
-        let rows: Vec<_> = self
-            .memories
-            .iter()
-            .enumerate()
-            .filter(|(_, m)| group == "All" || m.group == group)
-            .map(|(i, m)| {
-                line(
-                    div().min_w_0().truncate().child(m.name.clone()),
-                    div().child(m.mode.label()),
-                    right(mhz(m.frequency)),
-                )
-                .id(("memory", i))
-                .h(px(tap(28.0)))
-                .border_t_1()
-                .border_color(rgb(hue().line))
-                .cursor_pointer()
-                .when(tuned == Some(m.frequency), |d| {
-                    d.bg(rgb(hue().row_selected))
-                })
-                .on_click(Self::act(cx, move |s| s.select_memory(i)))
-            })
-            .collect();
         self.side("memories", Part::Memories, "Your saved frequencies", cx)
-            .child(self.title("Show", "Memory groups", cx))
-            .child(self.choose("Group", cx))
-            .child(
-                column()
-                    .flex_none()
-                    .child(head.h(px(26.0)).text_color(rgb(hue().text_dim)))
-                    .children(rows),
-            )
-            .child(
-                row()
-                    .flex_none()
-                    .gap(px(4.0))
-                    .child(
-                        button("save", "Save current frequency", false)
-                            .on_click(Self::act(cx, Self::save_memory)),
-                    )
-                    .children(self.info("Save current frequency", cx)),
-            )
-            .children(self.selected_memory().map(|m| {
-                let id = m.id.clone();
-                column()
-                    .flex_none()
-                    .gap(px(6.0))
-                    .child(rule())
-                    .child(self.title("Selected memory", "Selected memory", cx))
-                    .child(
-                        row()
-                            .gap(px(5.0))
-                            .child(div().flex_1().child(self.field("Memory name", "Name", cx)))
-                            .child(
-                                button("rename", "Rename", false)
-                                    .on_click(Self::act(cx, Self::rename_memory)),
-                            )
-                            .child(
-                                button("delete", "Delete", false)
-                                    .on_click(Self::act(cx, move |s| {
-                                        s.ask(Ask::DeleteMemory(id.clone()))
-                                    })),
-                            ),
-                    )
-            }))
+            .child(self.saved_list(cx))
     }
 }

@@ -29,6 +29,7 @@ pub const SETTINGS: [(&str, &[(&str, &str)]); 4] = [
             ("Sound", "Audio"),
             ("Transceiver", "Transceiver"),
             ("Morse and RTTY keyer", crate::transceiver::keyer::PAGE),
+            ("Bands", crate::bands::PAGE),
             ("Rotator", crate::rotor::PAGE),
             ("Transmit", "Transmit"),
             ("Digital modes", crate::digital::PAGE),

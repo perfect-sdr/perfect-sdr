@@ -1,0 +1,36 @@
+# Frequencies in kHz. Each band: from, to, usual mode and first frequency; below it its segments.
+#
+# Limits: technical criteria for amateur stations of the Bilgi Teknolojileri ve Iletisim Kurumu, as copied by a radio
+# amateur; the date of that copy is not known, so compare it with your licence. Segments: IARU Region 1.
+
+layout Turkey, class C
+
+band 2 m: 144000-146000 NFM 145500
+  144000-144025 Satellites
+  144025-144100 CW
+  144100-144150 Digital
+  144150-144400 All USB
+  144400-144490 Beacons
+  144491-144493 Digital
+  144500-144794 All
+  144794-144962.5 Digital
+  144975-145194 FM
+  145194-145206 Satellites
+  145206-145794 FM
+  145794-146000 Satellites
+
+band 70 cm: 430200-439425 NFM 433500
+  430200-430700 All
+  430700-431550 Closed
+  431550-431825 All
+  431825-432000 Closed
+  432000-432400 All USB
+  432400-432490 Beacons
+  432491-432493 Digital
+  432500-432975 All USB
+  432975-433400 Closed
+  433400-433575 FM
+  433575-435000 Closed
+  435000-437975 Satellites
+  437975-439150 Closed
+  439150-439425 All

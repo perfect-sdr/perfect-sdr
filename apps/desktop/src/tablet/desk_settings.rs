@@ -585,6 +585,10 @@ impl Station {
                 below = true;
                 self.callbook_test(cx)
             }
+            Item::Bands => {
+                below = true;
+                self.band_layouts(cx).max_w(px(640.0))
+            }
             Item::Corrections => {
                 below = true;
                 self.corrections(cx).max_w(px(560.0))

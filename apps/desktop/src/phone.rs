@@ -863,51 +863,14 @@ impl Station {
                     // As wide as two keys and the space between them.
                     .child(unit("MHz", 1e6, typed, cx).flex_grow(2.0).ml(px(0.0))),
             );
-        let saved = self.memories.iter().enumerate().map(|(i, memory)| {
-            let (hz, mode) = (memory.frequency, memory.mode);
-            row()
-                .id(("saved", i))
-                .flex_none()
-                .h(px(46.0))
-                .px(px(16.0))
-                .gap(px(10.0))
-                .border_t_1()
-                .border_color(rgb(hue().line))
-                .whitespace_nowrap()
-                .cursor_pointer()
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .truncate()
-                        .child(memory.name.clone()),
-                )
-                .child(dim(mode.label()).flex_none())
-                .child(
-                    row()
-                        .flex_none()
-                        .justify_end()
-                        .w(px(92.0))
-                        .child(crate::screen::mhz(hz)),
-                )
-                .on_click(Self::act(cx, move |s| s.jump_with(hz, mode)))
-        });
-        let empty = self.memories.is_empty();
         let saved = column()
             .id("saved frequencies")
             .flex_1()
             .min_h_0()
             .min_w_0()
+            .p(px(10.0))
             .overflow_y_scroll()
-            .child(
-                dim(match empty {
-                    true => "Frequencies you save under the star appear here",
-                    false => "Saved frequencies",
-                })
-                .px(px(16.0))
-                .py(px(8.0)),
-            )
-            .children(saved);
+            .child(self.saved_list(cx));
         let sheet = column()
             .id("key sheet")
             .occlude()

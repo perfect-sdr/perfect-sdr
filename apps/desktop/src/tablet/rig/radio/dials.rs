@@ -7,7 +7,7 @@ use gpui::{AccessibleAction, Context, KeyDownEvent};
 use super::*;
 use crate::controls::{Dial, Turned};
 use crate::screen::mhz;
-use crate::transceiver::face::{DATE, DATES, List, MAIN, SECOND, rig_bands, time_and_date};
+use crate::transceiver::face::{DATE, DATES, List, MAIN, SECOND, time_and_date};
 use perfect_sdr_rig::Kind;
 
 /// Width of nine digits with their gaps at the size 1, and of one more.
@@ -59,7 +59,7 @@ impl Station {
                     .flex_wrap()
                     .min_h(px(tight(30.0)))
                     .gap(px(tight(8.0)))
-                    .children(self.rig_tags())
+                    .children(self.rig_tags(cx))
                     .child(div().flex_1())
                     .children(clock.then(|| self.rig_clock(cx)))
                     .children(self.info("Frequencies of the radio", cx)),
@@ -229,7 +229,7 @@ impl Station {
     }
 
     /// What the radio is doing, in short words beside each other.
-    fn rig_tags(&self) -> Vec<Div> {
+    fn rig_tags(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let status = &self.transceiver.status;
         let sends = status.sending || status.keyed;
         let tag = |text: SharedString, back: u32, color: u32| {
@@ -245,17 +245,22 @@ impl Station {
                 .child(text)
         };
         let calm = |text: SharedString| tag(text, hue().header, hue().text);
-        let mut all = vec![match sends {
+        let now = match sends {
             true => tag("On air".into(), hue().transmit, 0xffffff).font_weight(BOLD),
             false => calm("Receiving".into()),
-        }];
+        };
+        let mut all = vec![now.into_any_element()];
         if let Some(hz) = self.rig_value(self.rig_tuned()) {
-            let bands = rig_bands();
-            let band = bands.iter().find(|b| (b.from..=b.to).contains(&hz));
-            all.push(match band {
-                Some(band) => calm(band.name.clone()),
-                None => calm("Outside the amateur bands".into()),
-            });
+            let tag = match self.rig_band_words(hz) {
+                (words, false) => calm(words),
+                (words, true) => tag(words, hue().header, hue().transmit),
+            };
+            // The layout of the bands is chosen there.
+            let tag = tag.id("band of the radio").cursor_pointer();
+            all.push(
+                tag.on_click(Self::act(cx, |s| s.open_settings(crate::bands::PAGE)))
+                    .into_any_element(),
+            );
         }
         for control in &status.portrait.controls {
             let mut parts = control.name.split('_');
@@ -275,13 +280,17 @@ impl Station {
                 continue;
             };
             match &control.kind {
-                Kind::Switch if value > 0.0 => all.push(calm(control.label.clone().into())),
+                Kind::Switch if value > 0.0 => {
+                    all.push(calm(control.label.clone().into()).into_any_element())
+                }
                 Kind::Choice(_) if value > 0.0 => {
                     let words = crate::transceiver::panel::shown(&control.kind, value);
-                    all.push(calm(format!("{} {words}", control.label).into()));
+                    all.push(calm(format!("{} {words}", control.label).into()).into_any_element());
                 }
                 Kind::Level { .. } if control.name.starts_with("mem") => {
-                    all.push(calm(format!("{} {value:.0}", control.label).into()));
+                    all.push(
+                        calm(format!("{} {value:.0}", control.label).into()).into_any_element(),
+                    );
                 }
                 _ => {}
             }

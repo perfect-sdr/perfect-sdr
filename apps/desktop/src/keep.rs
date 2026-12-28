@@ -107,7 +107,7 @@ const PASSING: [&str; 56] = [
     own::NEW,
     own::OF_CONTACT,
     crate::records::PILE,
-    "Group",
+    crate::favorites::FOLDER,
 ];
 
 const STEP: &str = "Step, kHz";
@@ -142,6 +142,8 @@ fn is_kept(name: &str) -> bool {
         && name != crate::transceiver::garage::FIND
         && name != crate::transceiver::SWITCH
         && !crate::transceiver::macros::TYPED.contains(&name)
+        && !crate::bands::TYPED.contains(&name)
+        && !crate::favorites::TYPED.contains(&name)
         && name != layouts::NAME
         && name != schedule::MODE
         && !schedule::FIELDS.contains(&name)
@@ -199,11 +201,12 @@ impl Station {
         let number = |name: &str| set.get(name)?.parse::<f64>().ok();
         for (name, value) in set.iter().filter(|s| is_kept(s.0)) {
             if let Some(option) = self.options.keys().copied().find(|o| o == name) {
-                // A design or filter of one's own can be unknown now. Its name stays until there is another choice.
+                // A design, folder or filter of one's own can be unknown now. Its name stays until there is another choice.
                 if [
                     cards::DESIGN,
                     crate::sstv_templates::TEMPLATE,
                     crate::cluster::SET,
+                    crate::scan::GROUP,
                 ]
                 .contains(&option)
                 {

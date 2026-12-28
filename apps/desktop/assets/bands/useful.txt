@@ -1,0 +1,68 @@
+# Frequencies that many people look for. In kHz: frequency, mode, regions of the IARU, name.
+#
+# Calling frequencies and centers of activity: the band plans of the IARU regions, see the other files here. FT8: the
+# frequencies the program WSJT-X begins with. Beacons: International Beacon Project of NCDXF and IARU. Distress: ITU Radio
+# Regulations, Appendix 15. Time: NIST, and RWM in Moscow.
+
+2500 AM 123 Time signal WWV
+5000 AM 123 Time signal WWV
+10000 AM 123 Time signal WWV
+15000 AM 123 Time signal WWV
+20000 AM 123 Time signal WWV
+4996 CW 123 Time signal RWM
+9996 CW 123 Time signal RWM
+14996 CW 123 Time signal RWM
+
+14100 CW 123 Beacons 20 m
+18110 CW 123 Beacons 17 m
+21150 CW 123 Beacons 15 m
+24930 CW 123 Beacons 12 m
+28200 CW 123 Beacons 10 m
+
+1840 USB 123 FT8 160 m
+3573 USB 123 FT8 80 m
+5357 USB 123 FT8 60 m
+7074 USB 123 FT8 40 m
+10136 USB 123 FT8 30 m
+14074 USB 123 FT8 20 m
+18100 USB 123 FT8 17 m
+21074 USB 123 FT8 15 m
+24915 USB 123 FT8 12 m
+28074 USB 123 FT8 10 m
+50313 USB 123 FT8 6 m
+144174 USB 123 FT8 2 m
+
+2182 USB 123 Distress and calling, ships
+4125 USB 123 Distress, ships
+6215 USB 123 Distress, ships
+8291 USB 123 Distress, ships
+12290 USB 123 Distress, ships
+16420 USB 123 Distress, ships
+121500 AM 123 Distress, aircraft
+156800 NFM 123 Distress and calling, marine channel 16
+3760 LSB 1 Emergency center of activity 80 m
+7110 LSB 13 Emergency center of activity 40 m
+7060 LSB 2 Emergency center of activity 40 m
+14300 USB 123 Emergency center of activity 20 m
+18160 USB 123 Emergency center of activity 17 m
+21360 USB 123 Emergency center of activity 15 m
+
+145800 NFM 123 ISS voice and pictures
+145825 NFM 123 ISS packet radio
+437800 NFM 123 ISS repeater
+
+7030 CW 123 Low power, Morse code 40 m
+14060 CW 123 Low power, Morse code 20 m
+14230 USB 123 Pictures 20 m
+50110 USB 123 Calling between continents 6 m
+144300 USB 1 Calling 2 m, sideband
+144200 USB 2 Calling 2 m, sideband
+145500 NFM 1 Calling 2 m, FM
+146520 NFM 2 Calling 2 m, FM
+145375 NFM 1 Calling 2 m, digital voice
+432200 USB 1 Calling 70 cm, sideband
+432100 USB 2 Calling 70 cm, sideband
+433500 NFM 1 Calling 70 cm, FM
+144800 NFM 13 APRS
+144390 NFM 2 APRS
+29600 NFM 123 Calling 10 m, FM

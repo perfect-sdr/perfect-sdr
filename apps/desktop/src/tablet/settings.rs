@@ -195,6 +195,7 @@ impl Station {
                     _ => self.callbook_test(cx),
                 })
                 .into_any_element(),
+            Item::Bands => self.wide_setting(name, self.band_layouts(cx), cx),
             Item::Corrections => self.wide_setting(name, self.corrections(cx), cx),
             Item::Ramp => self.wide_setting(name, self.ramp_editor(cx).max_w(px(560.0)), cx),
             Item::Level(meter) => line()

@@ -261,6 +261,13 @@ page = "features/transceiver"
 
 [[feature]]
 group = "On the air"
+name = "Band layouts and memories in folders"
+proven = false
+about = "The bands of the licences are from the published plans. Tone and shift were only set in a made-up transceiver."
+page = "features/transceiver"
+
+[[feature]]
+group = "On the air"
 name = "Transceiver macros"
 proven = false
 about = "Not tried with a real transceiver or a real file of Ham Radio Deluxe yet."

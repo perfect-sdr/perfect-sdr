@@ -8,8 +8,6 @@ use gpui::{AnyElement, Context, Div, Edges, Pixels, SharedString, Stateful, div,
 use super::kit::*;
 use super::{Page, Sheet};
 use crate::cluster::ON_SCOPE;
-use crate::panels::GROUPS;
-use crate::ribbon::{AMATEUR, SERVICES};
 use crate::screen::{khz, mhz};
 use crate::station::*;
 use crate::theme::*;
@@ -17,8 +15,8 @@ use crate::themes::Meter;
 use crate::words::prelude::*;
 
 pub const STEPS: [f64; 6] = [100.0, 1e3, 2.5e3, 5e3, 12.5e3, 25e3];
-/// Behind the groups of the saved frequencies.
-const BANDS: usize = GROUPS.len();
+/// Behind the saved frequencies.
+const BANDS: usize = 1;
 const BEFORE: usize = BANDS + 1;
 
 impl Station {
@@ -192,6 +190,7 @@ impl Station {
                 .pb(px(8.0))
                 .whitespace_nowrap()
                 .child(self.digits(self.selected(), scale, cx))
+                .children(self.band_sign(false))
                 .child(
                     row()
                         .gap(px(10.0))
@@ -479,8 +478,9 @@ impl Station {
 
     fn saved_lines(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let shown = self.phone.saved;
-        let names = GROUPS.into_iter().chain(["Bands", "Before"]);
+        let names = ["Memories", "Bands", "Before"];
         let chips: Vec<_> = names
+            .into_iter()
             .enumerate()
             .map(|(i, name)| {
                 chip(name, name, i == shown).on_click(Self::act(cx, move |s| s.phone.saved = i))
@@ -492,10 +492,18 @@ impl Station {
         ];
         match shown {
             BANDS => {
-                let all = AMATEUR.iter().chain(&SERVICES).enumerate();
-                lines.extend(all.map(|(i, (name, mhz, mode))| {
-                    let hz = (mhz * 1e6).round();
-                    self.frequency_line(("band", i), *name, (hz, *mode), cx)
+                let all = crate::bands::shown(self).into_iter().enumerate();
+                lines.extend(all.map(|(i, band)| {
+                    let (places, now) = self.band_places(&band, false);
+                    let (hz, mode) = &places[now];
+                    let mode = crate::bands::mode_named(mode).unwrap_or(band.mode);
+                    let name = band.name.clone();
+                    self.frequency_line(("band", i), band.title(), (*hz, mode), cx)
+                        .on_click(Self::act(cx, move |s| {
+                            s.close_sheet();
+                            let result = s.go_to_band(&name, false);
+                            s.or_say(result);
+                        }))
                         .into_any_element()
                 }));
             }
@@ -515,25 +523,13 @@ impl Station {
                         .push(remark("You have not changed the frequency yet.").into_any_element());
                 }
             }
-            _ => {
-                if let Some(rx) = self.receiver() {
-                    let name = format!("Save {} {}", mhz(self.on_air(rx)), rx.mode.label());
-                    lines.push(self.plus_line(name, cx, |s| {
-                        // Where it is saved is where it can be seen.
-                        s.set_choice("Group", s.phone.saved);
-                        s.save_memory();
-                    }));
-                }
-                let fits = |m: &&crate::records::Memory| shown == 0 || m.group == GROUPS[shown];
-                let found: Vec<_> = self.memories.iter().filter(fits).collect();
-                if found.is_empty() {
-                    lines.push(remark("Nothing is saved here yet.").into_any_element());
-                }
-                lines.extend(found.into_iter().enumerate().map(|(i, m)| {
-                    self.frequency_line(("saved", i), m.name.clone(), (m.frequency, m.mode), cx)
-                        .into_any_element()
-                }));
-            }
+            _ => lines.push(
+                div()
+                    .px(px(SIDES))
+                    .py(px(8.0))
+                    .child(self.saved_list(cx))
+                    .into_any_element(),
+            ),
         }
         lines
     }

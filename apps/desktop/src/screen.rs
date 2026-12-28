@@ -753,6 +753,11 @@ impl Station {
                 true => Vec::new(),
                 false => [self.flags(center, span), self.broadcast_flags(center, span)].concat(),
             },
+            saved: match small {
+                true => Vec::new(),
+                false => self.scope_marks(center, span),
+            },
+            plan: self.band_parts(center - span / 2.0, center + span / 2.0),
             unit: if radio.is_sample() { "dBm" } else { "dB" },
             band_plan: self.has_band_plan() && !small,
             level_scale: self.is_on("Level scale") && !small,

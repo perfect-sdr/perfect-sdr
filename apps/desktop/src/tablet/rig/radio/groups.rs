@@ -8,8 +8,8 @@ use perfect_sdr_rig::{Control, Kind};
 
 use super::*;
 use crate::screen::paint_slider;
-use crate::transceiver::face::{Band, List, label_of, rig_bands};
-use crate::transceiver::layout::{BANDS, FOLLOW, Item, KEYS, MACROS, MODES, Own, Style};
+use crate::transceiver::face::{List, label_of};
+use crate::transceiver::layout::{BANDS, FOLLOW, Item, KEYS, MACROS, MEMORIES, MODES, Own, Style};
 use crate::transceiver::panel::shown;
 
 /// Things of the same kind that stand together.
@@ -77,8 +77,9 @@ impl Station {
             Item::Control(name) => match name.as_str() {
                 KEYS if portrait.morse => tight(230.0),
                 KEYS => tight(160.0),
-                BANDS => lines(rig_bands().len(), 4),
+                BANDS => lines(self.rig_bands().len(), 4),
                 MODES => lines(portrait.modes.len(), 4),
+                MEMORIES => tight(400.0),
                 MACROS => lines(self.macros_here().iter().filter(|m| m.1.button).count(), 3),
                 _ => tight(150.0),
             },
@@ -107,6 +108,7 @@ impl Station {
             BANDS => Some(self.rig_band_buttons(cx)),
             MODES => Some(self.rig_mode_buttons(cx)?),
             MACROS => Some(self.rig_macro_buttons(cx)?),
+            MEMORIES => Some(self.memories_of_radio(cx)),
             FOLLOW => Some(self.rig_and_receiver(cx)),
             _ => None,
         };
@@ -345,16 +347,15 @@ impl Station {
     }
 
     fn rig_band_buttons(&self, cx: &mut Context<Self>) -> Div {
-        let hz = self.rig_value(self.rig_tuned()).unwrap_or(0.0);
-        let chips = rig_bands().into_iter().map(|band: Band| {
-            let here = (band.from..=band.to).contains(&hz);
+        let chips = self.rig_bands().into_iter().map(|band| {
+            let here = self.is_rig_on(&band);
             chip(
                 SharedString::from(format!("radio band {}", band.name)),
-                band.name.clone(),
+                band.title.clone(),
                 here,
             )
             .px(px(2.0))
-            .on_click(Self::act(cx, move |s| s.go_to_band(&band)))
+            .on_click(Self::act(cx, move |s| s.go_to_rig_band(&band)))
         });
         columns(4, chips.collect::<Vec<_>>())
     }

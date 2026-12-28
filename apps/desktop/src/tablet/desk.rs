@@ -7,7 +7,6 @@ use gpui::{Context, Div, MouseButton, div, px, rgb};
 
 use super::*;
 use crate::borders::{Border, Part};
-use crate::ribbon::{AMATEUR, SERVICES};
 use crate::screen::{khz, mhz};
 use crate::windows::Module;
 use crate::words::prelude::*;
@@ -235,6 +234,7 @@ impl Station {
                     .children(self.out_button(Module::Controls, cx)),
             )
             .child(self.large_digits(width - 26.0, cx))
+            .children(self.band_sign(false))
             .child(self.level_bar())
             .child(
                 row()
@@ -691,17 +691,18 @@ impl Station {
 
     /// Bands and services, one click away.
     pub(super) fn band_chips(&self, cx: &mut Context<Self>) -> Div {
-        let tuned = self.receiver().map(|r| r.frequency + self.lift());
-        let bands = |count, all: &[(&'static str, f64, Mode)], cx: &mut Context<Self>| {
-            let chips = all.iter().map(|&(name, mhz, mode)| {
-                let hz = (mhz * 1e6).round();
-                let here = tuned.is_some_and(|t| (t - hz).abs() < 500.0);
-                let chip = chip(name, name, here).h(px(sized(40.0, 27.0))).px(px(2.0));
-                chip.text_size(px(small()))
+        let all = crate::bands::shown(self);
+        let bands = |count, services: bool, cx: &mut Context<Self>| {
+            let chips = all.iter().filter(|b| b.service == services).map(|band| {
+                let name = band.name.clone();
+                let id = SharedString::from(format!("band {name}"));
+                let chip = chip(id, band.title(), self.is_on_band(band, false));
+                chip.h(px(sized(40.0, 27.0)))
+                    .px(px(2.0))
+                    .text_size(px(small()))
                     .on_click(Self::act(cx, move |s| {
-                        if s.has_radio() {
-                            s.jump_with(hz, mode)
-                        }
+                        let result = s.go_to_band(&name, false);
+                        s.or_say(result);
                     }))
             });
             columns(count, chips.collect::<Vec<_>>()).gap(px(5.0))
@@ -709,9 +710,9 @@ impl Station {
         column()
             .gap(px(6.0))
             .child(above("Amateur bands"))
-            .child(bands(3, &AMATEUR, cx))
+            .child(bands(4, false, cx))
             .child(above("Services"))
-            .child(bands(4, &SERVICES, cx))
+            .child(bands(4, true, cx))
     }
 
     /// Ready-made and own layouts, and which parts have a window of their own.

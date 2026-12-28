@@ -6,6 +6,7 @@
 //! newest one has to be sent to the graphics card for a new row. Zooming or other colors draw them again.
 
 mod area;
+mod marks;
 mod notes;
 pub mod ramps;
 mod relief;
@@ -25,6 +26,7 @@ use image::{Frame, RgbaImage};
 use perfect_sdr_engine::SpectrumFrame;
 
 pub use area::{Area, Spot};
+pub use marks::Saved;
 pub use notes::{Note, Placed, Trace};
 use relief::{Relief, distance};
 pub use spots::Flag;
@@ -209,29 +211,7 @@ pub struct Aim {
 }
 
 /// A part of a band: from and to in kHz, use, and whether it is a part inside a wider one.
-type Part = (f64, f64, &'static str, bool);
-
-/// What the bands are used for in Europe, in broad strokes.
-const BAND_PLAN: [Part; 18] = [
-    (144_000.0, 146_000.0, "2 m amateur", false),
-    (145_200.0, 145_594.0, "FM simplex", true),
-    (145_594.0, 145_794.0, "Repeaters", true),
-    (145_806.0, 146_000.0, "Satellites", true),
-    (430_000.0, 440_000.0, "70 cm amateur", false),
-    (435_000.0, 438_000.0, "Satellites", true),
-    (87_500.0, 108_000.0, "FM broadcast", false),
-    (118_000.0, 137_000.0, "Airband", false),
-    (137_000.0, 138_000.0, "Weather satellites", true),
-    (156_000.0, 162_050.0, "Marine", false),
-    (3_500.0, 3_800.0, "80 m amateur", false),
-    (7_000.0, 7_200.0, "40 m amateur", false),
-    (14_000.0, 14_350.0, "20 m amateur", false),
-    (21_000.0, 21_450.0, "15 m amateur", false),
-    (28_000.0, 29_700.0, "10 m amateur", false),
-    (50_000.0, 52_000.0, "6 m amateur", false),
-    (1_240_000.0, 1_300_000.0, "23 cm amateur", false),
-    (1_087_000.0, 1_093_000.0, "ADS-B", false),
-];
+pub type Part = (f64, f64, SharedString, bool);
 
 /// Everything that decides how the scope looks, besides the signal.
 #[derive(Clone)]
@@ -250,6 +230,10 @@ pub struct Look {
     pub names: Vec<(f64, SharedString)>,
     /// Stations over the waterfall, see `scope/spots.rs`.
     pub flags: Vec<Flag>,
+    /// Memories and quick marks, see `scope/marks.rs`.
+    pub saved: Vec<marks::Saved>,
+    /// The bands and their parts, see `bands.rs`.
+    pub plan: Vec<Part>,
     /// Unit behind the level at the mouse pointer.
     pub unit: &'static str,
     pub band_plan: bool,
@@ -455,6 +439,8 @@ pub struct Scope {
     pub bounds: Bounds<Pixels>,
     /// The stations as they were drawn last.
     flags: Vec<spots::Drawn>,
+    /// The memories in the same way.
+    drawn_marks: Vec<marks::Drawn>,
     /// Width of the level scale at the right, 0 without one.
     levels: f32,
     pub pointer: Option<Point<Pixels>>,
@@ -531,6 +517,7 @@ impl Scope {
             shown_levels: (0.0, 90.0),
             bounds: Bounds::default(),
             flags: Vec::new(),
+            drawn_marks: Vec::new(),
             levels: 0.0,
             pointer: None,
             max_rows: MAX_ROWS,
@@ -1325,8 +1312,9 @@ impl Scope {
             // The plan belongs to the frequencies on the air.
             let x_of = |hz: f64| x_of(hz - look.shifted.1);
             let shown = |p: &&Part| x_of(p.1 * 1e3) > GUTTER + 8.0 && x_of(p.0 * 1e3) < right - 8.0;
-            let parts = BAND_PLAN.iter().filter(shown).any(|p| p.3);
-            for (from, to, name, inner) in BAND_PLAN {
+            let parts = look.plan.iter().filter(shown).any(|p| p.3);
+            for (from, to, name, inner) in &look.plan {
+                let inner = *inner;
                 let (from, to) = (x_of(from * 1e3).max(GUTTER), x_of(to * 1e3).min(right));
                 if to - from < 3.0 {
                     continue;
@@ -1440,6 +1428,8 @@ impl Scope {
         }
 
         self.flags = Self::draw_flags(&mut pen, &look.flags, x_of, right, (below, h - below));
+        let place = (below, h - below);
+        self.drawn_marks = Self::draw_marks(&mut pen, &look.saved, &self.flags, x_of, right, place);
 
         // Names above the peaks, unless they would overlap.
         let mut used: Vec<(f32, f32)> = Vec::new();

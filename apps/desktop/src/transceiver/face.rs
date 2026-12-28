@@ -58,40 +58,12 @@ const LOWEST: f64 = 10e3;
 /// A band with a button and a tuning bar.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Band {
-    pub name: SharedString,
+    pub name: String,
+    pub title: SharedString,
     pub from: f64,
     pub to: f64,
-    /// Where its button goes to.
+    /// Where it begins to be used.
     pub start: f64,
-    pub mode: Mode,
-}
-
-/// The bands with a button and a tuning bar: those of the amateurs in IARU region 1.
-pub fn rig_bands() -> Vec<Band> {
-    const ALL: [(&str, f64, f64, f64, Mode); 14] = [
-        ("160 m", 1810.0, 2000.0, 1850.0, Mode::Lsb),
-        ("80 m", 3500.0, 3800.0, 3700.0, Mode::Lsb),
-        ("60 m", 5351.5, 5366.5, 5354.0, Mode::Usb),
-        ("40 m", 7000.0, 7200.0, 7100.0, Mode::Lsb),
-        ("30 m", 10100.0, 10150.0, 10120.0, Mode::Cw),
-        ("20 m", 14000.0, 14350.0, 14200.0, Mode::Usb),
-        ("17 m", 18068.0, 18168.0, 18130.0, Mode::Usb),
-        ("15 m", 21000.0, 21450.0, 21300.0, Mode::Usb),
-        ("12 m", 24890.0, 24990.0, 24950.0, Mode::Usb),
-        ("10 m", 28000.0, 29700.0, 28500.0, Mode::Usb),
-        ("6 m", 50000.0, 52000.0, 50150.0, Mode::Usb),
-        ("4 m", 70000.0, 70500.0, 70200.0, Mode::Usb),
-        ("2 m", 144000.0, 146000.0, 144300.0, Mode::Usb),
-        ("70 cm", 430000.0, 440000.0, 432200.0, Mode::Usb),
-    ];
-    let band = |(name, from, to, start, mode): (&'static str, f64, f64, f64, Mode)| Band {
-        name: name.into(),
-        from: from * 1e3,
-        to: to * 1e3,
-        start: start * 1e3,
-        mode,
-    };
-    ALL.map(band).into()
 }
 
 /// What the mouse or a finger holds.
@@ -388,15 +360,52 @@ impl Station {
         true
     }
 
-    pub fn go_to_band(&mut self, band: &Band) {
+    /// The bands with a button and a tuning bar: those of the chosen layout.
+    pub fn rig_bands(&self) -> Vec<Band> {
+        let all = crate::bands::shown(self).into_iter().filter(|b| !b.service);
+        all.map(|b| Band {
+            title: b.title(),
+            name: b.name,
+            from: b.from,
+            to: b.to,
+            start: b.home,
+        })
+        .collect()
+    }
+
+    /// Whether what is being tuned is on this band.
+    pub fn is_rig_on(&self, band: &Band) -> bool {
+        match self.band_layout().band(&band.name) {
+            Some(band) if self.rig_tuned() == MAIN => self.is_on_band(band, true),
+            _ => (self.rig_value(self.rig_tuned()))
+                .is_some_and(|hz| (band.from..=band.to).contains(&hz)),
+        }
+    }
+
+    /// The band and its part at the frequency that is being tuned, and whether nothing may be sent there.
+    pub fn rig_band_words(&self, hz: f64) -> (SharedString, bool) {
+        let layout = self.band_layout();
+        match self.band_words(true) {
+            Some(words) if self.rig_tuned() == MAIN => words,
+            _ => match layout.at(hz) {
+                Some(band) => (band.title(), false),
+                None => (crate::bands::OUTSIDE.into(), true),
+            },
+        }
+    }
+
+    pub fn go_to_rig_band(&mut self, band: &Band) {
         if self.rig_tuned() != MAIN {
             return self.tune_rig(SECOND, band.start);
         }
-        let done = self.set_transceiver(Some(band.start), Some(band.mode));
-        if done.is_ok() {
+        let done = self.go_to_band(&band.name, true);
+        if done.is_ok()
+            && let Some(there) = self.band_layout().band(&band.name)
+        {
+            let (places, now) = self.band_places(there, true);
             self.face
                 .asked
-                .insert(MAIN.into(), (band.start, Instant::now()));
+                .insert(MAIN.into(), (places[now].0, Instant::now()));
         }
         self.face.typed.clear();
         self.or_say(done);
@@ -983,9 +992,9 @@ impl Station {
             let run: Run = Box::new(move |s| s.show_rig_part(part, hidden));
             all.push((format!("Transceiver: {what} {}", name.to_lowercase()), run));
         }
-        for band in rig_bands() {
-            let label = format!("Transceiver band: {}", band.name);
-            all.push((label, Box::new(move |s| s.go_to_band(&band))));
+        for band in self.rig_bands() {
+            let label = format!("Transceiver band: {}", band.title);
+            all.push((label, Box::new(move |s| s.go_to_rig_band(&band))));
         }
         for parts in SPREADS {
             let label = format!("Transceiver band spread: {parts}");
@@ -1075,13 +1084,6 @@ mod tests {
             assert_eq!(fine_step(width), step, "{width}");
         }
         assert_eq!(rounded(14_200_013.0, 20.0), 14_200_020.0);
-    }
-
-    #[test]
-    fn bands_are_in_order() {
-        let bands = rig_bands();
-        assert!(bands.windows(2).all(|b| b[0].to < b[1].from));
-        assert!(bands.iter().all(|b| (b.from..b.to).contains(&b.start)));
     }
 
     #[test]

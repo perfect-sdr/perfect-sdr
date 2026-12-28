@@ -359,7 +359,8 @@ impl Station {
                         .child(
                             column()
                                 .child(head)
-                                .child(self.digits(self.selected(), 1.0, cx)),
+                                .child(self.digits(self.selected(), 1.0, cx))
+                                .children(self.band_sign(false)),
                         )
                         .child(
                             column().child(s_meter).child(

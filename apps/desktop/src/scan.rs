@@ -20,7 +20,6 @@ use perfect_sdr_engine::scan::{Hit, Order, Plan, Rules, Scanner, Stop};
 use perfect_sdr_engine::{Connection, SpectrumFrame};
 use serde_json::{Value, json};
 
-use crate::panels::GROUPS;
 use crate::ribbon::{Action::*, Entry};
 use crate::sample;
 use crate::scope::{Aim, GUTTER, LEVELS, Look, Scope};
@@ -179,7 +178,7 @@ pub const HELP: &[(&str, &str)] = &[
 pub fn entries(name: &str) -> Vec<&'static str> {
     match name {
         WHERE => PLACES.to_vec(),
-        GROUP => GROUPS.to_vec(),
+        GROUP => crate::favorites::folder_choices(),
         STEP => STEPS.map(|s| s.0).to_vec(),
         MODE => Mode::ALL.map(Mode::label).to_vec(),
         HEARD => STOPS.map(|s| s.0).to_vec(),
@@ -456,7 +455,7 @@ impl Station {
             let channels: Vec<(f64, f64)> = self
                 .memories
                 .iter()
-                .filter(|m| group == "All" || m.group == group)
+                .filter(|m| crate::favorites::in_folder(&m.group, group))
                 .filter(|m| (lowest..=highest).contains(&m.frequency))
                 .map(|m| (m.frequency, m.mode.width() * 1e3))
                 .collect();
@@ -1040,6 +1039,8 @@ impl Station {
             aim: self.aim_in_panorama(),
             names: names.unwrap_or_default(),
             flags: Vec::new(),
+            saved: Vec::new(),
+            plan: self.band_parts(center - span / 2.0, center + span / 2.0),
             unit: "dB",
             band_plan: self.is_on("Band plan"),
             level_scale: self.is_on("Level scale"),

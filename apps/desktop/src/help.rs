@@ -1667,7 +1667,9 @@ static BY_KEY: LazyLock<HashMap<&str, &str>> = LazyLock::new(|| {
         .chain(crate::radio_screen::HELP)
         .chain(crate::forecast_layers::HELP)
         .chain(crate::beacon_watch::HELP)
-        .chain(crate::wspr_own::HELP);
+        .chain(crate::wspr_own::HELP)
+        .chain(crate::bands::HELP)
+        .chain(crate::favorites::HELP);
     let mut by_key = HashMap::new();
     for (key, text) in all {
         by_key.entry(*key).or_insert(*text);
