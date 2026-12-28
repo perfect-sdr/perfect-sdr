@@ -158,6 +158,18 @@ impl Brush<'_> {
             .paint_image(place, place, Corners::default(), image, 0, false);
     }
 
+    /// The mountains of the whole earth, light and shade over the land.
+    pub fn relief(&mut self) {
+        let from = self.exactly((0.0, 0.0)).map(|v| v.round());
+        let to = self.exactly((360.0, 180.0)).map(|v| v.round());
+        let place = Bounds::from_corners(from, to);
+        if let Some(image) = relief() {
+            let _ = self
+                .window
+                .paint_image(place, place, Corners::default(), image, 0, false);
+        }
+    }
+
     /// A picture with its upper left corner at this place, so many units wide and high.
     pub fn picture(&mut self, from: (f32, f32), size: (f32, f32), image: Arc<RenderImage>) {
         let to = self.at((from.0 + size.0, from.1 + size.1));
@@ -486,6 +498,30 @@ fn unrolled(parts: &[Vec<(f32, f32)>]) -> Vec<(f32, f32)> {
     all
 }
 
+/// The picture has this gray where the ground is flat.
+const FLAT: f32 = 206.0;
+
+/// The mountains as light and shade that fits to land of any color. Prepared at the first use.
+fn relief() -> Option<Arc<RenderImage>> {
+    static RELIEF: OnceLock<Option<Arc<RenderImage>>> = OnceLock::new();
+    let load = || {
+        let picture = image::load_from_memory(include_bytes!("../assets/relief.jpg")).ok()?;
+        let shade = |gray: u8| {
+            let slope = f32::from(gray) - FLAT;
+            // The picture was pressed together, which leaves traces beside the coasts.
+            let strong = ((slope.abs() - 2.0).max(0.0) * 3.0).min(190.0) as u8;
+            let tone = if slope > 0.0 { 255 } else { 0 };
+            image::Rgba([tone, tone, tone, strong])
+        };
+        let gray = picture.into_luma8();
+        let shades = image::RgbaImage::from_fn(gray.width(), gray.height(), |x, y| {
+            shade(gray.get_pixel(x, y).0[0])
+        });
+        Some(Arc::new(RenderImage::new(vec![image::Frame::new(shades)])))
+    };
+    RELIEF.get_or_init(load).clone()
+}
+
 /// The land without Antarctica.
 pub fn outline() -> &'static [Vec<(f32, f32)>] {
     static LAND: OnceLock<Vec<Vec<(f32, f32)>>> = OnceLock::new();
@@ -517,6 +553,21 @@ mod tests {
                 .flatten()
                 .all(|p| (-200.0..=380.0).contains(&p.0) && (0.0..=180.0).contains(&p.1))
         );
+    }
+
+    #[test]
+    fn has_a_picture_of_the_mountains() {
+        let relief = super::relief().unwrap();
+        let size = relief.size(0);
+        assert_eq!((size.width.0, size.height.0), (2048, 1024));
+        let bytes = relief.as_bytes(0).unwrap();
+        let shade = |east: usize, north: usize| {
+            let (x, y) = ((180 + east) * 2048 / 360, (90 - north) * 1024 / 180);
+            let part = (0..100).map(|i| (y + i / 10) * 2048 + x + i % 10);
+            part.map(|p| u32::from(bytes[p * 4 + 3])).sum::<u32>()
+        };
+        // The Himalayas, and the sea south of India.
+        assert!(shade(86, 28) > 1000 && shade(80, 0) == 0);
     }
 
     #[test]

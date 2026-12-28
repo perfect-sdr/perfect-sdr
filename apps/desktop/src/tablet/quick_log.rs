@@ -117,9 +117,10 @@ impl Station {
             let hz = hz.ok_or("The frequency is no number in MHz")?;
             (hz, usual_mode(hz))
         } else {
-            let rx = self.receiver();
-            let rx = rx.ok_or("Type the frequency first, such as 145.500")?;
-            (self.on_air(rx), rx.mode.label())
+            let rx = self.receiver().map(|rx| (self.on_air(rx), rx.mode.label()));
+            // A satellite that only the transceiver hears.
+            let there = rx.or_else(|| self.heard_by_radio(self.tablet.quick.satellite?));
+            there.ok_or("Type the frequency first, such as 145.500")?
         };
         Ok(match mode.is_empty() {
             true => (hz, usual.into()),
@@ -429,6 +430,9 @@ impl Station {
                 ("COMMENT", line.comment.clone()),
             ] {
                 entry.set(field, &text);
+            }
+            if is_new {
+                self.note_satellite(&mut entry);
             }
             let id = id.unwrap_or_else(new_id);
             self.save_entry(&id, entry)?;

@@ -20,6 +20,7 @@ use crate::borders::Part;
 use crate::choice::At;
 use crate::orbit::SATELLITES;
 use crate::qo100::Kind;
+use crate::sat::tuning::Used;
 use crate::screen::mhz;
 use crate::sound;
 use crate::station::*;
@@ -223,15 +224,9 @@ impl Station {
         let hz = self.send_frequency()?;
         let satellite = &SATELLITES[self.tracked];
         let channel = &satellite.channels[satellite.channel_at(self.listened_mhz())?];
-        // Most transponders turn the band around.
-        let turned = channel.width > 0.0 && !channel.straight;
         Some(Place {
             hz,
-            mode: match rx.mode {
-                Mode::Usb if turned => Mode::Lsb,
-                Mode::Lsb if turned => Mode::Usb,
-                mode => mode,
-            },
+            mode: channel.mode_to_send(rx.mode),
             width: rx.width * 1e3,
         })
     }
@@ -396,7 +391,11 @@ impl Station {
     fn sent_hz(&self, place: &Place) -> f64 {
         let through = self.qo100_downlink().is_some();
         let trim = number(self.text(TRIM)).filter(|t| through && t.abs() <= 50e3);
-        place.hz - trim.unwrap_or(0.0)
+        let hz = place.hz - trim.unwrap_or(0.0);
+        if !through && !self.talks_to_satellite() {
+            return hz;
+        }
+        hz - self.converted(true, Used::App, place.hz) + self.link_correction(true)
     }
 
     /// Why this must not go on the air now. The lock to the beacon is looked at apart, because it may be lost shortly.

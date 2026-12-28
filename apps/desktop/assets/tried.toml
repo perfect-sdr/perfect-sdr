@@ -116,6 +116,27 @@ page = "features/satellites"
 
 [[feature]]
 group = "Satellites"
+name = "Radios for satellites"
+proven = false
+about = "Satellite mode, two radios, converters and tones. Only tried with radios that the computer makes up."
+page = "features/satellites"
+
+[[feature]]
+group = "Satellites"
+name = "Alarms and announcements of passes"
+proven = false
+about = "The voice of the system was not heard on a real device yet."
+page = "features/satellites"
+
+[[feature]]
+group = "Satellites"
+name = "Satellites in Google Earth and other programs"
+proven = false
+about = "Not tried with the real programs yet."
+page = "features/satellites"
+
+[[feature]]
+group = "Satellites"
 name = "QO-100"
 proven = false
 about = "Not tried with a dish yet."

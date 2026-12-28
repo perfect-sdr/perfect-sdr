@@ -171,6 +171,7 @@ impl Station {
                 .child(self.label(name, name, cx).flex_1())
                 .child(dim(text))
                 .into_any_element(),
+            Item::Own(draw) => self.wide_setting(name, draw(self, cx), cx),
             Item::Devices => self.wide_setting(name, self.device_list(name, cx), cx),
             Item::Ports(empty) => self.wide_setting(name, self.port_list(empty, cx), cx),
             Item::Callsigns => column()

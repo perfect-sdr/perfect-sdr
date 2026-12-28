@@ -385,9 +385,8 @@ impl Station {
         plan.check()?;
         let mut with = plan.json();
         // For a station without internet.
-        let file = crate::orbit_data::folder().map(|f| f.join(format!("{}.csv", satellite.number)));
-        if let Some(text) = file.and_then(|f| std::fs::read_to_string(f).ok()) {
-            with["orbit"] = json!(text);
+        if let Some(newest) = crate::sat::shelf::used(satellite.number) {
+            with["orbit"] = json!(newest.text);
         }
         self.ask_away("The station records every pass", "add", with);
         Ok(format!("Asking {}", self.away_name()))

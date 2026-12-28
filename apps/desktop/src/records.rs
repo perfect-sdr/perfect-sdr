@@ -396,6 +396,13 @@ pub enum FileWish {
     /// Channels of a handheld radio.
     HandheldImport,
     HandheldExport,
+    /// Orbital elements, see `sat/sources.rs`.
+    OrbitFile,
+    /// The same from the clipboard.
+    OrbitText,
+    OrbitFolder,
+    /// A table of the satellites, to save it or to print it.
+    Table,
 }
 
 /// What a question in the middle of the window is about.
@@ -424,6 +431,9 @@ pub enum Ask {
     ShutDown,
     /// Makes a handheld radio as it was in this backup.
     RestoreHandheld(PathBuf),
+    /// Takes them out of the list, by number.
+    RemoveSatellites(Vec<u64>),
+    DeleteOrbitFile(PathBuf),
 }
 
 /// Largest ADIF file that is read; a million contacts are less.
@@ -663,6 +673,9 @@ impl Station {
                 entry.set_sent_frequency(number.map(|n| n * 1e6));
             }
             self.save_groups(&mut entry)?;
+            if changed.is_none() {
+                self.note_satellite(&mut entry);
+            }
             let id = changed.clone().unwrap_or_else(new_id);
             self.save_entry(&id, entry)?;
             Ok(format!("{call} is saved in the logbook"))
@@ -868,6 +881,21 @@ impl Station {
                 "Shut this computer down? It records nothing until it is switched on again.".into(),
                 crate::at_station::SHUT_DOWN,
             ),
+            Some(Ask::RemoveSatellites(numbers)) => (
+                format!(
+                    "Remove {} from your list? {}",
+                    plural(numbers.len(), "satellite"),
+                    crate::sat::sources::names(numbers)
+                ),
+                "Remove",
+            ),
+            Some(Ask::DeleteOrbitFile(path)) => (
+                format!(
+                    "Delete the file {}? It cannot be brought back.",
+                    path.file_name().unwrap_or_default().to_string_lossy()
+                ),
+                "Delete",
+            ),
             None => (String::new(), "Close"),
         }
     }
@@ -891,6 +919,8 @@ impl Station {
             Some(Ask::Online(question)) => self.answer_online(question),
             Some(Ask::ShutDown) => self.shut_down(),
             Some(Ask::RestoreHandheld(path)) => self.restore_handheld(&path),
+            Some(Ask::RemoveSatellites(numbers)) => self.remove_satellites(&numbers),
+            Some(Ask::DeleteOrbitFile(path)) => self.remove_orbit_file(&path),
             None => return,
         };
         self.tell(result);
@@ -1002,6 +1032,17 @@ impl Station {
 
     /// Lets the person choose a file, which can take as long as they like.
     pub fn choose_file(&mut self, wish: FileWish, cx: &mut Context<Self>) {
+        if wish == FileWish::OrbitText {
+            let result = match crate::station::copied(cx) {
+                Some(text) => self.add_orbit_text(&text),
+                None => Err("Copy the orbital elements first".into()),
+            };
+            self.tell(result);
+            return;
+        }
+        if wish == FileWish::Table && self.print_table(cx) {
+            return;
+        }
         #[cfg(target_os = "ios")]
         if let Err(e) = self.choose_on_ipad(wish) {
             self.say(e);
@@ -1025,8 +1066,10 @@ impl Station {
             | FileWish::Callbook
             | FileWish::PictureToSend
             | FileWish::HandheldImport
+            | FileWish::OrbitFile
             | FileWish::Tqsl => choose(Choice::Open),
-            FileWish::SyncFolder => choose(Choice::Folder),
+            FileWish::OrbitText => Ok(()),
+            FileWish::SyncFolder | FileWish::OrbitFolder => choose(Choice::Folder),
             FileWish::HandheldExport => {
                 let path = std::env::temp_dir().join(self.handheld_export_name());
                 self.export_handheld(&path)?;
@@ -1037,6 +1080,11 @@ impl Station {
                 let path = std::env::temp_dir().join(self.export_name());
                 self.export_file(&path, self.only_logged_as())?;
                 self.choosing = Some((wish, "The logbook is saved".into()));
+                choose(Choice::Save(&path))
+            }
+            FileWish::Table => {
+                let path = self.write_table(&std::env::temp_dir())?;
+                self.choosing = Some((wish, "The table is saved".into()));
                 choose(Choice::Save(&path))
             }
         }
@@ -1056,7 +1104,7 @@ impl Station {
                 let result = self.import_handheld(&path);
                 self.tell(result);
             }
-            FileWish::Export | FileWish::HandheldExport => {
+            FileWish::Export | FileWish::HandheldExport | FileWish::Table => {
                 self.tell(Ok(done));
             }
             FileWish::Recording => self.play_chosen(&path),
@@ -1075,6 +1123,12 @@ impl Station {
                 self.or_say(result);
             }
             FileWish::Tqsl => self.use_tqsl(&path),
+            FileWish::OrbitFile => {
+                let result = self.add_orbit_file(&path);
+                self.tell(result);
+            }
+            FileWish::OrbitFolder => self.use_orbit_folder(&path),
+            FileWish::OrbitText => {}
         }
     }
 
@@ -1132,10 +1186,13 @@ impl Station {
                 })
                 .detach();
             }
+            // Read above.
+            FileWish::OrbitText => {}
             FileWish::Recording
             | FileWish::CardPicture
             | FileWish::MapPicture
             | FileWish::PictureToSend
+            | FileWish::OrbitFile
             | FileWish::Tqsl => {
                 let plays = matches!(wish, FileWish::Recording);
                 let paths = cx.prompt_for_paths(PathPromptOptions {
@@ -1145,6 +1202,7 @@ impl Station {
                     prompt: Some(t(match wish {
                         FileWish::Recording => "Play",
                         FileWish::Tqsl => "Use this program",
+                        FileWish::OrbitFile => "Add file",
                         _ => "Use this picture",
                     })),
                 });
@@ -1155,6 +1213,10 @@ impl Station {
                             Ok(Ok(Some(paths))) => match paths.first() {
                                 Some(path) if plays => this.play_chosen(path),
                                 Some(path) if wish == FileWish::Tqsl => this.use_tqsl(path),
+                                Some(path) if wish == FileWish::OrbitFile => {
+                                    let result = this.add_orbit_file(path);
+                                    this.tell(result);
+                                }
                                 Some(path) if wish == FileWish::MapPicture => {
                                     let result = this.use_map_picture(path);
                                     this.tell(result);
@@ -1198,7 +1260,7 @@ impl Station {
                 })
                 .detach();
             }
-            FileWish::SyncFolder => {
+            FileWish::SyncFolder | FileWish::OrbitFolder => {
                 let paths = cx.prompt_for_paths(PathPromptOptions {
                     files: false,
                     directories: true,
@@ -1209,11 +1271,13 @@ impl Station {
                     let chosen = paths.await;
                     let _ = this.update(cx, |this, cx| {
                         match chosen {
-                            Ok(Ok(Some(paths))) => {
-                                if let Some(path) = paths.first() {
-                                    this.use_sync_folder(path);
+                            Ok(Ok(Some(paths))) => match paths.first() {
+                                Some(path) if wish == FileWish::OrbitFolder => {
+                                    this.use_orbit_folder(path)
                                 }
-                            }
+                                Some(path) => this.use_sync_folder(path),
+                                None => {}
+                            },
                             Ok(Err(e)) => this.say(format!(
                                 "No window to choose a folder: {e}. Type its path instead"
                             )),
@@ -1234,6 +1298,30 @@ impl Station {
                             Ok(Ok(Some(path))) => this.export_handheld(&path),
                             // Without such a window the file goes where the backups are.
                             Ok(Err(_)) => this.export_handheld_beside(),
+                            _ => return,
+                        };
+                        this.tell(result);
+                        cx.notify();
+                    });
+                })
+                .detach();
+            }
+            FileWish::Table => {
+                let _ = std::fs::create_dir_all(&folder);
+                let Some(name) = self.table_name() else {
+                    return;
+                };
+                let path = cx.prompt_for_new_path(&folder, Some(&name));
+                cx.spawn(async move |this, cx| {
+                    let chosen = path.await;
+                    let _ = this.update(cx, |this, cx| {
+                        let result = match chosen {
+                            Ok(Ok(Some(path))) => this.save_table(&path),
+                            // Without such a window it goes into the folder of the app.
+                            Ok(Err(_)) => {
+                                let path = this.write_table(&folder);
+                                path.map(|p| format!("Saved in {}", p.display()))
+                            }
                             _ => return,
                         };
                         this.tell(result);

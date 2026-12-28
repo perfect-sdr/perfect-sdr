@@ -7,11 +7,12 @@ use gpui::{Context, Div, div, px, relative, rgb};
 use perfect_sdr_propagation::reports::{BANDS, Condition};
 
 use super::desk::in_corner;
-use super::satellites::minute;
+use super::sat::STRIP;
 use super::*;
 use crate::borders::{Border, Part};
 use crate::orbit::{Pass, SATELLITES};
 use crate::propagation::steps;
+use crate::sat::tables::{ground, heading};
 use crate::windows::Module;
 use crate::words::prelude::*;
 
@@ -77,6 +78,20 @@ impl Station {
             .child(self.radio_button(cx))
             .child(div().flex_1())
             .children(self.satellite_menus(cx));
+        let views = self.sat_views(cx);
+        if self.sat.view != crate::sat::View::Map {
+            let side = div()
+                .flex()
+                .flex_col()
+                .flex_none()
+                .w(px(LIST))
+                .min_h_0()
+                .child(self.satellite_side(cx));
+            let view = self.sat_view(cx);
+            let main = column().flex_1().min_w_0().min_h_0().gap(px(8.0));
+            let body = body().child(side).child(main.child(views).child(view));
+            return vec![head.into_any_element(), body.into_any_element()];
+        }
         let map = match self.is_out(Module::Map) {
             true => self.away(vec![Module::Map], cx),
             false => {
@@ -112,7 +127,14 @@ impl Station {
                 .min_w_0()
                 .min_h_0()
                 .gap(px(8.0))
+                .child(views)
+                .children(self.time_bar(cx))
                 .child(map.flex_none().h(px(self.world_height())))
+                .children(
+                    self.has_chart_strip()
+                        .then(|| self.chart_strip(cx))
+                        .flatten(),
+                )
                 .child(below),
         );
         vec![head.into_any_element(), body.into_any_element()]
@@ -141,12 +163,12 @@ impl Station {
                 .child(large(format!("{:.0}°", v.elevation), "Above the horizon")),
             (_, Some(p)) => look
                 .child(large(
-                    minute(p.rise),
+                    self.sat_minute(p.rise),
                     format!("Rises, {}", side(p.rise).to_lowercase()),
                 ))
                 .child(large(format!("{:.0}°", p.highest), "Highest"))
                 .child(large(
-                    minute(p.set),
+                    self.sat_minute(p.set),
                     format!("Sets, {}", side(p.set).to_lowercase()),
                 )),
             (None, None) if view.is_some() => look.child("Below your horizon"),
@@ -154,31 +176,45 @@ impl Station {
         };
         let when = match (up, pass) {
             (Some(_), Some(p)) => format!(
-                "{} to {} UTC, highest {:.0}°",
-                minute(p.rise),
-                minute(p.set),
+                "{} to {} {}, highest {:.0}°",
+                self.sat_minute(p.rise),
+                self.sat_minute(p.set),
+                self.sat_zone(),
                 p.highest
             ),
             (Some(_), None) => "Always at this place".into(),
-            (None, Some(_)) => "Times in UTC".into(),
+            (None, Some(_)) => format!("Times in {}", self.sat_zone_words()),
             _ => String::new(),
         };
         let far = match (view, at) {
             (Some(v), Some(p)) => {
-                format!("{:.0} km away, {:.0} km high", v.distance, p.height)
+                let speed = match self.sky.orbit(index).is_some_and(|o| o.stationary) {
+                    true => String::new(),
+                    false => format!(", {}", self.sat_speed(v.speed)),
+                };
+                let (distance, height) = (self.sat_far(v.distance), self.sat_far(p.height));
+                minus(format!("{distance} away{speed}, {height} high"))
             }
             _ => String::new(),
         };
+        let below = at.map_or(String::new(), |p| {
+            let ground = ground(&p);
+            match self.sky.orbit(index).is_some_and(|o| o.stationary) {
+                true => format!("Over {ground}"),
+                false => format!("Flies {}, over {ground}", heading(&p).to_lowercase()),
+            }
+        });
         let small = |text: String| match text.is_empty() {
             true => div().hidden(),
             false => dim(text),
         };
-        [title, look, small(when), small(far)]
+        let far = column().child(small(far)).child(small(below));
+        [title, look, small(when), far]
     }
 
     /// How far the radio gets in MHz, if that is not enough for a signal. QO-100 is brought down by a converter.
     fn too_high(&self, channel: &crate::orbit::Channel) -> Option<f64> {
-        let hz = channel.down * 1e6 - self.converter();
+        let hz = self.at_receiver(channel.down);
         let most = self.current()?.range()?.1;
         (hz > most).then_some(most / 1e6)
     }
@@ -188,16 +224,13 @@ impl Station {
         let index = self.tracked;
         let (pass, moment) = self.moment();
         let up = self.sky.view(index, moment).filter(|v| v.elevation > 0.0);
-        let ahead = self.tablet.ahead;
+        let ahead = self.tablet.ahead || self.is_sky_elsewhen();
         let [title, look, when, far] = self.where_to_look(pass, moment);
         let title = row()
             .gap(px(8.0))
             .child(title)
             .when(ahead, |d| {
-                d.child(
-                    chip("now", "Back to now", MAIN)
-                        .on_click(Self::act(cx, |s| s.tablet.ahead = false)),
-                )
+                d.child(chip("now", "Back to now", MAIN).on_click(Self::act(cx, Self::back_to_now)))
             })
             .children(self.info("Sky plot", cx));
         let words = column()
@@ -206,7 +239,8 @@ impl Station {
             .max_w(px(400.0))
             .gap(px(8.0))
             .children([title, look, when, far])
-            .when(pass.is_some(), |d| {
+            // The chart is the slider if it is there.
+            .when(pass.is_some() && !self.has_chart_strip(), |d| {
                 d.child(
                     row()
                         .mt(px(6.0))
@@ -229,6 +263,7 @@ impl Station {
                 if c.sends() {
                     about = format!("{about}, TX {}", c.up);
                 }
+                about = c.with_tones(about);
                 let line = line().id(("channel", i));
                 if let Some(most) = self.too_high(c) {
                     let about = format!("{about}. This radio ends at {most:.0} MHz");
@@ -263,6 +298,7 @@ impl Station {
             .min_h_0()
             .pr(px(10.0))
             .overflow_y_scroll()
+            .children(self.radio_words().map(|w| above(w).whitespace_normal()))
             .children(sending)
             .children(channels);
         card()
@@ -288,7 +324,16 @@ impl Station {
                     .min_w_0()
                     .min_h_0()
                     .max_w(px(560.0))
-                    .child(headline("What to listen to"))
+                    .child(
+                        row()
+                            .flex_none()
+                            .justify_between()
+                            .child(headline("What to listen to"))
+                            .child(
+                                chip("edit frequencies", "Edit", false)
+                                    .on_click(Self::act(cx, Self::edit_frequencies)),
+                            ),
+                    )
                     .child(self.scrolls("channels", list, cx)),
             )
     }
@@ -296,12 +341,21 @@ impl Station {
     /// Height of the map with the whole world, if there is enough left below it.
     fn world_height(&self) -> f32 {
         let width = self.window.0 - RAIL - LIST - 30.0;
-        let high = self.window.1 - head_height() - 18.0;
-        (width * 168.0 / 360.0).min(high - 208.0).round()
+        let high = self.window.1 - head_height() - 18.0 - self.time_bar_height();
+        // Above it are the buttons for the views.
+        let below = match self.has_chart_strip() {
+            true => 262.0 + STRIP + 8.0,
+            false => 248.0,
+        };
+        (width * 168.0 / 360.0).min(high - below).round()
     }
 
     fn sky_size(&self) -> f32 {
-        let below = self.window.1 - head_height() - 18.0 - self.world_height();
+        let mut below =
+            self.window.1 - head_height() - 58.0 - self.time_bar_height() - self.world_height();
+        if self.has_chart_strip() {
+            below -= STRIP + 8.0;
+        }
         (below - 28.0).clamp(150.0, 270.0)
     }
 

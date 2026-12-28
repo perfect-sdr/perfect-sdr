@@ -29,6 +29,12 @@ mod radios;
 mod reader;
 mod remote;
 mod rotator;
+mod sat_alarms;
+mod sat_lists;
+mod sat_maps;
+mod sat_sources;
+mod sat_tables;
+mod sat_tuning;
 mod shared;
 mod spots;
 mod sun;
@@ -546,6 +552,12 @@ impl Running {
         };
         self.wait(0.05);
         Ok(result)
+    }
+
+    /// The same as [`Self::call`], for tests beside the code.
+    #[track_caller]
+    pub fn tool(&mut self, tool: &str, arguments: Value) -> Value {
+        self.call(tool, arguments)
     }
 
     #[track_caller]

@@ -356,11 +356,19 @@ impl Station {
         is_it(self.tracked)
     }
 
-    /// What the converter takes off the frequencies of the followed satellite, in Hz. Only QO-100 needs one.
+    /// What the converter at the dish takes off the frequencies of QO-100, in Hz.
+    pub fn lnb(&self) -> f64 {
+        lnb(self.text(LNB)).unwrap_or(lnb(USUAL_LNB).unwrap_or_default())
+    }
+
+    /// What a converter takes off the frequencies of the followed satellite before they reach the selected receiver, in
+    /// Hz. QO-100 always has one, the others as said in `sat/tuning.rs`.
     pub fn converter(&self) -> f64 {
         match self.is_on_qo100() {
-            true => lnb(self.text(LNB)).unwrap_or(lnb(USUAL_LNB).unwrap_or_default()),
-            false => 0.0,
+            true => self.lnb(),
+            false => self
+                .receiver()
+                .map_or(0.0, |r| self.converted_back(r.frequency)),
         }
     }
 
@@ -377,9 +385,10 @@ impl Station {
 
     /// The frequency a receiver is on, for the logbook: before the converter.
     pub fn on_air(&self, rx: &Receiver) -> f64 {
-        match self.is_on_transponder(rx) {
-            true => rx.frequency + self.converter(),
-            false => rx.frequency,
+        match self.is_on_qo100() {
+            true if self.is_on_transponder(rx) => rx.frequency + self.converter(),
+            true => rx.frequency,
+            false => rx.frequency + self.converted_back(rx.frequency),
         }
     }
 
@@ -403,15 +412,19 @@ impl Station {
     pub fn shown_offset(&self, rx: &Receiver) -> f64 {
         match self.shows_qo100() && self.is_on_transponder(rx) {
             true => self.converter(),
+            false if self.place() == Screen::Satellites && !self.is_on_qo100() => {
+                self.converted_back(rx.frequency)
+            }
             false => 0.0,
         }
     }
 
-    /// Where a frequency on the air arrives at the radio. Only those of QO-100 pass the converter.
+    /// Where a frequency on the air arrives at the radio. Only those of the followed satellite pass a converter.
     pub fn at_radio(&self, hz: f64) -> f64 {
-        match self.is_on_qo100() && (10_400e6..=10_600e6).contains(&hz) {
-            true => hz - self.converter(),
-            false => hz,
+        match self.is_on_qo100() {
+            true if (10_400e6..=10_600e6).contains(&hz) => hz - self.converter(),
+            true => hz,
+            false => self.behind_converter(hz),
         }
     }
 
@@ -429,6 +442,14 @@ impl Station {
     /// How the transponder is drawn, on its own screen while the radio is there.
     pub fn air(&self, radio: &Radio) -> Option<Air> {
         let converter = self.converter();
+        if converter != 0.0 && self.place() == Screen::Satellites && !self.is_on_qo100() {
+            let here = self.receiver().is_some_and(|r| r.device == radio.device);
+            return here.then(|| Air {
+                offset: converter,
+                parts: Vec::new(),
+                limit: None,
+            });
+        }
         if !self.shows_qo100() || (radio.center + converter - BEACON).abs() > WHOLE {
             return None;
         }

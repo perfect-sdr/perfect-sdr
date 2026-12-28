@@ -58,6 +58,7 @@ rm -rf "$folder"
 mkdir -p "$folder/lib/$abi" "$folder/assets/licenses"
 cp LICENSE LICENSES/Apache-2.0.txt "$folder/assets/licenses/"
 cp apps/desktop/assets/land.LICENSE.txt "$folder/assets/licenses/world-map.txt"
+cp apps/desktop/assets/relief.LICENSE.txt "$folder/assets/licenses/mountains.txt"
 if [ "$what" = release ]; then
   cargo about generate --locked --fail -c packaging/about.toml --manifest-path apps/desktop/Cargo.toml \
     --target "$target" -o "$folder/assets/licenses/libraries.txt" packaging/licenses.hbs >&2

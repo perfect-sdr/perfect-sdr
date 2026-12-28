@@ -69,12 +69,14 @@ pub enum Item {
     Level,
     /// Something that is said by the app, and what can be done about it.
     State(fn(&Station) -> String, fn(&Station) -> Option<Deed>),
+    /// A list with buttons that a part of the app draws itself.
+    Own(fn(&Station, &mut Context<Station>) -> Div),
 }
 
 /// Label of a button and what it does.
 pub type Deed = (&'static str, fn(&mut Station));
 
-pub const PAGES: [&str; 22] = [
+pub const PAGES: [&str; 23] = [
     "Station",
     modules::PAGE,
     "Radios",
@@ -85,6 +87,7 @@ pub const PAGES: [&str; 22] = [
     "Audio",
     "Display",
     "Satellites",
+    crate::sat::sources::PAGE,
     "Propagation",
     "Recording",
     "Transmit",
@@ -125,7 +128,8 @@ fn all_items(page: &str, way: &str) -> Vec<(&'static str, Item)> {
             let mut items = vec![
                 ("Callsign", Text("YOURCALL")),
                 ("Grid locator", Text("")),
-                ("Height, m", Text("")),
+                (crate::sat::maps::PLACE, Text("Such as 50.45, 9.10")),
+                ("Height, m", Text("Such as 120 or 400 ft")),
                 ("Position", State(Station::position_words, |_| None)),
                 (cards::OWN[1].0, Text(cards::OWN[1].2)),
                 (cards::OWN[2].0, Text(cards::OWN[2].2)),
@@ -221,7 +225,7 @@ fn all_items(page: &str, way: &str) -> Vec<(&'static str, Item)> {
             (crate::radio_screen::AFTER, Options),
             (crate::radio_screen::FULL_AFTER, Options),
         ],
-        "Satellites" => vec![
+        "Satellites" => [
             ("Passes", Heading),
             ("Satellites shown", Options),
             ("Hours ahead", Options),
@@ -232,13 +236,17 @@ fn all_items(page: &str, way: &str) -> Vec<(&'static str, Item)> {
             ("Follow receive", Check),
             ("Follow send", Check),
             ("Data", Heading),
-            ("Orbit data", Options),
             ("List of amateur satellites", Check),
             (orbit::CUBESATS, Check),
             ("List of weather satellites", Check),
             ("List of space stations", Check),
+            (orbit::BODIES, Check),
             (qo100::LNB, Text(qo100::USUAL_LNB)),
-        ],
+        ]
+        .into_iter()
+        .chain(crate::sat::settings())
+        .collect(),
+        crate::sat::sources::PAGE => crate::sat::sources::items(),
         "Propagation" => vec![
             ("Propagation data", Options),
             (
@@ -541,6 +549,10 @@ fn wide(width: f32) -> gpui::DefiniteLength {
 impl Station {
     /// Where the grid locator is, so that a wrong letter is noticed.
     pub fn position_words(&self) -> String {
+        let typed = self.text(crate::sat::maps::PLACE).trim();
+        if !typed.is_empty() && perfect_sdr_orbit::Location::read(typed).is_none() {
+            return "This is no latitude and longitude, such as 50.45, 9.10".into();
+        }
         match self.location() {
             Some(place) => {
                 let part = |value: f64, names: [&str; 2]| {
@@ -985,6 +997,10 @@ dim(crate::phone::KINDS)
                  something shows it or an alarm needs it. Your location is not sent. Only \"Who heard my WSPR\" tells wspr.live \
                  your callsign, and it is off until you switch it on."
             }
+            (crate::sat::sources::PAGE, _) => {
+                "Of each satellite the newest elements count, wherever they come from. CelesTrak and AMSAT give their data to \
+                 everybody and ask not to load it more often than it changes, which the app sees to. Nothing about you is sent."
+            }
             ("Satellites", _) => {
                 "Reminds you of the satellite you follow and of all passes that will be recorded, also on the desktop."
             }
@@ -1073,6 +1089,7 @@ dim(crate::phone::KINDS)
                                 .text_color(rgb(hue().text_soft))
                                 .child(format!("{:.0} %", self.value(slider))),
                         ),
+                    Item::Own(draw) => draw(self, cx),
                     Item::Devices => self.device_list(name, cx),
                     Item::Ports(empty) => self.port_list(empty, cx),
                     Item::Callsigns => self.callsign_list(cx),
@@ -1317,8 +1334,7 @@ dim(crate::phone::KINDS)
             rotor::AXES => rotor::AXES_ALL,
             rotor::STEP => rotor::STEPS,
             "AGC" => &["Off", "Fast", "Medium", "Slow"],
-            "Hours ahead" => &["2 h", "3 h", "4 h", "6 h"],
-            "Satellites shown" => &["All", "Amateur", "Weather"],
+            "Hours ahead" => crate::sat::tables::AHEAD,
             "Band" => &["All", "HF", "2 m", "70 cm", "Other"],
             crate::ft8::PROTOCOL => crate::ft8::PROTOCOLS,
             crate::weather::VIEW => crate::weather::VIEWS,
@@ -1344,6 +1360,7 @@ dim(crate::phone::KINDS)
             crate::away::KEPT => crate::away::KEPT_CHOICES,
             schedule::MODE => return Mode::ALL.map(|m| m.label()).to_vec(),
             _ if let Some(all) = crate::cluster::entries(name) => return all,
+            _ if let Some(all) = crate::sat::entries(name) => return all,
             _ if let Some(all) = crate::country_data::entries(name) => return all,
             _ if let Some(all) = crate::ft8::needed::entries(name) => return all,
             _ if let Some(all) = crate::handheld::entries(name) => return all,

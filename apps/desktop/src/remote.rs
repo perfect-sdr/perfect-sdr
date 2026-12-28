@@ -242,6 +242,11 @@ impl Station {
                 continue;
             };
             if let Some(rx) = self.receivers.iter_mut().find(|r| r.id == id) {
+                if let Some((of, wish @ None)) = &mut self.distant.together.wish
+                    && *of == device
+                {
+                    *wish = Some((id, rx.frequency, rx.mode, rx.width));
+                }
                 rx.frequency = frequency - rx.shift;
                 let mode = Mode::from_engine(mode);
                 if rx.mode != mode {

@@ -220,6 +220,7 @@ impl Station {
                     self.turn_button(spot, cx)
                         .map(|b| b.flex_none().h(px(tight(28.0))).w(px(wide(52.0)))),
                 )
+                .child(self.keep_station_button(spot, cx))
                 .id(("spot", i))
                 .min_h(px(tight(36.0)))
                 .border_b_1()
@@ -247,7 +248,8 @@ impl Station {
         .children(
             self.may_turn()
                 .then(|| self.label("Turn", TURN, cx).flex_none().w(px(wide(52.0)))),
-        );
+        )
+        .child(div().flex_none().w(px(tight(28.0))));
         let list = column()
             .id("spot rows")
             .pr(px(tight(8.0)))

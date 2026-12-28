@@ -224,6 +224,52 @@ impl Test {
     }
 }
 
+/// One tone of a [`Chime`]: its pitch in Hz, 0 for silence, and its length in seconds.
+pub type Note = (f32, f32);
+
+/// A few notes that tell something. They sound at the volume they were given, not at that of the radios.
+pub(super) struct Chime {
+    rate: f32,
+    notes: Vec<Note>,
+    volume: f32,
+    /// The note that sounds, and how much of it was heard.
+    note: usize,
+    frame: usize,
+}
+
+impl Chime {
+    pub fn new(rate: u32, notes: &[Note], volume: f32) -> Self {
+        Self {
+            rate: rate as f32,
+            notes: notes.to_vec(),
+            volume: 0.5 * volume.clamp(0.0, 1.0).powi(2),
+            note: 0,
+            frame: 0,
+        }
+    }
+
+    /// Adds it to the output; `false` once it is over.
+    pub fn mix_into(&mut self, output: &mut [f32], channels: usize) -> bool {
+        for frame in output.chunks_exact_mut(channels) {
+            let Some((hz, length)) = self.notes.get(self.note).copied() else {
+                return false;
+            };
+            let time = self.frame as f32 / self.rate;
+            // Struck and fading away, without a click at either end.
+            let edge = (time / 0.005).min((length - time) / 0.03).clamp(0.0, 1.0);
+            let level = self.volume * edge * (-2.0 * time / length).exp();
+            let turn = TAU * hz * time;
+            let x = level * (turn.sin() + 0.25 * (2.0 * turn).sin());
+            frame.iter_mut().take(2).for_each(|out| *out += x);
+            self.frame += 1;
+            if self.frame as f32 >= length * self.rate {
+                (self.note, self.frame) = (self.note + 1, 0);
+            }
+        }
+        self.note < self.notes.len()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -317,5 +363,31 @@ mod tests {
         let mut single = vec![0.0; RATE as usize * 2];
         Test::new(RATE).mix_into(&mut single, 1);
         assert!(single[RATE as usize..].iter().any(|x| x.abs() > 0.1));
+    }
+
+    #[test]
+    fn a_chime_sounds_and_ends() {
+        let notes = [(880.0, 0.1), (0.0, 0.1), (440.0, 0.1)];
+        let mut chime = Chime::new(RATE, &notes, 1.0);
+        let mut output = vec![0.0; RATE as usize / 2 * 2];
+        assert!(!chime.mix_into(&mut output, 2));
+        let loudest = |from: f32| {
+            let start = (from * RATE as f32) as usize * 2;
+            let part = output[start..start + RATE as usize / 10].iter();
+            part.fold(0.0f32, |most, x| most.max(x.abs()))
+        };
+        assert!(loudest(0.02) > 0.2, "{}", loudest(0.02));
+        assert_eq!(loudest(0.12), 0.0);
+        assert!(loudest(0.22) > 0.2);
+        assert_eq!(loudest(0.32), 0.0);
+        // Half the volume is much softer, and none is silent.
+        let peak = |volume| {
+            let mut output = vec![0.0; RATE as usize];
+            Chime::new(RATE, &notes, volume).mix_into(&mut output, 1);
+            output.iter().fold(0.0f32, |most, x| most.max(x.abs()))
+        };
+        assert!(peak(0.5) < peak(1.0) / 3.0 && peak(0.5) > 0.0);
+        assert_eq!(peak(0.0), 0.0);
+        assert!(!Chime::new(RATE, &[], 1.0).mix_into(&mut [0.0; 8], 2));
     }
 }

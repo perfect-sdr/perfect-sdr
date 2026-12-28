@@ -16,7 +16,7 @@ const KEYBOARD: i32 = 8;
 pub type Edges = [i32; 4];
 
 /// Runs something with the activity. A Java exception ends in the log and not in a crash.
-fn with<T>(app: &AndroidApp, work: impl FnOnce(&mut Env, &JObject) -> Result<T>) -> Option<T> {
+pub fn with<T>(app: &AndroidApp, work: impl FnOnce(&mut Env, &JObject) -> Result<T>) -> Option<T> {
     // SAFETY: both pointers come from the system. The reference to the activity is not deleted, `JObject` has no drop.
     let vm = unsafe { JavaVM::from_raw(app.vm_as_ptr().cast()) };
     let result = vm.attach_current_thread(|env| {

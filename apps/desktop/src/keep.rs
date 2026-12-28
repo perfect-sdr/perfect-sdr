@@ -99,6 +99,7 @@ fn is_kept(name: &str) -> bool {
         && ![crate::log_form::GIVEN_FIELD, crate::log_form::GIVEN_VALUE].contains(&name)
         && !cards::TYPED.contains(&name)
         && !crate::log_tools::TYPED.contains(&name)
+        && !crate::sat::is_typed(name)
         && !crate::own_awards::passing().any(|t| t == name)
         && !crate::country_data::TYPED.contains(&name)
         && !ADDRESSES.contains(&name)
@@ -205,7 +206,7 @@ impl Station {
                 Some(value) => _ = self.config.set.insert(name.into(), value.into()),
                 None => _ = self.config.set.remove(name),
             }
-            self.learn_satellites();
+            self.learn_satellite(name);
             return;
         }
         // They are taken over together, once all news are there.

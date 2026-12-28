@@ -31,7 +31,12 @@ pub struct Together {
     welcomed: HashMap<usize, String>,
     /// The message that takes over the band of this radio when it is pressed.
     offer: Option<(String, usize)>,
+    /// The radio that refused, and which receiver was where before the station turned it back.
+    pub wish: Option<(usize, Option<Place>)>,
 }
+
+/// A receiver with its frequency, mode and width.
+type Place = (u64, f64, Mode, f64);
 
 impl Station {
     fn station_info(&self, device: usize) -> Option<&StationInfo> {
@@ -88,6 +93,7 @@ impl Station {
                 }
             } else if !share.holds && !holder.is_empty() && (was_refused || was_taken) {
                 offer = Some((device, holder));
+                together.wish = was_refused.then_some((device, None));
             }
         }
         if let Some((device, holder)) = offer {
@@ -105,7 +111,16 @@ impl Station {
         if let Some((words, device)) = self.distant.together.offer.take()
             && notice.is_some_and(|n| n.0 == words)
         {
-            let _ = self.take_band(device);
+            let wish = self.distant.together.wish.take();
+            let taken = self.take_band(device).is_ok();
+            // Back to what was refused, which the station has turned away meanwhile.
+            if let Some((of, Some((id, frequency, mode, width)))) = wish
+                && (taken && of == device)
+                && let Some(rx) = self.receivers.iter_mut().find(|r| r.id == id)
+            {
+                (rx.frequency, rx.mode, rx.width) = (frequency, mode, width);
+                self.sync();
+            }
         }
     }
 

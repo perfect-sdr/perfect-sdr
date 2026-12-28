@@ -1111,12 +1111,7 @@ impl Station {
     fn satellite_ribbon(&self, cx: &mut Context<Self>) -> Vec<Stateful<Div>> {
         match self.tab() {
             "Passes" => vec![
-                self.choices(
-                    "Hours ahead",
-                    "Hours ahead",
-                    &["2 h", "4 h", "3 h", "6 h"],
-                    cx,
-                ),
+                self.choices("Hours ahead", "Hours ahead", crate::sat::tables::AHEAD, cx),
                 self.choices(
                     "Lowest pass",
                     "Lowest pass",
@@ -1126,7 +1121,7 @@ impl Station {
                 self.choices(
                     "Satellites shown",
                     "Satellites shown",
-                    &["All", "Amateur", "Weather"],
+                    &Self::entries("Satellites shown"),
                     cx,
                 ),
                 self.pictures(

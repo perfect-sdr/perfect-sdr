@@ -106,8 +106,12 @@ pub enum Page {
     /// The later passes of the satellite.
     Passes,
     SkyOptions,
+    /// Alarms before a pass, and what is said aloud.
+    SkyAlarms,
     /// Every satellite that sends something.
     SkyAll,
+    /// One of the views with tables and charts.
+    SkyView,
     /// The parts of QO-100.
     Dish,
     Beacon,
@@ -516,7 +520,9 @@ impl Station {
             Page::SatelliteMap => self.satellite_map(cx),
             Page::Passes => self.passes_page(cx),
             Page::SkyOptions => self.sky_options(cx),
+            Page::SkyAlarms => self.sky_alarms(cx),
             Page::SkyAll => self.sky_all(cx),
+            Page::SkyView => self.sky_view(cx),
             Page::Dish => self.qo100_part("Dish", Module::Dish, area, cx),
             Page::Beacon => self.qo100_part("Beacon", Module::Beacon, area, cx),
             Page::Talk => self.qo100_part("Talk", Module::Talk, area, cx),
@@ -949,6 +955,8 @@ mod tests {
             SatelliteMap,
             Passes,
             SkyOptions,
+            SkyAlarms,
+            SkyView,
             Dish,
             Beacon,
             Talk,

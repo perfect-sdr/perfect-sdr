@@ -23,8 +23,8 @@ use device::Host;
 pub use device::{Device, microphones, speakers, use_no_devices};
 pub use microphone::Microphone;
 pub use over::{Over, OverState, Voice};
-pub use tone::Sound;
-use tone::{Aim, Test, Tone};
+use tone::{Aim, Chime, Test, Tone};
+pub use tone::{Note, Sound};
 
 /// How often it is looked whether speakers came or went.
 const LOOK: Duration = Duration::from_secs(2);
@@ -199,6 +199,7 @@ struct Mixer {
     tap: Option<Producer<f32>>,
     tone: Tone,
     test: Option<Test>,
+    chime: Option<Chime>,
     aim: Option<Aim>,
     rate: u32,
     /// Samples of each radio that are kept against gaps.
@@ -235,6 +236,7 @@ impl Mixer {
             tap: None,
             tone: Tone::new(sound, AUDIO_RATE),
             test: None,
+            chime: None,
             aim: None,
             rate: AUDIO_RATE,
             reserve: Delay::default().fill(),
@@ -249,6 +251,7 @@ impl Mixer {
             // One file cannot have two sample rates, so the recording ends here.
             self.tap = None;
             self.test = None;
+            self.chime = None;
             self.aim = None;
             self.tone = Tone::new(self.tone.sound(), rate);
         }
@@ -277,6 +280,11 @@ impl Mixer {
             && !test.mix_into(output, channels)
         {
             self.test = None;
+        }
+        if let Some(chime) = &mut self.chime
+            && !chime.mix_into(output, channels)
+        {
+            self.chime = None;
         }
         self.measure(output, channels);
         output.iter_mut().for_each(|x| *x = x.clamp(-1.0, 1.0));
@@ -412,6 +420,12 @@ impl AudioOutput {
     pub fn test(&self) {
         let mut mixer = lock(&self.mixer);
         mixer.test = Some(Test::new(mixer.rate));
+    }
+
+    /// Plays these notes with a volume of 0 to 1, whatever the volume of the radios is.
+    pub fn chime(&self, notes: &[Note], volume: f32) {
+        let mut mixer = lock(&self.mixer);
+        mixer.chime = Some(Chime::new(mixer.rate, notes, volume));
     }
 
     /// Plays a tone that is the higher the more dB these are, until it gets `None`.

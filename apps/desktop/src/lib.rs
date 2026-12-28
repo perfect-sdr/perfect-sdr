@@ -87,6 +87,7 @@ mod rewind;
 mod ribbon;
 mod rotor;
 mod sample;
+mod sat;
 mod satellites;
 mod scan;
 mod schedule;
@@ -198,6 +199,11 @@ static ANDROID: std::sync::OnceLock<perfect_sdr_android::AndroidApp> = std::sync
 fn application() -> gpui::Application {
     let app = ANDROID.get().expect("android_main has set it");
     perfect_sdr_android::application(app.clone())
+}
+
+#[cfg(target_os = "android")]
+pub(crate) fn android() -> Option<&'static perfect_sdr_android::AndroidApp> {
+    ANDROID.get()
 }
 
 /// Android calls this instead of `main`.

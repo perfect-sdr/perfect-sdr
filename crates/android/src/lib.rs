@@ -12,6 +12,7 @@ mod java;
 mod keys;
 mod platform;
 mod reader;
+pub mod speech;
 mod tasks;
 mod window;
 

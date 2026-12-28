@@ -663,6 +663,12 @@ impl Station {
                 }))
                 .into_any_element(),
         );
+        content.push(self.deed_line(
+            "Add as a station for satellites",
+            "",
+            cx,
+            Self::add_station_of_contact,
+        ));
         content.push(
             entry("delete")
                 .text_color(rgb(hue().transmit_text))

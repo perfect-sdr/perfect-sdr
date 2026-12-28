@@ -92,7 +92,7 @@ pub enum Kind {
 type Run = Rc<dyn Fn(&mut Station)>;
 
 /// Name, group, key of the explanation, and what it does.
-type Extra = (&'static str, &'static str, &'static str, fn(&mut Station));
+pub type Extra = (&'static str, &'static str, &'static str, fn(&mut Station));
 
 #[derive(Clone)]
 pub struct Function {
@@ -823,6 +823,14 @@ impl Station {
                 run,
             ));
         }
+        for (name, group, help, run) in crate::sat::functions() {
+            all.push(Function::new(*name, *group, help, Kind::Do, *run));
+        }
+        for view in crate::sat::View::ALL {
+            let run = move |s: &mut Self| s.show_sat(view);
+            let name = format!("Satellites: {}", view.label());
+            all.push(Function::new(name, "Satellites", "", Kind::Do, run));
+        }
         let run = Self::look_for_satellite;
         let (name, group) = ("Add satellite", "Satellites");
         all.push(Function::new(name, group, name, Kind::Do, run));
@@ -947,6 +955,10 @@ impl Station {
                             group: group.clone(),
                             ..choice(name, name, entry, name)
                         }))
+                    }
+                    Item::Own(_) => {
+                        let run = move |s: &mut Self| s.open_settings(page);
+                        all.push(Function::new(name, &group, name, Kind::Do, run));
                     }
                     Item::Callbooks => {
                         all.extend(self.sources_listed().into_iter().map(|(source, on)| {

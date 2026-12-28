@@ -104,7 +104,7 @@ impl Station {
         let went = self
             .went_to
             .as_ref()
-            .filter(|(satellite, _)| is_at_satellite(*satellite, rx))
+            .filter(|(satellite, _)| self.is_at_satellite(*satellite, rx))
             .map(|w| &w.1);
         let jobs = [
             went,
@@ -133,7 +133,7 @@ impl Station {
             return;
         };
         let rx = self.receivers.iter().find(|r| r.id == stay.receiver);
-        if rx.is_some_and(|r| is_at_satellite(satellite, r)) {
+        if rx.is_some_and(|r| self.is_at_satellite(satellite, r)) {
             self.return_receiver(&stay);
         }
     }

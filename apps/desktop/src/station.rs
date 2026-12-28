@@ -56,6 +56,7 @@ use crate::remote::{self, Remote};
 use crate::rewind;
 use crate::rotor;
 use crate::sample;
+use crate::sat::together;
 use crate::scan::Scan;
 use crate::schedule::{self, Schedule};
 use crate::scope::{Aim, Mark, Palette, ROW_TIME, Scope};
@@ -806,7 +807,10 @@ const EXTRAS: [&str; 4] = ["Receivers", "Band plan", "Level scale", "Navigator"]
 
 fn on_at_start() -> impl Iterator<Item = &'static str> {
     let left_away = |name: &&str| fits_ipad() || !EXTRAS.contains(name);
-    ON.into_iter().filter(left_away).chain(modules::switches())
+    ON.into_iter()
+        .filter(left_away)
+        .chain(modules::switches())
+        .chain(crate::sat::on_at_start())
 }
 
 /// What can be recorded: the sound and the raw signal.
@@ -967,6 +971,8 @@ pub struct Station {
     pub awards: crate::awards::Awards,
     pub members: crate::members::Rolls,
     pub lookup: crate::lookup::Callbook,
+    /// Tables, alarms and what else belongs to the satellites.
+    pub sat: crate::sat::Sat,
     /// Satellites that can be added.
     pub catalog: Catalog,
     pub finder: Finder,
@@ -1229,6 +1235,7 @@ impl Station {
             ])
             .into_iter()
             .chain(rotor::TEXTS.map(|name| (name, String::new())))
+            .chain(crate::sat::texts())
             .chain(crate::lookup::texts())
             .chain(crate::handheld::TEXTS.map(|(name, text)| (name, text.into())))
             .collect(),
@@ -1368,6 +1375,7 @@ impl Station {
             ])
             .into_iter()
             .chain(rotor::OPTIONS)
+            .chain(crate::sat::options())
             .chain(crate::handheld::OPTIONS)
             .chain(crate::digital::OPTIONS)
             .chain(crate::sstv_send::OPTIONS)
@@ -1399,6 +1407,7 @@ impl Station {
             defaults: Defaults::default(),
             history: Vec::new(),
             sky: Sky::new(),
+            sat: Default::default(),
             awards: crate::awards::Awards::default(),
             members: crate::members::Rolls::default(),
             lookup: crate::lookup::Callbook::default(),
@@ -1698,6 +1707,9 @@ impl Station {
         if let Some(page) = self.shared.open.take() {
             cx.open_url(&page);
         }
+        if let Some(file) = self.sat.maps.earth.open.take() {
+            cx.open_with_system(&file);
+        }
         if std::mem::take(&mut self.open_recordings) {
             let folder = match self.screen {
                 Screen::Sstv => crate::sstv::folder().unwrap_or_default(),
@@ -1801,9 +1813,11 @@ impl Station {
                 "Weekly" => Some(7.0 * 86_400.0),
                 _ => None,
             };
-            let (home, mut wanted) = (self.location(), self.satellites_wanted());
-            if !wanted.contains(&self.tracked) {
-                wanted.push(self.tracked);
+            let (home, mut wanted) = (self.location(), self.satellites_kept());
+            for satellite in self.satellites_on_maps().into_iter().chain([self.tracked]) {
+                if !wanted.contains(&satellite) {
+                    wanted.push(satellite);
+                }
             }
             if self.lists_all_satellites()
                 || self.tablet.on
@@ -1820,8 +1834,9 @@ impl Station {
                 }
                 None => {}
             }
-            // Leaves a pass that is over.
-            if self.sky.pass(self.pass).is_none_or(|p| p.set < now) {
+            // Leaves a pass that is over, unless the past is shown.
+            let over = now.min(self.sky_time());
+            if self.sky.pass(self.pass).is_none_or(|p| p.set < over) {
                 let next = self.passes_shown().first().map(|p| p.number);
                 self.pass = next.unwrap_or(self.pass);
             }
@@ -1838,6 +1853,7 @@ impl Station {
             }
             self.was_up = up;
         }
+        self.follow_sat(now);
         self.correct_doppler(now);
         if self.ticks.is_multiple_of(40) {
             self.follow_passes();
@@ -1847,27 +1863,32 @@ impl Station {
 
     /// The location from the settings, if it makes sense.
     pub fn location(&self) -> Option<Location> {
-        let height = self.text("Height, m").trim().replace(',', ".");
+        let place = self.exact_place();
+        let place = place.or_else(|| Location::from_grid(self.text("Grid locator")))?;
+        let height = crate::sat::maps::read_height(self.text("Height, m"));
         Some(Location {
-            height: height
-                .parse()
-                .ok()
-                .filter(|h: &f64| h.abs() < 9000.0)
-                .unwrap_or(0.0),
-            ..Location::from_grid(self.text("Grid locator"))?
+            height: height.unwrap_or(0.0),
+            ..place
         })
     }
 
-    /// Satellites that are in the list.
+    /// Satellites that are in the list: the favorites, or those of the group that was chosen to be shown.
     pub fn satellites_wanted(&self) -> Vec<usize> {
         (0..SATELLITES.len())
-            .filter(|i| self.has_satellite(*i))
+            .filter(|i| self.shows_satellite(*i))
+            .collect()
+    }
+
+    /// Those whose orbits are kept new: what is shown, and the favorites that are not shown at the moment.
+    fn satellites_kept(&self) -> Vec<usize> {
+        (0..SATELLITES.len())
+            .filter(|i| self.shows_satellite(*i) || self.has_satellite(*i))
             .collect()
     }
 
     pub fn update_orbits(&mut self) {
-        let wanted = self.satellites_wanted();
-        let text = if self.sky.load(now(), &wanted) {
+        let wanted = self.satellites_kept();
+        let text = if self.sky.load_all(now(), &wanted) {
             "Loading the orbit data"
         } else if self.sky.is_refused(now()) {
             crate::orbit_data::REFUSED
@@ -1883,7 +1904,7 @@ impl Station {
         if satellite.channel_at(self.listened_mhz()).is_none()
             && let Some(channel) = satellite.channels.first()
         {
-            let hz = (channel.down * 1e6 - self.converter()).round();
+            let hz = self.at_receiver(channel.down);
             self.jump_with(hz, channel.receive_mode());
         }
     }
@@ -1900,12 +1921,25 @@ impl Station {
         let beacon: Vec<_> = self
             .receivers
             .iter()
-            .map(|r| self.beacon_shift(r))
+            .map(|r| (self.beacon_shift(r), self.converted_back(r.frequency)))
             .collect();
-        for (rx, beacon) in self.receivers.iter_mut().zip(beacon) {
+        let above = self.sky.view(self.tracked, now);
+        // What was set for the receiver, unless a transceiver is what receives.
+        let correction = match self.radio_receives() {
+            true => 0.0,
+            false => self.link_correction(false),
+        };
+        let correction = above
+            .filter(|v| v.elevation > -5.0)
+            .map_or(0.0, |_| correction);
+        for (rx, (beacon, converter)) in self.receivers.iter_mut().zip(beacon) {
             let shift = beacon.unwrap_or_else(|| {
-                view.filter(|_| satellite.channel_at(rx.frequency / 1e6).is_some())
-                    .map_or(0.0, |v| v.doppler(rx.frequency).round())
+                // The shift belongs to the frequency on the air, also behind a converter.
+                let sky = rx.frequency + converter;
+                match satellite.channel_at(sky / 1e6) {
+                    Some(_) => view.map_or(0.0, |v| v.doppler(sky).round()) + correction,
+                    None => 0.0,
+                }
             });
             changed |= rx.shift != shift;
             rx.shift = shift;
@@ -2416,6 +2450,7 @@ impl Station {
         self.keep_unfinished_weather(None);
         self.radios.clear();
         self.transceiver.close();
+        self.sat.tuning.second.close();
         self.antenna.close();
         self.close_handheld();
     }
@@ -3648,6 +3683,7 @@ impl Station {
                         log_tools::NEW_FIELD => self.add_own_field(),
                         log_tools::HEARD => self.add_contest_line(),
                         own::NEW => self.add_typed_callsign(),
+                        crate::sat::sources::NEW => self.add_typed_orbit_address(),
                         crate::lookup::FIND => self.look_up_typed(),
                         crate::lookup::TEST => self.try_callbook(),
                         address::FIND => self.find_address(),
@@ -3664,10 +3700,15 @@ impl Station {
                             self.editing = Some(crate::outgoing::TEXT);
                             self.send_typed();
                         }
+                        _ if crate::sat::lists::is_field(field) => {
+                            self.enter_satellite_field(field)
+                        }
                         rotor::TURN => self.turn_antenna_as_typed(),
                         _ if crate::handheld::FORM.contains(&field) => self.save_typed_channel(),
                         cluster::CALL | cluster::COMMENT => self.send_typed_spot(),
                         cluster::LINE => self.send_typed_line(),
+                        crate::sat::maps::AT => self.go_to_typed_time(),
+                        _ if together::FIELDS.contains(&field) => self.add_typed_station(),
                         _ if let Some(device) = ADDRESSES.iter().position(|a| *a == field) => {
                             self.connect(device)
                         }
@@ -3682,10 +3723,16 @@ impl Station {
                 "tab" if let Some(place) = schedule::FIELDS.iter().position(|f| *f == field) => {
                     self.editing = reader::beside(&schedule::FIELDS, place, key.modifiers.shift);
                 }
+                "tab" if let Some(place) = together::FIELDS.iter().position(|f| *f == field) => {
+                    self.editing = reader::beside(&together::FIELDS, place, key.modifiers.shift);
+                }
                 "escape" if self.changing.is_some() && belongs(field) => {
                     self.editing = None;
                     self.clear_form();
                     return;
+                }
+                "tab" if crate::sat::lists::is_field(field) => {
+                    return self.next_satellite_field(field, key.modifiers.shift);
                 }
                 "escape" | "tab" => self.editing = None,
                 "backspace" => {

@@ -7,9 +7,10 @@
 //! the user is sent.
 //!
 //! Each favorite is one line of the settings, `set.Satellite NUMBER`, so that it also reaches the other devices: what the
-//! satellite is called and sends on, or [`OUT`].
+//! satellite is called and sends on, or [`OUT`]. What people have changed in a satellite is in the same line, see
+//! [`crate::sat::lists`].
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
@@ -20,15 +21,19 @@ use serde_json::{Value, json};
 
 use crate::orbit::{self, BUILT_IN, Channel, SATELLITES, Satellite};
 use crate::orbit_data::{agent, folder, keep};
+use crate::sat::lists;
+use crate::sat::shelf::{self, Element};
 use crate::station::Station;
 
 /// The field with the name to look for.
 pub const FIND: &str = "Find a satellite";
-const KEY: &str = "Satellite ";
+pub(crate) const KEY: &str = "Satellite ";
 /// Says that a satellite is not in the list, although its group is.
-const OUT: &str = "out";
+pub(crate) const OUT: &str = "out";
 const SOURCE: &str = "https://db.satnogs.org/api";
 const FILE: &str = "satellites.json";
+/// The numbers of those that have come down.
+const GONE: &str = "gone.json";
 const WEEK: Duration = Duration::from_secs(7 * 86_400);
 /// Seconds until it is tried again.
 const PAUSE: f64 = 600.0;
@@ -43,9 +48,17 @@ pub struct Entry {
     /// Other names it has.
     pub others: String,
     /// What it sends on, as it is kept in the settings.
-    line: Value,
+    pub(crate) line: Value,
     /// Name and lines of its orbit.
-    tle: Option<[String; 3]>,
+    pub(crate) tle: Option<[String; 3]>,
+    /// The date of that orbit, in seconds since 1970.
+    pub epoch: Option<f64>,
+    /// It is up there and sends in the amateur service, as far as the database knows.
+    pub works: bool,
+    /// What the database says about it, or nothing if it was not asked.
+    pub state: String,
+    /// Its page on the internet, if it has one.
+    pub site: String,
     /// It stands still over the equator.
     pub fixed: bool,
     pub sends: bool,
@@ -58,6 +71,13 @@ pub struct Entry {
 /// Something that another thread brings, once.
 type Awaited<T> = Receiver<Result<T, String>>;
 
+/// The list of the database.
+struct Loaded {
+    all: Vec<Entry>,
+    gone: HashSet<u64>,
+    time: f64,
+}
+
 #[derive(Default)]
 pub struct Catalog {
     all: Vec<Arc<Entry>>,
@@ -65,8 +85,12 @@ pub struct Catalog {
     time: f64,
     /// When that was last tried.
     tried: f64,
-    coming: Option<Awaited<(Vec<Entry>, f64)>>,
+    coming: Option<Awaited<Loaded>>,
     pub problem: Option<String>,
+    /// Satellites in own files and lists that are not in the database.
+    own: Vec<Arc<Entry>>,
+    /// Numbers of those that have come down.
+    pub gone: HashSet<u64>,
 }
 
 /// Which satellites of the whole list are shown.
@@ -79,10 +103,12 @@ pub enum Only {
     Pictures,
     Weather,
     Fixed,
+    /// Works, for radio amateurs.
+    Working,
 }
 
 impl Entry {
-    fn new(
+    pub(crate) fn new(
         number: u64,
         name: String,
         others: String,
@@ -104,12 +130,33 @@ impl Entry {
             others,
             line,
             tle,
-            fixed: orbit.is_some_and(|o| o.stationary),
+            fixed: orbit.as_ref().is_some_and(|o| o.stationary),
+            epoch: orbit.map(|o| o.epoch),
+            works: false,
+            state: String::new(),
+            site: String::new(),
             sends,
             pictures,
             weather,
             words,
         }
+    }
+
+    /// The same satellite with what a person has changed in it.
+    pub(crate) fn changed(&self, line: Value) -> Self {
+        let (name, others) = (self.name.clone(), self.others.clone());
+        Self {
+            works: self.works,
+            state: self.state.clone(),
+            site: self.site.clone(),
+            fixed: self.fixed,
+            ..Self::new(self.number, name, others, line, self.tle.clone())
+        }
+    }
+
+    /// How many frequencies it has.
+    pub fn frequencies(&self) -> usize {
+        self.line["channels"].as_array().map_or(0, Vec::len)
     }
 
     /// Its bands in MHz, for the list.
@@ -122,6 +169,9 @@ impl Entry {
             }
         }
         all.truncate(3);
+        if all.is_empty() {
+            return "no signal".into();
+        }
         let all: Vec<String> = all.iter().map(u64::to_string).collect();
         format!("{} MHz", all.join(", "))
     }
@@ -139,6 +189,7 @@ impl Entry {
             Only::Pictures => self.pictures,
             Only::Weather => self.weather,
             Only::Fixed => self.fixed,
+            Only::Working => self.works,
         }
     }
 
@@ -156,19 +207,26 @@ impl Entry {
     fn to_json(&self) -> Value {
         json!({
             "number": self.number, "name": self.name, "others": self.others, "line": self.line, "tle": self.tle,
+            "works": self.works, "state": self.state, "site": self.site,
         })
     }
 
     fn from_json(it: &Value) -> Option<Self> {
         let text = |v: &Value| Some(v.as_str()?.to_string());
         let tle = |v: &Value| Some([text(&v[0])?, text(&v[1])?, text(&v[2])?]);
-        Some(Self::new(
-            it["number"].as_u64()?,
-            text(&it["name"])?,
-            text(&it["others"])?,
-            it["line"].clone(),
-            tle(&it["tle"]),
-        ))
+        Some(Self {
+            // Older versions did not keep it. Then the list is loaded again.
+            works: it["works"].as_bool()?,
+            state: text(&it["state"])?,
+            site: text(&it["site"])?,
+            ..Self::new(
+                it["number"].as_u64()?,
+                text(&it["name"])?,
+                text(&it["others"])?,
+                it["line"].clone(),
+                tle(&it["tle"]),
+            )
+        })
     }
 }
 
@@ -177,15 +235,36 @@ impl Catalog {
         self.coming.is_some()
     }
 
-    /// Those that fit what was typed; the ones that begin with it first.
-    pub fn find(&self, text: &str, only: Only) -> Vec<Arc<Entry>> {
-        let text = plain(text);
-        let fits = self.all.iter().filter(|e| e.is_one_of(only));
-        let mut found: Vec<(u8, &Arc<Entry>)> =
-            fits.filter_map(|e| Some((e.rank(&text)?, e))).collect();
-        found.sort_by_key(|f| f.0);
-        found.into_iter().map(|f| f.1.clone()).collect()
+    /// Whether nothing was loaded yet.
+    pub fn is_empty(&self) -> bool {
+        self.all.is_empty()
     }
+
+    /// A satellite as the database has it.
+    pub fn entry(&self, number: u64) -> Option<&Arc<Entry>> {
+        self.all.iter().find(|e| e.number == number)
+    }
+
+    /// As if these had just been loaded.
+    #[cfg(test)]
+    pub fn fill(&mut self, all: Vec<Entry>) {
+        self.all = all.into_iter().map(Arc::new).collect();
+        self.time = crate::station::now();
+    }
+}
+
+/// Those that fit what was typed; the ones that begin with it first.
+pub(crate) fn find<'a>(
+    all: impl Iterator<Item = &'a Arc<Entry>>,
+    text: &str,
+    only: Only,
+) -> Vec<Arc<Entry>> {
+    let text = plain(text);
+    let fits = all.filter(|e| e.is_one_of(only));
+    let mut found: Vec<(u8, &Arc<Entry>)> =
+        fits.filter_map(|e| Some((e.rank(&text)?, e))).collect();
+    found.sort_by_key(|f| f.0);
+    found.into_iter().map(|f| f.1.clone()).collect()
 }
 
 /// What hams call it: whether one can only listen or also send.
@@ -265,12 +344,22 @@ fn entries([satellites, transmitters, orbits]: &[String; 3]) -> Option<Vec<Entry
             };
         }
         // What the app knows by itself was looked through by a person.
+        let transmitters = sends.get(&number).map_or(&[][..], Vec::as_slice);
         let line = match known {
             Some(known) => line_of(known),
-            None => described(&name, sends.get(&number).map_or(&[][..], Vec::as_slice)),
+            None => described(&name, transmitters),
         };
         if line["channels"].as_array().is_some_and(|c| !c.is_empty()) {
-            all.push(Entry::new(number, name, others, line, tles.remove(&number)));
+            let (state, site) = (text("status"), text("website"));
+            let amateur = |t: &Value| works(t) && t["service"] == "Amateur";
+            // Of many the database does not say what service they belong to.
+            let amateur = transmitters.iter().any(amateur) || known.is_some_and(|k| !k.weather());
+            all.push(Entry {
+                works: amateur && state != "future",
+                state,
+                site,
+                ..Entry::new(number, name, others, line, tles.remove(&number))
+            });
         }
     }
     // Those that only have a number for a name go last.
@@ -284,40 +373,61 @@ fn entries([satellites, transmitters, orbits]: &[String; 3]) -> Option<Vec<Entry
     Some(all)
 }
 
-/// What was kept if it is not old, otherwise that of the database, and when it was loaded.
-fn load_all(source: &str, folder: &Path) -> Result<(Vec<Entry>, f64), String> {
+/// The satellites that are not up there any more, out of the first answer.
+fn come_down(satellites: &str) -> HashSet<u64> {
+    let all: Vec<Value> = serde_json::from_str(satellites).unwrap_or_default();
+    let gone = all.iter().filter(|s| s["status"] == "re-entered");
+    gone.filter_map(|s| s["norad_cat_id"].as_u64()).collect()
+}
+
+/// What was kept if it is not old, otherwise that of the database. With `again` always that of the database.
+fn load_all(source: &str, folder: &Path, again: bool) -> Result<Loaded, String> {
     let path = folder.join(FILE);
     let kept = || {
         let all: Vec<Value> = serde_json::from_str(&std::fs::read_to_string(&path).ok()?).ok()?;
+        let gone = std::fs::read_to_string(folder.join(GONE)).unwrap_or_default();
         let time = path.metadata().ok()?.modified().ok()?;
         let age = time.elapsed().unwrap_or_default();
-        let time = time.duration_since(UNIX_EPOCH).ok()?.as_secs_f64();
-        let all: Vec<Entry> = all.iter().filter_map(Entry::from_json).collect();
-        (!all.is_empty()).then_some((all, time, age))
+        let loaded = Loaded {
+            all: all.iter().filter_map(Entry::from_json).collect(),
+            gone: serde_json::from_str(&gone).unwrap_or_default(),
+            time: time.duration_since(UNIX_EPOCH).ok()?.as_secs_f64(),
+        };
+        (!loaded.all.is_empty()).then_some((loaded, age))
     };
     let old = match kept() {
-        Some((all, time, age)) if age < WEEK => return Ok((all, time)),
-        old => old,
+        Some((loaded, age)) if age < WEEK && !again => return Ok(loaded),
+        old => old.filter(|_| !again),
     };
     let fresh = || {
         let ask = |what: &str| load(&format!("{source}/{what}/?format=json"));
         let answers = [ask("satellites")?, ask("transmitters")?, ask("tle")?];
         let all = entries(&answers).ok_or("SatNOGS sent something else than satellites")?;
+        let gone = come_down(&answers[0]);
         let lines: Vec<Value> = all.iter().map(Entry::to_json).collect();
         std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
+        keep(folder, GONE, &json!(gone).to_string())?;
         keep(folder, FILE, &Value::from(lines).to_string())?;
-        Ok((all, crate::station::now()))
+        Ok(Loaded {
+            all,
+            gone,
+            time: crate::station::now(),
+        })
     };
     // An old list is better than none.
-    fresh().or_else(|e: String| old.map(|o| (o.0, o.1)).ok_or(e))
+    fresh().or_else(|e: String| old.map(|o| o.0).ok_or(e))
+}
+
+/// Whether a transmitter is on the air.
+fn works(transmitter: &Value) -> bool {
+    transmitter["alive"] == true && transmitter["status"] == "active"
 }
 
 /// What a satellite sends on, from its transmitters in the database, as it is kept in the settings.
 fn described(name: &str, transmitters: &[Value]) -> Value {
     let mut channels: Vec<(u8, Value)> = Vec::new();
     let mut weather = false;
-    let works = |t: &&Value| t["alive"] == true && t["status"] == "active";
-    for t in transmitters.iter().filter(works) {
+    for t in transmitters.iter().filter(|t| works(t)) {
         let mhz = |key: &str| t[key].as_f64().map(|hz| hz / 1e6);
         let Some(low) = mhz("downlink_low") else {
             continue;
@@ -333,7 +443,7 @@ fn described(name: &str, transmitters: &[Value]) -> Value {
         };
         weather |= t["service"] == "Meteorological";
         let called = t["description"].as_str().unwrap_or_default().trim();
-        let channel = json!({
+        let mut channel = json!({
             "name": if called.is_empty() { mode } else { called },
             "down": (low + high) / 2.0,
             "width": if wide { (high - low) * 1e3 } else { 0.0 },
@@ -341,6 +451,14 @@ fn described(name: &str, transmitters: &[Value]) -> Value {
             "mode": mode,
             "straight": wide && t["invert"] != true,
         });
+        let send = match t["uplink_mode"].as_str().unwrap_or_default() {
+            "FM" | "FMN" => "NFM",
+            known @ ("USB" | "LSB" | "CW" | "AM") => known,
+            _ => "",
+        };
+        if up.is_some() && !send.is_empty() && send != mode {
+            channel["send_mode"] = send.into();
+        }
         let same = |c: &(u8, Value)| {
             ["down", "up", "mode"]
                 .iter()
@@ -365,26 +483,58 @@ fn described(name: &str, transmitters: &[Value]) -> Value {
 }
 
 /// The same for a satellite that is known already.
-fn line_of(satellite: &Satellite) -> Value {
-    let channels: Vec<Value> = satellite
-        .channels
-        .iter()
-        .map(|c| {
-            let up = c.up.parse::<f64>().is_ok().then_some(c.up);
-            json!({
-                "name": c.name, "down": c.down, "width": c.width, "up": up, "mode": c.mode, "straight": c.straight,
-            })
-        })
-        .collect();
+pub(crate) fn line_of(satellite: &Satellite) -> Value {
+    let channels: Vec<Value> = satellite.channels.iter().map(line_of_channel).collect();
     json!({"name": satellite.name, "weather": satellite.weather(), "channels": channels})
 }
 
+pub(crate) fn line_of_channel(c: &Channel) -> Value {
+    let up = c.sends().then_some(c.up);
+    let mut line = json!({
+        "name": c.name, "down": c.down, "width": c.width, "up": up, "mode": c.mode, "straight": c.straight,
+    });
+    // Older versions read the rest too, so only what is there is written.
+    for (key, value) in [
+        ("send_mode", json!(c.send_mode)),
+        ("tone", json!(c.tone)),
+        ("arm", json!(c.arm)),
+        ("comment", json!(c.comment)),
+    ] {
+        if value != json!("") && value != json!(0.0) {
+            line[key] = value;
+        }
+    }
+    line
+}
+
+/// The same text is kept only once.
 fn forever(text: &str) -> &'static str {
-    Box::leak(text.to_string().into_boxed_str())
+    crate::themes::keep(text)
+}
+
+/// The channels that a line of the settings describes.
+pub(crate) fn channels_of(line: &Value) -> Option<Vec<Channel>> {
+    let channel = |c: &Value| {
+        let down = c["down"].as_f64().filter(|d| (0.01..1e6).contains(d))?;
+        Some(Channel {
+            name: forever(c["name"].as_str()?),
+            down,
+            width: c["width"].as_f64().unwrap_or(0.0).max(0.0),
+            up: forever(c["up"].as_str().unwrap_or("None")),
+            mode: forever(c["mode"].as_str()?),
+            straight: c["straight"] == true,
+            send_mode: forever(c["send_mode"].as_str().unwrap_or_default()),
+            tone: c["tone"].as_f64().unwrap_or(0.0).clamp(0.0, 300.0),
+            arm: c["arm"].as_f64().unwrap_or(0.0).clamp(0.0, 300.0),
+            comment: forever(c["comment"].as_str().unwrap_or_default()),
+        })
+    };
+    let all = line["channels"].as_array()?;
+    Some(all.iter().filter_map(channel).collect())
 }
 
 /// The satellite that a line of the settings describes. There are few, and they stay until the app ends.
-fn satellite(number: u64, line: &str) -> Option<Satellite> {
+pub(crate) fn satellite(number: u64, line: &str) -> Option<Satellite> {
     let line: Value = serde_json::from_str(line).ok()?;
     let name = line["name"].as_str().filter(|n| !n.trim().is_empty())?;
     // Two of the same name could not be told apart.
@@ -392,58 +542,41 @@ fn satellite(number: u64, line: &str) -> Option<Satellite> {
         true => format!("{name} ({number})"),
         false => name.to_string(),
     };
-    let channels: Vec<Channel> = line["channels"]
-        .as_array()?
-        .iter()
-        .filter_map(|c| {
-            let down = c["down"].as_f64().filter(|d| (0.01..1e6).contains(d))?;
-            Some(Channel {
-                name: forever(c["name"].as_str()?),
-                down,
-                width: c["width"].as_f64().unwrap_or(0.0).max(0.0),
-                up: forever(c["up"].as_str().unwrap_or("None")),
-                mode: forever(c["mode"].as_str()?),
-                straight: c["straight"] == true,
-            })
-        })
-        .collect();
     Some(Satellite {
         name: forever(&name),
         number,
         list: orbit::group(line["weather"] == true),
-        channels: Box::leak(channels.into_boxed_slice()),
+        channels: Box::leak(channels_of(&line)?.into_boxed_slice()),
         added: true,
     })
 }
 
-impl Station {
-    /// Whether a line of the settings is about a satellite.
-    pub fn is_satellite_line(name: &str) -> bool {
-        name.strip_prefix(KEY)
-            .is_some_and(|n| n.parse::<u64>().is_ok())
-    }
+/// A satellite of which only the orbit is known, as it is kept in the settings.
+fn own_line(element: &Element) -> Value {
+    let name = match element.name.trim() {
+        "" => element.number.to_string(),
+        name => name.to_string(),
+    };
+    json!({"name": name, "weather": false, "channels": []})
+}
 
-    /// Makes the satellites known that the settings name.
-    pub fn learn_satellites(&mut self) {
-        for (name, line) in &self.config.set {
-            let Some(Ok(number)) = name.strip_prefix(KEY).map(str::parse) else {
-                continue;
-            };
-            if !SATELLITES.iter().any(|s| s.number == number)
-                && let Some(satellite) = satellite(number, line)
-            {
-                SATELLITES.learn(satellite);
-            }
-        }
-        self.sky.grow();
+impl Station {
+    /// Whether a line of the settings is about a satellite or a group of them.
+    pub fn is_satellite_line(name: &str) -> bool {
+        let number = |n: &str| n.parse::<u64>().is_ok();
+        lists::is_group(name) || name.strip_prefix(KEY).is_some_and(number)
     }
 
     /// Whether a satellite is in the list: it was added, or its group is switched on and it was not taken out.
     pub fn has_satellite(&self, index: usize) -> bool {
         let satellite = &SATELLITES[index];
+        let by_group = !satellite.added && self.is_on(satellite.list);
         match self.config.set.get(&format!("{KEY}{}", satellite.number)) {
-            Some(line) => line != OUT,
-            None => !satellite.added && self.is_on(satellite.list),
+            // This is asked all the time, so the line is not taken apart. Inside of a text the marks would look different.
+            Some(line) if line == OUT || line.contains(lists::NO_FAVORITE) => false,
+            Some(line) if line.contains(lists::BY_GROUP) => by_group,
+            Some(_) => true,
+            None => by_group,
         }
     }
 
@@ -455,21 +588,83 @@ impl Station {
         if !self.catalog.all.is_empty() || self.catalog.is_loading() || early {
             return;
         }
-        self.catalog.tried = now;
+        self.fetch_catalog(false);
+    }
+
+    fn fetch_catalog(&mut self, again: bool) {
+        self.catalog.tried = crate::station::now();
         self.catalog.problem = None;
-        self.catalog.coming = Some(start(|| {
-            load_all(SOURCE, &folder().ok_or("there is no home folder")?)
+        let folder = folder();
+        self.catalog.coming = Some(start(move || {
+            load_all(SOURCE, &folder.ok_or("there is no home folder")?, again)
         }));
     }
 
-    /// The position of a satellite of the whole list, which is known to the app from then on.
-    fn known(&mut self, entry: &Entry) -> Option<usize> {
-        let find = || SATELLITES.iter().position(|s| s.number == entry.number);
+    /// Loads all satellites from the database again, whatever is kept.
+    pub fn reload_catalog(&mut self) {
+        let now = crate::station::now();
+        let early = |time: f64| (0.0..PAUSE).contains(&(now - time));
+        if self.catalog.is_loading() {
+            return self.say("The list of all satellites is loading");
+        }
+        if early(self.catalog.time) || early(self.catalog.tried) {
+            return self.say("The list was asked for less than ten minutes ago");
+        }
+        self.fetch_catalog(true);
+        self.say("Loading the list of all satellites");
+    }
+
+    /// How large the list is and when it was loaded.
+    pub fn list_words(&self) -> String {
+        match () {
+            _ if self.catalog.is_loading() => "Loading".into(),
+            _ if self.catalog.all.is_empty() => "Not loaded yet".into(),
+            _ => format!(
+                "{} satellites, {}",
+                self.catalog.all.len(),
+                self.orbit_time(self.catalog.time)
+            ),
+        }
+    }
+
+    /// Puts the satellites of own files and lists beside those of the database, so that they are found like them.
+    pub fn list_own_satellites(&mut self) {
+        let known: HashSet<u64> = match self.catalog.all.is_empty() {
+            // Then those that came with the app are the list.
+            true => SATELLITES.iter().map(|s| s.number).collect(),
+            false => self.catalog.all.iter().map(|e| e.number).collect(),
+        };
+        let mut own = shelf::lists();
+        own.retain(|e| !known.contains(&e.number));
+        own.sort_by_cached_key(|e| (plain(&e.name), e.number));
+        let entry = |e: Element| {
+            let mut entry = Entry::new(e.number, e.name.clone(), String::new(), own_line(&e), None);
+            entry.fixed = e.stationary;
+            Arc::new(entry)
+        };
+        self.catalog.own = own.into_iter().map(entry).collect();
+    }
+
+    /// The position of a satellite that is in an own file or list or known already, by its number in the catalog.
+    pub fn learn_orbit(&mut self, number: u64) -> Option<usize> {
+        let find = || SATELLITES.iter().position(|s| s.number == number);
         if find().is_none() {
-            SATELLITES.learn(satellite(entry.number, &entry.line.to_string())?);
+            let line = own_line(&shelf::listed(number)?);
+            SATELLITES.learn(satellite(number, &line.to_string())?);
+            self.sat.lists.came_as(number, line);
             self.sky.grow();
         }
-        let index = find()?;
+        find()
+    }
+
+    /// The position of a satellite of the whole list, which is known to the app from then on.
+    pub(crate) fn known(&mut self, entry: &Entry) -> Option<usize> {
+        if SATELLITES.place(entry.number).is_none() {
+            SATELLITES.learn(satellite(entry.number, &entry.line.to_string())?);
+            self.sat.lists.came_as(entry.number, entry.line.clone());
+            self.sky.grow();
+        }
+        let index = SATELLITES.place(entry.number)?;
         // Its orbit is there at once; a newer one is loaded behind it.
         if let Some([name, first, second]) = &entry.tle
             && let Some(orbit) = Orbit::from_tle(name, first, second)
@@ -495,22 +690,15 @@ impl Station {
     }
 
     pub fn is_favorite(&self, number: u64) -> bool {
-        let index = SATELLITES.iter().position(|s| s.number == number);
-        index.is_some_and(|i| self.has_satellite(i))
+        SATELLITES
+            .place(number)
+            .is_some_and(|i| self.has_satellite(i))
     }
 
     pub fn star(&mut self, index: usize) {
         let satellite = &SATELLITES[index];
-        let key = format!("{KEY}{}", satellite.number);
-        let by_group = !satellite.added && self.is_on(satellite.list);
         let on = !self.has_satellite(index);
-        match (on, by_group) {
-            // Its group says the same.
-            (true, true) | (false, false) => _ = self.config.set.remove(&key),
-            (true, false) => _ = self.config.set.insert(key, line_of(satellite).to_string()),
-            (false, true) => _ = self.config.set.insert(key, OUT.into()),
-        }
-        self.unsaved = true;
+        self.set_favorite(index, on);
         if on {
             self.sky.load(crate::station::now(), &[index]);
         }
@@ -525,12 +713,20 @@ impl Station {
         if let Some(result) = self.catalog.coming.as_ref().and_then(arrived) {
             self.catalog.coming = None;
             match result {
-                Ok((all, time)) => {
+                Ok(Loaded { all, gone, time }) => {
+                    shelf::put_database(all.iter().filter_map(|e| e.tle.clone()), time);
                     self.catalog.all = all.into_iter().map(Arc::new).collect();
+                    self.catalog.gone = gone;
                     self.catalog.time = time;
+                    self.sky.renew();
+                    self.list_own_satellites();
+                    self.catalog_came();
                 }
                 Err(e) => {
                     log::warn!(target: "satellites", "The list of all satellites: {e}");
+                    if !self.catalog.all.is_empty() {
+                        return self.say(format!("The list of all satellites: {e}"));
+                    }
                     self.catalog.problem = Some(e);
                 }
             }
@@ -554,23 +750,32 @@ impl Station {
     /// The satellites that fit; without the internet those that came with the app.
     pub fn all_satellites(&self, text: &str, only: Only) -> Vec<Arc<Entry>> {
         if !self.catalog.all.is_empty() {
-            return self.catalog.find(text, only);
+            let own = self.sat.lists.changed();
+            let all = self.catalog.all.iter();
+            let all = all.map(|e| own.get(&e.number).unwrap_or(e));
+            // Those that the database lacks.
+            let more = own.values();
+            let more = more.filter(|o| self.catalog.entry(o.number).is_none());
+            let files = self.catalog.own.iter();
+            let files = files.filter(|e| !own.contains_key(&e.number));
+            return find(all.chain(more).chain(files), text, only);
         }
-        let known = SATELLITES.iter().map(|s| {
+        let kept = (0..SATELLITES.len()).filter(|i| !self.is_deleted(*i));
+        let known = kept.map(|i| {
+            let s = &SATELLITES[i];
             let mut entry = Entry::new(s.number, s.name.into(), String::new(), line_of(s), None);
             entry.fixed = s.name == "QO-100";
             Arc::new(entry)
         });
-        let own = Catalog {
-            all: known.collect(),
-            ..Default::default()
-        };
-        own.find(text, only)
+        let known: Vec<_> = known.collect();
+        let more = self.catalog.own.iter();
+        let more = more.filter(|e| SATELLITES.place(e.number).is_none());
+        find(known.iter().chain(more), text, only)
     }
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
     use crate::station::Screen;
     use crate::test::{Device, Running};
@@ -590,7 +795,7 @@ mod tests {
         {"norad_cat_id": 424242, "description": "Off", "alive": false, "status": "inactive", "downlink_low": 1},
         {"norad_cat_id": 424242, "description": "Transponder", "alive": true, "status": "active",
          "downlink_low": 145950000, "downlink_high": 145970000, "uplink_low": 435130000, "uplink_high": 435150000,
-         "mode": null, "invert": true},
+         "mode": null, "uplink_mode": "LSB", "invert": true, "service": "Amateur"},
         {"norad_cat_id": 77, "description": "", "alive": true, "status": "active", "downlink_low": 145800000,
          "mode": "SSTV"}
     ]"#;
@@ -598,7 +803,7 @@ mod tests {
         "tle1": "1 43700U 18090A   26357.28890353  .00000160  00000-0  00000+0 0  9999",
         "tle2": "2 43700   0.0156 324.9935 0002578 351.2843 265.3598  1.00270353 29573"}]"#;
 
-    fn all() -> Vec<Entry> {
+    pub fn all() -> Vec<Entry> {
         entries(&[NAMES, SENDS, ORBITS].map(String::from)).unwrap()
     }
 
@@ -609,7 +814,7 @@ mod tests {
             ..Default::default()
         };
         let names = |text: &str, only: Only| -> Vec<String> {
-            let found = catalog.find(text, only).into_iter();
+            let found = find(catalog.all.iter(), text, only).into_iter();
             found.map(|e| e.name.clone()).collect()
         };
         assert_eq!(names("", Only::All), ["AO-7", "FO-99", "LAO-7B"]);
@@ -621,6 +826,27 @@ mod tests {
         assert_eq!(names("", Only::Pictures), ["LAO-7B"]);
         assert_eq!(names("", Only::Fixed), ["LAO-7B"]);
         assert!(names("", Only::Weather).is_empty());
+        assert_eq!(names("", Only::Working), ["AO-7", "FO-99"]);
+    }
+
+    #[test]
+    fn loads_the_list_again_when_somebody_wants_it() {
+        let folder = std::env::temp_dir().join(format!("perfect-sdr-list-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        let nobody = "http://127.0.0.1:1";
+        assert!(load_all(nobody, &folder, false).is_err());
+        let answers = || vec![("200 OK", NAMES), ("200 OK", SENDS), ("200 OK", ORBITS)];
+        let (address, _) = crate::test::web(answers());
+        let first = load_all(&address, &folder, false).unwrap();
+        assert_eq!((first.all.len(), first.gone), (3, HashSet::from([1])));
+        // What is kept is enough, unless somebody wants a new one.
+        let kept = load_all(nobody, &folder, false).unwrap();
+        assert_eq!((kept.all.len(), kept.gone), (3, HashSet::from([1])));
+        assert!(load_all(nobody, &folder, true).is_err());
+        let (address, asked) = crate::test::web(answers());
+        assert_eq!(load_all(&address, &folder, true).unwrap().all.len(), 3);
+        assert_eq!(asked.join().unwrap().len(), 3);
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 
     #[test]

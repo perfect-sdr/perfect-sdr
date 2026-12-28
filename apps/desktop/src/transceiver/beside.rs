@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MPL-2.0
 
-//! What goes on beside the tuning: the radio's own spectrum as a radio of the app, and the send frequency of a
-//! satellite.
+//! What goes on beside the tuning: the radio's own spectrum as a radio of the app. The frequencies of a satellite are in
+//! `transceiver/satellite.rs`.
 
 use perfect_sdr_engine::scope;
 
+use super::satellite::{MAIN, SECOND, SUB, SWAPS, XIT};
 use super::*;
-use crate::choice::At;
 use crate::config;
 
 /// The switch that shows the spectrum of the radio.
@@ -17,12 +17,7 @@ const NAME: &str = "transceiver";
 /// What the radio does with the frequency on which a satellite is reached.
 pub const UPLINK: &str = "Satellite send frequency";
 pub const SHOWN: &str = "Only shown";
-const SECOND: &str = "Second frequency";
-const MAIN: &str = "Main frequency";
-pub const UPLINKS: &[&str] = &[SHOWN, SECOND, MAIN];
-
-/// A smaller change is not worth a word to the radio, in Hz.
-const FINE: f64 = 10.0;
+pub const UPLINKS: &[&str] = &[SHOWN, SECOND, MAIN, SWAPS, SUB, XIT];
 
 #[derive(Default)]
 pub struct Beside {
@@ -30,12 +25,6 @@ pub struct Beside {
     asked: bool,
     /// Its spectrum is a radio of the app now.
     shown: bool,
-    /// The send frequency the radio got last.
-    sent: Option<f64>,
-    /// The main frequency before the satellite came.
-    before: Option<f64>,
-    /// Split was switched on for the satellite.
-    split: bool,
 }
 
 impl Drop for Beside {
@@ -47,14 +36,9 @@ impl Drop for Beside {
 }
 
 impl Station {
-    /// Whether the satellite decides about the main frequency of the radio at the moment.
-    pub(super) fn is_sending_to_satellite(&self) -> bool {
-        self.transceiver.beside.sent.is_some() && self.option(UPLINK) == MAIN
-    }
-
     pub(super) fn follow_beside(&mut self) {
         self.follow_spectrum();
-        self.follow_uplink();
+        self.follow_satellite_links();
     }
 
     fn spectrum_place(&self) -> Option<usize> {
@@ -141,60 +125,5 @@ impl Station {
         self.config.radios[device] = Default::default();
         self.texts.insert(ADDRESSES[device], String::new());
         self.unsaved = true;
-    }
-
-    /// Where to send, with the Doppler shift, while the followed satellite is above the horizon.
-    fn uplink_now(&mut self) -> Option<f64> {
-        if self.option(UPLINK) == SHOWN {
-            return None;
-        }
-        self.at(At::On(Screen::Satellites), |s| {
-            let up = s.sky.is_up(s.tracked, now());
-            s.send_frequency().filter(|_| up)
-        })
-    }
-
-    fn follow_uplink(&mut self) {
-        let wanted = self.uplink_now();
-        if self.transceiver.status.connection != Connection::Connected {
-            return;
-        }
-        let second = self.option(UPLINK) == SECOND;
-        let split = self.transceiver.status.values.get("split").copied();
-        let Some((_, rig)) = &self.transceiver.rig else {
-            return;
-        };
-        let beside = &mut self.transceiver.beside;
-        let Some(hz) = wanted.map(f64::round) else {
-            // The pass is over.
-            beside.sent = None;
-            if std::mem::take(&mut beside.split) {
-                let _ = rig.set("split", 0.0);
-            }
-            if let Some(hz) = beside.before.take() {
-                rig.set_frequency(hz);
-            }
-            return;
-        };
-        if !self.transceiver.status.settled
-            || beside.sent.is_some_and(|sent| (sent - hz).abs() < FINE)
-        {
-            return;
-        }
-        let first = beside.sent.replace(hz).is_none();
-        if !second {
-            if first {
-                beside.before = self.transceiver.status.frequency;
-            }
-            rig.set_frequency(hz);
-            return;
-        }
-        let done = rig.set("b", hz);
-        if first && split == Some(0.0) {
-            beside.split = rig.set("split", 1.0).is_ok();
-        }
-        if first && let Err(e) = done {
-            self.say(format!("The satellite cannot be followed: {e}"));
-        }
     }
 }

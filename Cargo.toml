@@ -11,6 +11,7 @@ publish = false
 
 [workspace.dependencies]
 perfect-sdr-cluster = { path = "crates/cluster" }
+perfect-sdr-dde = { path = "crates/dde" }
 perfect-sdr-dsp = { path = "crates/dsp" }
 perfect-sdr-orbit = { path = "crates/orbit" }
 perfect-sdr-orbit-data = { path = "crates/orbit-data" }
@@ -48,6 +49,7 @@ gpui = { version = "0.3", default-features = false, features = ["font-kit"] }
 gpui_platform = { version = "0.3", features = ["font-kit"] }
 flate2 = "1"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+jiff = "1.1"
 gpui_renderer_wgpu = "0.3"
 gpui_platform_ios = "0.3"
 # The one that goes with the AccessKit of GPUI.
@@ -61,7 +63,7 @@ anyhow = "1"
 futures-channel = "0.3"
 objc2 = "0.6"
 block2 = "0.6"
-objc2-avf-audio = { version = "0.3", default-features = false, features = ["std", "block2", "AVAudioSession", "AVAudioSessionTypes"] }
+objc2-avf-audio = { version = "0.3", default-features = false, features = ["std", "block2", "AVAudioSession", "AVAudioSessionTypes", "AVSpeechSynthesis"] }
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSData", "NSError", "NSSet", "NSString", "NSURL"] }
 objc2-uniform-type-identifiers = { version = "0.3", default-features = false, features = ["std", "UTCoreTypes", "UTType"] }
 objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-core-foundation", "objc2-uniform-type-identifiers", "UIActivity", "UIActivityViewController", "UIApplication", "UIDocumentPickerViewController", "UIEvent", "UIGestureRecognizer", "UIPasteboard", "UIResponder", "UIScene", "UITouch", "UIView", "UIViewController", "UIWindow", "UIWindowScene"] }
@@ -70,13 +72,14 @@ hyper = { version = "1", features = ["http1", "server"] }
 http-body-util = "0.1"
 hyper-util = { version = "0.1", features = ["service", "tokio"] }
 tungstenite = { version = "0.28", default-features = false, features = ["handshake"] }
-ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
+ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider", "platform-verifier", "gzip"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 tokio = { version = "1", features = ["net", "rt", "sync", "time"] }
 ring = "0.17"
 spake2 = "0.4"
 tailscale = "0.8"
 url = "2"
+windows-sys = "0.61"
 rustix = { version = "1", features = ["fs", "process"] }
 ctrlc = { version = "3.5", features = ["termination"] }
 zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }

@@ -20,7 +20,6 @@ use crate::tablet::quick_log;
 #[gpui::test]
 fn every_tool_answers(cx: &mut TestAppContext) {
     let mut app = Running::start(cx, Device::Computer);
-    let mut taken = Vec::new();
     for tool in commands::tools() {
         if let Err(e) = app.run(tool.name, json!({})) {
             assert!(!e.is_empty(), "{}", tool.name);
@@ -39,13 +38,9 @@ fn every_tool_answers(cx: &mut TestAppContext) {
                 _ => json!("wrong"),
             };
             let result = app.run(tool.name, json!({ *name: wrong }));
-            if result.is_ok() {
-                taken.push(format!("{} {name}", tool.name));
-            }
+            assert!(result.is_err(), "{} {name}", tool.name);
         }
     }
-    // These look for the radio only if there is something to do with it.
-    assert_eq!(taken, ["measure radio", "receiver radio", "scan radio"]);
     assert!(app.run("nonsense", json!({})).is_err());
 }
 
@@ -286,6 +281,9 @@ fn a_restart_keeps_everything(cx: &mut TestAppContext) {
             .as_object_mut()
             .unwrap()
             .remove("Memory name");
+        // That of a pass that is running moves by itself.
+        let sliders = state["sliders"].as_object_mut().unwrap();
+        sliders.remove("Moment in the pass");
     }
     for part in [
         "memories",
@@ -535,7 +533,7 @@ fn satellites_rise_and_the_way_back_from_qo_100_works(cx: &mut TestAppContext) {
     app.call("satellite", json!({"pass": pass, "record": true}));
     assert!(app.try_call("satellite", json!({"pass": 100_000})).is_err());
     assert!(
-        app.try_call("satellite", json!({"satellite": "Moon"}))
+        app.try_call("satellite", json!({"satellite": "Mars"}))
             .is_err()
     );
 

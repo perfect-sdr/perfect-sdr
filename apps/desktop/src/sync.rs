@@ -43,9 +43,10 @@ pub const PLACES: &[&str] = &[HERE, FOLDER, SERVER, GOOGLE];
 /// The text that is never shown, never told to other programs and not in the settings file.
 pub const PASSWORD: &str = "Server password";
 /// All texts of this kind.
-pub const SECRETS: [&str; 9] = [
+pub const SECRETS: [&str; 10] = [
     PASSWORD,
     transceiver::PASSWORD,
+    transceiver::second::PASSWORD,
     mcp::PASSWORD,
     crate::lookup::KEY,
     crate::lookup::PASSWORD,
@@ -70,7 +71,7 @@ const SECOND_TRY: Duration = Duration::from_secs(5);
 
 /// Settings that a person wants everywhere. What is not here belongs to one computer: its devices and folders, what is
 /// used while listening, such as filters and steps, and the microphone.
-const EVERYWHERE: [&str; 19] = [
+const EVERYWHERE: [&str; 21] = [
     "Callsign",
     crate::cards::OWN[0].0,
     crate::cards::OWN[1].0,
@@ -78,6 +79,8 @@ const EVERYWHERE: [&str; 19] = [
     crate::cards::OWN[3].0,
     "Grid locator",
     "Height, m",
+    crate::sat::maps::PLACE,
+    crate::sat::together::LIST,
     "Reconnect by itself",
     "Orbit data",
     "Lowest pass",
@@ -125,7 +128,9 @@ fn is_shared(name: &str) -> bool {
         return is_reachable(address);
     }
     match name.split_once('.') {
-        Some(("set", name)) => EVERYWHERE.contains(&name) || own::is_line(name),
+        Some(("set", name)) => {
+            EVERYWHERE.contains(&name) || own::is_line(name) || Station::is_satellite_line(name)
+        }
         Some(("view", name)) => LOOKS.contains(&name),
         _ => ["colors", "peak_hold", "names", "help"].contains(&name),
     }
@@ -176,6 +181,8 @@ struct Accounts {
     password: String,
     /// For the network port of an Icom.
     transceiver: String,
+    /// The same for the radio that sends to satellites.
+    second: String,
     /// For programs that control the app.
     mcp: String,
     /// For HamQTH and QRZ.com.
@@ -210,6 +217,7 @@ impl Accounts {
         Self {
             password: text("server_password"),
             transceiver: text("transceiver_password"),
+            second: text("second_transceiver_password"),
             mcp: text("mcp_password"),
             hamqth: text("hamqth_key"),
             qrz: text("qrz_password"),
@@ -229,6 +237,7 @@ impl Accounts {
     fn save(&self, path: &Path) -> std::io::Result<()> {
         let text = json!({
             "server_password": self.password, "transceiver_password": self.transceiver,
+            "second_transceiver_password": self.second,
             "mcp_password": self.mcp, "google": self.google,
             "hamqth_key": self.hamqth, "qrz_password": self.qrz,
             "qrzcq_password": self.qrzcq, "hamcall_password": self.hamcall,
@@ -476,6 +485,8 @@ impl Station {
         self.texts.insert(PASSWORD, password);
         let password = self.shared.accounts.transceiver.clone();
         self.texts.insert(transceiver::PASSWORD, password);
+        let password = self.shared.accounts.second.clone();
+        self.texts.insert(transceiver::second::PASSWORD, password);
         let password = self.shared.accounts.mcp.clone();
         self.texts.insert(mcp::PASSWORD, password);
         let (key, password) = (
@@ -604,6 +615,7 @@ impl Station {
         let accounts = Accounts {
             password: self.text(PASSWORD).into(),
             transceiver: self.text(transceiver::PASSWORD).into(),
+            second: self.text(transceiver::second::PASSWORD).into(),
             mcp: self.text(mcp::PASSWORD).into(),
             hamqth: self.text(crate::lookup::KEY).into(),
             qrz: self.text(crate::lookup::PASSWORD).into(),
@@ -951,6 +963,7 @@ mod tests {
                 || crate::panels::CHOICES.iter().any(|c| c.0 == name)
                 || !Station::entries(name).is_empty()
                 || ["Callsign", "Grid locator", "Height, m"].contains(&name)
+                || crate::sat::texts().any(|t| t.0 == name)
                 || crate::cards::OWN.iter().any(|o| o.0 == name);
             assert!(known, "{name}");
         }
@@ -1053,6 +1066,7 @@ mod tests {
         let accounts = Accounts {
             password: "a \"b\"".into(),
             transceiver: "d".into(),
+            second: "e".into(),
             mcp: "e".into(),
             hamqth: "e".into(),
             qrz: "f".into(),
