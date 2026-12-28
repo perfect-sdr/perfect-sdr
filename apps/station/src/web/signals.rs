@@ -16,9 +16,12 @@ const ABOVE: f32 = 9.0;
 const PART: f64 = 25_000.0;
 /// Where stations with wide FM are, in Hz.
 const BROADCAST: std::ops::Range<f64> = 87.5e6..108e6;
-/// Morse code comes and goes. What moves less than this around its mean, in dB squared, is a carrier, mostly a disturbance
-/// from a computer or a power supply.
-const KEYED: f32 = 8.0;
+/// Morse code comes and goes: it is this far from its mean, in dB, in more than this part of the time. What is not is a
+/// carrier, mostly a disturbance from a computer or a power supply. Such a one has short holes too, but few.
+const AWAY: f32 = 4.0;
+const KEYED: f32 = 0.15;
+/// What is narrower has no voice on it, in Hz.
+const NARROW: f64 = 200.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Kind {
@@ -57,7 +60,7 @@ impl Signal {
 #[derive(Default)]
 pub struct Signals {
     mean: Option<Row>,
-    /// How much each level moves around it, over a longer time.
+    /// In which part of a longer time each level was far away from it.
     moves: Vec<f32>,
     /// The part of `moves` that is known so far. It grows to 1.
     known: f32,
@@ -88,7 +91,8 @@ impl Signals {
                     if now.is_finite() {
                         let away = now - *mean;
                         *mean += away * 0.08;
-                        *moves += (away * away - *moves) * Self::SLOW;
+                        let is_away = f32::from(u8::from(away.abs() > AWAY));
+                        *moves += (is_away - *moves) * Self::SLOW;
                     }
                 }
                 self.known += (1.0 - self.known) * Self::SLOW;
@@ -275,7 +279,8 @@ fn signal(run: Run) -> Option<Signal> {
         true => Mode::Cw,
         false => usual_mode(middle, high - low),
     };
-    if mode == Mode::Cw && !is_keyed {
+    // A weak station with AM may show nothing but its carrier.
+    if !is_keyed && (mode == Mode::Cw || high - low < NARROW && mode != Mode::Am) {
         return None;
     }
     let (frequency, grid) = match mode {
@@ -326,7 +331,7 @@ pub fn usual_mode(hz: f64, width: f64) -> Mode {
         Mode::Wfm
     } else if is_in(&broadcast) {
         Mode::Am
-    } else if width < 200.0
+    } else if width < NARROW
         && (mhz < 30.0 || is_in(&[(50.0, 50.1), (144.0, 144.15), (432.0, 432.1)]))
     {
         Mode::Cw
@@ -365,13 +370,23 @@ mod tests {
         put(7_087_300.0, 7_088_300.0, -80.0);
         put(7_088_500.0, 7_089_700.0, -75.0);
         put(7_150_000.0, 7_160_000.0, f32::NEG_INFINITY);
-        // Somebody's power supply.
+        // Somebody's power supply, among Morse code and voices.
         put(7_010_000.0, 7_010_050.0, -50.0);
+        put(7_120_000.0, 7_120_050.0, -50.0);
         let mut pause = row.clone();
+        // A short hole in it.
+        let mut hole = row.clone();
+        hole.levels[400..403].fill(-70.0);
         pause.levels[800..803].fill(-100.0);
         let mut signals = Signals::default();
         let all: Vec<_> = (0..=Signals::ROWS)
-            .filter_map(|i| signals.add(if i % 5 < 3 { &row } else { &pause }))
+            .filter_map(|i| {
+                signals.add(match i {
+                    11 => &hole,
+                    i if i % 5 < 3 => &row,
+                    _ => &pause,
+                })
+            })
             .collect();
         assert_eq!(all.len(), 1);
         let [morse, voice] = &all[0][..] else {

@@ -125,7 +125,7 @@ All of them tell the station the real address of a visitor, so blocking and limi
 - See the waterfall of the whole band and look closer at a part of it, each as they like.
 - Tune by a tap on the waterfall, by typing a frequency, with the arrow keys or with the mouse wheel over the frequency.
 - Choose from the list **On the air now**. Who presses **Listen** without choosing begins on a strong signal, not in noise.
-  A narrow signal that never pauses is left out, because it is mostly a disturbance from a power supply or a computer.
+  A narrow signal that hardly ever pauses is left out, because it is mostly a disturbance from a power supply or a computer.
 - Go back: **10 s back** plays again what was just said, on any frequency of the band, up to 30 seconds. The waterfall stays in the present.
 - Read along: the station reads FT8 and FT4 in the band and shows each message with strength, country and distance. It also reads everybody who sends
   Morse code in 40 kHz of the band, and shows their text, speed and callsign, which then stands on the waterfall too.
