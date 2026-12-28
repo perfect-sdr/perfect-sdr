@@ -19,16 +19,18 @@ mod notch;
 mod offset;
 pub mod packet;
 pub mod qo100;
+mod slice;
 mod spectrum;
 pub mod sstv;
 
 pub use agc::Agc;
 pub use demod::{CW_PITCH, Demodulator, Mode, Processing, SquelchState};
-pub use fir::{DecimatingFir, lowpass_taps};
+pub use fir::{DecimatingFir, LongFir, lowpass_taps};
 pub use modulate::Modulator;
 pub use notch::Notch;
 pub use num_complex::Complex32;
 pub use offset::OffsetFilter;
+pub use slice::Slicer;
 pub use spectrum::{Spectrum, Window};
 
 /// Sample rate of the demodulated audio.

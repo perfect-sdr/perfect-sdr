@@ -213,6 +213,6 @@ In each `[[public.band]]`, one for each radio:
 ## How much it needs
 
 - **Upload:** up to about 80 kbit/s for each listener, and about 60 with the page in the background, where only the sound is sent. Ten listeners need less than 1 Mbit/s.
-- **Computer:** the waterfall is made once for all. A listener with sound takes about 4 to 5 % of one core of a 2.8 GHz server
-  processor with a band of 960 kHz, and more with a wider one. Somebody who only looks costs nearly nothing.
+- **Computer:** the waterfall and the first filter are made once for all. A listener with sound takes between 1 and 2 % of one core of a 2.8 GHz server
+  processor, so 40 of them about half a core. Wide FM needs more. Somebody who only looks costs nearly nothing.
 - A page that nobody listens to and nobody sees gives its place back after a minute.

@@ -4,8 +4,8 @@
 //! received, its own sound, and can be recorded.
 //!
 //! A channel works in a thread of its own, so that many of them share the cores of the computer. What it gets is a
-//! [`Band`], samples with their middle and rate. They need not be those of the radio: a first filter that cuts the band
-//! into slices for many channels can stand in between.
+//! [`Band`], samples with their middle and rate. The first filter is the most work. It cuts the band into slices, and the
+//! first channel that needs a slice makes it for all others too.
 
 use std::collections::VecDeque;
 use std::io;
@@ -14,10 +14,10 @@ use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::mpsc::{
     Receiver as Inbox, RecvTimeoutError, Sender, SyncSender, TrySendError, channel, sync_channel,
 };
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, SystemTime};
 
-use perfect_sdr_dsp::{AUDIO_RATE, Complex32, Demodulator, Mode, Processing};
+use perfect_sdr_dsp::{AUDIO_RATE, CHANNEL_RATE, Complex32, Demodulator, Mode, Processing, Slicer};
 
 use crate::file::{self, Format, Recorded, Recorder};
 use crate::history::value;
@@ -41,6 +41,59 @@ pub(crate) struct Band {
     pub width: f64,
     /// Whether the samples may still be those of another band.
     pub settling: bool,
+}
+
+/// The band and the slices of it that somebody has needed.
+struct Cut {
+    band: Band,
+    slicer: Option<Arc<Slicer>>,
+    /// The samples with those before them, which the filter needs.
+    whole: Vec<Complex32>,
+    /// Number of the first new one.
+    first: u64,
+    slices: Vec<OnceLock<Vec<Complex32>>>,
+}
+
+impl Cut {
+    fn slice(&self, slicer: &Slicer, slice: i32) -> &[Complex32] {
+        let place = slice.rem_euclid(self.slices.len() as i32) as usize;
+        self.slices[place].get_or_init(|| slicer.cut(&self.whole, self.first, slice))
+    }
+}
+
+/// What the next block needs of the ones before it.
+#[derive(Default)]
+struct Knife {
+    slicer: Option<(u32, Option<Arc<Slicer>>)>,
+    kept: Vec<Complex32>,
+    next: u64,
+}
+
+impl Knife {
+    fn cut(&mut self, band: Band) -> Cut {
+        if self.slicer.as_ref().is_none_or(|s| s.0 != band.rate) {
+            self.slicer = Some((band.rate, Slicer::new(band.rate).map(Arc::new)));
+            self.kept.clear();
+        }
+        let slicer = self.slicer.as_ref().and_then(|s| s.1.clone());
+        let (mut whole, mut count) = (Vec::new(), 0);
+        let first = self.next;
+        if let Some(slicer) = &slicer {
+            count = slicer.count();
+            self.kept.resize(slicer.before(), Complex32::default());
+            whole = std::mem::take(&mut self.kept);
+            whole.extend_from_slice(&band.samples);
+            self.kept = whole[whole.len() - slicer.before()..].to_vec();
+            self.next += band.samples.len() as u64;
+        }
+        Cut {
+            band,
+            slicer,
+            whole,
+            first,
+            slices: (0..count).map(|_| OnceLock::new()).collect(),
+        }
+    }
 }
 
 /// What a channel receives.
@@ -163,23 +216,24 @@ impl Channel {
 #[derive(Default)]
 pub(crate) struct Channels {
     all: Mutex<Vec<Listener>>,
-    taps: Mutex<Vec<SyncSender<Arc<Band>>>>,
+    taps: Mutex<Vec<SyncSender<Arc<Cut>>>>,
+    knife: Mutex<Knife>,
 }
 
 /// All that is received, for somebody outside of the engine. It ends when this is dropped.
-pub struct Tap(Inbox<Arc<Band>>);
+pub struct Tap(Inbox<Arc<Cut>>);
 
 impl Tap {
     /// What has come since the last time: the middle, the rate and the samples.
     pub fn take(&self, mut each: impl FnMut(f64, u32, &[Complex32])) {
-        for band in self.0.try_iter().filter(|b| !b.settling) {
-            each(band.center, band.rate, &band.samples);
+        for cut in self.0.try_iter().filter(|c| !c.band.settling) {
+            each(cut.band.center, cut.band.rate, &cut.band.samples);
         }
     }
 }
 
 struct Listener {
-    bands: SyncSender<Arc<Band>>,
+    bands: SyncSender<Arc<Cut>>,
     records: Arc<AtomicBool>,
 }
 
@@ -198,6 +252,7 @@ impl Channels {
         let records = Arc::<AtomicBool>::default();
         let worker = Worker {
             to,
+            slice: None,
             demod: None,
             out,
             state: state.clone(),
@@ -227,8 +282,8 @@ impl Channels {
         if all.is_empty() && taps.is_empty() {
             return;
         }
-        let band = Arc::new(band());
-        let is_there = |to: &SyncSender<Arc<Band>>| {
+        let band = Arc::new(lock(&self.knife).cut(band()));
+        let is_there = |to: &SyncSender<Arc<Cut>>| {
             let sent = to.try_send(band.clone());
             !matches!(sent, Err(TrySendError::Disconnected(_)))
         };
@@ -239,6 +294,7 @@ impl Channels {
 
 struct Worker {
     to: Listening,
+    slice: Option<i32>,
     /// With the rate it is made for.
     demod: Option<(u32, Demodulator)>,
     out: rtrb::Producer<f32>,
@@ -248,7 +304,7 @@ struct Worker {
 }
 
 impl Worker {
-    fn run(mut self, feed: &Inbox<Arc<Band>>, orders: &Inbox<Order>) {
+    fn run(mut self, feed: &Inbox<Arc<Cut>>, orders: &Inbox<Order>) {
         loop {
             loop {
                 match orders.try_recv() {
@@ -288,27 +344,36 @@ impl Worker {
         }
     }
 
-    fn receive(&mut self, band: &Band) {
+    fn receive(&mut self, cut: &Cut) {
+        let band = &cut.band;
         let to = &self.to;
         let received = is_received(to.frequency + to.shift, band.center, band.width, to.mode);
         let mut sound = Vec::new();
         let mut heard = None;
         if received {
+            let offset = to.frequency + to.shift - band.center;
+            let slicer = cut.slicer.as_ref();
+            let slice = slicer.and_then(|s| Some((s, s.choose(offset, to.mode, self.slice)?)));
+            self.slice = slice.map(|(_, (slice, _))| slice);
+            let (samples, middle, rate) = match slice {
+                Some((s, (slice, middle))) => (cut.slice(s, slice), middle, CHANNEL_RATE),
+                None => (band.samples.as_slice(), 0.0, band.rate),
+            };
             let fits =
-                |(rate, demod): &(u32, Demodulator)| *rate == band.rate && demod.mode() == to.mode;
+                |(made, demod): &(u32, Demodulator)| *made == rate && demod.mode() == to.mode;
             let mut demod = match self.demod.take().filter(fits) {
                 Some((_, demod)) => demod,
-                None => Demodulator::new(band.rate, to.mode),
+                None => Demodulator::new(rate, to.mode),
             };
-            demod.set_offset(to.frequency + to.shift - band.center);
+            demod.set_offset(offset - middle);
             demod.set_squelch(to.squelch_db);
             demod.set_processing(to.processing);
-            demod.process(&band.samples, &mut sound);
+            demod.process(samples, &mut sound);
             if band.settling {
                 sound.fill(0.0);
             }
             heard = Some(demod.state());
-            self.demod = Some((band.rate, demod));
+            self.demod = Some((rate, demod));
         }
         for sample in &sound {
             // Full means that nobody listens.

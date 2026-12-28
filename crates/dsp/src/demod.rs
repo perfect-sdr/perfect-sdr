@@ -7,7 +7,7 @@ use num_complex::Complex32;
 use crate::agc::GainControl;
 use crate::noise::{Blanker, Reduction};
 use crate::notch::Whistles;
-use crate::{AUDIO_RATE, Agc, CHANNEL_RATE, DecimatingFir, Notch, lowpass_taps, power_db};
+use crate::{AUDIO_RATE, Agc, CHANNEL_RATE, DecimatingFir, LongFir, Notch, lowpass_taps, power_db};
 
 /// Tone in Hz at which Morse code on the tuned frequency is heard.
 pub const CW_PITCH: f64 = 700.0;
@@ -174,11 +174,12 @@ pub struct Demodulator {
     processing: Processing,
     offset: f64,
     tuning: Shift,
-    channel: DecimatingFir<Complex32>,
+    /// Not needed if somebody else has done it.
+    channel: Option<DecimatingFir<Complex32>>,
     narrow: DecimatingFir<Complex32>,
     /// Puts the middle of the passband to zero, where `select` filters it, and `back` to where it is heard.
     center: Shift,
-    select: DecimatingFir<Complex32>,
+    select: LongFir,
     back: Shift,
     audio: DecimatingFir<f32>,
     previous: Complex32,
@@ -228,17 +229,19 @@ impl Demodulator {
             processing: Processing::default(),
             offset: 0.0,
             tuning: Shift::new(0.0, input_rate as f64),
-            channel: DecimatingFir::new(
-                lowpass_taps(input_rate as f32, 120_000.0, 40_000.0),
-                decimation as usize,
-            ),
+            channel: (decimation > 1).then(|| {
+                DecimatingFir::new(
+                    lowpass_taps(input_rate as f32, 120_000.0, 40_000.0),
+                    decimation as usize,
+                )
+            }),
             // Leaves 16 kHz to each side, enough for the widest filter.
             narrow: DecimatingFir::new(
                 lowpass_taps(channel_rate, 20_000.0, 8_000.0),
                 audio_decimation,
             ),
             center: Shift::new(0.0, AUDIO_RATE as f64),
-            select: DecimatingFir::new(Self::select_taps(mode, mode.width()), 1),
+            select: LongFir::new(Self::select_taps(mode, mode.width())),
             back: Shift::new(0.0, AUDIO_RATE as f64),
             audio,
             previous: Complex32::default(),
@@ -334,7 +337,10 @@ impl Demodulator {
         self.tuning.correct();
 
         self.wide.clear();
-        self.channel.process(&self.mixed, &mut self.wide);
+        match &mut self.channel {
+            Some(channel) => channel.process(&self.mixed, &mut self.wide),
+            None => std::mem::swap(&mut self.mixed, &mut self.wide),
+        }
         match self.processing.blanker {
             Some(limit) => self
                 .blanker
