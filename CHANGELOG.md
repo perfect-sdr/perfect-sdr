@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.61.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.60.0...v0.61.0) (2026-12-28)
+
+
+### Features
+
+* **station:** let others use it with rights of their own, and look after it from the app ([1cd000c](https://github.com/perfect-sdr/perfect-sdr/commit/1cd000cce736444c7bed507bf7b600607d31daa4))
+* **station:** update the station from the app ([1edc71f](https://github.com/perfect-sdr/perfect-sdr/commit/1edc71f90226dfbe09667c8789188c4733f01949))
+
 ## [0.60.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.59.0...v0.60.0) (2026-12-28)
 
 
