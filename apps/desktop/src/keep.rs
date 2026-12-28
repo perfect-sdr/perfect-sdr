@@ -45,7 +45,7 @@ const ELSEWHERE: [&str; 5] = [
 ];
 
 /// Filters of the logbook, which would hide contacts after a start, and what was looked for.
-const PASSING: [&str; 27] = [
+const PASSING: [&str; 29] = [
     crate::outgoing::TEXT,
     crate::outgoing::TO,
     crate::cluster::FIND,
@@ -54,6 +54,8 @@ const PASSING: [&str; 27] = [
     crate::cluster::LINE,
     crate::rotor::TURN,
     crate::lookup::FIND,
+    crate::lookup::TEST,
+    crate::lookup::OPEN,
     crate::awards::BAND,
     crate::awards::MODE,
     crate::awards::SHOWN,
@@ -87,6 +89,7 @@ fn is_kept(name: &str) -> bool {
         && !cards::TYPED.contains(&name)
         && !crate::log_tools::TYPED.contains(&name)
         && !crate::own_awards::passing().any(|t| t == name)
+        && !crate::country_data::TYPED.contains(&name)
         && !ADDRESSES.contains(&name)
         && ![crate::phone::NEW, crate::phone::PORT].contains(&name)
         && !sync::SECRETS.contains(&name)

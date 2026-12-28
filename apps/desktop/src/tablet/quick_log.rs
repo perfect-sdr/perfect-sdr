@@ -701,7 +701,7 @@ impl Station {
             };
             words.push(item("UTC", time));
             words.extend(self.met_before(first).map(IntoElement::into_any_element));
-            words.push(dim(self.who_words(first)).into_any_element());
+            words.push(self.who_button(first, self.who_words(first), cx));
         }
         words.extend(likely.into_iter().enumerate().map(|(i, call)| {
             let name = self.known_as(&call, |c| &c.name);

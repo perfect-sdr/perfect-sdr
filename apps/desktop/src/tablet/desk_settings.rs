@@ -507,6 +507,14 @@ impl Station {
             Item::Steps => {
                 below = true;
                 self.way_steps().max_w(px(640.0))
+                    }
+            Item::Callbooks => {
+                below = true;
+                self.callbook_list(cx)
+            }
+            Item::CallbookTest => {
+                below = true;
+                self.callbook_test(cx)
             }
             Item::Corrections => {
                 below = true;

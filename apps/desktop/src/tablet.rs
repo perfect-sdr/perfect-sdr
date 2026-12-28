@@ -11,6 +11,7 @@ mod award_parts;
 mod awards;
 pub mod beside;
 mod card_editor;
+mod countries;
 mod desk;
 mod desk_screens;
 mod desk_settings;
@@ -182,6 +183,8 @@ pub enum Sheet {
     AwardFiles,
     /// The awards for which one contact counts.
     Credits,
+    /// Who is behind a callsign.
+    Person,
 }
 
 impl Tablet {
@@ -1054,7 +1057,7 @@ impl Station {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let editing = self.editing == Some(name);
-        let text = match is_secret(name) {
+        let text = match self.hides(name) {
             true => "\u{2022}".repeat(self.text(name).chars().count()),
             false => raw(self.text(name)).to_string(),
         };
@@ -1210,6 +1213,7 @@ impl Station {
                 (Stands::BelowRight("award files"), 380.0, content)
             }
             Sheet::Credits => (Stands::Middle, 620.0, self.credits_sheet(cx)),
+            Sheet::Person => (Stands::Middle, 652.0, self.person_sheet(cx)),
             Sheet::PropagationMap => {
                 let content = self.propagation_map_sheet(cx);
                 (Stands::BelowRight("propagation map"), 300.0, content)
@@ -1451,6 +1455,7 @@ mod tests {
             (Screen::Scan, None, Sheet::ScanMode),
             (Screen::Spots, None, Sheet::Cluster),
             (Screen::Spots, None, Sheet::SendSpot),
+            (Screen::Logbook, None, Sheet::Person),
             (Screen::Propagation, None, Sheet::PropagationMap),
             (Screen::Propagation, None, Sheet::WebPages),
             (Screen::Receive, Some(Page::Recordings), Sheet::Plan),

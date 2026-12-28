@@ -152,6 +152,7 @@ type Names = Rc<BTreeMap<String, Known>>;
 pub struct Awards {
     countries: RefCell<Option<Rc<Countries>>>,
     log: RefCell<Option<Rc<Log>>>,
+    pub country_data: crate::country_data::Data,
     /// The awards, and what is wrong with files of the person.
     all: RefCell<Option<Rc<(Vec<Award>, Vec<String>)>>>,
     /// Ids of the files of the person.
@@ -171,11 +172,13 @@ impl Awards {
     /// The logbook has changed.
     pub fn forget(&mut self) {
         self.log.take();
+        // A country that was typed for a contact counts for the callsign.
+        self.countries.take();
     }
 
     pub fn forget_countries(&mut self) {
-        self.countries.take();
-        self.log.take();
+        self.forget();
+        self.country_data.file.take();
     }
 }
 
@@ -200,18 +203,10 @@ fn load(list: List, url: &str, folder: &std::path::Path) -> Result<usize, String
 }
 
 impl Station {
-    /// The countries of the world with their prefixes and zones.
+    /// The countries of the world with their prefixes and zones, and what the person knows better.
     pub fn countries(&self) -> Rc<Countries> {
         let mut kept = self.awards.countries.borrow_mut();
-        let read = || {
-            let usual = Countries::default();
-            let newer = folder().and_then(|f| std::fs::read_to_string(f.join(COUNTRY_FILE)).ok());
-            let newer = newer.and_then(|text| Countries::read(&text).ok());
-            // An update of the app can have a newer one than the person loaded.
-            let newer = newer.filter(|n| n.version() > usual.version());
-            Rc::new(newer.unwrap_or(usual))
-        };
-        kept.get_or_insert_with(read).clone()
+        kept.get_or_insert_with(|| self.read_countries()).clone()
     }
 
     /// The contacts that the logbook shows for the callsign in use, and what was worked with them.
@@ -269,6 +264,7 @@ impl Station {
             let files = files.into_iter().flatten().flatten().map(|f| f.path());
             let mut files: Vec<PathBuf> = files
                 .filter(|p| p.extension().is_some_and(|e| e == "toml"))
+                .filter(|p| p.file_name() != Some(crate::country_data::OWN_FILE.as_ref()))
                 .collect();
             files.sort();
             for path in files {
@@ -454,6 +450,8 @@ impl Station {
             add("eQSL", yes(p.eqsl));
             add("Bureau", yes(p.bureau));
         }
+        all.extend(self.country_facts(&f.call));
+        all.extend(self.member_facts(&f.call));
         all
     }
 

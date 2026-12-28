@@ -182,6 +182,16 @@ impl Station {
             Item::Stations => self.wide_setting(name, self.station_list(cx), cx),
             Item::Ways => self.wide_setting(name, self.way_list(cx), cx),
             Item::Steps => self.wide_setting(name, self.way_steps(), cx),
+            Item::Callbooks | Item::CallbookTest => column()
+                .flex_none()
+                .py(px(tight(8.0)))
+                .gap(px(tight(8.0)))
+                .child(self.label(name, name, cx))
+                .child(match item {
+                    Item::Callbooks => self.callbook_list(cx),
+                    _ => self.callbook_test(cx),
+                })
+                .into_any_element(),
             Item::Corrections => self.wide_setting(name, self.corrections(cx), cx),
             Item::Level => line()
                 .child(self.label(name, name, cx).flex_1())

@@ -5,6 +5,7 @@
 //! The tools call the same methods of [`Station`] as the buttons. What has no tool of its own can be done with
 //! `input`, which clicks and types in the window like a hand, so nothing in the app is out of reach.
 
+mod countries;
 #[path = "log_commands.rs"]
 mod awards;
 mod log_commands;
@@ -522,6 +523,14 @@ const TOOLS: &[Tool] = &[
                 "For list: the number of the last message that is known",
             ),
             ("count", "number", "Messages in the list, default 50"),
+            (
+                "needed",
+                "string",
+                "What makes a station needed, with commas between: Country, CQ zone, ITU zone, Continent, Prefix, Grid or \
+                 State, each with 0 (new at all), 1 (new on the band) or 2 (new in digital modes) behind it, for example \
+                 Country 0, Grid 1; and unconfirmed. The option FT8 messages set to Needed shows only these, the switch Alarm \
+                 for needed stations tells about them",
+            ),
         ],
     ),
     tool(
@@ -784,17 +793,112 @@ const TOOLS: &[Tool] = &[
     tool(
         "lookup",
         false,
-        "Tells who is behind a callsign: country, zones, distance and bearing at once, and name and place from the \
-         callbook in the settings (options and texts of the settings page Callbook). If asking is true the answer of the \
-         callbook is still on its way; call it again a second later. standing says whether a contact on the band and in \
-         the mode of the selected receiver would be new. complete_logbook starts or stops filling in contacts without a \
-         name or grid.",
+        "Tells who is behind a callsign: country, zones, distance and bearing at once, and what the logbook and the \
+         callbooks know: name, address, e-mail, web page, license, clubs, grid and more. If asking is true, answers are \
+         still on their way; call it again a second later. standing and standing_of say what a contact on the band and in \
+         the mode of the selected receiver would bring, callsign_worked and country_worked on which bands there were \
+         contacts. Without a callsign it can set the callbooks, test them and complete contacts. A callsign is only sent \
+         to the callbooks that are on.",
         &[
             ("callsign", "string", "For example DL0XYZ"),
             (
+                "again",
+                "boolean",
+                "true asks the callbooks again, also if they have answered before",
+            ),
+            (
+                "show",
+                "boolean",
+                "true opens the card of the callsign on the screen",
+            ),
+            (
+                "list",
+                "boolean",
+                "true lists the callbooks with their state, in their order",
+            ),
+            (
+                "callbooks",
+                "string",
+                "Those to use, in their order, the first one wins: Your logbook, HamQTH, QRZ.com, QRZCQ, HamCall.net, \
+                 callook.info, List of Canada, List of the USA, Your callbook file. None switches all off. Their users and \
+                 keys are texts of the settings page Callbook",
+            ),
+            (
+                "load",
+                "string",
+                "Loads List of Canada or List of the USA onto this device, or stops that",
+            ),
+            (
+                "callbook_file",
+                "string",
+                "Path of a table with callsigns and names that becomes Your callbook file",
+            ),
+            (
+                "test",
+                "string",
+                "A callsign for which every callbook is asked. The answers come word by word with list a second later, \
+                 without keys and passwords",
+            ),
+            (
+                "complete",
+                "array",
+                "Ids of contacts to complete from the callbooks. A backup is saved before",
+            ),
+            (
                 "complete_logbook",
                 "boolean",
-                "true asks about all contacts without a name or grid, slowly; false stops that",
+                "true completes all contacts without a name or grid, with fields all every contact; slowly. false stops it",
+            ),
+            (
+                "fields",
+                "string",
+                "For complete and complete_logbook: empty fills in only empty fields, all replaces what is there",
+            ),
+            (
+                "countries",
+                "string",
+                "Instead of a callsign: the countries of the DXCC list with prefixes, zones, dates and what the logbook has of \
+                 them. A part of the name, a prefix, a number, a callsign from there, or all",
+            ),
+            (
+                "countries_shown",
+                "string",
+                "With countries: Current (default), Deleted, All, Not worked, Not confirmed or Confirmed",
+            ),
+            (
+                "order",
+                "string",
+                "With countries: Name, Prefix, Number, CQ zone, ITU zone, Continent, First day, Last day or Most wanted",
+            ),
+            (
+                "special",
+                "object",
+                "Changes the callsigns that are somewhere else than their letters say. Keys: action (save, delete, activate or \
+                 deactivate), id (of an existing one; without it save adds one and activate means all), callsign, dxcc (number, \
+                 prefix or name; 0 for no country), from and to (such as 2026-01-31, empty for good), cq_zone, itu_zone, iota, \
+                 qsl_manager, active",
+            ),
+            (
+                "lists",
+                "boolean",
+                "Instead of a callsign: the special callsigns, the country file, and the lists of users and members with \
+                 their dates",
+            ),
+            (
+                "load_list",
+                "string",
+                "Loads a list from its owner: LoTW, eQSL, Club Log (needs the text Club Log token), SKCC or FISTS. Ask with lists \
+                 a few seconds later",
+            ),
+            (
+                "country_file",
+                "string",
+                "newest loads the newest country file, before goes back to the one that was used before",
+            ),
+            (
+                "confirmed_by",
+                "string",
+                "What makes a contact confirmed for marks and alarms: card, LoTW, eQSL and DCL with commas between",
             ),
         ],
     ),
@@ -1238,6 +1342,8 @@ pub fn switches() -> impl Iterator<Item = &'static str> {
         .chain(crate::online_logs::switches())
         .chain(modules::switches())
         .chain(crate::members::switches())
+        .chain(crate::lookup::switches())
+        .chain(crate::ft8::needed::SWITCHES)
 }
 
 /// Finds something by its name, no matter how it is capitalised, and says what there is if it is unknown.
@@ -1635,6 +1741,9 @@ impl Station {
                     None => None,
                 };
                 let place = (mode, given.number("frequency_hz")?);
+                if let Some(needed) = given.text("needed")? {
+                    self.name_ft8_wanted(&needed)?;
+                }
                 if let Some(hz) = given.number("tone_hz")? {
                     self.set_ft8_tone(hz);
                 }
@@ -1871,22 +1980,10 @@ impl Station {
             }
             "scan" => return self.scan_command(given),
             "lookup" => {
-                let call = given.text("callsign")?;
-                let complete = given.truth("complete_logbook")?;
-                if complete.is_some_and(|c| c != self.is_completing()) {
-                    self.complete_logbook();
+                if let Some(answer) = self.countries_command(given)? {
+                    return Ok(answer);
                 }
-                let Some(call) = call else {
-                    if complete.is_none() {
-                        return Err("lookup needs a callsign".into());
-                    }
-                    return Ok(json!({
-                        "completing": self.is_completing(), "progress": self.completing_words(),
-                        "callbook": self.callbook_words(),
-                    }));
-                };
-                self.look_up(&call)?;
-                return Ok(self.lookup_state(&call));
+                return self.lookup_command(given.0);
             }
             "awards" => return self.awards_command(given),
             "propagation" => {

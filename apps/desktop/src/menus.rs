@@ -161,10 +161,7 @@ const MENUS: [(&str, &[Line]); 8] = [
                 s.show(Screen::Logbook);
                 s.edit("Search");
             }),
-            Do("Look up callsign", "", |s| {
-                s.show(Screen::Awards);
-                s.edit(crate::lookup::FIND);
-            }),
+            Do("Look up callsign", "", Self::open_look_up),
             Gap,
             Do("Statistics\u{2026}", "", |s| s.open_log_tab("Statistics")),
             Do("Change several contacts\u{2026}", "", |s| {

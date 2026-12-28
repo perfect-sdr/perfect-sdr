@@ -494,7 +494,7 @@ impl Station {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let editing = self.editing == Some(name);
-        let text = match is_secret(name) {
+        let text = match self.hides(name) {
             true => "\u{2022}".repeat(self.text(name).chars().count()),
             false => raw(self.text(name)).to_string(),
         };

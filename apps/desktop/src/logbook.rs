@@ -41,7 +41,7 @@ impl Station {
     ) -> Stateful<Div> {
         let editing = self.editing == Some(name);
         let text = match name {
-            _ if is_secret(name) => "•".repeat(self.text(name).chars().count()),
+            _ if self.hides(name) => "•".repeat(self.text(name).chars().count()),
             _ => raw(self.text(name)).to_string(),
         };
         let blank = text.is_empty() && !editing;

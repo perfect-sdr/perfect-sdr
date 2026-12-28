@@ -363,7 +363,10 @@ impl Station {
             let new = known.is_empty() && self.met_before(first).is_none();
             let first_time = (!new).then(|| dim("First contact with this callsign"));
             let before = self.met_before(first).or(first_time);
-            known_lines(known, new).children(before.map(|d| d.truncate()))
+            let call = first.clone();
+            let lines = known_lines(known, new).children(before.map(|d| d.truncate()));
+            let lines = lines.id("who").cursor_pointer();
+            div().child(lines.on_click(Self::act(cx, move |s| s.look_up_for_contact(&call))))
         } else if !line.wrong.is_empty() {
             known.child(dim(format!("{} is no callsign yet", line.wrong)).truncate())
         } else if let (true, Ok((hz, mode))) = (line.hz.is_some() || !line.mode.is_empty(), &place)

@@ -23,6 +23,7 @@ use crate::words::prelude::*;
 
 mod air;
 mod awards;
+mod countries;
 mod ft8;
 pub mod globe;
 pub mod kit;
@@ -141,6 +142,12 @@ enum Page {
     AwardCredits,
     OwnAward,
     OwnForm,
+    /// All countries, one of them, the callsigns that the person knows better, and the lists of users and members.
+    Countries,
+    Country,
+    SpecialCalls,
+    SpecialCall,
+    Members,
     Person,
     /// The transceiver, with everything that is in the ribbon on a larger screen.
     Functions,
@@ -166,6 +173,11 @@ impl Page {
             Page::Award => "award totals",
             Page::OwnAward => "own award",
             Page::OwnForm => "award form",
+            Page::Countries => "country lines",
+            Page::Country => "country",
+            Page::SpecialCalls => "special callsigns",
+            Page::SpecialCall => "special callsign",
+            Page::Members => "members",
             Page::Person => "person",
             _ => "",
         }
@@ -487,6 +499,11 @@ impl Station {
             Page::AwardCredits => self.award_credits_page(cx),
             Page::OwnAward => self.own_award_page(cx),
             Page::OwnForm => self.own_award_form(cx),
+            Page::Countries => self.countries_page(cx),
+            Page::Country => self.country_page(cx),
+            Page::SpecialCalls => self.special_page(cx),
+            Page::SpecialCall => self.special_form(cx),
+            Page::Members => self.members_page(cx),
             Page::Person => self.person_page(cx),
             Page::ScanBand => self.scan_band(cx),
             Page::ScanHeard => self.scan_heard(cx),

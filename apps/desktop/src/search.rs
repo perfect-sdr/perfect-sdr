@@ -23,7 +23,9 @@ use serde_json::{Value, json};
 
 use crate::choice::At;
 use crate::commands::{SLIDERS, switches};
+use crate::country_data::SHOWN as COUNTRIES;
 use crate::dialogs::{Item, PAGES, items};
+use crate::ft8::needed::NEEDED;
 use crate::help;
 use crate::own;
 use crate::panels::CHOICES;
@@ -478,10 +480,7 @@ impl Station {
         );
 
         let more: [Extra; 24] = [
-            ("Look up callsign", "Awards", "Look up", |s| {
-                s.show(Screen::Awards);
-                s.edit(crate::lookup::FIND);
-            }),
+            ("Look up callsign", "Awards", "Look up", Self::open_look_up),
             (
                 "Sample signals",
                 "Recordings",
@@ -648,6 +647,32 @@ impl Station {
         all.extend(
             more.map(|(name, group, help, run)| Function::new(name, group, help, Kind::Do, run)),
         );
+        let lists: [Extra; 4] = [
+            ("Countries of the world", "Awards", COUNTRIES, |s| {
+                s.show_countries(0)
+            }),
+            (
+                "Special callsigns",
+                "Awards",
+                crate::country_data::CALL,
+                |s| s.show_countries(1),
+            ),
+            (
+                "Lists of LoTW, eQSL and Club Log users",
+                "Awards",
+                "Users and members",
+                |s| s.show_countries(2),
+            ),
+            ("What is needed in FT8", "FT8", NEEDED, |s| {
+                s.show(Screen::Ft8);
+                if !s.is_choosing_ft8() {
+                    s.choose_ft8_needed();
+                }
+            }),
+        ];
+        all.extend(
+            lists.map(|(name, group, help, run)| Function::new(name, group, help, Kind::Do, run)),
+        );
         for form in crate::log_tools::Form::ALL {
             let name = format!("Save contacts as {}", form.label());
             let help = match form {
@@ -792,6 +817,21 @@ impl Station {
                             group: group.clone(),
                             ..choice(name, name, entry, name)
                         }))
+                    }
+                    Item::Callbooks => {
+                        all.extend(self.sources_listed().into_iter().map(|(source, on)| {
+                            let verb = if on { "Do not use" } else { "Use" };
+                            let name = format!("{verb} {}", source.label());
+                            let run = move |s: &mut Self| s.switch_source(source);
+                            Function::new(name, &group, crate::lookup::ORDER, Kind::Do, run)
+                        }));
+                    }
+                    Item::CallbookTest => {
+                        let run = move |s: &mut Self| {
+                            s.open_settings(page);
+                            s.edit(crate::lookup::TEST);
+                        };
+                        all.push(Function::new(name, &group, name, Kind::Do, run));
                     }
                     // The sliders are found among all the others.
                     Item::Heading

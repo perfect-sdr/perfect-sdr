@@ -141,6 +141,8 @@ const ICONS: &[(&str, &str)] = &[
         "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16M9.5 10a2.5 2.5 0 1 1 3.6 2.2c-.7.4-1.1.8-1.1 1.6M12 16.5h.1",
     ),
     ("check", "M5 12.5l4.5 4.5L19 7"),
+    ("raise", "M6 15l6-6 6 6"),
+    ("lower", "M6 9l6 6 6-6"),
 ];
 
 /// What a button does that only has this picture.

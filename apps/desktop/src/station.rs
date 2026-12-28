@@ -1168,6 +1168,7 @@ impl Station {
             ])
             .into_iter()
             .chain(rotor::TEXTS.map(|name| (name, String::new())))
+            .chain(crate::lookup::texts())
             .collect(),
             opens_full: start.config.main.as_ref().is_some_and(|p| p.full),
             config: start.config,
@@ -1294,6 +1295,7 @@ impl Station {
             .chain(rotor::OPTIONS)
             .chain(crate::digital::OPTIONS)
             .chain(crate::sstv_send::OPTIONS)
+            .chain(crate::lookup::options())
             .collect(),
             choices: HashMap::new(),
             records,
@@ -1369,12 +1371,16 @@ impl Station {
         station.prepare_scan();
         station.texts.extend(log_tools::texts());
         station.texts.extend(crate::members::texts());
+        station.texts.extend(crate::country_data::texts());
+        station.texts.extend(crate::ft8::needed::texts());
         station.texts.extend(crate::ready::texts());
         let words = (crate::sstv_send::WORDS, "{mycall}".to_string());
         station.texts.extend([words]);
         station.options.extend(log_tools::options());
         station.texts.extend(crate::own_awards::texts());
         station.options.extend(crate::own_awards::options());
+        station.options.extend(crate::country_data::options());
+        station.options.extend(crate::ft8::needed::options());
         station.reload_cards();
         station.defaults = station.defaults();
         station.restore();
@@ -2140,6 +2146,7 @@ impl Station {
         match name {
             words::CHOICE => self.use_language(),
             own::LOGGED_AS => self.choose_shown(),
+            crate::lookup::WAY => self.choose_old_service(),
             "Speed" => {
                 let time = self.row_time();
                 self.radios
@@ -3501,11 +3508,15 @@ impl Station {
                         log_tools::HEARD => self.add_contest_line(),
                         own::NEW => self.add_typed_callsign(),
                         crate::lookup::FIND => self.look_up_typed(),
+                        crate::lookup::TEST => self.try_callbook(),
                         address::FIND => self.find_address(),
                         crate::phone::NEW | crate::phone::PORT => self.connect_typed(),
                         layouts::NAME => self.save_typed_layout(),
                         cards::NAME => self.card_name_typed(),
                         _ if schedule::FIELDS.contains(&field) => self.add_typed_plan(),
+                        _ if crate::country_data::FORM.iter().any(|f| f.0 == field) => {
+                            self.save_special()
+                        }
                         transmit::TEXT => self.send_morse(),
                         crate::outgoing::TEXT | crate::outgoing::TO => {
                             // The next line follows.
@@ -3554,6 +3565,9 @@ impl Station {
                     | cluster::CALL
                     | cluster::ALARM
                     | crate::lookup::FIND
+                    | crate::lookup::TEST
+                    | crate::country_data::CALL
+                    | crate::country_data::ISLAND
                     | crate::outgoing::TO
             ) {
                 *text = perfect_sdr_logbook::capitals(text);

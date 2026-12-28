@@ -16,6 +16,7 @@ use std::time::Duration;
 
 use perfect_sdr_entity::{
     About, Class, Kind, Members, Proof, Proofs, Roll, Roster, Standings, Status, Worked, band_name,
+    day_words,
 };
 use perfect_sdr_logbook::{activity, band_of};
 use serde_json::{Value, json};
@@ -32,6 +33,33 @@ pub const WEEKLY: [(Roster, &str); 3] = [
     (Roster::Lotw, "Renew the LoTW list weekly"),
     (Roster::Eqsl, "Renew the eQSL list weekly"),
     (Roster::Skcc, "Renew the SKCC list weekly"),
+];
+
+pub const HELP: &[(&str, &str)] = &[
+    (
+        PROOFS,
+        "Which confirmations count for the marks on countries, spots and FT8. ARRL takes cards and LoTW for DXCC. The awards have their own rules and are not changed by this.",
+    ),
+    (
+        "Users and members",
+        "Lists of who uses LoTW, eQSL and Club Log, and who is in the Morse clubs SKCC and FISTS. They come from their owners when you press the button, and are marked in FT8, on spots and when you look up a callsign. Only callsigns and numbers are kept.",
+    ),
+    (
+        TOKEN,
+        "Club Log gives its list only to people with an account. Make a token there under Settings, API. It is sent to Club Log together with your callsign, and kept on this device only. The list has 5 MB, and the most wanted countries come with it.",
+    ),
+    (
+        "Renew the LoTW list weekly",
+        "Asks the owner for a newer list once a week while the app runs. A list that is still the same is not sent again.",
+    ),
+    (
+        "Renew the eQSL list weekly",
+        "Asks the owner for a newer list once a week while the app runs. A list that is still the same is not sent again.",
+    ),
+    (
+        "Renew the SKCC list weekly",
+        "Asks the owner for a newer list once a week while the app runs. A list that is still the same is not sent again.",
+    ),
 ];
 
 const WANTED_FILE: &str = "most-wanted.tsv";
@@ -52,6 +80,17 @@ pub fn texts() -> [(&'static str, String); 2] {
     [(PROOFS, words_of(Worked::usual())), (TOKEN, String::new())]
 }
 
+/// What the list is called where it is loaded.
+pub fn list_name(roster: Roster) -> &'static str {
+    match roster {
+        Roster::Lotw => "LoTW users",
+        Roster::Eqsl => "eQSL users with AG",
+        Roster::ClubLog => "Club Log users",
+        Roster::Skcc => "SKCC members",
+        Roster::Fists => "FISTS members",
+    }
+}
+
 fn words_of(proofs: Proofs) -> String {
     let all: Vec<_> = proofs.iter().map(Proof::label).collect();
     all.join(", ")
@@ -63,11 +102,11 @@ fn file_of(roster: Roster) -> String {
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
-struct Note {
+pub struct Note {
     /// What the server said about the age of the file. It is told back, so that nothing is loaded twice.
-    modified: String,
+    pub modified: String,
     /// When the server answered last, in seconds since 1970.
-    asked: f64,
+    pub asked: f64,
 }
 
 /// What the owner of a list answered.
@@ -95,15 +134,15 @@ pub struct Rolls {
 }
 
 /// How a server is asked.
-struct Question {
-    url: String,
-    modified: String,
+pub struct Question {
+    pub url: String,
+    pub modified: String,
     /// The token and the callsign of the person, only for Club Log.
-    account: Option<(String, String)>,
+    pub account: Option<(String, String)>,
 }
 
 /// The file and its age, or nothing if it is still the same.
-fn ask(question: &Question) -> Result<Option<(Vec<u8>, String)>, String> {
+pub fn ask(question: &Question) -> Result<Option<(Vec<u8>, String)>, String> {
     let mut ask = agent().get(&question.url).header("Accept-Encoding", "gzip");
     if !question.modified.is_empty() {
         ask = ask.header("If-Modified-Since", &question.modified);
@@ -277,6 +316,42 @@ impl Station {
         all
     }
 
+    /// The lists a callsign is in, each with what it says.
+    pub fn member_facts(&self, call: &str) -> Vec<(&'static str, String)> {
+        let m = self.member_of(call);
+        let mut all = Vec::new();
+        if let Some(day) = m.lotw {
+            all.push(("LoTW upload", day_words(day)));
+        }
+        if m.eqsl {
+            all.push(("eQSL AG", "Yes".into()));
+        }
+        if m.club_log {
+            all.push((
+                "Club Log",
+                if m.oqrs { "Yes, with OQRS" } else { "Yes" }.into(),
+            ));
+        }
+        for (name, number) in [("SKCC", m.skcc), ("FISTS", m.fists)] {
+            if !number.is_empty() {
+                all.push((name, number));
+            }
+        }
+        all
+    }
+
+    /// The same in one line, such as "LoTW, eQSL, SKCC 123S".
+    pub fn member_words(&self, m: &Members) -> String {
+        let of = |roster: Roster| match roster {
+            _ if !m.is_in(roster) => None,
+            Roster::Skcc => Some(format!("SKCC {}", m.skcc)),
+            Roster::Fists => Some(format!("FISTS {}", m.fists)),
+            other => Some(other.label().to_string()),
+        };
+        let all: Vec<_> = Roster::ALL.into_iter().filter_map(of).collect();
+        all.join(", ")
+    }
+
     /// The place of a country among those that most people still look for, as Club Log counts it.
     pub fn most_wanted(&self, dxcc: u16) -> Option<u16> {
         let read = || {
@@ -288,7 +363,7 @@ impl Station {
         all.get_or_insert_with(read).get(&dxcc).copied()
     }
 
-    fn note_of(&self, roster: Roster) -> Note {
+    pub fn note_of(&self, name: &str) -> Note {
         let mut notes = self.members.notes.borrow_mut();
         let all = notes.get_or_insert_with(|| {
             let folder = crate::awards::folder();
@@ -301,14 +376,14 @@ impl Station {
             let all = all.as_object().into_iter().flatten();
             all.map(|(name, v)| (name.clone(), note(v))).collect()
         });
-        all.get(roster.label()).cloned().unwrap_or_default()
+        all.get(name).cloned().unwrap_or_default()
     }
 
-    fn set_note(&self, roster: Roster, note: Note) -> Result<(), String> {
-        self.note_of(roster);
+    pub fn set_note(&self, name: &str, note: Note) -> Result<(), String> {
+        self.note_of(name);
         let mut notes = self.members.notes.borrow_mut();
         let all = notes.get_or_insert_default();
-        all.insert(roster.label().into(), note);
+        all.insert(name.into(), note);
         let all: serde_json::Map<String, Value> = all
             .iter()
             .map(|(name, n)| {
@@ -331,7 +406,7 @@ impl Station {
         }
         match self.roll(roster) {
             Some(roll) if !roll.is_empty() => {
-                let day = date_at(self.note_of(roster).asked);
+                let day = date_at(self.note_of(roster.label()).asked);
                 format!("{} callsigns, {day}", roll.len())
             }
             _ => "Not loaded".into(),
@@ -364,7 +439,7 @@ impl Station {
         };
         // Without the list there is nothing the server could call the same.
         let modified = match self.roll(roster) {
-            Some(_) => self.note_of(roster).modified,
+            Some(_) => self.note_of(roster.label()).modified,
             None => String::new(),
         };
         let at = |url: &str| match &self.members.server {
@@ -410,7 +485,7 @@ impl Station {
             && roster.renews()
             && !self.is_loading_roll(roster)
             && failed.is_none_or(|f| now - f > REST)
-            && (now - self.note_of(roster).asked > WEEK || self.roll(roster).is_none())
+            && (now - self.note_of(roster.label()).asked > WEEK || self.roll(roster).is_none())
     }
 
     pub fn follow_members(&mut self) -> bool {
@@ -444,7 +519,7 @@ impl Station {
         let noted = result.and_then(|news| {
             let (modified, words) = match news {
                 News::Same => (
-                    self.note_of(roster).modified,
+                    self.note_of(name).modified,
                     format!("The list of {name} is still the newest"),
                 ),
                 News::New(count, modified) => {
@@ -452,7 +527,7 @@ impl Station {
                 }
             };
             let asked = now;
-            self.set_note(roster, Note { modified, asked })?;
+            self.set_note(name, Note { modified, asked })?;
             Ok(words)
         });
         match noted {
@@ -470,7 +545,7 @@ impl Station {
     /// The lists, for the tools.
     pub fn members_json(&self) -> Value {
         let of = |roster: Roster| {
-            let note = self.note_of(roster);
+            let note = self.note_of(roster.label());
             let weekly = WEEKLY.iter().find(|w| w.0 == roster);
             json!({
                 "name": roster.label(),

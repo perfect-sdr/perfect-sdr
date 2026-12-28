@@ -58,6 +58,9 @@ pub enum Item {
     Steps,
     /// How far off each radio is, see `correct.rs`.
     Corrections,
+    /// Where callsigns are looked up, and a test of it, see `lookup/table.rs`.
+    Callbooks,
+    CallbookTest,
     /// How loud the left and the right side are at the moment.
     Level,
     /// Something that is said by the app, and what can be done about it.
@@ -145,35 +148,7 @@ fn all_items(page: &str, way: &str) -> Vec<(&'static str, Item)> {
         "Transceiver" => transceiver::setup::items(way),
         rotor::PAGE => rotor::settings(way),
         crate::lookup::PAGE => {
-            let mut items = vec![(crate::lookup::WAY, Options)];
-            match way {
-                crate::lookup::HAMQTH => items.push((crate::lookup::KEY, Text(""))),
-                crate::lookup::QRZ => items.extend([
-                    (crate::lookup::USER, Text("")),
-                    (crate::lookup::PASSWORD, Text("")),
-                ]),
-                _ => {}
-            }
-            if way != crate::lookup::OFF {
-                items.extend([
-                    (crate::lookup::ITSELF, Check),
-                    (
-                        "Try the callbook",
-                        State(Station::callbook_words, |_| {
-                            Some(("Try", Station::try_callbook))
-                        }),
-                    ),
-                    (
-                        "Complete the logbook",
-                        State(Station::completing_words, |s| {
-                            Some(match s.is_completing() {
-                                true => ("Stop", Station::complete_logbook),
-                                false => ("Start", Station::complete_logbook),
-                            })
-                        }),
-                    ),
-                ]);
-            }
+            let mut items = crate::lookup::settings();
             items.extend([
                 ("Countries and awards", Heading),
                 (
@@ -182,6 +157,7 @@ fn all_items(page: &str, way: &str) -> Vec<(&'static str, Item)> {
                         Some(("Load the newest", Station::renew_countries))
                     }),
                 ),
+                (crate::country_data::RENEW, Options),
                 (
                     "Own awards",
                     State(Station::own_awards_words, |_| {
@@ -911,7 +887,7 @@ dim(crate::phone::KINDS)
             rotor::PAGE => rotor::TYPE,
             crate::remote::PAGE => crate::remote_page::WAY,
             online_logs::PAGE => online_logs::WHICH,
-            crate::lookup::PAGE => crate::lookup::WAY,
+            crate::lookup::PAGE => crate::lookup::OPEN,
             _ => sync::PLACE,
         })
     }
@@ -952,17 +928,7 @@ dim(crate::phone::KINDS)
             ("Sync", _) => {
                 "The app can only see its own files in your Drive. Works offline and catches up later."
             }
-            (crate::lookup::PAGE, crate::lookup::OFF) => {
-                "Country, zones, distance and bearing of a callsign come from a file on this device. Nothing is sent."
-            }
-            (crate::lookup::PAGE, crate::lookup::QRZ) => {
-                "Needs an account at QRZ.com; grid and zones need their XML subscription. Only the callsign you look up is sent \
-                 there, with your account."
-            }
-            (crate::lookup::PAGE, _) => {
-                "Data provided by HamQTH.com, which is free. Register there, make a key under Apps and API keys in your \
-                 profile, and enter it here. Only the callsign you look up is sent there, with your key."
-            }
+            (crate::lookup::PAGE, _) => crate::lookup::NOTE,
             ("Transceiver", way) => transceiver::setup::note(way),
             (rotor::PAGE, way) => rotor::note(way),
             (crate::remote::PAGE, _) => crate::remote::ABOUT,
@@ -1069,6 +1035,8 @@ dim(crate::phone::KINDS)
                     Item::Ways => self.way_list(cx),
                     Item::Steps => self.way_steps(),
                     Item::Corrections => self.corrections(cx),
+                    Item::Callbooks => self.callbook_list(cx),
+                    Item::CallbookTest => self.callbook_test(cx),
                     Item::Level => self.output_meter(),
                     Item::Info(text) => div().text_color(rgb(hue().text_soft)).child(text),
                     Item::Options => {
@@ -1258,6 +1226,9 @@ dim(crate::phone::KINDS)
             sync::PLACE => sync::PLACES,
             online_logs::WHICH => return online_logs::labels(),
             crate::lookup::WAY => crate::lookup::WAYS,
+            crate::lookup::OPEN | crate::lookup::HOW => {
+                return crate::lookup::entries(name).unwrap_or_default();
+            }
             crate::awards::SHOWN => crate::awards::SHOWN_CHOICES,
             crate::awards::BAND => return crate::awards::bands(),
             crate::awards::VIEW => crate::awards::VIEWS,
@@ -1308,6 +1279,8 @@ dim(crate::phone::KINDS)
             schedule::REPEAT => schedule::REPEATS,
             schedule::MODE => return Mode::ALL.map(|m| m.label()).to_vec(),
             _ if let Some(all) = crate::cluster::entries(name) => return all,
+            _ if let Some(all) = crate::country_data::entries(name) => return all,
+            _ if let Some(all) = crate::ft8::needed::entries(name) => return all,
             _ => {
                 return crate::log_tools::entries(name)
                     .unwrap_or_else(|| crate::scan::entries(name));
