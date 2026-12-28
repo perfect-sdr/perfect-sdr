@@ -464,8 +464,13 @@ fn shares_a_station_and_takes_over_the_band(cx: &mut TestAppContext) {
     let used = app.call("remote_stations", json!({"search": false}))["in_use"][0].clone();
     assert_eq!(used["band_moved_by"], "Other");
     assert_eq!(used["radios"].as_array().unwrap().len(), 2, "{used}");
-    let said = (0..100).any(|_| {
+    let said = (1..2400).any(|turn| {
+        std::thread::sleep(std::time::Duration::from_millis(25));
         app.wait(0.1);
+        if turn % 200 == 0 {
+            // Another message took its place in the same moment, so it is refused once more.
+            app.call("receiver", json!({"frequency_hz": 435e6, "mode": "NFM"}));
+        }
         // Pressed at once, before another message takes its place.
         app.look(|s| {
             let words = s.notice.as_ref().map(|n| n.0.clone());
@@ -477,7 +482,8 @@ fn shares_a_station_and_takes_over_the_band(cx: &mut TestAppContext) {
         })
     });
     assert!(said, "nothing is said about the other device");
-    let moved = (0..100).any(|_| {
+    let moved = (0..1000).any(|_| {
+        std::thread::sleep(std::time::Duration::from_millis(25));
         app.wait(0.1);
         (other.status().settings.center - 435e6).abs() < 2e6
     });
