@@ -274,6 +274,7 @@ impl Control for ScopeControl {
             centers: (line.center(), line.center()),
             range: RANGE,
             gain_is_fixed: true,
+            width: None,
         })
     }
 }

@@ -205,7 +205,7 @@ fn gcd(a: u64, b: u64) -> u64 {
     if b == 0 { a } else { gcd(b, a % b) }
 }
 
-fn sinc(x: f64) -> f64 {
+pub(crate) fn sinc(x: f64) -> f64 {
     if x.abs() < 1e-9 {
         1.0
     } else {
@@ -214,7 +214,7 @@ fn sinc(x: f64) -> f64 {
 }
 
 /// The Kaiser window from -1 to 1.
-fn window(x: f64) -> f64 {
+pub(crate) fn window(x: f64) -> f64 {
     if x.abs() > 1.0 {
         return 0.0;
     }

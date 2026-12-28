@@ -331,6 +331,7 @@ impl Device {
                 false => ((low - half).max(0.0), high + half),
             },
             gain_is_fixed: !state.may_control || self.highest_gain == 0,
+            width: None,
         }
     }
 }

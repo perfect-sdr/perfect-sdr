@@ -40,6 +40,7 @@ mod sdrplay;
 pub mod send;
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 mod soapy;
+pub mod sound_card;
 pub mod spyserver;
 pub mod station;
 mod tci;
@@ -62,6 +63,9 @@ pub fn connect(address: &str) -> io::Result<Receiver> {
     }
     if scope::is_address(address) {
         return scope::connect(address);
+    }
+    if sound_card::is_address(address) {
+        return sound_card::connect(address);
     }
     if devices::is_address(address) {
         return devices::connect(address);
@@ -128,6 +132,8 @@ pub struct Reach {
     /// Lowest and highest frequency in Hz.
     pub range: (f64, f64),
     pub gain_is_fixed: bool,
+    /// How much of the band around the middle arrives, if that changes.
+    pub width: Option<u32>,
 }
 
 impl ReceiverInfo {

@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use dns_lookup::{AddrInfoHints, getaddrinfo};
 
-use crate::{devices, file, hermes, kiwi, pluto, rtl_tcp, spyserver, station, tci};
+use crate::{devices, file, hermes, kiwi, pluto, rtl_tcp, sound_card, spyserver, station, tci};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(4);
 
@@ -53,7 +53,8 @@ pub fn belongs_to_others(address: &str) -> bool {
 /// such as sticks on USB, stay as they are.
 pub fn full_address(address: &str) -> String {
     let address = address.trim();
-    if devices::is_address(address) || file::is_address(address) {
+    if devices::is_address(address) || file::is_address(address) || sound_card::is_address(address)
+    {
         return address.into();
     }
     if let Some(rest) = pluto::without_scheme(address) {
