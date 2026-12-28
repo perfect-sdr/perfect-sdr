@@ -122,6 +122,8 @@ fn everything_in_the_state_can_be_set(cx: &mut TestAppContext) {
         "Record audio",
         "Record spectrum",
         crate::transmit::ON_AIR,
+        // Switching it off is for a person.
+        crate::bands::INSIDE,
         // There is only a radio that makes up its signals.
         crate::sharing::ON,
         crate::sharing::MAY_SEND,
