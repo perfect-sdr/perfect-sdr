@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.68.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.67.0...v0.68.0) (2026-12-28)
+
+
+### Features
+
+* **awards:** show totals, lists, contacts and a matrix for 41 awards, with marks for submitted and granted, own awards made in a form, and files to save or print ([6c0a40e](https://github.com/perfect-sdr/perfect-sdr/commit/6c0a40e440e4e332645606fbf52f66fb982bb0c5))
+* **countries:** browse all DXCC countries, deleted ones too, with special callsigns and member lists ([6c0a40e](https://github.com/perfect-sdr/perfect-sdr/commit/6c0a40e440e4e332645606fbf52f66fb982bb0c5))
+* **lookup:** ask several callbooks in turn, complete the logbook from them, and show a callsign with address, earlier contacts and what it is worth for awards ([6c0a40e](https://github.com/perfect-sdr/perfect-sdr/commit/6c0a40e440e4e332645606fbf52f66fb982bb0c5))
+
+
+### Bug Fixes
+
+* **desktop:** give the awards and lookup pages room on phones and in German ([5f98319](https://github.com/perfect-sdr/perfect-sdr/commit/5f983192cd90b8407c8c2ee531238e49e2c0dfa6))
+
 ## [0.67.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.66.1...v0.67.0) (2026-12-28)
 
 
