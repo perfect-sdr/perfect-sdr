@@ -3728,6 +3728,7 @@
 "System default" = "Sistem varsayılanı"
 "Table" = "Tablo"
 "Table (CSV)" = "Tablo (CSV)"
+"Table of Ham Radio Deluxe" = "Ham Radio Deluxe tablosu"
 "Table of receivers" = "Alıcı tablosu"
 "Tailscale" = "Tailscale"
 "Tailscale account" = "Tailscale hesabı"

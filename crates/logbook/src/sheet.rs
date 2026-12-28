@@ -140,6 +140,10 @@ fn name_of(column: &str) -> Option<String> {
     let bare = crate::capitals(column.trim().trim_start_matches('\u{feff}'));
     let bare = bare.strip_prefix("COL_").unwrap_or(&bare).to_string();
     let lined = bare.replace([' ', '-'], "_");
+    // Ham Radio Deluxe has ten fields for whatever one likes. ADIF keeps such names for itself.
+    if let Some(number) = lined.strip_prefix("USERDEF") {
+        return Some(format!("USER_DEFINED_{number}"));
+    }
     if crate::fields::field(&lined).is_some() {
         return Some(lined);
     }

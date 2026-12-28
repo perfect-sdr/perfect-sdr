@@ -74,6 +74,10 @@ pub(crate) fn modernize(fields: &mut Fields) {
 
 /// The program that wrote the file, if it says so.
 pub(crate) fn program(text: &str) -> Option<String> {
+    if text.trim_start().starts_with("<?xml") {
+        let start = find(text, "<programid>")? + "<programid>".len();
+        return Some(text[start..].split('<').next()?.to_string());
+    }
     let head = &text[..find(text, "<eoh>")?];
     let start = find(head, "<programid:")?;
     let (length, rest) = head[start + 11..].split_once('>')?;

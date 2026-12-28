@@ -1,0 +1,17 @@
+<adif_ver:5>3.1.5 
+<programid:14>HamRadioDeluxe 
+<programversion:18>Version 6.10.0.855 
+<created_timestamp:15>20261228 005239 
+<eoh>
+
+<band:3>20m <call:5>Q1ABC <country:6>[None] <distance:3>963 <dxcc:1>0 <eqsl_qslrdate:8>20261206 <eqsl_qslsdate:8>20261205 <eqsl_qsl_rcvd:1>Y <eqsl_qsl_sent:1>Y <freq:6>14.025 <gridsquare:4>JO62 <lotw_qslrdate:8>20261204 <lotw_qslsdate:8>20261203 <lotw_qsl_rcvd:1>Y <lotw_qsl_sent:1>Y <mode:2>CW <my_gridsquare:4>IO91 <operator:6>N0CALL <owner_callsign:6>N0CALL <qslrdate:8>20261215 <qslsdate:8>20261202 <qsl_rcvd:1>Y <qsl_rcvd_via:1>B <qsl_sent:1>Y <qsl_sent_via:1>B <qso_date:8>20261201 <qso_date_off:8>20261201 <rst_rcvd:3>579 <rst_sent:3>599 <station_callsign:6>N0CALL <time_off:6>102045 <time_on:6>101530 <app_hamradiodeluxe_clublog_sent:1>N <app_hamradiodeluxe_qrzcom_sent:1>N <app_hamradiodeluxe_hrdlog_sent:1>N <app_hamradiodeluxe_hamlogeu_sent:1>N <app_hamradiodeluxe_hamqth_sent:1>N <eor>
+
+<address:39>Jörg Beispiel
+Teststraße 1
+50667 Köln <band:3>40m <call:5>Q2XYZ <comment:16>Grüße: ç ş ğ ö ü <country:6>[None] <dxcc:1>0 <eqsl_qsl_rcvd:1>N <eqsl_qsl_sent:1>N <freq:4>7.09 <lotw_qsl_rcvd:1>N <lotw_qsl_sent:1>N <mode:3>SSB <my_gridsquare:4>IO91 <name:4>Jörg <notes:24>Line one
+Line two ç ş ğ <operator:6>N0CALL <owner_callsign:6>N0CALL <qsl_rcvd:1>N <qsl_sent:1>N <qso_date:8>20261205 <qso_date_off:8>20261205 <qth:4>Köln <rst_rcvd:2>57 <rst_sent:2>59 <station_callsign:6>N0CALL <submode:3>LSB <time_off:6>181230 <time_on:6>180000 <app_hamradiodeluxe_clublog_sent:1>N <app_hamradiodeluxe_qrzcom_sent:1>N <app_hamradiodeluxe_hrdlog_sent:1>N <app_hamradiodeluxe_hamlogeu_sent:1>N <app_hamradiodeluxe_hamqth_sent:1>N <eor>
+
+<band:2>2m <call:5>Q3AAA <country:6>[None] <dxcc:1>0 <eqsl_qsl_rcvd:1>N <eqsl_qsl_sent:1>N <freq:7>144.174 <lotw_qsl_rcvd:1>N <lotw_qsl_sent:1>N <mode:3>FT8 <my_antenna:9>9 el Yagi <my_gridsquare:4>IO91 <my_rig:15>Test Radio 1000 <operator:6>N0CALL <owner_callsign:6>N0CALL <qsl_rcvd:1>N <qsl_sent:1>N <qso_date:8>20261210 <qso_date_off:8>20261210 <rig:11>Their Radio <rst_rcvd:3>-12 <rst_sent:3>-07 <station_callsign:6>N0CALL <time_off:6>073130 <time_on:6>073015 <tx_pwr:4>25.5 <userdef0:14>custom value 1 <app_hamradiodeluxe_clublog_sent:1>N <app_hamradiodeluxe_qrzcom_sent:1>N <app_hamradiodeluxe_hrdlog_sent:1>N <app_hamradiodeluxe_hamlogeu_sent:1>N <app_hamradiodeluxe_hamqth_sent:1>N <eor>
+
+<band:4>70cm <band_rx:2>2m <call:5>Q4BBB <country:6>[None] <dxcc:1>0 <eqsl_qsl_rcvd:1>N <eqsl_qsl_sent:1>N <freq:6>435.25 <freq_rx:6>145.96 <lotw_qsl_rcvd:1>N <lotw_qsl_sent:1>N <mode:2>FM <my_gridsquare:4>IO91 <operator:6>N0CALL <owner_callsign:6>N0CALL <prop_mode:3>SAT <qsl_rcvd:1>N <qsl_sent:1>N <qso_date:8>20261220 <qso_date_off:8>20261221 <rst_rcvd:2>59 <rst_sent:2>59 <sat_mode:3>U/V <sat_name:5>AO-91 <station_callsign:6>N0CALL <time_off:6>000415 <time_on:6>235830 <app_hamradiodeluxe_clublog_sent:1>N <app_hamradiodeluxe_qrzcom_sent:1>N <app_hamradiodeluxe_hrdlog_sent:1>N <app_hamradiodeluxe_hamlogeu_sent:1>N <app_hamradiodeluxe_hamqth_sent:1>N <eor>
+

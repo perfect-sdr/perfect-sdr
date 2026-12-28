@@ -20,6 +20,8 @@ pub enum Source {
     /// An ADIF file of Ham Radio Deluxe.
     Deluxe,
     DeluxeBackup,
+    /// What it calls Text: a table with commas.
+    DeluxeTable,
     DeluxeDatabase,
     Database,
     Spreadsheet,
@@ -31,6 +33,7 @@ impl Source {
             Source::Adif => "ADIF file",
             Source::Deluxe => "ADIF file of Ham Radio Deluxe",
             Source::DeluxeBackup => "Backup of Ham Radio Deluxe",
+            Source::DeluxeTable => "Table of Ham Radio Deluxe",
             Source::DeluxeDatabase => "Database of Ham Radio Deluxe",
             Source::Database => "Database of a logbook",
             Source::Spreadsheet => "Table",
@@ -40,7 +43,11 @@ impl Source {
     fn is_deluxe(self) -> bool {
         matches!(
             self,
-            Source::Deluxe | Source::DeluxeBackup | Source::DeluxeDatabase | Source::Database
+            Source::Deluxe
+                | Source::DeluxeBackup
+                | Source::DeluxeTable
+                | Source::DeluxeDatabase
+                | Source::Database
         )
     }
 }
@@ -96,6 +103,14 @@ pub fn read(file: &[u8]) -> Result<Arrival, String> {
         ..Arrival::default()
     };
     for mut fields in entries {
+        if source == Source::DeluxeTable {
+            // The ends of lines stand there as two letters.
+            for name in ["ADDRESS", "COMMENT", "NOTES", "QSLMSG", "QSLMSG_RCVD"] {
+                if let Some(value) = fields.get_mut(name) {
+                    *value = value.replace("\\r", "").replace("\\n", "\n");
+                }
+            }
+        }
         if source != Source::Adif {
             tidy(&mut fields);
         }
@@ -164,11 +179,11 @@ fn entries(file: &[u8]) -> Result<(Source, Vec<Fields>), String> {
     }
 }
 
-/// Tables that were made from Ham Radio Deluxe have its zeros too.
+/// Only Ham Radio Deluxe fills in this field in every contact.
 fn source_of(entries: &[Fields], usual: Source) -> Source {
-    let zero = |f: &Fields| f.get("FORCE_INIT").is_some_and(|v| v == "0");
-    match entries.iter().take(20).any(zero) {
-        true => Source::DeluxeBackup,
+    let its_own = |f: &Fields| f.contains_key("FORCE_INIT");
+    match entries.iter().take(20).any(its_own) {
+        true => Source::DeluxeTable,
         false => usual,
     }
 }
@@ -280,7 +295,14 @@ fn tidy(fields: &mut Fields) {
                 }
             }
             Some(Kind::Time) => match (
-                timed(&value).filter(|_| counted(&value).is_none()),
+                // Databases write `21:47:00.000`.
+                timed(
+                    value
+                        .split_once('.')
+                        .filter(|_| value.contains(':'))
+                        .map_or(&value, |v| v.0),
+                )
+                .filter(|_| counted(&value).is_none()),
                 moment(&value),
             ) {
                 (Some(time), _) => Some(time),
@@ -349,6 +371,11 @@ fn moment(text: &str) -> Option<(String, String)> {
     }
     let text = text.trim().trim_end_matches('Z');
     let (date, time) = text.split_once([' ', 'T']).unwrap_or((text, ""));
+    // `2026-12-24-214700`, in the tables of Ham Radio Deluxe.
+    let (date, time) = match (date.get(..10), date.get(10..11), date.get(11..)) {
+        (Some(day), Some("-"), Some(clock)) if time.is_empty() => (day, clock),
+        _ => (date, time),
+    };
     let parts: Vec<&str> = date.split(['-', '.', '/']).collect();
     let date = match parts[..] {
         [one] if one.len() == 8 => one.to_string(),
@@ -427,7 +454,10 @@ fn degrees(text: &str) -> Option<f64> {
 }
 
 /// Numbers for which Ham Radio Deluxe writes 0 if nobody has filled them in, and 0 says nothing.
-const ZEROS: [&str; 26] = [
+const ZEROS: [&str; 30] = [
+    "APP_HAMRADIODELUXE_DISTANCE",
+    "APP_HAMRADIODELUXE_SOTA_BONUS_POINTS",
+    "APP_HAMRADIODELUXE_SOTA_POINTS",
     "AGE",
     "ALTITUDE",
     "CQZ",
@@ -454,6 +484,7 @@ const ZEROS: [&str; 26] = [
     "STX",
     "TEN_TEN",
     "TX_PWR",
+    "UKSMG",
 ];
 
 /// The first country of its list, with the letters that stand there in one version or the other.
@@ -470,22 +501,58 @@ fn is_of_first_country(call: &str) -> bool {
     call.len() > 2 && call[0] == b'O' && (b'F'..=b'J').contains(&call[1]) && call[2] == b'0'
 }
 
+fn day_after(day: &str) -> Option<String> {
+    let mut contact = Contact::default();
+    contact.set("QSO_DATE", day);
+    contact.set("TIME_ON", "0000");
+    Some(crate::link::day_name(contact.began()? / 86_400 + 1))
+}
+
 /// Leaves out what nobody has filled in.
 fn clean(fields: &mut Fields) {
     let zero = |fields: &Fields, name: &str| {
         let value = fields.get(name).and_then(|v| v.parse::<f64>().ok());
         value == Some(0.0)
     };
+    for name in ZEROS {
+        if zero(fields, name) {
+            fields.remove(name);
+        }
+    }
+    // What only its database has, and none of its own exports.
+    fields.retain(|name, _| {
+        let own = name.strip_prefix("APP_HAMRADIODE").unwrap_or_default();
+        let own = own.trim_start_matches(['L', 'U', 'X', 'E']);
+        !["_DISTANCETYPE", "_HRDCOUNTRYNO"].contains(&own) && !own.starts_with("_TAG")
+    });
     // Since 6.9 these fields have the name of the program in front.
     for name in ["CREDIT_GRANTED", "CREDIT_SUBMITTED", "DISTANCE"] {
         if let Some(value) = fields.remove(&format!("APP_HAMRADIODELUXE_{name}")) {
             fields.entry(name.into()).or_insert(value);
         }
     }
-    for name in ZEROS {
-        if zero(fields, name) {
-            fields.remove(name);
+    for number in 0..10 {
+        if let Some(value) = fields.remove(&format!("USERDEF{number}")) {
+            fields.insert(format!("USER_DEFINED_{number}"), value);
         }
+    }
+    for service in ["CLUBLOG", "QRZCOM", "HRDLOG", "HAMLOGEU", "HAMQTH"] {
+        let sent = fields.remove(&format!("APP_HAMRADIODELUXE_{service}_SENT"));
+        if sent.is_some_and(|s| s == "Y") {
+            let state = format!("{service}_QSO_UPLOAD_STATUS");
+            fields.entry(state).or_insert("Y".into());
+        }
+    }
+    fields.retain(|_, value| value != "[None]");
+    // The end has the day of the beginning in some of its files, also after midnight.
+    let of = |name: &str| fields.get(name).cloned().unwrap_or_default();
+    let (day, begin, end) = (of("QSO_DATE"), of("TIME_ON"), of("TIME_OFF"));
+    let next_day = !day.is_empty()
+        && day == of("QSO_DATE_OFF")
+        && end.len() >= 4
+        && end.get(..4) < begin.get(..4);
+    if let Some(next) = day_after(&day).filter(|_| next_day) {
+        fields.insert("QSO_DATE_OFF".into(), next);
     }
     // One of them can really be 0, but not all together.
     for group in [&["A_INDEX", "K_INDEX", "SFI"][..], &["ANT_AZ", "ANT_EL"]] {

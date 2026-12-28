@@ -3728,6 +3728,7 @@
 "System default" = "Standard des Systems"
 "Table" = "Tabelle"
 "Table (CSV)" = "Tabelle (CSV)"
+"Table of Ham Radio Deluxe" = "Tabelle von Ham Radio Deluxe"
 "Table of receivers" = "Tabelle der Empfänger"
 "Tailscale" = "Tailscale"
 "Tailscale account" = "Tailscale-Konto"
