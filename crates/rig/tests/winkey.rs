@@ -143,6 +143,20 @@ fn has(seat: &Seat, command: &[u8]) -> bool {
     seat.lock().unwrap().commands.iter().any(|c| c == command)
 }
 
+/// Waits for what the app has sent: a slow computer reads it a little later.
+#[track_caller]
+fn gets<T: PartialEq + std::fmt::Debug>(seat: &Seat, wanted: T, read: impl Fn(&Seen) -> T) {
+    let end = Instant::now() + Duration::from_secs(5);
+    loop {
+        let now = read(&seat.lock().unwrap());
+        if now == wanted {
+            return;
+        }
+        assert!(Instant::now() < end, "{now:?} instead of {wanted:?}");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
 #[track_caller]
 fn hears(seat: &Seat, command: &[u8]) {
     let end = Instant::now() + Duration::from_secs(5);
@@ -165,8 +179,7 @@ fn all_three_versions_send_a_text() {
         keyer.send_morse(text).unwrap();
         assert!(keyer.status().sending);
         until(&keyer, |s| !s.sending);
-        let sent = seat.lock().unwrap().text.clone();
-        assert_eq!(sent, text.replace(':', "<OS>"), "{version}");
+        gets(&seat, text.replace(':', "<OS>"), |s| s.text.clone());
         assert!(keyer.status().echo.starts_with("CQ CQ DE Q1ABC"));
         assert_eq!(keyer.status().left, 0);
         drop(keyer);
@@ -207,8 +220,7 @@ fn a_stop_ends_it_and_little_was_handed_over() {
     let before = seat.lock().unwrap().commands.len();
     keyer.stop();
     until(&keyer, |s| !s.sending);
-    std::thread::sleep(Duration::from_millis(50));
-    assert_eq!(seat.lock().unwrap().commands[before], [0x0a]);
+    gets(&seat, Some(vec![0x0a]), |s| s.commands.get(before).cloned());
 
     // It may only hold the key for a while.
     keyer.key(true).unwrap();
@@ -217,11 +229,9 @@ fn a_stop_ends_it_and_little_was_handed_over() {
     let before = seat.lock().unwrap().commands.len();
     keyer.set_longest(Duration::from_millis(100));
     until(&keyer, |s| !s.sending);
-    std::thread::sleep(Duration::from_millis(50));
-    assert_eq!(
-        seat.lock().unwrap().commands[before..],
-        [vec![0x0a], vec![0x0b, 0]]
-    );
+    gets(&seat, vec![vec![0x0a], vec![0x0b, 0]], |s| {
+        s.commands[before..].to_vec()
+    });
     assert!(keyer.take_problem().is_some());
 }
 
@@ -277,7 +287,7 @@ fn only_a_new_one_keys_teletype() {
     assert_eq!(seat.lock().unwrap().text, "[CQ DE Q1ABC}");
     keyer.stay(false);
     until(&keyer, |s| !s.sending);
-    assert_eq!(seat.lock().unwrap().text, "[CQ DE Q1ABC}]");
+    gets(&seat, "[CQ DE Q1ABC}]".into(), |s| s.text.clone());
     assert!(has(&seat, &[0, 19, 0b1100_1010, 0b101]));
     // Morse code again.
     keyer.send_morse("K").unwrap();
