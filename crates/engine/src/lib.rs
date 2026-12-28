@@ -76,7 +76,7 @@ pub use perfect_sdr_dsp::sstv::{ByHand, Mode as PictureMode, Past as PicturePast
 use perfect_sdr_dsp::{AUDIO_RATE, Complex32, Demodulator, OffsetFilter, Spectrum};
 pub use perfect_sdr_dsp::{Agc, Mode, Notch, Processing, Window};
 pub use perfect_sdr_remote::{
-    Found as FoundStation, Quality, RadioName, Share, divide, find as find_stations,
+    Found as FoundStation, Move, Quality, RadioName, Rotator, Share, divide, find as find_stations,
     is_address as is_remote, with_radio,
 };
 pub use perfect_sdr_source::devices as usb;
@@ -418,6 +418,7 @@ struct Shared {
     tape: Mutex<Option<Tape>>,
     aerial: Mutex<Option<Aerial>>,
     channels: Channels,
+    mast: Mutex<remote::Mast>,
 }
 
 /// What is to be read, as [`Engine::set_digital`] and [`Engine::set_digitals`] said last.
@@ -1525,6 +1526,7 @@ impl Worker {
         self.fixed = None;
         self.reach = None;
         *lock(&self.shared.tape) = None;
+        *lock(&self.shared.mast) = Default::default();
         self.session = Some(Session::open(
             address,
             self.reconnect.clone(),
@@ -1672,6 +1674,7 @@ impl Worker {
                 if let Some(session) = &mut self.session {
                     (session.control, session.talk) = (None, None);
                 }
+                lock(&self.shared.mast).lose(&reason);
                 self.set_connection(Connection::Retrying(reason));
             }
             Event::Lost(reason, false) => {
@@ -1928,6 +1931,9 @@ impl Worker {
     fn set_connection(&mut self, connection: Connection) {
         if connection != Connection::Connected {
             *lock(&self.shared.aerial) = None;
+        }
+        if matches!(connection, Connection::Disconnected | Connection::Lost(_)) {
+            *lock(&self.shared.mast) = Default::default();
         }
         lock(&self.shared.status).connection = connection;
     }

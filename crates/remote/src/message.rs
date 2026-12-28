@@ -10,6 +10,7 @@ use std::io;
 
 use perfect_sdr_dsp::morse::Style;
 use perfect_sdr_dsp::{Agc, Complex32, Mode, Notch, Processing, Window};
+use perfect_sdr_rotor::{Aim, Connection, Limits, Status};
 use perfect_sdr_source::send::SendInfo;
 use perfect_sdr_source::station::radio_name;
 use perfect_sdr_source::{Gain, Rate, ReceiverInfo};
@@ -44,6 +45,8 @@ const ASK: u8 = 12;
 const ANSWER: u8 = 13;
 const A_PIECE: u8 = 14;
 const BAND: u8 = 15;
+const ROTATOR: u8 = 16;
+const MOVE: u8 = 17;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Message {
@@ -74,6 +77,10 @@ pub enum Message {
     Answer(Answer),
     /// A part of a file.
     Piece(Piece),
+    /// The antenna at the station, or that it has no rotator. A station from before that says nothing.
+    Rotator(Option<Rotator>),
+    /// The app wants to move the antenna. Counts up, so that the station can say which one it means.
+    Move(u64, Move),
     /// Why the station ends it. There is no point in coming again by itself.
     Goodbye(String),
     /// From a newer version.
@@ -246,6 +253,33 @@ pub struct Sent {
     pub over: bool,
     /// Why it is over, if that was not planned.
     pub problem: Option<String>,
+}
+
+/// The rotator of the antenna at the station.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Rotator {
+    pub name: String,
+    pub status: Status,
+    pub limits: Limits,
+    /// Whether a person at the station lets others turn it.
+    pub may_turn: bool,
+    /// The number of the last [`Message::Move`] if it was not done, and why.
+    pub refused: Option<(u64, String)>,
+}
+
+/// Where the antenna has to go.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Move {
+    /// To a compass direction, on the shortest way. Without an elevation that stays as it is.
+    Turn {
+        azimuth: f64,
+        elevation: Option<f64>,
+    },
+    /// To a place as the rotator counts, such as one on the way of a satellite.
+    Go(Aim),
+    Stop,
+    /// To the parking place that is set at the station.
+    Park,
 }
 
 /// Sound, and how strong the signal is.
@@ -621,6 +655,106 @@ impl Sender {
     }
 }
 
+fn aim_json(aim: &Aim) -> Value {
+    json!([aim.azimuth, aim.elevation])
+}
+
+fn read_aim(v: &Value) -> Option<Aim> {
+    Some(Aim {
+        azimuth: v[0].as_f64()?,
+        elevation: v[1].as_f64(),
+    })
+}
+
+impl Rotator {
+    fn json(&self) -> Value {
+        let status = &self.status;
+        let (connection, why) = match &status.connection {
+            Connection::Connecting => ("connecting", None),
+            Connection::Connected => ("connected", None),
+            Connection::Retrying(why) => ("retrying", Some(why)),
+            Connection::Refused(why) => ("refused", Some(why)),
+        };
+        json!({
+            "name": self.name,
+            "connection": connection,
+            "why": why,
+            "position": status.position.as_ref().map(aim_json),
+            "target": status.target.as_ref().map(aim_json),
+            "moving": status.moving,
+            "fault": status.fault,
+            "ends": [self.limits.left, self.limits.right],
+            "elevation": self.limits.elevation.map(|(low, high)| [low, high]),
+            "may_turn": self.may_turn,
+            "refused": self.refused.as_ref().map(|(number, why)| json!([number, why])),
+        })
+    }
+
+    fn read(v: &Value) -> Option<Self> {
+        let is = |v: &Value| v.as_bool().unwrap_or_default();
+        let why = || clean(v["why"].as_str().unwrap_or_default());
+        let limits = Limits {
+            left: v["ends"][0].as_f64()?,
+            right: v["ends"][1].as_f64()?,
+            elevation: match &v["elevation"] {
+                Value::Null => None,
+                ends => Some((ends[0].as_f64()?, ends[1].as_f64()?)),
+            },
+        };
+        limits.check().ok()?;
+        let refused = &v["refused"];
+        Some(Self {
+            name: clean(v["name"].as_str()?),
+            status: Status {
+                connection: match v["connection"].as_str()? {
+                    "connected" => Connection::Connected,
+                    "retrying" => Connection::Retrying(why()),
+                    "refused" => Connection::Refused(why()),
+                    _ => Connection::Connecting,
+                },
+                position: read_aim(&v["position"]),
+                target: read_aim(&v["target"]),
+                moving: is(&v["moving"]),
+                fault: v["fault"].as_str().map(clean),
+            },
+            limits,
+            may_turn: is(&v["may_turn"]),
+            refused: refused[0]
+                .as_u64()
+                .zip(refused[1].as_str())
+                .map(|(number, why)| (number, clean(why))),
+        })
+    }
+}
+
+impl Move {
+    fn json(&self, number: u64) -> Value {
+        match self {
+            Self::Turn { azimuth, elevation } => {
+                json!({"number": number, "what": "turn", "to": [azimuth, elevation]})
+            }
+            Self::Go(aim) => json!({"number": number, "what": "go", "to": aim_json(aim)}),
+            Self::Stop => json!({"number": number, "what": "stop"}),
+            Self::Park => json!({"number": number, "what": "park"}),
+        }
+    }
+
+    fn read(v: &Value) -> Option<(u64, Self)> {
+        let to = || read_aim(&v["to"]);
+        let what = match v["what"].as_str()? {
+            "turn" => to().map(|to| Self::Turn {
+                azimuth: to.azimuth,
+                elevation: to.elevation,
+            })?,
+            "go" => Self::Go(to()?),
+            "stop" => Self::Stop,
+            "park" => Self::Park,
+            _ => return None,
+        };
+        Some((v["number"].as_u64()?, what))
+    }
+}
+
 /// Text from outside, for one line.
 pub(crate) fn clean(text: &str) -> String {
     let allowed = text.chars().filter(|c| !c.is_control());
@@ -807,6 +941,11 @@ impl Message {
                 bytes.extend(&piece.bytes);
                 bytes
             }
+            Self::Rotator(rotator) => with_json(
+                ROTATOR,
+                &rotator.as_ref().map_or(Value::Null, Rotator::json),
+            ),
+            Self::Move(number, what) => with_json(MOVE, &what.json(*number)),
             Self::Goodbye(why) => with_json(GOODBYE, &json!({"why": why})),
         }
     }
@@ -866,6 +1005,18 @@ impl Message {
                     })
                 })
             }
+            // The radio goes on when a newer version says more about the antenna than this one knows.
+            ROTATOR => Some(match value() {
+                Some(Value::Null) => Self::Rotator(None),
+                other => other
+                    .and_then(|v| Rotator::read(&v))
+                    .map_or(Self::Unknown, |r| Self::Rotator(Some(r))),
+            }),
+            MOVE => Some(
+                value()
+                    .and_then(|v| Move::read(&v))
+                    .map_or(Self::Unknown, |(number, what)| Self::Move(number, what)),
+            ),
             GOODBYE => value().map(|v| Self::Goodbye(text(&v, "why"))),
             _ => Some(Self::Unknown),
         }
@@ -1095,6 +1246,105 @@ mod tests {
                 wave,
             }));
         }
+    }
+
+    fn rotator() -> Rotator {
+        Rotator {
+            name: "Yaesu GS-232".into(),
+            status: Status {
+                connection: Connection::Connected,
+                position: Some(Aim {
+                    azimuth: 395.5,
+                    elevation: Some(12.0),
+                }),
+                target: Some(Aim {
+                    azimuth: 30.0,
+                    elevation: None,
+                }),
+                moving: true,
+                fault: Some("a motor is hot".into()),
+            },
+            limits: Limits {
+                left: 0.0,
+                right: 450.0,
+                elevation: Some((-5.0, 180.0)),
+            },
+            may_turn: true,
+            refused: Some((3, "too far".into())),
+        }
+    }
+
+    #[test]
+    fn the_antenna_arrives_as_it_is() {
+        there_and_back(&Message::Rotator(None));
+        there_and_back(&Message::Rotator(Some(rotator())));
+        for connection in [
+            Connection::Connecting,
+            Connection::Retrying("switched off".into()),
+            Connection::Refused("no address".into()),
+        ] {
+            there_and_back(&Message::Rotator(Some(Rotator {
+                status: Status {
+                    connection,
+                    ..Default::default()
+                },
+                limits: Limits {
+                    left: -180.0,
+                    right: 180.0,
+                    elevation: None,
+                },
+                may_turn: false,
+                refused: None,
+                ..rotator()
+            })));
+        }
+        let aim = |elevation| Aim {
+            azimuth: -90.5,
+            elevation,
+        };
+        for what in [
+            Move::Turn {
+                azimuth: 245.0,
+                elevation: None,
+            },
+            Move::Turn {
+                azimuth: 245.0,
+                elevation: Some(30.0),
+            },
+            Move::Go(aim(None)),
+            Move::Go(aim(Some(100.0))),
+            Move::Stop,
+            Move::Park,
+        ] {
+            there_and_back(&Message::Move(9, what));
+        }
+    }
+
+    /// Neither a newer nor a damaged word about the antenna may take the radio away.
+    #[test]
+    fn what_is_not_known_about_the_antenna_is_left_out() {
+        for bad in [
+            &[ROTATOR][..],
+            b"\x10{}",
+            b"\x10{\"name\":\"A\",\"connection\":\"connected\",\"ends\":[90,0]}",
+            &[MOVE],
+            b"\x11{\"number\":1,\"what\":\"dance\"}",
+            b"\x11{\"number\":1,\"what\":\"turn\"}",
+            b"\x11{\"number\":1,\"what\":\"go\",\"to\":[\"a\"]}",
+            b"\x11{\"what\":\"stop\"}",
+        ] {
+            assert_eq!(Message::read(bad).unwrap(), Message::Unknown, "{bad:?}");
+        }
+        // With things in it that do not exist yet.
+        let mut value = rotator().json();
+        value["polarization"] = "round".into();
+        value["connection"] = "asleep".into();
+        let Message::Rotator(Some(read)) = Message::read(&with_json(ROTATOR, &value)).unwrap()
+        else {
+            panic!()
+        };
+        assert_eq!(read.status.connection, Connection::Connecting);
+        assert_eq!(read.limits, rotator().limits);
     }
 
     #[test]

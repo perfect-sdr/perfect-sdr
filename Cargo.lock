@@ -5277,6 +5277,7 @@ dependencies = [
  "num-complex",
  "perfect-sdr-dsp",
  "perfect-sdr-remote",
+ "perfect-sdr-rotor",
  "perfect-sdr-source",
  "perfect-sdr-wait",
  "rtrb",
@@ -5373,6 +5374,7 @@ name = "perfect-sdr-remote"
 version = "0.0.0"
 dependencies = [
  "perfect-sdr-dsp",
+ "perfect-sdr-rotor",
  "perfect-sdr-source",
  "perfect-sdr-wait",
  "ring",
@@ -5443,6 +5445,7 @@ dependencies = [
  "perfect-sdr-release",
  "perfect-sdr-remote",
  "perfect-sdr-rig",
+ "perfect-sdr-rotor",
  "perfect-sdr-tailnet",
  "perfect-sdr-wait",
  "ring",

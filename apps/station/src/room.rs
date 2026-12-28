@@ -14,11 +14,12 @@ use std::time::{Duration, Instant};
 
 use perfect_sdr_engine::{Format, SAMPLE_RATES, SendInfo};
 use perfect_sdr_remote::{
-    About, Band, Encoder, Link, Message, Mouth, Order, PlanChannel, Quality, RadioName, Report,
-    Rights, Share, State, Steer, View, Wanted,
+    About, Band, Encoder, Link, Message, Mouth, Move, Order, PlanChannel, Quality, RadioName,
+    Report, Rights, Share, State, Steer, View, Wanted,
 };
 
 use crate::lock;
+use crate::rotator::{Mast, Watch};
 use crate::sending::{Desk, Progress};
 use crate::sky::Flight;
 use crate::users::Users;
@@ -144,6 +145,7 @@ impl Room {
         may_send: Arc<AtomicBool>,
         users: Arc<Users>,
         crowd: Option<Crowd>,
+        mast: Arc<Mast>,
         radio: impl FnOnce() -> Box<dyn Radio> + Send + 'static,
     ) -> Self {
         let board = Arc::new(Board {
@@ -167,6 +169,7 @@ impl Room {
                     may_send,
                     changes: users.changes(),
                     users,
+                    mast,
                     guests: Vec::new(),
                     next: 1,
                     holder: None,
@@ -246,12 +249,15 @@ struct Guest {
     /// It gets the raw signal instead of sound and pictures.
     band: bool,
     desk: Desk,
+    watch: Watch,
 }
 
 /// What a guest has said since the last time.
 struct Said {
     wanted: Option<Wanted>,
     takes: bool,
+    /// Where the antenna is to go, with the number of the order.
+    moves: Option<(u64, Move)>,
     about_sending: Vec<Message>,
     gone: bool,
 }
@@ -290,6 +296,7 @@ impl Guest {
             is_here,
             band: false,
             desk: Desk::default(),
+            watch: Watch::default(),
         }
     }
 
@@ -297,6 +304,7 @@ impl Guest {
         let mut said = Said {
             wanted: None,
             takes: false,
+            moves: None,
             about_sending: Vec::new(),
             gone: false,
         };
@@ -305,6 +313,7 @@ impl Guest {
                 // Of several wishes that have piled up only the last one counts.
                 Ok(Message::Wanted(w)) => said.wanted = Some(w),
                 Ok(Message::Take) => said.takes = true,
+                Ok(Message::Move(number, what)) => said.moves = Some((number, what)),
                 Ok(message) => said.about_sending.push(message),
                 Err(TryRecvError::Empty) => break,
                 Err(TryRecvError::Disconnected) => {
@@ -379,6 +388,7 @@ struct Party {
     crowd: Option<Crowd>,
     may_send: Arc<AtomicBool>,
     users: Arc<Users>,
+    mast: Arc<Mast>,
     /// How often they had changed when the rights of the guests were looked up.
     changes: u64,
     /// In the order in which they have come.
@@ -446,6 +456,7 @@ impl Party {
         let mut guest = self.guests.remove(place);
         guest.desk.leave(self.radio.as_mut());
         self.radio.forget(guest.who);
+        self.mast.leave(&guest.watch);
         if self.holder == Some(guest.who) {
             self.holder = self.next_holder();
         }
@@ -500,6 +511,12 @@ impl Party {
         let allowed = self.may_send.load(Ordering::Relaxed);
         for place in (0..self.guests.len()).rev() {
             let said = self.guests[place].said();
+            // Nothing begins to turn for somebody who is gone.
+            if let Some((number, what)) = said.moves.filter(|m| !said.gone || m.1 == Move::Stop) {
+                let guest = &mut self.guests[place];
+                let right = guest.rights.tunes;
+                self.mast.take(&mut guest.watch, number, what, right);
+            }
             if said.gone {
                 log::info!("{} is gone", self.guests[place].name);
                 self.dismiss(place, None);
@@ -543,6 +560,8 @@ impl Party {
                     guest.see(view);
                 }
             }
+            self.mast
+                .tell(&mut guest.watch, &guest.mouth, guest.rights.tunes);
             let sender = guest
                 .desk
                 .follow(self.radio.as_mut(), allowed && guest.rights.transmits);

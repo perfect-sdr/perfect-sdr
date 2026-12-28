@@ -12,6 +12,7 @@ log.workspace = true
 num-complex.workspace = true
 perfect-sdr-dsp.workspace = true
 perfect-sdr-remote.workspace = true
+perfect-sdr-rotor.workspace = true
 perfect-sdr-source.workspace = true
 rtrb.workspace = true
 

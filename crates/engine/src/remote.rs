@@ -13,15 +13,17 @@ use std::time::{Duration, Instant};
 
 use perfect_sdr_dsp::Mode;
 use perfect_sdr_remote::{
-    About, Band, Decoder, Link, Message, Mouth, Quality, RadioName, Rights, Sender, Share, State,
-    View, Wanted, Way, dial_by, divide,
+    About, Band, Decoder, Link, Message, Mouth, Move, Quality, RadioName, Rights, Rotator, Sender,
+    Share, State, View, Wanted, Way, dial_by, divide,
 };
+use perfect_sdr_rotor::{Connection as RotorConnection, Status as RotorStatus};
 
 use crate::history::value;
 use crate::pictures::Order;
 use crate::transmit::Far;
 use crate::{
-    Aerial, Command, Connection, Event, SAMPLE_RATES, SPECTRUM_QUEUE, SpectrumFrame, Worker, lock,
+    Aerial, Command, Connection, Engine, Event, SAMPLE_RATES, SPECTRUM_QUEUE, SpectrumFrame,
+    Worker, lock,
 };
 
 /// Time until a lost connection is tried again.
@@ -81,6 +83,7 @@ pub(crate) enum Heard {
     State(Box<State>),
     View(View),
     Band(Band),
+    Rotator(Option<Box<Rotator>>),
 }
 
 /// What was said to the station, and what it was asked for by hand.
@@ -93,6 +96,85 @@ pub(crate) struct Talk {
     mode: Option<Mode>,
     /// The station offers all of the band.
     band: bool,
+}
+
+/// The antenna at the station.
+#[derive(Default)]
+pub(crate) struct Mast {
+    /// Gone while the line is broken. What is asked for then is never made up for.
+    mouth: Option<Mouth>,
+    /// Stays without a position while the line is broken, because it is most likely back soon.
+    rotator: Option<Rotator>,
+    /// Whether the station has said something about it since the line is open.
+    heard: bool,
+    number: u64,
+    refusal: Option<String>,
+}
+
+impl Mast {
+    fn open(&mut self, mouth: Mouth) {
+        (self.mouth, self.heard) = (Some(mouth), false);
+    }
+
+    pub fn lose(&mut self, reason: &str) {
+        self.mouth = None;
+        if let Some(rotator) = &mut self.rotator {
+            rotator.status = RotorStatus {
+                connection: RotorConnection::Retrying(reason.into()),
+                ..Default::default()
+            };
+            rotator.refused = None;
+        }
+    }
+
+    fn is(&mut self, rotator: Option<Rotator>) {
+        self.heard = true;
+        let refused = |r: &Option<Rotator>| r.as_ref().and_then(|r| r.refused.clone());
+        let news = refused(&rotator).filter(|r| refused(&self.rotator).as_ref() != Some(r));
+        self.rotator = rotator;
+        if let Some((_, why)) = news {
+            self.refusal = Some(why);
+        }
+    }
+
+    fn tell(&mut self, what: Move) -> Result<(), String> {
+        let rotator = self
+            .rotator
+            .as_ref()
+            .ok_or("The remote station has no rotator")?;
+        let there = rotator.status.connection == RotorConnection::Connected;
+        let mouth = self.mouth.as_ref().filter(|m| there && !m.is_dead());
+        let mouth = mouth.ok_or("The rotator is not connected")?;
+        if !rotator.may_turn {
+            return Err("Turning the antenna has to be allowed at the remote station first".into());
+        }
+        if let Move::Turn { azimuth, elevation } = what {
+            // The station looks at this too, but here it can be said at once.
+            let from = rotator.status.position.or(rotator.status.target);
+            rotator.limits.aim(azimuth, elevation, from)?;
+        }
+        self.number += 1;
+        mouth.say(Message::Move(self.number, what));
+        Ok(())
+    }
+}
+
+impl Engine {
+    /// The rotator at the remote station, if there is one. While the line is broken it is not connected.
+    pub fn station_rotor(&self) -> Option<Rotator> {
+        lock(&self.shared.mast).rotator.clone()
+    }
+
+    /// Moves the antenna at the remote station. Says at once why it cannot be, as far as that is known here; for the rest see
+    /// [`Self::take_rotor_refusal`].
+    pub fn tell_station_rotor(&self, what: Move) -> Result<(), String> {
+        lock(&self.shared.mast).tell(what)
+    }
+
+    /// Why the station did not do what it was told since the last call.
+    pub fn take_rotor_refusal(&self) -> Option<String> {
+        lock(&self.shared.mast).refusal.take()
+    }
 }
 
 /// Keeps the line open until `stop` is set, like `receive` does for a radio.
@@ -165,6 +247,7 @@ fn listen(mut link: Link, events: &SyncSender<Event>, stop: &AtomicBool) -> (Str
             Ok(Message::Band(band)) => Heard::Band(band),
             Ok(Message::About(about)) => Heard::About(about),
             Ok(Message::State(state)) => Heard::State(state),
+            Ok(Message::Rotator(rotator)) => Heard::Rotator(rotator.map(Box::new)),
             Ok(Message::Goodbye(why)) => return (why, false),
             Ok(_) => continue,
             Err(e) => return (e.to_string(), true),
@@ -256,6 +339,7 @@ impl Worker {
     pub(crate) fn heard_from_station(&mut self, heard: Heard) {
         match heard {
             Heard::Open(mouth) => {
+                lock(&self.shared.mast).open(mouth.clone());
                 if let Some(session) = &mut self.session {
                     session.talk = Some(Talk {
                         mouth: Some(mouth),
@@ -278,7 +362,16 @@ impl Worker {
                     welcome: about.welcome,
                 });
             }
-            Heard::State(state) => self.station_is(*state),
+            Heard::State(state) => {
+                let mut mast = lock(&self.shared.mast);
+                if !mast.heard {
+                    // An older station than the one that was there before.
+                    mast.is(None);
+                }
+                drop(mast);
+                self.station_is(*state);
+            }
+            Heard::Rotator(rotator) => lock(&self.shared.mast).is(rotator.map(|r| *r)),
             // The last ones before the band.
             Heard::Sound(..) | Heard::View(_) if self.has_the_band() => {}
             Heard::Band(band) => self.band_from_station(band),

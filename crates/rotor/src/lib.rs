@@ -9,8 +9,8 @@
 //! Nothing turns by itself: neither when it is connected, nor when a lost connection is back.
 
 mod dcu;
-mod joined;
 pub mod dde;
+mod joined;
 mod limits;
 mod line;
 mod log;
@@ -339,6 +339,14 @@ enum Wish {
     Park,
 }
 
+/// What a [`Rotor::relay`] was told.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Errand {
+    Turn(Aim),
+    Stop,
+    Park,
+}
+
 /// What is done beside turning, one after the other.
 enum Extra {
     Speed(u8),
@@ -352,7 +360,12 @@ struct Shared {
     wish: Option<Wish>,
     extras: VecDeque<Extra>,
     rejected: Option<String>,
+    /// When a [`Rotor::relay`] was told to turn there, until the news about it can have come back.
+    told: Option<(Option<Aim>, Instant)>,
 }
+
+/// The way of an order to a rotator far away and back.
+const THERE_AND_BACK: Duration = Duration::from_secs(2);
 
 type State = Arc<(Mutex<Shared>, Condvar)>;
 
@@ -369,10 +382,53 @@ pub struct Rotor {
     limits: Limits,
     both_ways: bool,
     has_second: bool,
+    is_relay: bool,
     log: Log,
 }
 
 impl Rotor {
+    /// One that somebody else is connected to, such as a program far away. The program around this carries what it is told
+    /// there with [`Self::take_errand`], and says with [`Self::report`] how the rotator is.
+    pub fn relay(setup: &Setup) -> Self {
+        Self {
+            state: State::default(),
+            stop: Arc::default(),
+            ended: channel().1,
+            protocol: setup.protocol,
+            limits: setup.limits,
+            both_ways: setup.both_ways,
+            has_second: false,
+            is_relay: true,
+            log: Log::default(),
+        }
+    }
+
+    pub fn report(&self, mut status: Status) {
+        let mut shared = lock(&self.state);
+        shared.told.take_if(|t| t.1.elapsed() > THERE_AND_BACK);
+        if let Some((target, _)) = shared.told {
+            status.target = target;
+        }
+        if status.connection != Connection::Connected {
+            shared.wish = None;
+        }
+        shared.status = status;
+    }
+
+    pub fn take_errand(&self) -> Option<Errand> {
+        lock(&self.state).wish.take().map(|wish| match wish {
+            Wish::Turn(aim) => Errand::Turn(aim),
+            Wish::Stop => Errand::Stop,
+            Wish::Park => Errand::Park,
+        })
+    }
+
+    /// Why the rotator far away did not do it.
+    pub fn refuse(&self, why: String) {
+        let mut shared = lock(&self.state);
+        (shared.rejected, shared.told) = (Some(why), None);
+    }
+
     pub fn connect(setup: Setup) -> Self {
         let (state, stop) = (State::default(), Arc::new(AtomicBool::new(false)));
         let (end, ended) = channel::<()>();
@@ -385,6 +441,7 @@ impl Rotor {
             limits: setup.limits,
             both_ways: setup.both_ways,
             has_second: setup.second_address().is_some(),
+            is_relay: false,
             log: log.clone(),
         };
         std::thread::spawn(move || {
@@ -413,12 +470,18 @@ impl Rotor {
             Wish::Turn(aim) => Some(aim),
             Wish::Stop | Wish::Park => None,
         };
+        if self.is_relay {
+            shared.told = Some((shared.status.target, Instant::now()));
+        }
         shared.wish = Some(wish);
         self.state.1.notify_all();
         Ok(())
     }
 
     fn ask_extra(&self, extra: Extra) -> std::result::Result<(), String> {
+        if self.is_relay {
+            return Err("This only goes where the rotator is connected".into());
+        }
         self.connected()?.extras.push_back(extra);
         self.state.1.notify_all();
         Ok(())

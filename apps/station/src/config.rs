@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use perfect_sdr_engine::is_remote;
 use perfect_sdr_remote::{DEFAULT_PORT, SHORTEST_PASSWORD, new_password};
 use perfect_sdr_rig::Address;
+use perfect_sdr_rotor::{Limits, Protocol, Setup, is_serial};
 use toml::{Table, Value};
 
 use crate::web::Public;
@@ -34,6 +35,7 @@ pub struct Config {
     pub radios: Vec<String>,
     /// The first radio, if it is there.
     pub transceiver: Option<Transceiver>,
+    pub rotator: Option<Rotator>,
     /// The private network it can also be reached through.
     pub tailnet: Option<perfect_sdr_tailnet::Settings>,
     /// Where recordings go. Nothing is a folder in the home of the user.
@@ -59,6 +61,37 @@ pub struct Transceiver {
     pub send_volume_db: f32,
 }
 
+/// The types of rotators, called as in the app.
+pub const ROTATORS: [(&str, Protocol); 16] = [
+    ("Yaesu GS-232", Protocol::Yaesu),
+    ("Yaesu GS-232, no answers", Protocol::YaesuSilent),
+    ("EasyComm 1", Protocol::EasyComm1),
+    ("EasyComm 2", Protocol::EasyComm2),
+    ("EasyComm 3, SatNOGS", Protocol::EasyComm3),
+    ("SPID Rot2Prog, MD-01", Protocol::Spid),
+    ("SPID Rot1Prog", Protocol::Rot1Prog),
+    ("Hy-Gain DCU-1, Rotor-EZ", Protocol::Dcu1),
+    ("Green Heron RT-20, RT-21", Protocol::GreenHeron),
+    ("M2 RC2800PX", Protocol::M2),
+    ("M2 RC2800PRKX2SU", Protocol::M2Prkx),
+    ("Prosistel D, CBOX", Protocol::Prosistel),
+    ("Radant AZ, AZV", Protocol::Radant),
+    ("Yaesu transceiver", Protocol::YaesuRadio),
+    ("Hamlib", Protocol::Rotctld),
+    ("PstRotator", Protocol::PstRotator),
+];
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Rotator {
+    /// How it is called in the app.
+    pub name: String,
+    pub setup: Setup,
+    /// Where it goes to be parked. Without it, to the place that is set in the controller.
+    pub parking: Option<(f64, Option<f64>)>,
+    /// Whether those who use the station may turn it.
+    pub others_may_turn: bool,
+}
+
 impl Default for Config {
     fn default() -> Self {
         Self {
@@ -69,6 +102,7 @@ impl Default for Config {
             findable: true,
             radios: vec![ALL.into()],
             transceiver: None,
+            rotator: None,
             tailnet: None,
             recordings: None,
             plans: None,
@@ -213,6 +247,22 @@ tailscale_key = \"\"
 #volume_db = 0
 #send_sound = \"\"              # the sound card that leads to it, to speak and send tones; \"\" is none
 #send_volume_db = 0
+
+# The rotator of the antenna.
+#[rotator]
+#type = \"Yaesu GS-232\"       # or {}
+#address = \"/dev/ttyUSB0\"    # a serial port such as \"COM3\", or \"host:port\"; \"\" is this computer for a program such as Hamlib
+#speed = 0                   # of the serial port; 0 is the usual one of the type
+#name = \"\"                   # how it is called in the app; \"\" is the type
+#left = 0                    # its ends in degrees: -180 and 180 for a stop in the south, 0 and 450 for an overlap
+#right = 360
+#elevation = false           # true if it can also raise the antenna, between these two
+#lowest = 0
+#highest = 90
+#offset = 0                  # what the controller says is so much less than the real direction
+#elevation_offset = 0
+#parking = \"\"                # such as \"180\", or \"180 90\" with the elevation; \"\" is the place set in the controller
+#others_may_turn = false     # true: those who use the station may turn it. Make sure that nobody stands at the mast
 ",
             quoted(&self.name),
             quoted(&self.password),
@@ -226,6 +276,7 @@ tailscale_key = \"\"
                     format!("[{}]", all.join(", "))
                 }
             },
+            rotator_types(1),
         )
     }
 
@@ -239,6 +290,7 @@ tailscale_key = \"\"
             "findable",
             "radio",
             "transceiver",
+            "rotator",
             "tailscale",
             "tailscale_server",
             "tailscale_key",
@@ -278,6 +330,13 @@ tailscale_key = \"\"
                 None => None,
                 Some(Value::Table(table)) => Some(Transceiver::read(table)?),
                 Some(_) => return Err("[transceiver] has to be a section".into()),
+            },
+            rotator: match table.get("rotator") {
+                None => None,
+                Some(Value::Table(table)) => {
+                    Some(Rotator::read(table).map_err(|e| format!("[rotator] {e}"))?)
+                }
+                Some(_) => return Err("[rotator] has to be a section".into()),
             },
             tailnet: match table.get("tailscale") {
                 None | Some(Value::Boolean(false)) => None,
@@ -410,12 +469,118 @@ impl Transceiver {
     }
 }
 
+/// All names from this place in the list on, as they are written in the file.
+fn rotator_types(from: usize) -> String {
+    let names = ROTATORS[from..].iter().map(|r| format!("\"{}\"", r.0));
+    names.collect::<Vec<_>>().join(", ")
+}
+
+impl Rotator {
+    fn read(table: &Table) -> Result<Self, String> {
+        let known = [
+            "type",
+            "address",
+            "speed",
+            "name",
+            "left",
+            "right",
+            "elevation",
+            "lowest",
+            "highest",
+            "offset",
+            "elevation_offset",
+            "parking",
+            "others_may_turn",
+        ];
+        only(table, &known)?;
+        let name = string(table, "type", ROTATORS[0].0)?;
+        let is_it = |r: &&(&str, Protocol)| r.0.eq_ignore_ascii_case(name.trim());
+        let (name, protocol) = *ROTATORS
+            .iter()
+            .find(is_it)
+            .ok_or_else(|| format!("type has to be one of {}", rotator_types(0)))?;
+        let address = string(table, "address", "")?;
+        let address = match address.trim() {
+            "" if protocol.is_program() => "localhost",
+            "" => return Err("address is missing: a serial port, or \"host:port\"".into()),
+            port if protocol.is_program() && is_serial(port) => {
+                return Err(format!(
+                    "address has to be that of the computer with {name}, not a serial port"
+                ));
+            }
+            address => address,
+        };
+        let limits = Limits {
+            left: degrees(table, "left", 0.0)?,
+            right: degrees(table, "right", 360.0)?,
+            elevation: match truth(table, "elevation")? {
+                true => Some((
+                    degrees(table, "lowest", 0.0)?,
+                    degrees(table, "highest", 90.0)?,
+                )),
+                false => None,
+            },
+        };
+        limits.check()?;
+        let parking = parking(&string(table, "parking", "")?)?;
+        if let Some((azimuth, elevation)) = parking {
+            let aim = limits.aim(azimuth, elevation, None);
+            aim.map_err(|e| format!("parking: {e}"))?;
+        }
+        let mut setup = Setup::new(protocol, address, limits);
+        match table.get("speed").map(|s| s.as_integer()) {
+            None | Some(Some(0)) => {}
+            Some(Some(speed @ 50..=4_000_000)) => setup.baud = speed as u32,
+            Some(_) => return Err("speed has to be a number such as 9600, or 0".into()),
+        }
+        setup.offset = (
+            degrees(table, "offset", 0.0)?,
+            degrees(table, "elevation_offset", 0.0)?,
+        );
+        Ok(Self {
+            name: match string(table, "name", "")?.trim() {
+                "" => name.into(),
+                own => own.into(),
+            },
+            setup,
+            parking,
+            others_may_turn: truth(table, "others_may_turn")?,
+        })
+    }
+}
+
+/// Reads "180" or "180 90". Nothing is written for the place that the controller knows.
+fn parking(text: &str) -> Result<Option<(f64, Option<f64>)>, String> {
+    let wrong = || "parking has to be like \"180\" or \"180 90\"".to_string();
+    let numbers: Option<Vec<f64>> = text.split_whitespace().map(|w| w.parse().ok()).collect();
+    match numbers.ok_or_else(wrong)?[..] {
+        [] => Ok(None),
+        [azimuth] => Ok(Some((azimuth, None))),
+        [azimuth, elevation] => Ok(Some((azimuth, Some(elevation)))),
+        _ => Err(wrong()),
+    }
+}
+
+fn number(value: &Value) -> Option<f64> {
+    value.as_float().or(value.as_integer().map(|i| i as f64))
+}
+
+fn degrees(table: &Table, name: &str, usual: f64) -> Result<f64, String> {
+    let value = table.get(name).map_or(Some(usual), number);
+    let value = value.filter(|v| (-720.0..=720.0).contains(v));
+    value.ok_or(format!("{name} has to be a number of degrees"))
+}
+
+fn truth(table: &Table, name: &str) -> Result<bool, String> {
+    let value = table.get(name).map_or(Some(false), Value::as_bool);
+    value.ok_or(format!("{name} has to be true or false"))
+}
+
 fn volume(table: &Table, name: &str) -> Result<f32, String> {
     let Some(value) = table.get(name) else {
         return Ok(0.0);
     };
-    let db = value.as_float().or(value.as_integer().map(|i| i as f64));
-    let db = db.filter(|v| (-60.0..=60.0).contains(v));
+    let db = number(value).filter(|v| (-60.0..=60.0).contains(v));
     db.map(|v| v as f32)
         .ok_or(format!("{name} has to be a number from -60 to 60"))
 }
@@ -457,7 +622,12 @@ mod tests {
         // The example in the comments works too.
         let text = std::fs::read_to_string(&path).unwrap();
         let (before, example) = text.split_once("#[transceiver]").unwrap();
-        let example = example.replace("\n#", "\n");
+        // What is commented out begins right behind the sign, a remark after a space.
+        let lines = example.lines().map(|l| match l.strip_prefix('#') {
+            Some(setting) if !setting.starts_with(' ') => setting,
+            _ => l,
+        });
+        let example = lines.collect::<Vec<_>>().join("\n");
         let config = Config::read(&format!("{before}[transceiver]{example}")).unwrap();
         let expected = Transceiver {
             address: Address::Rigctld("localhost:4532".into()),
@@ -467,9 +637,21 @@ mod tests {
             send_volume_db: 0.0,
         };
         assert_eq!(
-            (config.transceiver, config.radios),
-            (Some(expected), vec![])
+            (&config.transceiver, &config.radios),
+            (&Some(expected), &vec![])
         );
+        let limits = Limits {
+            left: 0.0,
+            right: 360.0,
+            elevation: None,
+        };
+        let expected = Rotator {
+            name: "Yaesu GS-232".into(),
+            setup: Setup::new(Protocol::Yaesu, "/dev/ttyUSB0", limits),
+            parking: None,
+            others_may_turn: false,
+        };
+        assert_eq!(config.rotator, Some(expected));
         std::fs::remove_dir_all(folder).unwrap();
     }
 
@@ -550,6 +732,46 @@ mod tests {
     }
 
     #[test]
+    fn every_type_of_rotator_has_a_name() {
+        for protocol in Protocol::ALL {
+            assert!(ROTATORS.iter().any(|r| r.1 == protocol), "{protocol:?}");
+        }
+    }
+
+    #[test]
+    fn reads_a_rotator_with_everything() {
+        let read = |text: &str| {
+            Config::read(&format!("password = \"long enough\"\n[rotator]\n{text}"))
+                .unwrap()
+                .rotator
+                .unwrap()
+        };
+        let rotator = read(
+            "type = \"spid rot2prog, md-01\"\naddress = \"COM3\"\nspeed = 1200\nname = \"Tower\"\n\
+             left = -180\nright = 180.5\nelevation = true\nlowest = 5\nhighest = 180\n\
+             offset = 180\nelevation_offset = -1.5\nparking = \"-90 45\"\nothers_may_turn = true",
+        );
+        let limits = Limits {
+            left: -180.0,
+            right: 180.5,
+            elevation: Some((5.0, 180.0)),
+        };
+        let setup = Setup {
+            baud: 1200,
+            offset: (180.0, -1.5),
+            ..Setup::new(Protocol::Spid, "COM3", limits)
+        };
+        let expected = Rotator {
+            name: "Tower".into(),
+            setup,
+            parking: Some((-90.0, Some(45.0))),
+            others_may_turn: true,
+        };
+        assert_eq!(rotator, expected);
+        assert_eq!(read("type = \"Hamlib\"").setup.address, "localhost");
+    }
+
+    #[test]
     fn says_what_is_wrong() {
         let password = "password = \"long enough\"\n";
         for (text, part) in [
@@ -576,6 +798,32 @@ mod tests {
             ("[transceiver]\ncontrol = \"cat\"", "icom"),
             ("[transceiver]\nvolume_db = 99", "-60 to 60"),
             ("[transceiver]\nspeed = 1", "speed"),
+            ("rotator = 1", "section"),
+            ("[rotator]", "address is missing"),
+            ("[rotator]\ntype = \"Rope\"", "\"PstRotator\""),
+            (
+                "[rotator]\ntype = \"Hamlib\"\naddress = \"COM3\"",
+                "not a serial port",
+            ),
+            ("[rotator]\naddress = \"COM3\"\nspeed = \"fast\"", "9600"),
+            (
+                "[rotator]\naddress = \"COM3\"\nleft = \"a\"",
+                "left has to be",
+            ),
+            ("[rotator]\naddress = \"COM3\"\nleft = 400", "right end"),
+            (
+                "[rotator]\naddress = \"COM3\"\nparking = \"south\"",
+                "parking",
+            ),
+            (
+                "[rotator]\naddress = \"COM3\"\nright = 90\nparking = \"180\"",
+                "does not reach",
+            ),
+            (
+                "[rotator]\naddress = \"COM3\"\nothers_may_turn = 1",
+                "true or false",
+            ),
+            ("[rotator]\naddress = \"COM3\"\nbaud = 1", "\"baud\""),
         ] {
             let error = Config::read(&format!("{password}{text}")).unwrap_err();
             assert!(error.contains(part), "{text}: {error}");

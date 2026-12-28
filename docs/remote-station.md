@@ -3,7 +3,7 @@
 Use a radio that is somewhere else: a small computer beside it runs `perfect-sdr-station`, a program without a window.
 It receives there and sends the sound and the waterfall to Perfect SDR on a computer, tablet or phone. The app tunes the
 radio, and everything else works as with a stick on USB: the logbook, recordings of the sound, Morse code, SSTV. If the radio can
-transmit, you can also [send with it](#transmitting).
+transmit, you can also [send with it](#transmitting), and with a rotator at the station you can [turn its antenna](#rotator).
 
 `rtl_tcp` sends the whole signal of the radio, about 5 MB in a second, and has no password. A remote station sends 15 to
 300 kB in a second, encrypted.
@@ -240,6 +240,51 @@ For a transceiver:
 - For voice and digital modes, `send_sound` in `station.toml` is the sound card that leads to the transceiver;
   `perfect-sdr-station --sounds` shows the names. `send_volume_db` makes it louder or quieter. Set it so that the ALC hardly moves.
 - It is keyed through its control connection and sends where it receives. Its power is set at the transceiver, not in the app.
+
+## Rotator
+
+The app shows where the antenna at the station points, and turns it through the same encrypted connection. The controller of the
+rotator only has to be reachable from the station, by its serial port or in the network there.
+
+**With the program beside the radio**, write the rotator into `station.toml`:
+
+```toml
+[rotator]
+type = "Yaesu GS-232"       # called as in the app
+address = "/dev/ttyUSB0"    # a serial port such as "COM3", or "host:port"
+left = 0
+right = 450
+elevation = true
+lowest = 0
+highest = 90
+parking = "180 0"
+others_may_turn = true
+```
+
+| Setting | |
+|---|---|
+| `type` | `Yaesu GS-232`, `Yaesu GS-232, no answers`, `EasyComm 1`, `EasyComm 2`, `EasyComm 3, SatNOGS`, `SPID Rot2Prog, MD-01`, `SPID Rot1Prog`, `Hy-Gain DCU-1, Rotor-EZ`, `Green Heron RT-20, RT-21`, `M2 RC2800PX`, `M2 RC2800PRKX2SU`, `Prosistel D, CBOX`, `Radant AZ, AZV`, `Yaesu transceiver`, `Hamlib` or `PstRotator`. The last two are programs that have to run |
+| `address` | Empty is this computer for Hamlib and PstRotator |
+| `speed` | Of the serial port. 0 is the usual one of the type |
+| `name` | How the rotator is called in the app. Empty is the type |
+| `left`, `right` | Its ends in degrees: 0 and 360, 0 and 450 for an overlap, or -180 and 180 for a stop in the south. It is never turned beyond them |
+| `elevation`, `lowest`, `highest` | Whether it can also raise the antenna, and between which degrees |
+| `offset`, `elevation_offset` | What the controller says is so many degrees less than the real direction and elevation |
+| `parking` | Direction, and elevation behind it. Empty is the place that is set in the controller |
+| `others_may_turn` | Without `true` those who use the station only see where the antenna points |
+
+**With Share this radio**, the rotator that is connected to the app beside the radio goes along. The switch **Other devices may turn
+the antenna** below it lets others turn it. It is off again after each start.
+
+Somebody may stand at the mast, so think of that before you allow it:
+
+- Nothing turns by itself, neither at the start of the station nor when a connection comes back. Only an order from the app
+  that uses the station does it.
+- When the connection breaks during a turn, the antenna goes on to the place it was sent to and stops there. Orders that did
+  not arrive are forgotten. A satellite is not followed any further until the app is back.
+- When you switch Other devices may turn the antenna off, a turn that somebody else has begun stops at once.
+- The station keeps its connection to the rotator as long as it runs, so another program needs `rotctld` or PstRotator in between to use the
+  same controller.
 
 ## When the connection breaks
 

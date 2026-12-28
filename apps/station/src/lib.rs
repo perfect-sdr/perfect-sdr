@@ -5,7 +5,8 @@
 //!
 //! Each radio is a room of its own, see `room.rs`, so that one that fails does not disturb the others.
 //!
-//! It transmits only after a person at the station has allowed it, and that has to be done again after each start.
+//! It transmits only after a person at the station has allowed it, and that has to be done again after each start. The
+//! antenna turns only if that is allowed too, see `rotator.rs`.
 
 mod clerk;
 pub mod config;
@@ -14,6 +15,7 @@ pub mod install;
 pub mod journal;
 pub mod power;
 mod room;
+mod rotator;
 mod sdr;
 mod sending;
 mod setup;
@@ -31,12 +33,14 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use perfect_sdr_engine::usb;
-use perfect_sdr_remote::{About, Door, RadioName, Tag};
+use perfect_sdr_remote::{About, Door, Move, RadioName, Tag};
 use perfect_sdr_tailnet::Tailnet;
 
 use clerk::Clerk;
 use config::{ALL, Config};
 use room::Room;
+pub use rotator::LentRotator;
+use rotator::Mast;
 use users::Users;
 use web::Server;
 use web::crowd::Crowd;
@@ -64,6 +68,7 @@ pub struct Station {
     may_send: Arc<AtomicBool>,
     clerk: Arc<Clerk>,
     page: Option<Arc<Server>>,
+    mast: Arc<Mast>,
 }
 
 impl Station {
@@ -120,6 +125,7 @@ impl Station {
             users.clone(),
             tailnet.clone(),
         ));
+        let mast = Arc::new(Mast::new(config.rotator.as_ref()));
         let mut hall = Hall {
             about,
             rooms: rooms.clone(),
@@ -127,6 +133,7 @@ impl Station {
             finds: config.radios.iter().any(|r| r == ALL),
             looked: None,
             clerk: clerk.clone(),
+            mast: mast.clone(),
             users,
             ticked: None,
             page: page.clone(),
@@ -154,6 +161,7 @@ impl Station {
                         hall.lead(link, about);
                     }
                     hall.look();
+                    hall.mast.follow();
                     if hall.ticked.is_none_or(|t| t.elapsed() >= TICK) {
                         hall.ticked = Some(Instant::now());
                         hall.clerk.tick();
@@ -162,6 +170,7 @@ impl Station {
                 hall.clerk.close();
                 let rooms = std::mem::take(&mut *lock(&hall.rooms));
                 drop(rooms);
+                hall.mast.close();
             })
             .map_err(|e| e.to_string())?;
         Ok(Self {
@@ -173,6 +182,7 @@ impl Station {
             may_send,
             clerk,
             page,
+            mast,
         })
     }
 
@@ -188,6 +198,32 @@ impl Station {
 
     pub fn allows_sending(&self) -> bool {
         self.may_send.load(Ordering::Relaxed)
+    }
+
+    /// Whether those who use the station may turn its antenna. At the start as the settings of the rotator say. Taking it
+    /// back also ends a turn that they have begun.
+    pub fn allow_turning(&self, allowed: bool) {
+        self.mast.allow(allowed);
+    }
+
+    pub fn allows_turning(&self) -> bool {
+        self.mast.allows()
+    }
+
+    /// Shows a rotator that is not connected by the station but by the program around it, as it is now. Meant to be called
+    /// often, together with [`Self::take_move`]. A rotator in the settings of the station comes first.
+    pub fn lend_rotator(&self, rotator: Option<LentRotator>) {
+        self.mast.lend(rotator);
+    }
+
+    /// Where that rotator has to go. The permission was looked at before.
+    pub fn take_move(&self) -> Option<Move> {
+        self.mast.take_move()
+    }
+
+    /// Says why that rotator did not do the last [`Self::take_move`].
+    pub fn refuse_move(&self, why: String) {
+        self.mast.refuse(why);
     }
 
     /// Whether the owner wants it to start again.
@@ -241,6 +277,7 @@ struct Hall {
     finds: bool,
     looked: Option<Instant>,
     clerk: Arc<Clerk>,
+    mast: Arc<Mast>,
     users: Arc<Users>,
     ticked: Option<Instant>,
     page: Option<Arc<Server>>,
@@ -259,6 +296,7 @@ impl Hall {
             self.may_send.clone(),
             self.users.clone(),
             crowd,
+            self.mast.clone(),
             radio,
         );
         lock(&self.rooms).push(room);
