@@ -664,6 +664,8 @@ impl Station {
                 .rounded(px(tight(12.0)))
                 .text_size(px(letters(11.5)))
                 .line_height(px(wide(15.0)))
+                // A long name takes two lines in some languages.
+                .text_center()
                 .text_color(rgb(color))
                 .cursor_pointer()
                 .when(on, |d| {

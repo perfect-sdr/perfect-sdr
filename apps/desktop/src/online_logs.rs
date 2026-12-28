@@ -909,7 +909,7 @@ pub struct OnlineLogs {
     jobs: Vec<Job>,
     rows: Vec<Row>,
     /// The state of the logbook that the rows were made from.
-    seen: Option<u64>,
+    seen: Option<(u64, String)>,
     unsaved: bool,
     /// What was fetched last, to save it as a file.
     fetched: Option<(Service, Vec<Entry>)>,
@@ -1148,19 +1148,20 @@ impl Station {
     }
 
     /// Looks through the logbook after something in it has changed.
-    fn count_contacts(&mut self) {
-        let state = self.records.changes;
-        if self.online.seen == Some(state) {
+    pub fn count_contacts(&mut self) {
+        // Contacts without a callsign of their own were made with the first one, which may come or change later.
+        let first = self.first_callsign();
+        let state = Some((self.records.changes, first.clone()));
+        if self.online.seen == state {
             return;
         }
-        self.online.seen = Some(state);
+        self.online.seen = state;
         let before = std::mem::take(&mut self.online.rows);
         // Most people do not use this.
         if self.online.all.is_empty() {
             self.online.seen = None;
             return;
         }
-        let first = self.first_callsign();
         let row = |(id, entry): (&str, Entry)| Row {
             id: id.into(),
             call: made_as(&entry, &first),

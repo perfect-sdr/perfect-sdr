@@ -1418,6 +1418,7 @@ impl Station {
         station.load_online_logs();
         station.follow_journal();
         station.list_records();
+        station.count_contacts();
         if start.mcp.is_some() || station.config.mcp {
             station.serve(true);
         }

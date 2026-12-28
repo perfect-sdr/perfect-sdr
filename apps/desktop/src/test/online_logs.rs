@@ -680,3 +680,32 @@ fn the_logbook_sends_only_what_is_chosen(cx: &mut TestAppContext) {
     assert_eq!(app.field("DL0XYZ", "QRZCOM_QSO_UPLOAD_STATUS"), "Y");
     assert_eq!(app.field("TA0ABC", "QRZCOM_QSO_UPLOAD_STATUS"), "");
 }
+
+/// Contacts from a file say nothing about the own callsign, which many type in only afterwards.
+#[gpui::test]
+fn contacts_count_for_a_callsign_that_comes_later(cx: &mut TestAppContext) {
+    let mut app = Running::start(cx, Device::Computer);
+    app.online(&nowhere());
+    app.fill();
+    app.set_text("QRZ API key", "ABCD-1234");
+    app.wait(3.0);
+    assert_eq!(app.log("QRZ")["contacts"]["not_there"], 2);
+    app.set_text("Callsign", "Q2XYZ");
+    app.wait(3.0);
+    app.call(
+        "online_logs",
+        json!({"action": "set_up", "service": "QRZ", "secret": "x"}),
+    );
+    app.wait(3.0);
+    let state = app.call("online_logs", json!({}));
+    let all = state["set_up"].as_array().unwrap();
+    let new = all.iter().find(|a| a["own_callsign"] == "Q2XYZ").unwrap();
+    assert_eq!(new["contacts"]["not_there"], 2, "{state:#}");
+    // The first picture after a start is right too.
+    let mut app = app.start_again(cx);
+    let words = app.look(|s| {
+        s.choose_online(online_logs::service("QRZ").unwrap());
+        s.online_facts()[0].0.clone()
+    });
+    assert_eq!(words, "2 contacts not there yet");
+}
