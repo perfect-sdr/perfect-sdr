@@ -8,6 +8,8 @@ use std::time::{Duration, Instant};
 use chrono::{DateTime, Local, Utc};
 use gpui::{AnyElement, ClickEvent, Context, Div, Pixels, Point, Window, div, px, rgb};
 
+use perfect_sdr_propagation::around::Around;
+
 use crate::draw::section;
 use crate::screen::mhz;
 use crate::station::*;
@@ -234,8 +236,14 @@ impl Station {
 
     pub fn large_radio(&mut self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let (wide, high) = self.window;
-        let large = (wide / 26.0).min(high / 14.0).clamp(18.0, 72.0);
-        let scene = self.scene_at(now());
+        let upright = high > wide;
+        let large = (wide / if upright { 13.0 } else { 26.0 }).min(high / 14.0);
+        let large = large.clamp(18.0, 72.0);
+        let mut scene = self.scene_at(now());
+        // The flat map would be a narrow strip on a phone.
+        if let Some(home) = self.home_point().filter(|_| upright) {
+            scene.face = world::Face::Around(Around::new(home));
+        }
         let face = scene.face;
         let home = self.home_point();
         let map = section(face.whole(), false, move |b| {

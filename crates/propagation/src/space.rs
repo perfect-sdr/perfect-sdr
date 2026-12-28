@@ -98,10 +98,12 @@ pub fn read_kp(json: &str) -> Vec<Kp> {
     found
 }
 
-/// The value for the three hours of this time.
+/// The value for the three hours of this time, or else the last one that was measured. NOAA publishes it when the three
+/// hours are over, and the forecast begins with the next day.
 pub fn kp_at(all: &[Kp], time: f64) -> Option<&Kp> {
-    all.iter()
-        .find(|k| (k.time..k.time + 3.0 * 3600.0).contains(&time))
+    let within = |hours: f64| move |k: &&Kp| (k.time..k.time + hours * 3600.0).contains(&time);
+    let last = || all.iter().rev().filter(|k| !k.forecast).find(within(9.0));
+    all.iter().find(within(3.0)).or_else(last)
 }
 
 /// Reads the present values from `noaa-scales.json`.
@@ -208,7 +210,9 @@ mod tests {
         );
         assert!(kp[2].forecast);
         assert_eq!(kp_at(&kp, DAY + 3.5 * 3600.0), Some(&kp[2]));
-        assert_eq!(kp_at(&kp, DAY + 7.0 * 3600.0), None);
+        // Nothing is known for that time, so the last one that was measured counts for a while.
+        assert_eq!(kp_at(&kp, DAY + 7.0 * 3600.0), Some(&kp[1]));
+        assert_eq!(kp_at(&kp, DAY + 12.0 * 3600.0), None);
         assert!(read_kp("<html>").is_empty());
     }
 

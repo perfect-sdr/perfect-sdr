@@ -339,6 +339,30 @@ the solar wind, and the solar cycle since 1749 with its forecast. The map can sh
 Listen and the logbook a line has the numbers of now and the next sunrise or sunset at your place. **Tell me when** in Settings, Propagation
 gives a message when a band opens, a magnetic storm or a radio blackout begins, or aurora is possible at your place.
 
+The **map** has day and night with the grey line between them, as wide as you want it, the place of the sun, grid squares, the way to
+everybody who was heard, the highest frequency that comes back (MUF, foF2) and how far your own signal reaches on a band. It is flat, or
+around your station, where every straight line is the way of the radio waves. An own picture of the earth can be its ground. Click a place for its
+distance, direction, sunrise and sunset, and when the grey line lies over both ends; double-click it to turn the antenna there. **Map
+time** moves all of it to another hour or day. The map of the contacts in the logbook has the same, and the Files window
+of the logbook exports contacts for Google Earth and other maps (KML, GeoJSON).
+
+**Forecast** tells for each band and hour how likely a contact is with a callsign, a DX spot or a locator, the short or the long way, with
+your power, antenna and mode. It is an own estimate from the sun and the magnetic field. **Beacons** has the whole three minutes of the
+18 beacons, follows one of them from band to band, and notes which of them the app has heard by itself.
+
+The **Radio Screen** has the map, the frequencies of your radio and the clocks in large letters. It can come by itself when nobody has
+used the app for a while (Settings, Appearance).
+
+### Shortwave stations
+
+Propagation, Broadcast shows which stations send on shortwave now, in which language, for whom and from where, with the distance
+to the transmitter. Press a line to listen. Search and choose by band and language, or let the list follow the frequency of the
+receiver. On a computer the list can stand beside the waterfall in a window of its own (View, Shortwave stations), and the
+waterfall shows the names of the stations at their frequencies.
+
+The schedules are those of [EiBi](http://www.eibispace.de), collected by Eike Bierwirth and free for everybody. The app loads the file of the
+season when the list is opened for the first time and then once a week, and works without internet from then on.
+
 ### Handheld radios
 
 The Handhelds screen programs a handheld radio over its cable, without another program. It works with the Baofeng UV-5R and radios of the
@@ -352,16 +376,6 @@ saved in Documents, Perfect SDR, Handheld radios. **Put back** in Backups makes 
 - **Files** of CHIRP can be read: lists of channels (CSV) and backups of a UV-5R (IMG).
 
 Phones and tablets cannot use the cable. They can use a serial port in the network, and show the channels for a pass.
-
-### Shortwave stations
-
-Propagation, Broadcast shows which stations send on shortwave now, in which language, for whom and from where, with the distance
-to the transmitter. Press a line to listen. Search and choose by band and language, or let the list follow the frequency of the
-receiver. On a computer the list can stand beside the waterfall in a window of its own (View, Shortwave stations), and the
-waterfall shows the names of the stations at their frequencies.
-
-The schedules are those of [EiBi](http://www.eibispace.de), collected by Eike Bierwirth and free for everybody. The app loads the file of the
-season when the list is opened for the first time and then once a week, and works without internet from then on.
 
 ### DX spots
 

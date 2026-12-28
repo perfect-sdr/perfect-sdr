@@ -862,9 +862,12 @@ impl Station {
                 );
             }
             let Some(first) = shown.first() else { return };
-            let step = (w - left - 10.0) / shown.len() as f32;
-            for (i, k) in shown.iter().enumerate() {
-                let x = left + 2.0 + i as f32 * step;
+            let last = shown.last().unwrap_or(first);
+            // Hours without a value stay empty.
+            let slot = |time: f64| ((time - first.time) / (3.0 * HOUR)) as f32;
+            let step = (w - left - 10.0) / (slot(last.time) + 1.0);
+            for k in &shown {
+                let x = left + 2.0 + slot(k.time) * step;
                 let (wide, high) = ((step - 2.0).max(1.0), (k.value as f32 * unit).max(1.0));
                 let present = (k.time..k.time + 3.0 * HOUR).contains(&time);
                 let color = if present {

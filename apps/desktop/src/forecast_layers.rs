@@ -8,8 +8,10 @@ use std::rc::Rc;
 
 use gpui::TextAlign;
 use perfect_sdr_propagation::forecast::{Grid, coverage, critical_grid, muf_grid};
+use perfect_sdr_propagation::grid::Grid as Cloud;
 
 use crate::draw::Brush;
+use crate::solar_layers;
 use crate::station::*;
 use crate::theme::*;
 use crate::world::{Face, RADIUS};
@@ -41,16 +43,16 @@ const LASTS: f64 = 600.0;
 const LEVELS: [f64; 11] = [
     4.0, 5.0, 7.0, 10.0, 14.0, 18.0, 21.0, 24.0, 28.0, 35.0, 50.0,
 ];
-/// From each of these chances on the color gets stronger.
-const CHANCES: [f64; 5] = [0.1, 0.25, 0.4, 0.55, 0.7];
+/// Degrees between two values of the coverage. In between it is a straight line.
+const FINE: f64 = 1.0;
 
 type Spots = Vec<Vec<(f32, f32)>>;
 
 /// What is ready to be painted.
 #[derive(Default)]
 struct Picture {
-    /// For each chance the ground where it is reached.
-    grounds: Vec<Rc<Spots>>,
+    /// The chance of a contact everywhere, 0 to 1.
+    ground: Option<Rc<Cloud>>,
     lines: Vec<Contour>,
 }
 
@@ -91,46 +93,34 @@ fn contours(grid: &Grid, face: &Face) -> Vec<Contour> {
     lines
 }
 
-/// The ground on which a grid reaches a value.
-fn grounds(grid: &Grid, face: &Face, value: f64) -> Spots {
-    let mut parts = Vec::new();
-    let half = 0.5;
-    for (j, row) in grid.rows.iter().enumerate() {
-        let mut i = 0;
-        // The last column is the first one again.
-        while i + 1 < row.len() {
-            if row[i] < value {
-                i += 1;
-                continue;
-            }
-            // On the round map a long strip would be bent.
-            let most = if face.is_flat() { row.len() - 1 } else { i + 1 };
-            let end = (i..most).find(|n| row[*n] < value).unwrap_or(most);
-            let (top, low) = (j as f64 - half, j as f64 + half);
-            let rows = (grid.rows.len() - 1) as f64;
-            let (top, low) = (top.max(0.0), low.min(rows));
-            // Cells begin at their value, so that nothing goes over the edge of the map.
-            let corners = [(top, i), (top, end), (low, end), (low, i)];
-            let corners: Vec<_> = corners
-                .iter()
-                .map(|(r, c)| {
-                    let mut place = grid.place(*r, *c as f64);
-                    if face.is_flat() && *c == row.len() - 1 {
-                        // The east edge must not become the west edge.
-                        place.1 = 179.999;
-                    }
-                    face.at(place)
-                })
-                .collect();
-            let first = corners[0];
-            let whole = |c: &(f32, f32)| (c.0 - first.0).hypot(c.1 - first.1) < RADIUS / 2.0;
-            if face.is_flat() || corners.iter().all(whole) {
-                parts.push(corners);
-            }
-            i = end;
-        }
+/// The same grid with values between those that were worked out, for a soft picture.
+fn cloud_of(grid: &Grid, time: f64) -> Cloud {
+    let columns = (360.0 / FINE) as usize;
+    let rows = (180.0 / FINE) as usize + 1;
+    let value = |row: f64, column: f64| {
+        let (r, c) = (row.floor() as usize, column.floor() as usize);
+        let at = |r: usize, c: usize| {
+            let row = &grid.rows[r.min(grid.rows.len() - 1)];
+            row[c.min(row.len() - 1)]
+        };
+        let (down, right) = (row.fract(), column.fract());
+        let upper = at(r, c) * (1.0 - right) + at(r, c + 1) * right;
+        let lower = at(r + 1, c) * (1.0 - right) + at(r + 1, c + 1) * right;
+        (upper * (1.0 - down) + lower * down) as f32
+    };
+    let values = (0..rows).flat_map(|j| {
+        // The first row of a cloud is the south pole, that of the forecast the north pole.
+        let row = (180.0 - j as f64 * FINE) / grid.step;
+        (0..columns).map(move |i| value(row, i as f64 * FINE / grid.step))
+    });
+    Cloud {
+        time,
+        south: -90.0,
+        west: -180.0,
+        step: (FINE, FINE),
+        columns,
+        values: values.collect(),
     }
-    parts
 }
 
 impl Station {
@@ -154,10 +144,7 @@ impl Station {
         let mut picture = Picture::default();
         if let Some(home) = home.filter(|_| shown[2]) {
             let grid = coverage(home, band, time, &setup);
-            picture.grounds = CHANCES
-                .iter()
-                .map(|c| Rc::new(grounds(&grid, face, *c)))
-                .collect();
+            picture.ground = Some(Rc::new(cloud_of(&grid, time)));
         }
         if shown[0] {
             let grid = muf_grid(time, setup.spots, setup.kp);
@@ -176,16 +163,16 @@ impl Station {
     #[cfg(test)]
     pub fn has_layers(&self, face: &Face) -> usize {
         let picture = self.forecast_picture(face);
-        let grounds = picture.grounds.iter().filter(|g| !g.is_empty());
-        picture.lines.len() + grounds.count()
+        let ground = picture.ground.as_ref().filter(|g| g.most() > 0.0);
+        picture.lines.len() + usize::from(ground.is_some())
     }
 
     /// What paints the chosen layers. Call it for the ground, before anything else is drawn on it.
     pub fn forecast_layers(&self, face: &Face) -> impl Fn(&mut Brush) + 'static + use<> {
-        let picture = self.forecast_picture(face);
+        let (picture, face) = (self.forecast_picture(face), *face);
         move |b: &mut Brush| {
-            for ground in &picture.grounds {
-                b.areas(ground, clear(hue().accent, 0x24));
+            if let Some(ground) = &picture.ground {
+                solar_layers::cloud(b, &face, ground, hue().accent, |chance| chance);
             }
             for line in &picture.lines {
                 b.lines(&line.parts, 1.2, clear(hue().text_strong, 0x90));
@@ -218,16 +205,21 @@ mod tests {
             let lines = contours(&grid, &face);
             assert!(lines.len() > 3);
             assert!(lines.iter().all(|l| !l.names.is_empty()));
-            let ground = grounds(&grid, &face, 14.0);
-            assert!(!ground.is_empty());
-            let all = lines.iter().flat_map(|l| &l.parts).chain(&ground);
+            let all = lines.iter().flat_map(|l| &l.parts);
             for (x, y) in all.flatten() {
                 assert!((-1.0..=361.0).contains(x), "{x}");
                 assert!((-91.0..=271.0).contains(y), "{y}");
             }
         }
-        // Everything is reached: then the whole flat map is covered.
-        let ground = grounds(&grid, &Face::Flat, 0.0);
-        assert_eq!(ground.len(), grid.rows.len());
+    }
+
+    #[test]
+    fn the_soft_picture_has_the_same_values() {
+        let grid = Grid::fill(5.0, |(latitude, longitude)| latitude + longitude / 10.0);
+        let cloud = cloud_of(&grid, 0.0);
+        for (latitude, longitude) in [(90.0, -180.0), (40.0, 30.0), (-90.0, 170.0), (12.0, 33.0)] {
+            let expected = (latitude + longitude / 10.0) as f32;
+            assert!((cloud.at((latitude, longitude)) - expected).abs() < 0.01);
+        }
     }
 }

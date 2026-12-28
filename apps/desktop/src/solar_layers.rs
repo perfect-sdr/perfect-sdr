@@ -73,7 +73,7 @@ struct Kept {
 }
 
 /// Pictures of the last clouds, because each has more than a hundred thousand points.
-fn cloud(b: &mut Brush, face: &Face, grid: &Rc<Grid>, color: u32, strength: fn(f32) -> f32) {
+pub fn cloud(b: &mut Brush, face: &Face, grid: &Rc<Grid>, color: u32, strength: fn(f32) -> f32) {
     thread_local! {
         static KEPT: RefCell<Vec<Kept>> = const { RefCell::new(Vec::new()) };
     }
@@ -93,10 +93,10 @@ fn cloud(b: &mut Brush, face: &Face, grid: &Rc<Grid>, color: u32, strength: fn(f
             color,
             image: image.clone(),
         };
-        // Two clouds on each of two maps.
+        // Three clouds on each of two maps.
         let old = KEPT.with_borrow_mut(|kept| {
             kept.push(new);
-            (kept.len() > 4).then(|| kept.remove(0))
+            (kept.len() > 6).then(|| kept.remove(0))
         });
         if let Some(old) = old {
             b.forget(old.image);

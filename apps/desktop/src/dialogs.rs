@@ -1267,7 +1267,6 @@ dim(crate::phone::KINDS)
             "Orbit data" => &["Daily", "Weekly", "By hand"],
             "Propagation data" => &["By itself", "By hand"],
             crate::propagation::VIEW => &crate::propagation::VIEWS,
-            crate::world::FACE => &crate::world::FACES,
             crate::radio_screen::AFTER | crate::radio_screen::FULL_AFTER => {
                 &crate::radio_screen::MINUTES
             }

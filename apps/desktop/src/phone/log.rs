@@ -834,7 +834,7 @@ impl Station {
         let around = self.option(FACE) == FACES[1];
         let night = self.is_on(NIGHT);
         let buttons = vec![
-            chip_icon("map view", "center", around)
+            chip_icon("map view", "map", around)
                 .named(FACES[1])
                 .pressed(around)
                 .on_click(Self::act(cx, Self::turn_map)),
