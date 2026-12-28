@@ -104,7 +104,7 @@ fn entry_height_on_desk(room: f32, entries: usize, callsign: bool) -> f32 {
     if callsign {
         rest += CALLSIGN_HEIGHT + ENTRY_GAP;
     }
-    ((room - rest) / entries).floor().clamp(34.0, 56.0)
+    ((room - rest) / entries).floor().clamp(32.0, 56.0)
 }
 
 /// Height of the line above each screen.
@@ -1577,7 +1577,9 @@ mod tests {
         let height = entry_height_on_desk(770.0, entries, false);
         let needed = 8.0 + 28.0 + entries as f32 * (height + ENTRY_GAP) + ENTRY_GAP;
         assert!(needed <= 770.0, "{needed}");
-        assert_eq!(entry_height_on_desk(1200.0, entries, false), 56.0);
+        // In a high one all have their full height.
+        let full = 8.0 + 28.0 + entries as f32 * (56.0 + ENTRY_GAP) + ENTRY_GAP;
+        assert_eq!(entry_height_on_desk(full, entries, false), 56.0);
     }
 
     #[gpui::test]
