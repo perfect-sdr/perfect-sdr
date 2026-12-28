@@ -437,7 +437,7 @@ impl Station {
         if !f.wants.is_empty() || f.not_worked_here {
             all.push("New for the logbook".into());
         }
-        let all: Vec<_> = all.into_iter().map(|w| crate::words::t(w)).collect();
+        let all: Vec<_> = all.into_iter().map(crate::words::t).collect();
         all.join(", ")
     }
 }

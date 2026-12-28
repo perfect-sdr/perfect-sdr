@@ -713,7 +713,7 @@ impl Station {
             }),
             Column::Distance => {
                 let km = row.facts.distance_km;
-                km.map_or(String::new(), |km| crate::units::exactly(km))
+                km.map_or(String::new(), crate::units::exactly)
             }
             Column::Bearing => row
                 .way

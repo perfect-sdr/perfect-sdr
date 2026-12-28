@@ -444,7 +444,8 @@ fn about(spot: &Spot) -> String {
     parts.extend(reference.map(|(program, name)| format!("{} {name}", program.label())));
     let texts = [&spot.place, &spot.grid, &spot.comment].into_iter();
     parts.extend(texts.filter(|t| !t.is_empty()).cloned());
-    parts.extend(spot.level.map(|l| format!("{l} dB")));
+    let level = spot.level.map(|l| format!("{l} dB"));
+    parts.extend(level.filter(|l| !spot.comment.contains(l.as_str())));
     parts.join(", ")
 }
 
@@ -1119,8 +1120,7 @@ impl Station {
             Ok(()) => {
                 self.texts.insert(LINE, String::new());
                 // The next command follows.
-                self.editing =
-                    Some(LINE).filter(|_| self.option(console::VIEW) == console::CONSOLE);
+                self.editing = (self.option(console::VIEW) == console::CONSOLE).then_some(LINE);
             }
             Err(e) => self.say(e),
         }
