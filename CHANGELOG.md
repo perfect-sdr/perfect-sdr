@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.60.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.59.0...v0.60.0) (2026-12-28)
+
+
+### Features
+
+* **logbook:** put the whole logbook on the screen and take over logbooks of Ham Radio Deluxe ([31a788b](https://github.com/perfect-sdr/perfect-sdr/commit/31a788b4614f38882cff755ca43c50a09282f9ee))
+
 ## [0.59.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.58.0...v0.59.0) (2026-12-27)
 
 
