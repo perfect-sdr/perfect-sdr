@@ -30,6 +30,10 @@ fn station(more: &str) -> Station {
         range: (24_000_000, 1_800_000_000),
         fixed: None,
     };
+    station_with(server.start().0, more)
+}
+
+fn station_with(radio: String, more: &str) -> Station {
     let text = format!(
         "callsign = \"Q0ABC\"\nlisten = \"127.0.0.1\"\nlink = \"https://example.org\"\n{more}\n\
          [[band]]\nname = \"2 m\"\ncenter = 145400\nfrequency = 145500\nmode = \"NFM\""
@@ -42,7 +46,7 @@ fn station(more: &str) -> Station {
         listen: Ipv4Addr::LOCALHOST.into(),
         port: 0,
         findable: false,
-        radios: vec![server.start().0],
+        radios: vec![radio],
         public: Some(public),
         ..Config::default()
     })
@@ -203,6 +207,22 @@ fn a_browser_hears_and_sees_the_band() {
     assert!((40e3..90e3).contains(&rate), "{rate} bit/s");
     assert_eq!(station.listeners(), 1);
     assert!(station.guests().is_empty(), "visitors are no guests");
+}
+
+#[test]
+fn a_radio_that_is_not_there_yet_refuses_nothing() {
+    // Takes the connection and never says a word.
+    let silent = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let station = station_with(format!("sdr://{}", silent.local_addr().unwrap()), "");
+    let mut browser = Browser::open(station.page().unwrap());
+    browser.wish(STATION, "NFM", true);
+    let start = Instant::now();
+    browser.wait("a while", |_| start.elapsed() > Duration::from_secs(5));
+    assert_eq!(browser.state["ready"], false);
+    assert_eq!(browser.state["refused"][0], 0);
+    // What is closed is closed without a radio too.
+    browser.wish(99.7e6, "WFM", true);
+    browser.wait("a refusal", |b| b.state["refused"][1] == "closed");
 }
 
 #[test]

@@ -201,6 +201,8 @@ function hear(message) {
     tries = 0;
     const moved = message.low !== undefined && (message.low !== state.low || message.high !== state.high);
     state = { ...message, since: message.ready === state.ready ? state.since : Date.now() };
+    // Nothing more may come that would show the reason.
+    if (!message.ready) setTimeout(() => $("notice").hidden && show(), 6100);
     station.listeners = Math.max(station.listeners, message.listeners);
     if (moved) {
       fall.clear();

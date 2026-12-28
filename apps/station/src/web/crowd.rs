@@ -321,7 +321,9 @@ impl Crowd {
                 if let Some(now) = &mut seat.now {
                     now.look = wish.look.clone();
                 }
-                if problem == Obstacle::Outside && since.elapsed() < PATIENCE {
+                // Without a picture nobody knows yet what the radio receives.
+                let may_come = self.row.is_none() || since.elapsed() < PATIENCE;
+                if problem == Obstacle::Outside && may_come {
                     seat.next = Some((wish, since));
                     return;
                 }
