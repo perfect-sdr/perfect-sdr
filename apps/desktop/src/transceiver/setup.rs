@@ -60,24 +60,31 @@ pub fn ways() -> Vec<&'static str> {
 }
 
 /// Where a person can put files for radios that the app does not know, see `crates/rig/src/radios/README.md`.
-fn folder() -> Option<PathBuf> {
+pub(super) fn folder() -> Option<PathBuf> {
     Some(config::folder()?.join("radios"))
 }
 
 /// Own files that were read last, from which folder and when.
 type Read = (Option<PathBuf>, Instant, Vec<Arc<Definition>>);
 
-/// The radios of the files in the own folder.
+thread_local! {
+    static READ: RefCell<Option<Read>> = const { RefCell::new(None) };
+}
+
+/// A file has changed, so they are read again.
+pub(super) fn forget_models() {
+    READ.set(None);
+}
+
+/// The radios of the files in the own folder, and then of those from the website.
 fn own_models() -> Vec<Arc<Definition>> {
-    thread_local! {
-        static READ: RefCell<Option<Read>> = const { RefCell::new(None) };
-    }
     READ.with_borrow_mut(|read| {
         let folder = folder();
         let fresh = |r: &Read| r.0 == folder && r.1.elapsed() < Duration::from_secs(3);
         if !read.as_ref().is_some_and(fresh) {
             let there = folder.as_ref().filter(|f| f.is_dir());
-            let (found, _) = there.map(|f| rig::definitions_in(f)).unwrap_or_default();
+            let (mut found, _) = there.map(|f| rig::definitions_in(f)).unwrap_or_default();
+            found.extend(super::tools::web::models());
             *read = Some((folder, Instant::now(), found));
         }
         read.as_ref().map(|r| r.2.clone()).unwrap_or_default()

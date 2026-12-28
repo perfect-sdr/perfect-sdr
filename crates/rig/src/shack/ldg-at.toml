@@ -1,0 +1,44 @@
+# LDG AT-600ProII and AT-1000ProII, at the jack for the meter: 3.3 V or 5 V, not RS-232. It says nothing by itself.
+maker = "LDG"
+name = "AT-600ProII, AT-1000ProII"
+manual = "https://ldgelectronics.com/"
+kind = "tuner"
+baud = [38400]
+pause = 250
+
+[value.antenna]
+[value.result]
+label = "Last tuning"
+options = [["T", "Good, SWR below 1.5"], ["M", "Fair, SWR up to 3"], ["F", "Failed"]]
+[value.way]
+label = "Works"
+options = [["P", "Bypassed"], ["M", "By hand"], ["A", "By itself"]]
+
+[action.tune]
+send = [" ", "T"]
+answer = "{result:1}"
+wait = 15
+transmits = true
+[action.full]
+label = "Tune from the beginning"
+send = [" ", "F"]
+answer = "{result:1}"
+wait = 30
+transmits = true
+[action.other]
+label = "Other antenna"
+send = [" ", "A"]
+answer = "{antenna:1}"
+[action.auto]
+label = "Tune by itself"
+send = [" ", "C"]
+answer = "{way:1}"
+transmits = true
+[action.manual]
+label = "Tune by hand"
+send = [" ", "M"]
+answer = "{way:1}"
+[action.bypass]
+label = "Bypass the tuner"
+send = [" ", "P"]
+answer = "{way:1}"

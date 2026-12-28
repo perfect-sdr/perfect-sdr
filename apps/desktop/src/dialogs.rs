@@ -1425,6 +1425,7 @@ dim(crate::phone::KINDS)
             crate::bands::SOUND => crate::bands::SOUNDS,
             crate::favorites::ORDER => crate::favorites::ORDERS,
             crate::favorites::SIZE => crate::favorites::SIZES,
+            _ if let Some(all) = transceiver::tools::entries(name) => return all,
             "AGC" => &["Off", "Fast", "Medium", "Slow"],
             "Hours ahead" => crate::sat::tables::AHEAD,
             "Band" => &["All", "HF", "2 m", "70 cm", "Other"],

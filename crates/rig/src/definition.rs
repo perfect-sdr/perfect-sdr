@@ -790,7 +790,7 @@ fn merge(base: &mut Table, over: Table) {
     }
 }
 
-type Files = BTreeMap<String, String>;
+pub(crate) type Files = BTreeMap<String, String>;
 
 /// The content of a file together with the family it belongs to.
 fn whole(id: &str, files: &Files, depth: usize) -> Read<Table> {
@@ -835,7 +835,7 @@ fn whole(id: &str, files: &Files, depth: usize) -> Read<Table> {
 }
 
 impl Definition {
-    fn read(id: &str, files: &Files) -> Read<Self> {
+    pub(crate) fn read(id: &str, files: &Files) -> Read<Self> {
         let table = whole(id, files, 0)?;
         let mut r = Reader {
             table: &table,
@@ -1100,7 +1100,7 @@ macro_rules! files {
 
 include!("radios/list.rs");
 
-fn built_in() -> Files {
+pub(crate) fn built_in() -> Files {
     FILES
         .iter()
         .map(|(id, text)| (id.to_string(), text.to_string()))

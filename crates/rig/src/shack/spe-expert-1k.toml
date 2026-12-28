@@ -1,0 +1,82 @@
+# SPE Expert 1K-FA, Communication Protocol Specifications. The larger ones speak another language.
+maker = "SPE"
+name = "Expert 1K-FA"
+manual = "https://www.linear-amplifier.com/"
+kind = "amplifier"
+baud = [9600]
+frame = "spe"
+pause = 150
+
+[[read]]
+ask = "81"
+bytes = [
+    { name = "tuning", at = 1, mask = 1 },
+    { name = "operate", at = 1, shift = 1, mask = 1 },
+    { name = "sending", at = 1, shift = 2, mask = 1 },
+    { name = "alarm", at = 1, shift = 3, mask = 1 },
+    { name = "full", at = 1, shift = 4, mask = 1 },
+    { name = "band", at = 14, shift = 4, mask = 15 },
+    { name = "antenna", at = 18, mask = 15 },
+    { name = "swr", at = 19, size = 2 },
+    { name = "temperature", at = 21 },
+    { name = "power", at = 22, size = 2 },
+    { name = "volts", at = 26, size = 2 },
+    { name = "amps", at = 28, size = 2 },
+]
+
+[value.operate]
+options = [["0", "Standby"], ["1", "Operate"]]
+[value.full]
+label = "Power level"
+options = [["0", "Half"], ["1", "Full"]]
+[value.sending]
+label = "Transmits"
+options = [["0", "No"], ["1", "Yes"]]
+[value.tuning]
+options = [["0", "No"], ["1", "Yes"]]
+[value.alarm]
+label = "Alarm"
+none = "0"
+options = [["1", "Look at its display"]]
+[value.band]
+options = [["0", "160 m"], ["1", "80 m"], ["2", "40 m"], ["3", "30 m"], ["4", "20 m"], ["5", "17 m"], ["6", "15 m"], ["7", "12 m"], ["8", "10 m"], ["9", "6 m"]]
+[value.antenna]
+none = "4"
+options = [["0", "1"], ["1", "2"], ["2", "3"], ["3", "4"]]
+[value.swr]
+scale = 0.01
+none = "0"
+except = "operate"
+[value.temperature]
+unit = "°C"
+[value.power]
+unit = "W"
+scale = 0.1
+[value.volts]
+unit = "V"
+scale = 0.1
+only = "operate"
+[value.amps]
+unit = "A"
+scale = 0.1
+only = "operate"
+
+# Its keys. The one for operate goes back and forth.
+[action.operate]
+label = "Operate or standby"
+send = "10 1C"
+[action.tune]
+send = "10 34"
+transmits = true
+[action.other]
+label = "Next antenna"
+send = "10 2B"
+[action.input]
+label = "Next input"
+send = "10 28"
+[action.level]
+label = "Half or full power"
+send = "10 1A"
+[action.off]
+label = "Switch off"
+send = "10 18"

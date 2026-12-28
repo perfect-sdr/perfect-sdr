@@ -447,6 +447,9 @@ impl Station {
         for (name, instead) in [
             ("Server address", "(server)"),
             (transceiver::ADDRESS, "(transceiver)"),
+            (transceiver::tools::devices::SLOTS[0].address, "(device)"),
+            (transceiver::tools::devices::SLOTS[1].address, "(device)"),
+            (transceiver::tools::devices::SLOTS[2].address, "(device)"),
         ] {
             add(host(self.text(name).trim()).unwrap_or_default(), instead);
         }

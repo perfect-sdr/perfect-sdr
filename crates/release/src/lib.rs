@@ -15,6 +15,8 @@ use serde_json::Value;
 use ureq::Agent;
 
 mod signature;
+#[cfg(any(test, feature = "trial"))]
+pub mod trial;
 
 pub use signature::Signers;
 
@@ -563,7 +565,7 @@ mod tests {
         assert!(try_it(&wrong).0.is_err());
 
         // A version that knows a key wants a signature, whatever GitHub says about the file.
-        let signer = signature::tests::Signer::new();
+        let signer = trial::Signer::new();
         let signers = signer.signers();
         let list = |version: &str, sum: &str| {
             let text = signer.list(version, &good.name, sum);

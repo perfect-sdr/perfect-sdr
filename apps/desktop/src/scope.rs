@@ -282,6 +282,8 @@ pub struct Writing {
 pub struct Air {
     /// Added to the frequencies at the radio to get those that are sent, in Hz.
     pub offset: f64,
+    /// Higher frequencies arrive lower: those that are sent are the offset less those at the radio.
+    pub turned: bool,
     /// Takes the place of the usual band plan: from and to at the radio in Hz, and the use.
     pub parts: Vec<(f64, f64, &'static str)>,
     /// A level that is marked with a line and a name.
@@ -1027,8 +1029,14 @@ impl Scope {
             .unwrap_or(5e6);
         let low = look.center - look.span / 2.0;
         let offset = look.air.as_ref().map_or(look.shifted.0, |a| a.offset);
-        let ticks: Vec<f64> = (((low + offset) / step).ceil() as i64..)
-            .map(|n| n as f64 * step - offset)
+        let turned = look.air.as_ref().is_some_and(|a| a.turned);
+        let sent = move |f: f64| if turned { offset - f } else { f + offset };
+        let first = match turned {
+            true => -((offset - low) / step).floor(),
+            false => ((low + offset) / step).ceil(),
+        };
+        let ticks: Vec<f64> = (first as i64..)
+            .map(|n| n as f64 * step + if turned { offset } else { -offset })
             .take_while(|f| *f < low + look.span)
             .collect();
         for f in ticks.iter().filter(|_| look.grid) {
@@ -1281,7 +1289,7 @@ impl Scope {
             if x > GUTTER + half && x < right - half {
                 pen.text_as(
                     writing,
-                    &format!("{:.decimals$}", (f + offset) / 1e6),
+                    &format!("{:.decimals$}", sent(*f) / 1e6),
                     x,
                     spectrum + 15.0,
                     TextAlign::Center,
@@ -1470,7 +1478,7 @@ impl Scope {
                 let hz = self
                     .frequency_at(pointer, look.center, look.span)
                     .map_or(look.center, |f| f.0);
-                let mut text = format!("{:.4}", (hz + offset) / 1e6);
+                let mut text = format!("{:.4}", sent(hz) / 1e6);
                 if y < spectrum {
                     text += &format!("   {:.0} {}", highest - y / spectrum * range, look.unit);
                 } else if y > below && !look.relief {

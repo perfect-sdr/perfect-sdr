@@ -1,0 +1,94 @@
+# Elecraft KPA1500 Programmer's Reference
+maker = "Elecraft"
+name = "KPA1500"
+manual = "https://ftp.elecraft.com/KPA1500/Manuals%20Downloads/"
+kind = "amplifier"
+baud = [230400, 115200, 57600, 38400, 19200, 9600, 4800]
+port = 1500
+wake = ";"
+pause = 40
+
+[[read]]
+ask = "^OS;"
+answer = "^OS{operate:1};"
+[[read]]
+ask = "^WS;"
+answer = "^WS{power} {swr};"
+[[read]]
+ask = "^TM;"
+answer = "^TM{temperature};"
+[[read]]
+ask = "^VI;"
+answer = "^VI{volts} {amps};"
+[[read]]
+ask = "^FL;"
+answer = "^FL{fault};"
+[[read]]
+ask = "^BN;"
+answer = "^BN{band};"
+[[read]]
+ask = "^AN;"
+answer = "^AN{antenna:1};"
+[[read]]
+ask = "^AI;"
+answer = "^AI{inline:1};"
+[[read]]
+ask = "^TP;"
+answer = "^TP{tuning:1};"
+
+[value.operate]
+options = [["0", "Standby"], ["1", "Operate"]]
+[value.power]
+unit = "W"
+[value.swr]
+scale = 0.1
+none = "000"
+[value.temperature]
+unit = "°C"
+[value.volts]
+unit = "V"
+scale = 0.1
+[value.amps]
+unit = "A"
+[value.fault]
+none = "00"
+[value.band]
+options = [["00", "160 m"], ["01", "80 m"], ["02", "60 m"], ["03", "40 m"], ["04", "30 m"], ["05", "20 m"], ["06", "17 m"], ["07", "15 m"], ["08", "12 m"], ["09", "10 m"], ["10", "6 m"]]
+
+[value.antenna]
+[value.inline]
+label = "Antenna tuner"
+options = [["0", "Bypassed"], ["1", "In use"]]
+[value.tuning]
+options = [["0", "No"], ["1", "Yes"]]
+
+[action.operate]
+send = "^OS1;"
+[action.standby]
+send = "^OS0;"
+[action.clear]
+label = "Clear the fault"
+send = "^FLC;"
+[action.band]
+send = "^BN{band};"
+bands = { "160 m" = "00", "80 m" = "01", "60 m" = "02", "40 m" = "03", "30 m" = "04", "20 m" = "05", "17 m" = "06", "15 m" = "07", "12 m" = "08", "10 m" = "09", "6 m" = "10" }
+[action.off]
+label = "Switch off"
+send = "^ON0;"
+[action.antenna]
+send = "^AN{v};"
+choices = [["1", "Antenna 1"], ["2", "Antenna 2"]]
+[action.tune]
+send = "^FT;"
+transmits = true
+[action.cancel]
+label = "End tuning"
+send = "^FE;"
+[action.inline]
+label = "Use the tuner"
+send = "^AI1;"
+[action.bypass]
+label = "Bypass the tuner"
+send = "^AI0;"
+[action.frequency]
+send = "^FR{khz:5};"

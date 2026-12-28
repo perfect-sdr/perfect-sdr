@@ -1263,6 +1263,10 @@ impl Station {
                 .chain(self.tape_functions())
                 .map(|(name, help, run)| Function::new(name, "Recordings", help, Kind::Do, run)),
         );
+        let tools = self.tool_functions().into_iter();
+        all.extend(tools.map(|(name, help, run)| {
+            Function::new(name, "Transceiver, Tools", help, Kind::Do, run)
+        }));
 
         // Whatever programs can set and has not been found yet.
         all.extend(switches().map(|name| match name {

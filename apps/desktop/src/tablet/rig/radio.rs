@@ -24,7 +24,7 @@ use crate::words::prelude::*;
 const PHONE_SIDES: f32 = 16.0;
 
 /// Puts parts below each other in so many columns, each where there is most room. They come with about how high they are.
-fn flow(parts: Vec<(f32, AnyElement)>, count: usize) -> Div {
+pub(super) fn flow(parts: Vec<(f32, AnyElement)>, count: usize) -> Div {
     let mut columns: Vec<(f32, Vec<AnyElement>)> = (0..count).map(|_| (0.0, Vec::new())).collect();
     for (height, part) in parts {
         let shortest = columns.iter_mut().min_by(|a, b| a.0.total_cmp(&b.0));

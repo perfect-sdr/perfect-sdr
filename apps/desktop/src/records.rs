@@ -466,6 +466,8 @@ pub enum FileWish {
     /// For band layouts and memories, see `picked.rs`.
     Read(crate::picked::Picked),
     Write(crate::picked::Saved),
+    /// A WAV file for the voice messages.
+    VoiceMessage,
 }
 
 /// What a question in the middle of the window is about.
@@ -1203,6 +1205,7 @@ impl Station {
             | FileWish::Colors
             | FileWish::PictureToSend
             | FileWish::TextToSend
+            | FileWish::VoiceMessage
             | FileWish::LoadMacros
             | FileWish::RadioMacros
             | FileWish::Read(_)
@@ -1325,6 +1328,7 @@ impl Station {
                 let result = self.use_text_file(&path);
                 self.or_say(result);
             }
+            FileWish::VoiceMessage => self.voice_chosen(&path),
             FileWish::SyncFolder => self.use_sync_folder(&path),
             FileWish::Colors => {
                 let result = self.open_colors(&path);
@@ -1430,6 +1434,7 @@ impl Station {
             | FileWish::OrbitFile
             | FileWish::Tqsl
             | FileWish::TextToSend
+            | FileWish::VoiceMessage
             | FileWish::Template => {
                 let plays = matches!(wish, FileWish::Recording);
                 let prompt = match wish {
@@ -1437,6 +1442,7 @@ impl Station {
                     FileWish::TextToSend => "Use this text",
                     FileWish::Template => "Load",
                     FileWish::Tqsl => "Use this program",
+                    FileWish::VoiceMessage => "Use this file",
                     FileWish::OrbitFile => "Add file",
                     _ => "Use this picture",
                 };
@@ -1464,6 +1470,9 @@ impl Station {
                                 Some(path) if wish == FileWish::PictureToSend => {
                                     let result = this.picture_to_send(path);
                                     this.or_say(result);
+                                }
+                                Some(path) if wish == FileWish::VoiceMessage => {
+                                    this.voice_chosen(path);
                                 }
                                 Some(path) if wish == FileWish::TextToSend => {
                                     let result = this.use_text_file(path);

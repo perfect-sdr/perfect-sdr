@@ -1,0 +1,29 @@
+# 4O3A Antenna Genius TCP/IP API. The commands are for port A of the switch.
+maker = "4O3A"
+name = "Antenna Genius"
+manual = "https://github.com/4o3a/genius-api-docs/wiki/Antenna-Genius-TCPIP-API"
+kind = "switch"
+port = 9007
+pause = 40
+
+[[read]]
+ask = "C1|port get 1\r"
+answer = "|port 1 auto={_} source={source} band={_} rxant={antenna} txant={sends_on} tx={_} inhibit={inhibit:1}"
+
+[value.antenna]
+none = "0"
+[value.sends_on]
+label = "Transmits on antenna"
+none = "0"
+[value.source]
+label = "Chosen by"
+[value.inhibit]
+label = "Transmitting locked"
+options = [["0", "No"], ["1", "Yes"]]
+
+[action.antenna]
+send = "C2|port set 1 auto=0 source=MANUAL rxant={v} txant={v}\r"
+choices = [["1", "Antenna 1"], ["2", "Antenna 2"], ["3", "Antenna 3"], ["4", "Antenna 4"], ["5", "Antenna 5"], ["6", "Antenna 6"], ["7", "Antenna 7"], ["8", "Antenna 8"]]
+[action.auto]
+label = "Choose by itself"
+send = "C3|port set 1 auto=1 source=AUTO\r"

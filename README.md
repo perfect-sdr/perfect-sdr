@@ -461,6 +461,19 @@ made-up one, and in lines of JSON for scripts. Without a transceiver, programs c
 serial port with a keyer or a rotator on the network. All of it is off at first and only reachable from the same computer, and programs
 transmit only while Allow transmitting is on.
 
+Tools is for what you do now and then. Everything that transmits needs Allow transmitting.
+
+- **Tune**: a weak carrier for an amplifier or an antenna tuner, with power and SWR beside it. It ends by itself, and power and mode are
+  as before.
+- **Sweep and search**: the radio steps through a band and draws a picture of it with its S meter, or stops where it hears a signal.
+  Works with every radio that tells how strong a signal is, also without an SDR.
+- **Voice messages**: 12 of them, from the microphone or a WAV file, repeated until somebody answers. The memories in the radio too.
+- **D-STAR**: callsigns, repeaters, the message, and a list of who was heard, for the Icoms that have it.
+- **Beside the radio**: antenna tuners of Elecraft and LDG, amplifiers of Elecraft and SPE, and the Antenna Genius. They follow the band
+  of the radio, and the antenna is chosen by band.
+- **SDR at the IF output**: the receiver stays at the IF, the picture shows the band around the radio, and tuning one tunes the other.
+- **Radio files**: write a file for a radio that is missing, line by line, and try each line with the radio.
+
 These are the ways to your radio:
 
 - **USB or serial cable**: Icom, Kenwood, Yaesu, Elecraft, Xiegu, Ten-Tec and others, more than 160 models. Choose the model and the

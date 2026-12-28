@@ -23,6 +23,7 @@ pub mod second;
 pub mod send;
 pub mod serve;
 pub mod setup;
+pub mod tools;
 
 pub use help::HELP;
 use std::path::PathBuf;
@@ -42,7 +43,14 @@ use crate::words::prelude::*;
 pub const SWITCH: &str = "Transceiver";
 /// The open page of the Transceiver screen.
 pub const PAGE: &str = "Transceiver page";
-pub const PAGES: &[&str] = &["Radio", "Menu", "Macros", "Connections", "Programs"];
+pub const PAGES: &[&str] = &[
+    "Radio",
+    "Menu",
+    "Macros",
+    "Tools",
+    "Connections",
+    "Programs",
+];
 pub const WAY: &str = "Transceiver connection";
 pub const HAMLIB: &str = "Hamlib";
 pub const ICOM: &str = "Icom network";
@@ -296,8 +304,13 @@ impl Station {
             return;
         }
         // The satellite decides where it is, or the receiver listens elsewhere, or to the radio itself, see
-        // `sound_card.rs`.
-        if self.is_tuned_by_satellite() || self.holds_transceiver() || self.hears_transceiver() {
+        // `sound_card.rs`, or a tool moves the radio.
+        if self.is_tuned_by_satellite()
+            || self.holds_transceiver()
+            || self.hears_transceiver()
+            || self.roams()
+            || self.is_at_if()
+        {
             self.transceiver.follower = Follower::default();
             return;
         }

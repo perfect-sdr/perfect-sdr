@@ -297,6 +297,20 @@ page = "features/transceiver"
 
 [[feature]]
 group = "On the air"
+name = "Tools for the transceiver"
+proven = false
+about = "Tuning, sweep, search, voice messages and D-STAR were only tried with a made-up transceiver."
+page = "features/transceiver"
+
+[[feature]]
+group = "On the air"
+name = "Tuners, amplifiers and antenna switches"
+proven = false
+about = "What the devices say is from their manuals. None of them was connected yet."
+page = "features/transceiver"
+
+[[feature]]
+group = "On the air"
 name = "Other programs use the transceiver"
 proven = false
 about = "Only tried with the tools of Hamlib and a made-up radio."

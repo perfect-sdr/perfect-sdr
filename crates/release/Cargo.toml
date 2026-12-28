@@ -5,6 +5,10 @@ edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+# A signer for the tests of others.
+trial = []
+
 [dependencies]
 base64.workspace = true
 ring.workspace = true

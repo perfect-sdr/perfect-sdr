@@ -1035,6 +1035,8 @@ pub struct Station {
     pub programs: transceiver::serve::Programs,
     pub bands: crate::bands::Bands,
     pub favorites: crate::favorites::Favorites,
+    /// Tuning up, looking over a band, messages and more, see `transceiver/tools.rs`.
+    pub tools: transceiver::tools::Tools,
     /// What turns the antenna, see `rotor.rs`.
     pub antenna: rotor::Antenna,
     /// The other rotators, other programs that turn the antenna, and how the Rotator screen looks.
@@ -1379,6 +1381,8 @@ impl Station {
             .chain(crate::favorites::texts())
             .chain(crate::tapes::TYPED.map(|name| (name, String::new())))
             .chain([(crate::recorder::REMARK, String::new())])
+            .chain(transceiver::tools::TEXTS.map(|(name, text)| (name, text.into())))
+            .chain([(transceiver::tools::NOTED.0, String::new())])
             .collect(),
             opens_full: crate::windows::starts_full(&start.config),
             whole_screen: start.whole_screen,
@@ -1537,6 +1541,7 @@ impl Station {
             .chain(transceiver::serve::OPTIONS)
             .chain(crate::bands::OPTIONS)
             .chain(crate::favorites::OPTIONS)
+            .chain(transceiver::tools::OPTIONS)
             .chain(crate::digital::OPTIONS)
             .chain(crate::keys::wheel::STEPS)
             .chain(crate::recorder::OPTIONS)
@@ -1576,6 +1581,7 @@ impl Station {
             programs: Default::default(),
             bands: Default::default(),
             favorites: Default::default(),
+            tools: Default::default(),
             antenna: Default::default(),
             rotators: Default::default(),
             others: Default::default(),
@@ -1863,6 +1869,7 @@ impl Station {
         self.follow_programs();
         self.follow_bands();
         self.follow_favorites();
+        self.at(At::On(Screen::Receive), Self::follow_tools);
         self.follow_rotator();
         self.follow_keys(cx);
         self.follow_knobs(cx);
@@ -4016,6 +4023,7 @@ impl Station {
                         cluster::CALL | cluster::COMMENT | cluster::deeds::QSX => {
                             self.send_typed_spot()
                         }
+                        transceiver::tools::files::LINE => self.add_radio_line(),
                         cluster::LINE => self.send_typed_line(),
                         crate::sat::maps::AT => self.go_to_typed_time(),
                         _ if together::FIELDS.contains(&field) => self.add_typed_station(),
@@ -4118,6 +4126,9 @@ impl Station {
         let pressed = event.keystroke.key.as_str();
         if pressed == "escape" && self.is_ft8_sending() {
             return self.stop_ft8();
+        }
+        if self.key_ends_voice(pressed) {
+            return;
         }
         if pressed == "escape" && (self.has_outgoing() || self.macro_waits().is_some()) {
             return self.stop_outgoing();

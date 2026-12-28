@@ -43,6 +43,7 @@ mod recordings;
 mod remote;
 mod rig_macros;
 mod rig_screen;
+mod rig_tools;
 mod rotator;
 mod sat_alarms;
 mod sat_lists;

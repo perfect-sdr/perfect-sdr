@@ -1695,6 +1695,35 @@ const TOOLS: &[Tool] = &[
         ],
     ),
     tool(
+        "transceiver_tools",
+        false,
+        "What one does with the transceiver now and then: a carrier for tuning, a picture of a band from its S meter, a search \
+         for signals, voice messages, D-STAR, tuners, amplifiers and antenna switches beside it, and the files that describe \
+         radios. Choose with set, such as Tuning power, Range to look through, Stop at, Send again after, Tuner model, Connect \
+         devices, Receiver at the IF output. What transmits works only after the person has switched on Allow transmitting in \
+         the app, which no program can do.",
+        &[
+            ("action", "string", transceiver::tools::ACTIONS),
+            (
+                "number",
+                "number",
+                "Of a voice message, or 1 tuner, 2 amplifier, 3 antenna switch",
+            ),
+            ("name", "string", "As the action needs it"),
+            ("text", "string", "As the action needs it"),
+            (
+                "choice",
+                "string",
+                "One of the choices of an action of a device",
+            ),
+            (
+                "frequency_hz",
+                "number",
+                "For the actions that need a frequency",
+            ),
+        ],
+    ),
+    tool(
         "rotator",
         false,
         "Turns the antenna with a rotator, and everything else of the Rotator screen. Set it up with set: Rotator type, \
@@ -1823,7 +1852,7 @@ const CHANGED_CONTACT: &[(&str, &str, &str)] = contact_arguments!(
 );
 
 /// The switches that are off at the start; [`ON`] has the others.
-const OFF: [&str; 119] = [
+const OFF: [&str; 127] = [
     crate::digital::history::REPORT,
     crate::digital::alarms::OWN,
     crate::digital::alarms::COUNTRIES,
@@ -1879,6 +1908,14 @@ const OFF: [&str; 119] = [
     transceiver::keyer::PADDLE_TONE,
     transceiver::keyer::FSK_ON_KEY,
     transceiver::keyer::FSK_REVERSED,
+    transceiver::tools::SWITCHES[0],
+    transceiver::tools::SWITCHES[1],
+    transceiver::tools::SWITCHES[2],
+    transceiver::tools::SWITCHES[3],
+    transceiver::tools::SWITCHES[4],
+    transceiver::tools::SWITCHES[5],
+    transceiver::tools::SWITCHES[6],
+    transceiver::tools::SWITCHES[7],
     crate::rotor::SWITCH,
     crate::rotor::FOLLOW,
     crate::rotor::PARK_AFTER,
@@ -2166,7 +2203,7 @@ pub fn run(
                     | "satellite_radio" | "satellite_alarms" | "rotator" => {
                         At::On(Screen::Satellites)
                     }
-                    "transceiver" => At::On(Screen::Receive),
+                    "transceiver" | "transceiver_tools" => At::On(Screen::Receive),
                     "digital" | "macros" => At::On(s.digital_place()),
                     _ => At::Main,
                 };
@@ -2829,6 +2866,16 @@ impl Station {
             "programs" => {
                 let (action, way) = (given.text("action")?, given.text("way")?);
                 return self.programs_command(action.as_deref(), way.as_deref());
+            }
+            "transceiver_tools" => {
+                return self.tools_command(transceiver::tools::Wish {
+                    action: given.text("action")?,
+                    number: given.whole("number")?,
+                    name: given.text("name")?,
+                    text: given.text("text")?,
+                    choice: given.text("choice")?,
+                    hz: given.number("frequency_hz")?,
+                });
             }
             "rotator" => {
                 return self.rotator_command(given);

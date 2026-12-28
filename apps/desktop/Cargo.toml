@@ -80,4 +80,5 @@ gpui_renderer_wgpu.workspace = true
 
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }
+perfect-sdr-release = { workspace = true, features = ["trial"] }
 tungstenite.workspace = true

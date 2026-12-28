@@ -386,6 +386,9 @@ impl Station {
 
     /// The frequency a receiver is on, for the logbook: before the converter.
     pub fn on_air(&self, rx: &Receiver) -> f64 {
+        if let Some(hz) = self.if_on_air(rx) {
+            return hz;
+        }
         match self.is_on_qo100() {
             true if self.is_on_transponder(rx) => rx.frequency + self.converter(),
             true => rx.frequency,
@@ -411,6 +414,9 @@ impl Station {
 
     /// What is added to the frequency of a receiver when it is shown: on the QO-100 screen the converter.
     pub fn shown_offset(&self, rx: &Receiver) -> f64 {
+        if let Some(hz) = self.if_on_air(rx) {
+            return hz - rx.frequency;
+        }
         match self.shows_qo100() && self.is_on_transponder(rx) {
             true => self.converter(),
             false if self.place() == Screen::Satellites => self.taken_off(rx.frequency),
@@ -430,6 +436,9 @@ impl Station {
     /// Where a frequency on the air arrives at the radio. Those of the followed satellite pass its converter, all others
     /// the transverter if there is one.
     pub fn at_radio(&self, hz: f64) -> f64 {
+        if let Some(hz) = self.at_if(hz) {
+            return hz;
+        }
         match self.is_on_qo100() {
             true if (10_400e6..=10_600e6).contains(&hz) => hz - self.converter(),
             true => hz,
@@ -453,10 +462,19 @@ impl Station {
 
     /// How the transponder is drawn, on its own screen while the radio is there.
     pub fn air(&self, radio: &Radio) -> Option<Air> {
+        if let Some((offset, turned)) = self.if_offset(radio.device) {
+            return Some(Air {
+                offset,
+                turned,
+                parts: Vec::new(),
+                limit: None,
+            });
+        }
         let converter = self.converter();
         if converter != 0.0 && self.place() == Screen::Satellites && !self.is_on_qo100() {
             let here = self.receiver().is_some_and(|r| r.device == radio.device);
             return here.then(|| Air {
+                turned: false,
                 offset: converter,
                 parts: Vec::new(),
                 limit: None,
@@ -477,6 +495,7 @@ impl Station {
             .and_then(|hz| radio.scope.borrow().level(hz - 1e3, hz + 1e3));
         Some(Air {
             offset,
+            turned: false,
             parts: plan()
                 .iter()
                 .map(|p| (p.from - offset, p.to - offset, p.name))

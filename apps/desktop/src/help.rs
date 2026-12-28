@@ -1680,6 +1680,7 @@ static BY_KEY: LazyLock<HashMap<&str, &str>> = LazyLock::new(|| {
         crate::knobs::HELP,
         crate::recorder::HELP,
         crate::tapes::HELP,
+        crate::transceiver::tools::HELP,
         crate::recorder::HELP,
         crate::tapes::HELP,
     ];

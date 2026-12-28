@@ -766,7 +766,7 @@ impl Station {
             },
             plan: self.band_parts(center - span / 2.0, center + span / 2.0),
             unit: if radio.is_sample() { "dBm" } else { "dB" },
-            band_plan: self.has_band_plan() && !small,
+            band_plan: self.has_band_plan() && !small && self.if_offset(device).is_none(),
             level_scale: self.is_on("Level scale") && !small,
             range: match self.option("Level range") {
                 "60 dB" => 60.0,

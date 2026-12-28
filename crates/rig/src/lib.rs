@@ -28,10 +28,12 @@ mod pretend;
 mod rigctld;
 mod scope;
 mod scripted;
+pub mod shack;
 mod trace;
 mod tuning;
 mod winkey;
 mod wire;
+pub mod workshop;
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -175,6 +177,8 @@ pub struct Status {
     pub mode: Option<RadioMode>,
     /// Strength of the signal in dB above S9.
     pub level: Option<f32>,
+    /// How often the signal was measured since it was connected.
+    pub rounds: u64,
     /// False while something was asked for that the values above do not show yet.
     pub settled: bool,
     /// The radio transmits, no matter who has keyed it.
@@ -778,6 +782,7 @@ struct Worker {
     fresh: bool,
     /// Whether one round with the meters is done.
     complete: bool,
+    rounds: u64,
     sending: bool,
     values: BTreeMap<String, f64>,
 }
@@ -840,6 +845,7 @@ impl Worker {
             mode: None,
             fresh: false,
             complete: false,
+            rounds: 0,
             sending: false,
             values: BTreeMap::new(),
         }
@@ -931,6 +937,7 @@ impl Worker {
             frequency: self.frequency,
             mode: self.mode.clone(),
             level: self.values.get("s").map(|s| *s as f32),
+            rounds: self.rounds,
             // Something may have been asked for in the meantime.
             settled: self.fresh && shared.orders.is_empty(),
             sending: self.sending || self.keyed.is_some(),
@@ -1231,6 +1238,7 @@ impl Worker {
                     self.read("busy")?;
                 }
                 self.complete = true;
+                self.rounds += 1;
                 self.step = Step::Controls;
             }
             Step::Controls => {

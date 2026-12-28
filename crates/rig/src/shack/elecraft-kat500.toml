@@ -1,0 +1,60 @@
+# Elecraft KAT500 Serial Command Reference
+maker = "Elecraft"
+name = "KAT500"
+manual = "https://ftp.elecraft.com/KAT500/Manuals%20Downloads/"
+kind = "tuner"
+baud = [38400, 19200, 9600, 4800]
+wake = ";;;"
+pause = 40
+
+[[read]]
+ask = "AN;"
+answer = "AN{antenna:1};"
+[[read]]
+ask = "MD;"
+answer = "MD{way:1};"
+[[read]]
+ask = "TP;"
+answer = "TP{tuning:1};"
+[[read]]
+ask = "VSWR;"
+answer = "VSWR {swr};"
+[[read]]
+ask = "FLT;"
+answer = "FLT{fault:1};"
+
+[value.antenna]
+[value.way]
+label = "Works"
+options = [["B", "Bypassed"], ["M", "By hand"], ["A", "By itself"]]
+[value.tuning]
+options = [["0", "No"], ["1", "Yes"]]
+[value.swr]
+[value.fault]
+none = "0"
+options = [["1", "No match found"], ["2", "Too much power for tuning"], ["3", "Too much power for the relays"], ["4", "The SWR is too high"]]
+
+[action.tune]
+send = "T;"
+transmits = true
+[action.cancel]
+label = "End tuning"
+send = "CT;"
+[action.antenna]
+send = "AN{v};"
+choices = [["1", "Antenna 1"], ["2", "Antenna 2"], ["3", "Antenna 3"]]
+[action.auto]
+label = "Tune by itself"
+send = "MDA;"
+transmits = true
+[action.manual]
+label = "Tune by hand"
+send = "MDM;"
+[action.bypass]
+label = "Bypass the tuner"
+send = "MDB;"
+[action.clear]
+label = "Clear the fault"
+send = "FLTC;"
+[action.frequency]
+send = "F {khz:5};"

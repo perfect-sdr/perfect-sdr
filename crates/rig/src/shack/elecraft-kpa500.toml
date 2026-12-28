@@ -1,0 +1,61 @@
+# Elecraft KPA500 Programmer's Reference
+maker = "Elecraft"
+name = "KPA500"
+manual = "https://ftp.elecraft.com/KPA500/Manuals%20Downloads/"
+kind = "amplifier"
+baud = [38400, 19200, 9600, 4800]
+wake = ";"
+pause = 40
+
+[[read]]
+ask = "^OS;"
+answer = "^OS{operate:1};"
+[[read]]
+ask = "^WS;"
+answer = "^WS{power} {swr};"
+[[read]]
+ask = "^TM;"
+answer = "^TM{temperature};"
+[[read]]
+ask = "^VI;"
+answer = "^VI{volts} {amps};"
+[[read]]
+ask = "^FL;"
+answer = "^FL{fault};"
+[[read]]
+ask = "^BN;"
+answer = "^BN{band};"
+
+[value.operate]
+options = [["0", "Standby"], ["1", "Operate"]]
+[value.power]
+unit = "W"
+[value.swr]
+scale = 0.1
+none = "000"
+[value.temperature]
+unit = "°C"
+[value.volts]
+unit = "V"
+scale = 0.1
+[value.amps]
+unit = "A"
+scale = 0.1
+[value.fault]
+none = "00"
+[value.band]
+options = [["00", "160 m"], ["01", "80 m"], ["02", "60 m"], ["03", "40 m"], ["04", "30 m"], ["05", "20 m"], ["06", "17 m"], ["07", "15 m"], ["08", "12 m"], ["09", "10 m"], ["10", "6 m"]]
+
+[action.operate]
+send = "^OS1;"
+[action.standby]
+send = "^OS0;"
+[action.clear]
+label = "Clear the fault"
+send = "^FLC;"
+[action.band]
+send = "^BN{band};"
+bands = { "160 m" = "00", "80 m" = "01", "60 m" = "02", "40 m" = "03", "30 m" = "04", "20 m" = "05", "17 m" = "06", "15 m" = "07", "12 m" = "08", "10 m" = "09", "6 m" = "10" }
+[action.off]
+label = "Switch off"
+send = "^ON0;"

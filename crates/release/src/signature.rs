@@ -14,11 +14,11 @@ use ring::signature::{ED25519, UnparsedPublicKey};
 /// End of the name of the list with the checksums.
 pub const ENDING: &str = "-signed.txt";
 /// What the signatures are for, so that one made with the same key for something else is of no use.
-const PURPOSE: &[u8] = b"perfect-sdr-update";
-const KIND: &[u8] = b"ssh-ed25519";
-const BEGIN: &str = "-----BEGIN SSH SIGNATURE-----";
-const END: &str = "-----END SSH SIGNATURE-----";
-const MAGIC: &[u8] = b"SSHSIG";
+pub(crate) const PURPOSE: &[u8] = b"perfect-sdr-update";
+pub(crate) const KIND: &[u8] = b"ssh-ed25519";
+pub(crate) const BEGIN: &str = "-----BEGIN SSH SIGNATURE-----";
+pub(crate) const END: &str = "-----END SSH SIGNATURE-----";
+pub(crate) const MAGIC: &[u8] = b"SSHSIG";
 
 /// The keys the app trusts. More than one while an old key is replaced.
 pub struct Signers(Vec<Vec<u8>>);
@@ -29,12 +29,12 @@ impl Signers {
         Self::parse(include_str!("../../../apps/desktop/assets/update-signers"))
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "trial"))]
     pub fn none() -> Self {
         Self(Vec::new())
     }
 
-    fn parse(text: &str) -> Self {
+    pub(crate) fn parse(text: &str) -> Self {
         let lines = text.lines().filter(|line| !line.starts_with('#'));
         let key = |line: &str| {
             let mut words = line.split_whitespace();
@@ -71,6 +71,13 @@ impl Signers {
             .find(|(_, name)| *name == download)
             .map(|(sum, _)| sum.to_string())
             .ok_or("the signature is for other downloads")
+    }
+
+    /// What stands above the signature, if one of them has signed it.
+    pub fn text<'a>(&self, signed: &'a str) -> Option<&'a str> {
+        let (text, signature) = signed.split_at(signed.find(BEGIN)?);
+        self.have_signed(text.as_bytes(), signature)?
+            .then_some(text)
     }
 
     /// The form is described in PROTOCOL.sshsig of OpenSSH. Nothing if it has another one.
@@ -114,7 +121,7 @@ fn part<'a>(rest: &mut &'a [u8]) -> Option<&'a [u8]> {
     Some(part)
 }
 
-fn put(to: &mut Vec<u8>, part: &[u8]) {
+pub(crate) fn put(to: &mut Vec<u8>, part: &[u8]) {
     to.extend((part.len() as u32).to_be_bytes());
     to.extend(part);
 }
@@ -126,9 +133,9 @@ fn public(mut blob: &[u8]) -> Option<&[u8]> {
 }
 
 #[cfg(test)]
-pub mod tests {
+mod tests {
     use super::*;
-    use ring::signature::{Ed25519KeyPair, KeyPair};
+    use crate::trial::Signer;
 
     /// Made with ssh-keygen and a key that was thrown away.
     const SIGNER: &str = r#"perfect-sdr namespaces="perfect-sdr-update" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKtPctLMY+ii0E5gTPZIB7rkmuu+zCTa3vkxjaJdiHU5"#;
@@ -142,48 +149,6 @@ tlca58rJhvtrztrDMjCKADx6tDkBJAN3LJwzPUTwA=\n\
 -----END SSH SIGNATURE-----\n\
 ";
     const SUM: &str = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08";
-
-    /// A key for tests, and lists it has signed for this purpose.
-    pub struct Signer(Ed25519KeyPair);
-
-    impl Signer {
-        pub fn new() -> Self {
-            Self(Ed25519KeyPair::from_seed_unchecked(&[7; 32]).unwrap())
-        }
-
-        fn key(&self) -> Vec<u8> {
-            let mut key = Vec::new();
-            put(&mut key, KIND);
-            put(&mut key, self.0.public_key().as_ref());
-            key
-        }
-
-        pub fn signers(&self) -> Signers {
-            Signers::parse(&format!("me ssh-ed25519 {}", STANDARD.encode(self.key())))
-        }
-
-        pub fn sign(&self, text: &str, purpose: &[u8]) -> String {
-            let hash = digest(&SHA512, text.as_bytes());
-            let mut message = MAGIC.to_vec();
-            for part in [purpose, b"", b"sha512", hash.as_ref()] {
-                put(&mut message, part);
-            }
-            let mut signature = Vec::new();
-            put(&mut signature, KIND);
-            put(&mut signature, self.0.sign(&message).as_ref());
-            let mut blob = MAGIC.to_vec();
-            blob.extend(1u32.to_be_bytes());
-            for part in [&self.key()[..], purpose, b"", b"sha512", &signature] {
-                put(&mut blob, part);
-            }
-            format!("{text}{BEGIN}\n{}\n{END}\n", STANDARD.encode(blob))
-        }
-
-        pub fn list(&self, version: &str, name: &str, sum: &str) -> String {
-            let text = format!("perfect-sdr v{version}\n{sum}  {name}\n");
-            self.sign(&text, PURPOSE)
-        }
-    }
 
     #[test]
     fn reads_what_ssh_keygen_writes() {
