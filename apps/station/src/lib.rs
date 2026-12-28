@@ -46,7 +46,7 @@ pub use rotator::LentRotator;
 use rotator::Mast;
 use users::Users;
 use web::Server;
-use web::crowd::Crowd;
+use web::shifts::Shifts;
 
 pub const VERSION: &str = env!("PERFECT_SDR_VERSION");
 
@@ -307,7 +307,7 @@ impl Hall {
     fn open(
         &self,
         name: RadioName,
-        crowd: Option<Crowd>,
+        crowd: Option<Shifts>,
         radio: impl FnOnce() -> Box<dyn room::Radio> + Send + 'static,
     ) {
         log::info!("Radio: {} ({})", name.name, name.id);

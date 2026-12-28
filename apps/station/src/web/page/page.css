@@ -56,6 +56,9 @@ select { height: 38px; border-radius: 10px; padding: 0 10px; font-size: 14px }
 #morse { max-height: 300px; overflow-y: auto }
 #morse button { display: block; width: 100% }
 #morse small { display: block }
+#hours { display: flex; align-items: flex-end; gap: 2px; height: 48px; margin: 8px 0 4px }
+#hours i { flex: 1; min-height: 1px; border-radius: 2px 2px 0 0; background: #e6c63c }
+#busy { margin: 0 0 6px; font-size: 12px }
 .letters { display: block; direction: rtl; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, monospace }
 #decodes button, #morse button { flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px; min-height: 48px }
 #decodes b, #morse b { font-weight: 500; font-size: 14px }
@@ -107,3 +110,13 @@ dl { display: grid; gap: 10px } dt { font-size: 13px } dd { margin: 0; color: #f
 @media (max-width: 860px) { .made { grid-template-columns: minmax(0, 1fr) } }
 .made #frequency { height: 40px; font-size: inherit; text-align: left; color: inherit }
 .widget #frequency { font-size: 32px }
+.note { margin: 0 12px 8px; padding: 10px 14px; border-radius: 10px; background: #2b2b2b; border-left: 3px solid #e6c63c }
+#next button { flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px; padding: 8px }
+#next small { color: #a3a3a3; font-size: 12px; text-align: left }
+#next .on b { color: #e6c63c }
+#write { display: flex; flex-direction: column; gap: 10px; margin-top: 8px }
+#write label { display: flex; flex-direction: column; gap: 4px; color: #a3a3a3 }
+#write input, #write textarea { font: inherit; color: #fff; background: #121212; border: 1px solid #3a3a3a; border-radius: 8px; padding: 8px; resize: vertical }
+#sent { margin: 0 }
+#bands small { display: block; font-size: 11px; color: #a3a3a3 }
+#bands [aria-disabled=true] { opacity: .6 }

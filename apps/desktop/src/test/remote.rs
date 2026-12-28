@@ -905,6 +905,25 @@ fn shows_what_the_station_has_recorded(cx: &mut TestAppContext) {
             s.texts.insert(crate::public_page::OUTSIDE, "443".into());
             let sites = "https://club.example/ 5, school.example".to_string();
             s.texts.insert(crate::public_page::SITES, sites);
+            // Without a name it is none, and one without times is for members.
+            s.page_typed(crate::public_page::EVENT);
+            for (name, times) in [("Sunday net", "Sun 09:00-10:30"), ("Club", "")] {
+                s.texts.insert(crate::public_page::EVENT, name.into());
+                s.texts
+                    .insert(crate::public_page::EVENT_TIMES, times.into());
+                s.texts
+                    .insert(crate::public_page::EVENT_SPOT, "145500".into());
+                s.texts.insert(crate::public_page::EVENT_PLACES, "2".into());
+                s.page_typed(crate::public_page::EVENT);
+            }
+        });
+        app.wait(0.2);
+        for (kind, name) in [("Messages to you", None), ("Copy link", Some("Club"))] {
+            let label = shown(&mut app, kind);
+            let label = name.map_or(label.clone(), |name| format!("{label}, {name}"));
+            hears(&mut app, &label);
+        }
+        app.look(|s| {
             s.save_page();
         });
         let changed = |_: &Value| {
@@ -914,7 +933,11 @@ fn shows_what_the_station_has_recorded(cx: &mut TestAppContext) {
             let domain = domain.cloned().unwrap_or(toml::Value::Boolean(false));
             let sites = told["public"].get("sites");
             let most = |name: &str| sites.and_then(|s| s.get(name)?.as_integer());
-            text.contains("antenna = \"Discone\"")
+            let all = |kind: &str| told["public"].get(kind).and_then(|e| e.as_array()).cloned();
+            let has_code =
+                |kind: &str| all(kind).is_some_and(|e| e.len() == 1 && e[0].get("code").is_some());
+            (has_code("event") && has_code("members"))
+                && text.contains("antenna = \"Discone\"")
                 && (most("club.example"), most("school.example")) == (Some(5), Some(0))
                 && text.contains("name = \"2 m\"")
                 && domain.get("name").and_then(|n| n.as_str()) == Some("Q0ABC.example.org")

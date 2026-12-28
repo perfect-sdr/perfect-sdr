@@ -3,7 +3,8 @@
 //! The page of a remote station on which everybody can listen in a browser, for its owner: how it is set, who listens now, who is
 //! blocked, and how much it is used. It stands below Manage, see `manage.rs`.
 
-use gpui::{Context, Div, SharedString, div, px};
+use gpui::{Context, Div, SharedString, div, px, rgb};
+use perfect_sdr_remote::new_password;
 use serde_json::{Value, json};
 
 use crate::phone::kit::two_lines;
@@ -35,6 +36,17 @@ pub const OUTSIDE: &str = "Port at the router";
 pub const FOLDER: &str = "Folder of WebSDR or OpenWebRX";
 /// Which websites of others may show the receiver, and with how many listeners each.
 pub const SITES: &str = "Websites with the receiver";
+/// A line that all visitors see at once.
+pub const NOTICE: &str = "Line for the visitors";
+/// The heading of what is announced, and the name of the next one.
+pub const EVENTS: &str = "Events and kept places";
+pub const EVENT: &str = "Name of the event";
+pub const EVENT_TIMES: &str = "Times of the event";
+/// In kHz.
+pub const EVENT_SPOT: &str = "Frequency of the event";
+pub const EVENT_PLACES: &str = "Places kept for the event";
+/// The heading of the switches for what the page offers besides sound.
+pub const OFFERS: &str = "What the page offers";
 /// The heading of the part that brings their settings.
 pub const MOVE_IN: &str = "Move in from WebSDR or OpenWebRX";
 const ENCRYPTED: &str = "Encrypted page";
@@ -62,9 +74,28 @@ const FIELDS: [(&str, &str, &str, &str); 7] = [
 ];
 
 /// Every field of this part of the page.
-pub const TEXTS: [&str; 16] = [
-    MIDDLE, START, CALLSIGN, LOCATOR, ANTENNA, RADIO, COMPUTER, TEXT, PLACES, NAME, TOKEN, USER,
-    SERVER, OUTSIDE, FOLDER, SITES,
+pub const TEXTS: [&str; 21] = [
+    MIDDLE,
+    START,
+    CALLSIGN,
+    LOCATOR,
+    ANTENNA,
+    RADIO,
+    COMPUTER,
+    TEXT,
+    PLACES,
+    NAME,
+    TOKEN,
+    USER,
+    SERVER,
+    OUTSIDE,
+    FOLDER,
+    SITES,
+    NOTICE,
+    EVENT,
+    EVENT_TIMES,
+    EVENT_SPOT,
+    EVENT_PLACES,
 ];
 
 struct Band {
@@ -132,6 +163,45 @@ pub struct PublicPage {
     encrypted: bool,
     ipv6: bool,
     hidden: bool,
+    /// Whether the station decodes for everybody, whether visitors can go back in time, see what is heard most, and write.
+    offers: [bool; 4],
+    /// `event` and `members` as they stand in the settings.
+    events: [Vec<Value>; 2],
+}
+
+/// The names of `PublicPage::offers`, and what they are called at the station.
+const OFFERED: [(&str, &str); 4] = [
+    ("FT8, FT4 and Morse as text", "decode"),
+    ("Going back in time", "rewind"),
+    ("What is heard most", "statistics"),
+    ("Messages to you", "messages"),
+];
+/// Of `PublicPage::events`.
+const KINDS: [&str; 2] = ["event", "members"];
+
+/// Which of `OFFERED` the settings switch on.
+fn told_offers(settings: &Value) -> [bool; 4] {
+    OFFERED.map(|(_, key)| match (key, &settings[key]) {
+        ("decode", Value::Array(all)) => !all.is_empty(),
+        ("rewind", Value::Number(seconds)) => seconds.as_f64() != Some(0.0),
+        ("decode" | "rewind", _) => true,
+        (_, is) => *is == true,
+    })
+}
+
+/// "sunset-sunrise, Sun 09:00-10:30" for the station.
+fn typed_times(text: &str) -> Vec<String> {
+    let times = text.split([',', ';']).map(str::trim);
+    times.filter(|t| !t.is_empty()).map(String::from).collect()
+}
+
+/// The other way around, also for a single time.
+fn told_times(told: &Value) -> String {
+    let all = told
+        .as_array()
+        .map_or(std::slice::from_ref(told), Vec::as_slice);
+    let all: Vec<&str> = all.iter().filter_map(Value::as_str).collect();
+    all.join(", ")
 }
 
 /// Whole numbers without a point.
@@ -184,6 +254,15 @@ fn told_sites(told: &Value) -> String {
     sites.collect::<Vec<_>>().join(", ")
 }
 
+/// The link that gives one of the kept places, at the frequency of the event.
+fn event_link(page: &str, code: &str, event: &Value) -> String {
+    let khz = event["frequency"].as_f64();
+    let mode = event["mode"].as_str();
+    let mode = mode.map(|m| format!("&m={m}")).unwrap_or_default();
+    let spot = khz.map(|khz| format!("#f={khz}{mode}")).unwrap_or_default();
+    format!("{page}?code={code}{spot}")
+}
+
 /// An address that says little about a person, for other programs.
 fn shortened(address: &str) -> String {
     match address.rsplit_once('.') {
@@ -233,7 +312,70 @@ impl Station {
             encrypted: domain["certificate"] == true,
             ipv6: domain["ipv6"] == true,
             hidden: domain["hidden"] == true,
+            offers: told_offers(settings),
+            events: KINDS.map(|kind| settings[kind].as_array().cloned().unwrap_or_default()),
         };
+        let notice = told["notice"].as_str().unwrap_or_default();
+        self.texts.insert(NOTICE, notice.into());
+    }
+
+    /// Return was pressed in one of `TEXTS`.
+    pub fn page_typed(&mut self, field: &'static str) {
+        match field {
+            NOTICE => self.show_notice(),
+            EVENT | EVENT_TIMES | EVENT_SPOT | EVENT_PLACES => match self.add_event() {
+                Ok(()) => self.say("Save and restart, then the visitors see it"),
+                Err(why) => self.say(why),
+            },
+            _ => self.save_page(),
+        }
+    }
+
+    fn show_notice(&mut self) {
+        let text = self.text(NOTICE).trim().to_string();
+        let said = match text.is_empty() {
+            true => "The line is gone",
+            false => "All visitors see the line now",
+        };
+        self.ask_away(said, "notice", json!({"text": text}));
+    }
+
+    /// What is typed becomes one of the events. It counts once the page is saved.
+    fn add_event(&mut self) -> Result<(), String> {
+        let word = |name| self.text(name).trim().to_string();
+        let (name, times) = (word(EVENT), typed_times(self.text(EVENT_TIMES)));
+        if name.is_empty() {
+            return Err("The event needs a name".into());
+        }
+        let mut event = json!({"name": name});
+        let spot = word(EVENT_SPOT).replace(',', ".");
+        if !spot.is_empty() {
+            let khz = spot.parse::<f64>().ok().filter(|k| *k > 0.0);
+            event["frequency"] = json!(khz.ok_or(format!("“{spot}” is no frequency"))?);
+        }
+        let places = word(EVENT_PLACES);
+        if !places.is_empty() {
+            let places = places.parse::<u32>().ok();
+            let places = places.ok_or("The number of places is no whole number")?;
+            if places > 0 {
+                event["places"] = json!(places);
+                event["code"] = json!(new_password());
+            }
+        }
+        let kind = usize::from(times.is_empty());
+        if kind == 1 && event["places"].is_null() {
+            return Err(
+                "Without times it needs places, for members who may come at any time".into(),
+            );
+        }
+        if kind == 0 {
+            event["times"] = json!(times);
+        }
+        self.manage.page.events[kind].push(event);
+        for name in [EVENT, EVENT_TIMES, EVENT_SPOT, EVENT_PLACES] {
+            self.texts.insert(name, String::new());
+        }
+        Ok(())
     }
 
     fn use_page_band(&mut self, band: &Band) {
@@ -304,6 +446,24 @@ impl Station {
         };
         with["domain"] = self.typed_domain()?;
         with["sites"] = typed_sites(self.text(SITES))?;
+        let told = self.told().map(|t| &t.0["station"]["page"]["settings"]);
+        let had = told.map_or([true, true, false, false], told_offers);
+        let offers = OFFERED.iter().zip(self.manage.page.offers).zip(had);
+        // What the owner has written in more detail stays.
+        for (((_, key), on), _) in offers.filter(|((_, on), had)| on != had) {
+            with[*key] = match (*key, on) {
+                ("decode", false) => json!([]),
+                ("rewind", false) => json!(0),
+                ("decode" | "rewind", true) => Value::Null,
+                _ => json!(on),
+            };
+        }
+        for (kind, events) in KINDS.iter().zip(&self.manage.page.events) {
+            with[*kind] = match events.is_empty() {
+                true => Value::Null,
+                false => json!(events),
+            };
+        }
         let start = number(START)?;
         let mut first = json!({"center": center, "frequency": start});
         if let Some(known) = BANDS.iter().find(|b| b.center == center) {
@@ -441,6 +601,156 @@ impl Station {
             )
             .child(line().children(switches))
             .children(Self::domain_state(&told["domain"]))
+    }
+
+    /// The switches, the line for the visitors, and what is announced.
+    fn offer_lines(&self, told: &Value, link: Option<&str>, cx: &mut Context<Self>) -> Div {
+        let line = || row().w_full().flex_wrap().items_start().gap(px(8.0));
+        let switches = OFFERED.iter().zip(self.manage.page.offers).enumerate();
+        let switches = switches.map(|(i, ((label, _), on))| {
+            button(("page offers", i), *label, on)
+                .flex_none()
+                .h(px(tap(32.0)))
+                .pressed(on)
+                .on_click(Self::act(cx, move |s| s.manage.page.offers[i] = !on))
+        });
+        let switches: Vec<_> = switches.collect();
+        let is_shown = told["notice"].as_str().is_some_and(|n| !n.is_empty());
+        let notice = (told["on"] == true).then(|| {
+            column()
+                .w_full()
+                .gap(px(4.0))
+                .child(self.label(NOTICE, NOTICE, cx))
+                .child(
+                    row()
+                        .w_full()
+                        .gap(px(8.0))
+                        .child(div().flex_1().min_w_0().child(self.field(
+                            NOTICE,
+                            "Such as Antenna work until 18:00",
+                            cx,
+                        )))
+                        .child(
+                            button("show notice", "Show it now", false)
+                                .flex_none()
+                                .on_click(Self::act(cx, Self::show_notice)),
+                        )
+                        .children(is_shown.then(|| {
+                            button("remove notice", "Take it away", false)
+                                .flex_none()
+                                .on_click(Self::act(cx, |s| {
+                                    s.texts.insert(NOTICE, String::new());
+                                    s.show_notice();
+                                }))
+                        })),
+                )
+        });
+        let events = self.manage.page.events.iter().enumerate();
+        let events = events.flat_map(|(kind, all)| (0..all.len()).map(move |i| (kind, i)));
+        let events: Vec<Div> = events
+            .map(|(kind, i)| self.event_line(kind, i, link, cx))
+            .collect();
+        let field = |s: &Self, name, hint, cx: &mut Context<Self>| {
+            column()
+                .flex_1()
+                .min_w(px(180.0))
+                .gap(px(4.0))
+                .child(s.label(name, name, cx))
+                .child(s.field(name, hint, cx))
+        };
+        column()
+            .w_full()
+            .gap(px(8.0))
+            .child(self.label(OFFERS, OFFERS, cx))
+            .child(line().children(switches))
+            .children(notice)
+            .child(self.label(EVENTS, EVENTS, cx))
+            .children(events)
+            .child(
+                line()
+                    .child(field(self, EVENT, "Such as Sunday net", cx))
+                    .child(field(self, EVENT_TIMES, "Such as Sun 09:00-10:30", cx))
+                    .child(field(self, EVENT_SPOT, "Such as 7090", cx))
+                    .child(field(self, EVENT_PLACES, "0", cx)),
+            )
+            .child(
+                row().w_full().child(
+                    button("add event", "Add the event", false)
+                        .flex_none()
+                        .on_click(Self::act(cx, |s| s.page_typed(EVENT))),
+                ),
+            )
+    }
+
+    fn event_line(&self, kind: usize, i: usize, link: Option<&str>, cx: &mut Context<Self>) -> Div {
+        let event = &self.manage.page.events[kind][i];
+        let name = event["name"].as_str().unwrap_or_default();
+        let mut parts = Vec::new();
+        match KINDS[kind] {
+            "members" => parts.push("At any time".to_string()),
+            _ => parts.push(raw(told_times(&event["times"])).to_string()),
+        }
+        parts.extend(event["frequency"].as_f64().map(|khz| format!("{khz} kHz")));
+        let places = event["places"].as_u64().filter(|p| *p > 0);
+        parts.extend(places.map(|places| format!("{places} places kept")));
+        let link = link.zip(event["code"].as_str());
+        let link = link.map(|(link, code)| event_link(link, code, event));
+        let id = kind * 1000 + i;
+        row()
+            .w_full()
+            .gap(px(8.0))
+            .child(two_lines(raw(name), parts.join(" · ")))
+            .children(link.map(|link| {
+                button(("copy event", id), "Copy link", false)
+                    .flex_none()
+                    .named(format!("Copy link, {}", raw(name)))
+                    .on_click(Self::act(cx, move |s| {
+                        s.copy = Some(link.clone());
+                        s.say("Whoever has this link gets one of the kept places");
+                    }))
+            }))
+            .child(
+                button(("remove event", id), "Remove", false)
+                    .flex_none()
+                    .named(format!("Remove {}", raw(name)))
+                    .on_click(Self::act(cx, move |s| {
+                        let events = &mut s.manage.page.events[kind];
+                        if i < events.len() {
+                            events.remove(i);
+                        }
+                    })),
+            )
+    }
+
+    /// What visitors wrote. It is from strangers, so nothing in it can be pressed.
+    fn letter(i: usize, told: &Value, cx: &mut Context<Self>) -> Div {
+        let word = |key: &str| told[key].as_str().unwrap_or_default().to_string();
+        let time = told["time"].as_f64().unwrap_or(0.0);
+        let (name, contact) = (word("name"), word("contact"));
+        let when = format!("{} {} UTC", date_at(time), &clock_at(time)[..5]);
+        let from = [name.clone(), contact, when];
+        let from: Vec<String> = from.into_iter().filter(|p| !p.is_empty()).collect();
+        let id = told["id"].clone();
+        row()
+            .w_full()
+            .items_start()
+            .gap(px(8.0))
+            .child(
+                column()
+                    .flex_1()
+                    .min_w_0()
+                    .gap(px(2.0))
+                    .child(dim(raw(from.join(" · "))))
+                    .child(div().w_full().child(raw(word("text")))),
+            )
+            .child(
+                button(("delete letter", i), "Delete", false)
+                    .flex_none()
+                    .named(format!("Delete the message of {}", raw(name)))
+                    .on_click(Self::act(cx, move |s| {
+                        s.ask_away("The message is deleted", "remove_letter", json!({"id": id}));
+                    })),
+            )
     }
 
     /// How it goes with the name and its certificate.
@@ -611,6 +921,9 @@ impl Station {
         let blocked: Vec<Div> = (list("blocked").iter().enumerate())
             .map(|(i, b)| Self::blocked(i, b, cx))
             .collect();
+        let letters: Vec<Div> = (list("letters").iter().enumerate())
+            .map(|(i, l)| Self::letter(i, l, cx))
+            .collect();
         let days = list("days");
         let line = |name: &'static str, days: &[Value]| {
             let sum = |key: &str| -> f64 { days.iter().filter_map(|d| d[key].as_f64()).sum() };
@@ -634,8 +947,75 @@ impl Station {
             .child(dim(count))
             .children(here)
             .children(blocked)
+            .children((!letters.is_empty()).then(|| dim("Messages from visitors")))
+            .children(letters)
             .children(days.first().map(|d| line("Today", std::slice::from_ref(d))))
             .children((days.len() > 1).then(|| line("Last 30 days", &days[..days.len().min(30)])))
+            .children(Self::page_statistics(&told["statistics"]))
+    }
+
+    /// What was heard in the last 30 days and at which hours. The station never says by whom.
+    fn page_statistics(told: &Value) -> Vec<Div> {
+        let hours_heard: Vec<f64> = (told["hours"].as_array().into_iter().flatten())
+            .filter_map(Value::as_f64)
+            .collect();
+        let most = hours_heard.iter().copied().fold(0.0, f64::max);
+        if hours_heard.len() != 24 || most <= 0.0 {
+            return Vec::new();
+        }
+        let busiest = hours_heard.iter().position(|h| *h == most).unwrap_or(0);
+        let bars = hours_heard.iter().map(|heard| {
+            div()
+                .flex_1()
+                .h(px((heard / most * 36.0).max(1.0) as f32))
+                .rounded_t(px(2.0))
+                .bg(rgb(hue().accent))
+        });
+        let list = |kind: &str, name: &dyn Fn(&Value) -> String| -> String {
+            let all = told[kind].as_array().into_iter().flatten().take(8);
+            let all = all.map(|one| {
+                let seconds = one["heard"].as_f64().unwrap_or(0.0);
+                format!("{} ({})", name(one), hours(seconds))
+            });
+            all.collect::<Vec<_>>().join(", ")
+        };
+        let word = |one: &Value| one["name"].as_str().unwrap_or_default().to_string();
+        let spot = |one: &Value| {
+            let mode = one["mode"].as_str().unwrap_or_default();
+            let khz = one["frequency"].as_f64().unwrap_or(0.0) / 1e3;
+            format!("{khz} {mode}")
+        };
+        let lines = [
+            ("Heard most", list("spots", &spot)),
+            ("Bands", list("bands", &word)),
+            ("Countries", list("countries", &word)),
+            ("Websites", list("sites", &word)),
+        ];
+        let lines = lines.into_iter().filter(|l| !l.1.is_empty());
+        let lines = lines.map(|(name, text)| {
+            row()
+                .w_full()
+                .items_start()
+                .gap(px(10.0))
+                .text_size(px(small()))
+                .child(dim(name).flex_none().w(px(110.0)))
+                .child(div().flex_1().min_w_0().child(text))
+        });
+        let chart = column()
+            .w_full()
+            .gap(px(3.0))
+            .child(dim(format!(
+                "Most is heard at {busiest}:00 UTC. The hours of the day, last 30 days"
+            )))
+            .child(
+                row()
+                    .w_full()
+                    .h(px(36.0))
+                    .items_end()
+                    .gap(px(2.0))
+                    .children(bars),
+            );
+        std::iter::once(chart).chain(lines).collect()
     }
 
     /// The whole part of the page. Nothing for a station that cannot have one.
@@ -650,6 +1030,7 @@ impl Station {
         let near_line = near.clone().filter(|_| has_both);
         let near_line = near_line.map(|near| dim(format!("In your own network: {}", raw(near))));
         let link = far.filter(|_| is_on).or(near);
+        let guests = link.clone();
         let widgets = link.as_ref().map(|link| format!("{link}widgets"));
         let has_settings = told["settings"].is_object();
         let on = self.manage.page.on;
@@ -786,6 +1167,7 @@ impl Station {
                     "Such as club.example 5, school.example",
                     cx,
                 )))
+                .child(self.offer_lines(told, guests.as_deref(), cx))
                 .child(self.domain_lines(told, cx))
                 .child(
                     row().w_full().child(
@@ -839,13 +1221,30 @@ impl Station {
                 let with = json!({"whom": whom, "hours": given["hours"]});
                 self.ask_away(blocks, "block", with);
             }
+            "notice" => {
+                let text = given["text"].as_str().ok_or("This needs text")?;
+                let said = match text.trim().is_empty() {
+                    true => "The line is gone",
+                    false => "All visitors see the line now",
+                };
+                self.ask_away(said, "notice", json!({"text": text}));
+            }
+            "remove_letter" => {
+                let id = given["id"]
+                    .as_u64()
+                    .ok_or("This needs the id of the message")?;
+                self.ask_away("The message is deleted", "remove_letter", json!({"id": id}));
+            }
             "allow" => {
                 let address = given["address"].as_str().ok_or("This needs the address")?;
                 let said = "The station lets this address in again";
                 self.ask_away(said, "allow", json!({"address": address}));
             }
             _ => {
-                return Err("action is list, set, block, allow, look_to_move_in or move_in".into());
+                return Err(
+                    "action is list, set, block, allow, notice, remove_letter, look_to_move_in or move_in"
+                        .into(),
+                );
             }
         }
         let told = self.away_command(&json!({"action": "list"}))?;
@@ -926,6 +1325,33 @@ mod tests {
         for wrong in ["club.example five", "club.example 5 6", "https:///x"] {
             assert!(typed_sites(wrong).is_err(), "{wrong}");
         }
+    }
+
+    #[test]
+    fn events_have_a_link_of_their_own() {
+        assert_eq!(
+            typed_times(" Sun 09:00-10:30 ; sunset-sunrise,"),
+            ["Sun 09:00-10:30", "sunset-sunrise"]
+        );
+        assert_eq!(told_times(&json!(["a", "b"])), "a, b");
+        assert_eq!(told_times(&json!("18:00-06:00")), "18:00-06:00");
+        let page = "http://192.0.2.4:7389/";
+        let event = json!({"frequency": 7090.5, "mode": "LSB"});
+        assert_eq!(
+            event_link(page, "abcd-efgh", &event),
+            "http://192.0.2.4:7389/?code=abcd-efgh#f=7090.5&m=LSB"
+        );
+        let anywhere = event_link(page, "abcd-efgh", &json!({}));
+        assert_eq!(anywhere, "http://192.0.2.4:7389/?code=abcd-efgh");
+    }
+
+    #[test]
+    fn knows_what_the_page_offers() {
+        assert_eq!(told_offers(&json!({})), [true, true, false, false]);
+        let other = json!({"decode": [], "rewind": 0, "statistics": true, "messages": true});
+        assert_eq!(told_offers(&other), [false, false, true, true]);
+        let more = json!({"decode": ["CW"], "rewind": 120});
+        assert_eq!(told_offers(&more), [true, true, false, false]);
     }
 
     #[test]

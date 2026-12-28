@@ -15,6 +15,9 @@ use serde_json::{Value, json};
 use tokio::sync::oneshot;
 
 use super::crowd::Wish;
+use super::events::Event;
+use super::letters::Letters;
+use super::statistics::{Heard, Statistics};
 use crate::{lock, save};
 
 const DAY: f64 = 86_400.0;
@@ -45,6 +48,8 @@ pub enum Why {
     /// The time of this day is over.
     Over,
     Idle,
+    /// The place is kept for those who come for an event.
+    Kept,
 }
 
 impl Why {
@@ -55,6 +60,7 @@ impl Why {
             Self::Many => "many",
             Self::Over => "over",
             Self::Idle => "idle",
+            Self::Kept => "kept",
         }
     }
 }
@@ -76,6 +82,8 @@ struct Here {
     address: IpAddr,
     /// The website that shows the page, if it is not the page itself.
     site: Option<String>,
+    /// Whose kept place this is.
+    event: Option<usize>,
     band: usize,
     began: f64,
     since: Instant,
@@ -83,6 +91,10 @@ struct Here {
     /// Since when there is sound.
     hears: Option<Instant>,
     heard: Duration,
+    /// Up to when the statistics have it.
+    counted: Instant,
+    /// Two letters, if the service in front of the page tells it.
+    country: Option<String>,
     tuned: Option<(f64, Mode)>,
     bytes: u64,
     /// Says why this one has to go.
@@ -153,6 +165,10 @@ struct Inner {
     blocked: Vec<Block>,
     /// The last one is today.
     days: Vec<Day>,
+    statistics: Statistics,
+    letters: Letters,
+    /// When each address has written today.
+    wrote: HashMap<IpAddr, Vec<f64>>,
     saved: Option<Instant>,
 }
 
@@ -161,6 +177,7 @@ impl Inner {
         let day = (now() / DAY) as u64;
         if self.days.last().is_none_or(|d| d.day != day) {
             self.spent.clear();
+            self.wrote.clear();
             self.days.push(Day {
                 day,
                 ..Default::default()
@@ -190,12 +207,15 @@ pub struct Guard {
     path: Option<PathBuf>,
     places: usize,
     limits: Limits,
+    /// Names of the bands.
+    bands: Vec<String>,
+    events: Vec<Event>,
     inner: Mutex<Inner>,
 }
 
 impl Guard {
     /// `path` is where it remembers whom the owner has blocked.
-    pub fn new(places: usize, limits: Limits, path: Option<PathBuf>) -> Self {
+    pub fn new(places: usize, limits: Limits, bands: Vec<String>, path: Option<PathBuf>) -> Self {
         let mut inner = Inner::default();
         let text = path.as_ref().and_then(|p| std::fs::read(p).ok());
         if let Some(text) = text {
@@ -211,6 +231,8 @@ impl Guard {
                     };
                     inner.blocked = list("blocked").iter().filter_map(block).collect();
                     inner.days = list("days").iter().filter_map(Day::read).collect();
+                    inner.statistics = Statistics::read(&value["statistics"]);
+                    inner.letters = Letters::read(&value);
                 }
                 Err(e) => log::warn!("Whom the owner has blocked could not be read: {e}"),
             }
@@ -219,8 +241,16 @@ impl Guard {
             path,
             places,
             limits,
+            bands,
+            events: Vec::new(),
             inner: Mutex::new(inner),
         }
+    }
+
+    /// Keeps places for these.
+    pub fn with_events(mut self, events: Vec<Event>) -> Self {
+        self.events = events;
+        self
     }
 
     pub fn count(&self) -> usize {
@@ -228,12 +258,13 @@ impl Guard {
     }
 
     /// Lets somebody in who wants to listen to this band. `site` is the other website they come through, with the most listeners it
-    /// may bring at the same time.
+    /// may bring at the same time. `code` is that of an event, for one of its places.
     pub fn enter(
         self: &Arc<Self>,
         address: IpAddr,
         band: usize,
         site: Option<(&str, usize)>,
+        code: Option<&str>,
     ) -> Result<Ticket, Why> {
         let address = home(address);
         let mut inner = lock(&self.inner);
@@ -241,9 +272,22 @@ impl Guard {
         if inner.is_blocked(address) {
             return Err(Why::Blocked);
         }
+        let now = now();
+        let used = |i: usize| inner.here.values().filter(|h| h.event == Some(i)).count();
+        let events = || self.events.iter().enumerate().filter(|e| e.1.is_kept(now));
+        // Those who come too late for a kept place are guests as all others.
+        let event = events()
+            .find(|(i, e)| code.is_some_and(|c| e.is_for(c)) && used(*i) < e.places)
+            .map(|e| e.0);
+        let kept = match event {
+            Some(_) => 0,
+            None => events()
+                .map(|(i, e)| e.places.saturating_sub(used(i)))
+                .sum(),
+        };
         let (count, heard) = inner.from(address);
         // All who come through another program on this computer may look like that.
-        let is_known = !address.is_loopback();
+        let is_known = !address.is_loopback() && event.is_none();
         if is_known && count >= self.limits.each {
             return Err(Why::Many);
         }
@@ -259,7 +303,16 @@ impl Guard {
                 return Err(Why::Full);
             }
         }
-        if inner.here.len() >= self.places {
+        if inner.here.len() + kept >= self.places {
+            if event.is_some() {
+                // The place was promised, so the guest goes who has done nothing for the longest time.
+                let guests = inner.here.values_mut();
+                let guests = guests.filter(|h| h.end.is_some() && h.event.is_none());
+                if let Some(guest) = guests.min_by_key(|h| h.touched) {
+                    guest.send_away(Why::Kept);
+                }
+                return Err(Why::Full);
+            }
             // Whoever has forgotten the page goes, and the one who waits gets the place with the next try.
             let idle = inner.here.values_mut().filter(|h| h.end.is_some());
             let longest = idle.min_by_key(|h| h.touched);
@@ -276,12 +329,15 @@ impl Guard {
             Here {
                 address,
                 site: site.map(|s| s.0.into()),
+                event,
                 band,
-                began: now(),
+                began: now,
                 since: Instant::now(),
                 touched: Instant::now(),
                 hears: None,
                 heard: Duration::ZERO,
+                counted: Instant::now(),
+                country: None,
                 tuned: None,
                 bytes: 0,
                 end: Some(end),
@@ -302,12 +358,14 @@ impl Guard {
     pub fn look(&self) {
         let mut inner = lock(&self.inner);
         inner.today();
+        self.count_heard(&mut inner);
         if let Some(most) = self.limits.daily {
-            let all: Vec<IpAddr> = inner.here.values().map(|h| h.address).collect();
+            let guests = inner.here.values().filter(|h| h.event.is_none());
+            let all: Vec<IpAddr> = guests.map(|h| h.address).collect();
             for address in all {
                 if !address.is_loopback() && inner.from(address).1 >= most {
                     let here = inner.here.values_mut();
-                    here.filter(|h| h.address == address)
+                    here.filter(|h| h.address == address && h.event.is_none())
                         .for_each(|h| h.send_away(Why::Over));
                 }
             }
@@ -321,6 +379,63 @@ impl Guard {
         }
     }
 
+    /// Adds what everybody has heard since the last time.
+    fn count_heard(&self, inner: &mut Inner) {
+        let now = now();
+        for here in inner.here.values_mut() {
+            let since = std::mem::replace(&mut here.counted, Instant::now());
+            let Some(hears) = here.hears else { continue };
+            inner.statistics.add(
+                now,
+                &Heard {
+                    seconds: since.max(hears).elapsed().as_secs_f64(),
+                    band: self.bands.get(here.band).map_or("", String::as_str),
+                    tuned: here.tuned.map(|(hz, mode)| (hz, mode.label())),
+                    site: here.site.as_deref(),
+                    country: here.country.as_deref(),
+                },
+            );
+        }
+    }
+
+    /// Somebody writes to the owner.
+    pub fn write(&self, address: IpAddr, letter: &Value) -> Result<(), String> {
+        let address = home(address);
+        let mut inner = lock(&self.inner);
+        inner.today();
+        if inner.is_blocked(address) {
+            return Err("The owner of the station does not want messages from you".into());
+        }
+        let inner = &mut *inner;
+        let sent = inner.wrote.entry(address).or_default();
+        inner.letters.add(letter, now(), sent)?;
+        self.save(inner);
+        Ok(())
+    }
+
+    pub fn remove_letter(&self, id: u64) -> Result<(), String> {
+        let mut inner = lock(&self.inner);
+        inner.letters.remove(id)?;
+        self.save(&inner);
+        Ok(())
+    }
+
+    /// Shows this line to all visitors. An empty one takes it away.
+    pub fn tell_all(&self, notice: &str) {
+        let mut inner = lock(&self.inner);
+        inner.letters.tell_all(notice);
+        self.save(&inner);
+    }
+
+    pub fn notice(&self) -> String {
+        lock(&self.inner).letters.notice.clone()
+    }
+
+    /// What was heard most in the last weeks, and when.
+    pub fn statistics(&self) -> Value {
+        lock(&self.inner).statistics.json()
+    }
+
     fn save(&self, inner: &Inner) {
         let Some(path) = &self.path else { return };
         let blocked = inner
@@ -330,6 +445,9 @@ impl Guard {
         let text = json!({
             "blocked": blocked.collect::<Vec<_>>(),
             "days": inner.days.iter().map(Day::json).collect::<Vec<_>>(),
+            "statistics": inner.statistics.days(),
+            "letters": inner.letters.list(),
+            "notice": inner.letters.notice,
         });
         if let Err(e) = save(path, &text.to_string()) {
             log::warn!("{}: {e}", path.display());
@@ -388,8 +506,8 @@ impl Guard {
         Ok(())
     }
 
-    /// Everything, for the owner. `bands` are their names.
-    pub fn json(&self, bands: &[&str]) -> Value {
+    /// Everything, for the owner.
+    pub fn json(&self) -> Value {
         let mut inner = lock(&self.inner);
         inner.today();
         let live = inner.here.values();
@@ -401,8 +519,9 @@ impl Guard {
             json!({
                 "id": id,
                 "address": h.address.to_string(),
-                "band": bands.get(h.band),
+                "band": self.bands.get(h.band),
                 "site": h.site,
+                "event": h.event.map(|i| &self.events[i].name),
                 "since": h.began,
                 "frequency": h.tuned.map(|t| t.0),
                 "mode": h.tuned.map(|t| t.1.label()),
@@ -427,6 +546,9 @@ impl Guard {
             "places": self.places,
             "blocked": blocked.collect::<Vec<_>>(),
             "days": days,
+            "statistics": inner.statistics.json(),
+            "letters": inner.letters.json(),
+            "notice": inner.letters.notice,
         })
     }
 }
@@ -454,6 +576,14 @@ impl Ticket {
     /// The person has done something.
     pub fn touch(&self) {
         self.with(|h| h.touched = Instant::now());
+    }
+
+    /// Where the person comes from, in two letters.
+    pub fn is_from(&self, country: &str) {
+        let is_known = country.len() == 2
+            && country.chars().all(|c| c.is_ascii_uppercase())
+            && country != "XX";
+        self.with(|h| h.country = is_known.then(|| country.into()));
     }
 
     pub fn follow(&self, wish: &Wish) {
@@ -509,7 +639,7 @@ mod tests {
     };
 
     fn guard(places: usize, limits: Limits) -> Arc<Guard> {
-        Arc::new(Guard::new(places, limits, None))
+        Arc::new(Guard::new(places, limits, vec!["40 m".into()], None))
     }
 
     fn ip(text: &str) -> IpAddr {
@@ -520,16 +650,18 @@ mod tests {
     fn one_home_takes_only_its_share() {
         let guard = guard(10, LIMITS);
         // Devices of one home, each with an address of its own.
-        let first = guard.enter(ip("2001:db8:1:2::5"), 0, None).unwrap();
-        let _second = guard.enter(ip("2001:db8:1:2:aaaa::6"), 0, None).unwrap();
-        let third = || guard.enter(ip("2001:db8:1:2::7"), 0, None).err();
+        let first = guard.enter(ip("2001:db8:1:2::5"), 0, None, None).unwrap();
+        let _second = guard
+            .enter(ip("2001:db8:1:2:aaaa::6"), 0, None, None)
+            .unwrap();
+        let third = || guard.enter(ip("2001:db8:1:2::7"), 0, None, None).err();
         assert_eq!(third(), Some(Why::Many));
-        assert!(guard.enter(ip("2001:db8:1:3::7"), 0, None).is_ok());
+        assert!(guard.enter(ip("2001:db8:1:3::7"), 0, None, None).is_ok());
         drop(first);
         assert_eq!(third(), None);
         // They come through a program on this computer.
         let all: Vec<_> = (0..5)
-            .map(|_| guard.enter(ip("127.0.0.1"), 0, None))
+            .map(|_| guard.enter(ip("127.0.0.1"), 0, None, None))
             .collect();
         assert!(all.iter().all(Result::is_ok));
     }
@@ -541,12 +673,15 @@ mod tests {
             ..LIMITS
         };
         let guard = guard(2, limits);
-        let mut first = guard.enter(ip("192.0.2.1"), 0, None).unwrap();
-        let mut second = guard.enter(ip("192.0.2.2"), 0, None).unwrap();
+        let mut first = guard.enter(ip("192.0.2.1"), 0, None, None).unwrap();
+        let mut second = guard.enter(ip("192.0.2.2"), 0, None, None).unwrap();
         first.touch();
         assert!(second.ended.try_recv().is_err());
         std::thread::sleep(Duration::from_millis(5));
-        assert_eq!(guard.enter(ip("192.0.2.3"), 0, None).err(), Some(Why::Full));
+        assert_eq!(
+            guard.enter(ip("192.0.2.3"), 0, None, None).err(),
+            Some(Why::Full)
+        );
         assert_eq!(second.ended.try_recv(), Ok(Why::Idle));
         assert!(first.ended.try_recv().is_err());
     }
@@ -558,7 +693,7 @@ mod tests {
             ..LIMITS
         };
         let guard = guard(5, limits);
-        let mut ticket = guard.enter(ip("192.0.2.1"), 0, None).unwrap();
+        let mut ticket = guard.enter(ip("192.0.2.1"), 0, None, None).unwrap();
         let wish = r#"{"frequency": 7090000, "mode": "LSB", "sound": true}"#;
         ticket.follow(&Wish::read(wish).unwrap());
         guard.look();
@@ -566,20 +701,30 @@ mod tests {
         std::thread::sleep(Duration::from_millis(40));
         guard.look();
         assert_eq!(ticket.ended.try_recv(), Ok(Why::Over));
+        ticket.is_from("DE");
+        std::thread::sleep(Duration::from_millis(600));
+        guard.look();
+        let told = guard.statistics();
+        assert_eq!(told["bands"], json!([{"name": "40 m", "heard": 1.0}]));
+        assert_eq!(told["spots"][0]["frequency"], 7.09e6);
+        assert_eq!(told["countries"][0]["name"], "DE");
         drop(ticket);
-        assert_eq!(guard.enter(ip("192.0.2.1"), 0, None).err(), Some(Why::Over));
-        assert!(guard.enter(ip("192.0.2.2"), 0, None).is_ok());
+        assert_eq!(
+            guard.enter(ip("192.0.2.1"), 0, None, None).err(),
+            Some(Why::Over)
+        );
+        assert!(guard.enter(ip("192.0.2.2"), 0, None, None).is_ok());
     }
 
     #[test]
     fn remembers_who_is_blocked() {
         let path = std::env::temp_dir().join(format!("psdr-guard-{}.json", std::process::id()));
         let _ = std::fs::remove_file(&path);
-        let new = || Arc::new(Guard::new(5, LIMITS, Some(path.clone())));
+        let new = || Arc::new(Guard::new(5, LIMITS, Vec::new(), Some(path.clone())));
         let guard = new();
-        let mut ticket = guard.enter(ip("::ffff:192.0.2.1"), 0, None).unwrap();
+        let mut ticket = guard.enter(ip("::ffff:192.0.2.1"), 0, None, None).unwrap();
         ticket.sent(1000);
-        let id = guard.json(&["40 m"])["listeners"][0]["id"].clone();
+        let id = guard.json()["listeners"][0]["id"].clone();
         guard.block(&id, None).unwrap();
         guard.block(&json!("192.0.2.9"), Some(1.0)).unwrap();
         assert!(guard.block(&json!("127.0.0.1"), None).is_err());
@@ -589,20 +734,55 @@ mod tests {
 
         let guard = new();
         assert_eq!(
-            guard.enter(ip("192.0.2.1"), 0, None).err(),
+            guard.enter(ip("192.0.2.1"), 0, None, None).err(),
             Some(Why::Blocked)
         );
         assert_eq!(
-            guard.enter(ip("192.0.2.9"), 0, None).err(),
+            guard.enter(ip("192.0.2.9"), 0, None, None).err(),
             Some(Why::Blocked)
         );
-        let told = guard.json(&[]);
+        let told = guard.json();
         assert_eq!(told["blocked"][0]["until"], Value::Null);
         assert_eq!(told["days"][0]["visits"], 1);
         assert_eq!(told["days"][0]["bytes"], 1000);
         guard.allow("192.0.2.1").unwrap();
-        assert!(guard.enter(ip("192.0.2.1"), 0, None).is_ok());
+        assert!(guard.enter(ip("192.0.2.1"), 0, None, None).is_ok());
         drop(guard);
         std::fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    fn an_event_keeps_its_places() {
+        let table = "[[members]]\nname = \"Members\"\nplaces = 2\ncode = \"open-sesame\"";
+        let events = Event::read_all(&table.parse().unwrap(), None).unwrap();
+        let guard = Guard::new(3, LIMITS, Vec::new(), None).with_events(events);
+        let guard = Arc::new(guard);
+        let enter = |last: u8, code| guard.enter([192, 0, 2, last].into(), 0, None, code);
+        let _guest = enter(1, None).unwrap();
+        assert_eq!(enter(2, None).err(), Some(Why::Full));
+        assert_eq!(enter(2, Some("open-sesami")).err(), Some(Why::Full));
+        // They may all sit in the same room.
+        let first = enter(9, Some("open-sesame")).unwrap();
+        let _second = enter(9, Some("open-sesame")).unwrap();
+        assert_eq!(enter(8, Some("open-sesame")).err(), Some(Why::Full));
+        assert_eq!(guard.json()["listeners"][1]["event"], "Members");
+        drop(first);
+        assert_eq!(enter(2, None).err(), Some(Why::Full));
+        assert!(enter(9, Some("open-sesame")).is_ok());
+    }
+
+    #[test]
+    fn a_guest_makes_room_when_an_event_begins() {
+        let table = "[[members]]\nname = \"Net\"\nplaces = 1\ncode = \"sunday-net\"";
+        let events = Event::read_all(&table.parse().unwrap(), None).unwrap();
+        let guard = Arc::new(Guard::new(1, LIMITS, Vec::new(), None).with_events(events));
+        let enter = |code| guard.enter(ip("192.0.2.1"), 0, None, code);
+        let mut guest = enter(Some("sunday-net")).unwrap();
+        // As if this one had come before the event began.
+        guest.with(|h| h.event = None);
+        assert_eq!(enter(Some("sunday-net")).err(), Some(Why::Full));
+        assert_eq!(guest.ended.try_recv(), Ok(Why::Kept));
+        drop(guest);
+        assert!(enter(Some("sunday-net")).is_ok());
     }
 }

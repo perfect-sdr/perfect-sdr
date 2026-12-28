@@ -528,8 +528,8 @@ impl Clerk {
         let is_owner = user.is_empty();
         match what {
             "welcome" | "add_user" | "change_user" | "remove_user" | "restart"
-            | "look_for_update" | "update" | "setup" | "page" | "block" | "allow"
-            | "look_to_move_in" | "move_in"
+            | "look_for_update" | "update" | "setup" | "page" | "block" | "allow" | "notice"
+            | "remove_letter" | "look_to_move_in" | "move_in"
                 if !is_owner =>
             {
                 Err(NOT_THE_OWNER.into())
@@ -695,11 +695,16 @@ impl Clerk {
                 self.setup.move_in(with, true)?;
                 self.restart()
             }
-            "block" | "allow" => {
+            "block" | "allow" | "notice" | "remove_letter" => {
                 let page = self.page.as_ref();
                 let guard = page.ok_or("The public page is not switched on")?.guard();
                 match what {
                     "block" => guard.block(&with["whom"], with["hours"].as_f64()),
+                    "notice" => {
+                        guard.tell_all(with["text"].as_str().unwrap_or_default());
+                        Ok(())
+                    }
+                    "remove_letter" => guard.remove_letter(with["id"].as_u64().unwrap_or(u64::MAX)),
                     _ => guard.allow(with["address"].as_str().unwrap_or_default()),
                 }
                 .map(|()| Value::Null)

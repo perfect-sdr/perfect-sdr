@@ -1156,6 +1156,18 @@ const TEXTS: &[(&str, &str)] = &[
         "Names of websites that may show the player and the whole receiver, with commas between them. A number behind a name is the most listeners from there at the same time. * is every website. The card, the badge and the bands need no permission. The button Widgets opens a page that makes the code for the website. Nobody takes a place before pressing Listen.",
     ),
     (
+        "What the page offers",
+        "The station reads FT8, FT4 and Morse once for everybody. Going back in time keeps the last 30 seconds of the band in memory. What is heard most shows frequencies and hours of the last 30 days, never people. With messages visitors can write to you, and you read it here.",
+    ),
+    (
+        "Line for the visitors",
+        "Stands at the top of the page for everybody, at once and without a restart, until you take it away.",
+    ),
+    (
+        "Events and kept places",
+        "A net, a class or a contest that the page announces. Times are such as Sun 09:00-10:30, 18:00-06:00, sunset-sunrise or 2027-01-03 09:00-10:30, in the time of the station, or with UTC behind them. Several have commas between them. Kept places are free for those who come with the link of the event, from ten minutes before it begins. Without times they are for members, who may come at any time. It counts once you have saved.",
+    ),
+    (
         "What visitors may hear",
         "The rest of the band has neither sound nor picture on the page. In many countries it is forbidden to listen to services that are not meant for everybody, or to pass on what they say. You answer for what you open.",
     ),

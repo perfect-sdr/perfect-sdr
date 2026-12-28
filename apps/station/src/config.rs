@@ -244,8 +244,10 @@ tailscale_key = \"\"
 #idle = 60                     # when all places are taken, who has touched nothing for so many minutes gives the place away
 #open = [\"amateur\"]           # what they may hear; also \"amateur americas\", \"amateur asia-pacific\", \"broadcast\", \"cb\"
 #                              # or a range in kHz such as \"7000-7200\". In many countries other services may not be shared.
-#decode = [\"FT8\", \"FT4\"]      # what the station reads for all visitors, [] is nothing
+#decode = [\"FT8\", \"FT4\", \"CW\"] # what the station reads for all visitors, [] is nothing
 #rewind = 30                   # seconds that visitors can go back; a band of 960 kHz needs 2 MB of memory for each
+#statistics = false            # true: visitors see what was heard most in the last 30 days, and at which hours
+#messages = false              # true: visitors can write to you, and you read it in the app
 #title = \"\"                    # the rest is shown on the page, each only if it is not empty
 #callsign = \"\"
 #locator = \"\"
@@ -613,7 +615,7 @@ fn degrees(table: &Table, name: &str, usual: f64) -> Result<f64, String> {
     value.ok_or(format!("{name} has to be a number of degrees"))
 }
 
-fn truth(table: &Table, name: &str) -> Result<bool, String> {
+pub(crate) fn truth(table: &Table, name: &str) -> Result<bool, String> {
     let value = table.get(name).map_or(Some(false), Value::as_bool);
     value.ok_or(format!("{name} has to be true or false"))
 }

@@ -155,6 +155,8 @@ enum Obstacle {
 
 pub struct Crowd {
     band: Band,
+    /// Which band of the page this is.
+    place: usize,
     open: Ranges,
     door: Receiver<Visitor>,
     seats: Vec<Seat>,
@@ -199,6 +201,7 @@ impl Crowd {
         Self {
             picture: Picture::new(open.clone()),
             band,
+            place: 0,
             open,
             door,
             seats: Vec::new(),
@@ -221,6 +224,45 @@ impl Crowd {
     pub fn with_rewind(mut self, rewind: Duration) -> Self {
         self.rewind = rewind;
         self
+    }
+
+    /// Says which band of the page this is.
+    pub fn at(mut self, place: usize) -> Self {
+        self.place = place;
+        self
+    }
+
+    pub fn place(&self) -> usize {
+        self.place
+    }
+
+    /// The radio goes to another band of the page, and all go there too.
+    pub fn leave(&mut self, radio: &mut dyn Radio, to: usize) {
+        for seat in self.seats.drain(..) {
+            seat.say(&moved(to));
+            radio.forget(seat.who);
+        }
+        self.refuse(to);
+        if let Some(stations) = self.telegraph.read(radio, false, &self.open) {
+            self.posts.decodes.keep_morse(stations);
+        }
+        let usual = self.home_wanted(Gain::Auto);
+        self.posts.follow(radio, false, &usual);
+        if std::mem::take(&mut self.keeps) {
+            radio.keep(Duration::ZERO);
+        }
+        radio.forget(HOME);
+        self.count.store(0, Ordering::Relaxed);
+        self.home = Home::Away;
+        self.row = None;
+        self.peeks = false;
+    }
+
+    /// Sends those to the other band who come while the radio is there.
+    pub fn refuse(&mut self, to: usize) {
+        while let Ok(visitor) = self.door.try_recv() {
+            let _ = visitor.out.try_send(Message::text(moved(to)));
+        }
     }
 
     /// Whether nobody needs the radio.
@@ -495,6 +537,11 @@ fn step(gains: &[i32], count: usize, db: f64) -> Gain {
         None if count == 0 => Gain::Auto,
         None => Gain::Step((db.max(0.0) as usize).min(count - 1)),
     }
+}
+
+/// Which band the page has to ask for now.
+fn moved(to: usize) -> String {
+    json!({"type": "moved", "band": to}).to_string()
 }
 
 impl Seat {

@@ -25,6 +25,7 @@
     <select id="language"><option value="en">English</option><option value="de">Deutsch</option><option value="tr">Türkçe</option></select></label>
 </header>
 <noscript>This page needs JavaScript to play the radio.</noscript>
+<p id="owner" class="note" hidden></p>
 <p id="notice" role="status" hidden></p>
 <main>
   <section id="receiver" class="card" data-l="Receiver">
@@ -73,7 +74,15 @@
   <section id="read" class="card" hidden><div class="line"><h2 data-t="Read by the station"></h2><span class="gap"></span>
       <button id="cq" class="c" data-t="Only CQ"></button></div>
     <div id="morse" class="list"></div><p id="reads" class="dim"></p><div id="decodes" class="list"></div></section>
+  <section id="events" class="card" hidden><h2 data-t="Announced"></h2><div id="next" class="list"></div></section>
+  <section id="heard" class="card" hidden><h2 data-t="Heard most here"></h2><div id="hours" role="img"></div><p id="busy" class="dim"></p>
+    <div id="spots" class="list"></div></section>
   <section id="station" class="card"><h2 data-t="About this station"></h2><dl id="facts"></dl></section>
+  <section id="letter" class="card" hidden><h2 data-t="Write to the owner"></h2>
+    <form id="write"><label><span data-t="Name or callsign"></span><input id="sender" maxlength="60" autocomplete="nickname"></label>
+      <label><span data-t="How to answer you, if you want"></span><input id="contact" maxlength="120" autocomplete="email"></label>
+      <label><span data-t="Message"></span><textarea id="words" maxlength="1000" rows="4" required></textarea></label>
+      <button class="c" data-t="Send"></button><p id="sent" class="dim" role="status"></p></form></section>
 </main>
 <footer class="dim"><a href="https://perfect-sdr.github.io" rel="noopener">Perfect SDR {version}</a><a href="/widgets" id="towidgets" data-t="Put it on your website"></a><span id="keys" data-t="Keys"></span></footer>
 </body>

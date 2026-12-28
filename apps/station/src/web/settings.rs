@@ -7,12 +7,16 @@ use std::time::Duration;
 
 use perfect_sdr_dsp::ft8::Protocol;
 use perfect_sdr_engine::{MAX_CORRECTION, Mode, SAMPLE_RATES};
+use perfect_sdr_orbit::Location;
 use toml::{Table, Value};
 
 use super::domain::Domain;
+use super::events::{Event, times};
 use super::guard::Limits;
+use super::hours::Hours;
 use super::ranges::Ranges;
-use crate::config::{only, string};
+use super::shifts;
+use crate::config::{only, string, truth};
 
 pub const DEFAULT_PORT: u16 = 7389;
 /// More would only be a mistake.
@@ -37,6 +41,10 @@ pub struct Public {
     pub about: About,
     /// How far visitors may go back in time.
     pub rewind: Duration,
+    /// Whether visitors see what was heard most.
+    pub statistics: bool,
+    /// Whether visitors can write to the owner.
+    pub letters: bool,
     /// What the station reads for everybody.
     pub reads: Vec<Protocol>,
     pub reads_morse: bool,
@@ -44,6 +52,8 @@ pub struct Public {
     pub sites: Vec<(String, Option<usize>)>,
     /// Its name on the internet.
     pub domain: Option<Domain>,
+    /// What is announced, and the places that are kept.
+    pub events: Vec<Event>,
     /// At least one.
     pub bands: Vec<Band>,
 }
@@ -85,6 +95,8 @@ pub struct Band {
     pub antenna: String,
     /// Where visitors begin who have not chosen.
     pub is_first: bool,
+    /// When the radio has this band, if it changes between several.
+    pub times: Vec<Hours>,
 }
 
 /// The word for Morse code in `decode`.
@@ -122,8 +134,12 @@ impl Public {
             "logo",
             "decode",
             "rewind",
+            "statistics",
+            "messages",
             "domain",
             "sites",
+            "event",
+            "members",
             "band",
         ];
         only(table, &known)?;
@@ -144,12 +160,13 @@ impl Public {
                     .ok_or("behind has to be a list of addresses such as [\"192.168.1.5\"]")?
             }
         };
+        let place = Location::from_grid(&word("locator")?);
         let bands = match table.get("band") {
             Some(Value::Array(all)) if !all.is_empty() => all,
             _ => return Err("[public] needs at least one [[public.band]]".into()),
         };
         let bands = bands.iter().map(|band| match band {
-            Value::Table(band) => Band::read(band),
+            Value::Table(band) => Band::read(band, place),
             _ => Err("[[public.band]] has to be a section".into()),
         });
         let link = word("link")?;
@@ -203,6 +220,8 @@ impl Public {
                 logo: word("logo")?,
             },
             rewind: Duration::from_secs(number("rewind", 30, 0, 600)? as u64),
+            statistics: truth(table, "statistics")?,
+            letters: truth(table, "messages")?,
             reads,
             reads_morse,
             sites: match table.get("sites") {
@@ -218,8 +237,31 @@ impl Public {
                 Some(Value::Table(domain)) => Some(Domain::read(domain)?),
                 Some(_) => return Err("[public.domain] has to be a section".into()),
             },
+            events: Event::read_all(table, place)?,
             bands: bands.collect::<Result<_, _>>()?,
         })
+    }
+
+    /// Whether the radio of this band has it now, and when it changes the next time to which one.
+    pub fn shift(&self, place: usize, now: f64) -> (bool, Option<(f64, usize)>) {
+        let radio = &self.bands[place].radio;
+        let same = self.bands.iter().enumerate();
+        let same: Vec<_> = same.filter(|(_, b)| b.radio == *radio).collect();
+        let times = || same.iter().map(|(_, b)| b.times.as_slice());
+        let active = same[shifts::active(times(), now)].0;
+        let change = shifts::change(times(), now);
+        (
+            active == place,
+            change.map(|(at, to)| (at.round(), same[to].0)),
+        )
+    }
+
+    /// What comes next, the first of each event.
+    pub fn announced(&self, now: f64) -> Vec<serde_json::Value> {
+        let mut all: Vec<_> = self.events.iter().filter_map(|e| e.json(now)).collect();
+        let from = |event: &serde_json::Value| event["from"].as_f64().unwrap_or(0.0);
+        all.sort_by(|a, b| from(a).total_cmp(&from(b)));
+        all
     }
 
     /// Whether a page can be made with it.
@@ -241,11 +283,37 @@ impl Public {
                 ));
             }
         }
-        let mut radios: Vec<&str> = self.bands.iter().map(|b| b.radio.as_str()).collect();
-        radios.sort_unstable();
-        if let Some(twice) = radios.windows(2).find(|r| r[0] == r[1]) {
-            let name = twice[0];
-            return Err(format!("the radio \"{name}\" has two bands in [public]"));
+        for band in &self.bands {
+            // One radio can change between bands. One of them has no times and counts in all other hours.
+            let mut same = self.bands.iter().filter(|b| b.radio == band.radio);
+            match same.clone().filter(|b| b.times.is_empty()).count() {
+                1 => {}
+                0 => {
+                    return Err(format!(
+                        "one band of the radio \"{}\" has to be without times, for all other hours",
+                        band.radio
+                    ));
+                }
+                _ => {
+                    let name = same.next().map_or("", |b| &b.radio);
+                    return Err(format!(
+                        "the radio \"{name}\" has two bands in [public], so one of them needs times"
+                    ));
+                }
+            }
+        }
+        for event in &self.events {
+            let spot = event.spot;
+            if spot.is_some_and(|(hz, mode)| !self.open.allow(hz, mode, None)) {
+                let name = &event.name;
+                return Err(format!(
+                    "the frequency of \"{name}\" is not open to visitors"
+                ));
+            }
+        }
+        let most = (self.events.iter()).map(|e| e.places).max();
+        if most.is_some_and(|m| m > self.listeners) {
+            return Err("an event cannot keep more places than there are listeners".into());
         }
         Ok(())
     }
@@ -258,9 +326,10 @@ impl Band {
         (self.center - half, self.center + half)
     }
 
-    fn read(table: &Table) -> Result<Self, String> {
+    fn read(table: &Table, place: Option<Location>) -> Result<Self, String> {
         let known = [
             "name",
+            "times",
             "radio",
             "center",
             "width",
@@ -326,10 +395,8 @@ impl Band {
             frequency,
             mode,
             antenna: string(table, "antenna", "")?.trim().into(),
-            is_first: match table.get("first") {
-                None => false,
-                Some(first) => first.as_bool().ok_or("first has to be true or false")?,
-            },
+            times: times(table, place)?,
+            is_first: truth(table, "first")?,
         })
     }
 }

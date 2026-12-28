@@ -27,6 +27,8 @@ const fall = new Waterfall($("pane"));
 const saved = remembered();
 const wish = { frequency: 0, mode: "USB", width: null, squelch: null, agc: "medium", reduction: false, notch: false, blanker: false, fine: false,
   sound: false, ...saved.wish };
+/** Of an event, for one of the places that are kept. It stands in the link. */
+const CODE = encodeURIComponent(new URLSearchParams(location.search).get("code") ?? "");
 let station = null, band = 0, socket = null, state = {}, signals = [], refused = 0, tuned = false, tries = 0, resting = isWidget, away = "";
 
 function save() {
@@ -57,6 +59,7 @@ const REASONS = {
   many: "Too many pages from your network are open already. This page tries again by itself.",
   blocked: "The owner of the station does not let you listen.",
   over: "You have used your listening time of today. It begins again at midnight UTC.",
+  kept: "Your place was kept for an event that begins now. This page tries again by itself.",
   idle: "The station is full and nothing was touched here for a while, so somebody else has got the place. Press Play to come back.",
 };
 
@@ -71,8 +74,17 @@ function trouble() {
   return "";
 }
 
+const time = (seconds) => new Date(seconds * 1000).toLocaleTimeString(saved.language, { hour: "2-digit", minute: "2-digit" });
+const day = (seconds) => new Date(seconds * 1000).toLocaleDateString(saved.language, { weekday: "short", day: "numeric", month: "short" });
+
+/** The radio goes to another band soon. */
+function coming() {
+  const change = station?.bands[band].active && station.bands[band].change, left = change ? change.at - Date.now() / 1000 : Infinity;
+  return left > 0 && left < 300 ? t("At {} this radio changes to {}. You come along by yourself.", time(change.at), station.bands[change.to].name) : "";
+}
+
 function show() {
-  say(trouble() && t(trouble()));
+  say(trouble() ? t(trouble()) : coming());
   const mode = MODES[wish.mode];
   if (document.activeElement !== $("frequency")) $("frequency").value = khz(wish.frequency);
   for (const button of $("modes").children) button.setAttribute("aria-pressed", button.textContent === wish.mode);
@@ -115,6 +127,74 @@ function item(frequency, mode, words, more) {
   button.onclick = () => tune(frequency, mode, true);
   line.append(button, ...more.beside ?? []);
   return line;
+}
+
+// What the owner announces, and what visitors write.
+
+function showEvents() {
+  $("owner").textContent = station.notice;
+  $("owner").hidden = !station.notice;
+  $("letter").hidden = !station.letters || isWidget;
+  $("events").hidden = !station.events.length;
+  if ($("next").contains(document.activeElement)) return;
+  $("next").replaceChildren(...station.events.slice(0, 8).map((e) => {
+    const line = document.createElement("div"), button = document.createElement("button");
+    const part = (name, text) => Object.assign(document.createElement(name), { textContent: text });
+    const isNow = e.from <= Date.now() / 1000;
+    const when = isNow ? t("Now, until {}", time(e.to)) : `${day(e.from)}, ${time(e.from)}–${time(e.to)}`;
+    line.classList.toggle("on", isNow);
+    button.append(part("b", e.name), part("small", [when, e.frequency && `${khz(e.frequency, 1)} ${e.mode}`].filter(Boolean).join(" · ")));
+    if (e.text) button.append(part("small", e.text));
+    button.disabled = !e.frequency;
+    button.onclick = () => {
+      const place = station.bands.findIndex((b) => b.active && e.frequency >= b.low && e.frequency <= b.high);
+      if (place === band) tune(e.frequency, e.mode, true);
+      else if (place >= 0) enter(place, e.frequency, e.mode);
+      else say(t("No radio of the station has this band now."), 5);
+    };
+    line.append(button);
+    return line;
+  }));
+}
+
+$("write").onsubmit = async (event) => {
+  event.preventDefault();
+  const letter = { name: $("sender").value, contact: $("contact").value, text: $("words").value };
+  $("sent").textContent = "";
+  try {
+    const answer = await fetch("/letter", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(letter) });
+    $("sent").textContent = t(answer.ok ? "The owner has your message." : await answer.text());
+    if (answer.ok) $("words").value = "";
+  } catch {
+    $("sent").textContent = t("The station does not answer.");
+  }
+};
+
+// What was heard most in the last weeks, if the owner shows it.
+
+async function showHeard() {
+  const told = station.statistics && await (await fetch("/statistics.json")).json();
+  $("heard").hidden = !told?.spots.length;
+  if ($("heard").hidden || $("spots").contains(document.activeElement)) return;
+  // The station counts the hours in UTC.
+  const ahead = -Math.round(new Date().getTimezoneOffset() / 60);
+  const hours = told.hours.map((_, i) => told.hours[(i - ahead + 48) % 24]), most = Math.max(...hours, 1);
+  $("hours").replaceChildren(...hours.map((seconds, i) => {
+    const bar = document.createElement("i");
+    bar.style.height = `${100 * seconds / most}%`;
+    bar.title = `${i}:00`;
+    return bar;
+  }));
+  const top = hours.indexOf(Math.max(...hours));
+  $("busy").textContent = t("Most is heard from {} to {}, your time. The last 30 days.", `${top}:00`, `${(top + 1) % 24}:00`);
+  $("hours").setAttribute("aria-label", $("busy").textContent);
+  $("spots").replaceChildren(...told.spots.slice(0, 8).flatMap(({ frequency, mode }) => {
+    const place = station.bands.findIndex((b) => frequency >= b.low && frequency <= b.high);
+    if (place < 0) return [];
+    const line = item(frequency, mode, station.bands.length > 1 ? `${mode} · ${station.bands[place].name}` : mode, {});
+    line.firstChild.onclick = () => place === band ? tune(frequency, mode, true) : location.hash = new URLSearchParams({ f: frequency / 1000, m: mode, b: place });
+    return [line];
+  }));
 }
 
 // What the station reads for everybody, the newest first.
@@ -231,6 +311,7 @@ function showStation() {
     pair.append(...name ? [dt, dd] : [dd]);
     return pair;
   }));
+  showEvents();
   $("station").hidden = !$("facts").children.length;
   $("logo").hidden = !station.logo;
   if (station.logo) $("logo").src = "/logo";
@@ -242,7 +323,14 @@ function showStation() {
     button.className = "c";
     button.textContent = b.name;
     button.setAttribute("aria-pressed", i === band);
-    button.onclick = () => i !== band && enter(i);
+    if (!b.active) {
+      // Whose radio has another band now.
+      const small = document.createElement("small");
+      small.textContent = b.change?.to === i ? t("from {}", time(b.change.at)) : t("not now");
+      button.append(small);
+      button.setAttribute("aria-disabled", true);
+    }
+    button.onclick = () => i === band ? 0 : b.active ? enter(i) : say(t("The radio has another band now."), 5);
     return button;
   }));
 }
@@ -257,7 +345,7 @@ function connect() {
     return preview();
   }
   socket?.close();
-  const mine = socket = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/listen?band=${band}${embedded() && "&site=" + embedded()}`);
+  const mine = socket = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/listen?band=${band}${embedded() && "&site=" + embedded()}${CODE && "&code=" + CODE}`);
   mine.binaryType = "arraybuffer";
   state = { since: Date.now() };
   refused = 0;
@@ -291,11 +379,20 @@ function hear(message) {
     if (isWidget && !tries && message.why === "full") return;
     away = message.why;
     // Trying again helps only if somebody else goes.
-    resting = away !== "full" && away !== "many";
+    resting = away !== "full" && away !== "many" && away !== "kept";
     if (resting && player.on) {
       player.finish();
       player.stop();
     }
+  }
+  if (message.type === "moved") {
+    // Whoever has chosen a frequency stays there if the other band has it, and is not taken to a strong signal.
+    const move = () => {
+      const next = station.bands[message.band], has = tuned && next && wish.frequency > next.low && wish.frequency < next.high;
+      if (has) enter(message.band, wish.frequency, wish.mode);
+      else if (next) enter(message.band, tuned ? next.frequency : undefined);
+    };
+    return news().then(move, move);
   }
   if (message.type === "decodes") return read(message.decodes);
   if (message.type === "morse") {
@@ -715,8 +812,9 @@ function enter(place, frequency, mode) {
 function follow() {
   const link = new URLSearchParams(location.hash.slice(1)), frequency = parseFloat(link.get("f")) * 1e3;
   const mode = link.get("m")?.toUpperCase(), place = +(link.get("b") ?? -1);
-  if (!(frequency > 0)) return enter(Math.max(station.bands.findIndex((b) => b.first), 0));
-  const found = station.bands.findIndex((b) => frequency >= b.low && frequency <= b.high);
+  if (!(frequency > 0)) return enter(Math.max(station.bands.findIndex((b) => b.first && b.active), station.bands.findIndex((b) => b.active), 0));
+  const has = (b) => frequency >= b.low && frequency <= b.high;
+  const found = Math.max(station.bands.findIndex((b) => b.active && has(b)), station.bands.findIndex(has));
   enter(station.bands[place] ? place : Math.max(found, 0), frequency, mode in MODES ? mode : undefined);
   const [, least, most] = MODES[wish.mode].width, width = parseFloat(link.get("w"));
   if (width >= least && width <= most) wish.width = width;
@@ -729,6 +827,8 @@ async function news() {
   try {
     fall.labels = await (await fetch("/labels.json")).json();
   } catch { /* It works without them. */ }
+  showHeard().catch(() => {});
+  showStation();
 }
 
 async function start() {

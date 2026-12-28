@@ -24,7 +24,7 @@ use crate::rotator::{Mast, Watch};
 use crate::sending::{Desk, Progress};
 use crate::sky::Flight;
 use crate::users::Users;
-use crate::web::crowd::Crowd;
+use crate::web::shifts::Shifts;
 
 /// Time between two looks at everything.
 const TURN: Duration = Duration::from_millis(20);
@@ -155,7 +155,7 @@ impl Room {
         name: RadioName,
         may_send: Arc<AtomicBool>,
         users: Arc<Users>,
-        crowd: Option<Crowd>,
+        crowd: Option<Shifts>,
         mast: Arc<Mast>,
         radio: impl FnOnce() -> Box<dyn Radio> + Send + 'static,
     ) -> Self {
@@ -396,7 +396,7 @@ struct Party {
     takes: Vec<Take>,
     /// Those who listen in a browser, if the owner lets them. Then the band stays where it was put for them, until an app takes
     /// it over.
-    crowd: Option<Crowd>,
+    crowd: Option<Shifts>,
     may_send: Arc<AtomicBool>,
     users: Arc<Users>,
     mast: Arc<Mast>,
@@ -545,7 +545,7 @@ impl Party {
         *lock(&self.board.width) = self.radio.width();
         let views = self.radio.views();
         let bands = self.radio.band(self.guests.iter().any(|g| g.band));
-        let crowd = self.crowd.as_ref().map_or(0, Crowd::bins);
+        let crowd = self.crowd.as_ref().map_or(0, Shifts::bins);
         let bins = self.guests.iter().map(|g| g.bins).fold(crowd, usize::max);
         if bins != self.bins && bins > 0 {
             self.bins = bins;
@@ -607,7 +607,7 @@ impl Party {
 
     /// Nobody needs the radio.
     fn is_empty(&self) -> bool {
-        let crowd = self.crowd.as_ref().is_none_or(Crowd::is_empty);
+        let crowd = self.crowd.as_ref().is_none_or(Shifts::is_empty);
         self.guests.is_empty() && self.takes.is_empty() && crowd
     }
 

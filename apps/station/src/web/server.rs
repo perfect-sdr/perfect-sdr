@@ -14,7 +14,7 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
-use http_body_util::Full;
+use http_body_util::{BodyExt, Full, Limited};
 use hyper::body::{Bytes, Incoming};
 use hyper::header::{self, HeaderValue};
 use hyper::service::service_fn;
@@ -42,6 +42,7 @@ use super::labels;
 use super::morse::{self, Telegraph};
 use super::peek::Peek;
 use super::settings::{ANY, Band, Public};
+use super::shifts::{self, Shifts};
 use crate::{VERSION, config, lock};
 
 /// Connections beside those of the listeners: browsers that fetch the page.
@@ -57,6 +58,8 @@ const LOOK: Duration = Duration::from_secs(5);
 const SLOW: Duration = Duration::from_secs(10);
 /// A browser has to say its first word in this time.
 const FIRST: Duration = Duration::from_secs(10);
+/// Longest message to the owner, in bytes.
+const LETTER: usize = 16 * 1024;
 /// Longest message from a browser.
 const LONGEST: usize = 4096;
 
@@ -167,18 +170,25 @@ impl Server {
             let agent = perfect_sdr_orbit_data::agent(VERSION, ureq::Proxy::try_from_env());
             Keeper::start(domain, certificate.clone(), agent)
         });
+        let names = public.bands.iter().map(|b| b.name.clone()).collect();
+        let (logo, labels) = (
+            logo(&public.about.logo, file.as_deref()),
+            file.as_ref().map(|f| f.with_file_name(config::LABELS)),
+        );
+        let guard = Guard::new(public.listeners, public.limits.clone(), names, file)
+            .with_events(public.events.clone());
         let shared = Arc::new(Shared {
             keeper,
             certificate,
-            logo: logo(&public.about.logo, file.as_deref()),
-            names: file.as_ref().map(|f| f.with_file_name(config::LABELS)),
+            logo,
+            names: labels,
             labels: Mutex::default(),
             index: with_names(INDEX, &public),
             widget: with_names(WIDGET, &public),
             maker: with_names(MAKER, &public),
             decodes: public.bands.iter().map(|_| Arc::default()).collect(),
             bands,
-            guard: Arc::new(Guard::new(public.listeners, public.limits.clone(), file)),
+            guard: Arc::new(guard),
             connected: Mutex::default(),
             public,
         });
@@ -223,9 +233,7 @@ impl Server {
 
     /// Who listens, who is blocked and the numbers of the last days, for the owner.
     pub fn json(&self) -> Value {
-        let bands = self.shared.public.bands.iter();
-        let names: Vec<&str> = bands.map(|b| b.name.as_str()).collect();
-        let mut told = self.shared.guard.json(&names);
+        let mut told = self.shared.guard.json();
         let keeper = self.shared.keeper.as_ref();
         told["domain"] = json!(keeper.map(|k| k.json(self.address.port())));
         told
@@ -235,26 +243,33 @@ impl Server {
         &self.shared.guard
     }
 
-    /// Those who come for the radio with this name. Each radio may ask once. `first` says that it is the one that is meant when
-    /// none is named.
-    pub fn crowd(&self, radio: &str, first: bool) -> Option<Crowd> {
+    /// Those who come for the radio with this name, in all bands that it has. Each radio may ask once. `first` says that it is the
+    /// one that is meant when none is named.
+    pub fn crowd(&self, radio: &str, first: bool) -> Option<Shifts> {
+        let bands = &self.shared.public.bands;
+        let is_named = bands.iter().any(|b| b.radio == radio);
+        let name = if is_named { radio } else { "" };
+        let places = bands.iter().enumerate().filter(|(_, b)| b.radio == name);
+        let places = places.filter(|_| is_named || first);
+        let crowds = places.map(|(i, b)| Some((b.times.clone(), self.band(i)?)));
+        let crowds: Vec<_> = crowds.collect::<Option<_>>()?;
+        (!crowds.is_empty()).then(|| Shifts::new(crowds))
+    }
+
+    fn band(&self, place: usize) -> Option<Crowd> {
         let shared = &self.shared;
-        let bands = &shared.public.bands;
-        let place = (bands.iter())
-            .position(|b| b.radio == radio)
-            .or_else(|| bands.iter().position(|b| first && b.radio.is_empty()))?;
         let door = lock(&self.doors[place]).take()?;
         let count = shared.bands[place].1.clone();
         let open = shared.public.open.clone();
         let peek = shared.bands[place].2.clone();
-        let band = bands[place].clone();
+        let band = shared.public.bands[place].clone();
         let reads = frequencies(&shared.public.reads, &open, band.edges());
         let grid = &shared.public.about.locator;
         let posts = Posts::new(reads, POSTS, grid, shared.decodes[place].clone());
         let morse = morse::middle(&open, band.edges()).filter(|_| shared.public.reads_morse);
         let telegraph = Telegraph::new(morse);
         let crowd = Crowd::new(band, open, door, count, peek, (posts, telegraph));
-        Some(crowd.with_rewind(shared.public.rewind))
+        Some(crowd.with_rewind(shared.public.rewind).at(place))
     }
 }
 
@@ -291,6 +306,12 @@ impl Shared {
             .next_back();
         let named = named.and_then(|n| n.to_str().ok()?.rsplit(',').next()?.trim().parse().ok());
         named.unwrap_or(peer)
+    }
+
+    /// Where the visitor comes from. Only Cloudflare says it, and nobody else is believed.
+    fn country<'a>(&self, peer: IpAddr, request: &'a Request<Incoming>) -> Option<&'a str> {
+        let named = request.headers().get("cf-ipcountry")?;
+        named.to_str().ok().filter(|_| self.is_in_front(peer))
     }
 
     /// Where somebody should go who came to the name of the page without encryption. Nobody is sent away who used an address,
@@ -402,10 +423,14 @@ impl Shared {
 
     fn station(&self) -> String {
         let about = &self.public.about;
-        let bands = self.public.bands.iter().zip(&self.bands);
-        let bands = bands.map(|(band, (_, count, _))| {
+        let now = shifts::now();
+        let bands = self.public.bands.iter().zip(&self.bands).enumerate();
+        let bands = bands.map(|(place, (band, (_, count, _)))| {
             let (low, high) = band.edges();
+            let (is_active, change) = self.public.shift(place, now);
             json!({
+                "active": is_active,
+                "change": change.map(|(at, to)| json!({"at": at, "to": to})),
                 "name": band.name,
                 "low": low,
                 "high": high,
@@ -436,7 +461,11 @@ impl Shared {
             "listeners": self.guard.count(),
             "places": self.public.listeners,
             "rewind": self.public.rewind.as_secs(),
+            "statistics": self.public.statistics,
+            "letters": self.public.letters,
+            "notice": self.guard.notice(),
             "bands": bands.collect::<Vec<_>>(),
+            "events": self.public.announced(now),
         })
         .to_string()
     }
@@ -625,8 +654,14 @@ async fn talk(
 ) {
     let connection = Arc::new(connection);
     let service = service_fn(move |request| {
-        let answer = answer(request, peer, &shared, &connection, is_safe);
-        async move { Ok::<_, Infallible>(answer) }
+        let (shared, connection) = (shared.clone(), connection.clone());
+        async move {
+            let is_letter = request.method() == Method::POST && request.uri().path() == "/letter";
+            Ok::<_, Infallible>(match is_letter && shared.public.letters {
+                true => take_letter(request, peer, &shared).await,
+                false => answer(request, peer, &shared, &connection, is_safe),
+            })
+        }
     });
     // Fails when the other side goes away, which is not worth a word.
     let _ = hyper::server::conn::http1::Builder::new()
@@ -636,6 +671,30 @@ async fn talk(
         .serve_connection(TokioIo::new(stream), service)
         .with_upgrades()
         .await;
+}
+
+/// Somebody writes to the owner.
+async fn take_letter(request: Request<Incoming>, peer: IpAddr, shared: &Shared) -> Answer {
+    // Browsers let other websites send this kind only if the station agrees first, which it never does.
+    let kind = request.headers().get(header::CONTENT_TYPE);
+    if kind.is_none_or(|k| k != "application/json") {
+        return plain(StatusCode::UNSUPPORTED_MEDIA_TYPE, "Only application/json");
+    }
+    let visitor = shared.visitor(peer, &request);
+    let body = Limited::new(request.into_body(), LETTER).collect();
+    let body = match timeout(SLOW, body).await {
+        Ok(Ok(body)) => body.to_bytes(),
+        _ => return plain(StatusCode::PAYLOAD_TOO_LARGE, "The message is too long"),
+    };
+    let letter = serde_json::from_slice::<Value>(&body).unwrap_or_default();
+    match shared.guard.write(visitor, &letter) {
+        Ok(()) => plain(StatusCode::OK, "The owner has it"),
+        Err(why) => {
+            let mut answer = Response::new(Full::new(why.into()));
+            *answer.status_mut() = StatusCode::TOO_MANY_REQUESTS;
+            answer
+        }
+    }
 }
 
 fn answer(
@@ -664,6 +723,14 @@ fn answer(
         "/" => file(&request, HTML, shared.index.clone().into(), FRAMES),
         "/station.json" => open_json(shared.station()),
         "/now.json" => open_json(shared.now(&request)),
+        "/statistics.json" if shared.public.statistics => {
+            let mut told = shared.guard.statistics();
+            // These are only for the owner.
+            for name in ["sites", "countries"] {
+                told.as_object_mut().map(|t| t.remove(name));
+            }
+            open_json(told.to_string())
+        }
         "/decodes.json" => open_json(shared.read(&request)),
         "/badge.svg" => {
             let mut answer = file(&request, "image/svg+xml", shared.badge().into(), FRAMES);
@@ -797,9 +864,15 @@ fn listen(
     let Some((door, ..)) = shared.bands.get(band) else {
         return plain(StatusCode::NOT_FOUND, "There is no such band");
     };
-    let place = shared
-        .guard
-        .enter(shared.visitor(peer, &request), band, site);
+    let place = shared.guard.enter(
+        shared.visitor(peer, &request),
+        band,
+        site,
+        asked(&request, "code"),
+    );
+    if let (Ok(place), Some(country)) = (&place, shared.country(peer, &request)) {
+        place.is_from(country);
+    }
     let door = door.clone();
     let upgrade = hyper::upgrade::on(&mut request);
     tokio::spawn(async move {

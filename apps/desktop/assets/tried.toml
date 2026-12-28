@@ -363,7 +363,28 @@ page = "features/public-page"
 
 [[feature]]
 group = "On the air"
+name = "Statistics of the public page"
+proven = false
+about = "Tried in a browser with made-up signals, not with a real radio yet."
+page = "features/public-page"
+
+[[feature]]
+group = "On the air"
 name = "Going back in time on the public page"
+proven = false
+about = "Tried in a browser with made-up signals, not with a real radio yet."
+page = "features/public-page"
+
+[[feature]]
+group = "On the air"
+name = "Events, kept places and bands by time"
+proven = false
+about = "Tried in a browser with made-up signals, not with a real radio yet."
+page = "features/public-page"
+
+[[feature]]
+group = "On the air"
+name = "Messages from visitors and a line for them"
 proven = false
 about = "Tried in a browser with made-up signals, not with a real radio yet."
 page = "features/public-page"

@@ -128,6 +128,7 @@ All of them tell the station the real address of a visitor, so blocking and limi
 - Go back: **10 s back** plays again what was just said, on any frequency of the band, up to 30 seconds. The waterfall stays in the present.
 - Read along: the station reads FT8 and FT4 in the band and shows each message with strength, country and distance. It also reads everybody who sends
   Morse code in 40 kHz of the band, and shows their text, speed and callsign, which then stands on the waterfall too.
+- See which events are planned, go to their frequency with one press, and write to you if you [allow it](#what-visitors-write).
 - LSB, USB, CW, AM, narrow and wide FM, the width of the filter, squelch, less noise, removing whistles and clicks.
 - Record the sound as a WAV file on their own device. Frequency, mode, station and time are in the file.
 - Keep frequencies, and copy a link that opens the same frequency and mode: `…/#f=7090&m=LSB`.
@@ -199,10 +200,71 @@ The band stays where `[[public.band]]` puts it. The app can use the station at t
 elsewhere, it offers to take the band over. Visitors are told that the owner uses the radio, and when the app is gone the band
 goes back. A planned recording moves the band as well.
 
+### A line for everybody
+
+**Line for the visitors** under **Manage** puts a sentence at the top of the page, such as "Antenna work until 18:00". It appears at once for all who are there, without a restart, and stays
+until you take it away.
+
+### What visitors write
+
+With **Messages to you**, or `messages = true`, the page has a form: name or callsign, how you can answer, and the message. You read and delete the messages under **Manage**. The station sends
+no mail and answers nobody by itself. It keeps at most 200 messages in `station-visitors.json`, until you delete them, and takes at most three an hour from one address. Never do what a message asks for only because
+it stands there: everybody can write one.
+
+## Bands by time
+
+One radio can show another band at night. Give it two entries of `[[public.band]]`, and `times` to one of them. The one without times is there otherwise:
+
+```toml
+[[public.band]]
+name = "20 m"
+center = 14185
+
+[[public.band]]
+name = "80 m"
+center = 3655
+times = ["sunset-sunrise"]
+```
+
+Visitors see when the next change comes, and shortly before it a notice. Who listens then is taken along to the new band.
+
+| Times | Meaning |
+|---|---|
+| `"18:00-06:00"` | every day, also over midnight |
+| `"Sun 09:00-10:30"`, `"Mon-Fri 8:00-16:00"` | on these days of the week |
+| `"2027-01-03 09:00-10:30"` | once |
+| `"sunset-sunrise"` | by the sun at the `locator` |
+
+They are in the time of the station's computer. With `UTC` at the end they are in UTC. The page shows them to all in their own time.
+
+## Events and kept places
+
+A net, a class or a contest stands on the page with its next time, and visitors go to its frequency with one press. In the app it is under **Events and kept places**. In `station.toml`:
+
+```toml
+[[public.event]]
+name = "Sunday net"
+text = "Everybody is welcome"
+times = ["Sun 09:00-10:30"]
+frequency = 7090          # in kHz
+mode = "LSB"
+places = 5                # kept for those who come with the code
+code = "choose-your-own"  # 8 to 64 letters, digits, - and _
+
+[[public.members]]        # may come at any time
+name = "Club members"
+places = 3
+code = "another-long-code"
+```
+
+Without `places` and `code` an event is only announced. With them the places are kept from ten minutes before the event until its end, for those who open the page with `?code=choose-your-own` behind the address. In
+the app **Copy link** gives this link. If all other places are taken by then, the guest goes who has touched nothing for the longest time, and the page tells them why. Whoever has the link can pass it on, so change the code when it has gone too far.
+
 ## Who listens, and who may not
 
 Under **Manage** in the app you see who listens now: the frequency, the internet address and for how long. Below stand the visits, hours and data of today
-and of the last 30 days. Programs that control the app do the same with the tool `public_page`, but see only the beginning of the addresses.
+and of the last 30 days, at which hours most is heard, and which frequencies, bands and websites. Behind Cloudflare it also shows the countries.
+The station adds up only times, never whose they are. With `statistics = true` visitors see the hours and the frequencies too. Programs that control the app do the same with the tool `public_page`, but see only the beginning of the addresses.
 
 - **Block for a day** closes the page for an address, and **For good** without an end. With IPv6 this means the whole home, not one device. **Let in again** takes it back.
 - One address has at most 3 places, so that nobody takes all of them. `each` changes that.
@@ -211,7 +273,7 @@ and of the last 30 days. Programs that control the app do the same with the tool
 - `minutes` limits how long one address can listen in a day. Usually there is no limit.
 
 The addresses of visitors are only kept while they are there and until the end of the day, those of blocked ones in the file `station-visitors.json` beside the
-settings. The numbers of the days are kept for 60 days, without addresses.
+settings. That file also has the messages of visitors until you delete them. The numbers of the days are kept for 60 days, without addresses.
 
 If a program such as nginx or Caddy stands in front of the page on another computer, write its address into `behind`, for example `behind = ["192.168.1.5"]`.
 Then the page takes the visitor's address from the last entry of `X-Forwarded-For`. For programs on the same computer it does so by itself.
@@ -232,12 +294,15 @@ In `[public]`:
 | `open` | what they may hear | `["amateur"]` |
 | `decode` | what the station reads for all visitors: `"FT8"`, `"FT4"`, `"CW"` for Morse code, or `[]` for nothing | all three |
 | `rewind` | seconds that visitors can go back, up to 600, 0 switches it off | 30 |
+| `statistics` | `true`: visitors see what was heard most in the last 30 days, and at which hours | `false` |
+| `messages` | `true`: visitors can [write to you](#what-visitors-write) | `false` |
+| `[[public.event]]`, `[[public.members]]` | [events and kept places](#events-and-kept-places) | none |
 | `logo` | a picture beside the settings (PNG, JPEG, WebP or GIF, at most 1 MB) | none |
 | `[public.sites]` | [websites that may show the receiver](#on-other-websites) | none |
 | `[public.domain]` | [a name on the internet](#a-name-on-the-internet) | none |
 | `title`, `callsign`, `locator`, `antenna`, `radio`, `computer`, `text`, `link` | shown on the page if not empty; the title is otherwise the name of the station | |
 
-In each `[[public.band]]`, one for each radio:
+In each `[[public.band]]`, one for each radio or [several by time](#bands-by-time):
 
 | Setting | Meaning | Usual |
 |---|---|---|
@@ -246,6 +311,7 @@ In each `[[public.band]]`, one for each radio:
 | `center` | middle of the band in kHz | |
 | `width` | what visitors see of it, at most 2400 kHz | 960 |
 | `frequency`, `mode` | where a visitor begins | the middle |
+| `times` | when it is there, if several bands [share a radio](#bands-by-time) | always |
 | `gain` | in dB, or `"auto"` | `"auto"` |
 | `correction_ppm` | how much too fast the clock of the radio runs | 0 |
 | `antenna` | of this band, if it differs | |

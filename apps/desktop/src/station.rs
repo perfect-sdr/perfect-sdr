@@ -4007,7 +4007,7 @@ impl Station {
                         crate::manage::WELCOME => self.save_welcome(),
                         crate::manage::NEW => self.add_person(),
                         crate::manage::NAME | crate::manage::RADIOS => self.save_setup(),
-                        _ if crate::public_page::TEXTS.contains(&field) => self.save_page(),
+                        _ if crate::public_page::TEXTS.contains(&field) => self.page_typed(field),
                         log_tools::NEW_FIELD => self.add_own_field(),
                         log_tools::HEARD => self.add_contest_line(),
                         own::NEW => self.add_typed_callsign(),

@@ -75,6 +75,8 @@ struct Browser {
     signals: Value,
     /// Why this one had to go.
     away: Option<String>,
+    /// The band that the radio has instead.
+    moved: Option<u64>,
 }
 
 impl Browser {
@@ -111,6 +113,7 @@ impl Browser {
             state: Value::Null,
             signals: Value::Null,
             away: None,
+            moved: None,
         })
     }
 
@@ -173,6 +176,7 @@ impl Browser {
                         "state" => self.state = message,
                         "signals" => self.signals = message,
                         "away" => self.away = message["why"].as_str().map(Into::into),
+                        "moved" => self.moved = message["band"].as_u64(),
                         other => panic!("{other}"),
                     }
                 }
@@ -371,7 +375,12 @@ fn the_page_is_small_and_loads_nothing_from_elsewhere() {
         decodes,
         json!({"bands": [{"name": "2 m", "decodes": [], "morse": []}]})
     );
-    for path in ["/../Cargo.toml", "/station.toml", "/listen"] {
+    for path in [
+        "/statistics.json",
+        "/../Cargo.toml",
+        "/station.toml",
+        "/listen",
+    ] {
         let (head, _) = get(address, path, "");
         assert!(head.starts_with("HTTP/1.1 4"), "{path}: {head}");
     }
@@ -535,4 +544,91 @@ fn the_owner_sees_who_listens_and_sends_them_away() {
     let mut again = Browser::open_for(page, "192.0.2.1");
     again.wish(STATION, "NFM", false);
     again.wait("the picture", |b| !b.rows.is_empty());
+}
+
+/// Writes to the owner as the page does.
+fn write(address: SocketAddr, visitor: &str, kind: &str, letter: &str) -> String {
+    let mut stream = TcpStream::connect(address).unwrap();
+    let request = format!(
+        "POST /letter HTTP/1.1\r\nHost: here\r\nConnection: close\r\nContent-Type: {kind}\r\n\
+         X-Forwarded-For: {visitor}\r\nContent-Length: {}\r\n\r\n{letter}",
+        letter.len()
+    );
+    stream.write_all(request.as_bytes()).unwrap();
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer).unwrap();
+    answer.split_whitespace().nth(1).unwrap().into()
+}
+
+#[test]
+fn visitors_write_to_the_owner_who_tells_all_something() {
+    let station = station("messages = true");
+    let page = station.page().unwrap();
+    let letter = json!({"name": "Q1ABC", "contact": "", "text": "Nice <i>signal</i>"}).to_string();
+    let json = "application/json";
+    assert_eq!(write(page, "192.0.2.1", json, &letter), "200");
+    // What the form of another website could send.
+    assert_eq!(write(page, "192.0.2.1", "text/plain", &letter), "415");
+    let long = json!({"text": "x".repeat(100_000)}).to_string();
+    assert_eq!(write(page, "192.0.2.1", json, &long), "413");
+    assert_eq!(write(page, "192.0.2.1", json, "{}"), "429");
+
+    let address = format!("127.0.0.1:{}", station.address().port());
+    let mut office = Office::open(&address, PASSWORD, Default::default(), None).unwrap();
+    let mut look = || office.ask("overview", Value::Null).unwrap()["station"]["page"].clone();
+    let told = look();
+    assert_eq!(told["letters"].as_array().unwrap().len(), 1);
+    assert_eq!(told["letters"][0]["text"], "Nice <i>signal</i>");
+    // Visitors never see what others wrote.
+    assert!(!get(page, "/station.json", "").1.contains("Q1ABC"));
+    let id = told["letters"][0]["id"].clone();
+    office.ask("remove_letter", json!({"id": id})).unwrap();
+    office.ask("remove_letter", json!({"id": id})).unwrap_err();
+    let line = json!({"text": "Antenna work"});
+    office.ask("notice", line).unwrap();
+    let told = office.ask("overview", Value::Null).unwrap()["station"]["page"].clone();
+    assert_eq!(told["letters"], json!([]));
+    let shown: Value = serde_json::from_str(&get(page, "/station.json", "").1).unwrap();
+    assert_eq!(shown["notice"], "Antenna work");
+}
+
+#[test]
+fn nobody_writes_where_the_owner_does_not_want_it() {
+    let station = station("");
+    let page = station.page().unwrap();
+    let letter = json!({"text": "Hello"}).to_string();
+    let answer = write(page, "192.0.2.1", "application/json", &letter);
+    assert!(answer.starts_with('4'), "{answer}");
+}
+
+#[test]
+fn members_get_the_place_that_is_kept_for_them() {
+    let members = "[[members]]\nname = \"Club\"\nplaces = 1\ncode = \"club-2027\"";
+    let station = station(&format!("listeners = 2\n{members}"));
+    let page = station.page().unwrap();
+    assert!(!get(page, "/station.json", "").1.contains("club-2027"));
+    let mut guest = Browser::open_for(page, "192.0.2.1");
+    guest.wish(STATION, "NFM", false);
+    guest.wait("a place", |b| b.state["frequency"] == STATION);
+    let mut other = Browser::open_for(page, "192.0.2.2");
+    other.wait("the kept place", |b| b.away.as_deref() == Some("full"));
+    let mut wrong = Browser::open_from(page, "192.0.2.2", "&code=club-2026").unwrap();
+    wrong.wait("the wrong code", |b| b.away.as_deref() == Some("full"));
+    let mut member = Browser::open_from(page, "192.0.2.3", "&code=club-2027").unwrap();
+    member.wish(STATION, "NFM", false);
+    member.wait("the own place", |b| b.state["frequency"] == STATION);
+    assert!(guest.away.is_none());
+}
+
+#[test]
+fn who_asks_for_a_band_of_another_time_hears_where_the_radio_is() {
+    let past =
+        "[[band]]\nname = \"Last year\"\ncenter = 14185\ntimes = [\"2025-01-03 09:00-10:30 UTC\"]";
+    let station = station(past);
+    let page = station.page().unwrap();
+    let told: Value = serde_json::from_str(&get(page, "/station.json", "").1).unwrap();
+    let is_active = |i: usize| told["bands"][i]["active"].clone();
+    assert_eq!((is_active(0), is_active(1)), (json!(false), json!(true)));
+    let mut browser = Browser::open(page);
+    browser.wait("the other band", |b| b.moved == Some(1));
 }
