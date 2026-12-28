@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.63.2](https://github.com/perfect-sdr/perfect-sdr/compare/v0.63.1...v0.63.2) (2026-12-28)
+
+
+### Bug Fixes
+
+* **logbook:** fit the Turkish name of the online logs into the menu ([6aa8f5c](https://github.com/perfect-sdr/perfect-sdr/commit/6aa8f5c2e96f1694013c170d8d1b2f3ac7f6b66c))
+
 ## [0.63.1](https://github.com/perfect-sdr/perfect-sdr/compare/v0.63.0...v0.63.1) (2026-12-28)
 
 
