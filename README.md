@@ -349,22 +349,37 @@ Phones and tablets cannot use the cable. They can use a serial port in the netwo
 
 ### DX spots
 
-The DX spots screen shows who is on the air where, as a list and as a map of a band. Press a callsign to listen there; it also
-goes into the line of the logbook. While you listen, the callsigns stand on the waterfall and can be pressed too. The list says
-in words and colors what a contact would bring to your log: a new country, a country that is new on the band or in the mode, or a new
-station. With a rotator connected, **Turn** points the antenna at the station. Choose the sources, which are off at first:
+The DX spots screen shows who is on the air where, as a list and as maps of the bands. Press a callsign to listen there; it also
+goes into the line of the logbook, with the reference of a park or a summit. While you listen, the callsigns stand on the waterfall
+and can be pressed too. The list can also stand below the waterfall and below the logbook.
 
-- **DX cluster** stays connected to a node where people tell each other whom they hear. A few open nodes are ready to choose, and any
-  DX Spider, CC Cluster or AR-Cluster node without a password can be typed. The node gets your callsign. **Skimmer spots** adds what the
-  automatic receivers of the [Reverse Beacon Network](https://www.reversebeacon.net) hear, if the node has them.
-- **POTA spots** are stations in parks, from [Parks on the Air](https://pota.app), asked every two minutes.
+Choose the sources, which are off at first:
+
+- **DX cluster** stays connected to one or several nodes where people tell each other whom they hear. About 50 nodes are ready to
+  choose, and any DX Spider, CC Cluster or AR-Cluster node can be added, with a password if it wants one. The node gets your callsign.
+  **Skimmer spots** adds what the automatic receivers of the [Reverse Beacon Network](https://www.reversebeacon.net) hear.
+- **POTA spots** are stations in parks, from [Parks on the Air](https://pota.app), asked every two minutes. **WWFF spots** are stations
+  in nature reserves.
+- **Web cluster** brings the spots over the web where a cluster cannot be reached. Data provided by [HamQTH.com](https://www.hamqth.com).
 - **PSK Reporter** shows what receivers near you hear, or who hears you, from [pskreporter.info](https://pskreporter.info), asked
   every five minutes. It gets the first four letters of your locator, or your callsign.
 
-Filters choose the band, the mode, the source, the age, what is new for your log, and stations in parks, on summits or on islands (POTA, SOTA, IOTA, WWFF), which are
-recognized in the comments. **Alarm** tells you when one of your callsigns or references is spotted: `3Y*` means all that begin with 3Y. **Alarm for new
-countries** tells you about every country that is not in your log yet.
-**Send a spot** tells the others whom you hear.
+What else there is:
+
+- **The list** has more than 40 columns to choose from, such as distance, direction, zones, prefix and what is worked and confirmed at all,
+  on the band and in the mode. The right mouse button or a long press opens everything that can be done with a spot: look it up, log it,
+  turn the antenna, spot it again, leave it out.
+- **Filters** have names. Each one joins bands, modes, words, callsigns, countries, continents, members of LoTW and eQSL, and what is
+  new for your log. They can be saved to a file.
+- **Alarms** ring for callsigns (`3Y*` means all that begin with 3Y), references, countries, or whatever is new for your log. Each one
+  chooses its ways: a message of the system, a sound, a voice, an e-mail, a light on USB or a message to another program in the network.
+  Mail, sounds and voice are set up in Settings, Alarms. **Silence** stops them all for a while.
+- **Band maps**: up to ten, each with its own band, filter and age. They follow a receiver or stay on a band. Drag over the scale to see
+  a part of it. Alt and the arrow keys go to the next spot, with Shift to the next one that is new for your log.
+- **Overview** counts the spots of each band and shows announcements, reports about the sun and who hears you. **Console** shows
+  everything the node says and takes commands.
+- **Send a spot** tells the others whom you hear, also with split. A station in a park can be spotted again at Parks on the Air.
+- If a spot says where the station listens, such as `up 2`, a transceiver can be set to split.
 
 ### Transceiver
 
@@ -756,6 +771,7 @@ The microphone can only be switched on by hand, in the app.
 | Move the receiver | Drag its channel in the spectrum or waterfall. At the edge of the picture the band comes along |
 | Step to the next channel | Mouse wheel over the spectrum, or the arrow keys |
 | Listen to a signal you missed | Right mouse button on it in the waterfall, Listen from here |
+| Go to the next spot on the band | Alt and the up or down arrow key; with Shift the next one that is new for your log |
 | Go back and ahead in time | Left and right arrow keys, or drag the seconds beside the waterfall; Shift and the mouse wheel; End for the present |
 | Enter a frequency | Type it in MHz, then Enter |
 | Change one digit | Mouse wheel over the digit, or click its upper or lower half |
@@ -785,7 +801,8 @@ The microphone can only be switched on by hand, in the app.
 | `crates/dsp` | Filters, demodulators, modulators, Morse code, gain control, noise reduction, spectrum, SSTV decoder, pictures of weather satellites, FT8 and FT4, kinds of signals, beacon and siren of QO-100. Pure computation |
 | `crates/orbit` | Positions, passes and Doppler shift of satellites. Pure computation |
 | `crates/propagation` | Shortwave conditions: beacons, reception reports, sun and magnetic field. Pure computation |
-| `crates/cluster` | Who is on the air where: DX cluster over telnet, answers of POTA and PSK Reporter, filters and alarms |
+| `crates/cluster` | Who is on the air where: DX cluster over telnet, answers of POTA, WWFF, HamQTH and PSK Reporter, filters and alarms |
+| `crates/notify` | Tells about an alarm: e-mail, voice, sounds, lights on USB and messages in the network |
 | `crates/source` | Receivers, behind the traits `SampleStream` and `Control`. `rtl_usb`, `airspy`, `airspyhf` and `hackrf` on USB, `sdrplay` and `soapy` through installed libraries, `rtl_tcp`, `spyserver`, `kiwi`, `hermes` and `tci` for the network |
 | `crates/engine` | Connection, tuning, scanning, audio output, the microphone, recordings, test transmissions and the threads. Everything an interface needs |
 | `crates/rig` | Transceivers: serial, network, rigctld, flrig, OmniRig. Each model is a file in `src/radios` |
@@ -825,7 +842,7 @@ same menu, `desk.rs` and `desk_screens.rs` hold what only a computer has, and `t
 a mouse. `phone.rs` and `phone` do it for the iPhone. The parts themselves come from `controls.rs`, `satellites.rs`,
 `propagation.rs`, `logbook.rs`, `scan.rs`, `sstv.rs`, `rewind.rs`, `transmit.rs`, `panels.rs` and `dialogs.rs`, with the public radios from `shared.rs` and the movable borders from `borders.rs`. `scope.rs` is the spectrum with its waterfall, `measure.rs` the box to measure in it, `draw.rs` holds the drawing tools
 and the world map, and `sample.rs` makes up signals. `update.rs` replaces the app with a newer version. `orbit.rs` knows the satellites and
-their passes, `qo100.rs` follows the beacon of QO-100 and knows its band plan (`assets/qo100-band-plan.txt`), `talk.rs` draws its screen, `passes.rs` records passes and reminds of them, `schedule.rs` records at chosen times, and `orbit_data.rs` loads and keeps their orbits; `propagation_data.rs` does the same for shortwave conditions. `cluster.rs` collects the DX spots and draws the band map, `scope/spots.rs` their names on the waterfall. `windows.rs` gives parts their own
+their passes, `qo100.rs` follows the beacon of QO-100 and knows its band plan (`assets/qo100-band-plan.txt`), `talk.rs` draws its screen, `passes.rs` records passes and reminds of them, `schedule.rs` records at chosen times, and `orbit_data.rs` loads and keeps their orbits; `propagation_data.rs` does the same for shortwave conditions. `cluster.rs` and the folder beside it collect the DX spots, filter them, ring the alarms and draw the band maps, `scope/spots.rs` their names on the waterfall. `windows.rs` gives parts their own
 windows. `records.rs` keeps contacts and memories, `keep.rs` the controls, `card.rs` reads the designs of QSL cards in `cards` and draws them, `cards.rs` shows and changes them, `tablet/card_editor.rs` is their editor, and `print.rs` puts them on pages. `awards.rs` counts awards and tells what a contact would be worth, `lookup.rs` asks the callbook. `layouts.rs` keeps arrangements of the window by name. `themes.rs` reads the themes in `themes`, and drawing code asks it for colors by what they are for. `mcp.rs` is the server for other programs and `commands.rs` what they can do; a test there checks that every
 switch and option is known. `search.rs` is the search of Ctrl+K. `words.rs` translates every text in the moment it is shown. `search.rs` asks `ribbon.rs`, the settings and the lists in
 `commands.rs` what there is, so new buttons made with `pictures` or `choices` and new settings are found without further
