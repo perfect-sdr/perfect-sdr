@@ -253,12 +253,11 @@ impl Station {
             place_of(entry, &self.countries(), &call, false);
         }
         if self.is_on(SOLAR) && fresh && entry.is_shortwave() {
-            let time = now();
-            if let Some(flux) = self.propagation.sun_now(time).0 {
-                add(entry, "SFI", &format!("{flux:.0}"));
-            }
-            if let Some(kp) = self.propagation.kp_now(time) {
-                add(entry, "K_INDEX", &format!("{kp:.0}"));
+            let sun = self.solar_now();
+            for (field, value) in [("SFI", sun.flux), ("A_INDEX", sun.a), ("K_INDEX", sun.k)] {
+                if let Some(value) = value {
+                    add(entry, field, &format!("{value:.0}"));
+                }
             }
         }
         if self.is_on(ENDS) && fresh {
@@ -392,7 +391,7 @@ pub const HELP: &[(&str, &str)] = &[
     ),
     (
         SOLAR,
-        "Solar flux and K index of the moment, for contacts on shortwave. They come from the Propagation screen.",
+        "Solar flux, A and K index of the moment, for contacts on shortwave.",
     ),
     (
         MINE,

@@ -6,10 +6,10 @@
 use gpui::{Context, Div, Stateful, div, px, rgb};
 
 use perfect_sdr_orbit::Location;
+use perfect_sdr_propagation::way;
 
 use crate::cards::DESIGN;
 use crate::draw::section;
-use crate::orbit;
 use crate::own::made_as;
 use crate::records::{Contact, PILE};
 use crate::station::*;
@@ -30,6 +30,9 @@ pub fn distance(grid: &str, home: Location) -> Option<f64> {
                 .acos(),
     )
 }
+
+/// The part of the flat map with Europe: x, y, width and height.
+const NEAR: (f32, f32, f32, f32) = (163.0, 21.5, 60.0, 33.0);
 
 impl Station {
     /// A text field; the station receives the keys while it is chosen.
@@ -257,8 +260,10 @@ impl Station {
             None if !selected.is_empty() => selected.to_string(),
             _ => "No grid".into(),
         };
-        let spot = |place: Location| orbit::spot(place.latitude, place.longitude);
-        let grid = |grid: &str| Location::from_grid(grid).map(spot);
+        let scene = self.scene();
+        let face = scene.face;
+        let point = |place: Location| (place.latitude, place.longitude);
+        let grid = |grid: &str| Location::from_grid(grid).map(point);
         // One point for each large square, or a long logbook would draw thousands of lines.
         let square = |c: &Contact| c.grid.get(..4).map(String::from);
         let mut grids: Vec<String> = self
@@ -274,19 +279,29 @@ impl Station {
             .filter_map(|g| grid(g))
             .collect();
         let chosen = grid(selected);
-        let home = home.map(spot);
-        let map = section((163.0, 21.5, 60.0, 33.0), false, move |b| {
-            b.land(theme().land, Some(hue().mark));
+        let home = home.map(point);
+        let ends = home.iter().flat_map(|h| points.iter().map(|p| (*h, *p)));
+        let lines = self.ways(&face, ends.collect());
+        let chosen_way = home.zip(chosen).map(|(a, b)| face.line(&way(a, b)));
+        let points: Vec<_> = points.into_iter().map(|p| face.at(p)).collect();
+        let (home, chosen) = (home.map(|h| face.at(h)), chosen.map(|c| face.at(c)));
+        // Europe alone, as long as nothing is outside of it.
+        let near = |(x, y): &(f32, f32)| {
+            (NEAR.0..NEAR.0 + NEAR.2).contains(x) && (NEAR.1..NEAR.1 + NEAR.3).contains(y)
+        };
+        let is_near = face.is_flat() && points.iter().chain(&home).chain(&chosen).all(near);
+        let part = if is_near { NEAR } else { face.whole() };
+        let map = section(part, false, move |b| {
+            scene.ground(b);
+            scene.sky(b);
             let dot = |pixels: f32, b: &crate::draw::Brush| pixels / b.scale;
-            for (home, p) in home.iter().flat_map(|h| points.iter().map(move |p| (h, p))) {
-                b.shape(&[*home, *p], Some(0.8), rgb(hue().mark));
-            }
+            b.lines(&lines, 0.8, rgb(hue().mark));
             for p in &points {
                 b.circle(*p, dot(2.8, b), None, rgb(hue().text_dim));
             }
             if let Some(p) = chosen {
-                if let Some(home) = home {
-                    b.shape(&[home, p], Some(2.0), rgb(hue().text_strong));
+                if let Some(way) = &chosen_way {
+                    b.lines(way, 2.0, rgb(hue().text_strong));
                 }
                 b.circle(p, dot(5.0, b), None, rgb(hue().text_strong));
             }

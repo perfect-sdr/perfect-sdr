@@ -60,6 +60,8 @@ pub enum Module {
     Bands,
     Broadcast,
     Magnetic,
+    SunChart,
+    SolarCycle,
     Beacons,
     Panorama,
     Found,
@@ -73,11 +75,14 @@ pub enum Module {
     Spots,
     /// One of the band maps, counted from 0.
     BandMap(usize),
+    /// Which shortwave stations send when.
+    Schedule,
 }
 
 impl Module {
     /// All but the radios.
-    const BOXES: [Module; 24] = [
+    const BOXES: [Module; 27] = [
+        Module::Schedule,
         Module::Spots,
         Module::BandMap(0),
         Module::Controls,
@@ -94,6 +99,8 @@ impl Module {
         Module::Bands,
         Module::Broadcast,
         Module::Magnetic,
+        Module::SunChart,
+        Module::SolarCycle,
         Module::Beacons,
         Module::Panorama,
         Module::Found,
@@ -165,6 +172,8 @@ impl Module {
             Module::Bands => "Bands",
             Module::Broadcast => "Shortwave broadcast",
             Module::Magnetic => "Magnetic field",
+            Module::SunChart => "Sun, 30 days",
+            Module::SolarCycle => "Solar cycle",
             Module::Beacons => "Beacons",
             Module::Panorama => "Whole band",
             Module::Found => "Found signals",
@@ -175,6 +184,7 @@ impl Module {
             Module::Talk => "Talk",
             Module::Spots => "Spots",
             Module::BandMap(_) => "Band map",
+            Module::Schedule => crate::broadcast::TITLE,
         }
     }
 
@@ -194,6 +204,7 @@ impl Module {
             Module::Bands => "spec",
             Module::Broadcast => "listen",
             Module::Magnetic => "dish",
+            Module::SunChart | Module::SolarCycle => "spec",
             Module::Beacons => "tx",
             Module::Panorama => "wf",
             Module::Found => "tag",
@@ -204,6 +215,7 @@ impl Module {
             Module::Talk => "radio",
             Module::Spots => "tag",
             Module::BandMap(_) => "scale",
+            Module::Schedule => "listen",
         }
     }
 
@@ -222,7 +234,10 @@ impl Module {
                 Module::Bands,
                 Module::Broadcast,
                 Module::Magnetic,
+                Module::SunChart,
+                Module::SolarCycle,
                 Module::Beacons,
+                Module::Schedule,
             ],
             Screen::Scan => &[Module::Panorama, Module::Found, Module::ScanControls],
             Screen::Sstv => &[Module::Picture],
@@ -264,6 +279,8 @@ impl Module {
             Module::Bands => (560.0, 420.0),
             Module::Broadcast => (460.0, 320.0),
             Module::Magnetic => (620.0, 300.0),
+            Module::SunChart => (760.0, 620.0),
+            Module::SolarCycle => (900.0, 420.0),
             Module::Beacons => (620.0, 300.0),
             Module::Panorama => (1100.0, 640.0),
             Module::Found => (900.0, 420.0),
@@ -274,6 +291,7 @@ impl Module {
             Module::Talk => (400.0, 780.0),
             Module::Spots => (980.0, 620.0),
             Module::BandMap(_) => (300.0, 860.0),
+            Module::Schedule => (1320.0, 720.0),
         }
     }
 
@@ -603,6 +621,7 @@ impl Station {
 
     /// The window that was clicked last has the menus. Those of another one close.
     pub fn touched(&mut self, module: Option<Module>) {
+        self.use_radio_screen();
         if module.is_none() {
             // Somebody uses it the way it is.
             self.opens_full = false;
@@ -817,6 +836,8 @@ impl Station {
             Module::Bands => self.band_table(cx).flex_1().into_any_element(),
             Module::Broadcast => self.broadcast_bands(cx).into_any_element(),
             Module::Magnetic => self.magnetic_field(cx).flex_1().into_any_element(),
+            Module::SunChart => self.month_box(cx).flex_1().into_any_element(),
+            Module::SolarCycle => self.cycle_box(cx).flex_1().into_any_element(),
             Module::Beacons => self.beacon_table(cx).into_any_element(),
             Module::Panorama => self.panorama(cx).into_any_element(),
             Module::Found => self.found_table(cx).flex_1().into_any_element(),
@@ -827,6 +848,7 @@ impl Station {
             Module::Talk => self.talk(cx).into_any_element(),
             Module::Spots => self.spot_list(cx).into_any_element(),
             Module::BandMap(map) => self.band_map_box(map, cx),
+            Module::Schedule => self.broadcast_part(cx).into_any_element(),
         }
     }
 

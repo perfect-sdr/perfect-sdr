@@ -167,6 +167,11 @@ impl Brush<'_> {
             .paint_image(place, place, Corners::default(), image, 0, false);
     }
 
+    /// Gives back the memory of a picture that is not shown again.
+    pub fn forget(&mut self, image: Arc<RenderImage>) {
+        let _ = self.window.drop_image(image);
+    }
+
     /// Areas in one color. What an even number of them covers is left out.
     pub fn areas(&mut self, parts: &[Vec<(f32, f32)>], color: impl Into<Hsla>) {
         if let Some(path) = self.area_path(parts) {
@@ -210,6 +215,14 @@ impl Brush<'_> {
     /// Lines that were cut by [`crate::world::Face::line`], this wide in pixels.
     pub fn lines(&mut self, parts: &[Vec<(f32, f32)>], width: f32, color: impl Into<Hsla>) {
         self.shapes(parts, Some(width), None, color);
+    }
+
+    /// Where the mouse or the last finger is, if it is over this area.
+    pub fn pointer(&self) -> Option<(f32, f32)> {
+        let at = self.window.mouse_position() - self.corner;
+        let (x, y) = (f32::from(at.x), f32::from(at.y));
+        let inside = (0.0..self.size.0).contains(&x) && (0.0..self.size.1).contains(&y);
+        inside.then_some((x / self.scale, y / self.scale))
     }
 
     /// What can be seen, in units: left, top, right and bottom.

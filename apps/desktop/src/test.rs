@@ -7,15 +7,18 @@
 
 mod award_screen;
 mod awards;
+mod broadcast;
 mod cards;
 mod countries;
 mod digital;
 mod everywhere;
+mod forecast;
 mod forward;
 mod ft8;
 mod handheld;
 mod logbook;
 mod lookup;
+mod maps;
 mod on_air;
 mod online_logs;
 mod outgoing;
@@ -31,6 +34,7 @@ mod spots;
 mod spots_alarms;
 mod spots_list;
 mod spots_maps;
+mod sun;
 mod sync;
 mod tools;
 mod transceiver;
@@ -50,7 +54,7 @@ use serde_json::{Value, json};
 use crate::commands::{self, Outcome};
 use crate::config;
 use crate::mcp;
-use crate::station::{Start, Station, date_at, now};
+use crate::station::{Start, Station, clock_at, date_at, now};
 
 /// A server on this computer that gives these answers, one per connection. It returns what it was asked.
 pub fn web(
@@ -161,16 +165,20 @@ fn load() {
     let scale = |scale: &str| json!({"Scale": scale});
     let scales = json!({"0": {"R": scale("1"), "S": scale("0"), "G": scale("2")}});
     write("propagation/scales.json", &scales.to_string());
-    let day = today.replace('-', " ");
-    write(
-        "propagation/sun.txt",
-        &format!("{day}   88   36   170   1\n"),
-    );
     write(
         "propagation/reports.tsv",
         "14\tKN\tFN\t400\t7800\t41.0\t29.0\t41.0\t-74.0\n\
          14\tJO\tKN\t90\t1900\t51.0\t9.0\t41.0\t29.0\n\
          7\tJN\tKN\t60\t1500\t47.0\t9.0\t41.0\t29.0\n",
+    );
+    // Stations that are always there, and one that never is.
+    let season = perfect_sdr_propagation::schedule::Season::at(now());
+    write(
+        &format!("propagation/{}", season.file()),
+        "6070;0000-2400;;D;Test Radio One;D,E;Eu;r;1;;\n\
+         9500;0000-2400;;B;Test Radio Two;P;SAm;;1;;\n\
+         9502;0000-2400;irr;D;Test Radio Three;TU;ME;/PHL-t;1;;\n\
+         9600;0000-2400;alt;D;Test Radio Four;E;Eu;xx;1;;\n",
     );
     let hour = |i: u64| {
         let time = now() as u64 - i * 3600;
@@ -179,6 +187,120 @@ fn load() {
     write(
         "propagation/history.tsv",
         &(1..24).map(hour).collect::<String>(),
+    );
+    load_sun(&write);
+}
+
+/// What the sun did, made up so that it ends now.
+fn load_sun(write: &impl Fn(&str, &str)) {
+    const DAY: f64 = 86_400.0;
+    let today = (now() / DAY).floor() * DAY;
+    let last = |count: usize| (0..count).rev().map(move |i| (i, today - i as f64 * DAY));
+    let wave = |i: usize| (i as f64 / 4.0).sin();
+    let sun = last(30).map(|(i, day)| {
+        let day = date_at(day).replace('-', " ");
+        let (flux, spots) = (88.0 + 20.0 * wave(i).abs(), 36.0 + 30.0 * wave(i).abs());
+        let area = 170 + i * 10;
+        format!("{day} {flux:.0} {spots:.0} {area} {}\n", (i + 1) % 3)
+    });
+    write("propagation/sun.txt", &sun.collect::<String>());
+    let field = last(30).map(|(i, day)| {
+        let day = date_at(day).replace('-', " ");
+        let kp: String = (0..8)
+            .map(|h| format!(" {:.2}", 2.0 + 1.5 * wave(i + h)))
+            .collect();
+        let old = " 5 1 1 1 1 1 1 1 1";
+        format!("{day} {old} {old} {}{kp}\n", 5 + i % 7)
+    });
+    write("propagation/days.txt", &field.collect::<String>());
+    let this_month: i32 = date_at(now())[..4].parse::<i32>().unwrap() * 12
+        + date_at(now())[5..7].parse::<i32>().unwrap()
+        - 1;
+    let tag = |month: i32| format!("{}-{:02}", month / 12, month % 12 + 1);
+    let spots = |month: i32| 80.0 + 70.0 * (f64::from(month) / 21.0).sin();
+    let months: Vec<Value> = (1749 * 12..this_month)
+        .map(|m| {
+            let smoothed = if this_month - m > 6 { spots(m) } else { -1.0 };
+            let noise = f64::from(m * 7 % 11) - 5.0;
+            json!({"time-tag": tag(m), "ssn": spots(m) + noise, "smoothed_ssn": smoothed})
+        })
+        .collect();
+    write("propagation/cycle.json", &json!(months).to_string());
+    let expected: Vec<Value> = (this_month - 6..this_month + 60)
+        .map(|m| {
+            let s = spots(m);
+            json!({
+                "time-tag": tag(m), "predicted_ssn": s, "high_ssn": s + 20.0, "low_ssn": s - 9.0,
+                "high25_ssn": s + 10.0, "low25_ssn": s - 5.0, "high75_ssn": s + 15.0, "low75_ssn": s - 8.0,
+            })
+        })
+        .collect();
+    write("propagation/expected.json", &json!(expected).to_string());
+    let stamp = |time: f64| format!("{}T{}Z", date_at(time), clock_at(time));
+    let xrays = |hours: usize| -> Vec<Value> {
+        let minutes = (0..hours * 60).rev().step_by(5);
+        minutes
+            .map(|m| {
+                // A flare of class M two hours ago.
+                let flare = 2e-5 * (-((m as f64 - 120.0) / 8.0).powi(2)).exp();
+                let flux = 5.9e-7 + flare;
+                json!({"time_tag": stamp(now() - m as f64 * 60.0), "flux": flux, "energy": "0.1-0.8nm"})
+            })
+            .collect()
+    };
+    write("propagation/xrays.json", &json!(xrays(72)).to_string());
+    write("propagation/xrays-now.json", &json!(xrays(6)).to_string());
+    let flare = now() - 7200.0;
+    write(
+        "propagation/flare.json",
+        &json!([{
+            "time_tag": stamp(now()), "begin_time": stamp(flare - 600.0), "max_time": stamp(flare),
+            "max_class": "M2.0", "end_time": stamp(flare + 900.0), "current_class": "B5.9",
+        }])
+        .to_string(),
+    );
+    write(
+        "propagation/wind.json",
+        &json!([{"proton_speed": 406, "time_tag": stamp(now())}]).to_string(),
+    );
+    write(
+        "propagation/wind-field.json",
+        &json!([{"bt": 7, "bz_gsm": -3, "time_tag": stamp(now())}]).to_string(),
+    );
+    let aurora = (0..360).flat_map(|east| {
+        (-90..=90).map(move |north: i32| {
+            json!([
+                east,
+                north,
+                if (60..75).contains(&north.abs()) {
+                    60
+                } else {
+                    0
+                }
+            ])
+        })
+    });
+    let aurora: Vec<Value> = aurora.collect();
+    write(
+        "propagation/aurora.json",
+        &json!({
+            "Observation Time": stamp(now()), "Forecast Time": stamp(now()),
+            "Data Format": "[Longitude, Latitude, Aurora]", "coordinates": aurora,
+        })
+        .to_string(),
+    );
+    let head: String = (-178..=178).step_by(4).map(|v| format!(" {v}")).collect();
+    let rows = (-89..=89).rev().step_by(2).map(|north: i32| {
+        let mhz = if north.abs() < 40 { 12.0 } else { 0.0 };
+        format!("{north} | {}\n", vec![format!("{mhz:.1}"); 90].join("  "))
+    });
+    let valid = format!("{} {} UTC", date_at(now()), &clock_at(now())[..5]);
+    write(
+        "propagation/absorption.txt",
+        &format!(
+            "# Product Valid At : {valid}\n#\n{head}\n------\n{}",
+            rows.collect::<String>()
+        ),
     );
 }
 

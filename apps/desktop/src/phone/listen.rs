@@ -486,7 +486,10 @@ impl Station {
                 chip(name, name, i == shown).on_click(Self::act(cx, move |s| s.phone.saved = i))
             })
             .collect();
-        let mut lines = vec![strip("saved groups", chips).into_any_element()];
+        let mut lines = vec![
+            strip("saved groups", chips).into_any_element(),
+            self.deed_line("Shortwave stations", "", cx, Self::open_broadcasts),
+        ];
         match shown {
             BANDS => {
                 let all = AMATEUR.iter().chain(&SERVICES).enumerate();
@@ -680,6 +683,7 @@ impl Station {
             self.switch_line("Band plan", "Band plan", cx),
             self.switch_line("Signal names", "Signal names", cx),
             self.switch_line(ON_SCOPE, ON_SCOPE, cx),
+            self.switch_line("Shortwave stations", crate::broadcast::ON_SCOPE, cx),
             self.switch_line("Level scale", "Level scale", cx),
             self.switch_line("Overview of the band", "Navigator", cx),
             self.switch_line("Persistence", "Persistence", cx),

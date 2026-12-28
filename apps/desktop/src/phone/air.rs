@@ -2,25 +2,25 @@
 
 //! Propagation on a phone: first which bands are open, then the map and the rest, each on a page of its own.
 
-use gpui::{AnyElement, Context, div, px, rgb};
+use gpui::{AnyElement, ClickEvent, Context, div, px, rgb};
 use perfect_sdr_propagation::beacons::{self, FREQUENCIES};
-use perfect_sdr_propagation::reports::{BANDS, BROADCAST, Condition};
+use perfect_sdr_propagation::reports::{BANDS, Condition};
 use perfect_sdr_propagation::{distance, space};
 
 use super::Page;
 use super::kit::*;
 use crate::orbit;
-use crate::propagation::{PAGES, hours, kilometres};
+use crate::propagation::{MAP_SWITCHES, PAGES, hours, kilometres};
 use crate::station::*;
 use crate::theme::*;
-use crate::windows::Module;
 use crate::words::prelude::*;
+use crate::world;
 
 /// How many degrees the map shows at first.
 const WIDE: f32 = 120.0;
 
 /// A line with the name of a band and how open it is.
-fn open_line(
+pub(super) fn open_line(
     name: &'static str,
     condition: Option<Condition>,
     right: String,
@@ -93,15 +93,17 @@ impl Station {
         }));
         let beacon = beacons::sending(0, time);
         let beacon = format!("{}, {:.3}", beacon.place, FREQUENCIES[0].1 / 1e6);
+        content.push(self.page_line("Forecast", "", Page::AirForecast, cx));
         content.push(self.page_line("Beacons on now", beacon, Page::AirBeacons, cx));
-        content.push(self.page_line("Shortwave broadcast", "", Page::AirBroadcast, cx));
-        content.push(self.page_line("Magnetic field and sun", "4 days", Page::AirSpace, cx));
+        content.push(self.page_line("Shortwave stations", "", Page::AirBroadcast, cx));
+        content.push(self.page_line("Magnetic field and sun", "30 days", Page::AirSpace, cx));
         content.push(self.page_line("Web pages", "", Page::AirWeb, cx));
         content.push(
             self.deed_line("Update now", self.propagation_words(), cx, |s| {
                 s.update_propagation()
             }),
         );
+        content.push(self.deed_line("Radio Screen", "", cx, Self::show_radio_screen));
         content.push(self.deed_line("Settings", "", cx, |s| s.open_settings("Propagation")));
         self.rolls("propagation", title, content, cx)
     }
@@ -163,7 +165,13 @@ impl Station {
         let paint = self.ways_heard(time, Some(14.0));
         let home = self.home_point().map(|h| orbit::spot(h.0, h.1));
         let usual = (home.unwrap_or((190.0, 60.0)), WIDE);
-        let map = self.globe_view(usual, Vec::new(), |_, _| {}, paint, cx);
+        self.lay_globe();
+        let map = self
+            .globe_view(usual, Vec::new(), |_, _| {}, paint, cx)
+            .on_click(cx.listener(|this, event: &ClickEvent, _, cx| {
+                this.click_map(event);
+                cx.notify();
+            }));
         let chips = BANDS
             .iter()
             .enumerate()
@@ -195,19 +203,35 @@ impl Station {
                 .on_click(Self::act(cx, |s| s.open_page(Page::AirOptions))),
             chip_icon("night", "moon", night).on_click(Self::act(cx, |s| s.toggle("Night"))),
         ];
+        if let Some(picked) = self.picked() {
+            let forecast = Self::forecast_to_picked;
+            return self.map_page(
+                map,
+                chips,
+                buttons,
+                picked.words(),
+                "Forecast",
+                forecast,
+                cx,
+            );
+        }
         let open = |s: &mut Self| s.open_page(Page::AirBand);
         self.map_page(map, chips, buttons, texts, "Show", open, cx)
     }
 
     pub fn air_options(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let title = self.small_title("On the map", None, cx);
-        let content = ["Heard paths", "Beacons", "Names", "Night"]
-            .map(|name| self.switch_line(name, name, cx));
+        let mut content = vec![self.option_line(world::FACE, world::FACE, cx)];
+        content.extend(MAP_SWITCHES.map(|name| self.switch_line(name, name, cx)));
+        content.push(caption("Map time").into_any_element());
+        content.push(remark(self.map_time_words()).into_any_element());
+        let times = self.map_time_buttons(|id, label, on| chip(id, label, on), cx);
+        content.push(times.px(px(SIDES)).into_any_element());
         self.rolls("map options", title, content, cx)
     }
 
     /// Which beacon sends on one of the frequencies now, and a button to listen.
-    fn beacon_line(&self, i: usize, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn beacon_line(&self, i: usize, cx: &mut Context<Self>) -> AnyElement {
         let (band, hz) = FREQUENCIES[i];
         let beacon = beacons::sending(i, now());
         let far = self.home_point().map_or(String::new(), |h| {
@@ -229,53 +253,6 @@ impl Station {
                     })),
             )
             .into_any_element()
-    }
-
-    pub fn air_beacons(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let title = self.small_title("Beacons", None, cx);
-        let next = beacons::remaining(now()).ceil();
-        let mut content = vec![
-            remark(format!(
-                "Eighteen stations around the world send one after the other. The next one begins in {next:.0} s."
-            ))
-            .into_any_element(),
-        ];
-        content.extend((0..FREQUENCIES.len()).map(|i| self.beacon_line(i, cx)));
-        content.extend(self.which_receiver(cx));
-        self.rolls("beacons", title, content, cx)
-    }
-
-    pub fn air_broadcast(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let title = self.small_title("Broadcast", None, cx);
-        let openings = self.propagation.openings(now());
-        let mut content = vec![
-            remark("MHz. How open they are follows from the closest amateur band.")
-                .into_any_element(),
-        ];
-        content.extend(BROADCAST.map(|(name, low, high, band)| {
-            let condition = openings.map(|o| o.bands[band].condition());
-            open_line(name, condition, format!("{low:.2} to {high:.2}"))
-                .cursor_default()
-                .into_any_element()
-        }));
-        self.rolls("broadcast", title, content, cx)
-    }
-
-    /// The magnetic field over some days, and the sun.
-    pub fn air_space(&mut self, area: (f32, f32), cx: &mut Context<Self>) -> AnyElement {
-        let title = self.small_title("Magnetic field and sun", None, cx);
-        let size = (area.0, 230.0);
-        let chart = self.part_page(Module::Magnetic, size, cx);
-        let mut content = vec![
-            column()
-                .flex_none()
-                .h(px(size.1))
-                .child(chart)
-                .into_any_element(),
-        ];
-        let facts = self.space_facts();
-        content.extend(facts.map(|(name, value)| self.fact_line(name, "", value, cx)));
-        self.rolls("space weather", title, content, cx)
     }
 
     pub fn air_web(&mut self, cx: &mut Context<Self>) -> AnyElement {

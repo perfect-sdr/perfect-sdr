@@ -166,11 +166,27 @@ const ABOUT: &[(&str, &str)] = &[
     ),
     // Propagation
     (
+        crate::broadcast::ON_SCOPE,
+        "Names of the stations that send now, at their frequencies.",
+    ),
+    (
         "Propagation data",
-        "By itself loads new data while the screen is open.",
+        "By itself loads new numbers every half hour, and the rest while it is shown.",
     ),
     ("Heard paths", "Who heard whom in the last hour."),
     ("Night", "Darkens the part of the earth where it is night."),
+    (
+        crate::forecast_layers::COVERAGE,
+        "Colors where a contact is likely from your place.",
+    ),
+    (
+        crate::beacon_watch::NOTICE,
+        "Notes which beacons your receiver hears.",
+    ),
+    (
+        crate::wspr_own::ASK,
+        "Asks wspr.live, which then sees your callsign.",
+    ),
     // Recording
     ("Folder", "Where recordings and pictures are saved."),
     (

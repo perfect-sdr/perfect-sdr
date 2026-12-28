@@ -212,9 +212,14 @@ const MENUS: [(&str, &[Line]); 8] = [
             Switch("Transmitter beside the waterfall", "Transmit part"),
             Switch("Receivers", "Receivers"),
             Do("Saved frequencies", "", Station::show_memories),
+            Do("Shortwave stations", "", Station::open_broadcasts),
             Switch("Navigator", "Navigator"),
             Switch("Band plan", "Band plan"),
             Switch("Signal names", "Signal names"),
+            Switch(
+                "Shortwave stations on the waterfall",
+                crate::broadcast::ON_SCOPE,
+            ),
             Switch("Peak hold", "Peak hold"),
             Switch("3D waterfall", "3D view"),
             Do("Display settings\u{2026}", "", |s| {
@@ -231,6 +236,7 @@ const MENUS: [(&str, &[Line]); 8] = [
                 window.toggle_fullscreen()
             }),
             Gap,
+            Do("Radio Screen", "", Station::show_radio_screen),
             Do("Layouts\u{2026}", "", |s| s.dialog = Some(Dialog::Layouts)),
             Do("Put all windows back", "", Station::put_all_back),
         ],

@@ -28,7 +28,9 @@ use crate::rotor;
 use crate::schedule;
 use crate::screen::mhz;
 use crate::search;
+use crate::solar_layers;
 use crate::sound;
+use crate::space_weather;
 use crate::station::*;
 use crate::sync;
 use crate::theme::*;
@@ -216,6 +218,9 @@ fn all_items(page: &str, way: &str) -> Vec<(&'static str, Item)> {
             ("Bandwidth", Options),
             ("Resolution", Options),
             ("Window", Options),
+            ("Radio Screen", Heading),
+            (crate::radio_screen::AFTER, Options),
+            (crate::radio_screen::FULL_AFTER, Options),
         ],
         "Satellites" => vec![
             ("Passes", Heading),
@@ -243,12 +248,44 @@ fn all_items(page: &str, way: &str) -> Vec<(&'static str, Item)> {
                     Some(("Load now", Station::update_propagation))
                 }),
             ),
+            (space_weather::LINE, Check),
+            ("Tell me when", Heading),
+            (space_weather::OPENS, Check),
+            (space_weather::BAND, Options),
+            (space_weather::STORM, Check),
+            (space_weather::BLACKOUT, Check),
+            (space_weather::AURORA, Check),
+            (crate::broadcast::ON_SCOPE, Check),
             ("Map", Heading),
+            (crate::world::FACE, Options),
+            (
+                crate::chart::PICTURE,
+                State(Station::map_picture_words, Station::map_picture_deed),
+            ),
+            (crate::chart::NIGHT, Check),
+            (crate::chart::GREY, Check),
+            (crate::chart::LIGHT, Options),
+            (crate::chart::DARK, Options),
+            (crate::chart::SUN, Check),
+            (crate::chart::SQUARES, Check),
             ("Map band", Options),
             ("Heard paths", Check),
             ("Beacons", Check),
-            ("Night", Check),
             ("Names", Check),
+            (solar_layers::AURORA, Check),
+            (solar_layers::ABSORPTION, Check),
+            (crate::forecast_layers::MUF, Check),
+            (crate::forecast_layers::ABOVE, Check),
+            (crate::forecast_layers::COVERAGE, Check),
+            ("Forecast", Heading),
+            (crate::forecast::POWER, Options),
+            (crate::forecast::MODE, Options),
+            (crate::forecast::ANTENNA, Options),
+            (crate::forecast::NOISE, Options),
+            (crate::forecast::WAY, Options),
+            ("Beacons and WSPR", Heading),
+            (crate::beacon_watch::NOTICE, Check),
+            (crate::wspr_own::ASK, Check),
         ],
         "Recording" => {
             vec![
@@ -953,7 +990,9 @@ dim(crate::phone::KINDS)
                  stay on this device until you switch on sync or share a logbook."
             }
             ("Propagation", _) => {
-                "By itself loads from NOAA and wspr.live while the screen is open. Your location is not sent."
+                "By itself loads a few KB of numbers from NOAA every half hour, and the rest from there and from wspr.live while \
+                 something shows it or an alarm needs it. Your location is not sent. Only \"Who heard my WSPR\" tells wspr.live \
+                 your callsign, and it is off until you switch it on."
             }
             ("Satellites", _) => {
                 "Reminds you of the satellite you follow and of all passes that will be recorded, also on the desktop."
@@ -1224,6 +1263,8 @@ dim(crate::phone::KINDS)
             "Theme" => return themes::names(),
             words::CHOICE => &words::CHOICES,
             crate::units::DISTANCES => &crate::units::UNITS,
+            crate::sun_charts::SPAN => &crate::sun_charts::SPANS,
+            crate::space_weather::BAND => return BANDS.iter().map(|b| b.name).collect(),
             crate::world::FACE => &crate::world::FACES,
             cards::DESIGN => {
                 let name = |d: std::sync::Arc<card::Design>| themes::keep(&d.name);
@@ -1235,6 +1276,16 @@ dim(crate::phone::KINDS)
             "Orbit data" => &["Daily", "Weekly", "By hand"],
             "Propagation data" => &["By itself", "By hand"],
             crate::propagation::VIEW => &crate::propagation::VIEWS,
+            crate::radio_screen::AFTER | crate::radio_screen::FULL_AFTER => {
+                &crate::radio_screen::MINUTES
+            }
+            crate::chart::LIGHT => &crate::chart::LIGHTS,
+            crate::chart::DARK => &crate::chart::DARKS,
+            crate::forecast::WAY => &crate::forecast::WAYS,
+            crate::forecast::POWER => &crate::forecast::POWERS,
+            crate::forecast::MODE => &crate::forecast::MODES,
+            crate::forecast::ANTENNA => &crate::forecast::ANTENNAS,
+            crate::forecast::NOISE => &crate::forecast::NOISES,
             "Map band" => return BANDS.iter().map(|b| b.name).collect(),
             "Lowest pass" => &["0°", "10°", "20°", "40°"],
             "Audio format" => &["WAV", "FLAC"],
@@ -1305,6 +1356,7 @@ dim(crate::phone::KINDS)
             _ if let Some(all) = crate::country_data::entries(name) => return all,
             _ if let Some(all) = crate::ft8::needed::entries(name) => return all,
             _ if let Some(all) = crate::handheld::entries(name) => return all,
+            _ if let Some(all) = crate::broadcast::entries(name) => return all,
             _ => {
                 return crate::log_tools::entries(name)
                     .or_else(|| crate::log_table::entries(name))

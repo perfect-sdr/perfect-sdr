@@ -26,6 +26,7 @@ use crate::address::{self, Finder};
 use crate::at_station::Here;
 use crate::away::{self, Away};
 use crate::borders::{Border, Pull};
+use crate::broadcast::{self, Broadcasts};
 use crate::cards::{self, Cards};
 use crate::catalog::{self, Catalog};
 use crate::choice::{At, Choice, next_number};
@@ -755,13 +756,22 @@ pub const FORM: [&str; 12] = [
 pub const SENT_MHZ: &str = "Sent on MHz";
 
 /// Switches that are on at the start.
-pub const ON: [&str; 40] = [
+pub const ON: [&str; 52] = [
     cluster::ways::NOTIFY,
+    crate::chart::GREY,
+    crate::chart::SUN,
     crate::log_table::DETAILS,
     crate::log_import::PLACES,
     crate::log_form::SOLAR,
     crate::log_form::MINE,
     crate::log_form::PLACES,
+    crate::space_weather::LINE,
+    crate::sun_charts::ROWS[0].1,
+    crate::sun_charts::ROWS[1].1,
+    crate::sun_charts::ROWS[2].1,
+    crate::sun_charts::ROWS[3].1,
+    crate::sun_charts::ROWS[4].1,
+    crate::sun_charts::ROWS[5].1,
     crate::ft8::send::LOG,
     crate::lookup::ITSELF,
     crate::forward::ADDS,
@@ -796,6 +806,9 @@ pub const ON: [&str; 40] = [
     "List of space stations",
     update::BY_ITSELF,
     cluster::ON_SCOPE,
+    broadcast::ON_SCOPE,
+    broadcast::ON_NOW,
+    crate::beacon_watch::NOTICE,
 ];
 
 /// Of these, what a computer leaves away until somebody wants to see it. An iPad shows them.
@@ -975,10 +988,16 @@ pub struct Station {
     pub manage: crate::manage::Manage,
     pub streets: Streets,
     pub propagation: Propagation,
+    pub air: crate::forecast::Air,
+    /// How the maps of the world look, see `chart.rs`.
+    pub chart: crate::chart::Chart,
+    pub radio_screen: crate::radio_screen::RadioScreen,
     pub transponder: Transponder,
     pub scan: Scan,
     /// Who is on the air where, see `cluster.rs`.
     pub cluster: Cluster,
+    /// Which shortwave stations send when, see `broadcast.rs`.
+    pub broadcasts: Broadcasts,
     /// Position of the followed satellite in [`SATELLITES`], and whether it was in view a moment ago.
     pub tracked: usize,
     pub was_up: bool,
@@ -1184,6 +1203,7 @@ impl Station {
                 (cluster::LINE, String::new()),
                 (cluster::maps::MAPS, String::new()),
                 (cluster::console::ANNOUNCE, String::new()),
+                (broadcast::FIND, String::new()),
                 (transmit::TEXT, String::new()),
                 (transmit::SHIFT, String::new()),
                 (transmit::SEND_MHZ, String::new()),
@@ -1213,6 +1233,7 @@ impl Station {
                 (crate::lookup::PASSWORD, String::new()),
                 (crate::lookup::FIND, String::new()),
                 (crate::awards::AWARD, "dxcc".into()),
+                (crate::forecast::GOAL, String::new()),
                 (remote::ADDRESS, String::new()),
                 (remote::PASSWORD, String::new()),
                 (crate::manage::WELCOME, String::new()),
@@ -1304,6 +1325,8 @@ impl Station {
                 ("Propagation data", "By itself"),
                 ("Map band", "20 m"),
                 (crate::propagation::VIEW, "Map"),
+                (crate::space_weather::BAND, "10 m"),
+                (crate::sun_charts::SPAN, crate::sun_charts::SPANS[0]),
                 (crate::world::FACE, crate::world::FACES[0]),
                 (passes::REMIND, "10 min"),
                 (passes::RECORD_AS, "Sound"),
@@ -1369,6 +1392,9 @@ impl Station {
                 (cluster::PLAN, "Region 1"),
                 (cluster::console::VIEW, cluster::console::SPOTS),
                 (cluster::maps::BESIDE, "1"),
+                (broadcast::BAND, "All"),
+                (broadcast::LANGUAGE, "All"),
+                (broadcast::ORDER, broadcast::ORDERS[0]),
             ])
             .into_iter()
             .chain(rotor::OPTIONS)
@@ -1381,6 +1407,9 @@ impl Station {
             .chain(cluster::ways::OPTIONS)
             .chain(cluster::mail::OPTIONS)
             .chain(crate::lookup::options())
+            .chain(crate::forecast::OPTIONS)
+            .chain(crate::chart::OPTIONS)
+            .chain(crate::radio_screen::OPTIONS)
             .collect(),
             choices: HashMap::new(),
             records,
@@ -1416,9 +1445,13 @@ impl Station {
             manage: Default::default(),
             streets: Streets::default(),
             propagation: Propagation::new(),
+            air: Default::default(),
+            chart: Default::default(),
+            radio_screen: Default::default(),
             transponder: Transponder::default(),
             scan: Scan::new(),
             cluster: Cluster::default(),
+            broadcasts: Broadcasts::new(),
             tracked: 0,
             was_up: true,
             went_to: None,
@@ -1654,6 +1687,9 @@ impl Station {
         self.at(At::On(Screen::Satellites), Self::note_transponder);
         self.at(At::On(self.talking_screen()), Self::follow_transponder);
         self.follow_propagation(cx);
+        self.follow_broadcasts();
+        self.at(At::On(Screen::Propagation), Self::follow_beacons);
+        self.follow_wspr();
         self.follow_cluster();
         self.follow_handheld();
         self.follow_log_tools();
@@ -3460,7 +3496,7 @@ impl Station {
         }
         let scope = self.radio(device).map(|r| r.scope.clone());
         if let Some((call, hz)) = scope.and_then(|s| s.borrow().flag_at(position)) {
-            return self.take_flag(device, &call, hz);
+            return self.take_name(device, &call, hz);
         }
         if self.grab_box(device, position) {
             self.dragging = Some(Drag::Box);
@@ -3739,6 +3775,7 @@ impl Station {
                     | crate::lookup::TEST
                     | crate::country_data::CALL
                     | crate::country_data::ISLAND
+                    | crate::forecast::GOAL
                     | crate::outgoing::TO
             ) {
                 *text = perfect_sdr_logbook::capitals(text);
@@ -3758,6 +3795,12 @@ impl Station {
 
     pub fn key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
         cx.notify();
+        if self.use_radio_screen() {
+            return;
+        }
+        if self.radio_screen.open && event.keystroke.key == "escape" {
+            return self.close_radio_screen();
+        }
         if self.search.is_open() {
             return self.search_key(event, cx);
         }

@@ -22,6 +22,10 @@ use crate::windows::{Inside, Module};
 use crate::words::prelude::*;
 
 mod air;
+mod air_beacons;
+mod air_broadcast;
+mod air_forecast;
+mod air_sun;
 mod awards;
 mod countries;
 mod ft8;
@@ -88,6 +92,8 @@ pub struct Phone {
     contact_globe: Globe,
     spots_globe: Globe,
     air_globe: Globe,
+    /// The page of the shortwave stations shows its filters and not the list.
+    broadcast_filters: bool,
     /// The keys for a frequency lie over the page.
     keys: bool,
     /// The keyboard leaves so little of a phone on its side that only the field and what is around it have room.
@@ -95,7 +101,7 @@ pub struct Phone {
 }
 
 #[derive(Clone, Copy, PartialEq, Default, Debug)]
-enum Page {
+pub enum Page {
     /// What the screen begins with.
     #[default]
     Home,
@@ -150,6 +156,7 @@ enum Page {
     AirBand,
     AirMap,
     AirOptions,
+    AirForecast,
     AirBeacons,
     AirBroadcast,
     AirSpace,
@@ -296,7 +303,7 @@ impl Station {
         self.tablet.leave();
     }
 
-    fn open_page(&mut self, page: Page) {
+    pub fn open_page(&mut self, page: Page) {
         self.close_over();
         (self.menu, self.hint) = (None, None);
         // Going in circles must not make the way back longer.
@@ -582,6 +589,7 @@ impl Station {
             Page::AirBand => self.air_band(cx),
             Page::AirMap => self.air_map(cx),
             Page::AirOptions => self.air_options(cx),
+            Page::AirForecast => self.air_forecast(cx),
             Page::AirBeacons => self.air_beacons(cx),
             Page::AirBroadcast => self.air_broadcast(cx),
             Page::AirSpace => self.air_space(area, cx),
@@ -994,6 +1002,7 @@ mod tests {
             AirBand,
             AirMap,
             AirOptions,
+            AirForecast,
             AirBeacons,
             AirBroadcast,
             AirSpace,

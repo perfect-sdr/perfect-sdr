@@ -79,6 +79,56 @@ pub fn sending(frequency: usize, time: f64) -> &'static Beacon {
     &BEACONS[(turn - frequency as i64).rem_euclid(BEACONS.len() as i64) as usize]
 }
 
+/// Seconds until this one of the [`BEACONS`] sends on one of the [`FREQUENCIES`]. 0 while it does.
+pub fn until(beacon: usize, frequency: usize, time: f64) -> f64 {
+    let round = TURN * BEACONS.len() as f64;
+    let begins = (beacon + frequency) as f64 * TURN;
+    let wait = (begins - time).rem_euclid(round);
+    // It has begun, and is not done yet.
+    if wait > round - TURN { 0.0 } else { wait }
+}
+
+/// The frequency on which one of the [`BEACONS`] sends now, or the first one once its turn comes again.
+pub fn follows(beacon: usize, time: f64) -> usize {
+    (0..FREQUENCIES.len())
+        .min_by(|a, b| until(beacon, *a, time).total_cmp(&until(beacon, *b, time)))
+        .unwrap_or(0)
+}
+
+/// Another beacon, which sends all the time on its own frequency.
+pub struct Lone {
+    pub call: &'static str,
+    pub hz: f64,
+    pub place: &'static str,
+    grid: &'static str,
+    pub about: &'static str,
+}
+
+impl Lone {
+    pub fn at(&self) -> Point {
+        let place = Location::from_grid(self.grid).expect("the table has valid grid locators");
+        (place.latitude, place.longitude)
+    }
+}
+
+/// The beacon of the German amateur radio club, <https://www.dk0wcy.de>.
+pub const LONE: [Lone; 2] = [
+    Lone {
+        call: "DK0WCY",
+        hz: 10.144e6,
+        place: "Scheggerott, Germany",
+        grid: "JO44vq",
+        about: "Day and night, with the magnetic field and warnings of aurora in Morse code",
+    },
+    Lone {
+        call: "DK0WCY",
+        hz: 3.579e6,
+        place: "Scheggerott, Germany",
+        grid: "JO44vq",
+        about: "Only some hours in the morning and the evening",
+    },
+];
+
 /// Seconds until the next beacon begins.
 pub fn remaining(time: f64) -> f64 {
     TURN - time.rem_euclid(TURN)
@@ -108,6 +158,26 @@ mod tests {
     }
 
     #[test]
+    fn everybody_has_a_turn() {
+        for second in 0..180 {
+            let time = 1_798_070_400.0 + f64::from(second) + 0.5;
+            for frequency in 0..FREQUENCIES.len() {
+                let now: Vec<usize> = (0..BEACONS.len())
+                    .filter(|b| until(*b, frequency, time) == 0.0)
+                    .collect();
+                assert_eq!(now.len(), 1);
+                assert_eq!(BEACONS[now[0]].call, sending(frequency, time).call);
+                assert_eq!(follows(now[0], time), frequency);
+            }
+        }
+        // YV5B is the last one on 20 m, and 4U1UN begins again afterwards.
+        assert_eq!(until(17, 0, 1_798_070_400.0), 170.0);
+        assert_eq!(until(0, 0, 1_798_070_405.0), 0.0);
+        assert_eq!(until(0, 0, 1_798_070_410.0), 170.0);
+        assert_eq!(follows(0, 1_798_070_460.0), 0);
+    }
+
+    #[test]
     fn beacons_are_where_they_should_be() {
         let near = |call: &str, place: Point| {
             let beacon = BEACONS.iter().find(|b| b.call == call).unwrap();
@@ -117,5 +187,9 @@ mod tests {
         assert!(near("ZL6B", (-40.95, 175.66)));
         assert!(near("OA4B", (-12.05, -77.04)));
         assert!(BEACONS.iter().all(|b| b.at().0.abs() < 90.0));
+        assert!(
+            LONE.iter()
+                .all(|b| crate::distance(b.at(), (54.7, 9.8)) < 60.0)
+        );
     }
 }

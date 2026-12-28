@@ -6,6 +6,7 @@
 //! `input`, which clicks and types in the window like a hand, so nothing in the app is out of reach.
 
 mod awards;
+mod broadcasts;
 mod countries;
 mod handheld;
 #[path = "log_commands.rs"]
@@ -16,6 +17,7 @@ mod spot_alarms;
 mod spot_list;
 mod spot_maps;
 mod spots;
+mod world_map;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -30,7 +32,7 @@ use perfect_sdr_logbook::{Card, Contact as Entry, Count, Stats, fields, new_id};
 use perfect_sdr_orbit::Location;
 use perfect_sdr_propagation::beacons::{self, FREQUENCIES};
 use perfect_sdr_propagation::reports::{BANDS, BROADCAST};
-use perfect_sdr_propagation::space;
+use perfect_sdr_propagation::{flares, space};
 use serde_json::{Map, Value, json};
 
 use crate::card::{self, Design};
@@ -117,6 +119,8 @@ const TOOLS: &[Tool] = &[
     measure::TOOL,
     spots::TOOL,
     handheld::TOOL,
+    broadcasts::TOOL,
+    world_map::TOOL,
     online_logs::TOOL,
     log_commands::CONTEST_TOOL,
     tool(
@@ -1069,11 +1073,46 @@ const TOOLS: &[Tool] = &[
     ),
     awards::TOOL,
     tool(
+        "forecast",
+        false,
+        "Estimates how likely a shortwave contact is, for every band and hour (UTC), from this station to a callsign or \
+         grid locator: chances in percent, the highest and lowest usable frequency, distance, direction, daylight at both \
+         ends and the best bands and times in words. Without a place it tells how all bands are around the station by day \
+         and night, and to each part of the world now. Power, antenna, mode and noise are the options that begin with \
+         Forecast. It is an own estimate from sun and magnetic field. Needs the text \"Grid locator\".",
+        &[
+            (
+                "to",
+                "string",
+                "Callsign, the beginning of one, or grid locator. Default: what is typed in the app",
+            ),
+            (
+                "long_path",
+                "boolean",
+                "The other way around the earth. Default: the option Forecast way",
+            ),
+            ("show", "boolean", "Also show it on the screen"),
+        ],
+    ),
+    tool(
+        "beacons",
+        false,
+        "Tells about the eighteen beacons of NCDXF and IARU: when each sends on which band, distance and direction, and \
+         which of them this app has heard by itself during the last day, with the number of dashes and the strength. Can \
+         follow one from band to band. Also tells who heard the WSPR signal of the user, if the switch \"Who heard my WSPR\" \
+         is on. The propagation tool tunes to the beacons of a band.",
+        &[(
+            "follow",
+            "string",
+            "Callsign of a beacon to follow with the selected receiver, or none to stop",
+        )],
+    ),
+    tool(
         "propagation",
         false,
         "Tells how far shortwave reaches right now: a verdict, how open each band is around the station (from WSPR \
-         reports of the last hour), the closest state for the broadcast bands, sun and magnetic field, and which beacon \
-         sends on which frequency. Can also load newer data, which arrives a few seconds later, or tune to the \
+         reports of the last hour), the closest state for the broadcast bands, sun and magnetic field with the \
+         last seven days, X-rays and flares, aurora and sporadic E, and which beacon sends on which frequency. Can also load newer data, which arrives a few seconds later, or tune to the \
          beacons. Needs the text \"Grid locator\". The band on the map is the option Map band.",
         &[
             (
@@ -1481,11 +1520,23 @@ const CHANGED_CONTACT: &[(&str, &str, &str)] = contact_arguments!(
 );
 
 /// The switches that are off at the start; [`ON`] has the others.
-const OFF: [&str; 76] = [
+const OFF: [&str; 88] = [
     cluster::maps::OWN,
     cluster::overview::HEARD,
+    crate::chart::SQUARES,
     crate::log_sound::KEEP,
     crate::weather::TURN,
+    crate::space_weather::OPENS,
+    crate::space_weather::STORM,
+    crate::space_weather::BLACKOUT,
+    crate::space_weather::AURORA,
+    crate::solar_layers::AURORA,
+    crate::solar_layers::ABSORPTION,
+    crate::broadcast::HERE,
+    crate::forecast_layers::MUF,
+    crate::forecast_layers::ABOVE,
+    crate::forecast_layers::COVERAGE,
+    crate::wspr_own::ASK,
     crate::tailscale::ON,
     crate::sharing::ON,
     crate::sharing::MAY_SEND,
@@ -1994,6 +2045,8 @@ impl Station {
             "measure" => return self.measure_command(given),
             "spots" => return self.spots_command(given),
             "handheld" => return self.handheld_command(given),
+            "world_map" => return self.world_map_command(given),
+            "broadcasts" => return self.broadcasts_command(given),
             "transmit" => return self.transmit_command(given),
             "setup" => {
                 let (action, groups) = (given.text("action")?, given.text("groups")?);
@@ -2263,6 +2316,35 @@ impl Station {
                 return self.lookup_command(given.0);
             }
             "awards" => return self.awards_command(given),
+            "forecast" => {
+                let to = given.text("to")?;
+                let long = given.truth("long_path")?;
+                let long = long.unwrap_or_else(|| self.is_long_way());
+                let state = self.forecast_state(to.as_deref(), long)?;
+                if given.truth("show")? == Some(true) {
+                    if let Some(to) = to {
+                        self.set_goal(to.to_uppercase());
+                    }
+                    let way = crate::forecast::WAYS[usize::from(long)];
+                    self.set_option(crate::forecast::WAY, way);
+                    self.show_air("Forecast");
+                }
+                return Ok(state);
+            }
+            "beacons" => {
+                if let Some(call) = given.text("follow")? {
+                    if call.eq_ignore_ascii_case("none") {
+                        self.stop_following_beacon();
+                    } else {
+                        let all = beacons::BEACONS.iter().enumerate();
+                        let found = find("beacon", &call, all, |b| b.1.call)?;
+                        self.follow_beacon(found.0)?;
+                    }
+                }
+                let mut state = self.beacons_state();
+                state["who_heard_my_wspr"] = self.my_wspr_state();
+                return Ok(state);
+            }
             "propagation" => {
                 if let Some(band) = given.text("listen")? {
                     let all = FREQUENCIES.iter().enumerate();
@@ -3387,6 +3469,15 @@ impl Station {
         let kp = p.kp_now(now);
         let scales = p.scales(now);
         let [reports, noaa] = p.times();
+        let wind = p.wind(now);
+        // The newest first.
+        let days: Vec<Value> = p.sun().iter().rev().take(7).map(|d| {
+            let a = p.days().iter().find(|f| f.time == d.time).and_then(|f| f.a);
+            json!({
+                "date": date_at(d.time), "solar_flux": d.flux, "sunspots": d.spots, "sunspot_area": d.area,
+                "new_regions": d.regions, "a_index": a,
+            })
+        }).collect();
         json!({
             "verdict": title,
             "explanation": text,
@@ -3403,6 +3494,17 @@ impl Station {
             "radio_blackout_0_to_5": scales.map(|s| s.blackout),
             "radiation_storm_0_to_5": scales.map(|s| s.radiation),
             "magnetic_storm_0_to_5": scales.map(|s| s.storm),
+            "a_index": p.a_now(now),
+            "vhf": {"aurora": self.vhf_words()[0].1, "sporadic_e": self.vhf_words()[1].1},
+            "sun_and_twilight": self.solar_parts().join(", "),
+            "last_days": days,
+            "solar_cycle": p.cycle.last().map(|m| json!({
+                "month": date_at(m.time)[..7], "sunspots": m.spots,
+                "smoothed": p.cycle.iter().rev().find_map(|m| m.smoothed),
+            })),
+            "xray_class": p.xray_now(now).map(flares::class),
+            "last_flare": p.flare().map(|f| json!({"class": f.class, "at_utc": utc(f.most)})),
+            "solar_wind": {"km_per_s": wind.speed, "field_nt": wind.strength, "north_nt": wind.north},
             "reports_loaded_utc": reports.map(utc),
             "noaa_loaded_utc": noaa.map(utc),
             "loading": p.is_loading(),

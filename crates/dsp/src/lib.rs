@@ -5,6 +5,7 @@
 //! Pure computation: no threads, no I/O and no interface code, so it runs the same on every platform.
 
 mod agc;
+pub mod beacon;
 mod demod;
 pub mod digital;
 mod fir;

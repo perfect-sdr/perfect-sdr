@@ -51,7 +51,14 @@ page = "features/scan"
 group = "Receiving"
 name = "Propagation"
 proven = true
-about = "Live data from NOAA and wspr.live."
+about = "Live data from NOAA, wspr.live and EiBi."
+page = "features/propagation"
+
+[[feature]]
+group = "Receiving"
+name = "Forecast, and beacons heard by the app"
+proven = false
+about = "The forecast was not compared with real contacts, and no real beacon was heard yet."
 page = "features/propagation"
 
 [[feature]]

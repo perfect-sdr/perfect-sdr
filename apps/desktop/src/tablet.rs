@@ -343,7 +343,7 @@ pub fn narrowest() -> f32 {
 // The pieces
 
 /// A button in the line above a screen.
-fn pill(
+pub fn pill(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
     lit: impl Into<Lit>,
@@ -669,7 +669,8 @@ impl Station {
                     .min_w_0()
                     .min_h_0()
                     .children(caution)
-                    .children(content),
+                    .children(content)
+                    .children(page.is_none().then(|| self.solar_foot(cx)).flatten()),
             );
         drop(below);
         let sheet = self.tablet.sheet.and_then(|s| self.shown_sheet(s, cx));

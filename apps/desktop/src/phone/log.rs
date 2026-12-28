@@ -6,11 +6,12 @@ use gpui::{
     AnyElement, Context, Div, SharedString, Stateful, TextAlign, div, px, rgb, uniform_list,
 };
 use perfect_sdr_orbit::Location;
+use perfect_sdr_propagation::way;
 
 use super::Page;
 use super::kit::*;
 use crate::cards::DESIGN;
-use crate::orbit;
+use crate::chart::NIGHT;
 use crate::own::{LOGGED_AS, OF_CONTACT};
 use crate::reader::Rows;
 use crate::records::{Contact, FileWish};
@@ -20,6 +21,7 @@ use crate::theme::*;
 use crate::windows::{Inside, Module};
 use crate::words::prelude::*;
 use crate::words::raw;
+use crate::world::{FACE, FACES};
 
 /// Height of a line of the list. All have the same, so that only those that can be seen are made.
 const LINE: f32 = 62.0;
@@ -724,7 +726,11 @@ impl Station {
 
     /// The map with the contacts that are shown, who the selected one is, and what is known of them.
     pub fn contact_globe(&mut self, cx: &mut Context<Self>) -> (Stateful<Div>, (String, String)) {
-        let spot = |place: Location| orbit::spot(place.latitude, place.longitude);
+        self.lay_globe();
+        let scene = self.scene();
+        let face = scene.face;
+        let point = |place: Location| (place.latitude, place.longitude);
+        let spot = |place: Location| face.at(point(place));
         let grid = |grid: &str| Location::from_grid(grid).map(spot);
         let shown = self.contacts_shown();
         // One point for each large square, with the latest contact there.
@@ -738,10 +744,14 @@ impl Station {
             })
             .collect();
         // Each line begins where the own station was then.
-        let lines: Vec<_> = marks
-            .iter()
-            .filter_map(|(i, place)| Some([spot(self.home_of(&self.contacts[*i])?), *place]))
-            .collect();
+        let ends = marks.iter().filter_map(|(i, _)| {
+            let c = &self.contacts[*i];
+            Some((
+                point(self.home_of(c)?),
+                point(Location::from_grid(&c.grid)?),
+            ))
+        });
+        let lines = self.ways(&face, ends.collect());
         // Beside the list the map only follows it, also to a contact whose place is not known.
         let beside = self.tablet.on && !self.tablet.contact_map;
         let chosen = shown.contains(&self.contact).then_some(self.contact);
@@ -754,21 +764,23 @@ impl Station {
             Some(c) => self.home_of(c),
             None => self.sky.home(),
         };
+        let chosen_way = station
+            .zip(selected.as_ref().and_then(|c| Location::from_grid(&c.grid)))
+            .map(|(home, to)| face.line(&way(point(home), point(to))));
         let station = station.map(spot);
         let points: Vec<_> = marks.iter().map(|m| m.1).collect();
         let call = selected.as_ref().map(|c| c.call.clone());
         let paint = move |b: &mut crate::draw::Brush| {
-            b.land(theme().land, None);
+            scene.ground(b);
+            scene.sky(b);
             let pixels = 1.0 / b.scale;
-            for line in &lines {
-                b.shape(line, Some(0.8), rgb(hue().mark));
-            }
+            b.lines(&lines, 0.8, rgb(hue().mark));
             for p in &points {
                 b.circle(*p, 4.0 * pixels, None, rgb(hue().text_soft));
             }
             if let Some(to) = to {
-                if let Some(home) = station {
-                    b.shape(&[home, to], Some(2.0), rgb(hue().text_strong));
+                if let Some(way) = &chosen_way {
+                    b.lines(way, 2.0, rgb(hue().text_strong));
                 }
                 b.circle(to, 7.0 * pixels, None, rgb(hue().text_strong));
                 if let Some(call) = &call {
@@ -819,7 +831,16 @@ impl Station {
         let (map, words) = self.contact_globe(cx);
         let chips = self.log_filters(false, cx);
         let open = |s: &mut Self| s.open_contact(s.contact);
-        self.map_page(map, chips, Vec::new(), words, "Open", open, cx)
+        let around = self.option(FACE) == FACES[1];
+        let night = self.is_on(NIGHT);
+        let buttons = vec![
+            chip_icon("map view", "map", around)
+                .named(FACES[1])
+                .pressed(around)
+                .on_click(Self::act(cx, Self::turn_map)),
+            chip_icon("night", "moon", night).on_click(Self::act(cx, |s| s.toggle(NIGHT))),
+        ];
+        self.map_page(map, chips, buttons, words, "Open", open, cx)
     }
 }
 

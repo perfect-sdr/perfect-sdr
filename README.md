@@ -328,10 +328,40 @@ broadcast bands, the sun and the magnetic field, and which of the 18 beacons of 
 work without internet; those on 24.930 and 28.200 MHz can be heard with any RTL-SDR, the other three with one made for shortwave.
 
 Reception reports of [WSPR](https://en.wikipedia.org/wiki/WSPR_(amateur_radio_software)) come from [wspr.live](https://wspr.live), space weather
-from [NOAA](https://www.swpc.noaa.gov), every half hour while the screen is open, or only with Refresh, as chosen in Settings, Propagation.
+from [NOAA](https://www.swpc.noaa.gov), every half hour, or only with Refresh, as chosen in Settings, Propagation. While the screen is closed only the few numbers of the
+sun and the magnetic field are loaded.
 Your location is not sent: everybody asks for the whole world, and the app picks out what is around you. Good, fair and poor
 are our own estimate from how many parts of the world were reached. **wspr.live does not allow commercial use**, so
 whoever sells an app made from this one needs another source.
+
+The view **Sun** has the last 30 days (solar flux, sunspots, their area, new regions, A index and Kp), the X-rays with the last flare,
+the solar wind, and the solar cycle since 1749 with its forecast. The map can show aurora and where shortwave is absorbed. Below
+Listen and the logbook a line has the numbers of now and the next sunrise or sunset at your place. **Tell me when** in Settings, Propagation
+gives a message when a band opens, a magnetic storm or a radio blackout begins, or aurora is possible at your place.
+
+The **map** has day and night with the grey line between them, as wide as you want it, the place of the sun, grid squares, the way to
+everybody who was heard, the highest frequency that comes back (MUF, foF2) and how far your own signal reaches on a band. It is flat, or
+around your station, where every straight line is the way of the radio waves. An own picture of the earth can be its ground. Click a place for its
+distance, direction, sunrise and sunset, and when the grey line lies over both ends; double-click it to turn the antenna there. **Map
+time** moves all of it to another hour or day. The map of the contacts in the logbook has the same, and the Files window
+of the logbook exports contacts for Google Earth and other maps (KML, GeoJSON).
+
+**Forecast** tells for each band and hour how likely a contact is with a callsign, a DX spot or a locator, the short or the long way, with
+your power, antenna and mode. It is an own estimate from the sun and the magnetic field. **Beacons** has the whole three minutes of the
+18 beacons, follows one of them from band to band, and notes which of them the app has heard by itself.
+
+The **Radio Screen** has the map, the frequencies of your radio and the clocks in large letters. It can come by itself when nobody has
+used the app for a while (Settings, Appearance).
+
+### Shortwave stations
+
+Propagation, Broadcast shows which stations send on shortwave now, in which language, for whom and from where, with the distance
+to the transmitter. Press a line to listen. Search and choose by band and language, or let the list follow the frequency of the
+receiver. On a computer the list can stand beside the waterfall in a window of its own (View, Shortwave stations), and the
+waterfall shows the names of the stations at their frequencies.
+
+The schedules are those of [EiBi](http://www.eibispace.de), collected by Eike Bierwirth and free for everybody. The app loads the file of the
+season when the list is opened for the first time and then once a week, and works without internet from then on.
 
 ### Handheld radios
 

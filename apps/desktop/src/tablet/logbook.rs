@@ -9,6 +9,7 @@ use perfect_sdr_logbook::Online;
 
 use super::*;
 use crate::borders::{Border, Part};
+use crate::chart::SWITCHES;
 use crate::log_detail::{CARD, MAP, OVERVIEW};
 use crate::log_table::{heading, is_number, whole_name};
 use crate::own::{LOGGED_AS, OF_CONTACT};
@@ -19,6 +20,7 @@ use crate::screen::mhz;
 use crate::windows::{Inside, Module};
 use crate::words::prelude::*;
 use crate::words::raw;
+use crate::world::{FACE, FACES};
 
 /// Height of a line of the table.
 fn table_height() -> f32 {
@@ -1113,6 +1115,27 @@ impl Station {
                             .children(filters),
                     ),
             )
+            .child({
+                let around = self.option(FACE) == FACES[1];
+                let view = pill("map view", FACES[1], around)
+                    .pressed(around)
+                    .on_click(Self::act(cx, Self::turn_map));
+                let switches = SWITCHES.map(|name| {
+                    let on = self.is_on(name);
+                    pill(name, name, on)
+                        .pressed(on)
+                        .on_click(Self::act(cx, move |s| s.toggle(name)))
+                });
+                column()
+                    .absolute()
+                    .occlude()
+                    .right(px(tight(14.0)))
+                    .bottom(px(tight(74.0)))
+                    .items_end()
+                    .gap(px(tight(8.0)))
+                    .child(view)
+                    .children(switches)
+            })
             .child(
                 round("center", "center", false)
                     .absolute()
@@ -1206,6 +1229,12 @@ impl Station {
             }),
             self.log_deed("map", "Map of the contacts", cx, |s, _| {
                 s.tablet.contact_map = true
+            }),
+            self.log_deed("own", "Selected contact in Google Earth", cx, |s, _| {
+                s.show_in_map_program()
+            }),
+            self.log_deed("out", "Export for Google Earth (KML)", cx, |s, _| {
+                s.save_files(crate::log_tools::Form::Kml)
             }),
         ];
         column()

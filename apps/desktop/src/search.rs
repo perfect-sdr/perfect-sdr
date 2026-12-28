@@ -478,7 +478,73 @@ impl Station {
                 .map(|(name, place, help, run)| Function::new(name, place, help, Kind::Do, run)),
         );
 
-        let more: [Extra; 27] = [
+        let more: [Extra; 38] = [
+            (
+                "Grey line map",
+                "Propagation",
+                crate::chart::GREY,
+                Self::show_the_map,
+            ),
+            (
+                "Radio Screen",
+                "Propagation",
+                "Radio Screen",
+                Self::show_radio_screen,
+            ),
+            ("Map an hour later", "Propagation", "Map time", |s| {
+                s.shift_map_time(1.0)
+            }),
+            ("Map a day later", "Propagation", "Map time", |s| {
+                s.shift_map_time(24.0)
+            }),
+            ("Map back to now", "Propagation", "Map time", |s| {
+                s.set_map_time(None)
+            }),
+            (
+                "Selected contact in Google Earth",
+                "Logbook",
+                "Contact map",
+                Self::show_in_map_program,
+            ),
+            (
+                "Export for Google Earth (KML)",
+                "Logbook",
+                "Contact map",
+                |s| s.save_files(crate::log_tools::Form::Kml),
+            ),
+            (
+                "Forecast to the newest DX spot",
+                "Propagation",
+                "Forecast",
+                |s| {
+                    s.show_air("Forecast");
+                    s.forecast_to_spot();
+                },
+            ),
+            (
+                "Forecast to the station in the log line",
+                "Propagation",
+                "Forecast",
+                |s| {
+                    s.show_air("Forecast");
+                    s.forecast_to_log();
+                },
+            ),
+            (
+                "Follow the nearest beacon",
+                "Propagation",
+                "Follow the beacon",
+                |s| {
+                    s.show_air("Beacons");
+                    s.follow_nearest_beacon();
+                },
+            ),
+            (
+                "Stop following the beacon",
+                "Propagation",
+                "Follow the beacon",
+                Self::stop_following_beacon,
+            ),
             ("Look up callsign", "Awards", "Look up", Self::open_look_up),
             (
                 "Sample signals",

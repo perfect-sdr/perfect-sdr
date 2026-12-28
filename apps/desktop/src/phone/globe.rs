@@ -239,6 +239,20 @@ impl Station {
         (globe.center, globe.scale) = (None, None);
     }
 
+    /// Lays the earth out as it was chosen, before [`Station::globe_view`].
+    pub fn lay_globe(&mut self) {
+        let face = self.face();
+        self.globe().use_face(&face);
+    }
+
+    /// The same as [`Station::clicked_place`] without holding the map, in units of [`Face`].
+    pub fn place_on_globe(&mut self, event: &ClickEvent) -> Option<(f64, f64)> {
+        let globe = *self.globe();
+        let spot = self.clicked_place(event);
+        *self.globe() = globe;
+        spot
+    }
+
     /// The place on the map that was clicked, or nothing if the map was only moved.
     pub fn clicked_place(&mut self, event: &ClickEvent) -> Option<(f64, f64)> {
         if matches!(event, ClickEvent::Mouse(e) if far(e.down.position - e.up.position)) {

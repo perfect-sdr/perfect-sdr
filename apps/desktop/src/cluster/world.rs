@@ -7,6 +7,7 @@ use std::collections::HashSet;
 
 use gpui::{Context, Div, Stateful, TextAlign, px, rgb};
 use perfect_sdr_cluster::Spot;
+use perfect_sdr_propagation::way;
 
 use super::mhz;
 use crate::draw::Brush;
@@ -14,7 +15,6 @@ use crate::station::*;
 use crate::theme::*;
 use crate::words::prelude::*;
 use crate::words::raw;
-use crate::world::{self, Face};
 
 /// So many stations have a dot, the first ones of the list.
 const DOTS: usize = 500;
@@ -22,35 +22,6 @@ const DOTS: usize = 500;
 const NAMED: usize = 40;
 
 type Place = (f64, f64);
-
-/// The shortest way over the ground.
-fn way(from: Place, to: Place) -> Vec<Place> {
-    const STEPS: usize = 48;
-    let point = |(latitude, longitude): Place| {
-        let (latitude, longitude) = (latitude.to_radians(), longitude.to_radians());
-        let flat = latitude.cos();
-        [
-            flat * longitude.cos(),
-            flat * longitude.sin(),
-            latitude.sin(),
-        ]
-    };
-    let (a, b) = (point(from), point(to));
-    let angle = (0..3).map(|i| a[i] * b[i]).sum::<f64>().clamp(-1.0, 1.0);
-    let angle = angle.acos();
-    // Beside each other it is a point, and to the other side of the earth every way is the shortest.
-    if !(1e-6..std::f64::consts::PI - 1e-6).contains(&angle) {
-        return vec![from, to];
-    }
-    let at = |i: usize| {
-        let part = i as f64 / STEPS as f64;
-        let (p, q) = (((1.0 - part) * angle).sin(), (part * angle).sin());
-        let [x, y, z] = [0, 1, 2].map(|i| (p * a[i] + q * b[i]) / angle.sin());
-        let latitude = z.atan2(x.hypot(y)).to_degrees();
-        (latitude, y.atan2(x).to_degrees())
-    };
-    (0..=STEPS).map(at).collect()
-}
 
 impl Station {
     /// Where the stations of the list are, each one once. Those of whom nobody knows where they are have no dot.
@@ -67,7 +38,9 @@ impl Station {
     }
 
     pub fn world_of_spots(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
-        let face = Face::Flat;
+        self.lay_globe();
+        let scene = self.scene();
+        let face = scene.face;
         let all = self.spots_on_map();
         let calls = all.iter().map(|s| (s.1.call.clone(), s.1.frequency));
         self.cluster.list.on_map = calls.collect();
@@ -92,10 +65,9 @@ impl Station {
             .map(|((_, spot, _), (_, at))| (*at, spot.call.clone()))
             .collect();
         let dots: Vec<_> = marks.iter().zip(&all).map(|(m, s)| (m.1, s.2)).collect();
-        let time = now();
         let paint = move |b: &mut Brush| {
-            world::ground(b, &face, None);
-            world::night(b, &face, time);
+            scene.ground(b);
+            scene.sky(b);
             let pixel = 1.0 / b.scale;
             if let Some(line) = &line {
                 b.lines(line, 2.0, rgb(hue().text_strong));
@@ -123,12 +95,18 @@ impl Station {
                 b.circle(home, 5.0 * pixel, None, rgb(hue().text_strong));
             }
         };
-        let middle = home.map_or(190.0, |h| h.0);
+        let usual = match face.is_flat() {
+            true => ((home.map_or(190.0, |h| h.0), 78.0), 300.0),
+            false => {
+                let (x, y, w, h) = face.whole();
+                ((x + w / 2.0, y + h / 2.0), w)
+            }
+        };
         let choose = |s: &mut Self, i: usize| {
             let spot = s.cluster.list.on_map.get(i).cloned();
             s.cluster.list.chosen = spot.or(s.cluster.list.chosen.take());
         };
-        self.globe_view(((middle, 78.0), 300.0), marks, choose, paint, cx)
+        self.globe_view(usual, marks, choose, paint, cx)
     }
 
     /// What stands below the map: the chosen station, or what can be done there.
@@ -157,20 +135,5 @@ impl Station {
                 .child(words)
                 .child(listen),
         )
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_way_goes_over_the_north() {
-        let all = way((50.0, 10.0), (36.0, 140.0));
-        assert_eq!(all.len(), 49);
-        let (first, last) = (all[0], all[48]);
-        assert!((first.0 - 50.0).abs() < 1e-6 && (last.1 - 140.0).abs() < 1e-6);
-        assert!(all.iter().any(|p| p.0 > 60.0));
-        assert_eq!(way((1.0, 1.0), (1.0, 1.0)).len(), 2);
     }
 }

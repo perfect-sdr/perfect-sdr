@@ -27,6 +27,10 @@ fn draws_every_screen_and_page(cx: &mut TestAppContext) {
             };
             assert_eq!(app.look(|s| s.screen), shown, "{device:?}");
         }
+        for view in crate::propagation::VIEWS {
+            app.look(|s| s.show_air(view));
+            app.wait(0.1);
+        }
         for page in PAGES {
             app.call("show", json!({"window": "settings", "page": page}));
         }
@@ -61,6 +65,16 @@ fn speaks_other_languages(cx: &mut TestAppContext) {
             for screen in Screen::ALL {
                 app.call("show", json!({"screen": screen.label(), "window": "none"}));
             }
+            for view in crate::propagation::VIEWS {
+                app.look(|s| s.show_air(view));
+                app.wait(0.1);
+            }
+            app.look(|s| s.open_map_sheet());
+            app.look(|s| s.pick_place(Some((50.0, 8.0))));
+            app.call("show", json!({"screen": "Propagation"}));
+            app.look(crate::station::Station::show_radio_screen);
+            app.wait(0.1);
+            app.look(crate::station::Station::close_radio_screen);
             for page in PAGES {
                 app.call("show", json!({"window": "settings", "page": page}));
             }

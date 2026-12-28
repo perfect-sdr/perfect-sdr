@@ -269,6 +269,10 @@ impl Station {
             }))
             .child(groups)
             .children(save)
+            .child(
+                chip("shortwave stations", "Shortwave stations", false)
+                    .on_click(Self::act(cx, Self::open_broadcasts)),
+            )
             .child(column().children(lines))
             .when(none, |d| d.child(dim("Nothing is saved here yet.")))
             .when(desk() && !self.has_bands_beside(), |d| {
