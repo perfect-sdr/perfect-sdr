@@ -11,6 +11,7 @@ use std::time::Duration;
 use perfect_sdr_engine::{microphones, speakers, usb};
 use perfect_sdr_station::Station;
 use perfect_sdr_station::config::{self, Config};
+use perfect_sdr_station::import;
 use perfect_sdr_station::install::{self, Wishes};
 use perfect_sdr_station::journal;
 use perfect_sdr_station::update;
@@ -27,6 +28,8 @@ a file with the settings and a password, and says where it is.
   --transmitting on|off
                   let those who use the station that runs transmit with its radio, or stop them. It is
                   off again after each start
+  --import [PATH] show what can be taken over from WebSDR or OpenWebRX on this computer: PATH is its folder or its
+                  settings. With --save it is written into the settings of the station
   --install       start with the computer from now on. On Linux run it with sudo; the app then also opens
                   by itself when a screen is plugged in, unless you add --no-screen
   --uninstall     do not start with the computer any more
@@ -57,14 +60,20 @@ fn run() -> Result<(), String> {
     let mut path: Option<PathBuf> = None;
     let mut tailscale = false;
     let mut transmitting = None;
+    let (mut import, mut saves) = (None, false);
     let (mut installs, mut screen, mut shows_password) = (false, true, false);
-    let mut arguments = std::env::args_os().skip(1);
+    let mut arguments = std::env::args_os().skip(1).peekable();
     while let Some(argument) = arguments.next() {
         match argument.to_str() {
             Some("--config") => {
                 path = Some(arguments.next().ok_or("--config needs a file")?.into());
             }
             Some("--tailscale") => tailscale = true,
+            Some("--import") => {
+                let is_path = |a: &std::ffi::OsString| !a.as_encoded_bytes().starts_with(b"--");
+                import = Some(arguments.next_if(is_path).map(PathBuf::from));
+            }
+            Some("--save") => saves = true,
             Some("--install") => installs = true,
             Some("--no-screen") => screen = false,
             Some("--password") => shows_password = true,
@@ -135,6 +144,11 @@ fn run() -> Result<(), String> {
     let path = path
         .or_else(config::usual_path)
         .ok_or("There is no home folder. Name a file with --config")?;
+    if let Some(from) = import {
+        let found = import::move_in(&path, from.as_deref(), saves)?;
+        println!("{}", import::told(&found, saves));
+        return Ok(());
+    }
     if let Some(allowed) = transmitting {
         config::permit(&path, allowed)?;
         println!(

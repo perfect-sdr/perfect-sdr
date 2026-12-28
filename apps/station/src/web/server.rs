@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::convert::Infallible;
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel, sync_channel};
 use std::sync::{Arc, Mutex};
@@ -36,7 +36,8 @@ use super::certificate::Certificate;
 use super::crowd::{Crowd, Visitor, WAITING, Wish};
 use super::domain::{Keeper, is_cloudflare};
 use super::guard::{Guard, Ticket, Why, home};
-use super::settings::Public;
+use super::labels;
+use super::settings::{Band, Public};
 use crate::{VERSION, config, lock};
 
 /// Connections beside those of the listeners: browsers that fetch the page.
@@ -79,6 +80,11 @@ const HANDSHAKE: u8 = 0x16;
 const SCRIPT: &str = "text/javascript; charset=utf-8";
 const INDEX: &str = include_str!("page/index.html");
 
+/// So long the names of frequencies count.
+const FRESH: Duration = Duration::from_secs(30);
+/// Largest logo and largest file with names in bytes.
+const LARGEST: u64 = 1 << 20;
+
 type Answer = Response<Full<Bytes>>;
 
 /// Runs in a thread of its own until it is dropped.
@@ -95,6 +101,11 @@ struct Shared {
     index: String,
     bands: Vec<(Sender<Visitor>, Arc<AtomicUsize>)>,
     guard: Arc<Guard>,
+    /// The picture of the station, and what kind it is.
+    logo: Option<(&'static str, Bytes)>,
+    /// Where the names of frequencies are, when they were read the last time, and what visitors may know.
+    names: Option<PathBuf>,
+    labels: Mutex<Option<(Instant, Bytes)>>,
     keeper: Option<Keeper>,
     certificate: Option<Arc<Certificate>>,
     connected: Mutex<HashMap<IpAddr, usize>>,
@@ -128,6 +139,9 @@ impl Server {
         let shared = Arc::new(Shared {
             keeper,
             certificate,
+            logo: logo(&public.about.logo, file.as_deref()),
+            names: file.as_ref().map(|f| f.with_file_name(config::LABELS)),
+            labels: Mutex::default(),
             index: index(&public),
             bands,
             guard: Arc::new(Guard::new(public.listeners, public.limits.clone(), file)),
@@ -254,15 +268,32 @@ impl Shared {
         HeaderValue::from_str(&format!("{}{path}", link.trim_end_matches('/'))).ok()
     }
 
+    /// The names of frequencies. The owner may change the file at any time.
+    fn labels(&self) -> Bytes {
+        let mut kept = lock(&self.labels);
+        if let Some((_, all)) = kept.as_ref().filter(|(at, _)| at.elapsed() < FRESH) {
+            return all.clone();
+        }
+        let text = self.names.as_ref().and_then(|f| read(f, LARGEST));
+        let text = text.unwrap_or_default();
+        let bands: Vec<_> = self.public.bands.iter().map(Band::edges).collect();
+        let all = labels::json(&String::from_utf8_lossy(&text), &bands, &self.public.open);
+        let all = Bytes::from(all);
+        *kept = Some((Instant::now(), all.clone()));
+        all
+    }
+
     fn station(&self) -> String {
         let about = &self.public.about;
         let bands = self.public.bands.iter().zip(&self.bands);
         let bands = bands.map(|(band, (_, count))| {
-            let half = f64::from(band.sample_rate) / 2.0;
+            let (low, high) = band.edges();
             json!({
                 "name": band.name,
-                "low": band.center - half,
-                "high": band.center + half,
+                "low": low,
+                "high": high,
+                "first": band.is_first,
+                "is_measured": band.meter_db.is_some(),
                 "frequency": band.frequency,
                 "mode": band.mode.label(),
                 "antenna": band.antenna,
@@ -278,12 +309,57 @@ impl Shared {
             "computer": about.computer,
             "text": about.text,
             "link": about.link,
+            "logo": self.logo.is_some(),
             "version": VERSION,
             "listeners": self.guard.count(),
             "places": self.public.listeners,
             "bands": bands.collect::<Vec<_>>(),
         })
         .to_string()
+    }
+}
+
+/// `None` if it is not there or larger.
+fn read(path: &Path, most: u64) -> Option<Vec<u8>> {
+    let is_fine = std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() <= most);
+    is_fine.then(|| std::fs::read(path).ok()).flatten()
+}
+
+/// The picture of the station. Nothing but a picture ever gets out, whatever the settings name.
+fn logo(path: &str, beside: Option<&Path>) -> Option<(&'static str, Bytes)> {
+    if path.is_empty() {
+        return None;
+    }
+    let folder = beside.and_then(Path::parent).unwrap_or(Path::new(""));
+    let bytes = read(&folder.join(path), LARGEST).unwrap_or_default();
+    let kind = picture_kind(&bytes);
+    if kind.is_none() {
+        log::warn!("The logo {path} is no PNG, JPEG, WebP or GIF of at most 1 MB");
+    }
+    Some((kind?, bytes.into()))
+}
+
+pub(crate) fn picture_kind(bytes: &[u8]) -> Option<&'static str> {
+    match bytes {
+        [0x89, b'P', b'N', b'G', ..] => Some("image/png"),
+        [0xff, 0xd8, 0xff, ..] => Some("image/jpeg"),
+        [b'G', b'I', b'F', b'8', ..] => Some("image/gif"),
+        [
+            b'R',
+            b'I',
+            b'F',
+            b'F',
+            _,
+            _,
+            _,
+            _,
+            b'W',
+            b'E',
+            b'B',
+            b'P',
+            ..,
+        ] => Some("image/webp"),
+        _ => None,
     }
 }
 
@@ -464,6 +540,11 @@ fn answer(
             headers.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, any);
             answer
         }
+        "/labels.json" => file(&request, "application/json", shared.labels()),
+        "/logo" => match &shared.logo {
+            Some((kind, picture)) => file(&request, kind, picture.clone()),
+            None => plain(StatusCode::NOT_FOUND, "There is no logo"),
+        },
         "/listen" => listen(request, peer, shared, connection.clone()),
         path => match FILES.iter().find(|(name, ..)| *name == path) {
             Some((_, kind, text)) => file(&request, kind, Bytes::from_static(text.as_bytes())),

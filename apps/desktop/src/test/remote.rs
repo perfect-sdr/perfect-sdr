@@ -914,6 +914,28 @@ fn shows_what_the_station_has_recorded(cx: &mut TestAppContext) {
                 && domain.get("outside").and_then(|p| p.as_integer()) == Some(443)
         };
         until(&mut app, "the page stays", &changed);
+        // Another program on that computer has settings too.
+        let other = folder.join("websdr");
+        std::fs::create_dir_all(&other).unwrap();
+        let text = "maxusers 30\nband 40m\ndevice !rtlsdr localhost:1235 0\nsamplerate 2048000\ncenterfreq 7100\n\
+                    band old\ndevice /dev/dsp\nsamplerate 48000\ncenterfreq 7050\n";
+        std::fs::write(other.join("websdr.cfg"), text).unwrap();
+        app.call(
+            "public_page",
+            json!({"action": "look_to_move_in", "folder": other}),
+        );
+        until(&mut app, "nothing is found", &|t| {
+            t["now"]["station"]["moving"]["program"] == "WebSDR"
+        });
+        app.wait(0.2);
+        let take = shown(&mut app, "Take it over and restart");
+        hears(&mut app, &take);
+        app.call("public_page", json!({"action": "move_in", "folder": other}));
+        let changed = |_: &Value| {
+            let text = std::fs::read_to_string(folder.join("station.toml")).unwrap();
+            text.contains("localhost:1235") && text.contains("listeners = 30")
+        };
+        until(&mut app, "it does not move in", &changed);
         app.call("manage_station", json!({"action": "setup", "name": "Hill"}));
         let changed = |_: &Value| {
             let text = std::fs::read_to_string(folder.join("station.toml")).unwrap();

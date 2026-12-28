@@ -191,6 +191,8 @@ pub struct Clerk {
     restart: Arc<AtomicBool>,
     updates: Arc<Updates>,
     setup: Setup,
+    /// What another program on this computer has for the page, since the owner has asked for it.
+    moving: Mutex<Value>,
     tailnet: Option<Arc<Tailnet>>,
     page: Option<Arc<Server>>,
 }
@@ -233,6 +235,7 @@ impl Clerk {
             restart: Arc::default(),
             updates: Arc::new(Updates::new(path.as_deref(), config.restarts)),
             setup: Setup::new(config),
+            moving: Mutex::default(),
             tailnet,
             page,
             path,
@@ -526,6 +529,7 @@ impl Clerk {
         match what {
             "welcome" | "add_user" | "change_user" | "remove_user" | "restart"
             | "look_for_update" | "update" | "setup" | "page" | "block" | "allow"
+            | "look_to_move_in" | "move_in"
                 if !is_owner =>
             {
                 Err(NOT_THE_OWNER.into())
@@ -556,6 +560,7 @@ impl Clerk {
             "update": self.updates.json(),
             "setup": self.setup.json(self.tailnet.as_deref()),
             "page": self.page(),
+            "moving": *lock(&self.moving),
         })
     }
 
@@ -678,6 +683,16 @@ impl Clerk {
             "page" => {
                 self.is_idle()?;
                 self.setup.change_page(with)?;
+                self.restart()
+            }
+            "look_to_move_in" => {
+                let looked = self.setup.move_in(with, false);
+                *lock(&self.moving) = looked.as_ref().ok().cloned().unwrap_or_default();
+                looked.map(|_| Value::Null)
+            }
+            "move_in" => {
+                self.is_idle()?;
+                self.setup.move_in(with, true)?;
                 self.restart()
             }
             "block" | "allow" => {

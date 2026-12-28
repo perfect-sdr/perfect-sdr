@@ -4,7 +4,7 @@ With a [remote station](remote-station.md) you can open a radio to the public: w
 frequency of their own, without an app and without a password. It needs only `perfect-sdr-station` and a receiver. An old PC, a mini PC or a
 Raspberry Pi is enough.
 
-The page is off until you switch it on.
+The page is off until you switch it on. If you have a WebSDR or an OpenWebRX already, the station can [take over its settings](move-from-websdr.md).
 
 ## Switch it on
 
@@ -192,6 +192,7 @@ In `[public]`:
 | `idle` | minutes without a touch, after which a place goes to others when all are taken | 60 |
 | `behind` | programs on other computers that stand in front of the page | none |
 | `open` | what they may hear | `["amateur"]` |
+| `logo` | a picture beside the settings (PNG, JPEG, WebP or GIF, at most 1 MB) | none |
 | `[public.domain]` | [a name on the internet](#a-name-on-the-internet) | none |
 | `title`, `callsign`, `locator`, `antenna`, `radio`, `computer`, `text`, `link` | shown on the page if not empty; the title is otherwise the name of the station | |
 
@@ -202,11 +203,25 @@ In each `[[public.band]]`, one for each radio:
 | `name` | shown on the page | the frequency |
 | `radio` | as in the list `radio` at the top of the file | the first one |
 | `center` | middle of the band in kHz | |
-| `width` | 960, 1920 or 2400 kHz | 960 |
+| `width` | what visitors see of it, at most 2400 kHz | 960 |
 | `frequency`, `mode` | where a visitor begins | the middle |
 | `gain` | in dB, or `"auto"` | `"auto"` |
 | `correction_ppm` | how much too fast the clock of the radio runs | 0 |
 | `antenna` | of this band, if it differs | |
+| `first` | `true`: visitors who have not chosen begin in this band | the first one in the file |
+| `meter` | what is added to the strength of signals to have it in dBm. The page then also shows S | dB of the receiver |
+
+### Names of frequencies
+
+A file `station-labels.txt` beside the settings puts names into the waterfall, for example of beacons, nets and repeaters. A tap on a name goes there. Each line has the frequency in kHz, the mode if you want, and the name:
+
+```
+14100cw International beacons
+7090lsb Net of our club, Sundays 9:00
+145500fm Calling
+```
+
+Changes are on the page within a minute, without a new start.
 
 `http://…:7389/station.json` has the same facts and the number of listeners, for your own programs.
 

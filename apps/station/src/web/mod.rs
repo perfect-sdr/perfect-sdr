@@ -9,6 +9,7 @@
 //! - `crowd.rs` belongs to a radio and serves its visitors, in the thread of that radio.
 //! - `guard.rs` knows who is here, and whom the owner has blocked.
 //! - `domain.rs` keeps the name of the page at the address of the home, and `certificate.rs` fetches its certificate.
+//! - `labels.rs` reads the names of frequencies that the owner has written down.
 //! - `picture.rs` makes the picture of the band once for all, and a small piece of it for each.
 //! - `page` is what the browser gets. It loads nothing from anywhere else.
 
@@ -18,11 +19,14 @@ mod domain;
 #[cfg(test)]
 mod fake;
 mod guard;
+pub(crate) mod labels;
 mod picture;
 mod ranges;
 mod server;
 mod settings;
 mod signals;
 
-pub(crate) use server::Server;
+pub(crate) use ranges::Ranges;
+pub(crate) use server::{Server, picture_kind};
+pub(crate) use settings::start_in;
 pub use settings::{Band, DEFAULT_PORT, Public};

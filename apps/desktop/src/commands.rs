@@ -443,7 +443,9 @@ const TOOLS: &[Tool] = &[
             (
                 "action",
                 "string",
-                "list (default), set, block or allow. Ask the person before set: it opens the radio to everybody or changes that, and the station starts again",
+                "list (default), set, block, allow, look_to_move_in or move_in. Ask the person before set: it opens the radio to everybody or changes that, and the station starts again. \
+                 look_to_move_in reads the settings of a WebSDR or OpenWebRX on the computer of the station; moving then says what can come along and what not. \
+                 move_in takes them over, leaves the page off and starts the station again: ask the person first",
             ),
             (
                 "station",
@@ -455,6 +457,11 @@ const TOOLS: &[Tool] = &[
                 "settings",
                 "object",
                 "For set: what changes, with the names of [public] in station.toml, such as {\"callsign\": \"Q0ABC\", \"open\": [\"amateur\"], \"listeners\": 10, \"band\": [{\"name\": \"40 m\", \"center\": 7105, \"frequency\": 7090, \"mode\": \"LSB\"}]} in kHz. What is null goes back to the usual. The first time it needs a band. band always has to have all bands, in their order; one that stays as it is can be {}. domain is the name on the internet: {\"name\": \"q0abc.duckdns.org\", \"service\": \"duckdns\", desec, cloudflare, dyndns2 or none, \"certificate\": true for encryption with Let's Encrypt, whose terms the person accepts with that, \"hidden\": true at Cloudflare so that visitors do not see the address of the home, \"ipv6\": true, \"outside\": the port at the router}. Its token is typed by the person in the app",
+            ),
+            (
+                "folder",
+                "string",
+                "For look_to_move_in and move_in: where WebSDR or OpenWebRX is. Default: the usual places",
             ),
             ("id", "integer", "For block: the listener"),
             (

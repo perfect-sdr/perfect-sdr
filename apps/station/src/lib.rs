@@ -11,6 +11,7 @@
 mod clerk;
 pub mod config;
 mod disk;
+pub mod import;
 pub mod install;
 pub mod journal;
 pub mod power;

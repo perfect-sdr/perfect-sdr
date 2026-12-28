@@ -415,7 +415,7 @@ impl Station {
                             .on_click(Self::act(cx, Self::save_welcome)),
                     ),
             );
-        let public = self.page_lines(&told["page"], cx);
+        let public = self.page_lines(&told["page"], &told["moving"], cx);
         let users = told["users"].as_array().into_iter().flatten().enumerate();
         let users: Vec<Div> = users.map(|(i, u)| self.person(i, u, cx)).collect();
         let new = column()

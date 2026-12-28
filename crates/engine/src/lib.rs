@@ -81,9 +81,11 @@ pub use perfect_sdr_remote::{
 };
 pub use perfect_sdr_source::devices as usb;
 pub use perfect_sdr_source::file::{Tape, address as file_address};
+pub use perfect_sdr_source::iq;
 pub use perfect_sdr_source::pluto;
 pub use perfect_sdr_source::scope;
 pub use perfect_sdr_source::send::{SendInfo, Transmitter};
+pub use perfect_sdr_source::shift;
 use perfect_sdr_source::{Control, Reach, SampleStream};
 pub use perfect_sdr_source::{DIRECT_BELOW, Gain, Rate, ReceiverInfo};
 pub use perfect_sdr_source::{
@@ -105,8 +107,8 @@ pub use weather::{Weather, WeatherReading};
 /// Sample rates that both the RTL2832U can produce exactly and the filters can divide evenly.
 pub const SAMPLE_RATES: [u32; 3] = [960_000, 1_920_000, 2_400_000];
 
-/// Lowest and highest frequency in Hz of all supported receivers. One of them may reach less, see [`ReceiverInfo`].
-pub const RANGE: (f64, f64) = (0.1e6, 6000e6);
+/// Lowest and highest frequency in Hz of all supported receivers, also behind a converter. One of them may reach less, see [`ReceiverInfo`].
+pub const RANGE: (f64, f64) = (0.1e6, 25e9);
 
 /// Of a receiver that belongs to somebody else, a higher rate is only used when it was chosen by hand. The network of its
 /// owner has to carry it.

@@ -8,7 +8,9 @@ use std::time::Duration;
 
 use dns_lookup::{AddrInfoHints, getaddrinfo};
 
-use crate::{devices, file, hermes, kiwi, pluto, rtl_tcp, sound_card, spyserver, station, tci};
+use crate::{
+    devices, file, hermes, iq, kiwi, pluto, rtl_tcp, shift, sound_card, spyserver, station, tci,
+};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(4);
 
@@ -56,6 +58,12 @@ pub fn full_address(address: &str) -> String {
     if devices::is_address(address) || file::is_address(address) || sound_card::is_address(address)
     {
         return address.into();
+    }
+    if iq::is_address(address) {
+        return address.into();
+    }
+    if let Some((hz, radio)) = shift::parts(address) {
+        return shift::address(hz, &full_address(radio));
     }
     if let Some(rest) = pluto::without_scheme(address) {
         return match pluto::parts(rest) {

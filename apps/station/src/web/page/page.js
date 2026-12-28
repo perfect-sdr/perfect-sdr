@@ -76,7 +76,7 @@ function show() {
   $("width").value = width();
   $("widthout").textContent = wide(width());
   $("squelch").value = wish.squelch ?? -121;
-  $("squelchout").textContent = wish.squelch === null ? t("Off") : wish.squelch + " dB";
+  $("squelchout").textContent = wish.squelch === null ? t("Off") : strength(wish.squelch);
   $("agc").value = wish.agc;
   $("play").querySelector("span").textContent = t(player.on ? "Stop" : "Play");
   $("playing").setAttribute("d", player.on ? "M6 5h4v14H6zM14 5h4v14h-4z" : "M7 4l13 8-13 8z");
@@ -112,7 +112,7 @@ function item(frequency, mode, words, more) {
 const kind = (s) => s.kind === "voice" ? `${t("Voice")}, ${s.mode}` : t(s.kind === "data" ? "Digital, FT8" : "Morse code");
 
 function showSignals() {
-  fall.names = signals.map((s) => ({ frequency: s.frequency, name: s.kind === "data" ? "FT8" : `${s.mode} ${khz(s.frequency, 1)}` }));
+  fall.names = signals.map((s) => ({ frequency: s.frequency, mode: s.mode, name: s.kind === "data" ? "FT8" : `${s.mode} ${khz(s.frequency, 1)}` }));
   const focused = $("signals").contains(document.activeElement);
   // Nothing moves away under the finger of somebody who uses the keyboard.
   if (focused) return;
@@ -153,6 +153,8 @@ function showStation() {
     return pair;
   }));
   $("station").hidden = !$("facts").children.length;
+  $("logo").hidden = !station.logo;
+  if (station.logo) $("logo").src = "/logo";
   $("who").textContent = [station.callsign, station.locator].filter(Boolean).join(" · ");
   $("bandname").textContent = station.bands[band].name;
   $("antenna").textContent = station.bands[band].antenna;
@@ -248,6 +250,13 @@ function receive(view) {
 // The strength now and in the last minute, so that antennas and times can be compared.
 
 const levels = [];
+/** In dB of the radio, or if the owner has measured it in dBm and in S, whose steps are 6 dB below -73 dBm, on VHF below -93 dBm. */
+function strength(db) {
+  if (!station?.bands[band].is_measured) return db.toFixed(0) + " dB";
+  const nine = wish.frequency < 30e6 ? -73 : -93, over = Math.round((db - nine) / 10) * 10;
+  const s = over > 0 ? `S9+${over}` : "S" + Math.max(0, Math.min(9, Math.round(9 + (db - nine) / 6)));
+  return `${s} · ${db.toFixed(0)} dBm`;
+}
 let level = null, metered = 0;
 function meter(db, open) {
   level = level === null || db > level ? db : level + (db - level) * 0.15;
@@ -255,7 +264,7 @@ function meter(db, open) {
   metered = performance.now();
   levels.push(level);
   if (levels.length > 600) levels.shift();
-  $("level").textContent = level.toFixed(0) + " dB";
+  $("level").textContent = strength(level);
   if (player.tape) $("record").querySelector("span").textContent = clock(player.recorded);
   const canvas = $("history"), context = canvas.getContext("2d");
   [canvas.width, canvas.height] = [600, 44];
@@ -482,6 +491,8 @@ for (const end of ["pointerup", "pointercancel"]) {
   pane.addEventListener(end, (e) => {
     if (!fingers.delete(e.pointerId)) return;
     if (end === "pointerup" && !gesture.moved && !fingers.size) {
+      const named = fall.named(x(e), e.clientY - pane.getBoundingClientRect().top);
+      if (named) return tune(named.frequency, named.mode);
       // As exact as the screen shows it.
       const by = Math.max(+$("step").value, 10), hz = fall.hz(x(e));
       const exact = (fall.high - fall.low) / pane.clientWidth < by ? by : Math.min(1000, by * 10);
@@ -580,7 +591,7 @@ function enter(place, frequency, mode) {
 function follow() {
   const link = new URLSearchParams(location.hash.slice(1)), frequency = parseFloat(link.get("f")) * 1e3;
   const mode = link.get("m")?.toUpperCase(), place = +(link.get("b") ?? -1);
-  if (!(frequency > 0)) return enter(0);
+  if (!(frequency > 0)) return enter(Math.max(station.bands.findIndex((b) => b.first), 0));
   const found = station.bands.findIndex((b) => frequency >= b.low && frequency <= b.high);
   enter(station.bands[place] ? place : Math.max(found, 0), frequency, mode in MODES ? mode : undefined);
   const [, least, most] = MODES[wish.mode].width, width = parseFloat(link.get("w"));
@@ -591,6 +602,9 @@ function follow() {
 async function news() {
   const answer = await fetch("/station.json");
   station = await answer.json();
+  try {
+    fall.labels = await (await fetch("/labels.json")).json();
+  } catch { /* It works without them. */ }
 }
 
 async function start() {

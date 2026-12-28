@@ -20,6 +20,7 @@ pub mod file;
 mod hackrf;
 mod hermes;
 mod iio;
+pub mod iq;
 mod kiwi;
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 mod level;
@@ -38,6 +39,7 @@ pub mod scope;
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 mod sdrplay;
 pub mod send;
+pub mod shift;
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 mod soapy;
 pub mod sound_card;
@@ -54,7 +56,7 @@ use num_complex::Complex32;
 
 pub use address::{WEB_PAGE, belongs_to_others, full_address, scheme};
 
-/// Connects to `usb`, `usb:SERIAL`, the address of another receiver in [`devices::list`], `file:PATH`, one of the network addresses in [`scheme`],
+/// Connects to `usb`, `usb:SERIAL`, the address of another receiver in [`devices::list`], `file:PATH`, a radio at a sound card, see [`iq`], one behind a converter, see [`shift`], one of the network addresses in [`scheme`],
 /// `pluto://HOST` or the
 /// address of an `rtl_tcp` server.
 pub fn connect(address: &str) -> io::Result<Receiver> {
@@ -66,6 +68,12 @@ pub fn connect(address: &str) -> io::Result<Receiver> {
     }
     if sound_card::is_address(address) {
         return sound_card::connect(address);
+    }
+    if shift::is_address(address) {
+        return shift::connect(address);
+    }
+    if iq::is_address(address) {
+        return iq::connect(address);
     }
     if devices::is_address(address) {
         return devices::connect(address);

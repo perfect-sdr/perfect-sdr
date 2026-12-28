@@ -278,6 +278,10 @@ impl Crowd {
         }
     }
 
+    fn meter(&self) -> f32 {
+        self.band.meter_db.unwrap_or_default() as f32
+    }
+
     fn obstacle(&self, hz: f64, mode: Mode, width: Option<f64>) -> Option<Obstacle> {
         if !self.open.allow(hz, mode, width) {
             return Some(Obstacle::Closed);
@@ -296,7 +300,8 @@ impl Crowd {
                 gain: Gain::Auto,
                 frequency: wish.frequency,
                 mode: wish.mode,
-                squelch_db: wish.squelch_db,
+                // The radio does not know what the owner has measured.
+                squelch_db: wish.squelch_db.map(|db| db - self.meter()),
                 processing: wish.processing,
                 ..self.home_wanted(Gain::Auto)
             };
@@ -336,6 +341,16 @@ impl Crowd {
         }
     }
 
+    /// Makes it as narrow as the owner wants it, and its levels right.
+    fn finish(&self, row: &mut Row) {
+        if self.band.width < f64::from(self.band.sample_rate) {
+            row.narrow(self.band.width);
+        }
+        if let Some(db) = self.band.meter_db {
+            row.levels.iter_mut().for_each(|l| *l += db as f32);
+        }
+    }
+
     /// Gives everybody their sound and their piece of the picture.
     pub fn serve(&mut self, radio: &mut dyn Radio, views: &[View]) {
         if self.is_empty() {
@@ -344,7 +359,8 @@ impl Crowd {
         }
         let mut fresh = false;
         for view in views {
-            if let Some(row) = self.picture.add(view) {
+            if let Some(mut row) = self.picture.add(view) {
+                self.finish(&mut row);
                 if let Some(signals) = self.signals.add(&row) {
                     let all: Vec<Value> = signals.iter().map(Signal::json).collect();
                     self.news = Some(json!({"type": "signals", "signals": all}).to_string());
@@ -373,8 +389,10 @@ impl Crowd {
         let state = state.unwrap_or_else(
             || json!({"type": "state", "ready": false, "listeners": self.seats.len()}),
         );
+        let meter = self.meter();
         for seat in &mut self.seats {
-            let heard = radio.hear(seat.who);
+            let mut heard = radio.hear(seat.who);
+            heard.level_db += meter;
             seat.hear(heard, &self.open);
             if fresh && let Some((row, _)) = row {
                 seat.see(row);

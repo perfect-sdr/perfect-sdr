@@ -1148,6 +1148,14 @@ const TEXTS: &[(&str, &str)] = &[
         "Like a WebSDR: whoever knows the address listens in the browser, each on a frequency of their own. Visitors never move the band and never transmit. When you take the band over they are told so, and it goes back when you leave. The settings count after the station has started again. For people outside of your network, one port of the router has to lead to the station.",
     ),
     (
+        "Move in from WebSDR or OpenWebRX",
+        "Reads their settings at the computer of the station and makes the public page of them: bands, receivers, antenna, place, texts, logo and names of frequencies. First it only shows what it has found and what cannot come along. Taking it over changes nothing of the other program, so you can go back at any time. The page stays off until you have stopped the other program and switched it on. rtl_tcp goes on as before.",
+    ),
+    (
+        "Folder of WebSDR or OpenWebRX",
+        "The folder with websdr.cfg or settings.json at the computer of the station. Empty looks in /var/lib/openwebrx and in the home folders.",
+    ),
+    (
         "What visitors may hear",
         "The rest of the band has neither sound nor picture on the page. In many countries it is forbidden to listen to services that are not meant for everybody, or to pass on what they say. You answer for what you open.",
     ),

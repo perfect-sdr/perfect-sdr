@@ -328,6 +328,13 @@ page = "features/public-page"
 
 [[feature]]
 group = "On the air"
+name = "Moving in from WebSDR or OpenWebRX"
+proven = false
+about = "Tried with settings that others have published, never at a real station."
+page = "features/remote"
+
+[[feature]]
+group = "On the air"
 name = "Morse keys, WinKeyer and keying over a serial line"
 proven = false
 about = "Tried with a made-up keyer only, never with a real one."

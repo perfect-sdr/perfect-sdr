@@ -77,6 +77,11 @@ export class Waterfall {
     return this.low + x / this.pane.clientWidth * (this.high - this.low);
   }
 
+  /** The name that is drawn here. */
+  named(x, y) {
+    return this.boxes?.find((b) => x >= b.from && x <= b.to && y >= b.top && y <= b.bottom)?.signal;
+  }
+
   /** Looks at another part. What was drawn moves along. */
   look(low, high) {
     if (low === this.low && high === this.high) return;
@@ -182,17 +187,25 @@ export class Waterfall {
       if (x > 24 && x < width - 24) context.fillText(text, x, top - 6);
       context.fillRect(x, top - 20, 1, 4);
     }
-    let free = -Infinity;
+    this.boxes = [];
+    const free = [-Infinity, -Infinity];
     context.font = "11px Roboto, system-ui, sans-serif";
-    for (const signal of [...(this.names ?? [])].sort((a, b) => a.frequency - b.frequency)) {
-      const x = this.place(signal.frequency), wide = context.measureText(signal.name).width + 10;
-      if (x < 0 || x > width || x - wide / 2 < free) continue;
-      free = x + wide / 2 + 4;
+    const name = (line, signal, color) => {
+      const x = this.place(signal.frequency);
+      if (x < 0 || x > width) return;
+      const wide = context.measureText(signal.name).width + 10, y = 4 + line * 19;
+      if (x - wide / 2 < free[line]) return;
+      free[line] = x + wide / 2 + 4;
       context.fillStyle = "#000b";
-      context.fillRect(x - wide / 2, 4, wide, 16);
-      context.fillStyle = "#e4e4e4";
-      context.fillText(signal.name, x, 16);
-    }
+      context.fillRect(x - wide / 2, y, wide, 16);
+      context.fillStyle = color;
+      context.fillText(signal.name, x, y + 12);
+      if (line) context.fillRect(x - 0.5, y + 16, 1, 5);
+      this.boxes.push({ signal, from: x - wide / 2, to: x + wide / 2, top: y, bottom: y + 16 });
+    };
+    for (const signal of [...(this.names ?? [])].sort((a, b) => a.frequency - b.frequency)) name(0, signal, "#e4e4e4");
+    // What the owner has written down, in the order of the band.
+    for (const label of this.labels ?? []) name(1, label, "#e6c63c");
     if (filter) {
       const from = this.place(filter.low), to = this.place(filter.high), x = this.place(filter.frequency);
       context.fillStyle = "#ffffff26";

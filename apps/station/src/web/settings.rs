@@ -16,6 +16,8 @@ use crate::config::{only, string};
 pub const DEFAULT_PORT: u16 = 7389;
 /// More would only be a mistake.
 const MOST_LISTENERS: usize = 500;
+/// Narrowest band in Hz.
+const NARROWEST: f64 = 8_000.0;
 
 /// The page for everybody.
 #[derive(Clone, Debug, PartialEq)]
@@ -46,6 +48,8 @@ pub struct About {
     pub computer: String,
     pub text: String,
     pub link: String,
+    /// A picture beside the settings, or anywhere else on this computer.
+    pub logo: String,
 }
 
 /// A radio that visitors can use, and where it stands while no app moves it.
@@ -56,7 +60,12 @@ pub struct Band {
     pub radio: String,
     /// Middle of the band in Hz.
     pub center: f64,
+    /// What of it visitors see, in Hz.
+    pub width: f64,
+    /// What the radio is asked for, at least as much.
     pub sample_rate: u32,
+    /// What is added to the strength of the signals to have it in dBm. `None` if nobody has measured it.
+    pub meter_db: Option<f64>,
     /// In dB. `None` leaves it to the radio.
     pub gain_db: Option<f64>,
     pub correction_ppm: f64,
@@ -64,6 +73,8 @@ pub struct Band {
     pub frequency: f64,
     pub mode: Mode,
     pub antenna: String,
+    /// Where visitors begin who have not chosen.
+    pub is_first: bool,
 }
 
 impl Public {
@@ -86,6 +97,7 @@ impl Public {
             "computer",
             "text",
             "link",
+            "logo",
             "domain",
             "band",
         ];
@@ -150,6 +162,7 @@ impl Public {
                 computer: word("computer")?,
                 text: word("text")?,
                 link,
+                logo: word("logo")?,
             },
             domain: match table.get("domain") {
                 None => None,
@@ -163,8 +176,7 @@ impl Public {
     /// Whether a page can be made with it.
     pub fn check(&self) -> Result<(), String> {
         for band in &self.bands {
-            let half = f64::from(band.sample_rate) / 2.0;
-            let (low, high) = (band.center - half, band.center + half);
+            let (low, high) = band.edges();
             if self.open.within(low, high).is_empty() {
                 return Err(format!(
                     "the band \"{}\" has nothing that is open to visitors, see open",
@@ -191,6 +203,12 @@ impl Public {
 }
 
 impl Band {
+    /// Lowest and highest frequency in Hz.
+    pub fn edges(&self) -> (f64, f64) {
+        let half = self.width / 2.0;
+        (self.center - half, self.center + half)
+    }
+
     fn read(table: &Table) -> Result<Self, String> {
         let known = [
             "name",
@@ -198,10 +216,12 @@ impl Band {
             "center",
             "width",
             "gain",
+            "meter",
             "correction_ppm",
             "frequency",
             "mode",
             "antenna",
+            "first",
         ];
         only(table, &known)?;
         let number = |name: &str| match table.get(name) {
@@ -214,7 +234,12 @@ impl Band {
         };
         let center = number("center")?.ok_or("a band needs center, its middle in kHz")? * 1e3;
         let width = number("width")?.map_or(f64::from(SAMPLE_RATES[0]), |khz| khz * 1e3);
-        let sample_rate = SAMPLE_RATES.into_iter().find(|r| f64::from(*r) == width);
+        let widest = f64::from(SAMPLE_RATES[SAMPLE_RATES.len() - 1]);
+        if !(NARROWEST..=widest).contains(&width) {
+            let (least, most) = (NARROWEST / 1e3, widest / 1e3);
+            return Err(format!("width has to be from {least} to {most} kHz"));
+        }
+        let mut rates = SAMPLE_RATES.into_iter();
         let frequency = number("frequency")?.map_or(center, |khz| khz * 1e3);
         let mode = match table.get("mode") {
             None => super::signals::usual_mode(frequency, 2700.0),
@@ -235,13 +260,10 @@ impl Band {
             center: Some(center)
                 .filter(|c| *c > 0.0)
                 .ok_or("center has to be above 0")?,
-            sample_rate: sample_rate.ok_or_else(|| {
-                let all: Vec<String> = SAMPLE_RATES
-                    .iter()
-                    .map(|r| (r / 1000).to_string())
-                    .collect();
-                format!("width has to be {} kHz", all.join(", "))
-            })?,
+            width,
+            sample_rate: (rates.find(|r| f64::from(*r) >= width))
+                .unwrap_or(SAMPLE_RATES[SAMPLE_RATES.len() - 1]),
+            meter_db: number("meter")?.map(|db| db.clamp(-200.0, 200.0)),
             gain_db: match table.get("gain") {
                 Some(Value::String(auto)) if auto == "auto" => None,
                 Some(Value::String(_)) => {
@@ -255,8 +277,32 @@ impl Band {
             frequency,
             mode,
             antenna: string(table, "antenna", "")?.trim().into(),
+            is_first: match table.get("first") {
+                None => false,
+                Some(first) => first.as_bool().ok_or("first has to be true or false")?,
+            },
         })
     }
+}
+
+/// Where a visitor can begin between these frequencies: at the wanted place if that is open, otherwise in the middle or in the
+/// middle of what is open. `None` if nothing is.
+pub(crate) fn start_in(
+    open: &Ranges,
+    low: f64,
+    high: f64,
+    wanted: Option<(f64, Option<Mode>)>,
+) -> Option<(f64, Mode)> {
+    let usual = |hz| super::signals::usual_mode(hz, 2700.0);
+    let is_inside = |hz: f64| (low..=high).contains(&hz);
+    let wanted = wanted.map(|(hz, mode)| (hz, mode.unwrap_or_else(|| usual(hz))));
+    let parts = open.within(low, high);
+    let middles = parts.iter().map(|part| (part.0 + part.1) / 2.0);
+    let middles = std::iter::once((low + high) / 2.0).chain(middles);
+    let whole = |hz: f64| (hz / 1e3).round() * 1e3;
+    (wanted.into_iter())
+        .chain(middles.map(|hz| (whole(hz), usual(whole(hz)))))
+        .find(|(hz, mode)| is_inside(*hz) && open.allow(*hz, *mode, None))
 }
 
 #[cfg(test)]
@@ -279,6 +325,10 @@ mod tests {
             ("7.1 MHz", 7.1e6, Mode::Lsb)
         );
         assert_eq!((band.sample_rate, band.gain_db), (960_000, None));
+        let slim = read("[[band]]\ncenter = 7100\nwidth = 192\nmeter = -12.5").unwrap();
+        let slim = &slim.bands[0];
+        assert_eq!((slim.sample_rate, slim.meter_db), (960_000, Some(-12.5)));
+        assert_eq!(slim.edges(), (7_004_000.0, 7_196_000.0));
     }
 
     #[test]
@@ -289,7 +339,7 @@ mod tests {
             ("[[band]]\ncenter = -5", "above 0"),
             ("[[band]]\ncenter = 99700", "nothing that is open"),
             ("[[band]]\ncenter = 7100\nfrequency = 7300", "7300 kHz"),
-            ("[[band]]\ncenter = 7100\nwidth = 500", "960, 1920, 2400"),
+            ("[[band]]\ncenter = 7100\nwidth = 5", "from 8 to 2400"),
             ("[[band]]\ncenter = 7100\nmode = \"SSB\"", "LSB"),
             ("[[band]]\ncenter = 7100\ngain = \"much\"", "auto"),
             ("[[band]]\ncentre = 7100", "centre"),

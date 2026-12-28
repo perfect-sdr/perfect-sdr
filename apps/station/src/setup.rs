@@ -3,15 +3,15 @@
 //! The settings that the owner changes from the app: the name, the receivers, Tailscale and the public page. They are written into the
 //! same file that can be changed by hand, and everything else in it stays as it is.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use perfect_sdr_tailnet::{State, Tailnet};
 use serde_json::{Value, json};
 use toml::Table;
 
 use crate::config::{ALL, Config};
-use crate::save;
 use crate::web::Public;
+use crate::{import, save};
 
 /// More are only a mistake.
 const MOST_RADIOS: usize = 16;
@@ -85,6 +85,15 @@ impl Setup {
         self.rewrite(|old| page_changed(old, with))
     }
 
+    /// What another program on this computer has for the page, and takes it over if `saves`.
+    pub fn move_in(&self, with: &Value, saves: bool) -> Result<Value, String> {
+        let file = self.file.as_deref();
+        let file = file.ok_or("The settings of this station are in the app on its computer")?;
+        let from = with["folder"].as_str().map(str::trim);
+        let from = from.filter(|f| !f.is_empty()).map(Path::new);
+        import::move_in(file, from, saves).map(|found| found.json())
+    }
+
     /// Writes what is given into the file. It counts after a new start.
     pub fn change(&self, with: &Value) -> Result<(), String> {
         self.rewrite(|old| changed(old, with))
@@ -101,7 +110,7 @@ impl Setup {
 }
 
 /// The text of the file with what is given.
-fn changed(old: &str, with: &Value) -> Result<String, String> {
+pub(crate) fn changed(old: &str, with: &Value) -> Result<String, String> {
     let mut text = old.to_string();
     let quoted = |text: &str| toml::Value::String(text.into()).to_string();
     if let Some(name) = with["name"].as_str().map(str::trim) {
@@ -141,7 +150,7 @@ fn changed(old: &str, with: &Value) -> Result<String, String> {
 
 /// The text of the file with these settings of the public page. What is not named stays, and what is null or empty is
 /// forgotten. Bands are told apart by their order.
-fn page_changed(old: &str, with: &Value) -> Result<String, String> {
+pub(crate) fn page_changed(old: &str, with: &Value) -> Result<String, String> {
     let whole: Table = old.parse().map_err(|e: toml::de::Error| e.to_string())?;
     let mut public = match whole.get("public") {
         Some(toml::Value::Table(public)) => public.clone(),

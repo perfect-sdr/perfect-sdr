@@ -12,7 +12,7 @@ use perfect_sdr_rig::Address;
 use perfect_sdr_rotor::{Limits, Protocol, Setup, is_serial};
 use toml::{Table, Value};
 
-use crate::web::Public;
+use crate::web::{Public, Ranges};
 
 /// Every receiver on USB, also one that is plugged in later.
 pub const ALL: &str = "all";
@@ -23,6 +23,8 @@ pub const PLANS: &str = "station-recordings.json";
 pub const USERS: &str = "station-users.json";
 /// Whom the owner has blocked on the public page, and its numbers.
 pub const VISITORS: &str = "station-visitors.json";
+/// Names of frequencies that the public page shows.
+pub const LABELS: &str = "station-labels.txt";
 /// Certificate of the public page with its keys.
 pub const CERTIFICATE: &str = "station-certificate.json";
 
@@ -177,6 +179,22 @@ impl Config {
         options.open(path)?.write_all(self.text().as_bytes())
     }
 
+    /// What visitors of the page may hear, also while it is off.
+    pub(crate) fn open_to_visitors(&self) -> Ranges {
+        let text = self
+            .file
+            .as_ref()
+            .and_then(|f| std::fs::read_to_string(f).ok());
+        let table = text.and_then(|t| t.parse::<Table>().ok());
+        let open = table
+            .as_ref()
+            .and_then(|t| t.get("public")?.get("open")?.as_array());
+        let words = open.map(|all| all.iter().filter_map(Value::as_str));
+        words
+            .and_then(|words| Ranges::read(words).ok())
+            .unwrap_or_default()
+    }
+
     fn text(&self) -> String {
         let quoted = |text: &str| Value::String(text.into()).to_string();
         format!(
@@ -234,15 +252,18 @@ tailscale_key = \"\"
 #computer = \"\"
 #text = \"\"
 #link = \"\"
+#logo = \"\"                     # a picture beside this file, at most 1 MB
 #[[public.band]]               # one for each radio that visitors may use
 #name = \"40 m\"
 #radio = \"\"                    # as in the list above, \"\" is the first one
 #center = 7100                 # middle of the band in kHz
-#width = 960                   # or 1920 or 2400, in kHz
+#width = 960                   # what visitors see of it in kHz, at most 2400
 #gain = \"auto\"                # or a number in dB
 #frequency = 7090              # where a visitor begins, in kHz
 #mode = \"LSB\"
 #antenna = \"\"
+#first = false                 # true: visitors who have not chosen begin here
+#meter = 0                     # what is added to the strength of signals to have dBm; then the page also shows S
 #[public.domain]               # a name on the internet that follows the address of the home, see docs/public-page.md
 #name = \"q0abc.duckdns.org\"
 #service = \"none\"             # \"duckdns\", \"desec\", \"cloudflare\" or \"dyndns2\", and then with its secret in token

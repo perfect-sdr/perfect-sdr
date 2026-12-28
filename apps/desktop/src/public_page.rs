@@ -31,6 +31,10 @@ pub const TOKEN: &str = "Token for the name";
 pub const USER: &str = "User for the name";
 pub const SERVER: &str = "Server for the name";
 pub const OUTSIDE: &str = "Port at the router";
+/// Where WebSDR or OpenWebRX is at the station, if it does not find it.
+pub const FOLDER: &str = "Folder of WebSDR or OpenWebRX";
+/// The heading of the part that brings their settings.
+pub const MOVE_IN: &str = "Move in from WebSDR or OpenWebRX";
 const ENCRYPTED: &str = "Encrypted page";
 const HIDDEN: &str = "Hide my address";
 
@@ -56,9 +60,9 @@ const FIELDS: [(&str, &str, &str, &str); 7] = [
 ];
 
 /// Every field of this part of the page.
-pub const TEXTS: [&str; 14] = [
+pub const TEXTS: [&str; 15] = [
     MIDDLE, START, CALLSIGN, LOCATOR, ANTENNA, RADIO, COMPUTER, TEXT, PLACES, NAME, TOKEN, USER,
-    SERVER, OUTSIDE,
+    SERVER, OUTSIDE, FOLDER,
 ];
 
 struct Band {
@@ -421,6 +425,80 @@ impl Station {
         lines.into_iter().map(dim).collect()
     }
 
+    fn ask_to_move_in(&mut self, what: &'static str) {
+        let said = match what {
+            "move_in" => {
+                "The station starts again. Stop the other program, then switch the public page on"
+            }
+            _ => "The station has looked. Nothing is changed yet",
+        };
+        let with = json!({"folder": self.text(FOLDER).trim()});
+        self.ask_away(said, what, with);
+    }
+
+    /// Takes over the settings of another program that shows a radio in the browser.
+    fn move_in_lines(&self, moving: &Value, cx: &mut Context<Self>) -> Div {
+        let text = |value: &Value| value.as_str().unwrap_or_default().to_string();
+        let list = |name: &str| moving[name].as_array().cloned().unwrap_or_default();
+        let found = moving["program"].as_str().map(|program| {
+            let bands = list("bands");
+            let has_bands = !bands.is_empty();
+            let bands = bands.iter().map(|band| {
+                let half = band["width"].as_f64().unwrap_or(0.0) / 2.0;
+                let center = band["center"].as_f64().unwrap_or(0.0);
+                let ends = format!("{:.0} to {:.0} kHz", center - half, center + half);
+                two_lines(
+                    raw(text(&band["name"])),
+                    format!("{ends}, {}", raw(text(&band["radio"]))),
+                )
+            });
+            let names = moving["labels"].as_u64().filter(|n| *n > 0);
+            let notes = list("notes").into_iter().map(|note| {
+                let line = text(&note["text"]).replace("{}", &text(&note["with"]));
+                dim(line)
+            });
+            column()
+                .w_full()
+                .gap(px(6.0))
+                .child(dim(format!(
+                    "{} in {}",
+                    raw(program),
+                    raw(text(&moving["file"]))
+                )))
+                .children(bands)
+                .children(names.map(|n| dim(format!("{n} names of frequencies"))))
+                .children((moving["has_logo"] == true).then(|| dim("Its logo comes along")))
+                .children(notes)
+                .children(has_bands.then(|| {
+                    row().w_full().child(
+                        button("move in", "Take it over and restart", false)
+                            .flex_none()
+                            .on_click(Self::act(cx, |s| s.ask_to_move_in("move_in"))),
+                    )
+                }))
+        });
+        column()
+            .w_full()
+            .gap(px(8.0))
+            .child(self.label(MOVE_IN, MOVE_IN, cx))
+            .child(
+                row()
+                    .w_full()
+                    .gap(px(8.0))
+                    .child(div().flex_1().min_w_0().child(self.field(
+                        FOLDER,
+                        "Empty looks in the usual places",
+                        cx,
+                    )))
+                    .child(
+                        button("look to move in", "Look for it", false)
+                            .flex_none()
+                            .on_click(Self::act(cx, |s| s.ask_to_move_in("look_to_move_in"))),
+                    ),
+            )
+            .children(found)
+    }
+
     fn listener(i: usize, told: &Value, cx: &mut Context<Self>) -> Div {
         let address = told["address"].as_str().unwrap_or_default();
         let since = crate::cluster::age(now() - told["since"].as_f64().unwrap_or(0.0));
@@ -521,7 +599,7 @@ impl Station {
     }
 
     /// The whole part of the page. Nothing for a station that cannot have one.
-    pub fn page_lines(&self, told: &Value, cx: &mut Context<Self>) -> Option<Div> {
+    pub fn page_lines(&self, told: &Value, moving: &Value, cx: &mut Context<Self>) -> Option<Div> {
         if !told.is_object() {
             return None;
         }
@@ -575,8 +653,11 @@ impl Station {
             .child(head)
             .children(near_line);
         let page = page.children(is_on.then(|| Self::page_use(told, cx)));
-        if !has_settings || !(on || is_on) {
+        if !has_settings {
             return Some(page);
+        }
+        if !(on || is_on) {
+            return Some(page.child(self.move_in_lines(moving, cx)));
         }
         let field = |s: &Self, name, label: &'static str, hint, cx: &mut Context<Self>| {
             column()
@@ -651,7 +732,8 @@ impl Station {
                             .named("Save the public page and restart")
                             .on_click(Self::act(cx, Self::save_page)),
                     ),
-                ),
+                )
+                .child(self.move_in_lines(moving, cx)),
         )
     }
 
@@ -681,6 +763,13 @@ impl Station {
                 }
                 self.ask_away("The station starts again", "page", with);
             }
+            "look_to_move_in" | "move_in" => {
+                let with = json!({"folder": given["folder"]});
+                match action {
+                    "move_in" => self.ask_away("The station starts again", "move_in", with),
+                    _ => self.ask_away("The station has looked", "look_to_move_in", with),
+                }
+            }
             "block" => {
                 let whom = [&given["id"], &given["address"]];
                 let whom = whom.into_iter().find(|w| !w.is_null());
@@ -693,14 +782,16 @@ impl Station {
                 let said = "The station lets this address in again";
                 self.ask_away(said, "allow", json!({"address": address}));
             }
-            _ => return Err("action is list, set, block or allow".into()),
+            _ => {
+                return Err("action is list, set, block, allow, look_to_move_in or move_in".into());
+            }
         }
         let told = self.away_command(&json!({"action": "list"}))?;
         let mut page = told["now"]["station"]["page"].clone();
         if page["on"] == true {
             page["address"] = json!(self.page_link(&page));
         }
-        let mut answer = json!({"page": page});
+        let mut answer = json!({"page": page, "moving": told["now"]["station"]["moving"]});
         for key in ["station", "address", "loading", "problem", "last"] {
             answer[key] = told[key].clone();
         }

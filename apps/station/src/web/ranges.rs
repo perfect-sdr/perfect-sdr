@@ -9,7 +9,7 @@ use perfect_sdr_engine::Mode;
 type Range = (f64, f64);
 
 /// Of the amateur service in region 1 of the ITU: Europe, Africa, the Middle East and the north of Asia.
-const AMATEUR_1: [Range; 18] = [
+const AMATEUR_1: [Range; 21] = [
     (135.7, 137.8),
     (472.0, 479.0),
     (1810.0, 2000.0),
@@ -28,9 +28,12 @@ const AMATEUR_1: [Range; 18] = [
     (430_000.0, 440_000.0),
     (1_240_000.0, 1_300_000.0),
     (2_300_000.0, 2_450_000.0),
+    (5_650_000.0, 5_850_000.0),
+    (10_000_000.0, 10_500_000.0),
+    (24_000_000.0, 24_250_000.0),
 ];
 /// Region 2: the Americas.
-const AMATEUR_2: [Range; 19] = [
+const AMATEUR_2: [Range; 22] = [
     (135.7, 137.8),
     (472.0, 479.0),
     (1800.0, 2000.0),
@@ -50,9 +53,12 @@ const AMATEUR_2: [Range; 19] = [
     (902_000.0, 928_000.0),
     (1_240_000.0, 1_300_000.0),
     (2_300_000.0, 2_450_000.0),
+    (5_650_000.0, 5_850_000.0),
+    (10_000_000.0, 10_500_000.0),
+    (24_000_000.0, 24_250_000.0),
 ];
 /// Region 3: the rest of Asia, and Oceania.
-const AMATEUR_3: [Range; 17] = [
+const AMATEUR_3: [Range; 20] = [
     (135.7, 137.8),
     (472.0, 479.0),
     (1800.0, 2000.0),
@@ -70,6 +76,9 @@ const AMATEUR_3: [Range; 17] = [
     (430_000.0, 440_000.0),
     (1_240_000.0, 1_300_000.0),
     (2_300_000.0, 2_450_000.0),
+    (5_650_000.0, 5_850_000.0),
+    (10_000_000.0, 10_500_000.0),
+    (24_000_000.0, 24_250_000.0),
 ];
 /// Radio stations for the public.
 const BROADCAST: [Range; 17] = [

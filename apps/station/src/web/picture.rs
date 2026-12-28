@@ -58,6 +58,17 @@ impl Row {
         }
     }
 
+    /// Leaves only so many Hz in the middle.
+    pub fn narrow(&mut self, width: f64) {
+        let count = self.levels.len();
+        let away = ((count as f64 - width / self.step) / 2.0).max(0.0) as usize;
+        if away > 0 && away * 2 < count {
+            self.levels.truncate(count - away);
+            self.levels.drain(..away);
+            self.low += self.step * away as f64;
+        }
+    }
+
     fn fits(&self, view: &View) -> bool {
         let rate = f64::from(view.sample_rate);
         self.levels.len() == view.levels.len()
