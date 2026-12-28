@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.69.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.68.1...v0.69.0) (2026-12-28)
+
+
+### Features
+
+* **desktop:** mark what nobody has tried with the real thing as experimental ([7f1065a](https://github.com/perfect-sdr/perfect-sdr/commit/7f1065a3394457ab059fd22816a68d1b91ba0e89))
+
+
+### Bug Fixes
+
+* **desktop:** name the waterfall and the reports on the FT8 screen for screen readers ([a740a1c](https://github.com/perfect-sdr/perfect-sdr/commit/a740a1c5ca0b6948ebd15b28662aad2fc46d09e4))
+
 ## [0.68.1](https://github.com/perfect-sdr/perfect-sdr/compare/v0.68.0...v0.68.1) (2026-12-28)
 
 
