@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.65.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.64.0...v0.65.0) (2026-12-28)
+
+
+### Features
+
+* **logbook:** show one contact for each country, callsign or grid ([b9c352d](https://github.com/perfect-sdr/perfect-sdr/commit/b9c352df91522cc1be8bf68a0463dd8e4b33fceb))
+
 ## [0.64.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.63.3...v0.64.0) (2026-12-28)
 
 
