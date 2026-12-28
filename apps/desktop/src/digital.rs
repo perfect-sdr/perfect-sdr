@@ -208,7 +208,7 @@ fn words(heard: &HeardPacket, home: Option<Location>) -> (String, String) {
         parts.push(match home {
             Some(home) => {
                 let (km, direction) = way_to(home, place.latitude, place.longitude);
-                format!("{km:.0} km {}", compass(direction))
+                format!("{} {}", crate::units::exactly(km), compass(direction))
             }
             None => format!("{:.3}°, {:.3}°", place.latitude, place.longitude),
         });

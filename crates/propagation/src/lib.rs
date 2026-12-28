@@ -8,9 +8,11 @@
 //!
 //! Times are UTC in seconds since 1970, angles are in degrees and distances in km.
 
+pub mod around;
 pub mod beacons;
 pub mod reports;
 pub mod space;
+pub mod sun;
 mod verdict;
 
 pub use verdict::{Verdict, verdict};

@@ -25,6 +25,10 @@ const PAUSE: f64 = 900.0;
 /// Reports older than this say nothing about now.
 const OLD: f64 = 3.0 * HOUR;
 
+/// What the Propagation screen shows.
+pub const VIEW: &str = "Propagation view";
+pub const VIEWS: [&str; 1] = ["Map"];
+
 /// Pages for the browser. Their data must not be copied, or there is no way to load it.
 pub const PAGES: [(&str, &str); 9] = [
     ("NOAA space weather", "https://www.swpc.noaa.gov"),
@@ -211,13 +215,9 @@ fn right(width: f32, text: impl Into<gpui::SharedString>) -> Div {
     row().w(px(width)).justify_end().child(text.into())
 }
 
-/// 12 345 km
+/// 12 345 km, or in miles.
 pub fn kilometres(km: f64) -> String {
-    let km = (km / 10.0).round() as u32 * 10;
-    match km / 1000 {
-        0 => format!("{km} km"),
-        thousands => format!("{thousands} {:03} km", km % 1000),
-    }
+    crate::units::about(km)
 }
 
 fn line() -> Div {

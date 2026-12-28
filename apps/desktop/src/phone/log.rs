@@ -78,7 +78,7 @@ impl Station {
     /// Distance of a contact in words, if both places are known.
     pub fn how_far(&self, c: &Contact) -> String {
         let far = self.km_of(c);
-        far.map_or(String::new(), |km| format!("{km:.0} km"))
+        far.map_or(String::new(), crate::units::exactly)
     }
 
     pub fn open_contact(&mut self, index: usize) {

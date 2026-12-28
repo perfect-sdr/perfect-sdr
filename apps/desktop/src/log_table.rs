@@ -155,6 +155,9 @@ pub fn heading(column: &str) -> String {
 
 /// What a column is called where one looks for it.
 pub fn whole_name(column: &str) -> String {
+    if column == "KM" {
+        return crate::units::length(0.0).1.into();
+    }
     match MADE.iter().find(|c| c.0 == column) {
         Some(made) => made.1.into(),
         None => fields::label(column),
@@ -860,7 +863,9 @@ impl Station {
             "BAND" => c.band.clone(),
             "MODE" => c.mode.clone(),
             "MHZ" => c.mhz.clone(),
-            "KM" => self.km_of(c).map_or(String::new(), |km| format!("{km:.0}")),
+            "KM" => self.km_of(c).map_or(String::new(), |km| {
+                format!("{:.0}", crate::units::length(km).0)
+            }),
             "BEARING" => self
                 .bearing_of(c)
                 .map_or(String::new(), |b| format!("{b:.0}°")),

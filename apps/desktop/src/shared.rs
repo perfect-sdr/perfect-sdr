@@ -139,7 +139,7 @@ impl Shared {
             mhz(self.range.1)
         ));
         match (self.distance(home), self.place) {
-            (Some(km), _) => parts.push(format!("{km:.0} km away")),
+            (Some(km), _) => parts.push(format!("{} away", crate::units::exactly(km))),
             (None, Some(place)) => parts.push(place.grid()[..4].to_string()),
             _ => {}
         }

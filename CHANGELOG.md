@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.70.1](https://github.com/perfect-sdr/perfect-sdr/compare/v0.70.0...v0.70.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **station:** remember plans and settings of recordings on Windows ([aa15e03](https://github.com/perfect-sdr/perfect-sdr/commit/aa15e03249de434c3efc24b3965c7590008bc271))
+
 ## [0.70.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.69.0...v0.70.0) (2026-12-28)
 
 
