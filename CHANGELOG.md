@@ -1,5 +1,39 @@
 # Changelog
 
+## [0.74.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.73.0...v0.74.0) (2026-12-28)
+
+
+### Features
+
+* **desktop:** keep a calendar of nets and contests, and lock the program with a password ([6d410f0](https://github.com/perfect-sdr/perfect-sdr/commit/6d410f0f6dfa6f58650e251cfc1edffdf1e4ae49))
+* **desktop:** say what a recording is, repeat a part of it, and keep recordings in folders ([d01ae85](https://github.com/perfect-sdr/perfect-sdr/commit/d01ae851e5ca1bdfc4d78c2c954fc0496f2175fd))
+* **desktop:** tune up, sweep, search, send voice messages and use tuners and amplifiers with the transceiver ([04289e4](https://github.com/perfect-sdr/perfect-sdr/commit/04289e428d865b96cf014aa3f49d65915421ccf0))
+* **engine:** record as MP3 and Opus, write what was heard into the files, split, pause, loop and slow down ([cafd482](https://github.com/perfect-sdr/perfect-sdr/commit/cafd4822524dfeda53235616f7b64f545fcfaf77))
+* **rig:** tune both receivers of the IC-7610 together ([08f591c](https://github.com/perfect-sdr/perfect-sdr/commit/08f591c2265c9a57e8d99ab53cb8e6c903081a63))
+* **station:** announce events, keep places, change bands by time and take messages on the public page ([c97dcb9](https://github.com/perfect-sdr/perfect-sdr/commit/c97dcb91bf1b9e822f0e754b557508a53bc7ca19))
+* **station:** compare the stations of a club on one page with a map and who is heard where ([bffbcd2](https://github.com/perfect-sdr/perfect-sdr/commit/bffbcd2e530e09d6478371a4986c6175f0cc54df))
+* **station:** hear two stations at once, one in each ear, and show the next event and a map on other websites ([043a296](https://github.com/perfect-sdr/perfect-sdr/commit/043a296cbe538b8d325453040438b99520995d8d))
+* **station:** let visitors of the public page go back in time ([3209fe5](https://github.com/perfect-sdr/perfect-sdr/commit/3209fe50ce0fdf424a7118f63b0ed161553556f2))
+* **station:** read FT8 and FT4 once for all visitors of the public page ([2d3af60](https://github.com/perfect-sdr/perfect-sdr/commit/2d3af6091749f2fc4e6b3417493f1cb045985a2b))
+* **station:** read Morse code once for all visitors of the public page ([53ae1cb](https://github.com/perfect-sdr/perfect-sdr/commit/53ae1cb02cb29c74a6e92939632f21a8fdadc25a))
+* **station:** show the other stations of a club on the public page, with a color and a link for support ([699de68](https://github.com/perfect-sdr/perfect-sdr/commit/699de6811f24f08cbd310da754c9b2b0a3028506))
+* **station:** show when and what is heard most on the public page, without who ([c97dcb9](https://github.com/perfect-sdr/perfect-sdr/commit/c97dcb91bf1b9e822f0e754b557508a53bc7ca19))
+
+
+### Bug Fixes
+
+* **desktop:** keep every entry of the menu in view in a low window ([4d55d71](https://github.com/perfect-sdr/perfect-sdr/commit/4d55d717561c38d1893ed996aa4f0f957e3bb0a5))
+* **desktop:** keep the own frequency when taking over the band of a remote station ([5d5c1c6](https://github.com/perfect-sdr/perfect-sdr/commit/5d5c1c6450ece143046d79d35e7778d798974bd5))
+* **desktop:** leave keys to the menu of a Mac where it has them already ([0bd1041](https://github.com/perfect-sdr/perfect-sdr/commit/0bd10417791830d5c527a2c6b12571fb8ca331b1))
+* **desktop:** show every line of a full day in the month of the calendar ([dd86955](https://github.com/perfect-sdr/perfect-sdr/commit/dd86955e1502e614b8410a43087e69876f422cfa))
+* **station:** answer a visitor whose message to the owner is too long ([94f9398](https://github.com/perfect-sdr/perfect-sdr/commit/94f93981aeffbdf60cac34bc45be4f71c14e37f8))
+* **station:** keep the public page small on every system ([246d95c](https://github.com/perfect-sdr/perfect-sdr/commit/246d95c64f02f55592ad5f21739257b37e5eef3c))
+
+
+### Performance Improvements
+
+* **dsp:** read Morse code with a third of the work ([53ae1cb](https://github.com/perfect-sdr/perfect-sdr/commit/53ae1cb02cb29c74a6e92939632f21a8fdadc25a))
+
 ## [0.73.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.72.0...v0.73.0) (2026-12-28)
 
 
