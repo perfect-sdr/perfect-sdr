@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.70.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.69.0...v0.70.0) (2026-12-28)
+
+
+### Features
+
+* **desktop:** drag the receiver or the band in the spectrum and the waterfall ([f8053c7](https://github.com/perfect-sdr/perfect-sdr/commit/f8053c7f6cb503500db5ff8b9b2f1aff179cea57))
+
+
+### Bug Fixes
+
+* **desktop:** the 3D view glides instead of moving in jerks ([f8053c7](https://github.com/perfect-sdr/perfect-sdr/commit/f8053c7f6cb503500db5ff8b9b2f1aff179cea57))
+
 ## [0.69.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.68.1...v0.69.0) (2026-12-28)
 
 
