@@ -138,6 +138,11 @@ fn date_of(day: i64) -> Option<String> {
     if !(0..84_000).contains(&day) {
         return None;
     }
+    Some(day_name(day))
+}
+
+/// The same for any day after the year 0.
+pub(crate) fn day_name(day: i64) -> String {
     // Years that begin in March, from the year 0 on.
     let day = day + 719_468;
     let (era, day) = (day / 146_097, day % 146_097);
@@ -150,7 +155,7 @@ fn date_of(day: i64) -> Option<String> {
     } else {
         (month - 9, 1)
     };
-    Some(format!("{:04}{month:02}{date:02}", era * 400 + year + next))
+    format!("{:04}{month:02}{date:02}", era * 400 + year + next)
 }
 
 fn qt(packet: &[u8]) -> Option<Packet> {

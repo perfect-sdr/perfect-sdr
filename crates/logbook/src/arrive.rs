@@ -279,7 +279,10 @@ fn tidy(fields: &mut Fields) {
                     None
                 }
             }
-            Some(Kind::Time) => match (timed(&value), moment(&value)) {
+            Some(Kind::Time) => match (
+                timed(&value).filter(|_| counted(&value).is_none()),
+                moment(&value),
+            ) {
                 (Some(time), _) => Some(time),
                 (None, Some((date, time))) => {
                     let of = if name == "TIME_ON" {
@@ -341,6 +344,9 @@ fn shortest(number: f64, digits: usize) -> String {
 
 /// Date and time as ADIF writes them, from `2026-12-24 21:47:00`, `24.12.2026`, `12/24/2026` and the like.
 fn moment(text: &str) -> Option<(String, String)> {
+    if let Some(moment) = counted(text) {
+        return Some(moment);
+    }
     let text = text.trim().trim_end_matches('Z');
     let (date, time) = text.split_once([' ', 'T']).unwrap_or((text, ""));
     let parts: Vec<&str> = date.split(['-', '.', '/']).collect();
@@ -372,6 +378,28 @@ fn moment(text: &str) -> Option<(String, String)> {
         t => t,
     };
     let time = timed(&time).unwrap_or_default();
+    Some((date, time))
+}
+
+/// Date and time from the days since the end of 1899, as Windows counts them. The backups of Ham Radio Deluxe are full of
+/// these: `46380.9076388889` is 2026-12-24, 21:47.
+fn counted(text: &str) -> Option<(String, String)> {
+    let text = text.trim().replace(',', ".");
+    let whole = text.split('.').next()?;
+    let days: f64 = text.parse().ok()?;
+    if whole.len() != 5 || !(10_000.0..90_000.0).contains(&days) {
+        return None;
+    }
+    // Rounded, because the number is mostly a little below the second.
+    let seconds = (days * 86_400.0).round() as i64;
+    let (day, second) = (seconds / 86_400, seconds % 86_400);
+    let date = crate::link::day_name(day - 25_569);
+    let time = format!(
+        "{:02}{:02}{:02}",
+        second / 3600,
+        second / 60 % 60,
+        second % 60
+    );
     Some((date, time))
 }
 
@@ -448,6 +476,12 @@ fn clean(fields: &mut Fields) {
         let value = fields.get(name).and_then(|v| v.parse::<f64>().ok());
         value == Some(0.0)
     };
+    // Since 6.9 these fields have the name of the program in front.
+    for name in ["CREDIT_GRANTED", "CREDIT_SUBMITTED", "DISTANCE"] {
+        if let Some(value) = fields.remove(&format!("APP_HAMRADIODELUXE_{name}")) {
+            fields.entry(name.into()).or_insert(value);
+        }
+    }
     for name in ZEROS {
         if zero(fields, name) {
             fields.remove(name);
@@ -666,6 +700,34 @@ mod tests {
             .chain(one.encode_utf16().flat_map(u16::to_le_bytes))
             .collect();
         assert_eq!(read(&wide).unwrap().contacts.len(), 1);
+    }
+
+    /// Days since the end of 1899 instead of dates.
+    #[test]
+    fn takes_a_backup_with_the_dates_of_windows() {
+        let file = "<?xml version=\"1.0\"?><HRD><Record COL_CALL=\"Q1ABC\" COL_TIME_ON=\"46380.9076388889\" \
+            COL_TIME_OFF=\"46381.0006944444\" COL_QSLSDATE=\"46387.0\" COL_QSLRDATE=\"0.0\" COL_FREQ=\"14200000\" \
+            COL_MODE=\"CW\" COL_APP_HAMRADIODELUXE_DISTANCE=\"812.5\" COL_COMMENT=\"46380.9\"/>\
+            <Record COL_CALL=\"Q2XYZ\" COL_TIME_ON=\"24838,5\" COL_FREQ=\"7020000\" COL_MODE=\"CW\"/></HRD>";
+        let found = read(file.as_bytes()).unwrap();
+        assert_eq!((found.contacts.len(), found.incomplete), (2, 0));
+        for (name, value) in [
+            ("QSO_DATE", "20261224"),
+            ("TIME_ON", "214700"),
+            ("QSO_DATE_OFF", "20261225"),
+            ("TIME_OFF", "000100"),
+            ("QSLSDATE", "20261231"),
+            ("QSLRDATE", ""),
+            ("DISTANCE", "812.5"),
+            ("COMMENT", "46380.9"),
+        ] {
+            assert_eq!(found.contacts[0].get(name), value, "{name}");
+        }
+        let old = &found.contacts[1];
+        assert_eq!(
+            (old.get("QSO_DATE"), old.get("TIME_ON")),
+            ("19680101", "120000")
+        );
     }
 
     #[test]
