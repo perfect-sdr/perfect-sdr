@@ -305,9 +305,7 @@ pub(super) fn address_of(fields: Fields) -> Result<Address, String> {
             password,
         },
         FLRIG => Address::Flrig(or_here(address)),
-        PRETEND => {
-            Address::Pretend(model(fields.model).ok_or("Choose the model in the settings")?)
-        }
+        PRETEND => Address::Pretend(model(fields.model).ok_or("Choose the model in the settings")?),
         way @ (CABLE | LAN) => {
             let radio = model(fields.model).ok_or("Choose the model in the settings")?;
             let login = has_login(way, Some(&radio));

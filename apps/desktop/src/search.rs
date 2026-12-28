@@ -13,6 +13,7 @@
 //! Anything else goes into [`Station::others`].
 
 use std::cell::RefCell;
+use std::collections::HashSet;
 use std::rc::Rc;
 
 use gpui::{
@@ -78,7 +79,7 @@ const ANYWHERE: [&str; 13] = [
 ];
 
 /// What the function changes, to show how it stands now.
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Kind {
     Do,
     Switch(&'static str),
@@ -142,13 +143,17 @@ impl Function {
         }
     }
 
-    /// Whether both are the same function, which may have a button on more than one screen.
     fn same(&self, other: &Self) -> bool {
-        let same_place = match self.help {
-            "" => self.group == other.group,
-            help => help == other.help,
+        self.name == other.name && self.key() == other.key()
+    }
+
+    /// Equal for the same function, which may have a button on more than one screen.
+    fn key(&self) -> (String, Kind, String) {
+        let place = match self.help {
+            "" => format!("in {}", self.group),
+            help => help.to_string(),
         };
-        self.name == other.name && self.kind == other.kind && same_place
+        (self.name.clone(), self.kind, place)
     }
 
     /// How well it fits, less is better, or `None`. Every word must be somewhere.
@@ -393,18 +398,15 @@ impl Station {
         (self.screen, self.tabs) = (screen, tabs);
         let ribbon = self.search.found.take().unwrap_or_default();
         let mut all: Vec<Function> = Vec::with_capacity(ribbon.len() + 100);
+        let mut keys = HashSet::new();
         for function in ribbon.into_iter().chain(self.others()) {
-            if !all.iter().any(|f| f.same(&function)) {
+            if keys.insert(function.key()) {
                 all.push(function);
             }
         }
         // The same switch can have another name in the settings; its button in the ribbon is enough.
-        let mut kinds = Vec::new();
-        all.retain(|f| {
-            let new = f.kind == Kind::Do || !kinds.contains(&f.kind);
-            kinds.push(f.kind);
-            new
-        });
+        let mut kinds = HashSet::new();
+        all.retain(|f| f.kind == Kind::Do || kinds.insert(f.kind));
         all
     }
 

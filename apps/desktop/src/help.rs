@@ -2,6 +2,9 @@
 
 //! The texts of the info buttons.
 
+use std::collections::HashMap;
+use std::sync::LazyLock;
+
 /// Title and explanation of every info button.
 const TEXTS: &[(&str, &str)] = &[
     (
@@ -1538,8 +1541,9 @@ const TEXTS: &[(&str, &str)] = &[
     ),
 ];
 
-pub fn text(key: &str) -> &'static str {
-    let mut all = TEXTS
+/// All of them by their key. The search asks for every one each time it is opened.
+static BY_KEY: LazyLock<HashMap<&str, &str>> = LazyLock::new(|| {
+    let all = TEXTS
         .iter()
         .chain(crate::scan::HELP)
         .chain(crate::rotor::HELP)
@@ -1585,7 +1589,15 @@ pub fn text(key: &str) -> &'static str {
         .chain(crate::forecast_layers::HELP)
         .chain(crate::beacon_watch::HELP)
         .chain(crate::wspr_own::HELP);
-    let found = all.find(|t| t.0 == key).map(|t| t.1);
+    let mut by_key = HashMap::new();
+    for (key, text) in all {
+        by_key.entry(*key).or_insert(*text);
+    }
+    by_key
+});
+
+pub fn text(key: &str) -> &'static str {
+    let found = BY_KEY.get(key).copied();
     let found = found.or_else(|| {
         crate::ready::READY
             .contains(&key)
