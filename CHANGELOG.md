@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.68.1](https://github.com/perfect-sdr/perfect-sdr/compare/v0.68.0...v0.68.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **awards:** count the lines of the matrix right for awards on several bands ([d4ded4a](https://github.com/perfect-sdr/perfect-sdr/commit/d4ded4a259f09eea7f21e8bbfabda8e85f52b2d6))
+
 ## [0.68.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.67.0...v0.68.0) (2026-12-28)
 
 
