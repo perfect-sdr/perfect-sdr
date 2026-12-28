@@ -86,12 +86,8 @@ impl Station {
         entry(id)
             .relative()
             .when(spot.doubtful, |d| d.opacity(0.55))
-            .child(name.text_size(gpui::px(16.0 * size)).text_color(
-                match self.is_on(crate::cluster::list::COLORED) {
-                    true => color,
-                    false => rgb(row.worked.color()),
-                },
-            ))
+            .when(self.has_rung(spot), |d| d.bg(clear(hue().wanted, 0x22)))
+            .child(name.text_size(gpui::px(16.0 * size)).text_color(color))
             .child(
                 column()
                     .flex_none()

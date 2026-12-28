@@ -28,7 +28,10 @@ pub const TOOL: Tool = tool(
              everybody on the cluster about a station, only for one that is really heard), command (a line for the \
              node), clear, look_up, log (begins a contact), earlier (its older spots), park (spots it in its park again at Parks on the \
              Air, only if it is heard now), remove, leave_out or leave_out_spotter (never shown again), all with call; \
-             list_text, save (the list as a file), filters (the own ones as TOML), save_filter or delete_filter. For the band maps: maps \
+             list_text, save (the list as a file), filters (the own ones as TOML), save_filter or delete_filter. Alarms: alarms (lists them), save_alarm (definition; with title it changes that one), delete_alarm, \
+             switch_alarm, copy_alarm, move_alarm (title), silence (minutes 0, 15 or 60, without it until 0 comes), test_alarms (line: which would ring and why), \
+             test_way (tells a test in the ways that are set on the page Alarms of the settings), test_mail. Nodes: nodes (lists them), save_node (definition, password), delete_node, move_node, \
+             choose_node, connect_node_too (title or address), load_nodes (the newest list). For the band maps: maps \
              (lists them), add_map, change_map and remove_map; next, previous, \
              next_new and previous_new (tune to the next spot on the band, or the next that is new for the logbook); \
              fill (writes the callsign at the tuned frequency into the log line). Also overview (spots per band, \
@@ -68,6 +71,19 @@ pub const TOOL: Tool = tool(
             "boolean",
             "For announce: to all nodes in the world and not only this one. Ask the user first",
         ),
+        ("title", "string", "The title of an alarm or a node"),
+        (
+            "definition",
+            "string",
+            "An alarm or a node in TOML, as the actions alarms and nodes return them",
+        ),
+        (
+            "to",
+            "string",
+            "For move_alarm and move_node: up (default) or down",
+        ),
+        ("minutes", "number", "For silence"),
+        ("password", "string", "For save_node. It is never returned"),
         ("call", "string", "For tune, turn and send: the callsign"),
         (
             "frequency_hz",
@@ -129,6 +145,9 @@ pub const TOOL: Tool = tool(
 
 impl Station {
     pub(super) fn spots_command(&mut self, given: &Given) -> Result<Value, String> {
+        if let Some(answer) = self.alarm_command(given)? {
+            return Ok(answer);
+        }
         for (argument, name) in [
             ("filter", SET),
             ("band", BAND),

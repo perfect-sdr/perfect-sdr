@@ -22,6 +22,7 @@ mod remote;
 mod rotator;
 mod shared;
 mod spots;
+mod spots_alarms;
 mod spots_list;
 mod spots_maps;
 mod sync;

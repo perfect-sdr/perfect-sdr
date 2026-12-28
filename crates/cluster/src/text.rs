@@ -38,6 +38,8 @@ pub struct KeptNode {
     pub ssid: Option<u8>,
     /// Another callsign than that of the settings.
     pub call: Option<String>,
+    /// Whether it is connected too, beside the one that was chosen.
+    pub on: bool,
 }
 
 impl Titled for KeptNode {
@@ -187,6 +189,7 @@ fn write_node(node: &KeptNode) -> Out {
     out.text("user", &node.user);
     out.number("ssid", node.ssid.map(f64::from));
     out.text("call", node.call.as_deref().unwrap_or_default());
+    out.yes("on", node.on);
     out
 }
 
@@ -387,6 +390,7 @@ fn read_node(part: &mut In) -> Option<KeptNode> {
         user: part.text("user"),
         ssid: part.take("ssid", "a number from 0 to 99", ssid),
         call: Some(part.text("call")).filter(|c| !c.is_empty()),
+        on: part.yes("on", false),
     };
     if node.address.is_empty() {
         part.problems.push("It has no address".into());
@@ -463,6 +467,7 @@ mod tests {
             user: "Q1ABC".into(),
             ssid: Some(0),
             call: Some("Q1ABC".into()),
+            on: true,
         };
         let small = KeptNode {
             title: "Small".into(),

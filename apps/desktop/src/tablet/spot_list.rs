@@ -304,6 +304,9 @@ impl Station {
             .when(i % 2 == 1 && self.is_on(STRIPES), |d| {
                 d.bg(clear(hue().button, 0x55))
             })
+            .when(self.has_rung(&row.spot), |d| {
+                d.bg(clear(hue().wanted, 0x22))
+            })
             .when(on, |d| d.bg(rgb(hue().button)).pressed(true))
             .when(row.spot.doubtful, |d| d.opacity(0.55))
             .hover(|d| d.bg(rgb(hue().button)))

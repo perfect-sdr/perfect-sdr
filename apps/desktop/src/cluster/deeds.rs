@@ -321,8 +321,7 @@ impl Station {
     /// Asks the cluster for what it knows of a station. The answer comes into the list.
     fn show_earlier(&mut self, spot: &Spot) {
         self.cluster.list.deeds.earlier = Some(spot.call.clone());
-        let node = self.cluster.nodes.iter().find(|n| !n.is_beacons());
-        if let Some(node) = node {
+        if let Ok(node) = self.talking_node() {
             // While it is not connected the own ones are shown at least.
             let _ = node.send(&format!("sh/dx {}", spot.call));
         }
@@ -456,8 +455,7 @@ impl Station {
     ) -> Result<String, String> {
         let hz = hz.or_else(|| self.heard_at());
         let hz = hz.ok_or("There is no receiver whose frequency could be sent")?;
-        let node = self.cluster.nodes.iter().find(|n| !n.is_beacons());
-        let node = node.ok_or("The DX cluster is off")?;
+        let node = self.talking_node()?;
         node.spot_split(hz, qsx, call, comment)?;
         let call = call.trim().to_uppercase();
         Ok(format!("Spot sent: {call} on {} MHz", mhz(hz)))

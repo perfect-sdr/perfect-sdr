@@ -165,6 +165,9 @@ fn application() -> gpui::Application {
 #[unsafe(no_mangle)]
 fn android_main(app: perfect_sdr_android::AndroidApp) {
     perfect_sdr_android::prepare(&app);
+    // SAFETY: the pointers are those of the app that runs. The log is not there yet; without the voice the settings say
+    // what is missing.
+    let _ = unsafe { perfect_sdr_notify::speech::prepare(app.vm_as_ptr(), app.activity_as_ptr()) };
     if ANDROID.set(app).is_ok() {
         run();
     }

@@ -27,9 +27,11 @@ mod satellites;
 mod scan;
 mod settings;
 mod sheets;
+mod spot_alarms;
 mod spot_console;
 mod spot_list;
 mod spot_maps;
+mod spot_nodes;
 pub mod spot_parts;
 mod spots;
 mod tools;
@@ -182,6 +184,11 @@ pub enum Sheet {
     SpotColumns,
     EarlierSpots,
     ParkSpot,
+    /// One own node.
+    Node,
+    /// The alarms for spots, and one of them.
+    Alarms,
+    Alarm,
 }
 
 impl Tablet {
@@ -1199,7 +1206,6 @@ impl Station {
             Sheet::Orbits => (Stands::BelowRight("orbits"), 300.0, self.orbits_sheet(cx)),
             Sheet::LogMore => (Stands::BelowRight("log more"), 330.0, self.log_sheet(cx)),
             Sheet::ScanMode => (Stands::Middle, 420.0, self.scan_sheet(cx)),
-            Sheet::Cluster => (Stands::Middle, 560.0, self.cluster_sheet(cx)),
             Sheet::SendSpot => {
                 let stands = match self.tablet.opener {
                     key @ ("send spot" | "spot this") => Stands::BelowRight(key),
@@ -1210,6 +1216,10 @@ impl Station {
             Sheet::SpotFilters | Sheet::SpotColumns | Sheet::EarlierSpots | Sheet::ParkSpot => {
                 (Stands::Middle, 600.0, self.spot_sheet(sheet, cx))
             }
+            Sheet::Cluster => (Stands::Middle, 620.0, self.nodes_sheet(cx)),
+            Sheet::Node => (Stands::Middle, 620.0, self.node_sheet(cx)),
+            Sheet::Alarms => (Stands::Middle, 660.0, self.alarms_sheet(cx)),
+            Sheet::Alarm => (Stands::Middle, 660.0, self.alarm_sheet(cx)),
             Sheet::PropagationMap => {
                 let content = self.propagation_map_sheet(cx);
                 (Stands::BelowRight("propagation map"), 300.0, content)
@@ -1450,6 +1460,9 @@ mod tests {
             (Screen::Logbook, None, Sheet::LogModes),
             (Screen::Scan, None, Sheet::ScanMode),
             (Screen::Spots, None, Sheet::Cluster),
+            (Screen::Spots, None, Sheet::Node),
+            (Screen::Spots, None, Sheet::Alarms),
+            (Screen::Spots, None, Sheet::Alarm),
             (Screen::Spots, None, Sheet::SendSpot),
             (Screen::Spots, None, Sheet::SpotFilters),
             (Screen::Spots, None, Sheet::SpotColumns),
