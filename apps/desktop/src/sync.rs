@@ -1011,7 +1011,8 @@ mod tests {
                 || ["Callsign", "Grid locator", "Height, m"].contains(&name)
                 || crate::cards::OWN.iter().any(|o| o.0 == name)
                 || crate::macros::fields::ABOUT.iter().any(|a| a.0 == name)
-                || crate::sat::texts().any(|t| t.0 == name);
+                || crate::sat::texts().any(|t| t.0 == name)
+                || crate::bands::texts().any(|t| t.0 == name);
             assert!(known, "{name}");
         }
     }
