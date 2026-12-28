@@ -561,6 +561,22 @@ fn write(address: SocketAddr, visitor: &str, kind: &str, letter: &str) -> String
 }
 
 #[test]
+fn a_letter_may_come_in_pieces() {
+    let station = station("messages = true");
+    let mut stream = TcpStream::connect(station.page().unwrap()).unwrap();
+    // Some programs in front of the page send it like this.
+    let head = "POST /letter HTTP/1.1\r\nHost: here\r\nConnection: close\r\n\
+                Content-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n";
+    let parts = "8\r\n{\"text\":\r\n8\r\n\"Hello\"}\r\n0\r\n\r\n";
+    stream
+        .write_all(format!("{head}{parts}").as_bytes())
+        .unwrap();
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer).unwrap();
+    assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+}
+
+#[test]
 fn visitors_write_to_the_owner_who_tells_all_something() {
     let station = station("messages = true");
     let page = station.page().unwrap();
@@ -569,7 +585,7 @@ fn visitors_write_to_the_owner_who_tells_all_something() {
     assert_eq!(write(page, "192.0.2.1", json, &letter), "200");
     // What the form of another website could send.
     assert_eq!(write(page, "192.0.2.1", "text/plain", &letter), "415");
-    let long = json!({"text": "x".repeat(100_000)}).to_string();
+    let long = json!({"text": "x".repeat(900_000)}).to_string();
     assert_eq!(write(page, "192.0.2.1", json, &long), "413");
     assert_eq!(write(page, "192.0.2.1", json, "{}"), "429");
 

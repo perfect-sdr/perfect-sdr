@@ -14,7 +14,7 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
-use http_body_util::{BodyExt, Full, Limited};
+use http_body_util::{BodyExt, Full};
 use hyper::body::{Bytes, Incoming};
 use hyper::header::{self, HeaderValue};
 use hyper::service::service_fn;
@@ -61,6 +61,8 @@ const SLOW: Duration = Duration::from_secs(10);
 const FIRST: Duration = Duration::from_secs(10);
 /// Longest message to the owner, in bytes.
 const LETTER: usize = 16 * 1024;
+/// So much more of a body is read away. If a connection ends before everything was read, the other side may lose the answer.
+const READ_AWAY: usize = 1 << 20;
 /// Longest message from a browser.
 const LONGEST: usize = 4096;
 
@@ -691,9 +693,15 @@ async fn talk(
         let (shared, connection) = (shared.clone(), connection.clone());
         async move {
             let is_letter = request.method() == Method::POST && request.uri().path() == "/letter";
-            Ok::<_, Infallible>(match is_letter && shared.public.letters {
-                true => take_letter(request, peer, &shared).await,
-                false => answer(request, peer, &shared, &connection, is_safe),
+            Ok::<_, Infallible>(match *request.method() {
+                Method::GET | Method::HEAD => answer(request, peer, &shared, &connection, is_safe),
+                _ if is_letter && shared.public.letters => {
+                    take_letter(request, peer, &shared).await
+                }
+                _ => {
+                    whole(request.into_body(), 0).await;
+                    plain(StatusCode::METHOD_NOT_ALLOWED, "Only GET")
+                }
             })
         }
     });
@@ -707,18 +715,40 @@ async fn talk(
         .await;
 }
 
+/// What somebody sends, or `None` if it is larger than `most` bytes or takes too long. The rest is read too, but not kept.
+async fn whole(mut body: Incoming, most: usize) -> Option<Vec<u8>> {
+    let (mut kept, mut count) = (Vec::new(), 0);
+    let read = async {
+        while let Some(frame) = body.frame().await {
+            let Ok(frame) = frame else {
+                return false;
+            };
+            let part = frame.into_data().unwrap_or_default();
+            count += part.len();
+            if count <= most {
+                kept.extend_from_slice(&part);
+            } else if count > most + READ_AWAY {
+                return false;
+            }
+        }
+        true
+    };
+    let is_whole = timeout(SLOW, read).await.unwrap_or(false);
+    (is_whole && count <= most).then_some(kept)
+}
+
 /// Somebody writes to the owner.
 async fn take_letter(request: Request<Incoming>, peer: IpAddr, shared: &Shared) -> Answer {
     // Browsers let other websites send this kind only if the station agrees first, which it never does.
     let kind = request.headers().get(header::CONTENT_TYPE);
-    if kind.is_none_or(|k| k != "application/json") {
+    let is_json = kind.is_some_and(|k| k == "application/json");
+    let visitor = shared.visitor(peer, &request);
+    let body = whole(request.into_body(), LETTER).await;
+    if !is_json {
         return plain(StatusCode::UNSUPPORTED_MEDIA_TYPE, "Only application/json");
     }
-    let visitor = shared.visitor(peer, &request);
-    let body = Limited::new(request.into_body(), LETTER).collect();
-    let body = match timeout(SLOW, body).await {
-        Ok(Ok(body)) => body.to_bytes(),
-        _ => return plain(StatusCode::PAYLOAD_TOO_LARGE, "The message is too long"),
+    let Some(body) = body else {
+        return plain(StatusCode::PAYLOAD_TOO_LARGE, "The message is too long");
     };
     let letter = serde_json::from_slice::<Value>(&body).unwrap_or_default();
     match shared.guard.write(visitor, &letter) {
@@ -738,9 +768,6 @@ fn answer(
     connection: &Arc<Held>,
     is_safe: bool,
 ) -> Answer {
-    if request.method() != Method::GET && request.method() != Method::HEAD {
-        return plain(StatusCode::METHOD_NOT_ALLOWED, "Only GET");
-    }
     if let Some(token) = request.uri().path().strip_prefix(PROOF) {
         let proof = shared.certificate.as_ref().and_then(|c| c.proof(token));
         return match proof {
