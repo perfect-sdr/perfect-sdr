@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.64.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.63.3...v0.64.0) (2026-12-28)
+
+
+### Features
+
+* receive the pictures of weather satellites ([f4e2897](https://github.com/perfect-sdr/perfect-sdr/commit/f4e2897697348b048c5e938808030fc31da08298))
+
 ## [0.63.3](https://github.com/perfect-sdr/perfect-sdr/compare/v0.63.2...v0.63.3) (2026-12-28)
 
 
