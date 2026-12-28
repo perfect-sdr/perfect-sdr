@@ -42,8 +42,7 @@ A file is only ever added to. Each line is a JSON object, and is one version of 
   `id` and its value in `VALUE`; a radio on the network has the `id` `radio HOST:PORT`. A card design has the `id`
   `design NAME` in small letters and its text in `DESIGN`. Its pictures are records of their own, `picture SHA256` with
   `DATA`, so that they are written only once. A handheld radio is among the memories as `handheld ID` with `CODE`, `NAME`,
-  `KIND`, `MODEL`, `SERIAL`, `PLACE`, `NOTE`, `BATTERY`, `LEVEL`, and the seconds since 1970 when the level was noted
-  (`LEVEL_AT`) and when it was charged (`CHARGED`). What is in it is `memory of handheld ID`, with the backup file as base64 in
+  `KIND`, `MODEL`, `SERIAL`, `PLACE`, and `NOTE`. What is in it is `memory of handheld ID`, with the backup file as base64 in
   `IMAGE` and the time of reading in `READ`.
 
 To read a logbook, take all lines of all `.jsonl` files. For each `id` the line with the latest `time` counts; at the same

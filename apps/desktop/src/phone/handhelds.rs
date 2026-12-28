@@ -9,27 +9,23 @@ use perfect_sdr_handheld::SETTINGS;
 use super::Page;
 use super::kit::*;
 use crate::handheld::{
-    ADDRESS, BATTERY, BROAD, CALLED, CODE, FIRST, KIND, LABEL, LEVEL, MODEL, NOTE, PLACE, POWER,
-    Part, RECEIVE, RECEIVE_TONE, SATELLITE, SCANNED, SEND, SEND_TONE, SERIAL, WIDTH, backup_words,
-    battery_sign, deed, picture, shown,
+    ADDRESS, BROAD, CALLED, CODE, FIRST, KIND, LABEL, MODEL, NOTE, PLACE, POWER, Part, RECEIVE,
+    RECEIVE_TONE, SATELLITE, SCANNED, SEND, SEND_TONE, SERIAL, WIDTH, backup_words, deed, picture,
+    shown,
 };
 use crate::station::*;
 use crate::theme::*;
 use crate::words::prelude::*;
 use crate::words::raw;
 
-/// Nobody has looked at the battery yet.
-const LEVEL_UNKNOWN: &str = crate::handheld::LEVELS[0];
-
 impl Station {
     /// The list of the radios.
     pub fn handhelds_page(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let title = self.small_title("Handhelds", None, cx);
-        let time = now();
         let mut content: Vec<AnyElement> = Vec::new();
         if self.handhelds().is_empty() {
             content.push(
-                remark("Each radio gets a number for its sticker. What is in it, its backups, its settings and its battery stay with it here.")
+                remark("Each radio gets a number for its sticker. What is in it, its backups and its settings stay with it here.")
                     .into_any_element(),
             );
         }
@@ -47,7 +43,6 @@ impl Station {
                     .py(px(8.0))
                     .child(picture(radio.kind(), 72.0))
                     .child(two_lines(raw(radio.words()), below))
-                    .child(battery_sign(radio.level()))
                     .child(more(""))
                     .on_click(Self::act(cx, move |s| match s.choose_handheld(&id) {
                         Ok(()) => s.open_page(Page::Handheld),
@@ -57,13 +52,6 @@ impl Station {
             );
         }
         content.push(self.plus_line("Add a handheld", cx, Self::add_handheld_here));
-        if self.handhelds().iter().any(|o| o.level() != LEVEL_UNKNOWN) {
-            content.push(caption("Battery").into_any_element());
-            for radio in self.handhelds() {
-                let words = radio.battery_words(time);
-                content.push(self.fact_line(raw(radio.words()), LEVEL, words, cx));
-            }
-        }
         self.rolls("handhelds", title, content, cx)
     }
 
@@ -84,7 +72,6 @@ impl Station {
             return self.handhelds_page(cx);
         };
         let title = self.small_title(raw(radio.words()), None, cx);
-        let time = now();
         let busy = self.handheld.is_busy();
         let wrong = self.handheld.problem.is_some() && !busy;
         let about = [radio.model(), radio.place()].map(raw);
@@ -100,17 +87,9 @@ impl Station {
                         .min_w_0()
                         .gap(px(6.0))
                         .children(about.into_iter().filter(|t| !t.is_empty()).map(dim))
-                        .child(bold(radio.content()))
-                        .child(
-                            row()
-                                .gap(px(9.0))
-                                .child(battery_sign(radio.level()))
-                                .child(radio.battery_words(time)),
-                        ),
+                        .child(bold(radio.content())),
                 )
                 .into_any_element(),
-            self.deed_line("Charged today", "", cx, deed("Charged today")),
-            self.option_line(LEVEL, LEVEL, cx),
         ];
         if radio.is_known() {
             content.push(caption("Radio on the cable").into_any_element());
@@ -240,7 +219,6 @@ impl Station {
             ("Name of the radio", LABEL, "Red one"),
             ("Model", MODEL, "UV-5R Plus"),
             ("Serial number", SERIAL, ""),
-            ("Battery in it", BATTERY, "BL-5, 1800 mAh"),
             ("Where it is", PLACE, "In the car"),
             ("Note", NOTE, ""),
         ]

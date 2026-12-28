@@ -26,8 +26,7 @@ use crate::station::*;
 mod inventory;
 
 pub use inventory::{
-    BATTERY, CODE, KIND, KINDS, LEVEL, LEVELS, MODEL, NOTE, Owned, PLACE, Part, SERIAL, TYPED,
-    battery_sign, picture, satellites_in,
+    CODE, KIND, KINDS, MODEL, NOTE, Owned, PLACE, Part, SERIAL, TYPED, picture, satellites_in,
 };
 use inventory::{file_label, has_label, someone_else};
 
@@ -53,9 +52,9 @@ pub const POWERS: &[&str] = &["High", "Low"];
 pub const BROADS: &[&str] = &["Wide", "Narrow"];
 pub const SCANS: &[&str] = &["Scanned", "Left out"];
 /// They belong to the form and are not kept.
-pub const CHOSEN: [&str; 5] = [POWER, BROAD, SCANNED, KIND, LEVEL];
+pub const CHOSEN: [&str; 4] = [POWER, BROAD, SCANNED, KIND];
 
-pub const TEXTS: [(&str, &str); 14] = [
+pub const TEXTS: [(&str, &str); 13] = [
     (ADDRESS, ""),
     (LABEL, ""),
     (CODE, ""),
@@ -63,7 +62,6 @@ pub const TEXTS: [(&str, &str); 14] = [
     (SERIAL, ""),
     (PLACE, ""),
     (NOTE, ""),
-    (BATTERY, ""),
     (FIRST, "100"),
     (CALLED, ""),
     (RECEIVE, ""),
@@ -71,9 +69,8 @@ pub const TEXTS: [(&str, &str); 14] = [
     (SEND_TONE, ""),
     (RECEIVE_TONE, ""),
 ];
-pub const OPTIONS: [(&str, &str); 7] = [
+pub const OPTIONS: [(&str, &str); 6] = [
     (KIND, KINDS[0]),
-    (LEVEL, LEVELS[0]),
     (SATELLITE, "ISS"),
     (WIDTH, "5 kHz"),
     (POWER, "High"),
@@ -85,7 +82,7 @@ pub const OPTIONS: [(&str, &str); 7] = [
 pub const HELP: &[(&str, &str)] = &[
     (
         "Handhelds tab",
-        "Your handheld radios: what each one is called and where it is, what is in it, its backups and its battery. The Baofeng UV-5R and radios of the same kind are read and written over their cable.",
+        "Your handheld radios: what each one is called and where it is, what is in it and its backups. The Baofeng UV-5R and radios of the same kind are read and written over their cable.",
     ),
     (
         "Add a handheld",
@@ -106,18 +103,6 @@ pub const HELP: &[(&str, &str)] = &[
     (SERIAL, "It stands on the sticker below the battery."),
     (PLACE, "Where the radio is, or who has it."),
     (NOTE, "Anything else you want to remember about this radio."),
-    (
-        BATTERY,
-        "Which battery is in it, such as BL-5, 1800 mAh, bought in 2026.",
-    ),
-    (
-        LEVEL,
-        "These radios do not tell their battery over the cable, so you note it here: as it stands on the display of the radio.",
-    ),
-    (
-        "Charged today",
-        "Notes that the battery of this radio is full. The list then says how long ago that was.",
-    ),
     (
         ADDRESS,
         "The serial port with the programming cable, such as COM3 or /dev/ttyUSB0. Empty is the cable that is plugged in. A box in the network that has a serial port works too, with its port, such as 192.168.1.30:4001.",
@@ -230,10 +215,8 @@ const NEAR: f64 = 0.001;
 /// A row is calculated for the next pass again after so many ticks.
 const LOOK: u64 = 40;
 
-/// The color of the channel that fits now, and of a battery that has enough.
+/// The color of the channel that fits now.
 pub const FITS: u32 = 0x4caf62;
-/// Of a battery that has little left.
-pub const LOW: u32 = 0xd9a02b;
 
 /// A signal of a satellite that a handheld radio can use.
 struct Signal {
@@ -1112,8 +1095,8 @@ impl Station {
             deeds.iter().map(entry).collect()
         };
         vec![
-            self.pictures("Handheld", entries(&DEEDS[..6]), cx),
-            self.pictures("Channels of the handheld", entries(&DEEDS[6..]), cx),
+            self.pictures("Handheld", entries(&DEEDS[..5]), cx),
+            self.pictures("Channels of the handheld", entries(&DEEDS[5..]), cx),
         ]
     }
 
@@ -1243,15 +1226,10 @@ fn timetable(
 /// Name, picture and what it does.
 type Deed = (&'static str, &'static str, fn(&mut Station));
 
-pub const DEEDS: [Deed; 11] = [
+pub const DEEDS: [Deed; 10] = [
     ("Add a handheld", "plus", |s| {
         s.show_handhelds();
         s.add_handheld_here();
-    }),
-    ("Charged today", "power", |s| {
-        s.show_handhelds();
-        let done = s.handheld_charged();
-        s.or_say(done);
     }),
     ("Read the handheld", "in", |s| {
         s.show_handhelds();
@@ -1309,7 +1287,6 @@ pub fn deed(name: &str) -> fn(&mut Station) {
 pub fn entries(name: &str) -> Option<Vec<&'static str>> {
     Some(match name {
         KIND => KINDS.to_vec(),
-        LEVEL => LEVELS.to_vec(),
         SATELLITE => satellites(),
         WIDTH => WIDTHS.to_vec(),
         POWER => POWERS.to_vec(),

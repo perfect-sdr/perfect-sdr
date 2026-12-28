@@ -6,8 +6,8 @@ use serde_json::{Value, json};
 
 use super::{Given, Tool, find, tool};
 use crate::handheld::{
-    ADDRESS, BATTERY, BROAD, CALLED, CODE, FORM, KIND, LABEL, LEVEL, MODEL, NOTE, PLACE, POWER,
-    RECEIVE, RECEIVE_TONE, SATELLITE, SCANNED, SEND, SEND_TONE, SERIAL, WIDTH,
+    ADDRESS, BROAD, CALLED, CODE, FORM, KIND, LABEL, MODEL, NOTE, PLACE, POWER, RECEIVE,
+    RECEIVE_TONE, SATELLITE, SCANNED, SEND, SEND_TONE, SERIAL, WIDTH,
 };
 use crate::station::Station;
 
@@ -16,8 +16,7 @@ pub const TOOL: Tool = tool(
     false,
     "The handheld radios the person owns, and programming a Baofeng UV-5R over its cable, without CHIRP. list shows \
      them with what is in each one, and everything else is about the chosen radio: choose_radio takes another one. \
-     change_radio writes down label, code, serial, battery and so on; charged notes that its battery is full today, \
-     because these radios do not tell that over the cable. read fetches its memory and saves a backup. \
+     change_radio writes down label, code, serial, place and so on. read fetches its memory and saves a backup. \
      set_channel, delete_channel, set_setting, add_satellite and import only change the copy in the app, undo forgets \
      that; write puts the changes into the radio after another backup, and checks them. restore writes a whole backup. \
      Only write or restore if the person asked for it and is beside the radio. Reading and writing take up to a minute: \
@@ -28,7 +27,7 @@ pub const TOOL: Tool = tool(
             "action",
             "string",
             "list (default), read, write, undo, stop, set_channel, delete_channel, set_setting, add_satellite, restore, \
-             open_backup (shows a backup), import, export, add_radio, choose_radio, change_radio, charged or remove_radio \
+             open_backup (shows a backup), import, export, add_radio, choose_radio, change_radio or remove_radio \
              (its backups stay; ask the person first)",
         ),
         (
@@ -52,12 +51,6 @@ pub const TOOL: Tool = tool(
         ("serial", "string", "Its serial number"),
         ("place", "string", "Where it is, or who has it"),
         ("note", "string", "Anything else about it"),
-        ("battery", "string", "Which battery is in it"),
-        (
-            "battery_level",
-            "string",
-            "Not noted, Full, Half, Low or Empty, as the person sees it on the display",
-        ),
         ("number", "number", "The channel, 0 to 127"),
         ("name", "string", "Name of the channel, up to 7 letters"),
         ("receive_hz", "number", "Where the channel receives"),
@@ -115,25 +108,20 @@ impl Station {
             ("serial", SERIAL),
             ("place", PLACE),
             ("note", NOTE),
-            ("battery", BATTERY),
         ];
         let mut typed = Vec::new();
         for (argument, name) in details {
             typed.extend(given.text(argument)?.map(|text| (name, text)));
         }
-        let choices = [("kind", KIND), ("battery_level", LEVEL)];
+        let kind = given.text("kind")?;
         let is_new = action.as_deref() == Some("add_radio");
-        let changes = !typed.is_empty()
-            || given.text("kind")?.is_some()
-            || given.text("battery_level")?.is_some();
+        let changes = !typed.is_empty() || kind.is_some();
         if is_new || changes && self.handhelds().is_empty() {
             self.add_handheld()?;
         }
         self.texts.extend(typed);
-        for (argument, name) in choices {
-            if let Some(value) = given.text(argument)? {
-                self.set_by_name(name, &value.into())?;
-            }
+        if let Some(kind) = kind {
+            self.set_by_name(KIND, &kind.into())?;
         }
         self.save_handheld_details()?;
         for (argument, name) in [("satellite", SATELLITE), ("step", WIDTH)] {
@@ -147,7 +135,6 @@ impl Station {
         let mut said = None;
         match action.as_deref() {
             None | Some("list" | "add_radio" | "choose_radio" | "change_radio") => {}
-            Some("charged") => self.handheld_charged()?,
             Some("remove_radio") => {
                 let chosen = self
                     .handheld
@@ -187,7 +174,7 @@ impl Station {
             }
             Some("export") => return Ok(json!({"csv": self.handheld_csv()?})),
             Some(_) => {
-                return Err("action must be list, read, write, undo, stop, set_channel, delete_channel, set_setting, add_satellite, restore, open_backup, import, export, add_radio, choose_radio, change_radio, charged or remove_radio".into());
+                return Err("action must be list, read, write, undo, stop, set_channel, delete_channel, set_setting, add_satellite, restore, open_backup, import, export, add_radio, choose_radio, change_radio or remove_radio".into());
             }
         }
         self.plan_handheld(crate::station::now());

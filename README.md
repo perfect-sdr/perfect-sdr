@@ -401,8 +401,7 @@ season when the list is opened for the first time and then once a week, and work
 ### Handheld radios
 
 The Handhelds screen is the list of all your handheld radios. Each one has a code for its sticker, such as #001, a name, its model and
-serial number, where it is, and a note. Beside it stands what is in it, when it was read, and its battery. These radios do not tell
-their battery over the cable, so you note it: one press after charging, or the level that the radio shows. The list is on all your
+serial number, where it is, and a note. Beside it stands what is in it and when it was read. The list is on all your
 devices if they are synced. Radios of any maker can be in it.
 
 A Baofeng UV-5R and radios of the same kind are also programmed over their cable, without another program. Plug the cable in, switch

@@ -277,7 +277,7 @@ fn keeps_every_radio_apart(cx: &mut TestAppContext) {
     memory.set_channel(0, None).unwrap();
     let blue = MadeUp::start(memory);
     let second = json!({
-        "action": "add_radio", "label": "Blue one", "place": "Car", "battery": "BL-5", "battery_level": "Half",
+        "action": "add_radio", "label": "Blue one", "place": "Car",
     });
     let state = app.call("handheld", second);
     let radio = &state["radios"][1];
@@ -285,7 +285,6 @@ fn keeps_every_radio_apart(cx: &mut TestAppContext) {
         (&radio["code"], &radio["place"]),
         (&json!("002"), &json!("Car"))
     );
-    assert_eq!(radio["battery_says"], "Half, noted today");
     assert_eq!(radio["channels"], Value::Null);
     assert_eq!(state["radios"][0]["is_changed"], true);
     app.call(
@@ -314,12 +313,8 @@ fn keeps_every_radio_apart(cx: &mut TestAppContext) {
     app.call("handheld", write);
     done(&mut app);
     assert!(red.image().channel(100).is_some() && blue.image().channel(100).is_none());
-    let state = app.call(
-        "handheld",
-        json!({"action": "charged", "radio": "Blue one"}),
-    );
+    let state = app.call("handheld", json!({"radio": "Blue one"}));
     assert_eq!(state["radios"][0]["satellites"], json!(["ISS"]));
-    assert_eq!(state["radios"][1]["battery_says"], "Charged today");
 
     // The wrong one on the cable is noticed, and the second time it is meant so.
     let wrong = json!({"action": "read", "port": red.address()});
@@ -336,7 +331,7 @@ fn keeps_every_radio_apart(cx: &mut TestAppContext) {
     let state = app.call("handheld", json!({}));
     let codes = [&state["radios"][0]["code"], &state["radios"][1]["code"]];
     assert_eq!(codes, ["001", "002"]);
-    assert_eq!(state["radios"][1]["battery"], "BL-5");
+    assert_eq!(state["radios"][1]["place"], "Car");
     // Its backups stay when one is taken out, and belong to nobody then.
     app.call(
         "handheld",
@@ -380,7 +375,7 @@ fn writes_down_what_the_person_knows(cx: &mut TestAppContext) {
     });
     let wrong = json!({"radio": "nobody"});
     assert!(app.try_call("handheld", wrong).is_err());
-    let wrong = json!({"action": "change_radio", "battery_level": "Lots"});
+    let wrong = json!({"action": "change_radio", "kind": "Lots"});
     assert!(app.try_call("handheld", wrong).is_err());
 }
 

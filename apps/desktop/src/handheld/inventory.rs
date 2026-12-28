@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
 
-//! The handheld radios somebody owns: what each one is called and where it is, what is in its memory, its backups and
-//! its battery.
+//! The handheld radios somebody owns: what each one is called and where it is, what is in its memory, and its
+//! backups.
 //!
 //! They are records in the store of the memories, so that they are on all devices with sync. What is typed about a radio
 //! is one record, and its memory another one, because that is longer and changes less often.
-//!
-//! A radio of this kind says nothing about its battery over the cable. So the person notes it.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -14,11 +12,10 @@ use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use gpui::{AnyElement, ImageSource, ObjectFit, RenderImage, div, img, px, rgb};
+use gpui::{AnyElement, ImageSource, ObjectFit, RenderImage, img, px};
 use perfect_sdr_logbook::{Fields, new_id};
 
 use super::*;
-use crate::theme::*;
 use crate::words::prelude::*;
 use crate::words::raw;
 
@@ -31,23 +28,19 @@ pub const MODEL: &str = "Model of the handheld";
 pub const SERIAL: &str = "Serial number of the handheld";
 pub const PLACE: &str = "Place of the handheld";
 pub const NOTE: &str = "Note about the handheld";
-pub const BATTERY: &str = "Battery of the handheld";
 /// What is typed about a radio, with the names in its record.
-pub const TYPED: [(&str, &str); 7] = [
+pub const TYPED: [(&str, &str); 6] = [
     (CODE, "CODE"),
     (LABEL, "NAME"),
     (MODEL, "MODEL"),
     (SERIAL, "SERIAL"),
     (PLACE, "PLACE"),
     (NOTE, "NOTE"),
-    (BATTERY, "BATTERY"),
 ];
 
 pub const KIND: &str = "Kind of handheld";
 pub const KINDS: &[&str] = &["Baofeng UV-5R", "Another radio"];
-pub const LEVEL: &str = "Battery level";
-pub const LEVELS: &[&str] = &["Not noted", "Full", "Half", "Low", "Empty"];
-const CHOICES: [(&str, &str); 2] = [(KIND, "KIND"), (LEVEL, "LEVEL")];
+const CHOICES: [(&str, &str); 1] = [(KIND, "KIND")];
 
 /// Longest code, because it is on the buttons and in the names of the files.
 const CODE_LENGTH: usize = 8;
@@ -110,11 +103,6 @@ impl Owned {
         self.field("PLACE")
     }
 
-    pub fn level(&self) -> &'static str {
-        let known = LEVELS.iter().find(|l| **l == self.field("LEVEL"));
-        known.copied().unwrap_or(LEVELS[0])
-    }
-
     /// `#001 Red one`, for sentences.
     pub fn words(&self) -> String {
         format!("#{} {}", self.code(), self.name())
@@ -134,27 +122,6 @@ impl Owned {
         let rest = label.strip_prefix(self.code());
         rest.is_some_and(|r| r.is_empty() || r.starts_with(' '))
             || self.is_named() && label == self.name()
-    }
-
-    /// What was noted about the battery, and how long ago.
-    pub fn battery_words(&self, now: f64) -> String {
-        let days = |time: f64| days_between(time, now);
-        if let Some(time) = time_in(&self.fields, "CHARGED")
-            && self.level() == "Full"
-        {
-            return match days(time) {
-                0 => "Charged today".into(),
-                1 => "Charged yesterday".into(),
-                n => format!("Charged {n} days ago"),
-            };
-        }
-        match time_in(&self.fields, "LEVEL_AT").map(days) {
-            _ if self.level() == LEVELS[0] => LEVELS[0].into(),
-            None => self.level().into(),
-            Some(0) => format!("{}, noted today", self.level()),
-            Some(1) => format!("{}, noted yesterday", self.level()),
-            Some(n) => format!("{}, noted {n} days ago", self.level()),
-        }
     }
 
     /// The satellites that have channels in it.
@@ -424,20 +391,6 @@ impl Station {
         Ok(())
     }
 
-    /// Notes that the battery of the chosen radio is full.
-    pub fn handheld_charged(&mut self) -> Result<(), String> {
-        self.save_handheld_details()?;
-        let id = self.handheld.radio.clone().ok_or("Add a radio first")?;
-        self.change_handheld(&id, |f| {
-            let time = format!("{:.0}", now());
-            f.insert("LEVEL".into(), "Full".into());
-            f.insert("LEVEL_AT".into(), time.clone());
-            f.insert("CHARGED".into(), time);
-        })?;
-        self.show_handheld_details();
-        Ok(())
-    }
-
     // What is typed
 
     fn typed_details(&self) -> Vec<String> {
@@ -454,11 +407,8 @@ impl Station {
             let text = radio.as_ref().map_or("", |o| o.field(field));
             self.texts.insert(name, text.into());
         }
-        let (kind, level) = radio
-            .as_ref()
-            .map_or((KINDS[0], LEVELS[0]), |o| (o.kind(), o.level()));
+        let kind = radio.as_ref().map_or(KINDS[0], Owned::kind);
         self.options.insert(KIND, kind);
-        self.options.insert(LEVEL, level);
         self.handheld.shown = Shown {
             id: radio.map(|o| o.id).unwrap_or_default(),
             texts: self.typed_details(),
@@ -510,10 +460,6 @@ impl Station {
                     }
                     _ => value,
                 };
-                if name == "LEVEL" {
-                    fields.insert("LEVEL_AT".into(), format!("{:.0}", now()));
-                    fields.remove("CHARGED");
-                }
                 fields.insert(name.into(), value);
             }
         });
@@ -539,8 +485,7 @@ impl Station {
         self.or_say(done);
         let known = self.chosen_handheld().map(|o| {
             let texts = TYPED.iter().map(|t| o.field(t.1).to_string());
-            let choices = [o.kind().to_string(), o.level().to_string()];
-            texts.chain(choices).collect::<Vec<_>>()
+            texts.chain([o.kind().to_string()]).collect::<Vec<_>>()
         });
         if known.is_some_and(|k| k != self.handheld.shown.texts) {
             self.show_handheld_details();
@@ -628,13 +573,11 @@ impl Station {
 
     /// The radios for other programs.
     pub fn handheld_list(&self) -> Value {
-        let time = now();
         let one = |o: &Owned| {
             let count = o.memory.as_ref().map(|m| m.channels().count());
             json!({
                 "code": o.code(), "name": o.field("NAME"), "kind": o.kind(), "model": o.field("MODEL"),
                 "serial": o.field("SERIAL"), "place": o.place(), "note": o.field("NOTE"),
-                "battery": o.field("BATTERY"), "battery_level": o.level(), "battery_says": o.battery_words(time),
                 "channels": count, "satellites": o.satellites(),
                 "read": o.read.map(|t| format!("{} {}", date_at(t), clock_at(t))),
                 "is_chosen": self.handheld.radio.as_ref() == Some(&o.id),
@@ -689,42 +632,6 @@ pub fn picture(kind: &str, height: f32) -> AnyElement {
         .w(px(height * 300.0 / 840.0))
         .object_fit(ObjectFit::Contain)
         .into_any_element()
-}
-
-/// The sign of a battery with what was noted.
-pub fn battery_sign(level: &str) -> Div {
-    let (part, color) = match level {
-        "Full" => (1.0, FITS),
-        "Half" => (0.5, FITS),
-        "Low" => (0.2, LOW),
-        "Empty" => (0.06, hue().transmit_text),
-        _ => (0.0, hue().text_faint),
-    };
-    row()
-        .flex_none()
-        .child(
-            div()
-                .w(px(26.0))
-                .h(px(13.0))
-                .p(px(2.0))
-                .rounded(px(3.5))
-                .border_1()
-                .border_color(rgb(hue().text_dim))
-                .child(
-                    div()
-                        .h_full()
-                        .w(gpui::relative(part))
-                        .rounded(px(1.5))
-                        .bg(rgb(color)),
-                ),
-        )
-        .child(
-            div()
-                .w(px(2.0))
-                .h(px(5.0))
-                .rounded(px(1.0))
-                .bg(rgb(hue().text_dim)),
-        )
 }
 
 /// Names that are only for this page, for `backup_words`.
@@ -783,26 +690,6 @@ mod tests {
         let plain = owned(&[("CODE", "002")]);
         assert_eq!(plain.label(), "002 UV-5R");
         assert!(!plain.owns("UV-5R"), "it can be of any radio");
-    }
-
-    #[test]
-    fn says_how_the_battery_is() {
-        let now = 20_000.5 * DAY;
-        let ago = |days: f64| format!("{:.0}", now - days * DAY);
-        let says = |fields: &[(&str, &str)]| owned(fields).battery_words(now);
-        assert_eq!(says(&[]), "Not noted");
-        assert_eq!(
-            says(&[("LEVEL", "Full"), ("CHARGED", &ago(0.0))]),
-            "Charged today"
-        );
-        assert_eq!(
-            says(&[("LEVEL", "Full"), ("CHARGED", &ago(12.0))]),
-            "Charged 12 days ago"
-        );
-        assert_eq!(
-            says(&[("LEVEL", "Low"), ("LEVEL_AT", &ago(1.0))]),
-            "Low, noted yesterday"
-        );
     }
 
     #[test]

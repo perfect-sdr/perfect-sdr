@@ -8,9 +8,9 @@ use perfect_sdr_handheld::{Channel, SETTINGS};
 
 use super::*;
 use crate::handheld::{
-    ADDRESS, BATTERY, BROAD, CALLED, CODE, FIRST, KIND, LABEL, LEVEL, LEVELS, MODEL, NOTE, Owned,
-    PLACE, POWER, Part, RECEIVE, RECEIVE_TONE, SATELLITE, SCANNED, SEND, SEND_TONE, SERIAL, Turn,
-    WIDTH, backup_words, battery_sign, deed, mhz, picture, shown, turn_at,
+    ADDRESS, BROAD, CALLED, CODE, FIRST, KIND, LABEL, MODEL, NOTE, Owned, PLACE, POWER, Part,
+    RECEIVE, RECEIVE_TONE, SATELLITE, SCANNED, SEND, SEND_TONE, SERIAL, Turn, WIDTH, backup_words,
+    deed, mhz, picture, shown, turn_at,
 };
 use crate::orbit::Outlook;
 use crate::words::prelude::*;
@@ -95,7 +95,7 @@ impl Station {
                         .items_start()
                         .gap(px(tight(12.0)))
                         .child(headline("Your handheld radios in one place"))
-                        .child(dim("Each radio gets a number for its sticker. What is in it, its backups, its settings and its battery stay with it here."))
+                        .child(dim("Each radio gets a number for its sticker. What is in it, its backups and its settings stay with it here."))
                         .child(dim("A UV-5R comes into the list by itself when you read it over its cable."))
                         .child(
                             row()
@@ -118,7 +118,6 @@ impl Station {
     fn handheld_list_card(&self, cx: &mut Context<Self>) -> Div {
         let upright = self.is_upright();
         let chosen = self.chosen_handheld().map(|o| o.id.clone());
-        let time = now();
         let entries: Vec<_> = self
             .handhelds()
             .iter()
@@ -129,15 +128,6 @@ impl Station {
                     true => "Not written yet".to_string(),
                     false => radio.content(),
                 };
-                let battery = row()
-                    .gap(px(tight(7.0)))
-                    .child(battery_sign(radio.level()))
-                    .child(
-                        dim(radio.battery_words(time))
-                            .min_w_0()
-                            .truncate()
-                            .text_size(px(small())),
-                    );
                 row()
                     .id(SharedString::from(format!("handheld {}", radio.id)))
                     .flex_none()
@@ -166,8 +156,7 @@ impl Station {
                                             .text_color(rgb(hue().text_strong)),
                                     ),
                             )
-                            .child(dim(words).truncate().text_size(px(small())))
-                            .child(battery),
+                            .child(dim(words).truncate().text_size(px(small()))),
                     )
                     .on_click(Self::act(cx, move |s| {
                         let done = s.choose_handheld(&id);
@@ -268,39 +257,6 @@ impl Station {
                     })
             })
             .child(status);
-        let level = match self.option(LEVEL) {
-            none if none == LEVELS[0] => "Set the level",
-            level => level,
-        };
-        let battery = column()
-            .flex_none()
-            .w(px(wide(190.0)))
-            .gap(px(tight(8.0)))
-            .child(
-                self.label("Battery", LEVEL, cx)
-                    .text_size(px(small()))
-                    .text_color(rgb(hue().text_dim)),
-            )
-            .child(
-                row()
-                    .gap(px(tight(9.0)))
-                    .child(battery_sign(radio.level()))
-                    .child(
-                        bold(radio.battery_words(time))
-                            .min_w_0()
-                            .text_color(rgb(hue().text_strong)),
-                    ),
-            )
-            .child(
-                row()
-                    .gap(px(tight(8.0)))
-                    .child(button("Charged today", "Charged", Lit::No, cx))
-                    .child(self.list_button(
-                        LEVEL,
-                        chip("battery level", format!("{level} {DOWN}"), false),
-                        cx,
-                    )),
-            );
         let visiting = self.shows_backup().then(|| {
             let id = radio.id.clone();
             row()
@@ -334,8 +290,7 @@ impl Station {
                 .items_start()
                 .gap(px(tight(20.0)))
                 .child(picture(radio.kind(), if desk() { 150.0 } else { 176.0 }))
-                .child(middle)
-                .child(battery),
+                .child(middle),
         )
     }
 
@@ -381,8 +336,10 @@ impl Station {
         if !radio.is_known() && self.handheld.part != Part::Details {
             return card()
                 .flex_1()
-                .child(bold("The memory of this kind of radio cannot be read here yet"))
-                .child(dim("What you write about it in Details stays in the list, and so does its battery."));
+                .child(bold(
+                    "The memory of this kind of radio cannot be read here yet",
+                ))
+                .child(dim("What you write about it in Details stays in the list."));
         }
         match self.handheld.part {
             Part::Channels => beside().child(self.channels_card(cx)).children(
@@ -444,10 +401,9 @@ impl Station {
                 self.named_field("Serial number", SERIAL, "", cx),
             ))
             .child(two(
-                self.named_field("Battery in it", BATTERY, "BL-5, 1800 mAh", cx),
                 self.named_field("Where it is", PLACE, "In the car", cx),
+                self.named_field("Note", NOTE, "", cx),
             ))
-            .child(self.named_field("Note", NOTE, "", cx))
             .when(radio.is_known(), |d| {
                 d.child(above("Connection"))
                     .child(self.named_field("Port", ADDRESS, port, cx))
