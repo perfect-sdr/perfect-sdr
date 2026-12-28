@@ -118,6 +118,7 @@ fn everything_in_the_state_can_be_set(cx: &mut TestAppContext) {
     let known = [
         crate::transceiver::send::ALLOWED,
         "Control through MCP",
+        "Programs in the network",
         "Record audio",
         "Record spectrum",
         crate::transmit::ON_AIR,
