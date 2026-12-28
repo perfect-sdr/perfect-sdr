@@ -9,35 +9,36 @@ use perfect_sdr_entity::{BANDS, Class, Kind, Status, band_name};
 use crate::station::*;
 
 /// What a column with marks can be about, in the order of the list.
-pub const MARKED: [Thing; 6] = [
+pub const MARKED: [Thing; 8] = [
     Thing::Country,
     Thing::Continent,
     Thing::CqZone,
     Thing::ItuZone,
     Thing::Prefix,
     Thing::Grid,
+    Thing::State,
+    Thing::County,
 ];
 
-/// What a filter can ask for. Nobody tells the state or the county of a station yet.
-pub const ASKED: [Thing; 7] = [
+/// What a filter can ask for. The state and the county are known of stations that were looked up.
+pub const ASKED: [Thing; 9] = [
     Thing::Country,
     Thing::Continent,
     Thing::CqZone,
     Thing::ItuZone,
     Thing::Prefix,
     Thing::Grid,
+    Thing::State,
+    Thing::County,
     Thing::Reference,
 ];
-
-/// Whether the lists of members are known. Until then nobody can choose them.
-pub const MEMBERS: bool = false;
 
 impl Station {
     /// How it stands with one thing: at all, on the band of the spot and in its kind of mode. `None` for what is not
     /// known of the station.
     pub fn worked_marks(&self, spot: &Spot, facts: &Facts, thing: Thing) -> Option<[Status; 3]> {
         let countries = self.countries();
-        let (kind, key) = super::facts::counted_as(thing, spot, &facts.dx, &facts.wpx, &countries)?;
+        let (kind, key) = super::facts::counted_as(thing, spot, facts, &countries)?;
         let log = self.award_log();
         let (band, class) = (band_name(spot.band_name()), Class::of(&spot.mode));
         let of = |band, class| log.worked.status(kind, &key, band, class);
@@ -80,8 +81,9 @@ impl Station {
         all.map(Class::label).collect()
     }
 
-    /// Whether a station is a member, or `None` while the lists are not known.
+    /// Whether a station is a member, or `None` while the list is not on this device.
     pub fn is_member(&self, facts: &Facts, member: Member) -> Option<bool> {
-        MEMBERS.then(|| facts.members.has(member))
+        let roster = super::facts::ROSTERS.iter().find(|r| r.0 == member)?.1;
+        self.roll(roster).map(|_| facts.members.has(member))
     }
 }

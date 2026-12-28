@@ -128,6 +128,8 @@ pub struct Rolls {
     loading: Vec<(Roster, Loading)>,
     /// When it did not work.
     failed: HashMap<Roster, f64>,
+    /// Goes up with every list that was loaded.
+    pub changes: u64,
     /// Stands for the servers in tests.
     pub server: Option<String>,
 }
@@ -388,6 +390,27 @@ impl Station {
         }
     }
 
+    /// The names of the lists that were never loaded. Club Log wants a token of ones own, so it does not count without.
+    pub fn lists_not_here(&self) -> Vec<&'static str> {
+        let missing = |r: &Roster| {
+            let may = *r != Roster::ClubLog || !self.text(TOKEN).trim().is_empty();
+            may && self.roll(*r).is_none()
+        };
+        let all = Roster::ALL.into_iter().filter(missing);
+        all.map(Roster::label).collect()
+    }
+
+    pub fn load_missing_lists(&mut self) {
+        let missing = self.lists_not_here();
+        for roster in Roster::ALL {
+            if missing.contains(&roster.label())
+                && let Err(e) = self.load_roll(roster)
+            {
+                self.complain("members", e);
+            }
+        }
+    }
+
     /// Loads a list from its owner.
     pub fn load_roll(&mut self, roster: Roster) -> Result<(), String> {
         if self.is_loading_roll(roster) {
@@ -489,6 +512,7 @@ impl Station {
 
     fn take_roll(&mut self, roster: Roster, result: Result<News, String>, now: f64) {
         self.members.kept.borrow_mut().remove(&roster);
+        self.members.changes += 1;
         self.members.wanted.take();
         let name = roster.label();
         let noted = result.and_then(|news| {

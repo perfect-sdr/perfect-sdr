@@ -13,7 +13,7 @@ use super::*;
 use crate::cluster::deeds::{Deed, PARK_COMMENT, QSX, SpotFile};
 use crate::cluster::filters::{self, Side, flip};
 use crate::cluster::list::{COLORED, CONTINENTS, SIZE, STRIPES, UNIT, ZERO};
-use crate::cluster::standing::{ASKED, MARKED, MEMBERS};
+use crate::cluster::standing::{ASKED, MARKED};
 use crate::cluster::{AGES, CALL, COMMENT, SET, age};
 use crate::phone::kit;
 use crate::screen::mhz;
@@ -406,15 +406,21 @@ impl Station {
             cx,
             run,
         )]));
-        if MEMBERS {
-            parts.push(heading("Member of"));
-            let members = [Member::Lotw, Member::Eqsl, Member::ClubLog].map(|member| {
-                let on = f.members.has(member);
-                let change = move |m: &mut Members| m.set(member, !on);
-                let run = Box::new(move |s: &mut Self| s.draft(|f| change(&mut f.members)));
-                flips("member", member.label(), on, cx, run)
-            });
-            parts.push(choices(members));
+        parts.push(heading("Member of"));
+        let members = Member::ALL.map(|member| {
+            let on = f.members.has(member);
+            let change = move |m: &mut Members| m.set(member, !on);
+            let run = Box::new(move |s: &mut Self| s.draft(|f| change(&mut f.members)));
+            flips("member", member.label(), on, cx, run)
+        });
+        parts.push(choices(members));
+        let missing = self.lists_not_here();
+        if !missing.is_empty() {
+            let text = format!("Not on this device yet: {}", missing.join(", "));
+            parts.push(dim(text).into_any_element());
+            let load = button("load lists", "Load the lists of members", false);
+            let load = load.on_click(Self::act(cx, Self::load_missing_lists));
+            parts.push(row().child(load).into_any_element());
         }
 
         parts.push(heading("Where the station is"));

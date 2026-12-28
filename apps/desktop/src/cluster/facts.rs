@@ -7,8 +7,10 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use perfect_sdr_cluster::{Facts, Level, Place, Spot, Thing, Wants};
-use perfect_sdr_entity::{Class, Countries, Kind, Status, Way, band_name, prefix, way};
+use perfect_sdr_cluster::{Facts, Level, Member, Place, Spot, Thing, Wants};
+use perfect_sdr_entity::{
+    Class, Countries, Kind, Roster, Status, Way, band_name, prefix, state_key, way,
+};
 use perfect_sdr_orbit::Location;
 
 use crate::awards::Log;
@@ -16,6 +18,15 @@ use crate::station::*;
 
 /// So many are kept. The list has no more spots.
 const MOST: usize = 20_000;
+
+/// The lists of members, as the filters call them.
+pub(super) const ROSTERS: [(Member, Roster); 5] = [
+    (Member::Lotw, Roster::Lotw),
+    (Member::Eqsl, Roster::Eqsl),
+    (Member::ClubLog, Roster::ClubLog),
+    (Member::Skcc, Roster::Skcc),
+    (Member::Fists, Roster::Fists),
+];
 
 #[derive(PartialEq, Eq, Hash)]
 struct Key {
@@ -32,12 +43,14 @@ pub struct Known {
     all: RefCell<HashMap<Key, Rc<Facts>>>,
     /// What the facts were found with.
     from: RefCell<Option<From>>,
-    /// Goes up whenever everything was forgotten.
+    /// Goes up whenever something was forgotten.
     renewed: Cell<u64>,
+    /// The answers of the callbooks they were found with.
+    answers: Cell<u64>,
 }
 
-/// The contacts, the countries, and the own place.
-type From = (Rc<Log>, Rc<Countries>, Option<(f64, f64)>);
+/// The contacts, the countries, the own place, and how often the lists of members changed.
+type From = (Rc<Log>, Rc<Countries>, Option<(f64, f64)>, u64);
 
 fn place(countries: &Countries, call: &str) -> Option<Place> {
     let found = countries.find(call)?;
@@ -54,8 +67,7 @@ fn place(countries: &Countries, call: &str) -> Option<Place> {
 pub(super) fn counted_as(
     thing: Thing,
     spot: &Spot,
-    dx: &Option<Place>,
-    wpx: &str,
+    facts: &Facts,
     countries: &Countries,
 ) -> Option<(Kind, String)> {
     let zone = |z: u8| z.to_string();
@@ -64,11 +76,14 @@ pub(super) fn counted_as(
             let entity = countries.find(&spot.call).map(|p| p.entity.number);
             (Kind::Entity, entity.map(|n| n.to_string()))
         }
-        Thing::Continent => (Kind::Continent, dx.as_ref().map(|d| d.continent.clone())),
-        Thing::CqZone => (Kind::CqZone, dx.as_ref().map(|d| zone(d.cq))),
-        Thing::ItuZone => (Kind::ItuZone, dx.as_ref().map(|d| zone(d.itu))),
+        Thing::Continent => (
+            Kind::Continent,
+            facts.dx.as_ref().map(|d| d.continent.clone()),
+        ),
+        Thing::CqZone => (Kind::CqZone, facts.dx.as_ref().map(|d| zone(d.cq))),
+        Thing::ItuZone => (Kind::ItuZone, facts.dx.as_ref().map(|d| zone(d.itu))),
         Thing::Grid => (Kind::Grid, spot.grid.get(..4).map(str::to_uppercase)),
-        Thing::Prefix => (Kind::Prefix, Some(wpx.into())),
+        Thing::Prefix => (Kind::Prefix, Some(facts.wpx.clone())),
         Thing::Reference => {
             let (program, name) = spot.reference.clone()?;
             let kind = match program {
@@ -79,8 +94,13 @@ pub(super) fn counted_as(
             };
             (kind, Some(name))
         }
-        // No spot says them.
-        Thing::State | Thing::County => return None,
+        // No spot says them, only the callbook does.
+        Thing::State => {
+            let state = Some(&facts.state).filter(|s| !s.is_empty())?;
+            let entity = countries.find(&spot.call).map(|p| p.entity.number);
+            (Kind::State, Some(state_key(entity, state)))
+        }
+        Thing::County => (Kind::County, Some(facts.county.clone())),
     };
     Some((kind, key.filter(|k| !k.is_empty())?))
 }
@@ -90,16 +110,24 @@ impl Station {
     pub(super) fn renew_facts(&self) -> (u64, Rc<Log>, Rc<Countries>) {
         let (log, countries) = (self.award_log(), self.countries());
         let home = self.sky.home().map(|h| (h.latitude, h.longitude));
+        let members = self.members.changes;
         let known = &self.cluster.facts;
-        let fresh = known.from.borrow().as_ref().is_some_and(|(l, c, h)| {
-            Rc::ptr_eq(l, &log) && Rc::ptr_eq(c, &countries) && *h == home
+        let fresh = known.from.borrow().as_ref().is_some_and(|(l, c, h, m)| {
+            Rc::ptr_eq(l, &log) && Rc::ptr_eq(c, &countries) && *h == home && *m == members
         });
         if !fresh {
             known.renewed.set(known.renewed.get() + 1);
         }
         if !fresh || known.all.borrow().len() > MOST {
             known.all.borrow_mut().clear();
-            *known.from.borrow_mut() = Some((log.clone(), countries.clone(), home));
+            *known.from.borrow_mut() = Some((log.clone(), countries.clone(), home, members));
+        }
+        // An answer of a callbook changes only what is known of those that were asked for.
+        let answers = self.lookup.version();
+        if known.answers.replace(answers) != answers {
+            let mut all = known.all.borrow_mut();
+            all.retain(|key, _| !self.was_looked_up(&key.call));
+            known.renewed.set(known.renewed.get() + 1);
         }
         (known.renewed.get(), log, countries)
     }
@@ -158,11 +186,23 @@ impl Station {
 
     fn find_facts(&self, spot: &Spot, log: &Log, countries: &Countries) -> Facts {
         let (band, class) = (band_name(spot.band_name()), Class::of(&spot.mode));
-        let dx = place(countries, &spot.call);
-        let wpx = prefix(&spot.call).unwrap_or_default();
+        let person = |band, class| log.worked.status(Kind::Call, &spot.call, band, class);
+        let (state, county) = self.state_and_county(&spot.call);
+        let mut facts = Facts {
+            by: place(countries, spot.spotter.trim_end_matches("-#")),
+            dx: place(countries, &spot.call),
+            wpx: prefix(&spot.call).unwrap_or_default(),
+            state,
+            county,
+            worked: person(None, None) != Status::New,
+            worked_here: person(band, class) != Status::New,
+            distance_km: self.way_to_spot(spot).map(|w| w.km),
+            members: self.lists_of(&spot.call),
+            ..Facts::default()
+        };
         let mut new = Wants::default();
         for thing in Thing::ALL {
-            let Some((kind, key)) = counted_as(thing, spot, &dx, &wpx, countries) else {
+            let Some((kind, key)) = counted_as(thing, spot, &facts, countries) else {
                 continue;
             };
             let is_new = |band, class| log.worked.status(kind, &key, band, class) == Status::New;
@@ -170,16 +210,17 @@ impl Station {
             new.set(thing, Level::Band, band.is_some() && is_new(band, None));
             new.set(thing, Level::Mode, class.is_some() && is_new(None, class));
         }
-        let person = |band, class| log.worked.status(Kind::Call, &spot.call, band, class);
-        Facts {
-            by: place(countries, spot.spotter.trim_end_matches("-#")),
-            dx,
-            wpx,
-            new,
-            worked: person(None, None) != Status::New,
-            worked_here: person(band, class) != Status::New,
-            distance_km: self.way_to_spot(spot).map(|w| w.km),
-            ..Facts::default()
+        facts.new = new;
+        facts
+    }
+
+    /// Which lists the station is in.
+    fn lists_of(&self, call: &str) -> perfect_sdr_cluster::Members {
+        let found = self.member_of(call);
+        let mut all = perfect_sdr_cluster::Members::default();
+        for (member, roster) in ROSTERS {
+            all.set(member, found.is_in(roster));
         }
+        all
     }
 }

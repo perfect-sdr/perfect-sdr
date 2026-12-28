@@ -33,4 +33,6 @@ pub use person::{How, Mail, Person, adif_place, base_call, grid_place, write_way
 pub use qso::{BANDS, Class, Kind, MODES, Proof, Proofs, Qso, SATELLITE, band_name, mode_name};
 pub use section::section;
 pub use way::{Way, way};
-pub use worked::{About, Marks, Standing, Standings, Status, Step, Thing, Wanted, Worked};
+pub use worked::{
+    About, Marks, Standing, Standings, Status, Step, Thing, Wanted, Worked, state_key,
+};

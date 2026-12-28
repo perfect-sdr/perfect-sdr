@@ -527,7 +527,15 @@ fn the_newest_list_of_nodes_is_loaded(cx: &mut TestAppContext) {
 #[gpui::test]
 fn alarms_speak_other_languages(cx: &mut TestAppContext) {
     // Names, and what is the same in every language.
-    const SAME: [&str; 5] = ["DX cluster", "DXSpider", "sh/dx", "name:port", "DX de"];
+    const SAME: [&str; 7] = [
+        "switch alarm",
+        "switch node",
+        "DX cluster",
+        "DXSpider",
+        "sh/dx",
+        "name:port",
+        "DX de",
+    ];
     for language in ["Deutsch", "Türkçe"] {
         for device in [Device::Computer, Device::Iphone] {
             let mut app = Running::start(cx, device);
@@ -569,8 +577,9 @@ fn alarms_speak_other_languages(cx: &mut TestAppContext) {
             app.look(|s| s.open_alarms());
             app.wait(0.5);
             let mut missed = app.look(|_| tests::missed());
-            let letters = |t: &String| t.chars().filter(char::is_ascii_lowercase).count() > 2;
-            missed.retain(|t| letters(t) && !SAME.iter().any(|s| t.starts_with(s)));
+            // The same as in everywhere.rs: names are no words.
+            let small = |w: &str| w.len() > 3 && w.chars().all(|c| c.is_ascii_lowercase());
+            missed.retain(|t| t.split(' ').any(small) && !SAME.iter().any(|s| t.starts_with(s)));
             missed.sort();
             missed.dedup();
             assert!(missed.is_empty(), "{language}, {device:?}: {missed:#?}");

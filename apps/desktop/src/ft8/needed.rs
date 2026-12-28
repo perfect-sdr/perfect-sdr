@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 
-use gpui::{Div, SystemNotification, div, px, rgb};
+use gpui::{Div, div, px, rgb};
 use perfect_sdr_engine::ft8::Message;
 use perfect_sdr_entity::{About, Members, Standings, Status, Step, Thing, Wanted};
 use serde_json::{Value, json};
@@ -336,13 +336,7 @@ impl Station {
         for (title, text) in told {
             #[cfg(test)]
             self.ft8.told.push(format!("{title}. {text}"));
-            self.say(format!("{title}. {text}"));
-            self.watch.news.push(SystemNotification {
-                tag: format!("ft8 {title}").into(),
-                title: title.into(),
-                body: text.into(),
-                actions: Vec::new(),
-            });
+            self.alert_about("ft8", &title, &text);
         }
     }
 

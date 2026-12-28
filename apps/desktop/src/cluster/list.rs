@@ -189,7 +189,7 @@ pub enum Column {
 }
 
 /// Name and usual width.
-const ALL: [(Column, &str, f32); 40] = [
+const ALL: [(Column, &str, f32); 44] = [
     (Column::Utc, "UTC", 48.0),
     (Column::Ago, "Ago", 48.0),
     (Column::Mhz, "MHz", 74.0),
@@ -225,11 +225,15 @@ const ALL: [(Column, &str, f32); 40] = [
     (Column::Marks(Thing::ItuZone), "Worked ITU zone", 112.0),
     (Column::Marks(Thing::Prefix), "Worked prefix", 104.0),
     (Column::Marks(Thing::Grid), "Worked grid", 96.0),
+    (Column::Marks(Thing::State), "Worked state", 96.0),
+    (Column::Marks(Thing::County), "Worked county", 104.0),
     (Column::Bands, "Bands worked", 150.0),
     (Column::Modes, "Modes worked", 110.0),
     (Column::Member(Member::Lotw), "LoTW", 50.0),
     (Column::Member(Member::Eqsl), "eQSL", 50.0),
     (Column::Member(Member::ClubLog), "Club Log", 62.0),
+    (Column::Member(Member::Skcc), "SKCC", 50.0),
+    (Column::Member(Member::Fists), "FISTS", 50.0),
 ];
 
 /// What the list has at first. It fits beside the band map of a usual window.
@@ -277,11 +281,6 @@ impl Column {
     pub fn named(name: &str) -> Option<Self> {
         let same = |c: &&(Column, &str, f32)| c.1.eq_ignore_ascii_case(name.trim());
         ALL.iter().find(same).map(|c| c.0)
-    }
-
-    /// Whether anything can stand there at the moment.
-    fn is_there(self) -> bool {
-        !matches!(self, Column::Member(_)) || super::standing::MEMBERS
     }
 
     /// The key of its explanation.
@@ -336,7 +335,7 @@ fn read_columns(text: &str, usual: &[Column]) -> Vec<Shown> {
         };
         let width = width.filter(|w| w.is_finite());
         let width = width.unwrap_or(column.usual()).clamp(NARROW, WIDE);
-        if column.is_there() && !all.iter().any(|c| c.0 == column) {
+        if !all.iter().any(|c| c.0 == column) {
             all.push((column, width));
         }
     }
@@ -448,7 +447,7 @@ impl Station {
     pub fn other_columns(&self) -> Vec<Column> {
         let shown = self.spot_columns();
         let on_phone = self.phone.on;
-        let all = ALL.iter().map(|c| c.0).filter(|c| c.is_there());
+        let all = ALL.iter().map(|c| c.0);
         all.filter(|c| !shown.iter().any(|s| s.0 == *c))
             .filter(|c| !on_phone || !FIXED_ON_PHONE.contains(c))
             .collect()
@@ -732,8 +731,7 @@ impl Station {
             Column::Longitude => degrees(place().map(|p| p.1)),
             Column::Qsx => spot.qsx.map_or(String::new(), mhz),
             Column::Grid => spot.grid.clone(),
-            // Nobody tells it yet.
-            Column::State => String::new(),
+            Column::State => row.facts.state.clone(),
             Column::CqZone => dx.map_or(String::new(), |d| d.cq.to_string()),
             Column::ItuZone => dx.map_or(String::new(), |d| d.itu.to_string()),
             Column::Continent => dx.map_or(String::new(), |d| d.continent.clone()),

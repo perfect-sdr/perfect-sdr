@@ -257,6 +257,14 @@ page = "features/dx-spots"
 
 [[feature]]
 group = "Logbook"
+name = "Alarms by voice, sound, light and e-mail"
+proven = false
+about = "Not tried with a real mail server, a light or the voices of all systems yet."
+at = ["Alarms"]
+page = "features/dx-spots"
+
+[[feature]]
+group = "Logbook"
 name = "Contests and contacts from other programs"
 proven = false
 about = "Not tried in a real contest or with WSJT-X and N1MM yet."
