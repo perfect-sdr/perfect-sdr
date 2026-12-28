@@ -1437,6 +1437,8 @@ pub fn text(key: &str) -> &'static str {
         .chain(crate::forward::HELP)
         .chain(crate::log_table::HELP)
         .chain(crate::log_form::HELP)
+        .chain(crate::books::HELP)
+        .chain(crate::log_sound::HELP)
         .chain(crate::log_import::HELP)
         .chain(crate::transceiver::HELP)
         .chain(crate::digital::HELP)

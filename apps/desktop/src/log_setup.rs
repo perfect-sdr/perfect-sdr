@@ -406,6 +406,7 @@ impl Station {
                 .child(self.switch_part(MINE, cx))
                 .child(self.switch_part(SOLAR, cx))
                 .child(self.switch_part(ENDS, cx))
+                .child(self.switch_part(crate::log_sound::KEEP, cx))
                 .child(buttons([mine])),
             part(self.title("The same value in all of them", GIVEN_FIELD, cx))
                 .child(column().children(given))

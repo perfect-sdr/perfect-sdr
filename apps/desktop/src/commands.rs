@@ -1119,7 +1119,11 @@ const TOOLS: &[Tool] = &[
          delete_view, save_layout and delete_layout keep own ones. choose chooses contacts by search, for the buttons on the \
          screen. fill completes contacts: field is country (with zones), distance or callbook. mark notes for the card or an \
          online log (field, such as LoTW) that contacts were sent, received, not sent or not received (value). write fills one \
-         field of the contact in the form. new_contacts lists or sets a value that each new contact gets.",
+         field of the contact in the form. new_contacts lists or sets a value that each new contact gets. \
+         logbooks lists the separate logbooks and says which is open: all other actions, lists, awards and what is sent to online logs \
+         are about the open one. open_logbook, new_logbook, rename_logbook (new name as value), remove_logbook (an empty one) and move \
+         (contacts by search) need logbook. find_recording looks for the sound of contacts by their time and frequency, \
+         play_recording plays it",
         &[
             ("action", "string", log_commands::MORE_ACTIONS),
             (
@@ -1156,6 +1160,11 @@ const TOOLS: &[Tool] = &[
                 "view",
                 "string",
                 "For show and the actions about views: its name",
+            ),
+            (
+                "logbook",
+                "string",
+                "For the actions about separate logbooks: its name",
             ),
             (
                 "layout",
@@ -1397,7 +1406,8 @@ const CHANGED_CONTACT: &[(&str, &str, &str)] = contact_arguments!(
 );
 
 /// The switches that are off at the start; [`ON`] has the others.
-const OFF: [&str; 51] = [
+const OFF: [&str; 52] = [
+    crate::log_sound::KEEP,
     crate::weather::TURN,
     crate::tailscale::ON,
     crate::sharing::ON,

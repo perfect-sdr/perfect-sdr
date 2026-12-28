@@ -90,6 +90,7 @@ fn is_kept(name: &str) -> bool {
     !others.any(|o| *o == name)
         && !crate::log_form::belongs(name)
         && !crate::log_table::TYPED.contains(&name)
+        && name != crate::books::NEW
         && ![crate::log_form::GIVEN_FIELD, crate::log_form::GIVEN_VALUE].contains(&name)
         && !cards::TYPED.contains(&name)
         && !crate::log_tools::TYPED.contains(&name)

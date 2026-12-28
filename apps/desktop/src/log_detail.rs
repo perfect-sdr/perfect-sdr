@@ -164,6 +164,13 @@ impl Station {
             ),
             ("Power", after("TX_PWR", " W")),
             ("Contest", contest),
+            (
+                "Kind",
+                match entry.is_listened() {
+                    true => "Listener report".into(),
+                    false => String::new(),
+                },
+            ),
             ("References", refs.join(", ")),
             (
                 "As",
@@ -572,6 +579,7 @@ impl Station {
                 match beside {
                     1 => vec![
                         self.facts_part(&c, &entry, 1).into_any_element(),
+                        self.sound_part(&c.id, &entry, cx).into_any_element(),
                         tables.into_any_element(),
                     ],
                     _ => vec![
@@ -586,6 +594,7 @@ impl Station {
                             )
                             .child(tables)
                             .into_any_element(),
+                        self.sound_part(&c.id, &entry, cx).into_any_element(),
                     ],
                 }
             }

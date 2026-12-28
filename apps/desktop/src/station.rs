@@ -1414,6 +1414,7 @@ impl Station {
         station.texts.extend(log_tools::texts());
         station.texts.extend(crate::log_table::texts());
         station.texts.extend(crate::log_form::texts());
+        station.texts.extend(crate::books::texts());
         station.texts.extend(crate::ready::texts());
         let words = (crate::sstv_send::WORDS, "{mycall}".to_string());
         station.texts.extend([words]);
@@ -1433,6 +1434,7 @@ impl Station {
         }
         station.load_online_logs();
         station.follow_journal();
+        station.forget_missing_book();
         station.list_records();
         station.count_contacts();
         if start.mcp.is_some() || station.config.mcp {
@@ -1658,6 +1660,7 @@ impl Station {
             cx.show_system_notification(news);
         }
         self.follow_recordings();
+        self.follow_contact_sound();
         self.follow_phone();
         self.follow_pictures(cx);
         self.follow_weather(cx);
@@ -3556,6 +3559,7 @@ impl Station {
                         crate::log_form::GIVEN_FIELD | crate::log_form::GIVEN_VALUE => {
                             self.give_typed()
                         }
+                        crate::books::NEW => self.add_typed_book(),
                         _ if belongs(field) => self.save_contact(),
                         "Memory name" => self.rename_memory(),
                         log_tools::VALUE => self.save_log_field(),

@@ -460,6 +460,12 @@ The search understands fields too: `band:20m,40m date>=2026-05 -mode:cw is:confi
 backup (XML) and the database file. It first shows what is in the file. For contacts that are there already you choose: fill
 in what is missing, leave them out, take those of the file, or add them again. One press takes all of it back.
 
+**Several logbooks** under More keeps contacts apart, such as those of a club or an expedition. The open one is what the list, awards,
+files and online logs are about. Backups and your other devices have all of them.
+
+With **Record contacts** under New contacts the app records the sound while you write a contact down, and the contact has a button to
+play it. A contact marked as a listener report counts for no award.
+
 **Statistics, contests, files** under More in the Logbook screen opens the rest:
 
 - **Statistics** of the contacts in the list, by band, mode, country, year and hour.

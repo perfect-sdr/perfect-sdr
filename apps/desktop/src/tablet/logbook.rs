@@ -198,6 +198,10 @@ impl Station {
         self.head(Some("Logbook"), cx)
             .child(search)
             .children(choices)
+            .children(self.book_label().map(|label| {
+                pill("open logbook", label, true)
+                    .on_click(Self::act(cx, |s| s.open_log_tab("Logbooks")))
+            }))
             .children(self.own_pill(cx).filter(|_| !close))
             .child(div().flex_1())
             .children((!close).then(|| {
@@ -1185,6 +1189,9 @@ impl Station {
             }),
             self.log_deed("clock", "Contests", cx, |s, _| {
                 s.open_log_tab("Contest log")
+            }),
+            self.log_deed("log", "Several logbooks", cx, |s, _| {
+                s.open_log_tab("Logbooks")
             }),
             self.log_deed("net", "Contacts from other programs", cx, |s, _| {
                 s.open_log_tab("Other programs")

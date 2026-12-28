@@ -405,7 +405,7 @@ pub struct View {
 
 pub const EVERY: &str = "All contacts";
 
-const VIEWS: [(&str, &str, &str); 21] = [
+const VIEWS: [(&str, &str, &str); 23] = [
     (EVERY, "", ""),
     ("Latest 100", "newest:100", ""),
     ("Latest 500", "newest:500", ""),
@@ -421,6 +421,8 @@ const VIEWS: [(&str, &str, &str); 21] = [
         "my_pota_ref:* OR my_sota_ref:* OR my_wwff_ref:*",
         "On the road",
     ),
+    ("With a recording", "is:recorded", ""),
+    ("Listener reports", "is:listened", ""),
     ("Confirmed", "is:confirmed", "Awards"),
     ("Not confirmed", "-is:confirmed", ""),
     ("Cards asked for", "is:asked", "QSL cards"),
