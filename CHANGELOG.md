@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.63.1](https://github.com/perfect-sdr/perfect-sdr/compare/v0.63.0...v0.63.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **logbook:** read the dates in backups of Ham Radio Deluxe ([7143dd1](https://github.com/perfect-sdr/perfect-sdr/commit/7143dd1e69c365472dd6349603f6aa886eaee9f7))
+
 ## [0.63.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.62.0...v0.63.0) (2026-12-28)
 
 
