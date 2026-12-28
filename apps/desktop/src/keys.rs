@@ -143,7 +143,10 @@ fn usual() -> Vec<Own> {
         key: combination::parse(key).unwrap_or_default(),
         does: Named::new(name, group),
     };
-    USUAL.map(own).into()
+    // On a Mac the menu at the top has some of them already.
+    let in_menu = |o: &Own| cfg!(target_os = "macos") && crate::menus::has_key(&o.key);
+    let all = USUAL.map(own).into_iter();
+    all.filter(|o| !in_menu(o)).collect()
 }
 
 fn to_json(list: &[Own]) -> Value {

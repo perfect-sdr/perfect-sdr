@@ -161,7 +161,10 @@ fn a_combination_is_recorded(cx: &mut TestAppContext) {
     let usual = keys(&mut app);
     app.look(|s| s.record_key(wanted(), None));
     // The system needs this one, and says so.
-    app.down("ctrl-c");
+    app.down(match cfg!(target_os = "macos") {
+        true => "cmd-c",
+        false => "ctrl-c",
+    });
     assert!(app.look(|s| s.keys.refused.is_some() && s.records_key()));
     app.hit("ctrl-shift-u");
     assert!(!app.look(|s| s.records_key() || s.keys.refused.is_some()));
@@ -205,7 +208,7 @@ fn programs_and_files_change_keys_too(cx: &mut TestAppContext) {
     app.key("alt-f6", "Receiver step up");
     for wrong in [
         json!({"action": "set", "key": "m", "function": "Live"}),
-        json!({"action": "set", "key": "ctrl-k", "function": "Live"}),
+        json!({"action": "set", "key": "secondary-k", "function": "Live"}),
         json!({"action": "set", "key": "f5", "function": "Make coffee"}),
         json!({"action": "set", "key": "", "function": "Live"}),
         json!({"action": "remove", "key": "f12"}),
