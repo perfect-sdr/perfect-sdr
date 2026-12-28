@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.77.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.76.0...v0.77.0) (2026-12-28)
+
+
+### Features
+
+* **desktop:** find a public radio for everything one wants to hear ([27b75c6](https://github.com/perfect-sdr/perfect-sdr/commit/27b75c6997403543316393ebca3e730a5378fa92))
+* **desktop:** put receiving first on the SSTV screen and sending in a part of its own ([691eab1](https://github.com/perfect-sdr/perfect-sdr/commit/691eab198e8e923402e77ef9e6f1b2025c2ec84d))
+
+
+### Bug Fixes
+
+* **station:** keep the band of the public page around the place where visitors begin ([f4abe48](https://github.com/perfect-sdr/perfect-sdr/commit/f4abe48214fd4219ac93ba92025cad53c95e3d78))
+* **station:** leave out carriers with short holes on the public page ([1721c44](https://github.com/perfect-sdr/perfect-sdr/commit/1721c4485cf155ba7b17e595e77f0530aeb64327))
+
 ## [0.76.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.75.0...v0.76.0) (2026-12-28)
 
 
