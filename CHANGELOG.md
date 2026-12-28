@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.79.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.78.0...v0.79.0) (2026-12-28)
+
+
+### Features
+
+* **desktop:** add a white theme ([025cf76](https://github.com/perfect-sdr/perfect-sdr/commit/025cf7694ba6a74765b3a91cef85180c0374626f))
+
+
+### Bug Fixes
+
+* **desktop:** draw the 3D waterfall in the colors of the theme ([025cf76](https://github.com/perfect-sdr/perfect-sdr/commit/025cf7694ba6a74765b3a91cef85180c0374626f))
+
 ## [0.78.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.77.0...v0.78.0) (2026-12-28)
 
 
