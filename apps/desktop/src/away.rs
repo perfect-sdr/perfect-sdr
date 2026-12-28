@@ -241,7 +241,7 @@ impl Station {
         self.show_recordings();
     }
 
-    fn told(&self) -> Option<&(Value, Vec<Value>)> {
+    pub fn told(&self) -> Option<&(Value, Vec<Value>)> {
         self.away.told.get(self.away.place.as_ref()?)
     }
 
@@ -291,7 +291,16 @@ impl Station {
         }
     }
 
-    fn ask_away(&mut self, said: &'static str, what: &'static str, with: Value) {
+    pub fn away_problem(&self) -> Option<&str> {
+        self.away.problem.as_deref()
+    }
+
+    /// Before another program asks something new.
+    pub fn forget_last(&mut self) {
+        self.away.last = None;
+    }
+
+    pub fn ask_away(&mut self, said: &'static str, what: &'static str, with: Value) {
         self.follow_away(true);
         if let Some((_, line)) = &self.away.line {
             let _ = line.jobs.send(Job::Ask(said, what, with));
@@ -1141,7 +1150,16 @@ impl Station {
                 );
             }
         }
-        let told = self.told().cloned();
+        let mut told = self.told().cloned();
+        // A code is as good as a password.
+        let users = told
+            .as_mut()
+            .and_then(|t| t.0["station"]["users"].as_array_mut());
+        for user in users.into_iter().flatten() {
+            if let Some(user) = user.as_object_mut() {
+                user.remove("code");
+            }
+        }
         let last = self.away.last.as_ref().map(|l| match l {
             Ok(said) => json!({"done": said}),
             Err(why) => json!({"failed": why}),

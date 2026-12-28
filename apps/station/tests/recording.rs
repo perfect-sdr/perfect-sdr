@@ -61,11 +61,15 @@ fn shack(name: &str) -> Shack {
 }
 
 fn office(address: &str) -> Office {
+    office_of(address, PASSWORD)
+}
+
+fn office_of(address: &str, password: &str) -> Office {
     let about = About {
         name: "Test".into(),
         ..Default::default()
     };
-    Office::open(address, PASSWORD, about, None).unwrap()
+    Office::open(address, password, about, None).unwrap()
 }
 
 fn plan(name: &str, frequencies: &[f64], when: When) -> Plan {
@@ -442,4 +446,81 @@ fn records_when_a_satellite_passes() {
     drop(office);
     let kept = std::fs::read_to_string(shack.config.plans.as_ref().unwrap()).unwrap();
     assert!(kept.contains("passes") && kept.contains("99001"));
+}
+
+#[test]
+fn others_come_in_with_less_rights() {
+    let mut shack = shack("others");
+    let mut owner = office(&shack.address);
+    owner
+        .ask("welcome", json!({"text": " Turn the antenna back "}))
+        .unwrap();
+    let listens = json!({"tunes": false, "records": false, "transmits": false});
+    let new = json!({"name": "Anna", "rights": listens});
+    let code = owner.ask("add_user", new.clone()).unwrap()["code"].clone();
+    let code = code.as_str().unwrap().to_string();
+    assert!(owner.ask("add_user", new).is_err());
+
+    // She hears the radio, and is told what she reads and may do.
+    let (engine, _sound) = Engine::start(Settings::default());
+    engine.set_access(Access {
+        password: code.clone(),
+        name: "Phone".into(),
+        ..Default::default()
+    });
+    engine.connect(&shack.address);
+    let wait = |what: &str, done: &dyn Fn(&perfect_sdr_engine::Status) -> bool| {
+        let start = Instant::now();
+        while !done(&engine.status()) {
+            assert!(start.elapsed() < Duration::from_secs(20), "{what}");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    };
+    wait("a station", &|s| {
+        s.station.as_ref().is_some_and(|s| {
+            s.user == "Anna" && s.welcome == "Turn the antenna back" && !s.rights.tunes
+        })
+    });
+    let holds = |s: &perfect_sdr_engine::Status| {
+        let share = s.station.as_ref().and_then(|s| s.share.as_ref());
+        share.map(|s| s.holds)
+    };
+    wait("her place", &|s| holds(s) == Some(false));
+    engine.take_band();
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(holds(&engine.status()), Some(false));
+
+    // Recordings and everything of the owner are closed to her.
+    let mut hers = office_of(&shack.address, &code);
+    for what in [
+        "overview", "files", "read", "restart", "add_user", "settings",
+    ] {
+        assert!(hers.ask(what, json!({"name": "Eve"})).is_err(), "{what}");
+    }
+    let more = json!({"tunes": true, "records": true, "transmits": false});
+    owner
+        .ask("change_user", json!({"name": "Anna", "rights": more}))
+        .unwrap();
+    let seen = hers.ask("overview", Value::Null).unwrap();
+    assert!(seen["plans"].is_array() && seen["station"].is_null());
+    assert!(hers.ask("restart", Value::Null).is_err());
+    wait("the band", &|s| holds(s) == Some(true));
+
+    // The owner sees everything, and ends it.
+    let seen = owner.ask("overview", Value::Null).unwrap();
+    assert_eq!(seen["station"]["users"][0]["code"], json!(code));
+    assert!(owner.ask("restart", Value::Null).is_err());
+    owner.ask("remove_user", json!({"name": "Anna"})).unwrap();
+    wait("the end", &|s| {
+        format!("{:?}", s.connection).contains("access")
+    });
+    assert!(hers.ask("overview", Value::Null).is_err());
+
+    // Where somebody starts it again, the owner can ask for that from the app.
+    shack.config.restarts = true;
+    let again = Station::start(&shack.config).unwrap();
+    let mut owner = office(&format!("station://{}", again.address()));
+    assert!(!again.wants_restart());
+    owner.ask("restart", Value::Null).unwrap();
+    assert!(again.wants_restart());
 }

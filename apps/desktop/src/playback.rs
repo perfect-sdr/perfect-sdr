@@ -303,7 +303,9 @@ impl Station {
         {
             self.list_recordings();
         }
+        self.follow_manage();
         let looks = self.shows_recordings()
+            || self.manages()
             || matches!(
                 self.opened(),
                 Some(Dialog::Recordings | Dialog::Schedule | Dialog::Question)

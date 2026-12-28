@@ -397,6 +397,8 @@ pub enum Ask {
     DeleteRecording(PathBuf),
     /// A file at the chosen station.
     DeleteAway(String),
+    /// Somebody who has access to the chosen station.
+    RemovePerson(String),
     DeleteCardDesign(String),
     RemoveCallsign(String),
     SaveCards,
@@ -763,6 +765,13 @@ impl Station {
                 ),
                 "Delete",
             ),
+            Some(Ask::RemovePerson(name)) => (
+                format!(
+                    "Take the access to the station away from {}? The code does not work any more then.",
+                    crate::words::raw(name)
+                ),
+                "Remove",
+            ),
             Some(Ask::DeleteCardDesign(name)) => (
                 format!("Delete the card design {name}? It cannot be brought back."),
                 "Delete",
@@ -835,6 +844,7 @@ impl Station {
             Some(Ask::DeleteMemory(id)) => self.delete_memory(&id),
             Some(Ask::DeleteRecording(path)) => self.delete_recording(&path),
             Some(Ask::DeleteAway(name)) => self.delete_away(&name),
+            Some(Ask::RemovePerson(name)) => self.remove_person(&name),
             Some(Ask::DeleteCardDesign(name)) => self.delete_design(&name),
             Some(Ask::RemoveCallsign(id)) => self.remove_callsign(&id),
             Some(Ask::SaveCards) => self.save_cards(cx),

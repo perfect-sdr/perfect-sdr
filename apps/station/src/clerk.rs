@@ -8,17 +8,20 @@ use std::collections::{BTreeSet, HashMap};
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use perfect_sdr_engine::{Format, center_for};
-use perfect_sdr_remote::{Answer, Link, Message, Mouth, PIECE, Piece, Plan, When};
+use perfect_sdr_remote::{Answer, Link, Message, Mouth, PIECE, Piece, Plan, Rights, When};
 use serde_json::{Value, json};
 
+use crate::config::Config;
 use crate::disk::{self, Disk};
-use crate::lock;
 use crate::room::{Room, Take, Taken};
 use crate::sky::Sky;
+use crate::users::Users;
+use crate::{journal, lock};
 
 /// The clock of a computer without a battery begins somewhere in the past. This program is younger than this.
 const SOME_TIME_AGO: f64 = 1_798_000_000.0;
@@ -34,6 +37,10 @@ const HISTORY: usize = 100;
 /// Files in one answer, which has to fit into a message.
 const FILES: usize = 300;
 const GONE: &str = "This recording is not there any more";
+/// Lines of the journal that the owner sees.
+const LINES: usize = 40;
+const LONGEST_WELCOME: usize = 300;
+const NOT_THE_OWNER: &str = "Only the owner of the station may do this";
 /// Apps that ask at the same time.
 const MOST_ASKING: usize = 16;
 
@@ -65,6 +72,8 @@ struct Book {
     marked: BTreeSet<String>,
     /// Recordings that are over, the newest last.
     history: Vec<Value>,
+    /// What everybody reads who connects.
+    welcome: String,
 }
 
 impl Book {
@@ -77,6 +86,7 @@ impl Book {
             "delete_oldest": self.when_full == WhenFull::DeleteOldest,
             "marked": self.marked,
             "history": self.history,
+            "welcome": self.welcome,
         })
     }
 
@@ -99,6 +109,7 @@ impl Book {
                 .filter_map(|m| Some(m.as_str()?.to_string()))
                 .collect(),
             history: value["history"].as_array().cloned().unwrap_or_default(),
+            welcome: value["welcome"].as_str().unwrap_or_default().into(),
         }
     }
 }
@@ -159,10 +170,22 @@ pub struct Clerk {
     rooms: Arc<Mutex<Vec<Room>>>,
     inner: Mutex<Inner>,
     sky: Mutex<Sky>,
+    users: Arc<Users>,
+    name: String,
+    began: f64,
+    /// Whether it can start again, and whether it is to.
+    restarts: bool,
+    restart: AtomicBool,
 }
 
 impl Clerk {
-    pub fn new(path: Option<PathBuf>, folder: PathBuf, rooms: Arc<Mutex<Vec<Room>>>) -> Self {
+    pub fn new(
+        config: &Config,
+        folder: PathBuf,
+        rooms: Arc<Mutex<Vec<Room>>>,
+        users: Arc<Users>,
+    ) -> Self {
+        let path = config.plans.clone();
         let mut book = Book::default();
         if let Some(path) = &path {
             match std::fs::read(path) {
@@ -184,6 +207,11 @@ impl Clerk {
             .join(perfect_sdr_orbit_data::FOLDER);
         Self {
             sky: Mutex::new(Sky::new(orbits)),
+            users,
+            name: config.name.clone(),
+            began: now(),
+            restarts: config.restarts,
+            restart: AtomicBool::new(false),
             path,
             folder,
             rooms,
@@ -192,6 +220,14 @@ impl Clerk {
                 ..Default::default()
             }),
         }
+    }
+
+    pub fn welcome(&self) -> String {
+        lock(&self.inner).book.welcome.clone()
+    }
+
+    pub fn wants_restart(&self) -> bool {
+        self.restart.load(Ordering::Relaxed)
     }
 
     fn save(&self, book: &Book) {
@@ -377,8 +413,8 @@ impl Clerk {
         inner.full = full.map(Into::into);
     }
 
-    /// Answers one app until it goes.
-    pub fn serve(self: &Arc<Self>, mut link: Link) {
+    /// Answers one app until it goes. `user` is whose it is, empty for the owner.
+    pub fn serve(self: &Arc<Self>, mut link: Link, user: String) {
         let mut inner = lock(&self.inner);
         inner.asking.retain(|m| !m.is_dead());
         if inner.asking.len() >= MOST_ASKING {
@@ -391,8 +427,13 @@ impl Clerk {
             while let Ok(message) = link.hear() {
                 let Message::Ask(ask) = message else { continue };
                 let number = ask.number;
+                // Looked up each time, because the owner may have changed it.
+                let Some(rights) = clerk.users.rights(&user) else {
+                    link.leave("Your access to this station has ended");
+                    return;
+                };
                 link.say(match ask.what.as_str() {
-                    "read" => match clerk.read(&ask.with) {
+                    "read" if rights.records => match clerk.read(&ask.with) {
                         Ok((from, bytes)) => Message::Piece(Piece {
                             number,
                             from,
@@ -405,7 +446,7 @@ impl Clerk {
                     },
                     what => Message::Answer(Answer {
                         number,
-                        result: clerk.answer(what, &ask.with),
+                        result: clerk.answer_to(&user, rights, what, &ask.with),
                     }),
                 });
             }
@@ -440,7 +481,58 @@ impl Clerk {
         Ok((from, bytes))
     }
 
+    /// Answers only what this person may know and do.
+    fn answer_to(
+        &self,
+        user: &str,
+        rights: Rights,
+        what: &str,
+        with: &Value,
+    ) -> Result<Value, String> {
+        let is_owner = user.is_empty();
+        match what {
+            "welcome" | "add_user" | "change_user" | "remove_user" | "restart" if !is_owner => {
+                Err(NOT_THE_OWNER.into())
+            }
+            "overview" if is_owner => {
+                let mut told = self.overview();
+                told["station"] = self.about();
+                Ok(told)
+            }
+            _ if !rights.records => {
+                Err("The owner of this station has not allowed you to use its recordings".into())
+            }
+            _ => self.answer(what, with),
+        }
+    }
+
+    /// Everything only the owner sees.
+    fn about(&self) -> Value {
+        json!({
+            "name": self.name,
+            "version": crate::VERSION,
+            "began": self.began,
+            "welcome": self.welcome(),
+            "users": self.users.json(),
+            "lines": journal::last(LINES),
+            "restarts": self.restarts,
+        })
+    }
+
+    fn restart(&self) -> Result<Value, String> {
+        if !self.restarts {
+            return Err("This station belongs to an app. Start the app again".into());
+        }
+        if !lock(&self.inner).running.is_empty() {
+            return Err("The station records now. End the recording first".into());
+        }
+        log::info!("Starts again, as the owner wants");
+        self.restart.store(true, Ordering::Relaxed);
+        Ok(Value::Null)
+    }
+
     fn answer(&self, what: &str, with: &Value) -> Result<Value, String> {
+        let name = with["name"].as_str().unwrap_or_default();
         let id = with["id"].as_u64().unwrap_or(0);
         let names = || -> Vec<String> {
             let names = with["names"].as_array().into_iter().flatten();
@@ -482,6 +574,26 @@ impl Clerk {
                 Ok(Value::Null)
             }
             "settings" => self.change(with),
+            "welcome" => {
+                let text = with["text"].as_str().unwrap_or_default().trim();
+                if text.chars().count() > LONGEST_WELCOME {
+                    return Err("This text is too long".into());
+                }
+                let mut inner = lock(&self.inner);
+                inner.book.welcome = text.into();
+                self.save(&inner.book);
+                Ok(Value::Null)
+            }
+            "add_user" => {
+                let code = self.users.add(name, Rights::read(&with["rights"]))?;
+                Ok(json!({"code": code}))
+            }
+            "change_user" => {
+                let rights = Rights::read(&with["rights"]);
+                self.users.allow(name, rights).map(|()| Value::Null)
+            }
+            "remove_user" => self.users.remove(name).map(|()| Value::Null),
+            "restart" => self.restart(),
             "delete" => {
                 let mut inner = lock(&self.inner);
                 let folder = self.place(&inner.book).0;

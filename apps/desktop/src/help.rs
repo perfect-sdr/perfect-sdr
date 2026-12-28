@@ -1003,6 +1003,18 @@ const TEXTS: &[(&str, &str)] = &[
         "Switches this computer off, so that it can be unplugged. The station finishes its recordings first.",
     ),
     (
+        "Manage a station",
+        "Below a station on the page Remote access, its owner sees who else may use it, writes the welcome text, reads what the station has written down, and starts it again.",
+    ),
+    (
+        "Welcome text of the station",
+        "Everybody reads it who connects to the station, such as which antenna is on it.",
+    ),
+    (
+        "People at the station",
+        "Each person gets a code of their own instead of your password. Everybody may listen, and tune inside the band that is received. You choose if they may also move the band for all, use the recordings, and transmit. Transmitting still has to be allowed at the station itself after each start.",
+    ),
+    (
         "When the station is full",
         "Stop records nothing more until there is space. Delete the oldest makes space, but never touches the ones with a star.",
     ),

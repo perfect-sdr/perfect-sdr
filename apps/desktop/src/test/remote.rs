@@ -775,8 +775,42 @@ fn shows_what_the_station_has_recorded(cx: &mut TestAppContext) {
             t["files"].as_array().unwrap().len() == 1
         });
 
-        // Everything on the page and in the window with the times can be pressed, and has a name.
         crate::words::tests::missed();
+        // The owner lets somebody in, who only listens. The code is not for other programs.
+        app.look(Station::show_manage);
+        app.call(
+            "manage_station",
+            json!({"action": "welcome", "text": "Turn it back"}),
+        );
+        let anna = json!({"action": "add", "name": "Anna", "records": true});
+        app.call("manage_station", anna);
+        until(&mut app, "she has no access", &|t| {
+            let told = &t["now"]["station"];
+            told["users"][0]["rights"]["records"] == true
+                && told["users"][0]["rights"]["tunes"] == false
+                && told["users"][0]["code"].is_null()
+                && told["welcome"] == "Turn it back"
+        });
+        app.look(|s| {
+            let user = s.told().unwrap().0["station"]["users"][0].clone();
+            assert!(user["code"].as_str().unwrap().starts_with("Anna/"));
+            // The field has what the station says.
+            s.follow_manage();
+        });
+        app.wait(0.2);
+        let copy = shown(&mut app, "Copy the code");
+        hears(&mut app, &copy);
+        app.press(30, |s| {
+            s.dialog = None;
+            s.show_manage();
+        });
+        app.look(|s| {
+            s.dialog = None;
+            s.show_manage();
+        });
+        app.wait(0.2);
+
+        // Everything on the page and in the window with the times can be pressed, and has a name.
         app.press(30, |s| {
             s.dialog = None;
             s.show_away();
@@ -787,7 +821,7 @@ fn shows_what_the_station_has_recorded(cx: &mut TestAppContext) {
         app.wait(0.2);
         if language != "English" {
             let mut missed = app.look(|_| crate::words::tests::missed());
-            missed.retain(|t| t.contains(" station") || t.contains("ecord"));
+            missed.retain(|t| t.contains(" station") || t.contains("ecord") || t.contains("code"));
             assert!(missed.is_empty(), "{device:?}: {missed:#?}");
         }
     }

@@ -73,6 +73,20 @@ The station records by itself, also while no app is connected. In the app, open 
 
 A recording goes before moving the band: who tunes away while one runs is told about it, and can stop it. What did not work is listed below the files.
 
+### Let others use it
+
+As the owner, open **Remote access** in Settings and press **Manage** beside your station:
+
+- **Who else may use it:** type a name and press Add. The person gets a code such as `Anna/xxxx-xxxx-xxxx-xxxx` and types it
+  where the app asks for the password. Your own password stays with you.
+- Everybody may listen, and tune inside the band that the radio receives. You choose for each person whether they may also **move the
+  band** for all, use the **recordings**, and **transmit**. Transmitting still has to be [allowed at the station](#transmitting) after each start.
+  A change counts at once, and a person who is removed is disconnected.
+- **Welcome text:** everybody reads it who connects, such as which antenna is on it.
+- What the station has written down, and **Restart**.
+
+Both need version 0.60 or newer, here and at the station.
+
 ### Start it with the computer
 
 One command does it on Linux, macOS and Windows, and shows the password:

@@ -13,8 +13,8 @@ use std::time::{Duration, Instant};
 
 use perfect_sdr_dsp::Mode;
 use perfect_sdr_remote::{
-    About, Decoder, Link, Message, Mouth, Quality, RadioName, Sender, Share, State, View, Wanted,
-    Way, dial_by, divide,
+    About, Decoder, Link, Message, Mouth, Quality, RadioName, Rights, Sender, Share, State, View,
+    Wanted, Way, dial_by, divide,
 };
 
 use crate::history::value;
@@ -47,6 +47,11 @@ pub struct StationInfo {
     /// All it has. Older stations have one and do not say it.
     pub radios: Vec<RadioName>,
     pub share: Option<Share>,
+    /// Whom the password belongs to, empty for the owner, and what they may do.
+    pub user: String,
+    pub rights: Rights,
+    /// What the owner says to everybody.
+    pub welcome: String,
 }
 
 /// Another way to a station than the usual one, see `dial_by` in `crates/remote`.
@@ -249,6 +254,9 @@ impl Worker {
                     radio: about.radio,
                     radios: about.radios,
                     share,
+                    user: about.user,
+                    rights: about.rights,
+                    welcome: about.welcome,
                 });
             }
             Heard::State(state) => self.station_is(*state),

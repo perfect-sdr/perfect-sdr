@@ -943,6 +943,7 @@ pub struct Station {
     /// Stations somewhere else, see `remote.rs`.
     pub distant: Remote,
     pub away: Away,
+    pub manage: crate::manage::Manage,
     pub streets: Streets,
     pub propagation: Propagation,
     pub transponder: Transponder,
@@ -1177,6 +1178,8 @@ impl Station {
                 (crate::awards::AWARD, "dxcc".into()),
                 (remote::ADDRESS, String::new()),
                 (remote::PASSWORD, String::new()),
+                (crate::manage::WELCOME, String::new()),
+                (crate::manage::NEW, String::new()),
                 (crate::tailscale::SERVER, String::new()),
                 (crate::sharing::RADIO, String::new()),
             ])
@@ -1340,6 +1343,7 @@ impl Station {
             directory: Directory::default(),
             distant: Remote::default(),
             away: Away::default(),
+            manage: Default::default(),
             streets: Streets::default(),
             propagation: Propagation::new(),
             transponder: Transponder::default(),
@@ -3524,6 +3528,8 @@ impl Station {
                         _ if belongs(field) => self.save_contact(),
                         "Memory name" => self.rename_memory(),
                         log_tools::VALUE => self.save_log_field(),
+                        crate::manage::WELCOME => self.save_welcome(),
+                        crate::manage::NEW => self.add_person(),
                         log_tools::NEW_FIELD => self.add_own_field(),
                         log_tools::HEARD => self.add_contest_line(),
                         own::NEW => self.add_typed_callsign(),

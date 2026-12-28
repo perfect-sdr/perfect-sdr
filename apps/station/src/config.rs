@@ -16,6 +16,8 @@ pub const ALL: &str = "all";
 
 /// The file beside that with the settings.
 pub const PLANS: &str = "station-recordings.json";
+/// The file with those whom the owner lets in, beside it.
+pub const USERS: &str = "station-users.json";
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Config {
@@ -36,6 +38,8 @@ pub struct Config {
     pub recordings: Option<PathBuf>,
     /// The file in which the station remembers what it is to record.
     pub plans: Option<PathBuf>,
+    /// Whether the program around it starts it again when the owner asks for that.
+    pub restarts: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -62,6 +66,7 @@ impl Default for Config {
             tailnet: None,
             recordings: None,
             plans: None,
+            restarts: false,
         }
     }
 }
@@ -251,6 +256,7 @@ tailscale_key = \"\"
                 .filter(|r| !r.trim().is_empty())
                 .map(Into::into),
             plans: None,
+            restarts: false,
         };
         config.check()?;
         Ok(config)

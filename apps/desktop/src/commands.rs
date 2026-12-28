@@ -366,6 +366,32 @@ const TOOLS: &[Tool] = &[
         ],
     ),
     tool(
+        "manage_station",
+        false,
+        "For the owner of a remote station: who else may use it, its welcome text, its newest log lines, and a new start. \
+         Everybody may listen and tune inside the received band; tunes lets a person move the band, records use the \
+         recordings, transmits transmit once that is switched on at the station. A new person needs a code, which only \
+         stands in the app under Remote access, Manage. The station is asked in the background: call it again a second \
+         later, last says how it went.",
+        &[
+            (
+                "action",
+                "string",
+                "list (default), welcome, add, change, remove or restart",
+            ),
+            (
+                "station",
+                "string",
+                "Name or address. Default: the one chosen last",
+            ),
+            ("name", "string", "The person, for add, change and remove"),
+            ("tunes", "boolean", "May move the band"),
+            ("records", "boolean", "May use the recordings"),
+            ("transmits", "boolean", "May transmit"),
+            ("text", "string", "The welcome text. Empty for none"),
+        ],
+    ),
+    tool(
         "shut_down",
         false,
         "Switches off the computer this app runs on. Only where the app fills the screen of a station, on a computer without \
@@ -1863,6 +1889,10 @@ impl Station {
                 let (action, file) = (given.text("action")?, given.text("file")?);
                 let seconds = given.number("seconds")?;
                 return self.playback_command(action.as_deref(), file.as_deref(), seconds);
+            }
+            "manage_station" => {
+                let given = Value::Object(given.0.clone());
+                return self.manage_command(&given);
             }
             "shut_down" => return self.shut_down().map(Value::from),
             "station_recordings" => {

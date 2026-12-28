@@ -19,8 +19,9 @@ mod office;
 mod plan;
 mod secret;
 mod sound;
+mod user;
 
-pub use door::{Door, Way, dial, dial_by};
+pub use door::{Door, Guests, Way, dial, dial_by};
 pub use find::{Found, find};
 pub use link::{Link, Mouth};
 pub use message::{
@@ -34,6 +35,7 @@ pub use perfect_sdr_source::station::{
 pub use plan::{LONGEST_PLAN, MOST_CHANNELS, Plan, PlanChannel, Repeat, When};
 pub use secret::{SHORTEST_PASSWORD, new_password};
 pub use sound::{BLOCK, Decoder, Encoder, Wave};
+pub use user::{Rights, Tag, User};
 
 /// How much is sent over the network. The first is for a phone on the road, the last for the own network.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]

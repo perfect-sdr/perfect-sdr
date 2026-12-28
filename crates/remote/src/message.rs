@@ -16,6 +16,7 @@ use serde_json::{Value, json};
 
 use crate::Quality;
 use crate::sound::Wave;
+use crate::user::Rights;
 
 /// No message is longer.
 pub const LONGEST: usize = 1 << 17;
@@ -88,6 +89,11 @@ pub struct About {
     pub shares: bool,
     /// From the app: it wants to ask for recordings and files, not to listen. From the station: it can answer that.
     pub office: bool,
+    /// From the station: whom the password belongs to, empty for the owner, and what they may do.
+    pub user: String,
+    pub rights: Rights,
+    /// From the station: what the owner wants to say to everybody.
+    pub welcome: String,
 }
 
 /// A question about recordings, files or the station itself.
@@ -447,6 +453,9 @@ impl About {
             "device": self.device,
             "shares": self.shares,
             "office": self.office,
+            "user": self.user,
+            "rights": self.rights.json(),
+            "welcome": self.welcome,
         })
     }
 
@@ -467,6 +476,13 @@ impl About {
             device: v["device"].as_u64().unwrap_or_default(),
             shares: v["shares"].as_bool().unwrap_or_default(),
             office: v["office"].as_bool().unwrap_or_default(),
+            user: text(&v["user"]),
+            // Older ones let everybody do everything.
+            rights: match &v["rights"] {
+                Value::Null => Rights::default(),
+                rights => Rights::read(rights),
+            },
+            welcome: text(&v["welcome"]),
         }
     }
 }
@@ -836,12 +852,19 @@ mod tests {
             device: 1_766_800_000_123_456,
             shares: true,
             office: true,
+            user: "Anna".into(),
+            rights: Rights {
+                transmits: false,
+                ..Rights::default()
+            },
+            welcome: "Be kind to the antenna".into(),
         }));
         // From an older version.
         let old = with_json(ABOUT, &json!({"name": "a", "version": "0.50.0"}));
         let Message::About(old) = Message::read(&old).unwrap() else {
             panic!()
         };
+        assert_eq!(old.rights, Rights::default());
         assert!(!old.shares && old.radio.is_empty() && old.radios.is_empty());
         there_and_back(&Message::Take);
         there_and_back(&Message::Ask(Ask {

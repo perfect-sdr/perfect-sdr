@@ -39,6 +39,7 @@ mod log_tools;
 mod log_window;
 mod logbook;
 mod lookup;
+mod manage;
 mod mcp;
 mod measure;
 mod menus;

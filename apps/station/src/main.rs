@@ -12,6 +12,7 @@ use perfect_sdr_engine::{microphones, speakers, usb};
 use perfect_sdr_station::Station;
 use perfect_sdr_station::config::{self, Config};
 use perfect_sdr_station::install::{self, Wishes};
+use perfect_sdr_station::journal;
 use perfect_sdr_tailnet::State;
 
 const HELP: &str = "Usage: perfect-sdr-station [options]
@@ -34,21 +35,9 @@ a file with the settings and a password, and says where it is.
   --version       show the version
   --help          show this text";
 
-/// Writes what the station has to say, one line each.
-struct Lines;
-
-impl log::Log for Lines {
-    fn enabled(&self, line: &log::Metadata) -> bool {
-        line.level() <= log::Level::Info
-    }
-
-    fn log(&self, line: &log::Record) {
-        if self.enabled(line.metadata()) {
-            println!("{}", line.args());
-        }
-    }
-
-    fn flush(&self) {}
+/// Also for the app of the owner.
+macro_rules! say {
+    ($($words:tt)*) => { journal::say(format!($($words)*)) };
 }
 
 fn main() -> ExitCode {
@@ -134,8 +123,7 @@ fn run() -> Result<(), String> {
         println!("{}", install::install(&wishes)?);
         return Ok(());
     }
-    let _ = log::set_logger(&Lines);
-    log::set_max_level(log::LevelFilter::Info);
+    journal::start();
     let path = path
         .or_else(config::usual_path)
         .ok_or("There is no home folder. Name a file with --config")?;
@@ -155,7 +143,8 @@ fn run() -> Result<(), String> {
     if tailscale {
         config::switch_tailscale_on(&path)?;
     }
-    let config = Config::load(&path)?;
+    let mut config = Config::load(&path)?;
+    config.restarts = true;
     if shows_password {
         println!(
             "Password: {}\nSettings: {}",
@@ -182,11 +171,11 @@ fn run() -> Result<(), String> {
     ctrlc::set_handler(move || told_to_end.store(true, Relaxed)).map_err(|e| e.to_string())?;
     let mut told = None;
     let permission = config::permission(&path);
-    while !ends.load(Relaxed) {
+    while !ends.load(Relaxed) && !station.wants_restart() {
         let allowed = permission.exists();
         if allowed != station.allows_sending() {
             station.allow_sending(allowed);
-            println!("Transmitting: {}", if allowed { "allowed" } else { "off" });
+            say!("Transmitting: {}", if allowed { "allowed" } else { "off" });
         }
         std::thread::sleep(Duration::from_millis(500));
         let Some(tailnet) = station.tailnet() else {
@@ -195,15 +184,13 @@ fn run() -> Result<(), String> {
         let state = tailnet.state();
         if told.as_ref() != Some(&state) {
             match &state {
-                State::Starting(None) => println!("Tailscale: connecting"),
-                State::Starting(Some(why)) | State::Failed(why) => println!("Tailscale: {why}"),
+                State::Starting(None) => say!("Tailscale: connecting"),
+                State::Starting(Some(why)) | State::Failed(why) => say!("Tailscale: {why}"),
                 State::SignIn(page) => {
-                    println!(
-                        "Tailscale: open this page on any device and sign in:\n\n    {page}\n"
-                    );
+                    say!("Tailscale: open this page on any device and sign in:\n\n    {page}\n");
                 }
                 State::Ready(own) => {
-                    println!(
+                    say!(
                         "Tailscale: ready. The app finds this station, or takes the address {own}"
                     );
                 }
@@ -211,6 +198,21 @@ fn run() -> Result<(), String> {
             told = Some(state);
         }
     }
+    let restarts = station.wants_restart() && !ends.load(Relaxed);
     drop(station);
-    Ok(())
+    match restarts {
+        true => start_again(),
+        false => Ok(()),
+    }
+}
+
+/// Takes its own place with a new start, so that whoever has started it does not notice.
+fn start_again() -> Result<(), String> {
+    let program = std::env::current_exe().map_err(|e| e.to_string())?;
+    let mut again = std::process::Command::new(program);
+    again.args(std::env::args_os().skip(1));
+    #[cfg(unix)]
+    return Err(std::os::unix::process::CommandExt::exec(&mut again).to_string());
+    #[cfg(not(unix))]
+    again.spawn().map(|_| ()).map_err(|e| e.to_string())
 }
