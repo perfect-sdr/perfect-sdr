@@ -652,10 +652,12 @@ pub enum Screen {
     Spots,
     /// Programming handheld radios.
     Handhelds,
+    /// The transceiver beside the computer.
+    Rig,
 }
 
 impl Screen {
-    pub const ALL: [Screen; 14] = [
+    pub const ALL: [Screen; 15] = [
         Screen::Receive,
         Screen::Scan,
         Screen::Satellites,
@@ -670,6 +672,7 @@ impl Screen {
         Screen::Transmit,
         Screen::Spots,
         Screen::Handhelds,
+        Screen::Rig,
     ];
 
     pub fn label(self) -> &'static str {
@@ -688,6 +691,7 @@ impl Screen {
             Screen::Transmit => "Transmit",
             Screen::Spots => "DX spots",
             Screen::Handhelds => "Handhelds",
+            Screen::Rig => "Transceiver",
         }
     }
 }
@@ -950,6 +954,8 @@ pub struct Station {
     pub updates: Updates,
     /// The radio beside the computer, see `transceiver.rs`.
     pub transceiver: Transceiver,
+    /// What is turned and arranged on its page, see `transceiver/face.rs`.
+    pub face: transceiver::face::Face,
     /// What turns the antenna, see `rotor.rs`.
     pub antenna: rotor::Antenna,
     /// The radio on the programming cable, see `handheld.rs`.
@@ -1105,6 +1111,8 @@ enum Drag {
     Column(cluster::list::Column, Pixels, f32),
     /// A part of the scale of this band map, see `cluster/maps.rs`.
     BandMap(usize),
+    /// Something on the page of the transceiver, see `transceiver/face.rs`.
+    Rig,
 }
 
 /// The text that was copied, in this app or in another one.
@@ -1232,6 +1240,7 @@ impl Station {
                 (transceiver::panel::MACRO_NAME, String::new()),
                 (transceiver::panel::COMMAND, String::new()),
                 (transceiver::send::SOUND_NAME, String::new()),
+                (transceiver::face::LAYOUTS, String::new()),
                 (mcp::PASSWORD, String::new()),
                 (mcp::ALLOWED, String::new()),
                 (crate::lookup::KEY, String::new()),
@@ -1358,6 +1367,9 @@ impl Station {
                 (crate::awards::SHOWN, "All"),
                 (transceiver::setup::MODEL, transceiver::setup::NO_MODEL),
                 (transceiver::beside::UPLINK, transceiver::beside::SHOWN),
+                (transceiver::PAGE, transceiver::PAGES[0]),
+                (transceiver::face::CLOCK, transceiver::face::CLOCKS[0]),
+                (transceiver::face::DATE, transceiver::face::DATES[0]),
                 (transceiver::setup::SPEED, transceiver::setup::SPEEDS[0]),
                 (transceiver::setup::KEYING, transceiver::setup::COMMAND),
                 (remote::DATA, "Normal"),
@@ -1425,6 +1437,7 @@ impl Station {
             online: OnlineLogs::default(),
             updates: Updates::new(),
             transceiver: Transceiver::default(),
+            face: Default::default(),
             antenna: Default::default(),
             handheld: Default::default(),
             cards: Cards::default(),
@@ -1690,6 +1703,7 @@ impl Station {
         self.at(At::On(Screen::Scan), Self::follow_scan);
         self.at(At::On(Screen::Satellites), Self::follow_satellites);
         self.at(At::On(Screen::Receive), Self::follow_transceiver);
+        self.follow_face();
         self.follow_rotator();
         self.follow_digital(cx);
         self.follow_outgoing();
@@ -3596,6 +3610,7 @@ impl Station {
             Drag::Part => self.drag_part(position),
             Drag::Column(column, from, width) => self.drag_column(column, position.x - from, width),
             Drag::BandMap(map) => self.pull_map(map, position.y),
+            Drag::Rig => self.drag_rig(position),
             Drag::Scroll(name, from, place) => self.pull_bar(name, place, position.y - from),
             Drag::Level(_, from, floor) => {
                 let moved = f32::from(position.y - from);
@@ -3664,6 +3679,11 @@ impl Station {
         }
     }
 
+    /// Something on the page of the transceiver is in the hand.
+    pub fn hold_rig(&mut self) {
+        self.dragging = Some(Drag::Rig);
+    }
+
     pub fn released(&mut self) {
         match self.dragging.take() {
             Some(Drag::Border(_) | Drag::Axis(_)) => self.save(),
@@ -3671,6 +3691,7 @@ impl Station {
             Some(Drag::Band(held)) => self.drop_band(held),
             Some(Drag::Part) => self.drop_part(),
             Some(Drag::BandMap(_)) => self.drop_map(),
+            Some(Drag::Rig) => self.let_rig_go(),
             // The sound follows when the waterfall is where it should be.
             Some(Drag::Time(device, ..)) => {
                 let time = self.radio(device).and_then(|r| r.scope.borrow().past());
@@ -3762,6 +3783,7 @@ impl Station {
                             self.enter_satellite_field(field)
                         }
                         rotor::TURN => self.turn_antenna_as_typed(),
+                        transceiver::face::MORSE => self.send_rig_morse(),
                         _ if crate::handheld::FORM.contains(&field) => self.save_typed_channel(),
                         cluster::CALL | cluster::COMMENT | cluster::deeds::QSX => {
                             self.send_typed_spot()
@@ -3905,6 +3927,7 @@ impl Station {
         }
         if key.key == "escape" {
             self.entry.clear();
+            self.face.typed.clear();
             if self.changes_radio() {
                 return self.end_change();
             }
@@ -3921,6 +3944,9 @@ impl Station {
             return;
         }
         if self.dialog.is_some() {
+            return;
+        }
+        if self.rig_key(key) {
             return;
         }
         if self.spot_key(key) {

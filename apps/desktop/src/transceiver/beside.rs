@@ -41,6 +41,11 @@ impl Station {
         self.follow_satellite_links();
     }
 
+    /// The place of the radio that shows the spectrum, while it is there.
+    pub fn spectrum_radio(&self) -> Option<usize> {
+        self.spectrum_place().filter(|d| self.radio(*d).is_some())
+    }
+
     fn spectrum_place(&self) -> Option<usize> {
         let address = scope::address(NAME);
         (0..ADDRESSES.len()).find(|d| config::is_same(self.address(*d), &address))

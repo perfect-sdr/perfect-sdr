@@ -1399,7 +1399,8 @@ const TOOLS: &[Tool] = &[
                 "state (default), connect, disconnect, take_over (tunes the selected receiver like the transceiver), \
                  send (tunes the transceiver like the selected receiver), transmit (holds the key), stop (ends all \
                  transmitting), morse (sends text with the keyer of the radio), command (sends command or runs macro), \
-                 save_macro or delete_macro",
+                 save_macro or delete_macro, get_layout (how the controls are arranged on the page of this radio), \
+                 set_layout, reset_layout",
             ),
             ("frequency_hz", "number", "Tunes the transceiver, in Hz"),
             ("mode", "string", "AM, NFM, WFM, USB, LSB or CW"),
@@ -1425,6 +1426,13 @@ const TOOLS: &[Tool] = &[
                 "As the manual of the radio has it: text such as FA; or bytes in hex for Icom and older Yaesu",
             ),
             ("macro", "string", "Name of a command that is kept"),
+            (
+                "layout",
+                "string",
+                "For set_layout: the JSON of get_layout with your changes. An item of a group is the name of a control or \
+                 a button such as {\"text\": \"LSB\", \"style\": \"Bright\", \"mode\": \"LSB\"}, or with control and value, \
+                 macro, or command instead of mode",
+            ),
         ],
     ),
     tool(
@@ -2430,6 +2438,7 @@ impl Station {
                     text: given.text("text")?,
                     command: given.text("command")?,
                     macro_name: given.text("macro")?,
+                    layout: given.text("layout")?,
                 });
             }
             "satellite_radio" => return self.satellite_radio_command(given),

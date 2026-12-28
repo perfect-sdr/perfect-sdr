@@ -54,6 +54,7 @@ impl Station {
                     .flex_1()
                     .min_w_0()
                     .min_h_0()
+                    .children(self.rig_strip(cx))
                     .child(self.panes(cx))
                     .children(self.morse(cx))
                     .children(self.digital_text(cx))
@@ -143,8 +144,7 @@ impl Station {
         let sheet = |key: &'static str, name, sheet: Sheet, cx: &mut Context<Self>| {
             let on = open == Some(sheet)
                 || sheet == Sheet::View && open == Some(Sheet::Windows)
-                || sheet == Sheet::More
-                    && matches!(open, Some(Sheet::Transceiver | Sheet::Rotator));
+                || sheet == Sheet::More && open == Some(Sheet::Rotator);
             let button = pill(key, format!("{name} {DOWN}"), on);
             self.sheet_button(key, sheet, button, cx)
         };
@@ -647,7 +647,7 @@ impl Station {
             lines.push(deed("Screenshot", "shot", cx, |s| s.photo = true));
         }
         let transceiver = entry("Transceiver", "key").child(dim(MORE));
-        lines.push(transceiver.on_click(Self::act(cx, |s| s.tablet.open(Sheet::Transceiver))));
+        lines.push(transceiver.on_click(Self::act(cx, Self::open_transceiver)));
         let rotator = entry("Antenna rotator", "dish")
             .child(dim(MORE))
             .border_b_0();

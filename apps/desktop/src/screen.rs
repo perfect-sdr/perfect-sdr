@@ -188,6 +188,38 @@ impl Station {
     }
 }
 
+/// Draws a slider that stands at this part of its way.
+pub fn paint_slider(bounds: Bounds<Pixels>, value: f32, window: &mut Window) {
+    let (x, y, w) = (bounds.origin.x, bounds.origin.y, bounds.size.width);
+    let bar = |from: Pixels, top: f32, width: Pixels, height: f32| Bounds {
+        origin: point(from, y + px(top)),
+        size: size(width, px(height)),
+    };
+    let whole = f32::from(bounds.size.height);
+    if tablet() {
+        let (thick, thumb) = (sized(5.0, 4.0), sized(24.0, 14.0));
+        let line = (whole - thick) / 2.0;
+        let left = x + (w - px(thumb)) * value;
+        let round = |width, color| {
+            let bar = bar(x, line, width, thick);
+            fill(bar, rgb(color)).corner_radii(px(thick / 2.0))
+        };
+        window.paint_quad(round(w, hue().button_lit));
+        window.paint_quad(round(left - x + px(thumb / 2.0), hue().thumb));
+        let knob = bar(left, (whole - thumb) / 2.0, px(thumb), thumb);
+        let knob = fill(knob, rgb(0xffffff)).corner_radii(px(thumb / 2.0));
+        window.paint_quad(knob);
+        return;
+    }
+    let line = (whole - 3.0) / 2.0;
+    window.paint_quad(fill(bar(x, line, w, 3.0), rgb(hue().well)));
+    window.paint_quad(fill(bar(x, line, w * value, 3.0), rgb(hue().slider)));
+    let (wide, high) = either((14.0, 26.0), (9.0, 15.0));
+    let left = x + (w - px(wide)) * value;
+    let thumb = bar(left, (whole - high) / 2.0, px(wide), high);
+    window.paint_quad(fill(thumb, rgb(hue().thumb)).corner_radii(px(1.0)));
+}
+
 impl Station {
     /// The small "i" beside a control, if they are switched on.
     pub fn info(&self, key: &'static str, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
@@ -328,36 +360,7 @@ impl Station {
                     move |bounds, _, _| {
                         places.borrow_mut().insert(Place::Slider(slider), bounds);
                     },
-                    move |bounds: Bounds<Pixels>, (), window, _| {
-                        let (x, y, w) = (bounds.origin.x, bounds.origin.y, bounds.size.width);
-                        let bar = |from: Pixels, top: f32, width: Pixels, height: f32| Bounds {
-                            origin: point(from, y + px(top)),
-                            size: size(width, px(height)),
-                        };
-                        let whole = f32::from(bounds.size.height);
-                        if tablet() {
-                            let (thick, thumb) = (sized(5.0, 4.0), sized(24.0, 14.0));
-                            let line = (whole - thick) / 2.0;
-                            let left = x + (w - px(thumb)) * value;
-                            let round = |width, color| {
-                                let bar = bar(x, line, width, thick);
-                                fill(bar, rgb(color)).corner_radii(px(thick / 2.0))
-                            };
-                            window.paint_quad(round(w, hue().button_lit));
-                            window.paint_quad(round(left - x + px(thumb / 2.0), hue().thumb));
-                            let knob = bar(left, (whole - thumb) / 2.0, px(thumb), thumb);
-                            let knob = fill(knob, rgb(0xffffff)).corner_radii(px(thumb / 2.0));
-                            window.paint_quad(knob);
-                            return;
-                        }
-                        let line = (whole - 3.0) / 2.0;
-                        window.paint_quad(fill(bar(x, line, w, 3.0), rgb(hue().well)));
-                        window.paint_quad(fill(bar(x, line, w * value, 3.0), rgb(hue().slider)));
-                        let (wide, high) = either((14.0, 26.0), (9.0, 15.0));
-                        let left = x + (w - px(wide)) * value;
-                        let thumb = bar(left, (whole - high) / 2.0, px(wide), high);
-                        window.paint_quad(fill(thumb, rgb(hue().thumb)).corner_radii(px(1.0)));
-                    },
+                    move |bounds, (), window, _| paint_slider(bounds, value, window),
                 )
                 .size_full(),
             )

@@ -31,6 +31,7 @@ mod person_card;
 pub mod qsl;
 pub mod quick_log;
 mod recordings;
+mod rig;
 mod rotator;
 mod sat;
 mod sat_menus;
@@ -201,8 +202,6 @@ pub enum Sheet {
     /// Frequencies and modes for a contact.
     LogPlaces,
     LogModes,
-    /// Working together with a transceiver on the cable.
-    Transceiver,
     /// Turning the antenna.
     Rotator,
     /// Microphone and limits of the transmitter.
@@ -441,6 +440,11 @@ fn wrap(chips: impl IntoIterator<Item = Stateful<Div>>) -> Div {
 
 /// Lines of so many equal columns.
 fn columns(count: usize, cells: impl IntoIterator<Item = Stateful<Div>>) -> Div {
+    columns_apart(count, 7.0, cells)
+}
+
+/// The same with more or less room between the columns.
+fn columns_apart(count: usize, room: f32, cells: impl IntoIterator<Item = Stateful<Div>>) -> Div {
     let mut cells = cells.into_iter().peekable();
     let mut lines = Vec::new();
     while cells.peek().is_some() {
@@ -449,7 +453,7 @@ fn columns(count: usize, cells: impl IntoIterator<Item = Stateful<Div>>) -> Div 
         lines.push(
             row()
                 .items_stretch()
-                .gap(px(tight(7.0)))
+                .gap(px(tight(room)))
                 .children(line.into_iter().map(|c| {
                     // The padding of the cell must not make it wider than an empty one.
                     let cell = c.flex_1().min_w_0();
@@ -663,6 +667,7 @@ impl Station {
             (None, Screen::Weather) => self.weather_page(cx),
             (None, Screen::Propagation) => self.propagation_page(cx),
             (None, Screen::Transmit) => self.transmit_page(cx),
+            (None, Screen::Rig) => self.rig_page(cx),
         };
         let caution = self.caution(cx);
         let frame = row()
@@ -954,6 +959,7 @@ impl Station {
                     "FT8" => "FT8 tab",
                     "Propagation" => "Propagation tab",
                     "Transmit test" => "Transmit tab",
+                    "Transceiver" => "Transceiver tab",
                     _ => return None,
                 };
                 self.info(help, cx)
@@ -1243,13 +1249,6 @@ impl Station {
             Sheet::More if desk() => (Stands::BelowRight("more"), 290.0, self.more_desk(cx)),
             Sheet::View => (Stands::BelowRight("view"), 440.0, self.view_sheet(cx)),
             Sheet::More => (Stands::BelowRight("more"), 460.0, self.more_sheet(cx)),
-            Sheet::Transceiver => {
-                let content = column()
-                    .child(self.sheet_head("Transceiver", cx))
-                    .children(self.transceiver_parts(cx))
-                    .children(self.transceiver_controls(cx));
-                (Stands::BelowRight("more"), 400.0, content)
-            }
             Sheet::Rotator => {
                 let stands = match self.tablet.opener {
                     "rotator" => Stands::BelowRight("rotator"),

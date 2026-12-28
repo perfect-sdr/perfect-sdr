@@ -1332,6 +1332,9 @@ dim(crate::phone::KINDS)
             crate::remote::DATA => crate::remote::AMOUNTS,
             crate::remote_page::WAY => crate::remote_page::WAYS,
             transceiver::FOLLOW => transceiver::FOLLOWS,
+            transceiver::PAGE => transceiver::PAGES,
+            transceiver::face::CLOCK => transceiver::face::CLOCKS,
+            transceiver::face::DATE => transceiver::face::DATES,
             digital::MODE => return digital::modes(),
             crate::sstv_send::MODE => {
                 return perfect_sdr_engine::PictureMode::ALL
@@ -1402,6 +1405,16 @@ dim(crate::phone::KINDS)
                     .on_click(Self::act(cx, move |s| s.go_back_to(past)))
             };
             self.history.iter().enumerate().map(tune).collect()
+        } else if name == transceiver::face::LIST {
+            let choose = |(i, (label, on, run)): (usize, (SharedString, bool, _))| {
+                let run: transceiver::panel::Run = run;
+                entry(i, label, on).on_click(Self::act(cx, move |s| run(s)))
+            };
+            self.rig_list()
+                .into_iter()
+                .enumerate()
+                .map(choose)
+                .collect()
         } else if name == own::LIST {
             let all = self.own_callsigns();
             let choose = |(i, own): (usize, &own::Own)| {

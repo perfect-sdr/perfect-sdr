@@ -20,6 +20,7 @@ mod icom;
 mod link;
 mod omnirig;
 mod pattern;
+mod pretend;
 mod rigctld;
 mod scope;
 mod scripted;
@@ -112,6 +113,8 @@ pub enum Address {
     Flrig(String),
     /// Radio 1 or 2 of OmniRig, on Windows.
     OmniRig(u8),
+    /// A made-up radio with the controls of this one, for trying everything without a radio.
+    Pretend(Arc<Definition>),
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -456,6 +459,7 @@ fn open(address: &Address, stop: &Stop) -> Result<Box<dyn Link>> {
         Address::Rigctld(host) => Box::new(rigctld::Rigctld::connect(host)?),
         Address::Flrig(host) => Box::new(flrig::Flrig::connect(host)?),
         Address::OmniRig(number) => Box::new(omnirig::OmniRig::connect(*number)?),
+        Address::Pretend(radio) => Box::new(pretend::Pretend::new(radio.clone())),
         Address::Icom {
             host,
             user,

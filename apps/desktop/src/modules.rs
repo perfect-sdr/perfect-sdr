@@ -136,6 +136,14 @@ pub const MODULES: &[Module] = &[
         help: "Shows Recordings in the menu: what was recorded, and recordings at a time you choose.",
     },
     Module {
+        name: "Transceiver",
+        switch: "Transceiver module",
+        picture: "radio",
+        screen: Some(Screen::Rig),
+        about: "Your radio, on the screen",
+        help: "Shows Transceiver in the menu: the radio beside your computer with its frequency, meters, buttons and sliders.",
+    },
+    Module {
         name: "Transmit",
         switch: "Transmit module",
         picture: "tx",
@@ -174,6 +182,7 @@ pub const GROUPS: &[Group] = &[
             "FT8",
             "Propagation",
             "Handhelds",
+            "Transceiver",
             "Transmit",
         ],
     },

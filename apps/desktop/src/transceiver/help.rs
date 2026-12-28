@@ -2,9 +2,18 @@
 
 //! The texts of the info buttons for everything a transceiver can do.
 
-use super::{beside, send, setup};
+use super::{beside, face, send, setup};
 
 pub const HELP: &[(&str, &str)] = &[
+    (
+        "Transceiver tab",
+        "The radio beside your computer or on the network: what it is tuned to, its meters, buttons and sliders. It needs no SDR.",
+    ),
+    (
+        super::PAGE,
+        "Radio has the controls, Macros your own buttons, Connections the radios you use, Programs lets other programs use \
+         the radio through this one, and Tools has the rest.",
+    ),
     (
         "Transmitting",
         "Makes your radio transmit. Everything here works only while Allow transmitting is on.",
@@ -26,6 +35,39 @@ pub const HELP: &[(&str, &str)] = &[
         "Transceiver controls",
         "What the connected radio can do by itself: its modes, switches and values, and your macros. A macro is a command from the \
          manual of the radio that you keep under a name.",
+    ),
+    (
+        "Frequencies of the radio",
+        "Turn a digit with the mouse wheel, or press above it for more and below it for less. Holding goes on. With the keyboard, \
+         left and right go from digit to digit and up and down change it. Type a frequency in MHz to go there at once. ALT makes \
+         everything that tunes on this page turn the second frequency.",
+    ),
+    (
+        "Meters of the radio",
+        "The signal while the radio receives. While it sends, everything it measures then, such as power, SWR and ALC. The thin line \
+         is the highest value of the last seconds.",
+    ),
+    (
+        "Tuning bars",
+        "Pull the scale past the mark to tune finely, or go one step with the arrow keys. Below, every band has a line with the place of \
+         the radio in it; press one to go there. Band spread shows the present band in 2, 4 or 8 parts, so each is easier to hit.",
+    ),
+    (
+        "Sets of sliders",
+        "A set shows only the sliders that are needed for one thing, such as speech or Morse code. All shows every slider of the radio.",
+    ),
+    (
+        "Layout of the page",
+        "Hide what you do not need, change the order and the groups, and make buttons of your own: for a mode, a value, a macro or a \
+         command. Every radio model has a layout of its own. It can be saved as a file and given to others.",
+    ),
+    (
+        face::CLOCK,
+        "How the clock on the transceiver page shows the time.",
+    ),
+    (
+        face::DATE,
+        "How the clock on the transceiver page shows the date.",
     ),
     (
         beside::SPECTRUM,

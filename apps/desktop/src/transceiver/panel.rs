@@ -6,7 +6,7 @@
 
 use std::sync::mpsc::{Receiver, TryRecvError};
 
-use gpui::{AnyElement, Context, Div, SharedString, Stateful, px, rgb};
+use gpui::{Context, Div, Stateful};
 use perfect_sdr_rig::{Control, Kind};
 use serde_json::{Map, Value, json};
 
@@ -45,8 +45,15 @@ impl Asked {
     }
 }
 
+impl Transceiver {
+    /// The last command and its answer.
+    pub fn command_words(&self) -> Option<String> {
+        self.asked.words()
+    }
+}
+
 /// A value in words.
-fn shown(kind: &Kind, value: f64) -> String {
+pub fn shown(kind: &Kind, value: f64) -> String {
     let number = |value: f64, step: f64| match step.fract() == 0.0 {
         true => format!("{value:.0}"),
         false => format!("{value:.1}"),
@@ -64,7 +71,7 @@ fn shown(kind: &Kind, value: f64) -> String {
 }
 
 /// The value one press further, up or down.
-fn further(kind: &Kind, value: f64, up: bool) -> f64 {
+pub fn further(kind: &Kind, value: f64, up: bool) -> f64 {
     let sign = if up { 1.0 } else { -1.0 };
     match kind {
         Kind::Level {
@@ -106,12 +113,8 @@ fn meant(control: &Control, text: &str) -> Result<f64, String> {
 impl Station {
     /// Shows everything about the transceiver, wherever this device has it.
     pub fn open_transceiver(&mut self) {
-        if phone() {
-            self.show_functions();
-        } else {
-            self.show(Screen::Receive);
-            self.tablet.open(crate::tablet::Sheet::Transceiver);
-        }
+        self.show(Screen::Rig);
+        self.set_option(PAGE, PAGES[0]);
     }
 
     fn control(&self, name: &str) -> Result<Control, String> {
@@ -152,7 +155,7 @@ impl Station {
     }
 
     /// Also a radio that tells no frequency can be connected.
-    fn connected_transceiver_at_all(&self) -> Result<(), String> {
+    pub(super) fn connected_transceiver_at_all(&self) -> Result<(), String> {
         match self.is_on(SWITCH) && self.transceiver.status.connection == Connection::Connected {
             true => Ok(()),
             false => Err("The transceiver is not connected".into()),
@@ -232,6 +235,12 @@ impl Station {
             };
             all.push((label, Box::new(run)));
         }
+        all.extend(
+            self.rig_is_there()
+                .then(|| self.face_functions())
+                .into_iter()
+                .flatten(),
+        );
         let portrait = &self.transceiver.status.portrait;
         for mode in &portrait.modes {
             let name = mode.clone();
@@ -264,77 +273,6 @@ impl Station {
             }
         }
         all
-    }
-
-    /// One control in a line: its name, and what it is set to between two buttons.
-    fn control_line(&self, control: &Control, value: f64, cx: &mut Context<Self>) -> AnyElement {
-        let step = |label: &'static str, up: bool, cx: &mut Context<Self>| {
-            let (name, kind) = (control.name.clone(), control.kind.clone());
-            let id = SharedString::from(format!("{} {label}", control.name));
-            let words = if up { "more" } else { "less" };
-            button(id, label, false)
-                .named(format!("{}, {words}", control.label))
-                .min_w(px(tap(30.0)))
-                .on_click(Self::act(cx, move |s| {
-                    let now = s.transceiver.status.values.get(&name).copied();
-                    let to = further(&kind, now.unwrap_or(value), up);
-                    let done = s.set_transceiver_control(&name, to);
-                    s.or_say(done);
-                }))
-        };
-        let words = div()
-            .w(px(tap(96.0)))
-            .flex_none()
-            .text_center()
-            .truncate()
-            .child(shown(&control.kind, value));
-        row()
-            .flex_none()
-            .w_full()
-            .gap(px(6.0))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .child(control.label.clone()),
-            )
-            .children(control.settable.then(|| step("\u{2212}", false, cx)))
-            .child(words)
-            .children(control.settable.then(|| step("+", true, cx)))
-            .into_any_element()
-    }
-
-    fn meter_line(&self, control: &Control, value: f64) -> Option<AnyElement> {
-        let Kind::Meter { low, high, .. } = &control.kind else {
-            return None;
-        };
-        let part = ((value - low) / (high - low).max(1e-9)) as f32;
-        let line = row()
-            .flex_none()
-            .w_full()
-            .gap(px(8.0))
-            .child(
-                div()
-                    .w(px(tap(96.0)))
-                    .flex_none()
-                    .truncate()
-                    .child(control.label.clone()),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .child(self.meter(part, part, hue().text_soft, 8.0)),
-            )
-            .child(
-                div()
-                    .w(px(tap(64.0)))
-                    .flex_none()
-                    .text_right()
-                    .child(shown(&control.kind, value)),
-            );
-        Some(line.into_any_element())
     }
 
     /// Transmitting: whether it is allowed, what is being sent, and the keys for it.
@@ -396,198 +334,6 @@ impl Station {
             false => format!("About to send: {}", now.what),
         };
         Some(format!("{what} {time}").trim().to_string())
-    }
-
-    /// All controls of the connected radio, one below the other.
-    pub fn transceiver_controls(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let status = &self.transceiver.status;
-        let portrait = &status.portrait;
-        let above = |text: &'static str| {
-            dim(text)
-                .flex_none()
-                .pt(px(6.0))
-                .text_size(px(small()))
-                .into_any_element()
-        };
-        let chips = |all: Vec<Stateful<Div>>| {
-            row()
-                .flex_none()
-                .flex_wrap()
-                .gap(px(6.0))
-                .children(all)
-                .into_any_element()
-        };
-        if status.connection != Connection::Connected || !self.is_on(SWITCH) {
-            return Vec::new();
-        }
-        let mut all = Vec::new();
-        if portrait.keys {
-            all.push(above("Transmitting"));
-            all.push(chips(self.sending_keys(cx)));
-            all.extend(self.over_words().map(|w| dim(w).into_any_element()));
-        }
-        let known = |control: &Control| Some((control.clone(), *status.values.get(&control.name)?));
-        let known: Vec<(Control, f64)> = portrait.controls.iter().filter_map(known).collect();
-        let meters: Vec<_> = known
-            .iter()
-            .filter_map(|(c, v)| self.meter_line(c, *v))
-            .collect();
-        if !meters.is_empty() {
-            all.push(above("Meters"));
-            all.extend(meters);
-        }
-        if !portrait.modes.is_empty() {
-            let now = status.mode.as_ref().map(|m| m.name.as_str());
-            let modes = portrait.modes.iter().map(|mode| {
-                let name = mode.clone();
-                button(
-                    SharedString::from(format!("radio mode {name}")),
-                    name.clone(),
-                    now == Some(&name),
-                )
-                .on_click(Self::act(cx, move |s| {
-                    let done = s.set_transceiver_mode(&name);
-                    s.or_say(done);
-                }))
-            });
-            let modes = modes.collect();
-            all.push(above("Modes of the radio"));
-            all.push(chips(modes));
-        }
-        let press = |control: &Control, on: bool, to: f64, cx: &mut Context<Self>| {
-            let name = control.name.clone();
-            button(
-                SharedString::from(format!("radio {name}")),
-                control.label.clone(),
-                on,
-            )
-            .on_click(Self::act(cx, move |s| {
-                let done = s.set_transceiver_control(&name, to);
-                s.or_say(done);
-            }))
-        };
-        let is = |kind: fn(&Kind) -> bool| {
-            let fits = move |k: &&(Control, f64)| kind(&k.0.kind) && k.0.settable;
-            known.iter().filter(fits).collect::<Vec<_>>()
-        };
-        let switches: Vec<_> = is(|k| *k == Kind::Switch)
-            .into_iter()
-            .map(|(c, v)| press(c, *v > 0.0, 1.0 - v.min(1.0), cx))
-            .collect();
-        if !switches.is_empty() {
-            all.push(above("Switches of the radio"));
-            all.push(chips(switches));
-        }
-        // Nobody can read an action.
-        let actions = portrait.controls.iter().filter(|c| c.kind == Kind::Action);
-        let actions: Vec<_> = actions.map(|c| press(c, false, 1.0, cx)).collect();
-        if !actions.is_empty() {
-            all.push(above("Once"));
-            all.push(chips(actions));
-        }
-        let lines: Vec<_> = known
-            .iter()
-            .filter(|(c, _)| {
-                c.name != "a"
-                    && matches!(
-                        c.kind,
-                        Kind::Level { .. } | Kind::Choice(_) | Kind::Frequency
-                    )
-            })
-            .map(|(c, v)| self.control_line(c, *v, cx))
-            .collect();
-        if !lines.is_empty() {
-            all.push(above("Values of the radio"));
-            all.extend(lines);
-        }
-        if portrait.raw {
-            all.push(above("Commands and macros"));
-            all.extend(self.command_parts(cx));
-        }
-        all
-    }
-
-    /// Named commands, and a line for others.
-    fn command_parts(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let mut parts = Vec::new();
-        let macros = self.macros();
-        if !macros.is_empty() {
-            let buttons = macros.into_iter().map(|(name, _)| {
-                button(
-                    SharedString::from(format!("macro {name}")),
-                    name.clone(),
-                    false,
-                )
-                .on_click(Self::act(cx, move |s| {
-                    let done = s.run_macro(&name);
-                    s.or_say(done);
-                }))
-            });
-            let buttons: Vec<_> = buttons.collect();
-            parts.push(
-                row()
-                    .flex_none()
-                    .flex_wrap()
-                    .gap(px(6.0))
-                    .children(buttons)
-                    .into_any_element(),
-            );
-        }
-        let press = |label: &'static str, run: fn(&mut Self), cx: &mut Context<Self>| {
-            button(label, label, false).on_click(Self::act(cx, run))
-        };
-        parts.push(self.field(COMMAND, "Command", cx).into_any_element());
-        parts.push(
-            self.field(MACRO_NAME, "Name, to keep it", cx)
-                .into_any_element(),
-        );
-        parts.push(
-            row()
-                .flex_none()
-                .gap(px(6.0))
-                .child(press(
-                    "Send command",
-                    |s| {
-                        let command = s.text(COMMAND).to_string();
-                        let done = s.command_transceiver(&command);
-                        s.or_say(done);
-                    },
-                    cx,
-                ))
-                .child(press(
-                    "Keep macro",
-                    |s| {
-                        let name = s.text(MACRO_NAME).to_string();
-                        let command = s.text(COMMAND).to_string();
-                        let done = match command.trim().is_empty() {
-                            true => Err("Type the command first".into()),
-                            false => s.save_macro(&name, &command),
-                        };
-                        s.or_say(done);
-                    },
-                    cx,
-                ))
-                .child(press(
-                    "Forget macro",
-                    |s| {
-                        let name = s.text(MACRO_NAME).to_string();
-                        let done = s.save_macro(&name, "");
-                        s.or_say(done);
-                    },
-                    cx,
-                ))
-                .into_any_element(),
-        );
-        if let Some(words) = self.transceiver.asked.words() {
-            parts.push(
-                div()
-                    .flex_none()
-                    .text_color(rgb(hue().text_soft))
-                    .child(words)
-                    .into_any_element(),
-            );
-        }
-        parts
     }
 
     /// Everything about it, for other programs.

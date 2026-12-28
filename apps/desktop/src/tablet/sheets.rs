@@ -457,6 +457,11 @@ impl Station {
             .child(columns(3, entries))
             .children(self.transceiver_parts(cx))
             .child(
+                chip("transceiver", format!("Transceiver {MORE}"), false)
+                    .h(px(tight(44.0)))
+                    .on_click(Self::act(cx, Self::open_transceiver)),
+            )
+            .child(
                 chip("rotator", format!("Antenna rotator {MORE}"), false)
                     .h(px(tight(44.0)))
                     .on_click(Self::act(cx, |s| s.tablet.open(Sheet::Rotator))),
