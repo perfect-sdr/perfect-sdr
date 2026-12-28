@@ -27,7 +27,7 @@ const OLD: f64 = 3.0 * HOUR;
 
 /// What the Propagation screen shows.
 pub const VIEW: &str = "Propagation view";
-pub const VIEWS: [&str; 1] = ["Map"];
+pub const VIEWS: [&str; 5] = ["Map", "Forecast", "Sun", "Broadcast", "Beacons"];
 
 /// Pages for the browser. Their data must not be copied, or there is no way to load it.
 pub const PAGES: [(&str, &str); 9] = [
