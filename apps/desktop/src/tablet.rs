@@ -100,7 +100,7 @@ fn entry_height_on_desk(room: f32, entries: usize, callsign: bool) -> f32 {
     if callsign {
         rest += CALLSIGN_HEIGHT + ENTRY_GAP;
     }
-    ((room - rest) / entries).floor().clamp(40.0, 56.0)
+    ((room - rest) / entries).floor().clamp(36.0, 56.0)
 }
 
 /// Height of the line above each screen.
@@ -755,7 +755,8 @@ impl Station {
                 .h(px(height))
                 .items_center()
                 .justify_center()
-                .gap(px(tight(4.0)))
+                // Picture and name fill the lowest entries.
+                .gap(px(if height < 40.0 { 0.0 } else { tight(4.0) }))
                 .rounded(px(tight(12.0)))
                 .text_size(px(letters(11.5)))
                 .line_height(px(wide(15.0)))
