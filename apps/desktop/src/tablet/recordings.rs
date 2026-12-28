@@ -54,7 +54,7 @@ impl Station {
             .child(
                 pictured("folder", "folder", "Open in Files", false).on_click(Self::act(cx, |s| {
                     // Of the pictures only their own screen opens the folder.
-                    if s.screen == Screen::Sstv {
+                    if matches!(s.screen, Screen::Sstv | Screen::Weather) {
                         s.screen = Screen::Receive;
                     }
                     s.open_recordings = true

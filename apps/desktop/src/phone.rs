@@ -38,6 +38,7 @@ mod sky;
 mod spots;
 pub mod tape;
 pub mod tools;
+mod weather;
 
 use globe::Globe;
 pub use radios::{KINDS, NEW, PORT, shown_address};
@@ -460,6 +461,7 @@ impl Station {
                 Screen::Spots => self.spots_page(cx),
                 Screen::Sstv => self.pictures_page(area, cx),
                 Screen::Ft8 => self.ft8_phone(area, cx),
+                Screen::Weather => self.weather_phone(area, cx),
                 Screen::Transmit => self.test_page(cx),
                 Screen::Propagation => self.air_page(cx),
             },
@@ -553,7 +555,8 @@ impl Station {
         let small = self.editing.is_some();
         match (self.phone.page, self.screen) {
             _ if small => 0.0,
-            (Page::ScanRun, _) | (Page::Home, Screen::Scan | Screen::Sstv | Screen::Ft8) => 66.0,
+            (Page::ScanRun, _)
+            | (Page::Home, Screen::Scan | Screen::Sstv | Screen::Ft8 | Screen::Weather) => 66.0,
             (Page::Home, Screen::Transmit) if self.phone.morse => 66.0,
             (Page::Home, Screen::Transmit) => 84.0,
             (Page::Recordings, _) if self.tape().is_some() => 166.0,

@@ -98,6 +98,7 @@ mod touch;
 mod transceiver;
 mod transmit;
 mod update;
+mod weather;
 mod welcome;
 mod windows;
 mod words;

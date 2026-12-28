@@ -628,6 +628,8 @@ pub enum Screen {
     Sstv,
     /// FT8 and FT4.
     Ft8,
+    /// Pictures of weather satellites.
+    Weather,
     Logbook,
     Cards,
     Awards,
@@ -638,13 +640,14 @@ pub enum Screen {
 }
 
 impl Screen {
-    pub const ALL: [Screen; 12] = [
+    pub const ALL: [Screen; 13] = [
         Screen::Receive,
         Screen::Scan,
         Screen::Satellites,
         Screen::Propagation,
         Screen::Sstv,
         Screen::Ft8,
+        Screen::Weather,
         Screen::Logbook,
         Screen::Cards,
         Screen::Awards,
@@ -661,6 +664,7 @@ impl Screen {
             Screen::Propagation => "Propagation",
             Screen::Sstv => "SSTV",
             Screen::Ft8 => "FT8",
+            Screen::Weather => "Weather",
             Screen::Logbook => "Logbook",
             Screen::Cards => "QSL cards",
             Screen::Awards => "Awards",
@@ -885,6 +889,7 @@ pub struct Station {
     /// A picture of the main window is to be saved.
     pub photo: bool,
     pub pictures: crate::sstv::Pictures,
+    pub weather: crate::weather::WeatherPictures,
     pub ft8: crate::ft8::Ft8,
     /// What is read from data, see `digital.rs`.
     pub digital: crate::digital::Desk,
@@ -1231,6 +1236,7 @@ impl Station {
             photo: false,
             ft8: Default::default(),
             pictures: Default::default(),
+            weather: Default::default(),
             digital: Default::default(),
             outgoing: Default::default(),
             morse_large: false,
@@ -1304,6 +1310,7 @@ impl Station {
                 ("Band", "All"),
                 ("Contact mode", "All"),
                 (crate::ft8::PROTOCOL, "FT8"),
+                (crate::weather::VIEW, crate::weather::VIEWS[0]),
                 (crate::ft8::SHOWN, "All"),
                 (crate::ft8::send::CALL, "All"),
                 ("Card state", "All"),
@@ -1624,6 +1631,7 @@ impl Station {
         if std::mem::take(&mut self.open_recordings) {
             let folder = match self.screen {
                 Screen::Sstv => crate::sstv::folder().unwrap_or_default(),
+                Screen::Weather => crate::weather::folder().unwrap_or_default(),
                 _ => self.recordings_folder(),
             };
             match std::fs::create_dir_all(&folder) {
@@ -1642,6 +1650,7 @@ impl Station {
         self.follow_recordings();
         self.follow_phone();
         self.follow_pictures(cx);
+        self.follow_weather(cx);
         self.follow_ft8();
         self.arrange_windows(cx);
         // Whatever changed, by whichever way, is on the disk within two seconds, also if the app is killed then.
@@ -2328,6 +2337,7 @@ impl Station {
         // Quitting does not drop the engines.
         (0..RECORDINGS.len()).for_each(|i| self.stop_recording(i));
         self.keep_unfinished_pictures(None);
+        self.keep_unfinished_weather(None);
         self.radios.clear();
         self.transceiver.close();
         self.antenna.close();
@@ -2660,6 +2670,7 @@ impl Station {
 
     pub fn disconnect(&mut self, device: usize) {
         self.keep_unfinished_pictures(Some(device));
+        self.keep_unfinished_weather(Some(device));
         self.note_radios();
         if let Some(kept) = self.config.radios.get_mut(device) {
             kept.connected = false;
@@ -2882,7 +2893,7 @@ impl Station {
         let Some(heard) = self.audible(rx.device).filter(|r| r.id != rx.id) else {
             return false;
         };
-        if !matches!(self.place(), Screen::Sstv | Screen::Ft8)
+        if !matches!(self.place(), Screen::Sstv | Screen::Ft8 | Screen::Weather)
             || radio.is_recording()
             || radio.left.is_some()
         {

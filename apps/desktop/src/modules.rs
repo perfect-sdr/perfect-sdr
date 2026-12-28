@@ -104,6 +104,14 @@ pub const MODULES: &[Module] = &[
         help: "Shows FT8 in the menu: reads the short messages of everybody in an FT8 or FT4 channel at once.",
     },
     Module {
+        name: "Weather",
+        switch: "Weather module",
+        picture: "weather",
+        screen: Some(Screen::Weather),
+        about: "Pictures from weather satellites",
+        help: "Shows Weather in the menu: draws the pictures that the weather satellites Meteor-M send while they pass.",
+    },
+    Module {
         name: "Propagation",
         switch: "Propagation module",
         picture: "map",
@@ -164,7 +172,14 @@ pub const GROUPS: &[Group] = &[
         name: "Satellites",
         picture: "sat",
         about: "The space station, weather satellites, QO-100.",
-        has: &["Satellites", "Logbook", "SSTV", "Recordings", "Transmit"],
+        has: &[
+            "Satellites",
+            "Weather",
+            "Logbook",
+            "SSTV",
+            "Recordings",
+            "Transmit",
+        ],
     },
     Group {
         name: "Just listen",

@@ -136,7 +136,7 @@ impl Station {
 
     /// Lets the radio of the selected receiver play that one, unless it is only there for pictures or FT8.
     pub fn play_selected(&mut self) {
-        if !matches!(self.place(), Screen::Sstv | Screen::Ft8)
+        if !matches!(self.place(), Screen::Sstv | Screen::Ft8 | Screen::Weather)
             && let Some(rx) = self.receiver_mut()
         {
             rx.played = next_number();

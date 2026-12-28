@@ -204,7 +204,7 @@ impl Index<usize> for Satellites {
 }
 
 /// Frequencies of the transponders: AMSAT, https://www.amsat.org/live-linear-satellites-2/, February 2026.
-pub static BUILT_IN: [Satellite; 11] = [
+pub static BUILT_IN: [Satellite; 12] = [
     Satellite {
         name: "ISS",
         number: 25544,
@@ -270,6 +270,13 @@ pub static BUILT_IN: [Satellite; 11] = [
     Satellite {
         name: "Meteor-M2 4",
         number: 59051,
+        list: WEATHER,
+        channels: &[channel("Weather picture", 137.9, 0.0, "None", "LRPT")],
+        added: false,
+    },
+    Satellite {
+        name: "Meteor-M2 3",
+        number: 57166,
         list: WEATHER,
         channels: &[channel("Weather picture", 137.9, 0.0, "None", "LRPT")],
         added: false,

@@ -1285,6 +1285,7 @@ dim(crate::phone::KINDS)
             "Satellites shown" => &["All", "Amateur", "Weather"],
             "Band" => &["All", "HF", "2 m", "70 cm", "Other"],
             crate::ft8::PROTOCOL => crate::ft8::PROTOCOLS,
+            crate::weather::VIEW => crate::weather::VIEWS,
             crate::ft8::SHOWN => crate::ft8::SHOWN_CHOICES,
             crate::ft8::send::CALL => crate::ft8::send::CALLS,
             "Contact mode" => &["All", "FM", "SSB", "CW"],

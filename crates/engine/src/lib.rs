@@ -23,6 +23,7 @@ mod slots;
 mod telegraph;
 mod transmit;
 mod transponder;
+mod weather;
 
 use std::collections::VecDeque;
 use std::path::PathBuf;
@@ -57,6 +58,10 @@ pub use perfect_sdr_dsp::digital::{
 };
 pub use perfect_sdr_dsp::ft8;
 pub use perfect_sdr_dsp::identify::{Finding, Guess, Kind as SignalKind, LEAST_SNR};
+pub use perfect_sdr_dsp::lrpt::{
+    Channel as WeatherChannel, Drawn, Picture as WeatherPicture, State as WeatherState,
+    View as WeatherView, WIDTH as WEATHER_WIDTH, make as made_up_weather,
+};
 pub use perfect_sdr_dsp::morse::Reading as MorseReading;
 pub use perfect_sdr_dsp::packet::{
     Kind as PacketKind, Report as PacketReport, Way as PacketWay, symbol_name,
@@ -90,6 +95,8 @@ pub use slots::{SLOT_ROW, Slot, SlotChannel};
 use telegraph::Telegraph;
 pub use transmit::{Aerial, Message, SendPlan, SendState, SoundFeed, Transmission, Way};
 use transponder::{Lookout, Reception};
+use weather::Watch;
+pub use weather::{Weather, WeatherReading};
 
 /// Sample rates that both the RTL2832U can produce exactly and the filters can divide evenly.
 pub const SAMPLE_RATES: [u32; 3] = [960_000, 1_920_000, 2_400_000];
@@ -357,6 +364,7 @@ enum Command {
     Slots(Option<SlotChannel>),
     Digital(Option<Digital>),
     ClearDigital,
+    Weather(Option<Weather>),
     Examine(Option<(f64, f64)>),
     History(Duration, Duration),
     Rewind(Option<Instant>),
@@ -380,6 +388,8 @@ struct Shared {
     slot_rows: Mutex<VecDeque<SpectrumFrame>>,
     digital: Arc<Mutex<DigitalReading>>,
     digital_plan: Mutex<Option<Digital>>,
+    weather: Arc<weather::Shared>,
+    weather_plan: Mutex<Option<Weather>>,
     transponder: Arc<Mutex<Option<TransponderReport>>>,
     examination: Arc<examine::Shared>,
     tape: Mutex<Option<Tape>>,
@@ -440,6 +450,7 @@ impl Engine {
             slots: None,
             slot_rows: Rows::new(),
             digital: None,
+            weather: None,
             picture_mode: None,
             picture_channel: None,
             picture_demod: None,
@@ -647,6 +658,26 @@ impl Engine {
     /// What [`Engine::set_digital`] has read so far. It stays after the end.
     pub fn digital(&self) -> DigitalReading {
         lock(&self.shared.digital).clone()
+    }
+
+    /// Receives the pictures of a weather satellite in the band. `None` ends that.
+    pub fn set_weather(&self, weather: Option<Weather>) {
+        // An interface may send it all the time.
+        let mut sent = lock(&self.shared.weather_plan);
+        if *sent != weather {
+            *sent = weather;
+            self.send(Command::Weather(weather));
+        }
+    }
+
+    /// The picture that grows now, or the last one.
+    pub fn weather(&self) -> WeatherReading {
+        self.shared.weather.now()
+    }
+
+    /// The pictures whose satellites are gone since the last call, with their numbers.
+    pub fn take_weather(&self) -> Vec<(u64, WeatherPicture)> {
+        self.shared.weather.take_finished()
     }
 
     /// Forgets the text and the packets of [`Engine::digital`].
@@ -958,6 +989,8 @@ struct Worker {
     /// Its waterfall.
     slot_rows: Rows,
     digital: Option<Reader>,
+    /// Looks for the pictures of weather satellites.
+    weather: Option<Watch>,
     picture_mode: Option<PictureMode>,
     /// `None` looks for pictures in what is heard.
     picture_channel: Option<PictureChannel>,
@@ -1032,6 +1065,9 @@ impl Worker {
                 self.telegraph.give(telegraph::Order::End);
                 if let Some(digital) = &mut self.digital {
                     digital.end();
+                }
+                if let Some(weather) = &self.weather {
+                    weather.end();
                 }
                 self.examiner = None;
                 self.session = None;
@@ -1136,6 +1172,11 @@ impl Worker {
             Command::ClearDigital => match &mut self.digital {
                 Some(digital) => digital.clear(),
                 None => *lock(&self.shared.digital) = DigitalReading::default(),
+            },
+            Command::Weather(None) => self.weather = None,
+            Command::Weather(Some(plan)) => match &mut self.weather {
+                Some(weather) => weather.set(plan),
+                None => self.weather = Some(Watch::start(plan, self.shared.weather.clone())),
             },
             Command::Transponder(beacon) => self.beacon = beacon,
             Command::Examine(part) => {
@@ -1417,7 +1458,8 @@ impl Worker {
         let hold = self.sound_file.is_some()
             || self.signal_folder.is_some()
             || self.shared.channels.record()
-            || self.shared.pictures.now().is_some();
+            || self.shared.pictures.now().is_some()
+            || self.weather.is_some() && self.shared.weather.now().state.locked;
         let rate = self.settings.sample_rate;
         if let Some(rate) = self.pace.second(delivery, (rate, &rates), highest, hold) {
             self.fresh_starts = FRESH_STARTS;
@@ -1586,6 +1628,11 @@ impl Worker {
             let settings = &self.settings;
             let (rate, center) = (settings.sample_rate, settings.center);
             digital.give(samples, rate, center, settings.frequency);
+        }
+        if let Some(weather) = self.weather.as_mut().filter(|_| !settling) {
+            let settings = &self.settings;
+            let (rate, center) = (settings.sample_rate, settings.center);
+            weather.give(samples, rate, center, settings.received());
         }
         let (watched, mode) = self.watched();
         let sound = match (&mut self.picture_demod, self.picture_channel) {

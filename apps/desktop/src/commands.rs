@@ -197,7 +197,7 @@ const TOOLS: &[Tool] = &[
             (
                 "screen",
                 "string",
-                "Do it for this screen instead of the open one: Receive, Scan, Satellites, Propagation, SSTV, FT8, Logbook, DX spots or Transmit",
+                "Do it for this screen instead of the open one: Receive, Scan, Satellites, Propagation, SSTV, FT8, Weather, Logbook, DX spots or Transmit",
             ),
             ("action", "string", "add, close or set (default)"),
             ("radio", "string", "For add: id of the radio"),
@@ -239,7 +239,7 @@ const TOOLS: &[Tool] = &[
             (
                 "screen",
                 "string",
-                "Receive, Scan, Satellites, Propagation, SSTV, FT8, Logbook, QSL cards, DX spots, Awards or Transmit. On a computer Transmit is a part of \
+                "Receive, Scan, Satellites, Propagation, SSTV, FT8, Weather, Logbook, QSL cards, DX spots, Awards or Transmit. On a computer Transmit is a part of \
                  Receive; the switches Controls, Log part and Transmit part open and close its parts",
             ),
             (
@@ -742,6 +742,36 @@ const TOOLS: &[Tool] = &[
                 "Sends a picture: the path of a JPEG or PNG file or the name of a saved one, in the mode of the option Send \
                  pictures in, with the text Words on pictures. It stays a test in a recording until a person has switched on \
                  \"Send on the air\" or \"Allow transmitting\". The answer has the state and no picture; digital with stop ends it",
+            ),
+        ],
+    ),
+    tool(
+        "weather",
+        false,
+        "The picture that a weather satellite, Meteor-M2 3 or Meteor-M2 4, sends now or sent last, with the state of the \
+         reception, or a saved one. Every radio with a receiver near 137.9 or 137.1 MHz looks for it, whatever screen is \
+         open. frequency_hz tunes the receiver of the Weather screen there. A pass takes about ten minutes, next_pass \
+         says when. Afterwards the picture is saved in every view.",
+        &[
+            (
+                "frequency_hz",
+                "number",
+                "Go there first. 137900000 is usual, 137100000 the reserve",
+            ),
+            (
+                "view",
+                "string",
+                "How the current one is shown, one of views in the answer",
+            ),
+            (
+                "picture",
+                "string",
+                "current (default) or the name of a saved one, from saved_pictures in the answer",
+            ),
+            (
+                "save",
+                "boolean",
+                "Save the current one now, even if it is not complete",
             ),
         ],
     ),
@@ -1364,7 +1394,8 @@ const CHANGED_CONTACT: &[(&str, &str, &str)] = contact_arguments!(
 );
 
 /// The switches that are off at the start; [`ON`] has the others.
-const OFF: [&str; 50] = [
+const OFF: [&str; 51] = [
+    crate::weather::TURN,
     crate::tailscale::ON,
     crate::sharing::ON,
     crate::sharing::MAY_SEND,
@@ -1611,6 +1642,15 @@ pub fn run(
                 let (file, state) = s.at(At::On(Screen::Sstv), |s| {
                     s.picture_file(picture.as_deref(), radio, save)
                 })?;
+                return Ok(Outcome::Image(file, state));
+            }
+            if tool == "weather" {
+                let (file, state) = s.weather_command(
+                    given.number("frequency_hz")?,
+                    given.text("view")?.as_deref(),
+                    given.text("picture")?.as_deref(),
+                    given.truth("save")?.unwrap_or(false),
+                )?;
                 return Ok(Outcome::Image(file, state));
             }
             if tool == "sound" {
@@ -3075,6 +3115,7 @@ impl Station {
             "sending_text": self.outgoing_state(),
             "sending_picture": self.picture_sending_state(),
             "ft8": self.ft8_state(),
+            "weather": self.weather_state(),
             "transceiver": self.transceiver_state(),
             "rotator": self.rotator_state(),
             "screen": self.screen.label(),
@@ -3214,6 +3255,7 @@ impl Station {
             "contacts_in_logbook": self.contacts.len(),
             "latest_contacts": contacts,
             "saved_pictures": self.saved_pictures(),
+            "saved_weather_pictures": self.saved_weather(),
             "logbook_problem": self.records.problem(),
             "passes": passes,
             "satellites": satellites,
@@ -3455,6 +3497,7 @@ mod tests {
             include_str!("scan.rs"),
             include_str!("sstv.rs"),
             include_str!("ft8.rs"),
+            include_str!("weather.rs"),
             include_str!("talk.rs"),
         ]
         .concat();

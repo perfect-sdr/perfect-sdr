@@ -95,6 +95,12 @@ impl Station {
                     "Short messages from far away",
                 ),
                 (
+                    Screen::Weather,
+                    "weather",
+                    "Weather",
+                    "Pictures from weather satellites",
+                ),
+                (
                     Screen::Propagation,
                     "map",
                     "Propagation",

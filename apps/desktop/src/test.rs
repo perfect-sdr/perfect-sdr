@@ -26,6 +26,7 @@ mod spots;
 mod sync;
 mod tools;
 mod transceiver;
+mod weather;
 mod welcome;
 
 use std::cell::{Cell, RefCell};

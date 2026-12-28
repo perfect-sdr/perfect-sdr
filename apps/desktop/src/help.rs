@@ -1316,7 +1316,7 @@ const TEXTS: &[(&str, &str)] = &[
     ),
     (
         "List of weather satellites",
-        "Meteor-M2 4, which sends weather pictures. The app can record them but not draw them.",
+        "Meteor-M2 3 and Meteor-M2 4. The Weather screen draws the pictures they send.",
     ),
     (
         "List of space stations",
@@ -1429,6 +1429,7 @@ pub fn text(key: &str) -> &'static str {
         .chain(crate::rotor::HELP)
         .chain(crate::cluster::HELP)
         .chain(crate::ft8::HELP)
+        .chain(crate::weather::HELP)
         .chain(crate::ft8::send::HELP)
         .chain(crate::online_logs::HELP)
         .chain(crate::log_tools::HELP)

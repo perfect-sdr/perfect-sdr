@@ -219,7 +219,7 @@ impl Module {
             ],
             Screen::Scan => &[Module::Panorama, Module::Found, Module::ScanControls],
             Screen::Sstv => &[Module::Picture],
-            Screen::Ft8 => &[],
+            Screen::Ft8 | Screen::Weather => &[],
             Screen::Logbook => &[Module::Card, Module::ContactMap],
             Screen::Cards | Screen::Awards | Screen::Online => &[],
             Screen::Transmit => &[],

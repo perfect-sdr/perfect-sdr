@@ -30,6 +30,7 @@ mod settings;
 mod sheets;
 mod spots;
 mod tools;
+mod weather_page;
 mod welcome;
 
 use std::sync::OnceLock;
@@ -580,6 +581,7 @@ impl Station {
             (None, Screen::Spots) => self.spots_wide(cx),
             (None, Screen::Sstv) => self.sstv_page(cx),
             (None, Screen::Ft8) => self.ft8_page(cx),
+            (None, Screen::Weather) => self.weather_page(cx),
             (None, Screen::Propagation) => self.propagation_page(cx),
             (None, Screen::Transmit) => self.transmit_page(cx),
         };
