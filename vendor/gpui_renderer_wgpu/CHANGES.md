@@ -1,11 +1,13 @@
 # Changes to gpui_renderer_wgpu 0.3.0
 
 A copy of [gpui_renderer_wgpu](https://crates.io/crates/gpui_renderer_wgpu) 0.3.0, Apache License 2.0 (`LICENSE-APACHE`).
-Changed for Perfect SDR, because GPUI has no way to take a picture of a window on Linux:
+Changed for Perfect SDR, because GPUI has no way to take a picture of a window on Linux and draws wrongly on a Raspberry Pi:
 
 - `src/capture.rs` is new: `picture`.
 - `src/wgpu_renderer.rs`: `WgpuRendererCore::capture`, and its call in `WgpuRenderer::draw`.
 - `src/gpui_renderer_wgpu.rs` exports the above.
+- `src/wgpu_context.rs`: OpenGL instead of Vulkan on the Raspberry Pi 4 and 5 (`is_v3d`), without storage buffers. Tried on a
+  Raspberry Pi 4 with Mesa 25.0.7: Vulkan left out texts, lines and the waterfall in most pictures.
 - Benchmarks and their dependency are left out.
 
 With a new version of GPUI: copy the new crate here and add these parts again, or drop this folder and the

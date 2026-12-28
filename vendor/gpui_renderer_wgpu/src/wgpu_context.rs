@@ -128,6 +128,11 @@ pub struct CompositorGpuHint {
     pub device_id: u32,
 }
 
+/// The graphics chip of the Raspberry Pi 4 and 5. Added for Perfect SDR.
+fn is_v3d(info: &wgpu::AdapterInfo) -> bool {
+    info.name.starts_with("V3D")
+}
+
 impl WgpuContext {
     #[cfg(not(target_family = "wasm"))]
     pub fn new(
@@ -626,9 +631,13 @@ impl WgpuContext {
                 Some(id) if device_known && info.device == id => 0,
                 _ => 1,
             };
+            // Changed for Perfect SDR: this Vulkan driver shows pictures that are not finished, without most of the texts.
+            // OpenGL is right on the same chip, so that comes first.
+            let avoided = info.backend == wgpu::Backend::Vulkan && is_v3d(&info);
             let compositor_match: u8 = match compositor_gpu {
                 Some(hint)
-                    if device_known
+                    if !avoided
+                        && device_known
                         && info.vendor == hint.vendor_id
                         && info.device == hint.device_id =>
                 {
@@ -637,6 +646,7 @@ impl WgpuContext {
                 _ => 1,
             };
             let type_priority: u8 = match info.device_type {
+                _ if avoided => 2,
                 wgpu::DeviceType::DiscreteGpu => 0,
                 wgpu::DeviceType::IntegratedGpu => 1,
                 wgpu::DeviceType::Other => 2,
@@ -644,6 +654,7 @@ impl WgpuContext {
                 wgpu::DeviceType::Cpu => 4,
             };
             let backend_priority: u8 = match info.backend {
+                _ if avoided => 2,
                 wgpu::Backend::Vulkan | wgpu::Backend::Metal | wgpu::Backend::Dx12 => 0,
                 _ => 1,
             };
@@ -747,6 +758,11 @@ impl WgpuContext {
     fn requires_texture_instance_data(adapter: &wgpu::Adapter) -> bool {
         if adapter.get_info().backend != wgpu::Backend::Gl {
             return false;
+        }
+        // Changed for Perfect SDR: this driver has no storage buffers in vertex shaders and says so. wgpu takes that for a
+        // mistake, and the window would stay black.
+        if is_v3d(&adapter.get_info()) {
+            return true;
         }
         !adapter
             .get_downlevel_capabilities()
