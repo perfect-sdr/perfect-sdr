@@ -28,7 +28,9 @@ use crate::rotor;
 use crate::schedule;
 use crate::screen::mhz;
 use crate::search;
+use crate::solar_layers;
 use crate::sound;
+use crate::space_weather;
 use crate::station::*;
 use crate::sync;
 use crate::theme::*;
@@ -242,7 +244,16 @@ fn all_items(page: &str, way: &str) -> Vec<(&'static str, Item)> {
                     Some(("Load now", Station::update_propagation))
                 }),
             ),
+            (space_weather::LINE, Check),
+            ("Tell me when", Heading),
+            (space_weather::OPENS, Check),
+            (space_weather::BAND, Options),
+            (space_weather::STORM, Check),
+            (space_weather::BLACKOUT, Check),
+            (space_weather::AURORA, Check),
             ("Map", Heading),
+            (solar_layers::AURORA, Check),
+            (solar_layers::ABSORPTION, Check),
             ("Map band", Options),
             ("Heard paths", Check),
             ("Beacons", Check),
@@ -944,7 +955,8 @@ dim(crate::phone::KINDS)
                  stay on this device until you switch on sync or share a logbook."
             }
             ("Propagation", _) => {
-                "By itself loads from NOAA and wspr.live while the screen is open. Your location is not sent."
+                "By itself loads a few KB of numbers from NOAA every half hour, and the rest from there and from wspr.live while \
+                 something shows it or an alarm needs it. Your location is not sent."
             }
             ("Satellites", _) => {
                 "Reminds you of the satellite you follow and of all passes that will be recorded, also on the desktop."
@@ -1215,6 +1227,8 @@ dim(crate::phone::KINDS)
             "Theme" => return themes::names(),
             words::CHOICE => &words::CHOICES,
             crate::units::DISTANCES => &crate::units::UNITS,
+            crate::sun_charts::SPAN => &crate::sun_charts::SPANS,
+            crate::space_weather::BAND => return BANDS.iter().map(|b| b.name).collect(),
             crate::world::FACE => &crate::world::FACES,
             cards::DESIGN => {
                 let name = |d: std::sync::Arc<card::Design>| themes::keep(&d.name);

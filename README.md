@@ -328,10 +328,16 @@ broadcast bands, the sun and the magnetic field, and which of the 18 beacons of 
 work without internet; those on 24.930 and 28.200 MHz can be heard with any RTL-SDR, the other three with one made for shortwave.
 
 Reception reports of [WSPR](https://en.wikipedia.org/wiki/WSPR_(amateur_radio_software)) come from [wspr.live](https://wspr.live), space weather
-from [NOAA](https://www.swpc.noaa.gov), every half hour while the screen is open, or only with Refresh, as chosen in Settings, Propagation.
+from [NOAA](https://www.swpc.noaa.gov), every half hour, or only with Refresh, as chosen in Settings, Propagation. While the screen is closed only the few numbers of the
+sun and the magnetic field are loaded.
 Your location is not sent: everybody asks for the whole world, and the app picks out what is around you. Good, fair and poor
 are our own estimate from how many parts of the world were reached. **wspr.live does not allow commercial use**, so
 whoever sells an app made from this one needs another source.
+
+The view **Sun** has the last 30 days (solar flux, sunspots, their area, new regions, A index and Kp), the X-rays with the last flare,
+the solar wind, and the solar cycle since 1749 with its forecast. The map can show aurora and where shortwave is absorbed. Below
+Listen and the logbook a line has the numbers of now and the next sunrise or sunset at your place. **Tell me when** in Settings, Propagation
+gives a message when a band opens, a magnetic storm or a radio blackout begins, or aurora is possible at your place.
 
 ### Handheld radios
 

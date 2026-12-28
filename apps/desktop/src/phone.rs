@@ -22,6 +22,7 @@ use crate::windows::{Inside, Module};
 use crate::words::prelude::*;
 
 mod air;
+mod air_sun;
 mod awards;
 mod countries;
 mod ft8;

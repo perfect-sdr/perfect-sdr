@@ -746,12 +746,19 @@ pub const FORM: [&str; 12] = [
 pub const SENT_MHZ: &str = "Sent on MHz";
 
 /// Switches that are on at the start.
-pub const ON: [&str; 39] = [
+pub const ON: [&str; 46] = [
     crate::log_table::DETAILS,
     crate::log_import::PLACES,
     crate::log_form::SOLAR,
     crate::log_form::MINE,
     crate::log_form::PLACES,
+    crate::space_weather::LINE,
+    crate::sun_charts::ROWS[0].1,
+    crate::sun_charts::ROWS[1].1,
+    crate::sun_charts::ROWS[2].1,
+    crate::sun_charts::ROWS[3].1,
+    crate::sun_charts::ROWS[4].1,
+    crate::sun_charts::ROWS[5].1,
     crate::ft8::send::LOG,
     crate::lookup::ITSELF,
     crate::forward::ADDS,
@@ -1278,6 +1285,8 @@ impl Station {
                 ("Propagation data", "By itself"),
                 ("Map band", "20 m"),
                 (crate::propagation::VIEW, "Map"),
+                (crate::space_weather::BAND, "10 m"),
+                (crate::sun_charts::SPAN, crate::sun_charts::SPANS[0]),
                 (crate::world::FACE, crate::world::FACES[0]),
                 (passes::REMIND, "10 min"),
                 (passes::RECORD_AS, "Sound"),

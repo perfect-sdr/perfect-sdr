@@ -427,7 +427,11 @@ impl Station {
             .child(div().px(px(SIDES)).child(self.label(label, key, cx)))
             // So many could not be seen side by side, and perhaps not the chosen one either.
             .child(match chips.len() {
-                8.. => div().id(key).child(chip_grid(chips, 4)).into_any_element(),
+                // Another option may have the same choices.
+                8.. => div()
+                    .id(SharedString::from(format!("choices {key}")))
+                    .child(chip_grid(chips, 4))
+                    .into_any_element(),
                 _ => strip(key, chips).into_any_element(),
             })
             .into_any_element()
@@ -473,7 +477,9 @@ impl Station {
         value: impl Into<SharedString>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        entry(help)
+        let name = name.into();
+        // Several without a help text would have the same name.
+        entry(SharedString::from(format!("{help} {name}")))
             .cursor_default()
             .child(self.label(name, help, cx).flex_1())
             .child(

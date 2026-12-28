@@ -675,8 +675,12 @@ impl Station {
     }
 
     pub(super) fn propagation_map_sheet(&self, cx: &mut Context<Self>) -> Div {
+        let layers = [crate::solar_layers::AURORA, crate::solar_layers::ABSORPTION];
         let switches = ["Heard paths", "Beacons", "Night", "Names"]
-            .map(|name| self.switch_row(name, name, cx));
+            .into_iter()
+            .chain(layers)
+            .map(|name| self.switch_row(name, name, cx))
+            .collect::<Vec<_>>();
         column()
             .child(headline("On the map"))
             .child(column().children(switches))

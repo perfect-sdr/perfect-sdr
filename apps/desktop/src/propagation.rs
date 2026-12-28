@@ -3,12 +3,17 @@
 //! The Propagation screen: is it worth listening on shortwave now, or is it the radio? The calculations are in
 //! `perfect_sdr_propagation`, the files come from [`crate::propagation_data`].
 
+use std::rc::Rc;
+
 use gpui::{Context, Div, TextAlign, div, px, rgb, rgba};
 use perfect_sdr_propagation::beacons::{self, BEACONS, FREQUENCIES};
+use perfect_sdr_propagation::cycle::{self, Expected, Month};
+use perfect_sdr_propagation::flares::{self, Flare};
+use perfect_sdr_propagation::grid::{self, Grid};
 use perfect_sdr_propagation::reports::{
     BANDS, BROADCAST, Condition, HOURS, History, Openings, Reports,
 };
-use perfect_sdr_propagation::space::{self, Kp, Scales, Sun};
+use perfect_sdr_propagation::space::{self, Field, Kp, Scales, Sun, Wind};
 use perfect_sdr_propagation::{Point, distance, verdict, way};
 
 use crate::draw::{Brush, drawing, section};
@@ -53,7 +58,22 @@ pub struct Propagation {
     reports: Reports,
     pub history: History,
     /// When each of [`File::ALL`] was loaded.
-    loaded: [Option<f64>; 5],
+    loaded: [Option<f64>; File::ALL.len()],
+    /// Which of them were looked for on the disk. The large ones only when they are needed.
+    looked: [bool; File::ALL.len()],
+    days: Vec<Field>,
+    pub cycle: Vec<Month>,
+    pub expected: Vec<Expected>,
+    /// X-rays of three days, and of the last hours.
+    xrays: [Vec<(f64, f64)>; 2],
+    flare: Option<Flare>,
+    wind: Wind,
+    aurora: Option<Rc<Grid>>,
+    absorption: Option<Rc<Grid>>,
+    /// What is being loaded.
+    asked: Vec<File>,
+    /// What the alarms have already told.
+    pub told: crate::space_weather::Told,
     openings: Option<Openings>,
     home: Option<Point>,
     download: Option<Download>,
@@ -72,19 +92,34 @@ impl Propagation {
             sun: Vec::new(),
             reports: Reports::default(),
             history: History::default(),
-            loaded: [None; 5],
+            loaded: [None; File::ALL.len()],
+            looked: [false; File::ALL.len()],
+            days: Vec::new(),
+            cycle: Vec::new(),
+            expected: Vec::new(),
+            xrays: Default::default(),
+            flare: None,
+            wind: Wind::default(),
+            aurora: None,
+            absorption: None,
+            asked: Vec::new(),
+            told: Default::default(),
             openings: None,
             home: None,
             download: None,
             failed: 0.0,
             open: None,
         };
-        new.read();
+        new.read(&File::BANDS);
         new
     }
 
-    fn read(&mut self) {
+    fn read(&mut self, files: &[File]) {
         for (i, file) in File::ALL.into_iter().enumerate() {
+            if !files.contains(&file) {
+                continue;
+            }
+            self.looked[i] = true;
             let Some((text, time)) = propagation_data::kept(file) else {
                 continue;
             };
@@ -101,6 +136,22 @@ impl Propagation {
                     self.home = None;
                 }
                 File::History => self.history = History::read(&text),
+                File::Days => self.days = space::read_field(&text),
+                File::Cycle => self.cycle = cycle::read_observed(&text),
+                File::Expected => self.expected = cycle::read_expected(&text),
+                File::Xrays => self.xrays[0] = flares::read(&text),
+                File::XraysNow => self.xrays[1] = flares::read(&text),
+                File::Flare => self.flare = flares::read_flare(&text),
+                File::Wind => self.wind.speed = space::read_wind(&text, "").speed,
+                File::WindField => {
+                    let speed = self.wind.speed;
+                    self.wind = Wind {
+                        speed,
+                        ..space::read_wind("", &text)
+                    };
+                }
+                File::Aurora => self.aurora = grid::read_aurora(&text).map(Rc::new),
+                File::Absorption => self.absorption = grid::read_absorption(&text).map(Rc::new),
             }
         }
     }
@@ -118,28 +169,38 @@ impl Propagation {
     }
 
     /// Loads what is old by now. Returns whether there was anything.
-    fn load(&mut self, now: f64) -> bool {
+    fn load(&mut self, now: f64, files: &[File]) -> bool {
+        let new: Vec<File> = File::ALL
+            .into_iter()
+            .enumerate()
+            .filter(|(i, f)| !self.looked[*i] && files.contains(f))
+            .map(|(_, f)| f)
+            .collect();
+        self.read(&new);
         let due: Vec<File> = File::ALL
             .into_iter()
-            .filter(|f| self.age(*f, now) > f.lasts())
+            .filter(|f| files.contains(f) && self.age(*f, now) > f.lasts())
             .collect();
         if !due.is_empty() && self.download.is_none() {
+            self.asked = due.clone();
             self.download = Some(Download::start(due));
         }
         self.download.is_some()
     }
 
-    fn follow(&mut self, now: f64, wanted: bool) -> Option<Result<(), String>> {
+    /// Takes over what was loaded, and loads what is old of the wanted files.
+    fn follow(&mut self, now: f64, wanted: &[File]) -> Option<Result<(), String>> {
         let news = self.download.as_ref().and_then(Download::finished);
         if let Some(result) = &news {
             self.download = None;
-            self.read();
+            let asked = std::mem::take(&mut self.asked);
+            self.read(&asked);
             if result.is_err() {
                 self.failed = now;
             }
         }
-        if wanted && !(0.0..PAUSE).contains(&(now - self.failed)) {
-            self.load(now);
+        if !wanted.is_empty() && !(0.0..PAUSE).contains(&(now - self.failed)) {
+            self.load(now, wanted);
         }
         news
     }
@@ -179,13 +240,69 @@ impl Propagation {
         )
     }
 
+    /// The sun of the last 30 days, the oldest first.
+    pub fn sun(&self) -> &[Sun] {
+        &self.sun
+    }
+
+    /// The magnetic field of the last 30 days, the oldest first.
+    pub fn days(&self) -> &[Field] {
+        &self.days
+    }
+
+    /// The A index of today so far, or of yesterday.
+    pub fn a_now(&self, now: f64) -> Option<f64> {
+        let mut days = self.days.iter().rev();
+        days.find_map(|d| d.a.filter(|_| now - d.time < 48.0 * HOUR))
+    }
+
+    /// X-rays of the last days, the oldest first.
+    pub fn xrays(&self) -> Vec<(f64, f64)> {
+        flares::joined(&self.xrays[0], &self.xrays[1])
+    }
+
+    /// The X-rays of the last minutes in W/m².
+    pub fn xray_now(&self, now: f64) -> Option<f64> {
+        let last = self.xrays.iter().filter_map(|x| x.last());
+        let last = last.max_by(|a, b| a.0.total_cmp(&b.0))?;
+        (now - last.0 < HOUR).then_some(last.1)
+    }
+
+    pub fn flare(&self) -> Option<&Flare> {
+        self.flare.as_ref()
+    }
+
+    /// The wind of the sun, if it was measured within the last hour.
+    pub fn wind(&self, now: f64) -> Wind {
+        match self
+            .age(File::Wind, now)
+            .min(self.age(File::WindField, now))
+            < HOUR
+        {
+            true => self.wind,
+            false => Wind::default(),
+        }
+    }
+
+    /// How likely aurora is in percent, if that is recent.
+    pub fn aurora(&self, now: f64) -> Option<Rc<Grid>> {
+        self.aurora.clone().filter(|g| (now - g.time).abs() < OLD)
+    }
+
+    /// Up to how many MHz shortwave is weakened, if that is recent.
+    pub fn absorption(&self, now: f64) -> Option<Rc<Grid>> {
+        self.absorption
+            .clone()
+            .filter(|g| (now - g.time).abs() < OLD)
+    }
+
     /// When the reports and the values of NOAA were loaded.
     pub fn times(&self) -> [Option<f64>; 2] {
         [self.loaded[3], self.loaded[1].or(self.loaded[0])]
     }
 }
 
-fn head(title: Div, note: impl Into<gpui::SharedString>) -> Div {
+pub fn head(title: Div, note: impl Into<gpui::SharedString>) -> Div {
     row()
         .flex_none()
         .h(px(28.0))
@@ -256,14 +373,17 @@ impl Station {
         if !self.ticks.is_multiple_of(20) {
             return;
         }
-        let shown = self.screen == Screen::Propagation
-            || Module::of(Screen::Propagation)
-                .iter()
-                .any(|m| self.is_out(*m));
-        let wanted = shown && self.option("Propagation data") == "By itself";
-        if let Some(Err(e)) = self.propagation.follow(now(), wanted) {
+        let shown = self.shows_propagation();
+        let wanted = match self.option("Propagation data") == "By itself" {
+            true => self.wanted_files(),
+            false => Vec::new(),
+        };
+        if let Some(Err(e)) = self.propagation.follow(now(), &wanted) {
             log::warn!(target: "propagation", "{e}");
-            self.say(format!("Propagation data: {e}"));
+            // In the background nobody waits for it.
+            if shown {
+                self.say(format!("Propagation data: {e}"));
+            }
         }
         let home = self.home_point();
         if self.propagation.home != home {
@@ -274,6 +394,7 @@ impl Station {
                 .filter(|_| !self.propagation.reports.is_empty())
                 .map(|h| self.propagation.reports.around(&h));
         }
+        self.tell_of_the_sun();
     }
 
     /// How old the newest data is.
@@ -286,7 +407,7 @@ impl Station {
     }
 
     pub fn update_propagation(&mut self) {
-        let text = if self.propagation.load(now()) {
+        let text = if self.propagation.load(now(), &self.wanted_files()) {
             "Loading the propagation data"
         } else {
             "The propagation data is less than half an hour old"
@@ -491,7 +612,7 @@ impl Station {
 
     /// Below the map: sun and magnetic field in short.
     /// The sun and the magnetic field in a few numbers.
-    pub fn space_facts(&self) -> [(&'static str, String); 6] {
+    pub fn space_facts(&self) -> [(&'static str, String); 9] {
         let time = now();
         let p = &self.propagation;
         let (flux, spots) = p.sun_now(time);
@@ -499,20 +620,26 @@ impl Station {
         let whole = |v: Option<f64>| v.map_or_else(unknown, |v| format!("{v:.0}"));
         let one = |v: Option<f64>| v.map_or_else(unknown, |v| format!("{v:.1}"));
         let kp = p.kp_now(time);
-        let blackout = p.scales(time).map_or_else(unknown, |s| match s.blackout {
-            0 => "None".into(),
-            n => format!("R{n} of 5"),
-        });
+        let scales = p.scales(time);
+        let scale = |letter: char, pick: fn(Scales) -> u8| {
+            scales.map_or_else(unknown, |s| match pick(s) {
+                0 => "None".into(),
+                n => format!("{letter}{n} of 5"),
+            })
+        };
         [
             ("Solar flux", whole(flux)),
             ("Sunspots", whole(spots)),
+            ("A index", whole(p.a_now(time))),
             ("Kp", one(kp)),
             (
                 "Magnetic field",
                 kp.map_or_else(unknown, |k| space::field(k).into()),
             ),
             ("Next 24 h up to", one(p.kp_ahead(time))),
-            ("Radio blackout", blackout),
+            ("Radio blackout", scale('R', |s| s.blackout)),
+            ("Radiation storm", scale('S', |s| s.radiation)),
+            ("Magnetic storm", scale('G', |s| s.storm)),
         ]
     }
 
@@ -528,7 +655,7 @@ impl Station {
             .flex_none()
             .map(|d| match phone() {
                 true => d.flex_wrap().py(px(5.0)),
-                false => d.h(px(28.0)),
+                false => d.flex_wrap().min_h(px(28.0)),
             })
             .pl(px(10.0))
             .pr(px(4.0))

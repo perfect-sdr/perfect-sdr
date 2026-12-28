@@ -167,7 +167,7 @@ const ABOUT: &[(&str, &str)] = &[
     // Propagation
     (
         "Propagation data",
-        "By itself loads new data while the screen is open.",
+        "By itself loads new numbers every half hour, and the rest while it is shown.",
     ),
     ("Heard paths", "Who heard whom in the last hour."),
     ("Night", "Darkens the part of the earth where it is night."),

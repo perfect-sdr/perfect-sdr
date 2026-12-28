@@ -22,6 +22,31 @@ pub struct Sun {
     /// Its radio noise at 10.7 cm. The more, the better the high bands.
     pub flux: Option<f64>,
     pub spots: Option<f64>,
+    /// Area of all spots, in millionths of the visible half.
+    pub area: Option<f64>,
+    /// Groups of spots that were not there the day before.
+    pub regions: Option<f64>,
+}
+
+/// The magnetic field of the whole earth on one day.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Field {
+    pub time: f64,
+    /// The A index: the whole day in one number, 0 to 400. That of today is an estimate.
+    pub a: Option<f64>,
+    /// Kp of every three hours.
+    pub kp: [Option<f64>; 8],
+}
+
+/// What the sun blows towards the earth.
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub struct Wind {
+    /// km/s
+    pub speed: Option<f64>,
+    /// Strength of its magnetic field in nT.
+    pub strength: Option<f64>,
+    /// Its part from south to north. Far below zero it opens the field of the earth, and storms begin.
+    pub north: Option<f64>,
 }
 
 /// NOAA's scales for disturbances, 0 (none) to 5.
@@ -36,7 +61,7 @@ pub struct Scales {
 }
 
 /// Seconds since 1970 at the start of a day.
-fn day(year: i64, month: i64, day: i64) -> f64 {
+pub(crate) fn day(year: i64, month: i64, day: i64) -> f64 {
     // Years that start in March put the leap day at the end.
     let (year, month) = if month > 2 {
         (year, month - 3)
@@ -48,7 +73,7 @@ fn day(year: i64, month: i64, day: i64) -> f64 {
 }
 
 /// A time such as 2026-12-16T03:00:00.
-fn moment(text: &str) -> Option<f64> {
+pub(crate) fn moment(text: &str) -> Option<f64> {
     let (date, clock) = text.split_once(['T', ' '])?;
     let mut date = date.splitn(3, '-').map(|n| n.parse::<i64>().ok());
     let start = day(date.next()??, date.next()??, date.next()??);
@@ -106,9 +131,46 @@ pub fn read_sun(text: &str) -> Vec<Sun> {
                 time,
                 flux: number().filter(|f| *f > 0.0),
                 spots: number().filter(|s| *s >= 0.0),
+                area: number().filter(|a| *a >= 0.0),
+                regions: number().filter(|n| *n >= 0.0),
             })
         })
         .collect()
+}
+
+/// Reads `daily-geomagnetic-indices.txt`, the oldest day first.
+pub fn read_field(text: &str) -> Vec<Field> {
+    text.lines()
+        .filter(|line| !line.starts_with(['#', ':']))
+        .filter_map(|line| {
+            let cells: Vec<&str> = line.split_whitespace().collect();
+            let number = |i: usize| cells.get(i)?.parse::<i64>().ok();
+            let time = day(number(0)?, number(1)?, number(2)?);
+            // Those of the whole earth are the last nine. In front of them, missing ones have no space between them.
+            let last = cells.get(3..)?.last_chunk::<9>()?;
+            let known = |text: &str| text.parse::<f64>().ok().filter(|v| *v >= 0.0);
+            Some(Field {
+                time,
+                a: known(last[0]),
+                kp: std::array::from_fn(|i| known(last[i + 1]).filter(|k| *k <= 9.0)),
+            })
+        })
+        .collect()
+}
+
+/// Reads `solar-wind-speed.json` and `solar-wind-mag-field.json`.
+pub fn read_wind(speed: &str, field: &str) -> Wind {
+    let value = |json: &str, name: &str| {
+        let all: Value = serde_json::from_str(json).ok()?;
+        // Older versions of the files had texts instead of numbers.
+        let value = all.get(0)?.get(name)?;
+        value.as_f64().or_else(|| value.as_str()?.parse().ok())
+    };
+    Wind {
+        speed: value(speed, "proton_speed").filter(|v| *v > 0.0),
+        strength: value(field, "bt").filter(|v| *v >= 0.0),
+        north: value(field, "bz_gsm").filter(|v| v.abs() < 900.0),
+    }
 }
 
 /// What a Kp value means.
@@ -174,5 +236,28 @@ mod tests {
         assert_eq!(sun.len(), 2);
         assert_eq!((sun[0].flux, sun[0].spots), (None, Some(41.0)));
         assert_eq!((sun[1].time, sun[1].flux), (DAY - 86_400.0, Some(88.0)));
+        assert_eq!((sun[1].area, sun[1].regions), (Some(170.0), Some(1.0)));
+    }
+
+    #[test]
+    fn reads_the_days_of_the_magnetic_field() {
+        let text = ":Product: Daily Geomagnetic Data\n#  Date        A     K-indices\n\
+            2026 12 23     8  2 2 3 2 2 2 2 2    20  2 2 4 5 5 3 1 2    14   3.33  2.67  3.33  2.33  3.00  2.67  2.33  3.00\n\
+            2026 12 24    -1  1 2 1 1 1 1-1-1    -1  0 0 1 4 3 1-1-1     5   1.33  1.33  1.33  1.33  1.00  1.00 -1.00 -1.00\n";
+        let days = read_field(text);
+        assert_eq!(days.len(), 2);
+        assert_eq!((days[0].a, days[0].kp[7]), (Some(14.0), Some(3.0)));
+        assert_eq!((days[1].time, days[1].a), (DAY, Some(5.0)));
+        assert_eq!((days[1].kp[5], days[1].kp[6]), (Some(1.0), None));
+    }
+
+    #[test]
+    fn reads_the_wind_of_the_sun() {
+        let speed = r#"[{"proton_speed": 406, "time_tag": "2026-12-27T18:28:00Z"}]"#;
+        let field = r#"[{"bt": 4, "bz_gsm": -2, "time_tag": "2026-12-27T18:28:00Z"}]"#;
+        let wind = read_wind(speed, field);
+        assert_eq!(wind.speed, Some(406.0));
+        assert_eq!((wind.strength, wind.north), (Some(4.0), Some(-2.0)));
+        assert_eq!(read_wind("", "[]"), Wind::default());
     }
 }

@@ -169,7 +169,7 @@ const TEXTS: &[(&str, &str)] = &[
     ),
     (
         "Propagation data",
-        "By itself loads every half hour while the Propagation screen is open. By hand only loads with Refresh.",
+        "By itself loads the sun and the magnetic field every half hour, for the solar line and the alarms, and everything else while the Propagation screen is open. By hand only loads with Refresh.",
     ),
     (
         "Bands",
@@ -182,6 +182,86 @@ const TEXTS: &[(&str, &str)] = &[
     (
         "Magnetic field",
         "The Kp index: up to 2 is quiet, from 5 on a storm weakens shortwave, most of all in the north and south.",
+    ),
+    (
+        "Solar line",
+        "Below Listen and the logbook: the solar flux (SFI), the A and K index of the magnetic field, and when the sun rises or sets at your place. Press it for the charts.",
+    ),
+    (
+        "Tell me when",
+        "A message in the app and on the desktop, once each time. It needs the propagation data to load by itself.",
+    ),
+    (
+        "Band opens",
+        "Tells you when the band below gets good around you, from the reports of WSPR stations. For that these are also loaded while the Propagation screen is closed.",
+    ),
+    (
+        "Band to watch",
+        "The band whose opening you want to hear about.",
+    ),
+    (
+        "Magnetic storm begins",
+        "Tells you when Kp reaches 5. Shortwave then gets weaker, while 6 m and 2 m may come back from an aurora.",
+    ),
+    (
+        "Radio blackout begins",
+        "Tells you when a flare of the sun weakens the lower shortwave bands on the day side of the earth, from R1 on.",
+    ),
+    (
+        "Aurora possible here",
+        "Tells you when the magnetic field is disturbed enough for signals on 6 m and 2 m to come back from an aurora, as seen from your place.",
+    ),
+    (
+        "Aurora",
+        "Light in the sky near the poles reflects 6 m and 2 m. The map shows where it is now, by the model OVATION of NOAA. The words for your place follow from Kp.",
+    ),
+    (
+        "Absorption",
+        "Where flares and storms swallow shortwave now, by the model D-RAP of NOAA. The stronger the cloud, the higher the frequencies that are weakened.",
+    ),
+    (
+        "Sporadic E",
+        "Thin clouds at a height of 100 km that reflect 6 m and sometimes 2 m over 1000 to 2000 km, mostly in early summer. Nobody can predict them for a day.",
+    ),
+    (
+        "Sun, 30 days",
+        "The more sunspots and the higher the flux, the better the bands above 14 MHz. The area is in millionths of the visible half of the sun. Point at a day to read it.",
+    ),
+    (
+        "Solar cycle",
+        "The number of sunspots goes up and down in about eleven years. Behind the last month is the forecast of NOAA. Point at a month to read it.",
+    ),
+    (
+        "Solar cycle span",
+        "The present cycle with its forecast, the last 50 years, or everything since people count.",
+    ),
+    (
+        "X-rays",
+        "From the satellite GOES. Each line is ten times as strong as the one below: flares of class M and X weaken shortwave where it is day.",
+    ),
+    (
+        "Chart solar flux",
+        "Radio noise of the sun on 10.7 cm, once a day.",
+    ),
+    (
+        "Chart sunspots",
+        "How many spots and groups of them there are.",
+    ),
+    (
+        "Chart sunspot area",
+        "How large the spots are, in millionths of the visible half of the sun.",
+    ),
+    (
+        "Chart new regions",
+        "How many new groups of spots appeared on the day.",
+    ),
+    (
+        "Chart A index",
+        "How disturbed the magnetic field was over the whole day: below 8 is quiet, from 30 on is a storm.",
+    ),
+    (
+        "Chart Kp",
+        "How disturbed it was, every three hours from 0 to 9.",
     ),
     (
         "Satellites tab",
