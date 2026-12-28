@@ -8,6 +8,7 @@ use std::time::Duration;
 use perfect_sdr_engine::{MAX_CORRECTION, Mode, SAMPLE_RATES};
 use toml::{Table, Value};
 
+use super::domain::Domain;
 use super::guard::Limits;
 use super::ranges::Ranges;
 use crate::config::{only, string};
@@ -29,6 +30,8 @@ pub struct Public {
     pub open: Ranges,
     /// What the page says about the station, each part only if it is not empty.
     pub about: About,
+    /// Its name on the internet.
+    pub domain: Option<Domain>,
     /// At least one.
     pub bands: Vec<Band>,
 }
@@ -83,6 +86,7 @@ impl Public {
             "computer",
             "text",
             "link",
+            "domain",
             "band",
         ];
         only(table, &known)?;
@@ -146,6 +150,11 @@ impl Public {
                 computer: word("computer")?,
                 text: word("text")?,
                 link,
+            },
+            domain: match table.get("domain") {
+                None => None,
+                Some(Value::Table(domain)) => Some(Domain::read(domain)?),
+                Some(_) => return Err("[public.domain] has to be a section".into()),
             },
             bands: bands.collect::<Result<_, _>>()?,
         })
@@ -286,6 +295,15 @@ mod tests {
             ("[[band]]\ncentre = 7100", "centre"),
             ("listeners = 0\n[[band]]\ncenter = 7100", "1 to 500"),
             ("open = \"amateur\"\n[[band]]\ncenter = 7100", "list"),
+            ("[domain]\n[[band]]\ncenter = 7100", "myradio.duckdns.org"),
+            (
+                "[domain]\nname = \"a.duckdns.org\"\nservice = \"duckdns\"\n[[band]]\ncenter = 7100",
+                "token",
+            ),
+            (
+                "[domain]\nname = \"192.0.2.1\"\n[[band]]\ncenter = 7100",
+                "a name",
+            ),
             ("link = \"javascript:1\"\n[[band]]\ncenter = 7100", "https"),
             (
                 "[[band]]\ncenter = 7100\n[[band]]\ncenter = 14100",

@@ -25,6 +25,14 @@ pub const RADIO: &str = "Radio on the public page";
 pub const COMPUTER: &str = "Computer on the public page";
 pub const TEXT: &str = "Text on the public page";
 pub const PLACES: &str = "Most listeners at once";
+pub const NAME: &str = "Name on the internet";
+/// Secret. The station has it, and never tells it again.
+pub const TOKEN: &str = "Token for the name";
+pub const USER: &str = "User for the name";
+pub const SERVER: &str = "Server for the name";
+pub const OUTSIDE: &str = "Port at the router";
+const ENCRYPTED: &str = "Encrypted page";
+const HIDDEN: &str = "Hide my address";
 
 /// The fields with their names on the screen, what they are called at the station, and an example.
 const FIELDS: [(&str, &str, &str, &str); 7] = [
@@ -48,8 +56,9 @@ const FIELDS: [(&str, &str, &str, &str); 7] = [
 ];
 
 /// Every field of this part of the page.
-pub const TEXTS: [&str; 9] = [
-    MIDDLE, START, CALLSIGN, LOCATOR, ANTENNA, RADIO, COMPUTER, TEXT, PLACES,
+pub const TEXTS: [&str; 14] = [
+    MIDDLE, START, CALLSIGN, LOCATOR, ANTENNA, RADIO, COMPUTER, TEXT, PLACES, NAME, TOKEN, USER,
+    SERVER, OUTSIDE,
 ];
 
 struct Band {
@@ -96,11 +105,27 @@ const OPENS: [(&str, &str); 3] = [
     ("cb", "CB"),
 ];
 
+const CLOUDFLARE: &str = "cloudflare";
+const OTHERS: &str = "dyndns2";
+/// Who keeps the name at the address of the home: as the station calls it, on the screen, and where one gets a name.
+const SERVICES: [(&str, &str, &str); 5] = [
+    ("none", "No service", ""),
+    ("duckdns", "DuckDNS", "https://www.duckdns.org/"),
+    ("desec", "deSEC", "https://desec.io/"),
+    (CLOUDFLARE, "Cloudflare", "https://dash.cloudflare.com/"),
+    (OTHERS, "Others", ""),
+];
+
 #[derive(Default)]
 pub struct PublicPage {
     /// As it will be after a restart.
     on: bool,
     open: Vec<String>,
+    /// One of `SERVICES`.
+    service: String,
+    encrypted: bool,
+    ipv6: bool,
+    hidden: bool,
 }
 
 /// Whole numbers without a point.
@@ -142,6 +167,13 @@ impl Station {
             let text = text.or(value.as_i64().map(|n| n.to_string()));
             fill(name, text.unwrap_or_default());
         }
+        let domain = &settings["domain"];
+        for (name, key) in [(NAME, "name"), (USER, "user"), (SERVER, "server")] {
+            fill(name, domain[key].as_str().unwrap_or_default().into());
+        }
+        let outside = domain["outside"].as_u64();
+        fill(OUTSIDE, outside.map(|p| p.to_string()).unwrap_or_default());
+        fill(TOKEN, String::new());
         let band = &settings["band"][0];
         fill(MIDDLE, khz(&band["center"]));
         fill(START, khz(&band["frequency"]));
@@ -158,12 +190,50 @@ impl Station {
         self.manage.page = PublicPage {
             on: told["on"] == true,
             open: open.map_or_else(|| vec![AMATEUR.into()], Iterator::collect),
+            service: domain["service"].as_str().unwrap_or("none").into(),
+            encrypted: domain["certificate"] == true,
+            ipv6: domain["ipv6"] == true,
+            hidden: domain["hidden"] == true,
         };
     }
 
     fn use_page_band(&mut self, band: &Band) {
         self.texts.insert(MIDDLE, band.center.to_string());
         self.texts.insert(START, band.start.to_string());
+    }
+
+    /// The name on the internet, as the fields say it. `Null` without one.
+    fn typed_domain(&self) -> Result<Value, String> {
+        let word = |name| self.text(name).trim();
+        // People copy whole addresses.
+        let name = word(NAME);
+        let name = name.split_once("://").map_or(name, |n| n.1);
+        let name = name.split(['/', ':']).next().unwrap_or_default();
+        if name.is_empty() {
+            return Ok(Value::Null);
+        }
+        let page = &self.manage.page;
+        let is_other = page.service == OTHERS;
+        let only = |is: bool, text: &str| if is { json!(text) } else { Value::Null };
+        let mut domain = json!({
+            "name": name,
+            "service": page.service,
+            "user": only(is_other, word(USER)),
+            "server": only(is_other, word(SERVER)),
+            "certificate": page.encrypted,
+            "ipv6": page.ipv6,
+            "hidden": page.hidden && page.service == CLOUDFLARE,
+            "outside": null,
+        });
+        if !word(TOKEN).is_empty() {
+            domain["token"] = json!(word(TOKEN));
+        }
+        if !word(OUTSIDE).is_empty() {
+            let port = word(OUTSIDE).parse::<u16>().ok().filter(|p| *p > 0);
+            domain["outside"] =
+                json!(port.ok_or("The port at the router is a number up to 65535")?);
+        }
+        Ok(domain)
     }
 
     /// What the fields say, for the station.
@@ -193,6 +263,7 @@ impl Station {
                 false => Ok(json!({"on": false})),
             };
         };
+        with["domain"] = self.typed_domain()?;
         let start = number(START)?;
         let mut first = json!({"center": center, "frequency": start});
         if let Some(known) = BANDS.iter().find(|b| b.center == center) {
@@ -239,6 +310,115 @@ impl Station {
         let host = place.split_once("://").map_or(place.as_str(), |p| p.1);
         let host = host.rsplit_once(':').map_or(host, |h| h.0);
         Some(format!("http://{host}:{port}/"))
+    }
+
+    /// The name on the internet and who keeps it up.
+    fn domain_lines(&self, told: &Value, cx: &mut Context<Self>) -> Div {
+        let page = &self.manage.page;
+        let line = || row().w_full().flex_wrap().items_start().gap(px(8.0));
+        let field = |s: &Self, name, hint, cx: &mut Context<Self>| {
+            column()
+                .flex_1()
+                .min_w(px(180.0))
+                .gap(px(4.0))
+                .child(s.label(name, name, cx))
+                .child(s.field(name, hint, cx))
+        };
+        let services = SERVICES.iter().enumerate().map(|(i, (word, label, _))| {
+            let on = page.service == *word;
+            button(("name service", i), *label, on)
+                .flex_none()
+                .h(px(tap(32.0)))
+                .pressed(on)
+                .on_click(Self::act(cx, move |s| {
+                    s.manage.page.service = (*word).into();
+                    // It belongs to the other one.
+                    s.texts.insert(TOKEN, String::new());
+                }))
+        });
+        let services: Vec<_> = services.collect();
+        let site = SERVICES.iter().find(|s| s.0 == page.service);
+        let site = site.map_or("", |s| s.2);
+        let has_token = told["settings"]["domain"]["has_token"] == true
+            && told["settings"]["domain"]["service"] == page.service;
+        let token_hint = if has_token {
+            "The station has one"
+        } else {
+            "From the page of the service"
+        };
+        let (is_none, is_other) = (page.service == "none", page.service == OTHERS);
+        let switches = [
+            (ENCRYPTED, page.encrypted, true),
+            ("IPv6", page.ipv6, true),
+            (HIDDEN, page.hidden, page.service == CLOUDFLARE),
+        ];
+        let switches = switches.into_iter().enumerate().filter(|(_, s)| s.2);
+        let switches = switches.map(|(i, (label, on, _))| {
+            button(("name switch", i), label, on)
+                .flex_none()
+                .h(px(tap(32.0)))
+                .pressed(on)
+                .on_click(Self::act(cx, move |s| {
+                    let page = &mut s.manage.page;
+                    match label {
+                        ENCRYPTED => page.encrypted = !on,
+                        HIDDEN => page.hidden = !on,
+                        _ => page.ipv6 = !on,
+                    }
+                }))
+        });
+        let switches: Vec<_> = switches.collect();
+        column()
+            .w_full()
+            .gap(px(8.0))
+            .child(self.label(NAME, NAME, cx))
+            .child(
+                line()
+                    .children(services)
+                    .children((!site.is_empty()).then(|| {
+                        button("get a name", "Get a name", false)
+                            .flex_none()
+                            .h(px(tap(32.0)))
+                            .on_click(Self::act(cx, move |s| s.shared.open = Some(site.into())))
+                    })),
+            )
+            .child(
+                line()
+                    .child(
+                        column()
+                            .flex_1()
+                            .min_w(px(180.0))
+                            .gap(px(4.0))
+                            .child(self.label("Name", NAME, cx))
+                            .child(self.field(NAME, "Such as q0abc.duckdns.org", cx)),
+                    )
+                    .children(
+                        is_other.then(|| field(self, SERVER, "Such as dynupdate.no-ip.com", cx)),
+                    )
+                    .children(is_other.then(|| field(self, USER, "", cx)))
+                    .children((!is_none).then(|| field(self, TOKEN, token_hint, cx)))
+                    .child(field(self, OUTSIDE, "Such as 443", cx)),
+            )
+            .child(line().children(switches))
+            .children(Self::domain_state(&told["domain"]))
+    }
+
+    /// How it goes with the name and its certificate.
+    fn domain_state(domain: &Value) -> Vec<Div> {
+        let mut lines = Vec::new();
+        let own = ["ipv4", "ipv6"].map(|kind| domain[kind].as_str());
+        let own: Vec<&str> = own.into_iter().flatten().collect();
+        if !own.is_empty() {
+            lines.push(format!("The name leads to {}", raw(own.join(", "))));
+        }
+        let certificate = &domain["certificate"];
+        if let Some(until) = certificate["until"].as_f64() {
+            lines.push(format!("Encrypted, renewed before {}", date_at(until)));
+        }
+        for problem in [&domain["problem"], &certificate["problem"]] {
+            lines.extend(problem.as_str().map(String::from));
+        }
+        lines.into_iter().map(dim).collect()
     }
 
     fn listener(i: usize, told: &Value, cx: &mut Context<Self>) -> Div {
@@ -346,7 +526,12 @@ impl Station {
             return None;
         }
         let is_on = told["on"] == true;
-        let link = is_on.then(|| self.page_link(told)).flatten();
+        let near = is_on.then(|| self.page_link(told)).flatten();
+        let far = told["domain"]["link"].as_str().map(String::from);
+        let has_both = near.is_some() && far.is_some();
+        let near_line = near.clone().filter(|_| has_both);
+        let near_line = near_line.map(|near| dim(format!("In your own network: {}", raw(near))));
+        let link = far.filter(|_| is_on).or(near);
         let has_settings = told["settings"].is_object();
         let on = self.manage.page.on;
         let head = row()
@@ -387,7 +572,8 @@ impl Station {
             .w_full()
             .gap(px(8.0))
             .child(self.label(PAGE, PAGE, cx))
-            .child(head);
+            .child(head)
+            .children(near_line);
         let page = page.children(is_on.then(|| Self::page_use(told, cx)));
         if !has_settings || !(on || is_on) {
             return Some(page);
@@ -457,6 +643,7 @@ impl Station {
                 .child(self.label(OPEN, OPEN, cx))
                 .child(line().children(opens))
                 .child(line().children(fields))
+                .child(self.domain_lines(told, cx))
                 .child(
                     row().w_full().child(
                         button("save public page", "Save and restart", false)
@@ -482,6 +669,9 @@ impl Station {
                 let mut with = given["settings"].clone();
                 if !with.is_object() && !with.is_null() {
                     return Err("settings has to be an object".into());
+                }
+                if !with["domain"]["token"].is_null() {
+                    return Err("The person types the token in the app, below Manage".into());
                 }
                 if let Some(on) = given["on"].as_bool() {
                     with["on"] = json!(on);
@@ -525,6 +715,16 @@ pub fn hide_listeners(station: &mut Value) {
     for listener in listeners.into_iter().flatten() {
         let address = listener["address"].as_str().map(shortened);
         listener["address"] = json!(address);
+    }
+    for kind in ["ipv4", "ipv6"] {
+        let own = station.pointer_mut(&format!("/page/domain/{kind}"));
+        if let Some(own) = own.filter(|o| o.is_string()) {
+            *own = json!(own.as_str().map(shortened));
+        }
+    }
+    let domain = station.pointer_mut("/page/settings/domain");
+    if let Some(domain) = domain.and_then(Value::as_object_mut) {
+        domain.remove("user");
     }
 }
 

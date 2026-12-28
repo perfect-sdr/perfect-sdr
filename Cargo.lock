@@ -5431,6 +5431,7 @@ dependencies = [
 name = "perfect-sdr-station"
 version = "0.0.0"
 dependencies = [
+ "base64 0.22.1",
  "ctrlc",
  "futures-util",
  "http-body-util",
@@ -5451,8 +5452,11 @@ dependencies = [
  "ring",
  "rtrb",
  "rustix",
+ "rustls",
  "serde_json",
+ "socket2",
  "tokio",
+ "tokio-rustls",
  "tokio-tungstenite",
  "toml 1.2.3+spec-1.1.0",
  "ureq",

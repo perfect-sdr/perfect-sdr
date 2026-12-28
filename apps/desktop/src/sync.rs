@@ -44,7 +44,7 @@ pub const PLACES: &[&str] = &[HERE, FOLDER, SERVER, GOOGLE];
 /// The text that is never shown, never told to other programs and not in the settings file.
 pub const PASSWORD: &str = "Server password";
 /// All texts of this kind.
-pub const SECRETS: [&str; 14] = [
+pub const SECRETS: [&str; 15] = [
     PASSWORD,
     transceiver::PASSWORD,
     transceiver::second::PASSWORD,
@@ -59,6 +59,7 @@ pub const SECRETS: [&str; 14] = [
     nodes::EDIT_PASSWORD,
     mail::PASSWORD,
     crate::members::TOKEN,
+    crate::public_page::TOKEN,
 ];
 /// The texts that say where the data goes.
 const FIELDS: [&str; 4] = ["Sync folder", "Server address", "Server user", PASSWORD];

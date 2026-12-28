@@ -33,8 +33,92 @@ The station prints the address of the page, `http://localhost:7389/`. From other
 `:7389`, for example `http://192.168.1.20:7389/`.
 
 For people outside of your network, forward one TCP port of the router to port 7389 of this computer, as for
-[the station itself](remote-station.md#an-open-port). Whoever knows the address of the page then also knows the internet address of your home.
+[the station itself](remote-station.md#an-open-port). Whoever knows the address of the page then also knows the internet address of your home, unless
+you [hide it](#hide-the-address-of-your-home).
 The port of the page and that of the app are separate: the page can be public while the station itself stays inside.
+
+## A name on the internet
+
+Most homes get a new internet address now and then, and nobody can remember it anyway. The station can keep a name at the address of your home (DDNS), so
+the page is always at the same place. Your router may do this already. Then choose **No service** and only write down the name.
+
+1. Get a name. [DuckDNS](https://www.duckdns.org/) and [deSEC](https://desec.io/) give you one for free. With
+   [Cloudflare](https://dash.cloudflare.com/) you use a domain of your own.
+2. Copy the token that the service shows. At Cloudflare make an API token that may only edit the DNS of this one domain (**Zone, DNS, Edit**).
+3. In the app, below **Public page**: choose the service, write name and token, press **Save and restart**. Below it stands where the name leads, or what is wrong.
+
+Without the app it is a section in `station.toml`:
+
+```toml
+[public.domain]
+name = "q0abc.duckdns.org"
+service = "duckdns"
+token = "…"
+certificate = true
+outside = 443
+```
+
+| Setting | Meaning | Usual |
+|---|---|---|
+| `name` | the name on the internet | |
+| `service` | `"duckdns"`, `"desec"`, `"cloudflare"`, `"dyndns2"` for most others such as No-IP, or `"none"` | `"none"` |
+| `token` | the secret of the service, with `dyndns2` your password there | |
+| `user`, `server` | only for `dyndns2`, for example `"dynupdate.no-ip.com"` | |
+| `ipv4`, `ipv6` | which addresses the name gets | only IPv4 |
+| `certificate` | encryption, see below | `false` |
+| `hidden` | only for Cloudflare, see below | `false` |
+| `outside` | the port at the router, if it is another one than `port` | the same |
+
+The token stays in the settings of the station. The app never gets it back, and neither do other programs. The station asks Cloudflare's 1.1.1.1 every five
+minutes which address your home has, and tells the service only when it is a new one, and once a day.
+
+If your provider gives you no IPv4 address of your own (DS-Lite, CGNAT), no port can be opened for IPv4. Then use `ipv6 = true` and open the port for IPv6, which
+reaches only visitors who have IPv6 too, or one of the ways [without an open port](#hide-the-address-of-your-home).
+
+### Encryption
+
+With **Encrypted page** (`certificate = true`) the station gets a certificate from [Let's Encrypt](https://letsencrypt.org/) and renews it by itself. With that you
+accept [their terms](https://letsencrypt.org/repository/). The name then stands in public lists of certificates, as with every website.
+
+- With DuckDNS, deSEC and Cloudflare nothing else is needed. The first certificate takes a few minutes.
+- With other services and without one, Let's Encrypt looks at the page itself, always at port 80. So the router has to lead port 80 to port 7389 of the station, also later.
+- Lead port 443 of the router to port 7389 and write `outside = 443`. The address is then only `https://q0abc.duckdns.org/`.
+
+Encrypted and plain visitors use the same port. At home, `http://192.168.1.20:7389/` goes on working. If no certificate can be had, the station tries again after three hours, and
+the page works without one meanwhile.
+
+## Hide the address of your home
+
+A name does not hide anything: everybody can ask where it leads. Your address says roughly where you live and who your provider is. To hide it, something else has to
+stand in front of the page. These ways do that, each with an account of your own:
+
+| Way | Open port | Needs | Good to know |
+|---|---|---|---|
+| Cloudflare in front | yes | your own domain at Cloudflare | **Hide my address** in the app |
+| Cloudflare Tunnel | no | your own domain at Cloudflare | a program beside the station |
+| Tailscale Funnel | no | an account at Tailscale | limited data, the address ends with `.ts.net` |
+| A rented server | no | a server and some practice | you decide everything |
+
+Who hides the address with Cloudflare or a rented server should not have it in old places: a name that led to your home before is still known to some.
+
+**Cloudflare in front.** Choose Cloudflare in the app, switch on **Hide my address** and **Encrypted page**, and lead port 443 of the router to port 7389. At Cloudflare set **SSL/TLS** to
+**Full (strict)**.
+
+**Cloudflare Tunnel.** In the dashboard of Cloudflare: **Networking, Tunnels, Create a tunnel**. It shows a command for the computer of the station. Then add a **published application** with your
+name and the service URL `http://localhost:7389`. In the app choose **No service**, because the tunnel looks after the name.
+
+**Tailscale Funnel.** With [Tailscale](https://tailscale.com/docs/features/tailscale-funnel) installed on the computer of the station:
+
+```sh
+tailscale funnel --bg 7389
+```
+
+It shows the address of the page. MagicDNS, HTTPS and Funnel have to be allowed for your network, and the command says so if they are not.
+
+**A rented server.** Let it reach the station through WireGuard or a tunnel of `ssh -R`, and put Caddy or nginx in front there. If it reaches the page from another address than the computer of the
+station itself, write that address into `behind`.
+
+All of them tell the station the real address of a visitor, so blocking and limits work as usual.
 
 ## What visitors can do
 
@@ -108,6 +192,7 @@ In `[public]`:
 | `idle` | minutes without a touch, after which a place goes to others when all are taken | 60 |
 | `behind` | programs on other computers that stand in front of the page | none |
 | `open` | what they may hear | `["amateur"]` |
+| `[public.domain]` | [a name on the internet](#a-name-on-the-internet) | none |
 | `title`, `callsign`, `locator`, `antenna`, `radio`, `computer`, `text`, `link` | shown on the page if not empty; the title is otherwise the name of the station | |
 
 In each `[[public.band]]`, one for each radio:

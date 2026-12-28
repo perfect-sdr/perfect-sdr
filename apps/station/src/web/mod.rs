@@ -8,10 +8,15 @@
 //! - `server.rs` answers browsers.
 //! - `crowd.rs` belongs to a radio and serves its visitors, in the thread of that radio.
 //! - `guard.rs` knows who is here, and whom the owner has blocked.
+//! - `domain.rs` keeps the name of the page at the address of the home, and `certificate.rs` fetches its certificate.
 //! - `picture.rs` makes the picture of the band once for all, and a small piece of it for each.
 //! - `page` is what the browser gets. It loads nothing from anywhere else.
 
+mod certificate;
 pub(crate) mod crowd;
+mod domain;
+#[cfg(test)]
+mod fake;
 mod guard;
 mod picture;
 mod ranges;

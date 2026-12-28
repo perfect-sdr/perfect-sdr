@@ -80,6 +80,7 @@ ureq = { version = "3.6", default-features = false, features = ["rustls-no-provi
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 tokio = { version = "1", features = ["net", "rt", "sync", "time"] }
 ring = "0.17"
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
 spake2 = "0.4"
 tailscale = "0.8"
 url = "2"

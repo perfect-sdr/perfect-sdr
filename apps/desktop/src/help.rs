@@ -1170,6 +1170,34 @@ const TEXTS: &[(&str, &str)] = &[
         "Each one with sound needs up to 80 kbit in a second of your upload, and some of the processor. When all places are taken, others wait, and whoever has touched nothing for an hour gives the place away.",
     ),
     (
+        "Name on the internet",
+        "The address of your home changes now and then. With a name, visitors always find the page: the station tells the service where the name leads now. DuckDNS and deSEC are free. With Cloudflare you need a name of your own. Others means every service that understands dyndns2, such as No-IP. The router still has to lead a port to the station.",
+    ),
+    (
+        "Token for the name",
+        "The service shows it after you have signed in there. It is a secret: it goes to the station, stays there, and is never shown again. Leave it empty to keep the one that is there.",
+    ),
+    (
+        "User for the name",
+        "Your user name at the service. The token is then your password there.",
+    ),
+    (
+        "Server for the name",
+        "Where the service takes new addresses, such as dynupdate.no-ip.com. The service says it on its pages.",
+    ),
+    (
+        "Port at the router",
+        "The port that your router leads to the station. With 443 the address needs no number at its end. Empty is the one of the station.",
+    ),
+    (
+        "Encrypted page",
+        "The station gets a certificate from Let's Encrypt for the name and renews it. With this you accept the terms of Let's Encrypt. The name then stands in public lists of certificates. With No service and Others, port 80 of the router has to lead to the station for that.",
+    ),
+    (
+        "Hide my address",
+        "Visitors reach Cloudflare, and Cloudflare reaches the station, so nobody sees the internet address of your home. It works only with the ports 80 and 443 at the router.",
+    ),
+    (
         "People at the station",
         "Each person gets a code of their own instead of your password. Everybody may listen, and tune inside the band that is received. You choose if they may also move the band for all, use the recordings, and transmit. Transmitting still has to be allowed at the station itself after each start.",
     ),

@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 use std::convert::Infallible;
 use std::io;
-use std::net::{IpAddr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel, sync_channel};
@@ -22,18 +22,22 @@ use hyper::upgrade::Upgraded;
 use hyper::{Method, Request, Response, StatusCode};
 use hyper_util::rt::{TokioIo, TokioTimer};
 use serde_json::{Value, json};
+use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, oneshot};
 use tokio::time::{Instant, timeout};
+use tokio_rustls::TlsAcceptor;
 use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::handshake::derive_accept_key;
 use tokio_tungstenite::tungstenite::protocol::{Role, WebSocketConfig};
 use tokio_tungstenite::tungstenite::{Error, Message};
 
+use super::certificate::Certificate;
 use super::crowd::{Crowd, Visitor, WAITING, Wish};
+use super::domain::{Keeper, is_cloudflare};
 use super::guard::{Guard, Ticket, Why, home};
 use super::settings::Public;
-use crate::{VERSION, lock};
+use crate::{VERSION, config, lock};
 
 /// Connections beside those of the listeners: browsers that fetch the page.
 const OTHERS: usize = 64;
@@ -46,6 +50,8 @@ const PING: Duration = Duration::from_secs(15);
 const LOOK: Duration = Duration::from_secs(5);
 /// A message has to be gone in this time.
 const SLOW: Duration = Duration::from_secs(10);
+/// A browser has to say its first word in this time.
+const FIRST: Duration = Duration::from_secs(10);
 /// Longest message from a browser.
 const LONGEST: usize = 4096;
 
@@ -66,6 +72,10 @@ const FILES: [(&str, &str, &str); 6] = [
         include_str!("../../../desktop/assets/icon/perfect-sdr-small.svg"),
     ),
 ];
+/// Where the certificate office looks.
+const PROOF: &str = "/.well-known/acme-challenge/";
+/// First byte of an encrypted connection.
+const HANDSHAKE: u8 = 0x16;
 const SCRIPT: &str = "text/javascript; charset=utf-8";
 const INDEX: &str = include_str!("page/index.html");
 
@@ -85,18 +95,19 @@ struct Shared {
     index: String,
     bands: Vec<(Sender<Visitor>, Arc<AtomicUsize>)>,
     guard: Arc<Guard>,
+    keeper: Option<Keeper>,
+    certificate: Option<Arc<Certificate>>,
     connected: Mutex<HashMap<IpAddr, usize>>,
 }
 
 impl Server {
-    /// `file` is where it remembers whom the owner has blocked.
+    /// `file` is where it remembers whom the owner has blocked. The certificate gets a file beside it.
     pub fn start(public: Public, file: Option<PathBuf>) -> Result<Self, String> {
         let failed = |e: io::Error| {
             let port = public.port;
             format!("The port {port} for the public page cannot be used: {e}")
         };
-        let address = SocketAddr::new(public.listen, public.port);
-        let listener = std::net::TcpListener::bind(address).map_err(failed)?;
+        let listener = bind(&public).map_err(failed)?;
         listener.set_nonblocking(true).map_err(failed)?;
         let address = listener.local_addr().map_err(failed)?;
         let (bands, doors) = (public.bands.iter())
@@ -105,7 +116,18 @@ impl Server {
                 ((door, Arc::default()), Mutex::new(Some(inbox)))
             })
             .unzip();
+        let domain = public.domain.clone();
+        let certificate = domain.as_ref().filter(|d| d.certificate).map(|_| {
+            let beside = file.as_ref().map(|f| f.with_file_name(config::CERTIFICATE));
+            Arc::new(Certificate::new(beside))
+        });
+        let keeper = domain.map(|domain| {
+            let agent = perfect_sdr_orbit_data::agent(VERSION, ureq::Proxy::try_from_env());
+            Keeper::start(domain, certificate.clone(), agent)
+        });
         let shared = Arc::new(Shared {
+            keeper,
+            certificate,
             index: index(&public),
             bands,
             guard: Arc::new(Guard::new(public.listeners, public.limits.clone(), file)),
@@ -155,7 +177,10 @@ impl Server {
     pub fn json(&self) -> Value {
         let bands = self.shared.public.bands.iter();
         let names: Vec<&str> = bands.map(|b| b.name.as_str()).collect();
-        self.shared.guard.json(&names)
+        let mut told = self.shared.guard.json(&names);
+        let keeper = self.shared.keeper.as_ref();
+        told["domain"] = json!(keeper.map(|k| k.json(self.address.port())));
+        told
     }
 
     pub fn guard(&self) -> &Guard {
@@ -191,7 +216,10 @@ impl Drop for Server {
 impl Shared {
     /// Whether this address says for whom it asks.
     fn is_in_front(&self, peer: IpAddr) -> bool {
-        peer.is_loopback() || self.public.behind.contains(&peer)
+        let domain = self.public.domain.as_ref();
+        peer.is_loopback()
+            || self.public.behind.contains(&peer)
+            || domain.is_some_and(|d| d.hidden) && is_cloudflare(peer)
     }
 
     /// Who really asks, if another program stands in front of the page.
@@ -200,9 +228,30 @@ impl Shared {
             return peer;
         }
         // The program adds whom it sees at the end. What stands before that can be made up.
-        let named = request.headers().get_all("x-forwarded-for").iter().next_back();
+        let named = request
+            .headers()
+            .get_all("x-forwarded-for")
+            .iter()
+            .next_back();
         let named = named.and_then(|n| n.to_str().ok()?.rsplit(',').next()?.trim().parse().ok());
         named.unwrap_or(peer)
+    }
+
+    /// Where somebody should go who came to the name of the page without encryption. Nobody is sent away who used an address,
+    /// because the certificate counts only for the name. A program in front has encryption of its own.
+    fn safe_place(&self, peer: IpAddr, request: &Request<Incoming>) -> Option<HeaderValue> {
+        let (keeper, domain) = (self.keeper.as_ref()?, self.public.domain.as_ref()?);
+        let host = request.headers().get(header::HOST)?.to_str().ok()?;
+        let name = host.split(':').next()?;
+        let is_there = self.certificate.as_ref()?.is_there();
+        let is_brought =
+            self.is_in_front(peer) && request.headers().contains_key("x-forwarded-for");
+        if !is_there || !name.eq_ignore_ascii_case(&domain.name) || is_brought {
+            return None;
+        }
+        let link = keeper.link(self.public.port);
+        let path = request.uri().path_and_query()?.as_str();
+        HeaderValue::from_str(&format!("{}{path}", link.trim_end_matches('/'))).ok()
     }
 
     fn station(&self) -> String {
@@ -236,6 +285,28 @@ impl Shared {
         })
         .to_string()
     }
+}
+
+/// Opens the port. A page with an IPv6 address needs one for both kinds.
+fn bind(public: &Public) -> io::Result<std::net::TcpListener> {
+    let wants = public.domain.as_ref().is_some_and(|d| d.wants_ipv6());
+    if wants && public.listen == Ipv4Addr::UNSPECIFIED {
+        let both = || {
+            let kind = (socket2::Domain::IPV6, socket2::Type::STREAM);
+            let socket = socket2::Socket::new(kind.0, kind.1, None)?;
+            socket.set_only_v6(false)?;
+            #[cfg(unix)]
+            socket.set_reuse_address(true)?;
+            socket.bind(&SocketAddr::from((Ipv6Addr::UNSPECIFIED, public.port)).into())?;
+            socket.listen(128)?;
+            Ok::<_, io::Error>(socket.into())
+        };
+        match both() {
+            Ok(listener) => return Ok(listener),
+            Err(e) => log::warn!("The public page has no IPv6: {e}"),
+        }
+    }
+    std::net::TcpListener::bind((public.listen, public.port))
 }
 
 /// The page with the name of the station in it, for search engines and for those who get a link.
@@ -313,17 +384,41 @@ impl Drop for Line {
 /// What a connection holds until it ends, also as a WebSocket.
 type Held = (OwnedSemaphorePermit, Line);
 
+/// Whoever begins with a handshake for an encrypted connection gets one. The others are in the same house, or come before there is a
+/// certificate.
 async fn greet(stream: TcpStream, peer: IpAddr, shared: Arc<Shared>, connection: Held) {
     let _ = stream.set_nodelay(true);
+    let mut first = [0];
+    let Ok(Ok(1)) = timeout(FIRST, stream.peek(&mut first)).await else {
+        return;
+    };
+    if first[0] != HANDSHAKE {
+        return talk(stream, peer, shared, connection, false).await;
+    }
+    let Some(config) = shared.certificate.as_ref().and_then(|c| c.config()) else {
+        return;
+    };
+    if let Ok(Ok(stream)) = timeout(FIRST, TlsAcceptor::from(config).accept(stream)).await {
+        talk(stream, peer, shared, connection, true).await;
+    }
+}
+
+async fn talk(
+    stream: impl AsyncRead + AsyncWrite + Unpin + Send + 'static,
+    peer: IpAddr,
+    shared: Arc<Shared>,
+    connection: Held,
+    is_safe: bool,
+) {
     let connection = Arc::new(connection);
     let service = service_fn(move |request| {
-        let answer = answer(request, peer, &shared, &connection);
+        let answer = answer(request, peer, &shared, &connection, is_safe);
         async move { Ok::<_, Infallible>(answer) }
     });
     // Fails when the other side goes away, which is not worth a word.
     let _ = hyper::server::conn::http1::Builder::new()
         .timer(TokioTimer::new())
-        .header_read_timeout(Duration::from_secs(10))
+        .header_read_timeout(FIRST)
         .max_buf_size(16 * 1024)
         .serve_connection(TokioIo::new(stream), service)
         .with_upgrades()
@@ -335,9 +430,22 @@ fn answer(
     peer: IpAddr,
     shared: &Arc<Shared>,
     connection: &Arc<Held>,
+    is_safe: bool,
 ) -> Answer {
     if request.method() != Method::GET && request.method() != Method::HEAD {
         return plain(StatusCode::METHOD_NOT_ALLOWED, "Only GET");
+    }
+    if let Some(token) = request.uri().path().strip_prefix(PROOF) {
+        let proof = shared.certificate.as_ref().and_then(|c| c.proof(token));
+        return match proof {
+            Some(proof) => Response::new(Full::new(proof.into())),
+            None => plain(StatusCode::NOT_FOUND, "There is no such page"),
+        };
+    }
+    if !is_safe && let Some(to) = shared.safe_place(peer, &request) {
+        let mut answer = plain(StatusCode::TEMPORARY_REDIRECT, "The page is encrypted");
+        answer.headers_mut().insert(header::LOCATION, to);
+        return answer;
     }
     match request.uri().path() {
         "/" => file(
@@ -530,4 +638,112 @@ async fn attend(
         place.sent(bytes);
     }
     let _ = timeout(Duration::from_secs(1), socket.close(None)).await;
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{Read, Write};
+    use std::net::TcpStream;
+
+    use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
+    use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
+    use rustls::{ClientConfig, ClientConnection, DigitallySignedStruct, SignatureScheme};
+
+    use super::*;
+
+    /// The certificate of the test has nobody behind it.
+    #[derive(Debug)]
+    struct Anybody;
+
+    impl ServerCertVerifier for Anybody {
+        fn verify_server_cert(
+            &self,
+            _: &CertificateDer<'_>,
+            _: &[CertificateDer<'_>],
+            _: &ServerName<'_>,
+            _: &[u8],
+            _: UnixTime,
+        ) -> Result<ServerCertVerified, rustls::Error> {
+            Ok(ServerCertVerified::assertion())
+        }
+
+        fn verify_tls12_signature(
+            &self,
+            _: &[u8],
+            _: &CertificateDer<'_>,
+            _: &DigitallySignedStruct,
+        ) -> Result<HandshakeSignatureValid, rustls::Error> {
+            Ok(HandshakeSignatureValid::assertion())
+        }
+
+        fn verify_tls13_signature(
+            &self,
+            _: &[u8],
+            _: &CertificateDer<'_>,
+            _: &DigitallySignedStruct,
+        ) -> Result<HandshakeSignatureValid, rustls::Error> {
+            Ok(HandshakeSignatureValid::assertion())
+        }
+
+        fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+            vec![SignatureScheme::ECDSA_NISTP256_SHA256]
+        }
+    }
+
+    fn get(mut stream: impl Read + Write, host: &str, path: &str) -> String {
+        let text = format!("GET {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n");
+        stream.write_all(text.as_bytes()).unwrap();
+        let mut answer = Vec::new();
+        // Some end without a word of goodbye.
+        let _ = stream.read_to_end(&mut answer);
+        String::from_utf8(answer).unwrap()
+    }
+
+    #[test]
+    fn is_encrypted_at_its_name_and_plain_at_home() {
+        let folder = std::env::temp_dir().join(format!("sdr-page-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let name = "q0abc.example.org";
+        let kept = super::super::certificate::tests::file(name);
+        std::fs::write(folder.join(config::CERTIFICATE), kept).unwrap();
+        let text = format!(
+            "listen = \"127.0.0.1\"\n[domain]\nname = \"{name}\"\ncertificate = true\noutside = 443\n\
+             [[band]]\ncenter = 7100"
+        );
+        let mut public = Public::read(&text.parse().unwrap()).unwrap();
+        public.port = 0;
+        let page = Server::start(public, Some(folder.join(config::VISITORS))).unwrap();
+        let connect = || TcpStream::connect(page.address()).unwrap();
+
+        #[expect(deprecated)]
+        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let trust = ClientConfig::builder_with_provider(provider)
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .dangerous()
+            .with_custom_certificate_verifier(Arc::new(Anybody))
+            .with_no_client_auth();
+        let to = ServerName::try_from(name).unwrap();
+        let line = ClientConnection::new(Arc::new(trust), to).unwrap();
+        let safe = rustls::StreamOwned::new(line, connect());
+        let answer = get(safe, name, "/station.json");
+        assert!(answer.contains("7.1 MHz"), "{answer}");
+
+        let plain = get(connect(), "192.168.1.20", "/station.json");
+        assert!(plain.starts_with("HTTP/1.1 200"), "{plain}");
+        let moved = get(connect(), name, "/?a=1");
+        assert!(moved.starts_with("HTTP/1.1 307"), "{moved}");
+        assert!(moved.contains(&format!("location: https://{name}/?a=1")));
+        // A program in front has encryption of its own.
+        let brought = format!("{name}\r\nX-Forwarded-For: 192.0.2.1");
+        let brought = get(connect(), &brought, "/station.json");
+        assert!(brought.starts_with("HTTP/1.1 200"), "{brought}");
+        let none = get(connect(), name, "/.well-known/acme-challenge/x");
+        assert!(none.starts_with("HTTP/1.1 404"), "{none}");
+        let told = page.json();
+        assert_eq!(told["domain"]["link"], format!("https://{name}/"));
+        assert!(told["domain"]["certificate"]["until"].is_number());
+        drop(page);
+        std::fs::remove_dir_all(folder).unwrap();
+    }
 }

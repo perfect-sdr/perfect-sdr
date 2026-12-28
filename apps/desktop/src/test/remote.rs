@@ -897,11 +897,21 @@ fn shows_what_the_station_has_recorded(cx: &mut TestAppContext) {
         app.look(|s| {
             s.texts
                 .insert(crate::public_page::ANTENNA, "Discone".into());
+            // As people copy it.
+            let name = "https://Q0ABC.example.org:99/x".to_string();
+            s.texts.insert(crate::public_page::NAME, name);
+            s.texts.insert(crate::public_page::OUTSIDE, "443".into());
             s.save_page();
         });
         let changed = |_: &Value| {
             let text = std::fs::read_to_string(folder.join("station.toml")).unwrap();
-            text.contains("antenna = \"Discone\"") && text.contains("name = \"2 m\"")
+            let told = text.parse::<toml::Table>().unwrap();
+            let domain = told["public"].get("domain");
+            let domain = domain.cloned().unwrap_or(toml::Value::Boolean(false));
+            text.contains("antenna = \"Discone\"")
+                && text.contains("name = \"2 m\"")
+                && domain.get("name").and_then(|n| n.as_str()) == Some("Q0ABC.example.org")
+                && domain.get("outside").and_then(|p| p.as_integer()) == Some(443)
         };
         until(&mut app, "the page stays", &changed);
         app.call("manage_station", json!({"action": "setup", "name": "Hill"}));

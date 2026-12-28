@@ -23,6 +23,8 @@ pub const PLANS: &str = "station-recordings.json";
 pub const USERS: &str = "station-users.json";
 /// Whom the owner has blocked on the public page, and its numbers.
 pub const VISITORS: &str = "station-visitors.json";
+/// Certificate of the public page with its keys.
+pub const CERTIFICATE: &str = "station-certificate.json";
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Config {
@@ -241,6 +243,11 @@ tailscale_key = \"\"
 #frequency = 7090              # where a visitor begins, in kHz
 #mode = \"LSB\"
 #antenna = \"\"
+#[public.domain]               # a name on the internet that follows the address of the home, see docs/public-page.md
+#name = \"q0abc.duckdns.org\"
+#service = \"none\"             # \"duckdns\", \"desec\", \"cloudflare\" or \"dyndns2\", and then with its secret in token
+#token = \"\"
+#certificate = false           # true fetches one from Let's Encrypt, whose terms you accept with that
 
 # A transceiver. It is used instead of the receivers, or beside them if radio is a list. Its sound comes in through a sound card; perfect-sdr-station --sounds shows
 # the names to write here, and \"\" is the one the system uses.

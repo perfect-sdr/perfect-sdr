@@ -71,7 +71,13 @@ impl Setup {
         let table = table.and_then(|t| t.parse::<Table>().ok());
         let public = table.and_then(|mut t| t.remove("public"));
         let told = public.and_then(|p| serde_json::to_value(p).ok());
-        told.unwrap_or_else(|| json!({}))
+        let mut told = told.unwrap_or_else(|| json!({}));
+        // What is secret never leaves this computer again.
+        if let Some(domain) = told.get_mut("domain").and_then(Value::as_object_mut) {
+            let has_token = domain.remove("token").is_some();
+            domain.insert("has_token".into(), has_token.into());
+        }
+        told
     }
 
     /// Like `change`, for the public page.
@@ -158,6 +164,20 @@ fn page_changed(old: &str, with: &Value) -> Result<String, String> {
                 bands.push(toml::Value::Table(band));
             }
             public.insert("band".into(), toml::Value::Array(bands));
+        } else if let (true, Some(new)) = (key == "domain", value.as_object()) {
+            let mut domain = match public.remove("domain") {
+                Some(toml::Value::Table(domain)) => domain,
+                _ => Table::new(),
+            };
+            let was = domain.get("service").cloned();
+            for (key, value) in new.iter().filter(|(key, _)| *key != "has_token") {
+                put(&mut domain, key, value)?;
+            }
+            // The secret of one service is not told to another.
+            if domain.get("service") != was.as_ref() && !new.contains_key("token") {
+                domain.remove("token");
+            }
+            public.insert("domain".into(), toml::Value::Table(domain));
         } else {
             put(&mut public, key, value)?;
         }
@@ -301,6 +321,19 @@ mod tests {
         assert_eq!(public.about.callsign, "");
         assert_eq!((public.bands.len(), public.bands[0].center), (1, 7.15e6));
         assert_eq!(public.bands[0].frequency, 7_090_500.0);
+
+        let with = json!({"domain": {"name": "q0abc.duckdns.org", "service": "duckdns", "token": "secret"}});
+        let named = page_changed(&on, &with).unwrap();
+        let some = json!({"domain": {"has_token": true, "certificate": true}});
+        let some = page_changed(&named, &some).unwrap();
+        assert!(some.contains("token = \"secret\""), "{some}");
+        let domain = Config::read(&some).unwrap().public.unwrap().domain.unwrap();
+        assert!(domain.certificate && domain.name == "q0abc.duckdns.org");
+        // The secret of one service is not told to another.
+        let other = json!({"domain": {"service": "desec"}});
+        assert!(page_changed(&some, &other).unwrap_err().contains("token"));
+        let without = page_changed(&some, &json!({"domain": null})).unwrap();
+        assert!(!without.contains("secret"), "{without}");
 
         for wrong in [
             json!({}),
