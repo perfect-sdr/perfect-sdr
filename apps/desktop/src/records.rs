@@ -409,6 +409,9 @@ pub enum FileWish {
     OrbitFolder,
     /// A table of the satellites, to save it or to print it.
     Table,
+    /// How the controls of the transceiver are arranged.
+    SaveRadioLayout,
+    LoadRadioLayout,
 }
 
 /// What a question in the middle of the window is about.
@@ -1074,6 +1077,7 @@ impl Station {
             | FileWish::PictureToSend
             | FileWish::HandheldImport
             | FileWish::OrbitFile
+            | FileWish::LoadRadioLayout
             | FileWish::Tqsl => choose(Choice::Open),
             FileWish::OrbitText => Ok(()),
             FileWish::SyncFolder | FileWish::OrbitFolder => choose(Choice::Folder),
@@ -1087,6 +1091,12 @@ impl Station {
                 let path = std::env::temp_dir().join(self.handheld_export_name());
                 self.export_handheld(&path)?;
                 self.choosing = Some((wish, "The channels are saved".into()));
+                choose(Choice::Save(&path))
+            }
+            FileWish::SaveRadioLayout => {
+                let path = std::env::temp_dir().join(self.layout_file_name());
+                let done = self.save_layout_file(&path)?;
+                self.choosing = Some((wish, done));
                 choose(Choice::Save(&path))
             }
             FileWish::Export => {
@@ -1124,8 +1134,15 @@ impl Station {
                 let result = self.import_handheld(&path);
                 self.tell(result);
             }
-            FileWish::Export | FileWish::HandheldExport | FileWish::Table => {
+            FileWish::Export
+            | FileWish::HandheldExport
+            | FileWish::Table
+            | FileWish::SaveRadioLayout => {
                 self.tell(Ok(done));
+            }
+            FileWish::LoadRadioLayout => {
+                let result = self.load_layout_file(&path);
+                self.tell(result);
             }
             FileWish::Recording => self.play_chosen(&path),
             FileWish::CardPicture => self.use_picture(&path),
@@ -1186,6 +1203,9 @@ impl Station {
         match wish {
             FileWish::Spots(file) => self.choose_spot_file(file, cx),
             FileWish::Alarms(file) => self.choose_alarm_file(file, cx),
+            FileWish::SaveRadioLayout | FileWish::LoadRadioLayout => {
+                self.choose_layout_file(matches!(wish, FileWish::SaveRadioLayout), folder, cx)
+            }
             FileWish::Import
             | FileWish::Restore
             | FileWish::RestoreExactly

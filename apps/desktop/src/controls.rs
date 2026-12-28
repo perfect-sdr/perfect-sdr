@@ -6,8 +6,9 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{
-    AccessibleAction, Bounds, ClickEvent, Context, CursorStyle, Div, FontWeight, PathBuilder,
-    Pixels, ScrollEvent, Stateful, TextAlign, canvas, div, fill, point, px, relative, rgb, size,
+    AccessibleAction, Bounds, ClickEvent, Context, CursorStyle, Div, FontWeight, MouseButton,
+    MouseDownEvent, PathBuilder, Pixels, ScrollEvent, Stateful, TextAlign, canvas, div, fill,
+    point, px, relative, rgb, size,
 };
 
 use perfect_sdr_engine::HEARD_STEP;
@@ -84,6 +85,27 @@ fn seven_segments(b: &mut Brush, lit: u8, color: u32) {
         };
         b.shape(&shape.map(lean), None, color);
     }
+}
+
+/// A frequency in large digits, whatever it belongs to.
+pub struct Dial {
+    pub id: gpui::ElementId,
+    pub name: String,
+    pub hz: f64,
+    /// 1 is the size in the controls of a receiver.
+    pub scale: f32,
+    /// What is being typed for it.
+    pub typed: Option<String>,
+    /// The digit with a line below it, 0 for the last one.
+    pub marked: Option<usize>,
+    /// A digit answers as soon as the mouse is pressed, so that it can go on while it is held.
+    pub held: bool,
+}
+
+/// By how many Hz a digit was changed.
+pub enum Turned {
+    Pressed(f64),
+    Rolled(f64),
 }
 
 impl Station {
@@ -628,13 +650,7 @@ impl Station {
         let rx = self.receivers.get(index);
         let hz = rx.map_or(0.0, |r| r.frequency + self.shown_offset(r));
         let here = At::On(self.place());
-        let look = theme();
-        let height = 46.0 * scale;
         let typing = !self.entry.is_empty() && index == self.selected();
-        let value = match typing {
-            true => format!("{} MHz", self.entry),
-            false => format!("{} MHz", mhz(hz)),
-        };
         // One thing for the keyboard and a screen reader. The arrow keys change the frequency everywhere.
         let turn = |way: f64| {
             cx.listener(move |this, _: &(), _, cx| {
@@ -646,18 +662,60 @@ impl Station {
             })
         };
         let (up, down) = (turn(1.0), turn(-1.0));
+        let dial = Dial {
+            id: ("frequency", index).into(),
+            name: format!("Frequency of receiver {}", index + 1),
+            hz,
+            scale,
+            typed: typing.then(|| self.entry.clone()),
+            marked: None,
+            held: false,
+        };
+        let big = self.dial(dial, cx, move |s, change| match change {
+            // A finger touches the whole line, see below.
+            Turned::Pressed(_) if touch() => {}
+            Turned::Pressed(hz) => s.shift(index, hz),
+            Turned::Rolled(hz) => s.at(here, |s| s.shift(index, hz)),
+        });
+        big.on_reader(AccessibleAction::Increment, move |_, window, cx| {
+            up(&(), window, cx)
+        })
+        .on_reader(AccessibleAction::Decrement, move |_, window, cx| {
+            down(&(), window, cx)
+        })
+        // The digits are too small for a finger.
+        .when(touch() && !typing, |d| {
+            d.child(gpui::StatefulInteractiveElement::on_click(
+                div().id("type a frequency").absolute().size_full(),
+                cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    this.open_keys(index);
+                    cx.notify();
+                }),
+            ))
+        })
+    }
+
+    /// A frequency in large digits. `turned` gets by how many Hz the wheel or a click in the upper or lower half of a
+    /// digit changes it.
+    pub fn dial(
+        &self,
+        dial: Dial,
+        cx: &mut Context<Self>,
+        turned: impl Fn(&mut Self, Turned) + 'static,
+    ) -> Stateful<Div> {
+        let (hz, scale, marked, held) = (dial.hz, dial.scale, dial.marked, dial.held);
+        let look = theme();
+        let height = 46.0 * scale;
+        let value = match &dial.typed {
+            Some(typed) => format!("{typed} MHz"),
+            None => format!("{} MHz", mhz(hz)),
+        };
         let big = row()
-            .id(("frequency", index))
+            .id(dial.id)
             .control(Role::SpinButton)
-            .named(format!("Frequency of receiver {}", index + 1))
+            .named(dial.name)
             .valued(value)
             .megahertz(hz / 1e6)
-            .on_reader(AccessibleAction::Increment, move |_, window, cx| {
-                up(&(), window, cx)
-            })
-            .on_reader(AccessibleAction::Decrement, move |_, window, cx| {
-                down(&(), window, cx)
-            })
             .mt(px(2.0))
             .mx(px(-3.0))
             .h(px(height))
@@ -665,12 +723,13 @@ impl Station {
             .line_height(px(height))
             .font_family(look.numbers.clone())
             .font_weight(FontWeight(look.numbers_weight));
-        if typing {
+        if let Some(typed) = dial.typed {
             return big
                 .pl(px(3.0))
-                .silent(self.entry.clone())
+                .silent(typed)
                 .child(dim("MHz").ml(px(8.0)).text_size(px(18.0 * scale)));
         }
+        let turned = Rc::new(turned);
         let text = format!("{hz:09.0}");
         let count = text.len();
         let first = text.find(|c| c != '0').unwrap_or(count);
@@ -732,26 +791,49 @@ impl Station {
                             .child(drawing(24.0, move |b| seven_segments(b, lit, color)))
                     }
                 };
-                let turned = cx.listener(move |this, event: &ClickEvent, _, cx| {
-                    // A finger touches the whole line, see below.
-                    if touch() {
-                        return;
+                let cell = cell.when(marked == Some(place), |d| {
+                    d.child(
+                        div()
+                            .absolute()
+                            .bottom_0()
+                            .left(px(3.0 * scale))
+                            .right(px(3.0 * scale))
+                            .h(px(2.0))
+                            .rounded(px(1.0))
+                            .bg(rgb(hue().accent)),
+                    )
+                });
+                let (pressed, rolled) = (turned.clone(), turned.clone());
+                let press = move |this: &mut Self, at: Pixels| {
+                    let down = middle.get().is_some_and(|y| at > y);
+                    pressed(this, Turned::Pressed(if down { -worth } else { worth }));
+                };
+                let wheel = cx.listener(move |this, event: &ScrollEvent, _, cx| {
+                    cx.stop_propagation();
+                    let steps = this.scroll_steps(&event.delta);
+                    if steps != 0.0 {
+                        rolled(this, Turned::Rolled(steps * worth));
+                        cx.notify();
                     }
-                    let down = middle.get().is_some_and(|y| event.position().y > y);
-                    this.shift(index, if down { -worth } else { worth });
-                    cx.notify();
                 });
                 // Only for the mouse.
-                gpui::StatefulInteractiveElement::on_click(cell, turned).on_scroll(cx.listener(
-                    move |this, event: &ScrollEvent, _, cx| {
-                        cx.stop_propagation();
-                        let steps = this.scroll_steps(&event.delta);
-                        if steps != 0.0 {
-                            this.at(here, |s| s.shift(index, steps * worth));
+                let cell = match held && !touch() {
+                    true => cell.on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, event: &MouseDownEvent, _, cx| {
+                            press(this, event.position.y);
                             cx.notify();
-                        }
-                    },
-                ))
+                        }),
+                    ),
+                    false => gpui::StatefulInteractiveElement::on_click(
+                        cell,
+                        cx.listener(move |this, event: &ClickEvent, _, cx| {
+                            press(this, event.position().y);
+                            cx.notify();
+                        }),
+                    ),
+                };
+                cell.on_scroll(wheel)
             })
             .collect();
         big.relative()
@@ -764,16 +846,6 @@ impl Station {
                 .size_full(),
             )
             .children(digits)
-            // The digits are too small for a finger.
-            .when(touch(), |d| {
-                d.child(gpui::StatefulInteractiveElement::on_click(
-                    div().id("type a frequency").absolute().size_full(),
-                    cx.listener(move |this, _: &ClickEvent, _, cx| {
-                        this.open_keys(index);
-                        cx.notify();
-                    }),
-                ))
-            })
     }
 
     fn shift(&mut self, index: usize, hz: f64) {

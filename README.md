@@ -436,7 +436,11 @@ What else there is:
 ### Transceiver
 
 Controls a transceiver beside the computer: frequency, mode, meters and whatever else it has (volume, power, filter, AGC, split, second
-frequency, antenna tuner, Morse keyer). It is on the Listen screen under More, Transceiver, and is set up in Settings, Transceiver.
+frequency, antenna tuner, Morse keyer). It has a screen of its own and is set up in Settings, Transceiver. Every digit of the frequency
+turns with the wheel, a click or the arrow keys, or type a frequency in MHz. There are two fine tuning bars, a bar for every band, all
+meters with their peak, and a button, list or slider for everything the radio can do. Change this page arranges them, makes buttons of
+your own and sets of sliders, for each model separately, and saves the arrangement as a file.
+
 
 - **USB or serial cable**: Icom, Kenwood, Yaesu, Elecraft, Xiegu, Ten-Tec and others, more than 120 models. Choose the model and the
   port. No other program is needed. On Linux your user has to be in the group that may use serial ports (`dialout` or `uucp`).
@@ -447,6 +451,7 @@ frequency, antenna tuner, Morse keyer). It is on the Listen screen under More, T
   `rigctld -m 3073 -r /dev/ttyUSB0`. Leave the address empty if it runs on the same computer. rigctld has no login, so use it only in a
   network you trust.
 - **flrig**, and **OmniRig** on Windows, if one of them already controls your radio.
+- **Made-up radio**: any of the models inside the app, to try everything without a radio.
 
 Another radio is a file: see [the radio files](crates/rig/src/radios/README.md).
 

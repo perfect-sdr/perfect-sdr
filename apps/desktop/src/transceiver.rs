@@ -7,7 +7,9 @@
 //! What makes the radio transmit is in `transceiver/send.rs`, which connection it is in `transceiver/setup.rs`.
 
 pub mod beside;
+pub mod face;
 mod help;
+pub mod layout;
 pub mod panel;
 pub mod satellite;
 pub mod second;
@@ -31,7 +33,7 @@ use crate::words::prelude::*;
 pub const SWITCH: &str = "Transceiver";
 /// The open page of the Transceiver screen.
 pub const PAGE: &str = "Transceiver page";
-pub const PAGES: &[&str] = &["Radio", "Macros", "Connections", "Programs", "Tools"];
+pub const PAGES: &[&str] = &["Radio", "Macros", "Connections"];
 pub const WAY: &str = "Transceiver connection";
 pub const HAMLIB: &str = "Hamlib";
 pub const ICOM: &str = "Icom network";
@@ -74,7 +76,7 @@ fn for_receiver(mode: rig::Mode) -> Option<Mode> {
 }
 
 /// Strength in the words of a radio, from dB above S9.
-fn strength(level: f32) -> String {
+pub fn strength(level: f32) -> String {
     if level >= 1.0 {
         format!("S9 +{level:.0} dB")
     } else {
@@ -463,6 +465,16 @@ impl Station {
                 }
                 self.follow_transceiver();
             }
+            Some("get_layout") => return self.layout_state(),
+            Some("set_layout") => {
+                let layout = wish.layout.as_deref().ok_or("set_layout needs a layout")?;
+                self.use_layout_text(layout)?;
+                return self.layout_state();
+            }
+            Some("reset_layout") => {
+                self.reset_layout();
+                return self.layout_state();
+            }
             Some("take_over") => self.take_from_transceiver()?,
             Some("send") => self.send_to_transceiver()?,
             Some("transmit") => self.key_over(true)?,
@@ -487,7 +499,7 @@ impl Station {
             Some(_) => {
                 return Err(
                     "action must be state, connect, disconnect, take_over, send, transmit, stop, morse, command, \
-                     save_macro or delete_macro"
+                     save_macro, delete_macro, get_layout, set_layout or reset_layout"
                         .into(),
                 );
             }
@@ -520,6 +532,8 @@ pub struct Wish {
     pub text: Option<String>,
     pub command: Option<String>,
     pub macro_name: Option<String>,
+    /// As JSON, see `transceiver/layout.rs`.
+    pub layout: Option<String>,
 }
 
 #[cfg(test)]
