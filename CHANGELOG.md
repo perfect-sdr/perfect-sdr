@@ -1,5 +1,50 @@
 # Changelog
 
+## [0.72.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.71.0...v0.72.0) (2026-12-28)
+
+
+### Features
+
+* **awards:** show awards on a map, and open it in Google Earth ([0280497](https://github.com/perfect-sdr/perfect-sdr/commit/028049795bff5b196eb280ffb4e4f72bc051a7cc))
+* **desktop:** add macros with steps, snapshots and a command tester for the transceiver ([941a89d](https://github.com/perfect-sdr/perfect-sdr/commit/941a89dc675e58445a29ca38a96febf410fc86e6))
+* **desktop:** give every band a layout and memories, and keep memories in folders ([7960a64](https://github.com/perfect-sdr/perfect-sdr/commit/7960a6468829a9386525ea9fc3eba707d436ff8a))
+* **desktop:** give the rotator a screen of its own ([7c6bb20](https://github.com/perfect-sdr/perfect-sdr/commit/7c6bb203723933335af453f401a828cf6ca1128d))
+* **desktop:** give the transceiver a screen of its own, and make one up for trying ([702fa22](https://github.com/perfect-sdr/perfect-sdr/commit/702fa22b86e7f0f6834a8b1ae73d700ad6127309))
+* **desktop:** let other programs use the transceiver through the app ([9b1aff6](https://github.com/perfect-sdr/perfect-sdr/commit/9b1aff6a706117d56dca572fe98de6a3e3f3b999))
+* **desktop:** make the Digital screen a full place for text on the air ([8f11ee0](https://github.com/perfect-sdr/perfect-sdr/commit/8f11ee00c615925afb80fe2236b63a554624ede3))
+* **desktop:** send and receive pictures between the text of MFSK, and use templates for SSTV pictures ([8f11ee0](https://github.com/perfect-sdr/perfect-sdr/commit/8f11ee00c615925afb80fe2236b63a554624ede3))
+* **desktop:** send with macros in sets, with fields, files from Ham Radio Deluxe and keys ([8f11ee0](https://github.com/perfect-sdr/perfect-sdr/commit/8f11ee00c615925afb80fe2236b63a554624ede3))
+* **desktop:** show the whole transceiver on its own screen ([98a580b](https://github.com/perfect-sdr/perfect-sdr/commit/98a580b96f0390253f3028240d8c092d292001b2))
+* **desktop:** style and widen the waterfall, and start in full screen ([8f11ee0](https://github.com/perfect-sdr/perfect-sdr/commit/8f11ee00c615925afb80fe2236b63a554624ede3))
+* **desktop:** use several transceivers at once and reach the menu of the radio ([ba4f187](https://github.com/perfect-sdr/perfect-sdr/commit/ba4f18724c419b0ea21ba939048b38037de1ae7c))
+* **desktop:** use the audio of a transceiver through the sound card, and key with a WinKeyer or a serial port ([8f11ee0](https://github.com/perfect-sdr/perfect-sdr/commit/8f11ee00c615925afb80fe2236b63a554624ede3))
+* **dsp:** read and make FSQ, Throb, RTTYM and more digital modes, RSID and pictures in MFSK ([cd210fc](https://github.com/perfect-sdr/perfect-sdr/commit/cd210fc2e6e3d101e00d9c13451417f91d1023c0))
+* **engine:** read several digital signals of a radio at once, also from the past, and receive from a sound card ([9cbba3e](https://github.com/perfect-sdr/perfect-sdr/commit/9cbba3e39c07d7b3c6df5cd806538943cab9f513))
+* **lookup:** show the light at the station, distances in miles, and its place on the map ([0280497](https://github.com/perfect-sdr/perfect-sdr/commit/028049795bff5b196eb280ffb4e4f72bc051a7cc))
+* **rig:** add 45 more radios, from the FT-747 to the TX-500 ([8baebfe](https://github.com/perfect-sdr/perfect-sdr/commit/8baebfe92c535b8fb5e1343fd71dd2a9a9455f10))
+* **rig:** key with a WinKeyer or the wires of a serial port, in Morse code and FSK ([8777341](https://github.com/perfect-sdr/perfect-sdr/commit/877734128be2b638c5b468aab197759beb939619))
+* **rig:** know all controls, the menu, both spectra and the power switch of the radios ([5483bfa](https://github.com/perfect-sdr/perfect-sdr/commit/5483bfa0debeec75523d8f01f8f46a82dcb753f0))
+* **rotor:** let other programs turn the antenna ([b84021d](https://github.com/perfect-sdr/perfect-sdr/commit/b84021dc2e59a80051d57da4e1f903b39313a664))
+* **rotor:** speak to the controllers of more makers and keep a record of it ([02d2821](https://github.com/perfect-sdr/perfect-sdr/commit/02d28212973f1801865e5cb845c75d96b81021f8))
+* **source:** use the sound card with the audio of a transceiver as a radio ([27a0ba8](https://github.com/perfect-sdr/perfect-sdr/commit/27a0ba8a74917213821a1c5733c18c123e5ec944))
+* **station:** keep a name of the public page at the address of the home, encrypt the page and hide the address ([92f9bd2](https://github.com/perfect-sdr/perfect-sdr/commit/92f9bd20e6e8c0bf7a35a731268d6f2c01f1b427))
+* **station:** let everybody listen in a browser, on a page like a WebSDR ([b981974](https://github.com/perfect-sdr/perfect-sdr/commit/b9819744dae028a6b036292ce122cdda44707eba))
+* **station:** see who listens on the public page, block addresses, and set the page up in the app ([2ce998e](https://github.com/perfect-sdr/perfect-sdr/commit/2ce998e15f5ee0cf1a6d1714e5787a18c5abb7a3))
+* **station:** show the antenna at a remote station and let others turn it ([67c7cb6](https://github.com/perfect-sdr/perfect-sdr/commit/67c7cb6124241500d9d67f18b4a2ba183775d085))
+
+
+### Bug Fixes
+
+* **desktop:** keep the whole menu in view in a low window ([cefce58](https://github.com/perfect-sdr/perfect-sdr/commit/cefce586cdd906207d7b7fe266fbccb67f5cc564))
+* **desktop:** read the whole menu of the radio also right after a change ([fac3190](https://github.com/perfect-sdr/perfect-sdr/commit/fac3190b1030b326c75a740a7eb731c4a3657e28))
+* **desktop:** translate long lists of texts much faster ([8f11ee0](https://github.com/perfect-sdr/perfect-sdr/commit/8f11ee00c615925afb80fe2236b63a554624ede3))
+* **station:** say on the public page that the radio is not there yet, not that it lacks the frequency ([de4169f](https://github.com/perfect-sdr/perfect-sdr/commit/de4169f88c5ede86d552009ef65265c3f04f559d))
+
+
+### Performance Improvements
+
+* **desktop:** collect what Ctrl+K finds without comparing everything with everything ([21a56fd](https://github.com/perfect-sdr/perfect-sdr/commit/21a56fd2e0c910396394c0cd4e77dc4f101d5aac))
+
 ## [0.71.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.70.1...v0.71.0) (2026-12-28)
 
 
