@@ -427,6 +427,7 @@ What else there is:
   Mail, sounds and voice are set up in Settings, Alarms. **Silence** stops them all for a while.
 - **Band maps**: up to ten, each with its own band, filter and age. They follow a receiver or stay on a band. Drag over the scale to see
   a part of it. Alt and the arrow keys go to the next spot, with Shift to the next one that is new for your log.
+- **World map** shows where the stations are, with night and grey line, and the way to the one you press.
 - **Overview** counts the spots of each band and shows announcements, reports about the sun and who hears you. **Console** shows
   everything the node says and takes commands.
 - **Send a spot** tells the others whom you hear, also with split. A station in a park can be spotted again at Parks on the Air.
