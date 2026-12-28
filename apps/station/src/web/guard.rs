@@ -586,9 +586,12 @@ impl Ticket {
         self.with(|h| h.country = is_known.then(|| country.into()));
     }
 
-    pub fn follow(&self, wish: &Wish) {
+    /// `is_heard` is false if the radio stays where it was for them.
+    pub fn follow(&self, wish: &Wish, is_heard: bool) {
         self.with(|h| {
-            h.tuned = Some((wish.frequency, wish.mode));
+            if is_heard {
+                h.tuned = Some((wish.frequency, wish.mode));
+            }
             match (wish.sound, h.hears) {
                 (true, None) => h.hears = Some(Instant::now()),
                 (false, Some(since)) => {
@@ -695,7 +698,9 @@ mod tests {
         let guard = guard(5, limits);
         let mut ticket = guard.enter(ip("192.0.2.1"), 0, None, None).unwrap();
         let wish = r#"{"frequency": 7090000, "mode": "LSB", "sound": true}"#;
-        ticket.follow(&Wish::read(wish).unwrap());
+        ticket.follow(&Wish::read(wish).unwrap(), true);
+        let outside = r#"{"frequency": 145500000, "mode": "WFM", "sound": true}"#;
+        ticket.follow(&Wish::read(outside).unwrap(), false);
         guard.look();
         assert!(ticket.ended.try_recv().is_err());
         std::thread::sleep(Duration::from_millis(40));
@@ -707,6 +712,7 @@ mod tests {
         let told = guard.statistics();
         assert_eq!(told["bands"], json!([{"name": "40 m", "heard": 1.0}]));
         assert_eq!(told["spots"][0]["frequency"], 7.09e6);
+        assert_eq!(told["spots"][0]["mode"], "LSB");
         assert_eq!(told["countries"][0]["name"], "DE");
         drop(ticket);
         assert_eq!(

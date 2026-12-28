@@ -416,6 +416,27 @@ impl Station {
         Ok(())
     }
 
+    /// The middle of a band has to be near the place where visitors begin. Whoever knows only that place gets the rest from us.
+    fn fit_middle(&mut self) {
+        let number = |s: &Self, name| {
+            let text = s.text(name).trim().replace(',', ".");
+            text.parse::<f64>().ok().filter(|n| *n > 0.0)
+        };
+        let Some(start) = number(self, START) else {
+            return;
+        };
+        let middle = number(self, MIDDLE);
+        if middle.is_none() && !self.text(MIDDLE).trim().is_empty() {
+            return;
+        }
+        let told = self.told();
+        let told = told.map(|t| &t.0["station"]["page"]["settings"]["band"][0]);
+        let told = told.and_then(|band| band["width"].as_f64());
+        if let Some(middle) = middle_for(start, middle, told) {
+            self.texts.insert(MIDDLE, middle.to_string());
+        }
+    }
+
     fn use_page_band(&mut self, band: &Band) {
         self.texts.insert(MIDDLE, band.center.to_string());
         self.texts.insert(START, band.start.to_string());
@@ -536,6 +557,7 @@ impl Station {
     }
 
     pub fn save_page(&mut self) {
+        self.fit_middle();
         match self.typed_page() {
             Ok(with) => self.ask_away("The station starts again", "page", with),
             Err(why) => self.say(why),
@@ -1309,6 +1331,21 @@ impl Station {
     }
 }
 
+/// Another middle, if the band around this one does not reach the place where visitors begin. All in kHz.
+fn middle_for(start: f64, middle: Option<f64>, width: Option<f64>) -> Option<f64> {
+    let reaches = |center: f64, width: f64| (start - center).abs() < width / 2.0;
+    let known = |center: f64| BANDS.iter().find(|b| b.center == center);
+    let width = width.unwrap_or(960.0);
+    if let Some(middle) = middle {
+        let width = known(middle).map_or(width, |b| f64::from(b.width));
+        if reaches(middle, width) {
+            return None;
+        }
+    }
+    let near = BANDS.iter().find(|b| reaches(b.center, f64::from(b.width)));
+    Some(near.map_or(start - (width / 10.0).min(95.0), |b| b.center))
+}
+
 /// Other programs need no address of a listener: they have a number.
 pub fn hide_listeners(station: &mut Value) {
     let listeners = station["page"].get_mut("listeners");
@@ -1348,6 +1385,18 @@ mod tests {
             .unwrap();
             assert_eq!(public.check(), Ok(()), "{}", band.name);
         }
+    }
+
+    #[test]
+    fn the_middle_is_near_the_place_where_visitors_begin() {
+        assert_eq!(middle_for(433_500.0, Some(1.0), None), Some(433_405.0));
+        assert_eq!(middle_for(7090.0, None, None), Some(7105.0));
+        assert_eq!(
+            middle_for(97_700.0, Some(7105.0), Some(2400.0)),
+            Some(97_605.0)
+        );
+        assert_eq!(middle_for(97_700.0, Some(97_900.0), Some(2400.0)), None);
+        assert_eq!(middle_for(145_500.0, Some(145_005.0), None), None);
     }
 
     #[test]

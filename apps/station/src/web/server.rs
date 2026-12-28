@@ -951,6 +951,14 @@ fn listen(
         place.is_from(country);
     }
     let door = door.clone();
+    let (edges, open) = (
+        shared.public.bands[band].edges(),
+        shared.public.open.clone(),
+    );
+    let is_heard = move |wish: &Wish| {
+        (edges.0..=edges.1).contains(&wish.frequency)
+            && open.allow(wish.frequency, wish.mode, wish.width)
+    };
     let upgrade = hyper::upgrade::on(&mut request);
     tokio::spawn(async move {
         if let Ok(upgraded) = upgrade.await {
@@ -959,7 +967,7 @@ fn listen(
                 .max_frame_size(Some(LONGEST));
             let io = TokioIo::new(upgraded);
             let socket = WebSocketStream::from_raw_socket(io, Role::Server, Some(config)).await;
-            attend(socket, &door, place).await;
+            attend(socket, &door, place, is_heard).await;
         }
         drop(connection);
     });
@@ -976,11 +984,13 @@ fn listen(
     answer
 }
 
-/// Carries messages between a browser and the radio until one of them goes. A `place` can also be refused.
+/// Carries messages between a browser and the radio until one of them goes. A `place` can also be refused. `is_heard` says
+/// whether a wish is possible in this band, so that the owner is not told what nobody has heard.
 async fn attend(
     mut socket: WebSocketStream<TokioIo<Upgraded>>,
     door: &Sender<Visitor>,
     place: Result<Ticket, Why>,
+    is_heard: impl Fn(&Wish) -> bool,
 ) {
     let refuse = |why: Why| Message::text(json!({"type": "away", "why": why.word()}).to_string());
     let mut place = match place {
@@ -1022,7 +1032,7 @@ async fn attend(
                         // A page says something only if the person does something.
                         place.touch();
                         if let Some(wish) = Wish::read(&text) {
-                            place.follow(&wish);
+                            place.follow(&wish, is_heard(&wish));
                             // Only a program has so many that there is no room.
                             let _ = wishes.try_send(wish);
                         }

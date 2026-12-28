@@ -398,7 +398,10 @@ impl Band {
                 number.map(Some).ok_or(format!("{name} has to be a number"))
             }
         };
-        let center = number("center")?.ok_or("a band needs center, its middle in kHz")? * 1e3;
+        let mut center = number("center")?.ok_or("a band needs center, its middle in kHz")? * 1e3;
+        if center <= 0.0 {
+            return Err("center has to be above 0".into());
+        }
         let width = number("width")?.map_or(f64::from(SAMPLE_RATES[0]), |khz| khz * 1e3);
         let widest = f64::from(SAMPLE_RATES[SAMPLE_RATES.len() - 1]);
         if !(NARROWEST..=widest).contains(&width) {
@@ -407,6 +410,16 @@ impl Band {
         }
         let mut rates = SAMPLE_RATES.into_iter();
         let frequency = number("frequency")?.map_or(center, |khz| khz * 1e3);
+        if (frequency - center).abs() > width / 2.0 {
+            // Visitors would begin in silence. The frequency is what the owner wants them to hear. It stays beside the middle,
+            // where many receivers have a mark of their own.
+            log::warn!(
+                "A band of the public page does not reach from its center at {} kHz to its frequency at {} kHz. It is moved there",
+                center / 1e3,
+                frequency / 1e3
+            );
+            center = frequency - (width / 10.0).min(95e3);
+        }
         let mode = match table.get("mode") {
             None => super::signals::usual_mode(frequency, 2700.0),
             Some(_) => {
@@ -423,9 +436,7 @@ impl Band {
                 name => name.into(),
             },
             radio: string(table, "radio", "")?.trim().into(),
-            center: Some(center)
-                .filter(|c| *c > 0.0)
-                .ok_or("center has to be above 0")?,
+            center,
             width,
             sample_rate: (rates.find(|r| f64::from(*r) >= width))
                 .unwrap_or(SAMPLE_RATES[SAMPLE_RATES.len() - 1]),
@@ -506,6 +517,11 @@ mod tests {
         );
         assert_eq!((band.sample_rate, band.gain_db), (960_000, None));
         assert!(public.reads_morse && public.reads.len() == 2);
+        // A slip of the finger.
+        let moved = read("[[band]]\ncenter = 1\nwidth = 2400\nfrequency = 433500").unwrap();
+        let moved = &moved.bands[0];
+        assert_eq!((moved.center, moved.frequency), (433_405e3, 433_500e3));
+        assert_eq!(moved.name, "433.405 MHz");
         let some = read("decode = [\"CW\"]\n[[band]]\ncenter = 7100").unwrap();
         assert!(some.reads_morse && some.reads.is_empty());
         let slim = read("[[band]]\ncenter = 7100\nwidth = 192\nmeter = -12.5").unwrap();
