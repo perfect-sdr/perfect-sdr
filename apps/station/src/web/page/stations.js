@@ -4,6 +4,7 @@
 import { drawMap, loadLand, place } from "./map.js";
 import { accent, khz, remember, remembered, strength, utc } from "./shared.js";
 import { Player } from "./sound.js";
+import "./more-words.js";
 import { choose, t } from "./words.js";
 
 const $ = (id) => document.getElementById(id);

@@ -5,6 +5,7 @@ import { drawMap, loadLand, place } from "./map.js";
 import { Player } from "./sound.js";
 import { embedded, facts, khz, onlyOne, stepsOf, strength, tell } from "./shared.js";
 import { Waterfall, row } from "./waterfall.js";
+import "./more-words.js";
 import { choose, t } from "./words.js";
 
 const $ = (id) => document.getElementById(id);

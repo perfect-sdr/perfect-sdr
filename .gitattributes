@@ -1,0 +1,4 @@
+# The public page goes to browsers as it stands here. Windows would write longer lines.
+/apps/station/src/web/page/** text eol=lf
+/apps/desktop/assets/icon/*.svg text eol=lf
+/apps/desktop/assets/land.txt text eol=lf

@@ -2,6 +2,7 @@
 // Makes the lines that put this station on another website.
 
 import { accent, khz, remember, remembered } from "./shared.js";
+import "./more-words.js";
 import { choose, t } from "./words.js";
 
 const $ = (id) => document.getElementById(id);

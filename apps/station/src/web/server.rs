@@ -65,7 +65,7 @@ const LETTER: usize = 16 * 1024;
 const LONGEST: usize = 4096;
 
 /// The files, each with its type.
-const FILES: [(&str, &str, &str); 14] = [
+const FILES: [(&str, &str, &str); 16] = [
     (
         "/page.css",
         "text/css; charset=utf-8",
@@ -95,6 +95,12 @@ const FILES: [(&str, &str, &str); 14] = [
         include_str!("../../../desktop/assets/land.txt"),
     ),
     ("/words.js", SCRIPT, include_str!("page/words.js")),
+    ("/more-words.js", SCRIPT, include_str!("page/more-words.js")),
+    (
+        "/stations.css",
+        "text/css; charset=utf-8",
+        include_str!("page/stations.css"),
+    ),
     (
         "/icon.svg",
         "image/svg+xml",
