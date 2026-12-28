@@ -88,6 +88,14 @@ pub struct Station {
     mast: Arc<Mast>,
 }
 
+/// What a receiver is called that does not say its name, because it is busy or not plugged in.
+fn kind_of(address: &str) -> String {
+    match usb::is_address(address) {
+        true => usb::describe(address).0.into(),
+        false => address.into(),
+    }
+}
+
 impl Station {
     pub fn start(config: &Config) -> Result<Self, String> {
         config.check()?;
@@ -332,7 +340,7 @@ impl Hall {
         };
         let name = RadioName {
             id: perfect_sdr_remote::radio_name(address),
-            name: name.or_else(known).unwrap_or_else(|| address.into()),
+            name: name.or_else(known).unwrap_or_else(|| kind_of(address)),
         };
         let address = address.to_string();
         let is_first = lock(&self.rooms).is_empty();

@@ -638,6 +638,16 @@ const TOOLS: &[Tool] = &[
          person before.",
         &[
             (
+                "new_station",
+                "string",
+                "How a computer beside a radio becomes a station: Raspberry Pi, Mini PC with Linux, Windows PC or Mac. Answers with the steps and the line to run there",
+            ),
+            (
+                "radio_at",
+                "string",
+                "For new_station, how the radio is connected to that computer: SDR on its USB, SDR in the network or Transceiver",
+            ),
+            (
                 "take_band",
                 "string",
                 "A radio from in_use whose band this device moves from now on",
@@ -2060,7 +2070,7 @@ pub fn switches() -> impl Iterator<Item = &'static str> {
 }
 
 /// Finds something by its name, no matter how it is capitalised, and says what there is if it is unknown.
-fn find<T>(
+pub fn find<T>(
     what: &str,
     wanted: &str,
     all: impl IntoIterator<Item = T>,
@@ -2540,6 +2550,9 @@ impl Station {
                 return self.ft8_command(given.text("action")?.as_deref(), place, list);
             }
             "remote_stations" => {
+                if let Some(computer) = given.text("new_station")?.filter(|c| !c.is_empty()) {
+                    return self.new_station_json(&computer, given.text("radio_at")?.as_deref());
+                }
                 let search = given.truth("search")?;
                 match given.text("tailscale")?.as_deref() {
                     None | Some("") => {}

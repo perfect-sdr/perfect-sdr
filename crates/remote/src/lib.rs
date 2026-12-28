@@ -23,7 +23,7 @@ mod sound;
 mod user;
 
 pub use door::{Door, Guests, Way, dial, dial_by};
-pub use find::{Found, find};
+pub use find::{Found, UNNAMED, find};
 pub use link::{Line, Link, Mouth};
 pub use message::{
     About, Answer, Ask, Band, MOST_SAMPLES, Message, Move, Order, PIECE, Piece, RadioName, Report,

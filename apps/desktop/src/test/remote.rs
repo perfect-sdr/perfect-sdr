@@ -17,6 +17,7 @@ use tungstenite::client::IntoClientRequest;
 use super::on_air::{allow, listen};
 use super::{Device, Running};
 use crate::manage::Part;
+use crate::public_view::Fold;
 use crate::remote::{ADDRESS, DATA, PAGE, PASSWORD};
 use crate::sharing::{MAY_SEND, ON, RIG};
 use crate::station::Station;
@@ -889,6 +890,8 @@ fn shows_what_the_station_has_recorded(cx: &mut TestAppContext) {
         app.wait(0.2);
         let widgets = shown(&mut app, "Widgets");
         hears(&mut app, &widgets);
+        app.look(|s| s.show_page_part(Fold::Now));
+        app.wait(0.2);
         let block = shown(&mut app, "Block for a day");
         hears(&mut app, &block);
         let id = &told["now"]["station"]["page"]["listeners"][0]["id"];
@@ -925,7 +928,13 @@ fn shows_what_the_station_has_recorded(cx: &mut TestAppContext) {
             }
         });
         app.wait(0.2);
-        for (kind, name) in [("Messages to you", None), ("Copy link", Some("Club"))] {
+        let shows = [
+            (Fold::Offers, "Messages to you", None),
+            (Fold::Events, "Copy link", Some("Club")),
+        ];
+        for (fold, kind, name) in shows {
+            app.look(|s| s.show_page_part(fold));
+            app.wait(0.2);
             let label = shown(&mut app, kind);
             let label = name.map_or(label.clone(), |name| format!("{label}, {name}"));
             hears(&mut app, &label);
@@ -964,6 +973,7 @@ fn shows_what_the_station_has_recorded(cx: &mut TestAppContext) {
         until(&mut app, "nothing is found", &|t| {
             t["now"]["station"]["moving"]["program"] == "WebSDR"
         });
+        app.look(|s| s.show_page_part(Fold::MoveIn));
         app.wait(0.2);
         let take = shown(&mut app, "Take it over and restart");
         hears(&mut app, &take);
@@ -983,6 +993,10 @@ fn shows_what_the_station_has_recorded(cx: &mut TestAppContext) {
         app.wait(0.2);
         let copy = shown(&mut app, "Copy the code");
         hears(&mut app, &copy);
+        for fold in Fold::ALL {
+            app.look(|s| s.show_page_part(fold));
+            app.wait(0.2);
+        }
         for (part, _) in Part::ALL {
             app.press(30, |s| s.show_station_part(part));
             app.look(|s| s.show_station_part(part));
@@ -1050,6 +1064,27 @@ fn stations_have_a_screen_of_their_own(cx: &mut TestAppContext) {
             );
         };
         sees(&mut app, "Shack");
+        // Somebody new is told what to do at the other computer, and sees there what has appeared.
+        app.look(|s| s.show_new_station(""));
+        for (computer, _) in crate::new_station::Computer::ALL {
+            for (plug, _) in crate::new_station::Plug::ALL {
+                app.look(|s| {
+                    s.manage.computer = computer;
+                    s.manage.plug = plug;
+                });
+                app.wait(0.1);
+            }
+        }
+        sees(&mut app, "Use this one, Shack");
+        app.look(|s| s.manage.computer = crate::new_station::Computer::Pi);
+        app.wait(0.1);
+        sees(&mut app, "Copy the line");
+        let told = app.call(
+            "remote_stations",
+            json!({"new_station": "raspberry pi", "radio_at": "Transceiver"}),
+        );
+        let line = told["line_to_run_there"].as_str().unwrap().to_string();
+        assert!(line.contains("perfect-sdr-station --install"), "{line}");
         app.look(|s| s.take_station(&address));
         assert_eq!(app.look(|s| s.text(ADDRESS).to_string()), address);
         assert_eq!(app.look(|s| s.editing), Some(PASSWORD));
@@ -1068,6 +1103,8 @@ fn stations_have_a_screen_of_their_own(cx: &mut TestAppContext) {
         }
         app.wait(0.2);
         sees(&mut app, radio);
+        // What it receives with stands below it, also if it is the only one.
+        sees(&mut app, "Network receiver");
         app.look(|s| {
             s.texts
                 .insert(crate::manage::RADIOS, "localhost:1234".into());

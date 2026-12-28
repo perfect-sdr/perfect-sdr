@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::time::{Duration, Instant};
 
 use gpui::{Context, Div, Stateful, px, rgb};
-use perfect_sdr_engine::{RadioName, Share, StationInfo, full_address, is_remote, with_radio};
+use perfect_sdr_engine::{RadioName, Share, StationInfo, full_address, is_remote, usb, with_radio};
 use serde_json::{Value, json};
 
 use crate::phone::kit::two_lines;
@@ -54,6 +54,36 @@ struct Back {
     is_done: bool,
 }
 
+/// What a radio of a station is, in words, and where it is. Stations before 0.77.0 give a busy receiver only its address for a name.
+pub fn told_radio(radio: &RadioName) -> (String, String) {
+    let name = radio.name.trim();
+    if usb::is_address(name) {
+        let which = name.trim_start_matches("usb").trim_start_matches(':');
+        let place = match which.is_empty() {
+            true => "USB".into(),
+            false => format!("USB, {which}"),
+        };
+        return (crate::words::t(usb::describe(name).0).to_string(), place);
+    }
+    // The transceiver is no address, and neither is what a receiver says of itself.
+    if name.contains("://")
+        || perfect_sdr_remote::radio_name(name) == radio.id && name.contains(':')
+    {
+        return (crate::words::t("Network receiver").to_string(), name.into());
+    }
+    let place = match radio.id.strip_prefix("usb") {
+        Some(which) => format!("USB, {}", which.trim_start_matches('-')),
+        None => String::new(),
+    };
+    // These are words of ours, the others are what a receiver says of itself.
+    let is_ours = ["RTL-SDR stick", "SoapySDR radio", "Transceiver"].contains(&name);
+    let name = match is_ours {
+        true => crate::words::t(name).to_string(),
+        false => name.into(),
+    };
+    (name, place.trim_end_matches(", ").into())
+}
+
 /// So long a station may need to give the band to this device.
 const PATIENCE: Duration = Duration::from_secs(60);
 
@@ -84,10 +114,23 @@ impl Station {
         ))
     }
 
+    /// The radios of a station that is or was in use, or that its owner has asked how it is.
+    pub fn radios_of(&self, station: &str) -> Vec<RadioName> {
+        if let Some(radios) = self.distant.together.radios.get(station) {
+            return radios.clone();
+        }
+        let told = self.told_by(station).and_then(|t| t["radios"].as_array());
+        let word = |radio: &Value, key: &str| radio[key].as_str().unwrap_or_default().to_string();
+        let radios = told.into_iter().flatten().map(|r| RadioName {
+            id: word(r, "id"),
+            name: word(r, "name"),
+        });
+        radios.collect()
+    }
+
     /// Whether the page lists the radios of this station one by one.
     pub fn has_more_radios(&self, station: &str) -> bool {
-        let known = self.distant.together.radios.get(station);
-        known.is_some_and(|radios| radios.len() > 1)
+        self.radios_of(station).len() > 1
     }
 
     /// Notes what the stations say, and tells if somebody else moves the band. Runs with every refresh.
@@ -263,7 +306,7 @@ impl Station {
         self.radios.iter().find(is_it).map(|r| r.device)
     }
 
-    /// What stands below a station: its radios if there are several, and who moves the band if it is shared.
+    /// What stands below a station: its radios, and who moves the band if it is shared.
     pub fn station_radios(
         &self,
         i: usize,
@@ -289,11 +332,8 @@ impl Station {
                 .when(!is_main, |b| b.bg(rgb(hue().panel)))
         };
         let mut lines = Vec::new();
-        let radios = self.distant.together.radios.get(station);
-        for (place, radio) in radios.into_iter().flatten().enumerate() {
-            if !self.has_more_radios(station) {
-                break;
-            }
+        let has_more = self.has_more_radios(station);
+        for (place, radio) in self.radios_of(station).iter().enumerate() {
             let device = self.device_of_radio(station, &radio.id);
             let about = match device.and_then(|d| self.radio(d)) {
                 Some(radio) => match radio.problem() {
@@ -308,15 +348,24 @@ impl Station {
                 Some(_) => "Disconnect",
                 None => "Connect",
             };
-            let name = crate::words::raw(&radio.name);
-            let deed = deed(place, label).named(format!("{label}, {name}"));
+            let (name, whereabouts) = told_radio(radio);
+            let name = crate::words::raw(&name);
+            let about = match whereabouts.is_empty() {
+                true => crate::words::t(about).to_string(),
+                false => format!("{}, {whereabouts}", crate::words::t(about)),
+            };
+            // The only radio of a station is connected with the button of the station itself.
+            let deed = has_more.then(|| {
+                let deed = deed(place, label).named(format!("{label}, {name}"));
+                deed.on_click(Self::act(cx, move |s| match device {
+                    Some(device) => s.disconnect(device),
+                    None => s.use_station(&address),
+                }))
+            });
             lines.push(
                 line(place)
-                    .child(two_lines(name, about))
-                    .child(deed.on_click(Self::act(cx, move |s| match device {
-                        Some(device) => s.disconnect(device),
-                        None => s.use_station(&address),
-                    }))),
+                    .child(two_lines(name, crate::words::raw(&about)))
+                    .children(deed),
             );
         }
         for radio in &self.radios {
@@ -368,7 +417,7 @@ impl Station {
             let info = self.station_info(device)?;
             let station = station_of(self.address(device));
             let radios: Vec<Value> = (info.radios.iter())
-                .map(|r| json!({"name": r.name, "address": with_radio(&station, &r.id), "in_use": self.device_of_radio(&station, &r.id).is_some()}))
+                .map(|r| json!({"name": told_radio(r).0, "address": with_radio(&station, &r.id), "in_use": self.device_of_radio(&station, &r.id).is_some()}))
                 .collect();
             let share = info.share.clone().unwrap_or_default();
             Some(json!({
@@ -388,5 +437,37 @@ impl Station {
             }))
         });
         told.collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_radio_has_a_name_also_at_an_old_station() {
+        let told = |id: &str, name: &str| {
+            told_radio(&RadioName {
+                id: id.into(),
+                name: name.into(),
+            })
+        };
+        let pair = |a: &str, b: &str| (a.to_string(), b.to_string());
+        assert_eq!(
+            told("usb-00000001", "usb:00000001"),
+            pair("RTL-SDR stick", "USB, 00000001")
+        );
+        assert_eq!(told("usb", "usb"), pair("RTL-SDR stick", "USB"));
+        assert_eq!(told("usb-airspy-7", "usb:airspy/7").0, "Airspy");
+        assert_eq!(
+            told("usb-00000001", "Blog V3"),
+            pair("Blog V3", "USB, 00000001")
+        );
+        assert_eq!(
+            told("sdr---10.0.0.2-5555", "sdr://10.0.0.2:5555"),
+            pair("Network receiver", "sdr://10.0.0.2:5555")
+        );
+        assert_eq!(told("10.0.0.2-1234", "10.0.0.2:1234").0, "Network receiver");
+        assert_eq!(told("transceiver", "Transceiver"), pair("Transceiver", ""));
     }
 }

@@ -127,6 +127,23 @@ pub fn usual_recordings() -> PathBuf {
     home.join(crate::disk::FOLDER)
 }
 
+/// What this computer is called in its network, which tells several stations apart from the start.
+fn computer_name() -> Option<String> {
+    let name = if cfg!(windows) {
+        std::env::var("COMPUTERNAME").ok()
+    } else if cfg!(target_os = "macos") {
+        let told = std::process::Command::new("scutil")
+            .args(["--get", "ComputerName"])
+            .output();
+        let told = told.ok()?;
+        String::from_utf8(told.stdout).ok()
+    } else {
+        std::fs::read_to_string("/proc/sys/kernel/hostname").ok()
+    };
+    let name = name?.trim().to_string();
+    (!name.is_empty() && name != "localhost" && !name.contains(char::is_control)).then_some(name)
+}
+
 /// The usual place of the file.
 pub fn usual_path() -> Option<PathBuf> {
     let home = std::env::home_dir()?;
@@ -160,6 +177,9 @@ impl Config {
             }
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
                 let mut config = Self::default();
+                if let Some(name) = computer_name() {
+                    config.name = name;
+                }
                 config.save(path).map_err(failed)?;
                 config.plans = Some(path.with_file_name(PLANS));
                 config.file = Some(path.into());

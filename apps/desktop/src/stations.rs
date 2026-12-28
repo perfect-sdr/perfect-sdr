@@ -8,12 +8,29 @@ use perfect_sdr_engine::{full_address, is_remote};
 
 use crate::manage::Part;
 use crate::phone::kit::two_lines;
-use crate::remote::{ADDRESS, PASSWORD, station_of};
+use crate::remote::{ADDRESS, station_of};
 use crate::remote_page::Known;
 use crate::station::*;
 use crate::tablet::card;
 use crate::theme::*;
+use crate::together::told_radio;
 use crate::words::prelude::*;
+use crate::words::raw;
+
+/// What a station without a name of its own is called: like its computer, or by its address.
+pub fn station_title(name: &str, address: &str) -> String {
+    let name = name.trim();
+    if !name.is_empty() && name != perfect_sdr_remote::UNNAMED {
+        return name.into();
+    }
+    let place = address.trim_start_matches("station://");
+    let host = place.rsplit_once(':').map_or(place, |p| p.0);
+    let is_number = host.starts_with('[') || host.parse::<std::net::IpAddr>().is_ok();
+    match is_number {
+        true => format!("{} {host}", crate::words::t("Station")),
+        false => host.split('.').next().unwrap_or(host).into(),
+    }
+}
 
 impl Station {
     /// Whether the screen can be seen now.
@@ -58,6 +75,10 @@ impl Station {
         self.manage.open = None;
         self.manage.adds = true;
         self.choose_remote(address);
+        if address.is_empty() {
+            // The questions of the guide come first.
+            self.editing = None;
+        }
     }
 
     /// Goes on with a station that was found: with its password if that is known, otherwise it is asked for.
@@ -103,6 +124,8 @@ impl Station {
             None => name,
         };
         let shown = address.trim_start_matches("station://").to_string();
+        let radios = self.radios_of(&address);
+        let radios: Vec<String> = radios.iter().map(|r| told_radio(r).0).collect();
         let is_open = match is_saved {
             true => self.manage.open.as_ref() == Some(&address),
             false => self.manage.open.is_none() && self.text(ADDRESS) == address,
@@ -132,7 +155,11 @@ impl Station {
                 column()
                     .flex_1()
                     .min_w_0()
-                    .child(two_lines(crate::words::raw(&name), shown))
+                    .child(two_lines(raw(&name), shown))
+                    .children(
+                        (!radios.is_empty())
+                            .then(|| dim(raw(radios.join(", "))).text_size(px(small()))),
+                    )
                     .child(dim(state).text_size(px(small()))),
             )
             .pressed(is_open)
@@ -169,7 +196,7 @@ impl Station {
                     "new station",
                     "plus",
                     "Add a station",
-                    "With its address and password",
+                    "Step by step, also for a Raspberry Pi",
                 )
                 .on_click(Self::act(cx, |s| s.show_new_station(""))),
             )
@@ -181,45 +208,6 @@ impl Station {
                     "Tailscale, NetBird and other ways",
                 )
                 .on_click(Self::act(cx, Self::show_remote)),
-            )
-    }
-
-    fn new_station_card(&self, cx: &mut Context<Self>) -> Div {
-        let field = |label: &'static str, name, empty, cx: &mut Context<Self>| {
-            column()
-                .w_full()
-                .gap(px(4.0))
-                .child(dim(label))
-                .child(self.field(name, empty, cx))
-        };
-        let typed = self.text(ADDRESS);
-        let all = self.known_stations().into_iter();
-        let found = all.into_iter().find(|k| k.is_found && k.address == typed);
-        let about = match found {
-            Some(_) => "It answers in this network. It needs its password only once.",
-            None => crate::remote::ABOUT,
-        };
-        let title = match found {
-            Some(found) => bold(crate::words::raw(&found.name)),
-            None => bold("Add a station"),
-        };
-        card()
-            .flex_none()
-            .w_full()
-            .max_w(px(680.0))
-            .gap(px(12.0))
-            .child(title.text_size(px(normal() + 3.0)))
-            .child(dim(about))
-            .child(field("Address", ADDRESS, "Such as 192.168.1.20", cx))
-            .child(field("Password", PASSWORD, "The one the station shows", cx))
-            .child(dim(
-                "It stands beside Share this radio in the app there, or perfect-sdr-station --password shows it.",
-            ))
-            .child(
-                row().child(
-                    button("connect remote", "Connect", MAIN)
-                        .on_click(Self::act(cx, Self::connect_new_station)),
-                ),
             )
     }
 
@@ -286,5 +274,28 @@ impl Station {
     /// The width of the list beside the chosen station.
     pub fn station_list_width(&self) -> f32 {
         (self.window.0 * 0.3).clamp(230.0, 340.0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_station_without_a_name_is_called_like_its_computer() {
+        assert_eq!(station_title("Shack", "station://10.0.0.2:7388"), "Shack");
+        let unnamed = perfect_sdr_remote::UNNAMED;
+        assert_eq!(
+            station_title(unnamed, "station://shack.local:7388"),
+            "shack"
+        );
+        assert_eq!(
+            station_title("", "station://10.0.0.2:7388"),
+            "Station 10.0.0.2"
+        );
+        assert_eq!(
+            station_title("", "station://[fd00::1]:7388"),
+            "Station [fd00::1]"
+        );
     }
 }

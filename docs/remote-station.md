@@ -98,6 +98,7 @@ As the owner, open **Stations** in the menu and choose your station. Its parts a
   band** for all, use the **recordings**, and **transmit**. Transmitting still has to be [allowed at the station](#transmitting) after each start.
   A change counts at once, and a person who is removed is disconnected.
 - **Welcome text:** everybody reads it who connects, such as which antenna is on it.
+- **Public page:** whether it is on, who reaches it and who listens stands at the top, see [public page](public-page.md).
 - **Receivers:** everything that is plugged in at the station stands there. Switch on what it is to use, or add one of its network by its address.
 - **Name, receivers and Tailscale** count after **Save and restart**, which it refuses while it records.
 - **Journal** has what the station has written down.

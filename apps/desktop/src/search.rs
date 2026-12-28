@@ -31,6 +31,7 @@ use crate::help;
 use crate::manage::Part;
 use crate::own;
 use crate::panels::CHOICES;
+use crate::public_view::Fold;
 use crate::records::FileWish;
 use crate::ribbon;
 use crate::screen::mhz;
@@ -854,37 +855,37 @@ impl Station {
                 crate::public_page::SITES,
                 "Radio",
                 crate::public_page::SITES,
-                |s| s.show_station_part(Part::Public),
+                |s| s.show_page_part(Fold::Offers),
             ),
             (
                 crate::public_page::OFFERS,
                 "Radio",
                 crate::public_page::OFFERS,
-                |s| s.show_station_part(Part::Public),
+                |s| s.show_page_part(Fold::Offers),
             ),
             (
                 crate::public_page::NOTICE,
                 "Radio",
                 crate::public_page::NOTICE,
-                |s| s.show_station_part(Part::Public),
+                |s| s.show_page_part(Fold::Now),
             ),
             (
                 crate::public_page::EVENTS,
                 "Radio",
                 crate::public_page::EVENTS,
-                |s| s.show_station_part(Part::Public),
+                |s| s.show_page_part(Fold::Events),
             ),
             (
                 crate::public_page::FRIENDS,
                 "Radio",
                 crate::public_page::FRIENDS,
-                |s| s.show_station_part(Part::Public),
+                |s| s.show_page_part(Fold::Offers),
             ),
             (
                 crate::public_page::MOVE_IN,
                 "Radio",
                 crate::public_page::MOVE_IN,
-                |s| s.show_station_part(Part::Public),
+                |s| s.show_page_part(Fold::MoveIn),
             ),
             (crate::manage::PEOPLE, "Radio", crate::manage::PEOPLE, |s| {
                 s.show_station_part(Part::People)

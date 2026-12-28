@@ -3,11 +3,12 @@
 //! The page of a remote station on which everybody can listen in a browser, for its owner: how it is set, who listens now, who is
 //! blocked, and how much it is used. It stands below Manage, see `manage.rs`.
 
-use gpui::{Context, Div, SharedString, div, px, rgb};
+use gpui::{Context, Div, div, px, rgb};
 use perfect_sdr_remote::new_password;
 use serde_json::{Value, json};
 
 use crate::phone::kit::two_lines;
+use crate::public_view::Fold;
 use crate::station::*;
 use crate::theme::*;
 use crate::words::prelude::*;
@@ -57,7 +58,7 @@ const ENCRYPTED: &str = "Encrypted page";
 const HIDDEN: &str = "Hide my address";
 
 /// The fields with their names on the screen, what they are called at the station, and an example.
-const FIELDS: [(&str, &str, &str, &str); 9] = [
+pub const FIELDS: [(&str, &str, &str, &str); 9] = [
     (CALLSIGN, "Callsign", "callsign", ""),
     (LOCATOR, "Grid locator", "locator", ""),
     (
@@ -170,7 +171,7 @@ const SERVICES: [(&str, &str, &str); 5] = [
 #[derive(Default)]
 pub struct PublicPage {
     /// As it will be after a restart.
-    on: bool,
+    pub on: bool,
     open: Vec<String>,
     /// One of `SERVICES`.
     service: String,
@@ -178,13 +179,15 @@ pub struct PublicPage {
     ipv6: bool,
     hidden: bool,
     /// Whether the station decodes for everybody, whether visitors can go back in time, see what is heard most, and write.
-    offers: [bool; 4],
+    pub offers: [bool; 4],
     /// `event` and `members` as they stand in the settings.
-    events: [Vec<Value>; 2],
+    pub events: [Vec<Value>; 2],
+    /// Which line of the page is open.
+    pub fold: Option<Fold>,
 }
 
 /// The names of `PublicPage::offers`, and what they are called at the station.
-const OFFERED: [(&str, &str); 4] = [
+pub const OFFERED: [(&str, &str); 4] = [
     ("FT8, FT4 and Morse as text", "decode"),
     ("Going back in time", "rewind"),
     ("What is heard most", "statistics"),
@@ -231,7 +234,7 @@ fn size(bytes: f64) -> String {
     }
 }
 
-fn hours(seconds: f64) -> String {
+pub fn hours(seconds: f64) -> String {
     let minutes = (seconds / 60.0).round() as u64;
     format!("{}:{:02} h", minutes / 60, minutes % 60)
 }
@@ -352,6 +355,7 @@ impl Station {
             hidden: domain["hidden"] == true,
             offers: told_offers(settings),
             events: KINDS.map(|kind| settings[kind].as_array().cloned().unwrap_or_default()),
+            fold: self.manage.page.fold,
         };
         let notice = told["notice"].as_str().unwrap_or_default();
         self.texts.insert(NOTICE, notice.into());
@@ -565,7 +569,7 @@ impl Station {
     }
 
     /// The address for visitors in the same network.
-    fn page_link(&self, told: &Value) -> Option<String> {
+    pub fn page_link(&self, told: &Value) -> Option<String> {
         let port = told["port"].as_u64()?;
         let place = self.away.place.as_ref()?;
         let host = place.split_once("://").map_or(place.as_str(), |p| p.1);
@@ -574,7 +578,7 @@ impl Station {
     }
 
     /// The name on the internet and who keeps it up.
-    fn domain_lines(&self, told: &Value, cx: &mut Context<Self>) -> Div {
+    pub fn domain_lines(&self, told: &Value, cx: &mut Context<Self>) -> Div {
         let page = &self.manage.page;
         let line = || row().w_full().flex_wrap().items_start().gap(px(8.0));
         let field = |s: &Self, name, hint, cx: &mut Context<Self>| {
@@ -664,8 +668,40 @@ impl Station {
             .children(Self::domain_state(&told["domain"]))
     }
 
-    /// The switches, the line for the visitors, and what is announced.
-    fn offer_lines(&self, told: &Value, link: Option<&str>, cx: &mut Context<Self>) -> Div {
+    /// A line that all visitors see at once, without a restart.
+    pub fn notice_line(&self, told: &Value, cx: &mut Context<Self>) -> Div {
+        let is_shown = told["notice"].as_str().is_some_and(|n| !n.is_empty());
+        column()
+            .w_full()
+            .gap(px(4.0))
+            .child(self.label(NOTICE, NOTICE, cx))
+            .child(
+                row()
+                    .w_full()
+                    .gap(px(8.0))
+                    .child(div().flex_1().min_w_0().child(self.field(
+                        NOTICE,
+                        "Such as Antenna work until 18:00",
+                        cx,
+                    )))
+                    .child(
+                        button("show notice", "Show it now", MAIN)
+                            .flex_none()
+                            .on_click(Self::act(cx, Self::show_notice)),
+                    )
+                    .children(is_shown.then(|| {
+                        button("remove notice", "Take it away", Lit::No)
+                            .flex_none()
+                            .on_click(Self::act(cx, |s| {
+                                s.texts.insert(NOTICE, String::new());
+                                s.show_notice();
+                            }))
+                    })),
+            )
+    }
+
+    /// What the page offers besides sound, and where else it is shown.
+    pub fn offer_lines(&self, cx: &mut Context<Self>) -> Div {
         let line = || row().w_full().flex_wrap().items_start().gap(px(8.0));
         let switches = OFFERED.iter().zip(self.manage.page.offers).enumerate();
         let switches = switches.map(|(i, ((label, _), on))| {
@@ -676,63 +712,37 @@ impl Station {
                 .on_click(Self::act(cx, move |s| s.manage.page.offers[i] = !on))
         });
         let switches: Vec<_> = switches.collect();
-        let is_shown = told["notice"].as_str().is_some_and(|n| !n.is_empty());
-        let notice = (told["on"] == true).then(|| {
-            column()
-                .w_full()
-                .gap(px(4.0))
-                .child(self.label(NOTICE, NOTICE, cx))
-                .child(
-                    row()
-                        .w_full()
-                        .gap(px(8.0))
-                        .child(div().flex_1().min_w_0().child(self.field(
-                            NOTICE,
-                            "Such as Antenna work until 18:00",
-                            cx,
-                        )))
-                        .child(
-                            button("show notice", "Show it now", false)
-                                .flex_none()
-                                .on_click(Self::act(cx, Self::show_notice)),
-                        )
-                        .children(is_shown.then(|| {
-                            button("remove notice", "Take it away", false)
-                                .flex_none()
-                                .on_click(Self::act(cx, |s| {
-                                    s.texts.insert(NOTICE, String::new());
-                                    s.show_notice();
-                                }))
-                        })),
-                )
-        });
+        column()
+            .w_full()
+            .gap(px(8.0))
+            .child(line().children(switches))
+            .child(self.page_field(SITES, SITES, "Such as club.example 5, school.example", cx))
+            .child(self.page_field(
+                FRIENDS,
+                FRIENDS,
+                "Such as https://hill.example https://valley.example",
+                cx,
+            ))
+    }
+
+    /// What is announced, and the fields for the next one.
+    pub fn event_lines(&self, link: Option<&str>, cx: &mut Context<Self>) -> Div {
+        let line = || row().w_full().flex_wrap().items_start().gap(px(8.0));
         let events = self.manage.page.events.iter().enumerate();
         let events = events.flat_map(|(kind, all)| (0..all.len()).map(move |i| (kind, i)));
         let events: Vec<Div> = events
             .map(|(kind, i)| self.event_line(kind, i, link, cx))
             .collect();
-        let field = |s: &Self, name, hint, cx: &mut Context<Self>| {
-            column()
-                .flex_1()
-                .min_w(px(180.0))
-                .gap(px(4.0))
-                .child(s.label(name, name, cx))
-                .child(s.field(name, hint, cx))
-        };
         column()
             .w_full()
             .gap(px(8.0))
-            .child(self.label(OFFERS, OFFERS, cx))
-            .child(line().children(switches))
-            .children(notice)
-            .child(self.label(EVENTS, EVENTS, cx))
             .children(events)
             .child(
                 line()
-                    .child(field(self, EVENT, "Such as Sunday net", cx))
-                    .child(field(self, EVENT_TIMES, "Such as Sun 09:00-10:30", cx))
-                    .child(field(self, EVENT_SPOT, "Such as 7090", cx))
-                    .child(field(self, EVENT_PLACES, "0", cx)),
+                    .child(self.page_field(EVENT, EVENT, "Such as Sunday net", cx))
+                    .child(self.page_field(EVENT_TIMES, EVENT_TIMES, "Such as Sun 09:00-10:30", cx))
+                    .child(self.page_field(EVENT_SPOT, EVENT_SPOT, "Such as 7090", cx))
+                    .child(self.page_field(EVENT_PLACES, EVENT_PLACES, "0", cx)),
             )
             .child(
                 row().w_full().child(
@@ -844,7 +854,7 @@ impl Station {
     }
 
     /// Takes over the settings of another program that shows a radio in the browser.
-    fn move_in_lines(&self, moving: &Value, cx: &mut Context<Self>) -> Div {
+    pub fn move_in_lines(&self, moving: &Value, cx: &mut Context<Self>) -> Div {
         let text = |value: &Value| value.as_str().unwrap_or_default().to_string();
         let list = |name: &str| moving[name].as_array().cloned().unwrap_or_default();
         let found = moving["program"].as_str().map(|program| {
@@ -972,10 +982,9 @@ impl Station {
     }
 
     /// Who is there now, and how much the page is used.
-    fn page_use(told: &Value, cx: &mut Context<Self>) -> Div {
+    pub fn page_use(told: &Value, cx: &mut Context<Self>) -> Div {
         let list = |name: &str| told[name].as_array().cloned().unwrap_or_default();
         let here = list("listeners");
-        let count = format!("{} of {} places taken", here.len(), told["places"]);
         let here: Vec<Div> = (here.iter().enumerate())
             .map(|(i, l)| Self::listener(i, l, cx))
             .collect();
@@ -1005,7 +1014,6 @@ impl Station {
         column()
             .w_full()
             .gap(px(8.0))
-            .child(dim(count))
             .children(here)
             .children(blocked)
             .children((!letters.is_empty()).then(|| dim("Messages from visitors")))
@@ -1079,99 +1087,31 @@ impl Station {
         std::iter::once(chart).chain(lines).collect()
     }
 
-    /// The whole part of the page. Nothing for a station that cannot have one.
-    pub fn page_lines(&self, told: &Value, moving: &Value, cx: &mut Context<Self>) -> Option<Div> {
-        if !told.is_object() {
-            return None;
-        }
-        let is_on = told["on"] == true;
-        let near = is_on.then(|| self.page_link(told)).flatten();
-        let far = told["domain"]["link"].as_str().map(String::from);
-        let has_both = near.is_some() && far.is_some();
-        let near_line = near.clone().filter(|_| has_both);
-        let near_line = near_line.map(|near| dim(format!("In your own network: {}", raw(near))));
-        let link = far.filter(|_| is_on).or(near);
-        let guests = link.clone();
-        let widgets = link.as_ref().map(|link| format!("{link}widgets"));
-        let has_settings = told["settings"].is_object();
-        let on = self.manage.page.on;
-        let head = row()
-            .w_full()
-            .gap(px(8.0))
-            .children(has_settings.then(|| {
-                button("public page", "Public page", on)
-                    .flex_none()
-                    .pressed(on)
-                    .on_click(Self::act(cx, |s| s.manage.page.on = !s.manage.page.on))
-            }))
-            .child(div().flex_1().min_w_0().child(match &link {
-                Some(link) => dim(SharedString::from(link.clone())),
-                None => dim(
-                    "Everybody can listen in a browser, without a password and without this app",
-                ),
-            }))
-            .children(link.map(|link| {
-                let copied = link.clone();
-                row()
-                    .flex_none()
-                    .gap(px(6.0))
-                    .child(
-                        button("open public page", "Open", MAIN)
-                            .on_click(Self::act(cx, move |s| s.shared.open = Some(link.clone()))),
-                    )
-                    .child(
-                        button("copy public page", "Copy address", false).on_click(Self::act(
-                            cx,
-                            move |s| {
-                                s.copy = Some(copied.clone());
-                                s.say("The address is copied");
-                            },
-                        )),
-                    )
-            }));
-        let page = column()
-            .w_full()
-            .gap(px(8.0))
-            .child(self.label(PAGE, PAGE, cx))
-            .child(head)
-            .children(near_line)
-            .children(widgets.map(|widgets| {
-                let on_websites = "A player, a card or a badge for other websites";
-                row()
-                    .w_full()
-                    .gap(px(8.0))
-                    .child(dim(on_websites).flex_1().min_w_0())
-                    .child(
-                        button("open widgets", "Widgets", false)
-                            .flex_none()
-                            .on_click(Self::act(cx, move |s| {
-                                s.shared.open = Some(widgets.clone());
-                            })),
-                    )
-            }));
-        let page = page.children(is_on.then(|| Self::page_use(told, cx)));
-        if !has_settings {
-            return Some(page);
-        }
-        if !(on || is_on) {
-            return Some(page.child(self.move_in_lines(moving, cx)));
-        }
-        let field = |s: &Self, name, label: &'static str, hint, cx: &mut Context<Self>| {
-            column()
-                .flex_1()
-                .min_w(px(180.0))
-                .gap(px(4.0))
-                .child(s.label(label, name, cx))
-                .child(s.field(name, hint, cx))
+    pub fn page_field(
+        &self,
+        name: &'static str,
+        label: &'static str,
+        hint: &'static str,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        column()
+            .flex_1()
+            .min_w(px(180.0))
+            .gap(px(4.0))
+            .child(self.label(label, name, cx))
+            .child(self.field(name, hint, cx))
+    }
+
+    /// The band, what of it is open, and for how many.
+    pub fn page_band_lines(&self, cx: &mut Context<Self>) -> Div {
+        let number = |name| {
+            let text = self.text(name).trim().replace(',', ".");
+            text.parse::<f64>().ok()
         };
-        let middle = self
-            .text(MIDDLE)
-            .trim()
-            .replace(',', ".")
-            .parse::<f64>()
-            .ok();
+        let middle = number(MIDDLE).or(number(START));
         let bands = BANDS.iter().enumerate().map(|(i, band)| {
-            let on = middle.is_some_and(|m| (m - band.center).abs() < 100.0);
+            let half = f64::from(band.width) / 2.0;
+            let on = middle.is_some_and(|m| (m - band.center).abs() < half);
             button(("public band", i), raw(band.name), on)
                 .flex_none()
                 .h(px(tap(32.0)))
@@ -1201,52 +1141,18 @@ impl Station {
         });
         let opens: Vec<_> = opens.collect();
         let line = || row().w_full().flex_wrap().items_start().gap(px(8.0));
-        let fields: Vec<Div> = FIELDS
-            .iter()
-            .map(|(name, label, _, hint)| field(self, name, label, hint, cx))
-            .collect();
-        Some(
-            page.child(line().children(bands))
-                .child(
-                    line()
-                        .child(field(self, MIDDLE, "Middle in kHz", "Such as 7105", cx))
-                        .child(field(
-                            self,
-                            START,
-                            "Visitors begin at, in kHz",
-                            "Such as 7090",
-                            cx,
-                        )),
-                )
-                .child(self.label(OPEN, OPEN, cx))
-                .child(line().children(opens))
-                .child(line().children(fields))
-                .child(line().child(field(
-                    self,
-                    SITES,
-                    SITES,
-                    "Such as club.example 5, school.example",
-                    cx,
-                )))
-                .child(line().child(field(
-                    self,
-                    FRIENDS,
-                    FRIENDS,
-                    "Such as https://hill.example https://valley.example",
-                    cx,
-                )))
-                .child(self.offer_lines(told, guests.as_deref(), cx))
-                .child(self.domain_lines(told, cx))
-                .child(
-                    row().w_full().child(
-                        button("save public page", "Save and restart", false)
-                            .flex_none()
-                            .named("Save the public page and restart")
-                            .on_click(Self::act(cx, Self::save_page)),
-                    ),
-                )
-                .child(self.move_in_lines(moving, cx)),
-        )
+        column()
+            .w_full()
+            .gap(px(8.0))
+            .child(line().children(bands))
+            .child(
+                line()
+                    .child(self.page_field(START, "Visitors begin at, in kHz", "Such as 7090", cx))
+                    .child(self.page_field(MIDDLE, "Middle in kHz", "Empty finds it by itself", cx))
+                    .child(self.page_field(PLACES, PLACES, "10", cx)),
+            )
+            .child(self.label(OPEN, OPEN, cx))
+            .child(line().children(opens))
     }
 
     /// For other programs.

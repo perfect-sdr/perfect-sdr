@@ -13,6 +13,7 @@ use crate::dialogs::Item;
 use crate::phone::kit::two_lines;
 use crate::remote::{ADDRESS, DATA, PASSWORD, station_of};
 use crate::station::*;
+use crate::stations::station_title;
 use crate::theme::*;
 use crate::words::prelude::*;
 use crate::{sharing, tailscale};
@@ -170,7 +171,7 @@ impl Station {
             all.push(Known {
                 is_saved: saved(&station.address),
                 is_found: true,
-                name: station.name,
+                name: station_title(&station.name, &station.address),
                 address: station.address,
             });
         }
@@ -178,7 +179,7 @@ impl Station {
             if config::host_and_port(address).is_some() && all.iter().all(|k| k.address != *address)
             {
                 all.push(Known {
-                    name: "Remote station".into(),
+                    name: station_title("", address),
                     address: address.clone(),
                     is_saved: true,
                     is_found: false,

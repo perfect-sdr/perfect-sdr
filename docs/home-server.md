@@ -12,6 +12,9 @@ outside. Take the same computer along, plug in a screen and a mouse, and it is a
 
 ## Set it up
 
+The app guides you: open **Stations**, **Add a station**, say which computer is beside the radio and how the radio is connected to it. It shows what to do there, with the line to run.
+On a Raspberry Pi or a PC with Debian or Ubuntu that line does the first two of these steps:
+
 1. Download the package from the [releases](https://github.com/perfect-sdr/perfect-sdr/releases): the file that ends with
    `linux-aarch64.deb` for a Raspberry Pi, or `linux-x86_64.deb` for a mini PC. Install it with `sudo apt install ./` and its name.
 2. Plug in the receiver and run

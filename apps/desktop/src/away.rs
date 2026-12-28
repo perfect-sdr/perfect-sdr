@@ -27,6 +27,7 @@ use crate::records::Ask;
 use crate::remote::station_of;
 use crate::screen::mhz;
 use crate::station::*;
+use crate::stations::station_title;
 use crate::theme::*;
 use crate::words::prelude::*;
 use crate::words::raw;
@@ -213,7 +214,8 @@ impl Station {
     pub fn places(&self) -> Vec<(String, String)> {
         let known = self.known_stations().into_iter().filter(|k| k.is_saved);
         let name = |known: crate::remote_page::Known| {
-            let told = self.away.names.get(&known.address).cloned();
+            let told = self.away.names.get(&known.address);
+            let told = told.map(|name| station_title(name, &known.address));
             (known.address, told.unwrap_or(known.name))
         };
         known.map(name).collect()
@@ -243,6 +245,11 @@ impl Station {
 
     pub fn told(&self) -> Option<&(Value, Vec<Value>)> {
         self.away.told.get(self.away.place.as_ref()?)
+    }
+
+    /// What a station has said last to its owner.
+    pub fn told_by(&self, station: &str) -> Option<&Value> {
+        self.away.told.get(station).map(|t| &t.0)
     }
 
     fn away_name(&self) -> String {
@@ -626,9 +633,14 @@ impl Station {
         let radios = radios.filter(|r| r.len() > 1).cloned().unwrap_or_default();
         let radios = radios.into_iter().enumerate().map(|(i, radio)| {
             let id = radio["id"].as_str().unwrap_or_default().to_string();
-            let name = radio["name"].as_str().unwrap_or_default();
+            let name = radio["name"].as_str().unwrap_or_default().to_string();
+            let name = crate::together::told_radio(&perfect_sdr_engine::RadioName {
+                id: id.clone(),
+                name,
+            });
+            let name = name.0;
             let on = self.away.radio == id || self.away.radio.is_empty() && i == 0;
-            button(("away radio", i), raw(name), on)
+            button(("away radio", i), raw(&name), on)
                 .flex_none()
                 .h(px(tap(34.0)))
                 .on_click(Self::act(cx, move |s| s.away.radio = id.clone()))

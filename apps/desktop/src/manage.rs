@@ -10,6 +10,7 @@ use perfect_sdr_engine::usb;
 use perfect_sdr_remote::Rights;
 use serde_json::{Value, json};
 
+use crate::new_station::{Computer, Plug};
 use crate::phone::kit::two_lines;
 use crate::records::Ask;
 use crate::station::*;
@@ -66,6 +67,9 @@ pub struct Manage {
     pub open: Option<String>,
     /// The form for a new one is open instead.
     pub adds: bool,
+    /// What the guide for a new one is told: the computer beside the radio, and how the radio is connected to it.
+    pub computer: Computer,
+    pub plug: Plug,
     pub part: Part,
     /// Whether the fields have what the station has said.
     filled: bool,

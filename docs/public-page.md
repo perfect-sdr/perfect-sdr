@@ -8,8 +8,9 @@ The page is off until you switch it on. If you have a WebSDR or an OpenWebRX alr
 
 ## Switch it on
 
-In the app: open **Stations** in the menu, choose your station, then **Public page**. Choose a band, write what visitors should
-know about your station, and press **Save and restart**. The address of the page stands there afterwards.
+In the app: open **Stations** in the menu, choose your station, then **Public page**. Open **What can be heard** and choose a band,
+open **About the station** and write what visitors should know, then press **Switch on**. At the top stands whether the page is on, who can reach it, its addresses,
+how many listen, and whatever needs your attention. Each line below says what is set now, and opens when you press it. What you change there counts after **Save and restart**.
 
 Without the app: add this to the end of `station.toml` and start the station again. Newer files already have the lines, with a `#` in front.
 
@@ -45,7 +46,7 @@ the page is always at the same place. Your router may do this already. Then choo
 1. Get a name. [DuckDNS](https://www.duckdns.org/) and [deSEC](https://desec.io/) give you one for free. With
    [Cloudflare](https://dash.cloudflare.com/) you use a domain of your own.
 2. Copy the token that the service shows. At Cloudflare make an API token that may only edit the DNS of this one domain (**Zone, DNS, Edit**).
-3. In the app, below **Public page**: choose the service, write name and token, press **Save and restart**. Below it stands where the name leads, or what is wrong.
+3. In the app, below **Public page**, **Address on the internet**: choose the service, write name and token, press **Save and restart**. Below it stands where the name leads, or what is wrong.
 
 Without the app it is a section in `station.toml`:
 
@@ -297,7 +298,7 @@ badge as well. One that is too dark to be read is made lighter.
 
 ## Who listens, and who may not
 
-Under **Public page** in the app you see who listens now: the frequency, the internet address and for how long. Below stand the visits, hours and data of today
+Under **Public page**, **Listeners and messages** in the app you see who listens now: the frequency, the internet address and for how long. Below stand the visits, hours and data of today
 and of the last 30 days, at which hours most is heard, and which frequencies, bands and websites. Behind Cloudflare it also shows the countries.
 The station adds up only times, never whose they are. With `statistics = true` visitors see the hours and the frequencies too. Programs that control the app do the same with the tool `public_page`, but see only the beginning of the addresses.
 
