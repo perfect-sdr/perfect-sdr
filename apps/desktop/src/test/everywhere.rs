@@ -122,28 +122,49 @@ fn speaks_other_languages(cx: &mut TestAppContext) {
 }
 
 /// Everything that Ctrl+K finds.
-#[gpui::test]
-fn runs_every_function(cx: &mut TestAppContext) {
-    for device in [Device::Computer, Device::Ipad, Device::Iphone] {
-        let mut app = Running::start(cx, device);
-        app.call("set", json!({"values": {"Grid locator": "KN41"}}));
-        let list = app.call("search", json!({}));
-        let names: Vec<String> = list["functions"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|f| f["name"].as_str().unwrap().to_string())
-            .collect();
-        assert!(names.len() > 200, "{}", names.len());
-        // One of more than a hundred transceivers is like the other.
-        let model = |name: &&String| name.starts_with(crate::transceiver::setup::MODEL);
-        let models = names.iter().filter(model).skip(3).cloned();
-        let models: Vec<String> = models.collect();
-        for name in names.into_iter().filter(|n| !models.contains(n)) {
-            // Some say why they cannot be done now, which is fine.
-            let _ = app.try_call("search", json!({"run": name}));
+fn run_every_function(cx: &mut TestAppContext, device: Device) {
+    let mut app = Running::start(cx, device);
+    app.call("set", json!({"values": {"Grid locator": "KN41"}}));
+    let list = app.call("search", json!({}));
+    let names: Vec<String> = list["functions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["name"].as_str().unwrap().to_string())
+        .collect();
+    assert!(names.len() > 200, "{}", names.len());
+    // One of more than a hundred transceivers is like the other.
+    let model = |name: &&String| name.starts_with(crate::transceiver::setup::MODEL);
+    let models = names.iter().filter(model).skip(3).cloned();
+    let models: Vec<String> = models.collect();
+    let mut choices = std::collections::HashMap::new();
+    for name in names.into_iter().filter(|n| !models.contains(n)) {
+        // There are thousands of choices by now. All of them once are enough, elsewhere the first ones of each.
+        if let Some((option, _)) = name.split_once(": ") {
+            let count = choices.entry(option.to_string()).or_insert(0);
+            *count += 1;
+            if device != Device::Computer && *count > 2 {
+                continue;
+            }
         }
+        // Some say why they cannot be done now, which is fine.
+        let _ = app.try_call("search", json!({"run": name}));
     }
+}
+
+#[gpui::test]
+fn runs_every_function_on_a_computer(cx: &mut TestAppContext) {
+    run_every_function(cx, Device::Computer);
+}
+
+#[gpui::test]
+fn runs_every_function_on_an_ipad(cx: &mut TestAppContext) {
+    run_every_function(cx, Device::Ipad);
+}
+
+#[gpui::test]
+fn runs_every_function_on_an_iphone(cx: &mut TestAppContext) {
+    run_every_function(cx, Device::Iphone);
 }
 
 /// Presses every screen, and goes on wherever that leads.

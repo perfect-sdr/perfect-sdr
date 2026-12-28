@@ -497,6 +497,7 @@ fn the_views_speak_other_languages(cx: &mut TestAppContext) {
         "Details",
         "km/s",
         "Doppler",
+        "Elevation",
         "Repeater",
         "Transponder",
         // Days of the week come in the language already.
