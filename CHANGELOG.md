@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.76.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.75.0...v0.76.0) (2026-12-28)
+
+
+### Features
+
+* **cards:** let a contact have a card design of its own ([b100b41](https://github.com/perfect-sdr/perfect-sdr/commit/b100b410b0ea5823614a74daf903bd4b490f1b37))
+* **cards:** make the QSL screen a place for designs alone ([7bea2ee](https://github.com/perfect-sdr/perfect-sdr/commit/7bea2ee93a880580acac35ee4c5bb3a98f64ecd4))
+* **remote:** find stations by themselves and give them a screen of their own ([0cb68e7](https://github.com/perfect-sdr/perfect-sdr/commit/0cb68e7ad0a436a20dce28bf7c529cc4ddf2c3a2))
+
+
+### Bug Fixes
+
+* **engine:** keep more sound in reserve where the network stands still ([b01a682](https://github.com/perfect-sdr/perfect-sdr/commit/b01a68281c3c0477d8d76ed8772a4753fec0e221))
+
 ## [0.75.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.74.0...v0.75.0) (2026-12-28)
 
 
