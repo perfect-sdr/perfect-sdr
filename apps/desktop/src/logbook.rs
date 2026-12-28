@@ -253,7 +253,7 @@ impl Station {
             None => self.sky.home(),
         };
         let far = match home.map(|home| distance(selected, home)) {
-            Some(Some(km)) => format!("{selected}, {km:.0} km"),
+            Some(Some(km)) => format!("{selected}, {}", crate::units::exactly(km)),
             None if !selected.is_empty() => selected.to_string(),
             _ => "No grid".into(),
         };

@@ -196,6 +196,7 @@ fn all_items(page: &str, way: &str) -> Vec<(&'static str, Item)> {
             ("Look", Heading),
             ("Theme", Options),
             (words::CHOICE, Options),
+            (crate::units::DISTANCES, Options),
             ("Spectrum", Heading),
             ("Signal display", Options),
             ("Smoothing", Options),
@@ -1213,6 +1214,8 @@ dim(crate::phone::KINDS)
         let choices: &[&str] = match name {
             "Theme" => return themes::names(),
             words::CHOICE => &words::CHOICES,
+            crate::units::DISTANCES => &crate::units::UNITS,
+            crate::world::FACE => &crate::world::FACES,
             cards::DESIGN => {
                 let name = |d: std::sync::Arc<card::Design>| themes::keep(&d.name);
                 return card::designs().into_iter().map(name).collect();
@@ -1222,6 +1225,7 @@ dim(crate::phone::KINDS)
             sound::HIGH_CUT => &["Off", "3 kHz", "5 kHz", "8 kHz"],
             "Orbit data" => &["Daily", "Weekly", "By hand"],
             "Propagation data" => &["By itself", "By hand"],
+            crate::propagation::VIEW => &crate::propagation::VIEWS,
             "Map band" => return BANDS.iter().map(|b| b.name).collect(),
             "Lowest pass" => &["0°", "10°", "20°", "40°"],
             "Audio format" => &["WAV", "FLAC"],

@@ -424,7 +424,7 @@ impl Station {
             title.push(heard.grid().to_string());
         }
         if let Some(km) = heard.km {
-            title.push(format!("{km:.0} km"));
+            title.push(crate::units::exactly(km));
         }
         let worked = match heard.worked {
             _ if heard.call.is_none() => "",

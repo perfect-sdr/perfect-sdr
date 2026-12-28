@@ -352,7 +352,7 @@ impl Station {
             let far = self
                 .location()
                 .and_then(|home| crate::logbook::distance(&grid, home));
-            let far = far.map_or(String::new(), |km| format!("{km:.0} km"));
+            let far = far.map_or(String::new(), crate::units::exactly);
             let known = match line.calls.len() {
                 1 => {
                     let name = value(&line.name, self.known_as(first, |c| &c.name));

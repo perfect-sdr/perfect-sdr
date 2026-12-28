@@ -893,6 +893,10 @@ const TEXTS: &[(&str, &str)] = &[
          What you wrote yourself, callsigns and the answers to other programs stay as they are.",
     ),
     (
+        "Distances",
+        "Whether distances over the ground are shown in kilometres or in miles. Files and other programs always get km.",
+    ),
+    (
         "3D view",
         "Shows the waterfall as a landscape. The newest signals are in front, strong ones are hills.",
     ),
