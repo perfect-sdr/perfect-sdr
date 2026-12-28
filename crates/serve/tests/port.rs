@@ -101,7 +101,11 @@ fn a_program_sets_the_port() {
     };
     assert_eq!(set(1, &[0, 0, 0, 0]), 1200u32.to_be_bytes());
     assert_eq!(set(1, &9600u32.to_be_bytes()), 9600u32.to_be_bytes());
-    assert_eq!(keyer.baud_rate().unwrap(), 9600);
+    // A made-up port of a Mac has no speed.
+    let has_speed = cfg!(target_os = "linux");
+    if has_speed {
+        assert_eq!(keyer.baud_rate().unwrap(), 9600);
+    }
     assert_eq!(set(2, &[0]), [8]);
     assert_eq!(set(3, &[0]), [1]);
     assert_eq!(set(4, &[2]), [2]);
@@ -119,7 +123,7 @@ fn a_program_sets_the_port() {
     // The next one finds it as it was set up.
     drop(p);
     let end = std::time::Instant::now() + Duration::from_secs(10);
-    while keyer.baud_rate().unwrap() != 1200 {
+    while has_speed && keyer.baud_rate().unwrap() != 1200 {
         assert!(std::time::Instant::now() < end);
         std::thread::sleep(Duration::from_millis(5));
     }

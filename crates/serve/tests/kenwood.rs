@@ -110,9 +110,11 @@ fn a_made_up_serial_port_is_like_a_cable() {
     let server = station.serve(Way::KenwoodMadeUp(Model::Ts2000, Some(link.clone())));
     let path = server.about().path.unwrap();
     assert_eq!(path, link.display().to_string());
+    // A Mac knows no speed of a made-up port, and the library insists on it unless it is 0.
+    let speed = if cfg!(target_os = "macos") { 0 } else { 9600 };
     // A program can come, go and come again.
     for hz in [7_010_000, 7_020_000] {
-        let port = serialport::new(&path, 9600).timeout(Duration::from_secs(10));
+        let port = serialport::new(&path, speed).timeout(Duration::from_secs(10));
         let mut port = port.open().unwrap();
         port.write_all(format!("FA{hz:011};FA;").as_bytes())
             .unwrap();

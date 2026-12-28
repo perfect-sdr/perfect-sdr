@@ -576,15 +576,20 @@ fn ten_thousand_spots_are_drawn_quickly(cx: &mut TestAppContext) {
         app.look(|s| s.sort_spots_by(column));
         app.wait(0.1);
     }
-    let (rows, first) = app.look(|s| {
+    let (mut rows, first) = app.look(|s| {
         s.sort_spots_by(Column::Bearing);
         let begun = Instant::now();
         (s.spot_rows(), begun.elapsed())
     });
     let begun = Instant::now();
+    let mut made = 0;
     for _ in 0..100 {
-        app.look(|s| assert!(std::rc::Rc::ptr_eq(&s.spot_rows(), &rows)));
+        let next = app.look(|s| s.spot_rows());
+        made += usize::from(!std::rc::Rc::ptr_eq(&next, &rows));
+        rows = next;
     }
+    // Their age makes a new list every few seconds, which may be just now.
+    assert!(made < 5, "{made}");
     let kept = begun.elapsed() / 100;
     let begun = Instant::now();
     app.wait(1.0);

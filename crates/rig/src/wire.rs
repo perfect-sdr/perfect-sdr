@@ -193,6 +193,11 @@ mod serial {
         .map_err(lost)
     }
 
+    fn is_made_up(name: &str) -> bool {
+        let path = std::fs::canonicalize(name).unwrap_or_default();
+        path.to_string_lossy().starts_with("/dev/ttys")
+    }
+
     impl Serial {
         pub fn open(name: &str, setting: Setting) -> Result<Self> {
             let stop = match setting.two_stop_bits {
@@ -205,7 +210,12 @@ mod serial {
             };
             // Many radios can be told to transmit while one of the two wires is on. Neither may ever be on by accident,
             // only when the radio needs it or somebody wants it.
-            let mut port = serialport::new(name, setting.baud)
+            // A Mac refuses a speed for a port that a program has made up, where it means nothing. 0 leaves it out.
+            let baud = match cfg!(target_os = "macos") && is_made_up(name) {
+                true => 0,
+                false => setting.baud,
+            };
+            let mut port = serialport::new(name, baud)
                 .stop_bits(stop)
                 .flow_control(flow)
                 .dtr_on_open(false)

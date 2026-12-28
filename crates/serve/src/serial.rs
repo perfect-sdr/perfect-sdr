@@ -21,6 +21,7 @@ mod real {
 
     pub struct Serial {
         port: Box<dyn SerialPort>,
+        has_speed: bool,
         /// The other end of a made-up one. While we hold it open, programs can come and go.
         #[cfg(unix)]
         _other: Option<std::fs::File>,
@@ -39,7 +40,9 @@ mod real {
     impl Serial {
         pub fn open(setup: &Port) -> Said<Self> {
             let name = &setup.name;
-            let port = serialport::new(name, setup.baud)
+            // A Mac refuses a speed for a made-up port, where it means nothing. 0 leaves it out.
+            let has_speed = !(cfg!(target_os = "macos") && is_made_up(name));
+            let port = serialport::new(name, if has_speed { setup.baud } else { 0 })
                 .data_bits(data(setup.data).ok_or("5 to 8 data bits are possible")?)
                 .parity(parity(setup.parity).ok_or("The parity must be N, E or O")?)
                 .stop_bits(match setup.stop {
@@ -52,6 +55,7 @@ mod real {
                 .map_err(|e| format!("{name}: {e}"))?;
             let mut port = Self {
                 port,
+                has_speed,
                 #[cfg(unix)]
                 _other: None,
                 link: None,
@@ -89,6 +93,7 @@ mod real {
             }
             let port = Self {
                 port: Box::new(near),
+                has_speed: false,
                 _other: Some(far),
                 link: made,
             };
@@ -147,7 +152,7 @@ mod real {
         }
 
         pub fn baud(&mut self, baud: u32) -> bool {
-            self.port.set_baud_rate(baud).is_ok()
+            self.port.set_baud_rate(baud).is_ok() || !self.has_speed
         }
 
         pub fn data(&mut self, bits: u8) -> bool {
@@ -196,6 +201,12 @@ mod real {
                 self.port.read_carrier_detect().unwrap_or(false),
             ]
         }
+    }
+
+    /// Whether another program has made it, on a Mac.
+    fn is_made_up(name: &str) -> bool {
+        let path = std::fs::canonicalize(name).unwrap_or_default();
+        path.to_string_lossy().starts_with("/dev/ttys")
     }
 
     fn data(bits: u8) -> Option<DataBits> {

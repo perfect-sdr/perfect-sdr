@@ -47,6 +47,8 @@ impl Running {
             };
             // At the edge, where the wheel does not turn a digit.
             let (x, y) = (f32::from(size.width) - 3.0, f32::from(size.height) / 2.0);
+            // The same way on every system, although a notch is less on some.
+            let steps = steps as f32 * 3.0 / crate::station::LINES_PER_NOTCH;
             self.call(
                 "input",
                 json!({"action": "scroll", "x": x, "y": y, "steps": steps}),
