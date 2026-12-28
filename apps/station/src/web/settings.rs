@@ -16,6 +16,8 @@ use crate::config::{only, string};
 pub const DEFAULT_PORT: u16 = 7389;
 /// More would only be a mistake.
 const MOST_LISTENERS: usize = 500;
+/// Stands for every website.
+pub const ANY: &str = "*";
 /// Narrowest band in Hz.
 const NARROWEST: f64 = 8_000.0;
 
@@ -32,6 +34,8 @@ pub struct Public {
     pub open: Ranges,
     /// What the page says about the station, each part only if it is not empty.
     pub about: About,
+    /// Other websites that may show the receiver and the player, and the most listeners each may bring at the same time. `*` is any.
+    pub sites: Vec<(String, Option<usize>)>,
     /// Its name on the internet.
     pub domain: Option<Domain>,
     /// At least one.
@@ -78,6 +82,15 @@ pub struct Band {
 }
 
 impl Public {
+    /// Whether this website may show the receiver: its name, without what makes no difference, and its most listeners.
+    pub fn site(&self, name: &str) -> Option<(String, usize)> {
+        let name = name.trim_end_matches('.').to_ascii_lowercase();
+        let name = name.strip_prefix("www.").unwrap_or(&name);
+        let named = |wanted: &str| self.sites.iter().find(|s| s.0 == wanted);
+        let found = named(name).or_else(|| named(ANY))?;
+        Some((name.into(), found.1.unwrap_or(usize::MAX)))
+    }
+
     pub fn read(table: &Table) -> Result<Self, String> {
         let known = [
             "on",
@@ -99,6 +112,7 @@ impl Public {
             "link",
             "logo",
             "domain",
+            "sites",
             "band",
         ];
         only(table, &known)?;
@@ -163,6 +177,14 @@ impl Public {
                 text: word("text")?,
                 link,
                 logo: word("logo")?,
+            },
+            sites: match table.get("sites") {
+                None => Vec::new(),
+                Some(Value::Table(sites)) => sites
+                    .iter()
+                    .map(|(name, most)| site(name, most))
+                    .collect::<Result<_, _>>()?,
+                Some(_) => return Err("[public.sites] has to be a section".into()),
             },
             domain: match table.get("domain") {
                 None => None,
@@ -285,6 +307,22 @@ impl Band {
     }
 }
 
+/// Another website, as `"club.example" = 5`.
+fn site(name: &str, most: &Value) -> Result<(String, Option<usize>), String> {
+    let short = name.trim().to_ascii_lowercase();
+    let short = short.strip_prefix("www.").unwrap_or(&short);
+    let is_fine = |c: char| c.is_ascii_alphanumeric() || matches!(c, '-' | '.');
+    if short != ANY && (short.is_empty() || !short.chars().all(is_fine)) {
+        return Err(format!(
+            "\"{name}\" in [public.sites] has to be a name such as \"club.example\", or \"*\" for every website"
+        ));
+    }
+    let most = most.as_integer().and_then(|n| usize::try_from(n).ok());
+    let most =
+        most.ok_or("[public.sites] needs the most listeners of each website, 0 is no limit")?;
+    Ok((short.into(), Some(most).filter(|n| *n > 0)))
+}
+
 /// Where a visitor can begin between these frequencies: at the wanted place if that is open, otherwise in the middle or in the
 /// middle of what is open. `None` if nothing is.
 pub(crate) fn start_in(
@@ -332,6 +370,19 @@ mod tests {
     }
 
     #[test]
+    fn websites_are_named() {
+        let text = "[sites]\n\"www.Club.example\" = 5\n\"*\" = 0\n[[band]]\ncenter = 7100";
+        let public = read(text).unwrap();
+        let club = Some(("club.example".to_string(), 5));
+        for name in ["club.example", "WWW.club.example", "club.example."] {
+            assert_eq!(public.site(name), club, "{name}");
+        }
+        assert_eq!(public.site("other.example").unwrap().1, usize::MAX);
+        let public = read("[[band]]\ncenter = 7100").unwrap();
+        assert_eq!(public.site("club.example"), None);
+    }
+
+    #[test]
     fn says_what_is_wrong() {
         for (text, part) in [
             ("", "[[public.band]]"),
@@ -353,6 +404,14 @@ mod tests {
             (
                 "[domain]\nname = \"192.0.2.1\"\n[[band]]\ncenter = 7100",
                 "a name",
+            ),
+            (
+                "[sites]\n\"a b\" = 1\n[[band]]\ncenter = 7100",
+                "club.example",
+            ),
+            (
+                "[sites]\n\"a.b\" = \"x\"\n[[band]]\ncenter = 7100",
+                "0 is no limit",
             ),
             ("link = \"javascript:1\"\n[[band]]\ncenter = 7100", "https"),
             (

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // The page for listeners: what they press, and the line to the station.
 
+import { embedded, khz, onlyOne, remember, remembered, stepsOf, strength, tell } from "./shared.js";
 import { Player } from "./sound.js";
 import { Waterfall, row } from "./waterfall.js";
 import { choose, t } from "./words.js";
@@ -18,17 +19,20 @@ const MODES = {
 /** Narrowest part of the band that can be looked at, in Hz. */
 const NARROWEST = 2000;
 
+/** On another website it takes no place until somebody listens. */
+const isWidget = document.documentElement.classList.contains("widget"), asked = new URLSearchParams(location.search);
+
 const player = new Player();
 const fall = new Waterfall($("pane"));
-const saved = JSON.parse(localStorage.getItem("perfect-sdr") ?? "{}");
+const saved = remembered();
 const wish = { frequency: 0, mode: "USB", width: null, squelch: null, agc: "medium", reduction: false, notch: false, blanker: false, fine: false,
   sound: false, ...saved.wish };
-let station = null, band = 0, socket = null, state = {}, signals = [], refused = 0, tuned = false, tries = 0, resting = false, away = "";
+let station = null, band = 0, socket = null, state = {}, signals = [], refused = 0, tuned = false, tries = 0, resting = isWidget, away = "";
 
 function save() {
   const { agc, reduction, notch, blanker, fine } = wish;
   Object.assign(saved, { wish: { agc, reduction, notch, blanker, fine }, volume: player.volume });
-  localStorage.setItem("perfect-sdr", JSON.stringify(saved));
+  remember(saved);
 }
 
 // What the page says.
@@ -41,8 +45,8 @@ function say(text, seconds = 0) {
   if (seconds) noticed = setTimeout(show, seconds * 1000);
 }
 
-const khz = (hz, digits = 2) => (hz / 1000).toLocaleString("en", { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: false });
 const wide = (hz) => hz >= 1000 ? +(hz / 1000).toFixed(hz < 10000 ? 1 : 0) + " kHz" : Math.round(hz) + " Hz";
+const told = (db) => strength(db, wish.frequency, station?.bands[band].is_measured);
 const width = () => wish.width ?? MODES[wish.mode].width[0];
 const isIn = (hz) => hz >= state.low && hz <= state.high;
 /** The part of the band that is open to visitors. */
@@ -59,6 +63,7 @@ const REASONS = {
 /** What lasts: the reason why there is nothing to hear. */
 function trouble() {
   if (away) return REASONS[away];
+  if (isWidget && resting) return "";
   if (!socket) return tries > 1 ? "The station does not answer. This page tries again by itself." : "";
   if (!state.ready && state.since < Date.now() - 6000) return "The radio of the station does not answer now.";
   if (state.ready && !isIn(wish.frequency)) return "The frequency is not in the band any more. Choose another one.";
@@ -76,7 +81,7 @@ function show() {
   $("width").value = width();
   $("widthout").textContent = wide(width());
   $("squelch").value = wish.squelch ?? -121;
-  $("squelchout").textContent = wish.squelch === null ? t("Off") : strength(wish.squelch);
+  $("squelchout").textContent = wish.squelch === null ? t("Off") : told(wish.squelch);
   $("agc").value = wish.agc;
   $("play").querySelector("span").textContent = t(player.on ? "Stop" : "Play");
   $("playing").setAttribute("d", player.on ? "M6 5h4v14H6zM14 5h4v14h-4z" : "M7 4l13 8-13 8z");
@@ -172,8 +177,13 @@ function showStation() {
 
 function connect() {
   clearTimeout(connect.later);
+  if (isWidget && resting) {
+    socket?.close();
+    socket = null;
+    return preview();
+  }
   socket?.close();
-  const mine = socket = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/listen?band=${band}`);
+  const mine = socket = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/listen?band=${band}${embedded() && "&site=" + embedded()}`);
   mine.binaryType = "arraybuffer";
   state = { since: Date.now() };
   refused = 0;
@@ -201,6 +211,8 @@ function send() {
 
 function hear(message) {
   if (message.type === "away") {
+    // The player beside this widget, which has just stopped, may still have the place for a moment.
+    if (isWidget && !tries && message.why === "full") return;
     away = message.why;
     // Trying again helps only if somebody else goes.
     resting = away !== "full" && away !== "many";
@@ -250,13 +262,6 @@ function receive(view) {
 // The strength now and in the last minute, so that antennas and times can be compared.
 
 const levels = [];
-/** In dB of the radio, or if the owner has measured it in dBm and in S, whose steps are 6 dB below -73 dBm, on VHF below -93 dBm. */
-function strength(db) {
-  if (!station?.bands[band].is_measured) return db.toFixed(0) + " dB";
-  const nine = wish.frequency < 30e6 ? -73 : -93, over = Math.round((db - nine) / 10) * 10;
-  const s = over > 0 ? `S9+${over}` : "S" + Math.max(0, Math.min(9, Math.round(9 + (db - nine) / 6)));
-  return `${s} · ${db.toFixed(0)} dBm`;
-}
 let level = null, metered = 0;
 function meter(db, open) {
   level = level === null || db > level ? db : level + (db - level) * 0.15;
@@ -264,7 +269,7 @@ function meter(db, open) {
   metered = performance.now();
   levels.push(level);
   if (levels.length > 600) levels.shift();
-  $("level").textContent = strength(level);
+  $("level").textContent = told(level);
   if (player.tape) $("record").querySelector("span").textContent = clock(player.recorded);
   const canvas = $("history"), context = canvas.getContext("2d");
   [canvas.width, canvas.height] = [600, 44];
@@ -329,11 +334,34 @@ function begin() {
   say(t("This is a strong signal right now: {}", `${khz(best.frequency, 1)} kHz, ${kind(best)}`), 8);
 }
 
+// Two at once on another website would only be noise.
+const only = isWidget ? onlyOne(() => player.on && play()) : { mine() {} };
+
+/** What the band looked like a moment ago. */
+async function preview() {
+  const { low, high } = station.bands[band], count = fall.count;
+  try {
+    const now = await (await fetch(`/now.json?${new URLSearchParams({ band, low, high, count })}`)).json(), seen = now.bands[0];
+    if (!resting) return;
+    if (!seen?.levels) return connect.later = setTimeout(connect, 6000);
+    signals = seen.signals;
+    showSignals();
+    fall.add({ low: seen.low, high: seen.high, steps: stepsOf(seen.levels) });
+    fall.drawMarks();
+  } catch { /* The next one may work. */ }
+  connect.later = setTimeout(connect, 60e3);
+}
+
 function play() {
   if (player.on) {
     player.finish();
     player.stop();
+    if (isWidget) {
+      resting = true;
+      connect();
+    }
   } else {
+    only.mine();
     player.start();
     if (resting) wake();
     if (!tuned) begin();
@@ -546,7 +574,7 @@ function wake() {
 }
 document.addEventListener("visibilitychange", () => {
   clearTimeout(rest);
-  if (!document.hidden && resting) wake();
+  if (!document.hidden && resting && !isWidget) wake();
   send();
   if (document.hidden) {
     rest = setTimeout(() => {
@@ -626,6 +654,11 @@ async function start() {
 
 player.volume = saved.volume ?? 0.7;
 $("volume").value = player.volume * 100;
+if (isWidget) {
+  if (asked.get("lang")) saved.language = asked.get("lang");
+  for (const part of ["now", "station"]) document.documentElement.classList.toggle("no-" + part, asked.get(part) === "0");
+  addEventListener("load", () => tell(innerHeight));
+}
 speak();
 addEventListener("hashchange", () => station && follow());
 start();

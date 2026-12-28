@@ -295,7 +295,7 @@ mod tests {
     #[test]
     fn changes_the_page_and_nothing_else() {
         let with = json!({
-            "callsign": "Q0ABC", "each": 2, "open": ["amateur", "7000-7200"],
+            "callsign": "Q0ABC", "each": 2, "open": ["amateur", "7000-7200"], "sites": {"club.example": 5},
             "band": [{"center": 7100, "mode": "LSB", "frequency": 7090.5}, {"center": 145000, "radio": "usb:2"}],
         });
         let new = page_changed(OLD, &with).unwrap();
@@ -309,6 +309,7 @@ mod tests {
         }
         let public = Config::read(&new).unwrap().public.unwrap();
         assert_eq!(public.about.callsign, "Q0ABC");
+        assert_eq!(public.site("club.example").unwrap().1, 5);
         assert_eq!(
             (public.bands.len(), public.bands[0].frequency),
             (2, 7_090_500.0)
@@ -318,7 +319,7 @@ mod tests {
         let more = format!("{new}lost = 1\n# Mine too\n[transceiver]\n");
         let more = more.replacen("[transceiver]\naddress = \"localhost:4532\"\n", "", 1);
         let more = more.replace("lost = 1\n", "") + "address = \"localhost:4532\"\n";
-        let with = json!({"callsign": "", "on": false, "band": [{"center": 7150}]});
+        let with = json!({"callsign": "", "sites": null, "on": false, "band": [{"center": 7150}]});
         let off = page_changed(&more, &with).unwrap();
         assert!(off.contains("# Mine too\n[transceiver]"), "{off}");
         assert!(Config::read(&off).unwrap().public.is_none());
@@ -328,6 +329,7 @@ mod tests {
         assert!(config.transceiver.is_some());
         let public = config.public.unwrap();
         assert_eq!(public.about.callsign, "");
+        assert_eq!(public.site("club.example"), None);
         assert_eq!((public.bands.len(), public.bands[0].center), (1, 7.15e6));
         assert_eq!(public.bands[0].frequency, 7_090_500.0);
 

@@ -37,7 +37,8 @@ use super::crowd::{Crowd, Visitor, WAITING, Wish};
 use super::domain::{Keeper, is_cloudflare};
 use super::guard::{Guard, Ticket, Why, home};
 use super::labels;
-use super::settings::{Band, Public};
+use super::peek::Peek;
+use super::settings::{ANY, Band, Public};
 use crate::{VERSION, config, lock};
 
 /// Connections beside those of the listeners: browsers that fetch the page.
@@ -57,7 +58,7 @@ const FIRST: Duration = Duration::from_secs(10);
 const LONGEST: usize = 4096;
 
 /// The files, each with its type.
-const FILES: [(&str, &str, &str); 6] = [
+const FILES: [(&str, &str, &str); 11] = [
     (
         "/page.css",
         "text/css; charset=utf-8",
@@ -66,6 +67,19 @@ const FILES: [(&str, &str, &str); 6] = [
     ("/page.js", SCRIPT, include_str!("page/page.js")),
     ("/sound.js", SCRIPT, include_str!("page/sound.js")),
     ("/waterfall.js", SCRIPT, include_str!("page/waterfall.js")),
+    ("/shared.js", SCRIPT, include_str!("page/shared.js")),
+    (
+        "/widget.css",
+        "text/css; charset=utf-8",
+        include_str!("page/widget.css"),
+    ),
+    ("/widget.js", SCRIPT, include_str!("page/widget.js")),
+    (
+        "/widget-page.js",
+        SCRIPT,
+        include_str!("page/widget-page.js"),
+    ),
+    ("/widgets.js", SCRIPT, include_str!("page/widgets.js")),
     ("/words.js", SCRIPT, include_str!("page/words.js")),
     (
         "/icon.svg",
@@ -85,6 +99,12 @@ const FRESH: Duration = Duration::from_secs(30);
 /// Largest logo and largest file with names in bytes.
 const LARGEST: u64 = 1 << 20;
 
+const HTML: &str = "text/html; charset=utf-8";
+const WIDGET: &str = include_str!("page/widget.html");
+const MAKER: &str = include_str!("page/widgets.html");
+/// Only the page itself shows it in a frame.
+const FRAMES: &str = "'self'";
+
 type Answer = Response<Full<Bytes>>;
 
 /// Runs in a thread of its own until it is dropped.
@@ -99,7 +119,10 @@ pub struct Server {
 struct Shared {
     public: Public,
     index: String,
-    bands: Vec<(Sender<Visitor>, Arc<AtomicUsize>)>,
+    /// The page of the small widgets, and the one that makes the lines for other websites.
+    widget: String,
+    maker: String,
+    bands: Vec<(Sender<Visitor>, Arc<AtomicUsize>, Arc<Peek>)>,
     guard: Arc<Guard>,
     /// The picture of the station, and what kind it is.
     logo: Option<(&'static str, Bytes)>,
@@ -124,7 +147,10 @@ impl Server {
         let (bands, doors) = (public.bands.iter())
             .map(|_| {
                 let (door, inbox) = channel();
-                ((door, Arc::default()), Mutex::new(Some(inbox)))
+                (
+                    (door, Arc::default(), Arc::default()),
+                    Mutex::new(Some(inbox)),
+                )
             })
             .unzip();
         let domain = public.domain.clone();
@@ -142,7 +168,9 @@ impl Server {
             logo: logo(&public.about.logo, file.as_deref()),
             names: file.as_ref().map(|f| f.with_file_name(config::LABELS)),
             labels: Mutex::default(),
-            index: index(&public),
+            index: with_names(INDEX, &public),
+            widget: with_names(WIDGET, &public),
+            maker: with_names(MAKER, &public),
             bands,
             guard: Arc::new(Guard::new(public.listeners, public.limits.clone(), file)),
             connected: Mutex::default(),
@@ -212,7 +240,8 @@ impl Server {
         let door = lock(&self.doors[place]).take()?;
         let count = shared.bands[place].1.clone();
         let open = shared.public.open.clone();
-        Some(Crowd::new(bands[place].clone(), open, door, count))
+        let peek = shared.bands[place].2.clone();
+        Some(Crowd::new(bands[place].clone(), open, door, count, peek))
     }
 }
 
@@ -283,10 +312,67 @@ impl Shared {
         all
     }
 
+    /// What was on the air a moment ago in each band, without taking a place. `band`, `low`, `high` and `count` ask for a picture of
+    /// a part of one of them.
+    fn now(&self, request: &Request<Incoming>) -> String {
+        let number = |name| asked(request, name)?.parse::<f64>().ok();
+        let wanted = number("band").map(|b| b as usize);
+        let look = match (number("low"), number("high"), number("count")) {
+            (Some(low), Some(high), Some(count)) => Some((low, high, count as usize)),
+            _ => None,
+        };
+        let bands = self.bands.iter().enumerate();
+        let bands = bands.filter(|(i, _)| wanted.is_none_or(|w| w == *i));
+        let bands = bands.map(|(i, (.., peek))| {
+            let mut now = peek.json(look.filter(|_| wanted == Some(i)));
+            if now.is_null() {
+                now = json!({});
+            }
+            now["name"] = json!(self.public.bands[i].name);
+            now
+        });
+        let bands: Vec<Value> = bands.collect();
+        json!({
+            "bands": bands,
+            "listeners": self.guard.count(),
+            "places": self.public.listeners,
+        })
+        .to_string()
+    }
+
+    /// Where the receiver and the player may be shown, for the browser.
+    fn sites(&self) -> String {
+        let mut all = String::from(FRAMES);
+        for (name, _) in &self.public.sites {
+            if name == ANY {
+                return ANY.into();
+            }
+            // A name alone would mean only the usual port, and only https:// if this page is encrypted.
+            for start in ["http://", "http://www.", "https://", "https://www."] {
+                all += &format!(" {start}{name}:*");
+            }
+        }
+        all
+    }
+
+    /// A small picture for websites that allow nothing else.
+    fn badge(&self) -> String {
+        let bands: Vec<&str> = self.public.bands.iter().map(|b| b.name.as_str()).collect();
+        let few = match bands.len() {
+            0..=3 => bands.join(", "),
+            n => format!("{}, +{}", bands[..3].join(", "), n - 3),
+        };
+        let (here, places) = (self.guard.count(), self.public.listeners);
+        badge(
+            &self.public.about.title,
+            &format!("{few} · {here}/{places}"),
+        )
+    }
+
     fn station(&self) -> String {
         let about = &self.public.about;
         let bands = self.public.bands.iter().zip(&self.bands);
-        let bands = bands.map(|(band, (_, count))| {
+        let bands = bands.map(|(band, (_, count, _))| {
             let (low, high) = band.edges();
             json!({
                 "name": band.name,
@@ -363,6 +449,26 @@ pub(crate) fn picture_kind(bytes: &[u8]) -> Option<&'static str> {
     }
 }
 
+fn badge(title: &str, more: &str) -> String {
+    // How wide the letters are depends on the font of the visitor, so the browser fits them in.
+    let wide = |text: &str, letter: f64| (text.chars().count() as f64 * letter).round();
+    let title: String = title.chars().take(40).collect();
+    let (first, second) = (wide(&title, 7.2), wide(more, 6.6));
+    let whole = 30.0 + first + 20.0 + second + 10.0;
+    let (at, middle) = (30.0 + first + 10.0, 30.0 + first + 20.0);
+    let (title, more) = (safe(&title), safe(more));
+    format!(
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="{whole}" height="28" role="img" aria-label="{title}: {more}"><title>{title}: {more}</title><rect width="{whole}" height="28" rx="6" fill="#1d1d1d"/><path d="M{at} 0h{rest}a6 6 0 0 1 6 6v16a6 6 0 0 1-6 6h-{rest}z" fill="#e6c63c"/><circle cx="15" cy="14" r="5" fill="#5fd068"/><g font-family="Verdana,Geneva,DejaVu Sans,sans-serif" font-size="12"><text x="28" y="18" fill="#fff" font-weight="700" textLength="{first}" lengthAdjust="spacingAndGlyphs">{title}</text><text x="{middle}" y="18" fill="#111" textLength="{second}" lengthAdjust="spacingAndGlyphs">{more}</text></g></svg>"##,
+        rest = whole - at - 6.0,
+    )
+}
+
+fn safe(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('"', "&quot;")
+}
+
 /// Opens the port. A page with an IPv6 address needs one for both kinds.
 fn bind(public: &Public) -> io::Result<std::net::TcpListener> {
     let wants = public.domain.as_ref().is_some_and(|d| d.wants_ipv6());
@@ -386,15 +492,9 @@ fn bind(public: &Public) -> io::Result<std::net::TcpListener> {
 }
 
 /// The page with the name of the station in it, for search engines and for those who get a link.
-fn index(public: &Public) -> String {
-    let safe = |text: &str| {
-        text.replace('&', "&amp;")
-            .replace('<', "&lt;")
-            .replace('"', "&quot;")
-    };
+fn with_names(page: &str, public: &Public) -> String {
     let bands: Vec<&str> = public.bands.iter().map(|b| b.name.as_str()).collect();
-    INDEX
-        .replace("{title}", &safe(&public.about.title))
+    page.replace("{title}", &safe(&public.about.title))
         .replace("{bands}", &safe(&bands.join(", ")))
         .replace("{version}", &safe(VERSION))
 }
@@ -524,33 +624,56 @@ fn answer(
         return answer;
     }
     match request.uri().path() {
-        "/" => file(
-            &request,
-            "text/html; charset=utf-8",
-            shared.index.clone().into(),
-        ),
-        "/station.json" => {
-            let mut answer = Response::new(Full::new(shared.station().into()));
-            let headers = answer.headers_mut();
-            let json = HeaderValue::from_static("application/json");
-            headers.insert(header::CONTENT_TYPE, json);
-            headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-            // Others may show who listens.
-            let any = HeaderValue::from_static("*");
-            headers.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, any);
+        "/" => file(&request, HTML, shared.index.clone().into(), FRAMES),
+        "/station.json" => open_json(shared.station()),
+        "/now.json" => open_json(shared.now(&request)),
+        "/badge.svg" => {
+            let mut answer = file(&request, "image/svg+xml", shared.badge().into(), FRAMES);
+            let minute = HeaderValue::from_static("max-age=60");
+            answer.headers_mut().insert(header::CACHE_CONTROL, minute);
             answer
         }
-        "/labels.json" => file(&request, "application/json", shared.labels()),
+        "/widget/receiver" => {
+            let index = shared.index.replacen("<html", "<html class=\"widget\"", 1);
+            file(&request, HTML, index.into(), &shared.sites())
+        }
+        "/widget/player" => file(
+            &request,
+            HTML,
+            shared.widget.clone().into(),
+            &shared.sites(),
+        ),
+        "/widget/card" | "/widget/activity" => {
+            file(&request, HTML, shared.widget.clone().into(), "*")
+        }
+        "/widgets" => file(&request, HTML, shared.maker.clone().into(), FRAMES),
+        "/labels.json" => file(&request, "application/json", shared.labels(), FRAMES),
         "/logo" => match &shared.logo {
-            Some((kind, picture)) => file(&request, kind, picture.clone()),
+            Some((kind, picture)) => file(&request, kind, picture.clone(), FRAMES),
             None => plain(StatusCode::NOT_FOUND, "There is no logo"),
         },
         "/listen" => listen(request, peer, shared, connection.clone()),
         path => match FILES.iter().find(|(name, ..)| *name == path) {
-            Some((_, kind, text)) => file(&request, kind, Bytes::from_static(text.as_bytes())),
+            Some((_, kind, text)) => {
+                file(&request, kind, Bytes::from_static(text.as_bytes()), FRAMES)
+            }
             None => plain(StatusCode::NOT_FOUND, "There is no such page"),
         },
     }
+}
+
+/// Facts that other websites may show too.
+fn open_json(text: String) -> Answer {
+    let mut answer = Response::new(Full::new(text.into()));
+    let headers = answer.headers_mut();
+    for (name, value) in [
+        (header::CONTENT_TYPE, "application/json"),
+        (header::CACHE_CONTROL, "no-store"),
+        (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*"),
+    ] {
+        headers.insert(name, HeaderValue::from_static(value));
+    }
+    answer
 }
 
 fn plain(status: StatusCode, text: &'static str) -> Answer {
@@ -561,8 +684,8 @@ fn plain(status: StatusCode, text: &'static str) -> Answer {
     answer
 }
 
-/// A file of the page. The browser keeps it and only asks whether it is still the same.
-fn file(request: &Request<Incoming>, kind: &'static str, body: Bytes) -> Answer {
+/// A file of the page. `frames` are the websites that may show it. The browser keeps it and only asks whether it is still the same.
+fn file(request: &Request<Incoming>, kind: &'static str, body: Bytes, frames: &str) -> Answer {
     let sum = ring::digest::digest(&ring::digest::SHA256, &body);
     let tag: String = sum.as_ref()[..8]
         .iter()
@@ -579,18 +702,29 @@ fn file(request: &Request<Incoming>, kind: &'static str, body: Bytes) -> Answer 
     if let Ok(tag) = tag.parse() {
         headers.insert(header::ETAG, tag);
     }
-    let policy = "default-src 'self'; connect-src 'self' ws: wss:; img-src 'self' data:; media-src 'self' blob:; \
-                  object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
+    let policy = format!(
+        "default-src 'self'; connect-src 'self' ws: wss:; img-src 'self' data:; media-src 'self' blob:; \
+                  object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors {frames}"
+    );
     for (name, value) in [
         (header::CONTENT_TYPE, kind),
         (header::CACHE_CONTROL, "no-cache"),
-        (header::CONTENT_SECURITY_POLICY, policy),
         (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
         (header::REFERRER_POLICY, "no-referrer"),
     ] {
         headers.insert(name, HeaderValue::from_static(value));
     }
+    if let Ok(policy) = policy.parse() {
+        headers.insert(header::CONTENT_SECURITY_POLICY, policy);
+    }
     answer
+}
+
+/// What stands behind this name in the address.
+fn asked<'a>(request: &'a Request<Incoming>, name: &str) -> Option<&'a str> {
+    let query = request.uri().query()?;
+    let mut parts = query.split('&').filter_map(|part| part.split_once('='));
+    parts.find(|p| p.0 == name).map(|p| p.1)
 }
 
 /// `/listen?band=1`
@@ -613,13 +747,21 @@ fn listen(
         return plain(StatusCode::UPGRADE_REQUIRED, "Only for the page itself");
     };
     let accept = derive_accept_key(key.as_bytes());
-    let query = request.uri().query().unwrap_or_default();
-    let band = query.strip_prefix("band=").and_then(|b| b.parse().ok());
+    let band = asked(&request, "band").and_then(|b| b.parse().ok());
     let band = band.unwrap_or(0usize);
-    let Some((door, _)) = shared.bands.get(band) else {
+    // The widget says where it stands. Browsers show it only where the owner allows it, see `sites`.
+    let site = asked(&request, "site").map(|name| shared.public.site(name));
+    let site = match &site {
+        None => None,
+        Some(Some((name, most))) => Some((name.as_str(), *most)),
+        Some(None) => return plain(StatusCode::FORBIDDEN, "Not on this website"),
+    };
+    let Some((door, ..)) = shared.bands.get(band) else {
         return plain(StatusCode::NOT_FOUND, "There is no such band");
     };
-    let place = shared.guard.enter(shared.visitor(peer, &request), band);
+    let place = shared
+        .guard
+        .enter(shared.visitor(peer, &request), band, site);
     let door = door.clone();
     let upgrade = hyper::upgrade::on(&mut request);
     tokio::spawn(async move {

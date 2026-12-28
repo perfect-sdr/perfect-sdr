@@ -10091,3 +10091,12 @@
 "The folder with websdr.cfg or settings.json at the computer of the station. Empty looks in /var/lib/openwebrx and in the home folders." = "Der Ordner mit websdr.cfg oder settings.json am Computer der Station. Leer sucht in /var/lib/openwebrx und in den Benutzerordnern."
 
 "No receiver of this kind reaches the band {} by itself. As in WebSDR, the program at its address has to be on the right frequency already" = "Kein Empfänger dieser Art erreicht das Band {} von selbst. Wie bei WebSDR muss das Programm an seiner Adresse schon auf der richtigen Frequenz stehen"
+
+"Websites with the receiver" = "Websites mit dem Empfänger"
+"Such as club.example 5, school.example" = "Etwa club.example 5, school.example"
+"A player, a card or a badge for other websites" = "Ein Player, eine Karte oder ein Abzeichen für andere Websites"
+"Widgets" = "Widgets"
+""{}" is no website, such as club.example 5" = "„{}“ ist keine Website, etwa club.example 5"
+"Widgets for other websites" = "Widgets für andere Websites"
+"Tried in a browser with made-up signals, never on a real website." = "Im Browser mit erfundenen Signalen probiert, nie auf einer echten Website."
+"Names of websites that may show the player and the whole receiver, with commas between them. A number behind a name is the most listeners from there at the same time. * is every website. The card, the badge and the bands need no permission. The button Widgets opens a page that makes the code for the website. Nobody takes a place before pressing Listen." = "Namen von Websites, die den Player und den ganzen Empfänger zeigen dürfen, durch Kommas getrennt. Eine Zahl hinter einem Namen ist die höchste Zahl gleichzeitiger Hörer von dort. * ist jede Website. Karte, Abzeichen und Bänder brauchen keine Erlaubnis. Der Knopf Widgets öffnet eine Seite, die den Code für die Website macht. Niemand belegt einen Platz, bevor er auf Anhören drückt."

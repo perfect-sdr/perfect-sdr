@@ -269,6 +269,8 @@ tailscale_key = \"\"
 #service = \"none\"             # \"duckdns\", \"desec\", \"cloudflare\" or \"dyndns2\", and then with its secret in token
 #token = \"\"
 #certificate = false           # true fetches one from Let's Encrypt, whose terms you accept with that
+#[public.sites]                # other websites that may show the player and the receiver, and the most listeners from each
+#\"club.example\" = 5            # 0 is no limit; \"*\" is every website. /widgets of the page makes the code for them
 
 # A transceiver. It is used instead of the receivers, or beside them if radio is a list. Its sound comes in through a sound card; perfect-sdr-station --sounds shows
 # the names to write here, and \"\" is the one the system uses.

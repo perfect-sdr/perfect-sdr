@@ -59,6 +59,11 @@ impl Signals {
     /// So many rows are looked at before there is an answer, a little more than 3 seconds.
     const ROWS: u32 = 25;
 
+    /// What was seen in the last seconds, with less noise than a single row.
+    pub fn mean(&self) -> Option<&Row> {
+        self.mean.as_ref()
+    }
+
     /// Now and then returns what is on the air.
     pub fn add(&mut self, row: &Row) -> Option<Vec<Signal>> {
         let same = |mean: &&mut Row| {

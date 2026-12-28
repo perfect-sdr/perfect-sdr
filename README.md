@@ -553,7 +553,7 @@ own, NetBird, any other VPN or an open port work too. 15 kB in a second are enou
 The station can also open a radio to everybody, like a WebSDR: visitors listen in the browser, each on a frequency of their own, with the waterfall, all
 modes, a list of what is on the air now, recording, and links to a frequency. It is off until you switch it on. See
 [docs/public-page.md](docs/public-page.md). Whoever has a WebSDR or OpenWebRX already takes the settings along:
-[docs/move-from-websdr.md](docs/move-from-websdr.md).
+[docs/move-from-websdr.md](docs/move-from-websdr.md). Clubs can put a player, the receiver, a card or a badge of the station on their own websites.
 
 ### Parts in windows of their own
 

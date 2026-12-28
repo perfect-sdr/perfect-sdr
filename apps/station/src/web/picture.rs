@@ -139,8 +139,8 @@ impl Picture {
     }
 }
 
-/// The part of a row that somebody looks at, in at most `most` values, ready to be sent.
-pub fn piece(row: &Row, low: f64, high: f64, most: usize) -> Vec<u8> {
+/// The part of a row that somebody looks at, in at most `most` values, and its edges.
+pub fn levels(row: &Row, low: f64, high: f64, most: usize) -> (f64, f64, Vec<f32>) {
     let count = row.levels.len();
     let place = |hz: f64| ((hz - row.low) / row.step).clamp(0.0, count as f64);
     let from = (place(low).floor() as usize).min(count.saturating_sub(1));
@@ -150,17 +150,23 @@ pub fn piece(row: &Row, low: f64, high: f64, most: usize) -> Vec<u8> {
     let end = |i: usize| i * levels.len() / values;
     // The strongest of each part: a thin line would drown in the mean of the noise around it.
     let strongest = |part: &[f32]| part.iter().copied().fold(CLOSED, f32::max);
-    let steps: Vec<u8> = (0..values)
-        .map(|i| match strongest(&levels[end(i)..end(i + 1)]) {
-            CLOSED => 0,
-            level => ((level - LOWEST) / STEP).round().clamp(1.0, 127.0) as u8,
-        })
-        .collect();
+    let values = (0..values).map(|i| strongest(&levels[end(i)..end(i + 1)]));
     let edge = |i: usize| row.low + row.step * i as f64;
+    (edge(from), edge(to), values.collect())
+}
+
+/// The same, ready to be sent.
+pub fn piece(row: &Row, low: f64, high: f64, most: usize) -> Vec<u8> {
+    let (low, high, levels) = levels(row, low, high, most);
+    let steps = levels.iter().map(|level| match *level {
+        CLOSED => 0,
+        level => ((level - LOWEST) / STEP).round().clamp(1.0, 127.0) as u8,
+    });
+    let steps: Vec<u8> = steps.collect();
     let mut message = vec![ROW, 0];
-    message.extend((values as u16).to_le_bytes());
-    message.extend(edge(from).to_le_bytes());
-    message.extend(edge(to).to_le_bytes());
+    message.extend((steps.len() as u16).to_le_bytes());
+    message.extend(low.to_le_bytes());
+    message.extend(high.to_le_bytes());
     message[1] = write(&steps, &mut message);
     message
 }

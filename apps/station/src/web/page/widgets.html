@@ -1,0 +1,50 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="robots" content="noindex">
+<title>{title}: Widgets</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/page.css">
+<script type="module" src="/widgets.js"></script>
+</head>
+<body class="maker">
+<header>
+  <h1 data-t="Widgets for your website"></h1>
+  <a href="/">{title}</a>
+  <span class="gap"></span>
+  <label class="pick"><span class="hidden" data-t="Language"></span>
+    <select id="language"><option value="en">English</option><option value="de">Deutsch</option><option value="tr">Türkçe</option></select></label>
+</header>
+<p class="dim lead" data-t="Choose what your visitors see, and copy the code into your page."></p>
+<div class="made">
+  <form class="card" id="wishes">
+    <div id="kinds" class="chips" role="group"></div>
+    <p id="what" class="dim"></p>
+    <label data-for="player receiver"><span data-t="Band"></span><select id="band"></select></label>
+    <label data-for="player receiver"><span data-t="Frequency in kHz"></span><input id="frequency" inputmode="decimal" autocomplete="off"></label>
+    <label data-for="player receiver"><span data-t="Mode"></span><select id="mode"></select></label>
+    <label data-for="player"><span data-t="Name above it"></span><input id="name" maxlength="80" autocomplete="off"></label>
+    <label data-for="player" class="tick"><input id="tune" type="checkbox"><span data-t="Visitors may tune"></span></label>
+    <label data-for="receiver" class="tick"><input id="now" type="checkbox" checked><span data-t="Show the signals"></span></label>
+    <label data-for="receiver" class="tick"><input id="station" type="checkbox" checked><span data-t="Show the station"></span></label>
+    <label data-for="player card activity"><span data-t="Colors"></span><select id="theme"><option value="" data-t="Dark"></option><option value="light" data-t="Light"></option><option value="auto" data-t="Like the visitor's device"></option></select></label>
+    <label data-for="player card activity"><span data-t="Color of the buttons"></span><input id="accent" type="color" value="#e6c63c"></label>
+    <label data-for="player receiver card activity"><span data-t="Language"></span><select id="lang"><option value="" data-t="Like the visitor's browser"></option><option value="en">English</option><option value="de">Deutsch</option><option value="tr">Türkçe</option></select></label>
+  </form>
+  <div class="card">
+    <h2 data-t="Preview"></h2>
+    <div id="preview"></div>
+    <h2 data-t="Code"></h2>
+    <div id="codes"></div>
+    <p id="hint" class="dim" data-t="Nobody takes a place at the station until somebody presses Listen. If the station is off, a link stays."></p>
+    <p id="asks" class="dim" data-t="The owner of the station decides which websites may show this one. Ask them to add yours."></p>
+    <p id="plain" class="warn" data-t="This page is not encrypted. Websites with https:// can only show it as a link or as nothing at all."></p>
+  </div>
+</div>
+<noscript>This page needs JavaScript.</noscript>
+</body>
+</html>

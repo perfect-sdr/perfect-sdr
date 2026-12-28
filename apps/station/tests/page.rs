@@ -84,19 +84,24 @@ impl Browser {
 
     /// As a program in front of the page would bring somebody.
     fn open_for(address: SocketAddr, visitor: &str) -> Self {
+        Self::open_from(address, visitor, "").unwrap()
+    }
+
+    /// `more` is what a widget adds to the address. `None` if the page does not want it.
+    fn open_from(address: SocketAddr, visitor: &str, more: &str) -> Option<Self> {
         let stream = TcpStream::connect(address).unwrap();
-        let mut request = format!("ws://{address}/listen?band=0")
+        let mut request = format!("ws://{address}/listen?band=0{more}")
             .into_client_request()
             .unwrap();
         // Only the last one is from that program.
         let named = format!("198.51.100.7, {visitor}").parse().unwrap();
         request.headers_mut().insert("x-forwarded-for", named);
-        let (socket, _) = client(request, stream).unwrap();
+        let (socket, _) = client(request, stream).ok()?;
         socket
             .get_ref()
             .set_read_timeout(Some(Duration::from_millis(50)))
             .unwrap();
-        Self {
+        Some(Self {
             socket,
             decoder: Decoder::default(),
             sound: Vec::new(),
@@ -106,7 +111,7 @@ impl Browser {
             state: Value::Null,
             signals: Value::Null,
             away: None,
-        }
+        })
     }
 
     fn wish(&mut self, frequency: f64, mode: &str, sound: bool) {
@@ -361,6 +366,89 @@ fn the_page_is_small_and_loads_nothing_from_elsewhere() {
         let (head, _) = get(address, path, "");
         assert!(head.starts_with("HTTP/1.1 4"), "{path}: {head}");
     }
+}
+
+/// The websites that may show this in a frame.
+fn frames(address: SocketAddr, path: &str) -> String {
+    let (head, _) = get(address, path, "");
+    assert!(head.starts_with("HTTP/1.1 200"), "{path}: {head}");
+    let (_, frames) = head.split_once("frame-ancestors ").unwrap();
+    frames.lines().next().unwrap().to_string()
+}
+
+#[test]
+fn only_named_websites_show_the_receiver() {
+    let closed = station("");
+    let address = closed.page().unwrap();
+    for path in ["/", "/widgets", "/widget/receiver", "/widget/player"] {
+        assert_eq!(frames(address, path), "'self'", "{path}");
+    }
+    for path in ["/widget/card", "/widget/activity"] {
+        assert_eq!(frames(address, path), "*", "{path}");
+    }
+    assert!(Browser::open_from(address, "192.0.2.1", "&site=club.example").is_none());
+    drop(closed);
+
+    let open = station("sites = {\"club.example\" = 1, \"school.example\" = 0}");
+    let address = open.page().unwrap();
+    assert_eq!(frames(address, "/"), "'self'");
+    let player = frames(address, "/widget/player");
+    for part in ["https://club.example:*", "https://www.school.example:*"] {
+        assert!(player.contains(part), "{player}");
+    }
+    assert!(!player.contains(" *"), "{player}");
+
+    // One place for the club, wherever its listeners are. Others go on.
+    let club = "&site=www.club.example";
+    let mut first = Browser::open_from(address, "192.0.2.1", club).unwrap();
+    first.wish(STATION, "NFM", true);
+    first.wait("no sound", |b| b.sound.len() > 4800);
+    let mut second = Browser::open_from(address, "192.0.2.2", "&site=club.example").unwrap();
+    second.wait("the club has two places", |b| b.away.is_some());
+    let school = "&site=school.example";
+    let mut third = Browser::open_from(address, "192.0.2.3", school).unwrap();
+    third.wish(STATION, "NFM", true);
+    third.wait("no sound", |b| b.sound.len() > 4800);
+}
+
+#[test]
+fn a_widget_shows_what_is_on_the_air_without_a_place() {
+    let station = station("");
+    let address = station.page().unwrap();
+    let part = "/now.json?band=0&low=145400000&high=145600000&count=100";
+    let start = Instant::now();
+    let now = loop {
+        let (head, now) = get(address, part, "");
+        assert!(head.contains("access-control-allow-origin: *"), "{head}");
+        let now: Value = serde_json::from_str(&now).unwrap();
+        if now["bands"][0]["levels"].is_array() {
+            break now;
+        }
+        assert!(start.elapsed() < Duration::from_secs(20), "{now}");
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    assert_eq!((&now["listeners"], &now["places"]), (&json!(0), &json!(10)));
+    let levels = now["bands"][0]["levels"].as_array().unwrap();
+    let level = |v: &Value| v.as_f64().unwrap_or(-200.0);
+    let best = (0..levels.len()).max_by(|a, b| level(&levels[*a]).total_cmp(&level(&levels[*b])));
+    let best = best.unwrap() as f64 / levels.len() as f64;
+    assert!((best - 0.5).abs() < 0.05, "{best}");
+    // Nobody can ask for a picture that is too big, or for nonsense.
+    for wrong in [
+        "low=145400000&high=145600000&count=999999999",
+        "low=1&high=0&count=10",
+        "low=145600000&high=145400000&count=10",
+        "low=nan&high=inf&count=-1",
+        "band=77",
+    ] {
+        let (head, body) = get(address, &format!("/now.json?band=0&{wrong}"), "");
+        assert!(head.starts_with("HTTP/1.1 200"), "{wrong}: {head}");
+        assert!(body.len() < 60_000, "{wrong}: {}", body.len());
+    }
+    let (head, badge) = get(address, "/badge.svg", "");
+    assert!(head.contains("image/svg+xml"), "{head}");
+    assert!(badge.contains("A &lt;b>shack&lt;/b>"), "{badge}");
+    assert!(badge.contains("2 m · 0/10"), "{badge}");
 }
 
 #[test]

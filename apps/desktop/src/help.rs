@@ -1156,6 +1156,10 @@ const TEXTS: &[(&str, &str)] = &[
         "The folder with websdr.cfg or settings.json at the computer of the station. Empty looks in /var/lib/openwebrx and in the home folders.",
     ),
     (
+        "Websites with the receiver",
+        "Names of websites that may show the player and the whole receiver, with commas between them. A number behind a name is the most listeners from there at the same time. * is every website. The card, the badge and the bands need no permission. The button Widgets opens a page that makes the code for the website. Nobody takes a place before pressing Listen.",
+    ),
+    (
         "What visitors may hear",
         "The rest of the band has neither sound nor picture on the page. In many countries it is forbidden to listen to services that are not meant for everybody, or to pass on what they say. You answer for what you open.",
     ),

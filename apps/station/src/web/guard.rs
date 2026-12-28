@@ -74,6 +74,8 @@ pub fn home(address: IpAddr) -> IpAddr {
 
 struct Here {
     address: IpAddr,
+    /// The website that shows the page, if it is not the page itself.
+    site: Option<String>,
     band: usize,
     began: f64,
     since: Instant,
@@ -225,8 +227,14 @@ impl Guard {
         lock(&self.inner).here.len()
     }
 
-    /// Lets somebody in who wants to listen to this band.
-    pub fn enter(self: &Arc<Self>, address: IpAddr, band: usize) -> Result<Ticket, Why> {
+    /// Lets somebody in who wants to listen to this band. `site` is the other website they come through, with the most listeners it
+    /// may bring at the same time.
+    pub fn enter(
+        self: &Arc<Self>,
+        address: IpAddr,
+        band: usize,
+        site: Option<(&str, usize)>,
+    ) -> Result<Ticket, Why> {
         let address = home(address);
         let mut inner = lock(&self.inner);
         inner.today();
@@ -241,6 +249,15 @@ impl Guard {
         }
         if is_known && self.limits.daily.is_some_and(|most| heard >= most) {
             return Err(Why::Over);
+        }
+        if let Some((name, most)) = site {
+            let there = inner
+                .here
+                .values()
+                .filter(|h| h.site.as_deref() == Some(name));
+            if there.count() >= most {
+                return Err(Why::Full);
+            }
         }
         if inner.here.len() >= self.places {
             // Whoever has forgotten the page goes, and the one who waits gets the place with the next try.
@@ -258,6 +275,7 @@ impl Guard {
             id,
             Here {
                 address,
+                site: site.map(|s| s.0.into()),
                 band,
                 began: now(),
                 since: Instant::now(),
@@ -384,6 +402,7 @@ impl Guard {
                 "id": id,
                 "address": h.address.to_string(),
                 "band": bands.get(h.band),
+                "site": h.site,
                 "since": h.began,
                 "frequency": h.tuned.map(|t| t.0),
                 "mode": h.tuned.map(|t| t.1.label()),
@@ -501,15 +520,17 @@ mod tests {
     fn one_home_takes_only_its_share() {
         let guard = guard(10, LIMITS);
         // Devices of one home, each with an address of its own.
-        let first = guard.enter(ip("2001:db8:1:2::5"), 0).unwrap();
-        let _second = guard.enter(ip("2001:db8:1:2:aaaa::6"), 0).unwrap();
-        let third = || guard.enter(ip("2001:db8:1:2::7"), 0).err();
+        let first = guard.enter(ip("2001:db8:1:2::5"), 0, None).unwrap();
+        let _second = guard.enter(ip("2001:db8:1:2:aaaa::6"), 0, None).unwrap();
+        let third = || guard.enter(ip("2001:db8:1:2::7"), 0, None).err();
         assert_eq!(third(), Some(Why::Many));
-        assert!(guard.enter(ip("2001:db8:1:3::7"), 0).is_ok());
+        assert!(guard.enter(ip("2001:db8:1:3::7"), 0, None).is_ok());
         drop(first);
         assert_eq!(third(), None);
         // They come through a program on this computer.
-        let all: Vec<_> = (0..5).map(|_| guard.enter(ip("127.0.0.1"), 0)).collect();
+        let all: Vec<_> = (0..5)
+            .map(|_| guard.enter(ip("127.0.0.1"), 0, None))
+            .collect();
         assert!(all.iter().all(Result::is_ok));
     }
 
@@ -520,12 +541,12 @@ mod tests {
             ..LIMITS
         };
         let guard = guard(2, limits);
-        let mut first = guard.enter(ip("192.0.2.1"), 0).unwrap();
-        let mut second = guard.enter(ip("192.0.2.2"), 0).unwrap();
+        let mut first = guard.enter(ip("192.0.2.1"), 0, None).unwrap();
+        let mut second = guard.enter(ip("192.0.2.2"), 0, None).unwrap();
         first.touch();
         assert!(second.ended.try_recv().is_err());
         std::thread::sleep(Duration::from_millis(5));
-        assert_eq!(guard.enter(ip("192.0.2.3"), 0).err(), Some(Why::Full));
+        assert_eq!(guard.enter(ip("192.0.2.3"), 0, None).err(), Some(Why::Full));
         assert_eq!(second.ended.try_recv(), Ok(Why::Idle));
         assert!(first.ended.try_recv().is_err());
     }
@@ -537,7 +558,7 @@ mod tests {
             ..LIMITS
         };
         let guard = guard(5, limits);
-        let mut ticket = guard.enter(ip("192.0.2.1"), 0).unwrap();
+        let mut ticket = guard.enter(ip("192.0.2.1"), 0, None).unwrap();
         let wish = r#"{"frequency": 7090000, "mode": "LSB", "sound": true}"#;
         ticket.follow(&Wish::read(wish).unwrap());
         guard.look();
@@ -546,8 +567,8 @@ mod tests {
         guard.look();
         assert_eq!(ticket.ended.try_recv(), Ok(Why::Over));
         drop(ticket);
-        assert_eq!(guard.enter(ip("192.0.2.1"), 0).err(), Some(Why::Over));
-        assert!(guard.enter(ip("192.0.2.2"), 0).is_ok());
+        assert_eq!(guard.enter(ip("192.0.2.1"), 0, None).err(), Some(Why::Over));
+        assert!(guard.enter(ip("192.0.2.2"), 0, None).is_ok());
     }
 
     #[test]
@@ -556,7 +577,7 @@ mod tests {
         let _ = std::fs::remove_file(&path);
         let new = || Arc::new(Guard::new(5, LIMITS, Some(path.clone())));
         let guard = new();
-        let mut ticket = guard.enter(ip("::ffff:192.0.2.1"), 0).unwrap();
+        let mut ticket = guard.enter(ip("::ffff:192.0.2.1"), 0, None).unwrap();
         ticket.sent(1000);
         let id = guard.json(&["40 m"])["listeners"][0]["id"].clone();
         guard.block(&id, None).unwrap();
@@ -567,14 +588,20 @@ mod tests {
         drop((ticket, guard));
 
         let guard = new();
-        assert_eq!(guard.enter(ip("192.0.2.1"), 0).err(), Some(Why::Blocked));
-        assert_eq!(guard.enter(ip("192.0.2.9"), 0).err(), Some(Why::Blocked));
+        assert_eq!(
+            guard.enter(ip("192.0.2.1"), 0, None).err(),
+            Some(Why::Blocked)
+        );
+        assert_eq!(
+            guard.enter(ip("192.0.2.9"), 0, None).err(),
+            Some(Why::Blocked)
+        );
         let told = guard.json(&[]);
         assert_eq!(told["blocked"][0]["until"], Value::Null);
         assert_eq!(told["days"][0]["visits"], 1);
         assert_eq!(told["days"][0]["bytes"], 1000);
         guard.allow("192.0.2.1").unwrap();
-        assert!(guard.enter(ip("192.0.2.1"), 0).is_ok());
+        assert!(guard.enter(ip("192.0.2.1"), 0, None).is_ok());
         drop(guard);
         std::fs::remove_file(&path).unwrap();
     }

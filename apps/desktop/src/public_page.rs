@@ -33,6 +33,8 @@ pub const SERVER: &str = "Server for the name";
 pub const OUTSIDE: &str = "Port at the router";
 /// Where WebSDR or OpenWebRX is at the station, if it does not find it.
 pub const FOLDER: &str = "Folder of WebSDR or OpenWebRX";
+/// Which websites of others may show the receiver, and with how many listeners each.
+pub const SITES: &str = "Websites with the receiver";
 /// The heading of the part that brings their settings.
 pub const MOVE_IN: &str = "Move in from WebSDR or OpenWebRX";
 const ENCRYPTED: &str = "Encrypted page";
@@ -60,9 +62,9 @@ const FIELDS: [(&str, &str, &str, &str); 7] = [
 ];
 
 /// Every field of this part of the page.
-pub const TEXTS: [&str; 15] = [
+pub const TEXTS: [&str; 16] = [
     MIDDLE, START, CALLSIGN, LOCATOR, ANTENNA, RADIO, COMPUTER, TEXT, PLACES, NAME, TOKEN, USER,
-    SERVER, OUTSIDE, FOLDER,
+    SERVER, OUTSIDE, FOLDER, SITES,
 ];
 
 struct Band {
@@ -150,6 +152,38 @@ fn hours(seconds: f64) -> String {
     format!("{}:{:02} h", minutes / 60, minutes % 60)
 }
 
+/// "club.example 5, school.example" for the station. Without a number a website brings as many as there are places.
+fn typed_sites(text: &str) -> Result<Value, String> {
+    let mut sites = serde_json::Map::new();
+    let parts = text.split([',', ';']).map(str::trim);
+    for part in parts.filter(|p| !p.is_empty()) {
+        let mut words = part.split_whitespace();
+        let site = words.next().unwrap_or_default();
+        // People copy whole addresses.
+        let site = site.split_once("://").map_or(site, |s| s.1);
+        let site = site.split(['/', ':']).next().unwrap_or_default();
+        let most = words.next().map_or(Ok(0), str::parse::<u32>);
+        match (most, words.next()) {
+            (Ok(most), None) if !site.is_empty() => sites.insert(site.into(), json!(most)),
+            _ => return Err(format!("“{part}” is no website, such as club.example 5")),
+        };
+    }
+    Ok(match sites.is_empty() {
+        true => Value::Null,
+        false => Value::Object(sites),
+    })
+}
+
+/// The other way around.
+fn told_sites(told: &Value) -> String {
+    let sites = told.as_object().into_iter().flatten();
+    let sites = sites.map(|(name, most)| match most.as_u64() {
+        Some(most) if most > 0 => format!("{name} {most}"),
+        _ => name.clone(),
+    });
+    sites.collect::<Vec<_>>().join(", ")
+}
+
 /// An address that says little about a person, for other programs.
 fn shortened(address: &str) -> String {
     match address.rsplit_once('.') {
@@ -178,6 +212,7 @@ impl Station {
         let outside = domain["outside"].as_u64();
         fill(OUTSIDE, outside.map(|p| p.to_string()).unwrap_or_default());
         fill(TOKEN, String::new());
+        fill(SITES, told_sites(&settings["sites"]));
         let band = &settings["band"][0];
         fill(MIDDLE, khz(&band["center"]));
         fill(START, khz(&band["frequency"]));
@@ -268,6 +303,7 @@ impl Station {
             };
         };
         with["domain"] = self.typed_domain()?;
+        with["sites"] = typed_sites(self.text(SITES))?;
         let start = number(START)?;
         let mut first = json!({"center": center, "frequency": start});
         if let Some(known) = BANDS.iter().find(|b| b.center == center) {
@@ -509,10 +545,14 @@ impl Station {
             _ => "Only looks".to_string(),
         };
         let id = told["id"].clone();
+        let from = match told["site"].as_str() {
+            Some(site) => format!("{address} · {} · {since}", raw(site)),
+            None => format!("{address} · {since}"),
+        };
         row()
             .w_full()
             .gap(px(8.0))
-            .child(two_lines(does, raw(format!("{address} · {since}"))))
+            .child(two_lines(does, raw(from)))
             .child(
                 button(("block listener", i), "Block for a day", false)
                     .flex_none()
@@ -610,6 +650,7 @@ impl Station {
         let near_line = near.clone().filter(|_| has_both);
         let near_line = near_line.map(|near| dim(format!("In your own network: {}", raw(near))));
         let link = far.filter(|_| is_on).or(near);
+        let widgets = link.as_ref().map(|link| format!("{link}widgets"));
         let has_settings = told["settings"].is_object();
         let on = self.manage.page.on;
         let head = row()
@@ -651,7 +692,21 @@ impl Station {
             .gap(px(8.0))
             .child(self.label(PAGE, PAGE, cx))
             .child(head)
-            .children(near_line);
+            .children(near_line)
+            .children(widgets.map(|widgets| {
+                let on_websites = "A player, a card or a badge for other websites";
+                row()
+                    .w_full()
+                    .gap(px(8.0))
+                    .child(dim(on_websites).flex_1().min_w_0())
+                    .child(
+                        button("open widgets", "Widgets", false)
+                            .flex_none()
+                            .on_click(Self::act(cx, move |s| {
+                                s.shared.open = Some(widgets.clone());
+                            })),
+                    )
+            }));
         let page = page.children(is_on.then(|| Self::page_use(told, cx)));
         if !has_settings {
             return Some(page);
@@ -724,6 +779,13 @@ impl Station {
                 .child(self.label(OPEN, OPEN, cx))
                 .child(line().children(opens))
                 .child(line().children(fields))
+                .child(line().child(field(
+                    self,
+                    SITES,
+                    SITES,
+                    "Such as club.example 5, school.example",
+                    cx,
+                )))
                 .child(self.domain_lines(told, cx))
                 .child(
                     row().w_full().child(
@@ -790,6 +852,9 @@ impl Station {
         let mut page = told["now"]["station"]["page"].clone();
         if page["on"] == true {
             page["address"] = json!(self.page_link(&page));
+            let far = page["domain"]["link"].as_str().map(String::from);
+            let link = far.or(self.page_link(&page));
+            page["widgets"] = json!(link.map(|link| format!("{link}widgets")));
         }
         let mut answer = json!({"page": page, "moving": told["now"]["station"]["moving"]});
         for key in ["station", "address", "loading", "problem", "last"] {
@@ -849,6 +914,18 @@ mod tests {
         assert!(!station.to_string().contains("17"));
         let mut without = json!({"page": null});
         hide_listeners(&mut without);
+    }
+
+    #[test]
+    fn websites_are_typed_as_people_copy_them() {
+        let typed = typed_sites(" https://club.example/radio 5, school.example ,").unwrap();
+        assert_eq!(typed, json!({"club.example": 5, "school.example": 0}));
+        assert_eq!(told_sites(&typed), "club.example 5, school.example");
+        assert_eq!(typed_sites(&told_sites(&typed)), Ok(typed));
+        assert_eq!(typed_sites("  "), Ok(Value::Null));
+        for wrong in ["club.example five", "club.example 5 6", "https:///x"] {
+            assert!(typed_sites(wrong).is_err(), "{wrong}");
+        }
     }
 
     #[test]

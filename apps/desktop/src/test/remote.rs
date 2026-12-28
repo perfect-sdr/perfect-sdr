@@ -880,6 +880,8 @@ fn shows_what_the_station_has_recorded(cx: &mut TestAppContext) {
         );
         app.look(|s| assert!(s.told().unwrap().0.to_string().contains("192.0.2.17")));
         app.wait(0.2);
+        let widgets = shown(&mut app, "Widgets");
+        hears(&mut app, &widgets);
         let block = shown(&mut app, "Block for a day");
         hears(&mut app, &block);
         let id = &told["now"]["station"]["page"]["listeners"][0]["id"];
@@ -901,6 +903,8 @@ fn shows_what_the_station_has_recorded(cx: &mut TestAppContext) {
             let name = "https://Q0ABC.example.org:99/x".to_string();
             s.texts.insert(crate::public_page::NAME, name);
             s.texts.insert(crate::public_page::OUTSIDE, "443".into());
+            let sites = "https://club.example/ 5, school.example".to_string();
+            s.texts.insert(crate::public_page::SITES, sites);
             s.save_page();
         });
         let changed = |_: &Value| {
@@ -908,7 +912,10 @@ fn shows_what_the_station_has_recorded(cx: &mut TestAppContext) {
             let told = text.parse::<toml::Table>().unwrap();
             let domain = told["public"].get("domain");
             let domain = domain.cloned().unwrap_or(toml::Value::Boolean(false));
+            let sites = told["public"].get("sites");
+            let most = |name: &str| sites.and_then(|s| s.get(name)?.as_integer());
             text.contains("antenna = \"Discone\"")
+                && (most("club.example"), most("school.example")) == (Some(5), Some(0))
                 && text.contains("name = \"2 m\"")
                 && domain.get("name").and_then(|n| n.as_str()) == Some("Q0ABC.example.org")
                 && domain.get("outside").and_then(|p| p.as_integer()) == Some(443)

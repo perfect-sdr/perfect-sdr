@@ -1,0 +1,33 @@
+/* SPDX-License-Identifier: MPL-2.0 */
+:root { --back: #1d1d1d; --part: #2b2b2b; --text: #f2f2f2; --dim: #a3a3a3; --line: #333; --accent: #e6c63c; --on: #111; --link: #e6c63c }
+:root.light { --back: #fff; --part: #ececec; --text: #161616; --dim: #5c5c5c; --line: #dcdcdc; --link: #161616 }
+* { box-sizing: border-box; margin: 0; min-width: 0 }
+[hidden] { display: none !important }
+html, body { background: transparent }
+body { color: var(--text); font: 15px/1.35 Roboto, system-ui, sans-serif }
+main { background: var(--back); border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 12px; overflow: hidden }
+a { color: var(--link) }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+.dim, dt { color: var(--dim); font-size: 13px }
+.head { display: flex; align-items: center; gap: 12px }
+.head img { height: 40px; max-width: 110px; object-fit: contain }
+.names { display: flex; flex-direction: column; flex: 1 }
+#name { color: var(--text); font-weight: 700; font-size: 17px; text-decoration: none; overflow-wrap: anywhere }
+#name:hover { text-decoration: underline }
+#body { display: flex; flex-direction: column; gap: 12px }
+#body:empty { display: none }
+dl { display: grid; gap: 8px } dl div { display: flex; gap: 12px } dt { flex: none; width: 92px; padding-top: 1px } dd { margin: 0; flex: 1; overflow-wrap: anywhere; white-space: pre-line }
+button, .go { font: inherit; border: 0; cursor: pointer; border-radius: 11px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+  background: var(--accent); color: var(--on); font-weight: 700; padding: 0 18px; text-decoration: none }
+button:hover, .go:hover { filter: brightness(1.08) }
+svg { width: 18px; height: 18px; fill: currentColor }
+.line { display: flex; align-items: center; gap: 12px }
+.line input { flex: 1; accent-color: var(--accent); height: 30px }
+#level { min-width: 92px; text-align: right; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--dim) }
+#pane { position: relative; height: 96px; background: #000; border-radius: 10px; overflow: hidden; touch-action: pan-y }
+#pane.live { height: 150px }
+#pane.tunes { cursor: crosshair }
+#pane canvas { position: absolute; left: 0; width: 100% } #trace, #marks { top: 0 } #marks { pointer-events: none }
+.band { display: grid; grid-template-columns: 72px 1fr auto; align-items: center; gap: 12px; min-height: 34px; color: inherit; text-decoration: none; border-radius: 8px }
+.band b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.bar { height: 8px; border-radius: 4px; background: var(--part); overflow: hidden } .bar i { display: block; height: 100%; background: var(--accent); border-radius: 4px }

@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 use tokio::sync::mpsc::Sender;
 use tokio_tungstenite::tungstenite::Message;
 
+use super::peek::Peek;
 use super::picture::{Picture, Row, bins, piece};
 use super::ranges::{Ranges, usual_width};
 use super::settings::Band;
@@ -145,6 +146,8 @@ pub struct Crowd {
     seats: Vec<Seat>,
     next: Who,
     count: Arc<AtomicUsize>,
+    peek: Arc<Peek>,
+    peeks: bool,
     picture: Picture,
     /// The last one, and when it came.
     row: Option<(Row, Instant)>,
@@ -164,8 +167,14 @@ enum Home {
 }
 
 impl Crowd {
-    /// `count` is how many there are, for others.
-    pub fn new(band: Band, open: Ranges, door: Receiver<Visitor>, count: Arc<AtomicUsize>) -> Self {
+    /// `count` is how many there are, for others, and `peek` is for those who only show the band.
+    pub fn new(
+        band: Band,
+        open: Ranges,
+        door: Receiver<Visitor>,
+        count: Arc<AtomicUsize>,
+        peek: Arc<Peek>,
+    ) -> Self {
         Self {
             picture: Picture::new(open.clone()),
             band,
@@ -174,6 +183,8 @@ impl Crowd {
             seats: Vec::new(),
             next: FIRST,
             count,
+            peek,
+            peeks: false,
             row: None,
             signals: Signals::default(),
             news: None,
@@ -181,8 +192,9 @@ impl Crowd {
         }
     }
 
+    /// Whether nobody needs the radio.
     pub fn is_empty(&self) -> bool {
-        self.seats.is_empty()
+        self.seats.is_empty() && !self.peeks
     }
 
     /// The detail of the picture that is needed.
@@ -229,6 +241,7 @@ impl Crowd {
             true
         });
         self.seats = seats;
+        self.peeks = self.peek.wants();
         self.count.store(self.seats.len(), Ordering::Relaxed);
         self.come_home(radio, may_move, is_used || !self.is_empty());
     }
@@ -362,6 +375,8 @@ impl Crowd {
             if let Some(mut row) = self.picture.add(view) {
                 self.finish(&mut row);
                 if let Some(signals) = self.signals.add(&row) {
+                    self.peek
+                        .keep(self.signals.mean().unwrap_or(&row), &signals);
                     let all: Vec<Value> = signals.iter().map(Signal::json).collect();
                     self.news = Some(json!({"type": "signals", "signals": all}).to_string());
                     let news = self

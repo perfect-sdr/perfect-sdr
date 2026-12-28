@@ -10,6 +10,7 @@
 //! - `guard.rs` knows who is here, and whom the owner has blocked.
 //! - `domain.rs` keeps the name of the page at the address of the home, and `certificate.rs` fetches its certificate.
 //! - `labels.rs` reads the names of frequencies that the owner has written down.
+//! - `peek.rs` is a look at a band for widgets on other websites, see `page/widget.js`.
 //! - `picture.rs` makes the picture of the band once for all, and a small piece of it for each.
 //! - `page` is what the browser gets. It loads nothing from anywhere else.
 
@@ -20,6 +21,7 @@ mod domain;
 mod fake;
 mod guard;
 pub(crate) mod labels;
+mod peek;
 mod picture;
 mod ranges;
 mod server;

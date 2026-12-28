@@ -33,8 +33,9 @@ export function row(view) {
 }
 
 export class Waterfall {
-  constructor(pane) {
-    this.pane = pane;
+  /** `share` is how much of the height the line above the waterfall gets. */
+  constructor(pane, share = 0.36) {
+    [this.pane, this.share] = [pane, share];
     this.trace = pane.querySelector("#trace");
     this.fall = pane.querySelector("#fall");
     this.marks = pane.querySelector("#marks");
@@ -50,7 +51,7 @@ export class Waterfall {
     const ratio = Math.min(devicePixelRatio || 1, 2), { clientWidth: width, clientHeight: height } = this.pane;
     if (!width || !height) return;
     this.ratio = ratio;
-    this.top = Math.round(Math.min(190, height * 0.36));
+    this.top = Math.round(Math.min(190, height * this.share));
     const set = (canvas, top, height) => {
       canvas.style.top = top + "px";
       canvas.style.height = height + "px";
@@ -109,6 +110,18 @@ export class Waterfall {
       const noise = open[Math.floor(open.length * 0.35)] * STEP + LOWEST;
       this.noise = this.noise === null || Math.abs(noise - this.noise) > 15 ? noise : this.noise + (noise - this.noise) * 0.08;
     }
+    // A picture of one moment has only the line.
+    if (fall.height) this.push(low, high, steps);
+    const last = this.latest;
+    const fits = last && this.smooth && last.low === low && last.high === high && last.steps.length === steps.length;
+    this.smooth = fits ? this.smooth.map((old, i) => steps[i] ? old + (steps[i] - old) * (steps[i] > old ? 0.6 : 0.25) : 0) : Float32Array.from(steps);
+    this.latest = row;
+    this.drawTrace();
+  }
+
+  /** Moves everything down and draws the newest row on top. */
+  push(low, high, steps) {
+    const { fall } = this;
     const context = fall.getContext("2d"), thick = Math.round(this.ratio * (fall.clientHeight > 300 ? 2 : 1));
     context.drawImage(fall, 0, 0, fall.width, fall.height - thick, 0, thick, fall.width, fall.height - thick);
     const image = context.createImageData(fall.width, thick), pixels = new Uint32Array(image.data.buffer);
@@ -120,11 +133,6 @@ export class Waterfall {
       for (let y = 0; y < thick; y++) pixels[y * fall.width + x] = color;
     }
     context.putImageData(image, 0, 0);
-    const last = this.latest;
-    const fits = last && this.smooth && last.low === low && last.high === high && last.steps.length === steps.length;
-    this.smooth = fits ? this.smooth.map((old, i) => steps[i] ? old + (steps[i] - old) * (steps[i] > old ? 0.6 : 0.25) : 0) : Float32Array.from(steps);
-    this.latest = row;
-    this.drawTrace();
   }
 
   draw() {

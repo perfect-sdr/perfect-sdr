@@ -155,6 +155,39 @@ open = ["amateur", "broadcast"]
 In many countries it is forbidden to listen to services that are not meant for everybody, or to pass on what they say. You answer for what
 you open.
 
+## On other websites
+
+Clubs, schools and friends can show your station on their own pages. At the bottom of the page stands **Put it on your website**, and in the app the button **Widgets**: choose
+what to show, look at the preview, and copy the code. `/widgets` behind the address of your page is the same.
+
+| Widget | Shows | Needs your permission |
+|---|---|---|
+| Badge | name, bands and listeners in a small picture | no |
+| Station card | antenna, bands, listeners and a button to your page | no |
+| How busy the bands are | the signals in each band right now | no |
+| Player | one frequency, such as a net, a repeater or a beacon, with a small waterfall | yes |
+| Receiver | the whole page | yes |
+
+The player and the receiver appear only on websites that you name. In the app write them into **Websites with the receiver**, such as `club.example 5, school.example`. In
+`station.toml`:
+
+```toml
+[public.sites]
+"club.example" = 5      # at most 5 listeners from there at the same time
+"school.example" = 0    # no limit of its own
+```
+
+`"*"` is every website. A name also stands for the one with `www.` in front, but not for others below it. Everywhere else a link to your page stays in that place, also when the
+station is off.
+
+- Nobody takes a place before pressing **Listen**. Until then the widgets show a picture that is at most a minute old.
+- Whoever starts a second player on the same page stops the first one.
+- Under **Manage** you see through which website somebody listens.
+- Colours, language and size follow the website or are chosen with the code. It sets no cookies there and loads nothing from others.
+- A website with `https://` shows widgets only from a page that is [encrypted](#encryption) too.
+
+The code is one link and one small script. Where scripts are not allowed, there is an `<iframe>` or, for the badge, only a picture.
+
 ## You and your visitors
 
 The band stays where `[[public.band]]` puts it. The app can use the station at the same time and tunes inside of the band like everybody else. When it has to go
@@ -193,6 +226,7 @@ In `[public]`:
 | `behind` | programs on other computers that stand in front of the page | none |
 | `open` | what they may hear | `["amateur"]` |
 | `logo` | a picture beside the settings (PNG, JPEG, WebP or GIF, at most 1 MB) | none |
+| `[public.sites]` | [websites that may show the receiver](#on-other-websites) | none |
 | `[public.domain]` | [a name on the internet](#a-name-on-the-internet) | none |
 | `title`, `callsign`, `locator`, `antenna`, `radio`, `computer`, `text`, `link` | shown on the page if not empty; the title is otherwise the name of the station | |
 
@@ -223,7 +257,8 @@ A file `station-labels.txt` beside the settings puts names into the waterfall, f
 
 Changes are on the page within a minute, without a new start.
 
-`http://…:7389/station.json` has the same facts and the number of listeners, for your own programs.
+`http://…:7389/station.json` has the same facts and the number of listeners, for your own programs. `http://…:7389/now.json` says what is on the air
+in each band. Both may be read by scripts of other websites.
 
 ## How much it needs
 
