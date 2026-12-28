@@ -16,6 +16,7 @@ use crate::station::*;
 use crate::stations::station_title;
 use crate::theme::*;
 use crate::words::prelude::*;
+use crate::words::{raw, t};
 use crate::{sharing, tailscale};
 
 /// The lists on the page.
@@ -230,9 +231,9 @@ impl Station {
         let shown = address.trim_start_matches("station://").to_string();
         let about = match radio {
             Some(radio) => match radio.problem() {
-                Some(problem) => format!("{shown}, {problem}"),
+                Some(problem) => format!("{}, {}", raw(&shown), raw(t(problem))),
                 None if radio.is_connected() => match self.carries_words(radio.device) {
-                    Some(line) => format!("{shown}, {line}"),
+                    Some(line) => format!("{}, {}", raw(&shown), raw(t(line))),
                     None => format!("{shown}, connected"),
                 },
                 None => format!("{shown}, connecting"),

@@ -1228,6 +1228,10 @@ impl Worker {
         if talk.is_some_and(|t| t.is_repeated(&command)) {
             return;
         }
+        let changes_rate = matches!(command, Command::SampleRate(..));
+        let aerial = changes_rate.then(|| lock(&self.shared.aerial).clone());
+        let aerial = aerial.flatten();
+        let _held = aerial.as_ref().map(Aerial::hold);
         // What is asked for belongs to the band as it is now.
         self.follow_reach();
         let before = self.settings.clone();
@@ -1620,11 +1624,10 @@ impl Worker {
 
     /// Replaces a slow connection by a new one, see [`FRESH_STARTS`].
     fn check_delivery(&mut self, delivery: f32) {
-        // Another sample rate would end what is being sent.
-        if lock(&self.shared.aerial)
-            .as_ref()
-            .is_some_and(Aerial::is_used)
-        {
+        // Another sample rate would end what is being sent, or what somebody begins to send at this moment.
+        let aerial = lock(&self.shared.aerial).clone();
+        let _held = aerial.as_ref().map(Aerial::hold);
+        if aerial.as_ref().is_some_and(Aerial::is_used) {
             return;
         }
         if delivery >= SLOW {

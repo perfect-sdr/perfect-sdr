@@ -155,6 +155,8 @@ impl PartialEq for SoundFeed {
 pub struct Aerial {
     to: To,
     used: Arc<AtomicBool>,
+    /// Held while the sample rate changes, see [`Aerial::hold`].
+    changing: Arc<Mutex<()>>,
 }
 
 #[derive(Clone)]
@@ -168,6 +170,7 @@ impl Aerial {
         Self {
             to: To::Radio(transmitter),
             used: Arc::default(),
+            changing: Arc::default(),
         }
     }
 
@@ -176,6 +179,7 @@ impl Aerial {
         Self {
             to: To::Station(far),
             used: Arc::default(),
+            changing: Arc::default(),
         }
     }
 
@@ -201,6 +205,12 @@ impl Aerial {
     /// Whether Morse code can be made while it is sent, see [`SoundFeed::key`]. Otherwise the text has to be whole.
     pub fn takes_key(&self) -> bool {
         self.far().is_none()
+    }
+
+    /// Nothing goes on the air until this is dropped. Whoever changes the sample rate, which sending needs as it is, takes
+    /// it first and looks then whether the aerial is used.
+    pub(crate) fn hold(&self) -> std::sync::MutexGuard<'_, ()> {
+        lock(&self.changing)
     }
 
     /// Whether something is sent with it now.
@@ -344,6 +354,10 @@ impl Transmission {
             Way::Recording(_) => None,
         };
         let work = move || {
+            if let Way::Air { aerial, .. } = &plan.way {
+                // A sample rate that is being changed at this moment would end it right away.
+                drop(aerial.hold());
+            }
             let done = match far {
                 Some(far) => far::run(&far, &plan, mode, &wishes, &state).map(|()| None),
                 None => run(&plan, mode, modulator, ready, &wishes, &state),
@@ -953,6 +967,24 @@ mod tests {
         assert!(best > 0.0, "the own tone was not heard");
         assert!(radio.is_silent());
         assert!(!engine.aerial().unwrap().is_used());
+    }
+
+    #[test]
+    fn waits_until_the_sample_rate_is_changed() {
+        let (radio, engine, _sound) = connect(Setup::default(), 435.1e6);
+        let aerial = engine.aerial().unwrap();
+        let change = aerial.hold();
+        let message = Message::Sound(tone(1_500.0, 0.3).into());
+        let plan = on_air(&engine, 435.1e6, Mode::Usb, message);
+        let sent = Transmission::start(plan, 1.0).unwrap();
+        std::thread::sleep(Duration::from_millis(200));
+        assert!(!sent.state().on_air && sent.state().done.is_none());
+        assert!(radio.is_silent());
+        drop(change);
+        while sent.state().done.is_none() {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(sent.state().done, Some(Ok(None)));
     }
 
     #[test]
