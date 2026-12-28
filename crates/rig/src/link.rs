@@ -18,6 +18,8 @@ pub struct Portrait {
     pub modes: Vec<String>,
     /// Whether it can be keyed, send Morse code by itself, give its spectrum, and take commands as they are.
     pub keys: bool,
+    /// It can be keyed for the microphone and for data.
+    pub has_two_keys: bool,
     pub morse: bool,
     pub spectrum: bool,
     pub raw: bool,

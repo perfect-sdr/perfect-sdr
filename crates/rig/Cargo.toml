@@ -13,3 +13,6 @@ toml.workspace = true
 # Phones and tablets have no serial ports for apps.
 [target.'cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))'.dependencies]
 serialport.workspace = true
+
+[dev-dependencies]
+perfect-sdr-dsp.workspace = true

@@ -796,6 +796,7 @@ impl Link for Scripted {
             controls: self.radio.controls(),
             modes: self.radio.modes.iter().map(|m| m.0.clone()).collect(),
             keys: self.radio.item("ptt").is_some(),
+            has_two_keys: (self.radio.item("ptt")).is_some_and(|i| !i.on_data.is_empty()),
             morse: self.radio.morse.is_some(),
             spectrum: self.radio.scope.is_some(),
             raw: self.radio.protocol != Protocol::Nothing,

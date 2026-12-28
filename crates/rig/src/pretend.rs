@@ -143,6 +143,7 @@ impl Pretend {
 impl Link for Pretend {
     fn portrait(&self) -> Portrait {
         Portrait {
+            has_two_keys: false,
             name: Some(format!("{} (made up)", self.radio.name)),
             controls: self.radio.controls(),
             modes: self.radio.modes.iter().map(|m| m.0.clone()).collect(),

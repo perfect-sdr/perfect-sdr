@@ -137,11 +137,61 @@ pub struct Setting {
 
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 mod serial {
-    use serialport::{FlowControl, SerialPort, SerialPortType, StopBits};
+    use std::sync::{Arc, Mutex, PoisonError, Weak};
+
+    use serialport::{DataBits, FlowControl, SerialPort, SerialPortType, StopBits};
 
     use super::*;
 
-    pub struct Serial(Box<dyn SerialPort>);
+    type Shared = Mutex<Box<dyn SerialPort>>;
+
+    /// The second handles of all open ports, by name. A system lets nobody open a port twice, but a radio with one
+    /// cable takes its commands and the key from the same one.
+    static OPEN: Mutex<Vec<(String, Weak<Shared>)>> = Mutex::new(Vec::new());
+
+    /// The port, and the second handle that ends with it.
+    pub struct Serial {
+        port: Box<dyn SerialPort>,
+        _second: Option<Arc<Shared>>,
+    }
+
+    /// The wires of a port that something else has open.
+    pub struct Lent(Weak<Shared>);
+
+    impl Lent {
+        pub fn of(name: &str) -> Result<Self> {
+            let open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
+            let mut found = open
+                .iter()
+                .filter(|o| o.0 == name && o.1.strong_count() > 0);
+            let found = found.next().map(|o| Self(o.1.clone()));
+            found.ok_or_else(|| lost("the transceiver has not opened this port"))
+        }
+
+        pub fn is_there(&self) -> bool {
+            self.0.strong_count() > 0
+        }
+
+        pub fn line(&mut self, line: Line, on: bool) -> Result<()> {
+            let gone = || lost("the transceiver has closed its port");
+            let port = self.0.upgrade().ok_or_else(gone)?;
+            let mut port = port.lock().unwrap_or_else(PoisonError::into_inner);
+            switch(&mut **port, line, on)
+        }
+    }
+
+    fn switch(port: &mut dyn SerialPort, line: Line, on: bool) -> Result<()> {
+        match line {
+            Line::Rts => port.write_request_to_send(on),
+            Line::Dtr => port.write_data_terminal_ready(on),
+            // Both have to be tried, or one could stay on.
+            Line::Both => {
+                let first = port.write_request_to_send(on);
+                port.write_data_terminal_ready(on).and(first)
+            }
+        }
+        .map_err(lost)
+    }
 
     impl Serial {
         pub fn open(name: &str, setting: Setting) -> Result<Self> {
@@ -167,25 +217,55 @@ mod serial {
                 let _ = port.write_request_to_send(setting.ready);
             }
             let _ = port.write_data_terminal_ready(setting.dtr);
-            Ok(Self(port))
+            let second = port.try_clone().ok().map(|p| Arc::new(Mutex::new(p)));
+            if let Some(second) = &second {
+                let mut open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
+                open.retain(|o| o.0 != name && o.1.strong_count() > 0);
+                open.push((name.into(), Arc::downgrade(second)));
+            }
+            Ok(Self {
+                port,
+                _second: second,
+            })
+        }
+
+        /// For teletype: five bits, and so many steps in a second. Two stop bits are one and a half in this case, as
+        /// the data sheet of the 16550 says.
+        pub fn use_five_bits(&mut self, baud: u32) -> Result<()> {
+            let set = self
+                .port
+                .set_data_bits(DataBits::Five)
+                .and_then(|()| self.port.set_stop_bits(StopBits::Two))
+                .and_then(|()| self.port.set_baud_rate(baud))
+                .and_then(|()| self.port.baud_rate());
+            // Some chips take the nearest speed they know, which can be far away.
+            match set {
+                Ok(real) if real.abs_diff(baud) <= 1 => Ok(()),
+                _ => Err(Error::Refused(format!(
+                    "This port cannot send five bits at {baud} baud. Use RTS or DTR"
+                ))),
+            }
         }
 
         #[cfg(all(test, unix))]
         pub fn over(port: Box<dyn SerialPort>) -> Self {
-            Self(port)
+            Self {
+                port,
+                _second: None,
+            }
         }
     }
 
     impl Wire for Serial {
         fn write(&mut self, bytes: &[u8]) -> Result<()> {
-            self.0.write_all(bytes).map_err(lost)
+            self.port.write_all(bytes).map_err(lost)
         }
 
         fn read(&mut self, into: &mut Vec<u8>, wait: Duration) -> Result<()> {
             let wait = wait.max(Duration::from_millis(1));
-            self.0.set_timeout(wait).map_err(lost)?;
+            self.port.set_timeout(wait).map_err(lost)?;
             let mut buffer = [0; 1024];
-            match self.0.read(&mut buffer) {
+            match self.port.read(&mut buffer) {
                 Ok(count) => {
                     into.extend(&buffer[..count]);
                     Ok(())
@@ -196,16 +276,7 @@ mod serial {
         }
 
         fn line(&mut self, line: Line, on: bool) -> Result<()> {
-            match line {
-                Line::Rts => self.0.write_request_to_send(on),
-                Line::Dtr => self.0.write_data_terminal_ready(on),
-                // Both have to be tried, or one could stay on.
-                Line::Both => {
-                    let first = self.0.write_request_to_send(on);
-                    self.0.write_data_terminal_ready(on).and(first)
-                }
-            }
-            .map_err(lost)
+            switch(&mut *self.port, line, on)
         }
     }
 
@@ -238,8 +309,27 @@ mod serial {
 
     /// Phones and tablets have no serial ports for apps.
     pub enum Serial {}
+    pub enum Lent {}
+
+    impl Lent {
+        pub fn of(_: &str) -> Result<Self> {
+            Err(Error::Refused("This device has no serial ports".into()))
+        }
+
+        pub fn is_there(&self) -> bool {
+            match *self {}
+        }
+
+        pub fn line(&mut self, _: Line, _: bool) -> Result<()> {
+            match *self {}
+        }
+    }
 
     impl Serial {
+        pub fn use_five_bits(&mut self, _: u32) -> Result<()> {
+            match *self {}
+        }
+
         pub fn open(_: &str, _: Setting) -> Result<Self> {
             Err(Error::Refused(
                 "This device has no serial ports. Connect the radio over the network".into(),
@@ -262,7 +352,7 @@ mod serial {
     }
 }
 
-pub use serial::Serial;
+pub use serial::{Lent, Serial};
 
 /// The serial ports of this computer with what is plugged in there. Nothing on phones and tablets.
 pub fn serial_ports() -> Vec<(String, String)> {

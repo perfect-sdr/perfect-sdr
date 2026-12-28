@@ -18,6 +18,7 @@ mod definition;
 mod find;
 mod flrig;
 mod icom;
+mod keyline;
 mod link;
 mod menu;
 mod omnirig;
@@ -27,6 +28,7 @@ mod rigctld;
 mod scope;
 mod scripted;
 mod tuning;
+mod winkey;
 mod wire;
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
@@ -41,6 +43,10 @@ pub use definition::{
 pub use find::{Found, Progress, Search, Tried};
 pub use flrig::PORT as FLRIG_PORT;
 pub use icom::PORT as ICOM_PORT;
+pub use keyline::{
+    CwLine, Fsk, FskPin, KeyLine, KeyerStatus, LinePort, Lines, MorseStyle, Switch, fit_fsk,
+    fit_morse,
+};
 use link::Link;
 pub use link::Portrait;
 pub use menu::MenuItem;
@@ -48,6 +54,7 @@ pub use rigctld::PORT as RIGCTLD_PORT;
 pub use scope::Sweep;
 use scripted::{Manner, Scripted};
 pub use tuning::Tuning;
+pub use winkey::{Output, Paddle, WinKeyer, WinKeyerPlace, WinKeyerSettings};
 pub use wire::{Line, serial_ports};
 use wire::{Serial, Setting, Tcp, Wire};
 

@@ -269,6 +269,7 @@ impl Link for Rigctld {
             controls: self.controls.clone(),
             modes: self.modes.clone(),
             keys: true,
+            has_two_keys: true,
             morse: true,
             raw: true,
             ..Default::default()
