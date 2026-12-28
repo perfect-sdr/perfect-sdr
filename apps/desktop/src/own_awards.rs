@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use gpui::Context;
 use perfect_sdr_entity::{
-    Award, BANDS, Class, Kind, List, MODES, Proof, SATELLITE, Satellites, built_in, built_in_text,
+    Award, BANDS, Class, Kind, List, MODES, Proof, SATELLITE, Satellites, built_in_text,
 };
 use perfect_sdr_logbook::write_safely;
 use toml::{Table, Value};
@@ -1415,11 +1415,6 @@ pub fn write_table(table: &Table) -> Result<String, String> {
     Ok(text)
 }
 
-/// Ids of the awards that come with the app.
-pub fn built_in_ids() -> Vec<String> {
-    built_in().into_iter().map(|a| a.id).collect()
-}
-
 /// The texts of the info buttons.
 pub const HELP: &[(&str, &str)] = &[
     (
@@ -1540,7 +1535,7 @@ mod tests {
     /// Everything a file of the app says comes through the form as it was.
     #[test]
     fn the_form_keeps_every_award() {
-        for id in built_in_ids() {
+        for id in perfect_sdr_entity::built_in().into_iter().map(|a| a.id) {
             let text = built_in_text(&id).unwrap();
             let before = read_table(text).unwrap();
             let mut after = before.clone();

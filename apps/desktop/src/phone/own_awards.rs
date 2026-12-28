@@ -15,10 +15,12 @@ use crate::words::raw;
 impl Station {
     /// `views` leads back to the numbers.
     pub fn own_awards_page(&mut self, views: Div, cx: &mut Context<Self>) -> AnyElement {
-        let new = chip("new award", "New award", false).on_click(Self::act(cx, |s| {
-            s.open_award_form(None);
-            s.open_page(Page::OwnForm);
-        }));
+        let new = chip("new award", "New award", false)
+            .mr(px(12.0))
+            .on_click(Self::act(cx, |s| {
+                s.open_award_form(None);
+                s.open_page(Page::OwnForm);
+            }));
         let title = self.small_title("Own awards", Some(new), cx);
         let buttons = strip(
             "own award deeds",

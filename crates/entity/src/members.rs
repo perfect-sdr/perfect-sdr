@@ -271,7 +271,7 @@ impl Roster {
                 let (call, rest) = line.split_once(',')?;
                 let day = rest.split(',').next()?.replace('-', "");
                 let good = day.len() == 8 && day.bytes().all(|b| b.is_ascii_digit());
-                Some((call_in(call)?, day)).filter(|_| good)
+                good.then_some((call_in(call)?, day))
             }
             Roster::Eqsl => Some((call_in(line.trim_end_matches('*'))?, String::new())),
             // SKCCNR|CALL|NAME|QTH|SPC|OLDCALL|...
@@ -287,7 +287,7 @@ impl Roster {
                     Some((_, "SK" | "EX")) => String::new(),
                     _ => call_in(call)?,
                 };
-                Some((there, number.to_uppercase())).filter(|_| good)
+                good.then_some((there, number.to_uppercase()))
             }
             // CALL,NAME,NUMBER,FISTS, or a list of one's own with the number somewhere behind the callsign.
             Roster::Fists => {

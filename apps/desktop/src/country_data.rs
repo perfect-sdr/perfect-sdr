@@ -38,7 +38,7 @@ const DAY: f64 = 86_400.0;
 pub const FIND: &str = "Find countries";
 pub const SHOWN: &str = "Countries shown";
 pub const SHOWN_CHOICES: &[&str] = &[
-    "Current",
+    "Active",
     "Deleted",
     "All",
     "Not worked",

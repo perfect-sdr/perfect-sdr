@@ -228,9 +228,9 @@ impl Station {
         group([
             wrap(first).into_any_element(),
             row()
-                .items_start()
+                .items_center()
                 .gap(px(GAP))
-                .child(title("Open page").pt(px(5.0)))
+                .child(title("Open page"))
                 .child(wrap(pages).flex_1().min_w_0())
                 .into_any_element(),
         ])
@@ -368,7 +368,6 @@ impl Station {
                 .child(bold(raw(text)).truncate())
                 .child(
                     div()
-                        .truncate()
                         .text_size(px(small()))
                         .text_color(rgb(if new { hue().selected } else { hue().text_dim }))
                         .child(words),

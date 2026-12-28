@@ -137,6 +137,7 @@ impl Station {
         };
         let url = wikipedia(&line.entity.name);
         let button = chip("wikipedia", "Wikipedia", false)
+            .mr(px(12.0))
             .on_click(Self::act(cx, move |s| s.shared.open = Some(url.clone())));
         let title = self.small_title("Country", Some(button), cx);
         let mut content = vec![
@@ -180,10 +181,12 @@ impl Station {
 
     /// The callsigns that the person knows better.
     pub fn special_page(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let add = chip("add special", "Add", false).on_click(Self::act(cx, |s| {
-            s.clear_special();
-            s.open_page(Page::SpecialCall);
-        }));
+        let add = chip("add special", "Add", false)
+            .mr(px(12.0))
+            .on_click(Self::act(cx, |s| {
+                s.clear_special();
+                s.open_page(Page::SpecialCall);
+            }));
         let title = self.small_title("Special callsigns", Some(add), cx);
         let calls = self.special_calls();
         let mut content = vec![

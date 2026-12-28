@@ -1025,7 +1025,7 @@ const TOOLS: &[Tool] = &[
             (
                 "countries_shown",
                 "string",
-                "With countries: Current (default), Deleted, All, Not worked, Not confirmed or Confirmed",
+                "With countries: Active (default), Deleted, All, Not worked, Not confirmed or Confirmed",
             ),
             (
                 "order",

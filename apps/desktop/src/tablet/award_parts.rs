@@ -119,7 +119,7 @@ impl Station {
             .line_height(px(wide(17.0)))
             .text_color(rgb(hue().text_dim))
             .child(div().flex_none().w(px(name_width)))
-            .children(COLUMNS.map(|c| number().text_right().child(c)))
+            .children(COLUMNS.map(|c| number().text_right().child(div().min_w_0().child(c))))
             .child(last().child("Next class"));
         let mut lines: Vec<AnyElement> = Vec::new();
         for (i, r) in rows.iter().enumerate() {

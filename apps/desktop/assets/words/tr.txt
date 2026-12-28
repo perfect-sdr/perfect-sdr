@@ -923,7 +923,7 @@
 "By itself tries the usual speeds of the radio. Choose one only if that does not work, the same as in its menu." = "Kendiliğinden, telsizin alışılmış hızlarını dener. Yalnızca olmazsa, telsizin menüsündekiyle aynı olan birini seç."
 "By the band" = "Banda göre"
 "by {} {}" = "duyan {} {}"
-"By {} ▾" = "Sıra: {} ▾"
+"By {}" = "Sıra: {}"
 "Cabo Verde" = "Yeşil Burun Adaları"
 "Cabrillo is the form in which contests want logs. Look into the rules which categories there are, and send the file as they say." = "Cabrillo, yarışmaların log istediği biçimdir. Hangi kategorilerin olduğuna kurallardan bak ve dosyayı dedikleri gibi gönder."
 "Calibrate" = "Kalibre et"

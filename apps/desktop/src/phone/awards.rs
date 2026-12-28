@@ -108,6 +108,7 @@ impl Station {
     fn award_options_button(&self, cx: &mut Context<Self>) -> Stateful<Div> {
         let on = self.award_filter() != Default::default();
         chip("award options", "Filter", on)
+            .mr(px(12.0))
             .on_click(Self::act(cx, |s| s.open_page(Page::AwardOptions)))
     }
 
@@ -261,7 +262,7 @@ impl Station {
                     .pr(px(10.0))
                     .justify_end()
                     .text_right()
-                    .child(c)
+                    .child(div().min_w_0().whitespace_normal().child(c))
             }))
             .child(div().pl(px(10.0)).child("Next class"))
             .child(self.stays_left(Wide::Totals, NAMES, hue().background));
@@ -577,7 +578,10 @@ impl Station {
                     .min_w_0()
                     .h_full()
                     .pl(px(0.0))
-                    .child(two_lines(crate::words::raw(&made.call), about))
+                    .child(
+                        two_lines(crate::words::raw(&made.call), "")
+                            .child(dim(about).truncate().text_size(px(14.0))),
+                    )
                     .child(dim(made.state()).flex_none())
                     .child(more(""))
                     .on_click(Self::act(cx, move |s| s.open_logged(&same))),
