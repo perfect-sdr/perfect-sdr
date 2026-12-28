@@ -143,10 +143,10 @@ fn distance_and_marks_follow_the_logbook(cx: &mut TestAppContext) {
     let (km, bearing) = far(&mut app);
     assert!((8000.0..9500.0).contains(&km), "{km}");
     assert!((30.0..70.0).contains(&bearing), "{bearing}");
-    let words = app.look(|s| s.distance_words(km));
+    let words = app.look(|s| crate::units::exactly(km));
     assert!(words.ends_with(" km"));
-    app.call("set", json!({"values": {"Spot distance": "Miles"}}));
-    let miles = app.look(|s| s.distance_words(1609.344));
+    app.call("set", json!({"values": {"Distances": "Miles"}}));
+    let miles = app.look(|s| crate::units::exactly(1609.344));
     assert_eq!(miles, "1000 mi");
     // Another place of one's own counts at once.
     app.call("set", json!({"values": {"Grid locator": "PM85"}}));

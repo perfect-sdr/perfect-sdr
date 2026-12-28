@@ -7,7 +7,7 @@ use gpui::{AnyElement, Context, div, px};
 use super::Page;
 use super::kit::*;
 use crate::cluster::LINE;
-use crate::cluster::console::{ANNOUNCE, ANNOUNCEMENTS, CONSOLE, SUN, VIEW, VIEWS};
+use crate::cluster::console::{ANNOUNCE, ANNOUNCEMENTS, CONSOLE, SUN, VIEW, VIEWS, WORLD};
 use crate::cluster::maps::OWN;
 use crate::cluster::overview::HEARD;
 use crate::station::*;
@@ -71,7 +71,7 @@ impl Station {
     }
 
     /// What was chosen instead of the list of spots.
-    pub(super) fn spots_instead_phone(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(super) fn spots_instead_phone(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let title = self.small_title("DX spots", None, cx);
         let views = self.view_strip(cx);
         let inside = || column().flex_none().px(px(SIDES)).py(px(6.0));
@@ -100,6 +100,14 @@ impl Station {
                 let content = vec![views, tables.into_any_element()];
                 self.rolls("sun reports", title, content, cx)
             }
+            WORLD => column()
+                .flex_1()
+                .min_h_0()
+                .child(title)
+                .child(views)
+                .child(self.world_of_spots(cx))
+                .children(self.spot_on_world(cx).map(|d| d.p(px(SIDES))))
+                .into_any_element(),
             CONSOLE => column()
                 .flex_1()
                 .min_h_0()

@@ -86,6 +86,7 @@ pub struct Phone {
     pub contact: Option<String>,
     satellite_globe: Globe,
     contact_globe: Globe,
+    spots_globe: Globe,
     air_globe: Globe,
     /// The keys for a frequency lie over the page.
     keys: bool,

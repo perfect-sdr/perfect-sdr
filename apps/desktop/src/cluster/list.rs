@@ -38,7 +38,6 @@ pub const KEEP_MODE: &str = "Keep the mode";
 pub const TURNS: &str = "Turn the antenna by itself";
 pub const SPLITS: &str = "Split from the comment";
 
-pub const UNIT: &str = "Spot distance";
 pub const SIZE: &str = "Spot text size";
 pub const ZERO: &str = "Slashed zero";
 pub const STRIPES: &str = "Alternate rows";
@@ -48,9 +47,8 @@ pub const COLORED: &str = "Color the whole row";
 pub const BELOW_LISTEN: &str = "DX spots below the waterfall";
 pub const BELOW_LOG: &str = "DX spots below the logbook";
 
-pub const OPTIONS: [(&str, &str); 5] = [
+pub const OPTIONS: [(&str, &str); 4] = [
     (CLICK, TUNES),
-    (UNIT, "km"),
     (SIZE, "Normal"),
     (CONTINENT, "All"),
     (HEARD_IN, "All"),
@@ -116,7 +114,6 @@ pub const HELP: &[(&str, &str)] = &[
         SPLITS,
         "If a comment says that a station listens somewhere else, such as up 2, the connected transceiver sends there. The next station without that ends it.",
     ),
-    (UNIT, "Kilometers or miles for the distance to a station."),
     (SIZE, "How large the letters of the list are."),
     (
         ZERO,
@@ -141,7 +138,6 @@ pub const HELP: &[(&str, &str)] = &[
 pub fn entries(name: &str) -> Option<Vec<&'static str>> {
     Some(match name {
         CLICK => vec![TUNES, LOOKS_UP],
-        UNIT => vec!["km", "Miles"],
         SIZE => SIZES.map(|s| s.0).to_vec(),
         CONTINENT | HEARD_IN => {
             let all = CONTINENTS.into_iter().map(|c| c.0);
@@ -378,6 +374,8 @@ pub struct List {
     rows: RefCell<Option<(With, Rc<Vec<Row>>)>>,
     /// The spot that was pressed last, as callsign and frequency.
     pub chosen: Option<(String, f64)>,
+    /// The callsigns and frequencies on the map of the world as it was drawn last.
+    pub on_map: Vec<(String, f64)>,
     /// The spot whose menu is open, and where.
     pub menu: Option<(Spot, Point<Pixels>)>,
     pub deeds: deeds::Deeds,
@@ -675,13 +673,6 @@ impl Station {
         }
     }
 
-    pub fn distance_words(&self, km: f64) -> String {
-        match self.option(UNIT) {
-            "km" => format!("{km:.0} km"),
-            _ => format!("{:.0} mi", km / 1.609_344),
-        }
-    }
-
     /// How large the letters of the list are beside the usual ones.
     pub fn spot_size(&self) -> f32 {
         let chosen = self.option(SIZE);
@@ -722,7 +713,7 @@ impl Station {
             }),
             Column::Distance => {
                 let km = row.facts.distance_km;
-                km.map_or(String::new(), |km| self.distance_words(km))
+                km.map_or(String::new(), |km| crate::units::exactly(km))
             }
             Column::Bearing => row
                 .way

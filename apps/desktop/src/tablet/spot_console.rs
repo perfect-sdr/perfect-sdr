@@ -6,11 +6,11 @@ use gpui::{Context, Div, px};
 
 use super::*;
 use crate::cluster::LINE;
-use crate::cluster::console::{ANNOUNCE, ANNOUNCEMENTS, CONSOLE, SUN, VIEW};
+use crate::cluster::console::{ANNOUNCE, ANNOUNCEMENTS, CONSOLE, SUN, VIEW, WORLD};
 
 impl Station {
     /// What was chosen for the middle of the DX spots screen, if it is not the list.
-    pub(super) fn spots_instead(&self, cx: &mut Context<Self>) -> Option<Div> {
+    pub(super) fn spots_instead(&mut self, cx: &mut Context<Self>) -> Option<Div> {
         let content = match self.option(VIEW) {
             ANNOUNCEMENTS => self.announcement_part(cx),
             SUN => {
@@ -23,10 +23,25 @@ impl Station {
                     .children(self.sun_tables(cx));
                 card().child(self.scrolls("sun reports", list, cx))
             }
+            WORLD => self.world_part(cx),
             CONSOLE => self.console_part(cx),
             _ => return None,
         };
         Some(content.flex_1().min_h_0())
+    }
+
+    fn world_part(&mut self, cx: &mut Context<Self>) -> Div {
+        let map = column()
+            .relative()
+            .flex_1()
+            .min_h_0()
+            .overflow_hidden()
+            .child(self.world_of_spots(cx))
+            .child(rounded_off(tight(14.0), None));
+        column()
+            .gap(px(tight(10.0)))
+            .child(map)
+            .children(self.spot_on_world(cx).map(|d| card().child(d)))
     }
 
     fn announcement_part(&self, cx: &mut Context<Self>) -> Div {

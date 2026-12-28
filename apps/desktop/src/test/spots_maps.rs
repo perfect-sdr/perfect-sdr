@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 use super::spots::{connected, hears, known, node, waits};
 use super::{Device, Running};
-use crate::cluster::console::{ANNOUNCE, ANNOUNCEMENTS, CONSOLE, SUN, VIEW, VIEWS};
+use crate::cluster::console::{ANNOUNCE, ANNOUNCEMENTS, CONSOLE, SUN, VIEW, VIEWS, WORLD};
 use crate::cluster::{LINE, maps};
 use crate::station::{Screen, date_at, now};
 use crate::tablet::quick_log;
@@ -315,9 +315,9 @@ fn the_overview_says_what_is_going_on(cx: &mut TestAppContext) {
 
     // Only of one of them the country is known, by its callsign.
     let map = app.look(|s| s.spots_on_map());
-    let germany = map.iter().find(|m| m.3 == "DL0XYZ").unwrap();
-    assert!((45.0..56.0).contains(&germany.0) && (5.0..16.0).contains(&germany.1));
-    assert!(map.iter().all(|m| m.4.call != "Q0ABC"));
+    let germany = map.iter().find(|m| m.1.call == "DL0XYZ").unwrap();
+    assert!((45.0..56.0).contains(&germany.0.0) && (5.0..16.0).contains(&germany.0.1));
+    assert!(map.iter().all(|m| m.1.call != "Q0ABC"));
 }
 
 #[gpui::test]
@@ -334,7 +334,7 @@ fn a_locator_is_better_than_the_middle_of_a_country(cx: &mut TestAppContext) {
         s.cluster.spots.add(spot, now());
         s.spots_on_map()
     });
-    assert!((map[0].0 - 41.5).abs() < 0.6 && (map[0].1 - 29.0).abs() < 1.1);
+    assert!((map[0].0.0 - 41.5).abs() < 0.6 && (map[0].0.1 - 29.0).abs() < 1.1);
 }
 
 #[gpui::test]
@@ -540,4 +540,41 @@ fn what_is_wrong_is_said(cx: &mut TestAppContext) {
     }
     let empty: Value = app.call("spots", json!({"action": "console"}));
     assert_eq!(empty["lines"], json!([]));
+}
+
+#[gpui::test]
+fn the_world_shows_where_everybody_is(cx: &mut TestAppContext) {
+    for device in Device::ALL {
+        let mut app = Running::start(cx, device);
+        app.call(
+            "set",
+            json!({"values": {"Grid locator": "KN41", VIEW: WORLD}}),
+        );
+        app.look(|s| {
+            for (call, grid) in [("Q1ABC", "JO62"), ("Q2XYZ", "PM95"), ("Q3DEF", "")] {
+                let spot = perfect_sdr_cluster::Spot {
+                    call: call.into(),
+                    grid: grid.into(),
+                    frequency: 14.2e6,
+                    time: now(),
+                    ..Default::default()
+                };
+                s.cluster.spots.add(spot, now());
+            }
+        });
+        app.call("show", json!({"screen": "DX spots"}));
+        app.wait(0.3);
+        let drawn = app.look(|s| s.cluster.list.on_map.clone());
+        let mut calls: Vec<_> = drawn.iter().map(|d| d.0.as_str()).collect();
+        calls.sort();
+        // Nobody knows where the third one is.
+        assert_eq!(calls, ["Q1ABC", "Q2XYZ"], "{device:?}");
+        app.look(|s| s.cluster.list.chosen = drawn.first().cloned());
+        app.wait(0.3);
+        // The map is moved like all others.
+        assert!(!app.look(|s| s.is_globe_moved()));
+        app.look(|s| s.zoom_globe(true));
+        assert!(app.look(|s| s.is_globe_moved()), "{device:?}");
+        app.wait(0.2);
+    }
 }

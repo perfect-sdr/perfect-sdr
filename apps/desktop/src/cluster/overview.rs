@@ -6,10 +6,9 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use gpui::{Context, Div, SharedString, Stateful, div, px, relative, rgb};
+use gpui::{Context, Div, Stateful, div, px, relative, rgb};
 use perfect_sdr_cluster::web::Report;
-use perfect_sdr_cluster::{BANDS, Bulletin, Spot, Topic};
-use perfect_sdr_orbit::Location;
+use perfect_sdr_cluster::{BANDS, Bulletin, Topic};
 
 use crate::station::*;
 use crate::theme::*;
@@ -215,29 +214,5 @@ impl Station {
             }
             _ => "Turn on Skimmer spots or ask PSK Reporter to see who hears you.",
         }
-    }
-
-    /// The spots that fit the filters of the list, for a map of the world: latitude and longitude in degrees, color,
-    /// callsign and the spot. Those of whom nobody knows where they are left out.
-    // The map of the world is being made elsewhere.
-    #[allow(dead_code)]
-    pub fn spots_on_map(&self) -> Vec<(f64, f64, u32, SharedString, Spot)> {
-        let countries = self.countries();
-        let place = |spot: &Spot| {
-            let own = Location::from_grid(&spot.grid).map(|l| (l.latitude, l.longitude));
-            own.or_else(|| {
-                let country = countries.find(&spot.call)?;
-                Some((country.latitude, country.longitude))
-            })
-        };
-        let shown = self.shown_spots().into_iter();
-        shown
-            .filter_map(|spot| {
-                let (latitude, longitude) = place(spot)?;
-                let color = self.worked(spot).color();
-                let label = spot.call.clone().into();
-                Some((latitude, longitude, color, label, spot.clone()))
-            })
-            .collect()
     }
 }

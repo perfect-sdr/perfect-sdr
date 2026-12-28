@@ -12,7 +12,7 @@ use perfect_sdr_entity::Status;
 use super::*;
 use crate::cluster::deeds::{Deed, PARK_COMMENT, QSX, SpotFile};
 use crate::cluster::filters::{self, Side, flip};
-use crate::cluster::list::{COLORED, CONTINENTS, SIZE, STRIPES, UNIT, ZERO};
+use crate::cluster::list::{COLORED, CONTINENTS, SIZE, STRIPES, ZERO};
 use crate::cluster::standing::{ASKED, MARKED};
 use crate::cluster::{AGES, CALL, COMMENT, SET, age};
 use crate::phone::kit;
@@ -262,7 +262,7 @@ impl Station {
         }
         parts.push(heading("Letters and colors"));
         parts.push(self.spot_option("Text size", SIZE, cx));
-        parts.push(self.spot_option("Distance", UNIT, cx));
+        parts.push(self.spot_option("Distance", crate::units::DISTANCES, cx));
         parts.push(self.spot_switch(ZERO, ZERO, cx));
         if !on_phone {
             parts.push(self.spot_switch(STRIPES, STRIPES, cx));
@@ -606,7 +606,7 @@ impl Station {
         let country = t(self.spot_country(spot)).to_string();
         let mut all = vec![country];
         if let Some(way) = far {
-            all.push(self.distance_words(way.km));
+            all.push(crate::units::exactly(way.km));
             all.push(format!("{:.0}°", way.bearing));
         }
         all.push(t(self.worked(spot).label()).to_string());

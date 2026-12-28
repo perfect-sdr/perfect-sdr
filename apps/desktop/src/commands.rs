@@ -1615,6 +1615,19 @@ fn find<T>(
 struct Given<'a>(&'a Arguments);
 
 impl Given<'_> {
+    /// Refuses values of a wrong kind, also those that the chosen action does not need.
+    fn check(&self, tool: &Tool) -> Result<(), String> {
+        for (name, kind, _) in tool.arguments {
+            match *kind {
+                "string" => drop(self.text(name)?),
+                "number" => drop(self.number(name)?),
+                "boolean" => drop(self.truth(name)?),
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
     fn get<T>(
         &self,
         name: &str,

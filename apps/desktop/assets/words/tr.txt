@@ -6455,7 +6455,7 @@
 "All nodes in the world get it. Really send?" = "Dünyadaki tüm düğümler alır. Gerçekten gönderilsin mi?"
 "An announcement needs a text" = "Duyuru için bir metin gerekir"
 "Announcement sent" = "Duyuru gönderildi"
-"Spots is the list of stations. Announcements are what people say to everybody on the cluster. Sun has the reports of the stations WWV and DK0WCY about the sun and the magnetic field of the earth. Console shows everything the node says and takes commands." = "Spotlar istasyonların listesidir. Duyurular, insanların cluster'daki herkese söyledikleridir. Güneş'te WWV ve DK0WCY istasyonlarının güneş ve dünyanın manyetik alanı hakkındaki raporları vardır. Konsol, düğümün söylediği her şeyi gösterir ve komut alır."
+"Spots is the list of stations. World map shows where they are. Announcements are what people say to everybody on the cluster. Sun has the reports of the stations WWV and DK0WCY about the sun and the magnetic field of the earth. Console shows everything the node says and takes commands." = "Spotlar istasyonların listesidir. Dünya haritası nerede olduklarını gösterir. Duyurular, insanların cluster'daki herkese söyledikleridir. Güneş'te WWV ve DK0WCY istasyonlarının güneş ve dünyanın manyetik alanı hakkındaki raporları vardır. Konsol, düğümün söylediği her şeyi gösterir ve komut alır."
 "The last 1,000 lines of the node. Type a command below or press one of the ready ones. Arrow up brings back what you sent before." = "Düğümün son 1.000 satırı. Aşağıya bir komut yaz veya hazır olanlardan birine bas. Yukarı ok daha önce gönderdiklerini geri getirir."
 "SFI is the strength of the sun on 10.7 cm; from about 100 on the high bands open. A and K say how disturbed the magnetic field of the earth is, lower is better. R are the sunspots." = "SFI, güneşin 10,7 cm'deki gücüdür; yaklaşık 100'den itibaren yüksek bantlar açılır. A ve K dünyanın manyetik alanının ne kadar bozulduğunu söyler, düşük olması daha iyidir. R güneş lekeleridir."
 "Goes with your callsign to everybody who is connected to this node, or to all nodes in the world. Use the second one only for what concerns everybody." = "Çağrı işaretinle bu düğüme bağlı herkese veya dünyadaki tüm düğümlere gider. İkincisini yalnızca herkesi ilgilendiren şeyler için kullan."
@@ -6799,3 +6799,4 @@
 "Not tried with a real mail server, a light or the voices of all systems yet." = "Gerçek bir e-posta sunucusu, ışık ya da tüm sistemlerin sesleriyle henüz denenmedi."
 "WWFF spots" = "WWFF spotları"
 "Web cluster" = "Web üzerinden cluster"
+"Press a dot to see who it is." = "Kim olduğunu görmek için bir noktaya bas."

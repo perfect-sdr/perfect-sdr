@@ -120,7 +120,7 @@ pub struct Tablet {
     pub ahead: bool,
     /// The satellite that was followed before QO-100.
     before: Option<usize>,
-    globes: [Globe; 3],
+    globes: [Globe; 4],
     /// The map in the settings that finds the grid locator.
     place: Globe,
     /// When the wheel moved the page of the settings, which has a map on it.
@@ -257,7 +257,12 @@ impl Tablet {
 
     /// Whether the screen has a map that fingers move.
     pub fn has_globe(&self, screen: Screen) -> bool {
-        let maps = [Screen::Satellites, Screen::Logbook, Screen::Propagation];
+        let maps = [
+            Screen::Satellites,
+            Screen::Logbook,
+            Screen::Propagation,
+            Screen::Spots,
+        ];
         self.on && self.page.is_none() && maps.contains(&screen)
     }
 
@@ -265,6 +270,7 @@ impl Tablet {
         &mut self.globes[match screen {
             Screen::Logbook => 0,
             Screen::Propagation => 1,
+            Screen::Spots => 3,
             _ => 2,
         }]
     }

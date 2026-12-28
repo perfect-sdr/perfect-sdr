@@ -71,7 +71,11 @@ pub const TOOL: Tool = tool(
             "boolean",
             "For announce: to all nodes in the world and not only this one. Ask the user first",
         ),
-        ("title", "string", "The title of an alarm or a node"),
+        (
+            "title",
+            "string",
+            "The title of an alarm, a node or, for delete_filter, a filter",
+        ),
         (
             "definition",
             "string",
@@ -110,7 +114,6 @@ pub const TOOL: Tool = tool(
             "string",
             "For save_filter: TOML as filters returns it. One with the same title is replaced",
         ),
-        ("title", "string", "For delete_filter: its title"),
         (
             "line",
             "string",
@@ -145,6 +148,7 @@ pub const TOOL: Tool = tool(
 
 impl Station {
     pub(super) fn spots_command(&mut self, given: &Given) -> Result<Value, String> {
+        given.check(&TOOL)?;
         if let Some(answer) = self.alarm_command(given)? {
             return Ok(answer);
         }

@@ -20,6 +20,7 @@ pub mod overview;
 pub mod parts;
 pub mod standing;
 pub mod ways;
+pub mod world;
 
 use std::collections::VecDeque;
 use std::path::PathBuf;

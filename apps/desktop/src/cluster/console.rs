@@ -23,7 +23,9 @@ pub const SPOTS: &str = "Spots";
 pub const ANNOUNCEMENTS: &str = "Announcements";
 pub const SUN: &str = "Sun";
 pub const CONSOLE: &str = "Console";
-pub const VIEWS: [&str; 4] = [SPOTS, ANNOUNCEMENTS, SUN, CONSOLE];
+/// The spots on a map of the world.
+pub const WORLD: &str = "World map";
+pub const VIEWS: [&str; 5] = [SPOTS, WORLD, ANNOUNCEMENTS, SUN, CONSOLE];
 /// What is said to everybody on the cluster.
 pub const ANNOUNCE: &str = "Announcement text";
 
@@ -35,7 +37,7 @@ const LISTED: usize = 200;
 pub const HELP: &[(&str, &str)] = &[
     (
         VIEW,
-        "Spots is the list of stations. Announcements are what people say to everybody on the cluster. Sun has the reports of the stations WWV and DK0WCY about the sun and the magnetic field of the earth. Console shows everything the node says and takes commands.",
+        "Spots is the list of stations. World map shows where they are. Announcements are what people say to everybody on the cluster. Sun has the reports of the stations WWV and DK0WCY about the sun and the magnetic field of the earth. Console shows everything the node says and takes commands.",
     ),
     (
         CONSOLE,

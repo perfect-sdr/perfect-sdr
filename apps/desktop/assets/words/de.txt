@@ -6455,7 +6455,7 @@
 "All nodes in the world get it. Really send?" = "Alle Knoten der Welt bekommen sie. Wirklich senden?"
 "An announcement needs a text" = "Eine Durchsage braucht einen Text"
 "Announcement sent" = "Durchsage gesendet"
-"Spots is the list of stations. Announcements are what people say to everybody on the cluster. Sun has the reports of the stations WWV and DK0WCY about the sun and the magnetic field of the earth. Console shows everything the node says and takes commands." = "Spots ist die Liste der Stationen. Durchsagen sind, was jemand allen im Cluster sagt. Sonne hat die Berichte der Stationen WWV und DK0WCY über die Sonne und das Magnetfeld der Erde. Konsole zeigt alles, was der Knoten sagt, und nimmt Befehle an."
+"Spots is the list of stations. World map shows where they are. Announcements are what people say to everybody on the cluster. Sun has the reports of the stations WWV and DK0WCY about the sun and the magnetic field of the earth. Console shows everything the node says and takes commands." = "Spots ist die Liste der Stationen. Weltkarte zeigt, wo sie sind. Durchsagen sind, was jemand allen im Cluster sagt. Sonne hat die Berichte der Stationen WWV und DK0WCY über die Sonne und das Magnetfeld der Erde. Konsole zeigt alles, was der Knoten sagt, und nimmt Befehle an."
 "The last 1,000 lines of the node. Type a command below or press one of the ready ones. Arrow up brings back what you sent before." = "Die letzten 1.000 Zeilen des Knotens. Tipp unten einen Befehl oder drück auf einen der fertigen. Pfeil hoch holt zurück, was du vorher gesendet hast."
 "SFI is the strength of the sun on 10.7 cm; from about 100 on the high bands open. A and K say how disturbed the magnetic field of the earth is, lower is better. R are the sunspots." = "SFI ist die Stärke der Sonne auf 10,7 cm; ab etwa 100 öffnen die hohen Bänder. A und K sagen, wie gestört das Magnetfeld der Erde ist, weniger ist besser. R sind die Sonnenflecken."
 "Goes with your callsign to everybody who is connected to this node, or to all nodes in the world. Use the second one only for what concerns everybody." = "Geht mit deinem Rufzeichen an alle, die mit diesem Knoten verbunden sind, oder an alle Knoten der Welt. Nimm das zweite nur für das, was alle angeht."
@@ -6799,3 +6799,4 @@
 "Not tried with a real mail server, a light or the voices of all systems yet." = "Noch nicht mit einem echten Mailserver, einer Leuchte oder den Stimmen aller Systeme ausprobiert."
 "WWFF spots" = "WWFF-Spots"
 "Web cluster" = "Web-Cluster"
+"Press a dot to see who it is." = "Drücke auf einen Punkt, um zu sehen, wer es ist."
