@@ -245,16 +245,13 @@ impl Station {
                 }
             }
         }
+        let turned: Vec<usize> = there.iter().map(|t| t.0).collect();
         for (device, frequency, mode) in there {
+            self.before_turning(device);
             let Some(id) = self.audible(device).map(|r| r.id) else {
                 continue;
             };
             if let Some(rx) = self.receivers.iter_mut().find(|r| r.id == id) {
-                if let Some((of, wish @ None)) = &mut self.distant.together.wish
-                    && *of == device
-                {
-                    *wish = Some((id, rx.frequency, rx.mode, rx.width));
-                }
                 rx.frequency = frequency - rx.shift;
                 let mode = Mode::from_engine(mode);
                 if rx.mode != mode {
@@ -262,6 +259,7 @@ impl Station {
                 }
             }
         }
+        self.go_where_wanted(&turned);
     }
 
     /// The rotators at the remote stations in use, that of the selected receiver first.

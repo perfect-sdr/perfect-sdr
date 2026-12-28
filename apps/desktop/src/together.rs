@@ -6,6 +6,7 @@
 //! one can take that over. What is only here: the radios below their station, who moves the band, and the message about it.
 
 use std::collections::{BTreeMap, HashMap};
+use std::time::{Duration, Instant};
 
 use gpui::{Context, Div, Stateful, px, rgb};
 use perfect_sdr_engine::{RadioName, Share, StationInfo, full_address, is_remote, with_radio};
@@ -31,9 +32,30 @@ pub struct Together {
     welcomed: HashMap<usize, String>,
     /// The message that takes over the band of this radio when it is pressed.
     offer: Option<(String, usize)>,
-    /// The radio that refused, and which receiver was where before the station turned it back.
-    pub wish: Option<(usize, Option<Place>)>,
+    wish: Option<Refused>,
+    /// Where a receiver goes as soon as this device moves the band.
+    back: Option<Back>,
 }
+
+/// The station did not do what a receiver wanted.
+struct Refused {
+    device: usize,
+    /// Where the receiver was before the station turned it back.
+    place: Option<Place>,
+    /// Whether the station has yet to turn it back. That can come later than the refusal.
+    is_open: bool,
+}
+
+struct Back {
+    device: usize,
+    place: Place,
+    since: Instant,
+    /// The receiver was sent there. What the station has said before may still turn it away again.
+    is_done: bool,
+}
+
+/// So long a station may need to give the band to this device.
+const PATIENCE: Duration = Duration::from_secs(60);
 
 /// A receiver with its frequency, mode and width.
 type Place = (u64, f64, Mode, f64);
@@ -93,7 +115,13 @@ impl Station {
                 }
             } else if !share.holds && !holder.is_empty() && (was_refused || was_taken) {
                 offer = Some((device, holder));
-                together.wish = was_refused.then_some((device, None));
+                // Something else that is refused afterwards does not change where the person wanted to be.
+                let place = together.wish.take().filter(|w| w.device == device);
+                together.wish = was_refused.then(|| Refused {
+                    device,
+                    place: place.and_then(|w| w.place),
+                    is_open: true,
+                });
             }
         }
         if let Some((device, holder)) = offer {
@@ -113,15 +141,75 @@ impl Station {
         {
             let wish = self.distant.together.wish.take();
             let taken = self.take_band(device).is_ok();
-            // Back to what was refused, which the station has turned away meanwhile.
-            if let Some((of, Some((id, frequency, mode, width)))) = wish
-                && (taken && of == device)
-                && let Some(rx) = self.receivers.iter_mut().find(|r| r.id == id)
-            {
-                (rx.frequency, rx.mode, rx.width) = (frequency, mode, width);
-                self.sync();
+            // Back to what was refused, which the station has turned away meanwhile or will do.
+            if let Some(wish) = wish.filter(|w| taken && w.device == device) {
+                let place = wish.place.or_else(|| self.place_on(device));
+                self.distant.together.back = place.map(|place| Back {
+                    device,
+                    place,
+                    since: Instant::now(),
+                    is_done: false,
+                });
             }
         }
+    }
+
+    /// Where the receiver is that is heard with this radio.
+    fn place_on(&self, device: usize) -> Option<Place> {
+        let rx = self.audible(device)?;
+        Some((rx.id, rx.frequency, rx.mode, rx.width))
+    }
+
+    /// The station is about to turn the receiver of this radio.
+    pub fn before_turning(&mut self, device: usize) {
+        let place = self.place_on(device);
+        let wish = self.distant.together.wish.as_mut();
+        if let Some(wish) = wish.filter(|w| w.device == device && w.is_open) {
+            (wish.place, wish.is_open) = (place, false);
+        }
+    }
+
+    /// Brings a receiver to where it was wanted, once the band belongs to this device. `turned` are the radios whose stations have
+    /// just turned a receiver.
+    pub fn go_where_wanted(&mut self, turned: &[usize]) {
+        let Some(mut back) = self.distant.together.back.take() else {
+            return;
+        };
+        let holds = self.shared_band(back.device).is_some_and(|s| s.holds);
+        if holds && (!back.is_done || turned.contains(&back.device)) {
+            // The engine leaves out what it hears twice, so it has to know first where the station has turned the receiver.
+            self.sync();
+            let (id, frequency, mode, width) = back.place;
+            let Some(rx) = self.receivers.iter_mut().find(|r| r.id == id) else {
+                return;
+            };
+            (rx.frequency, rx.mode, rx.width) = (frequency, mode, width);
+            back.is_done = true;
+            self.sync();
+        } else if holds && self.arrived(&back) {
+            return;
+        }
+        if back.since.elapsed() < PATIENCE {
+            self.distant.together.back = Some(back);
+        }
+    }
+
+    /// Whether the station is where the receiver was wanted, or the person has gone elsewhere.
+    fn arrived(&self, back: &Back) -> bool {
+        let Some(rx) = self.audible(back.device) else {
+            return true;
+        };
+        let is_there = (rx.id, rx.frequency, rx.mode) == (back.place.0, back.place.1, back.place.2);
+        let wanted = rx.frequency + rx.shift;
+        !is_there
+            || self.radio(back.device).is_some_and(|r| match &r.source {
+                Source::Live { status, .. } => {
+                    let settings = &status.settings;
+                    (settings.frequency - wanted).abs() < 1.0
+                        && settings.mode == rx.mode.demodulation()
+                }
+                Source::Sample { .. } => true,
+            })
     }
 
     /// From now on this device moves the band of the radio, and nobody else.
