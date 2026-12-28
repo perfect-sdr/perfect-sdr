@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.62.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.61.0...v0.62.0) (2026-12-28)
+
+
+### Features
+
+* **logbook:** a screen for the online logs, with everything they can do ([a0de438](https://github.com/perfect-sdr/perfect-sdr/commit/a0de4385b46a34292761c6046780ad648eca76c6))
+
 ## [0.61.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.60.0...v0.61.0) (2026-12-28)
 
 
