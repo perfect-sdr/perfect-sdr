@@ -104,6 +104,13 @@ fn a_picture_is_sent_like_a_text(cx: &mut TestAppContext) {
     app.until("it does not stop", |s| {
         s["sending_text"]["running"] == false
     });
+    // The radio still ends what it was given.
+    let limit = Instant::now() + Duration::from_secs(60);
+    while app.look(|s| s.is_transmitting()) {
+        assert!(Instant::now() < limit, "the radio does not end");
+        std::thread::sleep(Duration::from_millis(20));
+        app.wait(0.1);
+    }
     // The macro does the same.
     app.call(
         "macros",

@@ -94,7 +94,9 @@ fn a_pass_of_another_time_is_shown(cx: &mut TestAppContext) {
         s.set_sky_time((pass.rise + pass.set) / 2.0);
         let up = s.sky.view(s.tracked, s.sky_time()).unwrap().elevation;
         assert!(up > 0.0);
-        assert_eq!(s.pass_at(s.tracked, s.sky_time()).unwrap().set, pass.set);
+        // Found from another moment, the end differs by a hair.
+        let set = s.pass_at(s.tracked, s.sky_time()).unwrap().set;
+        assert!((set - pass.set).abs() < 0.1);
         assert!(s.is_sky_too_far(s.tracked));
     });
     app.wait(0.2);
