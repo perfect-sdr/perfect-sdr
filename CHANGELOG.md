@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.66.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.65.0...v0.66.0) (2026-12-28)
+
+
+### Features
+
+* **handheld:** program a UV-5R over its cable, with backups and channels for satellites ([67df6fc](https://github.com/perfect-sdr/perfect-sdr/commit/67df6fc79edc2d6c59d69cd15870790a6a935143))
+
 ## [0.65.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.64.0...v0.65.0) (2026-12-28)
 
 
