@@ -115,10 +115,23 @@ impl Side {
     }
 }
 
+/// Room for the sound of a radio that waits to be played, in samples.
+pub(crate) const ROOM: usize = AUDIO_RATE as usize * 4;
+/// The reserve grows up to so many times what was asked for, and never over [`MOST`].
+const GROWS: usize = 5;
+const MOST: usize = AUDIO_RATE as usize * 2;
+/// More than this over the reserve is left out, or everything would be heard late.
+const SURPLUS: usize = AUDIO_RATE as usize;
+/// After so many samples it is looked whether a smaller reserve would have been enough.
+const CALM: usize = AUDIO_RATE as usize * 300;
+
 /// Reads the audio of one radio at the speed of the sound card.
 ///
 /// The receiver and the sound card have separate clocks, so one is always slightly faster. The playback speed
 /// follows the fill level by up to 0.5 %, which keeps the buffer from running empty or full.
+///
+/// Some networks stand still for longer than the reserve lasts, Wi-Fi above all. Then the reserve grows, and shrinks again
+/// slowly once less is enough.
 pub struct Playback {
     input: AudioReceiver,
     side: Side,
@@ -129,6 +142,13 @@ pub struct Playback {
     playing: bool,
     /// How often the reserve ran empty.
     gaps: u64,
+    /// Reserve on top of the one that was asked for.
+    extra: usize,
+    /// After a gap: so many samples have passed since the sound came back.
+    refill: Option<f64>,
+    /// The least that was in reserve since it was last looked at, and how many samples ago that was.
+    least: usize,
+    since: usize,
 }
 
 impl Playback {
@@ -142,6 +162,10 @@ impl Playback {
             to: 0.0,
             playing: false,
             gaps: 0,
+            extra: 0,
+            refill: None,
+            least: usize::MAX,
+            since: 0,
         }
     }
 
@@ -154,6 +178,45 @@ impl Playback {
         }
         // Waits until the new reserve is there.
         self.playing &= self.input.slots() >= reserve;
+        (self.extra, self.refill) = (0, None);
+        (self.least, self.since) = (usize::MAX, 0);
+    }
+
+    /// Finds the reserve that this radio needs, if so many samples were asked for. `frames` are played next.
+    fn adapt(&mut self, reserve: usize, frames: usize) -> usize {
+        let most = (reserve * GROWS).min(MOST).saturating_sub(reserve);
+        self.extra = self.extra.min(most);
+        let fill = self.input.slots();
+        if let Some(passed) = &mut self.refill
+            && fill > 0
+        {
+            if fill >= reserve {
+                // What was only late arrives at once. What was not received at all, for example while the radio moved,
+                // comes back at its usual pace, and no reserve helps against that.
+                if *passed < reserve as f64 / 2.0 {
+                    self.extra = (self.extra + reserve).min(most);
+                }
+                self.refill = None;
+            } else {
+                *passed += frames as f64 * self.ratio;
+            }
+        }
+        if self.playing {
+            self.least = self.least.min(fill);
+            self.since += (frames as f64 * self.ratio) as usize;
+            if self.since >= CALM {
+                self.extra -= (self.least.saturating_sub(reserve) / 4).min(self.extra);
+                (self.least, self.since) = (usize::MAX, 0);
+            }
+        }
+        let reserve = reserve + self.extra;
+        let old = fill.saturating_sub(reserve + SURPLUS);
+        if old > 0
+            && let Ok(old) = self.input.read_chunk(old)
+        {
+            old.commit_all();
+        }
+        reserve
     }
 
     /// The radio is gone and everything it left has been played.
@@ -164,8 +227,9 @@ impl Playback {
     /// Adds the audio to `output`, which has frames of `channels` samples each, and tries to keep a reserve of so many
     /// samples.
     pub fn mix_into(&mut self, output: &mut [f32], channels: usize, reserve: usize) {
+        let reserve = self.adapt(reserve, output.len() / channels);
         let fill = self.input.slots();
-        if !self.playing && fill >= reserve {
+        if !self.playing && self.refill.is_none() && fill >= reserve {
             self.playing = true;
         }
         let error = (fill as f64 / reserve as f64 - 1.0).clamp(-1.0, 1.0);
@@ -181,7 +245,11 @@ impl Playback {
                         Ok(sample) => self.to = sample,
                         // Empty: fade out and wait until there is a reserve again.
                         Err(_) => {
-                            self.gaps += u64::from(self.playing && !self.input.is_abandoned());
+                            if self.playing && !self.input.is_abandoned() {
+                                self.gaps += 1;
+                                self.refill = Some(0.0);
+                                (self.least, self.since) = (usize::MAX, 0);
+                            }
                             self.playing = false;
                         }
                     }
@@ -303,6 +371,11 @@ impl Mixer {
         self.gaps + self.radios.iter().map(|r| r.gaps).sum::<u64>()
     }
 
+    fn longest_reserve(&self) -> Duration {
+        let extra = self.radios.iter().map(|r| r.extra).max().unwrap_or(0);
+        Duration::from_millis((self.reserve + extra) as u64 * 1000 / u64::from(AUDIO_RATE))
+    }
+
     fn fill(&mut self, output: &mut [f32], channels: usize) {
         output.fill(0.0);
         for radio in &mut self.radios {
@@ -378,6 +451,8 @@ pub struct OutputState {
     pub channels: usize,
     /// How often the sound of a radio had a gap because its reserve ran empty.
     pub gaps: u64,
+    /// What is kept in reserve now for the radio that needs the most. It grows by itself where the network is uneven.
+    pub reserve: Duration,
     /// Highest recent level on the left and on the right; 1 is full scale, more is distorted.
     pub peaks: [f32; 2],
     /// What there is to choose from, see [`AudioOutput::look`].
@@ -451,6 +526,7 @@ impl AudioOutput {
         let mut state = lock(&self.state).clone();
         let mixer = lock(&self.mixer);
         state.gaps = mixer.gaps();
+        state.reserve = mixer.longest_reserve();
         if state.rate > 0 {
             state.peaks = mixer.peaks;
         }
@@ -694,6 +770,61 @@ mod tests {
         }
         assert_eq!(silent, 0);
         assert!(lowest > Delay::Normal.fill() / 3, "{lowest}");
+    }
+
+    /// Plays 10 ms at a time. The network stands still for so many turns every so many, and then all comes at once.
+    fn over_an_uneven_network(playback: &mut Playback, tx: &mut Producer<f32>, turns: [usize; 3]) {
+        let [all, every, still] = turns;
+        let mut out = vec![0.0; 480];
+        let mut late = 0;
+        for turn in 0..all {
+            late += 480;
+            if turn % every >= still {
+                (0..late).for_each(|_| tx.push(0.5).expect("overflow"));
+                late = 0;
+            }
+            out.fill(0.0);
+            playback.mix_into(&mut out, 1, Delay::Normal.fill());
+        }
+    }
+
+    #[test]
+    fn keeps_more_in_reserve_where_the_network_stands_still() {
+        let (mut tx, rx) = RingBuffer::new(ROOM);
+        let mut playback = Playback::new(rx, AUDIO_RATE);
+        let normal = Delay::Normal.fill();
+        over_an_uneven_network(&mut playback, &mut tx, [500, 501, 0]);
+        assert_eq!((playback.gaps, playback.extra), (0, 0));
+
+        // 0.8 seconds, every 10 seconds.
+        over_an_uneven_network(&mut playback, &mut tx, [5_000, 1_000, 80]);
+        let (gaps, extra) = (playback.gaps, playback.extra);
+        assert!((1..=3).contains(&gaps), "{gaps}");
+        assert!(extra >= normal, "{extra}");
+        // For half an hour the reserve does not shrink so far that it breaks again.
+        over_an_uneven_network(&mut playback, &mut tx, [180_000, 1_000, 80]);
+        assert_eq!(playback.gaps, gaps);
+
+        // Later the network is good again.
+        over_an_uneven_network(&mut playback, &mut tx, [360_000, 360_001, 0]);
+        assert!(playback.extra < normal / 2, "{}", playback.extra);
+        assert_eq!(playback.gaps, gaps);
+    }
+
+    /// Nothing is received while a radio moves to another band. That is a gap, but later sound would not help.
+    #[test]
+    fn a_pause_of_the_radio_makes_nothing_later() {
+        let (mut tx, rx) = RingBuffer::new(ROOM);
+        let mut playback = Playback::new(rx, AUDIO_RATE);
+        let mut out = vec![0.0; 480];
+        for turn in 0..2_000 {
+            if turn % 500 >= 60 {
+                (0..480).for_each(|_| tx.push(0.5).unwrap());
+            }
+            out.fill(0.0);
+            playback.mix_into(&mut out, 1, Delay::Normal.fill());
+        }
+        assert_eq!((playback.gaps, playback.extra), (3, 0));
     }
 
     #[test]

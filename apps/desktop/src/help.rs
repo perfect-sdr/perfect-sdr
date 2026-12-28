@@ -702,7 +702,7 @@ const TEXTS: &[(&str, &str)] = &[
     ),
     (
         "Delay",
-        "How much sound is kept in reserve. Low is heard 0.1 seconds later, Normal 0.3 and Safe 0.6. A longer reserve bridges a slow network or computer.",
+        "How much sound is kept in reserve. Low is heard 0.1 seconds later, Normal 0.3 and Safe 0.6. A longer reserve bridges a slow network or computer. If the network stands still again and again, the reserve grows by itself, up to 2 seconds.",
     ),
     (
         "All columns",

@@ -15,8 +15,10 @@ use crate::secret::{Opener, Sealer};
 const BREATH: Duration = Duration::from_millis(400);
 /// After so long without a word the line counts as dead.
 pub const PATIENCE: Duration = Duration::from_secs(5);
-/// Sound and pictures that wait longer than this are left out.
+/// Pictures, and what is sent on the air, are left out if they wait longer than this.
 const FRESH: Duration = Duration::from_millis(600);
+/// The same for sound that is heard. The app keeps up to so much in reserve, so it still comes in time.
+const FRESH_SOUND: Duration = Duration::from_millis(2000);
 /// So long the other side has to hear the last word.
 const GENTLE: Duration = Duration::from_millis(1000);
 /// Bytes that the system may keep until the network takes them.
@@ -266,7 +268,11 @@ fn next(shared: &Shared) -> Option<Message> {
             return Some(Message::Echo(number));
         }
         while let Some((since, message)) = queue.waiting.pop_front() {
-            if message.is_fleeting() && since.elapsed() > FRESH {
+            let fresh = match &message {
+                Message::Sound(_) => FRESH_SOUND,
+                _ => FRESH,
+            };
+            if message.is_fleeting() && since.elapsed() > fresh {
                 queue.dropped += 1;
                 continue;
             }

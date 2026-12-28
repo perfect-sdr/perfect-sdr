@@ -69,6 +69,7 @@ and without one.
 | The password is lost | `perfect-sdr-station --password` |
 | Is it running, and what does it say | `systemctl status perfect-sdr-station`, `journalctl -u perfect-sdr-station`, or Manage in the app |
 | The receiver is not there | `perfect-sdr-station --sticks` shows all on USB. Another program may use it |
+| The sound breaks off | Wi-Fi can stand still for up to a second. Connect the station to the router with a cable, or switch off the power saving of its Wi-Fi: `sudo nmcli connection modify "NAME" 802-11-wireless.powersave 2`, with a name from `nmcli connection show`, then restart. The app keeps more sound in reserve by itself after the first gaps |
 | No app on the screen | Run `sudo perfect-sdr-station --install` again. It says what is missing |
 | The settings by hand | `~/.config/perfect-sdr/station.toml`, then `sudo systemctl restart perfect-sdr-station` |
 | Get rid of it | `sudo perfect-sdr-station --uninstall`. Settings and recordings stay |

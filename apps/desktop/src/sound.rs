@@ -235,8 +235,16 @@ impl Station {
         format!("{place}, {} kHz, {channels}", state.rate as f32 / 1000.0)
     }
 
+    /// What is kept in reserve now, which may be more than was asked for.
+    fn reserve(&self) -> Duration {
+        self.output
+            .state
+            .reserve
+            .max(self.output.wish.delay.reserve())
+    }
+
     pub fn gap_words(&self) -> String {
-        let reserve: Duration = self.output.wish.delay.reserve();
+        let reserve = self.reserve();
         format!(
             "{}, with {} ms in reserve",
             self.output.state.gaps,
@@ -254,7 +262,7 @@ impl Station {
             "chosen_is_missing": state.missing,
             "rate": state.rate,
             "channels": state.channels,
-            "reserve_ms": self.output.wish.delay.reserve().as_millis() as u64,
+            "reserve_ms": self.reserve().as_millis() as u64,
             "gaps": state.gaps,
             "speakers": names(&state.speakers),
             "microphones": names(&state.microphones),

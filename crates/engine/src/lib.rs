@@ -462,7 +462,7 @@ impl Engine {
     /// Starts an engine without a connection. Give the audio to an [`AudioOutput`].
     pub fn start(settings: Settings) -> (Self, AudioReceiver) {
         let (commands, inbox) = channel();
-        let (audio, audio_receiver) = rtrb::RingBuffer::new(AUDIO_RATE as usize);
+        let (audio, audio_receiver) = rtrb::RingBuffer::new(audio::ROOM);
         let shared = Arc::new(Shared::default());
         lock(&shared.status).settings = settings.clone();
         let worker = Worker {
