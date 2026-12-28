@@ -297,7 +297,11 @@ impl Station {
         }
         let now = now();
         let all = (0..SATELLITES.len()).filter(|i| SATELLITES[*i].weather());
-        let height = |i: usize| self.sky.view(i, now).map(|v| v.elevation);
+        // A public radio hears those that fly where it stands.
+        let height = |i: usize| match self.place_of_shared(device) {
+            Some(place) => Some(self.sky.at(i, now)?.seen_from(&place).elevation),
+            None => self.sky.view(i, now).map(|v| v.elevation),
+        };
         all.filter_map(|i| Some((i, height(i)?)))
             .filter(|(_, height)| *height > -5.0)
             .max_by(|a, b| a.1.total_cmp(&b.1))
@@ -682,6 +686,13 @@ impl Station {
 
     /// When the next satellite comes.
     pub fn weather_pass_words(&self) -> String {
+        let rx = self.receivers.get(self.selected_on(Screen::Weather));
+        if let Some(rx) = rx.filter(|r| self.place_of_shared(r.device).is_some()) {
+            let flyby = self.directory.flybys.get(self.address(rx.device));
+            return flyby.map_or(String::new(), |f| {
+                format!("Over this public radio: {}", f.words(now()))
+            });
+        }
         let Some(pass) = self.next_weather_pass() else {
             return String::new();
         };

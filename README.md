@@ -187,9 +187,8 @@ shown at once. On Windows an Airspy or HackRF needs the WinUSB driver.
 
 For a stick on another computer, the other end is `rtl_tcp` from the rtl-sdr package: `rtl_tcp -a 0.0.0.0`. It has no login, so use it only in a trusted network.
 
-`sdr://host:port` is a radio behind a SpyServer, which many people share on the internet; without a port it is 5555. Public radios, beside
-Add radio, lists those that are [public](https://airspy.com/directory/), with their range, place and free places. Some owners fix the
-band or the time one may listen, and some radios in the list do not answer. WebSDR and OpenWebRX are web pages for a
+`sdr://host:port` is a radio behind a SpyServer, which many people share on the internet; without a port it is 5555. Some owners fix the
+band or the time one may listen, and some radios do not answer. WebSDR and OpenWebRX are web pages for a
 browser and cannot be added.
 
 `pluto://address` is an ADALM-Pluto or Pluto+ on the network, which also a Pluto on USB is: it gives the computer a network of its own, in which it has the
@@ -204,6 +203,19 @@ More radios on the network, also for phones and tablets:
   the transmitter stays off.
 - `tci://host:port` is a transceiver behind a program with TCI, such as ExpertSDR3 for the SunSDR, 384 kHz at a time; without a
   port it is 50001. Turn TCI on in that program.
+
+Public radios, beside Add radio, lists the [SpyServer](https://airspy.com/directory/) and KiwiSDR receivers that people share, with
+their place, antenna, range, reception and free places. Choose at the top what you want to hear, and only the radios that suit it
+are left, the best ones first. Connect then opens the right screen on the right frequency:
+
+| | |
+|---|---|
+| QO-100 | the dish of somebody else, on the Morse beacon of the satellite and with the right LNB |
+| DX spots | shortwave radios to hear the stations of the spots with; the spots themselves come over the internet |
+| FT8 | 14.074 MHz while it is day at the radio, 7.074 MHz at night |
+| SSTV | 14.230 MHz, radios with daylight first |
+| Weather | 137.9 MHz, the radio with the next good pass of a Meteor satellite first |
+| Digital | RTTY of the German weather service, day and night, or Morse code where that is out of reach |
 
 The **sound card of a transceiver** is a radio too, see [Transceiver](#transceiver). If that is your only radio, nothing else is needed.
 

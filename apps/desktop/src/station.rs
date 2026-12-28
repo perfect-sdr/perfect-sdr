@@ -17,8 +17,8 @@ use gpui::{
 };
 use perfect_sdr_engine::{
     Agc, AudioOutput, Connection, Ear, Engine, Gain, Mode as Demodulation, Notch, Processing,
-    RANGE, Recorded, Settings, Side, Status, WEB_PAGE, Window as Shape, is_received,
-    possible_center, usb,
+    RANGE, Recorded, Settings, Side, Status, WEB_PAGE, Window as Shape, belongs_to_others,
+    is_received, possible_center, usb,
 };
 use perfect_sdr_orbit::Location;
 
@@ -2792,6 +2792,11 @@ impl Station {
         let place = (0..SAMPLES)
             .find(|d| config::is_same(self.address(*d), address))
             .or_else(|| (0..SAMPLES).find(|d| free(d) && self.address(*d).is_empty()))
+            // A radio of somebody else is found again in the list, one's own has settings that would be lost.
+            .or_else(|| {
+                let mut all = (0..SAMPLES).rev();
+                all.find(|d| free(d) && belongs_to_others(self.address(*d)))
+            })
             .or_else(|| (0..SAMPLES).rev().find(free));
         let Some(device) = place else {
             return;

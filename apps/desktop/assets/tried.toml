@@ -86,10 +86,24 @@ page = "radios"
 
 [[feature]]
 group = "Receiving"
-name = "KiwiSDR, Hermes Lite 2, TCI and Pluto"
+name = "KiwiSDR on the internet"
+proven = true
+about = "Read FT8 stations with three real ones."
+page = "radios"
+
+[[feature]]
+group = "Receiving"
+name = "Public radios for a purpose"
+proven = false
+about = "A tab for QO-100, DX spots, FT8, SSTV, weather satellites and digital modes, that opens the right screen on the right frequency."
+page = "radios"
+
+[[feature]]
+group = "Receiving"
+name = "Hermes Lite 2, TCI and Pluto"
 proven = false
 about = "Not tried with a real radio yet."
-radios = ["kiwi://", "hl2://", "tci://", "pluto://"]
+radios = ["hl2://", "tci://", "pluto://"]
 page = "radios"
 
 [[feature]]

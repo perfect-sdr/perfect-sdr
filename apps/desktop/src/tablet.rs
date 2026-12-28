@@ -1355,7 +1355,7 @@ impl Station {
             Sheet::WebPages => (Stands::BelowRight("web pages"), 320.0, self.pages_sheet(cx)),
             Sheet::Plan => (Stands::Middle, 560.0, self.plan_sheet(cx)),
             Sheet::AddRadio => (Stands::Middle, 520.0, self.add_radio_sheet(cx)),
-            Sheet::SharedRadios => (Stands::Middle, 640.0, self.shared_radios_sheet(cx)),
+            Sheet::SharedRadios => (Stands::Middle, 860.0, self.shared_radios_sheet(cx)),
             Sheet::EditRadio => (Stands::Middle, 520.0, self.edit_radio_sheet(cx)),
             Sheet::Pane(device) => {
                 let content = self.pane_sheet(device, cx)?;

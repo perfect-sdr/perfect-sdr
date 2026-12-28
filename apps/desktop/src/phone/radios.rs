@@ -6,15 +6,16 @@ use std::net::Ipv6Addr;
 
 use gpui::{Context, Div, Stateful, div, px, rgb};
 use perfect_sdr_engine::{Connection, full_address, is_remote, pluto, scheme, spyserver, usb};
-use perfect_sdr_orbit::Location;
 
 use super::kit::*;
 use super::log::day_words;
 use crate::config;
+use crate::shared::aims::Aim;
 use crate::shared::{self, Shared};
 use crate::station::*;
 use crate::theme::*;
 use crate::words::prelude::*;
+use crate::words::raw;
 
 /// The fields for a new radio.
 pub const NEW: &str = "New address";
@@ -257,6 +258,11 @@ impl Station {
             if self.phone.connecting == Some(device) {
                 self.phone.connecting = None;
                 self.texts.insert(NEW, String::new());
+                if self.follow_aim(device) {
+                    self.directory.open = false;
+                    self.dialog = None;
+                    continue;
+                }
                 if self.dialog == Some(Dialog::Radios)
                     || self.tablet.adds_radio()
                     || self.is_remote_open()
@@ -434,27 +440,71 @@ impl Station {
     /// The radios that others share.
     fn shared_page(&self, cx: &mut Context<Self>) -> Div {
         let mut content = vec![
-            remark(shared::ABOUT).into_any_element(),
+            row()
+                .flex_none()
+                .flex_wrap()
+                .px(px(SIDES))
+                .pt(px(12.0))
+                .gap(px(8.0))
+                .children(Aim::ALL.map(|aim| {
+                    chip(aim.label(), aim.label(), aim == self.directory.aim)
+                        .on_click(Self::act(cx, move |s| s.directory.aim = aim))
+                }))
+                .into_any_element(),
+            remark(self.directory.aim.about()).into_any_element(),
             self.typing_line("Look for", shared::FIND, "7.1 or HF+", cx)
                 .into_any_element(),
             caption(self.directory_words()).into_any_element(),
         ];
-        let home = self.location();
-        let found = self.shared_radios(self.text(shared::FIND));
+        let aim = self.directory.aim;
+        let found = self.shared_radios(self.text(shared::FIND), aim);
+        if found.is_empty() && !self.directory.is_loading() && self.directory.problem.is_none() {
+            content.push(remark(aim.nothing()).into_any_element());
+        }
         for (i, radio) in found.into_iter().take(shared::MOST).enumerate() {
             let address = radio.address.clone();
-            let (label, about) = self.shared_words(radio, home);
+            let (label, problem) = self.shared_attempt(radio);
+            let facts = self.shared_facts(radio);
+            let facts = facts.into_iter().map(|(name, value)| {
+                row()
+                    .items_start()
+                    .gap(px(10.0))
+                    .text_size(px(14.0))
+                    .child(dim(name).flex_none().w(px(110.0)))
+                    .child(div().flex_1().min_w_0().child(value))
+            });
             content.push(
                 entry(("shared", i))
                     .cursor_default()
-                    .child(two_lines(radio.name.clone(), about))
+                    .py(px(12.0))
                     .child(
-                        chip(("connect shared", i), label, false)
-                            .on_click(Self::act(cx, move |s| s.connect_shared(&address))),
+                        column()
+                            .flex_1()
+                            .min_w_0()
+                            .gap(px(3.0))
+                            .child(
+                                row()
+                                    .gap(px(10.0))
+                                    .child(
+                                        bold(raw(&radio.name))
+                                            .flex_1()
+                                            .min_w_0()
+                                            .text_size(px(16.0)),
+                                    )
+                                    .child(chip(("connect shared", i), label, false).on_click(
+                                        Self::act(cx, move |s| s.connect_shared_for(&address, aim)),
+                                    )),
+                            )
+                            .children(
+                                problem
+                                    .map(|p| div().text_color(rgb(hue().transmit_text)).child(p)),
+                            )
+                            .children(facts),
                     )
                     .into_any_element(),
             );
         }
+        content.push(remark(shared::ABOUT).into_any_element());
         let list = self.rolls("shared page", div(), content, cx);
         let back =
             large_button("back", "Back", false).on_click(Self::act(cx, Self::close_directory));
@@ -464,16 +514,16 @@ impl Station {
             .child(self.with_foot(list, [back], cx))
     }
 
-    /// The button beside a radio of the list and what is said about it. The one that is tried tells how it goes.
-    pub fn shared_words(&self, radio: &Shared, home: Option<Location>) -> (&'static str, String) {
+    /// The button beside a radio of the list, and what went wrong with the one that is tried.
+    pub fn shared_attempt(&self, radio: &Shared) -> (&'static str, Option<String>) {
         let tried = self
             .phone
             .connecting
             .filter(|d| config::is_same(self.address(*d), &radio.address));
         match tried.and_then(|_| self.attempt()) {
-            Some(None) => ("Connecting", radio.about(home)),
-            Some(Some(problem)) => ("Try again", problem),
-            None => ("Connect", radio.about(home)),
+            Some(None) => ("Connecting", None),
+            Some(Some(problem)) => ("Try again", Some(problem)),
+            None => ("Connect", None),
         }
     }
 

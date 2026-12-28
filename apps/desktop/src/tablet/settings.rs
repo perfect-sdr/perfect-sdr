@@ -8,7 +8,9 @@ use super::*;
 use crate::dialogs::{Item, items};
 use crate::phone::tools::SETTINGS;
 use crate::phone::{NEW, PORT, shown_address};
-use crate::words::{self, prelude::*};
+use crate::shared::Shared;
+use crate::shared::aims::Aim;
+use crate::words::{self, prelude::*, raw};
 use crate::{config, shared, sound_card, themes, usb};
 use perfect_sdr_engine::is_remote;
 
@@ -582,34 +584,84 @@ impl Station {
             .gap(px(tight(10.0)))
             .child(headline("Public radios").flex_1())
             .child(done);
-        let home = self.location();
-        let found = self.shared_radios(self.text(shared::FIND));
-        let rows = found.into_iter().take(shared::MOST).enumerate();
-        let rows: Vec<_> = rows
-            .map(|(i, radio)| {
-                let address = radio.address.clone();
-                let (label, about) = self.shared_words(radio, home);
-                line()
-                    .min_h(px(tight(58.0)))
-                    .child(two_lines(radio.name.clone(), about))
-                    .child(
-                        chip(("connect shared", i), label, false)
-                            .h(px(tight(44.0)))
-                            .on_click(Self::act(cx, move |s| s.connect_shared(&address))),
-                    )
-            })
+        let aim = self.directory.aim;
+        let aims = Aim::ALL.map(|a| {
+            chip(a.label(), a.label(), a == aim)
+                .on_click(Self::act(cx, move |s| s.directory.aim = a))
+        });
+        let near = self.directory.by_distance;
+        let order = [("Best first", false), ("Nearest first", true)].map(|(label, by_distance)| {
+            chip(label, label, near == by_distance).on_click(Self::act(cx, move |s| {
+                s.directory.by_distance = by_distance
+            }))
+        });
+        let found = self.shared_radios(self.text(shared::FIND), aim);
+        let nothing =
+            found.is_empty() && !self.directory.is_loading() && self.directory.problem.is_none();
+        let cards = found.into_iter().take(shared::MOST).enumerate();
+        let cards: Vec<_> = cards
+            .map(|(i, radio)| self.shared_card(i, radio, cx))
             .collect();
         column()
             .child(head)
-            .child(dim(shared::ABOUT))
-            .child(self.named_field(
-                "Look for",
-                shared::FIND,
-                "A frequency in MHz, a word or a grid square",
-                cx,
-            ))
+            .child(wrap(aims))
+            .child(aim.about())
+            .child(
+                row()
+                    .flex_none()
+                    .items_end()
+                    .gap(px(tight(10.0)))
+                    .child(
+                        self.named_field(
+                            "Look for",
+                            shared::FIND,
+                            "A frequency in MHz, a word or a grid square",
+                            cx,
+                        )
+                        .flex_1()
+                        .min_w_0(),
+                    )
+                    .children(order),
+            )
             .child(above(self.directory_words()))
-            .child(column().children(rows))
+            .children(nothing.then(|| div().child(aim.nothing())))
+            .child(column().gap(px(tight(10.0))).children(cards))
+            .child(dim(shared::ABOUT).text_size(px(small())))
+    }
+
+    /// A public radio with everything that helps to choose.
+    fn shared_card(&self, index: usize, radio: &Shared, cx: &mut Context<Self>) -> Div {
+        let (address, aim) = (radio.address.clone(), self.directory.aim);
+        let (label, problem) = self.shared_attempt(radio);
+        let is_best = index == 0 && aim != Aim::All && !self.directory.by_distance;
+        let lit = if is_best { MAIN } else { Lit::No };
+        let facts = self.shared_facts(radio);
+        let across = if self.window.0 < wide(900.0) { 2 } else { 3 };
+        let facts = facts.into_iter().enumerate().map(|(n, (name, value))| {
+            column()
+                .id(("shared fact", 100 * index + n))
+                .child(dim(name).text_size(px(small())))
+                .child(div().w_full().truncate().child(value))
+        });
+        card()
+            .flex_none()
+            .child(
+                row()
+                    .gap(px(tight(12.0)))
+                    .child(
+                        bold(raw(&radio.name))
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .text_color(rgb(hue().text_strong)),
+                    )
+                    .child(
+                        chip(("connect shared", index), label, lit)
+                            .on_click(Self::act(cx, move |s| s.connect_shared_for(&address, aim))),
+                    ),
+            )
+            .children(problem.map(|p| div().text_color(rgb(hue().transmit_text)).child(p)))
+            .child(columns_apart(across, 16.0, facts.collect::<Vec<_>>()))
     }
 
     // Appearance

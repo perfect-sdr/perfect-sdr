@@ -398,7 +398,7 @@ fn tail(text: &str, letters: usize) -> String {
 #[derive(Default)]
 pub struct Desk {
     /// Whether the Digital screen was open after the Listen screen, so that its receiver is the one that is read.
-    on_own_screen: bool,
+    pub on_own_screen: bool,
     /// The pictures that came between the text, by the number of their reader.
     between: HashMap<u64, pictures::Between>,
     /// The signal that was clicked: its distance from the dial, for a receiver in a mode.

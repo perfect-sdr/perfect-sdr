@@ -21,7 +21,7 @@ mod hackrf;
 mod hermes;
 mod iio;
 pub mod iq;
-mod kiwi;
+pub mod kiwi;
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 mod level;
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]

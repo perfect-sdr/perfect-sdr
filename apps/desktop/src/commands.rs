@@ -64,6 +64,7 @@ use crate::qo100::{self, Kind};
 use crate::records::{Contact, Memory};
 use crate::sat::{maps, together};
 use crate::scan;
+use crate::shared::aims::Aim;
 use crate::sound;
 use crate::sound_card;
 use crate::station::*;
@@ -185,6 +186,12 @@ const TOOLS: &[Tool] = &[
                 "password",
                 "string",
                 "For connect: the password of a remote station. Only needed the first time",
+            ),
+            (
+                "for",
+                "string",
+                "For connect with a radio of public_radios: what to hear with it, named as there. When it answers, the app \
+                 opens the right screen and tunes it",
             ),
             (
                 "gain",
@@ -650,8 +657,8 @@ const TOOLS: &[Tool] = &[
     tool(
         "public_radios",
         true,
-        "Radios that people everywhere share through SpyServer, with address, range, place and free places; the near ones \
-         with a free place come first. The list comes from airspy.com. If loading is true, ask again in a second. Connect \
+        "Radios that people everywhere share through SpyServer and KiwiSDR, with address, range, place and free places; the \
+         best ones with a free place come first. The lists come from airspy.com and rx.linkfanel.net. If loading is true, ask again in a second. Connect \
          one with radio. Some do not answer. Their owners block programs that try many in a row, so only connect to one \
          that the user wants to hear.",
         &[
@@ -660,6 +667,12 @@ const TOOLS: &[Tool] = &[
                 "string",
                 "Only those that fit all these words. A number is a frequency in MHz, others are looked for in the name, \
                  the antenna, the receiver, the grid square and the address",
+            ),
+            (
+                "for",
+                "string",
+                "Only those that suit it, with the frequency where to begin: QO-100, DX spots, FT8, SSTV, Weather or \
+                 Digital. Default: All",
             ),
             ("count", "integer", "How many at most, default 20"),
         ],
@@ -2613,7 +2626,11 @@ impl Station {
                 self.load_shared();
                 let wanted = given.text("find")?.unwrap_or_default();
                 let count = given.whole("count")?.unwrap_or(20).max(1);
-                return Ok(self.shared_json(&wanted, count));
+                let aim = match given.text("for")? {
+                    Some(name) => find("purpose", &name, Aim::ALL, |a| a.label())?,
+                    None => Aim::All,
+                };
+                return Ok(self.shared_json(&wanted, aim, count));
             }
             "signals" => return self.signals(given),
             "recordings" => return self.recordings_command(given.0),
@@ -3251,13 +3268,17 @@ impl Station {
         let action = given.text("action")?;
         let address = given.text("address")?;
         let password = given.text("password")?;
+        let aim = match given.text("for")? {
+            Some(name) => find("purpose", &name, Aim::ALL, |a| a.label())?,
+            None => Aim::All,
+        };
         if action.as_deref() == Some("connect") {
             let wanted = wanted.ok_or("connect needs a radio")?;
             let before = self.radios.len();
             if password.is_some() && is_remote(&wanted) {
                 // It may be connected already, with a wrong password.
                 self.connect_station(&wanted, password.as_deref())?;
-            } else if self.connected(Some(wanted.clone())).is_ok() {
+            } else if aim == Aim::All && self.connected(Some(wanted.clone())).is_ok() {
                 // Nothing to do.
             } else if let Some(device) = wanted.parse::<usize>().ok().filter(|d| self.offered(*d)) {
                 if DEVICES[device].sample.is_none() && self.address(device).is_empty() {
@@ -3269,7 +3290,7 @@ impl Station {
             } else if is_remote(&wanted) {
                 self.connect_station(&wanted, None)?;
             } else if belongs_to_others(&wanted) {
-                self.connect_shared(&wanted);
+                self.connect_shared_for(&wanted, aim);
             } else if self.is_forbidden_sound_card(&wanted) {
                 return Err(sound_card::NOT_BY_PROGRAMS.into());
             } else if wanted == "usb" || usb::is_address(&wanted) || wanted.contains(':') {

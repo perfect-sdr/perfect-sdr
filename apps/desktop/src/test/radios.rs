@@ -111,7 +111,7 @@ fn web_radio(
     address
 }
 
-fn kiwi() -> String {
+pub(super) fn kiwi() -> String {
     let address = web_radio(
         &["MSG badp=0", "MSG audio_rate=12000 sample_rate=12001.1"],
         512,

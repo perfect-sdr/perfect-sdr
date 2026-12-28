@@ -1461,7 +1461,7 @@ const TEXTS: &[(&str, &str)] = &[
     ),
     (
         "Public radios",
-        "Radios that people everywhere share through SpyServer. Each one can be used by a few listeners at a time. The owner decides what may be tuned and for how long, and sees your internet address. The list comes from airspy.com and is only loaded when you open it.",
+        "Radios that people everywhere share through SpyServer and KiwiSDR. Each one can be used by a few listeners at a time. The owner decides what may be tuned and for how long, and sees your internet address. The lists come from airspy.com and rx.linkfanel.net and are only loaded when you open the page.",
     ),
     (
         "Add satellite",

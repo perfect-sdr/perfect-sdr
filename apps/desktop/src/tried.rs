@@ -249,7 +249,7 @@ mod tests {
 
     #[test]
     fn knows_which_radios_were_used() {
-        for address in ["usb", "usb:hackrf/1", "kiwi://a:8073", "station://a:7388"] {
+        for address in ["usb", "usb:hackrf/1", "hl2://a", "station://a:7388"] {
             assert!(is_untried_radio(address), "{address}");
         }
         for address in ["", "192.168.1.5:1234", "sdr://a:5555"] {

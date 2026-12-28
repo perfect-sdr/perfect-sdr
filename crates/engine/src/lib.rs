@@ -100,7 +100,7 @@ pub use perfect_sdr_source::shift;
 use perfect_sdr_source::{Control, Reach, SampleStream};
 pub use perfect_sdr_source::{DIRECT_BELOW, Gain, Rate, ReceiverInfo};
 pub use perfect_sdr_source::{
-    WEB_PAGE, belongs_to_others, full_address, scheme, spyserver, station as remote_address,
+    WEB_PAGE, belongs_to_others, full_address, kiwi, scheme, spyserver, station as remote_address,
 };
 pub use pictures::ReceivedPicture;
 use pictures::{Order, Television};
