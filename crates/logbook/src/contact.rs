@@ -195,6 +195,8 @@ pub struct Contact {
 pub const RECORDING: &str = "APP_PERFECTSDR_RECORDING";
 /// The logbook that a contact is in, if there are several. Contacts without it are in the first one.
 pub const LOGBOOK: &str = "APP_PERFECTSDR_LOGBOOK";
+/// The name of the design of its QSL card, if it is not the one that all others have.
+pub const CARD_DESIGN: &str = "APP_PERFECTSDR_CARD_DESIGN";
 
 impl Contact {
     pub fn get(&self, name: &str) -> &str {

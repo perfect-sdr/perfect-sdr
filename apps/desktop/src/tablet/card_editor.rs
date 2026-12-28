@@ -7,7 +7,7 @@ use gpui::{AnyElement, Bounds, Context, Div, MouseButton, MouseDownEvent, canvas
 
 use super::*;
 use crate::card::{Align, Art, Design, FONTS, Kind, Part, Ramp, Shelf, Text};
-use crate::cards::{COLOR, DESIGN, NAME, OWN, WORDS, paints, part_name};
+use crate::cards::{COLOR, NAME, OWN, WORDS, paints, part_name};
 use crate::records::FileWish;
 
 /// Colors to begin with, beside those that are on the card already.
@@ -251,12 +251,10 @@ impl Station {
             )
     }
 
-    /// The names of all designs, and the way to the editor.
+    /// The designs for the selected contact, and the way to the editor.
     pub(super) fn design_chips(&self, cx: &mut Context<Self>) -> Div {
-        let chosen = self.card_design();
-        let names = Self::entries(DESIGN).into_iter().map(|name| {
-            chip(name, name, name == chosen.name)
-                .on_click(Self::act(cx, move |s| s.choose_card(name)))
+        let names = self.card_choices().into_iter().map(|(label, on, name)| {
+            chip(label, label, on).on_click(Self::act(cx, move |s| s.choose_card_here(name)))
         });
         let names: Vec<_> = names.collect();
         let edit = chip("edit card", "", false)

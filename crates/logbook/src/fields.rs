@@ -278,6 +278,7 @@ pub fn label(name: &str) -> String {
     match name {
         crate::LOGBOOK => return "Logbook".into(),
         crate::RECORDING => return "Recording".into(),
+        crate::CARD_DESIGN => return "Card design".into(),
         _ => {}
     }
     let words = name.replace('_', " ").to_lowercase();

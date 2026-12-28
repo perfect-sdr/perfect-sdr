@@ -255,3 +255,45 @@ fn a_child_presses_everything_among_the_designs(cx: &mut TestAppContext) {
         }
     }
 }
+
+/// A design that is chosen at a contact is for this one alone.
+#[gpui::test]
+fn a_contact_has_a_design_of_its_own(cx: &mut TestAppContext) {
+    let mut app = Running::start(cx, Device::Computer);
+    for call in ["Q1ABC", "Q2ABC"] {
+        app.call("log_contact", json!({"call": call}));
+    }
+    app.call("show", json!({"screen": "Logbook"}));
+    let designs = |s: &mut crate::station::Station| {
+        ["Q1ABC", "Q2ABC"].map(|call| {
+            let contact = s.contacts.iter().find(|c| c.call == call).unwrap();
+            s.design_of(contact).name.clone()
+        })
+    };
+    app.look(|s| {
+        s.contact = s.contacts.iter().position(|c| c.call == "Q1ABC").unwrap();
+        assert!(s.card_choices()[0].1);
+        s.choose_card_here("Morse");
+        assert_eq!(designs(s), ["Morse", "Letterpress"]);
+        assert_eq!(s.option(DESIGN), "Letterpress");
+
+        // The copy that the first change makes is for this contact, and so is its new name.
+        s.open_card_editor();
+        s.add_text("73");
+        assert_eq!(designs(s), ["My morse", "Letterpress"]);
+        s.rename_design("Dostlar için").unwrap();
+        s.close_card_editor();
+        assert_eq!(designs(s), ["Dostlar için", "Letterpress"]);
+
+        // All others follow the general one.
+        s.choose_card("Photo");
+        assert_eq!(designs(s), ["Dostlar için", "Photo"]);
+        s.delete_design("Dostlar için").unwrap();
+        assert_eq!(designs(s), ["Photo", "Photo"]);
+    });
+    let id = app.look(|s| s.contacts[s.contact].id.clone());
+    app.call("contact", json!({"id": id, "card_design": "satellite"}));
+    assert_eq!(app.look(designs), ["Satellite", "Photo"]);
+    app.call("contact", json!({"id": id, "card_design": ""}));
+    assert_eq!(app.look(designs), ["Photo", "Photo"]);
+}

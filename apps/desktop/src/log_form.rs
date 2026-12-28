@@ -98,7 +98,8 @@ impl Station {
     pub fn fill_groups(&mut self, entry: &Entry) {
         self.empty_groups();
         for (name, value) in &entry.fields {
-            let ours = [perfect_sdr_logbook::LOGBOOK, perfect_sdr_logbook::RECORDING];
+            use perfect_sdr_logbook::{CARD_DESIGN, LOGBOOK, RECORDING};
+            let ours = [LOGBOOK, RECORDING, CARD_DESIGN];
             if ABOVE.contains(&name.as_str()) || ours.contains(&name.as_str()) {
                 continue;
             }

@@ -95,6 +95,8 @@ pub struct Cards {
     pub shelf: Shelf,
     /// The card design on which the editor works. It can be another one than that of the cards in the logbook.
     pub edited: Option<String>,
+    /// Id of the contact whose own design that is. A copy of it is for this contact alone.
+    edited_for: Option<String>,
     /// The screen shows with what a new design can begin.
     pub starting: bool,
     /// Id of the own callsign with which the screen shows the designs, if not with the one in use.
@@ -217,6 +219,33 @@ impl Station {
         Shelf::Cards.find(self.option(DESIGN))
     }
 
+    /// The design of the card for this contact: its own, or else the one of all others. A design can be missing here
+    /// because it is only on another device.
+    pub fn design_of(&self, c: &Contact) -> Arc<Design> {
+        let mut own = Shelf::Cards.designs().into_iter();
+        let own = own.find(|d| !c.design.is_empty() && d.name == c.design);
+        own.unwrap_or_else(|| self.card_design())
+    }
+
+    /// What can be chosen for the card of the selected contact: the label, whether it is chosen, and the name of the
+    /// design, which is empty for the one of all others.
+    pub fn card_choices(&self) -> Vec<(&'static str, bool, &'static str)> {
+        let contact = self.contacts.get(self.contact);
+        let own = contact.map_or("", |c| c.design.as_str());
+        let names = Self::entries(DESIGN);
+        let own = if names.contains(&own) { own } else { "" };
+        let all = names.iter().map(|name| (*name, *name == own, *name));
+        std::iter::once(("General design", own.is_empty(), ""))
+            .chain(all)
+            .collect()
+    }
+
+    pub fn choose_card_here(&mut self, name: &str) {
+        if let Some(id) = self.contacts.get(self.contact).map(|c| c.id.clone()) {
+            self.choose_card_of(&id, name);
+        }
+    }
+
     /// The option with the design that is used of this kind.
     fn design_option(shelf: Shelf) -> &'static str {
         match shelf {
@@ -287,7 +316,7 @@ impl Station {
 
     pub fn card_picture(&self, c: &Contact) -> Div {
         let width = self.extent(Border::Card) - 24.0;
-        self.card_in(&self.card_design(), width, c)
+        self.card_in(&self.design_of(c), width, c)
     }
 
     /// The card in this design, so many pixels wide.
@@ -414,8 +443,16 @@ impl Station {
         cards.redo.clear();
     }
 
-    /// Opens the editor for the design that the cards have.
+    /// Opens the editor for the design of the selected contact, or for the one of all cards.
     pub fn open_card_editor(&mut self) {
+        let contact = self.card_contact();
+        let design = self.design_of(&contact);
+        self.edit_design(&design.name);
+        self.cards.edited_for = Some(contact.id).filter(|_| contact.design == design.name);
+    }
+
+    /// Opens the editor for the design that all cards have which have none of their own.
+    pub fn edit_general_design(&mut self) {
         let name = self.card_design().name.clone();
         self.edit_design(&name);
     }
@@ -426,6 +463,7 @@ impl Station {
         self.leave_design();
         self.cards.starting = false;
         self.cards.edited = Some(name.into());
+        self.cards.edited_for = None;
         self.open_editor(Shelf::Cards);
     }
 
@@ -476,6 +514,7 @@ impl Station {
         self.save_design();
         self.cards.open = false;
         self.cards.edited = None;
+        self.cards.edited_for = None;
         self.cards.selected = None;
         self.cards.grab = None;
         self.editing = None;
@@ -633,7 +672,18 @@ impl Station {
     fn goes_on_as(&mut self, old: &str, new: &str) {
         let shelf = self.cards.shelf;
         let option = Self::design_option(shelf);
-        if shelf.find(self.option(option)).name == old {
+        let is_copy = shelf.built_in().iter().any(|d| d.name == old);
+        let one = self.cards.edited_for.clone();
+        let one = one.filter(|_| is_copy && shelf == Shelf::Cards);
+        if shelf == Shelf::Cards && !is_copy {
+            let result = self.rename_card_of_contacts(old, new);
+            if result.is_err() {
+                self.tell(result.map(|()| String::new()));
+            }
+        }
+        if let Some(id) = one {
+            self.choose_card_of(&id, new);
+        } else if shelf.find(self.option(option)).name == old {
             self.options.insert(option, themes::keep(new));
             self.unsaved = true;
         }

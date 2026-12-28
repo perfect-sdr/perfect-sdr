@@ -660,7 +660,8 @@ go to `Perfect SDR` in your documents folder. Everything else is in the folder f
 **QSL cards** in the menu (on a phone under Tools) shows the designs of the cards. Five come with the app: Letterpress, Great circle
 map, Photo, Morse and Satellite. **New design** begins with one of them or almost empty, and **Edit** opens an editor in which you move
 and change everything, and add texts, pictures and details of the contact. With several callsigns you see the designs with each of
-them. A design is an open text file: see [cards/README.md](cards/README.md).
+them. The general design is for all contacts; in the logbook you can choose another one for a single contact. A design is an open
+text file: see [cards/README.md](cards/README.md).
 
 What is done with the cards of your contacts is in the logbook, under **Cards**. Choose contacts there, or take all that still need a
 card: **Save as pictures** makes pictures, **Print** puts them into a PDF file, four in real size (14 by 9 cm) on an A4 page, and opens it

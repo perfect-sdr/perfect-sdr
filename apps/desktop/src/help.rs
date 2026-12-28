@@ -552,7 +552,7 @@ const TEXTS: &[(&str, &str)] = &[
     ),
     (
         "Card design",
-        "How your QSL cards look. Callsigns and the details of the contact are filled in for you. Edit opens the editor, where you can change everything.",
+        "How your QSL cards look. The general design is for all contacts. In the logbook you can choose another one for a single contact, and it stays with it. Callsigns and the details of the contact are filled in for you.",
     ),
     (
         "Card editor",

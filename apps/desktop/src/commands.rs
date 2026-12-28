@@ -1395,7 +1395,7 @@ const TOOLS: &[Tool] = &[
         "contact",
         false,
         "Changes a contact in the logbook, deletes it, selects it on the screen, or saves its QSL card as a picture \
-         in the design that is chosen (set Card design). Only what is given changes; an empty text clears a field.",
+         in its own design or the general one (set Card design). Only what is given changes; an empty text clears a field.",
         CHANGED_CONTACT,
     ),
     tool(
@@ -1862,6 +1862,11 @@ const CHANGED_CONTACT: &[(&str, &str, &str)] = contact_arguments!(
         "action",
         "string",
         "set (default), delete, select or save_card"
+    ),
+    (
+        "card_design",
+        "string",
+        "For set: the design of the QSL card of this contact alone. Empty: the general one"
     )
 );
 
@@ -3137,6 +3142,17 @@ impl Station {
                 let mut entry = self.entry(&id).ok_or("The contact is gone")?;
                 fill(&mut entry, given)?;
                 self.fill_own(&mut entry, given)?;
+                if let Some(name) = given.text("card_design")? {
+                    let name = match name.trim() {
+                        "" => String::new(),
+                        name => find("card design", name, Shelf::Cards.designs(), |d| {
+                            d.name.as_str()
+                        })?
+                        .name
+                        .clone(),
+                    };
+                    entry.set(perfect_sdr_logbook::CARD_DESIGN, &name);
+                }
                 self.save_entry(&id, entry)?;
                 Ok(json!({"id": id, "contact": self.contact_by_id(&id).map(contact_json)}))
             }
@@ -4078,7 +4094,7 @@ fn contact_json(c: &Contact) -> Value {
     json!({
         "id": c.id, "date": c.date, "time": c.time, "call": c.call, "name": c.name, "band": c.band,
         "mhz": c.mhz, "mode": c.mode, "sent": c.sent, "received": c.received, "grid": c.grid,
-        "satellite": c.satellite, "comment": c.comment, "card": c.card, "own_callsign": c.own,
+        "satellite": c.satellite, "comment": c.comment, "card": c.card, "card_design": c.design, "own_callsign": c.own,
     })
 }
 

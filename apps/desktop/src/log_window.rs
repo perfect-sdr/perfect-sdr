@@ -616,7 +616,7 @@ impl Station {
                         .on_click(Self::act(cx, Self::ask_mark_cards)),
                 ])),
             self.choice_part("Contacts in the list", "Card state", cx),
-            self.choice_part("Card design", crate::cards::DESIGN, cx).child(buttons([button(
+            self.choice_part("General design", crate::cards::DESIGN, cx).child(buttons([button(
                 "card designs",
                 "See and change the designs",
                 false,

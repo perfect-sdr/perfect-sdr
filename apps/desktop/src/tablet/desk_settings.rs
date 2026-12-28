@@ -931,7 +931,7 @@ impl Station {
                     .child(
                         pictured("edit card", "edit", "Edit", false)
                             .flex_none()
-                            .on_click(Self::act(cx, Self::open_card_editor)),
+                            .on_click(Self::act(cx, Self::edit_general_design)),
                     ),
             )
             .child(

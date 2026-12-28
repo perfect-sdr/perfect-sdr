@@ -8,7 +8,6 @@ use gpui::{Context, Div, Stateful, div, px, rgb};
 use perfect_sdr_orbit::Location;
 use perfect_sdr_propagation::way;
 
-use crate::cards::DESIGN;
 use crate::draw::section;
 use crate::own::made_as;
 use crate::records::Contact;
@@ -229,10 +228,8 @@ impl Station {
 
     /// All designs, and the way to the editor.
     fn design_buttons(&self, cx: &mut Context<Self>) -> Div {
-        let chosen = self.card_design();
-        let names = Self::entries(DESIGN).into_iter().map(|name| {
-            button(name, name, name == chosen.name)
-                .on_click(Self::act(cx, move |s| s.choose_card(name)))
+        let names = self.card_choices().into_iter().map(|(label, on, name)| {
+            button(label, label, on).on_click(Self::act(cx, move |s| s.choose_card_here(name)))
         });
         let mut buttons: Vec<_> = names.collect();
         buttons.push(

@@ -28,7 +28,9 @@ use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::Path;
 
-pub use contact::{Activity, Card, Contact, LOGBOOK, ModeGroup, Online, RECORDING, band_of};
+pub use contact::{
+    Activity, CARD_DESIGN, Card, Contact, LOGBOOK, ModeGroup, Online, RECORDING, band_of,
+};
 pub use filter::{Filter, STATES};
 pub use known::Known;
 pub use line::{Line, capital_calls, capitals, is_call};

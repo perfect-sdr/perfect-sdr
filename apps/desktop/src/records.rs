@@ -15,7 +15,8 @@ use std::collections::BTreeMap;
 
 use perfect_sdr_logbook::arrive::Twice;
 use perfect_sdr_logbook::{
-    Card, Contact as Entry, Fields, LOGBOOK, Restore, Store, adif, fields, label, new_id,
+    CARD_DESIGN, Card, Contact as Entry, Fields, LOGBOOK, Restore, Store, adif, fields, label,
+    new_id,
 };
 
 use crate::card::{Design, Facts, Shelf};
@@ -52,6 +53,8 @@ pub struct Contact {
     /// State of the card: "Make card", "Sent", "Received" or "No card".
     pub card: &'static str,
     pub card_sent: bool,
+    /// The name of its own card design. Empty if it has the one of all others.
+    pub design: String,
     pub shortwave: bool,
     pub ssb: bool,
     /// With seconds, so that two contacts in one minute stand in the right order.
@@ -84,6 +87,7 @@ impl Contact {
             comment: text("COMMENT"),
             card: entry.card().label(),
             card_sent: entry.card_sent(),
+            design: text(CARD_DESIGN),
             shortwave: entry.is_shortwave(),
             ssb: entry.is_ssb(),
             moment: format!("{} {}", entry.date(), entry.get("TIME_ON")),
@@ -1707,26 +1711,54 @@ impl Station {
 
     // Cards
 
-    /// Folder and name for the picture of a card, and what is needed to draw it.
-    fn card_job(&self) -> Result<(PathBuf, Arc<Design>), String> {
+    /// The folder for the pictures of cards, if there can be cards.
+    fn card_job(&self) -> Result<PathBuf, String> {
         if self.text("Callsign").trim().is_empty() {
             return Err("Enter your callsign first".into());
         }
-        Ok((files::folder(Folder::Pictures)?, self.card_design()))
+        files::folder(Folder::Pictures)
     }
 
-    fn with_facts(&self, contacts: Vec<Contact>) -> Vec<(Contact, Facts)> {
+    fn with_facts(&self, contacts: Vec<Contact>) -> Vec<(Contact, Arc<Design>, Facts)> {
         let facts = |c: Contact| {
-            let facts = self.card_facts(&c);
-            (c, facts)
+            let (design, facts) = (self.design_of(&c), self.card_facts(&c));
+            (c, design, facts)
         };
         contacts.into_iter().map(facts).collect()
     }
 
+    /// Gives this contact a card design of its own, or with an empty name the one of all others.
+    pub fn choose_card_of(&mut self, id: &str, name: &str) {
+        self.alter(id, |c, _| c.set(CARD_DESIGN, name));
+    }
+
+    /// A card design has another name. The contacts that have it as their own go on with it.
+    pub fn rename_card_of_contacts(&mut self, old: &str, new: &str) -> Result<(), String> {
+        let with = self.contacts.iter().filter(|c| c.design == old);
+        let changed: Vec<_> = with
+            .filter_map(|c| {
+                let mut entry = self.entry(&c.id)?;
+                entry.set(CARD_DESIGN, new);
+                Some((c.id.clone(), entry.fields))
+            })
+            .collect();
+        if changed.is_empty() {
+            return Ok(());
+        }
+        change(&mut self.records.contacts, |s| s.put(changed))?;
+        self.list_records();
+        Ok(())
+    }
+
     pub fn save_card(&mut self, id: &str) -> Result<PathBuf, String> {
-        let (folder, design) = self.card_job()?;
+        let folder = self.card_job()?;
         let contact = self.contact_by_id(id).ok_or("There is no such contact")?;
-        write_card(&folder, &design, &self.card_facts(contact), contact)
+        write_card(
+            &folder,
+            &self.design_of(contact),
+            &self.card_facts(contact),
+            contact,
+        )
     }
 
     pub fn save_selected_card(&mut self) {
@@ -1826,14 +1858,14 @@ impl Station {
 
     /// Draws all waiting cards beside the window, which goes on.
     pub fn save_cards(&mut self, cx: &mut Context<Self>) -> Result<String, String> {
-        let (folder, design) = self.card_job()?;
+        let folder = self.card_job()?;
         let contacts = self.with_facts(self.waiting_cards()?);
         let what = format!("{} in {}", plural(contacts.len(), "card"), folder.display());
         let done = format!("Saved {what}");
         let work = cx.background_executor().spawn(async move {
-            contacts
-                .iter()
-                .try_for_each(|(c, facts)| write_card(&folder, &design, facts, c).map(|_| ()))
+            contacts.iter().try_for_each(|(c, design, facts)| {
+                write_card(&folder, design, facts, c).map(|_| ())
+            })
         });
         cx.spawn(async move |this, cx| {
             let result = work.await.map(|()| done);
@@ -1867,7 +1899,7 @@ impl Station {
         contacts: Vec<Contact>,
         cx: &mut Context<Self>,
     ) -> Result<String, String> {
-        let (_, design) = self.card_job()?;
+        self.card_job()?;
         // In the order in which a bureau wants them.
         let entries: Vec<Entry> = contacts
             .iter()
@@ -1884,7 +1916,7 @@ impl Station {
         let work = cx.background_executor().spawn(async move {
             let cards = contacts
                 .iter()
-                .map(|(_, facts)| design.png(facts))
+                .map(|(_, design, facts)| design.png(facts))
                 .collect::<Result<Vec<_>, _>>()?;
             perfect_sdr_logbook::write_safely(&file, &print::pdf(&cards)?)
                 .map_err(|e| format!("Cannot write {}: {e}", file.display()))

@@ -10,7 +10,6 @@ use perfect_sdr_propagation::way;
 
 use super::Page;
 use super::kit::*;
-use crate::cards::DESIGN;
 use crate::chart::NIGHT;
 use crate::own::{LOGGED_AS, OF_CONTACT};
 use crate::reader::Rows;
@@ -590,10 +589,8 @@ impl Station {
         // The card is drawn 12 pixels away from each side.
         let width = area.0.min(520.0).min(area.1 * 1.3);
         let card = self.within_area(inside, (width, width * 2.0), |s| s.card_picture(&c));
-        let chosen = self.card_design();
-        let designs = Self::entries(DESIGN).into_iter().map(|name| {
-            chip(name, name, name == chosen.name)
-                .on_click(Self::act(cx, move |s| s.choose_card(name)))
+        let designs = self.card_choices().into_iter().map(|(label, on, name)| {
+            chip(label, label, on).on_click(Self::act(cx, move |s| s.choose_card_here(name)))
         });
         let mut designs: Vec<_> = designs.collect();
         // In front, because the others do not fit beside each other.
