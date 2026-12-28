@@ -12,7 +12,7 @@ use crate::station::{Screen, Slider};
 
 impl Running {
     /// Presses a key and lets it go.
-    fn tap(&mut self, key: &'static str) {
+    pub(super) fn tap(&mut self, key: &'static str) {
         self.cx.simulate_keystrokes(key);
         let keystroke = Keystroke::parse(key).unwrap();
         self.cx.update(|window, cx| {

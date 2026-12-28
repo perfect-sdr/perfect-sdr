@@ -14,12 +14,14 @@ use std::time::{Duration, Instant};
 
 use perfect_sdr_engine::{Format, SAMPLE_RATES, SendInfo};
 use perfect_sdr_remote::{
-    About, Encoder, Link, Message, Mouth, Order, PlanChannel, Quality, RadioName, Report, Share,
-    State, Steer, View, Wanted,
+    About, Band, Encoder, Link, Message, Mouth, Order, PlanChannel, Quality, RadioName, Report,
+    Rights, Share, State, Steer, View, Wanted,
 };
 
 use crate::lock;
 use crate::sending::{Desk, Progress};
+use crate::sky::Flight;
+use crate::users::Users;
 
 /// Time between two looks at everything.
 const TURN: Duration = Duration::from_millis(20);
@@ -55,6 +57,8 @@ pub struct Take {
     pub sound: bool,
     /// The whole band.
     pub raw: bool,
+    /// The satellite that sends it.
+    pub flight: Option<Flight>,
 }
 
 /// How a [`Take`] goes.
@@ -87,6 +91,10 @@ pub trait Radio {
     fn listen(&mut self) {}
     /// The sound for this guest since the last time.
     fn hear(&mut self, who: Who) -> Heard;
+    /// The raw signal since the last time, if somebody wants it.
+    fn band(&mut self, _on: bool) -> Vec<Band> {
+        Vec::new()
+    }
     /// The pictures of the band since the last time.
     fn views(&mut self) -> Vec<View>;
     /// What it can send with, if it can now.
@@ -130,6 +138,7 @@ impl Room {
     pub fn open(
         name: RadioName,
         may_send: Arc<AtomicBool>,
+        users: Arc<Users>,
         radio: impl FnOnce() -> Box<dyn Radio> + Send + 'static,
     ) -> Self {
         let board = Arc::new(Board {
@@ -150,6 +159,8 @@ impl Room {
                     board: inside,
                     takes: Vec::new(),
                     may_send,
+                    changes: users.changes(),
+                    users,
                     guests: Vec::new(),
                     next: 1,
                     holder: None,
@@ -208,6 +219,9 @@ struct Guest {
     who: Who,
     device: u64,
     name: String,
+    /// Empty is the owner.
+    user: String,
+    rights: Rights,
     mouth: Mouth,
     messages: Receiver<Message>,
     encoder: Encoder,
@@ -221,6 +235,10 @@ struct Guest {
     told: Option<(State, Instant)>,
     /// When the last picture was sent.
     seen: Instant,
+    /// Whether the app runs on this computer.
+    is_here: bool,
+    /// It gets the raw signal instead of sound and pictures.
+    band: bool,
     desk: Desk,
 }
 
@@ -234,7 +252,7 @@ struct Said {
 
 impl Guest {
     fn new(who: Who, mut link: Link, about: About) -> Self {
-        let mouth = link.mouth();
+        let (mouth, is_here) = (link.mouth(), link.is_here());
         let (sender, messages) = sync_channel(64);
         std::thread::spawn(move || {
             while let Ok(message) = link.hear() {
@@ -247,10 +265,13 @@ impl Guest {
         Self {
             who,
             device: about.device,
-            name: match about.name.trim() {
-                "" => "A device without a name".into(),
-                name => name.into(),
+            name: match (about.user.as_str(), about.name.trim()) {
+                ("", "") => "A device without a name".into(),
+                ("", name) => name.into(),
+                (user, _) => user.into(),
             },
+            user: about.user,
+            rights: about.rights,
             mouth,
             messages,
             encoder: Encoder::new(quality, perfect_sdr_dsp::Mode::Nfm),
@@ -260,6 +281,8 @@ impl Guest {
             refused: 0,
             told: None,
             seen: Instant::now(),
+            is_here,
+            band: false,
             desk: Desk::default(),
         }
     }
@@ -346,6 +369,9 @@ struct Party {
     /// What is recorded.
     takes: Vec<Take>,
     may_send: Arc<AtomicBool>,
+    users: Arc<Users>,
+    /// How often they had changed when the rights of the guests were looked up.
+    changes: u64,
     /// In the order in which they have come.
     guests: Vec<Guest>,
     next: Who,
@@ -396,7 +422,7 @@ impl Party {
         log::info!("{} is connected", guest.name);
         self.guests.push(guest);
         // Older apps do not know that somebody else may hold the band.
-        if held || !about.shares || self.holder.is_none() {
+        if about.rights.tunes && (held || !about.shares || self.holder.is_none()) {
             self.holder = Some(who);
         }
         if self.guests.len() == 1 {
@@ -411,7 +437,7 @@ impl Party {
         guest.desk.leave(self.radio.as_mut());
         self.radio.forget(guest.who);
         if self.holder == Some(guest.who) {
-            self.holder = self.guests.first().map(|g| g.who);
+            self.holder = self.next_holder();
         }
         match why {
             Some(why) => {
@@ -423,11 +449,41 @@ impl Party {
         self.show_names();
     }
 
+    /// Who is there the longest and may move the band.
+    fn next_holder(&self) -> Option<Who> {
+        self.guests.iter().find(|g| g.rights.tunes).map(|g| g.who)
+    }
+
+    /// The owner has changed who may what.
+    fn follow_users(&mut self) {
+        let changes = self.users.changes();
+        if changes == self.changes {
+            return;
+        }
+        self.changes = changes;
+        for place in (0..self.guests.len()).rev() {
+            match self.users.rights(&self.guests[place].user) {
+                Some(rights) => self.guests[place].rights = rights,
+                None => {
+                    self.dismiss(place, Some("Your access to this station has ended"));
+                    if self.guests.is_empty() && self.takes.is_empty() {
+                        self.left = Some(Instant::now());
+                    }
+                }
+            }
+        }
+        let holds = |g: &Guest| Some(g.who) == self.holder && g.rights.tunes;
+        if !self.guests.iter().any(holds) {
+            self.holder = self.next_holder();
+        }
+    }
+
     fn show_names(&self) {
         *lock(&self.board.guests) = self.guests.iter().map(|g| g.name.clone()).collect();
     }
 
     fn turn(&mut self) {
+        self.follow_users();
         let allowed = self.may_send.load(Ordering::Relaxed);
         for place in (0..self.guests.len()).rev() {
             let said = self.guests[place].said();
@@ -446,6 +502,7 @@ impl Party {
         *lock(&self.board.taken) = self.radio.taken();
         *lock(&self.board.width) = self.radio.width();
         let views = self.radio.views();
+        let bands = self.radio.band(self.guests.iter().any(|g| g.band));
         let bins = self.guests.iter().map(|g| g.bins).max().unwrap_or(0);
         if bins != self.bins && bins > 0 {
             self.bins = bins;
@@ -459,11 +516,20 @@ impl Party {
             false => t.name.clone(),
         });
         for guest in &mut self.guests {
-            guest.hear(self.radio.hear(guest.who));
-            if let Some(view) = views.last() {
-                guest.see(view);
+            let heard = self.radio.hear(guest.who);
+            if guest.band {
+                for band in &bands {
+                    guest.mouth.say(Message::Band(band.clone()));
+                }
+            } else {
+                guest.hear(heard);
+                if let Some(view) = views.last() {
+                    guest.see(view);
+                }
             }
-            let sender = guest.desk.follow(self.radio.as_mut(), allowed);
+            let sender = guest
+                .desk
+                .follow(self.radio.as_mut(), allowed && guest.rights.transmits);
             let Some(mut state) = self.radio.state(guest.who) else {
                 continue;
             };
@@ -474,6 +540,7 @@ impl Party {
                 }
             }
             state.sender = sender;
+            state.band &= guest.is_here;
             state.share = Some(Share {
                 holds: Some(guest.who) == self.holder,
                 holder: holder.clone(),
@@ -518,11 +585,12 @@ impl Party {
         let busy = (self.guests.iter().enumerate())
             .any(|(other, guest)| other != place && guest.desk.is_sending());
         let guest = &mut self.guests[place];
+        let allowed = allowed && guest.rights.transmits;
         for message in said.about_sending {
             guest.desk.take(message, self.radio.as_mut(), allowed, busy);
         }
         let mut wanted = said.wanted;
-        if said.takes && self.holder != Some(guest.who) {
+        if said.takes && guest.rights.tunes && self.holder != Some(guest.who) {
             log::info!("{} moves the band now", guest.name);
             self.holder = Some(guest.who);
             // What was refused before is possible now.
@@ -530,7 +598,11 @@ impl Party {
         }
         let Some(wanted) = wanted else { return };
         guest.quality = wanted.quality;
-        guest.bins = wanted.bins.min(wanted.quality.picture().0);
+        guest.band = wanted.band && guest.is_here;
+        guest.bins = match guest.band {
+            true => 0,
+            false => wanted.bins.min(wanted.quality.picture().0),
+        };
         if !guest.encoder.fits(wanted.quality, wanted.mode) {
             guest.encoder = Encoder::new(wanted.quality, wanted.mode);
         }

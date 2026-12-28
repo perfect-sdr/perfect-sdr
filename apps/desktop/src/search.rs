@@ -23,7 +23,9 @@ use serde_json::{Value, json};
 
 use crate::choice::At;
 use crate::commands::{SLIDERS, switches};
+use crate::country_data::SHOWN as COUNTRIES;
 use crate::dialogs::{Item, PAGES, items};
+use crate::ft8::needed::NEEDED;
 use crate::help;
 use crate::own;
 use crate::panels::CHOICES;
@@ -407,7 +409,7 @@ impl Station {
     }
 
     /// What has no button in the ribbon.
-    fn others(&self) -> Vec<Function> {
+    pub fn others(&self) -> Vec<Function> {
         let mut all = Vec::new();
         for screen in Screen::ALL {
             all.push(Function::new(
@@ -441,16 +443,54 @@ impl Station {
         }
 
         // Things to do that are only beside a list, in a menu or on a key.
-        let more: [Extra; 25] = [
-            ("Look up callsign", "Awards", "Look up", |s| {
+        let awards: [Extra; 6] = [
+            ("Table of countries", "Awards", "Awards tab", |s| {
+                s.set_option(crate::awards::VIEW, crate::awards::COUNTRIES);
                 s.show(Screen::Awards);
-                s.edit(crate::lookup::FIND);
             }),
+            ("Own awards", "Awards", "Own awards", |s| {
+                s.set_option(crate::awards::VIEW, crate::awards::OWN);
+                s.show(Screen::Awards);
+            }),
+            ("New award", "Awards", "Own awards", |s| {
+                s.show_award_form();
+            }),
+            ("Awards by band and mode", "Awards", "Award part", |s| {
+                s.show_award_part(crate::award_lists::MATRIX);
+            }),
+            (
+                "Countries that need a QSL card",
+                "Awards",
+                "Award lines",
+                |s| {
+                    s.show_award_part(crate::award_lists::LIST);
+                    s.choose_award("dxcc");
+                    s.open_award_number(crate::award_lists::MIXED, crate::award_lists::NEED_QSL);
+                },
+            ),
+            ("Mark contacts for an award", "Awards", "Award marks", |s| {
+                s.show_award_part(crate::award_lists::CONTACTS);
+            }),
+        ];
+        all.extend(
+            awards
+                .into_iter()
+                .map(|(name, place, help, run)| Function::new(name, place, help, Kind::Do, run)),
+        );
+
+        let more: [Extra; 27] = [
+            ("Look up callsign", "Awards", "Look up", Self::open_look_up),
             (
                 "Sample signals",
                 "Recordings",
                 "Sample signals",
                 Self::play_sample,
+            ),
+            (
+                crate::away::PAGE,
+                "Recordings",
+                crate::away::PAGE,
+                Self::show_away,
             ),
             ("Log contact", "Logbook", "Log contact", Self::start_contact),
             ("Talk through QO-100", "Satellites", "Go to", |s| {
@@ -530,6 +570,12 @@ impl Station {
                 Self::show_remote,
             ),
             (
+                crate::manage::PAGE,
+                "Radio",
+                crate::manage::PAGE,
+                Self::show_manage,
+            ),
+            (
                 crate::together::TAKE,
                 "Radio",
                 "Take over the band",
@@ -558,12 +604,65 @@ impl Station {
         all.extend(
             more.map(|(name, group, help, run)| Function::new(name, group, help, Kind::Do, run)),
         );
+        if self.whole_screen {
+            let name = crate::at_station::SHUT_DOWN;
+            all.push(Function::new(
+                name,
+                "Radio",
+                name,
+                Kind::Do,
+                Self::ask_shut_down,
+            ));
+        }
         for name in crate::log_tools::TABS {
             let run = move |s: &mut Self| s.open_log_tab(name);
             let title = format!("Logbook: {name}");
             all.push(Function::new(title, "Logbook", name, Kind::Do, run));
         }
-        let more: [Extra; 7] = [
+        for view in self.log_views() {
+            let title = format!("Contacts: {}", view.name);
+            let run = move |s: &mut Self| {
+                s.show(Screen::Logbook);
+                s.choose_log_view(&view.name);
+            };
+            all.push(Function::new(
+                title,
+                "Logbook",
+                "Views and filter",
+                Kind::Do,
+                run,
+            ));
+        }
+        for layout in self.log_layouts() {
+            let title = format!("Columns of the logbook: {}", layout.name);
+            let run = move |s: &mut Self| {
+                s.show(Screen::Logbook);
+                s.choose_log_layout(&layout.name);
+            };
+            all.push(Function::new(title, "Logbook", "Columns", Kind::Do, run));
+        }
+        let more: [Extra; 10] = [
+            ("Import a logbook", "Logbook", "Import", |s| {
+                s.file_wish = Some(FileWish::Import)
+            }),
+            (
+                "Choose all contacts in the list",
+                "Logbook",
+                "Change several",
+                |s| {
+                    s.show(Screen::Logbook);
+                    s.choose_all_contacts();
+                },
+            ),
+            (
+                "Fill in country and zones",
+                "Logbook",
+                "Change several",
+                |s| {
+                    let result = s.fill_places(&s.chosen_contacts(), false);
+                    s.tell(result);
+                },
+            ),
             ("Start the contest", "Logbook", "Contest log", |s| {
                 let result = s.start_contest();
                 s.tell(result);
@@ -611,6 +710,32 @@ impl Station {
         ];
         all.extend(
             more.map(|(name, group, help, run)| Function::new(name, group, help, Kind::Do, run)),
+        );
+        let lists: [Extra; 4] = [
+            ("Countries of the world", "Awards", COUNTRIES, |s| {
+                s.show_countries(0)
+            }),
+            (
+                "Special callsigns",
+                "Awards",
+                crate::country_data::CALL,
+                |s| s.show_countries(1),
+            ),
+            (
+                "Lists of LoTW, eQSL and Club Log users",
+                "Awards",
+                "Users and members",
+                |s| s.show_countries(2),
+            ),
+            ("What is needed in FT8", "FT8", NEEDED, |s| {
+                s.show(Screen::Ft8);
+                if !s.is_choosing_ft8() {
+                    s.choose_ft8_needed();
+                }
+            }),
+        ];
+        all.extend(
+            lists.map(|(name, group, help, run)| Function::new(name, group, help, Kind::Do, run)),
         );
         for form in crate::log_tools::Form::ALL {
             let name = format!("Save contacts as {}", form.label());
@@ -757,9 +882,25 @@ impl Station {
                             ..choice(name, name, entry, name)
                         }))
                     }
+                    Item::Callbooks => {
+                        all.extend(self.sources_listed().into_iter().map(|(source, on)| {
+                            let verb = if on { "Do not use" } else { "Use" };
+                            let name = format!("{verb} {}", source.label());
+                            let run = move |s: &mut Self| s.switch_source(source);
+                            Function::new(name, &group, crate::lookup::ORDER, Kind::Do, run)
+                        }));
+                    }
+                    Item::CallbookTest => {
+                        let run = move |s: &mut Self| {
+                            s.open_settings(page);
+                            s.edit(crate::lookup::TEST);
+                        };
+                        all.push(Function::new(name, &group, name, Kind::Do, run));
+                    }
                     // The sliders are found among all the others.
                     Item::Heading
                     | Item::Info(_)
+                    | Item::Fact(_)
                     | Item::Slide(_)
                     | Item::Level
                     | Item::Stations

@@ -355,14 +355,14 @@ fn a_sound_of_ones_own_is_kept(cx: &mut TestAppContext) {
     let mut app = Running::start(cx, Device::Computer);
     let file = config::folder().unwrap().join("My horn.wav");
     std::fs::write(&file, crate::mcp::wav(&[[0.5, 0.5]; 4800], 48_000)).unwrap();
-    app.look(|s| s.add_sound(&file).unwrap());
+    app.look(|s| s.add_alarm_sound(&file).unwrap());
     app.look(|s| s.hear_sound(ways::SOUND));
     assert_eq!(
         app.look(|s| s.cluster.alerts.telling.done.clone()),
         ["sound My horn"]
     );
     std::fs::write(&file, "no sound").unwrap();
-    assert!(app.look(|s| s.add_sound(&file)).is_err());
+    assert!(app.look(|s| s.add_alarm_sound(&file)).is_err());
     app.look(|s| s.save());
     let mut app = app.start_again(cx);
     assert_eq!(app.look(|s| s.option(ways::SOUND)), "My horn");

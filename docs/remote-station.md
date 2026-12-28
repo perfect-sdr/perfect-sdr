@@ -45,7 +45,8 @@ The file with the settings explains itself. A station can have several radios, a
   `perfect-sdr-station --sounds` shows what to write into the file. The waterfall is made from the sound, so it is as wide
   as the filter of the transceiver.
 
-Update inside the app does not update this program: replace it with the one from the new download.
+The app does not update this program along with itself. The owner does that [from the app](#keep-it-up-to-date), or replaces it with the one from the new
+download.
 
 ### Several devices at once
 
@@ -60,28 +61,66 @@ takes the band when it connects.
 
 If the station has several radios, they stand below it on the page Remote access once it is connected, each with a button of its own.
 
+### Recording at the station
+
+The station records by itself, also while no app is connected. In the app, open **Recordings** and choose the station instead of this device:
+
+- **Record what I hear** begins at once and goes on until you stop it, also when you close the app.
+- **Plan a recording** begins at a time in UTC: once, daily or weekly. Several frequencies are recorded at once if one radio reaches them together.
+- **Satellites** records every pass of the ones you choose, and follows their Doppler shift. The station loads the orbits by itself. It needs your grid locator, and leaves out passes lower than **Lowest pass** in the settings.
+- **Only when somebody talks** leaves out silence. Each signal becomes a file of its own.
+- Files are played, downloaded, deleted, or marked with a star, so that they are never deleted by themselves.
+- Choose the disk, for example one on USB, and how much space recordings may take. When it is full, the station stops, or deletes the oldest ones.
+
+A recording goes before moving the band: who tunes away while one runs is told about it, and can stop it. What did not work is listed below the files.
+
+### Let others use it
+
+As the owner, open **Remote access** in Settings and press **Manage** beside your station:
+
+- **Who else may use it:** type a name and press Add. The person gets a code such as `Anna/xxxx-xxxx-xxxx-xxxx` and types it
+  where the app asks for the password. Your own password stays with you.
+- Everybody may listen, and tune inside the band that the radio receives. You choose for each person whether they may also **move the
+  band** for all, use the **recordings**, and **transmit**. Transmitting still has to be [allowed at the station](#transmitting) after each start.
+  A change counts at once, and a person who is removed is disconnected.
+- **Welcome text:** everybody reads it who connects, such as which antenna is on it.
+- **Name, receivers and Tailscale** of the station. They count after **Save and restart**, which it refuses while it records.
+- What the station has written down, and **Restart**.
+
+This needs version 0.61 or newer, here and at the station.
+
+### Keep it up to date
+
+In the same place, **Update** has the station install the newest version and start again. While a
+recording runs, or begins in a few minutes, it says so and does nothing. The station only asks GitHub for new versions while you look at this page.
+
+If the station came as a `.deb`, only the administrator may replace it. `sudo perfect-sdr-station --install` sets up a small service for that, which
+takes nothing but the newest version of this project. With an `.rpm`, load and install the new package at the station yourself.
+
 ### Start it with the computer
 
-On Linux with systemd, put this into `~/.config/systemd/user/perfect-sdr-station.service`, with the path of the program:
-
-```ini
-[Unit]
-Description=Remote station of Perfect SDR
-
-[Service]
-ExecStart=/usr/bin/perfect-sdr-station
-Restart=always
-RestartSec=10
-
-[Install]
-WantedBy=default.target
-```
+One command does it on Linux, macOS and Windows, and shows the password:
 
 ```bash
-systemctl --user enable --now perfect-sdr-station
-loginctl enable-linger          # also when nobody is logged in
-journalctl --user -u perfect-sdr-station
+sudo perfect-sdr-station --install      # Linux
+perfect-sdr-station --install           # macOS and Windows, begins after you sign in
 ```
+
+Add `--tailscale` for the way from outside, or `--config FILE` for other settings. On Linux it is a service of systemd that
+runs as you, also when nobody is signed in, and `journalctl -u perfect-sdr-station` shows what it says. `--uninstall` undoes it and
+leaves settings and recordings alone. `perfect-sdr-station --password` shows the password again.
+
+### Plug in a screen
+
+The same computer is also a complete Perfect SDR. Take it along, plug in a screen and a mouse, and the app opens by itself and is
+connected to the station. The station goes on recording meanwhile.
+
+- **Without a desktop**, such as Raspberry Pi OS Lite: the app fills the screen. `--install` sets up the small program
+  [cage](https://github.com/cage-kiosk/cage) for that. Nobody is asked for a password, so whoever plugs in a screen can use the app. **Shut down** in its
+  menu switches the computer off. Unplug the screen, and the app ends.
+- **With a desktop**: the app opens after you have signed in.
+
+`--install --no-screen` leaves this out. `perfect-sdr --at-station` starts the app the same way by hand.
 
 ## In the app
 
@@ -161,13 +200,8 @@ possible at all.
 
 ## On a Raspberry Pi
 
-A Raspberry Pi 4 or 5 with a 64-bit system is enough. Raspberry Pi OS Lite, which has no desktop, is fine.
-
-1. Download the file that ends with `linux-aarch64.deb` from the [releases](https://github.com/perfect-sdr/perfect-sdr/releases) and install it:
-   `sudo apt install ./perfect-sdr-*-linux-aarch64.deb`
-2. Plug in the stick, and start `perfect-sdr-station --tailscale`, or without the option if you do not need it from outside. Write
-   down the password it shows, and sign in on the page.
-3. Stop it with Ctrl+C and let it start with the computer, as [above](#start-it-with-the-computer).
+A Raspberry Pi 4 or 5 or a mini PC is enough, and it need not have a screen. [A radio server on a Raspberry Pi or a mini PC](home-server.md)
+shows it step by step, also what to know when you take it outside.
 
 ## Password and encryption
 
@@ -211,5 +245,5 @@ pictures are left out, so that what you hear does not lag behind. Choose Low the
 
 - A transceiver sends on the frequency it receives on, without split.
 - The raw signal stays at the station: only the sound can be recorded, and scanning, rewinding and measuring see only
-  what is sent.
+  what is sent. The app that opens [on a screen at the station](#plug-in-a-screen) gets all of it.
 - An iPhone or iPad does not list the stations in its network. Type the address there.

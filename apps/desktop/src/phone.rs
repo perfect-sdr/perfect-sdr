@@ -23,11 +23,16 @@ use crate::words::prelude::*;
 
 mod air;
 mod awards;
+mod countries;
 mod ft8;
 pub mod globe;
+mod handhelds;
 pub mod kit;
 mod listen;
 pub mod log;
+mod online;
+mod own_awards;
+mod person;
 mod qsl;
 mod radios;
 mod scan;
@@ -38,8 +43,9 @@ mod spot_alarms;
 mod spot_list;
 mod spot_maps;
 mod spots;
-mod tape;
+pub mod tape;
 pub mod tools;
+mod weather;
 
 use globe::Globe;
 pub use radios::{KINDS, NEW, PORT, shown_address};
@@ -77,7 +83,7 @@ pub struct Phone {
     /// How the sample signals stood that made room for it. They come back if it does not answer.
     instead_of_samples: Option<Layout>,
     /// The contact that has a page now. Its place in the list may change.
-    contact: Option<String>,
+    pub contact: Option<String>,
     satellite_globe: Globe,
     contact_globe: Globe,
     air_globe: Globe,
@@ -132,6 +138,10 @@ enum Page {
     SpotAlarm,
     SpotNodes,
     SpotNode,
+    /// One channel of the handheld radio, its backups, and the rest.
+    HandheldChannel,
+    HandheldBackups,
+    HandheldOptions,
     PictureTune,
     PictureMode,
     /// The spectrum of the radio this screen works with.
@@ -149,7 +159,21 @@ enum Page {
     /// One award, the bands and modes that count, and who is behind a callsign.
     Award,
     AwardOptions,
+    AwardRows,
+    AwardFiles,
+    AwardCredits,
+    OwnAward,
+    OwnForm,
+    /// All countries, one of them, the callsigns that the person knows better, and the lists of users and members.
+    Countries,
+    Country,
+    SpecialCalls,
+    SpecialCall,
+    Members,
     Person,
+    /// One online logbook with its lists, and a card from eQSL.
+    OnlineLog,
+    OnlineCard,
     /// The transceiver, with everything that is in the ribbon on a larger screen.
     Functions,
     Settings,
@@ -172,12 +196,22 @@ impl Page {
             Page::EarlierSpots => "earlier spots",
             Page::SpotAlarm => "spot alarm",
             Page::SpotNode => "spot node",
+            Page::HandheldChannel => "handheld channel",
+            Page::HandheldOptions => "handheld options",
             Page::PictureTune => "picture tune",
             Page::AirBand => "propagation band",
             Page::Recordings => "recordings",
             Page::Plan => "plan",
-            Page::Award => "award lines",
+            Page::Award => "award totals",
+            Page::OwnAward => "own award",
+            Page::OwnForm => "award form",
+            Page::Countries => "country lines",
+            Page::Country => "country",
+            Page::SpecialCalls => "special callsigns",
+            Page::SpecialCall => "special callsign",
+            Page::Members => "members",
             Page::Person => "person",
+            Page::OnlineLog => "online log",
             _ => "",
         }
     }
@@ -243,6 +277,11 @@ impl Tab {
 
 impl Station {
     /// Another screen was opened: it begins with its first page.
+    /// Whether a page lies over the screen.
+    pub fn is_on_phone_page(&self) -> bool {
+        self.phone.page != Page::Home
+    }
+
     pub fn leave_page(&mut self) {
         self.phone.page = Page::Home;
         self.phone.back.clear();
@@ -362,7 +401,7 @@ impl Station {
 
     /// Before a field is typed into: opens the page it is on.
     pub fn show_field(&mut self, field: &str) {
-        if self.phone.on && self.screen == Screen::Logbook && FORM.contains(&field) {
+        if self.phone.on && self.screen == Screen::Logbook && crate::log_form::belongs(field) {
             self.open_page(Page::Edit);
         }
     }
@@ -432,6 +471,11 @@ impl Station {
             true => (width - taken, height),
             false => (width, height - taken),
         };
+        // The settings lie over everything and have their own.
+        let open = self.dialog != Some(Dialog::Settings);
+        let caution = open.then(|| self.caution(cx)).flatten();
+        let room = if open { self.caution_room() } else { 0.0 };
+        let area = (area.0, area.1 - room);
         let page = self.page_content(area, cx);
         // On the page to listen the message lies over the waterfall, not over the buttons.
         let listens = self.phone.page == Page::Home && self.screen == Screen::Receive;
@@ -440,6 +484,7 @@ impl Station {
             .flex_1()
             .min_w_0()
             .min_h_0()
+            .children(caution)
             .child(page)
             .children((!listens).then(|| self.message(cx)).flatten());
         drop(below);
@@ -472,10 +517,13 @@ impl Station {
                 Screen::Logbook => self.log_page(cx),
                 Screen::Cards => self.cards_page(cx),
                 Screen::Awards => self.award_list(cx),
+                Screen::Online => self.online_phone(cx),
                 Screen::Scan => self.scan_page(cx),
                 Screen::Spots => self.spots_page(cx),
+                Screen::Handhelds => self.handhelds_page(cx),
                 Screen::Sstv => self.pictures_page(area, cx),
                 Screen::Ft8 => self.ft8_phone(area, cx),
+                Screen::Weather => self.weather_phone(area, cx),
                 Screen::Transmit => self.test_page(cx),
                 Screen::Propagation => self.air_page(cx),
             },
@@ -495,7 +543,19 @@ impl Station {
             Page::Tools => self.tools_page(cx),
             Page::Award => self.award_page(cx),
             Page::AwardOptions => self.award_options(cx),
+            Page::AwardRows => self.award_rows_page(cx),
+            Page::AwardFiles => self.award_files_page(cx),
+            Page::AwardCredits => self.award_credits_page(cx),
+            Page::OwnAward => self.own_award_page(cx),
+            Page::OwnForm => self.own_award_form(cx),
+            Page::Countries => self.countries_page(cx),
+            Page::Country => self.country_page(cx),
+            Page::SpecialCalls => self.special_page(cx),
+            Page::SpecialCall => self.special_form(cx),
+            Page::Members => self.members_page(cx),
             Page::Person => self.person_page(cx),
+            Page::OnlineLog => self.online_log_page(cx),
+            Page::OnlineCard => self.online_card_page(cx),
             Page::ScanBand => self.scan_band(cx),
             Page::ScanHeard => self.scan_heard(cx),
             Page::ScanRun => self.scan_run(area, cx),
@@ -512,6 +572,9 @@ impl Station {
             Page::SpotAlarm => self.spot_alarm_page(cx),
             Page::SpotNodes => self.spot_nodes_page(cx),
             Page::SpotNode => self.spot_node_page(cx),
+            Page::HandheldChannel => self.handheld_channel_page(cx),
+            Page::HandheldBackups => self.handheld_backups_page(cx),
+            Page::HandheldOptions => self.handheld_options_page(cx),
             Page::PictureTune => self.picture_tune(cx),
             Page::PictureMode => self.picture_mode_page(cx),
             Page::Signal => self.spectrum_page(area, cx),
@@ -577,7 +640,8 @@ impl Station {
         let small = self.editing.is_some();
         match (self.phone.page, self.screen) {
             _ if small => 0.0,
-            (Page::ScanRun, _) | (Page::Home, Screen::Scan | Screen::Sstv | Screen::Ft8) => 66.0,
+            (Page::ScanRun, _)
+            | (Page::Home, Screen::Scan | Screen::Sstv | Screen::Ft8 | Screen::Weather) => 66.0,
             (Page::Home, Screen::Transmit) if self.phone.morse => 66.0,
             (Page::Home, Screen::Transmit) => 84.0,
             (Page::Recordings, _) if self.tape().is_some() => 166.0,
@@ -942,10 +1006,27 @@ mod tests {
             (Screen::Logbook, &log),
             (Screen::Scan, &scan),
             (Screen::Spots, &spots),
+            (
+                Screen::Handhelds,
+                &[HandheldChannel, HandheldBackups, HandheldOptions],
+            ),
             (Screen::Sstv, &[PictureTune, PictureMode]),
             (Screen::Propagation, &air),
             (Screen::Receive, &rest),
-            (Screen::Awards, &[Award, AwardOptions, Person]),
+            (
+                Screen::Awards,
+                &[
+                    Award,
+                    AwardOptions,
+                    AwardRows,
+                    AwardFiles,
+                    AwardCredits,
+                    OwnAward,
+                    OwnForm,
+                    Person,
+                ],
+            ),
+            (Screen::Online, &[OnlineLog, OnlineCard]),
         ];
         let mut app = Running::start(cx, Device::Iphone);
         app.fill();

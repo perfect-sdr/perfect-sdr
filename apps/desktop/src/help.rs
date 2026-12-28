@@ -6,11 +6,15 @@
 const TEXTS: &[(&str, &str)] = &[
     (
         "Awards tab",
-        "What your logbook has of 25 awards: countries, zones, states, squares, islands, parks and summits. The number is what is confirmed. A full box is confirmed, a frame is only worked. Click a line to see the contact.",
+        "What your logbook has of awards: countries, zones, states, squares, islands, parks and summits. The number is what is confirmed. Choose an award to see its totals, and click a number to see what is behind it. Beside the awards there is a table of all countries, and the place for your own awards.",
+    ),
+    (
+        "Online logs tab",
+        "What each online logbook has of your contacts. Choose a service, then a list: what is not there yet, what it refused and why, what is only there, and what is confirmed. Click a contact to see it in the logbook.",
     ),
     (
         "Look up",
-        "Type a callsign to see its country, zones, distance and bearing, and with a callbook also name and place. It also tells whether the country would be new for you.",
+        "Type a callsign to see its country, zones, distance and bearing, and with a callbook also name, address, license and more. It also tells what would be new for you and on which bands you worked the station and its country.",
     ),
     (
         "Award",
@@ -19,19 +23,19 @@ const TEXTS: &[(&str, &str)] = &[
     ("Award band", "Counts only contacts on this band."),
     (
         "Award mode",
-        "Counts only contacts in this kind of mode: voice, Morse or digital.",
+        "Counts only contacts in this kind of mode, voice, Morse or digital, or in a single mode such as FT8.",
     ),
     (
         "Award lines",
-        "Shows everything, or only what is missing, worked but not confirmed, or confirmed.",
+        "Shows everything, or only one part of it. Need QSL is worked and not confirmed. Not submitted is confirmed, and you have not asked for the credit yet.",
     ),
     (
         "Callbook",
         "Who is behind a callsign: where the app asks for name and place, and the lists of countries and awards.",
     ),
     (
-        "Callbook service",
-        "HamQTH is free and needs a key from your profile there. QRZ.com needs your user and password, and their subscription for grids and zones. Without one of them the country file on this device still tells country, zones and direction.",
+        "Callbooks",
+        "Where the app asks who is behind a callsign. Switch on as many as you want and put the best one at the top: the first one that knows something wins, and the next ones fill in what is missing. Click one to see what it needs. The country file is always the last.",
     ),
     (
         "HamQTH key",
@@ -43,24 +47,52 @@ const TEXTS: &[(&str, &str)] = &[
         "The password of your account at QRZ.com. It is kept on this device only and sent only there.",
     ),
     (
-        "Look up while logging",
-        "Asks the callbook as soon as you have typed a callsign for a contact, and fills in name, grid and what awards need. What you typed yourself is never changed.",
+        "QRZCQ user",
+        "Your callsign or user name at QRZCQ.com. Their premium is needed to look up callsigns.",
     ),
     (
-        "Try the callbook",
-        "Looks up your own callsign to see whether the callbook answers.",
+        "QRZCQ password",
+        "The password of your account at QRZCQ.com. It is kept on this device only and sent only there.",
+    ),
+    (
+        "HamCall user",
+        "The user name of your account at HamCall.net.",
+    ),
+    (
+        "HamCall password",
+        "The password of your account at HamCall.net. It is kept on this device only and sent only there.",
+    ),
+    (
+        "Test the callbooks",
+        "Type any callsign to see what every callbook answers, word by word and without your keys and passwords. Without a callsign it takes your own.",
+    ),
+    (
+        "Look up while logging",
+        "Asks the callbooks as soon as you have typed a callsign for a contact, and fills in name, grid, address and what awards need. What you typed yourself is never changed. If this is off, a click on the line that says who it is does the same for one callsign.",
+    ),
+    (
+        "Comment from the last contact",
+        "Writes the comment of your last contact with a callsign into the next one, so that you know what you talked about.",
+    ),
+    (
+        "Pictures of stations",
+        "Loads the picture that somebody has put into a callbook as soon as the card opens. Pictures can be on any server, which then sees your internet address. If this is off, there is a button on the card.",
+    ),
+    (
+        "Lookup card beside lists",
+        "Shows who is behind a callsign beside the DX spots, if the window is wide enough. A click on a spot fills it in. Without it the card opens over the screen.",
+    ),
+    (
+        "Fields to fill in",
+        "Only empty fields leaves everything that is there. All fields replaces what is in the contacts by what the callbooks say, also names and grids that you typed. Everything is saved in a file before.",
     ),
     (
         "Complete the logbook",
-        "Asks the callbook about every contact without a name or grid and fills in what is missing. It asks slowly, because these servers are run by few people. You can go on working meanwhile.",
+        "Asks the callbooks about every contact without a name or grid and fills in what is missing. With all fields it goes through all contacts. A backup is saved before. It asks slowly, because these servers are run by few people. You can go on working meanwhile.",
     ),
     (
         "Country file",
         "Tells the country of every callsign. It is made by AD1C and comes with the app; load the newest one when a rare station shows up in the wrong country.",
-    ),
-    (
-        "Own awards",
-        "Files with awards of your own in the folder awards beside the settings of the app. The explanation of the format is in the source of the app, crates/entity/awards.",
     ),
     (
         "Propagation tab",
@@ -366,7 +398,7 @@ const TEXTS: &[(&str, &str)] = &[
     ),
     (
         "Spectrum window",
-        "Minus and plus change how much of the band you see. Stop pauses only this radio. Maximize shows only this radio. The cross disconnects it. Click in the spectrum to tune.",
+        "Minus and plus change how much of the band you see. Stop pauses only this radio. Maximize shows only this radio. The cross disconnects it. Click in the spectrum or in the waterfall to tune. Drag the selected receiver to another frequency, or drag beside it to move along the band.",
     ),
     (
         "Spectrum menu",
@@ -980,7 +1012,55 @@ const TEXTS: &[(&str, &str)] = &[
     ),
     (
         "Scheduled MHz",
-        "The frequency on the air. Your radio has to reach it.",
+        "The frequency on the air. Your radio has to reach it. For a remote station it may be several with spaces between them.",
+    ),
+    (
+        "Recordings at a station",
+        "What your station at home records by itself, also while no app is connected. Listen to it, fetch it or delete it here.",
+    ),
+    (
+        "Record at the station",
+        "Everything makes one long recording. Only when somebody talks leaves out silence, and each signal becomes a file of its own.",
+    ),
+    (
+        "Most space at the station",
+        "The recordings never take more than this. There is always some space left on the disk for the computer itself.",
+    ),
+    (
+        "Passes at the station",
+        "The station records these satellites each time they pass, and follows their shift. Passes lower than Lowest pass in the settings are left out. It loads the orbits by itself.",
+    ),
+    (
+        "Shut down",
+        "Switches this computer off, so that it can be unplugged. The station finishes its recordings first.",
+    ),
+    (
+        "Manage a station",
+        "Below a station on the page Remote access, its owner sees who else may use it, writes the welcome text, reads what the station has written down, updates it, and starts it again.",
+    ),
+    (
+        "Welcome text of the station",
+        "Everybody reads it who connects to the station, such as which antenna is on it.",
+    ),
+    (
+        "Name of the station",
+        "How the station is called in the apps. It counts after the station has started again.",
+    ),
+    (
+        "Receivers of the station",
+        "all is every receiver on USB, also one that is plugged in later. Otherwise the addresses of the receivers with spaces between them, for example usb:00000001 or sdr://192.168.1.20:5555. The first one is the usual one. The names on USB are shown by perfect-sdr-station --sticks.",
+    ),
+    (
+        "Tailscale at the station",
+        "Reaches the station from everywhere with your own Tailscale account, without opening a port. After the restart a button opens the page to sign in.",
+    ),
+    (
+        "People at the station",
+        "Each person gets a code of their own instead of your password. Everybody may listen, and tune inside the band that is received. You choose if they may also move the band for all, use the recordings, and transmit. Transmitting still has to be allowed at the station itself after each start.",
+    ),
+    (
+        "When the station is full",
+        "Stop records nothing more until there is space. Delete the oldest makes space, but never touches the ones with a star.",
     ),
     (
         "Scheduled mode",
@@ -1264,7 +1344,7 @@ const TEXTS: &[(&str, &str)] = &[
     ),
     (
         "List of weather satellites",
-        "Meteor-M2 4, which sends weather pictures. The app can record them but not draw them.",
+        "Meteor-M2 3 and Meteor-M2 4. The Weather screen draws the pictures they send.",
     ),
     (
         "List of space stations",
@@ -1385,14 +1465,29 @@ pub fn text(key: &str) -> &'static str {
         .chain(crate::cluster::alarms::HELP)
         .chain(crate::cluster::nodes::HELP)
         .chain(crate::cluster::mail::help())
+        .chain(crate::handheld::HELP)
         .chain(crate::ft8::HELP)
+        .chain(crate::ft8::needed::HELP)
+        .chain(crate::members::HELP)
+        .chain(crate::country_data::HELP)
+        .chain(crate::weather::HELP)
         .chain(crate::ft8::send::HELP)
         .chain(crate::online_logs::HELP)
         .chain(crate::log_tools::HELP)
+        .chain(crate::forward::HELP)
+        .chain(crate::log_table::HELP)
+        .chain(crate::log_form::HELP)
+        .chain(crate::books::HELP)
+        .chain(crate::log_sound::HELP)
+        .chain(crate::log_import::HELP)
         .chain(crate::transceiver::HELP)
         .chain(crate::digital::HELP)
         .chain(crate::outgoing::HELP)
-        .chain(crate::sstv_send::HELP);
+        .chain(crate::sstv_send::HELP)
+        .chain(crate::award_lists::HELP)
+        .chain(crate::award_marks::HELP)
+        .chain(crate::award_reports::HELP)
+        .chain(crate::own_awards::HELP);
     let found = all.find(|t| t.0 == key).map(|t| t.1);
     let found = found.or_else(|| {
         crate::ready::READY
@@ -1411,6 +1506,9 @@ pub fn title(key: &str) -> &str {
         "Start scan" => "Start",
         "QO-100 receive" => "Receive",
         "QO-100 send" => "Send",
+        key if crate::own_awards::title(key).is_some() => {
+            crate::own_awards::title(key).unwrap_or(key)
+        }
         _ => key.strip_suffix(" tab").unwrap_or(key),
     }
 }

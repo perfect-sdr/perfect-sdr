@@ -65,7 +65,7 @@ fn columns_are_chosen_and_stay(cx: &mut TestAppContext) {
         s.add_column(Column::Marks(Thing::Country));
         s.remove_column(Column::Bearing);
         s.set_column_width(Column::Call, 140.0);
-        s.move_column(Column::CqZone, true);
+        s.move_spot_column(Column::CqZone, true);
         s.sort_spots_by(Column::Call);
         s.toggle(list::STRIPES);
     });
@@ -477,7 +477,7 @@ fn own_filters_are_made_changed_and_kept(cx: &mut TestAppContext) {
         assert!(s.save_filter().is_err());
         s.texts.insert(filters::ZONES, String::new());
         s.save_filter().unwrap();
-        s.use_filter("Mine");
+        s.use_spot_filter("Mine");
     });
     assert_eq!(calls(&mut app), ["Q3ABC", "Q1DX"]);
     app.look(|s| {
@@ -508,7 +508,7 @@ fn own_filters_are_made_changed_and_kept(cx: &mut TestAppContext) {
         assert_eq!(s.option(cluster::SET), "All");
         s.read_spot_file(&file).unwrap();
         assert_eq!(s.own_filters().len(), 2);
-        s.use_filter("Better");
+        s.use_spot_filter("Better");
         std::fs::write(&file, "nonsense [").unwrap();
         assert!(s.read_spot_file(&file).is_err());
     });

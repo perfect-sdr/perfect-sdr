@@ -10,3 +10,5 @@ levels = [150, 200, 250, 300, 325, 331, 340]
 confirm = ["card", "LoTW"]
 credit = "DXCC"
 since = "1945-11-15"
+without = ["60 m"]
+satellites = "apart"

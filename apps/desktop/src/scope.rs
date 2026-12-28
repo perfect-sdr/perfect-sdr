@@ -7,6 +7,7 @@
 
 mod area;
 mod notes;
+mod relief;
 mod spots;
 
 use std::collections::VecDeque;
@@ -22,6 +23,7 @@ use perfect_sdr_engine::SpectrumFrame;
 
 pub use area::{Area, Spot};
 pub use notes::Note;
+use relief::{Relief, distance};
 pub use spots::Flag;
 
 use crate::theme::{clear, hue, small, theme};
@@ -44,11 +46,6 @@ const TILE_ROWS: u64 = 64;
 const MAX_ROWS: usize = 1536;
 /// Frames that leave a trace in the spectrum, about two and a half seconds.
 const TRACES: usize = 60;
-/// Rows in the 3D view, and how much smaller its far end is.
-const DEPTH: usize = 220;
-const FAR: f32 = 1.4;
-/// Part of the height that lies above the ground of the 3D view.
-const SKY: f32 = 0.3;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Palette {
@@ -285,7 +282,7 @@ struct Row {
     time: Instant,
     center: f64,
     rate: f64,
-    levels: Vec<f32>,
+    levels: Arc<Vec<f32>>,
     /// Colors it keeps, if the radio has moved since.
     colors: Option<(f32, f32)>,
 }
@@ -314,11 +311,79 @@ struct View {
 
 impl View {
     /// 0 for the darkest color, 1 for the brightest.
-    fn shade(&self, row: &Row, level: f32) -> f32 {
-        let (floor, reach) = row.colors.map_or((self.floor, self.reach), |c| {
+    fn shade(&self, colors: Option<(f32, f32)>, level: f32) -> f32 {
+        let (floor, reach) = colors.map_or((self.floor, self.reach), |c| {
             (c.0 + self.sliders.0, c.1 * self.sliders.1)
         });
         ((level - floor) / reach).clamp(0.0, 1.0)
+    }
+}
+
+/// Which values of a row belong to each column of the picture. The same for all rows of a band.
+struct Columns {
+    band: (f64, f64),
+    count: usize,
+    places: Vec<Option<Bins>>,
+}
+
+impl Columns {
+    /// Those there are, if they are for this band, or new ones.
+    fn fit<'a>(old: &'a mut Option<Self>, view: &View, band: (f64, f64), count: usize) -> &'a Self {
+        if old
+            .as_ref()
+            .is_none_or(|o| (o.band, o.count) != (band, count))
+        {
+            let low = view.center - view.span / 2.0;
+            let step = view.span / view.width as f64;
+            let place = |x: u32| {
+                let from = low + step * x as f64;
+                Bins::of(count, band, from, from + step)
+            };
+            *old = Some(Self {
+                band,
+                count,
+                places: (0..view.width).map(place).collect(),
+            });
+        }
+        old.as_ref().expect("just made")
+    }
+
+    /// The level of each column, `None` where nothing was received.
+    fn read(&self, levels: &[f32]) -> impl Iterator<Item = Option<f32>> {
+        self.places.iter().map(|p| Some(p.as_ref()?.level(levels)))
+    }
+}
+
+/// The values that make up one column.
+enum Bins {
+    /// The strongest of them counts.
+    Strongest(std::ops::Range<usize>),
+    /// Between this one and the next.
+    Between(usize, f32),
+}
+
+impl Bins {
+    fn of(count: usize, band: (f64, f64), low: f64, high: f64) -> Option<Self> {
+        let position = |hz: f64| ((hz - band.0) / band.1 + 0.5) * count as f64;
+        if position(high) - position(low) >= 1.0 {
+            return bins(count, band, low, high).map(Self::Strongest);
+        }
+        // The value of a bin belongs to its lower edge: bin n / 2 of n is exactly the center.
+        let at = position((low + high) / 2.0);
+        (at >= 0.0 && at < count as f64).then(|| Self::Between(at as usize, at.fract() as f32))
+    }
+
+    fn level(&self, levels: &[f32]) -> f32 {
+        match self {
+            Self::Strongest(bins) => levels[bins.clone()]
+                .iter()
+                .copied()
+                .fold(f32::MIN, f32::max),
+            Self::Between(i, part) => {
+                let next = levels.get(i + 1).unwrap_or(&levels[*i]);
+                levels[*i] + (next - levels[*i]) * part
+            }
+        }
     }
 }
 
@@ -347,8 +412,7 @@ pub struct Scope {
     traces: VecDeque<Vec<f32>>,
     keep_traces: bool,
     trace_image: Option<Arc<RenderImage>>,
-    /// The 3D view and what it was drawn with: newest row, height and colors.
-    relief_image: Option<(u64, u32, View, Arc<RenderImage>)>,
+    relief_picture: Relief,
     relief: bool,
     /// The older rows of the ridges, and the light behind the glowing line.
     ridge_image: Option<(RidgeKey, Arc<RenderImage>)>,
@@ -429,7 +493,7 @@ impl Scope {
             traces: VecDeque::new(),
             keep_traces: false,
             trace_image: None,
-            relief_image: None,
+            relief_picture: Relief::default(),
             relief: false,
             ridge_image: None,
             glow_image: None,
@@ -565,7 +629,7 @@ impl Scope {
             self.rows.clear();
             self.past = None;
             self.view = None;
-            self.relief_image = None;
+            self.relief_picture.clear();
         }
     }
 
@@ -600,7 +664,7 @@ impl Scope {
             time: Instant::now(),
             center: frame.center,
             rate: frame.sample_rate as f64,
-            levels: frame.levels,
+            levels: Arc::new(frame.levels),
             colors: None,
         });
         self.count += 1;
@@ -652,7 +716,10 @@ impl Scope {
         let near: Vec<&Row> = near.take_while(same).collect();
         let mut curve = vec![0.0; top.levels.len()];
         for row in &near {
-            curve.iter_mut().zip(&row.levels).for_each(|(c, l)| *c += l);
+            curve
+                .iter_mut()
+                .zip(&*row.levels)
+                .for_each(|(c, l)| *c += l);
         }
         curve.iter_mut().for_each(|c| *c /= near.len() as f32);
         self.past = Some(Past {
@@ -777,12 +844,12 @@ impl Scope {
             .collect()
     }
 
-    /// Frequency at a position, or `None` left of the display. The second value tells if it is in the spectrum part.
     pub fn hz_per_pixel(&self, span: f64) -> f64 {
         let width = f32::from(self.bounds.size.width) - GUTTER - self.levels;
         span / f64::from(width.max(1.0))
     }
 
+    /// Frequency at a position, or `None` left of the display. The second value tells if it is in the spectrum part.
     pub fn frequency_at(
         &self,
         position: Point<Pixels>,
@@ -798,13 +865,29 @@ impl Scope {
             f32::from(position.y - self.bounds.origin.y),
             f32::from(self.bounds.size.height),
         );
-        let below = h * self.part + SCALE;
-        let mut side = x / width - 0.5;
-        if self.relief && y > below {
-            // Further away the same distance on the screen is a wider part of the band.
-            side = (side * distance((y - below) / (h - below).max(1.0))).clamp(-0.5, 0.5);
-        }
+        let side = ((x / width - 0.5) * self.stretch(position)).clamp(-0.5, 0.5);
         Some((center + side as f64 * span, y < h * self.part))
+    }
+
+    /// How much wider the part of the band is that a distance on the screen covers here. In the 3D view this grows with
+    /// the distance, everywhere else it is 1.
+    pub fn stretch(&self, position: Point<Pixels>) -> f32 {
+        let (y, h) = (
+            f32::from(position.y - self.bounds.origin.y),
+            f32::from(self.bounds.size.height),
+        );
+        let below = h * self.part + SCALE;
+        match self.relief && y > below {
+            true => distance((y - below) / (h - below).max(1.0)),
+            false => 1.0,
+        }
+    }
+
+    /// Where a position is between the left edge of the display (0) and the right one (1), also beside it.
+    pub fn across(&self, position: Point<Pixels>) -> f64 {
+        let width = f32::from(self.bounds.size.width) - GUTTER - self.levels;
+        let x = f32::from(position.x - self.bounds.origin.x) - GUTTER;
+        f64::from(x / width.max(1.0))
     }
 
     /// Whether the position is on the frequencies between spectrum and waterfall.
@@ -1043,6 +1126,7 @@ impl Scope {
             sliders: (floor - self.colors.0, reach / self.colors.1),
         };
         if !look.relief {
+            self.relief_picture.close(pen.window, pen.cx);
             self.draw_tiles(view, (h - below).max(0.0) as u64, pen.window, pen.cx);
         }
         let head = self.head();
@@ -1052,8 +1136,10 @@ impl Scope {
         };
         if look.relief {
             let height = (h - below).max(0.0) as u32;
-            if height > 40 {
-                let image = self.draw_relief(view, height, pen.window, pen.cx);
+            let image = (height > 40)
+                .then(|| self.draw_relief(view, height, pen.window, pen.cx))
+                .flatten();
+            if let Some(image) = image {
                 let place = Bounds {
                     origin: area.origin,
                     size: size(px(columns as f32), px(height as f32)),
@@ -1377,18 +1463,17 @@ impl Scope {
         oldest: u64,
     ) -> Arc<RenderImage> {
         let table = view.palette.table();
+        let mut columns = None;
         let mut pixels = Vec::with_capacity((view.width as u64 * height * 4) as usize);
         for number in (first..end).rev() {
             let row = &self.rows[(number - oldest) as usize];
-            let low = view.center - view.span / 2.0;
-            let step = view.span / view.width as f64;
-            for x in 0..view.width {
-                let from = low + step * x as f64;
-                let level = shown(&row.levels, (row.center, row.rate), from, from + step);
+            let band = (row.center, row.rate);
+            let columns = Columns::fit(&mut columns, view, band, row.levels.len());
+            for level in columns.read(&row.levels) {
                 // Black only where nothing was received.
-                pixels.extend(
-                    level.map_or(table[0], |l| table[(view.shade(row, l) * 255.0) as usize]),
-                );
+                pixels.extend(level.map_or(table[0], |l| {
+                    table[(view.shade(row.colors, l) * 255.0) as usize]
+                }));
             }
         }
         // Rows that are already forgotten.
@@ -1524,81 +1609,6 @@ impl Scope {
         }
         image
     }
-
-    /// The waterfall as a landscape: the newest row in front, strong signals as hills.
-    fn draw_relief(
-        &mut self,
-        view: View,
-        height: u32,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> Arc<RenderImage> {
-        let head = self.head();
-        if let Some((count, h, old, image)) = &self.relief_image
-            && (*count, *h, *old) == (head, height, view)
-        {
-            return image.clone();
-        }
-        let (w, h) = (view.width as usize, height as f32);
-        let table = view.palette.table();
-        let mut pixels = [0, 0, 0, 255].repeat(w * height as usize);
-        // Everything below this line is already covered by something nearer.
-        let mut covered = vec![height as usize; w];
-        let low = view.center - view.span / 2.0;
-        let step = view.span / w as f64;
-        for (r, row) in self
-            .rows
-            .iter()
-            .rev()
-            .skip((self.count - head) as usize)
-            .take(DEPTH)
-            .enumerate()
-        {
-            let depth = r as f32 / (DEPTH - 1) as f32;
-            let far = 1.0 + (FAR - 1.0) * depth;
-            // The inverse of `distance`.
-            let near = (1.0 / far - 1.0 / FAR) / (1.0 - 1.0 / FAR);
-            let ground = h * SKY + (h - 1.0 - h * SKY) * near;
-            let heights: Vec<f32> = (0..w)
-                .map(|x| {
-                    let from = low + step * x as f64;
-                    shown(&row.levels, (row.center, row.rate), from, from + step)
-                        .map_or(0.0, |l| view.shade(row, l))
-                })
-                .collect();
-            let middle = w as f32 / 2.0;
-            for (x, covered) in covered.iter_mut().enumerate() {
-                let u = middle + (x as f32 - middle) * far;
-                if u < 0.0 || u >= w as f32 {
-                    continue;
-                }
-                let u = u as usize;
-                let level = heights[u];
-                let top = (ground - h * 0.36 / far * level).max(0.0) as usize;
-                if top >= *covered {
-                    continue;
-                }
-                // Light from the left, and haze in the distance.
-                let slope = level - heights[u.saturating_sub(2)];
-                let light = (1.0 + slope * 1.6).clamp(0.55, 1.35) * (1.0 - 0.45 * depth);
-                let color = table[(level * 255.0) as usize];
-                let color = [0, 1, 2].map(|i| ((color[i] as f32 + 13.0) * light).min(255.0) as u8);
-                for y in top..*covered {
-                    let at = (y * w + x) * 4;
-                    pixels[at..at + 3].copy_from_slice(&color);
-                }
-                *covered = top;
-            }
-        }
-        let image = picture(view.width, height, pixels);
-        if let Some((.., old)) =
-            self.relief_image
-                .replace((self.count, height, view, image.clone()))
-        {
-            cx.drop_image(old, Some(window));
-        }
-        image
-    }
 }
 
 /// Colors of the ridges from the ground to the top.
@@ -1607,12 +1617,6 @@ fn ridge_colors(radio: u32) -> Vec<u32> {
         [] => vec![hue().mark, radio, radio, hue().text_strong],
         colors => colors.to_vec(),
     }
-}
-
-/// How far away the ground of the 3D view is at a height between 0 (top) and 1; 1 is the front.
-fn distance(y: f32) -> f32 {
-    let near = ((y - SKY) / (1.0 - SKY)).clamp(0.0, 1.0);
-    1.0 / (1.0 / FAR + near * (1.0 - 1.0 / FAR))
 }
 
 fn picture(width: u32, height: u32, pixels: Vec<u8>) -> Arc<RenderImage> {
@@ -1675,32 +1679,32 @@ fn channel(
     ((from - missing).max(GUTTER), (to + missing).min(right))
 }
 
-/// Strongest level between two frequencies; at least the nearest value. `None` outside the band.
-fn strongest(levels: &[f32], (center, rate): (f64, f64), low: f64, high: f64) -> Option<f32> {
-    let position = |hz: f64| ((hz - center) / rate + 0.5) * levels.len() as f64;
+/// The values between two frequencies; at least the nearest one. `None` outside the band.
+fn bins(
+    count: usize,
+    (center, rate): (f64, f64),
+    low: f64,
+    high: f64,
+) -> Option<std::ops::Range<usize>> {
+    let position = |hz: f64| ((hz - center) / rate + 0.5) * count as f64;
     let (from, to) = (position(low), position(high));
-    if levels.is_empty() || to < 0.0 || from >= levels.len() as f64 {
+    if count == 0 || to < 0.0 || from >= count as f64 {
         return None;
     }
     let from = from.max(0.0) as usize;
-    let to = (to.max(0.0) as usize).clamp(from + 1, levels.len().max(from + 1));
-    levels.get(from..to)?.iter().copied().reduce(f32::max)
+    let to = (to.max(0.0) as usize).clamp(from + 1, count.max(from + 1));
+    Some(from..to)
+}
+
+/// Strongest level between two frequencies; at least the nearest value. `None` outside the band.
+fn strongest(levels: &[f32], band: (f64, f64), low: f64, high: f64) -> Option<f32> {
+    let bins = bins(levels.len(), band, low, high)?;
+    levels.get(bins)?.iter().copied().reduce(f32::max)
 }
 
 /// Level to draw for a pixel: the strongest in it, or a smooth line where one value covers several pixels.
 fn shown(levels: &[f32], band: (f64, f64), low: f64, high: f64) -> Option<f32> {
-    let position = |hz: f64| ((hz - band.0) / band.1 + 0.5) * levels.len() as f64;
-    if position(high) - position(low) >= 1.0 {
-        return strongest(levels, band, low, high);
-    }
-    // The value of a bin belongs to its lower edge: bin n / 2 of n is exactly the center.
-    let at = position((low + high) / 2.0);
-    if at < 0.0 || at >= levels.len() as f64 {
-        return None;
-    }
-    let (i, part) = (at as usize, at.fract() as f32);
-    let next = levels.get(i + 1).unwrap_or(&levels[i]);
-    Some(levels[i] + (next - levels[i]) * part)
+    Some(Bins::of(levels.len(), band, low, high)?.level(levels))
 }
 
 /// Draws relative to the corner of the scope.
@@ -2011,7 +2015,7 @@ mod tests {
         assert_eq!(shown(&levels, band, 104.6, 104.8), Some(9.0));
         assert_eq!(shown(&levels, band, 105.1, 105.2), None);
         assert_eq!(distance(1.0), 1.0);
-        assert!((distance(0.0) - FAR).abs() < 1e-5);
+        assert!((distance(0.0) - relief::FAR).abs() < 1e-5);
     }
 
     #[test]

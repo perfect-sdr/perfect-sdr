@@ -226,9 +226,9 @@ impl Module {
             ],
             Screen::Scan => &[Module::Panorama, Module::Found, Module::ScanControls],
             Screen::Sstv => &[Module::Picture],
-            Screen::Ft8 => &[],
+            Screen::Ft8 | Screen::Weather => &[],
             Screen::Logbook => &[Module::Card, Module::ContactMap],
-            Screen::Cards | Screen::Awards => &[],
+            Screen::Cards | Screen::Awards | Screen::Online | Screen::Handhelds => &[],
             Screen::Transmit => &[],
             Screen::Spots => &[Module::Spots, Module::BandMap(0)],
         }
@@ -289,7 +289,7 @@ impl Module {
             Part::Transmit => Module::Transmit,
             Part::Card => Module::Card,
             Part::Talk => Module::Talk,
-            Part::PassMap | Part::Beside | Part::Messages => return None,
+            Part::PassMap | Part::Beside | Part::Messages | Part::Details => return None,
         })
     }
 }

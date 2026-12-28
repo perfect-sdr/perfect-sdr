@@ -1,0 +1,73 @@
+# SPDX-License-Identifier: MPL-2.0
+# Rules: https://www.eqsl.cc/qslcard/eWASRules.cfm, looked up in December 2026.
+
+name = "eWAS"
+short = "eWAS"
+about = "All 50 states of the USA, an award of eQSL.cc. Only confirmations by eQSL count, from members whose identity was checked."
+link = "https://www.eqsl.cc/qslcard/eWASRules.cfm"
+counts = "state"
+need = 50
+within = [291, 6, 110]
+where = ["EQSL_AG is not N"]
+confirm = ["eQSL"]
+repeaters = true
+credit = "EWAS"
+
+[items]
+AL = "Alabama"
+AK = "Alaska"
+AZ = "Arizona"
+AR = "Arkansas"
+CA = "California"
+CO = "Colorado"
+CT = "Connecticut"
+DE = "Delaware"
+FL = "Florida"
+GA = "Georgia"
+HI = "Hawaii"
+ID = "Idaho"
+IL = "Illinois"
+IN = "Indiana"
+IA = "Iowa"
+KS = "Kansas"
+KY = "Kentucky"
+LA = "Louisiana"
+ME = "Maine"
+MD = "Maryland"
+MA = "Massachusetts"
+MI = "Michigan"
+MN = "Minnesota"
+MS = "Mississippi"
+MO = "Missouri"
+MT = "Montana"
+NE = "Nebraska"
+NV = "Nevada"
+NH = "New Hampshire"
+NJ = "New Jersey"
+NM = "New Mexico"
+NY = "New York"
+NC = "North Carolina"
+ND = "North Dakota"
+OH = "Ohio"
+OK = "Oklahoma"
+OR = "Oregon"
+PA = "Pennsylvania"
+RI = "Rhode Island"
+SC = "South Carolina"
+SD = "South Dakota"
+TN = "Tennessee"
+TX = "Texas"
+UT = "Utah"
+VT = "Vermont"
+VA = "Virginia"
+WA = "Washington"
+WV = "West Virginia"
+WI = "Wisconsin"
+WY = "Wyoming"
+
+[same]
+DC = "MD"
+
+[[rows]]
+label = "WARC"
+bands = ["30 m", "17 m", "12 m"]

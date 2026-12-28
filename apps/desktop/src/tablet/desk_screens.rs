@@ -11,18 +11,14 @@ use super::satellites::minute;
 use super::*;
 use crate::borders::{Border, Part};
 use crate::orbit::{Pass, SATELLITES};
-use crate::phone::log::joined;
 use crate::propagation::steps;
-use crate::windows::{Inside, Module};
+use crate::windows::Module;
 use crate::words::prelude::*;
-use crate::words::raw;
 
 /// Width of what is at the left of a map.
 const LIST: f32 = 320.0;
 /// Width of the table of passes.
 const PASSES: f32 = 640.0;
-/// Width of what is at the right of a picture or a list.
-const SIDE: f32 = 372.0;
 
 /// A value to read from some way off, with its name below it.
 pub(super) fn large(value: impl Into<SharedString>, name: impl Into<SharedString>) -> Div {
@@ -307,193 +303,6 @@ impl Station {
     fn sky_size(&self) -> f32 {
         let below = self.window.1 - head_height() - 18.0 - self.world_height();
         (below - 28.0).clamp(150.0, 270.0)
-    }
-
-    // Logbook
-
-    pub(super) fn log_desk_head(&self, cx: &mut Context<Self>) -> Div {
-        let chosen = ["Band", "Contact mode", "Card state"].map(|key| self.option(key));
-        let chosen: Vec<_> = chosen.into_iter().filter(|o| *o != "All").collect();
-        let filter = match chosen.is_empty() {
-            true => format!("Filter {DOWN}"),
-            false => format!("Filter: {} {DOWN}", chosen.join(", ")),
-        };
-        let sheet = self.tablet.sheet;
-        let lit = sheet == Some(Sheet::Filter) || !chosen.is_empty();
-        self.head(Some("Logbook"), cx)
-            .child(self.log_search(true, cx).w(px(240.0)))
-            .child(self.sheet_button("filter", Sheet::Filter, pill("filter", filter, lit), cx))
-            .children(self.own_pill(cx))
-            .child(div().flex_1())
-            .children(self.below_button(crate::cluster::list::BELOW_LOG, cx))
-            .child(self.sheet_button(
-                "log more",
-                Sheet::LogMore,
-                pill(
-                    "log more",
-                    format!("More {DOWN}"),
-                    sheet == Some(Sheet::LogMore),
-                ),
-                cx,
-            ))
-    }
-
-    /// The chosen contact: who, the card, and the place on the map.
-    pub(super) fn contact_desk(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let frame = column().flex_none().min_h_0().gap(px(8.0)).w(px(SIDE));
-        let Some(c) = self.contacts.get(self.contact).cloned() else {
-            return frame
-                .child(
-                    card().flex_1().child(
-                        self.first_card(SIDE - 22.0)
-                            .unwrap_or_else(|| dim("The chosen contact is shown here.")),
-                    ),
-                )
-                .into_any_element();
-        };
-        let who = joined([raw(&c.name).to_string(), c.grid.clone(), self.how_far(&c)]);
-        let place = match c.satellite.as_str() {
-            "" => format!("{} MHz {}", c.mhz, c.mode),
-            satellite => format!("{} MHz {} by {satellite}", c.mhz, c.mode),
-        };
-        let place = match self.logs_several() && !c.own.is_empty() {
-            true => format!("{place}, as {}", c.own),
-            false => place,
-        };
-        let reports = joined([
-            match c.sent.as_str() {
-                "" => String::new(),
-                sent => format!("Sent {sent}"),
-            },
-            match c.received.as_str() {
-                "" => String::new(),
-                received => format!("received {received}"),
-            },
-            raw(&c.comment).to_string(),
-        ]);
-        let details = column()
-            .flex_none()
-            .children((!who.is_empty()).then(|| div().child(who)))
-            .child(dim(place))
-            .children((!reports.is_empty()).then(|| dim(reports)));
-        let out = self.is_out(Module::Card);
-        let inside = Inside {
-            module: Module::Card,
-            bare: true,
-        };
-        // The card is drawn 12 pixels away from each side.
-        let width = SIDE - 22.0 + 24.0;
-        let picture =
-            (!out).then(|| self.within_area(inside, (width, width * 2.0), |s| s.card_picture(&c)));
-        let picture =
-            match picture {
-                Some(picture) => div().relative().flex_none().child(picture).child(corners(
-                    7.0,
-                    hue().panel,
-                    None,
-                )),
-                None => self.away(vec![Module::Card], cx).flex_none().h(px(90.0)),
-            };
-        let buttons = [
-            chip("save card", "", false)
-                .gap(px(7.0))
-                .child(icon("save", 16.0, hue().text))
-                .child("Save as picture")
-                .on_click(Self::act(cx, Self::save_selected_card)),
-            chip("print card", "", false)
-                .gap(px(7.0))
-                .child(icon("print", 16.0, hue().text))
-                .child("Print")
-                .on_click(cx.listener(|this, _: &gpui::ClickEvent, _, cx| {
-                    this.print_selected_card(cx);
-                    cx.notify();
-                })),
-        ];
-        let (sent, received) = (c.card_sent, c.card == "Received");
-        let content = (self.tablet.line == Some("Card")).then(|| {
-            let (id, same) = (c.id.clone(), c.id.clone());
-            let designs = self.design_chips(cx);
-            column().gap(px(8.0)).child(designs).child(
-                row()
-                    .gap(px(10.0))
-                    .child(self.label("Sent", "Card actions", cx))
-                    .child(
-                        checkbox("sent", sent)
-                            .named("Card sent")
-                            .on_click(Self::act(cx, move |s| {
-                                s.alter(&id, |c, today| c.set_card_sent(!sent, today))
-                            })),
-                    )
-                    .child(div().pl(px(14.0)).child("Received"))
-                    .child(
-                        checkbox("received", received)
-                            .named("Card received")
-                            .on_click(Self::act(cx, move |s| {
-                                s.alter(&same, |c, today| c.set_card_received(!received, today))
-                            })),
-                    ),
-            )
-        });
-        let state = match (sent, received) {
-            (_, true) => "Received",
-            (true, _) => "Sent",
-            _ => "Not sent",
-        };
-        let state = format!("{}, {}", self.card_design().name, state.to_lowercase());
-        let card_line = self.value_line("Card", "Card design", state, content, cx);
-        let card = card()
-            .id("card")
-            .flex_none()
-            .p(px(0.0))
-            .gap(px(0.0))
-            .child(
-                column()
-                    .p(px(11.0))
-                    .gap(px(8.0))
-                    .child(
-                        row()
-                            .flex_none()
-                            .gap(px(6.0))
-                            .child(headline(c.call.clone()).flex_1())
-                            .child(chip("change", "Change", false).on_click(Self::act(cx, |s| {
-                                s.change_contact();
-                                s.tablet.writing = true;
-                            })))
-                            .children(self.out_button(Module::Card, cx)),
-                    )
-                    .child(details)
-                    .child(picture)
-                    .child(columns(2, buttons)),
-            )
-            .child(card_line);
-        let map = match self.is_out(Module::ContactMap) {
-            true => self.away(vec![Module::ContactMap], cx),
-            false => {
-                let map = self.contact_globe(cx).0;
-                let corner = in_corner(self.out_button(Module::ContactMap, cx));
-                column()
-                    .relative()
-                    .flex_1()
-                    .min_w_0()
-                    .min_h_0()
-                    .overflow_hidden()
-                    .child(map)
-                    .child(rounded_off(tight(14.0), None))
-                    .child(
-                        chip("open map", "Larger map", false)
-                            .absolute()
-                            .left(px(8.0))
-                            .bottom(px(8.0))
-                            .bg(clear(hue().panel, 0xe6))
-                            .on_click(Self::act(cx, |s| {
-                                s.tablet.contact_map = true;
-                                s.editing = None;
-                            })),
-                    )
-                    .children(corner)
-            }
-        };
-        frame.child(card).child(map).into_any_element()
     }
 
     // Pictures

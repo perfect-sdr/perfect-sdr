@@ -8,7 +8,7 @@
 
 use std::io;
 
-use perfect_sdr_dsp::{Agc, Mode, Notch, Processing, Window};
+use perfect_sdr_dsp::{Agc, Complex32, Mode, Notch, Processing, Window};
 use perfect_sdr_source::send::SendInfo;
 use perfect_sdr_source::station::radio_name;
 use perfect_sdr_source::{Gain, Rate, ReceiverInfo};
@@ -16,6 +16,7 @@ use serde_json::{Value, json};
 
 use crate::Quality;
 use crate::sound::Wave;
+use crate::user::Rights;
 
 /// No message is longer.
 pub const LONGEST: usize = 1 << 17;
@@ -23,6 +24,8 @@ pub const LONGEST: usize = 1 << 17;
 pub const PIECE: usize = 1 << 16;
 /// Most levels of a picture of the band.
 const MOST_LEVELS: usize = 65_536;
+/// Most samples of the band in one message.
+pub const MOST_SAMPLES: usize = 1 << 14;
 
 const PING: u8 = 0;
 const ABOUT: u8 = 1;
@@ -39,6 +42,7 @@ const TAKE: u8 = 11;
 const ASK: u8 = 12;
 const ANSWER: u8 = 13;
 const A_PIECE: u8 = 14;
+const BAND: u8 = 15;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Message {
@@ -52,6 +56,8 @@ pub enum Message {
     State(Box<State>),
     Sound(Report),
     View(View),
+    /// The raw signal, for an app on the same computer, see [`Wanted::band`].
+    Band(Band),
     /// The app wants to transmit.
     Send(Order),
     /// Sound for that.
@@ -88,6 +94,11 @@ pub struct About {
     pub shares: bool,
     /// From the app: it wants to ask for recordings and files, not to listen. From the station: it can answer that.
     pub office: bool,
+    /// From the station: whom the password belongs to, empty for the owner, and what they may do.
+    pub user: String,
+    pub rights: Rights,
+    /// From the station: what the owner wants to say to everybody.
+    pub welcome: String,
 }
 
 /// A question about recordings, files or the station itself.
@@ -141,6 +152,8 @@ pub struct Wanted {
     pub bins: usize,
     pub window: Window,
     pub quality: Quality,
+    /// Whether the app wants the raw signal instead of sound and pictures. Only where [`State::band`] offers it.
+    pub band: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -162,6 +175,8 @@ pub struct State {
     pub sender: Option<Sender>,
     /// With whom the radio is shared. Older stations do not say it.
     pub share: Option<Share>,
+    /// Whether this device can have the raw signal. That is so much that only the computer of the station gets it.
+    pub band: bool,
 }
 
 /// Who else uses the radio. Everybody has a frequency of their own inside of the band, and one of them moves the band.
@@ -249,6 +264,15 @@ pub struct View {
     pub levels: Vec<f32>,
 }
 
+/// Samples of all the radio receives.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Band {
+    pub center: f64,
+    pub sample_rate: u32,
+    /// They arrive with 16 bits.
+    pub samples: Vec<Complex32>,
+}
+
 const AGCS: [(&str, Agc); 4] = [
     ("off", Agc::Off),
     ("fast", Agc::Fast),
@@ -298,6 +322,7 @@ impl Wanted {
             "bins": self.bins,
             "window": name_of(&WINDOWS, self.window),
             "quality": self.quality.name(),
+            "band": self.band,
         })
     }
 
@@ -330,6 +355,7 @@ impl Wanted {
             bins: v["bins"].as_u64()? as usize,
             window: named(&WINDOWS, v["window"].as_str().unwrap_or_default()).unwrap_or_default(),
             quality: Quality::named(v["quality"].as_str().unwrap_or_default()).unwrap_or_default(),
+            band: v["band"] == true,
         })
     }
 }
@@ -390,6 +416,7 @@ impl State {
             "delivery": self.delivery,
             "sender": self.sender.as_ref().map(Sender::json),
             "share": self.share.as_ref().map(Share::json),
+            "band": self.band,
         })
     }
 
@@ -407,6 +434,7 @@ impl State {
             delivery: v["delivery"].as_f64().unwrap_or(1.0) as f32,
             sender: Sender::read(&v["sender"]),
             share: Share::read(&v["share"]),
+            band: v["band"] == true,
         })
     }
 }
@@ -447,6 +475,9 @@ impl About {
             "device": self.device,
             "shares": self.shares,
             "office": self.office,
+            "user": self.user,
+            "rights": self.rights.json(),
+            "welcome": self.welcome,
         })
     }
 
@@ -467,6 +498,13 @@ impl About {
             device: v["device"].as_u64().unwrap_or_default(),
             shares: v["shares"].as_bool().unwrap_or_default(),
             office: v["office"].as_bool().unwrap_or_default(),
+            user: text(&v["user"]),
+            // Older ones let everybody do everything.
+            rights: match &v["rights"] {
+                Value::Null => Rights::default(),
+                rights => Rights::read(rights),
+            },
+            welcome: text(&v["welcome"]),
         }
     }
 }
@@ -684,6 +722,36 @@ impl View {
     }
 }
 
+impl Band {
+    fn bytes(&self) -> Vec<u8> {
+        let mut bytes = Vec::with_capacity(13 + self.samples.len() * 4);
+        bytes.push(BAND);
+        bytes.extend(self.center.to_le_bytes());
+        bytes.extend(self.sample_rate.to_le_bytes());
+        let value = |x: f32| ((x.clamp(-1.0, 1.0) * 32767.0).round() as i16).to_le_bytes();
+        bytes.extend(self.samples.iter().flat_map(|x| {
+            let (i, q) = (value(x.re), value(x.im));
+            [i[0], i[1], q[0], q[1]]
+        }));
+        bytes
+    }
+
+    fn read(bytes: &[u8]) -> Option<Self> {
+        let mut reader = Reader(bytes);
+        let center = Some(f64::from_le_bytes(reader.take()?)).filter(|c| c.is_finite())?;
+        let sample_rate = Some(u32::from_le_bytes(reader.take()?)).filter(|r| *r > 0)?;
+        let value = |low: u8, high: u8| f32::from(i16::from_le_bytes([low, high])) / 32767.0;
+        let samples = reader.0.chunks_exact(4);
+        Some(Self {
+            center,
+            sample_rate,
+            samples: samples
+                .map(|x| Complex32::new(value(x[0], x[1]), value(x[2], x[3])))
+                .collect(),
+        })
+    }
+}
+
 impl Message {
     pub fn bytes(&self) -> Vec<u8> {
         match self {
@@ -693,6 +761,7 @@ impl Message {
             Self::State(state) => with_json(STATE, &state.json()),
             Self::Sound(report) => report.bytes(),
             Self::View(view) => view.bytes(),
+            Self::Band(band) => band.bytes(),
             Self::Send(order) => with_json(SEND, &order.json()),
             Self::Speak(wave) => {
                 let mut bytes = vec![SPEAK];
@@ -741,6 +810,7 @@ impl Message {
                 .map(|s| Self::State(Box::new(s))),
             SOUND => Report::read(rest).map(Self::Sound),
             VIEW => View::read(rest).map(Self::View),
+            BAND => Band::read(rest).map(Self::Band),
             SEND => value().and_then(|v| Order::read(&v)).map(Self::Send),
             SPEAK => Wave::read(Reader(rest)).map(Self::Speak),
             STEER => value().and_then(|v| Steer::read(&v)).map(Self::Steer),
@@ -786,7 +856,10 @@ impl Message {
 
     /// Whether it is worthless when it comes late.
     pub fn is_fleeting(&self) -> bool {
-        matches!(self, Self::Sound(_) | Self::View(_) | Self::Speak(_))
+        matches!(
+            self,
+            Self::Sound(_) | Self::View(_) | Self::Band(_) | Self::Speak(_)
+        )
     }
 }
 
@@ -819,6 +892,7 @@ mod tests {
             bins: 8192,
             window: Window::FlatTop,
             quality: Quality::Low,
+            band: true,
         }
     }
 
@@ -836,12 +910,19 @@ mod tests {
             device: 1_766_800_000_123_456,
             shares: true,
             office: true,
+            user: "Anna".into(),
+            rights: Rights {
+                transmits: false,
+                ..Rights::default()
+            },
+            welcome: "Be kind to the antenna".into(),
         }));
         // From an older version.
         let old = with_json(ABOUT, &json!({"name": "a", "version": "0.50.0"}));
         let Message::About(old) = Message::read(&old).unwrap() else {
             panic!()
         };
+        assert_eq!(old.rights, Rights::default());
         assert!(!old.shares && old.radio.is_empty() && old.radios.is_empty());
         there_and_back(&Message::Take);
         there_and_back(&Message::Ask(Ask {
@@ -858,6 +939,12 @@ mod tests {
             bytes: vec![0, 255, 7],
         }));
         assert!(Message::read(&[A_PIECE, 1, 2]).is_err());
+        there_and_back(&Message::Band(Band {
+            center: 145e6,
+            sample_rate: 2_400_000,
+            samples: vec![Complex32::new(1.0, -1.0), Complex32::new(0.0, 1.0)],
+        }));
+        assert!(Message::read(&[BAND, 1, 2]).is_err());
         there_and_back(&Message::Goodbye("Because".into()));
         there_and_back(&Message::Wanted(wanted()));
         there_and_back(&Message::Wanted(Wanted {
@@ -872,6 +959,7 @@ mod tests {
             there_and_back(&Message::Wanted(wanted));
         }
         let state = State {
+            band: true,
             number: 7,
             receiver: Some(ReceiverInfo {
                 name: "RTL-SDR (R820T)".into(),

@@ -1,0 +1,306 @@
+# SPDX-License-Identifier: MPL-2.0
+#
+# What has been used with the real thing, and what has not. The app shows it in the settings and as a tape on the screens
+# concerned, and the website makes its page from this file.
+#
+# proven = true needs a real radio, a real service or a real device, and somebody who saw that the result was right. Made-up
+# radios and automatic tests do not count: everything here passes those.
+#
+# at:     screens and pages of the settings that get the tape while this is not proven
+# radios: beginnings of the addresses of radios that get the word "Experimental"
+# page:   the page of the website about it
+#
+# A new feature gets an entry here. New texts need a line in both files of assets/words.
+
+[[feature]]
+group = "Receiving"
+name = "RTL-SDR over the network"
+proven = true
+about = "Two real sticks through rtl_tcp, alone and both at once."
+page = "radios"
+
+[[feature]]
+group = "Receiving"
+name = "Public SpyServer radios"
+proven = true
+about = "Listened through real servers on the internet."
+page = "radios"
+
+[[feature]]
+group = "Receiving"
+name = "FM, SSB and Morse"
+proven = true
+about = "Real stations, with filter, squelch, noise reduction and notch."
+page = "features/listen"
+
+[[feature]]
+group = "Receiving"
+name = "Recording and rewind"
+proven = true
+about = "Real stations, also from the time before the button was pressed."
+page = "features/recording"
+
+[[feature]]
+group = "Receiving"
+name = "Scanning, measuring and identifying"
+proven = true
+about = "Real signals on FM broadcast and 70 cm."
+page = "features/scan"
+
+[[feature]]
+group = "Receiving"
+name = "Propagation"
+proven = true
+about = "Live data from NOAA and wspr.live."
+page = "features/propagation"
+
+[[feature]]
+group = "Receiving"
+name = "RTL-SDR on USB"
+proven = false
+about = "Real sticks were only used through rtl_tcp, not directly."
+radios = ["usb"]
+page = "radios"
+
+[[feature]]
+group = "Receiving"
+name = "Airspy, HackRF, SDRplay and SoapySDR"
+proven = false
+about = "Not tried with a real radio yet."
+radios = ["usb:airspy", "usb:hackrf", "usb:sdrplay", "usb:soapy"]
+page = "radios"
+
+[[feature]]
+group = "Receiving"
+name = "KiwiSDR, Hermes Lite 2, TCI and Pluto"
+proven = false
+about = "Not tried with a real radio yet."
+radios = ["kiwi://", "hl2://", "tci://", "pluto://"]
+page = "radios"
+
+[[feature]]
+group = "Receiving"
+name = "AM and the noise blanker"
+proven = false
+about = "Nobody has judged them by ear on a real station yet."
+page = "features/listen"
+
+[[feature]]
+group = "Receiving"
+name = "Shortwave with an RTL-SDR"
+proven = false
+about = "The stick tunes there, but no clear station was heard yet for want of an antenna."
+page = "radios"
+
+[[feature]]
+group = "Satellites"
+name = "Orbits, passes and map"
+proven = true
+about = "Real orbit data. The times agree with those of the program Skyfield."
+page = "features/satellites"
+
+[[feature]]
+group = "Satellites"
+name = "Doppler and recording of passes"
+proven = false
+about = "Followed a real pass, but no satellite was heard with it yet."
+at = ["Satellites"]
+page = "features/satellites"
+
+[[feature]]
+group = "Satellites"
+name = "QO-100"
+proven = false
+about = "Not tried with a dish yet."
+at = ["QO-100"]
+page = "features/qo-100"
+
+[[feature]]
+group = "Satellites"
+name = "Pictures of weather satellites"
+proven = false
+about = "No real pass was received yet."
+at = ["Weather"]
+
+[[feature]]
+group = "Satellites"
+name = "Antenna rotators"
+proven = false
+about = "Not tried with a real rotator yet."
+at = ["Rotator"]
+page = "features/rotator"
+
+[[feature]]
+group = "Digital modes and pictures"
+name = "Reading Morse code"
+proven = false
+about = "Reads recordings of real stations. Not tried live yet."
+at = ["Morse"]
+page = "features/digital"
+
+[[feature]]
+group = "Digital modes and pictures"
+name = "FT8 and FT4"
+proven = false
+about = "Reads recordings of real bands. Not tried live or on the air yet."
+at = ["FT8"]
+page = "features/ft8"
+
+[[feature]]
+group = "Digital modes and pictures"
+name = "RTTY, PSK, packet radio, APRS and others"
+proven = false
+about = "Reads recordings made by other programs. Not tried live or on the air yet."
+at = ["Digital modes"]
+page = "features/digital"
+
+[[feature]]
+group = "Digital modes and pictures"
+name = "SSTV"
+proven = false
+about = "No picture was received or sent over the air yet."
+at = ["SSTV"]
+page = "features/sstv"
+
+[[feature]]
+group = "On the air"
+name = "Transmitting"
+proven = false
+about = "Not tried with a real transmitter yet. Begin with a dummy load and little power."
+at = ["Transmit"]
+page = "features/transmit"
+
+[[feature]]
+group = "On the air"
+name = "Transceiver control"
+proven = false
+about = "Not tried with a real transceiver yet."
+at = ["Transceiver"]
+radios = ["scope:"]
+page = "features/transceiver"
+
+[[feature]]
+group = "On the air"
+name = "Programming handheld radios"
+proven = false
+about = "Not tried with a real radio yet. Keep the first backup."
+at = ["Handhelds"]
+
+[[feature]]
+group = "On the air"
+name = "Remote station and home server"
+proven = false
+about = "Not tried with a real radio at the station yet."
+at = ["Remote access"]
+radios = ["station://"]
+page = "features/remote"
+
+[[feature]]
+group = "Logbook"
+name = "Logbook, import and export"
+proven = true
+about = "Contacts typed in, and files that Ham Radio Deluxe 6.10 wrote itself."
+page = "features/logbook"
+
+[[feature]]
+group = "Logbook"
+name = "Several logbooks and sound of contacts"
+proven = false
+about = "New. Not used for real contacts yet."
+page = "features/logbook"
+
+[[feature]]
+group = "Logbook"
+name = "QSL cards as pictures"
+proven = true
+about = "Cards were designed and saved."
+page = "features/qsl-cards"
+
+[[feature]]
+group = "Logbook"
+name = "Sync through a folder"
+proven = true
+about = "Linux, Mac and iPhone through a drive in the home network."
+page = "features/sync"
+
+[[feature]]
+group = "Logbook"
+name = "Sync through Google Drive, iCloud and Nextcloud"
+proven = false
+about = "Not tried with a real account yet. A folder works."
+at = ["Sync"]
+page = "features/sync"
+
+[[feature]]
+group = "Logbook"
+name = "Online logs"
+proven = false
+about = "Not tried with a real account yet. Begin with a few contacts."
+at = ["Online logs"]
+page = "features/online-logs"
+
+[[feature]]
+group = "Logbook"
+name = "Awards and callbook"
+proven = false
+about = "Not tried with a large real logbook or a real account yet."
+at = ["Awards", "Callbook"]
+page = "features/awards"
+
+[[feature]]
+group = "Logbook"
+name = "DX spots and band map"
+proven = false
+about = "Not tried with a real cluster yet."
+at = ["DX spots"]
+page = "features/dx-spots"
+
+[[feature]]
+group = "Logbook"
+name = "Contests and contacts from other programs"
+proven = false
+about = "Not tried in a real contest or with WSJT-X and N1MM yet."
+page = "features/contests"
+
+[[feature]]
+group = "Logbook"
+name = "Printing cards and labels"
+proven = false
+about = "Nothing was printed on paper yet."
+page = "features/qsl-cards"
+
+[[feature]]
+group = "Devices"
+name = "Linux, Mac, iPhone and iPad"
+proven = true
+about = "Used on real devices with real radios."
+
+[[feature]]
+group = "Devices"
+name = "Updates and control by other programs"
+proven = true
+about = "The app replaced itself with a real release, and assistants used it through MCP."
+
+[[feature]]
+group = "Devices"
+name = "Windows"
+proven = false
+about = "Starts and passes all automatic tests. Not used with a real radio yet."
+
+[[feature]]
+group = "Devices"
+name = "Android"
+proven = false
+about = "Only ran in the emulator so far."
+
+[[feature]]
+group = "Devices"
+name = "Raspberry Pi"
+proven = false
+about = "Not started on a real one yet."
+
+[[feature]]
+group = "Devices"
+name = "Screen readers"
+proven = false
+about = "Not tried with the readers themselves yet."

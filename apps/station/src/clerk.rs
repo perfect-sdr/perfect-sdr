@@ -6,18 +6,25 @@
 
 use std::collections::{BTreeSet, HashMap};
 use std::fs::File;
-use std::io::{Read, Seek, SeekFrom};
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use perfect_sdr_engine::{Format, center_for};
-use perfect_sdr_remote::{Answer, Link, Message, Mouth, PIECE, Piece, Plan, When};
+use perfect_sdr_remote::{Answer, Link, Message, Mouth, PIECE, Piece, Plan, Rights, When};
+use perfect_sdr_tailnet::Tailnet;
 use serde_json::{Value, json};
 
+use crate::config::Config;
 use crate::disk::{self, Disk};
-use crate::lock;
 use crate::room::{Room, Take, Taken};
+use crate::setup::Setup;
+use crate::sky::Sky;
+use crate::update::Updates;
+use crate::users::Users;
+use crate::{journal, lock, power};
 
 /// The clock of a computer without a battery begins somewhere in the past. This program is younger than this.
 const SOME_TIME_AGO: f64 = 1_798_000_000.0;
@@ -33,6 +40,12 @@ const HISTORY: usize = 100;
 /// Files in one answer, which has to fit into a message.
 const FILES: usize = 300;
 const GONE: &str = "This recording is not there any more";
+/// Lines of the journal that the owner sees.
+const LINES: usize = 40;
+/// An update needs less time than this, in seconds.
+const SOON: f64 = 300.0;
+const LONGEST_WELCOME: usize = 300;
+const NOT_THE_OWNER: &str = "Only the owner of the station may do this";
 /// Apps that ask at the same time.
 const MOST_ASKING: usize = 16;
 
@@ -64,6 +77,8 @@ struct Book {
     marked: BTreeSet<String>,
     /// Recordings that are over, the newest last.
     history: Vec<Value>,
+    /// What everybody reads who connects.
+    welcome: String,
 }
 
 impl Book {
@@ -76,6 +91,7 @@ impl Book {
             "delete_oldest": self.when_full == WhenFull::DeleteOldest,
             "marked": self.marked,
             "history": self.history,
+            "welcome": self.welcome,
         })
     }
 
@@ -98,6 +114,7 @@ impl Book {
                 .filter_map(|m| Some(m.as_str()?.to_string()))
                 .collect(),
             history: value["history"].as_array().cloned().unwrap_or_default(),
+            welcome: value["welcome"].as_str().unwrap_or_default().into(),
         }
     }
 }
@@ -115,8 +132,10 @@ fn recordings(folder: &Path) -> Vec<Entry> {
     let entry = |file: std::fs::DirEntry| {
         let name = file.file_name().into_string().ok()?;
         let is_sound = [".wav", ".flac"].iter().any(|e| name.ends_with(e));
-        // Does not follow links, which could lead anywhere.
-        let told = file.metadata().ok().filter(|m| is_sound && m.is_file())?;
+        // Does not follow links, which could lead anywhere. What the folder itself knows is old on Windows.
+        let told = std::fs::symlink_metadata(file.path())
+            .ok()
+            .filter(|m| is_sound && m.is_file())?;
         let time = told.modified().ok()?.duration_since(UNIX_EPOCH).ok()?;
         Some(Entry {
             name,
@@ -134,6 +153,8 @@ struct Inner {
     book: Book,
     /// What runs now, by plan: when it began, and what it has made so far.
     running: HashMap<u64, (f64, Taken)>,
+    /// Files whose recording has just ended, and when. Their end may still be on its way.
+    ending: Vec<(f64, String)>,
     /// Why nothing can be recorded, if there is no space.
     full: Option<String>,
     looked: Option<Instant>,
@@ -146,7 +167,10 @@ impl Inner {
     /// Whether a file is still written. The last sound of a recording reaches the disk a moment after its end.
     fn grows(&self, file: &Entry, now: f64) -> bool {
         let mut growing = self.running.values().flat_map(|r| &r.1.growing);
-        growing.any(|name| *name == file.name) || (now - file.time).abs() < 2.0
+        let mut ending = self.ending.iter().filter(|e| (now - e.0).abs() < 2.0);
+        growing.any(|name| *name == file.name)
+            || ending.any(|e| e.1 == file.name)
+            || (now - file.time).abs() < 2.0
     }
 }
 
@@ -157,10 +181,27 @@ pub struct Clerk {
     folder: PathBuf,
     rooms: Arc<Mutex<Vec<Room>>>,
     inner: Mutex<Inner>,
+    sky: Mutex<Sky>,
+    users: Arc<Users>,
+    name: String,
+    began: f64,
+    /// Whether it can start again, and whether it is to.
+    restarts: bool,
+    restart: Arc<AtomicBool>,
+    updates: Arc<Updates>,
+    setup: Setup,
+    tailnet: Option<Arc<Tailnet>>,
 }
 
 impl Clerk {
-    pub fn new(path: Option<PathBuf>, folder: PathBuf, rooms: Arc<Mutex<Vec<Room>>>) -> Self {
+    pub fn new(
+        config: &Config,
+        folder: PathBuf,
+        rooms: Arc<Mutex<Vec<Room>>>,
+        users: Arc<Users>,
+        tailnet: Option<Arc<Tailnet>>,
+    ) -> Self {
+        let path = config.plans.clone();
         let mut book = Book::default();
         if let Some(path) = &path {
             match std::fs::read(path) {
@@ -175,7 +216,21 @@ impl Clerk {
                 Err(e) => log::warn!("{}: {e}", path.display()),
             }
         }
+        // Beside the plans, where an app on the same computer has its orbits too.
+        let beside = path.as_ref().and_then(|p| p.parent());
+        let orbits = beside
+            .unwrap_or(&folder)
+            .join(perfect_sdr_orbit_data::FOLDER);
         Self {
+            sky: Mutex::new(Sky::new(orbits)),
+            users,
+            name: config.name.clone(),
+            began: now(),
+            restarts: config.restarts,
+            restart: Arc::default(),
+            updates: Arc::new(Updates::new(path.as_deref(), config.restarts)),
+            setup: Setup::new(config),
+            tailnet,
             path,
             folder,
             rooms,
@@ -186,12 +241,24 @@ impl Clerk {
         }
     }
 
+    pub fn welcome(&self) -> String {
+        lock(&self.inner).book.welcome.clone()
+    }
+
+    pub fn wants_restart(&self) -> bool {
+        self.restart.load(Ordering::Relaxed)
+    }
+
     fn save(&self, book: &Book) {
         let Some(path) = &self.path else { return };
         // Never there with only a part of its content.
         let new = path.with_extension("new");
-        let done = std::fs::write(&new, book.json().to_string())
-            .and_then(|()| File::open(&new)?.sync_all())
+        // Windows only lets the one who writes it wait for the disk.
+        let done = File::create(&new)
+            .and_then(|mut file| {
+                file.write_all(book.json().to_string().as_bytes())?;
+                file.sync_all()
+            })
             .and_then(|()| std::fs::rename(&new, path));
         if let Err(e) = done {
             log::warn!("The plans could not be saved in {}: {e}", path.display());
@@ -211,6 +278,9 @@ impl Clerk {
 
     /// Runs once a second.
     pub fn tick(&self) {
+        if power::look() {
+            log::warn!("{}", power::WEAK);
+        }
         let mut inner = lock(&self.inner);
         let inner = &mut *inner;
         let now = now();
@@ -225,6 +295,10 @@ impl Clerk {
             }
         }
         self.look_at_space(inner, &folder);
+        let mut sky = lock(&self.sky);
+        if now > SOME_TIME_AGO {
+            sky.follow(&mut inner.book.plans, now);
+        }
         let mut due: Vec<(f64, Plan)> = Vec::new();
         // Without the right time nobody can say what is due.
         if now > SOME_TIME_AGO && inner.full.is_none() {
@@ -252,6 +326,7 @@ impl Clerk {
                     only_signals: plan.only_signals,
                     sound: plan.sound,
                     raw: plan.raw,
+                    flight: sky.flight(plan),
                 });
             room.record(takes.collect());
         }
@@ -260,6 +335,7 @@ impl Clerk {
             taken.insert(made.id, made);
         }
         drop(rooms);
+        drop(sky);
         for (start, plan) in &due {
             let entry = inner.running.entry(plan.id);
             let known = entry.or_insert_with(|| {
@@ -281,6 +357,9 @@ impl Clerk {
         let mut is_new = !over.is_empty();
         for id in over {
             let (start, made) = inner.running.remove(&id).unwrap_or_default();
+            inner.ending.retain(|e| now - e.0 < 2.0);
+            let ending = made.growing.iter().map(|name| (now, name.clone()));
+            inner.ending.extend(ending);
             let name = inner.book.plans.iter().find(|p| p.id == id).map(title);
             let name = name.unwrap_or_else(|| made.title.clone());
             log::info!("Recording ends: {name}, {} files", made.files);
@@ -293,7 +372,7 @@ impl Clerk {
             }));
         }
         if now > SOME_TIME_AGO {
-            let gone = |plan: &Plan| plan.next(now).is_none();
+            let gone = |plan: &Plan| plan.next(now).is_none() && !plan.waits();
             for plan in inner.book.plans.iter().filter(|p| gone(p)) {
                 is_new = true;
                 // It had no chance to begin.
@@ -363,8 +442,8 @@ impl Clerk {
         inner.full = full.map(Into::into);
     }
 
-    /// Answers one app until it goes.
-    pub fn serve(self: &Arc<Self>, mut link: Link) {
+    /// Answers one app until it goes. `user` is whose it is, empty for the owner.
+    pub fn serve(self: &Arc<Self>, mut link: Link, user: String) {
         let mut inner = lock(&self.inner);
         inner.asking.retain(|m| !m.is_dead());
         if inner.asking.len() >= MOST_ASKING {
@@ -377,8 +456,13 @@ impl Clerk {
             while let Ok(message) = link.hear() {
                 let Message::Ask(ask) = message else { continue };
                 let number = ask.number;
+                // Looked up each time, because the owner may have changed it.
+                let Some(rights) = clerk.users.rights(&user) else {
+                    link.leave("Your access to this station has ended");
+                    return;
+                };
                 link.say(match ask.what.as_str() {
-                    "read" => match clerk.read(&ask.with) {
+                    "read" if rights.records => match clerk.read(&ask.with) {
                         Ok((from, bytes)) => Message::Piece(Piece {
                             number,
                             from,
@@ -391,7 +475,7 @@ impl Clerk {
                     },
                     what => Message::Answer(Answer {
                         number,
-                        result: clerk.answer(what, &ask.with),
+                        result: clerk.answer_to(&user, rights, what, &ask.with),
                     }),
                 });
             }
@@ -426,7 +510,84 @@ impl Clerk {
         Ok((from, bytes))
     }
 
+    /// Answers only what this person may know and do.
+    fn answer_to(
+        &self,
+        user: &str,
+        rights: Rights,
+        what: &str,
+        with: &Value,
+    ) -> Result<Value, String> {
+        let is_owner = user.is_empty();
+        match what {
+            "welcome" | "add_user" | "change_user" | "remove_user" | "restart"
+            | "look_for_update" | "update" | "setup"
+                if !is_owner =>
+            {
+                Err(NOT_THE_OWNER.into())
+            }
+            "overview" if is_owner => {
+                self.updates.look(false);
+                let mut told = self.overview();
+                told["station"] = self.about();
+                Ok(told)
+            }
+            _ if !rights.records => {
+                Err("The owner of this station has not allowed you to use its recordings".into())
+            }
+            _ => self.answer(what, with),
+        }
+    }
+
+    /// Everything only the owner sees.
+    fn about(&self) -> Value {
+        json!({
+            "name": self.name,
+            "version": crate::VERSION,
+            "began": self.began,
+            "welcome": self.welcome(),
+            "users": self.users.json(),
+            "lines": journal::last(LINES),
+            "restarts": self.restarts,
+            "update": self.updates.json(),
+            "setup": self.setup.json(self.tailnet.as_deref()),
+        })
+    }
+
+    /// Nothing may break off a recording.
+    fn is_idle(&self) -> Result<(), String> {
+        let inner = lock(&self.inner);
+        let now = now();
+        let next = inner.book.plans.iter().filter_map(|p| p.next(now));
+        if !inner.running.is_empty() {
+            return Err("The station records now. End the recording first".into());
+        }
+        match next.map(|n| n.0).any(|start| start < now + SOON) {
+            true => Err("A recording begins in a few minutes. Try it after that".into()),
+            false => Ok(()),
+        }
+    }
+
+    fn update(&self) -> Result<Value, String> {
+        self.is_idle()?;
+        let restart = self.restart.clone();
+        self.updates
+            .install(move || restart.store(true, Ordering::Relaxed))?;
+        Ok(Value::Null)
+    }
+
+    fn restart(&self) -> Result<Value, String> {
+        if !self.restarts {
+            return Err("This station belongs to an app. Start the app again".into());
+        }
+        self.is_idle()?;
+        log::info!("Starts again, as the owner wants");
+        self.restart.store(true, Ordering::Relaxed);
+        Ok(Value::Null)
+    }
+
     fn answer(&self, what: &str, with: &Value) -> Result<Value, String> {
+        let name = with["name"].as_str().unwrap_or_default();
         let id = with["id"].as_u64().unwrap_or(0);
         let names = || -> Vec<String> {
             let names = with["names"].as_array().into_iter().flatten();
@@ -468,6 +629,36 @@ impl Clerk {
                 Ok(Value::Null)
             }
             "settings" => self.change(with),
+            "welcome" => {
+                let text = with["text"].as_str().unwrap_or_default().trim();
+                if text.chars().count() > LONGEST_WELCOME {
+                    return Err("This text is too long".into());
+                }
+                let mut inner = lock(&self.inner);
+                inner.book.welcome = text.into();
+                self.save(&inner.book);
+                Ok(Value::Null)
+            }
+            "add_user" => {
+                let code = self.users.add(name, Rights::read(&with["rights"]))?;
+                Ok(json!({"code": code}))
+            }
+            "change_user" => {
+                let rights = Rights::read(&with["rights"]);
+                self.users.allow(name, rights).map(|()| Value::Null)
+            }
+            "remove_user" => self.users.remove(name).map(|()| Value::Null),
+            "restart" => self.restart(),
+            "setup" => {
+                self.is_idle()?;
+                self.setup.change(with)?;
+                self.restart()
+            }
+            "update" => self.update(),
+            "look_for_update" => {
+                self.updates.look(true);
+                Ok(Value::Null)
+            }
             "delete" => {
                 let mut inner = lock(&self.inner);
                 let folder = self.place(&inner.book).0;
@@ -507,6 +698,7 @@ impl Clerk {
             .map(|r| json!({"id": r.id, "name": r.name}))
             .collect();
         let inner = lock(&self.inner);
+        let sky = lock(&self.sky);
         let now = now();
         let (folder, is_away) = self.place(&inner.book);
         let plans: Vec<Value> = (inner.book.plans.iter())
@@ -514,6 +706,7 @@ impl Clerk {
                 let mut told = plan.json();
                 let next = plan.next(now);
                 told["next"] = json!(next.map(|n| n.0));
+                told["problem"] = json!(sky.problem(plan));
                 told["end"] = json!(next.map(|n| n.1).filter(|e| e.is_finite()));
                 if let Some((start, made)) = inner.running.get(&plan.id) {
                     told["running"] = json!({
@@ -547,6 +740,7 @@ impl Clerk {
         json!({
             "time": now,
             "clock_is_wrong": now <= SOME_TIME_AGO,
+            "power_is_weak": power::is_weak(),
             "radios": radios,
             "plans": plans,
             "history": inner.book.history.iter().rev().take(30).collect::<Vec<_>>(),
@@ -586,7 +780,17 @@ impl Clerk {
             // The clock of the app may go differently.
             *since = now;
         }
-        if plan.next(now).is_none() {
+        if let When::Passes {
+            satellite, coming, ..
+        } = &mut plan.when
+        {
+            // Worked out here, with the clock of the station.
+            coming.clear();
+            let mut sky = lock(&self.sky);
+            sky.learn(*satellite, with["orbit"].as_str().unwrap_or_default());
+            sky.follow(std::slice::from_mut(&mut plan), now);
+        }
+        if plan.next(now).is_none() && !plan.waits() {
             return Err("This time is over".into());
         }
         let rooms = lock(&self.rooms);

@@ -9,6 +9,7 @@ use gpui::TestAppContext;
 use serde_json::{Value, json};
 
 use super::{ADIF, Device, Running};
+use crate::log_import::TWICE;
 use crate::log_tools::*;
 use crate::records::Ask;
 use crate::station::*;
@@ -59,6 +60,8 @@ fn finds_by_what_the_fields_say(cx: &mut TestAppContext) {
         ("band:20m,2m date<=2026-12-21", 2),
         ("q1abc band:2m", 0),
         ("dl0", 1),
+        ("each:band", 2),
+        ("each:band band:20m", 1),
     ] {
         assert_eq!(fields(&mut app, search).len(), count, "{search}");
         set(&mut app, "Search", json!(search));
@@ -327,7 +330,9 @@ fn takes_contacts_from_other_programs(cx: &mut TestAppContext) {
     set(&mut app, LISTENS, json!(true));
     app.wait(1.0);
     let state = logbook(&mut app, json!({"action": "programs"}));
-    assert_eq!(state["state"], format!("Listens on port {port}"));
+    // Whether TCP works on it too is left to chance.
+    let listens = format!("Listens on port {port}");
+    assert!(state["state"].as_str().unwrap().starts_with(&listens));
 
     let program = free();
     let send = |packet: &[u8]| _ = program.send_to(packet, ("127.0.0.1", port)).unwrap();
@@ -463,4 +468,365 @@ fn everything_comes_back_from_a_file(cx: &mut TestAppContext) {
         logbook(&mut app, json!({"action": "import", "file": file}));
         assert_eq!(fields(&mut app, ""), before, "{format}");
     }
+}
+
+/// What Ham Radio Deluxe writes, with its zeros, its own names of fields and a name of a mode that ADIF does not know.
+const DELUXE: &str = "#   Created:  24-12-2026 21:47:00\r\n#\r\n<ADIF_VERS:3>2.2\r\n\
+    <PROGRAMID:14>HamRadioDeluxe\r\n<EOH>\r\n\r\n<ant_az:3>0.0 <band:3>20m <call:5>Q1ABC <freq:9>14.200000 \
+    <lotw_qsl_sent:1>Y <mode:3>USB <name:5>Maria <qso_date:8>20261224 <rx_pwr:3>0.0 <station_callsign:6>N0CALL \
+    <time_on:6>214700 <EOR>\r\n<band:3>40m <call:5>Q2XYZ <freq:8>7.020000 <mode:2>CW <qso_date:8>20261225 \
+    <time_on:6>080000 <EOR>\r\n";
+
+/// People move over from Ham Radio Deluxe with a file, look at what is in it and take it.
+#[gpui::test]
+fn takes_over_a_logbook(cx: &mut TestAppContext) {
+    for device in Device::ALL {
+        let mut app = started(cx, device);
+        let file = app.home.join("deluxe.adi");
+        std::fs::write(&file, DELUXE).unwrap();
+        log_old(
+            &mut app,
+            "<CALL:5>Q1ABC<QSO_DATE:8>20261224<TIME_ON:4>2147<BAND:3>20m<MODE:3>SSB<QTH:4>Rome<EOR>",
+        );
+        let open = json!({"action": "open_import", "file": file});
+        let shown = logbook(&mut app, open.clone());
+        assert_eq!(shown["from"], "ADIF file of Ham Radio Deluxe", "{shown}");
+        let counts = ["contacts", "new", "to_be_changed", "there_already"]
+            .map(|n| shown[n].as_u64().unwrap());
+        assert_eq!(counts, [2, 1, 1, 0]);
+        app.wait(0.2);
+        assert_eq!(fields(&mut app, "").len(), 1, "nothing is saved yet");
+
+        set(&mut app, TWICE, json!("Leave them out"));
+        assert_eq!(app.look(|s| s.import_merge().unwrap().changed.len()), 0);
+        set(&mut app, TWICE, json!("Fill in what is missing"));
+        app.look(|s| s.take_import());
+        let first = fields(&mut app, "q1abc")[0].clone();
+        assert_eq!(
+            (&first["NAME"], &first["QTH"]),
+            (&json!("Maria"), &json!("Rome"))
+        );
+        assert_eq!(
+            (&first["MODE"], &first["LOTW_QSL_SENT"]),
+            (&json!("SSB"), &json!("Y"))
+        );
+        assert_eq!(
+            first["RX_PWR"],
+            Value::Null,
+            "a zero of Ham Radio Deluxe is no value"
+        );
+        assert_eq!(fields(&mut app, "").len(), 2);
+
+        // The same file again changes nothing, and all of it can be taken back.
+        let again = logbook(&mut app, open);
+        assert_eq!(
+            (&again["new"], &again["there_already"]),
+            (&json!(0), &json!(2))
+        );
+        logbook(&mut app, json!({"action": "undo"}));
+        assert_eq!(fields(&mut app, "").len(), 1);
+        assert_eq!(fields(&mut app, "")[0]["NAME"], Value::Null);
+    }
+}
+
+fn log_old(app: &mut Running, adif: &str) {
+    logbook(
+        app,
+        json!({"action": "import", "adif": format!("<EOH>{adif}")}),
+    );
+}
+
+#[gpui::test]
+fn takes_a_database_of_ham_radio_deluxe(cx: &mut TestAppContext) {
+    let mut app = started(cx, Device::Computer);
+    let file = app.home.join("hrd.sqlite");
+    let database = include_bytes!("../../../../crates/logbook/data/test/hrd.sqlite");
+    std::fs::write(&file, database).unwrap();
+    let done = logbook(
+        &mut app,
+        json!({"action": "import", "file": file, "duplicates": "Fill in what is missing"}),
+    );
+    let count = app.look(|s| s.contacts.len());
+    assert!(count > 0, "{done}");
+    logbook(
+        &mut app,
+        json!({"action": "import", "file": file, "duplicates": "Add them again"}),
+    );
+    assert_eq!(app.look(|s| s.contacts.len()), 2 * count);
+}
+
+/// Three contacts, the last one first in the list.
+fn with_three(cx: &mut TestAppContext, device: Device) -> Running {
+    let mut app = started(cx, device);
+    log_old(
+        &mut app,
+        "<CALL:5>Q1ABC<QSO_DATE:8>20261220<TIME_ON:4>1200<BAND:3>20m<MODE:2>CW<NAME:3>Zoe<COUNTRY:5>Italy<EOR>\
+         <CALL:5>Q2XYZ<QSO_DATE:8>20261221<TIME_ON:4>1200<BAND:3>40m<MODE:3>SSB<NAME:4>Anna<GRIDSQUARE:4>JO40<EOR>\
+         <CALL:5>Q3AAA<QSO_DATE:8>20261222<TIME_ON:4>1200<BAND:2>2m<MODE:3>FT8<LOTW_QSL_RCVD:1>Y<EOR>",
+    );
+    app.call("show", json!({"screen": "Logbook"}));
+    app
+}
+
+fn calls(app: &mut Running) -> Vec<String> {
+    app.look(|s| {
+        s.log_rows()
+            .iter()
+            .map(|i| s.contacts[*i].call.clone())
+            .collect()
+    })
+}
+
+#[gpui::test]
+fn keeps_views_layouts_and_the_order(cx: &mut TestAppContext) {
+    for device in Device::ALL {
+        let mut app = with_three(cx, device);
+        assert_eq!(calls(&mut app), ["Q3AAA", "Q2XYZ", "Q1ABC"]);
+        logbook(&mut app, json!({"action": "show", "sort": "NAME"}));
+        assert_eq!(calls(&mut app)[..2], ["Q2XYZ", "Q1ABC"].map(String::from));
+        logbook(&mut app, json!({"action": "show", "sort": "-CALL"}));
+        assert_eq!(calls(&mut app), ["Q3AAA", "Q2XYZ", "Q1ABC"]);
+        logbook(
+            &mut app,
+            json!({"action": "show", "sort": "", "view": "Morse"}),
+        );
+        assert_eq!(calls(&mut app), ["Q1ABC"]);
+
+        logbook(&mut app, json!({"action": "show", "view": "All contacts"}));
+        logbook(
+            &mut app,
+            json!({"action": "save_view", "view": "Shortwave", "search": "band:20m,40m"}),
+        );
+        assert_eq!(calls(&mut app).len(), 2);
+        logbook(
+            &mut app,
+            json!({"action": "show", "search": "country:italy"}),
+        );
+        assert_eq!(calls(&mut app), ["Q1ABC"], "a search looks inside the view");
+        let table = logbook(
+            &mut app,
+            json!({"action": "save_layout", "layout": "Mine", "columns": "CALL,NAME,LOTW"}),
+        );
+        assert!(table["done"].as_str().unwrap().contains("Mine"));
+        let table = logbook(&mut app, json!({"action": "show"}));
+        assert_eq!(
+            (&table["view"], &table["layout"]),
+            (&json!("Shortwave"), &json!("Mine"))
+        );
+        assert_eq!(table["columns"], json!(["CALL", "NAME", "LOTW"]));
+        app.wait(0.2);
+
+        logbook(
+            &mut app,
+            json!({"action": "delete_view", "view": "Shortwave"}),
+        );
+        logbook(
+            &mut app,
+            json!({"action": "delete_layout", "layout": "Mine"}),
+        );
+        logbook(&mut app, json!({"action": "show", "search": ""}));
+        let table = logbook(&mut app, json!({"action": "show"}));
+        assert_eq!(
+            (&table["view"], &table["layout"]),
+            (&json!("All contacts"), &json!("Everyday"))
+        );
+        assert_eq!(calls(&mut app).len(), 3);
+    }
+}
+
+#[gpui::test]
+fn marks_and_fills_what_is_chosen(cx: &mut TestAppContext) {
+    let mut app = with_three(cx, Device::Computer);
+    logbook(
+        &mut app,
+        json!({"action": "choose", "search": "band:40m,2m"}),
+    );
+    assert_eq!(app.look(|s| s.chosen_contacts().len()), 2);
+    app.wait(0.2);
+
+    let mark = |app: &mut Running, field: &str, value: &str| {
+        logbook(
+            app,
+            json!({"action": "mark", "search": "q1abc", "field": field, "value": value}),
+        );
+        fields(app, "q1abc")[0].clone()
+    };
+    let marked = mark(&mut app, "Card", "sent");
+    assert_eq!(marked["QSL_SENT"], "Y");
+    assert_eq!(marked["QSLSDATE"].as_str().unwrap().len(), 8);
+    assert_eq!(mark(&mut app, "LoTW", "received")["LOTW_QSL_RCVD"], "Y");
+    assert_ne!(mark(&mut app, "LoTW", "not received")["LOTW_QSL_RCVD"], "Y");
+
+    logbook(
+        &mut app,
+        json!({"action": "fill", "search": "q2xyz", "field": "distance"}),
+    );
+    let far: f64 = fields(&mut app, "q2xyz")[0]["DISTANCE"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert!((600.0..900.0).contains(&far), "{far}");
+    // The country follows from a real callsign. What is written there stays.
+    set(&mut app, crate::log_import::PLACES, json!(false));
+    log_old(
+        &mut app,
+        "<CALL:5>DL0XX<QSO_DATE:8>20261223<TIME_ON:4>1200<BAND:3>20m<MODE:2>CW<CQZ:2>15<EOR>",
+    );
+    logbook(
+        &mut app,
+        json!({"action": "fill", "search": "dl0xx", "field": "country"}),
+    );
+    let entry = fields(&mut app, "dl0xx")[0].clone();
+    assert_eq!(
+        (&entry["DXCC"], &entry["CQZ"]),
+        (&json!("230"), &json!("15")),
+        "{entry}"
+    );
+}
+
+#[gpui::test]
+fn gives_new_contacts_what_is_always_the_same(cx: &mut TestAppContext) {
+    let mut app = started(cx, Device::Computer);
+    logbook(
+        &mut app,
+        json!({"action": "new_contacts", "field": "MY_RIG", "value": "Homemade"}),
+    );
+    log(&mut app, "DL0XX", 14.03e6, "CW");
+    let entry = fields(&mut app, "dl0xx")[0].clone();
+    assert_eq!(
+        (&entry["MY_RIG"], &entry["DXCC"]),
+        (&json!("Homemade"), &json!("230")),
+        "{entry}"
+    );
+    let wrong = app
+        .try_call(
+            "logbook",
+            json!({"action": "new_contacts", "field": "CALL", "value": "Q1ABC"}),
+        )
+        .unwrap_err();
+    assert!(wrong.contains("different"), "{wrong}");
+    let given = logbook(
+        &mut app,
+        json!({"action": "new_contacts", "field": "MY_RIG", "value": ""}),
+    );
+    assert_eq!(given["every_new_contact_gets"], json!({}));
+
+    // A field of the form that is only in one of its groups.
+    app.look(|s| s.texts.insert("Call", "q5new".into()));
+    logbook(
+        &mut app,
+        json!({"action": "write", "field": "SIG_INFO", "value": "Castle 7"}),
+    );
+    app.look(|s| s.log_contact());
+    assert_eq!(fields(&mut app, "q5new")[0]["SIG_INFO"], "Castle 7");
+}
+
+#[gpui::test]
+fn the_keyboard_goes_through_the_table(cx: &mut TestAppContext) {
+    let mut app = with_three(cx, Device::Computer);
+    let here = |app: &mut Running| app.look(|s| s.contacts[s.contact].call.clone());
+    app.tap("home");
+    assert_eq!(here(&mut app), "Q3AAA");
+    app.tap("down");
+    assert_eq!(here(&mut app), "Q2XYZ");
+    app.tap("end");
+    assert_eq!(here(&mut app), "Q1ABC");
+    app.tap("up");
+    assert_eq!(here(&mut app), "Q2XYZ");
+    app.tap("delete");
+    app.wait(0.2);
+    let station = app.station.clone();
+    station.update(&mut app.cx, |s, cx| s.answer_yes(cx));
+    assert_eq!(calls(&mut app), ["Q3AAA", "Q1ABC"]);
+}
+
+/// Every part of what is known about a contact, the menus and the sheets.
+#[gpui::test]
+fn shows_all_about_a_contact(cx: &mut TestAppContext) {
+    for device in Device::ALL {
+        let mut app = with_three(cx, device);
+        app.fill();
+        set(&mut app, crate::log_table::DETAILS, json!(true));
+        for part in crate::log_detail::PARTS {
+            app.look(|s| {
+                s.log.detail = crate::log_detail::PARTS
+                    .iter()
+                    .position(|p| *p == part)
+                    .unwrap()
+            });
+            app.wait(0.1);
+        }
+    }
+}
+
+#[gpui::test]
+fn keeps_logbooks_apart(cx: &mut TestAppContext) {
+    let mut app = with_three(cx, Device::Computer);
+    let before = calls(&mut app).len();
+    let files = |app: &mut Running| {
+        let folder = app.look(|_| crate::config::folder().unwrap().join("logbook"));
+        let files = std::fs::read_dir(folder).unwrap().flatten();
+        let texts = files.filter_map(|f| std::fs::read_to_string(f.path()).ok());
+        texts.collect::<String>()
+    };
+    // Whoever has only one sees and keeps nothing of it.
+    assert!(!files(&mut app).contains("PERFECTSDR_LOGBOOK"));
+    assert!(app.look(|s| s.book_label()).is_none());
+
+    logbook(
+        &mut app,
+        json!({"action": "new_logbook", "logbook": "Club"}),
+    );
+    let again = json!({"action": "new_logbook", "logbook": "club"});
+    assert!(app.try_call("logbook", again).is_err());
+    assert_eq!(calls(&mut app).len(), 0);
+    log(&mut app, "Q9CLUB", 14.03e6, "CW");
+    assert_eq!(calls(&mut app), ["Q9CLUB"]);
+    // What is in the other one is new here, and what comes stays here.
+    logbook(&mut app, json!({"action": "import", "adif": ADIF}));
+    assert_eq!(calls(&mut app).len(), 3);
+    let all = logbook(&mut app, json!({"action": "logbooks"}));
+    assert_eq!(all["logbooks"][0]["contacts"], before);
+    assert_eq!(all["logbooks"][1]["contacts"], 3);
+    assert_eq!(all["logbooks"][1]["open"], true);
+
+    let full = json!({"action": "remove_logbook", "logbook": "Club"});
+    assert!(app.try_call("logbook", full.clone()).is_err());
+    let to = json!({"action": "move", "search": "q9club", "logbook": "Main logbook"});
+    logbook(&mut app, to);
+    assert_eq!(calls(&mut app).len(), 2);
+    let new = json!({"action": "rename_logbook", "logbook": "Club", "value": "Island"});
+    logbook(&mut app, new);
+    assert!(app.look(|s| s.open_book() == "Island" && s.book_label().is_some()));
+    assert_eq!(calls(&mut app).len(), 2);
+    app.call("show", json!({"screen": "Logbook"}));
+    app.look(|s| s.open_log_tab("Logbooks"));
+    app.wait(0.2);
+
+    // A backup has all of them.
+    let backup = logbook(&mut app, json!({"action": "backup"}));
+    let text = text_of(&backup["file"]);
+    assert!(text.contains("Q9CLUB") && text.contains("Island"));
+    logbook(&mut app, json!({"action": "delete", "search": "*"}));
+    logbook(
+        &mut app,
+        json!({"action": "remove_logbook", "logbook": "Island"}),
+    );
+    assert_eq!(calls(&mut app).len(), before + 1);
+    assert!(app.look(|s| s.book_label()).is_none());
+}
+
+#[gpui::test]
+fn listener_reports_are_no_contacts(cx: &mut TestAppContext) {
+    let mut app = started(cx, Device::Computer);
+    let id = log(&mut app, "DL0XYZ", 14.03e6, "CW");
+    assert_eq!(app.look(|s| s.award_log().contacts.len()), 1);
+    let mark = json!({"action": "change", "field": "SWL", "value": "Y", "search": "dl0xyz"});
+    logbook(&mut app, mark);
+    assert_eq!(app.look(|s| s.award_log().contacts.len()), 0);
+    assert_eq!(fields(&mut app, "is:listened").len(), 1);
+    let (c, entry) = app.look(|s| (s.contacts[0].clone(), s.entry(&id).unwrap()));
+    let facts = app.look(|s| s.contact_facts(&c, &entry));
+    assert!(facts.iter().any(|f| f.1 == "Listener report"));
 }

@@ -266,6 +266,7 @@ impl Station {
                 true => two_lines(name, about).text_color(rgb(hue().transmit_text)),
                 false => two_lines(name, about),
             })
+            .children(is_saved.then(|| self.manage_button(i, &address, cx)))
             .children(trash)
             .children(
                 (device.is_none() || tried || !self.has_more_radios(&address)).then_some(deed),
@@ -280,7 +281,11 @@ impl Station {
             .enumerate()
             .flat_map(|(i, known)| {
                 let more = self.station_radios(i, &known.address, cx);
-                std::iter::once(self.station_line(i, known, cx)).chain(more)
+                let managed = self.manage_lines(&known.address, cx);
+                std::iter::once(self.station_line(i, known, cx))
+                    .chain(more)
+                    .map(IntoElement::into_any_element)
+                    .chain(managed)
             })
             .collect();
         let head = row()

@@ -294,11 +294,11 @@ impl MadeUp {
                             .unwrap_or_else(PoisonError::into_inner);
                         all.push(stream);
                     }
-                    let (state, stop) = (state.clone(), stop.clone());
+                    let (state, stop, line) = (state.clone(), stop.clone(), line.clone());
                     std::thread::spawn(move || {
                         let mut taken = false;
                         // It ends when the other side goes away.
-                        let _ = serve(stream, &state, &stop, &mut taken);
+                        let _ = serve(stream, &state, [&stop, &line.is_broken], &mut taken);
                         if taken {
                             lock(&state).sender_is_taken = false;
                         }
@@ -402,7 +402,7 @@ impl Clock {
 fn serve(
     stream: TcpStream,
     state: &Mutex<State>,
-    stop: &AtomicBool,
+    ends: [&AtomicBool; 2],
     taken: &mut bool,
 ) -> io::Result<()> {
     stream.set_nodelay(true)?;
@@ -411,7 +411,9 @@ fn serve(
     let mut clock = Clock::new();
     loop {
         let mut line = String::new();
-        if input.read_line(&mut line)? == 0 || stop.load(Relaxed) {
+        // What was on its way when the line broke does not arrive any more.
+        let is_over = || ends.iter().any(|e| e.load(Relaxed));
+        if input.read_line(&mut line)? == 0 || is_over() {
             return Ok(());
         }
         let line = line.trim();
@@ -433,6 +435,9 @@ fn serve(
                 let mut size = size;
                 let mut value = vec![0; size().unwrap_or_default()];
                 input.read_exact(&mut value)?;
+                if is_over() {
+                    return Ok(());
+                }
                 let place = rest.rsplit_once(' ').map_or("", |r| r.0);
                 let answer = match lock(state).set(place, &String::from_utf8_lossy(&value)) {
                     0 => value.len() as i32,

@@ -45,7 +45,7 @@ const ELSEWHERE: [&str; 5] = [
 ];
 
 /// Filters of the logbook, which would hide contacts after a start, and what was looked for.
-const PASSING: [&str; 28] = [
+const PASSING: [&str; 35] = [
     crate::cluster::console::ANNOUNCE,
     crate::outgoing::TEXT,
     crate::outgoing::TO,
@@ -55,13 +55,20 @@ const PASSING: [&str; 28] = [
     crate::cluster::LINE,
     crate::rotor::TURN,
     crate::lookup::FIND,
+    crate::lookup::TEST,
+    crate::lookup::OPEN,
     crate::awards::BAND,
     crate::awards::MODE,
     crate::awards::SHOWN,
+    crate::online_logs::lists::LIST,
     crate::ft8::SHOWN,
     crate::address::FIND,
     crate::shared::FIND,
     crate::remote::ADDRESS,
+    crate::manage::WELCOME,
+    crate::manage::NEW,
+    crate::manage::NAME,
+    crate::manage::RADIOS,
     quick_log::LINE,
     quick_log::TYPED,
     catalog::FIND,
@@ -84,11 +91,16 @@ fn is_kept(name: &str) -> bool {
     let view = VIEW_OPTIONS.iter().chain(&VIEW_SWITCHES);
     let mut others = NEVER.iter().chain(&ELSEWHERE).chain(&PASSING).chain(view);
     !others.any(|o| *o == name)
-        && !FORM.contains(&name)
+        && !crate::log_form::belongs(name)
+        && !crate::log_table::TYPED.contains(&name)
+        && name != crate::books::NEW
+        && ![crate::log_form::GIVEN_FIELD, crate::log_form::GIVEN_VALUE].contains(&name)
         && !cards::TYPED.contains(&name)
         && !crate::cluster::filters::TYPED.contains(&name)
         && !crate::cluster::deeds::TYPED.contains(&name)
         && !crate::log_tools::TYPED.contains(&name)
+        && !crate::own_awards::passing().any(|t| t == name)
+        && !crate::country_data::TYPED.contains(&name)
         && !ADDRESSES.contains(&name)
         && ![crate::phone::NEW, crate::phone::PORT].contains(&name)
         && !sync::SECRETS.contains(&name)
@@ -100,6 +112,8 @@ fn is_kept(name: &str) -> bool {
         && name != schedule::MODE
         && !schedule::FIELDS.contains(&name)
         && name != "Moment in the pass"
+        && !crate::handheld::FORM.contains(&name)
+        && !crate::handheld::CHOSEN.contains(&name)
 }
 
 /// The controls as they are right after the start.

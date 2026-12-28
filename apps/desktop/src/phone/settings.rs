@@ -46,6 +46,12 @@ impl Station {
                             .into_any_element(),
                     );
                 }
+                Item::Fact(text) => content.push(
+                    entry(name)
+                        .cursor_default()
+                        .child(two_lines(name, text))
+                        .into_any_element(),
+                ),
                 Item::Info(text) => content.push(self.fact_line(name, name, text, cx)),
                 Item::State(words, deed) => {
                     let deed = deed(self);
@@ -120,6 +126,15 @@ impl Station {
                             .into_any_element(),
                     );
                 }
+                Item::Callbooks | Item::CallbookTest => {
+                    content.push(caption(name).into_any_element());
+                    let list = match item {
+                        Item::Callbooks => self.callbook_list(cx),
+                        _ => self.callbook_test(cx),
+                    };
+                    let list = div().flex_none().px(px(SIDES)).py(px(8.0)).child(list);
+                    content.push(list.into_any_element());
+                }
                 Item::Corrections => content.extend(self.correction_lines(cx)),
                 Item::Level => content.push(
                     column()
@@ -140,6 +155,7 @@ impl Station {
         column()
             .flex_1()
             .min_h_0()
+            .children(self.caution(cx))
             .child(self.rolls(self.page, div(), content, cx))
     }
 

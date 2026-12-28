@@ -22,10 +22,15 @@ const APRS: f64 = 144.8e6;
 
 /// The signals with their frequencies, each followed by a pause.
 pub fn radio(mut signals: Vec<(f64, Vec<Complex32>)>) -> String {
-    let own = f64::from(AUDIO_RATE);
     for (_, signal) in &mut signals {
         signal.resize(signal.len() + AUDIO_RATE as usize / 2, Complex32::default());
     }
+    radio_with(signals, AUDIO_RATE)
+}
+
+/// The same without pauses, for signals with so many samples per second.
+pub fn radio_with(signals: Vec<(f64, Vec<Complex32>)>, own: u32) -> String {
+    let own = f64::from(own);
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap().to_string();
     std::thread::spawn(move || {

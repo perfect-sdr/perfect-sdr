@@ -8,6 +8,7 @@
 
 pub mod activity;
 pub mod adif;
+pub mod arrive;
 pub mod cabrillo;
 mod contact;
 pub mod contest;
@@ -17,14 +18,17 @@ mod known;
 pub mod label;
 mod line;
 pub mod link;
+pub mod sheet;
+mod sqlite;
 mod stats;
 mod store;
+pub mod tell;
 
 use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::Path;
 
-pub use contact::{Activity, Card, Contact, ModeGroup, Online, band_of};
+pub use contact::{Activity, Card, Contact, LOGBOOK, ModeGroup, Online, RECORDING, band_of};
 pub use filter::{Filter, STATES};
 pub use known::Known;
 pub use line::{Line, capital_calls, capitals, is_call};

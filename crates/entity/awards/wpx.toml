@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
+# Rules: https://qsl.net/sv1dpi/gr/cq/wpx.html has the numbers of CQ for modes, bands and continents, looked up in December 2026.
 
 name = "Worked All Prefixes"
 short = "WPX"
@@ -6,6 +7,53 @@ about = "400 different prefixes, such as DL0 or W4. The award is from CQ."
 link = "https://cq-amateur-radio.com/cq_awards/cq_wpx_awards/cq_wpx_awards.html"
 counts = "prefix"
 need = 400
-levels = [450, 500, 550, 600, 750, 1000, 1500, 2000]
+levels = [350, 400, 450, 500, 550, 600, 650, 700, 750, 800, 850, 900, 950, 1000, 1250, 1500, 1750, 2000, 2500, 3000]
 confirm = ["card", "LoTW", "eQSL"]
 credit = "CQWPX"
+
+[need_on]
+Phone = 300
+CW = 300
+Digital = 300
+SSB = 300
+"160 m" = 50
+"80 m" = 175
+"60 m" = 175
+"40 m" = 250
+"30 m" = 250
+"20 m" = 300
+"17 m" = 300
+"15 m" = 300
+"12 m" = 300
+"10 m" = 300
+"6 m" = 250
+
+[[rows]]
+label = "North America"
+need = 160
+where = ["CONT is NA"]
+
+[[rows]]
+label = "South America"
+need = 95
+where = ["CONT is SA"]
+
+[[rows]]
+label = "Europe"
+need = 160
+where = ["CONT is EU"]
+
+[[rows]]
+label = "Africa"
+need = 90
+where = ["CONT is AF"]
+
+[[rows]]
+label = "Asia"
+need = 75
+where = ["CONT is AS"]
+
+[[rows]]
+label = "Oceania"
+need = 60
+where = ["CONT is OC"]

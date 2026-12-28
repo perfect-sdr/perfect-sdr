@@ -556,7 +556,10 @@ impl Station {
             Purpose::Weather => vec![
                 self.switch_row("Record spectrum", "Record spectrum", cx)
                     .into_any_element(),
-                hint("The app does not turn this signal into a picture. Record the spectrum and open it in a program that does.")
+                chip("weather screen", "Show the picture", MAIN)
+                    .on_click(Self::act(cx, |s| s.show_with_receiver(Screen::Weather)))
+                    .into_any_element(),
+                hint("The picture is drawn on the Weather screen. A recorded spectrum can be played later and gives the same picture.")
                     .into_any_element(),
             ],
             Purpose::Beacon | Purpose::Voice => vec![

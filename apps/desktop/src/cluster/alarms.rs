@@ -522,7 +522,7 @@ impl Station {
                 done.map(|()| self.say(format!("Saved: {}", path.display())))
             }
             AlarmFile::Sound => {
-                let done = self.add_sound(path);
+                let done = self.add_alarm_sound(path);
                 done.map(|name| self.say(format!("The sound {name} is chosen")))
             }
         };

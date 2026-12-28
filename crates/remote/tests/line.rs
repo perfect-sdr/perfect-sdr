@@ -4,9 +4,10 @@
 
 use std::io::{ErrorKind, Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
-use perfect_sdr_remote::{About, Door, Link, Message, Report, Wave, dial};
+use perfect_sdr_remote::{About, Door, Link, Message, Report, Rights, Tag, User, Wave, dial};
 
 const PASSWORD: &str = "abcd-efgh-ijkm";
 
@@ -18,12 +19,26 @@ fn about(name: &str) -> About {
     }
 }
 
+/// Somebody whom the owner has let in.
+fn anna() -> Option<User> {
+    static ANNA: OnceLock<User> = OnceLock::new();
+    let rights = Rights {
+        transmits: false,
+        ..Rights::default()
+    };
+    Some(
+        ANNA.get_or_init(|| User::new("Anna", rights).unwrap())
+            .clone(),
+    )
+}
+
 fn door() -> (Door, String) {
     let door = Door::open(
         (Ipv4Addr::LOCALHOST, 0).into(),
         PASSWORD,
         about("Shack"),
         false,
+        Arc::new(|tag: &Tag| anna().filter(|a| a.tag() == *tag)),
     )
     .unwrap();
     let address = format!("station://{}", door.address());
@@ -43,6 +58,33 @@ fn failure(address: &str, password: &str) -> std::io::Error {
     match dial(address, password, about("Phone")) {
         Ok(_) => panic!("came in with {password}"),
         Err(e) => e,
+    }
+}
+
+#[test]
+fn others_have_a_code_of_their_own() {
+    let (door, address) = door();
+    let anna = anna().unwrap();
+    // Nobody gives rights to themselves.
+    let claims = About {
+        user: String::new(),
+        rights: Rights::default(),
+        ..about("Phone")
+    };
+    let (_app, station) = dial(&address, &anna.code(), claims).unwrap();
+    assert_eq!(
+        (station.user.as_str(), station.rights),
+        ("Anna", anna.rights)
+    );
+    let (_guest, who) = door.next(Duration::from_secs(5)).unwrap();
+    assert_eq!((who.user.as_str(), who.rights), ("Anna", anna.rights));
+    // A wrong name and a wrong password look the same.
+    let other = anna.code().replace("Anna", "Bob");
+    let wrong = User::new("Anna", anna.rights).unwrap().code();
+    for code in [&other, &wrong, &anna.password] {
+        let why = failure(&address, code);
+        assert_eq!(why.kind(), ErrorKind::PermissionDenied);
+        assert!(why.to_string().contains("password"), "{why}");
     }
 }
 
@@ -129,7 +171,7 @@ fn nobody_else_gets_an_answer() {
     let _ = browser.read_to_end(&mut answer);
     assert!(answer.is_empty(), "{answer:?}");
     let mut newer = TcpStream::connect(address).unwrap();
-    newer.write_all(b"PSDRrem\x02").unwrap();
+    newer.write_all(b"PSDRrem\x07").unwrap();
     newer.read_to_end(&mut answer).unwrap();
     assert_eq!(answer, [3]);
 }

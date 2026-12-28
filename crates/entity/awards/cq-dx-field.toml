@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: MPL-2.0
+# Rules: https://id34107.securedata.net/dxawards/DXAwardDir/cq_field_award.htm has those of CQ, looked up in December 2026.
+
+name = "CQ DX Field Award"
+short = "CQ DX Field"
+about = "50 of the 324 grid fields of the world. A field is the first two letters of a grid square, such as JO."
+link = "https://id34107.securedata.net/dxawards/DXAwardDir/cq_field_award.htm"
+counts = "grid"
+grid_places = 2
+need = 50
+levels = [100, 150, 175, 200, 225, 250, 275, 300, 324]
+confirm = ["card", "LoTW", "eQSL"]
+credit = "CQDXFIELD"
+since = "1980-01-01"
+
+[need_on]
+"160 m" = 25
+"6 m" = 25
+SSTV = 25
+Satellite = 25
+
+[[rows]]
+label = "80 and 40 m"
+need = 50
+bands = ["80 m", "40 m"]
+
+[[rows]]
+label = "QRP"
+need = 25
+where = ["TX_PWR at most 5"]
+credit = "CQDXFIELD_QRP"
+
+[[rows]]
+label = "Mobile"
+need = 25
+where = ["STATION_CALLSIGN ends with /M"]
+credit = "CQDXFIELD_MOBILE"

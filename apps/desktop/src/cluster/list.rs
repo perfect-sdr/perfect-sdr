@@ -483,7 +483,7 @@ impl Station {
         }
     }
 
-    pub fn move_column(&mut self, column: Column, back: bool) {
+    pub fn move_spot_column(&mut self, column: Column, back: bool) {
         let mut all = self.spot_columns();
         let Some(place) = all.iter().position(|c| c.0 == column) else {
             return;

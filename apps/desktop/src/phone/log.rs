@@ -27,6 +27,9 @@ const LINE: f32 = 62.0;
 /// What the own callsign of a contact is called beside that of the other one.
 pub const OF_ME: &str = "My callsign";
 
+/// The columns of a computer instead of the list by days.
+pub const AS_TABLE: &str = "Contacts as a table";
+
 /// A line of the list.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Line {
@@ -66,6 +69,12 @@ pub fn joined<const N: usize>(parts: [String; N]) -> String {
 }
 
 impl Station {
+    /// The country of a contact, also where the logbook does not say it.
+    pub fn country_of(&self, c: &Contact) -> String {
+        let entry = self.entry(&c.id);
+        entry.map_or(String::new(), |e| self.log_value("COUNTRY", c, &e))
+    }
+
     /// Distance of a contact in words, if both places are known.
     pub fn how_far(&self, c: &Contact) -> String {
         let far = self.km_of(c);
@@ -182,40 +191,123 @@ impl Station {
             })
             .on_click(Self::act(cx, |s| s.edit("Search")));
         let filters = strip("log filters", self.log_filters(true, cx));
-        let shown = self.contacts_shown();
+        let tools = strip("log tools", self.log_tools_strip(cx));
+        let table = self.is_on(AS_TABLE);
+        let shown = self.log_rows();
         let none = self.none_as();
         let words = match (self.contacts.len(), shown.len()) {
             (0, _) => Some(
-                "No contacts yet. Touch + to write the first one, or import an ADIF file from another logbook under the three dots.",
+                "No contacts yet. Touch + to write the first one, or Import to take over the logbook of another program.",
             ),
             (_, 0) if none.is_some() => none.as_deref(),
             (_, 0) => Some("No contact fits the search and what is chosen above."),
             _ => None,
         };
         let problem = self.records.problem();
-        let lines = by_day(&shown, &self.contacts);
+        // In another order than by time the days would only be in the way.
+        let lines = match self.log_order() {
+            None => by_day(&shown, &self.contacts),
+            Some(_) => shown.iter().map(|i| Line::Contact(*i)).collect(),
+        };
         let list = Rows::of("contacts", lines.len());
         let handle = list.scroll();
-        let rows = uniform_list(
-            "contacts",
-            lines.len(),
-            cx.processor(
-                move |this: &mut Self, range: std::ops::Range<usize>, _, cx| {
-                    list.lines(&lines, range, |_, line| this.log_line(*line, cx))
-                },
-            ),
-        )
-        .track_scroll(&handle);
-        column()
+        let chosen = self.chosen_bar(cx);
+        let mut page = column()
             .flex_1()
             .min_h_0()
             .child(title)
             .child(search)
+            .child(tools)
             .child(filters)
+            .children(chosen)
             .children(problem.map(remark))
-            .children(words.map(|w| remark(w.to_string())))
-            .child(rows.flex_1().min_h_0())
-            .into_any_element()
+            .children(words.map(|w| remark(w.to_string())));
+        page = match table {
+            true => page.child(self.log_table(cx).mx(px(8.0)).mb(px(8.0))),
+            false => {
+                let rows = uniform_list(
+                    "contacts",
+                    lines.len(),
+                    cx.processor(
+                        move |this: &mut Self, range: std::ops::Range<usize>, _, cx| {
+                            list.lines(&lines, range, |_, line| this.log_line(*line, cx))
+                        },
+                    ),
+                )
+                .track_scroll(&handle);
+                page.child(rows.flex_1().min_h_0())
+            }
+        };
+        page.into_any_element()
+    }
+
+    /// Everything one does in the logbook, one touch away.
+    fn log_tools_strip(&self, cx: &mut Context<Self>) -> Vec<Stateful<Div>> {
+        let view = self
+            .log_view()
+            .map_or(crate::log_table::EVERY.into(), |v| v.name);
+        let view = format!("{}: {}", crate::words::t("View"), crate::words::t(&view));
+        let choosing = self.log.choosing || !self.log.chosen.is_empty();
+        let table = self.is_on(AS_TABLE);
+        let book = self.book_label().map(|label| {
+            chip("open logbook", label, true)
+                .on_click(Self::act(cx, |s| s.open_log_tab("Logbooks")))
+        });
+        let mut all: Vec<_> = book.into_iter().collect();
+        all.extend([
+            chip("log view", view, self.log_view().is_some())
+                .on_click(Self::act(cx, |s| s.open_log_tab("Views and filter"))),
+            chip("as table", "Table", table).on_click(Self::act(cx, |s| s.toggle(AS_TABLE))),
+            chip("choose", "Choose several", choosing)
+                .on_click(Self::act(cx, Self::toggle_choosing)),
+            chip("import", "Import", false)
+                .on_click(Self::act(cx, |s| s.file_wish = Some(FileWish::Import))),
+        ]);
+        for (name, tab) in [
+            ("Export", "Files"),
+            ("Columns", "Columns"),
+            ("Statistics", "Statistics"),
+            ("Contest", "Contest log"),
+            ("New contacts", "New contacts"),
+            ("Logbooks", "Logbooks"),
+        ] {
+            all.push(chip(name, name, false).on_click(Self::act(cx, move |s| s.open_log_tab(tab))));
+        }
+        all.extend([
+            chip("look up", "Look up", false).on_click(Self::act(cx, |s| {
+                let ids = s.log_ids();
+                s.complete_these(&ids);
+            })),
+            chip("send online", "Send online", false).on_click(Self::act(cx, Self::send_chosen)),
+            chip("fetch online", "Fetch confirmations", false)
+                .on_click(Self::act(cx, Self::fetch_everywhere)),
+        ]);
+        all
+    }
+
+    /// How many were chosen, and what can be done with them.
+    fn chosen_bar(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let count = self.log.chosen.len();
+        (self.log.choosing || count > 0).then(|| {
+            row()
+                .flex_none()
+                .px(px(SIDES))
+                .py(px(6.0))
+                .gap(px(8.0))
+                .child(bold(format!("{count} chosen")).flex_1())
+                .child(
+                    chip("all contacts", "All", false)
+                        .on_click(Self::act(cx, Self::choose_all_contacts)),
+                )
+                .child(
+                    chip("no contacts", "None", false)
+                        .on_click(Self::act(cx, Self::choose_no_contacts)),
+                )
+                .child(
+                    chip("with these", "With these", MAIN)
+                        .on_click(Self::act(cx, |s| s.open_log_tab("Change several"))),
+                )
+        })
     }
 
     fn log_line(&self, line: Line, cx: &mut Context<Self>) -> AnyElement {
@@ -236,13 +328,25 @@ impl Station {
             true => String::new(),
             false => format!("via {}", c.satellite),
         };
+        let choosing = self.log.choosing || !self.log.chosen.is_empty();
+        let chosen = self.is_chosen(&c.id);
+        let state = self
+            .entry(&c.id)
+            .map(|e| self.log_value("CONFIRMED_BY", c, &e));
+        let state = state.unwrap_or_default();
+        let time = match state.is_empty() {
+            true => c.time.clone(),
+            false => format!("{state}  {}", c.time),
+        };
         entry(("contact", i))
             .h(px(LINE))
+            .pressed(chosen)
+            .when(chosen, |d| d.bg(rgb(hue().button)))
             .child(two_lines(
                 c.call.clone(),
                 joined([
                     raw(&c.name).to_string(),
-                    c.grid.clone(),
+                    self.country_of(c),
                     self.how_far(c),
                     via,
                 ]),
@@ -253,9 +357,12 @@ impl Station {
                     .items_end()
                     .text_color(rgb(hue().text_soft))
                     .child(format!("{} {}", c.band, c.mode))
-                    .child(c.time.clone()),
+                    .child(time),
             )
-            .on_click(Self::act(cx, move |s| s.open_contact(i)))
+            .on_click(Self::act(cx, move |s| match choosing {
+                true => s.press_contact(i, gpui::Modifiers::default()),
+                false => s.open_contact(i),
+            }))
             .into_any_element()
     }
 
@@ -326,6 +433,7 @@ impl Station {
             .on_click(Self::act(cx, |s| s.edit("Call")));
         let mut content = vec![call.into_any_element()];
         content.extend((!changing).then(|| self.known_line(cx)).flatten());
+        content.extend((!changing).then(|| self.who_line(cx)).flatten());
         let own = self.form_callsigns().into_iter().map(|(call, on)| {
             let chosen = call.clone();
             chip(SharedString::from(format!("own {call}")), call, on)
@@ -383,6 +491,19 @@ impl Station {
                 content.push(line.into_any_element());
             }
         }
+        let worked = self.worked_typed().into_iter();
+        content.extend(worked.map(|w| w.px(px(SIDES)).py(px(10.0)).into_any_element()));
+        content.push(caption("More fields").into_any_element());
+        let groups = self.group_parts(
+            1,
+            |s, label, name, cx| s.typing_line(label, name, "", cx),
+            cx,
+        );
+        let groups = groups.into_iter().enumerate();
+        content.extend(groups.map(|(i, g)| match i {
+            0 => g.px(px(SIDES)).pb(px(8.0)).into_any_element(),
+            _ => g.into_any_element(),
+        }));
         self.rolls("edit contact", head, content, cx)
     }
 
@@ -445,6 +566,18 @@ impl Station {
         let c = self.contacts[index].clone();
         let change = flat("change", "Change").on_click(Self::act(cx, Self::change_contact));
         let title = self.small_title(c.call.clone(), Some(change), cx);
+        let parts = strip("contact parts", self.detail_buttons(&[0, 1, 2, 3, 4], cx));
+        let part = self.log.detail.min(4);
+        if part != crate::log_detail::OVERVIEW {
+            let lines = self.detail_part(part, area.0 - 2.0 * SIDES, cx);
+            let lines = column()
+                .flex_none()
+                .px(px(SIDES))
+                .gap(px(10.0))
+                .children(lines);
+            let content = [parts.into_any_element(), lines.into_any_element()];
+            return self.rolls("contact", title, content, cx);
+        }
         let inside = Inside {
             module: Module::Card,
             bare: true,
@@ -469,6 +602,7 @@ impl Station {
         let who = joined([c.name.clone(), c.grid.clone()]);
         let far = self.how_far(&c);
         let mut content = vec![
+            parts.into_any_element(),
             div()
                 .flex_none()
                 .px(px(12.0))
@@ -495,19 +629,14 @@ impl Station {
                     .into_any_element(),
             });
         }
-        let reports = format!("{} / {}", c.sent, c.received);
-        let band = joined([format!("{} {}", c.band, c.mode), c.mhz.clone()]);
-        content.push(self.fact_line(band, "Reports", reports, cx));
-        let time = format!("{} {} UTC", c.date, c.time);
-        content.push(self.fact_line("Time", "Contact time", time, cx));
-        for (name, value) in [("Satellite", &c.satellite), ("Comment", &c.comment)] {
-            if !value.is_empty() {
-                content.push(self.fact_line(name, name, raw(value).to_string(), cx));
-            }
-        }
-        if self.logs_several() && !c.own.is_empty() {
-            content.push(self.fact_line(OF_ME, OF_CONTACT, c.own.clone(), cx));
-        }
+        let facts = self.detail_part(crate::log_detail::OVERVIEW, area.0 - 2.0 * SIDES, cx);
+        let facts = column()
+            .flex_none()
+            .px(px(SIDES))
+            .py(px(12.0))
+            .gap(px(14.0))
+            .children(facts);
+        content.push(facts.into_any_element());
         let (sent, received) = (c.card_sent, c.card == "Received");
         let (id, same) = (c.id.clone(), c.id.clone());
         content.push(

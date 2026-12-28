@@ -63,21 +63,58 @@ impl<'a> Index<'a> {
     /// The id of the contact that is meant.
     pub fn find(&self, report: &Contact) -> Option<&'a str> {
         let time = minutes(report)?;
-        let band = |c: &Contact, name: &str| c.get(name).to_lowercase();
-        let (wanted, wanted_kind) = (band(report, "BAND"), kind(report));
-        let fits = |c: &Contact| {
-            // Through a satellite both sides name the band they have sent on, or the one they have heard.
-            let bands = [band(c, "BAND"), band(c, "BAND_RX")];
-            let same_band =
-                wanted.is_empty() || bands.contains(&wanted) || bands.iter().all(String::is_empty);
-            let of = kind(c);
-            same_band && (of == wanted_kind || of.is_empty() || wanted_kind.is_empty())
-        };
         let same = self.calls.get(&report.get("CALL").to_uppercase())?;
         let apart = |c: &&(&str, &Contact, i64)| (c.2 - time).abs();
+        let fits = |c: &Contact| has_same_band(c, report) && has_same_mode(c, report);
         let near = same.iter().filter(|c| apart(c) <= APART && fits(c.1));
         near.min_by_key(apart).map(|c| c.0)
     }
+
+    /// For a confirmation that fits no contact: the one that was probably meant, within a day, and what is different.
+    pub fn nearest(&self, report: &Contact) -> Option<(&'a str, String)> {
+        let time = minutes(report)?;
+        let same = self.calls.get(&report.get("CALL").to_uppercase())?;
+        let others = |c: &Contact| [!has_same_band(c, report), !has_same_mode(c, report)];
+        let apart = |c: &&(&str, &Contact, i64)| (c.2 - time).abs();
+        let near = same.iter().filter(|c| apart(c) <= DAY);
+        // Of two at the same time it is the one that differs less.
+        let best = near.min_by_key(|c| (apart(c), others(c.1).iter().filter(|o| **o).count()))?;
+        let other = match others(best.1) {
+            [true, true] => "the band and the mode are other ones",
+            [true, false] => "the band is another one",
+            [false, true] => "the mode is another one",
+            [false, false] => "",
+        };
+        let time = match apart(&best) {
+            0..=APART => String::new(),
+            minutes @ ..120 => format!("the time differs by {minutes} minutes"),
+            minutes => format!("the time differs by {} hours", (minutes + 30) / 60),
+        };
+        let parts: Vec<&str> = [other, &time]
+            .into_iter()
+            .filter(|p| !p.is_empty())
+            .collect();
+        let words = parts.join(", and ");
+        // It fits, so there is nothing to explain.
+        let first = words.get(..1)?.to_uppercase();
+        Some((best.0, first + &words[1..]))
+    }
+}
+
+/// So far away may a contact be that is only similar, in minutes.
+const DAY: i64 = 1440;
+
+fn has_same_band(contact: &Contact, report: &Contact) -> bool {
+    let band = |c: &Contact, name: &str| c.get(name).to_lowercase();
+    let wanted = band(report, "BAND");
+    // Through a satellite both sides name the band they have sent on, or the one they have heard.
+    let bands = [band(contact, "BAND"), band(contact, "BAND_RX")];
+    wanted.is_empty() || bands.contains(&wanted) || bands.iter().all(String::is_empty)
+}
+
+fn has_same_mode(contact: &Contact, report: &Contact) -> bool {
+    let (of, wanted) = (kind(contact), kind(report));
+    of == wanted || of.is_empty() || wanted.is_empty()
 }
 
 /// What is confirmed, by which field, and which one has the date.
@@ -98,7 +135,7 @@ fn field(service: Service) -> Option<[&'static str; 2]> {
             "APP_PERFECTSDR_CLUBLOG_MATCH_DATE",
         ]),
         // It passes on what the others say.
-        Service::Wavelog | Service::HrdLog | Service::HamQth => None,
+        Service::Wavelog | Service::HrdLog | Service::HamQth | Service::Qrzcq => None,
     }
 }
 
@@ -126,7 +163,11 @@ pub fn confirm(service: Service, contact: &mut Contact, report: &Contact, today:
             }
         };
         let from = match service {
-            Service::Lotw => report.get("QSLRDATE"),
+            // Lists of only confirmed contacts have the first one, whole logs the second.
+            Service::Lotw => match report.get("QSLRDATE") {
+                "" => report.get("LOTW_QSLRDATE"),
+                date => date,
+            },
             Service::Eqsl => report.get("EQSL_QSLRDATE"),
             _ => "",
         };
@@ -163,11 +204,48 @@ pub fn confirm(service: Service, contact: &mut Contact, report: &Contact, today:
                 c.set(name, report.get(name));
             }
         }
-        if service == Service::Lotw && !report.get("CREDIT_GRANTED").is_empty() {
-            c.set("CREDIT_GRANTED", report.get("CREDIT_GRANTED"));
+        if service == Service::Lotw {
+            for name in CREDITS {
+                let all = with_credits(c.get(name), report.get(name));
+                c.set(name, &all);
+            }
         }
     });
     *contact != old
+}
+
+/// The awards that count this contact, and those that were applied for. The last two name them as LoTW does.
+const CREDITS: [&str; 4] = [
+    "CREDIT_GRANTED",
+    "CREDIT_SUBMITTED",
+    "APP_LOTW_CREDIT_GRANTED",
+    "APP_LOTW_CREDIT_SUBMITTED",
+];
+
+/// Adds credits to those that were there, such as `DXCC:lotw` to `DXCC:card,WAS:card`, which gives
+/// `DXCC:card&lotw,WAS:card`. LoTW does not know what was given for cards, so nothing is taken away.
+fn with_credits(old: &str, new: &str) -> String {
+    let mut all: Vec<(&str, Vec<&str>)> = Vec::new();
+    let credits = old.split(',').chain(new.split(','));
+    for credit in credits.map(str::trim).filter(|c| !c.is_empty()) {
+        let (award, ways) = credit.split_once(':').unwrap_or((credit, ""));
+        let place = all.iter().position(|a| a.0.eq_ignore_ascii_case(award));
+        let place = place.unwrap_or_else(|| {
+            all.push((award, Vec::new()));
+            all.len() - 1
+        });
+        let known = &mut all[place].1;
+        for way in ways.split('&').map(str::trim).filter(|w| !w.is_empty()) {
+            if !known.iter().any(|k| k.eq_ignore_ascii_case(way)) {
+                known.push(way);
+            }
+        }
+    }
+    let one = |(award, ways): &(&str, Vec<&str>)| match ways.is_empty() {
+        true => award.to_string(),
+        false => format!("{award}:{}", ways.join("&")),
+    };
+    all.iter().map(one).collect::<Vec<_>>().join(",")
 }
 
 /// The contacts in a file from a service.
@@ -260,6 +338,67 @@ mod tests {
         assert_eq!(find("DL0ABD", "20261231", "2355", "20m", "SSB"), None);
         assert_eq!(find("SV0AA", "20261231", "1201", "70cm", "FM"), Some("4"));
         assert_eq!(find("SV0AA", "20261231", "1201", "2m", "FM"), None);
+    }
+
+    #[test]
+    fn explains_why_a_confirmation_fits_no_contact() {
+        let one = contact("DL0ABC", "20261231", "2355", "20m", "SSB");
+        let two = contact("DL0ABC", "20261231", "1200", "40m", "CW");
+        let three = contact("DL0ABC", "20261231", "1200", "20m", "FT8");
+        let index = Index::new([("1", &one), ("2", &two), ("3", &three)]);
+        let near = |date, time, band, mode| {
+            let report = contact("dl0abc", date, time, band, mode);
+            index.nearest(&report)
+        };
+        let is = |id, words: &str| Some((id, words.to_string()));
+        assert_eq!(
+            near("20261231", "2350", "40m", "USB"),
+            is("1", "The band is another one")
+        );
+        assert_eq!(
+            near("20270101", "0005", "20m", "CW"),
+            is("1", "The mode is another one")
+        );
+        assert_eq!(
+            near("20270101", "0042", "20m", "SSB"),
+            is("1", "The time differs by 47 minutes")
+        );
+        assert_eq!(
+            near("20261231", "2055", "15m", "FT8"),
+            is(
+                "1",
+                "The band and the mode are other ones, and the time differs by 3 hours"
+            )
+        );
+        // Of two at the same time the one that is more alike.
+        assert_eq!(
+            near("20261231", "1201", "15m", "FT8"),
+            is("3", "The band is another one")
+        );
+        assert_eq!(near("20261231", "2355", "20m", "SSB"), None);
+        assert_eq!(near("20270102", "0000", "20m", "SSB"), None);
+        assert_eq!(
+            index.nearest(&contact("DL0ABD", "20261231", "2355", "20m", "SSB")),
+            None
+        );
+    }
+
+    #[test]
+    fn credits_are_only_added() {
+        let both = with_credits("DXCC:card, WAS:card", "dxcc:lotw,WAS_BAND:lotw,WAS:card");
+        assert_eq!(both, "DXCC:card&lotw,WAS:card,WAS_BAND:lotw");
+        assert_eq!(with_credits("DXCC", ""), "DXCC");
+        assert_eq!(with_credits("", ""), "");
+        let mut mine = contact("DL0ABC", "20261231", "2355", "20m", "SSB");
+        mine.set("CREDIT_GRANTED", "DXCC:card");
+        let mut report = mine.clone();
+        report.set("CREDIT_GRANTED", "WAS:lotw");
+        report.set("CREDIT_SUBMITTED", "DXCC:lotw");
+        report.set("APP_LOTW_CREDIT_GRANTED", "WAS");
+        assert!(confirm(Service::Lotw, &mut mine, &report, "20270101"));
+        let credits = CREDITS.map(|name| mine.get(name).to_string());
+        assert_eq!(credits, ["DXCC:card,WAS:lotw", "DXCC:lotw", "WAS", ""]);
+        assert!(!confirm(Service::Lotw, &mut mine, &report, "20270102"));
     }
 
     #[test]

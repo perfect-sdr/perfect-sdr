@@ -5,16 +5,22 @@
 //! Every test has a home folder of its own, reaches nothing but this computer and sees no USB sticks, so it can run on
 //! a computer where the real app is in use. The radios are those that make up their signals.
 
+mod award_screen;
 mod awards;
 mod cards;
+mod countries;
 mod digital;
 mod everywhere;
+mod forward;
 mod ft8;
+mod handheld;
 mod logbook;
+mod lookup;
 mod on_air;
 mod online_logs;
 mod outgoing;
 mod own;
+mod pan;
 mod radio;
 mod radios;
 mod reader;
@@ -28,6 +34,7 @@ mod spots_maps;
 mod sync;
 mod tools;
 mod transceiver;
+mod weather;
 mod welcome;
 
 use std::cell::{Cell, RefCell};
@@ -94,7 +101,7 @@ pub fn is_ipad() -> bool {
     IPAD.get()
 }
 
-fn folder(name: &str) -> PathBuf {
+pub fn folder(name: &str) -> PathBuf {
     std::env::temp_dir().join(format!("perfect-sdr-test-{}-{name}", std::process::id()))
 }
 
@@ -290,6 +297,8 @@ impl Running {
                 mute: true,
                 samples,
                 mcp: None,
+                here: None,
+                whole_screen: false,
             };
             Station::new(start, window, cx)
         });
@@ -338,6 +347,9 @@ impl Running {
         let sound = mcp::wav(&vec![[0.1, 0.1]; 48_000], 48_000);
         let name = "20261224_040506Z_145800000Hz_NFM.wav";
         std::fs::write(recordings.join(name), sound).unwrap();
+        // The memory of the handheld that was read last.
+        let memory = perfect_sdr_handheld::made_up::image().to_file();
+        std::fs::write(crate::handheld::kept().unwrap(), memory).unwrap();
     }
 
     /// Presses the whole window in a grid, and turns the wheel. Whatever that opens is pressed too; `back` leads to the

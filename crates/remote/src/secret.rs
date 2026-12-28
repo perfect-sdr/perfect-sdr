@@ -135,9 +135,18 @@ fn wrong(why: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, why)
 }
 
+const LETTERS: &[u8; 32] = b"abcdefghijkmnpqrstuvwxyz23456789";
+
+/// Whether it looks like one that [`new_password`] has made.
+pub fn is_new_password(text: &str) -> bool {
+    text.split('-').count() == 4
+        && text
+            .split('-')
+            .all(|g| g.len() == 4 && g.bytes().all(|b| LETTERS.contains(&b)))
+}
+
 /// A password that nobody guesses, in groups that can be read out and typed. Without letters that look alike.
 pub fn new_password() -> String {
-    const LETTERS: &[u8; 32] = b"abcdefghijkmnpqrstuvwxyz23456789";
     let mut random = [0; 16];
     SystemRandom::new()
         .fill(&mut random)
@@ -216,6 +225,7 @@ mod tests {
         let one = new_password();
         assert_eq!(one.len(), 19);
         assert!(one.len() >= SHORTEST_PASSWORD && one != new_password());
-        assert!(one.split('-').all(|g| g.len() == 4), "{one}");
+        assert!(is_new_password(&one), "{one}");
+        assert!(!is_new_password("abcd-efgh-ijkl-mnop"));
     }
 }

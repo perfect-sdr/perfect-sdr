@@ -255,6 +255,7 @@ impl Station {
     /// A spot was pressed so many times in a row.
     pub fn press_spot(&mut self, spot: &Spot, clicks: usize) {
         self.choose_spot(spot);
+        self.look_up_beside(&spot.call);
         if self.option(CLICK) == LOOKS_UP && clicks < 2 {
             return self.look_up_spot(spot);
         }

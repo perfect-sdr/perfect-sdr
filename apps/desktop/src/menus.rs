@@ -167,10 +167,7 @@ const MENUS: [(&str, &[Line]); 8] = [
                 s.show(Screen::Logbook);
                 s.edit("Search");
             }),
-            Do("Look up callsign", "", |s| {
-                s.show(Screen::Awards);
-                s.edit(crate::lookup::FIND);
-            }),
+            Do("Look up callsign", "", Station::open_look_up),
             Gap,
             Do("Statistics\u{2026}", "", |s| s.open_log_tab("Statistics")),
             Do("Change several contacts\u{2026}", "", |s| {
@@ -185,7 +182,9 @@ const MENUS: [(&str, &[Line]); 8] = [
             }),
             Gap,
             Do("Sync\u{2026}", "", |s| s.open_settings("Sync")),
-            Do("Online logs\u{2026}", "", |s| {
+            Do("Send to online logs", "", Station::send_everywhere),
+            Do("Fetch confirmations", "", Station::fetch_everywhere),
+            Do("Accounts of online logs\u{2026}", "", |s| {
                 s.open_settings("Online logs")
             }),
         ],
@@ -204,6 +203,9 @@ const MENUS: [(&str, &[Line]); 8] = [
             Line::Screen(Screen::Spots, "cmd-9"),
             Line::Screen(Screen::Awards, "cmd-0"),
             Line::Screen(Screen::Ft8, "cmd-d"),
+            Line::Screen(Screen::Online, "cmd-u"),
+            Line::Screen(Screen::Weather, "cmd-shift-w"),
+            Line::Screen(Screen::Handhelds, ""),
             Gap,
             Switch("Controls", "Controls"),
             Switch("Log beside the waterfall", "Log part"),

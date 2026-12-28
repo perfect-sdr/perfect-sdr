@@ -8,9 +8,9 @@ use std::time::{Duration, Instant};
 use perfect_sdr_dsp::AUDIO_RATE;
 use perfect_sdr_engine::{
     Channel, ChannelRecording, Connection, Engine, Listening, Message, SAMPLE_RATES, SendInfo,
-    SendPlan, Settings, SoundFeed, Transmission, Way, Window, center_for, is_received,
+    SendPlan, Settings, SoundFeed, Tap, Transmission, Way, Window, center_for, is_received,
 };
-use perfect_sdr_remote::{Order, State, Steer, View, Wanted, What};
+use perfect_sdr_remote::{Band, MOST_SAMPLES, Order, State, Steer, View, Wanted, What};
 
 use crate::room::{Heard, Radio, Take, Taken, Who};
 use crate::sending::Progress;
@@ -37,6 +37,9 @@ enum Track {
     Failed(String, Instant),
 }
 
+/// A satellite is followed in steps of this, in Hz.
+const FOLLOWS: f64 = 5.0;
+
 /// What is recorded, and how it goes.
 #[derive(Default)]
 struct Tracks {
@@ -47,6 +50,8 @@ struct Tracks {
     left_out: HashMap<u64, String>,
     /// The plan whose folder and name the recording of the whole band has.
     raw: Option<u64>,
+    /// How far each channel is shifted, for satellites.
+    shifts: HashMap<(u64, usize), f64>,
     /// Files that were complete before a problem.
     files: HashMap<u64, u64>,
     /// The rate that was asked for.
@@ -65,6 +70,8 @@ pub struct Sdr {
     /// What is sent, and the way for its sound.
     sending: Option<(Transmission, SoundFeed)>,
     tracks: Tracks,
+    /// While somebody wants all of the band.
+    tap: Option<Tap>,
 }
 
 impl Sdr {
@@ -81,6 +88,7 @@ impl Sdr {
             asked: 0,
             sending: None,
             tracks: Tracks::default(),
+            tap: None,
         }
     }
 
@@ -163,10 +171,25 @@ impl Sdr {
             }
             for (place, to) in take.channels.iter().enumerate().filter(|_| take.sound) {
                 let key = (take.id, place);
+                let shift = take.flight.as_ref().map_or(0.0, |f| f.shift(to.frequency));
+                let to = Listening {
+                    frequency: to.frequency,
+                    shift,
+                    mode: to.mode,
+                    squelch_db: to.squelch_db,
+                    processing: Default::default(),
+                };
                 match tracks.all.get(&key) {
                     Some(Track::Runs(channel)) => {
                         let state = channel.state();
-                        let Some(why) = state.problem else { continue };
+                        let Some(why) = state.problem else {
+                            let last = tracks.shifts.entry(key).or_default();
+                            if (*last - shift).abs() > FOLLOWS {
+                                *last = shift;
+                                channel.listen(to);
+                            }
+                            continue;
+                        };
                         *tracks.files.entry(take.id).or_default() += state.files;
                         tracks.all.insert(key, Track::Failed(why, Instant::now()));
                         continue;
@@ -174,12 +197,8 @@ impl Sdr {
                     Some(Track::Failed(_, since)) if since.elapsed() < AGAIN => continue,
                     _ => {}
                 }
-                let channel = self.engine.open_channel(Listening {
-                    frequency: to.frequency,
-                    mode: to.mode,
-                    squelch_db: to.squelch_db,
-                    processing: Default::default(),
-                });
+                let channel = self.engine.open_channel(to);
+                tracks.shifts.insert(key, shift);
                 channel.record(Some(ChannelRecording {
                     folder: take.folder.clone(),
                     label: take.name.clone(),
@@ -208,6 +227,7 @@ impl Radio for Sdr {
     fn want(&mut self, who: Who, w: &Wanted, holds: bool) -> bool {
         let mut to = Listening {
             frequency: w.frequency,
+            shift: 0.0,
             mode: w.mode,
             squelch_db: w.squelch_db,
             processing: w.processing,
@@ -292,11 +312,29 @@ impl Radio for Sdr {
             delivery: status.delivery,
             sender: None,
             share: None,
+            band: true,
         })
     }
 
     fn listen(&mut self) {
         self.tend();
+    }
+
+    fn band(&mut self, on: bool) -> Vec<Band> {
+        if !on {
+            self.tap = None;
+            return Vec::new();
+        }
+        let tap = self.tap.get_or_insert_with(|| self.engine.tap());
+        let mut all = Vec::new();
+        tap.take(|center, sample_rate, samples| {
+            all.extend(samples.chunks(MOST_SAMPLES).map(|part| Band {
+                center,
+                sample_rate,
+                samples: part.to_vec(),
+            }));
+        });
+        all
     }
 
     fn record(&mut self, takes: Vec<Take>) {

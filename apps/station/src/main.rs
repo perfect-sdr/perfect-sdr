@@ -4,11 +4,16 @@
 
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::Duration;
 
 use perfect_sdr_engine::{microphones, speakers, usb};
 use perfect_sdr_station::Station;
 use perfect_sdr_station::config::{self, Config};
+use perfect_sdr_station::install::{self, Wishes};
+use perfect_sdr_station::journal;
+use perfect_sdr_station::update;
 use perfect_sdr_tailnet::State;
 
 const HELP: &str = "Usage: perfect-sdr-station [options]
@@ -22,26 +27,18 @@ a file with the settings and a password, and says where it is.
   --transmitting on|off
                   let those who use the station that runs transmit with its radio, or stop them. It is
                   off again after each start
+  --install       start with the computer from now on. On Linux run it with sudo; the app then also opens
+                  by itself when a screen is plugged in, unless you add --no-screen
+  --uninstall     do not start with the computer any more
+  --password      show the password
   --sounds        show the sound cards that can hear a transceiver, and those that lead to one
   --sticks        show the receivers on USB
   --version       show the version
   --help          show this text";
 
-/// Writes what the station has to say, one line each.
-struct Lines;
-
-impl log::Log for Lines {
-    fn enabled(&self, line: &log::Metadata) -> bool {
-        line.level() <= log::Level::Info
-    }
-
-    fn log(&self, line: &log::Record) {
-        if self.enabled(line.metadata()) {
-            println!("{}", line.args());
-        }
-    }
-
-    fn flush(&self) {}
+/// Also for the app of the owner.
+macro_rules! say {
+    ($($words:tt)*) => { journal::say(format!($($words)*)) };
 }
 
 fn main() -> ExitCode {
@@ -55,9 +52,12 @@ fn main() -> ExitCode {
 }
 
 fn run() -> Result<(), String> {
+    // An update moves the file later.
+    update::program();
     let mut path: Option<PathBuf> = None;
     let mut tailscale = false;
     let mut transmitting = None;
+    let (mut installs, mut screen, mut shows_password) = (false, true, false);
     let mut arguments = std::env::args_os().skip(1);
     while let Some(argument) = arguments.next() {
         match argument.to_str() {
@@ -65,6 +65,25 @@ fn run() -> Result<(), String> {
                 path = Some(arguments.next().ok_or("--config needs a file")?.into());
             }
             Some("--tailscale") => tailscale = true,
+            Some("--install") => installs = true,
+            Some("--no-screen") => screen = false,
+            Some("--password") => shows_password = true,
+            Some("--uninstall") => {
+                println!("{}", install::uninstall()?);
+                return Ok(());
+            }
+            // For the service that updates it.
+            Some("--update-now") => {
+                println!("{} is installed", update::as_administrator()?);
+                return Ok(());
+            }
+            // For the service that shows the app.
+            Some("--has-screen") => {
+                return match install::has_free_screen() {
+                    true => Ok(()),
+                    false => Err("There is no screen, or it belongs to a desktop".into()),
+                };
+            }
             Some("--transmitting") => {
                 transmitting = match arguments.next().as_ref().and_then(|a| a.to_str()) {
                     Some("on") => Some(true),
@@ -103,8 +122,16 @@ fn run() -> Result<(), String> {
             }
         }
     }
-    let _ = log::set_logger(&Lines);
-    log::set_max_level(log::LevelFilter::Info);
+    if installs {
+        let wishes = Wishes {
+            screen,
+            tailscale,
+            config: path,
+        };
+        println!("{}", install::install(&wishes)?);
+        return Ok(());
+    }
+    journal::start();
     let path = path
         .or_else(config::usual_path)
         .ok_or("There is no home folder. Name a file with --config")?;
@@ -124,7 +151,16 @@ fn run() -> Result<(), String> {
     if tailscale {
         config::switch_tailscale_on(&path)?;
     }
-    let config = Config::load(&path)?;
+    let mut config = Config::load(&path)?;
+    config.restarts = true;
+    if shows_password {
+        println!(
+            "Password: {}\nSettings: {}",
+            config.password,
+            path.display()
+        );
+        return Ok(());
+    }
     // Each start begins without the permission.
     config::permit(&path, false)?;
     let station = Station::start(&config)?;
@@ -137,14 +173,17 @@ fn run() -> Result<(), String> {
         config.name,
         station.address().port()
     );
-    // Ctrl+C or the system ends it. The radio and the app notice that their connections are closed.
+    // Ctrl+C or the system ends it. Recordings get a proper end first.
+    let ends = Arc::<AtomicBool>::default();
+    let told_to_end = ends.clone();
+    ctrlc::set_handler(move || told_to_end.store(true, Relaxed)).map_err(|e| e.to_string())?;
     let mut told = None;
     let permission = config::permission(&path);
-    loop {
+    while !ends.load(Relaxed) && !station.wants_restart() {
         let allowed = permission.exists();
         if allowed != station.allows_sending() {
             station.allow_sending(allowed);
-            println!("Transmitting: {}", if allowed { "allowed" } else { "off" });
+            say!("Transmitting: {}", if allowed { "allowed" } else { "off" });
         }
         std::thread::sleep(Duration::from_millis(500));
         let Some(tailnet) = station.tailnet() else {
@@ -153,15 +192,13 @@ fn run() -> Result<(), String> {
         let state = tailnet.state();
         if told.as_ref() != Some(&state) {
             match &state {
-                State::Starting(None) => println!("Tailscale: connecting"),
-                State::Starting(Some(why)) | State::Failed(why) => println!("Tailscale: {why}"),
+                State::Starting(None) => say!("Tailscale: connecting"),
+                State::Starting(Some(why)) | State::Failed(why) => say!("Tailscale: {why}"),
                 State::SignIn(page) => {
-                    println!(
-                        "Tailscale: open this page on any device and sign in:\n\n    {page}\n"
-                    );
+                    say!("Tailscale: open this page on any device and sign in:\n\n    {page}\n");
                 }
                 State::Ready(own) => {
-                    println!(
+                    say!(
                         "Tailscale: ready. The app finds this station, or takes the address {own}"
                     );
                 }
@@ -169,4 +206,20 @@ fn run() -> Result<(), String> {
             told = Some(state);
         }
     }
+    let restarts = station.wants_restart() && !ends.load(Relaxed);
+    drop(station);
+    match restarts {
+        true => start_again(),
+        false => Ok(()),
+    }
+}
+
+/// Takes its own place with a new start, so that whoever has started it does not notice.
+fn start_again() -> Result<(), String> {
+    let mut again = std::process::Command::new(update::program());
+    again.args(std::env::args_os().skip(1));
+    #[cfg(unix)]
+    return Err(std::os::unix::process::CommandExt::exec(&mut again).to_string());
+    #[cfg(not(unix))]
+    again.spawn().map(|_| ()).map_err(|e| e.to_string())
 }

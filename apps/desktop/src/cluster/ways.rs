@@ -469,7 +469,7 @@ impl Station {
             });
         }
         if let Some(sound) = &ways.sound {
-            self.play_sound(sound);
+            self.ring_sound(sound);
         }
         if ways.speak {
             // Who heard it takes long to say and helps nobody then.
@@ -600,7 +600,7 @@ impl Station {
         Ok(samples)
     }
 
-    fn play_sound(&mut self, name: &str) {
+    fn ring_sound(&mut self, name: &str) {
         match self.sound_samples(name) {
             Err(e) => self.complain("alarms", e),
             Ok(samples) => {
@@ -616,7 +616,7 @@ impl Station {
     /// Plays what is chosen for an option.
     pub fn hear_sound(&mut self, option: &'static str) {
         match sound_named(self.option(option)) {
-            Some(name) => self.play_sound(&name),
+            Some(name) => self.ring_sound(&name),
             None => self.say("Choose a sound first"),
         }
     }
@@ -626,7 +626,7 @@ impl Station {
     }
 
     /// Keeps a copy of a WAV file and chooses it.
-    pub fn add_sound(&mut self, path: &Path) -> Result<&'static str, String> {
+    pub fn add_alarm_sound(&mut self, path: &Path) -> Result<&'static str, String> {
         tone::read_file(path, RATE)?;
         let name = path.file_stem().and_then(|n| n.to_str()).unwrap_or("Sound");
         let mut name = files::clean(name.trim());

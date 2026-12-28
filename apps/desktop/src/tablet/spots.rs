@@ -67,7 +67,8 @@ impl Station {
             .items_stretch()
             .gap(px(tight(10.0)))
             .child(list)
-            .child(map);
+            .child(map)
+            .children(self.person_beside(cx));
         let controls = self.spots_card(cx);
         let body = div()
             .flex()
@@ -186,6 +187,9 @@ impl Station {
         let rare = self.switch_row("New countries", COUNTRIES, cx);
         parts.push(rare.into_any_element());
         parts.extend(self.alarm_block(cx));
+        parts.push(above("Beside the list").into_any_element());
+        let beside = crate::lookup::BESIDE;
+        parts.push(self.switch_row(beside, beside, cx).into_any_element());
         parts.push(above("Listen screen").into_any_element());
         parts.push(self.switch_row(ON_SCOPE, ON_SCOPE, cx).into_any_element());
         parts.extend(self.map_controls(cx));

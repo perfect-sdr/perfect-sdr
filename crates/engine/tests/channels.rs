@@ -33,6 +33,7 @@ fn radio() -> Engine {
 fn nfm(frequency: f64) -> Listening {
     Listening {
         frequency,
+        shift: 0.0,
         mode: Mode::Nfm,
         squelch_db: None,
         processing: Processing::default(),
@@ -111,6 +112,19 @@ fn channels_hear_different_things_at_the_same_time() {
     engine.set_center(435e6);
     wait(&outside, "the other band", |s| s.received);
     wait(&station, "the station is gone", |s| !s.received);
+}
+
+#[test]
+fn follows_a_signal_that_moves() {
+    let engine = radio();
+    let channel = engine.open_channel(nfm(STATION - 60e3));
+    let state = wait(&channel, "noise", |s| s.received);
+    assert!(state.level_db < -50.0, "{state:?}");
+    channel.listen(Listening {
+        shift: 60e3,
+        ..nfm(STATION - 60e3)
+    });
+    wait(&channel, "the whistle", |s| s.level_db > -40.0);
 }
 
 #[test]

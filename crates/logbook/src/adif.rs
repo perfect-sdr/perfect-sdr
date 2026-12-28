@@ -46,27 +46,61 @@ pub fn import<'a>(
 
 /// All entries of a file, also those that are in no logbook yet or have no callsign.
 pub fn read(file: &[u8]) -> Result<Vec<Fields>, String> {
-    let mut entries = read_either(file)?;
-    for fields in &mut entries {
-        // The form with XML keeps letters that are not in English in a field of their own.
-        let more: Vec<String> = fields
-            .keys()
-            .filter(|name| name.ends_with("_INTL") && field(name).is_some())
-            .cloned()
-            .collect();
-        for name in more {
-            if let Some(text) = fields.remove(&name) {
-                fields.insert(name.trim_end_matches("_INTL").into(), text);
-            }
-        }
-        // What was a mode of its own in older versions.
-        let mode = fields.get("MODE").cloned().unwrap_or_default();
-        if let Some(general) = mode_of(&mode) {
-            fields.entry("SUBMODE".into()).or_insert(mode);
-            fields.insert("MODE".into(), general.into());
+    let mut entries = entries(&letters(file))?;
+    entries.iter_mut().for_each(modernize);
+    Ok(entries)
+}
+
+/// Fields of older versions, and of the form with XML, become those that the logbook keeps.
+pub(crate) fn modernize(fields: &mut Fields) {
+    // The form with XML keeps letters that are not in English in a field of their own.
+    let more: Vec<String> = fields
+        .keys()
+        .filter(|name| name.ends_with("_INTL") && field(name).is_some())
+        .cloned()
+        .collect();
+    for name in more {
+        if let Some(text) = fields.remove(&name) {
+            fields.insert(name.trim_end_matches("_INTL").into(), text);
         }
     }
-    Ok(entries)
+    // What was a mode of its own in older versions.
+    let mode = fields.get("MODE").cloned().unwrap_or_default();
+    if let Some(general) = mode_of(&mode) {
+        fields.entry("SUBMODE".into()).or_insert(mode);
+        fields.insert("MODE".into(), general.into());
+    }
+}
+
+/// The program that wrote the file, if it says so.
+pub(crate) fn program(text: &str) -> Option<String> {
+    if text.trim_start().starts_with("<?xml") {
+        let start = find(text, "<programid>")? + "<programid>".len();
+        return Some(text[start..].split('<').next()?.to_string());
+    }
+    let head = &text[..find(text, "<eoh>")?];
+    let start = find(head, "<programid:")?;
+    let (length, rest) = head[start + 11..].split_once('>')?;
+    let length = length.split(':').next()?.trim().parse().ok()?;
+    Some(rest[..value_end(rest, length)].to_string())
+}
+
+/// The text of a file, with whatever letters it was written.
+pub(crate) fn letters(file: &[u8]) -> String {
+    let wide = |file: &[u8], read: fn([u8; 2]) -> u16| {
+        let pairs = file.as_chunks().0.iter().map(|b| read(*b));
+        String::from_utf16_lossy(&pairs.collect::<Vec<_>>())
+    };
+    match file {
+        [0xef, 0xbb, 0xbf, rest @ ..] => letters(rest),
+        [0xff, 0xfe, rest @ ..] => wide(rest, u16::from_le_bytes),
+        [0xfe, 0xff, rest @ ..] => wide(rest, u16::from_be_bytes),
+        file => match std::str::from_utf8(file) {
+            Ok(text) => text.to_string(),
+            // Older programs on Windows. Every byte is a letter there.
+            Err(_) => file.iter().map(|b| char::from(*b)).collect(),
+        },
+    }
 }
 
 /// As it is kept, whatever another program wrote.
@@ -106,23 +140,18 @@ fn read_xml(text: &str) -> Result<Vec<Fields>, String> {
     Ok(records.map(read).filter(|f| !f.is_empty()).collect())
 }
 
-fn read_either(file: &[u8]) -> Result<Vec<Fields>, String> {
-    let file = file.strip_prefix(b"\xef\xbb\xbf").unwrap_or(file);
-    let text = match std::str::from_utf8(file) {
-        Ok(text) => text.to_string(),
-        // Older programs on Windows. Every byte is a letter there.
-        Err(_) => file.iter().map(|b| char::from(*b)).collect(),
-    };
+/// The entries of a file as they stand there.
+pub(crate) fn entries(text: &str) -> Result<Vec<Fields>, String> {
     let start = text.trim_start();
     if start.starts_with("<?xml")
         || start
             .get(..4)
             .is_some_and(|t| t.eq_ignore_ascii_case("<adx"))
     {
-        return read_xml(&text);
+        return read_xml(text);
     }
     // Only a file that starts with a field has no header.
-    let mut rest = text.as_str();
+    let mut rest = text;
     if !rest.trim_start().starts_with('<') || find(rest, "<eoh>").is_some() {
         match find(rest, "<eoh>") {
             Some(end) => rest = &rest[end + 5..],
@@ -290,7 +319,7 @@ pub fn export_xml<'a>(
 }
 
 /// For XML, without letters that it does not allow.
-fn escaped(text: &str) -> String {
+pub(crate) fn escaped(text: &str) -> String {
     let mut result = String::with_capacity(text.len());
     for c in text.chars() {
         match c {

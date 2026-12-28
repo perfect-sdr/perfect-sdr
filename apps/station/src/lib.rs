@@ -10,10 +10,17 @@
 mod clerk;
 pub mod config;
 mod disk;
+pub mod install;
+pub mod journal;
+pub mod power;
 mod room;
 mod sdr;
 mod sending;
+mod setup;
+mod sky;
 mod transceiver;
+pub mod update;
+mod users;
 
 use std::collections::HashSet;
 use std::net::{Ipv4Addr, SocketAddr};
@@ -23,12 +30,13 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use perfect_sdr_engine::usb;
-use perfect_sdr_remote::{About, Door, RadioName};
+use perfect_sdr_remote::{About, Door, RadioName, Tag};
 use perfect_sdr_tailnet::Tailnet;
 
 use clerk::Clerk;
 use config::{ALL, Config};
 use room::Room;
+use users::Users;
 
 pub const VERSION: &str = env!("PERFECT_SDR_VERSION");
 
@@ -48,9 +56,10 @@ pub struct Station {
     address: SocketAddr,
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
-    tailnet: Option<Tailnet>,
+    tailnet: Option<Arc<Tailnet>>,
     rooms: Arc<Mutex<Vec<Room>>>,
     may_send: Arc<AtomicBool>,
+    clerk: Arc<Clerk>,
 }
 
 impl Station {
@@ -63,10 +72,21 @@ impl Station {
             ..Default::default()
         };
         let address = SocketAddr::new(config.listen, config.port);
-        let door = Door::open(address, &config.password, about.clone(), config.findable)
-            .map_err(|e| format!("The port {} cannot be used: {e}", config.port))?;
+        let beside = |plans: &std::path::PathBuf| plans.with_file_name(config::USERS);
+        let users = Arc::new(Users::load(config.plans.as_ref().map(beside)));
+        let known = users.clone();
+        let others = Arc::new(move |tag: &Tag| known.find(tag));
+        let door = Door::open(
+            address,
+            &config.password,
+            about.clone(),
+            config.findable,
+            others,
+        )
+        .map_err(|e| format!("The port {} cannot be used: {e}", config.port))?;
         let address = door.address();
         let tailnet = config.tailnet.clone().map(Tailnet::start).transpose()?;
+        let tailnet = tailnet.map(Arc::new);
         if let Some(tailnet) = &tailnet {
             // Its guests come from this computer, so the door does not have to be open to others.
             let near = match address.ip() {
@@ -80,14 +100,21 @@ impl Station {
         let rooms = Arc::<Mutex<Vec<Room>>>::default();
         let folder = config.recordings.clone();
         let folder = folder.unwrap_or_else(config::usual_recordings);
-        let clerk = Arc::new(Clerk::new(config.plans.clone(), folder, rooms.clone()));
+        let clerk = Arc::new(Clerk::new(
+            config,
+            folder,
+            rooms.clone(),
+            users.clone(),
+            tailnet.clone(),
+        ));
         let mut hall = Hall {
             about,
             rooms: rooms.clone(),
             may_send: may_send.clone(),
             finds: config.radios.iter().any(|r| r == ALL),
             looked: None,
-            clerk,
+            clerk: clerk.clone(),
+            users,
             ticked: None,
         };
         if let Some(transceiver) = &config.transceiver {
@@ -130,12 +157,13 @@ impl Station {
             tailnet,
             rooms,
             may_send,
+            clerk,
         })
     }
 
     /// The private network it can also be reached through, if that was chosen.
     pub fn tailnet(&self) -> Option<&Tailnet> {
-        self.tailnet.as_ref()
+        self.tailnet.as_deref()
     }
 
     /// Whether those who use the station may transmit with it. Never at the start: a person at the station has to allow it.
@@ -145,6 +173,11 @@ impl Station {
 
     pub fn allows_sending(&self) -> bool {
         self.may_send.load(Ordering::Relaxed)
+    }
+
+    /// Whether the owner wants it to start again.
+    pub fn wants_restart(&self) -> bool {
+        self.clerk.wants_restart()
     }
 
     /// The names of the devices that use the station now, each once.
@@ -183,13 +216,14 @@ struct Hall {
     finds: bool,
     looked: Option<Instant>,
     clerk: Arc<Clerk>,
+    users: Arc<Users>,
     ticked: Option<Instant>,
 }
 
 impl Hall {
     fn open(&self, name: RadioName, radio: impl FnOnce() -> Box<dyn room::Radio> + Send + 'static) {
         log::info!("Radio: {} ({})", name.name, name.id);
-        let room = Room::open(name, self.may_send.clone(), radio);
+        let room = Room::open(name, self.may_send.clone(), self.users.clone(), radio);
         lock(&self.rooms).push(room);
     }
 
@@ -226,7 +260,7 @@ impl Hall {
 
     fn lead(&self, link: perfect_sdr_remote::Link, guest: About) {
         if guest.office {
-            return self.clerk.serve(link);
+            return self.clerk.serve(link, guest.user);
         }
         let rooms = lock(&self.rooms);
         let radios: Vec<RadioName> = rooms.iter().map(Room::name).collect();
@@ -245,6 +279,9 @@ impl Hall {
         link.say(perfect_sdr_remote::Message::About(About {
             radio: room.name().id,
             radios,
+            user: guest.user.clone(),
+            rights: guest.rights,
+            welcome: self.clerk.welcome(),
             ..self.about.clone()
         }));
         room.let_in(link, guest);

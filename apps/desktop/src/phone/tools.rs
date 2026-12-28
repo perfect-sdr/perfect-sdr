@@ -48,6 +48,7 @@ pub const SETTINGS: [(&str, &[(&str, &str)]); 4] = [
         "Help",
         &[
             ("Help", "Help"),
+            (crate::tried::PAGE, crate::tried::PAGE),
             ("Error log", crate::journal::PAGE),
             ("Control by other programs", "Control"),
             ("Keyboard", "Keyboard"),
@@ -96,6 +97,18 @@ impl Station {
                     "Short messages from far away",
                 ),
                 (
+                    Screen::Weather,
+                    "weather",
+                    "Weather",
+                    "Pictures from weather satellites",
+                ),
+                (
+                    Screen::Handhelds,
+                    "handheld",
+                    "Handhelds",
+                    "Channels for your handheld",
+                ),
+                (
                     Screen::Propagation,
                     "map",
                     "Propagation",
@@ -139,6 +152,12 @@ impl Station {
                 "award",
                 "Awards",
                 "Countries, zones, parks, and who is who",
+            ),
+            (
+                Screen::Online,
+                "cloud",
+                "Online logs",
+                "LoTW, eQSL, QRZ and others",
             ),
         ];
         let log = log.map(|(to, picture, name, about)| screen(to, picture, name, about, cx));

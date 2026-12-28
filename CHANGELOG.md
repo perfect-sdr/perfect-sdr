@@ -1,5 +1,158 @@
 # Changelog
 
+## [0.70.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.69.0...v0.70.0) (2026-12-28)
+
+
+### Features
+
+* **desktop:** drag the receiver or the band in the spectrum and the waterfall ([f8053c7](https://github.com/perfect-sdr/perfect-sdr/commit/f8053c7f6cb503500db5ff8b9b2f1aff179cea57))
+
+
+### Bug Fixes
+
+* **desktop:** the 3D view glides instead of moving in jerks ([f8053c7](https://github.com/perfect-sdr/perfect-sdr/commit/f8053c7f6cb503500db5ff8b9b2f1aff179cea57))
+
+## [0.69.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.68.1...v0.69.0) (2026-12-28)
+
+
+### Features
+
+* **desktop:** mark what nobody has tried with the real thing as experimental ([7f1065a](https://github.com/perfect-sdr/perfect-sdr/commit/7f1065a3394457ab059fd22816a68d1b91ba0e89))
+
+
+### Bug Fixes
+
+* **desktop:** name the waterfall and the reports on the FT8 screen for screen readers ([a740a1c](https://github.com/perfect-sdr/perfect-sdr/commit/a740a1c5ca0b6948ebd15b28662aad2fc46d09e4))
+
+## [0.68.1](https://github.com/perfect-sdr/perfect-sdr/compare/v0.68.0...v0.68.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **awards:** count the lines of the matrix right for awards on several bands ([d4ded4a](https://github.com/perfect-sdr/perfect-sdr/commit/d4ded4a259f09eea7f21e8bbfabda8e85f52b2d6))
+
+## [0.68.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.67.0...v0.68.0) (2026-12-28)
+
+
+### Features
+
+* **awards:** show totals, lists, contacts and a matrix for 41 awards, with marks for submitted and granted, own awards made in a form, and files to save or print ([6c0a40e](https://github.com/perfect-sdr/perfect-sdr/commit/6c0a40e440e4e332645606fbf52f66fb982bb0c5))
+* **countries:** browse all DXCC countries, deleted ones too, with special callsigns and member lists ([6c0a40e](https://github.com/perfect-sdr/perfect-sdr/commit/6c0a40e440e4e332645606fbf52f66fb982bb0c5))
+* **lookup:** ask several callbooks in turn, complete the logbook from them, and show a callsign with address, earlier contacts and what it is worth for awards ([6c0a40e](https://github.com/perfect-sdr/perfect-sdr/commit/6c0a40e440e4e332645606fbf52f66fb982bb0c5))
+
+
+### Bug Fixes
+
+* **desktop:** give the awards and lookup pages room on phones and in German ([5f98319](https://github.com/perfect-sdr/perfect-sdr/commit/5f983192cd90b8407c8c2ee531238e49e2c0dfa6))
+
+## [0.67.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.66.1...v0.67.0) (2026-12-28)
+
+
+### Features
+
+* **logbook:** keep several logbooks, recordings of contacts and listener reports ([ee23f73](https://github.com/perfect-sdr/perfect-sdr/commit/ee23f73bcad9601d585592b96e6a67945e50c738))
+
+## [0.66.1](https://github.com/perfect-sdr/perfect-sdr/compare/v0.66.0...v0.66.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **app:** keep search and settings in view in the menu of a low window ([8e4cf33](https://github.com/perfect-sdr/perfect-sdr/commit/8e4cf33c2f01a624651e3781cd56aefbb49d99a8))
+* **windows:** make the packages for Windows again ([230831d](https://github.com/perfect-sdr/perfect-sdr/commit/230831dc2098eb06d890d770191f7734d507eea6))
+
+## [0.66.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.65.0...v0.66.0) (2026-12-28)
+
+
+### Features
+
+* **handheld:** program a UV-5R over its cable, with backups and channels for satellites ([67df6fc](https://github.com/perfect-sdr/perfect-sdr/commit/67df6fc79edc2d6c59d69cd15870790a6a935143))
+
+## [0.65.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.64.0...v0.65.0) (2026-12-28)
+
+
+### Features
+
+* **logbook:** show one contact for each country, callsign or grid ([b9c352d](https://github.com/perfect-sdr/perfect-sdr/commit/b9c352df91522cc1be8bf68a0463dd8e4b33fceb))
+
+## [0.64.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.63.3...v0.64.0) (2026-12-28)
+
+
+### Features
+
+* receive the pictures of weather satellites ([f4e2897](https://github.com/perfect-sdr/perfect-sdr/commit/f4e2897697348b048c5e938808030fc31da08298))
+
+## [0.63.3](https://github.com/perfect-sdr/perfect-sdr/compare/v0.63.2...v0.63.3) (2026-12-28)
+
+
+### Bug Fixes
+
+* **logbook:** take over every file of Ham Radio Deluxe 6.10 completely ([2d4e998](https://github.com/perfect-sdr/perfect-sdr/commit/2d4e9986ef6922fcbaf89ff85daf286dd66558ac))
+
+## [0.63.2](https://github.com/perfect-sdr/perfect-sdr/compare/v0.63.1...v0.63.2) (2026-12-28)
+
+
+### Bug Fixes
+
+* **logbook:** fit the Turkish name of the online logs into the menu ([6aa8f5c](https://github.com/perfect-sdr/perfect-sdr/commit/6aa8f5c2e96f1694013c170d8d1b2f3ac7f6b66c))
+
+## [0.63.1](https://github.com/perfect-sdr/perfect-sdr/compare/v0.63.0...v0.63.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **logbook:** read the dates in backups of Ham Radio Deluxe ([7143dd1](https://github.com/perfect-sdr/perfect-sdr/commit/7143dd1e69c365472dd6349603f6aa886eaee9f7))
+
+## [0.63.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.62.0...v0.63.0) (2026-12-28)
+
+
+### Features
+
+* **station:** change the name, the receivers and Tailscale from the app ([ee14e16](https://github.com/perfect-sdr/perfect-sdr/commit/ee14e16bb65874bf00f1f4c39475e06e3be45482))
+* **station:** rewind, scan and measure on the screen of the station ([ee14e16](https://github.com/perfect-sdr/perfect-sdr/commit/ee14e16bb65874bf00f1f4c39475e06e3be45482))
+* **station:** warn when a Raspberry Pi gets too little power ([ee14e16](https://github.com/perfect-sdr/perfect-sdr/commit/ee14e16bb65874bf00f1f4c39475e06e3be45482))
+
+## [0.62.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.61.0...v0.62.0) (2026-12-28)
+
+
+### Features
+
+* **logbook:** a screen for the online logs, with everything they can do ([a0de438](https://github.com/perfect-sdr/perfect-sdr/commit/a0de4385b46a34292761c6046780ad648eca76c6))
+
+## [0.61.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.60.0...v0.61.0) (2026-12-28)
+
+
+### Features
+
+* **station:** let others use it with rights of their own, and look after it from the app ([1cd000c](https://github.com/perfect-sdr/perfect-sdr/commit/1cd000cce736444c7bed507bf7b600607d31daa4))
+* **station:** update the station from the app ([1edc71f](https://github.com/perfect-sdr/perfect-sdr/commit/1edc71f90226dfbe09667c8789188c4733f01949))
+
+## [0.60.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.59.0...v0.60.0) (2026-12-28)
+
+
+### Features
+
+* **logbook:** put the whole logbook on the screen and take over logbooks of Ham Radio Deluxe ([31a788b](https://github.com/perfect-sdr/perfect-sdr/commit/31a788b4614f38882cff755ca43c50a09282f9ee))
+
+## [0.59.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.58.0...v0.59.0) (2026-12-27)
+
+
+### Features
+
+* **station:** record satellites each time they pass ([b346740](https://github.com/perfect-sdr/perfect-sdr/commit/b3467405f34042982201a0655a63b8ef156da2eb))
+* **station:** start with the computer, and open the app on a screen that is plugged in ([b346740](https://github.com/perfect-sdr/perfect-sdr/commit/b3467405f34042982201a0655a63b8ef156da2eb))
+
+
+### Bug Fixes
+
+* **station:** end recordings properly when the station is stopped ([b346740](https://github.com/perfect-sdr/perfect-sdr/commit/b3467405f34042982201a0655a63b8ef156da2eb))
+
+## [0.58.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.57.1...v0.58.0) (2026-12-27)
+
+
+### Features
+
+* **app:** recordings at a remote station: plans, files and disk space ([7955f6d](https://github.com/perfect-sdr/perfect-sdr/commit/7955f6d8f9b479276e13e737ab1ada926784e2c2))
+
 ## [0.57.1](https://github.com/perfect-sdr/perfect-sdr/compare/v0.57.0...v0.57.1) (2026-12-27)
 
 

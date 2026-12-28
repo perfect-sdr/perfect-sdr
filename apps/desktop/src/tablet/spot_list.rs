@@ -24,14 +24,14 @@ const TURN_BUTTON: f32 = 56.0;
 impl Station {
     /// Everybody who was spotted and fits the filters.
     pub fn spot_list(&self, cx: &mut Context<Self>) -> Div {
-        let chosen = self.chosen_bar(true, cx);
+        let chosen = self.chosen_spot_bar(true, cx);
         self.spot_table(cx).children(chosen)
     }
 
     /// The same as a part of another screen, if it is wanted there.
     pub(super) fn spots_below(&self, switch: &'static str, cx: &mut Context<Self>) -> Option<Div> {
         self.is_on(switch).then(|| {
-            let chosen = self.chosen_bar(false, cx);
+            let chosen = self.chosen_spot_bar(false, cx);
             self.spot_table(cx)
                 .children(chosen)
                 .flex_none()
@@ -422,7 +422,7 @@ impl Station {
     }
 
     /// Who the chosen station is, and with `deeds` everything that can be done with it.
-    fn chosen_bar(&self, deeds: bool, cx: &mut Context<Self>) -> Option<Div> {
+    fn chosen_spot_bar(&self, deeds: bool, cx: &mut Context<Self>) -> Option<Div> {
         let spot = self.chosen_spot()?.clone();
         let words = self.chosen_words(&spot);
         let buttons = deeds.then(|| {

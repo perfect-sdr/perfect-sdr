@@ -44,17 +44,20 @@ pub const PLACES: &[&str] = &[HERE, FOLDER, SERVER, GOOGLE];
 /// The text that is never shown, never told to other programs and not in the settings file.
 pub const PASSWORD: &str = "Server password";
 /// All texts of this kind.
-pub const SECRETS: [&str; 10] = [
+pub const SECRETS: [&str; 13] = [
     PASSWORD,
     transceiver::PASSWORD,
     mcp::PASSWORD,
     crate::lookup::KEY,
     crate::lookup::PASSWORD,
+    crate::lookup::QRZCQ_PASSWORD,
+    crate::lookup::HAMCALL_PASSWORD,
     remote::PASSWORD,
     nodes::PASSWORD,
     nodes::USUAL_PASSWORD,
     nodes::EDIT_PASSWORD,
     mail::PASSWORD,
+    crate::members::TOKEN,
 ];
 /// The texts that say where the data goes.
 const FIELDS: [&str; 4] = ["Sync folder", "Server address", "Server user", PASSWORD];
@@ -183,6 +186,10 @@ struct Accounts {
     /// For HamQTH and QRZ.com.
     hamqth: String,
     qrz: String,
+    qrzcq: String,
+    hamcall: String,
+    /// The token for Club Log.
+    club_log: String,
     /// Of remote stations, by address.
     stations: BTreeMap<String, String>,
     /// Of nodes of the DX cluster, by address, and for all others.
@@ -221,6 +228,9 @@ impl Accounts {
             mcp: text("mcp_password"),
             hamqth: text("hamqth_key"),
             qrz: text("qrz_password"),
+            qrzcq: text("qrzcq_password"),
+            hamcall: text("hamcall_password"),
+            club_log: text("club_log_token"),
             stations: by_address("stations"),
             nodes: by_address("nodes"),
             node: text("node_password"),
@@ -234,6 +244,8 @@ impl Accounts {
             "server_password": self.password, "transceiver_password": self.transceiver,
             "mcp_password": self.mcp, "google": self.google,
             "hamqth_key": self.hamqth, "qrz_password": self.qrz,
+            "qrzcq_password": self.qrzcq, "hamcall_password": self.hamcall,
+            "club_log_token": self.club_log,
             "stations": self.stations, "nodes": self.nodes, "node_password": self.node,
             "mail_password": self.mail,
         })
@@ -486,6 +498,14 @@ impl Station {
         );
         self.texts.insert(crate::lookup::KEY, key);
         self.texts.insert(crate::lookup::PASSWORD, password);
+        let (qrzcq, hamcall) = (
+            self.shared.accounts.qrzcq.clone(),
+            self.shared.accounts.hamcall.clone(),
+        );
+        self.texts.insert(crate::lookup::QRZCQ_PASSWORD, qrzcq);
+        self.texts.insert(crate::lookup::HAMCALL_PASSWORD, hamcall);
+        let token = self.shared.accounts.club_log.clone();
+        self.texts.insert(crate::members::TOKEN, token);
         self.distant.passwords = self.shared.accounts.stations.clone();
         self.cluster.book.passwords = self.shared.accounts.nodes.clone();
         for (name, password) in [
@@ -608,6 +628,9 @@ impl Station {
             mcp: self.text(mcp::PASSWORD).into(),
             hamqth: self.text(crate::lookup::KEY).into(),
             qrz: self.text(crate::lookup::PASSWORD).into(),
+            qrzcq: self.text(crate::lookup::QRZCQ_PASSWORD).into(),
+            hamcall: self.text(crate::lookup::HAMCALL_PASSWORD).into(),
+            club_log: self.text(crate::members::TOKEN).into(),
             stations: self.distant.passwords.clone(),
             nodes: self.cluster.book.passwords.clone(),
             node: self.text(nodes::USUAL_PASSWORD).into(),
@@ -1057,6 +1080,9 @@ mod tests {
             mcp: "e".into(),
             hamqth: "e".into(),
             qrz: "f".into(),
+            qrzcq: "q".into(),
+            hamcall: "h".into(),
+            club_log: "t".into(),
             google: "c".into(),
             stations: BTreeMap::from([("station://shack.local:7388".into(), "e".into())]),
             nodes: BTreeMap::from([("dx.example:7300".into(), "g".into())]),

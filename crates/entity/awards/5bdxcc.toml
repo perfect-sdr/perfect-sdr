@@ -5,6 +5,7 @@ short = "5BDXCC"
 about = "100 countries on each of the bands 80, 40, 20, 15 and 10 m."
 link = "https://www.arrl.org/dxcc"
 counts = "entity"
+deleted = "no"
 each_band = true
 need = 100
 bands = ["80 m", "40 m", "20 m", "15 m", "10 m"]

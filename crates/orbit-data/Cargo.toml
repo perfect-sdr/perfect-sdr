@@ -1,0 +1,13 @@
+[package]
+name = "perfect-sdr-orbit-data"
+description = "Loads the orbital elements of satellites and keeps them for the time without internet."
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+log.workspace = true
+perfect-sdr-orbit.workspace = true
+rustls.workspace = true
+serde_json.workspace = true
+ureq.workspace = true

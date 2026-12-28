@@ -8,6 +8,7 @@ counts = "state"
 within = [291, 6, 110]
 confirm = ["card", "LoTW"]
 credit = "WAS"
+without = ["60 m"]
 need = 50
 
 [items]
@@ -64,3 +65,18 @@ WY = "Wyoming"
 
 [same]
 DC = "MD"
+
+[[rows]]
+label = "2 m Digital"
+bands = ["2 m"]
+modes = ["Digital"]
+
+[[rows]]
+label = "EME"
+where = ["PROP_MODE is EME"]
+credit = "WAS_EME"
+
+[[rows]]
+label = "QRP"
+where = ["TX_PWR at most 5"]
+credit = "WAS_QRP"

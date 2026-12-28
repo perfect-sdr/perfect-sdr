@@ -174,8 +174,8 @@ impl Station {
     pub(super) fn spot_sheet(&self, sheet: Sheet, cx: &mut Context<Self>) -> Div {
         let (title, content) = match sheet {
             Sheet::SpotFilters => ("Own filters", self.filters_part(cx)),
-            Sheet::SpotColumns => ("Look of the list", self.columns_part(cx)),
-            Sheet::EarlierSpots => ("Earlier spots", self.earlier_part(cx)),
+            Sheet::SpotColumns => ("Look of the list", self.spot_columns_part(cx)),
+            Sheet::EarlierSpots => ("Earlier spots", self.earlier_spots_part(cx)),
             _ => ("Spot in the park", self.park_part(cx)),
         };
         column().child(self.sheet_head(title, cx)).children(content)
@@ -183,7 +183,7 @@ impl Station {
 
     // The look of the list
 
-    pub fn columns_part(&self, cx: &mut Context<Self>) -> Parts {
+    pub fn spot_columns_part(&self, cx: &mut Context<Self>) -> Parts {
         let shown = self.spot_columns();
         let on_phone = phone();
         let mut parts = Vec::new();
@@ -219,10 +219,10 @@ impl Station {
             });
             parts.push(
                 line.child(button("Further up", "up", cx, |s, c, _| {
-                    s.move_column(c, true)
+                    s.move_spot_column(c, true)
                 }))
                 .child(button("Further down", "down", cx, |s, c, _| {
-                    s.move_column(c, false)
+                    s.move_spot_column(c, false)
                 }))
                 .child(button("Take away", "cross", cx, |s, c, _| {
                     s.remove_column(c)
@@ -348,7 +348,7 @@ impl Station {
                         } else {
                             &chosen
                         };
-                        s.use_filter(next)
+                        s.use_spot_filter(next)
                     }))
                     .into_any_element(),
             );
@@ -533,7 +533,7 @@ impl Station {
         list: fn(&mut perfect_sdr_cluster::Filter) -> &mut Vec<String>,
     ) -> AnyElement {
         let chips = chosen.iter().cloned().map(|prefix| {
-            let name = t(self.country_named(&prefix));
+            let name = t(self.country_behind(&prefix));
             choice(id(what, &prefix), "", true)
                 .gap(px(6.0))
                 .child(raw(name))
@@ -641,7 +641,7 @@ impl Station {
         parts
     }
 
-    pub fn earlier_part(&self, cx: &mut Context<Self>) -> Parts {
+    pub fn earlier_spots_part(&self, cx: &mut Context<Self>) -> Parts {
         let Some(call) = &self.cluster.list.deeds.earlier else {
             return vec![words("Choose a station in the list first.")];
         };

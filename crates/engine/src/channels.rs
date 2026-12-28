@@ -48,6 +48,8 @@ pub(crate) struct Band {
 pub struct Listening {
     /// In Hz.
     pub frequency: f64,
+    /// How much higher the signal arrives now, because its sender moves. Following it does not begin another file.
+    pub shift: f64,
     pub mode: Mode,
     pub squelch_db: Option<f32>,
     pub processing: Processing,
@@ -159,7 +161,22 @@ impl Channel {
 
 /// Where the engine finds its channels.
 #[derive(Default)]
-pub(crate) struct Channels(Mutex<Vec<Listener>>);
+pub(crate) struct Channels {
+    all: Mutex<Vec<Listener>>,
+    taps: Mutex<Vec<SyncSender<Arc<Band>>>>,
+}
+
+/// All that is received, for somebody outside of the engine. It ends when this is dropped.
+pub struct Tap(Inbox<Arc<Band>>);
+
+impl Tap {
+    /// What has come since the last time: the middle, the rate and the samples.
+    pub fn take(&self, mut each: impl FnMut(f64, u32, &[Complex32])) {
+        for band in self.0.try_iter().filter(|b| !b.settling) {
+            each(band.center, band.rate, &band.samples);
+        }
+    }
+}
 
 struct Listener {
     bands: SyncSender<Arc<Band>>,
@@ -167,6 +184,12 @@ struct Listener {
 }
 
 impl Channels {
+    pub fn tap(&self) -> Tap {
+        let (bands, feed) = sync_channel(WAITING);
+        lock(&self.taps).push(bands);
+        Tap(feed)
+    }
+
     pub fn open(&self, to: Listening) -> Channel {
         let (orders, inbox) = channel();
         let (bands, feed) = sync_channel(WAITING);
@@ -185,7 +208,7 @@ impl Channels {
             .name("sdr-channel".into())
             .spawn(move || worker.run(&feed, &inbox))
             .expect("thread");
-        lock(&self.0).push(Listener { bands, records });
+        lock(&self.all).push(Listener { bands, records });
         Channel {
             orders,
             sound,
@@ -195,22 +218,22 @@ impl Channels {
 
     /// Whether a gap would spoil a recording.
     pub fn record(&self) -> bool {
-        lock(&self.0).iter().any(|c| c.records.load(Relaxed))
+        lock(&self.all).iter().any(|c| c.records.load(Relaxed))
     }
 
     /// Gives all channels the next samples.
     pub fn give(&self, band: impl FnOnce() -> Band) {
-        let mut all = lock(&self.0);
-        if all.is_empty() {
+        let (mut all, mut taps) = (lock(&self.all), lock(&self.taps));
+        if all.is_empty() && taps.is_empty() {
             return;
         }
         let band = Arc::new(band());
-        all.retain(|listener| {
-            !matches!(
-                listener.bands.try_send(band.clone()),
-                Err(TrySendError::Disconnected(_))
-            )
-        });
+        let is_there = |to: &SyncSender<Arc<Band>>| {
+            let sent = to.try_send(band.clone());
+            !matches!(sent, Err(TrySendError::Disconnected(_)))
+        };
+        all.retain(|listener| is_there(&listener.bands));
+        taps.retain(is_there);
     }
 }
 
@@ -267,7 +290,7 @@ impl Worker {
 
     fn receive(&mut self, band: &Band) {
         let to = &self.to;
-        let received = is_received(to.frequency, band.center, band.width, to.mode);
+        let received = is_received(to.frequency + to.shift, band.center, band.width, to.mode);
         let mut sound = Vec::new();
         let mut heard = None;
         if received {
@@ -277,7 +300,7 @@ impl Worker {
                 Some((_, demod)) => demod,
                 None => Demodulator::new(band.rate, to.mode),
             };
-            demod.set_offset(to.frequency - band.center);
+            demod.set_offset(to.frequency + to.shift - band.center);
             demod.set_squelch(to.squelch_db);
             demod.set_processing(to.processing);
             demod.process(&band.samples, &mut sound);

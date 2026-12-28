@@ -151,12 +151,12 @@ impl Station {
     }
 
     pub(super) fn spot_columns_page(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let content = self.columns_part(cx);
+        let content = self.spot_columns_part(cx);
         self.spot_part_page("spot columns", "Look of the list", content, cx)
     }
 
     pub(super) fn earlier_page(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let content = self.earlier_part(cx);
+        let content = self.earlier_spots_part(cx);
         self.spot_part_page("earlier spots", "Earlier spots", content, cx)
     }
 

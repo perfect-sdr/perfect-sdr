@@ -164,7 +164,7 @@ impl Station {
         self.write_kept();
     }
 
-    pub fn use_filter(&mut self, title: &str) {
+    pub fn use_spot_filter(&mut self, title: &str) {
         self.set_option(SET, themes::keep(title));
         self.unsaved = true;
     }
@@ -286,7 +286,7 @@ impl Station {
                 }
             }
             if self.option(SET) == before {
-                self.use_filter(&title);
+                self.use_spot_filter(&title);
             }
         }
         self.filters_changed();
@@ -332,7 +332,7 @@ impl Station {
         }
         order::remove(&mut self.cluster.kept.filters, place);
         if self.option(SET) == title {
-            self.use_filter(ALL);
+            self.use_spot_filter(ALL);
         }
         self.filters_changed();
         Ok(())
@@ -408,7 +408,7 @@ impl Station {
     }
 
     /// The name of the country with a main prefix.
-    pub fn country_named(&self, prefix: &str) -> String {
+    pub fn country_behind(&self, prefix: &str) -> String {
         let countries = self.countries();
         let found = countries.entities().iter().find(|e| e.prefix == prefix);
         found.map_or(prefix.into(), |e| e.name.clone())

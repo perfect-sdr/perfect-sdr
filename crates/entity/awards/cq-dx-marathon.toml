@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: MPL-2.0
+# Rules: https://www.dxmarathon.com/rules/2027/, looked up in December 2026. There is no number to reach, the most points win.
+
+name = "CQ DX Marathon"
+short = "DX Marathon"
+about = "Countries and CQ zones in one calendar year, each worth a point. No confirmations are needed, and every year begins at zero."
+link = "https://www.dxmarathon.com/rules/"
+counts = "cq_country"
+also = ["cq_zone"]
+year = "each"
+deleted = "no"
+satellites = "no"
+split = ["class", "band"]
+bands = ["160 m", "80 m", "60 m", "40 m", "30 m", "20 m", "17 m", "15 m", "12 m", "10 m", "6 m"]
+
+[[rows]]
+label = "QRP"
+where = ["TX_PWR at most 5"]
+
+[[rows]]
+label = "100 W"
+where = ["TX_PWR at most 100"]
+
+[[rows]]
+label = "Classic"
+modes = ["SSB", "CW"]

@@ -10,6 +10,7 @@ pub mod digital;
 mod fir;
 pub mod ft8;
 pub mod identify;
+pub mod lrpt;
 mod modulate;
 pub mod morse;
 mod noise;

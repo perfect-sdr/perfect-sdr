@@ -7,16 +7,22 @@
 //! What draws a signal, a map or a card is the same as everywhere else. There is no ribbon. Sizes are those of an iPad;
 //! [`tight`], [`wide`] and [`letters`] make them smaller on a computer. What only a computer has is in `desk.rs`.
 
+mod award_parts;
 mod awards;
 pub mod beside;
 mod card_editor;
+mod countries;
 mod desk;
 mod desk_screens;
 mod desk_settings;
 mod ft8_page;
+mod handhelds;
 mod listen;
 mod log_places;
 mod logbook;
+mod online;
+mod own_awards;
+mod person_card;
 pub mod qsl;
 pub mod quick_log;
 mod recordings;
@@ -35,6 +41,7 @@ mod spot_nodes;
 pub mod spot_parts;
 mod spots;
 mod tools;
+mod weather_page;
 mod welcome;
 
 use std::sync::OnceLock;
@@ -75,6 +82,18 @@ fn entry_height(room: f32, entries: usize, callsign: bool) -> f32 {
         rest += CALLSIGN_HEIGHT + ENTRY_GAP;
     }
     ((room - rest) / entries).clamp(46.0, 68.0)
+}
+
+/// The same on a computer, where the time stands in the menu too. In a low window the entries move together, so that Search
+/// and Settings stay in view.
+fn entry_height_on_desk(room: f32, entries: usize, callsign: bool) -> f32 {
+    const TIME: f32 = 28.0;
+    let entries = entries as f32;
+    let mut rest = 8.0 + TIME + (entries + 1.0) * ENTRY_GAP;
+    if callsign {
+        rest += CALLSIGN_HEIGHT + ENTRY_GAP;
+    }
+    ((room - rest) / entries).floor().clamp(40.0, 56.0)
 }
 
 /// Height of the line above each screen.
@@ -152,6 +171,10 @@ pub enum Sheet {
     PassRecording,
     Orbits,
     LogMore,
+    /// Views, columns, and what is done with the chosen contacts.
+    LogView,
+    LogLayout,
+    LogContact,
     ScanMode,
     PropagationMap,
     WebPages,
@@ -189,9 +212,29 @@ pub enum Sheet {
     /// The alarms for spots, and one of them.
     Alarms,
     Alarm,
+    /// Which contacts count for the awards, and files of them.
+    AwardDays,
+    AwardRow,
+    AwardFiles,
+    /// The awards for which one contact counts.
+    Credits,
+    /// Who is behind a callsign.
+    Person,
+    /// What was in the handheld radios, and what their own menu has.
+    HandheldBackups,
+    HandheldSettings,
 }
 
 impl Tablet {
+    /// Whether a page lies over the screen.
+    pub fn is_on_page(&self) -> bool {
+        self.page.is_some()
+    }
+
+    pub fn is_in_settings(&self) -> bool {
+        self.page == Some(Page::Settings)
+    }
+
     pub fn open(&mut self, sheet: Sheet) {
         self.sheet = Some(sheet);
     }
@@ -455,7 +498,6 @@ fn two_lines(name: impl Into<SharedString>, about: impl Into<SharedString>) -> D
 }
 
 /// Shows everything about each contact in the list of a computer.
-pub const ALL_COLUMNS: &str = "All columns";
 
 /// The marks at both sides of a value that opens more.
 const MORE: &str = "\u{203a}";
@@ -593,13 +635,17 @@ impl Station {
             (None, Screen::Logbook) => self.logbook_page(cx),
             (None, Screen::Cards) => self.qsl_page(cx),
             (None, Screen::Awards) => self.awards_page(cx),
+            (None, Screen::Online) => self.online_page(cx),
             (None, Screen::Scan) => self.scan_wide(cx),
             (None, Screen::Spots) => self.spots_wide(cx),
+            (None, Screen::Handhelds) => self.handhelds_wide(cx),
             (None, Screen::Sstv) => self.sstv_page(cx),
             (None, Screen::Ft8) => self.ft8_page(cx),
+            (None, Screen::Weather) => self.weather_page(cx),
             (None, Screen::Propagation) => self.propagation_page(cx),
             (None, Screen::Transmit) => self.transmit_page(cx),
         };
+        let caution = self.caution(cx);
         let frame = row()
             .items_stretch()
             .flex_1()
@@ -611,6 +657,7 @@ impl Station {
                     .flex_1()
                     .min_w_0()
                     .min_h_0()
+                    .children(caution)
                     .children(content),
             );
         drop(below);
@@ -664,7 +711,13 @@ impl Station {
         // And Search and Settings.
         let entries = screens.len() + 2 + usize::from(left_out);
         let several = self.has_several_callsigns();
-        let height = sized(entry_height(self.window.1, entries, several), 56.0);
+        let height = if desk() {
+            let more =
+                usize::from(self.updates.button().is_some()) + usize::from(self.whole_screen);
+            entry_height_on_desk(self.window.1, entries + more, several)
+        } else {
+            entry_height(self.window.1, entries, several)
+        };
         let entry = |label: &'static str, picture: &'static str, on: bool| {
             let color = match on {
                 true => hue().text_strong,
@@ -681,6 +734,8 @@ impl Station {
                 .rounded(px(tight(12.0)))
                 .text_size(px(letters(11.5)))
                 .line_height(px(wide(15.0)))
+                // A long name takes two lines in some languages.
+                .text_center()
                 .text_color(rgb(color))
                 .cursor_pointer()
                 .when(on, |d| {
@@ -755,6 +810,10 @@ impl Station {
                 )
             })
             .children(several.then(|| self.callsign_button(cx)))
+            .children(self.whole_screen.then(|| {
+                entry(crate::at_station::SHUT_DOWN, "power", false)
+                    .on_click(Self::act(cx, |s| s.ask_shut_down()))
+            }))
             .child(entry("Search", "zoom", false).on_click(search))
             .child(
                 entry("Settings", "dsp", page == Some(Page::Settings))
@@ -867,8 +926,10 @@ impl Station {
                     "Logbook" => "Logbook tab",
                     "QSL cards" => "QSL cards tab",
                     "Awards" => "Awards tab",
+                    "Online logs" => "Online logs tab",
                     "Scan" => "Scan tab",
                     "DX spots" => "DX spots tab",
+                    "Handhelds" => "Handhelds tab",
                     "SSTV" => "SSTV tab",
                     "FT8" => "FT8 tab",
                     "Propagation" => "Propagation tab",
@@ -1067,7 +1128,7 @@ impl Station {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let editing = self.editing == Some(name);
-        let text = match is_secret(name) {
+        let text = match self.hides(name) {
             true => "\u{2022}".repeat(self.text(name).chars().count()),
             false => raw(self.text(name)).to_string(),
         };
@@ -1205,6 +1266,13 @@ impl Station {
             }
             Sheet::Orbits => (Stands::BelowRight("orbits"), 300.0, self.orbits_sheet(cx)),
             Sheet::LogMore => (Stands::BelowRight("log more"), 330.0, self.log_sheet(cx)),
+            Sheet::LogView => (Stands::Below("log view"), 300.0, self.log_view_sheet(cx)),
+            Sheet::LogLayout => (
+                Stands::Below("log layout"),
+                260.0,
+                self.log_layout_sheet(cx),
+            ),
+            Sheet::LogContact => (Stands::Below("contact menu"), 330.0, self.contact_sheet(cx)),
             Sheet::ScanMode => (Stands::Middle, 420.0, self.scan_sheet(cx)),
             Sheet::SendSpot => {
                 let stands = match self.tablet.opener {
@@ -1220,6 +1288,26 @@ impl Station {
             Sheet::Node => (Stands::Middle, 620.0, self.node_sheet(cx)),
             Sheet::Alarms => (Stands::Middle, 660.0, self.alarms_sheet(cx)),
             Sheet::Alarm => (Stands::Middle, 660.0, self.alarm_sheet(cx)),
+            Sheet::AwardDays => (
+                Stands::Below(crate::awards::DAYS),
+                360.0,
+                self.award_days_sheet(cx),
+            ),
+            Sheet::AwardRow => (Stands::Below("award row"), 420.0, self.award_row_sheet(cx)),
+            Sheet::AwardFiles => {
+                let content = self.award_files_sheet(cx);
+                (Stands::BelowRight("award files"), 380.0, content)
+            }
+            Sheet::Credits => (Stands::Middle, 620.0, self.credits_sheet(cx)),
+            Sheet::Person => (Stands::Middle, 652.0, self.person_sheet(cx)),
+            Sheet::HandheldBackups => {
+                let content = self.handheld_backups_sheet(cx);
+                (Stands::BelowRight("handheld backups"), 440.0, content)
+            }
+            Sheet::HandheldSettings => {
+                let content = self.handheld_settings_sheet(cx);
+                (Stands::BelowRight("handheld settings"), 420.0, content)
+            }
             Sheet::PropagationMap => {
                 let content = self.propagation_map_sheet(cx);
                 (Stands::BelowRight("propagation map"), 300.0, content)
@@ -1323,7 +1411,12 @@ impl Station {
                 box_.top(px(top)).max_h(px(floor - top))
             }
             _ => {
-                let top = (bottom + 8.0).min(floor - 200.0);
+                // A menu at the pointer is wanted whole.
+                let least = match stands {
+                    Stands::Below("contact menu") => 640.0,
+                    _ => 200.0,
+                };
+                let top = (bottom + 8.0).min(floor - least).max(ceiling);
                 box_.top(px(top)).max_h(px(floor - top))
             }
         };
@@ -1440,6 +1533,16 @@ mod tests {
         assert_eq!(entry_height(1000.0, 11, false), 68.0);
     }
 
+    #[test]
+    fn the_menu_fits_in_a_low_window() {
+        // All modules, Listen, Search and Settings, in a window of 1280 by 800 without its title.
+        let entries = MODULES.len() + 3;
+        let height = entry_height_on_desk(770.0, entries, false);
+        let needed = 8.0 + 28.0 + entries as f32 * (height + ENTRY_GAP) + ENTRY_GAP;
+        assert!(needed <= 770.0, "{needed}");
+        assert_eq!(entry_height_on_desk(1200.0, entries, false), 56.0);
+    }
+
     #[gpui::test]
     fn every_sheet_can_be_pressed(cx: &mut gpui::TestAppContext) {
         let mut app = Running::start(cx, Device::Ipad);
@@ -1456,6 +1559,10 @@ mod tests {
             (Screen::Satellites, None, Sheet::Passes),
             (Screen::Satellites, None, Sheet::OnMap),
             (Screen::Logbook, None, Sheet::LogMore),
+            (Screen::Logbook, None, Sheet::LogView),
+            (Screen::Logbook, None, Sheet::LogLayout),
+            (Screen::Logbook, None, Sheet::LogContact),
+            (Screen::Logbook, None, Sheet::Filter),
             (Screen::Logbook, None, Sheet::LogPlaces),
             (Screen::Logbook, None, Sheet::LogModes),
             (Screen::Scan, None, Sheet::ScanMode),
@@ -1468,6 +1575,9 @@ mod tests {
             (Screen::Spots, None, Sheet::SpotColumns),
             (Screen::Spots, None, Sheet::EarlierSpots),
             (Screen::Spots, None, Sheet::ParkSpot),
+            (Screen::Logbook, None, Sheet::Person),
+            (Screen::Handhelds, None, Sheet::HandheldBackups),
+            (Screen::Handhelds, None, Sheet::HandheldSettings),
             (Screen::Propagation, None, Sheet::PropagationMap),
             (Screen::Propagation, None, Sheet::WebPages),
             (Screen::Receive, Some(Page::Recordings), Sheet::Plan),

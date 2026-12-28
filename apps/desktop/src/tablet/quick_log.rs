@@ -529,6 +529,35 @@ impl Station {
 
     pub(super) fn quick_card(&self, cx: &mut Context<Self>) -> Div {
         let line = self.quick_line();
+        // On a computer the contacts below need the height more.
+        if desk() && !self.is_upright() {
+            let place = self.quick_place().ok();
+            let (hz, mode) = place.map_or((None, "FM".into()), |p| (Some(p.0), p.1));
+            return card()
+                .flex_none()
+                .mx(px(tight(12.0)))
+                .mb(px(tight(10.0)))
+                .gap(px(4.0))
+                .child(
+                    row()
+                        .flex_none()
+                        .gap(px(tight(10.0)))
+                        .child(self.place_box(hz, cx))
+                        .child(self.mode_box(mode, cx))
+                        .child(self.quick_field(cx).flex_1().min_w_0()),
+                )
+                .child(
+                    row()
+                        .h(px(28.0))
+                        .gap(px(tight(12.0)))
+                        .overflow_hidden()
+                        .whitespace_nowrap()
+                        .children(self.quick_words(&line, cx))
+                        .child(div().flex_1())
+                        .children(self.quick_recent(cx))
+                        .children(self.quick_deeds(cx)),
+                );
+        }
         card()
             .flex_none()
             .mx(px(tight(12.0)))
@@ -702,7 +731,7 @@ impl Station {
             };
             words.push(item("UTC", time));
             words.extend(self.met_before(first).map(IntoElement::into_any_element));
-            words.push(dim(self.who_words(first)).into_any_element());
+            words.push(self.who_button(first, self.who_words(first), cx));
         }
         words.extend(likely.into_iter().enumerate().map(|(i, call)| {
             let name = self.known_as(&call, |c| &c.name);

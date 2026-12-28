@@ -166,6 +166,7 @@ impl Station {
                         .on_click(Self::act(cx, run))
                 }))
                 .into_any_element(),
+            Item::Fact(text) => line().child(two_lines(name, text)).into_any_element(),
             Item::Info(text) => line()
                 .child(self.label(name, name, cx).flex_1())
                 .child(dim(text))
@@ -182,6 +183,16 @@ impl Station {
             Item::Stations => self.wide_setting(name, self.station_list(cx), cx),
             Item::Ways => self.wide_setting(name, self.way_list(cx), cx),
             Item::Steps => self.wide_setting(name, self.way_steps(), cx),
+            Item::Callbooks | Item::CallbookTest => column()
+                .flex_none()
+                .py(px(tight(8.0)))
+                .gap(px(tight(8.0)))
+                .child(self.label(name, name, cx))
+                .child(match item {
+                    Item::Callbooks => self.callbook_list(cx),
+                    _ => self.callbook_test(cx),
+                })
+                .into_any_element(),
             Item::Corrections => self.wide_setting(name, self.corrections(cx), cx),
             Item::Level => line()
                 .child(self.label(name, name, cx).flex_1())
@@ -250,6 +261,10 @@ impl Station {
                     format!("Remote station, {}", shown_address(self.address(device)))
                 }
                 () => shown_address(self.address(device)),
+            };
+            let kind = match crate::tried::is_untried_radio(self.address(device)) {
+                true if !radio.is_sample() => format!("{kind}, experimental"),
+                _ => kind,
             };
             let range = radio
                 .range()

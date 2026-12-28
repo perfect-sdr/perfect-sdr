@@ -23,6 +23,8 @@ use perfect_sdr_engine::{
 use perfect_sdr_orbit::Location;
 
 use crate::address::{self, Finder};
+use crate::at_station::Here;
+use crate::away::{self, Away};
 use crate::borders::{Border, Pull};
 use crate::cards::{self, Cards};
 use crate::catalog::{self, Catalog};
@@ -33,6 +35,7 @@ use crate::correct;
 use crate::files::{self, Folder};
 use crate::keep::Defaults;
 use crate::layouts;
+use crate::log_form::belongs;
 use crate::log_tools::{self, LogTools};
 use crate::mcp;
 use crate::measure::Measuring;
@@ -40,6 +43,7 @@ use crate::modules;
 use crate::online_logs::{self, OnlineLogs};
 use crate::orbit::{SATELLITES, Sky};
 use crate::own::{self, Owns};
+use crate::pan::Held;
 use crate::passes::{self, Watch};
 use crate::phone::Phone;
 use crate::playback::Player;
@@ -634,26 +638,35 @@ pub enum Screen {
     Sstv,
     /// FT8 and FT4.
     Ft8,
+    /// Pictures of weather satellites.
+    Weather,
     Logbook,
     Cards,
     Awards,
+    /// What the online logbooks have, and what they do not have yet.
+    Online,
     Transmit,
     Spots,
+    /// Programming handheld radios.
+    Handhelds,
 }
 
 impl Screen {
-    pub const ALL: [Screen; 11] = [
+    pub const ALL: [Screen; 14] = [
         Screen::Receive,
         Screen::Scan,
         Screen::Satellites,
         Screen::Propagation,
         Screen::Sstv,
         Screen::Ft8,
+        Screen::Weather,
         Screen::Logbook,
         Screen::Cards,
         Screen::Awards,
+        Screen::Online,
         Screen::Transmit,
         Screen::Spots,
+        Screen::Handhelds,
     ];
 
     pub fn label(self) -> &'static str {
@@ -664,11 +677,14 @@ impl Screen {
             Screen::Propagation => "Propagation",
             Screen::Sstv => "SSTV",
             Screen::Ft8 => "FT8",
+            Screen::Weather => "Weather",
             Screen::Logbook => "Logbook",
             Screen::Cards => "QSL cards",
             Screen::Awards => "Awards",
+            Screen::Online => "Online logs",
             Screen::Transmit => "Transmit",
             Screen::Spots => "DX spots",
+            Screen::Handhelds => "Handhelds",
         }
     }
 }
@@ -738,10 +754,16 @@ pub const FORM: [&str; 12] = [
 pub const SENT_MHZ: &str = "Sent on MHz";
 
 /// Switches that are on at the start.
-pub const ON: [&str; 34] = [
+pub const ON: [&str; 40] = [
     cluster::ways::NOTIFY,
+    crate::log_table::DETAILS,
+    crate::log_import::PLACES,
+    crate::log_form::SOLAR,
+    crate::log_form::MINE,
+    crate::log_form::PLACES,
     crate::ft8::send::LOG,
     crate::lookup::ITSELF,
+    crate::forward::ADDS,
     "Controls",
     beside::LOG,
     beside::SEND,
@@ -788,7 +810,7 @@ pub const RECORDINGS: [&str; 2] = ["Record audio", "Record spectrum"];
 
 /// Whether this text is never shown as it is.
 pub fn is_secret(name: &str) -> bool {
-    let mut all = sync::SECRETS.into_iter().chain(online_logs::SECRETS);
+    let mut all = sync::SECRETS.into_iter().chain(online_logs::secrets());
     all.any(|s| s == name)
 }
 
@@ -819,6 +841,10 @@ pub struct Start {
     pub samples: bool,
     /// Port of the MCP server, if it runs even when it is off in the settings.
     pub mcp: Option<u16>,
+    /// The station that runs on this computer.
+    pub here: Option<Here>,
+    /// There is no desktop, only the app.
+    pub whole_screen: bool,
 }
 
 pub struct Station {
@@ -828,6 +854,8 @@ pub struct Station {
     /// The main window is to fill the screen but does not yet. The system does that later, or not at all while the
     /// screen is locked, which must not count as a wish for a normal window.
     pub opens_full: bool,
+    /// There is no desktop, only the app.
+    pub whole_screen: bool,
     /// Whether there are radios that make up their signals.
     pub samples: bool,
     pub radios: Vec<Radio>,
@@ -876,6 +904,7 @@ pub struct Station {
     /// A picture of the main window is to be saved.
     pub photo: bool,
     pub pictures: crate::sstv::Pictures,
+    pub weather: crate::weather::WeatherPictures,
     pub ft8: crate::ft8::Ft8,
     /// What is read from data, see `digital.rs`.
     pub digital: crate::digital::Desk,
@@ -905,6 +934,8 @@ pub struct Station {
     pub transceiver: Transceiver,
     /// What turns the antenna, see `rotor.rs`.
     pub antenna: rotor::Antenna,
+    /// The radio on the programming cable, see `handheld.rs`.
+    pub handheld: crate::handheld::Handheld,
     pub contacts: Vec<Contact>,
     pub log: LogTools,
     /// Position of the selected contact.
@@ -930,6 +961,7 @@ pub struct Station {
 
     pub sky: Sky,
     pub awards: crate::awards::Awards,
+    pub members: crate::members::Rolls,
     pub lookup: crate::lookup::Callbook,
     /// Satellites that can be added.
     pub catalog: Catalog,
@@ -938,6 +970,8 @@ pub struct Station {
     pub directory: Directory,
     /// Stations somewhere else, see `remote.rs`.
     pub distant: Remote,
+    pub away: Away,
+    pub manage: crate::manage::Manage,
     pub streets: Streets,
     pub propagation: Propagation,
     pub transponder: Transponder,
@@ -1035,6 +1069,8 @@ enum Drag {
     Scroll(&'static str, Pixels, Pixels),
     /// A box to measure in, see `measure.rs`.
     Box,
+    /// The selected receiver or the whole band, see `pan.rs`.
+    Band(Held),
     /// The map of the screen, held here.
     Globe(Point<Pixels>),
     /// Something on a QSL card, see `cards.rs`.
@@ -1178,6 +1214,10 @@ impl Station {
                 (crate::awards::AWARD, "dxcc".into()),
                 (remote::ADDRESS, String::new()),
                 (remote::PASSWORD, String::new()),
+                (crate::manage::WELCOME, String::new()),
+                (crate::manage::NEW, String::new()),
+                (crate::manage::NAME, String::new()),
+                (crate::manage::RADIOS, String::new()),
                 (crate::tailscale::SERVER, String::new()),
                 (crate::sharing::RADIO, String::new()),
             ])
@@ -1190,8 +1230,11 @@ impl Station {
             .chain(cluster::nodes::TEXTS.map(|name| (name, String::new())))
             .chain(cluster::ways::TEXTS.map(|(name, text)| (name, text.into())))
             .chain(cluster::mail::TEXTS.map(|(name, text)| (name, text.into())))
+            .chain(crate::lookup::texts())
+            .chain(crate::handheld::TEXTS.map(|(name, text)| (name, text.into())))
             .collect(),
             opens_full: start.config.main.as_ref().is_some_and(|p| p.full),
+            whole_screen: start.whole_screen,
             config: start.config,
             written: None,
             samples: start.samples,
@@ -1228,6 +1271,7 @@ impl Station {
             photo: false,
             ft8: Default::default(),
             pictures: Default::default(),
+            weather: Default::default(),
             digital: Default::default(),
             outgoing: Default::default(),
             morse_large: false,
@@ -1263,6 +1307,7 @@ impl Station {
                 (schedule::MODE, "NFM"),
                 (schedule::RECORD, "Sound"),
                 (schedule::REPEAT, "Once"),
+                (away::KEPT, away::EVERYTHING),
                 ("Audio format", "FLAC"),
                 (rewind::KEEP, "1 min"),
                 (rewind::LEAD, "5 s"),
@@ -1271,6 +1316,7 @@ impl Station {
                 (transmit::WAY, transmit::SAME),
                 (sync::PLACE, sync::HERE),
                 (online_logs::WHICH, "LoTW"),
+                (online_logs::lists::LIST, online_logs::lists::NOT_THERE),
                 (transceiver::WAY, transceiver::HAMLIB),
                 (transceiver::FOLLOW, "Off"),
                 (crate::lookup::WAY, crate::lookup::HAMQTH),
@@ -1302,6 +1348,7 @@ impl Station {
                 ("Band", "All"),
                 ("Contact mode", "All"),
                 (crate::ft8::PROTOCOL, "FT8"),
+                (crate::weather::VIEW, crate::weather::VIEWS[0]),
                 (crate::ft8::SHOWN, "All"),
                 (crate::ft8::send::CALL, "All"),
                 ("Card state", "All"),
@@ -1322,12 +1369,14 @@ impl Station {
             .into_iter()
             .chain(rotor::OPTIONS)
             .chain(cluster::list::OPTIONS)
+            .chain(crate::handheld::OPTIONS)
             .chain(crate::digital::OPTIONS)
             .chain(crate::sstv_send::OPTIONS)
             .chain(cluster::alarms::OPTIONS)
             .chain(cluster::nodes::OPTIONS)
             .chain(cluster::ways::OPTIONS)
             .chain(cluster::mail::OPTIONS)
+            .chain(crate::lookup::options())
             .collect(),
             choices: HashMap::new(),
             records,
@@ -1336,6 +1385,7 @@ impl Station {
             updates: Updates::new(),
             transceiver: Transceiver::default(),
             antenna: Default::default(),
+            handheld: Default::default(),
             cards: Cards::default(),
             own: Owns::default(),
             contacts: Vec::new(),
@@ -1352,11 +1402,14 @@ impl Station {
             history: Vec::new(),
             sky: Sky::new(),
             awards: crate::awards::Awards::default(),
+            members: crate::members::Rolls::default(),
             lookup: crate::lookup::Callbook::default(),
             catalog: Catalog::default(),
             finder: Finder::default(),
             directory: Directory::default(),
             distant: Remote::default(),
+            away: Away::default(),
+            manage: Default::default(),
             streets: Streets::default(),
             propagation: Propagation::new(),
             transponder: Transponder::default(),
@@ -1401,18 +1454,38 @@ impl Station {
         };
         station.prepare_scan();
         station.texts.extend(log_tools::texts());
+        station.texts.extend(crate::members::texts());
+        station.texts.extend(crate::country_data::texts());
+        station.texts.extend(crate::ft8::needed::texts());
+        station.texts.extend(crate::log_table::texts());
+        station.texts.extend(crate::log_form::texts());
+        station.texts.extend(crate::books::texts());
         station.texts.extend(crate::ready::texts());
         let words = (crate::sstv_send::WORDS, "{mycall}".to_string());
         station.texts.extend([words]);
         station.options.extend(log_tools::options());
+        station.texts.extend(crate::own_awards::texts());
+        station.options.extend(crate::own_awards::options());
+        station.options.extend(crate::country_data::options());
+        station.options.extend(crate::ft8::needed::options());
+        station.options.extend(crate::log_table::options());
+        station.options.insert(
+            crate::log_import::TWICE,
+            crate::log_import::twice_entries()[0],
+        );
         station.reload_cards();
         station.defaults = station.defaults();
         station.restore();
         station.start_sound();
         station.load_accounts();
+        if let Some(here) = start.here {
+            station.know_station_here(here);
+        }
         station.load_online_logs();
         station.follow_journal();
+        station.forget_missing_book();
         station.list_records();
+        station.count_contacts();
         if start.mcp.is_some() || station.config.mcp {
             station.serve(true);
         }
@@ -1577,9 +1650,13 @@ impl Station {
         self.at(At::On(self.talking_screen()), Self::follow_transponder);
         self.follow_propagation(cx);
         self.follow_cluster();
+        self.follow_handheld();
         self.follow_log_tools();
         self.follow_cards(cx);
         if self.ticks.is_multiple_of(4) && (self.follow_callbook() | self.follow_awards()) {
+            cx.notify();
+        }
+        if self.ticks.is_multiple_of(4) && self.follow_members() {
             cx.notify();
         }
         self.follow_welcome(cx);
@@ -1618,6 +1695,7 @@ impl Station {
         if std::mem::take(&mut self.open_recordings) {
             let folder = match self.screen {
                 Screen::Sstv => crate::sstv::folder().unwrap_or_default(),
+                Screen::Weather => crate::weather::folder().unwrap_or_default(),
                 _ => self.recordings_folder(),
             };
             match std::fs::create_dir_all(&folder) {
@@ -1634,8 +1712,10 @@ impl Station {
             cx.show_system_notification(news);
         }
         self.follow_recordings();
+        self.follow_contact_sound();
         self.follow_phone();
         self.follow_pictures(cx);
+        self.follow_weather(cx);
         self.follow_ft8();
         self.arrange_windows(cx);
         // Whatever changed, by whichever way, is on the disk within two seconds, also if the app is killed then.
@@ -1655,7 +1735,10 @@ impl Station {
         if looks && self.ticks.is_multiple_of(40) {
             self.look_for_sticks();
         }
-        if self.ticks.is_multiple_of(2) {
+        self.at(At::Front, Self::follow_band);
+        // The landscape glides.
+        let glides = self.is_on("3D view") && self.radios.iter().any(|r| r.running);
+        if self.ticks.is_multiple_of(2) || glides {
             cx.notify();
         }
     }
@@ -2167,6 +2250,8 @@ impl Station {
         match name {
             words::CHOICE => self.use_language(),
             own::LOGGED_AS => self.choose_shown(),
+            crate::lookup::WAY => self.choose_old_service(),
+            crate::log_import::TWICE => self.weigh_import(),
             "Speed" => {
                 let time = self.row_time();
                 self.radios
@@ -2322,11 +2407,13 @@ impl Station {
         // Quitting does not drop the engines.
         (0..RECORDINGS.len()).for_each(|i| self.stop_recording(i));
         self.keep_unfinished_pictures(None);
+        self.keep_unfinished_weather(None);
         self.radios.clear();
         self.transceiver.close();
         self.write_spots();
         self.close_alerts();
         self.antenna.close();
+        self.close_handheld();
     }
 
     /// Notes the real radios and their receivers in the settings.
@@ -2656,6 +2743,7 @@ impl Station {
 
     pub fn disconnect(&mut self, device: usize) {
         self.keep_unfinished_pictures(Some(device));
+        self.keep_unfinished_weather(Some(device));
         self.note_radios();
         if let Some(kept) = self.config.radios.get_mut(device) {
             kept.connected = false;
@@ -2878,7 +2966,7 @@ impl Station {
         let Some(heard) = self.audible(rx.device).filter(|r| r.id != rx.id) else {
             return false;
         };
-        if !matches!(self.place(), Screen::Sstv | Screen::Ft8)
+        if !matches!(self.place(), Screen::Sstv | Screen::Ft8 | Screen::Weather)
             || radio.is_recording()
             || radio.left.is_some()
         {
@@ -3372,11 +3460,25 @@ impl Station {
             self.dragging = Some(Drag::Box);
         } else if self.on_edge(device, position) {
             self.dragging = Some(Drag::Edge(device));
-        } else if let Some(hz) = self.frequency_at(device, position)
-            && let Some(hz) = self.pick_digital(device, hz)
-        {
-            self.tune_radio(device, hz);
+        } else if let Some(held) = self.grab_band(device, position) {
+            self.dragging = Some(Drag::Band(held));
         }
+    }
+
+    /// The band or the receiver that is being dragged.
+    pub fn held_band(&self) -> Option<Held> {
+        match self.dragging {
+            Some(Drag::Band(held)) => Some(held),
+            _ => None,
+        }
+    }
+
+    pub fn hold_band(&mut self, held: Held) {
+        self.dragging = Some(Drag::Band(held));
+    }
+
+    pub fn hold_edge(&mut self, device: usize) {
+        self.dragging = Some(Drag::Edge(device));
     }
 
     pub fn hold_bar(&mut self, name: &'static str, y: Pixels) {
@@ -3413,6 +3515,7 @@ impl Station {
         match drag {
             Drag::Slider(slider) => self.slide(slider, position),
             Drag::Box => self.pull_box(position),
+            Drag::Band(held) => self.pull_band(held, position),
             Drag::Part => self.drag_part(position),
             Drag::Column(column, from, width) => self.drag_column(column, position.x - from, width),
             Drag::BandMap(map) => self.pull_map(map, position.y),
@@ -3488,6 +3591,7 @@ impl Station {
         match self.dragging.take() {
             Some(Drag::Border(_) | Drag::Axis(_)) => self.save(),
             Some(Drag::Box) => self.drop_box(),
+            Some(Drag::Band(held)) => self.drop_band(held),
             Some(Drag::Part) => self.drop_part(),
             Some(Drag::BandMap(_)) => self.drop_map(),
             // The sound follows when the waterfall is where it should be.
@@ -3544,18 +3648,32 @@ impl Station {
                 "enter" => {
                     self.editing = None;
                     match field {
-                        _ if FORM.contains(&field) => self.save_contact(),
+                        crate::log_table::LAYOUT_NAME => self.save_typed_log_layout(),
+                        crate::log_table::VIEW_NAME => self.save_typed_view(),
+                        _ if crate::log_table::is_filter(field) => self.use_filter(),
+                        crate::log_form::GIVEN_FIELD | crate::log_form::GIVEN_VALUE => {
+                            self.give_typed()
+                        }
+                        crate::books::NEW => self.add_typed_book(),
+                        _ if belongs(field) => self.save_contact(),
                         "Memory name" => self.rename_memory(),
                         log_tools::VALUE => self.save_log_field(),
+                        crate::manage::WELCOME => self.save_welcome(),
+                        crate::manage::NEW => self.add_person(),
+                        crate::manage::NAME | crate::manage::RADIOS => self.save_setup(),
                         log_tools::NEW_FIELD => self.add_own_field(),
                         log_tools::HEARD => self.add_contest_line(),
                         own::NEW => self.add_typed_callsign(),
                         crate::lookup::FIND => self.look_up_typed(),
+                        crate::lookup::TEST => self.try_callbook(),
                         address::FIND => self.find_address(),
                         crate::phone::NEW | crate::phone::PORT => self.connect_typed(),
                         layouts::NAME => self.save_typed_layout(),
                         cards::NAME => self.card_name_typed(),
-                        _ if schedule::FIELDS.contains(&field) => self.add_typed_plan(),
+                        _ if schedule::FIELDS.contains(&field) => _ = self.add_typed_plan(),
+                        _ if crate::country_data::FORM.iter().any(|f| f.0 == field) => {
+                            self.save_special()
+                        }
                         transmit::TEXT => self.send_morse(),
                         crate::outgoing::TEXT | crate::outgoing::TO => {
                             // The next line follows.
@@ -3563,6 +3681,7 @@ impl Station {
                             self.send_typed();
                         }
                         rotor::TURN => self.turn_antenna_as_typed(),
+                        _ if crate::handheld::FORM.contains(&field) => self.save_typed_channel(),
                         cluster::CALL | cluster::COMMENT | cluster::deeds::QSX => {
                             self.send_typed_spot()
                         }
@@ -3574,14 +3693,14 @@ impl Station {
                     }
                     return;
                 }
-                "tab" if let Some(place) = FORM.iter().position(|f| *f == field) => {
-                    let place = there.iter().position(|f| *f == FORM[place]).unwrap_or(0);
+                "tab" if belongs(field) => {
+                    let place = there.iter().position(|f| *f == field).unwrap_or(0);
                     self.editing = reader::beside(&there, place, key.modifiers.shift);
                 }
                 "tab" if let Some(place) = schedule::FIELDS.iter().position(|f| *f == field) => {
                     self.editing = reader::beside(&schedule::FIELDS, place, key.modifiers.shift);
                 }
-                "escape" if self.changing.is_some() && FORM.contains(&field) => {
+                "escape" if self.changing.is_some() && belongs(field) => {
                     self.editing = None;
                     self.clear_form();
                     return;
@@ -3611,6 +3730,9 @@ impl Station {
                     | cluster::list::LEFT_OUT
                     | cluster::filters::WITHOUT
                     | crate::lookup::FIND
+                    | crate::lookup::TEST
+                    | crate::country_data::CALL
+                    | crate::country_data::ISLAND
                     | crate::outgoing::TO
             ) {
                 *text = perfect_sdr_logbook::capitals(text);
@@ -3677,6 +3799,9 @@ impl Station {
         }
         let key = &event.keystroke;
         if key.modifiers.secondary(cx) {
+            if self.screen == Screen::Logbook && self.dialog.is_none() && self.log_key(event, cx) {
+                return;
+            }
             if key.key == "l" {
                 self.start_contact();
             }
@@ -3703,6 +3828,9 @@ impl Station {
             return;
         }
         if self.spot_key(key) {
+            return;
+        }
+        if self.screen == Screen::Logbook && self.log_key(event, cx) {
             return;
         }
         if self.quick_begins(key) {

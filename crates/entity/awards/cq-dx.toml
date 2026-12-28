@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: MPL-2.0
+# Rules of CQ: numbers from their official rules and https://www.dxmarathon.com/rules/2027/ for the list of countries, looked
+# up in December 2026.
+
+name = "CQ DX Award"
+short = "CQ DX"
+about = "100 countries. CQ counts those of the DXCC list and Sicily, African Italy, Shetland, Bear Island, European Turkey and the UN in Vienna by themselves."
+link = "https://cq-amateur-radio.com/cq_awards/cq_dx_awards/cq_dx_award/cq_dx_award_official_rules.html"
+counts = "cq_country"
+need = 100
+levels = [150, 200, 250, 275, 300, 310, 320, 340]
+deleted = "no"
+confirm = ["card", "LoTW", "eQSL"]
+credit = "CQDX"
+since = "1945-11-15"
+
+[need_on]
+"160 m" = 50
+SSTV = 50
+Satellite = 50
+
+[[rows]]
+label = "80 and 40 m"
+need = 100
+bands = ["80 m", "40 m"]
+
+[[rows]]
+label = "QRP"
+need = 50
+where = ["TX_PWR at most 5"]
+credit = "CQDX_QRP"
+
+[[rows]]
+label = "Mobile"
+need = 50
+where = ["STATION_CALLSIGN ends with /M"]
+credit = "CQDX_MOBILE"

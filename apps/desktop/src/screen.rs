@@ -598,7 +598,9 @@ impl Station {
             Some(p) if radio.scope.borrow().on_axis(p) => CursorStyle::ResizeUpDown,
             Some(p) if radio.scope.borrow().on_time_scale(p) => CursorStyle::ResizeUpDown,
             Some(p) if let Some(cursor) = self.box_cursor(device, p) => cursor,
+            _ if self.held_band().is_some_and(|h| h.moved) => CursorStyle::ClosedHand,
             Some(p) if self.on_edge(device, p) => CursorStyle::ResizeLeftRight,
+            Some(p) if self.on_channel(device, p) => CursorStyle::OpenHand,
             _ => CursorStyle::Crosshair,
         };
         let scope = radio.scope.clone();

@@ -3,6 +3,8 @@
 //! PDF files to print: QSL cards, four in their real size on each A4 page, and sheets with labels for cards that come
 //! from a print shop. And how a file gets to a printer without another program.
 
+pub mod table;
+
 use std::path::Path;
 use std::process::Command;
 

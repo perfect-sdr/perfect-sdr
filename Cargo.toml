@@ -4,7 +4,7 @@ members = ["crates/*", "apps/desktop", "apps/station"]
 exclude = ["vendor"]
 
 [workspace.package]
-version = "0.57.1"
+version = "0.70.0"
 edition = "2024"
 license = "MPL-2.0"
 publish = false
@@ -13,15 +13,18 @@ publish = false
 perfect-sdr-cluster = { path = "crates/cluster" }
 perfect-sdr-dsp = { path = "crates/dsp" }
 perfect-sdr-orbit = { path = "crates/orbit" }
+perfect-sdr-orbit-data = { path = "crates/orbit-data" }
 perfect-sdr-propagation = { path = "crates/propagation" }
 perfect-sdr-source = { path = "crates/source" }
 perfect-sdr-engine = { path = "crates/engine" }
 perfect-sdr-logbook = { path = "crates/logbook" }
 perfect-sdr-notify = { path = "crates/notify" }
 perfect-sdr-entity = { path = "crates/entity" }
+perfect-sdr-handheld = { path = "crates/handheld" }
 perfect-sdr-rig = { path = "crates/rig" }
 perfect-sdr-rotor = { path = "crates/rotor" }
 perfect-sdr-sync = { path = "crates/sync" }
+perfect-sdr-release = { path = "crates/release" }
 perfect-sdr-remote = { path = "crates/remote" }
 perfect-sdr-tailnet = { path = "crates/tailnet" }
 perfect-sdr-station = { path = "apps/station" }
@@ -43,6 +46,7 @@ nusb = "0.2"
 serialport = { version = "4", default-features = false }
 gpui = { version = "0.3", default-features = false, features = ["font-kit"] }
 gpui_platform = { version = "0.3", features = ["font-kit"] }
+flate2 = "1"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 gpui_renderer_wgpu = "0.3"
 gpui_platform_ios = "0.3"
@@ -73,10 +77,12 @@ ring = "0.17"
 spake2 = "0.4"
 tailscale = "0.8"
 url = "2"
-rustix = { version = "1", features = ["fs"] }
+rustix = { version = "1", features = ["fs", "process"] }
+ctrlc = { version = "3.5", features = ["termination"] }
 zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
 regex = "1"
 roxmltree = "0.21"
+serde = "1"
 serde_json = "1"
 socket2 = { version = "0.6", features = ["all"] }
 toml = "1"

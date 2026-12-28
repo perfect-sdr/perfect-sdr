@@ -5,6 +5,7 @@
 //! The engine reads the messages at the frequency of this screen's receiver, also while another screen is open and
 //! without sound. Reading is off at every start. Calls and answers are in [`send`].
 
+pub mod needed;
 pub mod reports;
 mod sample;
 pub mod send;
@@ -27,6 +28,7 @@ use crate::scope::{Note, Scope};
 use crate::station::*;
 use crate::theme::hue;
 use crate::words::prelude::*;
+use needed::Worth;
 use reports::{Own, Reports, Spot};
 
 /// The switches. The first is off at every start.
@@ -35,7 +37,7 @@ pub const REPORT: &str = "Report to PSK Reporter";
 /// The options.
 pub const PROTOCOL: &str = "FT8 or FT4";
 pub const SHOWN: &str = "FT8 messages";
-pub const SHOWN_CHOICES: &[&str] = &["All", "CQ", "For me"];
+pub const SHOWN_CHOICES: &[&str] = &["All", "CQ", "For me", needed::ONLY];
 pub const PROTOCOLS: &[&str] = &["FT8", "FT4"];
 
 pub const HELP: &[(&str, &str)] = &[
@@ -57,7 +59,7 @@ pub const HELP: &[(&str, &str)] = &[
     ),
     (
         SHOWN,
-        "All messages, only calls to everybody, or only those for your callsign. The list shows the time in UTC, the strength in dB compared with the noise, the tone in Hz and the message. \"In log\" is somebody you worked on this band in this mode, \"before\" on another one.",
+        "All messages, only calls to everybody, only those for your callsign, or only stations that you need. The list shows the time in UTC, the strength in dB compared with the noise, the tone in Hz and the message. \"In log\" is somebody you worked on this band in this mode, \"before\" on another one.",
     ),
     (
         REPORT,
@@ -123,6 +125,7 @@ pub struct Heard {
     pub for_me: bool,
     pub cq: bool,
     pub worked: Worked,
+    pub worth: Worth,
 }
 
 impl Heard {
@@ -161,6 +164,11 @@ pub struct Ft8 {
     pub reports: Reports,
     pub sending: send::Sending,
     sample: Option<Sample>,
+    /// What counts as needed is shown in the place of the list.
+    choosing: bool,
+    rung: needed::Rung,
+    #[cfg(test)]
+    pub told: Vec<String>,
 }
 
 /// The made-up band: what was drawn of it, and up to when.
@@ -195,6 +203,10 @@ impl Default for Ft8 {
             reports: Reports::default(),
             sending: send::Sending::default(),
             sample: None,
+            choosing: false,
+            rung: Default::default(),
+            #[cfg(test)]
+            told: Vec::new(),
         }
     }
 }
@@ -386,17 +398,21 @@ impl Station {
 
     fn look_up_worked(&mut self) {
         let from = self.ft8.heard.len().saturating_sub(DRAWN);
-        let known: Vec<Worked> = self
+        let known: Vec<(Worked, Worth)> = self
             .ft8
             .heard
             .range(from..)
             .map(|h| {
-                let look = |call: &String| self.ft8_worked(call, &h.band(), h.protocol);
-                h.call.as_ref().map_or(Worked::No, look)
+                let look = |call: &String| {
+                    let old = &h.worth;
+                    let worth = self.ft8_worth(call, &old.grid, &old.state, h.frequency);
+                    (self.ft8_worked(call, &h.band(), h.protocol), worth)
+                };
+                h.call.as_ref().map_or((Worked::No, Worth::default()), look)
             })
             .collect();
-        for (heard, worked) in self.ft8.heard.range_mut(from..).zip(known) {
-            heard.worked = worked;
+        for (heard, known) in self.ft8.heard.range_mut(from..).zip(known) {
+            (heard.worked, heard.worth) = known;
         }
     }
 
@@ -422,6 +438,7 @@ impl Station {
             self.ft8.late = None;
         }
         // Backwards the list then goes from low to high in each slot.
+        let mut new = Vec::new();
         let mut decodes = slot.decodes;
         decodes.sort_by(|a, b| b.hz.total_cmp(&a.hz));
         for decode in decodes {
@@ -435,6 +452,14 @@ impl Station {
             let km = decode.message.grid().and_then(|g| distance(g, home?));
             let worked = call.as_ref();
             let worked = worked.map_or(Worked::No, |c| self.ft8_worked(c, &band, slot.protocol));
+            let worth = call.as_ref().map(|c| {
+                let grid = match decode.message.grid() {
+                    Some(grid) => grid.to_string(),
+                    None => self.ft8_grid(c),
+                };
+                let state = self.ft8_state_of(c, &decode.message);
+                self.ft8_worth(c, &grid, &state, frequency)
+            });
             let heard = Heard {
                 id: self.ft8.count,
                 start,
@@ -451,17 +476,22 @@ impl Station {
                 for_me: !own.is_empty() && decode.message.is_for(&own),
                 cq: decode.message.is_cq(),
                 worked,
+                worth: worth.unwrap_or_default(),
                 message: decode.message,
             };
             if is_live && self.is_on(REPORT) {
                 self.report_heard(&heard, &own);
             }
             self.ft8.count += 1;
+            if is_live && self.is_on(needed::ALARM) {
+                new.push(heard.clone());
+            }
             if self.ft8.heard.len() == KEPT {
                 self.ft8.heard.pop_front();
             }
             self.ft8.heard.push_back(heard);
         }
+        self.ring_ft8(&new);
     }
 
     /// Notes somebody for PSK Reporter. A message that was read wrongly mostly has a callsign that comes only once, so a
@@ -500,10 +530,12 @@ impl Station {
     /// The messages that are to be seen, the newest first.
     pub fn ft8_heard(&self) -> impl Iterator<Item = &Heard> {
         let shown = self.option(SHOWN);
+        // An answer must never be out of sight.
         let is_shown = move |h: &&Heard| match shown {
-            "CQ" => h.cq,
+            "CQ" => h.cq && (h.for_me || self.is_ft8_wanted(h)),
             "For me" => h.for_me,
-            _ => true,
+            needed::ONLY => h.for_me || h.worth.reason.is_some() && self.is_ft8_wanted(h),
+            _ => h.for_me || self.is_ft8_wanted(h),
         };
         self.ft8.heard.iter().rev().filter(is_shown)
     }
@@ -647,6 +679,7 @@ impl Station {
                     text: h.call.clone().unwrap_or_else(|| h.text.clone()),
                     color: match (h.for_me, h.cq) {
                         (true, _) => hue().accent,
+                        _ if h.worth.reason.is_some() => hue().wanted,
                         (_, true) => hue().text_strong,
                         _ => hue().text_soft,
                     },
@@ -689,6 +722,7 @@ impl Station {
         });
         div()
             .id("ft8 waterfall")
+            .named("Waterfall")
             .size_full()
             .overflow_hidden()
             .cursor_pointer()
@@ -751,10 +785,11 @@ impl Station {
             "reported": self.ft8.reports.sent,
             "report_problem": self.ft8.reports.problem(),
             "sending": self.ft8_sending_state(),
+            "needed": self.needed_state(),
         })
     }
 
-    fn heard_state(heard: &Heard) -> Value {
+    fn heard_state(&self, heard: &Heard) -> Value {
         json!({
             "number": heard.id,
             "time": format!("{}T{}Z", date_at(heard.start), clock_at(heard.start)),
@@ -775,6 +810,10 @@ impl Station {
                 Worked::Before => "before",
                 Worked::Same => "on this band and mode",
             },
+            "needed": heard.worth.needed(),
+            "brings": self.worth_of(heard),
+            "state": heard.worth.state,
+            "member_of": self.member_words(&heard.worth.members),
         })
     }
 
@@ -824,7 +863,7 @@ impl Station {
         self.follow_ft8();
         let new = |h: &&Heard| after.is_none_or(|a| h.id > a);
         let all = self.ft8_heard().filter(new).take(count);
-        let all: Vec<Value> = all.map(Self::heard_state).collect();
+        let all: Vec<Value> = all.map(|h| self.heard_state(h)).collect();
         let mut state = self.ft8_state();
         state["heard"] = all.into();
         Ok(state)
