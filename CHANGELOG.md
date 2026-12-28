@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.79.1](https://github.com/perfect-sdr/perfect-sdr/compare/v0.79.0...v0.79.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **handheld:** leave the battery out of the list of handheld radios ([50fbe99](https://github.com/perfect-sdr/perfect-sdr/commit/50fbe99fa268f883916977f4701ab27a59c990f3))
+
 ## [0.79.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.78.0...v0.79.0) (2026-12-28)
 
 
