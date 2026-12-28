@@ -45,7 +45,8 @@ The file with the settings explains itself. A station can have several radios, a
   `perfect-sdr-station --sounds` shows what to write into the file. The waterfall is made from the sound, so it is as wide
   as the filter of the transceiver.
 
-Update inside the app does not update this program: replace it with the one from the new download.
+The app does not update this program along with itself. The owner does that [from the app](#keep-it-up-to-date), or replaces it with the one from the new
+download.
 
 ### Several devices at once
 
@@ -85,7 +86,15 @@ As the owner, open **Remote access** in Settings and press **Manage** beside you
 - **Welcome text:** everybody reads it who connects, such as which antenna is on it.
 - What the station has written down, and **Restart**.
 
-Both need version 0.60 or newer, here and at the station.
+This needs version 0.61 or newer, here and at the station.
+
+### Keep it up to date
+
+In the same place, **Update** has the station install the newest version and start again. While a
+recording runs, or begins in a few minutes, it says so and does nothing. The station only asks GitHub for new versions while you look at this page.
+
+If the station came as a `.deb`, only the administrator may replace it. `sudo perfect-sdr-station --install` sets up a small service for that, which
+takes nothing but the newest version of this project. With an `.rpm`, load and install the new package at the station yourself.
 
 ### Start it with the computer
 

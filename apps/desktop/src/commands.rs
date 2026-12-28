@@ -368,7 +368,7 @@ const TOOLS: &[Tool] = &[
     tool(
         "manage_station",
         false,
-        "For the owner of a remote station: who else may use it, its welcome text, its newest log lines, and a new start. \
+        "For the owner of a remote station: who else may use it, its welcome text, its newest log lines, a new start, and newer versions. \
          Everybody may listen and tune inside the received band; tunes lets a person move the band, records use the \
          recordings, transmits transmit once that is switched on at the station. A new person needs a code, which only \
          stands in the app under Remote access, Manage. The station is asked in the background: call it again a second \
@@ -377,7 +377,7 @@ const TOOLS: &[Tool] = &[
             (
                 "action",
                 "string",
-                "list (default), welcome, add, change, remove or restart",
+                "list (default), welcome, add, change, remove, restart, look_for_update or update. Ask the person before the last",
             ),
             (
                 "station",

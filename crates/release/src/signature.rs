@@ -26,7 +26,7 @@ pub struct Signers(Vec<Vec<u8>>);
 impl Signers {
     /// Those that came with this version of the app.
     pub fn known() -> Self {
-        Self::parse(include_str!("../../assets/update-signers"))
+        Self::parse(include_str!("../../../apps/desktop/assets/update-signers"))
     }
 
     #[cfg(test)]
@@ -221,7 +221,7 @@ tlca58rJhvtrztrDMjCKADx6tDkBJAN3LJwzPUTwA=\n\
     /// A damaged line in the file would switch the check off.
     #[test]
     fn every_line_of_the_file_is_a_key() {
-        let text = include_str!("../../assets/update-signers");
+        let text = include_str!("../../../apps/desktop/assets/update-signers");
         let lines = text
             .lines()
             .filter(|l| !l.starts_with('#') && !l.trim().is_empty());

@@ -739,6 +739,12 @@ fn shows_what_the_station_has_recorded(cx: &mut TestAppContext) {
         app.wait(0.2);
         let satellites = shown(&mut app, "Satellites");
         hears(&mut app, &satellites);
+        // At some hours it passes just now, and would be recorded beside the rest of this.
+        let id = plan["id"].clone();
+        app.call("station_recordings", json!({"action": "remove", "id": id}));
+        until(&mut app, "the passes are still planned", &|t| {
+            t["now"]["plans"].as_array().unwrap().is_empty()
+        });
 
         // Fetched, played, kept, and gone.
         let name = told["files"][0]["name"].as_str().unwrap().to_string();
@@ -758,7 +764,8 @@ fn shows_what_the_station_has_recorded(cx: &mut TestAppContext) {
             json!({"action": "keep", "file": name}),
         );
         until(&mut app, "it is not kept", &|t| {
-            t["files"][0]["marked"] == true || t["files"][1]["marked"] == true
+            let files = t["files"].as_array().unwrap();
+            files.iter().any(|f| f["marked"] == true)
         });
         app.call(
             "station_recordings",
@@ -767,12 +774,26 @@ fn shows_what_the_station_has_recorded(cx: &mut TestAppContext) {
         until(&mut app, "the settings are not changed", &|t| {
             t["now"]["limit"] == 5_000_000_000_u64 && t["now"]["delete_oldest"] == true
         });
-        app.call(
-            "station_recordings",
-            json!({"action": "delete", "file": name}),
-        );
+        // Windows may say late when the file was written to last, and it is not deleted in the first moments after that.
+        let limit = Instant::now() + Duration::from_secs(30);
+        loop {
+            app.call(
+                "station_recordings",
+                json!({"action": "delete", "file": name}),
+            );
+            let told = until(&mut app, "no answer", &|t| !t["last"].is_null());
+            if told["last"]["failed"].is_null() {
+                break;
+            }
+            assert!(Instant::now() < limit, "{told:#}");
+            std::thread::sleep(Duration::from_millis(500));
+        }
         until(&mut app, "it is not deleted", &|t| {
-            t["files"].as_array().unwrap().len() == 1
+            t["files"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|f| f["name"] != name)
         });
 
         crate::words::tests::missed();

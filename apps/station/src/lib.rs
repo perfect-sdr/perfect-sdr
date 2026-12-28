@@ -17,6 +17,7 @@ mod sdr;
 mod sending;
 mod sky;
 mod transceiver;
+pub mod update;
 mod users;
 
 use std::collections::HashSet;

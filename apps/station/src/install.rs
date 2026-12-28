@@ -17,6 +17,9 @@ use mac as system;
 #[cfg(windows)]
 use windows as system;
 
+/// Looks for the note of the station that a new version is wanted.
+pub const UPDATER: &str = "/etc/systemd/system/perfect-sdr-update.path";
+
 /// What was chosen.
 pub struct Wishes {
     /// The app opens by itself where there is a screen.
@@ -103,6 +106,7 @@ mod linux {
     const STATION: &str = "/etc/systemd/system/perfect-sdr-station.service";
     const SCREEN: &str = "/etc/systemd/system/perfect-sdr-screen.service";
     const RULE: &str = "/etc/udev/rules.d/70-perfect-sdr-screen.rules";
+    const UPDATE: &str = "/etc/systemd/system/perfect-sdr-update.service";
     const LOGIN: &str = "/etc/xdg/autostart/perfect-sdr-station.desktop";
     /// Groups that may use sticks, sound cards and transceivers, and the screen. Not every system has all of them.
     const GROUPS: [&str; 4] = ["plugdev", "audio", "dialout", "uucp"];
@@ -172,6 +176,32 @@ mod linux {
              ExecStartPre=+-chvt 7\n\
              ExecStart=\"{cage}\" -s -- {app} --screen\n\
              ExecStopPost=+-chvt 1\n\n\
+             [Install]\n\
+             WantedBy=multi-user.target\n"
+        )
+    }
+
+    /// The station itself may not change what a package has installed. This takes only the newest version of the project.
+    pub fn update_unit(program: &str, note: &str) -> String {
+        format!(
+            "[Unit]\n\
+             Description=Newer version of the remote station of Perfect SDR\n\n\
+             [Service]\n\
+             Type=oneshot\n\
+             ExecStartPre=rm -f \"{note}\"\n\
+             ExecStart=\"{program}\" --update-now\n\
+             ExecStartPost=systemctl try-restart perfect-sdr-station.service\n\
+             TimeoutStartSec=30min\n"
+        )
+    }
+
+    pub fn update_path(note: &str) -> String {
+        // Unlike words of a command, a path here has no quotes.
+        format!(
+            "[Unit]\n\
+             Description=Waits until a newer version of the remote station is wanted\n\n\
+             [Path]\n\
+             PathExists={note}\n\n\
              [Install]\n\
              WantedBy=multi-user.target\n"
         )
@@ -265,7 +295,23 @@ mod linux {
                 }
             }
         }
+        let place = password.lines().find_map(|l| l.strip_prefix("Settings: "));
+        // Only what a package has installed needs the administrator.
+        let packaged = program.starts_with("/usr/bin") && Path::new("/usr/bin/apt-get").exists();
+        let note = place.map(|p| Path::new(p).with_file_name(crate::update::NOTE));
+        let updates = match note.filter(|_| packaged) {
+            Some(note) => {
+                let note = plain(&note)?;
+                write(Path::new(UPDATE), &update_unit(program, &note))?;
+                write(Path::new(UPDATER), &update_path(&note))?;
+                true
+            }
+            None => false,
+        };
         run("systemctl", &["daemon-reload"])?;
+        if updates {
+            run("systemctl", &["enable", "--now", "perfect-sdr-update.path"])?;
+        }
         run("systemctl", &["enable", "perfect-sdr-station.service"])?;
         // Also when an older one runs.
         run("systemctl", &["restart", "perfect-sdr-station.service"])?;
@@ -309,10 +355,14 @@ mod linux {
 
     pub fn uninstall() -> Result<String, String> {
         as_root()?;
-        for unit in ["perfect-sdr-screen.service", "perfect-sdr-station.service"] {
+        for unit in [
+            "perfect-sdr-update.path",
+            "perfect-sdr-screen.service",
+            "perfect-sdr-station.service",
+        ] {
             let _ = run("systemctl", &["disable", "--now", unit]);
         }
-        for path in [STATION, SCREEN, RULE, LOGIN] {
+        for path in [STATION, SCREEN, RULE, LOGIN, UPDATE, UPDATER] {
             match std::fs::remove_file(path) {
                 Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
                     return Err(format!("{path}: {e}"));
@@ -362,6 +412,11 @@ mod linux {
             for (name, text) in [
                 ("perfect-sdr-station.service", station),
                 ("perfect-sdr-screen.service", screen),
+                (
+                    "perfect-sdr-update.service",
+                    update_unit("/bin/sh", "/a b/note"),
+                ),
+                ("perfect-sdr-update.path", update_path("/a b/note")),
             ] {
                 let path = folder.join(name);
                 write(&path, &text).unwrap();

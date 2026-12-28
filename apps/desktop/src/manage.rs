@@ -208,6 +208,45 @@ impl Station {
             .child(chips)
     }
 
+    /// Whether there is a newer version for the station, and the button for it. Nothing for one that belongs to an app.
+    fn update_line(&self, told: &Value, cx: &mut Context<Self>) -> Option<Div> {
+        if let Some(why) = told["by_hand"].as_str() {
+            return Some(row().w_full().child(dim(why.to_string())));
+        }
+        told["looks"].as_bool()?;
+        let newer = told["newer"].as_str();
+        let (looks, installs) = (told["looks"] == true, told["installs"] == true);
+        let words = match (told["problem"].as_str(), newer) {
+            _ if installs => match told["megabytes"].as_u64() {
+                None | Some(0) => "Installs the new version, which takes a few minutes".into(),
+                Some(there) => format!("Loading, {there} MB"),
+            },
+            _ if looks => "Looking".into(),
+            (Some(problem), _) => problem.to_string(),
+            (_, Some(version)) => format!("{version} is available"),
+            _ => "This is the newest version".into(),
+        };
+        let deed = (!looks && !installs).then(|| match newer {
+            Some(_) => button("update station", "Update", MAIN).on_click(Self::act(cx, |s| {
+                s.ask_away(
+                    "The station installs it and starts again",
+                    "update",
+                    Value::Null,
+                )
+            })),
+            None => button("look station", "Look now", false).on_click(Self::act(cx, |s| {
+                s.ask_away("Looking", "look_for_update", Value::Null)
+            })),
+        });
+        Some(
+            row()
+                .w_full()
+                .gap(px(8.0))
+                .child(div().flex_1().min_w_0().child(words))
+                .children(deed.map(|d| d.flex_none())),
+        )
+    }
+
     /// Everything about the station whose lines are open. Nothing for the others.
     pub fn manage_lines(&self, address: &str, cx: &mut Context<Self>) -> Option<AnyElement> {
         if self.manage.open.as_deref() != Some(address) {
@@ -253,6 +292,7 @@ impl Station {
                         s.ask_away("The station starts again", "restart", Value::Null)
                     }))
             }));
+        let update = self.update_line(&told["update"], cx);
         let welcome = column()
             .w_full()
             .gap(px(4.0))
@@ -329,6 +369,7 @@ impl Station {
         });
         Some(
             page.child(facts)
+                .children(update)
                 .child(welcome)
                 .child(self.label("Who else may use it", PEOPLE, cx))
                 .children(users)
@@ -375,7 +416,16 @@ impl Station {
             "change" => self.ask_away(changed, "change_user", person()?),
             "remove" => self.ask_away(changed, "remove_user", person()?),
             "restart" => self.ask_away("The station starts again", "restart", Value::Null),
-            _ => return Err("action is list, welcome, add, change, remove or restart".into()),
+            "look_for_update" => self.ask_away("Looking", "look_for_update", Value::Null),
+            "update" => self.ask_away(
+                "The station installs it and starts again",
+                "update",
+                Value::Null,
+            ),
+            _ => return Err(
+                "action is list, welcome, add, change, remove, restart, look_for_update or update"
+                    .into(),
+            ),
         }
         let told = self.away_command(&json!({"action": "list"}))?;
         let mut answer = json!({"about": told["now"]["station"]});

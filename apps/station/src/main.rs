@@ -13,6 +13,7 @@ use perfect_sdr_station::Station;
 use perfect_sdr_station::config::{self, Config};
 use perfect_sdr_station::install::{self, Wishes};
 use perfect_sdr_station::journal;
+use perfect_sdr_station::update;
 use perfect_sdr_tailnet::State;
 
 const HELP: &str = "Usage: perfect-sdr-station [options]
@@ -51,6 +52,8 @@ fn main() -> ExitCode {
 }
 
 fn run() -> Result<(), String> {
+    // An update moves the file later.
+    update::program();
     let mut path: Option<PathBuf> = None;
     let mut tailscale = false;
     let mut transmitting = None;
@@ -67,6 +70,11 @@ fn run() -> Result<(), String> {
             Some("--password") => shows_password = true,
             Some("--uninstall") => {
                 println!("{}", install::uninstall()?);
+                return Ok(());
+            }
+            // For the service that updates it.
+            Some("--update-now") => {
+                println!("{} is installed", update::as_administrator()?);
                 return Ok(());
             }
             // For the service that shows the app.
@@ -208,8 +216,7 @@ fn run() -> Result<(), String> {
 
 /// Takes its own place with a new start, so that whoever has started it does not notice.
 fn start_again() -> Result<(), String> {
-    let program = std::env::current_exe().map_err(|e| e.to_string())?;
-    let mut again = std::process::Command::new(program);
+    let mut again = std::process::Command::new(update::program());
     again.args(std::env::args_os().skip(1));
     #[cfg(unix)]
     return Err(std::os::unix::process::CommandExt::exec(&mut again).to_string());

@@ -25,6 +25,7 @@ perfect-sdr-logbook.workspace = true
 perfect-sdr-orbit.workspace = true
 perfect-sdr-orbit-data.workspace = true
 perfect-sdr-propagation.workspace = true
+perfect-sdr-release.workspace = true
 perfect-sdr-remote.workspace = true
 perfect-sdr-rig.workspace = true
 perfect-sdr-rotor.workspace = true

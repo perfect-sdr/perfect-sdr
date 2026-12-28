@@ -1004,7 +1004,7 @@ const TEXTS: &[(&str, &str)] = &[
     ),
     (
         "Manage a station",
-        "Below a station on the page Remote access, its owner sees who else may use it, writes the welcome text, reads what the station has written down, and starts it again.",
+        "Below a station on the page Remote access, its owner sees who else may use it, writes the welcome text, reads what the station has written down, updates it, and starts it again.",
     ),
     (
         "Welcome text of the station",

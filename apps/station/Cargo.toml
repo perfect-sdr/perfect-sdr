@@ -19,6 +19,7 @@ perfect-sdr-dsp.workspace = true
 perfect-sdr-engine.workspace = true
 perfect-sdr-orbit.workspace = true
 perfect-sdr-orbit-data.workspace = true
+perfect-sdr-release.workspace = true
 perfect-sdr-remote.workspace = true
 perfect-sdr-rig.workspace = true
 perfect-sdr-tailnet.workspace = true

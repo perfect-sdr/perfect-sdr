@@ -20,6 +20,7 @@ use crate::config::Config;
 use crate::disk::{self, Disk};
 use crate::room::{Room, Take, Taken};
 use crate::sky::Sky;
+use crate::update::Updates;
 use crate::users::Users;
 use crate::{journal, lock};
 
@@ -39,6 +40,8 @@ const FILES: usize = 300;
 const GONE: &str = "This recording is not there any more";
 /// Lines of the journal that the owner sees.
 const LINES: usize = 40;
+/// An update needs less time than this, in seconds.
+const SOON: f64 = 300.0;
 const LONGEST_WELCOME: usize = 300;
 const NOT_THE_OWNER: &str = "Only the owner of the station may do this";
 /// Apps that ask at the same time.
@@ -175,7 +178,8 @@ pub struct Clerk {
     began: f64,
     /// Whether it can start again, and whether it is to.
     restarts: bool,
-    restart: AtomicBool,
+    restart: Arc<AtomicBool>,
+    updates: Arc<Updates>,
 }
 
 impl Clerk {
@@ -211,7 +215,8 @@ impl Clerk {
             name: config.name.clone(),
             began: now(),
             restarts: config.restarts,
-            restart: AtomicBool::new(false),
+            restart: Arc::default(),
+            updates: Arc::new(Updates::new(path.as_deref(), config.restarts)),
             path,
             folder,
             rooms,
@@ -491,10 +496,14 @@ impl Clerk {
     ) -> Result<Value, String> {
         let is_owner = user.is_empty();
         match what {
-            "welcome" | "add_user" | "change_user" | "remove_user" | "restart" if !is_owner => {
+            "welcome" | "add_user" | "change_user" | "remove_user" | "restart"
+            | "look_for_update" | "update"
+                if !is_owner =>
+            {
                 Err(NOT_THE_OWNER.into())
             }
             "overview" if is_owner => {
+                self.updates.look(false);
                 let mut told = self.overview();
                 told["station"] = self.about();
                 Ok(told)
@@ -516,16 +525,37 @@ impl Clerk {
             "users": self.users.json(),
             "lines": journal::last(LINES),
             "restarts": self.restarts,
+            "update": self.updates.json(),
         })
+    }
+
+    /// Nothing may break off a recording.
+    fn is_idle(&self) -> Result<(), String> {
+        let inner = lock(&self.inner);
+        let now = now();
+        let next = inner.book.plans.iter().filter_map(|p| p.next(now));
+        if !inner.running.is_empty() {
+            return Err("The station records now. End the recording first".into());
+        }
+        match next.map(|n| n.0).any(|start| start < now + SOON) {
+            true => Err("A recording begins in a few minutes. Try it after that".into()),
+            false => Ok(()),
+        }
+    }
+
+    fn update(&self) -> Result<Value, String> {
+        self.is_idle()?;
+        let restart = self.restart.clone();
+        self.updates
+            .install(move || restart.store(true, Ordering::Relaxed))?;
+        Ok(Value::Null)
     }
 
     fn restart(&self) -> Result<Value, String> {
         if !self.restarts {
             return Err("This station belongs to an app. Start the app again".into());
         }
-        if !lock(&self.inner).running.is_empty() {
-            return Err("The station records now. End the recording first".into());
-        }
+        self.is_idle()?;
         log::info!("Starts again, as the owner wants");
         self.restart.store(true, Ordering::Relaxed);
         Ok(Value::Null)
@@ -594,6 +624,11 @@ impl Clerk {
             }
             "remove_user" => self.users.remove(name).map(|()| Value::Null),
             "restart" => self.restart(),
+            "update" => self.update(),
+            "look_for_update" => {
+                self.updates.look(true);
+                Ok(Value::Null)
+            }
             "delete" => {
                 let mut inner = lock(&self.inner);
                 let folder = self.place(&inner.book).0;

@@ -5192,6 +5192,7 @@ dependencies = [
  "perfect-sdr-orbit",
  "perfect-sdr-orbit-data",
  "perfect-sdr-propagation",
+ "perfect-sdr-release",
  "perfect-sdr-remote",
  "perfect-sdr-rig",
  "perfect-sdr-rotor",
@@ -5313,6 +5314,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "perfect-sdr-release"
+version = "0.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "ring",
+ "serde_json",
+ "ureq",
+]
+
+[[package]]
 name = "perfect-sdr-remote"
 version = "0.0.0"
 dependencies = [
@@ -5367,6 +5378,7 @@ dependencies = [
  "perfect-sdr-engine",
  "perfect-sdr-orbit",
  "perfect-sdr-orbit-data",
+ "perfect-sdr-release",
  "perfect-sdr-remote",
  "perfect-sdr-rig",
  "perfect-sdr-tailnet",
