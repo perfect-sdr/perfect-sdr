@@ -667,6 +667,7 @@
 "Macros in this set" = "Makros in diesem Satz"
 "Macros {}" = "Makros {}"
 "Main" = "Haupt"
+"Main and sub together" = "Haupt- und Zweitempfänger gemeinsam"
 "Main folder" = "Hauptordner"
 "Make an empty file {}" = "Lege eine leere Datei {} an"
 "Makes a folder inside the folder of the recordings. New recordings still go into the main folder; move them when you tidy up." = "Legt einen Ordner im Ordner der Aufnahmen an. Neue Aufnahmen kommen weiter in den Hauptordner; verschiebe sie, wenn du aufräumst."

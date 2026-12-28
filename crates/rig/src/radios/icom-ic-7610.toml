@@ -18,6 +18,14 @@ ask = "07 C2"
 answer = "07 C2 {c:1}"
 set = "07 C2 {c:1}"
 
+# The second receiver keeps its distance while the first one is tuned.
+[item.tracking]
+label = "Main and sub together"
+kind = "switch"
+ask = "1A 05 00 55"
+answer = "1A 05 00 55 {c:1}"
+set = "1A 05 00 55 {c:1}"
+
 [item.main_sub]
 options = [["Main", "00"], ["Sub", "01"]]
 ask = "07 D2"
