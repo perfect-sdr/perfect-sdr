@@ -150,7 +150,8 @@ fn completes_what_is_logged(cx: &mut TestAppContext) {
     app.wait(0.3);
     let form =
         |app: &mut Running| app.look(|s| [s.text("Name").to_string(), s.text("Grid").into()]);
-    assert_eq!(form(&mut app), ["Eva", "JO40"]);
+    // What was heard before goes before the callbook.
+    assert_eq!(form(&mut app), ["Eva", "JO41"]);
     app.look(|s| {
         s.texts.insert("Grid", "JO42".into());
         s.texts.insert("Call", "DL0".into())

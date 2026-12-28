@@ -867,6 +867,13 @@ impl Station {
         found
     }
 
+    /// What the callbooks say, without the logbook.
+    pub fn in_callbooks(&self, call: &str) -> Option<Rc<Person>> {
+        let mut order = self.sources();
+        order.retain(|s| *s != Source::Logbook);
+        Some(self.put_together(&call.to_uppercase(), &order)?.person)
+    }
+
     fn put_together(&self, call: &str, order: &[Source]) -> Option<Found> {
         let answers = self.lookup.kept.get(call);
         let mut all = Person::default();

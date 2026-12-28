@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use perfect_sdr_entity::{How, Person, write_way};
 use perfect_sdr_logbook::Contact as Entry;
 
-use super::ask::{Access, Source};
+use super::ask::Access;
 use super::is_call;
 use crate::station::Station;
 
@@ -195,11 +195,7 @@ impl Station {
     fn found_for_round(&self, call: &str, how: How) -> Option<std::rc::Rc<Person>> {
         match how {
             How::Empty => self.found_person(call).map(|f| f.person.clone()),
-            How::All => {
-                let mut order = self.sources();
-                order.retain(|s| *s != Source::Logbook);
-                self.put_together(call, &order).map(|f| f.person)
-            }
+            How::All => self.in_callbooks(call),
         }
     }
 

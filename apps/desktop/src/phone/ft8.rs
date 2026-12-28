@@ -138,6 +138,7 @@ impl Station {
                 .child(self.label("Report who I hear", REPORT, cx).flex_1())
                 .role(Role::Switch)
                 .pressed(self.is_on(REPORT))
+                .named("Report who I hear")
                 .child(toggle(self.is_on(REPORT)))
                 .on_click(Self::act(cx, Self::toggle_report))
                 .into_any_element(),

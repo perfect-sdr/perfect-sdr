@@ -646,7 +646,11 @@ impl Station {
         };
         let found = prefix.or_else(name).or_else(part).map(|e| e.number);
         found
-            .or_else(|| countries.find(text).map(|p| p.entity.number))
+            // Letters such as Atlantis begin like a callsign too.
+            .or_else(|| {
+                let call = Some(text).filter(|t| crate::lookup::is_call(t))?;
+                countries.find(call).map(|p| p.entity.number)
+            })
             .ok_or(format!("There is no country \"{text}\""))
     }
 

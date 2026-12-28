@@ -427,7 +427,7 @@ impl Station {
             .child(div().px(px(SIDES)).child(self.label(label, key, cx)))
             // So many could not be seen side by side, and perhaps not the chosen one either.
             .child(match chips.len() {
-                8.. => chip_grid(chips, 4),
+                8.. => div().id(key).child(chip_grid(chips, 4)).into_any_element(),
                 _ => strip(key, chips).into_any_element(),
             })
             .into_any_element()

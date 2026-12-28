@@ -79,8 +79,8 @@ fn worth(marks: Marks, tuned: bool) -> (&'static str, bool) {
 
 /// The first address of a page in a text.
 fn link_in(text: &str) -> Option<String> {
-    let mut words = text.split_whitespace();
-    let link = words.find(|w| w.starts_with("https://") || w.starts_with("http://"))?;
+    let start = text.find("https://").or_else(|| text.find("http://"))?;
+    let link = text[start..].split_whitespace().next()?;
     Some(link.trim_end_matches([',', '.', ')', ';']).into())
 }
 

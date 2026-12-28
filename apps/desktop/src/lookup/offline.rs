@@ -444,6 +444,7 @@ mod tests {
     #[test]
     fn opens_a_zip() {
         let folder = crate::test::folder("offline");
+        std::fs::create_dir_all(&folder).unwrap();
         let path = folder.join("a.zip");
         std::fs::write(&path, zip_of(&[("a.txt", "one\ntwo"), ("b.txt", "three")])).unwrap();
         let read = |name: &str| {

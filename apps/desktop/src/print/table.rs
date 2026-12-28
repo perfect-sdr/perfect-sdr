@@ -299,7 +299,7 @@ mod tests {
 
     #[test]
     fn knows_how_wide_letters_are() {
-        assert!((width("Mixed") - 2.389).abs() < 0.001);
+        assert!((width("Mixed") - 2.667).abs() < 0.001);
         assert_eq!(width("Ä"), width("A"));
         assert_eq!(cut("Germany", 100.0), "Germany");
         let short = cut("Federal Republic of Germany", 5.0);

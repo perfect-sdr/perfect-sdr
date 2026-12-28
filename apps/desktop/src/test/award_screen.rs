@@ -359,15 +359,16 @@ fn the_form_changes_an_award(cx: &mut TestAppContext) {
 
         // A line of its own.
         s.open_award_form(Some("my-states"));
+        let before = s.award_form_rows().len();
         s.open_award_row(None);
         s.save_award_row();
-        assert!(s.award_form_rows().is_empty());
+        assert_eq!(s.award_form_rows().len(), before);
         s.texts.insert("Own row label", "With 5 W".into());
         s.texts.insert("Own row where", "TX_PWR at most 5".into());
         s.save_award_row();
-        assert_eq!(s.award_form_rows()[0].0, "With 5 W");
+        assert_eq!(s.award_form_rows()[before].0, "With 5 W");
         s.save_award_form();
-        assert_eq!(s.award("my-states").unwrap().parts.len(), 1);
+        assert_eq!(s.award("my-states").unwrap().parts.len(), before + 1);
 
         // A copy with the same name takes the place of the built-in one until it is deleted.
         s.open_award_form(Some("wac"));

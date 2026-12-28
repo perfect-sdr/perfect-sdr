@@ -59,7 +59,7 @@ fn callbooks(path: &str) -> (u16, Vec<u8>) {
         }
         p if p.contains("callsign=DL0XYZ") => {
             "<QRZCQDatabase><Callsign><call>DL0XYZ</call><name>Berta Example</name><address>Test Road 1</address>\
-             <city>Teststadt</city><zip>12345</zip><email>eva@example.com</email></Callsign>\
+             <city>Teststadt</city><zip>12345</zip><website>example.com</website></Callsign>\
              <Session><Key>k9k9</Key></Session></QRZCQDatabase>"
         }
         p if p.starts_with("/xml?") => {
@@ -124,7 +124,7 @@ fn the_first_callbook_that_knows_something_wins(cx: &mut TestAppContext) {
     let person = &app.found("DL0XYZ")["person"];
     assert_eq!(person["name"], "Eva");
     assert_eq!(person["grid"], "JO40");
-    assert_eq!(person["email"], "eva@example.com");
+    assert_eq!(person["web"], "https://example.com");
     let address = person["address"].as_array().unwrap();
     assert!(address.contains(&json!("Test Road 1")), "{person:#}");
     assert_eq!(person["source"], "HamQTH, QRZCQ");
@@ -141,7 +141,7 @@ fn the_first_callbook_that_knows_something_wins(cx: &mut TestAppContext) {
     );
     assert_eq!(asked.lock().unwrap().len(), paths.len());
     app.call("lookup", json!({"callbooks": "HamQTH"}));
-    assert_eq!(app.found("DL0XYZ")["person"]["email"], "");
+    assert_eq!(app.found("DL0XYZ")["person"]["web"], "");
     let wrong = json!({"callbooks": "HamQTH, Nobody"});
     assert!(app.try_call("lookup", wrong).is_err());
 }
@@ -166,6 +166,7 @@ fn the_service_from_before_stays(cx: &mut TestAppContext) {
     app.look(|s| s.switch_source(Source::Logbook));
     assert_eq!(order(&mut app), []);
     // Everything is there again after a start.
+    app.wait(3.0);
     let mut app = app.start_again(cx);
     assert_eq!(app.look(|s| s.sources()), []);
 }
@@ -217,7 +218,7 @@ fn completes_chosen_contacts(cx: &mut TestAppContext) {
     // What was there stays, and what an earlier contact says comes first.
     assert_eq!(app.entry_field(&first, "NAME"), "Old");
     assert_eq!(app.entry_field(&first, "GRIDSQUARE"), "JO41");
-    assert_eq!(app.entry_field(&first, "EMAIL"), "eva@example.com");
+    assert_eq!(app.entry_field(&first, "WEB"), "https://example.com");
     assert_eq!(app.entry_field(&second, "NAME"), "Old");
     assert_eq!(app.entry_field(&other, "NAME"), "");
     assert!(!asked.lock().unwrap().iter().any(|p| p.contains("DL5ABC")));
@@ -299,8 +300,9 @@ fn the_card_opens_on_every_screen(cx: &mut TestAppContext) {
             app.until_so("an answer", |s| !s.is_asking("DL0XYZ"));
             app.listen();
             assert_eq!(app.look(|s| s.screen), screen);
-            let names: Vec<_> = app.heard().into_iter().map(|n| n.name).collect();
-            for text in ["Eva", "Test Road 1", "eva@example.com", "Copy address"] {
+            let names = app.heard().into_iter().flat_map(|n| [n.name, n.value]);
+            let names: Vec<_> = names.filter(|n| !n.is_empty()).collect();
+            for text in ["Eva", "Test Road 1", "example.com", "Copy address"] {
                 assert!(
                     names.iter().any(|n| n.contains(text)),
                     "{text}, {device:?}, {screen:?}: {names:#?}"

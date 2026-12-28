@@ -722,6 +722,7 @@ impl Station {
         });
         div()
             .id("ft8 waterfall")
+            .named("Waterfall")
             .size_full()
             .overflow_hidden()
             .cursor_pointer()

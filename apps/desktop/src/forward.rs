@@ -319,7 +319,7 @@ impl Station {
         }
         let mut entry = Entry::default();
         entry.set("CALL", call);
-        self.facts_of(call).person?.complete(&mut entry);
+        self.in_callbooks(call)?.complete(&mut entry);
         Some(entry.get("GRIDSQUARE").to_string()).filter(|g| !g.is_empty())
     }
 

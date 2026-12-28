@@ -27,6 +27,7 @@ impl Station {
             return Ok(None);
         }
         // Everything is read before anything is done.
+        given.truth("lists")?;
         let shown = given.text("countries_shown")?;
         let shown = shown.map(|s| find("choice", &s, SHOWN_CHOICES, |c| c).copied());
         let shown = shown.transpose()?;

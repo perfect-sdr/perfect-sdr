@@ -181,6 +181,10 @@ impl Station {
         let id = given.text("award")?;
         let contacts = given.text("contacts")?;
 
+        for text in ["credit", "mark", "format", "definition", "path"] {
+            given.text(text)?;
+        }
+
         // What needs no award that is there.
         let needed = |what: &str| given.text(what)?.ok_or(format!("{action} needs {what}"));
         let done = match action {
