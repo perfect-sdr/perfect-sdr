@@ -6,7 +6,7 @@
 
 use std::collections::{BTreeSet, HashMap};
 use std::fs::File;
-use std::io::{Read, Seek, SeekFrom};
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -132,8 +132,10 @@ fn recordings(folder: &Path) -> Vec<Entry> {
     let entry = |file: std::fs::DirEntry| {
         let name = file.file_name().into_string().ok()?;
         let is_sound = [".wav", ".flac"].iter().any(|e| name.ends_with(e));
-        // Does not follow links, which could lead anywhere.
-        let told = file.metadata().ok().filter(|m| is_sound && m.is_file())?;
+        // Does not follow links, which could lead anywhere. What the folder itself knows is old on Windows.
+        let told = std::fs::symlink_metadata(file.path())
+            .ok()
+            .filter(|m| is_sound && m.is_file())?;
         let time = told.modified().ok()?.duration_since(UNIX_EPOCH).ok()?;
         Some(Entry {
             name,
@@ -151,6 +153,8 @@ struct Inner {
     book: Book,
     /// What runs now, by plan: when it began, and what it has made so far.
     running: HashMap<u64, (f64, Taken)>,
+    /// Files whose recording has just ended, and when. Their end may still be on its way.
+    ending: Vec<(f64, String)>,
     /// Why nothing can be recorded, if there is no space.
     full: Option<String>,
     looked: Option<Instant>,
@@ -163,7 +167,10 @@ impl Inner {
     /// Whether a file is still written. The last sound of a recording reaches the disk a moment after its end.
     fn grows(&self, file: &Entry, now: f64) -> bool {
         let mut growing = self.running.values().flat_map(|r| &r.1.growing);
-        growing.any(|name| *name == file.name) || (now - file.time).abs() < 2.0
+        let mut ending = self.ending.iter().filter(|e| (now - e.0).abs() < 2.0);
+        growing.any(|name| *name == file.name)
+            || ending.any(|e| e.1 == file.name)
+            || (now - file.time).abs() < 2.0
     }
 }
 
@@ -246,8 +253,12 @@ impl Clerk {
         let Some(path) = &self.path else { return };
         // Never there with only a part of its content.
         let new = path.with_extension("new");
-        let done = std::fs::write(&new, book.json().to_string())
-            .and_then(|()| File::open(&new)?.sync_all())
+        // Windows only lets the one who writes it wait for the disk.
+        let done = File::create(&new)
+            .and_then(|mut file| {
+                file.write_all(book.json().to_string().as_bytes())?;
+                file.sync_all()
+            })
             .and_then(|()| std::fs::rename(&new, path));
         if let Err(e) = done {
             log::warn!("The plans could not be saved in {}: {e}", path.display());
@@ -346,6 +357,9 @@ impl Clerk {
         let mut is_new = !over.is_empty();
         for id in over {
             let (start, made) = inner.running.remove(&id).unwrap_or_default();
+            inner.ending.retain(|e| now - e.0 < 2.0);
+            let ending = made.growing.iter().map(|name| (now, name.clone()));
+            inner.ending.extend(ending);
             let name = inner.book.plans.iter().find(|p| p.id == id).map(title);
             let name = name.unwrap_or_else(|| made.title.clone());
             log::info!("Recording ends: {name}, {} files", made.files);
