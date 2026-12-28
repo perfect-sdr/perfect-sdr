@@ -96,8 +96,7 @@ impl Station {
             _ => address,
         };
         if is_remote(&address) && self.station_access(&address).password.is_empty() {
-            self.show_remote();
-            return self.choose_remote(&address);
+            return self.show_new_station(&address);
         }
         self.connect_again(&address);
     }
@@ -369,6 +368,23 @@ impl Station {
             cx,
             Self::show_remote,
         ));
+        for (i, found) in self.offered_stations().into_iter().enumerate() {
+            let shown = shown_address(&found.address);
+            let shown = shown.trim_start_matches("station://");
+            content.push(
+                entry(("offered station", i))
+                    .cursor_default()
+                    .child(two_lines(
+                        found.name,
+                        format!("Remote station in this network, {shown}"),
+                    ))
+                    .child(
+                        chip(("take station", i), "Connect", false)
+                            .on_click(Self::act(cx, move |s| s.take_station(&found.address))),
+                    )
+                    .into_any_element(),
+            );
+        }
         if self.offers_sound_card() {
             content.push(self.deed_line(
                 crate::sound_card::LABEL,

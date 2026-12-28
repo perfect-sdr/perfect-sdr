@@ -100,7 +100,7 @@ impl Station {
     /// Starts it, stops it or starts it again, as the settings say, and takes its news. Runs with every refresh.
     pub fn follow_tailscale(&mut self) {
         let on = self.is_on(ON);
-        let open = self.is_remote_open();
+        let open = self.is_remote_open() || self.sees_stations();
         let mut all = self.radios.iter().map(|r| self.address(r.device));
         let used = on && all.any(is_in_there);
         let net = get(&self.distant.tail.net);

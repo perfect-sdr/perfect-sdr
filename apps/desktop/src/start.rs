@@ -96,6 +96,19 @@ impl Station {
                 );
             }
         }
+        for (i, found) in self.offered_stations().into_iter().enumerate() {
+            let shown = shown_address(&found.address);
+            let about = format!(
+                "Remote station in this network, {}",
+                shown.trim_start_matches("station://")
+            );
+            rows.push(
+                line(found.name, about).child(
+                    button(("start station", i), "Connect", MAIN)
+                        .on_click(Self::act(cx, move |s| s.take_station(&found.address))),
+                ),
+            );
+        }
         for &device in &known {
             let address = self.address(device);
             let stick = self.sticks.iter().find(|s| s.address == address);

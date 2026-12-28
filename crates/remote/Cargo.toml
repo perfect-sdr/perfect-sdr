@@ -12,5 +12,6 @@ perfect-sdr-rotor.workspace = true
 perfect-sdr-source.workspace = true
 ring.workspace = true
 serde_json.workspace = true
+if-addrs = "0.15"
 socket2.workspace = true
 spake2.workspace = true

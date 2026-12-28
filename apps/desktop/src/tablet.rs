@@ -50,6 +50,7 @@ mod spot_maps;
 mod spot_nodes;
 pub mod spot_parts;
 mod spots;
+mod stations;
 mod tools;
 mod view;
 mod weather_page;
@@ -104,7 +105,7 @@ fn entry_height_on_desk(room: f32, entries: usize, callsign: bool) -> f32 {
     if callsign {
         rest += CALLSIGN_HEIGHT + ENTRY_GAP;
     }
-    ((room - rest) / entries).floor().clamp(32.0, 56.0)
+    ((room - rest) / entries).floor().clamp(30.0, 56.0)
 }
 
 /// Height of the line above each screen.
@@ -671,6 +672,7 @@ impl Station {
             (None, Screen::Rig) => self.rig_page(cx),
             (None, Screen::Rotator) => self.rotator_page(cx),
             (None, Screen::Calendar) => self.calendar_page(cx),
+            (None, Screen::Stations) => self.stations_page(cx),
         };
         let caution = self.caution(cx);
         let frame = row()
@@ -974,6 +976,7 @@ impl Station {
                     "Transceiver" => "Transceiver tab",
                     "Rotator" => "Rotator tab",
                     "Calendar" => "Calendar tab",
+                    "Stations" => crate::manage::PAGE,
                     _ => return None,
                 };
                 self.info(help, cx)

@@ -382,6 +382,22 @@ impl Station {
                     .into_any_element()
             })
             .collect();
+        for (i, found) in self.offered_stations().into_iter().enumerate() {
+            let shown = shown_address(&found.address);
+            let shown = shown.trim_start_matches("station://");
+            rows.push(
+                offer(
+                    found.name,
+                    format!("Remote station in this network, {shown}"),
+                )
+                .child(
+                    chip(("offered station", i), "Connect", false)
+                        .h(px(tight(44.0)))
+                        .on_click(Self::act(cx, move |s| s.take_station(&found.address))),
+                )
+                .into_any_element(),
+            );
+        }
         if self.offers_sound_card() {
             let about = "If a transceiver is your only radio".to_string();
             rows.push(

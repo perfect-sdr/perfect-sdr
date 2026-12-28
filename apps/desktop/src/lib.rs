@@ -120,6 +120,7 @@ mod sstv_send;
 mod sstv_templates;
 mod start;
 mod station;
+mod stations;
 mod stay;
 mod streets;
 mod sun_charts;

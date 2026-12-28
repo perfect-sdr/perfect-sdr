@@ -273,7 +273,11 @@ impl Module {
             Screen::Ft8 | Screen::Weather => &[],
             Screen::Logbook => &[Module::Card, Module::ContactMap],
             Screen::Cards | Screen::Awards | Screen::Online | Screen::Handhelds => &[],
-            Screen::Transmit | Screen::Rig | Screen::Rotator | Screen::Calendar => &[],
+            Screen::Transmit
+            | Screen::Rig
+            | Screen::Rotator
+            | Screen::Calendar
+            | Screen::Stations => &[],
             Screen::Spots => &[Module::Spots, Module::BandMap(0)],
         }
     }

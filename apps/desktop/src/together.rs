@@ -283,7 +283,10 @@ impl Station {
         };
         let deed = |place: usize, label: &'static str| {
             let id = gpui::SharedString::from(format!("station deed {i} {place}"));
-            button(id, label, false).flex_none()
+            let is_main = label == "Connect";
+            button(id, label, if is_main { MAIN } else { Lit::No })
+                .flex_none()
+                .when(!is_main, |b| b.bg(rgb(hue().panel)))
         };
         let mut lines = Vec::new();
         let radios = self.distant.together.radios.get(station);

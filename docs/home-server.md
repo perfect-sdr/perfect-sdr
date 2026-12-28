@@ -21,18 +21,18 @@ outside. Take the same computer along, plug in a screen and a mouse, and it is a
    ```
 
    Write down the password it shows. From now on the station starts with the computer.
-3. In Perfect SDR on your phone or computer, open **Settings, Remote access**, choose the station from the list and type the password. On an
-   iPhone or iPad, type the address of the computer.
+3. In Perfect SDR on your phone or computer, open **Stations**, choose the station from the list and type the password. If it is
+   not there, type the address of the computer.
 
 Everything else is done in the app.
 
 ## Change its settings
 
-Press **Manage** beside the station on the same page:
+Open **Stations** in the menu and choose the station:
 
 - **Name of the station**.
-- **Receivers of the station:** `all` uses every receiver on USB. Or list them with spaces between them, also those on the network, such as
-  `usb:00000001 sdr://192.168.1.20:5555`.
+- **Receivers:** switch on what the station is to use of all that is plugged in, and leave out what another program needs, such as a receiver for
+  aircraft. One of the network is added by its address, such as `sdr://192.168.1.20:5555`.
 - **Tailscale** reaches the station from everywhere, without opening a port. After the restart, press **Sign in**.
 - **Save and restart**. The station says no while it records.
 
@@ -67,7 +67,7 @@ and without one.
 | What | Where to look |
 |---|---|
 | The password is lost | `perfect-sdr-station --password` |
-| Is it running, and what does it say | `systemctl status perfect-sdr-station`, `journalctl -u perfect-sdr-station`, or Manage in the app |
+| Is it running, and what does it say | `systemctl status perfect-sdr-station`, `journalctl -u perfect-sdr-station`, or Stations, Journal in the app |
 | The receiver is not there | `perfect-sdr-station --sticks` shows all on USB. Another program may use it |
 | The sound breaks off | Wi-Fi can stand still for up to a second. Connect the station to the router with a cable, or switch off the power saving of its Wi-Fi: `sudo nmcli connection modify "NAME" 802-11-wireless.powersave 2`, with a name from `nmcli connection show`, then restart. The app keeps more sound in reserve by itself after the first gaps |
 | No app on the screen | Run `sudo perfect-sdr-station --install` again. It says what is missing |

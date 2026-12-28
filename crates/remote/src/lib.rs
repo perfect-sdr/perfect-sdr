@@ -16,6 +16,7 @@ mod find;
 mod link;
 mod message;
 mod office;
+mod peers;
 mod plan;
 mod secret;
 mod sound;

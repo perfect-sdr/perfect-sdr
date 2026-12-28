@@ -8,7 +8,7 @@ The page is off until you switch it on. If you have a WebSDR or an OpenWebRX alr
 
 ## Switch it on
 
-In the app: open **Settings, Remote access**, press **Manage** beside your station, then **Public page**. Choose a band, write what visitors should
+In the app: open **Stations** in the menu, choose your station, then **Public page**. Choose a band, write what visitors should
 know about your station, and press **Save and restart**. The address of the page stands there afterwards.
 
 Without the app: add this to the end of `station.toml` and start the station again. Newer files already have the lines, with a `#` in front.
@@ -191,7 +191,7 @@ station is off.
 - Nobody takes a place before pressing **Listen**. Until then the widgets show a picture that is at most a minute old.
 - **Read messages** and **Map** keep the radio running as long as somebody looks at them.
 - Whoever starts a second player on the same page stops the first one.
-- Under **Manage** you see through which website somebody listens.
+- There you see through which website somebody listens.
 - Colours, language and size follow the website or are chosen with the code. It sets no cookies there and loads nothing from others.
 - A website with `https://` shows widgets only from a page that is [encrypted](#encryption) too.
 
@@ -205,12 +205,12 @@ goes back. A planned recording moves the band as well.
 
 ### A line for everybody
 
-**Line for the visitors** under **Manage** puts a sentence at the top of the page, such as "Antenna work until 18:00". It appears at once for all who are there, without a restart, and stays
+**Line for the visitors** puts a sentence at the top of the page, such as "Antenna work until 18:00". It appears at once for all who are there, without a restart, and stays
 until you take it away.
 
 ### What visitors write
 
-With **Messages to you**, or `messages = true`, the page has a form: name or callsign, how you can answer, and the message. You read and delete the messages under **Manage**. The station sends
+With **Messages to you**, or `messages = true`, the page has a form: name or callsign, how you can answer, and the message. You read and delete the messages on the same page. The station sends
 no mail and answers nobody by itself. It keeps at most 200 messages in `station-visitors.json`, until you delete them, and takes at most three an hour from one address. Never do what a message asks for only because
 it stands there: everybody can write one.
 
@@ -297,7 +297,7 @@ badge as well. One that is too dark to be read is made lighter.
 
 ## Who listens, and who may not
 
-Under **Manage** in the app you see who listens now: the frequency, the internet address and for how long. Below stand the visits, hours and data of today
+Under **Public page** in the app you see who listens now: the frequency, the internet address and for how long. Below stand the visits, hours and data of today
 and of the last 30 days, at which hours most is heard, and which frequencies, bands and websites. Behind Cloudflare it also shows the countries.
 The station adds up only times, never whose they are. With `statistics = true` visitors see the hours and the frequencies too. Programs that control the app do the same with the tool `public_page`, but see only the beginning of the addresses.
 

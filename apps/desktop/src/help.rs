@@ -1121,7 +1121,7 @@ const TEXTS: &[(&str, &str)] = &[
     ),
     (
         "Manage a station",
-        "Below a station on the page Remote access, its owner sees who else may use it, writes the welcome text, reads what the station has written down, updates it, and starts it again.",
+        "On the screen Stations. Stations of your network, and of your Tailscale or NetBird, appear there by themselves. As the owner of one you choose its receivers, say who else may use it, set up its public page, read what it has written down, update it, and start it again.",
     ),
     (
         "Welcome text of the station",
@@ -1133,7 +1133,7 @@ const TEXTS: &[(&str, &str)] = &[
     ),
     (
         "Receivers of the station",
-        "all is every receiver on USB, also one that is plugged in later. Otherwise the addresses of the receivers with spaces between them, for example usb:00000001 or sdr://192.168.1.20:5555. The first one is the usual one. The names on USB are shown by perfect-sdr-station --sticks.",
+        "Everything that is plugged in at the station stands here: switch on what it is to use, and leave out what another program there needs. A receiver in its network is added with its address, for example 192.168.1.20:1234 or sdr://192.168.1.20:5555. The first one is the usual one. It counts after the station has started again.",
     ),
     (
         "Tailscale at the station",

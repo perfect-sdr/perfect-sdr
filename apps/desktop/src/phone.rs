@@ -51,6 +51,7 @@ mod spot_alarms;
 mod spot_list;
 mod spot_maps;
 mod spots;
+mod stations;
 pub mod tape;
 pub mod tools;
 mod weather;
@@ -557,6 +558,7 @@ impl Station {
                 Screen::Rig => self.rig_phone(cx),
                 Screen::Rotator => self.rotator_phone(area, cx),
                 Screen::Calendar => self.calendar_phone(cx),
+                Screen::Stations => self.stations_phone(cx),
             },
             Page::Satellite => self.satellite_page(area, cx),
             Page::SatelliteMap => self.satellite_map(cx),

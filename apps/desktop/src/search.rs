@@ -28,6 +28,7 @@ use crate::country_data::SHOWN as COUNTRIES;
 use crate::dialogs::{Item, PAGES, items};
 use crate::ft8::needed::NEEDED;
 use crate::help;
+use crate::manage::Part;
 use crate::own;
 use crate::panels::CHOICES;
 use crate::records::FileWish;
@@ -487,7 +488,7 @@ impl Station {
                 .map(|(name, place, help, run)| Function::new(name, place, help, Kind::Do, run)),
         );
 
-        let more: [Extra; 75] = [
+        let more: [Extra; 77] = [
             (
                 "Grey line map",
                 "Propagation",
@@ -847,44 +848,50 @@ impl Station {
                 crate::public_page::PAGE,
                 "Radio",
                 crate::public_page::PAGE,
-                Self::show_manage,
+                |s| s.show_station_part(Part::Public),
             ),
             (
                 crate::public_page::SITES,
                 "Radio",
                 crate::public_page::SITES,
-                Self::show_manage,
+                |s| s.show_station_part(Part::Public),
             ),
             (
                 crate::public_page::OFFERS,
                 "Radio",
                 crate::public_page::OFFERS,
-                Self::show_manage,
+                |s| s.show_station_part(Part::Public),
             ),
             (
                 crate::public_page::NOTICE,
                 "Radio",
                 crate::public_page::NOTICE,
-                Self::show_manage,
+                |s| s.show_station_part(Part::Public),
             ),
             (
                 crate::public_page::EVENTS,
                 "Radio",
                 crate::public_page::EVENTS,
-                Self::show_manage,
+                |s| s.show_station_part(Part::Public),
             ),
             (
                 crate::public_page::FRIENDS,
                 "Radio",
                 crate::public_page::FRIENDS,
-                Self::show_manage,
+                |s| s.show_station_part(Part::Public),
             ),
             (
                 crate::public_page::MOVE_IN,
                 "Radio",
                 crate::public_page::MOVE_IN,
-                Self::show_manage,
+                |s| s.show_station_part(Part::Public),
             ),
+            (crate::manage::PEOPLE, "Radio", crate::manage::PEOPLE, |s| {
+                s.show_station_part(Part::People)
+            }),
+            (crate::manage::RADIOS, "Radio", crate::manage::RADIOS, |s| {
+                s.show_station_part(Part::Receivers)
+            }),
             (
                 crate::together::TAKE,
                 "Radio",

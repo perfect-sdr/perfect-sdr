@@ -698,10 +698,12 @@ pub enum Screen {
     /// The rotator of the antenna.
     Rotator,
     Calendar,
+    /// Remote stations and what their owner looks after.
+    Stations,
 }
 
 impl Screen {
-    pub const ALL: [Screen; 18] = [
+    pub const ALL: [Screen; 19] = [
         Screen::Receive,
         Screen::Scan,
         Screen::Satellites,
@@ -720,6 +722,7 @@ impl Screen {
         Screen::Rig,
         Screen::Rotator,
         Screen::Calendar,
+        Screen::Stations,
     ];
 
     pub fn label(self) -> &'static str {
@@ -742,6 +745,7 @@ impl Screen {
             Screen::Rig => "Transceiver",
             Screen::Rotator => "Rotator",
             Screen::Calendar => "Calendar",
+            Screen::Stations => "Stations",
         }
     }
 }
@@ -4006,7 +4010,8 @@ impl Station {
                         log_tools::VALUE => self.save_log_field(),
                         crate::manage::WELCOME => self.save_welcome(),
                         crate::manage::NEW => self.add_person(),
-                        crate::manage::NAME | crate::manage::RADIOS => self.save_setup(),
+                        crate::manage::NAME => self.save_setup(),
+                        crate::manage::RADIOS => self.add_station_radio(),
                         _ if crate::public_page::TEXTS.contains(&field) => self.page_typed(field),
                         log_tools::NEW_FIELD => self.add_own_field(),
                         log_tools::HEARD => self.add_contest_line(),

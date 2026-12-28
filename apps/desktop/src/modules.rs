@@ -168,6 +168,14 @@ pub const MODULES: &[Module] = &[
         help: "Shows Rotator in the menu: where the antenna points on dials and a map, and everything to turn it.",
     },
     Module {
+        name: "Stations",
+        switch: "Stations module",
+        picture: "station",
+        screen: Some(Screen::Stations),
+        about: "Your radio at home, from anywhere",
+        help: "Shows Stations in the menu: the computers with your radios elsewhere, their receivers, who may use them, and their public page.",
+    },
+    Module {
         name: "Transmit",
         switch: "Transmit module",
         picture: "tx",
@@ -210,6 +218,7 @@ pub const GROUPS: &[Group] = &[
             "Calendar",
             "Transceiver",
             "Rotator",
+            "Stations",
             "Transmit",
         ],
     },
@@ -239,6 +248,7 @@ pub const GROUPS: &[Group] = &[
             "Digital",
             "Propagation",
             "Recordings",
+            "Stations",
         ],
     },
 ];

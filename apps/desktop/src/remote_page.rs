@@ -153,6 +153,8 @@ pub struct Known {
     pub name: String,
     pub address: String,
     pub is_saved: bool,
+    /// Whether it answers now.
+    pub is_found: bool,
 }
 
 impl Station {
@@ -167,6 +169,7 @@ impl Station {
         for station in self.distant.stations() {
             all.push(Known {
                 is_saved: saved(&station.address),
+                is_found: true,
                 name: station.name,
                 address: station.address,
             });
@@ -178,6 +181,7 @@ impl Station {
                     name: "Remote station".into(),
                     address: address.clone(),
                     is_saved: true,
+                    is_found: false,
                 });
             }
         }
@@ -185,7 +189,7 @@ impl Station {
     }
 
     /// The radio in use that this station is.
-    fn device_at(&self, address: &str) -> Option<usize> {
+    pub fn device_at(&self, address: &str) -> Option<usize> {
         let mut all = self.radios.iter();
         all.find(|r| station_of(self.address(r.device)) == address)
             .map(|r| r.device)
@@ -205,11 +209,19 @@ impl Station {
         }
     }
 
-    fn station_line(&self, i: usize, known: Known, cx: &mut Context<Self>) -> Stateful<Div> {
+    /// With `leads`, a button goes on to its place on the Stations screen.
+    pub fn station_line(
+        &self,
+        i: usize,
+        known: Known,
+        leads: bool,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
         let Known {
             name,
             address,
             is_saved,
+            ..
         } = known;
         let device = self.device_at(&address);
         let tried = device.is_some() && self.attempt().is_some() && device == self.tried_radio();
@@ -249,6 +261,7 @@ impl Station {
         };
         let deed = button(("station", i), label, if main { MAIN } else { Lit::No })
             .flex_none()
+            .when(!main, |b| b.bg(rgb(hue().panel)))
             .on_click(Self::act(cx, move |s| match device {
                 Some(_) if tried => s.give_up(),
                 Some(device) => s.disconnect(device),
@@ -286,7 +299,7 @@ impl Station {
                 true => two_lines(name, about).text_color(rgb(hue().transmit_text)),
                 false => two_lines(name, about),
             })
-            .children(is_saved.then(|| self.manage_button(i, &address, cx)))
+            .children((is_saved && leads).then(|| self.manage_button(i, &address, cx)))
             .children(copy)
             .children(trash)
             .children(
@@ -302,11 +315,7 @@ impl Station {
             .enumerate()
             .flat_map(|(i, known)| {
                 let more = self.station_radios(i, &known.address, cx);
-                let managed = self.manage_lines(&known.address, cx);
-                std::iter::once(self.station_line(i, known, cx))
-                    .chain(more)
-                    .map(IntoElement::into_any_element)
-                    .chain(managed)
+                std::iter::once(self.station_line(i, known, true, cx)).chain(more)
             })
             .collect();
         let head = row()

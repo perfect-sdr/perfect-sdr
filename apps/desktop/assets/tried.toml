@@ -336,7 +336,7 @@ group = "On the air"
 name = "Remote station and home server"
 proven = false
 about = "Not tried with a real radio at the station yet."
-at = ["Remote access"]
+at = ["Remote access", "Stations"]
 radios = ["station://"]
 page = "features/remote"
 

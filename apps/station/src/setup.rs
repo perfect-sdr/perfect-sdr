@@ -4,7 +4,10 @@
 //! same file that can be changed by hand, and everything else in it stays as it is.
 
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
+use perfect_sdr_engine::usb;
 use perfect_sdr_tailnet::{State, Tailnet};
 use serde_json::{Value, json};
 use toml::Table;
@@ -15,6 +18,8 @@ use crate::{import, save};
 
 /// More are only a mistake.
 const MOST_RADIOS: usize = 16;
+/// So often it looks what is plugged in, while the owner looks at it.
+const LOOK: Duration = Duration::from_secs(5);
 
 /// What the station was started with.
 pub struct Setup {
@@ -24,6 +29,8 @@ pub struct Setup {
     radios: Vec<String>,
     has_transceiver: bool,
     has_tailscale: bool,
+    /// What is plugged in, and when that was looked up.
+    plugged: Mutex<Option<(Instant, Value)>>,
 }
 
 impl Setup {
@@ -34,6 +41,7 @@ impl Setup {
             radios: config.radios.clone(),
             has_transceiver: config.transceiver.is_some(),
             has_tailscale: config.tailnet.is_some(),
+            plugged: Mutex::default(),
         }
     }
 
@@ -53,12 +61,26 @@ impl Setup {
         json!({
             "name": self.name,
             "radios": self.radios,
+            "plugged": self.plugged(),
             "has_transceiver": self.has_transceiver,
             "tailscale": self.has_tailscale,
             "tailscale_sign_in": page,
             "tailscale_address": address,
             "tailscale_problem": problem,
         })
+    }
+
+    /// The receivers on USB, also those that the station leaves to other programs.
+    fn plugged(&self) -> Value {
+        let mut kept = self.plugged.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((_, known)) = kept.as_ref().filter(|(when, _)| when.elapsed() < LOOK) {
+            return known.clone();
+        }
+        let sticks = usb::list().into_iter();
+        let sticks = sticks.map(|s| json!({"address": s.address, "name": s.name}));
+        let sticks: Value = sticks.collect();
+        *kept = Some((Instant::now(), sticks.clone()));
+        sticks
     }
 
     /// The settings of the public page as they are in the file, also while it is off. `Null` if they cannot be changed from

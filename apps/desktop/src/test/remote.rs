@@ -16,6 +16,7 @@ use tungstenite::client::IntoClientRequest;
 
 use super::on_air::{allow, listen};
 use super::{Device, Running};
+use crate::manage::Part;
 use crate::remote::{ADDRESS, DATA, PAGE, PASSWORD};
 use crate::sharing::{MAY_SEND, ON, RIG};
 use crate::station::Station;
@@ -864,6 +865,8 @@ fn shows_what_the_station_has_recorded(cx: &mut TestAppContext) {
             // The fields have what the station says.
             s.follow_manage();
             assert_eq!(s.text(crate::manage::NAME), "Shack");
+            let setup = &s.told().unwrap().0["station"]["setup"];
+            assert!(setup["plugged"].is_array(), "{setup}");
             assert_eq!(s.text(crate::public_page::CALLSIGN), "Q0ABC");
             assert_eq!(s.text(crate::public_page::MIDDLE), "145500");
         });
@@ -882,6 +885,7 @@ fn shows_what_the_station_has_recorded(cx: &mut TestAppContext) {
             "192.0.2.x"
         );
         app.look(|s| assert!(s.told().unwrap().0.to_string().contains("192.0.2.17")));
+        app.look(|s| s.show_station_part(Part::Public));
         app.wait(0.2);
         let widgets = shown(&mut app, "Widgets");
         hears(&mut app, &widgets);
@@ -975,18 +979,15 @@ fn shows_what_the_station_has_recorded(cx: &mut TestAppContext) {
             text.contains("name = \"Hill\"")
         };
         until(&mut app, "the settings stay", &changed);
+        app.look(|s| s.show_station_part(Part::People));
         app.wait(0.2);
         let copy = shown(&mut app, "Copy the code");
         hears(&mut app, &copy);
-        app.press(30, |s| {
-            s.dialog = None;
-            s.show_manage();
-        });
-        app.look(|s| {
-            s.dialog = None;
-            s.show_manage();
-        });
-        app.wait(0.2);
+        for (part, _) in Part::ALL {
+            app.press(30, |s| s.show_station_part(part));
+            app.look(|s| s.show_station_part(part));
+            app.wait(0.2);
+        }
 
         // Everything on the page and in the window with the times can be pressed, and has a name.
         app.press(30, |s| {
@@ -1001,6 +1002,101 @@ fn shows_what_the_station_has_recorded(cx: &mut TestAppContext) {
             let mut missed = app.look(|_| crate::words::tests::missed());
             missed.retain(|t| t.contains(" station") || t.contains("ecord") || t.contains("code"));
             assert!(missed.is_empty(), "{device:?}: {missed:#?}");
+        }
+    }
+}
+
+/// A station of the network stands on the screen by itself, asks for its password, and its owner chooses the receivers there.
+#[gpui::test]
+fn stations_have_a_screen_of_their_own(cx: &mut TestAppContext) {
+    use std::time::{Duration, Instant};
+    for device in Device::ALL {
+        let mut app = Running::start(cx, device);
+        let folder = app.look(|_| crate::config::folder().unwrap());
+        let radio = "sdr://127.0.0.1:9";
+        let shack = Shack::start(&Config {
+            name: "Shack".into(),
+            password: SECRET.into(),
+            listen: Ipv4Addr::LOCALHOST.into(),
+            port: 0,
+            findable: false,
+            radios: vec![radio.into()],
+            file: Some(folder.join("station.toml")),
+            restarts: true,
+            ..Config::default()
+        })
+        .unwrap();
+        let settings = format!("password = \"{SECRET}\"\nradio = [\"{radio}\"]\n");
+        std::fs::write(folder.join("station.toml"), settings).unwrap();
+        let address = format!("station://{}", shack.address());
+        app.look(|s| {
+            // Nothing answers a search here, which would empty the list.
+            s.distant.looked = Some(Instant::now() + Duration::from_secs(3600));
+            s.distant.found = vec![FoundStation {
+                name: "Shack".into(),
+                address: address.clone(),
+            }];
+        });
+        // It is offered where a radio is chosen, too.
+        assert_eq!(app.look(|s| s.offered_stations().len()), 1);
+        app.listen();
+        app.call("show", json!({"screen": "Stations"}));
+        app.wait(0.2);
+        let sees = |app: &mut Running, name: &str| {
+            let all = app.heard();
+            assert!(
+                all.iter().any(|n| n.name.contains(name)),
+                "{device:?}: {name}: {all:#?}"
+            );
+        };
+        sees(&mut app, "Shack");
+        app.look(|s| s.take_station(&address));
+        assert_eq!(app.look(|s| s.text(ADDRESS).to_string()), address);
+        assert_eq!(app.look(|s| s.editing), Some(PASSWORD));
+        app.look(|s| {
+            s.texts.insert(PASSWORD, SECRET.into());
+            s.connect_new_station();
+            assert_eq!(s.manage.open.as_ref(), Some(&address));
+            assert!(s.offered_stations().is_empty());
+            s.show_station_part(Part::Receivers);
+        });
+        let limit = Instant::now() + Duration::from_secs(60);
+        while app.look(|s| s.manage.radios.is_empty()) {
+            assert!(Instant::now() < limit, "{device:?}: it says nothing");
+            std::thread::sleep(Duration::from_millis(20));
+            app.wait(0.1);
+        }
+        app.wait(0.2);
+        sees(&mut app, radio);
+        app.look(|s| {
+            s.texts
+                .insert(crate::manage::RADIOS, "localhost:1234".into());
+            s.add_station_radio();
+            assert_eq!(s.manage.radios, [radio, "localhost:1234"]);
+            s.toggle_station_radio(radio);
+            assert_eq!(s.manage.radios, ["localhost:1234"]);
+            // It can still be chosen again.
+            s.toggle_station_radio(radio);
+            s.toggle_station_radio("localhost:1234");
+            // All on USB, and the one in the network stays.
+            s.toggle_takes_all();
+            assert_eq!(s.manage.radios, ["all", radio]);
+            s.toggle_takes_all();
+            assert_eq!(s.manage.radios.last().unwrap(), radio);
+            s.manage.radios.clear();
+            s.save_setup();
+            assert!(s.notice.as_ref().unwrap().0.contains("needs a receiver"));
+            s.texts
+                .insert(crate::manage::RADIOS, "localhost:1234".into());
+            s.add_station_radio();
+            s.save_setup();
+        });
+        let limit = Instant::now() + Duration::from_secs(60);
+        let kept = || std::fs::read_to_string(folder.join("station.toml")).unwrap();
+        while !kept().contains("radio = [\"localhost:1234\"]") {
+            assert!(Instant::now() < limit, "{device:?}: {}", kept());
+            std::thread::sleep(Duration::from_millis(20));
+            app.wait(0.1);
         }
     }
 }

@@ -242,6 +242,7 @@ const MENUS: [(&str, &[Line]); 9] = [
             Line::Screen(Screen::Rig, "cmd-t"),
             Line::Screen(Screen::Rotator, "cmd-shift-a"),
             Line::Screen(Screen::Calendar, "cmd-y"),
+            Line::Screen(Screen::Stations, ""),
             Gap,
             Switch("Controls", "Controls"),
             Switch("Log beside the waterfall", "Log part"),

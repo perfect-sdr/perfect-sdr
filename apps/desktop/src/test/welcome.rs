@@ -71,7 +71,8 @@ fn a_new_user_is_led_through(cx: &mut TestAppContext) {
             "FT8",
             "Digital",
             "Propagation",
-            "Recordings"
+            "Recordings",
+            "Stations"
         ]
     );
 }

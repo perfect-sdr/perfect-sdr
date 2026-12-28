@@ -185,6 +185,10 @@ impl Station {
         if let Some(rig) = screen(Screen::Rig, "radio", "Transceiver", about, cx) {
             content.extend([caption("Your radio").into_any_element(), rig]);
         }
+        let about = "Your radio at home, from anywhere";
+        if let Some(far) = screen(Screen::Stations, "station", "Stations", about, cx) {
+            content.extend([caption("Somewhere else").into_any_element(), far]);
+        }
         let about = "Nets, contests and reminders";
         if let Some(plan) = screen(Screen::Calendar, "cal", "Calendar", about, cx) {
             content.extend([caption("Appointments").into_any_element(), plan]);

@@ -35,7 +35,7 @@ any time.
 
 To go back, stop the station and start the old program again.
 
-In the app it is the same without a command line: **Settings, Remote access, Manage, Move in from WebSDR or OpenWebRX**. There the station has to run already, and the old program may go on until the last step.
+In the app it is the same without a command line: **Stations, Public page, Move in from WebSDR or OpenWebRX**. There the station has to run already, and the old program may go on until the last step.
 
 ## What comes along
 

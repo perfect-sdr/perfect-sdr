@@ -440,7 +440,7 @@ const TOOLS: &[Tool] = &[
         "For the owner of a remote station: who else may use it, its welcome text, its newest log lines, its name, receivers and Tailscale, a new start, and newer versions. \
          Everybody may listen and tune inside the received band; tunes lets a person move the band, records use the \
          recordings, transmits transmit once that is switched on at the station. A new person needs a code, which only \
-         stands in the app under Remote access, Manage. The station is asked in the background: call it again a second \
+         stands in the app under Stations, People. The station is asked in the background: call it again a second \
          later, last says how it went.",
         &[
             (

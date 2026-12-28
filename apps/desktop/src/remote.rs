@@ -6,8 +6,9 @@
 //! password, how much it sends, and looking for one in the own network.
 
 use std::collections::{BTreeMap, HashMap};
+use std::net::ToSocketAddrs;
 use std::sync::mpsc::{Receiver as Inbox, TryRecvError, channel};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use perfect_sdr_engine::{
     Access, FoundStation, Move, Quality, Rotator, divide, find_stations, full_address, is_remote,
@@ -32,6 +33,10 @@ pub const ABOUT: &str = "A remote station is a computer beside a radio, with Sha
     and servers here are your own.";
 /// Answers in the own network come at once or not at all.
 const WAIT: Duration = Duration::from_millis(1200);
+/// So often a station may be silent before it leaves the list. A question gets lost now and then.
+const PATIENCE: u8 = 3;
+/// How often it looks again while a place is open where stations stand.
+const LOOK: Duration = Duration::from_secs(20);
 
 #[derive(Default)]
 pub struct Remote {
@@ -41,6 +46,9 @@ pub struct Remote {
     pub here: Option<String>,
     pub found: Vec<FoundStation>,
     searched: bool,
+    pub looked: Option<Instant>,
+    /// How often in a row those of the list have not answered.
+    silent: HashMap<String, u8>,
     pub coming: Option<Inbox<Vec<FoundStation>>>,
     pub tail: crate::tailscale::Tail,
     pub sharing: crate::sharing::Sharing,
@@ -58,12 +66,36 @@ pub struct StationRotor {
 }
 
 impl Remote {
-    pub fn is_searching(&self) -> bool {
-        self.coming.is_some()
+    /// Takes what has answered now, and keeps for a while who did just before.
+    fn take(&mut self, now: Vec<FoundStation>) {
+        let is_gone = |f: &FoundStation| now.iter().all(|n| n.address != f.address);
+        let before = std::mem::take(&mut self.found);
+        let before: Vec<_> = before.into_iter().filter(is_gone).collect();
+        self.silent
+            .retain(|address, _| before.iter().any(|f| f.address == *address));
+        self.found = now;
+        for station in before {
+            let times = self.silent.entry(station.address.clone()).or_default();
+            *times += 1;
+            if *times < PATIENCE {
+                self.found.push(station);
+            }
+        }
+        self.found
+            .sort_by(|a, b| (&a.name, &a.address).cmp(&(&b.name, &b.address)));
+        self.searched = true;
+    }
+
+    fn is_due(&self) -> bool {
+        self.looked.is_none_or(|l| l.elapsed() > LOOK)
     }
 
     pub fn was_searched(&self) -> bool {
         self.searched || self.is_searching()
+    }
+
+    pub fn is_searching(&self) -> bool {
+        self.coming.is_some()
     }
 
     /// The stations of this network and those of the user's Tailscale account.
@@ -76,7 +108,7 @@ impl Remote {
     pub fn words(&self) -> &'static str {
         match self.found.len() {
             _ if !self.tail.found.is_empty() => "In this network and in your Tailscale account",
-            _ if self.is_searching() => "Looking for stations in this network",
+            0 if self.is_searching() && !self.searched => "Looking for stations in this network",
             0 if self.searched => "No station was found in this network",
             _ => "In this network",
         }
@@ -93,6 +125,36 @@ fn whole(typed: &str) -> String {
         true => full_address(typed),
         false => full_address(&format!("{}{typed}", remote_address::SCHEME)),
     }
+}
+
+/// The number addresses behind the one of a station, if it has a name.
+fn where_is(address: &str) -> Vec<String> {
+    let there = config::host_and_port(address).and_then(|(host, port)| {
+        let host = host.trim_start_matches(remote_address::SCHEME);
+        (host, port.parse::<u16>().ok()?).to_socket_addrs().ok()
+    });
+    let there = there.into_iter().flatten();
+    there
+        .map(|a| full_address(&format!("{}{a}", remote_address::SCHEME)))
+        .collect()
+}
+
+/// Whoever connected a station by its name finds it with that name, not once more with its number.
+fn as_kept(
+    mut found: Vec<FoundStation>,
+    kept: &[String],
+    where_is: impl Fn(&str) -> Vec<String>,
+) -> Vec<FoundStation> {
+    for name in kept {
+        if found.iter().any(|f| f.address == *name) {
+            continue;
+        }
+        let there = where_is(name);
+        if let Some(it) = found.iter_mut().find(|f| there.contains(&f.address)) {
+            it.address = name.clone();
+        }
+    }
+    found
 }
 
 /// The address of the station alone, whichever of its radios is meant.
@@ -113,6 +175,19 @@ impl Station {
         self.page == PAGE && self.opened() == Some(Dialog::Settings)
     }
 
+    /// Whether a place is open where stations of this network stand by themselves.
+    fn looks_for_stations(&self) -> bool {
+        let is_choosing = self.opened() == Some(Dialog::Radios);
+        // The page that is there while no radio is connected. A phone or a Mac asks the person first whether an app may look
+        // around in the network, which would come out of the blue there.
+        let is_start = !cfg!(any(
+            target_os = "macos",
+            target_os = "ios",
+            target_os = "android"
+        )) && self.radios.is_empty();
+        self.is_remote_open() || self.sees_stations() || is_choosing || is_start
+    }
+
     pub fn find_remote(&mut self) {
         if self.distant.is_searching() {
             return;
@@ -122,12 +197,18 @@ impl Station {
             true => |_| Ok(Vec::new()),
             false => find_stations,
         };
+        let kept: Vec<String> = self.distant.passwords.keys().cloned().collect();
+        self.distant.looked = Some(Instant::now());
         let (sender, result) = channel();
         std::thread::spawn(move || {
             let found = look(WAIT).unwrap_or_else(|e| {
                 log::warn!(target: "radio", "Cannot look for remote stations: {e}");
                 Vec::new()
             });
+            let found = match found.is_empty() {
+                true => found,
+                false => as_kept(found, &kept, where_is),
+            };
             let _ = sender.send(found);
         });
         self.distant.coming = Some(result);
@@ -244,13 +325,13 @@ impl Station {
         self.follow_sharing();
         self.follow_together();
         self.follow_station_rigs();
-        if self.is_remote_open() && !self.distant.was_searched() {
+        if self.looks_for_stations() && self.distant.is_due() {
             self.find_remote();
         }
         if let Some(coming) = &self.distant.coming {
             match coming.try_recv() {
                 Ok(found) => {
-                    (self.distant.found, self.distant.searched) = (found, true);
+                    self.distant.take(found);
                     self.distant.coming = None;
                 }
                 Err(TryRecvError::Empty) => {}
@@ -387,5 +468,49 @@ mod tests {
         assert_eq!(whole("fd00::1"), "station://[fd00::1]:7388");
         assert!(!is_remote(&whole("sdr://a")));
         assert_eq!(whole(" "), "");
+    }
+
+    #[test]
+    fn a_lost_question_takes_nobody_out_of_the_list() {
+        let station = FoundStation {
+            name: "Shack".into(),
+            address: "station://192.168.1.4:7388".into(),
+        };
+        let mut remote = Remote::default();
+        remote.take(vec![station.clone()]);
+        remote.take(Vec::new());
+        remote.take(vec![station.clone()]);
+        remote.take(Vec::new());
+        remote.take(Vec::new());
+        assert_eq!(remote.found, [station]);
+        remote.take(Vec::new());
+        assert!(remote.found.is_empty() && remote.was_searched());
+    }
+
+    #[test]
+    fn a_station_keeps_the_name_it_was_connected_with() {
+        let one = |address: &str| FoundStation {
+            name: "Shack".into(),
+            address: address.into(),
+        };
+        let found = vec![
+            one("station://192.168.1.4:7388"),
+            one("station://192.168.1.5:7388"),
+        ];
+        let kept = [
+            "station://192.168.1.5:7388".to_string(),
+            "station://shack.local:7388".into(),
+        ];
+        let there = |name: &str| match name.contains("shack") {
+            true => vec!["station://192.168.1.4:7388".into()],
+            false => Vec::new(),
+        };
+        let all = as_kept(found, &kept, there);
+        assert_eq!(all[0].address, "station://shack.local:7388");
+        assert_eq!(all[1].address, "station://192.168.1.5:7388");
+        assert_eq!(
+            where_is("station://127.0.0.1:7388"),
+            ["station://127.0.0.1:7388"]
+        );
     }
 }

@@ -90,22 +90,23 @@ A recording goes before moving the band: who tunes away while one runs is told a
 
 ### Let others use it
 
-As the owner, open **Remote access** in Settings and press **Manage** beside your station:
+As the owner, open **Stations** in the menu and choose your station. Its parts are **Overview**, **Receivers**, **People**, **Public page** and **Journal**:
 
-- **Who else may use it:** type a name and press Add. The person gets a code such as `Anna/xxxx-xxxx-xxxx-xxxx` and types it
+- **People:** type a name and press Add. The person gets a code such as `Anna/xxxx-xxxx-xxxx-xxxx` and types it
   where the app asks for the password. Your own password stays with you.
 - Everybody may listen, and tune inside the band that the radio receives. You choose for each person whether they may also **move the
   band** for all, use the **recordings**, and **transmit**. Transmitting still has to be [allowed at the station](#transmitting) after each start.
   A change counts at once, and a person who is removed is disconnected.
 - **Welcome text:** everybody reads it who connects, such as which antenna is on it.
-- **Name, receivers and Tailscale** of the station. They count after **Save and restart**, which it refuses while it records.
-- What the station has written down, and **Restart**.
+- **Receivers:** everything that is plugged in at the station stands there. Switch on what it is to use, or add one of its network by its address.
+- **Name, receivers and Tailscale** count after **Save and restart**, which it refuses while it records.
+- **Journal** has what the station has written down.
 
 This needs version 0.61 or newer, here and at the station.
 
 ### Keep it up to date
 
-In the same place, **Update** has the station install the newest version and start again. While a
+In **Overview**, **Update** has the station install the newest version and start again. While a
 recording runs, or begins in a few minutes, it says so and does nothing. The station only asks GitHub for new versions while you look at this page.
 
 If the station came as a `.deb`, only the administrator may replace it. `sudo perfect-sdr-station --install` sets up a small service for that, which
@@ -145,7 +146,7 @@ until you switch it on.
 
 **Remote access** is a page of its own in Settings. The start page, the list of radios and the search lead to it. It shows your
 stations, the four ways from outside with their steps, and the switch that makes this computer a station. A radio that is somewhere
-else has ", remote" behind its name everywhere in the app. Stations in the same network are listed by their name. Otherwise type the address, such as `192.168.1.20` or `shack.local`, with
+else has ", remote" behind its name everywhere in the app. Stations in the same network are listed by their name, also on the start page and beside the radios. The app asks each address of the network, so a firewall such as ufw needs no rule for it. On a computer it also asks the devices of the Tailscale or NetBird that runs beside the app. Otherwise type the address, such as `192.168.1.20` or `shack.local`, with
 `:port` if it is not 7388. The password is asked for once and stays on this device, in `accounts.json`.
 
 If the station has a transceiver, its controls appear in the app as soon as it is connected: buttons, sliders, meters, the second
@@ -322,4 +323,4 @@ pictures are left out, so that what you hear does not lag behind. Choose Low the
 - A transceiver sends on the frequency it receives on, without split.
 - The raw signal stays at the station: only the sound can be recorded, and scanning, rewinding and measuring see only
   what is sent. The app that opens [on a screen at the station](#plug-in-a-screen) gets all of it.
-- An iPhone or iPad does not list the stations in its network. Type the address there.
+- An iPhone, an iPad and a Mac ask once whether the app may look around in the network. Without that, type the address.
