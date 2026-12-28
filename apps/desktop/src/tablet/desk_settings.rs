@@ -602,6 +602,10 @@ impl Station {
                 self.ramp_editor(cx).w(px(560.0))
             }
             Item::Level(meter) => meter(self),
+            Item::Part(part) => {
+                below = true;
+                part(self, cx)
+            }
             Item::Options => {
                 let key = if name == "Waterfall colors" {
                     "Colors"

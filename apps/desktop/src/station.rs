@@ -1042,6 +1042,9 @@ pub struct Station {
     pub looks: rotor::Looks,
     /// The radio on the programming cable, see `handheld.rs`.
     pub handheld: crate::handheld::Handheld,
+    /// Own keys, and knobs and pads, see `keys.rs` and `knobs.rs`.
+    pub keys: crate::keys::Keys,
+    pub knobs: crate::knobs::Pads,
     pub contacts: Vec<Contact>,
     pub log: LogTools,
     /// Position of the selected contact.
@@ -1326,6 +1329,10 @@ impl Station {
                 (transceiver::send::SOUND, String::new()),
                 (transceiver::send::SOUND_NAME, String::new()),
                 (transceiver::face::LAYOUTS, String::new()),
+                (crate::keys::KEYS, String::new()),
+                (crate::keys::FIND, String::new()),
+                (crate::knobs::KNOBS, String::new()),
+                (crate::knobs::FIND, String::new()),
                 (mcp::PASSWORD, String::new()),
                 (mcp::ALLOWED, String::new()),
                 (crate::lookup::KEY, String::new()),
@@ -1523,6 +1530,7 @@ impl Station {
             .chain(crate::bands::OPTIONS)
             .chain(crate::favorites::OPTIONS)
             .chain(crate::digital::OPTIONS)
+            .chain(crate::keys::wheel::STEPS)
             .chain(crate::sstv_send::OPTIONS)
             .chain(crate::outgoing::options::OPTIONS)
             .chain([(transceiver::send::DATA_KEY, transceiver::send::DATA_KEYS[0])])
@@ -1563,6 +1571,8 @@ impl Station {
             others: Default::default(),
             looks: Default::default(),
             handheld: Default::default(),
+            keys: Default::default(),
+            knobs: Default::default(),
             cards: Cards::default(),
             own: Owns::default(),
             contacts: Vec::new(),
@@ -1844,6 +1854,8 @@ impl Station {
         self.follow_bands();
         self.follow_favorites();
         self.follow_rotator();
+        self.follow_keys(cx);
+        self.follow_knobs(cx);
         self.follow_digital(cx);
         self.follow_outgoing();
         self.follow_sounds();
@@ -3297,8 +3309,8 @@ impl Station {
         let Some(rx) = self.receiver() else { return };
         // The usual steps are wider than the stations there.
         let step = match self.shows_qo100() {
-            true => self.step.min(rx.mode.raster()),
-            false => self.step,
+            true => self.tuning_step().min(rx.mode.raster()),
+            false => self.tuning_step(),
         };
         // Round on the air, also behind a transverter.
         let lift = self.lift();
@@ -3857,6 +3869,7 @@ impl Station {
     }
 
     pub fn released(&mut self) {
+        self.let_digit_go();
         match self.dragging.take() {
             Some(Drag::Border(_) | Drag::Axis(_)) => self.save(),
             Some(Drag::Box) => self.drop_box(),
@@ -4062,13 +4075,6 @@ impl Station {
         }
     }
 
-    fn next_receiver(&mut self, back: bool) {
-        let count = self.receivers.len();
-        if count > 0 {
-            self.select((self.selected() + if back { count - 1 } else { 1 }) % count);
-        }
-    }
-
     pub fn key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
         cx.notify();
         if self.use_radio_screen() {
@@ -4077,12 +4083,11 @@ impl Station {
         if self.radio_screen.open && event.keystroke.key == "escape" {
             return self.close_radio_screen();
         }
+        if self.key_first(event, cx) {
+            return;
+        }
         if self.search.is_open() {
             return self.search_key(event, cx);
-        }
-        // Tab alone goes through the buttons.
-        if event.keystroke.key == "tab" && event.keystroke.modifiers.control {
-            return self.next_receiver(event.keystroke.modifiers.shift);
         }
         if event.keystroke.key == "k" && event.keystroke.modifiers.secondary(cx) {
             return self.open_search(cx);
@@ -4119,9 +4124,6 @@ impl Station {
         {
             return self.press_macro(number);
         }
-        if self.favorites_key(&event.keystroke) {
-            return;
-        }
         if let Some(field) = self.editing {
             return self.edit_key(field, event, cx);
         }
@@ -4133,14 +4135,12 @@ impl Station {
             if self.screen == Screen::Logbook && self.dialog.is_none() && self.log_key(event, cx) {
                 return;
             }
-            if key.key == "l" {
-                self.start_contact();
-            }
             return;
         }
         if key.key == "escape" {
             self.entry.clear();
             self.face.typed.clear();
+            self.leave_digit();
             if self.changes_radio() {
                 return self.end_change();
             }
@@ -4172,18 +4172,14 @@ impl Station {
             self.edit(quick_log::LINE);
             return self.edit_key(quick_log::LINE, event, cx);
         }
+        if self.key_last(event, cx) {
+            return;
+        }
         // Digits are only typed where they can be seen.
         let typing = self.is_out(Module::Controls)
             || (self.screen == Screen::Receive && self.is_on("Controls"))
             || self.shows_qo100();
         match key.key.as_str() {
-            "up" => self.nudge(1.0),
-            "down" => self.nudge(-1.0),
-            "left" => self.jump_back(),
-            "right" => self.jump_ahead(),
-            "end" => self.go_live(),
-            "m" => self.toggle_mute(),
-            "space" => self.toggle_radio(),
             "enter" => {
                 if let Ok(mhz) = self.entry.parse::<f64>() {
                     self.tune(self.at_radio(mhz * 1e6));

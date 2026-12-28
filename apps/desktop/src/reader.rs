@@ -774,7 +774,7 @@ impl Station {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        if self.search.is_open() {
+        if self.search.is_open() || self.records_key() {
             return false;
         }
         READER.with_borrow_mut(|r| r.window = Some(window.window_handle().window_id()));

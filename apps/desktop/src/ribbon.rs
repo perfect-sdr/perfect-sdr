@@ -402,12 +402,12 @@ impl Station {
     fn steps(&self, cx: &mut Context<Self>) -> Stateful<Div> {
         let buttons = [0.1, 1.0, 2.5, 5.0, 12.5, 25.0].map(|khz: f64| {
             let name = SharedString::from(khz.to_string());
-            button(name.clone(), name, self.step == khz * 1e3).on_click(self.does(
+            button(name.clone(), name, self.tuning_step() == khz * 1e3).on_click(self.does(
                 cx,
                 format!("Step: {khz} kHz"),
                 "Step, kHz",
                 Kind::Do,
-                move |s| s.step = khz * 1e3,
+                move |s| s.choose_tuning_step(khz * 1e3),
             ))
         });
         self.small("Step, kHz", buttons.into(), cx)

@@ -364,6 +364,13 @@ pub fn start(main: WindowHandle<Station>, cx: &mut App) {
     });
 }
 
+/// Whether the menu of a Mac has this combination, as `keys.rs` writes it.
+pub fn has_key(key: &str) -> bool {
+    let all = MENUS.iter().flat_map(|m| m.1).map(Line::keys);
+    all.filter(|k| !k.is_empty())
+        .any(|k| crate::keys::combination::parse(k).as_deref() == Ok(key))
+}
+
 impl Station {
     fn choose_line(&mut self, chosen: &Choose, window: &mut Window, cx: &mut Context<Self>) {
         let line = MENUS.get(chosen.menu).and_then(|m| m.1.get(chosen.line));

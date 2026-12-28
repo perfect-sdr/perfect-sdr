@@ -269,6 +269,20 @@ page = "features/bands"
 
 [[feature]]
 group = "On the air"
+name = "Own keys and push to talk by key"
+proven = false
+about = "Any function on a key of your own, and talking as long as a key is down. Only tried with a made-up transceiver."
+page = "features/transceiver"
+
+[[feature]]
+group = "On the air"
+name = "Tuning knobs and MIDI controllers"
+proven = false
+about = "What the devices say is from public descriptions. None of them was plugged in yet."
+page = "features/transceiver"
+
+[[feature]]
+group = "On the air"
 name = "Transceiver macros"
 proven = false
 about = "Not tried with a real transceiver or a real file of Ham Radio Deluxe yet."

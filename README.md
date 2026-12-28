@@ -892,6 +892,24 @@ Screen readers get the names, the values and what is switched on, in the languag
 on a Mac, an iPhone and an iPad, TalkBack on Android, and Orca on Linux. The frequency of a receiver is one value that the arrow keys
 change. A spectrum, a waterfall and a map are only named, because they are pictures.
 
+### Own keys, mouse wheel and tuning knobs
+
+Settings, Keyboard lists every key. Give any function that Ctrl+K knows a key of its own, also a macro, a mode or a value of the
+transceiver, a digit of the frequency or push to talk, which sends as long as the key is down. If the key belongs to something else,
+the app asks first. The list can be saved as a file and brought to another computer.
+
+The wheel tunes by the step you chose, or by a step for each kind of mode. Shift makes it twice as far and Ctrl (Cmd on a Mac) five
+times, and it can turn the other way round. Click the upper or lower half of a digit to change it and hold it to go on; then the
+arrow keys change this digit and go to the next one.
+
+Settings, Knobs and pads uses a Griffin PowerMate, Contour ShuttleXpress or ShuttlePro, FlexControl, or any MIDI controller. Press
+**Learn**, turn or press something on it, and choose what it does. On Linux a wheel on USB needs
+a rule before your user may read it. Put this line into `/etc/udev/rules.d/60-knobs.rules` and plug the wheel in again; MIDI needs none:
+
+```
+KERNEL=="hidraw*", ATTRS{idVendor}=="077d|0b33|05f3", TAG+="uaccess"
+```
+
 ### Control by Claude and other assistants (MCP)
 
 Settings, Control by other programs, Control through MCP starts a [Model Context Protocol](https://modelcontextprotocol.io) server at
@@ -963,6 +981,7 @@ The microphone can only be switched on by hand, in the app.
 | `crates/remote` | The encrypted connection between the app and a remote station, and how stations are found in the network |
 | `crates/tailnet` | The user's own Tailscale or Headscale network, for reaching a remote station from everywhere |
 | `crates/rotor` | Turns an antenna: 16 kinds of controllers and programs, the best way through a pass, and servers for other programs |
+| `crates/knob` | Tuning knobs, jog wheels and MIDI controllers |
 | `crates/handheld` | Reads and writes the memory of handheld radios, keeps backups, and makes channels for satellites |
 | `crates/knob` | Tuning knobs, jog wheels and MIDI controllers: finding them, and what is turned and pressed |
 | `crates/entity` | Countries, zones and distances, 25 awards as files, what was worked before, and the answers of HamQTH and QRZ.com. Pure computation |

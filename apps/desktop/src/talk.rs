@@ -184,7 +184,7 @@ impl Station {
                     if event.source == ScrollSource::Touch {
                         return;
                     }
-                    let steps = this.scroll_steps(&event.delta);
+                    let steps = this.tuning_steps(event);
                     if steps != 0.0 {
                         this.at(here, |s| s.nudge(steps));
                         cx.notify();

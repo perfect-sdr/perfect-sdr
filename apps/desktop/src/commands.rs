@@ -10,6 +10,7 @@ mod bands;
 mod broadcasts;
 mod countries;
 mod handheld;
+mod keys;
 #[path = "log_commands.rs"]
 mod log_commands;
 mod measure;
@@ -137,6 +138,8 @@ const TOOLS: &[Tool] = &[
     sat_alarms::TOOL,
     broadcasts::TOOL,
     world_map::TOOL,
+    keys::KEYS_TOOL,
+    keys::KNOBS_TOOL,
     online_logs::TOOL,
     log_commands::CONTEST_TOOL,
     tool(
@@ -1776,7 +1779,7 @@ const CHANGED_CONTACT: &[(&str, &str, &str)] = contact_arguments!(
 );
 
 /// The switches that are off at the start; [`ON`] has the others.
-const OFF: [&str; 114] = [
+const OFF: [&str; 118] = [
     crate::digital::history::REPORT,
     crate::digital::alarms::OWN,
     crate::digital::alarms::COUNTRIES,
@@ -1805,6 +1808,10 @@ const OFF: [&str; 114] = [
     crate::wspr_own::ASK,
     crate::bands::AUTO,
     crate::favorites::SHOW_HIDDEN,
+    crate::keys::wheel::ROUND,
+    crate::keys::wheel::BY_MODE,
+    crate::keys::wheel::COARSE,
+    crate::knobs::SWITCH,
     crate::tailscale::ON,
     crate::sharing::ON,
     crate::sharing::MAY_SEND,
@@ -2379,6 +2386,8 @@ impl Station {
             "satellite_alarms" => return self.sat_alarms_command(given),
             "world_map" => return self.world_map_command(given),
             "broadcasts" => return self.broadcasts_command(given),
+            "keys" => return self.keys_command(given),
+            "knobs" => return self.knobs_command(given),
             "transmit" => return self.transmit_command(given),
             "setup" => {
                 let (action, groups) = (given.text("action")?, given.text("groups")?);
@@ -3351,12 +3360,11 @@ impl Station {
             self.unsaved = true;
             self.sync();
         } else if name.eq_ignore_ascii_case("Step, kHz") {
-            self.unsaved = true;
-            self.step = value
+            let step = value
                 .as_f64()
                 .filter(|v| (0.01..=1000.0).contains(v))
-                .ok_or("The step must be 0.01 to 1000 kHz")?
-                * 1e3;
+                .ok_or("The step must be 0.01 to 1000 kHz")?;
+            self.choose_tuning_step(step * 1e3);
         } else if same(&sound_card::INPUT) {
             return Err(sound_card::NOT_BY_PROGRAMS.into());
         } else if let Some(kind) = [sound::SPEAKER, sound::MICROPHONE, transceiver::send::SOUND]
@@ -3773,7 +3781,7 @@ impl Station {
             "switches": switches,
             "options": options,
             "sliders": sliders,
-            "step_khz": self.step / 1e3,
+            "step_khz": self.tuning_step() / 1e3,
             "texts": texts,
             "known_radios": known,
             "plugged_in": sticks,

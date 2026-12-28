@@ -120,7 +120,7 @@ impl Station {
                 }
                 // Escape closes what is open first.
                 let open = this.dialog.is_some() || this.menu.is_some() || this.popup.is_some();
-                let open = open || this.search.is_open();
+                let open = open || this.search.is_open() || this.records_key();
                 let busy = open || this.hint.is_some() || this.editing.is_some();
                 let number = crate::macros::key_number(&event.keystroke);
                 let is_macro = this.has_memory_keys() && number.is_some_and(|n| this.has_macro(n));
@@ -134,6 +134,12 @@ impl Station {
                     }
                 }
             }))
+            .capture_key_up(cx.listener(|this, event, _, _| this.key_up(event)))
+            .on_modifiers_changed(
+                cx.listener(|this, event: &gpui::ModifiersChangedEvent, _, _| {
+                    this.modifiers_changed(&event.modifiers)
+                }),
+            )
             .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, _, cx| this.moved(event, cx)))
             .on_mouse_up(
                 MouseButton::Left,
@@ -677,14 +683,15 @@ impl Station {
                     cx.notify();
                     return;
                 }
-                let steps = this.scroll_steps(&event.delta);
                 if this.wheel_rewinds(device, event.position, event.modifiers.shift) {
+                    let steps = this.scroll_steps(&event.delta);
                     if steps != 0.0 {
                         this.wheel(device, steps);
                         cx.notify();
                     }
                     return;
                 }
+                let steps = this.tuning_steps(event);
                 // The wheel also works in a window that was not clicked before.
                 this.at(here, |s| {
                     if steps != 0.0 && s.receiver().is_some_and(|r| r.device == device) {

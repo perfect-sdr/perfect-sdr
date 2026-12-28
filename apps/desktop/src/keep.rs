@@ -144,6 +144,7 @@ fn is_kept(name: &str) -> bool {
         && !crate::transceiver::macros::TYPED.contains(&name)
         && !crate::bands::TYPED.contains(&name)
         && !crate::favorites::TYPED.contains(&name)
+        && !crate::keys::TYPED.contains(&name)
         && name != layouts::NAME
         && name != schedule::MODE
         && !schedule::FIELDS.contains(&name)

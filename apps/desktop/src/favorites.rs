@@ -57,9 +57,6 @@ const ABOUT: &str = "folder ";
 pub const MARK: &str = "Quick mark here";
 pub const NEXT: &str = "Next quick mark";
 pub const BEFORE: &str = "Quick mark before";
-pub const KEY_MARK: &str = "Ctrl + F7";
-pub const KEY_NEXT: &str = "Ctrl + F5";
-pub const KEY_BEFORE: &str = "Ctrl + F6";
 
 pub const OPTIONS: [(&str, &str); 2] = [(ORDER, OWN_ORDER), (SIZE, "Normal")];
 
@@ -835,20 +832,6 @@ impl Station {
             None => count - 1,
         };
         self.go_to_mark(next as usize, radio);
-    }
-
-    /// Whether a key of this part was pressed.
-    pub fn favorites_key(&mut self, key: &gpui::Keystroke) -> bool {
-        if !key.modifiers.control || key.modifiers.shift || key.modifiers.alt {
-            return false;
-        }
-        match key.key.as_str() {
-            "f5" => self.next_saved(1, false),
-            "f6" => self.next_saved(-1, false),
-            "f7" => self.quick_mark(false),
-            _ => return false,
-        }
-        true
     }
 
     // On the spectrum

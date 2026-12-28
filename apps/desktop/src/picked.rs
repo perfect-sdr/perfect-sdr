@@ -16,6 +16,8 @@ pub enum Picked {
     /// What is heard outside of the bands.
     BandSound,
     Memories,
+    /// The own keys, see `keys.rs`.
+    Keys,
 }
 
 /// A file to be written.
@@ -28,6 +30,8 @@ pub enum Saved {
     MemoriesCsv,
     /// For CHIRP.
     MemoriesChirp,
+    /// The own keys.
+    Keys,
 }
 
 /// More is no list that somebody made.
@@ -73,6 +77,7 @@ impl Station {
             Picked::BandLayout => self.read_band_layout(path),
             Picked::BandSound => self.use_outside_sound(path),
             Picked::Memories => self.read_memories(path),
+            Picked::Keys => self.load_keys(path),
         };
         self.tell(result);
     }
@@ -85,12 +90,14 @@ impl Station {
             Saved::Memories => format!("Memories {day}.json"),
             Saved::MemoriesCsv => format!("Memories {day}.csv"),
             Saved::MemoriesChirp => format!("Memories {day} CHIRP.csv"),
+            Saved::Keys => "Perfect SDR keys.json".into(),
         }
     }
 
     pub fn write_saved(&mut self, what: Saved, path: &Path) -> Result<String, String> {
         let (text, count) = match what {
             Saved::BandLayout => (self.band_layout().text(), None),
+            Saved::Keys => (self.keys_text(), None),
             Saved::Memories => self.memories_text(crate::favorites::Form::Json),
             Saved::MemoriesCsv => self.memories_text(crate::favorites::Form::Csv),
             Saved::MemoriesChirp => self.memories_text(crate::favorites::Form::Chirp),

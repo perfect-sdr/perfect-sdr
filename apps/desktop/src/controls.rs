@@ -662,6 +662,13 @@ impl Station {
                 cx.notify();
             })
         };
+        let digits = cx.listener(move |this, event: &gpui::KeyDownEvent, _, cx| {
+            if index == this.selected() && this.enter_digits(&event.keystroke) {
+                cx.stop_propagation();
+                cx.notify();
+            }
+        });
+        let chosen = self.chosen_digit().filter(|_| index == self.selected());
         let (up, down) = (turn(1.0), turn(-1.0));
         let dial = Dial {
             id: ("frequency", index).into(),
@@ -669,31 +676,32 @@ impl Station {
             hz,
             scale,
             typed: typing.then(|| self.entry.clone()),
-            marked: None,
-            held: false,
+            marked: chosen,
+            held: true,
         };
         let big = self.dial(dial, cx, move |s, change| match change {
             // A finger touches the whole line, see below.
             Turned::Pressed(_) if touch() => {}
-            Turned::Pressed(hz) => s.shift(index, hz),
+            Turned::Pressed(hz) => s.at(here, |s| s.press_receiver_digit(index, hz)),
             Turned::Rolled(hz) => s.at(here, |s| s.shift(index, hz)),
         });
-        big.on_reader(AccessibleAction::Increment, move |_, window, cx| {
-            up(&(), window, cx)
-        })
-        .on_reader(AccessibleAction::Decrement, move |_, window, cx| {
-            down(&(), window, cx)
-        })
-        // The digits are too small for a finger.
-        .when(touch() && !typing, |d| {
-            d.child(gpui::StatefulInteractiveElement::on_click(
-                div().id("type a frequency").absolute().size_full(),
-                cx.listener(move |this, _: &ClickEvent, _, cx| {
-                    this.open_keys(index);
-                    cx.notify();
-                }),
-            ))
-        })
+        big.on_key_down(digits)
+            .on_reader(AccessibleAction::Increment, move |_, window, cx| {
+                up(&(), window, cx)
+            })
+            .on_reader(AccessibleAction::Decrement, move |_, window, cx| {
+                down(&(), window, cx)
+            })
+            // The digits are too small for a finger.
+            .when(touch() && !typing, |d| {
+                d.child(gpui::StatefulInteractiveElement::on_click(
+                    div().id("type a frequency").absolute().size_full(),
+                    cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        this.open_keys(index);
+                        cx.notify();
+                    }),
+                ))
+            })
     }
 
     /// A frequency in large digits. `turned` gets by how many Hz the wheel or a click in the upper or lower half of a
@@ -811,7 +819,7 @@ impl Station {
                 };
                 let wheel = cx.listener(move |this, event: &ScrollEvent, _, cx| {
                     cx.stop_propagation();
-                    let steps = this.scroll_steps(&event.delta);
+                    let steps = this.tuning_steps(event);
                     if steps != 0.0 {
                         rolled(this, Turned::Rolled(steps * worth));
                         cx.notify();
@@ -849,7 +857,7 @@ impl Station {
             .children(digits)
     }
 
-    fn shift(&mut self, index: usize, hz: f64) {
+    pub fn shift(&mut self, index: usize, hz: f64) {
         if index != self.selected() && index < self.receivers.len() {
             self.select(index);
         }

@@ -198,6 +198,7 @@ impl Station {
             Item::Bands => self.wide_setting(name, self.band_layouts(cx), cx),
             Item::Corrections => self.wide_setting(name, self.corrections(cx), cx),
             Item::Ramp => self.wide_setting(name, self.ramp_editor(cx).max_w(px(560.0)), cx),
+            Item::Part(part) => self.wide_setting(name, part(self, cx).w_full(), cx),
             Item::Level(meter) => line()
                 .child(self.label(name, name, cx).flex_1())
                 .child(meter(self))

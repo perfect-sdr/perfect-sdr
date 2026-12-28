@@ -57,6 +57,8 @@ pub const SETTINGS: [(&str, &[(&str, &str)]); 4] = [
             ("Error log", crate::journal::PAGE),
             ("Control by other programs", "Control"),
             ("Keyboard", "Keyboard"),
+            #[cfg(not(any(target_os = "ios", target_os = "android")))]
+            ("Knobs and pads", crate::knobs::PAGE),
             ("About", "About"),
         ],
     ),
@@ -223,6 +225,10 @@ impl Station {
                 _ => "Connected".into(),
             },
             crate::rotor::PAGE => match self.is_on(crate::rotor::SWITCH) {
+                true => "On".into(),
+                false => "Off".into(),
+            },
+            crate::knobs::PAGE => match self.is_on(crate::knobs::SWITCH) {
                 true => "On".into(),
                 false => "Off".into(),
             },

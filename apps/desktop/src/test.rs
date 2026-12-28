@@ -24,6 +24,7 @@ mod garage;
 mod handheld;
 mod heard;
 mod keyer;
+mod keys;
 mod logbook;
 mod lookup;
 mod macros;

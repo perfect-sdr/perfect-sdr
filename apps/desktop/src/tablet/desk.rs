@@ -215,7 +215,7 @@ impl Station {
             .px(px(8.0))
             .rounded(px(6.0))
             .text_size(px(small()))
-            .child(format!("Step {} kHz {DOWN}", self.step / 1e3));
+            .child(format!("Step {} kHz {DOWN}", self.tuning_step() / 1e3));
         let top = column()
             .flex_none()
             .p(px(12.0))
@@ -660,11 +660,10 @@ impl Station {
             chip(
                 SharedString::from(format!("step {khz}")),
                 format!("{khz} kHz"),
-                self.step == khz * 1e3,
+                self.tuning_step() == khz * 1e3,
             )
             .on_click(Self::act(cx, move |s| {
-                s.step = khz * 1e3;
-                s.unsaved = true;
+                s.choose_tuning_step(khz * 1e3);
                 s.tablet.sheet = None;
             }))
         });

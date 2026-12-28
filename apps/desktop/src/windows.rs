@@ -670,6 +670,7 @@ impl Station {
     /// The window that was clicked last has the menus. Those of another one close.
     pub fn touched(&mut self, module: Option<Module>) {
         self.use_radio_screen();
+        self.leave_digit();
         if module.is_none() {
             // Somebody uses it the way it is.
             self.opens_full = false;
@@ -812,11 +813,18 @@ impl Station {
                 }
                 let menu = this.menu.is_some() || this.cluster.list.menu.is_some();
                 let menu = menu || this.hint.is_some() || this.search.is_open();
+                let menu = menu || this.records_key();
                 if menu || !screen_key(event, window) {
                     this.at(At::On(module.screen()), |s| s.key(event, cx));
                     this.within_area(inside, area, Self::steered);
                 }
             }))
+            .capture_key_up(cx.listener(|this, event, _, _| this.key_up(event)))
+            .on_modifiers_changed(
+                cx.listener(|this, event: &gpui::ModifiersChangedEvent, _, _| {
+                    this.modifiers_changed(&event.modifiers)
+                }),
+            )
             .on_mouse_move(
                 cx.listener(move |this, event: &MouseMoveEvent, window, cx| {
                     this.within(inside, window, |s| s.moved(event, cx));

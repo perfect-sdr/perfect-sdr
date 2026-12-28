@@ -77,6 +77,8 @@ pub enum Item {
     CallbookTest,
     /// The band layouts and the editor for them, see `bands.rs`.
     Bands,
+    /// Something larger that a page has only once.
+    Part(fn(&Station, &mut Context<Station>) -> Div),
     /// Something that is said by the app, and what can be done about it.
     State(fn(&Station) -> String, fn(&Station) -> Option<Deed>),
     /// A list with buttons that a part of the app draws itself.
@@ -86,7 +88,7 @@ pub enum Item {
 /// Label of a button and what it does.
 pub type Deed = (&'static str, fn(&mut Station));
 
-pub const PAGES: [&str; 28] = [
+pub const PAGES: [&str; 29] = [
     "Station",
     modules::PAGE,
     "Radios",
@@ -110,6 +112,7 @@ pub const PAGES: [&str; 28] = [
     "Sync",
     online_logs::PAGE,
     "Keyboard",
+    crate::knobs::PAGE,
     "Control",
     journal::PAGE,
     "Help",
@@ -422,33 +425,8 @@ fn all_items(page: &str, way: &str) -> Vec<(&'static str, Item)> {
             }
             items
         }
-        "Keyboard" => vec![
-            ("Next button or field", Info("Tab")),
-            ("Press the button", Info("Space or Enter")),
-            ("Type a frequency", Info("Digits in MHz, then Enter")),
-            ("Tune up or down", Info("Arrow up, arrow down")),
-            ("Next receiver", Info("Ctrl + Tab")),
-            ("Next or previous spot", Info("Alt + arrow up or down")),
-            (
-                "Next or previous new spot",
-                Info("Alt + Shift + arrow up or down"),
-            ),
-            ("Mute", Info("M")),
-            ("Start or stop", Info("Space")),
-            ("Back 10 s", Info("Arrow left")),
-            ("Ahead 10 s", Info("Arrow right")),
-            ("Live", Info("End")),
-            ("Log contact", Info(LOG_KEYS)),
-            ("Search", Info(search::KEYS)),
-            ("Full screen", Info("F11")),
-            (crate::favorites::MARK, Info(crate::favorites::KEY_MARK)),
-            (crate::favorites::NEXT, Info(crate::favorites::KEY_NEXT)),
-            (crate::favorites::BEFORE, Info(crate::favorites::KEY_BEFORE)),
-            ("Close what is open", Info("Escape")),
-        ]
-        .into_iter()
-        .chain(crate::outgoing::KEYS.map(|(name, keys)| (name, Info(keys))))
-        .collect(),
+        crate::keys::page::PAGE => crate::keys::page::items(),
+        crate::knobs::PAGE => crate::knobs::page::items(),
         "Control" => vec![
             ("Control through MCP", Check),
             (
@@ -569,12 +547,6 @@ fn all_items(page: &str, way: &str) -> Vec<(&'static str, Item)> {
         ],
     }
 }
-
-const LOG_KEYS: &str = if cfg!(target_os = "macos") {
-    "Cmd L"
-} else {
-    "Ctrl L"
-};
 
 /// Width of a control in the settings, all there is on a phone.
 fn wide(width: f32) -> gpui::DefiniteLength {
@@ -1026,6 +998,7 @@ dim(crate::phone::KINDS)
                 "With info buttons, a small i beside every control explains what it does."
             }
             ("Display" | "Keyboard" | waterfall::PAGE | clock_check::PAGE, _) => "",
+            (crate::knobs::PAGE, _) => crate::knobs::NOTE,
             ("About", _) => self.updates.by_hand(),
             ("Control", _) => {
                 "Lets Claude and other assistants use everything in the app. Only you can switch the microphone on. Without \
@@ -1177,6 +1150,7 @@ dim(crate::phone::KINDS)
                         div().text_color(rgb(hue().text_soft)).child(text)
                     }
                     Item::Bands => self.band_layouts(cx).max_w(px(425.0)),
+                    Item::Part(part) => part(self, cx).w(wide(425.0)),
                     Item::Options => {
                         let key = if name == "Waterfall colors" {
                             "Colors"
@@ -1454,6 +1428,7 @@ dim(crate::phone::KINDS)
             crate::away::KEPT => crate::away::KEPT_CHOICES,
             schedule::MODE => return Mode::ALL.map(|m| m.label()).to_vec(),
             _ if let Some(all) = rotor::entries(name) => return all,
+            _ if let Some(all) = crate::keys::wheel::entries(name) => return all,
             _ if let Some(all) = crate::cluster::entries(name) => return all,
             _ if let Some(all) = crate::digital::pictures::entries(name) => return all,
             _ if let Some(all) = crate::sounds::entries(name) => return all,

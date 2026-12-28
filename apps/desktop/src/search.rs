@@ -53,7 +53,7 @@ fn shown_rows() -> usize {
 }
 
 /// Sliders that belong to the selected receiver or its radio, which [`SLIDERS`] leaves out.
-const RECEIVER_SLIDERS: [(&str, Slider); 4] = [
+pub const RECEIVER_SLIDERS: [(&str, Slider); 4] = [
     ("Volume", Slider::Volume),
     ("Squelch", Slider::Squelch),
     ("RF gain", Slider::Gain),
@@ -1189,6 +1189,7 @@ impl Station {
                     | Item::Level(_)
                     | Item::Stations
                     | Item::Steps
+                    | Item::Part(_)
                     | Item::Corrections => {}
                 }
             }
@@ -1228,6 +1229,22 @@ impl Station {
         all.extend(saved.map(|(name, run)| {
             Function::new(name, "Memories", "Memories", Kind::Do, move |s| run(s))
         }));
+        all.extend(self.deeds().into_iter().map(|deed| {
+            let name = deed.name();
+            let run = move |s: &mut Self| {
+                let done = s.do_key_deed(&deed);
+                s.or_say(done);
+            };
+            Function::new(name, "Keys and knobs", "", Kind::Do, run)
+        }));
+        for name in [crate::keys::talk::TALK, crate::keys::talk::HERE] {
+            // It needs something that is held, so this leads to choosing a key.
+            let run = move |s: &mut Self| {
+                s.open_settings(crate::keys::page::PAGE);
+                s.texts.insert(crate::keys::FIND, name.into());
+            };
+            all.push(Function::new(name, "Keys and knobs", name, Kind::Do, run));
+        }
 
         // Whatever programs can set and has not been found yet.
         all.extend(switches().map(|name| match name {
@@ -1264,12 +1281,45 @@ impl Station {
         all
     }
 
+    /// The function with this name, for a key or a knob. What needs no other screen comes first.
+    pub fn function_named(&self, does: &crate::keys::Named) -> Option<Function> {
+        let others = self.others();
+        let all = others.iter().chain(&self.search.functions);
+        let all = all.filter(|f| !matches!(f.kind, Kind::Slider(_)));
+        let all: Vec<_> = all
+            .filter(|f| f.name.eq_ignore_ascii_case(&does.name))
+            .collect();
+        let named = || all.iter().copied();
+        let found = named().find(|f| f.group == does.group);
+        found.or_else(|| named().next()).cloned()
+    }
+
+    /// The functions a key can have that fit what was typed.
+    pub fn found_functions(&self, text: &str, most: usize) -> Vec<crate::keys::Named> {
+        if text.trim().is_empty() {
+            return Vec::new();
+        }
+        let all = &self.search.functions;
+        let hits = find(all, &[], text).into_iter();
+        // Not those that are only made for a number that was typed.
+        let hits =
+            hits.filter(|f| !matches!(f.kind, Kind::Slider(_)) && all.iter().any(|a| a.same(f)));
+        hits.take(most)
+            .map(|f| crate::keys::Named::new(f.name, f.group))
+            .collect()
+    }
+
+    pub fn has_no_functions(&self) -> bool {
+        self.search.functions.is_empty()
+    }
+
     /// Collects the functions if somebody waits for them. Only for the time in which the window is drawn: GPUI never frees
     /// the memory of buttons that are built at another time.
     pub fn renew_functions(&mut self, cx: &mut Context<Self>) {
         if std::mem::take(&mut self.search.is_old) {
             self.search.functions = self.functions(cx);
             self.search.look();
+            self.do_waiting();
         }
     }
 
@@ -1308,7 +1358,7 @@ impl Station {
         self.run_function(&function);
     }
 
-    fn run_function(&mut self, function: &Function) {
+    pub fn run_function(&mut self, function: &Function) {
         let before = self.screen;
         if let Some((screen, tab)) = function.home
             && !ANYWHERE.contains(&function.group.as_str())
