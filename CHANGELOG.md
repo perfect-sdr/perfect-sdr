@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.71.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.70.1...v0.71.0) (2026-12-28)
+
+
+### Features
+
+* **cluster:** bring DX spots and band maps to the level of Ham Radio Deluxe ([2f6f04d](https://github.com/perfect-sdr/perfect-sdr/commit/2f6f04d8e2d76e88455b10c4bd35b87fac666619))
+* **cluster:** members, states and counties in the list and the filters ([3dca48e](https://github.com/perfect-sdr/perfect-sdr/commit/3dca48e0043a59188f6c0d8ff9d139f1e8783276))
+* **cluster:** show the spots on a map of the world ([5a062de](https://github.com/perfect-sdr/perfect-sdr/commit/5a062de9371e2223ce71712e839f6a3368e38a51))
+* **desktop:** charts of the sun, X-rays and the solar cycle, aurora and absorption on the map, and alarms ([752469f](https://github.com/perfect-sdr/perfect-sdr/commit/752469f18a99a05606b9378dc4fb25ba1176eb0e))
+* **desktop:** explain the maps, the forecast and the Radio Screen in the README ([752469f](https://github.com/perfect-sdr/perfect-sdr/commit/752469f18a99a05606b9378dc4fb25ba1176eb0e))
+* **desktop:** forecast for a path, a band and an hour, and beacons that are followed and heard by themselves ([752469f](https://github.com/perfect-sdr/perfect-sdr/commit/752469f18a99a05606b9378dc4fb25ba1176eb0e))
+* **desktop:** grey line, night and grid squares on a flat map or one around the station, and a Radio Screen ([7cc40f0](https://github.com/perfect-sdr/perfect-sdr/commit/7cc40f019f2178912e6c59492bd9653c08740ea2))
+* **desktop:** shortwave stations from the schedules of EiBi, as a list and on the waterfall ([752469f](https://github.com/perfect-sdr/perfect-sdr/commit/752469f18a99a05606b9378dc4fb25ba1176eb0e))
+* **propagation:** show forecast, sun, broadcast stations and beacons as views ([ce755be](https://github.com/perfect-sdr/perfect-sdr/commit/ce755be4f4e97d483661da5ff1f849e0fb25a549))
+* **satellites:** bring satellite tracking to the level of the large programs ([fb06908](https://github.com/perfect-sdr/perfect-sdr/commit/fb069085ca943dc7d70f625d10be802735e2d583))
+
+
+### Bug Fixes
+
+* **desktop:** draw texts and the waterfall on the screen of a Raspberry Pi ([aa6c57f](https://github.com/perfect-sdr/perfect-sdr/commit/aa6c57f4b02b63b4ca2e3075466cae876776244b))
+* **desktop:** show the last measured Kp until the next one is out ([752469f](https://github.com/perfect-sdr/perfect-sdr/commit/752469f18a99a05606b9378dc4fb25ba1176eb0e))
+* **words:** keep each text once ([29a1552](https://github.com/perfect-sdr/perfect-sdr/commit/29a15523ae1e5f90e513cad0e9aaae44c4dd7f0e))
+
 ## [0.70.1](https://github.com/perfect-sdr/perfect-sdr/compare/v0.70.0...v0.70.1) (2026-12-28)
 
 
