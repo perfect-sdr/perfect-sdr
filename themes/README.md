@@ -1,7 +1,8 @@
 # Themes
 
 A theme changes how the whole app looks: colors, letters, corners, and how signals, meters and digits are drawn. It is one
-small text file. These four come with the app; [`graphite.toml`](graphite.toml) is the default and explains every value.
+small text file. These five come with the app; [`graphite.toml`](graphite.toml) is the default and explains every value,
+[`white.toml`](white.toml) is the bright one.
 
 ## Make your own
 
@@ -32,7 +33,7 @@ A mistake costs only its own value: the app uses that of the parent and shows fi
 file that cannot be read at all leaves the last good version in place.
 
 `python3 check_theme.py my-theme.toml` (Python 3.11 or newer) finds the same mistakes. It also warns if text is hard to
-read, or if two radios look alike or like the red of transmitting. Keep `check_theme.py` beside the four themes of this
+read, or if two radios look alike or like the red of transmitting. Keep `check_theme.py` beside the five themes of this
 folder, because it compares yours with them.
 
 ## Drawing styles

@@ -10,7 +10,7 @@ use gpui::{
 };
 
 use crate::themes::{Buttons, Frame, Texture, blend, mix};
-pub use crate::themes::{hue, theme};
+pub use crate::themes::{hue, is_bright, theme};
 use crate::words::prelude::*;
 
 pub const BOLD: FontWeight = FontWeight::BOLD;
@@ -18,6 +18,15 @@ pub const MEDIUM: FontWeight = FontWeight::MEDIUM;
 
 /// Width of the wood at both sides of the main window.
 pub const RAIL: f32 = 14.0;
+
+/// Letters on the red of sending, which is a clear red in every theme.
+pub const ON_RED: u32 = 0xffffff;
+
+/// The night on a map. A dark map needs more of it than a bright one, whose names stay readable that way.
+pub fn night_shade(on_dark: u32) -> gpui::Rgba {
+    let opacity = if is_bright() { on_dark / 3 } else { on_dark };
+    clear(0x000000, opacity)
+}
 
 /// A color with this opacity, 0 to 255.
 pub fn clear(color: u32, opacity: u32) -> gpui::Rgba {

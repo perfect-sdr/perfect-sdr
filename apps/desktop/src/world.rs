@@ -10,7 +10,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::{Arc, OnceLock};
 
-use gpui::{RenderImage, TextAlign, rgb, rgba};
+use gpui::{RenderImage, TextAlign, rgb};
 use perfect_sdr_propagation::around::{Around, beyond};
 use perfect_sdr_propagation::{Point, sun};
 
@@ -308,7 +308,7 @@ pub fn ground(b: &mut Brush, face: &Face, picture: Option<&Picture>) {
 /// The night, darker with every step of the twilight.
 pub fn night(b: &mut Brush, face: &Face, time: f64) {
     for height in [0.0, -6.0, -12.0, -18.0] {
-        b.areas(&face.dark(time, height), rgba(0x0000002a));
+        b.areas(&face.dark(time, height), night_shade(0x2a));
     }
 }
 
@@ -319,7 +319,12 @@ pub fn grey_line(b: &mut Brush, face: &Face, time: f64, (above, below): (f64, f6
     }
     let mut parts = face.dark(time, above);
     parts.extend(face.dark(time, -below));
-    b.areas(&parts, clear(hue().text_strong, 0x2c));
+    // On a bright map only a color is lighter than the night.
+    let light = match is_bright() {
+        true => clear(0xf5b82e, 0x48),
+        false => clear(hue().text_strong, 0x2c),
+    };
+    b.areas(&parts, light);
 }
 
 /// The place where the sun is straight above.

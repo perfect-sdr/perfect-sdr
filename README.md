@@ -930,8 +930,8 @@ cargo run --release -p perfect-sdr-dsp --example sstv -- recording.wav
 
 ### Themes
 
-Receive > View > Theme changes the look of the whole app, and Signal display how the spectrum is drawn. Four themes come
-with the app: Graphite, Night station, Space postcard, and Amber and walnut. A theme is a small text file, and you can make
+Receive > View > Theme changes the look of the whole app, and Signal display how the spectrum is drawn. Five themes come
+with the app: Graphite, White, Night station, Space postcard, and Amber and walnut. A theme is a small text file, and you can make
 your own while the app shows every change as soon as you save it: see [themes/README.md](themes/README.md).
 
 ### Languages

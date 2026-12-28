@@ -585,6 +585,7 @@ impl Station {
                 column()
                     .child(self.option_row("Signal", "Signal display", cx))
                     .child(self.option_row("Colors", "Colors", cx))
+                    .child(self.option_row("Theme", "Theme", cx))
                     .children(switches)
                     .children(self.waterfall_rows(cx))
                     .child(further("Layouts and own windows", cx, |s| {

@@ -3,7 +3,7 @@
 //! What is on a map of the satellites. Every map of them draws the same, whatever size it has: that on the screen, that in
 //! a window of its own, that on a phone, and that of one more satellite.
 
-use gpui::{Div, TextAlign, div, px, rgb, rgba};
+use gpui::{Div, TextAlign, div, px, rgb};
 use perfect_sdr_orbit::{Location, View};
 
 use super::{ANGLES, BODIES, FAR, LABELS, PICTURE, POSITION, RELIEF, Ways};
@@ -16,8 +16,8 @@ use crate::theme::*;
 use crate::words::{prelude::*, raw};
 
 /// How much of the map lies under the night. On a computer the land is still seen well below it.
-const NIGHT: u32 = 0x0000006b;
-const NIGHT_ON_DESK: u32 = 0x00000050;
+const NIGHT: u32 = 0x6b;
+const NIGHT_ON_DESK: u32 = 0x50;
 
 /// A satellite with its track.
 struct Plot {
@@ -277,7 +277,7 @@ impl Scene {
             b.shape(
                 night,
                 None,
-                rgba(if desk() { NIGHT_ON_DESK } else { NIGHT }),
+                night_shade(if desk() { NIGHT_ON_DESK } else { NIGHT }),
             );
         }
         // The one that the map is about lies above the others.

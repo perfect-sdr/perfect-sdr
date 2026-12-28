@@ -34,7 +34,9 @@ const LETTERS: usize = 26;
 pub fn color_of(number: usize) -> u32 {
     match number {
         0 => hue().accent,
+        1 if is_bright() => 0x1c66b0,
         1 => 0x4a9df0,
+        _ if is_bright() => 0x7a3fc4,
         _ => 0xb27cf2,
     }
 }

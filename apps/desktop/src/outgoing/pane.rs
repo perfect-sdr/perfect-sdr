@@ -284,7 +284,7 @@ impl Station {
         let stop = self.has_outgoing().then(|| {
             with_keys(chip("stop outgoing", "Stop", false), "Esc")
                 .bg(rgb(hue().transmit))
-                .text_color(rgb(hue().text_strong))
+                .text_color(rgb(ON_RED))
                 .on_click(Self::act(cx, Self::stop_outgoing))
         });
         let place = has_packets.then(|| {

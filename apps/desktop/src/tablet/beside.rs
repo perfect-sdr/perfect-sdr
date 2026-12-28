@@ -726,8 +726,8 @@ impl Station {
                 true => hue().transmit,
                 false => hue().transmit_ready,
             }))
-            .text_color(rgb(hue().text_strong))
-            .child(icon("tx", sized(32.0, 24.0) * more, hue().text_strong))
+            .text_color(rgb(crate::theme::ON_RED))
+            .child(icon("tx", sized(32.0, 24.0) * more, crate::theme::ON_RED))
             .child(
                 column()
                     .min_w_0()

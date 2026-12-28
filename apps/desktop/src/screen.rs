@@ -197,7 +197,15 @@ impl Station {
                 self.explanation(hint, window, cx)
             }))
             .children(search)
+            .children(behind_system_bars(insets.top, mark).into_iter().flatten())
     }
+}
+
+/// The signs in the bars of Android are always light, so a bright theme gets something dark behind them.
+pub fn behind_system_bars(top: Pixels, bottom: Pixels) -> Option<[Div; 2]> {
+    let strip = || div().absolute().left_0().w_full().bg(rgb(0x1e1e1e));
+    (cfg!(target_os = "android") && is_bright())
+        .then(|| [strip().top_0().h(top), strip().bottom_0().h(bottom)])
 }
 
 /// Draws a slider that stands at this part of its way.
@@ -219,7 +227,8 @@ pub fn paint_slider(bounds: Bounds<Pixels>, value: f32, window: &mut Window) {
         window.paint_quad(round(w, hue().button_lit));
         window.paint_quad(round(left - x + px(thumb / 2.0), hue().thumb));
         let knob = bar(left, (whole - thumb) / 2.0, px(thumb), thumb);
-        let knob = fill(knob, rgb(0xffffff)).corner_radii(px(thumb / 2.0));
+        let color = if is_bright() { hue().thumb } else { 0xffffff };
+        let knob = fill(knob, rgb(color)).corner_radii(px(thumb / 2.0));
         window.paint_quad(knob);
         return;
     }

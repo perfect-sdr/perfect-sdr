@@ -703,6 +703,7 @@ impl Station {
                 cx,
             ),
             self.option_line("Colors", "Colors", cx),
+            self.option_line("Theme", "Theme", cx),
             self.switch_line("Peak hold", "Peak hold", cx),
             self.switch_line("Band plan", "Band plan", cx),
             self.switch_line("Signal names", "Signal names", cx),

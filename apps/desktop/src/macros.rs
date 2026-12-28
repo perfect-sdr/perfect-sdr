@@ -504,7 +504,7 @@ impl Station {
             let label = format!("Again in {seconds} s, stop");
             chip("stop repeating", "", false)
                 .bg(rgb(hue().transmit))
-                .text_color(rgb(hue().text_strong))
+                .text_color(rgb(ON_RED))
                 .child(SharedString::from(label))
                 .on_click(Self::act(cx, Self::halt_macro))
         });

@@ -622,6 +622,11 @@ impl Station {
             .pt(insets.top)
             .pb(insets.bottom.max(window.insets().ime.bottom))
             .child(content)
+            .children(
+                crate::screen::behind_system_bars(insets.top, insets.bottom)
+                    .into_iter()
+                    .flatten(),
+            )
     }
 
     /// For other programs.

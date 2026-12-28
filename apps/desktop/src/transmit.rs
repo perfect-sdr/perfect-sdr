@@ -846,7 +846,7 @@ impl Station {
                     } else {
                         hue().transmit_ready
                     }))
-                    .text_color(rgb(hue().text_strong))
+                    .text_color(rgb(ON_RED))
                     .text_size(px(17.0))
                     .font_weight(MEDIUM)
                     .cursor_pointer()

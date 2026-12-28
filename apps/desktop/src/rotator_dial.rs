@@ -43,7 +43,7 @@ impl Default for DialColors {
     /// Those of the theme.
     fn default() -> Self {
         Self {
-            face: hue().well,
+            face: if is_bright() { hue().input } else { hue().well },
             markings: hue().text,
             rim: mix(hue().text_dim, hue().panel, 0.45),
             needle: hue().accent,

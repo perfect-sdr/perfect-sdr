@@ -66,7 +66,14 @@ fn colors(name: &str) -> (u32, u32, u32, u32) {
         "Green on black" => (0x000000, 0x58e070, 0xffc24a, 0x3f8f4e),
         "Amber on black" => (0x000000, 0xffb840, 0x7cc8ff, 0x9a7434),
         "Black on white" => (0xffffff, 0x111111, 0xb3261e, 0x6b6b6b),
-        _ => (hue().well, hue().text_strong, hue().accent, hue().text_dim),
+        _ => {
+            let paper = if crate::themes::is_bright() {
+                hue().input
+            } else {
+                hue().well
+            };
+            (paper, hue().text_strong, hue().accent, hue().text_dim)
+        }
     }
 }
 

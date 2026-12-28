@@ -20,8 +20,9 @@ pub const DEFAULT: &str = "Graphite";
 pub const DEFAULT_FONT: &str = "Roboto";
 
 const GRAPHITE: &str = include_str!("../../../themes/graphite.toml");
-const BUILT_IN: [&str; 4] = [
+const BUILT_IN: [&str; 5] = [
     GRAPHITE,
+    include_str!("../../../themes/white.toml"),
     include_str!("../../../themes/night-station.toml"),
     include_str!("../../../themes/space-postcard.toml"),
     include_str!("../../../themes/amber-and-walnut.toml"),
@@ -569,6 +570,12 @@ pub fn hue() -> Colors {
     COLORS.get()
 }
 
+/// Whether the theme in use is bright, so that what is drawn on it has to be dark.
+pub fn is_bright() -> bool {
+    let [_, r, g, b] = hue().panel.to_be_bytes().map(u32::from);
+    r * 3 + g * 6 + b > 1280
+}
+
 pub fn version() -> u32 {
     VERSION.get()
 }
@@ -579,6 +586,8 @@ fn renew() {
         COLORS.set(theme.color);
         NOW.set(Rc::new(theme));
         VERSION.set(VERSION.get() + 1);
+        #[cfg(target_os = "ios")]
+        crate::ios::color_status_bar();
     }
 }
 
@@ -749,7 +758,7 @@ mod tests {
             (night.color.panel, night.color.transmit),
             (0x0e1128, 0xd8372c)
         );
-        assert_eq!(names().len(), 4);
+        assert_eq!(names().len(), 5);
     }
 
     #[test]

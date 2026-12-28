@@ -1453,7 +1453,7 @@ impl Station {
             } else {
                 hue().transmit_ready
             }))
-            .text_color(rgb(hue().text_strong))
+            .text_color(rgb(crate::theme::ON_RED))
             .child(
                 bold(label)
                     .text_size(px(if height > 100.0 { 23.0 } else { 18.0 }))

@@ -273,6 +273,7 @@ impl Station {
                     .child(column().flex_1().min_w_0().children(first))
                     .child(column().flex_1().min_w_0().children(second)),
             )
+            .child(self.option_row("Theme", "Theme", cx))
             .child(above("Waterfall"))
             .child(column().flex_none().children(self.waterfall_rows(cx)))
             .child(self.switch_row(crate::cluster::ON_SCOPE, crate::cluster::ON_SCOPE, cx))

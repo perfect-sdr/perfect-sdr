@@ -397,7 +397,7 @@ impl Station {
                     .h(px(68.0))
                     .rounded(px(12.0))
                     .bg(rgb(color))
-                    .text_color(rgb(hue().text_strong))
+                    .text_color(rgb(ON_RED))
                     .text_size(px(19.0))
                     .font_weight(MEDIUM)
                     .cursor_pointer()

@@ -11,11 +11,11 @@ STYLES = {"signal": ["trace", "glow", "ridge", "bars", "filled", "colored"], "me
           "frame": ["none", "wood", "stripes"], "texture": ["none", "brushed"]}
 RANGES = {("font", "size"): (12, 16), ("font", "numbers_size"): (28, 44), ("font", "numbers_weight"): (100, 900),
           ("shape", "radius"): (0, 12), ("shape", "button_radius"): (0, 22)}
-# text color, background, smallest contrast
+# text color or a key of [color], background, smallest contrast
 PAIRS = [(t, b, 4.5) for t in ("text", "text_dim", "text_soft", "text_strong") for b in ("panel", "header", "section", "row_selected")]
 PAIRS += [("text", "popup", 4.5), ("text", "button", 4.5), ("text", "button_hover", 4.5), ("text", "button_lit", 4.5),
           ("text", "input", 4.5), ("text_faint", "panel", 4.5), ("selected_text", "selected", 4.5), ("accent_text", "accent", 4.5),
-          ("transmit_text", "transmit_panel", 4.5), ("text_strong", "transmit", 4.5), ("slider", "panel", 3)]
+          ("transmit_text", "transmit_panel", 4.5), ("#ffffff", "transmit", 4.5), ("slider", "panel", 3)]
 HEX = re.compile(r"#[0-9a-fA-F]{6}\Z")
 
 
@@ -97,8 +97,8 @@ def main(paths):
         if not err:
             c = full["color"]
             for a, b, least in PAIRS:
-                if contrast(c[a], c[b]) < least:
-                    warn.append(f"{a} on {b}: contrast {contrast(c[a], c[b]):.1f}, better {least} or more")
+                if contrast(c.get(a, a), c[b]) < least:
+                    warn.append(f"{a} on {b}: contrast {contrast(c.get(a, a), c[b]):.1f}, better {least} or more")
             r = full["radio"]["colors"]
             for i, a in enumerate(r):
                 if apart(a, c["transmit"]) < 30:

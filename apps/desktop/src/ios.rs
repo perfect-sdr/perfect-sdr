@@ -181,9 +181,17 @@ fn path_of(url: &NSURL) -> Option<PathBuf> {
     url.path().map(|p| p.to_string().into())
 }
 
+/// The clock and the battery above the app stay readable on a bright theme.
+pub fn color_status_bar() {
+    set_status_bar_style(match crate::themes::is_bright() {
+        true => StatusBarContentStyle::Dark,
+        false => StatusBarContentStyle::Light,
+    });
+}
+
 /// Call once, when the app has started.
 pub fn prepare() {
-    set_status_bar_style(StatusBarContentStyle::Light);
+    color_status_bar();
     if let Some(main) = MainThreadMarker::new() {
         // Listening for a long time without touching the screen is normal use.
         UIApplication::sharedApplication(main).setIdleTimerDisabled(true);

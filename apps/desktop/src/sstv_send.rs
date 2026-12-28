@@ -437,7 +437,7 @@ impl Station {
                 .cursor_pointer()
                 .bg(rgb(if red { hue().transmit } else { color }))
                 .text_color(rgb(match on {
-                    _ if red => hue().text_strong,
+                    _ if red => ON_RED,
                     true => hue().selected_text,
                     false => hue().text_soft,
                 }))
@@ -542,7 +542,7 @@ impl Station {
         let send = match is_out {
             true => chip("send picture", "Stop", false)
                 .bg(rgb(hue().transmit))
-                .text_color(rgb(hue().text_strong)),
+                .text_color(rgb(ON_RED)),
             // Lit, but not switched on.
             false => chip("send picture", "Send", false)
                 .bg(rgb(hue().selected))

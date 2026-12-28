@@ -702,6 +702,7 @@ impl Station {
                         .text_size(px(25.0))
                         .line_height(px(30.0))
                         .font_weight(BOLD)
+                        .text_color(gpui::white())
                         .child("SAMPLE PICTURE"),
                 );
             return Shown {

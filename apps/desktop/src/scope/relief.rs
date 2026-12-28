@@ -149,9 +149,11 @@ impl Scope {
             });
             let rows: Vec<Slice> = rows.collect();
             let mut lines = std::mem::take(&mut self.relief_picture.lines);
+            // Asked for here, because another thread knows neither the theme nor the person's own colors.
+            let table = view.palette.table();
             let make = move || {
                 lines.update(&view, &rows);
-                let pixels = landscape(&view, size.1 as usize, front, &rows, &lines);
+                let pixels = landscape(&view, &table, size.1 as usize, front, &rows, &lines);
                 (key, picture(size.0, size.1, pixels), lines)
             };
             if self.relief_picture.shown.is_none() {
@@ -175,11 +177,23 @@ impl Scope {
 }
 
 /// The pixels for the rows, of which the newest comes first.
-fn landscape(view: &View, height: usize, front: f64, rows: &[Slice], lines: &Lines) -> Vec<u8> {
+fn landscape(
+    view: &View,
+    table: &[[u8; 4]],
+    height: usize,
+    front: f64,
+    rows: &[Slice],
+    lines: &Lines,
+) -> Vec<u8> {
     let (w, h) = (view.width as usize, height as f32);
-    let table = view.palette.table();
+    // Bright colors stand before a bright sky, into which the distance fades. Otherwise it is black.
+    let bright = table[0][..3].iter().all(|c| *c > 128);
+    let sky = match bright {
+        true => table[0],
+        false => [0, 0, 0, 255],
+    };
     // Column after column, because every hill is drawn as upright lines.
-    let mut turned = vec![[0u8, 0, 0, 255]; w * height];
+    let mut turned = vec![sky; w * height];
     // Everything below this line is already covered by something nearer, and the pixel above it in part by the hill
     // that ends there: how much of it, and its color.
     let mut covered = vec![(height, 0.0f32, [0.0f32; 3]); w];
@@ -224,9 +238,15 @@ fn landscape(view: &View, height: usize, front: f64, rows: &[Slice], lines: &Lin
             }
             // Light from the left, and haze in the distance.
             let slope = level - shades[u.saturating_sub(2)];
-            let light = (1.0 + slope * 1.6).clamp(0.55, 1.35) * haze;
+            let light = (1.0 + slope * 1.6).clamp(0.55, 1.35);
             let color = table[(level * 255.0) as usize];
-            let color = [0, 1, 2].map(|i| ((color[i] as f32 + 13.0) * light).min(255.0));
+            let color = [0, 1, 2].map(|i| match bright {
+                true => {
+                    let lit = (color[i] as f32 * light.sqrt()).min(255.0);
+                    lit * haze + sky[i] as f32 * (1.0 - haze)
+                }
+                false => ((color[i] as f32 + 13.0) * light * haze).min(255.0),
+            });
             let last = top as usize;
             let cover = (last + 1) as f32 - top;
             let mix = |a: f32| [0, 1, 2].map(|i| edge[i] * a + color[i] * (1.0 - a));
@@ -317,7 +337,7 @@ mod tests {
     fn hill(front: f64, rows: &[Slice]) -> f32 {
         let mut lines = Lines::default();
         lines.update(&VIEW, rows);
-        let pixels = landscape(&VIEW, 300, front, rows, &lines);
+        let pixels = landscape(&VIEW, &VIEW.palette.table(), 300, front, rows, &lines);
         assert_eq!(pixels.len(), 200 * 300 * 4);
         assert!(pixels.chunks(4).all(|p| p[3] == 255));
         let bright = |y: usize| pixels[(y * 200 + 100) * 4] > 90;
@@ -346,6 +366,18 @@ mod tests {
         assert_eq!(places[0], 300.0);
         assert!(places.windows(2).all(|p| p[1] <= p[0]), "{places:?}");
         assert!(places[10] < 230.0, "{places:?}");
+    }
+
+    #[test]
+    fn bright_colors_have_a_bright_sky() {
+        let rows = rows(40, 20);
+        let mut lines = Lines::default();
+        lines.update(&VIEW, &rows);
+        let top = |name: &str| {
+            let table = Palette::named(name).table();
+            landscape(&VIEW, &table, 300, 39.0, &rows, &lines)[0]
+        };
+        assert_eq!((top("Paper"), top("Gray")), (255, 0));
     }
 
     #[test]

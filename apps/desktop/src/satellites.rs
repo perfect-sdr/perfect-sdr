@@ -2,9 +2,7 @@
 
 //! The Satellites screen: live map, the signal below it, and the coming passes. The orbits are in `orbit`.
 
-use gpui::{
-    Context, Div, MouseButton, MouseDownEvent, Stateful, TextAlign, canvas, div, px, rgb, rgba,
-};
+use gpui::{Context, Div, MouseButton, MouseDownEvent, Stateful, TextAlign, canvas, div, px, rgb};
 
 use perfect_sdr_orbit::{Location, View};
 
@@ -581,7 +579,7 @@ impl Station {
         let map = section((0.0, 9.0, 360.0, 143.0), true, move |b| {
             b.land(theme().land, None);
             grid(b, 1.0);
-            b.shape(&dark, None, rgba(0x0000006b));
+            b.shape(&dark, None, night_shade(0x6b));
             b.shapes(&way, Some(1.0), None, rgb(hue().mark));
             b.shapes(&seen, Some(2.3), None, rgb(hue().text_strong));
             area(b, &foot);
