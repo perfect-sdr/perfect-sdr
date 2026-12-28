@@ -148,6 +148,13 @@ impl Station {
                 .text_size(px(20.0))
                 .into_any_element(),
         ];
+        content.push(
+            div()
+                .px(px(SIDES))
+                .pb(px(8.0))
+                .child(self.place_buttons(line.entity.number, cx))
+                .into_any_element(),
+        );
         let facts = self.about_country(&line);
         content.extend(facts.into_iter().map(|(name, value)| {
             row()

@@ -96,7 +96,7 @@ pub const TOOL: Tool = tool(
         (
             "part",
             "string",
-            "List (default), Totals, Contacts or Matrix",
+            "List (default), Totals, Contacts, Matrix, or Map, which is the list with the places on the screen",
         ),
         (
             "lines",
@@ -462,6 +462,7 @@ impl Station {
                         .collect();
                     json!({
                         "key": thing.key, "prefix": thing.prefix, "name": thing.name, "status": thing.state(),
+                        "place": self.place_of_thing(award, thing),
                         "contacts": thing.contacts.len(), "first": day_words(thing.first),
                         "last": day_words(thing.last), "bands": bands,
                     })

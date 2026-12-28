@@ -246,7 +246,7 @@ impl Station {
             ..Table::default()
         };
         match part {
-            LIST => {
+            LIST | MAP => {
                 let of_bands = award.counts_cells();
                 // An empty column says nothing.
                 let has_prefix = award.counts == perfect_sdr_entity::Kind::Entity;

@@ -11,8 +11,8 @@ use crate::station::Station;
 use crate::theme::*;
 use crate::words::prelude::*;
 
-const GREEN: u32 = 0x2f9e57;
-const AMBER: u32 = 0xd99a1c;
+pub const GREEN: u32 = 0x2f9e57;
+pub const AMBER: u32 = 0xd99a1c;
 
 /// Which wide table is moved.
 #[derive(Clone, Copy)]

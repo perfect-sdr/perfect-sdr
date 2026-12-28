@@ -207,6 +207,7 @@ impl Station {
             LIST => self.award_things_phone(&award, cx),
             CONTACTS => self.award_contacts_phone(&award, cx),
             MATRIX => self.award_matrix_phone(&award, cx),
+            MAP => self.award_map_phone(&award, cx),
             _ => self.award_totals_phone(&award, cx),
         };
         column()
@@ -631,6 +632,36 @@ impl Station {
     }
 
     // Matrix
+
+    fn award_map_phone(&mut self, award: &Award, cx: &mut Context<Self>) -> Div {
+        let map = self.award_globe(award, cx);
+        let view = self.award_view();
+        let (who, about) = self.award_map_words(award);
+        let chosen = self.chosen_on_award_map(award);
+        let line = entry("on the award map").child(two_lines(who, about));
+        let line = match chosen {
+            Some(key) => line
+                .child(more("Contacts"))
+                .on_click(Self::act(cx, move |s| s.open_award_thing(&key)))
+                .into_any_element(),
+            None => line.cursor_default().into_any_element(),
+        };
+        column()
+            .flex_1()
+            .min_h_0()
+            .child(self.award_choice_strips(award, &view, MAP, cx))
+            .child(
+                row()
+                    .flex_none()
+                    .flex_wrap()
+                    .px(px(20.0))
+                    .py(px(8.0))
+                    .gap(px(12.0))
+                    .children(crate::award_map::map_legend()),
+            )
+            .child(map)
+            .child(line)
+    }
 
     pub(super) fn award_matrix_phone(&self, award: &Award, cx: &mut Context<Self>) -> Div {
         let view = self.award_view();

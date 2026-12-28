@@ -8,6 +8,7 @@ mod at_station;
 mod atlas;
 mod award_grid;
 mod award_lists;
+mod award_map;
 mod award_marks;
 mod award_reports;
 mod awards;

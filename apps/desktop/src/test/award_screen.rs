@@ -8,7 +8,7 @@ use gpui::TestAppContext;
 use serde_json::{Value, json};
 
 use super::{Device, Running};
-use crate::award_lists::{CONTACTS, LIST, MATRIX, PART, PARTS, TOTALS};
+use crate::award_lists::{CONTACTS, LIST, MAP, MATRIX, PART, PARTS};
 use crate::award_marks::Mark;
 use crate::awards::{COUNTRIES, OWN, SHOWN, VIEW};
 use crate::station::{Screen, Station};
@@ -428,7 +428,7 @@ fn every_part_can_be_pressed(cx: &mut TestAppContext) {
         let mut app = Running::start(cx, device);
         app.fill();
         app.with_contacts();
-        for part in [TOTALS, LIST, CONTACTS, MATRIX] {
+        for &part in PARTS {
             app.press(60, |s| {
                 s.dialog = None;
                 s.show_award_part(part);
@@ -475,5 +475,38 @@ fn the_choices_say_how_many_lines_the_matrix_has(cx: &mut TestAppContext) {
             }
         }
         assert!(worked > 3, "{worked}");
+    });
+}
+
+#[gpui::test]
+fn the_map_shows_where_everything_is(cx: &mut TestAppContext) {
+    let mut app = Running::start(cx, Device::Computer);
+    app.with_contacts();
+    let state = app.dxcc(json!({"part": "Map", "lines": "Worked", "show": true}));
+    assert!(state["lines"][0]["place"][0].is_number(), "{state:#}");
+    app.look(|s| {
+        assert_eq!(s.option(PART), MAP);
+        s.set_option(SHOWN, "All");
+        let award = s.award("dxcc").unwrap();
+        let (places, nowhere) = s.award_places(&award);
+        assert_eq!(nowhere, 0);
+        assert!(places.len() > 330, "{}", places.len());
+        let germany = places.iter().find(|p| p.key == "230").unwrap();
+        assert_eq!(germany.contacts, 3);
+        assert!((germany.at.0 - 51.0).abs() < 1.5 && (germany.at.1 - 10.0).abs() < 1.5);
+        // What is worked lies over what is missing.
+        assert!(places[0].stage.is_none() && places.last().unwrap().stage.is_some());
+
+        assert_eq!(s.chosen_on_award_map(&award), None);
+        s.awards.look.on_map = Some("230".into());
+        assert!(s.award_map_words(&award).1.ends_with("3 contacts"));
+        assert_eq!(s.chosen_on_award_map(&award).as_deref(), Some("230"));
+        s.award_in_earth();
+        let file = s.propagation.map_file.take().unwrap();
+        let text = std::fs::read_to_string(file).unwrap();
+        assert!(text.contains("Germany") && !text.contains("Andorra"));
+        s.country_in_earth(203);
+        let file = s.propagation.map_file.take().unwrap();
+        assert!(std::fs::read_to_string(file).unwrap().contains("Andorra"));
     });
 }

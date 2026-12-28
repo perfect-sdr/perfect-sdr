@@ -820,6 +820,7 @@ impl Station {
                 ),
             ),
         ];
+        all.extend(self.sun_there((e.latitude, e.longitude)));
         for (name, day) in [("First day", e.start), ("Last day", e.end)] {
             all.extend(day.map(|d| (name, day_words(d))));
         }

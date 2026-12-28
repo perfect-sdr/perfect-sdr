@@ -168,6 +168,7 @@ impl Station {
         match self.phone.page {
             Page::ContactMap => &mut self.phone.contact_globe,
             Page::AirMap => &mut self.phone.air_globe,
+            Page::Award => &mut self.phone.award_globe,
             _ => &mut self.phone.satellite_globe,
         }
     }

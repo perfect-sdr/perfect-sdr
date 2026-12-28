@@ -219,7 +219,7 @@ impl Station {
             .child(country_file)
     }
 
-    fn award_card(&self, cx: &mut Context<Self>) -> Div {
+    fn award_card(&mut self, cx: &mut Context<Self>) -> Div {
         let Some(award) = self.open_award() else {
             return card().child(dim("Choose an award."));
         };

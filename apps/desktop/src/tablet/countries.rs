@@ -303,6 +303,7 @@ impl Station {
                     .child(headline(line.entity.name.clone()).flex_1().min_w_0())
                     .child(page),
             )
+            .child(self.place_buttons(line.entity.number, cx))
             .children(facts)
             .child(
                 row()

@@ -88,6 +88,7 @@ pub struct Phone {
     satellite_globe: Globe,
     contact_globe: Globe,
     air_globe: Globe,
+    award_globe: Globe,
     /// The page of the shortwave stations shows its filters and not the list.
     broadcast_filters: bool,
     /// The keys for a frequency lie over the page.

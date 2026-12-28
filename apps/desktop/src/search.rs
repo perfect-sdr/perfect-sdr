@@ -443,7 +443,7 @@ impl Station {
         }
 
         // Things to do that are only beside a list, in a menu or on a key.
-        let awards: [Extra; 6] = [
+        let awards: [Extra; 7] = [
             ("Table of countries", "Awards", "Awards tab", |s| {
                 s.set_option(crate::awards::VIEW, crate::awards::COUNTRIES);
                 s.show(Screen::Awards);
@@ -457,6 +457,9 @@ impl Station {
             }),
             ("Awards by band and mode", "Awards", "Award part", |s| {
                 s.show_award_part(crate::award_lists::MATRIX);
+            }),
+            ("Awards on the map", "Awards", "Award part", |s| {
+                s.show_award_part(crate::award_lists::MAP);
             }),
             (
                 "Countries that need a QSL card",

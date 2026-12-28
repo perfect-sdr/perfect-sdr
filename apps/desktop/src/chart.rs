@@ -154,7 +154,7 @@ fn read_moment(text: &str) -> Option<f64> {
 }
 
 /// Where the sun is at a place, in words.
-fn light_words(at: Point, time: f64) -> String {
+pub fn light_words(at: Point, time: f64) -> String {
     let day = sun::day(at, time);
     let hour = |t: f64| clock_at(t)[..5].to_string();
     match (day.rise, day.set) {

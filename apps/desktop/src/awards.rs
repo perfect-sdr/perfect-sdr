@@ -139,6 +139,10 @@ pub struct Look {
     pub thing: Option<String>,
     /// How the things and the contacts are sorted.
     pub sorts: [Sort; 2],
+    /// What was chosen on the map, and the award that the map showed last.
+    pub on_map: Option<String>,
+    pub map_of: String,
+    pub(crate) map_kept: RefCell<Option<crate::award_map::Kept>>,
     /// Ids of the contacts that are ticked.
     pub chosen: BTreeSet<String>,
     /// How far the wide tables are moved to the left: the totals and the matrix.

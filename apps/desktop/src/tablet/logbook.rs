@@ -1289,6 +1289,8 @@ impl Station {
         let mut deeds = Vec::new();
         if let Some(c) = one {
             let (call, page) = (c.call.clone(), c.call.clone());
+            let who = c.call.clone();
+            let ask = format!("Who is {who}");
             deeds.extend([
                 self.log_deed("edit", "Change", cx, |s, _| {
                     s.change_contact();
@@ -1302,6 +1304,9 @@ impl Station {
                         s.texts.insert("Search", format!("call=={call}"));
                     },
                 ),
+                self.log_deed("zoom", ask, cx, move |s, _| {
+                    s.look_up_here(&who);
+                }),
                 self.log_deed("own", "Open the page at QRZ.com", cx, move |s, _| {
                     s.open_qrz_page(&page);
                 }),

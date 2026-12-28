@@ -395,3 +395,36 @@ fn the_card_stands_beside_the_spots(cx: &mut TestAppContext) {
         Some("DL0XYZ")
     );
 }
+
+/// How far it is and what the sun does there, also before anybody has answered.
+#[gpui::test]
+fn the_card_knows_the_light_and_the_way(cx: &mut TestAppContext) {
+    let mut app = Running::start(cx, Device::Computer);
+    app.look(|s| {
+        s.texts.insert("Grid locator", "IO91".into());
+    });
+    app.wait(0.2);
+    app.look(|s| {
+        s.show(Screen::Awards);
+        s.set_option(crate::units::DISTANCES, "Miles");
+        s.look_up_here("DL0XYZ");
+    });
+    app.wait(0.2);
+    app.listen();
+    let heard = app.heard().into_iter().flat_map(|n| [n.name, n.value]);
+    let heard = heard.collect::<Vec<_>>().join("\n");
+    for text in [" mi, ", "Sunrise ", "by the sun", "Google Earth"] {
+        assert!(heard.contains(text), "{text}: {heard}");
+    }
+    app.look(|s| {
+        s.set_option(crate::units::DISTANCES, "km");
+        s.looked_up_in_earth();
+        let file = s.propagation.map_file.take().unwrap();
+        let text = std::fs::read_to_string(file).unwrap();
+        assert!(text.contains("DL0XYZ") && text.contains("The middle of the country"));
+        let place = s.facts_of("DL0XYZ").place.unwrap();
+        s.show_place(place);
+        assert_eq!(s.screen, Screen::Propagation);
+        assert_eq!(s.picked().unwrap().at, place);
+    });
+}

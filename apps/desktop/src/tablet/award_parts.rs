@@ -83,11 +83,12 @@ impl Station {
             .child(self.sheet_button("award files", Sheet::AwardFiles, files, cx))
     }
 
-    pub(super) fn award_part_shown(&self, award: &Award, cx: &mut Context<Self>) -> Div {
+    pub(super) fn award_part_shown(&mut self, award: &Award, cx: &mut Context<Self>) -> Div {
         match self.option(PART) {
             LIST => self.award_list_part(award, cx),
             CONTACTS => self.award_contacts_part(award, cx),
             MATRIX => self.award_matrix_part(award, cx),
+            MAP => self.award_map_part(award, cx),
             _ => self.award_totals_part(award, cx),
         }
     }
@@ -625,6 +626,46 @@ impl Station {
             .child(legend)
             .children(empty)
             .child(self.sideways(Wide::Matrix, need, table))
+    }
+
+    /// The places of what the list shows, and what is known of the one that was chosen.
+    fn award_map_part(&mut self, award: &Award, cx: &mut Context<Self>) -> Div {
+        let map = self.award_globe(award, cx);
+        let view = self.award_view();
+        let (who, about) = self.award_map_words(award);
+        let chosen = self.chosen_on_award_map(award);
+        let contacts = chosen.map(|key| {
+            chip("contacts on map", "Contacts", false)
+                .on_click(Self::act(cx, move |s| s.open_award_thing(&key)))
+        });
+        let earth = chip("award in earth", "Google Earth", false)
+            .on_click(Self::act(cx, Self::award_in_earth));
+        let below = row()
+            .flex_none()
+            .flex_wrap()
+            .gap(px(tight(12.0)))
+            .child(
+                column()
+                    .flex_1()
+                    .min_w(px(wide(180.0)))
+                    .child(bold(who))
+                    .child(dim(about)),
+            )
+            .children(contacts)
+            .child(earth);
+        let legend = row()
+            .flex_none()
+            .flex_wrap()
+            .gap(px(tight(14.0)))
+            .children(crate::award_map::map_legend());
+        column()
+            .flex_1()
+            .min_h_0()
+            .gap(px(tight(6.0)))
+            .child(self.award_list_head(award, &view, MAP, cx))
+            .child(legend)
+            .child(map.rounded(px(theme().radius)))
+            .child(below)
     }
 
     fn matrix_line(

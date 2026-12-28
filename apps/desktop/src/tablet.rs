@@ -115,7 +115,7 @@ pub struct Tablet {
     pub ahead: bool,
     /// The satellite that was followed before QO-100.
     before: Option<usize>,
-    globes: [Globe; 3],
+    globes: [Globe; 4],
     /// The map in the settings that finds the grid locator.
     place: Globe,
     /// When the wheel moved the page of the settings, which has a map on it.
@@ -246,6 +246,7 @@ impl Tablet {
         &mut self.globes[match screen {
             Screen::Logbook => 0,
             Screen::Propagation => 1,
+            Screen::Awards => 3,
             _ => 2,
         }]
     }

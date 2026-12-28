@@ -631,6 +631,11 @@ impl Station {
                     .into_any_element(),
             });
         }
+        content.push(self.deed_line("Look up", c.call.clone(), cx, |s| {
+            if let Some(c) = s.contacts.get(s.contact) {
+                s.look_up_here(&c.call.clone());
+            }
+        }));
         let facts = self.detail_part(crate::log_detail::OVERVIEW, area.0 - 2.0 * SIDES, cx);
         let facts = column()
             .flex_none()

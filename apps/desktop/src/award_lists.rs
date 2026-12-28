@@ -21,7 +21,8 @@ pub const TOTALS: &str = "Totals";
 pub const LIST: &str = "List";
 pub const CONTACTS: &str = "Contacts";
 pub const MATRIX: &str = "Matrix";
-pub const PARTS: &[&str] = &[TOTALS, LIST, CONTACTS, MATRIX];
+pub const MAP: &str = "Map";
+pub const PARTS: &[&str] = &[TOTALS, LIST, CONTACTS, MATRIX, MAP];
 
 /// Which contacts of each thing are listed.
 pub const EACH: &str = "Award contacts";
@@ -575,9 +576,9 @@ impl Station {
             let things = self.make_things(award, &filter, &view, &log);
             let count = |shown| {
                 let of = things.iter().filter(|t| belongs(shown, t.status, t.stage));
-                // The matrix has one line for what an award counts on each band.
+                // The matrix and the map have one line or place for what an award counts on each band.
                 let count = match part {
-                    MATRIX => of.map(|t| &t.key).collect::<HashSet<_>>().len(),
+                    MATRIX | MAP => of.map(|t| &t.key).collect::<HashSet<_>>().len(),
                     _ => of.count(),
                 };
                 (shown, count)
@@ -705,7 +706,7 @@ impl Station {
 pub const HELP: &[(&str, &str)] = &[
     (
         PART,
-        "Totals has a line for everything, for each kind of mode, for single modes and for each band. Click a number to see what is behind it. List shows countries, zones or whatever the award counts, Contacts the contacts for them, and Matrix all of it by mode and band.",
+        "Totals has a line for everything, for each kind of mode, for single modes and for each band. Click a number to see what is behind it. List shows countries, zones or whatever the award counts, Contacts the contacts for them, Matrix all of it by mode and band, and Map where all of it is.",
     ),
     (
         EACH,

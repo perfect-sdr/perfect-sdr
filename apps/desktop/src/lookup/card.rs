@@ -13,6 +13,7 @@ use crate::awards::bands;
 use crate::phone::log::joined;
 use crate::station::Station;
 use crate::theme::*;
+use crate::units;
 use crate::words::prelude::*;
 use crate::words::{raw, t};
 
@@ -207,6 +208,19 @@ impl Station {
                     .on_click(Self::act(cx, Self::turn_to_looked_up)),
             );
         }
+        if let Some(place) = facts.place {
+            first.push(button("map of looked up", "Map", false).on_click(Self::act(
+                cx,
+                move |s| {
+                    s.close_person_sheet();
+                    s.show_place(place);
+                },
+            )));
+            first.push(
+                button("earth of looked up", "Google Earth", false)
+                    .on_click(Self::act(cx, Self::looked_up_in_earth)),
+            );
+        }
         let person = facts.person.as_deref();
         if person.is_some_and(|p| !p.mail.is_empty()) {
             first.push(
@@ -386,12 +400,16 @@ impl Station {
         let mut way: Vec<Fact> = Vec::new();
         let about = if f.exact { "" } else { "About " };
         if let Some(short) = f.way {
-            let words = |w: Way| format!("{about}{:.0} km, {:.0}\u{b0}", w.km, w.bearing);
+            let words = |w: Way| format!("{about}{}, {:.0}\u{b0}", units::exactly(w.km), w.bearing);
             way.push(("Way", words(short).into(), None));
             way.push(("Long way", words(short.long()).into(), None));
         }
         if let Some(place) = f.place.filter(|_| f.exact) {
             way.push(("Coordinates", raw(place_words(place)), None));
+        }
+        if let Some(place) = f.place {
+            let sun = self.sun_there(place).into_iter();
+            way.extend(sun.map(|(name, words)| (name, words.into(), None)));
         }
         if let Some(number) = f.dxcc {
             way.push(("DXCC number", raw(number.to_string()), None));
