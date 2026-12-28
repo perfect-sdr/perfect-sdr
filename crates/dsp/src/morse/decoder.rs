@@ -15,6 +15,8 @@ use rustfft::{Fft, FftPlanner};
 use super::CODES;
 use crate::{AUDIO_RATE, CW_PITCH, Complex32, DecimatingFir, lowpass_taps};
 
+/// Tones further from [`CW_PITCH`] than this in Hz are not looked for.
+const REACH: f32 = 450.0;
 /// Rate at which the tone is looked at. That leaves 500 Hz to each side of [`CW_PITCH`].
 const RATE: usize = 1_000;
 /// The slowest and the fastest speed in words per minute, and how far two readers are apart.
@@ -29,7 +31,7 @@ const UNIT: usize = 6;
 /// what it reads.
 const LOOK: f32 = 4.0;
 const AHEAD: f32 = 0.8;
-/// Amplitude of the signal against the noise in a dot, below which nothing is read.
+/// Amplitude of the signal against the noise in a dot, below which nothing is read, unless something else is wished for.
 const LEAST: f32 = 3.0;
 /// Stronger signals are read as if they had this strength, so that a fading one is not lost.
 const MOST: f32 = 6.0;
@@ -55,6 +57,34 @@ const SIGNALS: [(&str, &str); 4] = [
     ("<HH>", "........"),
 ];
 
+/// How the sound is read.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Wish {
+    /// Only this speed in words per minute. `None` finds it out.
+    pub speed: Option<f32>,
+    /// How clear a signal has to be, 0 to 1. At 0 everything is written, noise too.
+    pub squelch: f32,
+    /// How far from the tuned frequency in Hz a tone may be.
+    pub reach: f32,
+}
+
+impl Default for Wish {
+    fn default() -> Self {
+        Self {
+            speed: None,
+            squelch: 0.5,
+            reach: REACH,
+        }
+    }
+}
+
+impl Wish {
+    /// As a factor for what is usual.
+    fn strictness(&self) -> f32 {
+        2.0 * self.squelch.clamp(0.0, 1.0)
+    }
+}
+
 /// What was read, and how it is sent.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Reading {
@@ -65,6 +95,8 @@ pub struct Reading {
     pub speed: Option<f32>,
     /// How far the tone is from the tuned frequency in Hz, while a signal is read.
     pub beside: Option<f32>,
+    /// Strength of the held tone in dB against the noise in 2500 Hz, while a signal is read.
+    pub snr: Option<f32>,
 }
 
 /// One point in the tree of all codes: the way there is made of dots and dashes.
@@ -209,6 +241,12 @@ struct Reader {
     look: usize,
     noise: f32,
     signal: f32,
+    /// How strong it is while the key is down for longer than the sound is smoothed.
+    top: f32,
+    /// The noise in the deepest part of the pauses, where nothing of the marks is left.
+    quiet: f32,
+    /// Amplitude against the noise from which on it is read.
+    least: f32,
     /// Steps already read; the last ones are kept.
     steps: VecDeque<Step>,
     first_step: u64,
@@ -221,7 +259,7 @@ struct Reader {
 
 impl Reader {
     /// Smooths the tone over so many seconds and begins at this sample.
-    fn new(speed: f32, smooth: f32, origin: u64, nodes: usize) -> Self {
+    fn new(speed: f32, smooth: f32, origin: u64, nodes: usize, wish: &Wish) -> Self {
         let dot = 1.2 / speed;
         let step = dot / UNIT as f32;
         let hop = step as f64 * RATE as f64;
@@ -263,6 +301,9 @@ impl Reader {
             look: steps(LOOK),
             noise: 0.0,
             signal: 0.0,
+            top: 0.0,
+            quiet: 0.0,
+            least: LEAST * wish.strictness(),
             steps: VecDeque::from([empty.clone()]),
             first_step: 0,
             silence: empty,
@@ -317,6 +358,7 @@ impl Reader {
         let at = |part: f32| sorted[((sorted.len() - 1) as f32 * part) as usize];
         self.noise = at(0.25) / 0.76;
         self.signal = at(0.97);
+        self.top = at(0.85);
         let loudest = self.signal;
         for _ in 0..6 {
             self.noise = self.noise.max(loudest * 0.03).max(1e-9);
@@ -333,6 +375,9 @@ impl Reader {
             if on_count > 1.0 {
                 self.signal = on / on_count;
             }
+            // A quarter of the noise is below this part of its strength.
+            let pauses = off_count / (off_count + on_count);
+            self.quiet = at(0.25 * pauses) / 0.76;
         }
         self.noise = self.noise.max(loudest * 0.03).max(1e-9);
     }
@@ -347,7 +392,15 @@ impl Reader {
     }
 
     fn is_signal(&self) -> bool {
-        self.strength() > LEAST
+        self.strength() > self.least
+    }
+
+    /// The same in dB, with the noise in 2500 Hz.
+    fn snr(&self) -> f32 {
+        let part: f32 = self.taps.iter().map(|t| t * t).sum::<f32>() * RATE as f32;
+        // Noise is a part of what is heard with the tone.
+        let ratio = (self.top / self.quiet.max(1e-9)).powi(2) / 2.0 - 1.0;
+        crate::power_db(ratio * part / 2_500.0)
     }
 
     /// Amplitude of the signal against the noise.
@@ -614,6 +667,7 @@ impl Tuner {
 
 /// Reads Morse code in the sound of a receiver in CW.
 pub struct Decoder {
+    wish: Wish,
     nodes: Vec<Node>,
     readers: Vec<Reader>,
     /// The reader whose speed fits best, and one that hears weaker signals at that speed: its text is shown.
@@ -680,10 +734,15 @@ impl Default for Decoder {
 
 impl Decoder {
     pub fn new() -> Self {
+        Self::with(Wish::default())
+    }
+
+    pub fn with(wish: Wish) -> Self {
         let nodes = tree();
         Self {
-            readers: readers(nodes.len()),
-            fine: fine_reader(SPEEDS.0, false, 0, nodes.len()),
+            readers: readers(nodes.len(), &wish),
+            fine: fine_reader(SPEEDS.0, false, 0, nodes.len(), &wish),
+            wish,
             is_strong: false,
             nodes,
             chosen: 0,
@@ -707,6 +766,28 @@ impl Decoder {
         }
     }
 
+    /// Reads in another way from now on. What was read stays.
+    pub fn set(&mut self, wish: Wish) {
+        if self.wish == wish {
+            return;
+        }
+        let is_only_strictness = Wish {
+            squelch: wish.squelch,
+            ..self.wish
+        } == wish;
+        self.wish = wish;
+        if is_only_strictness {
+            let least = LEAST * wish.strictness();
+            let readers = self.readers.iter_mut().chain([&mut self.fine]);
+            readers.for_each(|r| r.least = least);
+            return;
+        }
+        self.settle(f64::INFINITY);
+        self.space = true;
+        self.start_at(self.first + self.sound.len() as u64);
+        self.is_following = false;
+    }
+
     /// What was read so far.
     pub fn reading(&self) -> &Reading {
         &self.reading
@@ -726,7 +807,7 @@ impl Decoder {
             return;
         }
         // Reads what it has not looked at yet.
-        self.process(&vec![0.0; AUDIO_RATE as usize * 3 / 2]);
+        self.hear(&vec![Complex32::default(); RATE * 3 / 2]);
         self.settle(f64::INFINITY);
         self.break_line();
         self.tuner = Tuner::new();
@@ -756,9 +837,9 @@ impl Decoder {
         }
         self.began = self.first;
         self.settled = 0.0;
-        self.readers = readers(self.nodes.len());
+        self.readers = readers(self.nodes.len(), &self.wish);
         self.chosen = 0;
-        self.fine = fine_reader(SPEEDS.0, self.is_strong, 0, self.nodes.len());
+        self.fine = fine_reader(SPEEDS.0, self.is_strong, 0, self.nodes.len(), &self.wish);
     }
 
     /// Takes sound at [`AUDIO_RATE`], as the receiver has it before squelch and gain.
@@ -766,8 +847,13 @@ impl Decoder {
         let turned: Vec<Complex32> = sound.iter().map(|x| self.turn.next() * *x).collect();
         let mut slow = Vec::new();
         self.slow.process(&turned, &mut slow);
+        self.hear(&slow);
+    }
+
+    /// Takes a part of the band around the tone, at [`RATE`].
+    pub(super) fn hear(&mut self, slow: &[Complex32]) {
         for x in slow {
-            self.sound.push_back(x);
+            self.sound.push_back(*x);
             self.tuned.push_back(x * self.follow.next());
             let count = self.first + self.sound.len() as u64;
             if count.is_multiple_of(EVERY as u64) {
@@ -800,11 +886,12 @@ impl Decoder {
     }
 
     fn follow_tone(&mut self) {
-        let (mut tone, power) = self.tuner.strongest(-450.0, 450.0);
+        let reach = self.wish.reach.min(REACH);
+        let (mut tone, power) = self.tuner.strongest(-reach, reach);
         // Some beacons, such as the lower one of QO-100, never go off but send the pauses lower.
         let upper = self.tuner.strongest(tone + SHIFT - 8.0, tone + SHIFT + 8.0);
         let over_noise = power / self.tuner.noise();
-        let is_pause = over_noise > 100.0 && tone + SHIFT < 450.0 && upper.1 > 0.2 * power;
+        let is_pause = over_noise > 100.0 && tone + SHIFT < reach && upper.1 > 0.2 * power;
         if is_pause {
             tone = upper.0;
         }
@@ -852,7 +939,9 @@ impl Decoder {
         let best = (0..self.readers.len())
             .max_by(|a, b| self.readers[*a].gain.total_cmp(&self.readers[*b].gain))
             .unwrap_or(0);
-        let mut changed = self.readers[best].gain > self.readers[self.chosen].gain + 4.0;
+        // With a single speed it is the only one.
+        let mut changed = self.fine.speed != self.readers[self.chosen].speed;
+        changed |= self.readers[best].gain > self.readers[self.chosen].gain + 4.0;
         if changed {
             self.chosen = best;
         }
@@ -865,7 +954,7 @@ impl Decoder {
             // It reads again what is still known.
             let first = self.first - self.began;
             let speed = self.readers[self.chosen].speed;
-            self.fine = fine_reader(speed, self.is_strong, first, self.nodes.len());
+            self.fine = fine_reader(speed, self.is_strong, first, self.nodes.len(), &self.wish);
         }
     }
 
@@ -878,7 +967,7 @@ impl Decoder {
             let ends = signs[at..].iter().position(|s| s.ends_word);
             let end = ends.map_or(signs.len(), |i| at + i + 1);
             let gain: f32 = signs[at..end].iter().map(|s| s.gain).sum();
-            if goes_on || gain > DOUBT {
+            if goes_on || gain > DOUBT * self.wish.strictness() {
                 at = end;
             } else {
                 signs.drain(at..end);
@@ -908,6 +997,8 @@ impl Decoder {
             append(&mut text, &mut space, sign);
         }
         let is_read = !signs.is_empty();
+        // In a long pause the strength is not known any more.
+        let is_sent = (signs.last()).is_some_and(|s| s.to > self.now() - f64::from(AHEAD) - 1.0);
         self.reading = Reading {
             settled: self.text.len(),
             speed: match is_read {
@@ -915,21 +1006,29 @@ impl Decoder {
                 false => None,
             },
             beside: is_read.then_some(self.tone),
+            snr: match is_sent {
+                true => Some(self.fine.snr()),
+                false => self.reading.snr.filter(|_| is_read),
+            },
             text,
         };
     }
 }
 
-fn readers(nodes: usize) -> Vec<Reader> {
+fn readers(nodes: usize, wish: &Wish) -> Vec<Reader> {
+    if let Some(speed) = wish.speed {
+        let speed = speed.clamp(SPEEDS.0, SPEEDS.1);
+        return vec![Reader::new(speed, SMOOTH, 0, nodes, wish)];
+    }
     std::iter::successors(Some(SPEEDS.0), |s| Some(s * SPEED_STEP))
         .take_while(|s| *s <= SPEEDS.1)
-        .map(|s| Reader::new(s, SMOOTH, 0, nodes))
+        .map(|s| Reader::new(s, SMOOTH, 0, nodes, wish))
         .collect()
 }
 
-fn fine_reader(speed: f32, is_strong: bool, origin: u64, nodes: usize) -> Reader {
+fn fine_reader(speed: f32, is_strong: bool, origin: u64, nodes: usize, wish: &Wish) -> Reader {
     let part = if is_strong { 0.4 } else { 0.8 };
-    Reader::new(speed, part * 1.2 / speed, origin, nodes)
+    Reader::new(speed, part * 1.2 / speed, origin, nodes, wish)
 }
 
 fn append(text: &mut String, space: &mut bool, sign: &Sign) {
@@ -1126,6 +1225,114 @@ mod tests {
         assert_eq!(decoder.reading().text, "TEST DE Q1ABC\nQRZ DE Q2XYZ");
         decoder.clear();
         assert_eq!(decoder.reading().text, "");
+    }
+
+    #[test]
+    fn measures_the_strength_of_the_tone() {
+        // 500 Hz are a fifth of the 2500 Hz that count.
+        for over_noise in [3.0, 10.0, 17.0] {
+            let reading = {
+                let all = [silence(1.0), key(TEXT, 20.0)].concat();
+                read(&sound(&all, 700.0, over_noise, 9)).reading().clone()
+            };
+            let snr = reading.snr.unwrap() + 7.0;
+            assert!((snr - over_noise).abs() < 2.5, "{over_noise} {snr}");
+        }
+    }
+
+    fn read_as(wish: Wish, sound: &[f32]) -> Reading {
+        let mut decoder = Decoder::with(wish);
+        sound.chunks(960).for_each(|block| decoder.process(block));
+        decoder.reading().clone()
+    }
+
+    #[test]
+    fn stays_at_a_speed() {
+        let locked = |speed| Wish {
+            speed: Some(speed),
+            ..Default::default()
+        };
+        let all = [key(TEXT, 25.0), silence(3.0)].concat();
+        let sound = sound(&all, 700.0, 15.0, 21);
+        let right = read_as(locked(25.0), &sound);
+        assert_eq!(right.text, TEXT);
+        let wrong = read_as(locked(8.0), &sound);
+        assert!(mistakes(&wrong.text, TEXT) > 30, "{wrong:?}");
+        // Another wish while it reads keeps the text.
+        let mut decoder = read(&sound);
+        decoder.set(locked(12.0));
+        assert_eq!(decoder.reading().text.trim(), TEXT);
+    }
+
+    #[test]
+    fn squelch_decides_what_is_noise() {
+        let open = Wish {
+            squelch: 0.0,
+            ..Default::default()
+        };
+        let closed = Wish {
+            squelch: 1.0,
+            ..Default::default()
+        };
+        let lost = sound(&key(TEXT, 20.0), 700.0, -2.0, 5);
+        let usual = read_as(Wish::default(), &lost).text;
+        assert!(read_as(open, &lost).text.len() > usual.len(), "{usual}");
+        let weak = sound(&key(TEXT, 20.0), 700.0, 2.0, 5);
+        assert!(read_as(closed, &weak).text.len() < 5);
+        let strong = sound(&key(TEXT, 20.0), 700.0, 20.0, 5);
+        assert!(read_as(closed, &strong).text.len() > 60);
+    }
+
+    #[test]
+    fn looks_only_as_far_as_wished() {
+        let near = sound(&key("TEST DE Q1ABC", 20.0), 710.0, 15.0, 3);
+        let far = sound(&key("QRZ QRZ QRZ DE Q2XYZ", 22.0), 900.0, 25.0, 4);
+        let end = near.len().min(far.len());
+        let both: Vec<f32> = (near.iter().zip(&far)).map(|(a, b)| a + b).collect();
+        let wish = Wish {
+            reach: 40.0,
+            ..Default::default()
+        };
+        let all = [
+            both,
+            near[end..].to_vec(),
+            sound(&silence(3.0), 700.0, 15.0, 6),
+        ]
+        .concat();
+        let text = read_as(wish, &all).text;
+        assert!(mistakes(&text, "TEST DE Q1ABC") < 2, "{text}");
+    }
+
+    /// What can be chosen for the key still has to be read on the other side.
+    #[test]
+    fn reads_every_style() {
+        use super::super::{Style, key_with};
+        let even = Style::new(20.0);
+        for style in [
+            Style {
+                spacing: 12.0,
+                ..even
+            },
+            Style {
+                weight: 58.0,
+                ..even
+            },
+            Style {
+                weight: 42.0,
+                ..even
+            },
+            Style {
+                first_ms: 30.0,
+                compensation_ms: 8.0,
+                ..even
+            },
+            Style::new(48.0),
+        ] {
+            let reading = copy(&key_with(TEXT, &style), 700.0, 20.0);
+            let letters = |text: &str| text.replace(' ', "");
+            let wrong = mistakes(&letters(&reading.text), &letters(TEXT));
+            assert!(wrong <= 1, "{style:?} {reading:?}");
+        }
     }
 
     #[test]

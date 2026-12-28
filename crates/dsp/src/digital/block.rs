@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: MPL-2.0
 
-//! Olivia and Contestia: blocks of characters, each of which is spread over all tones of its block. Made from "The Draft
-//! Specification For The Olivia HF Transmission System" by SP9VRC. What Contestia does differently was measured.
+//! Olivia, Contestia and RTTYM: blocks of characters, each of which is spread over all tones of its block. Made from "The
+//! Draft Specification For The Olivia HF Transmission System" by SP9VRC. What Contestia does differently was measured, and
+//! RTTYM is made from the table that compares the three in "Contestia and RTTYM" by F6CTE and checked with recordings.
 
 use num_complex::Complex32;
 
 use super::Decode;
 use super::front::{FINE, PHASES, Tones};
 use super::mfsk::Mfsk;
+use super::rtty::{FIGURES, LETTERS, TO_FIGURES};
 
 /// Blocks before the one with which a signal was recognized that are still read.
 const EARLIER: usize = 2;
@@ -24,6 +26,8 @@ pub(super) struct Rules {
     /// How well a block fits that is surely none, and one that surely is, from 0 to 1. In noise the best of all places
     /// reaches up to 0.17 with 64 symbols and 0.3 with 32.
     pub limits: (f32, f32),
+    /// How much a new block counts against the ones before, when the place of the signal is looked for.
+    pub newest: f32,
 }
 
 pub(super) const OLIVIA: Rules = Rules {
@@ -31,6 +35,7 @@ pub(super) const OLIVIA: Rules = Rules {
     scramble: 0xE257_E6D0_2915_74EC,
     shift: 13,
     limits: (0.13, 0.35),
+    newest: 0.3,
 };
 
 /// The upper bit in the number of the Walsh function is its sign.
@@ -39,6 +44,17 @@ pub(super) const CONTESTIA: Rules = Rules {
     scramble: 0xEDB8_8320,
     shift: 5,
     limits: (0.26, 0.46),
+    newest: 0.3,
+};
+
+/// Blocks are short, so more of them have to agree.
+pub(super) const RTTYM: Rules = Rules {
+    length: 16,
+    // The end of the number that Contestia has.
+    scramble: 0x8320,
+    shift: 5,
+    limits: (0.42, 0.62),
+    newest: 0.15,
 };
 
 impl Rules {
@@ -110,6 +126,8 @@ pub(super) struct Blocks {
     /// Steps until a block is read, in case a better beginning comes meanwhile.
     due: Option<usize>,
     is_on: bool,
+    /// The characters of RTTYM are those of a teletype.
+    is_figures: bool,
 }
 
 impl Blocks {
@@ -137,6 +155,7 @@ impl Blocks {
             since: 0,
             due: None,
             is_on: false,
+            is_figures: false,
         }
     }
 
@@ -199,7 +218,7 @@ impl Decode for Blocks {
                 }
                 let (fit, _) = Self::read(past, rules, bits, end);
                 let score = &mut self.scores[place * slots + slot];
-                *score += 0.3 * (fit - *score);
+                *score += rules.newest * (fit - *score);
                 if *score > self.scores[here] {
                     here = place * slots + slot;
                 }
@@ -230,7 +249,13 @@ impl Decode for Blocks {
                         let (fit, letters) = Self::read(past, rules, bits, end);
                         // After the end there is only noise.
                         if fit > 0.75 * rules.limits.0 + 0.25 * rules.limits.1 {
-                            letters.into_iter().for_each(|l| put(l, rules.length, text));
+                            let is_figures = &mut self.is_figures;
+                            for letter in letters {
+                                match rules.length {
+                                    16 => teletype(letter, is_figures, text),
+                                    length => put(letter, length, text),
+                                }
+                            }
                         }
                     }
                 }
@@ -276,5 +301,25 @@ fn put(letter: u8, length: usize, text: &mut String) {
             61 => Some('\u{8}'),
             _ => Some((letter + 32) as char),
         });
+    }
+}
+
+/// In RTTYM the change to letters is this code, and the one that a teletype has for it fills blocks that are not full.
+pub(super) const RTTYM_LETTERS: u8 = 0;
+pub(super) const RTTYM_IDLE: u8 = 31;
+
+/// Writes a character of RTTYM.
+fn teletype(code: u8, is_figures: &mut bool, text: &mut String) {
+    match code {
+        TO_FIGURES => *is_figures = true,
+        RTTYM_LETTERS => *is_figures = false,
+        RTTYM_IDLE => {}
+        code => {
+            let list = if *is_figures { FIGURES } else { LETTERS };
+            let letter = list[usize::from(code)];
+            text.extend((letter > 7).then_some(char::from(letter)));
+            // As with a teletype.
+            *is_figures &= letter != b' ';
+        }
     }
 }

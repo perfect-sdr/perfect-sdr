@@ -6,7 +6,7 @@ use num_complex::Complex32;
 
 use super::front::Tuner;
 
-/// Points of a column, of which a sender uses 14.
+/// Points of a column, of which a sender uses 14 or fewer.
 pub const ROWS: usize = 28;
 /// Columns that are kept.
 pub(super) const COLUMNS: usize = 1_200;
@@ -21,6 +21,28 @@ pub(super) enum Way {
     Carrier,
     /// The frequency is so much higher for white points, in Hz.
     Shift(f64),
+    /// As the Siemens Hell 80: nine rows, and black is 300 Hz above white. From "Hell Formats" by ZL1BPU and the page about
+    /// the machine at hellschreiber.com.
+    Machine,
+}
+
+impl Way {
+    /// From black to white in Hz, if the frequency changes.
+    pub fn shift(self) -> Option<f64> {
+        match self {
+            Self::Carrier => None,
+            Self::Shift(shift) => Some(shift),
+            Self::Machine => Some(-300.0),
+        }
+    }
+
+    /// Points that are sent for a column.
+    pub fn rows(self) -> usize {
+        match self {
+            Self::Machine => HEIGHT + 2,
+            _ => HEIGHT,
+        }
+    }
 }
 
 /// One column, the lowest point first, from white (0) to black (255).
@@ -46,9 +68,9 @@ impl Hell {
     pub fn new(from: f64, hz: f64, speed: f64, way: Way) -> Self {
         let rate = speed * ROWS as f64;
         // A point takes two of our rows.
-        let half = match way {
-            Way::Carrier => 0.55 * rate / 2.0,
-            Way::Shift(shift) => 0.4 * rate / 2.0 + shift / 2.0,
+        let half = match way.shift() {
+            None => 0.55 * rate / 2.0,
+            Some(shift) => 0.4 * rate / 2.0 + shift.abs() / 2.0,
         };
         Self {
             speed,
@@ -71,9 +93,9 @@ impl Hell {
             let level = x.norm();
             let speed = if level > self.top { 0.2 } else { 0.0005 };
             self.top += speed * (level - self.top);
-            let black = match self.way {
-                Way::Carrier => (level / self.top.max(1e-9) - 0.15) / 0.7,
-                Way::Shift(shift) => {
+            let black = match self.way.shift() {
+                None => (level / self.top.max(1e-9) - 0.15) / 0.7,
+                Some(shift) => {
                     let turn = (x * self.last.conj()).arg() / std::f32::consts::TAU;
                     let hz = turn * (self.speed * ROWS as f64) as f32;
                     0.5 - hz / shift as f32
@@ -173,15 +195,18 @@ const FONT: [[u8; 5]; 64] = [
     [0x40, 0x40, 0x40, 0x40, 0x40],
 ];
 
-/// The points of a text in the order in which they are sent. There are [`HEIGHT`] rows in every column.
-pub(super) fn points(text: &str) -> Vec<bool> {
+/// The points of a text in the order in which they are sent, with so many rows in every column.
+pub(super) fn points(text: &str, rows: usize) -> Vec<bool> {
+    let edge = (rows - HEIGHT) / 2;
     let mut points = Vec::new();
     for c in text.chars() {
         let place = (c.to_ascii_uppercase() as usize).wrapping_sub(0x20);
         let letter = FONT.get(place).unwrap_or(&FONT[0]);
         for column in 0..WIDE {
             let bits = letter.get(column).copied().unwrap_or(0);
-            points.extend((0..HEIGHT).rev().map(|row| bits >> row & 1 == 1));
+            // White above and below, if there is room.
+            let bits = u16::from(bits) << edge;
+            points.extend((0..rows).rev().map(|row| bits >> row & 1 == 1));
         }
     }
     points

@@ -23,6 +23,8 @@ pub(crate) struct Tuner {
     place: f64,
     stride: f64,
     from: f64,
+    /// Samples of the input by which the output is late.
+    late: f64,
 }
 
 impl Tuner {
@@ -32,6 +34,7 @@ impl Tuner {
         let fastest = (from / (8.0 * half as f64).max(rate)).floor().max(1.0);
         let decimation = fastest as usize;
         let taps = lowpass_taps(from as f32, half * 1.25, (half * 0.5).max(12.0));
+        let late = (taps.len() / 2 + 2 * decimation) as f64;
         let mut tuner = Self {
             now: Complex32::new(1.0, 0.0),
             step: Complex32::default(),
@@ -41,6 +44,7 @@ impl Tuner {
             place: 0.0,
             stride: from / decimation as f64 / rate,
             from,
+            late,
         };
         tuner.tune(hz);
         tuner
@@ -56,6 +60,11 @@ impl Tuner {
         tuner.fir = DecimatingFir::new(lowpass_taps(from as f32, rate / 2.0, edge), decimation);
         tuner.stride = 1.0;
         tuner
+    }
+
+    /// By how many samples of the input the output is late, for one that was made with [`Self::new`].
+    pub fn delay(&self) -> f64 {
+        self.late
     }
 
     pub fn tune(&mut self, hz: f64) {
@@ -137,6 +146,11 @@ impl Tones {
             row: vec![0.0; size],
             window,
         }
+    }
+
+    /// By how many samples of the input the rows are late.
+    pub fn delay(&self) -> f64 {
+        self.tuner.delay()
     }
 
     /// Place of the frequency that was tuned to.

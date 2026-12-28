@@ -7,11 +7,47 @@ use std::f64::consts::TAU;
 use super::{BLACK, Colors, LEADER, Mode, SYNC, Scan, WHITE};
 use crate::AUDIO_RATE;
 
-/// The header and the picture as sound at [`AUDIO_RATE`], never louder than 0.5. There are three bytes per point, red
-/// first, in the size of this mode; `None` if they are not as many.
+/// What a sender is like.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Sending {
+    /// How much faster than it should its clock runs, as a part of one. A sound card that is too fast is corrected by
+    /// sending as if it were too slow, see [`Sending::through`].
+    pub clock: f64,
+    /// By how many Hz all tones are wrong.
+    pub offset: f64,
+}
+
+impl Sending {
+    /// For a sound card whose clock is too fast by so many parts per million.
+    pub fn through(ppm: f64) -> Self {
+        let fast = ppm * 1e-6;
+        Self {
+            clock: -fast / (1.0 + fast),
+            offset: 0.0,
+        }
+    }
+
+    /// The header and the picture as sound at [`AUDIO_RATE`], never louder than 0.5. There are three bytes per point,
+    /// red first, in the size of this mode; `None` if they are not as many.
+    pub fn picture(self, mode: Mode, pixels: &[u8]) -> Option<Vec<f32>> {
+        let (width, height) = mode.size();
+        let fits = pixels.len() == width * height * 3;
+        fits.then(|| sound_with(mode, pixels, self.clock, self.offset))
+    }
+
+    /// A callsign as tones, to follow a picture. Empty if there is none.
+    pub fn call(self, call: &str) -> Vec<f32> {
+        let mut tones = Tones(Vec::new());
+        for (tone, length) in super::ident::tones(call) {
+            tones.add(tone, length);
+        }
+        tones.sound(self.clock, self.offset)
+    }
+}
+
+/// The header and the picture as sound, see [`Sending::picture`].
 pub fn sound(mode: Mode, pixels: &[u8]) -> Option<Vec<f32>> {
-    let (width, height) = mode.size();
-    (pixels.len() == width * height * 3).then(|| sound_with(mode, pixels, 0.0, 0.0))
+    Sending::default().picture(mode, pixels)
 }
 
 /// Tones one after the other, in Hz, each with the time in ms at which it ends.
@@ -24,6 +60,20 @@ impl Tones {
 
     fn add(&mut self, tone: f64, length: f64) {
         self.0.push((tone, self.end() + length));
+    }
+
+    fn sound(self, clock: f64, offset: f64) -> Vec<f32> {
+        let step = 1000.0 * (1.0 + clock) / AUDIO_RATE as f64;
+        let (mut sound, mut phase, mut time) = (Vec::new(), 0.0f64, 0.0);
+        for (tone, end) in self.0 {
+            while time < end {
+                sound.push(0.5 * phase.sin() as f32);
+                // The part of the next step that belongs to this tone is good enough as a whole.
+                phase = (phase + TAU * (tone + offset) / AUDIO_RATE as f64) % TAU;
+                time += step;
+            }
+        }
+        sound
     }
 }
 
@@ -114,18 +164,7 @@ pub fn sound_with(mode: Mode, pixels: &[u8], clock: f64, offset: f64) -> Vec<f32
             tones.add(BLACK, rest);
         }
     }
-
-    let step = 1000.0 * (1.0 + clock) / AUDIO_RATE as f64;
-    let (mut sound, mut phase, mut time) = (Vec::new(), 0.0f64, 0.0);
-    for (tone, end) in tones.0 {
-        while time < end {
-            sound.push(0.5 * phase.sin() as f32);
-            // The part of the next step that belongs to this tone is good enough as a whole.
-            phase = (phase + TAU * (tone + offset) / AUDIO_RATE as f64) % TAU;
-            time += step;
-        }
-    }
-    sound
+    tones.sound(clock, offset)
 }
 
 #[cfg(test)]
@@ -146,5 +185,21 @@ mod tests {
         let got: Vec<_> = got.collect();
         assert_eq!((got.len(), got[0].mode), (1, mode));
         assert!(super::sound(mode, &sent[3..]).is_none());
+    }
+
+    #[test]
+    fn the_clock_of_a_sound_card_is_corrected() {
+        let mode = Mode::Robot36;
+        let plain = sound(mode, &picture(mode)).unwrap();
+        let slower = Sending::through(500.0).picture(mode, &picture(mode));
+        // More samples take the right time in a card that plays them too fast.
+        let longer = slower.unwrap().len() as f64 / plain.len() as f64;
+        assert!((longer - 1.0005).abs() < 1e-6, "{longer}");
+        let mut heard = Sending::through(500.0)
+            .picture(mode, &picture(mode))
+            .unwrap();
+        heard.extend(vec![0.0; 48_000]);
+        let got = Decoder::new().process(&heard).remove(0);
+        assert!((got.slant - 500.0).abs() < 25.0, "{}", got.slant);
     }
 }

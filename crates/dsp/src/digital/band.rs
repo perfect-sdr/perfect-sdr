@@ -2,30 +2,27 @@
 
 //! Reads all signals of one mode that are in the band at the same time.
 
-use std::f32::consts::TAU;
-use std::sync::Arc;
-
 use num_complex::Complex32;
-use rustfft::{Fft, FftPlanner};
 
+use super::places::Places;
 use super::receiver::Receiver;
 use super::{Kind, Mode, RATE};
 
-/// Points of the spectrum in which signals are looked for: 5.9 Hz each.
-const SIZE: usize = 8_192;
 /// Only this part of the band is looked at, in Hz to each side. The rest has the edge of a filter.
 pub const REACH: f64 = 20_000.0;
-/// A signal is so much stronger than the band around it, as a power.
-const CLEAR: f32 = 4.0;
 
 /// A signal in the band.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Station {
     /// Stays the same as long as the signal is there.
     pub number: u64,
     pub hz: f64,
     pub text: String,
     pub quality: f32,
+    /// As in [`super::Reading`].
+    pub snr: Option<f32>,
+    pub imd: Option<f32>,
+    pub speed: Option<f32>,
 }
 
 struct Heard {
@@ -40,11 +37,8 @@ struct Heard {
 pub struct Band {
     mode: Mode,
     is_reversed: bool,
-    fft: Arc<dyn Fft<f32>>,
-    window: Vec<f32>,
-    waiting: Vec<Complex32>,
-    powers: Vec<f32>,
-    spectra: usize,
+    squelch: f32,
+    places: Places,
     heard: Vec<Heard>,
     next: u64,
 }
@@ -54,13 +48,8 @@ impl Band {
         Self {
             mode,
             is_reversed,
-            fft: FftPlanner::new().plan_fft_forward(SIZE),
-            window: (0..SIZE)
-                .map(|i| 0.5 - 0.5 * (TAU * i as f32 / SIZE as f32).cos())
-                .collect(),
-            waiting: Vec::new(),
-            powers: vec![0.0; SIZE],
-            spectra: 0,
+            squelch: 0.5,
+            places: Places::new(mode),
             heard: Vec::new(),
             next: 0,
         }
@@ -83,9 +72,7 @@ impl Band {
             heard.receiver.move_to(heard.hz);
         }
         self.heard.retain(|h| h.hz.abs() < REACH);
-        self.powers.fill(0.0);
-        self.waiting.clear();
-        self.spectra = 0;
+        self.places.move_by(hz);
     }
 
     /// All that were read, the lowest first.
@@ -99,6 +86,9 @@ impl Band {
                     hz: reading.found.unwrap_or(h.hz),
                     text: reading.text.clone(),
                     quality: reading.quality,
+                    snr: reading.snr,
+                    imd: reading.imd,
+                    speed: reading.speed,
                 }
             })
             .collect();
@@ -127,74 +117,27 @@ impl Band {
             let patience = if h.was_read { 60 } else { patience };
             h.silent < patience * RATE as usize
         });
-        self.waiting.extend_from_slice(input);
-        while self.waiting.len() >= SIZE {
-            let mut block: Vec<Complex32> = (self.waiting.iter().zip(&self.window))
-                .map(|(x, w)| x * w)
-                .collect();
-            self.fft.process(&mut block);
-            for (i, power) in self.powers.iter_mut().enumerate() {
-                *power += block[(i + SIZE / 2) % SIZE].norm_sqr();
-            }
-            self.waiting.drain(..SIZE);
-            self.spectra += 1;
-            if self.spectra == 9 {
-                self.look();
-                self.powers.fill(0.0);
-                self.spectra = 0;
-            }
+        if let Some(places) = self.places.process(input) {
+            self.read(places);
         }
     }
 
-    /// Looks for signals that are not read yet.
-    fn look(&mut self) {
-        let place = f64::from(RATE) / SIZE as f64;
-        let width = ((self.mode.width() / place) as usize).max(3) | 1;
-        let sums: Vec<f64> = std::iter::once(0.0)
-            .chain(self.powers.iter().scan(0.0, |sum, p| {
-                *sum += f64::from(*p);
-                Some(*sum)
-            }))
-            .collect();
-        let mean = |middle: usize, width: usize| {
-            let from = middle.saturating_sub(width / 2);
-            let to = (from + width).min(SIZE);
-            ((sums[to] - sums[from]) / (to - from) as f64) as f32
-        };
-        let edge = ((REACH / place) as usize).min(SIZE / 2 - width);
-        let places = SIZE / 2 - edge..SIZE / 2 + edge;
-        let score: Vec<f32> = match self.mode.kind() {
-            // Both tones have to be there.
-            Kind::Rtty { baud, shift } => {
-                let half = (shift / 2.0 / place).round() as usize;
-                let own = ((baud / place) as usize).max(3) | 1;
-                let tone = |i: usize| mean(i - half, own).min(mean(i + half, own));
-                places.clone().map(tone).collect()
-            }
-            _ => places.clone().map(|i| mean(i, width)).collect(),
-        };
-        let mut sorted = self.powers[places.clone()].to_vec();
-        sorted.sort_unstable_by(f32::total_cmp);
-        // Also in a full band a fifth of it is free.
-        let noise = sorted[sorted.len() / 5].max(1e-20) * 1.35;
-        let mut found: Vec<usize> = (0..score.len())
-            .filter(|i| {
-                let near = i.saturating_sub(width / 2)..(i + width / 2 + 1).min(score.len());
-                score[*i] > CLEAR * noise && score[near].iter().all(|s| *s <= score[*i])
-            })
-            .collect();
-        found.sort_by(|a, b| score[*b].total_cmp(&score[*a]));
-        // A strong signal has weak edges far around it, and they look like signals of their own.
-        let strong: Vec<usize> = found.iter().take(8).copied().collect();
-        found.retain(|i| {
-            strong.iter().all(|s| {
-                let far = s.abs_diff(*i) as f32 / width as f32;
-                let part = 10f32.powf(-(2.0 + far / 2.0).min(5.0));
-                s == i || score[*i] > part * score[*s]
-            })
-        });
-        for i in found {
-            let hz = ((i + places.start) as f64 - SIZE as f64 / 2.0) * place;
+    /// Where something is sent in the band, also if it is not read, the lowest first.
+    pub fn places(&self) -> Vec<f64> {
+        self.places.seen()
+    }
+
+    /// From this quality on the text of a signal is written, 0 to 1.
+    pub fn set_squelch(&mut self, squelch: f32) {
+        self.squelch = squelch;
+        for heard in &mut self.heard {
+            heard.receiver.set(true, squelch);
+        }
+    }
+
+    /// Begins to read signals that are not read yet, the strongest first.
+    fn read(&mut self, places: Vec<f64>) {
+        for hz in places {
             let is_known = self.heard.iter().any(|h| {
                 let there = h.receiver.reading().found.unwrap_or(h.hz);
                 (there - hz).abs() < 0.6 * self.mode.width()
@@ -202,9 +145,11 @@ impl Band {
             if is_known || self.heard.len() >= self.most() {
                 continue;
             }
+            let mut receiver = Receiver::new(self.mode, hz, self.is_reversed);
+            receiver.set(true, self.squelch);
             self.heard.push(Heard {
                 number: self.next,
-                receiver: Receiver::new(self.mode, hz, self.is_reversed),
+                receiver,
                 hz,
                 silent: 0,
                 was_read: false,

@@ -6,11 +6,13 @@ use std::collections::VecDeque;
 
 use num_complex::Complex32;
 
-use super::Decode;
 use super::front::Tuner;
+use super::{Decode, Tuning};
 
 /// Samples per second after the tuner.
 const SLOW: f64 = 2_000.0;
+/// Samples that are shown to somebody who tunes, three bits.
+const SHOWN: usize = 128;
 
 pub(super) const LETTERS: &[u8; 32] = b"\0E\nA SIU\rDRJNFCKTZLWHYPQOBG\0MXV\0";
 /// The signs of ITA2. American machines have the apostrophe in the place of the bell, so it is in both.
@@ -56,6 +58,11 @@ impl Tone {
         level
     }
 
+    /// What its filter gives out now, as a tone that goes up and down.
+    fn swing(&self) -> f32 {
+        (self.sum * self.now.conj()).re
+    }
+
     fn correct(&mut self) {
         self.now /= self.now.norm();
         self.sum = self.past.iter().sum();
@@ -80,6 +87,7 @@ pub(super) struct Rtty {
     clear: f32,
     /// How many letters end as they should.
     ends: f32,
+    swings: VecDeque<Complex32>,
 }
 
 impl Rtty {
@@ -101,6 +109,7 @@ impl Rtty {
             is_figures: false,
             clear: 0.5,
             ends: 0.0,
+            swings: VecDeque::new(),
         }
     }
 
@@ -147,6 +156,11 @@ impl Decode for Rtty {
         self.tuner.process(input, &mut slow);
         for x in &slow {
             let (mark, space) = (self.mark.push(*x), self.space.push(*x));
+            if self.swings.len() == SHOWN {
+                self.swings.pop_front();
+            }
+            self.swings
+                .push_back(Complex32::new(self.mark.swing(), self.space.swing()));
             let weak = mark.min(space);
             self.noise += (if weak < self.noise { 0.01 } else { 0.001 }) * (weak - self.noise);
             // Each tone is compared with its own strength, because one of them often fades alone.
@@ -178,5 +192,15 @@ impl Decode for Rtty {
 
     fn found(&self) -> f64 {
         self.hz
+    }
+
+    fn power(&self) -> f32 {
+        let of = |tone: &Tone| (tone.top - self.noise).max(1e-9).powi(2);
+        of(&self.mark) + of(&self.space)
+    }
+
+    fn tuning(&self) -> Tuning {
+        let top = self.mark.top.max(self.space.top).max(1e-9);
+        Tuning::Tones(self.swings.iter().map(|x| x / top).collect())
     }
 }

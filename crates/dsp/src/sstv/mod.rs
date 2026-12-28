@@ -8,18 +8,25 @@
 
 mod decoder;
 mod header;
+mod ident;
 mod line;
 mod make;
+mod past;
 pub mod test_signal;
 
 pub use decoder::{Decoder, Picture};
-pub use make::sound;
+pub use make::{Sending, sound};
+pub use past::{ByHand, Past, lit, moved};
 
 /// Tones in Hz.
 const SYNC: f64 = 1200.0;
 const BLACK: f64 = 1500.0;
 const LEADER: f64 = 1900.0;
 const WHITE: f64 = 2300.0;
+
+/// The first rows of a picture were meant for a scale of grays with the callsign in it. Some receivers cut them off, see the
+/// "SSTV Handbook" by Martin Bruchanov, OK2MNM, chapter 4.
+pub const HEADER_ROWS: usize = 16;
 
 /// How a picture is sent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -145,6 +152,13 @@ impl Mode {
     pub fn seconds(self) -> f64 {
         let timing = self.timing();
         (timing.before + timing.line * timing.lines() as f64) / 1e3
+    }
+
+    /// The time between two points of a picture, as a part of a million of the time of all its lines. A row that is moved
+    /// by one point from the first to the last is a clock that is wrong by so much.
+    pub fn ppm_per_point(self) -> f64 {
+        let timing = self.timing();
+        1e6 * timing.point() / (timing.line * timing.lines() as f64)
     }
 
     fn from_code(code: u8) -> Option<Self> {

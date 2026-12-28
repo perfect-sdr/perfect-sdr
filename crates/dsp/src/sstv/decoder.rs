@@ -6,7 +6,9 @@ use std::sync::Arc;
 use num_complex::Complex32;
 
 use super::header::{REACH, Search};
+use super::ident;
 use super::line::{Course, MIDDLE, Pulse, RATE, frequency, power, pulse, samples, slip};
+use super::past::{ByHand, Past};
 use super::{BLACK, Colors, Mode, SYNC, Scan, Timing, WHITE};
 use crate::{AUDIO_RATE, DecimatingFir, lowpass_taps};
 
@@ -37,6 +39,8 @@ pub struct Picture {
     pub slant: f32,
     /// Strength of the signal compared to noise in dB, as far as the pulses tell.
     pub quality: f32,
+    /// Where its first line would begin without what a mode has before it, in samples since the decoder began.
+    pub start: f64,
 }
 
 /// Receives pictures out of sound at [`AUDIO_RATE`], one after the other.
@@ -52,6 +56,10 @@ pub struct Decoder {
     wanted: Option<Mode>,
     reception: Option<Reception>,
     last: Option<Picture>,
+    past: Past,
+    /// Looks for the callsign after the last picture, and what it has found.
+    calls: Option<ident::Search>,
+    call: Option<String>,
 }
 
 impl Default for Decoder {
@@ -77,7 +85,20 @@ impl Decoder {
             wanted: None,
             reception: None,
             last: None,
+            past: Past::default(),
+            calls: None,
+            call: None,
         }
+    }
+
+    /// The last minutes, to read a picture in them once more.
+    pub fn past(&self) -> &Past {
+        &self.past
+    }
+
+    /// The callsign that was sent as tones after the last picture, once.
+    pub fn take_call(&mut self) -> Option<String> {
+        self.call.take()
     }
 
     /// The mode of pictures whose header was missed; `None` finds it out. A header that is heard always counts more.
@@ -127,7 +148,9 @@ impl Decoder {
             *turn *= *step;
         }
         *turn /= turn.norm();
+        let before = self.signal.len();
         self.filter.process(&self.mixed, &mut self.signal);
+        self.past.push(&self.signal[before..]);
 
         let mut finished = Vec::new();
         while let Some(header) = self.headers.run(&self.signal, self.first) {
@@ -144,6 +167,12 @@ impl Decoder {
             self.reception = Some(found);
         }
         finished.extend(self.advance());
+        if let Some(search) = &mut self.calls {
+            self.call = search.run(&self.signal, self.first).or(self.call.take());
+            if search.is_over() {
+                self.calls = None;
+            }
+        }
         self.forget();
         finished
     }
@@ -159,6 +188,10 @@ impl Decoder {
         let mut reception = self.reception.take()?;
         self.pulses.start(end);
         let picture = reception.finish(&self.signal, self.first)?;
+        // When the signal went away early, the end of it was noticed late.
+        let over = reception.course.start(reception.pulses.len()) as usize;
+        self.calls = Some(ident::Search::new(over, reception.offset));
+        self.call = None;
         self.last = Some(picture.clone());
         Some(picture)
     }
@@ -325,12 +358,12 @@ impl PulseSearch {
 }
 
 /// A picture that is being received.
-struct Reception {
+pub(super) struct Reception {
     mode: Mode,
     timing: Timing,
     course: Course,
     offset: f64,
-    from_start: bool,
+    pub(super) from_start: bool,
     /// Lines that were there already when the mode was chosen by hand.
     chosen: usize,
     /// The pulse of each line that has arrived, moved to the start of the line.
@@ -341,7 +374,7 @@ struct Reception {
 }
 
 impl Reception {
-    fn new(mode: Mode, first: f64, offset: f64) -> Self {
+    pub(super) fn new(mode: Mode, first: f64, offset: f64) -> Self {
         let timing = mode.timing();
         Self {
             mode,
@@ -540,7 +573,9 @@ impl Reception {
             offset: 0.0,
             slant: 0.0,
             quality: 0.0,
+            start: 0.0,
         });
+        picture.start = self.course.start(0) - samples(self.timing.before);
         // All points move if the tones were measured better.
         if (picture.offset as f64 - self.offset).abs() > 2.0 {
             picture.offset = self.offset as f32;
@@ -589,6 +624,44 @@ impl Reception {
                 self.drawn.push(start);
             }
         }
+    }
+
+    /// Reads the whole picture out of a signal that is there already, see [`Past::read`].
+    pub(super) fn again(
+        &mut self,
+        signal: &[Complex32],
+        first: usize,
+        straight: bool,
+        hand: ByHand,
+    ) -> Option<Picture> {
+        let usual = self.course.clone();
+        loop {
+            self.advance(signal, first);
+            let line = self.pulses.len();
+            if line == self.timing.lines() {
+                break;
+            }
+            if self.course.start(line + 1) + samples(60.0) > (first + signal.len()) as f64 {
+                break;
+            }
+            self.pulses.push(None);
+        }
+        if !straight {
+            self.course = usual;
+        }
+        // Where the lines start earlier, the picture moves to the right.
+        let point = samples(self.timing.point());
+        let slant = f64::from(hand.slant) * point / self.timing.lines().max(2) as f64;
+        self.course.turn(-f64::from(hand.shift) * point, -slant);
+        self.drawn.clear();
+        if self.pulses.is_empty() {
+            return None;
+        }
+        let start = self.course.start(0) - samples(self.timing.before);
+        self.draw(signal, first);
+        let mut picture = self.picture.take()?;
+        (picture.finished, picture.start) = (true, start);
+        Some(picture)
     }
 
     /// The picture, if anything of it was received.

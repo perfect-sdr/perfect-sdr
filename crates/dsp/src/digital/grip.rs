@@ -54,4 +54,17 @@ impl Grip {
         }
         (phase == self.best / self.step).then(|| self.range.start + self.best % self.step)
     }
+    /// How much later than the row that was taken a symbol was really complete, in rows from -0.5 to 0.5.
+    pub fn late(&self) -> f64 {
+        let (phase, place) = (self.best / self.step, self.best % self.step);
+        let score =
+            |beside: usize| f64::from(self.scores[(phase + beside) % PHASES * self.step + place]);
+        let (before, here, after) = (score(PHASES - 1), score(0), score(1));
+        // The power goes down evenly to both sides.
+        let down = here - before.min(after);
+        match down > 1e-6 {
+            true => (0.5 * (after - before) / down).clamp(-0.5, 0.5),
+            false => 0.0,
+        }
+    }
 }

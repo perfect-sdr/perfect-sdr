@@ -8,7 +8,7 @@ use num_complex::Complex32;
 use super::Decode;
 use super::front::{FINE, Tones};
 use super::grip::Grip;
-use super::mfsk::Chain;
+use super::mfsk::{Chain, length};
 use super::varicode;
 
 pub(super) const TONES: usize = 18;
@@ -49,7 +49,7 @@ impl Ifk {
             digits: Vec::new(),
             clear: 0.0,
             sense: 0.0,
-            chain: has_code.then(|| Chain::new(4)),
+            chain: has_code.then(|| Chain::new(4, length(4, baud))),
         }
     }
 
@@ -127,7 +127,7 @@ impl Decode for Ifk {
                         };
                         (most(1) - most(0)) / all
                     });
-                    chain.push(&mut bits);
+                    _ = chain.push(&mut bits);
                     text.push_str(&chain.take());
                 }
             }

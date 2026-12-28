@@ -143,6 +143,12 @@ impl Course {
         self.period / self.usual - 1.0
     }
 
+    /// Moves all lines by so many samples, and each one by so many more than the one before.
+    pub fn turn(&mut self, samples: f64, slant: f64) {
+        self.first += samples;
+        self.period += slant;
+    }
+
     pub fn jump(&mut self, line: usize, samples: f64) {
         self.jumps.push((line, samples));
     }

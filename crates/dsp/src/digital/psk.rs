@@ -2,14 +2,15 @@
 
 //! PSK31 and its faster relatives: every bit is a turn of the phase, or none. Made from "PSK31 Spec" of the ARRL.
 
+use std::collections::VecDeque;
 use std::f32::consts::{PI, TAU};
 
 use num_complex::Complex32;
 
-use super::Decode;
 use super::fec::Viterbi;
 use super::front::Tuner;
 use super::varicode;
+use super::{Decode, Tuning};
 use crate::DecimatingFir;
 
 /// Samples in a symbol.
@@ -18,6 +19,12 @@ const SAMPLES: usize = 16;
 pub(super) const TURNS: [u8; 32] = [
     2, 1, 3, 0, 3, 0, 2, 1, 0, 3, 1, 2, 1, 2, 0, 3, 1, 2, 0, 3, 0, 3, 1, 2, 3, 0, 2, 1, 2, 1, 3, 0,
 ];
+/// Turns that are shown to somebody who tunes.
+const SHOWN: usize = 48;
+/// Symbols in a row that have to idle before the sender is judged.
+const IDLE: usize = 24;
+/// Noise that is stronger than this part of the signal hides how clean it is.
+const HIDDEN: f32 = 0.003;
 /// Longer than any code.
 const LONGEST: u32 = 12;
 
@@ -43,6 +50,12 @@ pub(super) struct Psk {
     drift: f32,
     viterbi: Viterbi,
     letters: Letters,
+    follows: bool,
+    turns: VecDeque<Complex32>,
+    /// Turns by a half circle in a row, the samples of that time, and what they said about the sender.
+    idle: usize,
+    kept: VecDeque<Complex32>,
+    imd: Option<f32>,
 }
 
 /// Puts the bits together to characters.
@@ -135,7 +148,38 @@ impl Psk {
             drift: 0.0,
             viterbi: Viterbi::new(5),
             letters: Letters::default(),
+            follows: true,
+            turns: VecDeque::new(),
+            idle: 0,
+            kept: VecDeque::new(),
+            imd: None,
         }
+    }
+
+    /// While nothing is typed, every turn is a half circle, and only two tones are sent, half of the symbol rate to each
+    /// side. `off` is how far the signal is from where it is taken to be, in parts of the symbol rate. An amplifier that is driven too hard adds others, first at three times that distance.
+    fn judge(&mut self, turn: Complex32, off: f32) {
+        self.idle = if turn.re < 0.0 { self.idle + 1 } else { 0 };
+        if self.idle < IDLE || !self.idle.is_multiple_of(IDLE / 2) || self.order.norm() < 0.45 {
+            return;
+        }
+        let count = self.kept.len() as f32;
+        let power = |place: f32| {
+            let step = -TAU * (place + off) / SAMPLES as f32;
+            let sum: Complex32 = (self.kept.iter().enumerate())
+                .map(|(i, x)| {
+                    let window = 0.5 - 0.5 * (TAU * i as f32 / count).cos();
+                    x * Complex32::from_polar(window, step * i as f32)
+                })
+                .sum();
+            sum.norm_sqr()
+        };
+        let wanted = (power(-0.5) + power(0.5)) / 2.0;
+        let unwanted = (power(-1.5) + power(1.5)) / 2.0;
+        // Between those tones there is only noise.
+        let noise = (power(-1.0) + power(1.0)) / 2.0;
+        self.imd = (noise < HIDDEN * wanted)
+            .then(|| crate::power_db((unwanted - noise).max(0.0) / wanted).max(-50.0));
     }
 
     fn symbol(&mut self, x: Complex32, text: &mut String) {
@@ -146,6 +190,10 @@ impl Psk {
         if size <= 0.0 {
             return;
         }
+        if self.turns.len() == SHOWN {
+            self.turns.pop_front();
+        }
+        self.turns.push_back(turn / self.power.max(1e-20));
         let turn = turn / size;
         // All directions fall together if the turn is taken two or four times.
         let twice = turn * turn;
@@ -155,7 +203,7 @@ impl Psk {
         };
         self.order += (all - self.order) / 32.0;
         let off = self.order.arg() / times;
-        if self.order.norm() > 0.4 {
+        if self.follows && self.order.norm() > 0.4 {
             // Slowly, and only as far as it is still the same station.
             let hz = off / TAU * self.baud as f32;
             self.drift =
@@ -164,6 +212,7 @@ impl Psk {
         }
         let turn = turn * Complex32::from_polar(1.0, -off);
         if !self.has_four {
+            self.judge(turn, off / TAU);
             self.letters.push(turn.re > 0.0, text);
             return;
         }
@@ -186,6 +235,11 @@ impl Decode for Psk {
         let mut shaped = std::mem::take(&mut self.shaped);
         shaped.clear();
         self.shape.process(&self.slow, &mut shaped);
+        if !self.has_four {
+            self.kept.extend(&self.slow);
+            let old = self.kept.len().saturating_sub(IDLE * SAMPLES);
+            self.kept.drain(..old);
+        }
         for x in &shaped {
             let place = (self.count % SAMPLES) as f32;
             self.count += 1;
@@ -228,5 +282,17 @@ impl Decode for Psk {
 
     fn power(&self) -> f32 {
         self.power
+    }
+
+    fn imd(&self) -> Option<f32> {
+        self.imd
+    }
+
+    fn tuning(&self) -> Tuning {
+        Tuning::Turns(self.turns.iter().copied().collect())
+    }
+
+    fn follow(&mut self, on: bool) {
+        self.follows = on;
     }
 }

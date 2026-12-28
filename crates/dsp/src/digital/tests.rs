@@ -41,9 +41,23 @@ fn read(mode: Mode, band: &[Complex32], hz: f64, is_reversed: bool) -> Reading {
 /// What of the text can arrive.
 fn expected(mode: Mode) -> String {
     match mode.family() {
-        "RTTY" | "Contestia" => TEXT.to_uppercase(),
+        "RTTY" | "Contestia" | "RTTYM" | "Throb" => TEXT.to_uppercase(),
         _ => TEXT.to_string(),
     }
+}
+
+/// So exactly the middle of a signal is found, in Hz: the places that are tried lie further apart for fast ones.
+fn near(mode: Mode) -> f64 {
+    let baud = match mode.kind() {
+        Kind::Rtty { baud, .. } => baud,
+        Kind::Olivia { tones, width }
+        | Kind::Contestia { tones, width }
+        | Kind::Rttym { tones, width } => width / tones as f64,
+        // Which of the tones are the outer ones is not certain after a short text.
+        Kind::Fsq { .. } => 10.0 * fsq::APART,
+        _ => 0.0,
+    };
+    (0.3 * baud).max(12.0)
 }
 
 /// All modes of a family that are fast enough for a test.
@@ -63,7 +77,8 @@ fn reads(family: &str, slowest: f64) {
             mode.label()
         );
         let found = reading.found.unwrap();
-        assert!((found - 1_500.0).abs() < 12.0, "{}: {found}", mode.label());
+        let off = (found - 1_500.0).abs();
+        assert!(off < near(mode), "{}: {found}", mode.label());
     }
 }
 
@@ -85,6 +100,21 @@ fn reads_olivia() {
 #[test]
 fn reads_contestia() {
     reads("Contestia", 40.0);
+}
+
+#[test]
+fn reads_rttym() {
+    reads("RTTYM", 40.0);
+}
+
+#[test]
+fn reads_fsq() {
+    reads("FSQ", 60.0);
+}
+
+#[test]
+fn reads_throb() {
+    reads("Throb", 60.0);
 }
 
 #[test]
@@ -155,7 +185,14 @@ fn reads_weak_signals() {
         ("Olivia 8/250", -11.0),
         ("Olivia 32/1000", -9.0),
         ("Contestia 8/250", -9.0),
+        ("RTTYM 8/250", -8.0),
+        ("FSQ-2", -11.0),
+        ("FSQ-6", -6.0),
+        ("Throb 1", -13.0),
+        ("ThrobX 2", -10.0),
+        ("Throb 4", -7.0),
         ("MFSK16", -10.0),
+        ("MFSK128", -2.0),
         ("DominoEX 11", -7.0),
         ("THOR 16", -8.0),
         ("MT63-1000 long", -4.0),
@@ -204,9 +241,30 @@ fn reads_all_signals_of_a_band() {
     }
 }
 
+/// A signal of these modes makes no sense for those without the addition, and the other way round.
+#[test]
+fn modes_for_the_other_sideband_are_upside_down() {
+    for label in ["RTTY 45 reversed", "QPSK63 LSB"] {
+        let mode = Mode::from_label(label).unwrap();
+        let plain = Mode::from_label(label.rsplit_once(' ').unwrap().0).unwrap();
+        let band = received(mode, TEXT, 1_500.0, 15.0);
+        let wrong = read(plain, &band, 1_500.0, false);
+        assert!(!wrong.text.contains(&expected(mode)), "{label}");
+        let turned = read(plain, &band, 1_500.0, true);
+        assert!(turned.text.contains(&expected(mode)), "{label}: {turned:?}");
+    }
+}
+
 #[test]
 fn draws_letters() {
-    for label in ["Feld Hell", "Hell X5", "FSK Hell 245", "FSK Hell 105"] {
+    for label in [
+        "Feld Hell",
+        "Hell X5",
+        "Hell X9",
+        "FSK Hell 245",
+        "FSK Hell 105",
+        "Hell 80",
+    ] {
         let mode = Mode::from_label(label).unwrap();
         let reading = read(mode, &received(mode, "TEST", 1_500.0, 20.0), 1_500.0, false);
         let Kind::Hell { speed, .. } = mode.kind() else {
@@ -252,6 +310,10 @@ fn a_pause_while_typing_does_not_show() {
         "QPSK63",
         "Olivia 8/500",
         "Contestia 8/500",
+        "RTTYM 8/500",
+        "FSQ-6",
+        "Throb 4",
+        "ThrobX 4",
         "MFSK32",
         "DominoEX 22",
         "THOR 22",
@@ -299,4 +361,81 @@ fn a_mirrored_signal_is_right_in_the_lower_sideband() {
     band.iter_mut().for_each(|x| *x = x.conj());
     let reading = read(mode, &band, -2_210.0, false);
     assert!(reading.text.contains(&expected(mode)), "{reading:?}");
+}
+
+/// A picture with a bright bar, a dark line and different colours, so that every mistake shows.
+fn drawing(is_color: bool) -> Picture {
+    let points: Vec<[u8; 3]> = (0..24 * 40)
+        .map(|i| match (i % 40, i / 40) {
+            (10..14, _) => [240, 240, 240],
+            (_, 12) => [0, 0, 0],
+            (x, y) => [60 + 4 * x as u8, 40 + 5 * y as u8, 200],
+        })
+        .collect();
+    Picture::new(40, &points, is_color).unwrap()
+}
+
+/// How far the points of two pictures are from each other on the average, from 0 to 255.
+fn difference(one: &Picture, other: &Picture) -> f32 {
+    let (one, other) = (one.rows.iter().flatten(), other.rows.iter().flatten());
+    let far = one.zip(other).map(|(a, b)| {
+        let far = (0..3).map(|c| f32::from(a[c].abs_diff(b[c])));
+        far.sum::<f32>() / 3.0
+    });
+    let all: Vec<f32> = far.collect();
+    all.iter().sum::<f32>() / all.len() as f32
+}
+
+#[test]
+fn sends_and_draws_pictures_between_text() {
+    for (label, is_color, snr, most) in [
+        ("MFSK16", true, 30.0, 14.0),
+        ("MFSK32", true, 30.0, 8.0),
+        ("MFSK32", false, 30.0, 8.0),
+        ("MFSK64", true, 30.0, 8.0),
+        ("MFSK32", true, 12.0, 25.0),
+    ] {
+        let mode = Mode::from_label(label).unwrap();
+        assert!(can_send_picture(mode));
+        let mut sent = drawing(is_color);
+        let mut sender = Sender::new(mode, 1_500.0, false);
+        assert!(sender.push("CQ DE Q1ABC "));
+        assert!(sender.push_picture(sent.clone()) && !sender.push_picture(sent.clone()));
+        sender.push(" DE Q1ABC PSE K");
+        assert_eq!(sender.waiting(), 27);
+        sender.finish();
+        let mut sound = Vec::new();
+        let mut parts = Vec::new();
+        while let part @ [_, ..] = &sender.take(4_800)[..] {
+            sound.extend_from_slice(part);
+            parts.extend(sender.drawn());
+        }
+        assert!(parts.is_sorted() && parts.len() > 5, "{label}: {parts:?}");
+        let level = (0.5 / 10f32.powf(snr / 10.0) * RATE as f32 / 2_500.0).sqrt();
+        let mut band = noise(sound.len() + 2 * RATE as usize, level, 11);
+        band.iter_mut().zip(&sound).for_each(|(x, s)| x.re += s);
+        let reading = read(mode, &band, 1_500.0, false);
+        let picture = reading.picture.unwrap();
+        assert!(picture.is_whole() && picture.is_color == is_color);
+        if !is_color {
+            let grey: Vec<[u8; 3]> = (0..sent.height)
+                .flat_map(|row| sent.line(row).into_iter().map(|g| [g; 3]))
+                .collect();
+            sent = Picture::new(sent.width, &grey, false).unwrap();
+        }
+        let far = difference(&picture, &sent);
+        assert!(far < most, "{label}: {far}");
+        assert!(
+            reading.text.contains("CQ DE Q1ABC Pic:40x24"),
+            "{label}: {}",
+            reading.text
+        );
+        assert!(
+            reading.text.contains("ABC PSE K"),
+            "{label}: {}",
+            reading.text
+        );
+    }
+    let other = Mode::from_label("PSK31").unwrap();
+    assert!(picture(other, drawing(true), 1_000.0).is_empty());
 }
