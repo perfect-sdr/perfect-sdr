@@ -362,8 +362,23 @@ impl Station {
     // Pictures
 
     pub(super) fn sstv_desk(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let shown = self.shown_picture();
+        let sends = self.is_send_tab();
+        let shown = match sends {
+            true => self.shown_to_send(),
+            false => self.shown_picture(),
+        };
         let saved = self.is_picture_saved();
+        let save = pictured(
+            "save",
+            "save",
+            if saved { "Saved" } else { "Save picture" },
+            !saved,
+        )
+        .on_click(Self::act(cx, move |s| {
+            if !saved {
+                s.save_this_picture();
+            }
+        }));
         let head = self
             .head(Some("SSTV"), cx)
             .child(self.radio_button(cx))
@@ -372,19 +387,7 @@ impl Station {
             .child(
                 pill("add", "Add to logbook", false).on_click(Self::act(cx, Self::start_contact)),
             )
-            .child(
-                pictured(
-                    "save",
-                    "save",
-                    if saved { "Saved" } else { "Save picture" },
-                    !saved,
-                )
-                .on_click(Self::act(cx, move |s| {
-                    if !saved {
-                        s.save_this_picture();
-                    }
-                })),
-            );
+            .children((!sends).then_some(save));
         let signal = column().flex_1().min_w_0().min_h_0().child(self.panes(cx));
         let body = body()
             .gap(px(0.0))
@@ -434,28 +437,31 @@ impl Station {
     /// The picture that is received, and what is known about it.
     pub(super) fn picture_main(&self, shown: crate::sstv::Shown, cx: &mut Context<Self>) -> Div {
         let color = self.current().map_or(hue().text, Radio::color);
-        let progress = shown.progress;
+        let (words, place) = Self::picture_place(shown, color);
         let picture = match self.is_out(Module::Picture) {
             true => self.away(vec![Module::Picture], cx),
-            false => {
-                let corner = in_corner(self.out_button(Module::Picture, cx));
-                column()
-                    .relative()
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_hidden()
-                    .bg(rgb(hue().well))
-                    .child(div().flex_1().min_h_0().p(px(6.0)).child(shown.picture))
-                    .child(
-                        div()
-                            .flex_none()
-                            .h(px(4.0))
-                            .child(div().h_full().w(relative(progress)).bg(rgb(color))),
-                    )
-                    .child(rounded_off(tight(14.0), None))
-                    .children(corner)
-            }
+            false => place.children(in_corner(self.out_button(Module::Picture, cx))),
         };
+        Self::above_words(picture, words)
+    }
+
+    /// A line of words, and the picture with its progress in this color.
+    fn picture_place(shown: crate::sstv::Shown, color: u32) -> (Div, Div) {
+        let progress = shown.progress;
+        let picture = column()
+            .relative()
+            .flex_1()
+            .min_h_0()
+            .overflow_hidden()
+            .bg(rgb(hue().well))
+            .child(div().flex_1().min_h_0().p(px(6.0)).child(shown.picture))
+            .child(
+                div()
+                    .flex_none()
+                    .h(px(4.0))
+                    .child(div().h_full().w(relative(progress)).bg(rgb(color))),
+            )
+            .child(rounded_off(tight(14.0), None));
         let words = row()
             .flex_none()
             .h(px(30.0))
@@ -467,6 +473,10 @@ impl Station {
             .child(dim(shown.lines))
             .child(div().flex_1())
             .child(dim(shown.note).min_w_0().truncate());
+        (words, picture)
+    }
+
+    fn above_words(picture: Div, words: Div) -> Div {
         column()
             .flex_1()
             .min_w_0()
@@ -479,6 +489,15 @@ impl Station {
     /// The picture with its controls and the saved ones, beside the signal that it comes from.
     fn picture_desk(&self, shown: crate::sstv::Shown, cx: &mut Context<Self>) -> Div {
         let width = self.extent(Part::Picture);
+        let side = column()
+            .flex_none()
+            .w(px(width))
+            .min_h_0()
+            .gap(px(8.0))
+            .child(self.picture_tabs(cx));
+        if self.is_send_tab() {
+            return self.send_desk(shown, side, cx);
+        }
         let open = self.tablet.line;
         let volume = self.receiver().map_or(0.0, |r| r.volume);
         let place = self.receiver().map_or("No receiver".into(), |r| {
@@ -518,60 +537,51 @@ impl Station {
             ))
             .child(self.value_line("Receiver mode", "Mode", mode, modes, cx));
         // What does not fit is scrolled.
-        let part = |id: &'static str, least: f32| {
-            card()
-                .id(id)
-                .pr(px(18.0))
-                .flex_initial()
-                .min_h(px(least))
-                .overflow_y_scroll()
-        };
-        let send = part(
-            "send picture card",
-            if self.is_send_open() { 230.0 } else { 48.0 },
-        )
-        .child(self.send_picture_part(|id, label, on| chip(id, label, on), cx));
         let bench = self.is_correcting().then(|| {
             let rows = self.bench_rows(&|id, label, on| chip(id, label, on), cx);
-            let bench = part("correct picture card", 180.0).children(rows);
+            let bench = card()
+                .id("correct picture card")
+                .pr(px(18.0))
+                .flex_initial()
+                .min_h(px(180.0))
+                .overflow_y_scroll()
+                .children(rows);
             self.scrolls("correct picture", bench, cx)
         });
-        let head = row()
-            .flex_none()
-            .h(px(30.0))
-            .px(px(4.0))
-            .gap(px(8.0))
-            .child(
-                self.label("Receive", "SSTV picture", cx)
-                    .flex_1()
-                    .font_weight(BOLD)
-                    .text_color(rgb(hue().text_strong)),
-            )
-            .children(self.correct_button(&|id, label, on| chip(id, label, on), cx));
-        // In a low window the picture and its words stay in sight, and the controls make room for what is open.
-        let is_full = self.window.1 < 900.0 && (self.is_send_open() || self.is_correcting());
+        let deeds = self.received_deeds(&|id, label, on| chip(id, label, on), cx);
+        // In a low window the controls make room for what corrects the picture.
+        let is_full = self.window.1 < 900.0 && self.is_correcting();
         // It becomes lower when a value is open below it. The line of words needs the rest.
         let picture = column()
             .flex_initial()
             .min_h(px(if is_full { 230.0 } else { 160.0 }))
             .h(px(width * crate::sstv::SHAPE + 38.0))
             .child(self.picture_main(shown, cx));
-        column()
-            .flex_none()
-            .w(px(width))
-            .min_h_0()
-            .gap(px(8.0))
-            .child(
-                column()
-                    .flex_initial()
-                    .min_h(px(if is_full { 262.0 } else { 192.0 }))
-                    .child(head)
-                    .child(picture),
-            )
+        side.child(picture)
+            .children(deeds)
             .children(bench)
             .when(!is_full, |d| d.child(controls))
             .child(self.saved_card(width, cx).min_h(px(110.0)))
-            .child(self.scrolls("send picture", send, cx))
+    }
+
+    /// The picture that will be sent, as large as the one that is received, and below it all that belongs to it.
+    fn send_desk(&self, shown: crate::sstv::Shown, side: Div, cx: &mut Context<Self>) -> Div {
+        let width = self.extent(Part::Picture);
+        let (words, place) = Self::picture_place(shown, hue().transmit);
+        let picture = column()
+            .flex_initial()
+            .min_h(px(200.0))
+            .h(px(width * crate::sstv::SHAPE + 38.0))
+            .child(Self::above_words(place, words));
+        let rows = card()
+            .id("send picture card")
+            .pr(px(18.0))
+            .flex_1()
+            .min_h(px(230.0))
+            .overflow_y_scroll()
+            .child(self.send_picture_rows(|id, label, on| chip(id, label, on), cx));
+        side.child(picture)
+            .child(self.scrolls("send picture", rows, cx))
     }
 
     // Conditions

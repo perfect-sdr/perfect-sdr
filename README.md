@@ -908,8 +908,9 @@ the picture.
   heard. If the signal is too weak for that, choose the mode by hand under Picture mode.
 - **Corrected by themselves**: slant, a receiver that is up to 200 Hz off the frequency, and gaps when the network loses samples.
 
-Below the received picture is a part of its own for sending. To send a picture, open **Send a picture** and choose a JPEG or PNG file,
-a saved picture or a template. It is shown there while the large place stays with what you receive. It is cut to the size of the mode, in any of the
+Beside the signal are two tabs: **Receive** and **Transmit**. While one is open, the other says how far a picture is that arrives or
+leaves. To send a picture, choose a template or a JPEG or PNG file under **Transmit**, or open a saved picture under **Receive** and
+choose **Send this picture**. It is cut to the size of the mode, in any of the
 modes above, and your callsign is written at its top. **Templates** put words, frames and the picture you received into one for CQ, a
 report or the goodbye, and can be changed and saved. **Correct** at a received picture puts it straight by hand or reads it once more
 in another mode. A picture leaves the same way as [text](#sending-text). Modes that take longer than

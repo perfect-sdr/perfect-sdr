@@ -368,8 +368,8 @@ impl Station {
                 div()
                     .id("templates")
                     .flex()
+                    .flex_wrap()
                     .gap(px(tight(8.0)))
-                    .overflow_x_scroll()
                     .children(tiles),
             )
     }

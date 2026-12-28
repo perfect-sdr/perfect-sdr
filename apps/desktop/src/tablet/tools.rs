@@ -39,9 +39,27 @@ impl Station {
         if desk() {
             return self.sstv_desk(cx);
         }
-        let shown = self.shown_picture();
+        let sends = self.is_send_tab();
+        let shown = match sends {
+            true => self.shown_to_send(),
+            false => self.shown_picture(),
+        };
         let saved = self.is_picture_saved();
-        let color = self.current().map_or(hue().text, Radio::color);
+        let color = match sends {
+            true => hue().transmit,
+            false => self.current().map_or(hue().text, Radio::color),
+        };
+        let save = pictured(
+            "save",
+            "save",
+            if saved { "Saved" } else { "Save picture" },
+            MAIN,
+        )
+        .on_click(Self::act(cx, move |s| {
+            if !saved {
+                s.save_this_picture();
+            }
+        }));
         let narrow = self.window.0 < wide(1250.0);
         let words = match shown.lines.is_empty() {
             true => shown.title,
@@ -59,7 +77,7 @@ impl Station {
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .text_color(rgb(color))
+                    .text_color(rgb(if sends { hue().text } else { color }))
                     .child(words),
             )
             .child(
@@ -67,19 +85,7 @@ impl Station {
             )
             .child(self.view_button(cx))
             .child(folder.on_click(Self::act(cx, |s| s.open_recordings = true)))
-            .child(
-                pictured(
-                    "save",
-                    "save",
-                    if saved { "Saved" } else { "Save picture" },
-                    MAIN,
-                )
-                .on_click(Self::act(cx, move |s| {
-                    if !saved {
-                        s.save_this_picture();
-                    }
-                })),
-            );
+            .children((!sends).then_some(save));
         let progress = shown.progress;
         let picture = column()
             .relative()
@@ -101,18 +107,22 @@ impl Station {
                     .child(div().h_full().w(relative(progress)).bg(rgb(color))),
             )
             .child(rounded_off(tight(14.0), None));
-        let strip = self.picture_strip(shown.note, cx);
+        let strip = (!sends).then(|| self.picture_strip(shown.note, cx));
+        let tabs = self.picture_tabs(cx);
         let signal = column().flex_1().min_w_0().min_h_0().child(self.panes(cx));
-        let controls = self.picture_controls(cx);
-        let open = self.is_send_open();
-        let send = card()
-            .id("send picture card")
-            .pr(px(tight(18.0)))
-            .flex_initial()
-            .min_h(px(tight(if open { 280.0 } else { 54.0 })))
-            .overflow_y_scroll()
-            .child(self.send_picture_part(|id, label, on| chip(id, label, on), cx));
-        let send = self.scrolls("send picture", send, cx);
+        let controls = match sends {
+            true => {
+                let rows = card()
+                    .id("send picture card")
+                    .pr(px(tight(18.0)))
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .child(self.send_picture_rows(|id, label, on| chip(id, label, on), cx));
+                self.scrolls("send picture", rows, cx)
+            }
+            false => self.picture_controls(cx),
+        };
         let gap = px(tight(10.0));
         let frame = div()
             .flex()
@@ -127,7 +137,7 @@ impl Station {
                 .min_w_0()
                 .gap(gap)
                 .child(picture)
-                .child(strip);
+                .children(strip);
             let below = div()
                 .flex()
                 .flex_none()
@@ -140,8 +150,8 @@ impl Station {
                         .min_w_0()
                         .min_h_0()
                         .gap(gap)
-                        .child(controls)
-                        .child(send),
+                        .child(tabs)
+                        .child(controls),
                 );
             frame.flex_col().gap(gap).child(signal).child(below)
         } else {
@@ -151,10 +161,10 @@ impl Station {
                 .w(px(width))
                 .min_h_0()
                 .gap(gap)
+                .child(tabs)
                 .child(picture.flex_none().h(px(width * sstv::SHAPE)))
-                .child(strip)
-                .child(controls)
-                .child(send);
+                .children(strip)
+                .child(controls);
             frame
                 .child(signal)
                 .child(self.border(Border::Part(Part::Picture), cx))
@@ -268,12 +278,14 @@ impl Station {
         let (places, picture_modes) = (self.picture_places(cx), self.picture_modes(cx));
         let volume = self.receiver().map_or(0.0, |r| r.volume);
         let bench = self.bench_rows(&|id, label, on| chip(id, label, on), cx);
+        let deeds = self.received_deeds(&|id, label, on| chip(id, label, on), cx);
         let controls = card()
             .id("picture controls")
             .pr(px(tight(18.0)))
             .flex_initial()
             .min_h_0()
             .overflow_y_scroll()
+            .children(deeds)
             .children(bench)
             .when(self.has_receiver_here(), |d| {
                 d.child(self.large_digits(330.0, cx))

@@ -228,19 +228,17 @@ fn a_picture_is_sent(cx: &mut TestAppContext) {
     app.until("it is not received", |s| {
         s["sstv"]["mode"] == "Robot 36" && s["sstv"]["rows"].as_u64() > Some(8)
     });
-    // The large place stays with what is received, and the part that sends cannot be folded away.
+    // Each tab shows its own picture.
+    assert!(app.look(|s| s.is_send_tab()));
+    assert_eq!(app.look(|s| s.shown_to_send().title), "Sending");
     assert!(app.look(|s| s.shown_picture().title).contains("Robot 36"));
-    app.look(|s| s.press_send_part());
-    assert!(app.look(|s| s.is_send_open()));
     app.look(|s| s.press_send_picture());
     app.until("it does not end", |s| {
         s["sending_picture"]["running"] == false && radio.is_silent()
     });
     app.look(|s| s.drop_picture_to_send());
     app.wait(0.2);
-    assert!(!app.look(|s| s.is_send_open()));
-    app.look(|s| s.press_send_part());
-    assert!(app.look(|s| s.is_send_open()));
+    assert_eq!(app.look(|s| s.shown_to_send().title), "Nothing to send yet");
 }
 
 #[gpui::test]

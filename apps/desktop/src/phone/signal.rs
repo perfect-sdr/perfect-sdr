@@ -44,7 +44,11 @@ impl Station {
         let share = cfg!(target_os = "ios")
             .then(|| flat("share", "Share").on_click(Self::act(cx, Self::share_picture)));
         let title = self.small_title("SSTV pictures", share, cx);
-        let shown = self.shown_picture();
+        let sends = self.is_send_tab();
+        let shown = match sends {
+            true => self.shown_to_send(),
+            false => self.shown_picture(),
+        };
         let picture = div()
             .relative()
             .flex_none()
@@ -54,13 +58,15 @@ impl Station {
             .bg(rgb(hue().well))
             .child(shown.picture);
         let progress = div().flex_none().h(px(3.0)).bg(rgb(hue().well)).child(
-            div()
-                .h_full()
-                .w(relative(shown.progress))
-                .bg(rgb(hue().accent)),
+            div().h_full().w(relative(shown.progress)).bg(rgb(if sends {
+                hue().transmit
+            } else {
+                hue().accent
+            })),
         );
         let state = match shown.lines.is_empty() {
             true => shown.title,
+            false if sends => format!("{}, {}", shown.title, shown.lines),
             false => format!("{}, {}", shown.title, shown.lines.to_lowercase()),
         };
         let mode = MODES[self.choice("Picture mode")];
@@ -75,23 +81,31 @@ impl Station {
                 .child(dim(shown.note).text_size(px(14.0)))
                 .into_any_element(),
             self.page_line("Frequency", self.tuned_words(), Page::PictureTune, cx),
-            self.page_line("Picture mode", mode, Page::PictureMode, cx),
-            self.deed_line("Write a contact", "", cx, Self::start_contact),
-            div()
-                .flex_none()
-                .px(px(SIDES))
-                .children(self.bench_rows(&|id, label, on| chip(id, label, on), cx))
-                .into_any_element(),
-            div()
-                .flex_none()
-                .px(px(SIDES))
-                .py(px(10.0))
-                .child(self.send_picture_part(|id, label, on| chip(id, label, on), cx))
-                .into_any_element(),
-            caption("Saved pictures").into_any_element(),
         ];
+        let part = |rows: gpui::Div| {
+            let part = div().flex_none().px(px(SIDES)).py(px(10.0));
+            part.child(rows).into_any_element()
+        };
         let room = if lies { area.0 - wide } else { area.0 };
-        content.push(self.saved_pictures_grid(room, cx));
+        if sends {
+            content.push(part(
+                self.send_picture_rows(|id, label, on| chip(id, label, on), cx),
+            ));
+        } else {
+            let deeds = self.received_deeds(&|id, label, on| chip(id, label, on), cx);
+            let bench = self.bench_rows(&|id, label, on| chip(id, label, on), cx);
+            content.push(self.page_line("Picture mode", mode, Page::PictureMode, cx));
+            content.push(self.deed_line("Write a contact", "", cx, Self::start_contact));
+            content.extend(deeds.or(bench).map(part));
+            content.push(caption("Saved pictures").into_any_element());
+            content.push(self.saved_pictures_grid(room, cx));
+        }
+        let tabs = div()
+            .flex_none()
+            .px(px(SIDES))
+            .py(px(8.0))
+            .child(self.picture_tabs(cx))
+            .into_any_element();
         let done = self.is_picture_saved();
         let label = if done { "Saved" } else { "Save picture" };
         let save = large_button("save picture", label, !done).on_click(Self::act(cx, move |s| {
@@ -100,12 +114,19 @@ impl Station {
             }
         }));
         if !lies {
-            content.insert(0, picture.into_any_element());
+            content.splice(0..0, [tabs, picture.into_any_element()]);
             let page = self.rolls("pictures", title, content, cx);
-            return self.with_foot(page, [save], cx);
+            return match sends {
+                true => page.into_any_element(),
+                false => self.with_foot(page, [save], cx),
+            };
         }
+        content.insert(0, tabs);
         let list = self.rolls("pictures", div(), content, cx);
-        let list = self.with_foot(list, [save], cx);
+        let list = match sends {
+            true => list.into_any_element(),
+            false => self.with_foot(list, [save], cx),
+        };
         column()
             .flex_1()
             .min_h_0()

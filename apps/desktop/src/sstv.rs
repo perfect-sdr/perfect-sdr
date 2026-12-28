@@ -82,8 +82,8 @@ pub struct Pictures {
     grown: Vec<PathBuf>,
     /// The picture that will be sent, and how it looks.
     pub to_send: Option<crate::sstv_send::ToSend>,
-    /// The part of the screen that sends was opened.
-    pub is_send_open: bool,
+    /// The part that sends is shown instead of the one that receives.
+    pub is_send_tab: bool,
     pub drawing: crate::sstv_templates::Drawing,
     /// Seconds that the picture on its way takes with everything around it.
     pub sending: Option<f64>,
@@ -281,6 +281,12 @@ impl Station {
             .current()
             .and_then(|r| self.pictures.live.get(&r.device));
         live.is_some_and(|l| l.received.picture.finished)
+    }
+
+    /// The picture that the radio receives, or the last one.
+    pub fn received_now(&self) -> Option<&Picture> {
+        let live = self.pictures.live.get(&self.current()?.device)?;
+        Some(&live.received.picture)
     }
 
     /// The radio whose picture the screen shows.
