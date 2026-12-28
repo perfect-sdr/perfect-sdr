@@ -487,7 +487,7 @@ impl Station {
                 .map(|(name, place, help, run)| Function::new(name, place, help, Kind::Do, run)),
         );
 
-        let more: [Extra; 73] = [
+        let more: [Extra; 74] = [
             (
                 "Grey line map",
                 "Propagation",
@@ -871,6 +871,12 @@ impl Station {
                 crate::public_page::EVENTS,
                 "Radio",
                 crate::public_page::EVENTS,
+                Self::show_manage,
+            ),
+            (
+                crate::public_page::FRIENDS,
+                "Radio",
+                crate::public_page::FRIENDS,
                 Self::show_manage,
             ),
             (

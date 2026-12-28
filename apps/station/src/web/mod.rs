@@ -16,6 +16,7 @@
 //! - `events.rs` keeps places for a net or the members of a club, `hours.rs` reads their times, and `shifts.rs` changes the band
 //!   by the clock.
 //! - `letters.rs` has what visitors write to the owner.
+//! - `stations.rs` asks other stations that the page shows too, such as those of a club.
 //! - `peek.rs` is a look at a band for widgets on other websites, see `page/widget.js`.
 //! - `picture.rs` makes the picture of the band once for all, and a small piece of it for each.
 //! - `page` is what the browser gets. It loads nothing from anywhere else.
@@ -39,6 +40,7 @@ mod server;
 mod settings;
 pub(crate) mod shifts;
 mod signals;
+mod stations;
 mod statistics;
 
 pub(crate) use ranges::Ranges;

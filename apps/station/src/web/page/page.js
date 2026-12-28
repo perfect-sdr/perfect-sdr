@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // The page for listeners: what they press, and the line to the station.
 
-import { embedded, facts, khz, onlyOne, remember, remembered, stepsOf, strength, tell } from "./shared.js";
+import { accent, embedded, facts, khz, onlyOne, remember, remembered, stepsOf, strength, tell } from "./shared.js";
 import { Player } from "./sound.js";
 import { Waterfall, row } from "./waterfall.js";
 import { choose, t } from "./words.js";
@@ -299,11 +299,11 @@ function showKept() {
 
 function showStation() {
   const facts = [["Callsign", station.callsign], ["Locator", station.locator], ["Antenna", station.bands[band].antenna || station.antenna],
-    ["Radio", station.radio], ["Computer", station.computer], ["", station.text], ["More", station.link]];
+    ["Radio", station.radio], ["Computer", station.computer], ["", station.text], ["More", station.link], ["Support this station", station.donate]];
   $("facts").replaceChildren(...facts.filter(([, fact]) => fact).map(([name, fact]) => {
     const pair = document.createElement("div"), dt = document.createElement("dt"), dd = document.createElement("dd");
     dt.textContent = name && t(name);
-    if (name === "More") {
+    if (name === "More" || name === "Support this station") {
       const link = document.createElement("a");
       [link.href, link.rel, link.textContent] = [fact, "noopener nofollow", fact];
       dd.append(link);
@@ -312,6 +312,7 @@ function showStation() {
     return pair;
   }));
   showEvents();
+  showOthers();
   $("station").hidden = !$("facts").children.length;
   $("logo").hidden = !station.logo;
   if (station.logo) $("logo").src = "/logo";
@@ -332,6 +333,46 @@ function showStation() {
     }
     button.onclick = () => i === band ? 0 : b.active ? enter(i) : say(t("The radio has another band now."), 5);
     return button;
+  }));
+}
+
+/** What the other stations of the club are doing, those first that have this frequency too. */
+let others = [], heardOthers = 0;
+async function lookAround() {
+  if (!station?.stations || isWidget || document.hidden) return;
+  try {
+    others = (await (await fetch("/stations.json")).json()).stations;
+    showOthers();
+  } catch { /* The next look comes soon. */ }
+}
+
+function showOthers() {
+  $("others").hidden = !others.length;
+  if (!others.length || $("friends").contains(document.activeElement)) return;
+  const near = wish.mode === "CW" ? 300 : 1500, all = others.map((other) => {
+    const has = other.bands.find((b) => b.active && wish.frequency >= b.low && wish.frequency <= b.high);
+    const signal = has?.signals.filter((s) => Math.abs(s.frequency - wish.frequency) < near).sort((a, b) => b.above - a.above)[0];
+    return { other, has, above: signal?.above ?? 0 };
+  });
+  all.sort((a, b) => !!b.has - !!a.has || b.above - a.above);
+  $("friends").replaceChildren(...all.map(({ other, has, above }) => {
+    const line = document.createElement("div"), link = document.createElement("a");
+    const part = (name, text) => Object.assign(document.createElement(name), { textContent: text });
+    link.href = other.link + (has ? "#" + new URLSearchParams({ f: +khz(wish.frequency, 3), m: wish.mode }) : "");
+    link.rel = "noopener";
+    link.append(part("b", other.name));
+    if (above) {
+      const bar = document.createElement("i");
+      bar.style.width = Math.min(above, 60) + "px";
+      link.append(bar);
+    }
+    const bands = other.bands.filter((b) => b.active).map((b) => b.name).join(", ");
+    const place = [other.callsign, other.locator, other.km === null ? "" : `${other.km.toLocaleString(saved.language)} km`];
+    const busy = other.places ? t("{} of {} places taken", other.listeners ?? 0, other.places) : "";
+    link.append(part("small", (other.is_there ? [...place, bands, busy] : [t("Not known whether it is on")]).filter(Boolean).join(" · ")));
+    if (has) link.append(part("em", above ? t("Has this frequency, signal {} dB above the noise", Math.round(above)) : t("Has this frequency too")));
+    line.append(link);
+    return line;
   }));
 }
 
@@ -452,7 +493,7 @@ function meter(db, open) {
   const canvas = $("history"), context = canvas.getContext("2d");
   [canvas.width, canvas.height] = [600, 44];
   const floor = Math.min(...levels) - 3, range = Math.max(Math.max(...levels) - floor, 30);
-  context.fillStyle = open ? "#e6c63c" : "#6a6a6a";
+  context.fillStyle = open ? accent() : "#6a6a6a";
   levels.forEach((l, i) => {
     const high = (l - floor) / range * 40;
     context.fillRect(600 - levels.length + i, 44 - high, 1, high);
@@ -480,6 +521,8 @@ function changed() {
   if (station?.bands.length > 1) parts.b = band;
   history.replaceState(null, "", "#" + new URLSearchParams(parts));
   show();
+  clearTimeout(heardOthers);
+  heardOthers = setTimeout(showOthers, 300);
   send();
   if ("mediaSession" in navigator && player.on) {
     navigator.mediaSession.metadata = new MediaMetadata({ title: `${khz(wish.frequency)} kHz ${wish.mode}`, artist: station.title });
@@ -839,6 +882,10 @@ async function start() {
     return setTimeout(start, 5000);
   }
   follow();
+  lookAround();
+  // The first answer comes before the others are asked.
+  for (const wait of [3e3, 14e3]) setTimeout(lookAround, wait);
+  setInterval(lookAround, 30e3);
   setInterval(async () => {
     if (document.hidden) return;
     try {

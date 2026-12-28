@@ -593,6 +593,51 @@ fn visitors_write_to_the_owner_who_tells_all_something() {
 }
 
 #[test]
+fn a_club_shows_its_other_stations_and_its_color() {
+    let other = station("title = \"Valley\"\nlocator = \"JO31\"");
+    let link = format!("http://{}", other.page().unwrap());
+    let nobody = "[[station]]\nname = \"Hill\"\nlink = \"http://127.0.0.1:1\"";
+    let club = station(&format!(
+        "locator = \"JO62\"\ncolor = \"#0000ff\"\ndonate = \"https://example.org/give\"\n\
+         [[station]]\nlink = \"{link}\"\n{nobody}"
+    ));
+    let page = club.page().unwrap();
+    let start = Instant::now();
+    let told = loop {
+        let told = get(page, "/stations.json", "").1;
+        let told: Value = serde_json::from_str(&told).unwrap();
+        if told["stations"][0]["is_there"] == true {
+            break told["stations"].clone();
+        }
+        assert!(start.elapsed() < Duration::from_secs(30), "{told}");
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    assert_eq!(
+        (&told[0]["name"], &told[0]["places"]),
+        (&json!("Valley"), &json!(10))
+    );
+    assert_eq!(told[0]["bands"][0]["name"], "2 m");
+    assert!(told[0]["km"].as_f64().unwrap() > 300.0);
+    assert_eq!(
+        (&told[1]["name"], &told[1]["is_there"]),
+        (&json!("Hill"), &json!(false))
+    );
+    let shown: Value = serde_json::from_str(&get(page, "/station.json", "").1).unwrap();
+    assert_eq!(
+        (&shown["stations"], &shown["donate"]),
+        (&json!(2), &json!("https://example.org/give"))
+    );
+    // Dark blue cannot be read on the dark page.
+    let style = get(page, "/page.css", "").1;
+    assert!(style.contains("--link: #") && !style.contains("#0000ff"));
+    assert!(
+        get(other.page().unwrap(), "/stations.json", "")
+            .0
+            .contains("404")
+    );
+}
+
+#[test]
 fn nobody_writes_where_the_owner_does_not_want_it() {
     let station = station("");
     let page = station.page().unwrap();

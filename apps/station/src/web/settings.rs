@@ -16,6 +16,7 @@ use super::guard::Limits;
 use super::hours::Hours;
 use super::ranges::Ranges;
 use super::shifts;
+use super::stations::Friend;
 use crate::config::{only, string, truth};
 
 pub const DEFAULT_PORT: u16 = 7389;
@@ -54,6 +55,8 @@ pub struct Public {
     pub domain: Option<Domain>,
     /// What is announced, and the places that are kept.
     pub events: Vec<Event>,
+    /// Other stations that the page shows too.
+    pub stations: Vec<Friend>,
     /// At least one.
     pub bands: Vec<Band>,
 }
@@ -68,6 +71,10 @@ pub struct About {
     pub computer: String,
     pub text: String,
     pub link: String,
+    /// Where visitors can give something for the station.
+    pub donate: String,
+    /// Of buttons and links, as `#e6c63c`. Empty is the usual one.
+    pub color: String,
     /// A picture beside the settings, or anywhere else on this computer.
     pub logo: String,
 }
@@ -97,6 +104,29 @@ pub struct Band {
     pub is_first: bool,
     /// When the radio has this band, if it changes between several.
     pub times: Vec<Hours>,
+}
+
+/// A color for buttons with black words and for words on the dark page. One that is too dark for that is made lighter.
+fn readable(color: &str) -> Option<String> {
+    let digits = color
+        .strip_prefix('#')
+        .filter(|d| d.len() == 6 && d.is_ascii())?;
+    let part = |i: usize| u8::from_str_radix(&digits[i * 2..][..2], 16).ok();
+    let mut parts = [part(0)?, part(1)?, part(2)?].map(f64::from);
+    // As in the rules for readable websites: 4.5 to 1 against the cards of the page.
+    let light = |parts: [f64; 3]| {
+        let [r, g, b] = parts.map(|p| match p / 255.0 {
+            p if p <= 0.04045 => p / 12.92,
+            p => ((p + 0.055) / 1.055).powf(2.4),
+        });
+        0.2126 * r + 0.7152 * g + 0.0722 * b
+    };
+    let back = light([29.0; 3]) + 0.05;
+    while (light(parts) + 0.05) / back < 4.5 {
+        parts = parts.map(|p| p + (255.0 - p) * 0.05 + 0.5);
+    }
+    let [r, g, b] = parts.map(|p| p.min(255.0) as u8);
+    Some(format!("#{r:02x}{g:02x}{b:02x}"))
 }
 
 /// The word for Morse code in `decode`.
@@ -131,6 +161,9 @@ impl Public {
             "computer",
             "text",
             "link",
+            "donate",
+            "color",
+            "station",
             "logo",
             "decode",
             "rewind",
@@ -169,10 +202,14 @@ impl Public {
             Value::Table(band) => Band::read(band, place),
             _ => Err("[[public.band]] has to be a section".into()),
         });
-        let link = word("link")?;
-        if !link.is_empty() && !link.starts_with("https://") && !link.starts_with("http://") {
-            return Err("link has to begin with https://".into());
-        }
+        let web = |name| {
+            let link = word(name)?;
+            let is_fine = ["https://", "http://"].iter().any(|s| link.starts_with(s));
+            match link.is_empty() || is_fine {
+                true => Ok(link),
+                false => Err(format!("{name} has to begin with https://")),
+            }
+        };
         let (reads, reads_morse) = match table.get("decode") {
             None => (vec![Protocol::Ft8, Protocol::Ft4], true),
             Some(all) => {
@@ -216,7 +253,12 @@ impl Public {
                 radio: word("radio")?,
                 computer: word("computer")?,
                 text: word("text")?,
-                link,
+                link: web("link")?,
+                donate: web("donate")?,
+                color: match word("color")? {
+                    color if color.is_empty() => color,
+                    color => readable(&color).ok_or("color has to be written as \"#4f9de0\"")?,
+                },
                 logo: word("logo")?,
             },
             rewind: Duration::from_secs(number("rewind", 30, 0, 600)? as u64),
@@ -238,6 +280,7 @@ impl Public {
                 Some(_) => return Err("[public.domain] has to be a section".into()),
             },
             events: Event::read_all(table, place)?,
+            stations: Friend::read_all(table)?,
             bands: bands.collect::<Result<_, _>>()?,
         })
     }

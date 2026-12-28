@@ -257,7 +257,9 @@ tailscale_key = \"\"
 #text = \"\"
 #link = \"\"
 #logo = \"\"                     # a picture beside this file, at most 1 MB
-#[[public.band]]               # one for each radio that visitors may use
+#donate = \"\"                   # a link where visitors can give something for the station
+#color = \"\"                    # of buttons and links, such as \"#4f9de0\"
+#[[public.band]]               # one for each radio that visitors may use, or several with times, see docs/public-page.md
 #name = \"40 m\"
 #radio = \"\"                    # as in the list above, \"\" is the first one
 #center = 7100                 # middle of the band in kHz
@@ -268,6 +270,11 @@ tailscale_key = \"\"
 #antenna = \"\"
 #first = false                 # true: visitors who have not chosen begin here
 #meter = 0                     # what is added to the strength of signals to have dBm; then the page also shows S
+#[[public.event]]              # what the page announces, also with places that are kept, see docs/public-page.md
+#name = \"Sunday net\"
+#times = [\"Sun 09:00-10:30\"]
+#[[public.station]]            # another station that the page shows too, such as one of the same club
+#link = \"https://example.org\"
 #[public.domain]               # a name on the internet that follows the address of the home, see docs/public-page.md
 #name = \"q0abc.duckdns.org\"
 #service = \"none\"             # \"duckdns\", \"desec\", \"cloudflare\" or \"dyndns2\", and then with its secret in token

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 // Draws the band: what is there now, and below it what was there before.
 
+import { accent } from "./shared.js";
+
 /** As the station counts levels. 0 is closed for visitors. */
 const STEP = 1.5, LOWEST = -170;
 /** Position from noise to strongest, and the color. The same as in the app. */
@@ -159,7 +161,7 @@ export class Waterfall {
       context.stroke();
       context.fillText(db + " dB", 4, y(db) - 3);
     }
-    context.strokeStyle = "#e6c63c";
+    context.strokeStyle = accent();
     context.lineWidth = 1.3;
     context.beginPath();
     const step = (latest.high - latest.low) / smooth.length;
@@ -213,7 +215,7 @@ export class Waterfall {
     };
     for (const signal of [...(this.names ?? [])].sort((a, b) => a.frequency - b.frequency)) name(0, signal, "#e4e4e4");
     // What the owner has written down, in the order of the band.
-    for (const label of this.labels ?? []) name(1, label, "#e6c63c");
+    for (const label of this.labels ?? []) name(1, label, accent());
     if (filter) {
       const from = this.place(filter.low), to = this.place(filter.high), x = this.place(filter.frequency);
       context.fillStyle = "#ffffff26";

@@ -45,6 +45,10 @@ pub const EVENT_TIMES: &str = "Times of the event";
 /// In kHz.
 pub const EVENT_SPOT: &str = "Frequency of the event";
 pub const EVENT_PLACES: &str = "Places kept for the event";
+/// Links to other stations that the page shows too.
+pub const FRIENDS: &str = "Other stations on the page";
+pub const DONATE: &str = "Link for support";
+pub const COLOR: &str = "Color of the page";
 /// The heading of the switches for what the page offers besides sound.
 pub const OFFERS: &str = "What the page offers";
 /// The heading of the part that brings their settings.
@@ -53,7 +57,7 @@ const ENCRYPTED: &str = "Encrypted page";
 const HIDDEN: &str = "Hide my address";
 
 /// The fields with their names on the screen, what they are called at the station, and an example.
-const FIELDS: [(&str, &str, &str, &str); 7] = [
+const FIELDS: [(&str, &str, &str, &str); 9] = [
     (CALLSIGN, "Callsign", "callsign", ""),
     (LOCATOR, "Grid locator", "locator", ""),
     (
@@ -70,11 +74,18 @@ const FIELDS: [(&str, &str, &str, &str); 7] = [
         "text",
         "Whatever visitors should know",
     ),
+    (
+        DONATE,
+        DONATE,
+        "donate",
+        "Such as https://club.example/support",
+    ),
+    (COLOR, COLOR, "color", "Such as #4f9de0"),
     (PLACES, "Most listeners at once", "listeners", "10"),
 ];
 
 /// Every field of this part of the page.
-pub const TEXTS: [&str; 21] = [
+pub const TEXTS: [&str; 24] = [
     MIDDLE,
     START,
     CALLSIGN,
@@ -96,6 +107,9 @@ pub const TEXTS: [&str; 21] = [
     EVENT_TIMES,
     EVENT_SPOT,
     EVENT_PLACES,
+    FRIENDS,
+    DONATE,
+    COLOR,
 ];
 
 struct Band {
@@ -263,6 +277,27 @@ fn event_link(page: &str, code: &str, event: &Value) -> String {
     format!("{page}?code={code}{spot}")
 }
 
+/// The links of other stations. One that was there before keeps the name it has in the settings.
+fn typed_friends(text: &str, told: Option<&Value>) -> Value {
+    let links = text.split([' ', ',', ';']).filter(|l| !l.is_empty());
+    let friends: Vec<Value> = links
+        .map(|link| {
+            // People copy only the name of the website.
+            let link = match link.contains("://") {
+                true => link.to_string(),
+                false => format!("https://{link}"),
+            };
+            let mut had = told.and_then(Value::as_array).into_iter().flatten();
+            let had = had.find(|f| f["link"].as_str() == Some(&link)).cloned();
+            had.unwrap_or(json!({"link": link}))
+        })
+        .collect();
+    match friends.is_empty() {
+        true => Value::Null,
+        false => json!(friends),
+    }
+}
+
 /// An address that says little about a person, for other programs.
 fn shortened(address: &str) -> String {
     match address.rsplit_once('.') {
@@ -292,6 +327,9 @@ impl Station {
         fill(OUTSIDE, outside.map(|p| p.to_string()).unwrap_or_default());
         fill(TOKEN, String::new());
         fill(SITES, told_sites(&settings["sites"]));
+        let friends = settings["station"].as_array().into_iter().flatten();
+        let friends: Vec<&str> = friends.filter_map(|f| f["link"].as_str()).collect();
+        fill(FRIENDS, friends.join(" "));
         let band = &settings["band"][0];
         fill(MIDDLE, khz(&band["center"]));
         fill(START, khz(&band["frequency"]));
@@ -458,6 +496,7 @@ impl Station {
                 _ => json!(on),
             };
         }
+        with["station"] = typed_friends(self.text(FRIENDS), told.map(|t| &t["station"]));
         for (kind, events) in KINDS.iter().zip(&self.manage.page.events) {
             with[*kind] = match events.is_empty() {
                 true => Value::Null,
@@ -1167,6 +1206,13 @@ impl Station {
                     "Such as club.example 5, school.example",
                     cx,
                 )))
+                .child(line().child(field(
+                    self,
+                    FRIENDS,
+                    FRIENDS,
+                    "Such as https://hill.example https://valley.example",
+                    cx,
+                )))
                 .child(self.offer_lines(told, guests.as_deref(), cx))
                 .child(self.domain_lines(told, cx))
                 .child(
@@ -1343,6 +1389,19 @@ mod tests {
         );
         let anywhere = event_link(page, "abcd-efgh", &json!({}));
         assert_eq!(anywhere, "http://192.0.2.4:7389/?code=abcd-efgh");
+    }
+
+    #[test]
+    fn other_stations_keep_their_names() {
+        let told = json!([{"name": "Hill", "link": "https://hill.example"}]);
+        assert_eq!(
+            typed_friends("https://hill.example, valley.example", Some(&told)),
+            json!([
+                {"name": "Hill", "link": "https://hill.example"},
+                {"link": "https://valley.example"}
+            ])
+        );
+        assert_eq!(typed_friends(" ", None), Value::Null);
     }
 
     #[test]

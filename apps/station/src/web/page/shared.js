@@ -4,6 +4,9 @@
 /** 10:15:30 in UTC, as everybody writes it down. */
 export const utc = (seconds) => new Date(seconds * 1000).toISOString().slice(11, 19);
 
+/** The color of the station, for what is drawn. */
+export const accent = () => getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || "#e6c63c";
+
 /** What the station knows about a message that it has read. */
 export const facts = (d, language) => [utc(d.time), `${d.snr} dB`, d.country,
   d.km === null ? "" : `${d.rough ? "≈ " : ""}${d.km.toLocaleString(language)} km`].filter(Boolean).join(" · ");

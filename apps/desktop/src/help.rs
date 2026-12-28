@@ -1156,6 +1156,14 @@ const TEXTS: &[(&str, &str)] = &[
         "Names of websites that may show the player and the whole receiver, with commas between them. A number behind a name is the most listeners from there at the same time. * is every website. The card, the badge and the bands need no permission. The button Widgets opens a page that makes the code for the website. Nobody takes a place before pressing Listen.",
     ),
     (
+        "Other stations on the page",
+        "Addresses of the public pages of other stations, such as those of your club, with spaces between them. Visitors see their bands, free places and distance, and which of them hears the same frequency better, and go there with one press. Your station asks them, so your visitors tell the others nothing.",
+    ),
+    (
+        "Color of the page",
+        "Of buttons and links, written as #4f9de0. A dark one is made lighter so that it can be read.",
+    ),
+    (
         "What the page offers",
         "The station reads FT8, FT4 and Morse once for everybody. Going back in time keeps the last 30 seconds of the band in memory. What is heard most shows frequencies and hours of the last 30 days, never people. With messages visitors can write to you, and you read it here.",
     ),

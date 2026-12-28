@@ -35,7 +35,7 @@ use tokio_tungstenite::tungstenite::{Error, Message};
 use super::certificate::Certificate;
 use super::crowd::POSTS;
 use super::crowd::{Crowd, Visitor, WAITING, Wish};
-use super::decodes::{Decodes, Posts, frequencies};
+use super::decodes::{Decodes, Posts, frequencies, point};
 use super::domain::{Keeper, is_cloudflare};
 use super::guard::{Guard, Ticket, Why, home};
 use super::labels;
@@ -43,6 +43,7 @@ use super::morse::{self, Telegraph};
 use super::peek::Peek;
 use super::settings::{ANY, Band, Public};
 use super::shifts::{self, Shifts};
+use super::stations::Stations;
 use crate::{VERSION, config, lock};
 
 /// Connections beside those of the listeners: browsers that fetch the page.
@@ -100,6 +101,9 @@ const HANDSHAKE: u8 = 0x16;
 const SCRIPT: &str = "text/javascript; charset=utf-8";
 const INDEX: &str = include_str!("page/index.html");
 
+/// The color of buttons and links.
+const USUAL: &str = "#e6c63c";
+
 /// So long the names of frequencies count.
 const FRESH: Duration = Duration::from_secs(30);
 /// Largest logo and largest file with names in bytes.
@@ -138,6 +142,7 @@ struct Shared {
     names: Option<PathBuf>,
     labels: Mutex<Option<(Instant, Bytes)>>,
     keeper: Option<Keeper>,
+    stations: Option<Stations>,
     certificate: Option<Arc<Certificate>>,
     connected: Mutex<HashMap<IpAddr, usize>>,
 }
@@ -170,6 +175,11 @@ impl Server {
             let agent = perfect_sdr_orbit_data::agent(VERSION, ureq::Proxy::try_from_env());
             Keeper::start(domain, certificate.clone(), agent)
         });
+        let stations = Stations::start(
+            public.stations.clone(),
+            point(&public.about.locator),
+            perfect_sdr_orbit_data::agent(VERSION, ureq::Proxy::try_from_env()),
+        );
         let names = public.bands.iter().map(|b| b.name.clone()).collect();
         let (logo, labels) = (
             logo(&public.about.logo, file.as_deref()),
@@ -179,6 +189,7 @@ impl Server {
             .with_events(public.events.clone());
         let shared = Arc::new(Shared {
             keeper,
+            stations,
             certificate,
             logo,
             names: labels,
@@ -418,6 +429,10 @@ impl Shared {
         badge(
             &self.public.about.title,
             &format!("{few} · {here}/{places}"),
+            match self.public.about.color.as_str() {
+                "" => USUAL,
+                color => color,
+            },
         )
     }
 
@@ -456,6 +471,8 @@ impl Shared {
             "computer": about.computer,
             "text": about.text,
             "link": about.link,
+            "donate": about.donate,
+            "stations": self.public.stations.len(),
             "logo": self.logo.is_some(),
             "version": VERSION,
             "listeners": self.guard.count(),
@@ -515,7 +532,7 @@ pub(crate) fn picture_kind(bytes: &[u8]) -> Option<&'static str> {
     }
 }
 
-fn badge(title: &str, more: &str) -> String {
+fn badge(title: &str, more: &str, color: &str) -> String {
     // How wide the letters are depends on the font of the visitor, so the browser fits them in.
     let wide = |text: &str, letter: f64| (text.chars().count() as f64 * letter).round();
     let title: String = title.chars().take(40).collect();
@@ -524,7 +541,7 @@ fn badge(title: &str, more: &str) -> String {
     let (at, middle) = (30.0 + first + 10.0, 30.0 + first + 20.0);
     let (title, more) = (safe(&title), safe(more));
     format!(
-        r##"<svg xmlns="http://www.w3.org/2000/svg" width="{whole}" height="28" role="img" aria-label="{title}: {more}"><title>{title}: {more}</title><rect width="{whole}" height="28" rx="6" fill="#1d1d1d"/><path d="M{at} 0h{rest}a6 6 0 0 1 6 6v16a6 6 0 0 1-6 6h-{rest}z" fill="#e6c63c"/><circle cx="15" cy="14" r="5" fill="#5fd068"/><g font-family="Verdana,Geneva,DejaVu Sans,sans-serif" font-size="12"><text x="28" y="18" fill="#fff" font-weight="700" textLength="{first}" lengthAdjust="spacingAndGlyphs">{title}</text><text x="{middle}" y="18" fill="#111" textLength="{second}" lengthAdjust="spacingAndGlyphs">{more}</text></g></svg>"##,
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="{whole}" height="28" role="img" aria-label="{title}: {more}"><title>{title}: {more}</title><rect width="{whole}" height="28" rx="6" fill="#1d1d1d"/><path d="M{at} 0h{rest}a6 6 0 0 1 6 6v16a6 6 0 0 1-6 6h-{rest}z" fill="{color}"/><circle cx="15" cy="14" r="5" fill="#5fd068"/><g font-family="Verdana,Geneva,DejaVu Sans,sans-serif" font-size="12"><text x="28" y="18" fill="#fff" font-weight="700" textLength="{first}" lengthAdjust="spacingAndGlyphs">{title}</text><text x="{middle}" y="18" fill="#111" textLength="{second}" lengthAdjust="spacingAndGlyphs">{more}</text></g></svg>"##,
         rest = whole - at - 6.0,
     )
 }
@@ -731,6 +748,7 @@ fn answer(
             }
             open_json(told.to_string())
         }
+        "/stations.json" if let Some(stations) = &shared.stations => open_json(stations.json()),
         "/decodes.json" => open_json(shared.read(&request)),
         "/badge.svg" => {
             let mut answer = file(&request, "image/svg+xml", shared.badge().into(), FRAMES);
@@ -759,6 +777,17 @@ fn answer(
         },
         "/listen" => listen(request, peer, shared, connection.clone()),
         path => match FILES.iter().find(|(name, ..)| *name == path) {
+            Some((_, kind, text)) if path.ends_with(".css") => {
+                // The color of the station comes last, so it wins.
+                let color = &shared.public.about.color;
+                let own = match color.is_empty() {
+                    true => String::new(),
+                    false => format!(
+                        "\n:root {{ --accent: {color}; --link: {color}; --on: #111 }}\n:root.light {{ --link: #161616 }}\n"
+                    ),
+                };
+                file(&request, kind, format!("{text}{own}").into(), FRAMES)
+            }
             Some((_, kind, text)) => {
                 file(&request, kind, Bytes::from_static(text.as_bytes()), FRAMES)
             }

@@ -110,7 +110,7 @@ pub fn frequencies(
         .collect()
 }
 
-fn point(grid: &str) -> Option<Point> {
+pub fn point(grid: &str) -> Option<Point> {
     Location::from_grid(grid).map(|l| (l.latitude, l.longitude))
 }
 

@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0 */
+:root { --accent: #e6c63c; --on: #111 }
 * { box-sizing: border-box; margin: 0; min-width: 0 }
 [hidden] { display: none !important }
 html { height: 100% }
@@ -9,7 +10,7 @@ header { padding: 12px 4px; flex-wrap: wrap }
 footer { padding: 12px 4px; gap: 24px; font-size: 13px; justify-content: space-between; flex-wrap: wrap }
 h1 { font-size: 24px; letter-spacing: -.2px }
 h2 { font-size: 16px; color: #fff }
-a { color: #e6c63c }
+a { color: var(--accent) }
 .gap { flex: 1 }
 .dim, dt { color: #a3a3a3 }
 .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
@@ -20,12 +21,12 @@ main { flex: 1; display: grid; gap: 10px; grid-template-columns: 340px minmax(0,
 button, select, input { font: inherit; color: inherit }
 button, select { border: 0; background: #2b2b2b; cursor: pointer }
 button:hover, select:hover { background: #363636 }
-:focus-visible { outline: 2px solid #e6c63c; outline-offset: 2px }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
 .b { min-width: 48px; height: 48px; border-radius: 12px; font-size: 22px; display: inline-flex; align-items: center; justify-content: center; gap: 10px }
 .b.big { flex: 1; font-size: 16px; font-weight: 700; color: #fff }
 .b svg { width: 20px; height: 20px; fill: currentColor }
-#play, #begin { background: #e6c63c; color: #111 }
-#play:hover, #begin:hover { background: #f0d352 }
+#play, #begin { background: var(--accent); color: var(--on) }
+#play:hover, #begin:hover { filter: brightness(1.08) }
 .dot { width: 13px; height: 13px; border-radius: 50%; background: #ff7a70 }
 #record[aria-pressed=true] { background: #7c211b }
 #record[aria-pressed=true] .dot { border-radius: 2px; background: #fff }
@@ -45,7 +46,7 @@ select { height: 38px; border-radius: 10px; padding: 0 10px; font-size: 14px }
 .meter b { position: absolute; left: 8px; top: 4px; font-size: 13px; font-variant-numeric: tabular-nums; text-shadow: 0 0 4px #000 }
 .slide { display: flex; align-items: center; gap: 12px; min-height: 34px }
 .slide span { width: 92px; flex: none; color: #ccc }
-.slide input, .slide select { flex: 1; accent-color: #e6c63c; height: 34px }
+.slide input, .slide select { flex: 1; accent-color: var(--accent); height: 34px }
 .slide output { width: 62px; text-align: right; font-size: 13px; color: #ccc; flex: none }
 .list { display: flex; flex-direction: column }
 .list div { display: flex; border-top: 1px solid #2e2e2e }
@@ -57,16 +58,16 @@ select { height: 38px; border-radius: 10px; padding: 0 10px; font-size: 14px }
 #morse button { display: block; width: 100% }
 #morse small { display: block }
 #hours { display: flex; align-items: flex-end; gap: 2px; height: 48px; margin: 8px 0 4px }
-#hours i { flex: 1; min-height: 1px; border-radius: 2px 2px 0 0; background: #e6c63c }
+#hours i { flex: 1; min-height: 1px; border-radius: 2px 2px 0 0; background: var(--accent) }
 #busy { margin: 0 0 6px; font-size: 12px }
 .letters { display: block; direction: rtl; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, monospace }
 #decodes button, #morse button { flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px; min-height: 48px }
 #decodes b, #morse b { font-weight: 500; font-size: 14px }
-#decodes .cq b { color: #e6c63c }
+#decodes .cq b { color: var(--accent) }
 #decodes small, #morse small { color: #a3a3a3; font-size: 12px }
 .list button:hover { background: #2b2b2b }
 .list b { font-variant-numeric: tabular-nums; color: #fff }
-.list i { flex: none; height: 5px; border-radius: 3px; background: #e6c63c; margin-left: auto }
+.list i { flex: none; height: 5px; border-radius: 3px; background: var(--accent); margin-left: auto }
 #view { padding: 0; gap: 0; overflow: hidden }
 .top { padding: 8px 10px 8px 14px; flex-wrap: wrap }
 #span { min-width: 74px; text-align: center; font-variant-numeric: tabular-nums }
@@ -100,7 +101,7 @@ dl { display: grid; gap: 10px } dt { font-size: 13px } dd { margin: 0; color: #f
 .made form label > span:first-child { flex: none; width: 128px; color: #ccc }
 .made form input:not([type]), .made form select { flex: 1; height: 40px; border: 0; border-radius: 10px; background: #2b2b2b; padding: 0 12px }
 .made input[type=color] { width: 60px; height: 36px; border: 0; background: none; padding: 0 }
-.made .tick input { width: 20px; height: 20px; accent-color: #e6c63c }
+.made .tick input { width: 20px; height: 20px; accent-color: var(--accent) }
 #preview iframe { display: block; width: 100%; border: 0; border-radius: 14px; color-scheme: light }
 #codes { display: flex; flex-direction: column; gap: 14px }
 #codes div { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; align-items: center }
@@ -110,13 +111,17 @@ dl { display: grid; gap: 10px } dt { font-size: 13px } dd { margin: 0; color: #f
 @media (max-width: 860px) { .made { grid-template-columns: minmax(0, 1fr) } }
 .made #frequency { height: 40px; font-size: inherit; text-align: left; color: inherit }
 .widget #frequency { font-size: 32px }
-.note { margin: 0 12px 8px; padding: 10px 14px; border-radius: 10px; background: #2b2b2b; border-left: 3px solid #e6c63c }
+.note { margin: 0 12px 8px; padding: 10px 14px; border-radius: 10px; background: #2b2b2b; border-left: 3px solid var(--accent) }
 #next button { flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px; padding: 8px }
 #next small { color: #a3a3a3; font-size: 12px; text-align: left }
-#next .on b { color: #e6c63c }
+#next .on b { color: var(--accent) }
 #write { display: flex; flex-direction: column; gap: 10px; margin-top: 8px }
 #write label { display: flex; flex-direction: column; gap: 4px; color: #a3a3a3 }
 #write input, #write textarea { font: inherit; color: #fff; background: #121212; border: 1px solid #3a3a3a; border-radius: 8px; padding: 8px; resize: vertical }
 #sent { margin: 0 }
 #bands small { display: block; font-size: 11px; color: #a3a3a3 }
 #bands [aria-disabled=true] { opacity: .6 }
+#friends a { flex: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; padding: 8px; border-radius: 8px; color: inherit; text-decoration: none }
+#friends a:hover { background: #2b2b2b }
+#friends small, #friends em { flex: 0 0 100%; font-size: 12px; color: #a3a3a3; font-style: normal }
+#friends em { color: var(--accent) }

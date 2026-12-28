@@ -260,6 +260,29 @@ code = "another-long-code"
 Without `places` and `code` an event is only announced. With them the places are kept from ten minutes before the event until its end, for those who open the page with `?code=choose-your-own` behind the address. In
 the app **Copy link** gives this link. If all other places are taken by then, the guest goes who has touched nothing for the longest time, and the page tells them why. Whoever has the link can pass it on, so change the code when it has gone too far.
 
+## Several stations on one page
+
+A club with receivers in several places, or friends, can show each other. **Other stations on the page** in the app takes their addresses. In `station.toml`:
+
+```toml
+[public]
+color = "#4f9de0"                          # of buttons and links
+donate = "https://club.example/support"    # "Support this station" on the page
+
+[[public.station]]
+link = "https://hill.example"
+
+[[public.station]]
+name = "Valley"                            # otherwise the name that it has itself
+link = "https://valley.example:7389"
+```
+
+The page then has a list **More stations** with their bands, distance and free places. Those that have the frequency you listen to come first, with the strength of the signal there, so visitors find who hears
+it best. One press goes there with the same frequency and mode.
+
+Your station asks the others every 30 seconds while somebody looks, so visitors tell the others nothing before they go there. Pages of other programs can stand in the list too, but only as a link. The colour works for the widgets and the
+badge as well. One that is too dark to be read is made lighter.
+
 ## Who listens, and who may not
 
 Under **Manage** in the app you see who listens now: the frequency, the internet address and for how long. Below stand the visits, hours and data of today
@@ -297,6 +320,9 @@ In `[public]`:
 | `statistics` | `true`: visitors see what was heard most in the last 30 days, and at which hours | `false` |
 | `messages` | `true`: visitors can [write to you](#what-visitors-write) | `false` |
 | `[[public.event]]`, `[[public.members]]` | [events and kept places](#events-and-kept-places) | none |
+| `donate` | a link where visitors can give something for the station | none |
+| `color` | of buttons and links, such as `"#4f9de0"` | yellow |
+| `[[public.station]]` | [other stations on the page](#several-stations-on-one-page) | none |
 | `logo` | a picture beside the settings (PNG, JPEG, WebP or GIF, at most 1 MB) | none |
 | `[public.sites]` | [websites that may show the receiver](#on-other-websites) | none |
 | `[public.domain]` | [a name on the internet](#a-name-on-the-internet) | none |
@@ -330,7 +356,7 @@ A file `station-labels.txt` beside the settings puts names into the waterfall, f
 
 Changes are on the page within a minute, without a new start.
 
-`http://…:7389/station.json` has the same facts and the number of listeners, for your own programs. `http://…:7389/now.json` says what is on the air
+`http://…:7389/stations.json` has what is known of the other stations. `http://…:7389/station.json` has the same facts and the number of listeners, for your own programs. `http://…:7389/now.json` says what is on the air
 in each band, and `http://…:7389/decodes.json` has the messages of the last hour and the Morse code of the last minute. All of them may be read by scripts of other websites.
 
 ## How much it needs

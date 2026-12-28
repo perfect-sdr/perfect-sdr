@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // Makes the lines that put this station on another website.
 
-import { khz, remember, remembered } from "./shared.js";
+import { accent, khz, remember, remembered } from "./shared.js";
 import { choose, t } from "./words.js";
 
 const $ = (id) => document.getElementById(id);
@@ -15,6 +15,7 @@ const KINDS = {
 };
 const HEIGHTS = { receiver: 640, player: 232, card: 260, activity: 200, decodes: 620 };
 const saved = remembered();
+$("accent").value = accent();
 let station, kind = "player", waits;
 
 const quoted = (text) => text.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
@@ -37,7 +38,7 @@ function address() {
     for (const part of ["now", "station"]) if (!$(part).checked) wishes[part] = 0;
   } else {
     if ($("theme").value) wishes.theme = $("theme").value;
-    if ($("accent").value !== "#e6c63c") wishes.accent = $("accent").value.slice(1);
+    if ($("accent").value !== accent()) wishes.accent = $("accent").value.slice(1);
   }
   if ($("lang").value) wishes.lang = $("lang").value;
   // The receiver has its frequency where the page has it too.
