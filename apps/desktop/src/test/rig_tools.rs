@@ -525,6 +525,23 @@ fn dstar_callsigns_are_read_set_and_heard(cx: &mut TestAppContext) {
         (&json!("Q1ABC/IC97"), &json!("CQCQCQ"))
     );
 
+    // What is typed before the answer is there stays.
+    let asked = || {
+        let told = told.lock().unwrap();
+        told.iter().filter(|t| **t == [0x1f, 2]).count()
+    };
+    let before = asked();
+    app.look(|s| {
+        s.read_dstar().unwrap();
+        s.texts.insert(dstar::FIELDS[4], "Typed".into());
+    });
+    wait_for(&mut app, "asked again", |_| asked() > before);
+    for _ in 0..5 {
+        std::thread::sleep(Duration::from_millis(20));
+        app.wait(0.1);
+    }
+    assert_eq!(app.look(|s| s.text(dstar::FIELDS[4]).to_string()), "Typed");
+
     tool(&mut app, json!({"action": "repeater_save", "name": "Hill"}));
     set(&mut app, &[(dstar::FIELDS[2], ""), (dstar::FIELDS[3], "")]);
     set(&mut app, &[(dstar::FIELDS[4], "Hello")]);

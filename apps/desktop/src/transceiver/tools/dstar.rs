@@ -80,10 +80,18 @@ pub struct Repeater {
     pub hz: f64,
 }
 
+struct Waits {
+    ask: Ask,
+    answer: Receiver<Result<String, String>>,
+    before: [String; 5],
+}
+
 #[derive(Default)]
 pub struct Dstar {
-    waits: Option<(Ask, Receiver<Result<String, String>>)>,
+    waits: Option<Waits>,
     queue: VecDeque<(Ask, String)>,
+    /// The fields when they were last to be read. What somebody types until the answer is there stays.
+    before: [String; 5],
     asked: Option<Instant>,
     receives: bool,
     pub heard: Vec<Heard>,
@@ -158,8 +166,12 @@ impl Station {
     pub fn read_dstar(&mut self) -> Result<(), String> {
         self.need_dstar()?;
         let all = [Ask::Own, Ask::To, Ask::Message];
+        let before = FIELDS.map(|f| self.text(f).to_string());
+        let state = &mut self.tools.dstar;
+        state.before = before;
+        state.queue.retain(|(a, _)| !all.contains(a));
         let all = all.map(|a| (a, a.command().to_string()));
-        self.tools.dstar.queue.extend(all);
+        state.queue.extend(all);
         Ok(())
     }
 
@@ -301,15 +313,17 @@ impl Station {
             };
             return;
         }
-        if let Some((ask, waits)) = &self.tools.dstar.waits {
-            let (ask, answer) = match waits.try_recv() {
-                Ok(answer) => (*ask, answer),
-                Err(TryRecvError::Empty) => return,
-                Err(TryRecvError::Disconnected) => (*ask, Err("the connection is gone".into())),
+        if let Some(waits) = self.tools.dstar.waits.take() {
+            let answer = match waits.answer.try_recv() {
+                Ok(answer) => answer,
+                Err(TryRecvError::Empty) => {
+                    self.tools.dstar.waits = Some(waits);
+                    return;
+                }
+                Err(TryRecvError::Disconnected) => Err("the connection is gone".into()),
             };
-            self.tools.dstar.waits = None;
             match answer {
-                Ok(answer) => self.dstar_answered(ask, &answer),
+                Ok(answer) => self.dstar_answered(waits.ask, &answer, &waits.before),
                 Err(e) => self.say(e),
             }
         }
@@ -327,11 +341,15 @@ impl Station {
         if let Some((ask, command)) = state.queue.pop_front()
             && let Some((_, rig)) = &self.transceiver.rig
         {
-            state.waits = Some((ask, rig.raw(&command)));
+            state.waits = Some(Waits {
+                ask,
+                answer: rig.raw(&command),
+                before: state.before.clone(),
+            });
         }
     }
 
-    fn dstar_answered(&mut self, ask: Ask, answer: &str) {
+    fn dstar_answered(&mut self, ask: Ask, answer: &str, before: &[String; 5]) {
         if ask == Ask::Set {
             if !answer.contains("OK") {
                 self.say("The radio does not take these callsigns. It has to be in the mode DV");
@@ -343,6 +361,11 @@ impl Station {
             return;
         };
         let nothing = bytes.first() == Some(&0xff);
+        let mut fill = |i: usize, text: String| {
+            if self.text(FIELDS[i]) == before[i] {
+                self.texts.insert(FIELDS[i], text);
+            }
+        };
         match ask {
             Ask::Own if bytes.len() >= 12 => {
                 let (call, note) = (letters(&bytes[..8]), letters(&bytes[8..12]));
@@ -350,11 +373,11 @@ impl Station {
                     true => call,
                     false => format!("{call}/{note}"),
                 };
-                self.texts.insert(FIELDS[0], own);
+                fill(0, own);
             }
             Ask::To if bytes.len() >= 24 => {
                 for (i, part) in bytes[..24].chunks(8).enumerate() {
-                    self.texts.insert(FIELDS[i + 1], letters(part));
+                    fill(i + 1, letters(part));
                 }
             }
             Ask::Message => {
@@ -363,7 +386,7 @@ impl Station {
                 } else {
                     letters(&bytes)
                 };
-                self.texts.insert(FIELDS[4], text);
+                fill(4, text);
             }
             Ask::Status => {
                 let receives = bytes.first().is_some_and(|b| b & 0x40 != 0);
