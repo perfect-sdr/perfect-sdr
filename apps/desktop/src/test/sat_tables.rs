@@ -510,6 +510,8 @@ fn the_views_speak_other_languages(cx: &mut TestAppContext) {
         "Çar",
     ];
     missed.retain(|t| !same.iter().any(|s| t.starts_with(s)));
+    // The Doppler shift, which is only there while a satellite is up.
+    missed.retain(|t| !(t.starts_with(['+', '\u{2212}']) && t.ends_with(" kHz")));
     assert!(missed.is_empty(), "{missed:#?}");
 }
 
