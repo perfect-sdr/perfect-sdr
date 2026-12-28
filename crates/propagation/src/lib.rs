@@ -12,6 +12,7 @@ pub mod around;
 pub mod beacons;
 pub mod cycle;
 pub mod flares;
+pub mod forecast;
 pub mod grid;
 pub mod reports;
 pub mod schedule;

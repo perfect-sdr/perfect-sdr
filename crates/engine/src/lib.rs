@@ -53,6 +53,7 @@ use file::{Early, Recorder};
 pub use file::{Format, Recorded};
 use history::{Block, History, Past, Replay, value};
 use pace::Pace;
+pub use perfect_sdr_dsp::beacon::Frame as BeaconFrame;
 pub use perfect_sdr_dsp::digital::{
     Mode as DigitalMode, ROWS as DIGITAL_ROWS, Station as DigitalStation,
 };
@@ -384,6 +385,7 @@ struct Shared {
     record_error: Mutex<Option<String>>,
     pictures: Arc<pictures::Shared>,
     morse: Arc<Mutex<MorseReading>>,
+    lately: Arc<Mutex<telegraph::Lately>>,
     slots: Arc<Mutex<VecDeque<Slot>>>,
     slot_rows: Mutex<VecDeque<SpectrumFrame>>,
     digital: Arc<Mutex<DigitalReading>>,
@@ -446,7 +448,7 @@ impl Engine {
             lead: Duration::ZERO,
             replay: None,
             television: Television::start(shared.pictures.clone()),
-            telegraph: Telegraph::start(shared.morse.clone()),
+            telegraph: Telegraph::start(shared.morse.clone(), shared.lately.clone()),
             slots: None,
             slot_rows: Rows::new(),
             digital: None,
@@ -623,6 +625,12 @@ impl Engine {
     /// The text of the Morse code that is heard in CW, no matter how loud it is played.
     pub fn morse(&self) -> MorseReading {
         lock(&self.shared.morse).clone()
+    }
+
+    /// The tones of the last seconds in CW, the oldest first, and how many seconds ago the last one ended. For
+    /// [`perfect_sdr_dsp::beacon::listen`].
+    pub fn tones(&self) -> (Vec<BeaconFrame>, f64) {
+        lock(&self.shared.lately).frames()
     }
 
     /// Forgets the text of [`Engine::morse`].

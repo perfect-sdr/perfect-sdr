@@ -12,6 +12,7 @@ mod cards;
 mod countries;
 mod digital;
 mod everywhere;
+mod forecast;
 mod forward;
 mod ft8;
 mod handheld;

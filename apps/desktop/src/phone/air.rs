@@ -92,6 +92,7 @@ impl Station {
         }));
         let beacon = beacons::sending(0, time);
         let beacon = format!("{}, {:.3}", beacon.place, FREQUENCIES[0].1 / 1e6);
+        content.push(self.page_line("Forecast", "", Page::AirForecast, cx));
         content.push(self.page_line("Beacons on now", beacon, Page::AirBeacons, cx));
         content.push(self.page_line("Shortwave stations", "", Page::AirBroadcast, cx));
         content.push(self.page_line("Magnetic field and sun", "30 days", Page::AirSpace, cx));
@@ -210,7 +211,7 @@ impl Station {
     }
 
     /// Which beacon sends on one of the frequencies now, and a button to listen.
-    fn beacon_line(&self, i: usize, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn beacon_line(&self, i: usize, cx: &mut Context<Self>) -> AnyElement {
         let (band, hz) = FREQUENCIES[i];
         let beacon = beacons::sending(i, now());
         let far = self.home_point().map_or(String::new(), |h| {
@@ -232,20 +233,6 @@ impl Station {
                     })),
             )
             .into_any_element()
-    }
-
-    pub fn air_beacons(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let title = self.small_title("Beacons", None, cx);
-        let next = beacons::remaining(now()).ceil();
-        let mut content = vec![
-            remark(format!(
-                "Eighteen stations around the world send one after the other. The next one begins in {next:.0} s."
-            ))
-            .into_any_element(),
-        ];
-        content.extend((0..FREQUENCIES.len()).map(|i| self.beacon_line(i, cx)));
-        content.extend(self.which_receiver(cx));
-        self.rolls("beacons", title, content, cx)
     }
 
     pub fn air_web(&mut self, cx: &mut Context<Self>) -> AnyElement {

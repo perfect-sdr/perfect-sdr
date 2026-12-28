@@ -12,6 +12,7 @@ mod award_marks;
 mod award_reports;
 mod awards;
 mod away;
+mod beacon_watch;
 mod books;
 mod borders;
 mod broadcast;
@@ -29,6 +30,8 @@ mod dialogs;
 mod digital;
 mod draw;
 mod files;
+mod forecast;
+mod forecast_layers;
 mod forward;
 mod ft8;
 mod handheld;
@@ -121,6 +124,7 @@ mod welcome;
 mod windows;
 mod words;
 mod world;
+mod wspr_own;
 
 use std::borrow::Cow;
 

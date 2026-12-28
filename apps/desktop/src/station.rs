@@ -747,7 +747,7 @@ pub const FORM: [&str; 12] = [
 pub const SENT_MHZ: &str = "Sent on MHz";
 
 /// Switches that are on at the start.
-pub const ON: [&str; 48] = [
+pub const ON: [&str; 49] = [
     crate::log_table::DETAILS,
     crate::log_import::PLACES,
     crate::log_form::SOLAR,
@@ -796,6 +796,7 @@ pub const ON: [&str; 48] = [
     cluster::ON_SCOPE,
     broadcast::ON_SCOPE,
     broadcast::ON_NOW,
+    crate::beacon_watch::NOTICE,
 ];
 
 /// Of these, what a computer leaves away until somebody wants to see it. An iPad shows them.
@@ -975,6 +976,7 @@ pub struct Station {
     pub manage: crate::manage::Manage,
     pub streets: Streets,
     pub propagation: Propagation,
+    pub air: crate::forecast::Air,
     pub transponder: Transponder,
     pub scan: Scan,
     /// Who is on the air where, see `cluster.rs`.
@@ -1210,6 +1212,7 @@ impl Station {
                 (crate::lookup::PASSWORD, String::new()),
                 (crate::lookup::FIND, String::new()),
                 (crate::awards::AWARD, "dxcc".into()),
+                (crate::forecast::GOAL, String::new()),
                 (remote::ADDRESS, String::new()),
                 (remote::PASSWORD, String::new()),
                 (crate::manage::WELCOME, String::new()),
@@ -1364,6 +1367,7 @@ impl Station {
             .chain(crate::digital::OPTIONS)
             .chain(crate::sstv_send::OPTIONS)
             .chain(crate::lookup::options())
+            .chain(crate::forecast::OPTIONS)
             .collect(),
             choices: HashMap::new(),
             records,
@@ -1399,6 +1403,7 @@ impl Station {
             manage: Default::default(),
             streets: Streets::default(),
             propagation: Propagation::new(),
+            air: Default::default(),
             transponder: Transponder::default(),
             scan: Scan::new(),
             cluster: Cluster::default(),
@@ -1639,6 +1644,8 @@ impl Station {
         self.at(At::On(self.talking_screen()), Self::follow_transponder);
         self.follow_propagation(cx);
         self.follow_broadcasts();
+        self.at(At::On(Screen::Propagation), Self::follow_beacons);
+        self.follow_wspr();
         self.follow_cluster();
         self.follow_handheld();
         self.follow_log_tools();
@@ -3694,6 +3701,7 @@ impl Station {
                     | crate::lookup::TEST
                     | crate::country_data::CALL
                     | crate::country_data::ISLAND
+                    | crate::forecast::GOAL
                     | crate::outgoing::TO
             ) {
                 *text = perfect_sdr_logbook::capitals(text);

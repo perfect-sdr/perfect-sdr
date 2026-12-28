@@ -12,6 +12,60 @@ use perfect_sdr_orbit::Location;
 
 use crate::{Point, distance};
 
+/// Somebody who heard the transmitter of the user.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Own {
+    pub time: f64,
+    /// Position in [`BANDS`].
+    pub band: usize,
+    pub call: String,
+    pub grid: String,
+    pub at: Point,
+    pub km: f64,
+    /// Over the noise in 2.5 kHz, in dB.
+    pub snr: i32,
+    pub watts: f64,
+}
+
+/// The question for who heard this callsign during the last day, for [`read_own`]. `None` if that is no callsign.
+/// Unlike the other questions this one tells who asks.
+pub fn own_question(call: &str) -> Option<String> {
+    let call = call.trim().to_uppercase();
+    let is_call = (3..=12).contains(&call.len())
+        && call.chars().all(|c| c.is_ascii_alphanumeric() || c == '/');
+    is_call.then(|| {
+        format!(
+            "SELECT toUnixTimestamp(time) AS t, band, rx_sign, rx_loc, rx_lat, rx_lon, distance, snr, power FROM wspr.rx \
+             WHERE tx_sign = '{call}' AND time > now() - INTERVAL 24 HOUR AND band IN ({}) ORDER BY t DESC LIMIT 500 \
+             FORMAT TabSeparated",
+            numbers()
+        )
+    })
+}
+
+/// Reads the answer, the newest first. Lines that make no sense are left out.
+pub fn read_own(text: &str) -> Vec<Own> {
+    let read = |line: &str| {
+        let parts: Vec<&str> = line.split('\t').collect();
+        let [time, band, call, grid, latitude, longitude, km, snr, power] = parts[..] else {
+            return None;
+        };
+        let at: Point = (latitude.parse().ok()?, longitude.parse().ok()?);
+        let dbm: f64 = power.parse().ok()?;
+        Some(Own {
+            time: time.parse().ok()?,
+            band: band_index(band)?,
+            call: call.into(),
+            grid: grid.into(),
+            at: (at.0.abs() <= 90.0 && at.1.abs() <= 180.0).then_some(at)?,
+            km: km.parse().ok()?,
+            snr: snr.parse().ok()?,
+            watts: 10f64.powf(dbm / 10.0) / 1000.0,
+        })
+    };
+    text.lines().filter_map(read).collect()
+}
+
 /// The large square of a grid locator, such as `JO`.
 pub type Field = [u8; 2];
 
@@ -467,5 +521,20 @@ mod tests {
         // Two hours later the last two hours are not known yet.
         let bars = history.around(&openings, 4, time + 7200.0);
         assert_eq!((bars[20], bars[21], bars[22]), (Some(9), None, None));
+    }
+
+    #[test]
+    fn reads_who_heard_the_user() {
+        let question = own_question(" q1abc/p ").unwrap();
+        assert!(question.contains("tx_sign = 'Q1ABC/P'"), "{question}");
+        for wrong in ["", "Q1", "Q1'; DROP", "Q1ABC Q2ABC"] {
+            assert_eq!(own_question(wrong), None);
+        }
+        let own = read_own(
+            "1798070400\t14\tW1XYZ\tFN42\t42.5\t-71\t7800\t-21\t23\nnonsense\n1798070400\t99\tA\tB\t0\t0\t1\t1\t1\n",
+        );
+        assert_eq!(own.len(), 1);
+        assert_eq!((own[0].band, own[0].snr, own[0].km), (4, -21, 7800.0));
+        assert!((own[0].watts - 0.2).abs() < 0.001);
     }
 }

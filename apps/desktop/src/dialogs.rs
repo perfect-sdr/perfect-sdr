@@ -260,6 +260,18 @@ fn all_items(page: &str, way: &str) -> Vec<(&'static str, Item)> {
             ("Beacons", Check),
             ("Night", Check),
             ("Names", Check),
+            (crate::forecast_layers::MUF, Check),
+            (crate::forecast_layers::ABOVE, Check),
+            (crate::forecast_layers::COVERAGE, Check),
+            ("Forecast", Heading),
+            (crate::forecast::POWER, Options),
+            (crate::forecast::MODE, Options),
+            (crate::forecast::ANTENNA, Options),
+            (crate::forecast::NOISE, Options),
+            (crate::forecast::WAY, Options),
+            ("Beacons and WSPR", Heading),
+            (crate::beacon_watch::NOTICE, Check),
+            (crate::wspr_own::ASK, Check),
         ],
         "Recording" => {
             vec![
@@ -957,7 +969,8 @@ dim(crate::phone::KINDS)
             }
             ("Propagation", _) => {
                 "By itself loads a few KB of numbers from NOAA every half hour, and the rest from there and from wspr.live while \
-                 something shows it or an alarm needs it. Your location is not sent."
+                 something shows it or an alarm needs it. Your location is not sent. Only \"Who heard my WSPR\" tells wspr.live \
+                 your callsign, and it is off until you switch it on."
             }
             ("Satellites", _) => {
                 "Reminds you of the satellite you follow and of all passes that will be recorded, also on the desktop."
@@ -1241,6 +1254,11 @@ dim(crate::phone::KINDS)
             "Orbit data" => &["Daily", "Weekly", "By hand"],
             "Propagation data" => &["By itself", "By hand"],
             crate::propagation::VIEW => &crate::propagation::VIEWS,
+            crate::forecast::WAY => &crate::forecast::WAYS,
+            crate::forecast::POWER => &crate::forecast::POWERS,
+            crate::forecast::MODE => &crate::forecast::MODES,
+            crate::forecast::ANTENNA => &crate::forecast::ANTENNAS,
+            crate::forecast::NOISE => &crate::forecast::NOISES,
             "Map band" => return BANDS.iter().map(|b| b.name).collect(),
             "Lowest pass" => &["0°", "10°", "20°", "40°"],
             "Audio format" => &["WAV", "FLAC"],
