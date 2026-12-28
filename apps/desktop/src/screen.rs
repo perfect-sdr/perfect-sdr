@@ -91,7 +91,9 @@ impl Station {
         let below = |this: u8| reader::behind(reader::is_below(this, open));
         let screen = reader::behind(open & !reader::SHEET != 0);
         let typing = keyboard > mark && !covered;
+        self.follow_radio_screen(window);
         let content: Vec<AnyElement> = match phone {
+            _ if self.radio_screen.open => vec![self.large_radio(window, cx)],
             _ if self.welcome.is_open() => {
                 vec![self.welcome_screen((insets.left, insets.right), cx)]
             }

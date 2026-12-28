@@ -5,7 +5,7 @@
 
 use std::rc::Rc;
 
-use gpui::{Context, Div, TextAlign, div, px, rgb, rgba};
+use gpui::{Context, Div, TextAlign, div, px, rgb};
 use perfect_sdr_propagation::beacons::{self, BEACONS, FREQUENCIES};
 use perfect_sdr_propagation::cycle::{self, Expected, Month};
 use perfect_sdr_propagation::flares::{self, Flare};
@@ -17,12 +17,12 @@ use perfect_sdr_propagation::space::{self, Field, Kp, Scales, Sun, Wind};
 use perfect_sdr_propagation::{Point, distance, verdict, way};
 
 use crate::draw::{Brush, drawing, section};
-use crate::orbit::{self, spot};
 use crate::propagation_data::{self, Download, File};
 use crate::station::*;
 use crate::theme::*;
 use crate::windows::Module;
 use crate::words::prelude::*;
+use crate::{chart, forecast_layers, solar_layers, world};
 
 const HOUR: f64 = 3600.0;
 /// After a failure the sources are left alone for this long.
@@ -34,12 +34,31 @@ const OLD: f64 = 3.0 * HOUR;
 pub const VIEW: &str = "Propagation view";
 pub const VIEWS: [&str; 5] = ["Map", "Forecast", "Sun", "Broadcast", "Beacons"];
 
+/// What the map of the Propagation screen can show.
+pub const MAP_SWITCHES: [&str; 12] = [
+    "Heard paths",
+    "Beacons",
+    "Names",
+    chart::NIGHT,
+    chart::GREY,
+    chart::SUN,
+    chart::SQUARES,
+    forecast_layers::MUF,
+    forecast_layers::ABOVE,
+    forecast_layers::COVERAGE,
+    solar_layers::AURORA,
+    solar_layers::ABSORPTION,
+];
+
 /// Pages for the browser. Their data must not be copied, or there is no way to load it.
-pub const PAGES: [(&str, &str); 9] = [
+pub const PAGES: [(&str, &str); 12] = [
     ("NOAA space weather", "https://www.swpc.noaa.gov"),
     ("SpaceWeatherLive", "https://www.spaceweatherlive.com"),
     ("Solarham", "https://www.solarham.com"),
     ("Australian forecast", "https://www.sws.bom.gov.au"),
+    ("Measured MUF and foF2, KC2G", "https://prop.kc2g.com"),
+    ("VOACAP forecast", "https://www.voacap.com/hf/"),
+    ("PSK Reporter map", "https://pskreporter.info/pskmap.html"),
     ("Web receivers", "http://rx.linkfanel.net"),
     ("Sporadic E, DXMaps", "https://www.dxmaps.com"),
     ("WSPR Rocks", "https://wspr.rocks"),
@@ -81,6 +100,8 @@ pub struct Propagation {
     failed: f64,
     /// A page to open in the browser.
     pub open: Option<&'static str>,
+    /// A file with places to open in the program for them.
+    pub map_file: Option<std::path::PathBuf>,
 }
 
 impl Propagation {
@@ -109,6 +130,7 @@ impl Propagation {
             download: None,
             failed: 0.0,
             open: None,
+            map_file: None,
         };
         new.read(&File::BANDS);
         new
@@ -370,6 +392,9 @@ impl Station {
         if let Some(page) = self.propagation.open.take() {
             cx.open_url(page);
         }
+        if let Some(file) = self.propagation.map_file.take() {
+            cx.open_with_system(&file);
+        }
         if !self.ticks.is_multiple_of(20) {
             return;
         }
@@ -472,8 +497,11 @@ impl Station {
         let band = self.map_band();
         let openings = self.propagation.openings(now);
         let home = self.home_point();
+        let scene = self.scene();
+        let face = scene.face;
+        // What was heard is only known for now.
         let heard = openings
-            .filter(|_| self.is_on("Heard paths"))
+            .filter(|_| self.is_on("Heard paths") && !self.is_other_time())
             .map_or(Vec::new(), |o| o.bands[band].heard.clone());
         // A point for every field, brighter with more reports; the weakest first, below the others.
         let most = heard.first().map_or(1.0, |h| f64::from(h.count)).ln_1p();
@@ -483,33 +511,36 @@ impl Station {
             .map(|h| {
                 let strength = f64::from(h.count).ln_1p() / most;
                 let points = home.map_or(Vec::new(), |home| way(home, h.at));
-                let points = points.into_iter().map(|p| spot(p.0, p.1));
-                (orbit::cut(points), spot(h.at.0, h.at.1), strength)
+                (face.line(&points), face.at(h.at), strength)
             })
+            .collect();
+        // Who heard the own signal, if that was asked for.
+        let mine = self.my_wspr_ways().into_iter();
+        let mine: Vec<_> = mine
+            .filter(|(_, i, _)| *i == band && self.is_on("Heard paths") && !self.is_other_time())
+            .map(|(points, ..)| face.line(&points))
             .collect();
         let on_band = FREQUENCIES.iter().position(|f| f.0 == BANDS[band].name);
         let sending = on_band.map(|f| beacons::sending(f, now).call);
         let shown = self.is_on("Beacons");
         let names = self.is_on("Names");
-        let dark = self.is_on("Night").then(|| orbit::night(now));
+        let (chances, clouds) = (self.forecast_layers(&face), self.solar_layers());
+        let picked = self.picked_way();
         move |b: &mut Brush| {
-            b.land(theme().land, None);
-            let thin = 1.0 / b.scale;
-            let white = clear(hue().text_strong, 0x12);
-            for i in 1..6 {
-                b.rect(i as f32 * 60.0, 0.0, thin, 180.0, white);
-                b.rect(0.0, i as f32 * 30.0, 360.0, thin, white);
-            }
-            if let Some(dark) = &dark {
-                b.shape(dark, None, rgba(0x0000006b));
-            }
+            scene.ground(b);
+            chances(b);
+            clouds.paint(b, &face);
+            scene.sky(b);
             for (parts, end, strength) in &ways {
                 let opacity = 0x28 + (strength * 160.0) as u32;
-                b.shapes(parts, Some(1.3), None, clear(hue().text_strong, opacity));
+                b.lines(parts, 1.3, clear(hue().text_strong, opacity));
                 b.circle(*end, b.mark(1.1), None, rgb(hue().text));
             }
+            for parts in &mine {
+                b.lines(parts, 1.6, rgb(hue().accent));
+            }
             for beacon in BEACONS.iter().filter(|_| shown) {
-                let (x, y) = spot(beacon.at().0, beacon.at().1);
+                let (x, y) = face.at(beacon.at());
                 let turn = sending == Some(beacon.call) && beacon.active;
                 let (fill, edge) = match (turn, beacon.active) {
                     (true, _) => (hue().text_strong, hue().text_strong),
@@ -541,19 +572,9 @@ impl Station {
                     );
                 }
             }
-            if let Some((latitude, longitude)) = home {
-                let (x, y) = spot(latitude, longitude);
-                let arm = b.mark(3.0);
-                b.shape(
-                    &[(x - arm, y), (x + arm, y)],
-                    Some(2.0),
-                    rgb(hue().text_strong),
-                );
-                b.shape(
-                    &[(x, y - arm), (x, y + arm)],
-                    Some(2.0),
-                    rgb(hue().text_strong),
-                );
+            picked(b);
+            if let Some(home) = home {
+                world::cross(b, face.at(home));
             }
         }
     }
@@ -563,8 +584,10 @@ impl Station {
         let band = self.map_band();
         let openings = self.propagation.openings(now);
         let home = self.home_point();
-        let map = section((0.0, 6.0, 360.0, 160.0), false, self.ways_heard(now, None));
+        let whole = self.face().whole();
+        let map = section(whole, false, self.ways_heard(now, None));
         let note = match openings {
+            _ if self.is_other_time() => self.map_time_words(),
             Some(o) => {
                 let (count, field) = (o.bands[band].count, o.name());
                 let until = self.propagation.times()[0]

@@ -2,19 +2,20 @@
 
 //! The screens for pictures, for the conditions on shortwave, and for tests of the transmitter.
 
-use gpui::{Context, Div, Stateful, div, px, relative, rgb};
+use gpui::{ClickEvent, Context, Div, Stateful, div, px, relative, rgb};
 use perfect_sdr_propagation::beacons::{self, FREQUENCIES};
 use perfect_sdr_propagation::reports::{BANDS, BROADCAST, Condition};
 use perfect_sdr_propagation::space;
 
 use super::*;
 use crate::borders::{Border, Part};
-use crate::propagation::{PAGES, hours, kilometres, steps};
+use crate::propagation::{MAP_SWITCHES, PAGES, hours, kilometres, steps};
 use crate::ribbon::PICTURES;
 use crate::screen::mhz;
 use crate::sstv;
 use crate::transmit::{LONGEST, LOWER, SPEED, TEXT, is_ham};
 use crate::words::prelude::*;
+use crate::world;
 
 /// The body of a screen with something narrow at its right side, or below if the iPad stands upright.
 fn sides(upright: bool, left: Div, right: impl IntoElement + 'static) -> AnyElement {
@@ -411,7 +412,20 @@ impl Station {
         };
         let paint = self.ways_heard(now(), None);
         let x = home.map_or(190.0, |h| h.1 as f32 + 180.0);
-        let map = self.globe_view(((x, 80.0), 168.0), Vec::new(), |_, _| {}, paint, cx);
+        self.lay_globe();
+        let map = self
+            .globe_view(((x, 80.0), 168.0), Vec::new(), |_, _| {}, paint, cx)
+            .on_click(cx.listener(|this, event: &ClickEvent, _, cx| {
+                this.click_map(event);
+                cx.notify();
+            }));
+        let picked = self.picked().map(|p| p.words());
+        let deeds = picked.is_some().then(|| self.picked_deeds(cx));
+        let (title, about) = match picked {
+            Some(words) => words,
+            None if self.is_other_time() => (self.map_time_words(), about),
+            None => (title, about),
+        };
         column()
             .relative()
             .flex_grow(1.7)
@@ -431,6 +445,7 @@ impl Station {
                     .bg(clear(hue().panel, 0xe6))
                     .child(bold(title).text_color(rgb(hue().text_strong)))
                     .child(dim(about).text_size(px(small())))
+                    .children(deeds)
                     // An iPad has them in the list of bands.
                     .when(desk(), |d| {
                         d.child(
@@ -675,15 +690,30 @@ impl Station {
     }
 
     pub(super) fn propagation_map_sheet(&self, cx: &mut Context<Self>) -> Div {
-        let layers = [crate::solar_layers::AURORA, crate::solar_layers::ABSORPTION];
-        let switches = ["Heard paths", "Beacons", "Night", "Names"]
-            .into_iter()
-            .chain(layers)
+        let switches = MAP_SWITCHES
             .map(|name| self.switch_row(name, name, cx))
-            .collect::<Vec<_>>();
+            .into_iter();
+        let faces = world::FACES.map(|f| (f, f));
+        let chosen = Some(self.option(world::FACE));
+        let faces = Self::segments("map view", faces, chosen, cx, |s, face| {
+            s.set_option(world::FACE, face)
+        });
+        let time = format!("Map time: {}", self.map_time_words());
         column()
             .child(headline("On the map"))
+            .child(self.label(world::FACE, world::FACE, cx))
+            .child(faces)
             .child(column().children(switches))
+            .child(self.label(time, "Map time", cx))
+            .child(self.map_time_buttons(|id, label, on| chip(id, label, on), cx))
+            .child(
+                chip("radio screen", "Radio Screen", false)
+                    .h(px(tight(44.0)))
+                    .on_click(Self::act(cx, |s| {
+                        s.tablet.sheet = None;
+                        s.show_radio_screen()
+                    })),
+            )
             .child(
                 chip("center", "Center it again", false)
                     .h(px(tight(44.0)))
@@ -691,6 +721,27 @@ impl Station {
                         s.tablet.sheet = None;
                         s.center_globe()
                     })),
+            )
+    }
+
+    /// What can be done with the place that was clicked on the map.
+    fn picked_deeds(&self, cx: &mut Context<Self>) -> Div {
+        row()
+            .occlude()
+            .flex_wrap()
+            .pt(px(tight(8.0)))
+            .gap(px(tight(6.0)))
+            .child(
+                chip("picked forecast", "Forecast", false)
+                    .on_click(Self::act(cx, Self::forecast_to_picked)),
+            )
+            .child(
+                chip("picked turn", "Turn the antenna", false)
+                    .on_click(Self::act(cx, Self::turn_to_picked)),
+            )
+            .child(
+                chip("picked close", "Close", false)
+                    .on_click(Self::act(cx, |s| s.pick_place(None))),
             )
     }
 

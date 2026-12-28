@@ -385,6 +385,8 @@ pub enum FileWish {
     SyncFolder,
     /// For the card editor.
     CardPicture,
+    /// The earth, as the ground of the maps.
+    MapPicture,
     /// For SSTV.
     PictureToSend,
     /// Callsigns with names, see `lookup/offline.rs`.
@@ -1019,6 +1021,7 @@ impl Station {
             | FileWish::RestoreExactly
             | FileWish::Recording
             | FileWish::CardPicture
+            | FileWish::MapPicture
             | FileWish::Callbook
             | FileWish::PictureToSend
             | FileWish::HandheldImport
@@ -1058,6 +1061,10 @@ impl Station {
             }
             FileWish::Recording => self.play_chosen(&path),
             FileWish::CardPicture => self.use_picture(&path),
+            FileWish::MapPicture => {
+                let result = self.use_map_picture(&path);
+                self.tell(result);
+            }
             FileWish::PictureToSend => {
                 let result = self.picture_to_send(&path);
                 self.or_say(result);
@@ -1127,6 +1134,7 @@ impl Station {
             }
             FileWish::Recording
             | FileWish::CardPicture
+            | FileWish::MapPicture
             | FileWish::PictureToSend
             | FileWish::Tqsl => {
                 let plays = matches!(wish, FileWish::Recording);
@@ -1147,6 +1155,10 @@ impl Station {
                             Ok(Ok(Some(paths))) => match paths.first() {
                                 Some(path) if plays => this.play_chosen(path),
                                 Some(path) if wish == FileWish::Tqsl => this.use_tqsl(path),
+                                Some(path) if wish == FileWish::MapPicture => {
+                                    let result = this.use_map_picture(path);
+                                    this.tell(result);
+                                }
                                 Some(path) if wish == FileWish::PictureToSend => {
                                     let result = this.picture_to_send(path);
                                     this.or_say(result);

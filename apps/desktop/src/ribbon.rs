@@ -1380,6 +1380,8 @@ impl Station {
                     ("Heard paths", "win", "Heard paths", Switch("Heard paths")),
                     ("Beacons", "tx", "Beacons", Switch("Beacons")),
                     ("Night", "moon", "Night", Switch("Night")),
+                    ("Grey line", "clock", "Grey line", Switch("Grey line")),
+                    ("Squares", "map", "Grid squares", Switch("Grid squares")),
                     ("Names", "tag", "Names", Switch("Names")),
                 ],
                 cx,

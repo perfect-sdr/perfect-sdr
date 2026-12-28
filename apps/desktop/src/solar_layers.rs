@@ -43,7 +43,9 @@ impl Station {
     /// The layers that are switched on and known.
     pub fn solar_layers(&self) -> Layers {
         let (time, p) = (now(), &self.propagation);
-        let on = |name, grid: Option<Rc<Grid>>| grid.filter(|_| self.is_on(name));
+        // Nobody knows them for another time.
+        let shown = |name| self.is_on(name) && !self.is_other_time();
+        let on = |name, grid: Option<Rc<Grid>>| grid.filter(|_| shown(name));
         Layers {
             aurora: on(AURORA, p.aurora(time)),
             absorption: on(ABSORPTION, p.absorption(time)),

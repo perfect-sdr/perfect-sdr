@@ -139,7 +139,7 @@ impl Station {
         if shown == [false; 3] {
             return Rc::default();
         }
-        let (time, setup, home) = (now(), self.forecast_setup(), self.home_point());
+        let (time, setup, home) = (self.map_time(), self.forecast_setup(), self.home_point());
         let slot = (time / LASTS) as u64;
         let band = self.map_band();
         let key = (

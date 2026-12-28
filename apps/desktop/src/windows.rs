@@ -607,6 +607,7 @@ impl Station {
 
     /// The window that was clicked last has the menus. Those of another one close.
     pub fn touched(&mut self, module: Option<Module>) {
+        self.use_radio_screen();
         if module.is_none() {
             // Somebody uses it the way it is.
             self.opens_full = false;

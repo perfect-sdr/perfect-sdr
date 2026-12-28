@@ -14,6 +14,7 @@ mod log_commands;
 mod measure;
 mod online_logs;
 mod spots;
+mod world_map;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -116,6 +117,7 @@ const TOOLS: &[Tool] = &[
     spots::TOOL,
     handheld::TOOL,
     broadcasts::TOOL,
+    world_map::TOOL,
     online_logs::TOOL,
     log_commands::CONTEST_TOOL,
     tool(
@@ -1515,7 +1517,8 @@ const CHANGED_CONTACT: &[(&str, &str, &str)] = contact_arguments!(
 );
 
 /// The switches that are off at the start; [`ON`] has the others.
-const OFF: [&str; 63] = [
+const OFF: [&str; 64] = [
+    crate::chart::SQUARES,
     crate::log_sound::KEEP,
     crate::weather::TURN,
     crate::space_weather::OPENS,
@@ -1998,6 +2001,7 @@ impl Station {
             "measure" => return self.measure_command(given),
             "spots" => return self.spots_command(given),
             "handheld" => return self.handheld_command(given),
+            "world_map" => return self.world_map_command(given),
             "broadcasts" => return self.broadcasts_command(given),
             "transmit" => return self.transmit_command(given),
             "setup" => {

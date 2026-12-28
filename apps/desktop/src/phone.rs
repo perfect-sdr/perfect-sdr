@@ -97,7 +97,7 @@ pub struct Phone {
 }
 
 #[derive(Clone, Copy, PartialEq, Default, Debug)]
-enum Page {
+pub enum Page {
     /// What the screen begins with.
     #[default]
     Home,
@@ -282,7 +282,7 @@ impl Station {
         self.tablet.leave();
     }
 
-    fn open_page(&mut self, page: Page) {
+    pub fn open_page(&mut self, page: Page) {
         self.close_over();
         (self.menu, self.hint) = (None, None);
         // Going in circles must not make the way back longer.

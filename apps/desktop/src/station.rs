@@ -747,7 +747,9 @@ pub const FORM: [&str; 12] = [
 pub const SENT_MHZ: &str = "Sent on MHz";
 
 /// Switches that are on at the start.
-pub const ON: [&str; 49] = [
+pub const ON: [&str; 51] = [
+    crate::chart::GREY,
+    crate::chart::SUN,
     crate::log_table::DETAILS,
     crate::log_import::PLACES,
     crate::log_form::SOLAR,
@@ -977,6 +979,9 @@ pub struct Station {
     pub streets: Streets,
     pub propagation: Propagation,
     pub air: crate::forecast::Air,
+    /// How the maps of the world look, see `chart.rs`.
+    pub chart: crate::chart::Chart,
+    pub radio_screen: crate::radio_screen::RadioScreen,
     pub transponder: Transponder,
     pub scan: Scan,
     /// Who is on the air where, see `cluster.rs`.
@@ -1368,6 +1373,8 @@ impl Station {
             .chain(crate::sstv_send::OPTIONS)
             .chain(crate::lookup::options())
             .chain(crate::forecast::OPTIONS)
+            .chain(crate::chart::OPTIONS)
+            .chain(crate::radio_screen::OPTIONS)
             .collect(),
             choices: HashMap::new(),
             records,
@@ -1404,6 +1411,8 @@ impl Station {
             streets: Streets::default(),
             propagation: Propagation::new(),
             air: Default::default(),
+            chart: Default::default(),
+            radio_screen: Default::default(),
             transponder: Transponder::default(),
             scan: Scan::new(),
             cluster: Cluster::default(),
@@ -3721,6 +3730,12 @@ impl Station {
 
     pub fn key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
         cx.notify();
+        if self.use_radio_screen() {
+            return;
+        }
+        if self.radio_screen.open && event.keystroke.key == "escape" {
+            return self.close_radio_screen();
+        }
         if self.search.is_open() {
             return self.search_key(event, cx);
         }

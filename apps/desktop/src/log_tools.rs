@@ -16,9 +16,11 @@ use perfect_sdr_logbook::{
     Activity, Backup, Contact as Entry, Fields, Filter, Known, Restore, Stats, activity, adif,
     cabrillo, fields, is_call, label, new_id, sheet, write_safely,
 };
+use perfect_sdr_orbit::Location;
 
 use crate::files::{self, Folder};
 use crate::forward::{self, Forward};
+use crate::kml;
 use crate::log_import::Arrived;
 use crate::print;
 use crate::records::{Ask, plural, today};
@@ -115,15 +117,20 @@ pub enum Form {
     /// A table for a spreadsheet.
     Table,
     Cabrillo,
+    /// For Google Earth and other maps.
+    Kml,
+    GeoJson,
     For(Activity),
 }
 
 impl Form {
-    pub const ALL: [Form; 7] = [
+    pub const ALL: [Form; 9] = [
         Form::Adif,
         Form::Xml,
         Form::Table,
         Form::Cabrillo,
+        Form::Kml,
+        Form::GeoJson,
         Form::For(Activity::Pota),
         Form::For(Activity::Sota),
         Form::For(Activity::Wwff),
@@ -135,6 +142,8 @@ impl Form {
             Form::Xml => "ADIF as XML",
             Form::Table => "Table (CSV)",
             Form::Cabrillo => "Cabrillo",
+            Form::Kml => "Map (KML)",
+            Form::GeoJson => "Map (GeoJSON)",
             Form::For(activity) => activity.label(),
         }
     }
@@ -712,6 +721,42 @@ impl Station {
         })
     }
 
+    /// Contacts with a place, as maps outside of the app want them.
+    pub fn contact_marks(&self, shown: &[usize]) -> Vec<kml::Mark> {
+        let point = |place: Location| (place.latitude, place.longitude);
+        let mark = |i: &usize| {
+            let c = &self.contacts[*i];
+            Some(kml::Mark {
+                name: c.call.clone(),
+                about: vec![
+                    format!("{} {} UTC", c.date, c.time),
+                    format!("{} {}", c.band, c.mode),
+                    c.grid.clone(),
+                ],
+                at: point(Location::from_grid(&c.grid)?),
+                from: self.home_of(c).map(point),
+                time: (c.time.len() == 5).then(|| format!("{}T{}:00Z", c.date, c.time)),
+            })
+        };
+        shown.iter().filter_map(mark).collect()
+    }
+
+    /// Opens the selected contact in the program for maps of this computer, such as Google Earth.
+    pub fn show_in_map_program(&mut self) {
+        let shown = [self.contact];
+        let marks = match self.contacts.get(self.contact) {
+            Some(_) => self.contact_marks(&shown),
+            None => return self.say("Select a contact first"),
+        };
+        if marks.is_empty() {
+            return self.say("This contact has no grid locator");
+        }
+        match kml::write(&marks[0].name, &marks) {
+            Ok(path) => self.propagation.map_file = Some(path),
+            Err(e) => self.say(e),
+        }
+    }
+
     /// Writes contacts for others into new files in the documents folder. For a contest it is that which is chosen.
     pub fn write_files(
         &mut self,
@@ -734,6 +779,16 @@ impl Station {
             Form::Cabrillo => {
                 let name = format!("{own} {} {}", self.contest_id(), date());
                 vec![((name, "log".into()), self.cabrillo()?)]
+            }
+            Form::Kml | Form::GeoJson => {
+                let marks = self.contact_marks(shown);
+                if marks.is_empty() {
+                    return Err("None of these contacts has a grid locator".into());
+                }
+                match form {
+                    Form::Kml => vec![(named("kml"), kml::kml("Perfect SDR", &marks))],
+                    _ => vec![(named("geojson"), kml::geojson(&marks))],
+                }
             }
             Form::For(_) if own.is_empty() => return Err("Enter your callsign first".into()),
             Form::For(activity) => {

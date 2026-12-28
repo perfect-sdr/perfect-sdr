@@ -2,7 +2,7 @@
 
 //! Propagation on a phone: first which bands are open, then the map and the rest, each on a page of its own.
 
-use gpui::{AnyElement, Context, div, px, rgb};
+use gpui::{AnyElement, ClickEvent, Context, div, px, rgb};
 use perfect_sdr_propagation::beacons::{self, FREQUENCIES};
 use perfect_sdr_propagation::reports::{BANDS, Condition};
 use perfect_sdr_propagation::{distance, space};
@@ -10,10 +10,11 @@ use perfect_sdr_propagation::{distance, space};
 use super::Page;
 use super::kit::*;
 use crate::orbit;
-use crate::propagation::{PAGES, hours, kilometres};
+use crate::propagation::{MAP_SWITCHES, PAGES, hours, kilometres};
 use crate::station::*;
 use crate::theme::*;
 use crate::words::prelude::*;
+use crate::world;
 
 /// How many degrees the map shows at first.
 const WIDE: f32 = 120.0;
@@ -102,6 +103,7 @@ impl Station {
                 s.update_propagation()
             }),
         );
+        content.push(self.deed_line("Radio Screen", "", cx, Self::show_radio_screen));
         content.push(self.deed_line("Settings", "", cx, |s| s.open_settings("Propagation")));
         self.rolls("propagation", title, content, cx)
     }
@@ -163,7 +165,13 @@ impl Station {
         let paint = self.ways_heard(time, Some(14.0));
         let home = self.home_point().map(|h| orbit::spot(h.0, h.1));
         let usual = (home.unwrap_or((190.0, 60.0)), WIDE);
-        let map = self.globe_view(usual, Vec::new(), |_, _| {}, paint, cx);
+        self.lay_globe();
+        let map = self
+            .globe_view(usual, Vec::new(), |_, _| {}, paint, cx)
+            .on_click(cx.listener(|this, event: &ClickEvent, _, cx| {
+                this.click_map(event);
+                cx.notify();
+            }));
         let chips = BANDS
             .iter()
             .enumerate()
@@ -195,18 +203,30 @@ impl Station {
                 .on_click(Self::act(cx, |s| s.open_page(Page::AirOptions))),
             chip_icon("night", "moon", night).on_click(Self::act(cx, |s| s.toggle("Night"))),
         ];
+        if let Some(picked) = self.picked() {
+            let forecast = Self::forecast_to_picked;
+            return self.map_page(
+                map,
+                chips,
+                buttons,
+                picked.words(),
+                "Forecast",
+                forecast,
+                cx,
+            );
+        }
         let open = |s: &mut Self| s.open_page(Page::AirBand);
         self.map_page(map, chips, buttons, texts, "Show", open, cx)
     }
 
     pub fn air_options(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let title = self.small_title("On the map", None, cx);
-        let layers = [crate::solar_layers::AURORA, crate::solar_layers::ABSORPTION];
-        let content = ["Heard paths", "Beacons", "Names", "Night"]
-            .into_iter()
-            .chain(layers)
-            .map(|name| self.switch_line(name, name, cx))
-            .collect::<Vec<_>>();
+        let mut content = vec![self.option_line(world::FACE, world::FACE, cx)];
+        content.extend(MAP_SWITCHES.map(|name| self.switch_line(name, name, cx)));
+        content.push(caption("Map time").into_any_element());
+        content.push(remark(self.map_time_words()).into_any_element());
+        let times = self.map_time_buttons(|id, label, on| chip(id, label, on), cx);
+        content.push(times.px(px(SIDES)).into_any_element());
         self.rolls("map options", title, content, cx)
     }
 

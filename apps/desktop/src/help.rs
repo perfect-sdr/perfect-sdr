@@ -1566,6 +1566,8 @@ pub fn text(key: &str) -> &'static str {
         .chain(crate::own_awards::HELP)
         .chain(crate::sstv_send::HELP)
         .chain(crate::forecast::HELP)
+        .chain(crate::chart::HELP)
+        .chain(crate::radio_screen::HELP)
         .chain(crate::forecast_layers::HELP)
         .chain(crate::beacon_watch::HELP)
         .chain(crate::wspr_own::HELP);

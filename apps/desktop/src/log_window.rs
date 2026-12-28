@@ -547,6 +547,8 @@ impl Station {
             Form::Adif,
             Form::Xml,
             Form::Table,
+            Form::Kml,
+            Form::GeoJson,
             Form::For(Activity::Pota),
             Form::For(Activity::Sota),
             Form::For(Activity::Wwff),

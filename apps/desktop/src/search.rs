@@ -478,7 +478,40 @@ impl Station {
                 .map(|(name, place, help, run)| Function::new(name, place, help, Kind::Do, run)),
         );
 
-        let more: [Extra; 31] = [
+        let more: [Extra; 38] = [
+            (
+                "Grey line map",
+                "Propagation",
+                crate::chart::GREY,
+                Self::show_the_map,
+            ),
+            (
+                "Radio Screen",
+                "Propagation",
+                "Radio Screen",
+                Self::show_radio_screen,
+            ),
+            ("Map an hour later", "Propagation", "Map time", |s| {
+                s.shift_map_time(1.0)
+            }),
+            ("Map a day later", "Propagation", "Map time", |s| {
+                s.shift_map_time(24.0)
+            }),
+            ("Map back to now", "Propagation", "Map time", |s| {
+                s.set_map_time(None)
+            }),
+            (
+                "Selected contact in Google Earth",
+                "Logbook",
+                "Contact map",
+                Self::show_in_map_program,
+            ),
+            (
+                "Export for Google Earth (KML)",
+                "Logbook",
+                "Contact map",
+                |s| s.save_files(crate::log_tools::Form::Kml),
+            ),
             (
                 "Forecast to the newest DX spot",
                 "Propagation",

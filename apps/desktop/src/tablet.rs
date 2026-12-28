@@ -315,7 +315,7 @@ pub fn narrowest() -> f32 {
 // The pieces
 
 /// A button in the line above a screen.
-fn pill(
+pub fn pill(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
     lit: impl Into<Lit>,

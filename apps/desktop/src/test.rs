@@ -18,6 +18,7 @@ mod ft8;
 mod handheld;
 mod logbook;
 mod lookup;
+mod maps;
 mod on_air;
 mod online_logs;
 mod outgoing;
