@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.63.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.62.0...v0.63.0) (2026-12-28)
+
+
+### Features
+
+* **station:** change the name, the receivers and Tailscale from the app ([ee14e16](https://github.com/perfect-sdr/perfect-sdr/commit/ee14e16bb65874bf00f1f4c39475e06e3be45482))
+* **station:** rewind, scan and measure on the screen of the station ([ee14e16](https://github.com/perfect-sdr/perfect-sdr/commit/ee14e16bb65874bf00f1f4c39475e06e3be45482))
+* **station:** warn when a Raspberry Pi gets too little power ([ee14e16](https://github.com/perfect-sdr/perfect-sdr/commit/ee14e16bb65874bf00f1f4c39475e06e3be45482))
+
 ## [0.62.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.61.0...v0.62.0) (2026-12-28)
 
 
