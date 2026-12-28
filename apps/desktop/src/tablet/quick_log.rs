@@ -634,6 +634,7 @@ impl Station {
                         s.quick_add();
                     })),
             )
+            .children(self.spot_this(62.0, cx))
     }
 
     /// What the line says about the first person in it, with what is usual and what is known for what it leaves out.

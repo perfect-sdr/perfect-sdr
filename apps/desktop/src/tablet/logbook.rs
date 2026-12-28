@@ -97,6 +97,13 @@ impl Station {
         let mut page = vec![head.into_any_element()];
         page.extend(quick.map(IntoElement::into_any_element));
         page.push(body.into_any_element());
+        let spots = self.spots_below(crate::cluster::list::BELOW_LOG, cx);
+        page.extend(spots.map(|s| {
+            s.mx(px(tight(12.0)))
+                .mt(px(0.0))
+                .mb(px(tight(12.0)))
+                .into_any_element()
+        }));
         page
     }
 
@@ -196,6 +203,7 @@ impl Station {
             .child(search)
             .child(div().flex_1())
             .children(filters)
+            .children(self.below_button(crate::cluster::list::BELOW_LOG, cx))
             .child(pill("map", "Map", false).on_click(Self::act(cx, |s| {
                 s.tablet.contact_map = true;
                 s.editing = None;

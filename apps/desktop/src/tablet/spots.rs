@@ -6,9 +6,10 @@ use gpui::{Context, Div, div, px, rgb};
 
 use super::*;
 use crate::choice::At;
+use crate::cluster::list;
 use crate::cluster::{
-    ADDRESS, AGE, ALARM, BAND, CALL, COMMANDS, COMMENT, COUNTRIES, FIND, LINE, LISTED, MODE, NODES,
-    ON_SCOPE, POTA, PROGRAM, REPORTER, SKIMMERS, SOURCE, SWITCH, TURN, WORTH, age,
+    ADDRESS, AGE, ALARM, BAND, COMMANDS, COUNTRIES, FIND, HAMQTH, LINE, MODE, NODES, ON_SCOPE,
+    POTA, PROGRAM, REPORTER, SET, SKIMMERS, SOURCE, SWITCH, WEB, WORTH, WWFF, age,
 };
 use crate::screen::mhz;
 use crate::words::prelude::*;
@@ -129,16 +130,38 @@ impl Station {
         if self.is_on(POTA) {
             parts.push(Self::source_words(self.pota_words()).into_any_element());
         }
+        for name in [WWFF, WEB] {
+            parts.push(self.switch_row(name, name, cx).into_any_element());
+            if self.is_on(name) {
+                parts.push(Self::source_words(self.list_words(name)).into_any_element());
+            }
+        }
+        if self.is_on(WEB) {
+            parts.push(Self::source_words((HAMQTH.into(), false)).into_any_element());
+        }
         parts.push(self.option_row(REPORTER, REPORTER, cx).into_any_element());
         if self.option(REPORTER) != "Off" {
             parts.push(Self::source_words(self.reporter_words()).into_any_element());
         }
         parts.push(above("Show only").into_any_element());
+        parts.push(self.option_row("Filter", SET, cx).into_any_element());
+        let own = line()
+            .id("own filters")
+            .relative()
+            .cursor_pointer()
+            .child(self.label("Own filters", "Own filters", cx).flex_1())
+            .child(dim(format!("{} {MORE}", self.cluster.kept.filters.len())));
+        parts.push(
+            self.sheet_button("own filters", Sheet::SpotFilters, own, cx)
+                .into_any_element(),
+        );
         for (name, key) in [
             ("Band", BAND),
             ("Mode", MODE),
             ("Activity", PROGRAM),
             ("For the logbook", WORTH),
+            ("Continent", list::CONTINENT),
+            ("Heard in", list::HEARD_IN),
             ("Source", SOURCE),
             ("Not older than", AGE),
         ] {
@@ -148,6 +171,20 @@ impl Station {
             self.named_field("Find", FIND, "Callsign, country, park", cx)
                 .into_any_element(),
         );
+        parts.push(
+            self.named_field("Leave out", list::LEFT_OUT, "Q2XYZ, Q3*", cx)
+                .into_any_element(),
+        );
+        let doubtful = self.switch_row(list::NO_DOUBTFUL, list::NO_DOUBTFUL, cx);
+        parts.push(doubtful.into_any_element());
+        let new = self.label("New for the logbook", list::WANTS, cx);
+        parts.push(new.pt(px(tight(4.0))).into_any_element());
+        parts.push(self.quick_wants_grid(cx));
+        parts.push(above(list::CLICK).into_any_element());
+        parts.push(self.option_chips(list::CLICK, cx).into_any_element());
+        for name in [list::KEEP_MODE, list::TURNS, list::SPLITS] {
+            parts.push(self.switch_row(name, name, cx).into_any_element());
+        }
         parts.push(above("Alarm").into_any_element());
         parts.push(
             self.named_field("Tell me about", ALARM, "Q1ABC, 3Y*, DE-0001", cx)
@@ -169,101 +206,6 @@ impl Station {
             .flex_none()
             .min_h_0()
             .child(self.scrolls("spot controls", list, cx))
-    }
-
-    /// Everybody who was spotted and fits the filters.
-    pub fn spot_list(&self, cx: &mut Context<Self>) -> Div {
-        let now = now();
-        // Time, frequency, callsign, mode, what is known, who heard it, logbook.
-        let line = |cells: [Div; 7]| {
-            let [time, hz, call, mode, about, by, log] = cells;
-            row()
-                .w_full()
-                .flex_none()
-                .px(px(tight(10.0)))
-                .gap(px(tight(12.0)))
-                .whitespace_nowrap()
-                .child(time.flex_none().w(px(wide(48.0))))
-                .child(hz.flex_none().w(px(wide(76.0))))
-                .child(call.flex_none().w(px(wide(98.0))).truncate())
-                .child(mode.flex_none().w(px(wide(44.0))).truncate())
-                .child(about.flex_1().min_w_0().truncate())
-                .child(by.flex_none().w(px(wide(92.0))).truncate())
-                .child(log.flex_none().w(px(wide(86.0))))
-        };
-        let text = |t: &str| div().child(t.to_string());
-        let shown = self.shown_spots();
-        let more = shown.len().saturating_sub(LISTED);
-        let rows: Vec<_> = shown
-            .into_iter()
-            .take(LISTED)
-            .enumerate()
-            .map(|(i, spot)| {
-                let worked = self.worked(spot);
-                let taken = spot.clone();
-                line([
-                    dim(age(now - spot.time)),
-                    bold(mhz(spot.frequency)),
-                    bold(spot.call.clone()).text_color(rgb(worked.color())),
-                    text(&spot.mode),
-                    div()
-                        .text_color(rgb(hue().text_soft))
-                        .child(self.about_spot(spot)),
-                    dim(spot.spotter.clone()),
-                    div().text_color(rgb(worked.color())).child(worked.label()),
-                ])
-                .children(
-                    self.turn_button(spot, cx)
-                        .map(|b| b.flex_none().h(px(tight(28.0))).w(px(wide(52.0)))),
-                )
-                .id(("spot", i))
-                .min_h(px(tight(36.0)))
-                .border_b_1()
-                .border_color(rgb(hue().line))
-                .cursor_pointer()
-                .hover(|d| d.bg(rgb(hue().button)))
-                .on_click(Self::act(cx, move |s| s.hear_spot(&taken)))
-            })
-            .collect();
-        let empty = rows.is_empty().then(|| self.why_no_spots());
-        let rest = (more > 0)
-            .then(|| format!("{more} older ones are not shown. Choose a band or a mode."));
-        let head = line([
-            self.label("Ago", "Spots", cx),
-            text("MHz"),
-            text("Callsign"),
-            text("Mode"),
-            text("About"),
-            text("Heard by"),
-            text("Logbook"),
-        ])
-        .children(
-            self.may_turn()
-                .then(|| self.label("Turn", TURN, cx).flex_none().w(px(wide(52.0)))),
-        );
-        let list = column()
-            .id("spot rows")
-            .pr(px(tight(8.0)))
-            .flex_1()
-            .min_h_0()
-            .overflow_y_scroll()
-            .children(rows)
-            .children(rest.map(|t| dim(t).p(px(tight(10.0)))))
-            .children(empty.map(|t| dim(t).p(px(tight(10.0)))));
-        card()
-            .flex_1()
-            .min_h_0()
-            .px(px(tight(8.0)))
-            .py(px(tight(4.0)))
-            .gap(px(0.0))
-            .child(
-                head.h(px(tight(38.0)))
-                    // As far from the edge as the rows beside their bar.
-                    .pr(px(tight(18.0)))
-                    .text_size(px(small()))
-                    .text_color(rgb(hue().text_dim)),
-            )
-            .child(self.scrolls("spot rows", list, cx))
     }
 
     /// Who received the user.
@@ -360,31 +302,9 @@ impl Station {
     }
 
     pub(super) fn send_spot_sheet(&self, cx: &mut Context<Self>) -> Div {
-        let tuned = self.seen_at(At::On(Screen::Receive), |s| Some(s.on_air(s.receiver()?)));
-        let place = tuned.map_or("No receiver".into(), |hz| format!("{} MHz", mhz(hz)));
-        let words = match self.is_on(SWITCH) {
-            true => self.cluster_words().0,
-            false => "Turn on the DX cluster first".into(),
-        };
         column()
             .child(self.sheet_head("Send a spot", cx))
-            .child(
-                line()
-                    .child(
-                        self.label("Frequency of the receiver", "Send a spot", cx)
-                            .flex_1(),
-                    )
-                    .child(bold(place)),
-            )
-            .child(self.named_field("Callsign you hear", CALL, "", cx))
-            .child(self.named_field("Comment", COMMENT, "CW, calling up 2", cx))
-            .child(dim(format!(
-                "Everybody on the cluster sees it, with your callsign. {words}."
-            )))
-            .child(
-                chip("send spot", "Send to everybody", MAIN)
-                    .on_click(Self::act(cx, Self::send_typed_spot)),
-            )
+            .children(self.own_spot_part(cx))
     }
 
     pub fn choose_node(&mut self, address: &'static str) {

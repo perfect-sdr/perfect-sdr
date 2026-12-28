@@ -22,6 +22,7 @@ mod remote;
 mod rotator;
 mod shared;
 mod spots;
+mod spots_list;
 mod sync;
 mod tools;
 mod transceiver;

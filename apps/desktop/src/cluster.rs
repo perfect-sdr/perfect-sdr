@@ -7,9 +7,12 @@
 //! callsign or the first four letters of the locator.
 
 pub mod alarms;
+pub mod deeds;
 pub mod facts;
+pub mod filters;
 pub mod list;
 pub mod map;
+pub mod standing;
 
 use std::collections::VecDeque;
 use std::path::PathBuf;
@@ -43,6 +46,8 @@ pub const ON_SCOPE: &str = "Spots on the waterfall";
 pub const REPORTER: &str = "PSK Reporter";
 pub const WEB: &str = "Web cluster";
 pub const WWFF: &str = "WWFF spots";
+/// HamQTH wants these words to stand wherever its spots are shown.
+pub const HAMQTH: &str = "Data provided by HamQTH.com";
 /// The named filter of the list, and the band plan by which the mode is guessed.
 pub const SET: &str = "Spot filter";
 pub const PLAN: &str = "Band plan region";
@@ -88,7 +93,7 @@ const WORTHS: [(&str, Worked); 3] = [
     ("New countries, bands, modes", Worked::Mode),
     ("Not in the log", Worked::New),
 ];
-const AGES: [(&str, f64); 12] = [
+pub const AGES: [(&str, f64); 12] = [
     ("5 min", 300.0),
     ("10 min", 600.0),
     ("15 min", 900.0),
@@ -103,8 +108,7 @@ const AGES: [(&str, f64); 12] = [
     ("1 day", 86_400.0),
 ];
 
-/// So many spots have a line in the list, and a name on the waterfall.
-pub const LISTED: usize = 300;
+/// So many spots have a name on the waterfall.
 const FLAGS: usize = 200;
 
 pub const HELP: &[(&str, &str)] = &[
@@ -237,7 +241,7 @@ pub fn entries(name: &str) -> Option<Vec<&'static str>> {
         SET => Station::filter_names(),
         AGE => AGES.map(|a| a.0).to_vec(),
         PLAN => Region::ALL.map(Region::label).to_vec(),
-        _ => return None,
+        _ => return list::entries(name),
     })
 }
 
@@ -468,6 +472,7 @@ impl Station {
         arrived.extend(self.follow_pota(now));
         arrived.extend(self.follow_reporter(now));
         arrived.extend(self.follow_lists(now));
+        self.follow_deeds();
         // They were there before we came, so nobody has to be called.
         for spot in earlier {
             self.cluster.spots.add(spot, now);
@@ -767,7 +772,7 @@ impl Station {
                 .collect(),
             age: AGES.iter().find(|a| a.0 == chosen(AGE)).map(|a| a.1),
             text: self.text(FIND).trim().into(),
-            ..Filter::default()
+            ..self.list_filter()
         }
     }
 
@@ -796,13 +801,7 @@ impl Station {
 
     /// The spots for the list, the newest first.
     pub fn shown_spots(&self) -> Vec<&Spot> {
-        let (now, mut quick) = (now(), self.spot_filter());
-        let named = self.named_filter(self.option(SET));
-        let band = match self.option(BAND) {
-            RECEIVED => self.received_band(),
-            name => BANDS.iter().position(|b| b.name == name),
-        };
-        quick.bands = band.into_iter().collect();
+        let (now, [quick, named]) = (now(), self.filters_now());
         let all = self.cluster.spots.iter();
         let shown = all.filter(|s| self.is_shown(s, &[&quick, &named], now));
         shown.take(named.most.unwrap_or(usize::MAX)).collect()
@@ -936,7 +935,11 @@ impl Station {
             }
         }
         self.fill_log(spot);
+        let (by_transceiver, more) = self.go_with_spot(spot);
         let name = format!("{} on {} MHz", spot.call, mhz(hz));
+        if by_transceiver {
+            return self.say(name + &more);
+        }
         if self.receiver().is_none() && self.radios.is_empty() {
             return self.say(format!("{name}. No radio is connected"));
         }
@@ -944,8 +947,13 @@ impl Station {
             // The contact may be made with another radio.
             return self.say(format!("{name}. This radio does not reach it"));
         }
+        if self.is_on(list::KEEP_MODE) {
+            self.close_over();
+            self.jump(hz);
+            return self.say(name + &more);
+        }
         self.jump_with(hz, mode);
-        self.say(format!("{name}, {}", mode.label()));
+        self.say(format!("{name}, {}{more}", mode.label()));
     }
 
     /// The same for the receiver of the Listen screen, whichever screen is open.
@@ -1019,39 +1027,6 @@ impl Station {
         })
     }
 
-    /// Tells the others on the cluster about a station.
-    pub fn send_spot(
-        &mut self,
-        hz: Option<f64>,
-        call: &str,
-        comment: &str,
-    ) -> Result<String, String> {
-        let node = self.cluster.nodes.first().ok_or("The DX cluster is off")?;
-        let tuned = self.seen_at(At::On(Screen::Receive), |s| Some(s.on_air(s.receiver()?)));
-        let hz = hz
-            .or(tuned)
-            .ok_or("There is no receiver whose frequency could be sent")?;
-        node.spot(hz, call, comment)?;
-        Ok(format!(
-            "Spot sent: {} on {} MHz",
-            call.trim().to_uppercase(),
-            mhz(hz)
-        ))
-    }
-
-    /// Sends what was typed.
-    pub fn send_typed_spot(&mut self) {
-        let (call, comment) = (self.text(CALL).to_string(), self.text(COMMENT).to_string());
-        match self.send_spot(None, &call, &comment) {
-            Ok(done) => {
-                self.texts.insert(CALL, String::new());
-                self.texts.insert(COMMENT, String::new());
-                self.say(done);
-            }
-            Err(e) => self.say(e),
-        }
-    }
-
     pub fn send_cluster_line(&mut self, line: &str) -> Result<(), String> {
         let node = self.cluster.nodes.first().ok_or("The DX cluster is off")?;
         node.send(line)
@@ -1094,6 +1069,26 @@ impl Station {
                 SWITCH,
                 Do(Self::open_cluster),
             ),
+            (
+                "Own filters",
+                "tag",
+                "Own filters",
+                Do(|s| s.open_around_list(deeds::SpotPart::Filters)),
+            ),
+            (
+                "Look of the list",
+                "dsp",
+                "Columns",
+                Do(|s| s.open_around_list(deeds::SpotPart::Columns)),
+            ),
+            ("Copy list", "copy", "Spots", Do(Self::copy_spots)),
+            (
+                "Save list",
+                "save",
+                "Spots",
+                Do(|s| s.wish_spot_file(deeds::SpotFile::List)),
+            ),
+            ("Fit widths", "side", "Columns", Do(Self::fit_columns)),
         ];
         vec![
             self.pictures("Sources of spots", sources, cx),
