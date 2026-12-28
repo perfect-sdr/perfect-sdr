@@ -141,7 +141,7 @@ impl Form {
 }
 
 /// The parts of the window for all this.
-pub const TABS: [&str; 10] = [
+pub const TABS: [&str; 11] = [
     "Statistics",
     "All fields",
     "Change several",
@@ -152,6 +152,7 @@ pub const TABS: [&str; 10] = [
     "Views and filter",
     "Import",
     "New contacts",
+    "Logbooks",
 ];
 
 pub type Cached<K, T> = RefCell<Option<(K, Rc<T>)>>;
@@ -192,6 +193,8 @@ pub struct LogTools {
     pub choosing: bool,
     /// The line of the table that has to be in sight.
     pub follow: Option<usize>,
+    /// The sound that is recorded because a contact is being written.
+    pub sound: crate::log_sound::Keeping,
     /// The part of the details that is open, and the group of fields in the form.
     pub detail: usize,
     pub group: Option<&'static str>,
@@ -775,7 +778,7 @@ impl Station {
         let time = clock()[..5].replace(':', "");
         let path = files::free(&folder, &format!("{name} {} {time}", date()), "jsonl");
         self.backup_to(&path)?;
-        let count = plural(self.contacts.len(), "contact");
+        let count = plural(self.store()?.all().count(), "contact");
         Ok((format!("{count} saved in {}", path.display()), path))
     }
 
@@ -799,7 +802,7 @@ impl Station {
         };
         // Whatever is lost by it is in a file.
         let kept = match how {
-            Restore::Exactly if !self.contacts.is_empty() => {
+            Restore::Exactly if self.store()?.all().next().is_some() => {
                 Some(self.whole_backup("Logbook before restoring")?.1)
             }
             _ => None,
@@ -840,7 +843,8 @@ impl Station {
             .text(LAST_BACKUP)
             .parse::<i64>()
             .unwrap_or(i64::MIN / 2);
-        if self.contacts.is_empty() || (0..days).contains(&(day - last)) {
+        let empty = self.store().is_ok_and(|s| s.all().next().is_none());
+        if empty || (0..days).contains(&(day - last)) {
             return;
         }
         // Also if it fails, or the same error would come every few seconds.
@@ -1112,8 +1116,9 @@ impl Station {
             }
         }
         // Several programs may tell of the same contact, or a person wrote it down as well.
-        let store = self.store()?;
-        let same = Known::new(store.all()).find(&new, 2).map(String::from);
+        let same = Known::new(self.store()?.all().filter(|(_, f)| self.is_here(f)))
+            .find(&new, 2)
+            .map(String::from);
         if let Some(same) = same {
             if let Some(id) = named {
                 self.log.same.insert(id, same.clone());

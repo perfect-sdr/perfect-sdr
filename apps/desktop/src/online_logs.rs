@@ -844,6 +844,8 @@ fn load(path: &Path) -> Vec<Access> {
 /// What matters of a contact, so that not every look needs the whole logbook.
 struct Row {
     id: String,
+    /// In the logbook that is open, and no report of a listener. The others are not sent.
+    here: bool,
     call: String,
     /// When it began, in seconds since 1970.
     at: f64,
@@ -936,7 +938,10 @@ impl OnlineLogs {
     /// The contacts that are not at the service, or not as they are now.
     fn open<'a>(&'a self, access: &'a Access) -> impl Iterator<Item = &'a Row> {
         let service = at(access.service);
-        let own = self.rows.iter().filter(|r| r.call == access.account.call);
+        let own = self
+            .rows
+            .iter()
+            .filter(|r| r.here && r.call == access.account.call);
         own.filter(move |r| matches!(r.states[service], State::Missing | State::Changed))
     }
 
@@ -1164,6 +1169,7 @@ impl Station {
         }
         let row = |(id, entry): (&str, Entry)| Row {
             id: id.into(),
+            here: self.is_here(&entry.fields) && !entry.is_listened(),
             call: made_as(&entry, &first),
             at: upload::minutes(&entry).map_or(0.0, |m| m as f64 * 60.0),
             states: Service::ALL.map(|s| upload::state(s, &entry)),

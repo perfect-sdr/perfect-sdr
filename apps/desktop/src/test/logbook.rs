@@ -759,3 +759,74 @@ fn shows_all_about_a_contact(cx: &mut TestAppContext) {
         }
     }
 }
+
+#[gpui::test]
+fn keeps_logbooks_apart(cx: &mut TestAppContext) {
+    let mut app = with_three(cx, Device::Computer);
+    let before = calls(&mut app).len();
+    let files = |app: &mut Running| {
+        let folder = app.look(|_| crate::config::folder().unwrap().join("logbook"));
+        let files = std::fs::read_dir(folder).unwrap().flatten();
+        let texts = files.filter_map(|f| std::fs::read_to_string(f.path()).ok());
+        texts.collect::<String>()
+    };
+    // Whoever has only one sees and keeps nothing of it.
+    assert!(!files(&mut app).contains("PERFECTSDR_LOGBOOK"));
+    assert!(app.look(|s| s.book_label()).is_none());
+
+    logbook(
+        &mut app,
+        json!({"action": "new_logbook", "logbook": "Club"}),
+    );
+    let again = json!({"action": "new_logbook", "logbook": "club"});
+    assert!(app.try_call("logbook", again).is_err());
+    assert_eq!(calls(&mut app).len(), 0);
+    log(&mut app, "Q9CLUB", 14.03e6, "CW");
+    assert_eq!(calls(&mut app), ["Q9CLUB"]);
+    // What is in the other one is new here, and what comes stays here.
+    logbook(&mut app, json!({"action": "import", "adif": ADIF}));
+    assert_eq!(calls(&mut app).len(), 3);
+    let all = logbook(&mut app, json!({"action": "logbooks"}));
+    assert_eq!(all["logbooks"][0]["contacts"], before);
+    assert_eq!(all["logbooks"][1]["contacts"], 3);
+    assert_eq!(all["logbooks"][1]["open"], true);
+
+    let full = json!({"action": "remove_logbook", "logbook": "Club"});
+    assert!(app.try_call("logbook", full.clone()).is_err());
+    let to = json!({"action": "move", "search": "q9club", "logbook": "Main logbook"});
+    logbook(&mut app, to);
+    assert_eq!(calls(&mut app).len(), 2);
+    let new = json!({"action": "rename_logbook", "logbook": "Club", "value": "Island"});
+    logbook(&mut app, new);
+    assert!(app.look(|s| s.open_book() == "Island" && s.book_label().is_some()));
+    assert_eq!(calls(&mut app).len(), 2);
+    app.call("show", json!({"screen": "Logbook"}));
+    app.look(|s| s.open_log_tab("Logbooks"));
+    app.wait(0.2);
+
+    // A backup has all of them.
+    let backup = logbook(&mut app, json!({"action": "backup"}));
+    let text = text_of(&backup["file"]);
+    assert!(text.contains("Q9CLUB") && text.contains("Island"));
+    logbook(&mut app, json!({"action": "delete", "search": "*"}));
+    logbook(
+        &mut app,
+        json!({"action": "remove_logbook", "logbook": "Island"}),
+    );
+    assert_eq!(calls(&mut app).len(), before + 1);
+    assert!(app.look(|s| s.book_label()).is_none());
+}
+
+#[gpui::test]
+fn listener_reports_are_no_contacts(cx: &mut TestAppContext) {
+    let mut app = started(cx, Device::Computer);
+    let id = log(&mut app, "DL0XYZ", 14.03e6, "CW");
+    assert_eq!(app.look(|s| s.award_log().contacts.len()), 1);
+    let mark = json!({"action": "change", "field": "SWL", "value": "Y", "search": "dl0xyz"});
+    logbook(&mut app, mark);
+    assert_eq!(app.look(|s| s.award_log().contacts.len()), 0);
+    assert_eq!(fields(&mut app, "is:listened").len(), 1);
+    let (c, entry) = app.look(|s| (s.contacts[0].clone(), s.entry(&id).unwrap()));
+    let facts = app.look(|s| s.contact_facts(&c, &entry));
+    assert!(facts.iter().any(|f| f.1 == "Listener report"));
+}

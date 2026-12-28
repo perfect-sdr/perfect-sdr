@@ -249,7 +249,12 @@ impl Station {
         let view = format!("{}: {}", crate::words::t("View"), crate::words::t(&view));
         let choosing = self.log.choosing || !self.log.chosen.is_empty();
         let table = self.is_on(AS_TABLE);
-        let mut all = vec![
+        let book = self.book_label().map(|label| {
+            chip("open logbook", label, true)
+                .on_click(Self::act(cx, |s| s.open_log_tab("Logbooks")))
+        });
+        let mut all: Vec<_> = book.into_iter().collect();
+        all.extend([
             chip("log view", view, self.log_view().is_some())
                 .on_click(Self::act(cx, |s| s.open_log_tab("Views and filter"))),
             chip("as table", "Table", table).on_click(Self::act(cx, |s| s.toggle(AS_TABLE))),
@@ -257,13 +262,14 @@ impl Station {
                 .on_click(Self::act(cx, Self::toggle_choosing)),
             chip("import", "Import", false)
                 .on_click(Self::act(cx, |s| s.file_wish = Some(FileWish::Import))),
-        ];
+        ]);
         for (name, tab) in [
             ("Export", "Files"),
             ("Columns", "Columns"),
             ("Statistics", "Statistics"),
             ("Contest", "Contest log"),
             ("New contacts", "New contacts"),
+            ("Logbooks", "Logbooks"),
         ] {
             all.push(chip(name, name, false).on_click(Self::act(cx, move |s| s.open_log_tab(tab))));
         }

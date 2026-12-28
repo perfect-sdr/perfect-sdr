@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 
 use perfect_sdr_logbook::arrive::Twice;
 use perfect_sdr_logbook::{
-    Card, Contact as Entry, Fields, Restore, Store, adif, fields, label, new_id,
+    Card, Contact as Entry, Fields, LOGBOOK, Restore, Store, adif, fields, label, new_id,
 };
 
 use crate::card::{Design, Facts};
@@ -469,7 +469,11 @@ impl Station {
         self.records.changes += 1;
         let selected = self.contacts.get(self.contact).map(|c| c.id.clone());
         let mut contacts: Vec<Contact> = match &self.records.contacts {
-            Ok(store) => store.all().map(|(id, f)| Contact::new(id, f)).collect(),
+            Ok(store) => {
+                let open = self.open_book();
+                let here = store.all().filter(|(_, f)| crate::books::of(f) == open);
+                here.map(|(id, f)| Contact::new(id, f)).collect()
+            }
             Err(_) => Vec::new(),
         };
         contacts
@@ -531,6 +535,8 @@ impl Station {
         self.complete_entry(id, &mut entry);
         if self.entry(id).is_none() {
             self.fill_new(&mut entry);
+            entry.set(LOGBOOK, self.open_book());
+            self.add_sound(&mut entry);
         }
         entry.check()?;
         if let Some(before) = self.entry(id) {
@@ -553,7 +559,13 @@ impl Station {
         for (_, entry) in &entries {
             entry.check()?;
         }
-        let entries = entries.into_iter().map(|(id, e)| (id, e.fields)).collect();
+        let entries = entries.into_iter().map(|(id, mut e)| {
+            if self.entry(&id).is_none() {
+                e.set(LOGBOOK, self.open_book());
+            }
+            (id, e.fields)
+        });
+        let entries = entries.collect();
         change(&mut self.records.contacts, |s| s.put(entries))?;
         self.list_records();
         Ok(())

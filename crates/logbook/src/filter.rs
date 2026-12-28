@@ -7,7 +7,7 @@
 //! capital letters between two parts means that one of them is enough. `newest:100` and `last:48h` are about the latest.
 //! `each:country,band` leaves one contact for each country on each band.
 
-use crate::contact::{ModeGroup, Online, dated};
+use crate::contact::{ModeGroup, Online, RECORDING, dated};
 use crate::fields::{self, Kind};
 use crate::{Card, Contact};
 
@@ -40,7 +40,7 @@ const SHORT: [(&str, &[&str]); 24] = [
 ];
 
 /// What can stand behind `is:`.
-pub const STATES: [&str; 11] = [
+pub const STATES: [&str; 13] = [
     "confirmed",
     "morse",
     "voice",
@@ -52,6 +52,8 @@ pub const STATES: [&str; 11] = [
     "satellite",
     "contest",
     "split",
+    "listened",
+    "recorded",
 ];
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -430,6 +432,8 @@ fn is_so(contact: &Contact, state: &str) -> bool {
         "LOTW" => contact.is_confirmed_by(Online::Lotw),
         "EQSL" => contact.is_confirmed_by(Online::Eqsl),
         "SATELLITE" => contact.is_satellite(),
+        "LISTENED" => contact.is_listened(),
+        "RECORDED" => !contact.get(RECORDING).is_empty(),
         "CONTEST" => !contact.get("CONTEST_ID").is_empty(),
         "SPLIT" => contact
             .sent_frequency()

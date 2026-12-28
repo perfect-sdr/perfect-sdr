@@ -191,6 +191,11 @@ pub struct Contact {
     pub fields: Fields,
 }
 
+/// The name of the file with the sound of a contact, on the device that recorded it.
+pub const RECORDING: &str = "APP_PERFECTSDR_RECORDING";
+/// The logbook that a contact is in, if there are several. Contacts without it are in the first one.
+pub const LOGBOOK: &str = "APP_PERFECTSDR_LOGBOOK";
+
 impl Contact {
     pub fn get(&self, name: &str) -> &str {
         self.fields.get(name).map_or("", String::as_str)
@@ -575,6 +580,11 @@ impl Contact {
     }
 
     // Times
+
+    /// The report of a listener, who heard others and did not talk with them.
+    pub fn is_listened(&self) -> bool {
+        self.get("SWL") == "Y"
+    }
 
     /// When it began, in seconds since 1970.
     pub fn began(&self) -> Option<i64> {

@@ -275,6 +275,11 @@ pub fn label(name: &str) -> String {
     if let Some(field) = field(name) {
         return field.label.into();
     }
+    match name {
+        crate::LOGBOOK => return "Logbook".into(),
+        crate::RECORDING => return "Recording".into(),
+        _ => {}
+    }
     let words = name.replace('_', " ").to_lowercase();
     let mut letters = words.chars();
     let first = letters.next().map(|c| c.to_uppercase().to_string());

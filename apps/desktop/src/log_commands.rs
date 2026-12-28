@@ -55,7 +55,8 @@ pub const CONTEST_TOOL: Tool = tool(
 /// More of what the tool for the logbook does.
 pub const MORE_ACTIONS: &str = "import, open_import, export, backup, restore, save_cards, print_cards, print_labels, mark_cards, \
      statistics, change, delete, undo, fields, programs, show, save_view, delete_view, save_layout, delete_layout, \
-     choose, fill, mark, write or new_contacts";
+     choose, fill, mark, write, new_contacts, logbooks, open_logbook, new_logbook, rename_logbook, remove_logbook, \
+     move, find_recording or play_recording";
 
 fn shown(station: &Station, search: Option<&str>) -> Vec<usize> {
     let fits = station.find(search.unwrap_or_default());
@@ -168,6 +169,7 @@ impl Station {
         let sheet = given.text("sheet")?;
         let used = given.whole("labels_used")?;
         let file = given.text("file")?;
+        let book = given.text("logbook")?;
         let ids = |s: &Self| -> Result<Vec<String>, String> {
             let search = search.as_deref().map(str::trim).filter(|t| !t.is_empty());
             let search = search.ok_or("Say with search which contacts. * finds all of them")?;
@@ -388,6 +390,30 @@ impl Station {
                     json!({"state": self.link_words(), "programs": programs, "sending": self.forward_state()}),
                 ));
             }
+            Some("logbooks") => return Ok(Some(self.books_json())),
+            Some("open_logbook") => {
+                self.open_named_book(&book.ok_or("open_logbook needs a logbook")?)?
+            }
+            Some("new_logbook") => self.add_book(&book.ok_or("new_logbook needs a logbook")?)?,
+            Some("rename_logbook") => {
+                let book = book.ok_or("rename_logbook needs a logbook")?;
+                self.rename_book(&book, &value.ok_or("The new name goes into value")?)?
+            }
+            Some("remove_logbook") => {
+                self.remove_book(&book.ok_or("remove_logbook needs a logbook")?)?
+            }
+            Some("move") => {
+                let ids = ids(self)?;
+                self.move_to_book(&ids, &book.ok_or("move needs a logbook")?)?
+            }
+            Some("find_recording") => {
+                let ids = ids(self)?;
+                self.find_sounds(&ids)?
+            }
+            Some("play_recording") => match &ids(self)?[..] {
+                [id] => self.play_sound(id)?,
+                _ => return Err("Say with search which one contact".into()),
+            },
             _ => return Ok(None),
         };
         Ok(Some(

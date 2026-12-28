@@ -13,7 +13,7 @@ use perfect_sdr_wait::arrives;
 use serde_json::{Value, json};
 
 use super::{Device, Running};
-use crate::station::{clock_at, date_at, now};
+use crate::station::{Station, clock_at, date_at, now};
 
 /// Here somebody whistles in narrow FM.
 const STATION: f64 = 145.5e6;
@@ -320,4 +320,57 @@ fn the_address_of_a_radio_can_be_changed(cx: &mut TestAppContext) {
                 .any(|a| a.0 == "radio.local:1235")
         );
     });
+}
+
+#[gpui::test]
+fn records_a_contact_and_plays_it(cx: &mut TestAppContext) {
+    let mut app = connected(cx);
+    let found = |app: &mut Running| {
+        let found = json!({"search": "is:recorded"});
+        app.call("contacts", found)["found"].clone()
+    };
+    app.call(
+        "set",
+        json!({"values": {"Callsign": "n0call", "Record contacts": true}}),
+    );
+    app.look(|s| _ = s.texts.insert("Call", "Q1".into()));
+    app.wait(0.2);
+    assert!(app.look(|s| s.recording[0].is_none()));
+    app.look(|s| _ = s.texts.insert("Call", "Q1ABC".into()));
+    app.until("nothing is recorded", |s| {
+        s["recordings"].as_array().is_some_and(|r| !r.is_empty())
+    });
+    app.wait(1.0);
+    app.look(|s| s.log_contact());
+    app.wait(0.2);
+    assert!(app.look(|s| s.recording[0].is_none()));
+    let id = app.look(|s| s.contacts[0].id.clone());
+    let name = app.look(|s| {
+        s.entry(&id)
+            .unwrap()
+            .get("APP_PERFECTSDR_RECORDING")
+            .to_string()
+    });
+    assert!(name.contains("Hz_NFM"), "{name}");
+    app.until("it is still written", |s| {
+        s["recordings"].as_array().is_some_and(Vec::is_empty)
+    });
+    assert_eq!(found(&mut app), 1);
+    // It is found again by its time and frequency.
+    let clear = |s: &mut Station| {
+        let mut entry = s.entry(&id).unwrap();
+        entry.set("APP_PERFECTSDR_RECORDING", "");
+        s.save_entries(vec![(id.clone(), entry)]).unwrap();
+    };
+    app.look(clear);
+    assert_eq!(found(&mut app), 0);
+    app.call(
+        "logbook",
+        json!({"action": "find_recording", "search": "q1abc"}),
+    );
+    app.call(
+        "logbook",
+        json!({"action": "play_recording", "search": "q1abc"}),
+    );
+    app.look(|s| assert!(s.player.path.is_some()));
 }

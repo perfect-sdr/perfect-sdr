@@ -54,6 +54,7 @@ impl Station {
             7 => self.views_part(cx),
             8 => self.import_part(cx),
             9 => self.new_part(cx),
+            10 => self.books_part(cx),
             _ => self.programs_part(cx),
         };
         column()

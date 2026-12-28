@@ -223,7 +223,10 @@ impl Station {
         let shown = self.contacts.iter();
         let shown = shown.filter(|c| only.is_none_or(|only| made_as(c, &first) == only));
         let contacts: Vec<Qso> = shown
-            .filter_map(|c| Some(Qso::new(&c.id, self.entry(&c.id)?, &countries)))
+            .filter_map(|c| Some((c, self.entry(&c.id)?)))
+            // Nobody has worked what they only heard.
+            .filter(|(_, entry)| !entry.is_listened())
+            .map(|(c, entry)| Qso::new(&c.id, entry, &countries))
             .collect();
         let worked = Worked::with(&contacts, proofs);
         let log = Rc::new(Log {

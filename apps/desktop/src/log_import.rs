@@ -6,7 +6,7 @@ use std::path::Path;
 use std::rc::Rc;
 
 use perfect_sdr_logbook::arrive::{self, Arrival, Merge, Twice};
-use perfect_sdr_logbook::{Contact as Entry, new_id};
+use perfect_sdr_logbook::{Contact as Entry, LOGBOOK, new_id};
 
 use crate::log_table::place_of;
 use crate::records::plural;
@@ -56,7 +56,8 @@ impl Station {
     }
 
     fn merge(&self, arrival: &Arrival, twice: Twice) -> Result<Merge, String> {
-        Ok(arrive::merge(&arrival.contacts, self.store()?.all(), twice))
+        let here = self.store()?.all().filter(|(_, f)| self.is_here(f));
+        Ok(arrive::merge(&arrival.contacts, here, twice))
     }
 
     /// Finds out again what the file would do, if something is different now.
@@ -119,8 +120,12 @@ impl Station {
         let mut all: Vec<(String, Entry)> = new.collect();
         let mut before: Vec<_> = all.iter().map(|(id, _)| (id.clone(), None)).collect();
         for (id, entry) in &merge.changed {
-            before.push((id.clone(), self.entry(id).map(|e| e.fields)));
-            all.push((id.clone(), entry.clone()));
+            let old = self.entry(id);
+            // The file may come from another logbook, but the contact stays in this one.
+            let mut entry = entry.clone();
+            entry.set(LOGBOOK, old.as_ref().map_or("", |e| e.get(LOGBOOK)));
+            before.push((id.clone(), old.map(|e| e.fields)));
+            all.push((id.clone(), entry));
         }
         if !all.is_empty() {
             self.save_entries(all)?;
