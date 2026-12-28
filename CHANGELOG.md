@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.73.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.72.0...v0.73.0) (2026-12-28)
+
+
+### Features
+
+* **desktop:** give every function a key of its own, and tune with knobs and MIDI controllers ([323fc54](https://github.com/perfect-sdr/perfect-sdr/commit/323fc5412eb4c9d83a03f95d4262ae50326e0c21))
+* **knob:** find tuning knobs, jog wheels and MIDI controllers and say what is turned ([6adad46](https://github.com/perfect-sdr/perfect-sdr/commit/6adad46923aa050ce12e105ed5b97e4b5cec57e0))
+* **station:** show the station on other websites with a player, the receiver, a card, the bands or a badge ([1e1176a](https://github.com/perfect-sdr/perfect-sdr/commit/1e1176a668dff923f284fe43c2996224ad95dc5a))
+* **station:** take over the settings of WebSDR and OpenWebRX, radios at sound cards and pipes, names of frequencies ([d8bf2ab](https://github.com/perfect-sdr/perfect-sdr/commit/d8bf2ab1edc6939908c71ce757997957382be8ee))
+
+
+### Bug Fixes
+
+* open made-up serial ports on a Mac ([a2ba587](https://github.com/perfect-sdr/perfect-sdr/commit/a2ba587ac3c2030885185d2089e190326ed4a669))
+
+
+### Performance Improvements
+
+* **engine:** let the channels of a radio share the first filter, and filter speech with less work ([bcccb35](https://github.com/perfect-sdr/perfect-sdr/commit/bcccb35c219a048abe9cc74b3de2efe6d970c836))
+
 ## [0.72.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.71.0...v0.72.0) (2026-12-28)
 
 
