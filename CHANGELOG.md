@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.66.1](https://github.com/perfect-sdr/perfect-sdr/compare/v0.66.0...v0.66.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **app:** keep search and settings in view in the menu of a low window ([8e4cf33](https://github.com/perfect-sdr/perfect-sdr/commit/8e4cf33c2f01a624651e3781cd56aefbb49d99a8))
+* **windows:** make the packages for Windows again ([230831d](https://github.com/perfect-sdr/perfect-sdr/commit/230831dc2098eb06d890d770191f7734d507eea6))
+
 ## [0.66.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.65.0...v0.66.0) (2026-12-28)
 
 
