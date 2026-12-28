@@ -391,6 +391,9 @@ pub enum FileWish {
     Callbook,
     /// The program that signs for LoTW.
     Tqsl,
+    /// Channels of a handheld radio.
+    HandheldImport,
+    HandheldExport,
 }
 
 /// What a question in the middle of the window is about.
@@ -417,6 +420,8 @@ pub enum Ask {
     Online(crate::online_logs::lists::Question),
     /// Switches the computer off.
     ShutDown,
+    /// Makes a handheld radio as it was in this backup.
+    RestoreHandheld(PathBuf),
 }
 
 /// Largest ADIF file that is read; a million contacts are less.
@@ -828,6 +833,15 @@ impl Station {
                 format!("Delete {}?", plural(ids.len(), "contact")),
                 "Delete",
             ),
+            Some(Ask::RestoreHandheld(path)) => {
+                let (time, label) = crate::handheld::backup_words(path);
+                (
+                    format!(
+                        "Make the handheld as it was in the backup {time} {label}? What is in it now is saved first.",
+                    ),
+                    "Put back",
+                )
+            }
             Some(Ask::Restore(path)) => (
                 format!(
                     "Make the logbook as it was in {}? Contacts that were added since then are deleted, on all your devices.",
@@ -862,6 +876,7 @@ impl Station {
             Some(Ask::Restore(path)) => self.restore_file(&path, Restore::Exactly),
             Some(Ask::Online(question)) => self.answer_online(question),
             Some(Ask::ShutDown) => self.shut_down(),
+            Some(Ask::RestoreHandheld(path)) => self.restore_handheld(&path),
             None => return,
         };
         self.tell(result);
@@ -994,8 +1009,15 @@ impl Station {
             | FileWish::CardPicture
             | FileWish::Callbook
             | FileWish::PictureToSend
+            | FileWish::HandheldImport
             | FileWish::Tqsl => choose(Choice::Open),
             FileWish::SyncFolder => choose(Choice::Folder),
+            FileWish::HandheldExport => {
+                let path = std::env::temp_dir().join(self.handheld_export_name());
+                self.export_handheld(&path)?;
+                self.choosing = Some((wish, "The channels are saved".into()));
+                choose(Choice::Save(&path))
+            }
             FileWish::Export => {
                 let path = std::env::temp_dir().join(self.export_name());
                 self.export_file(&path, self.only_logged_as())?;
@@ -1015,7 +1037,11 @@ impl Station {
             FileWish::Import | FileWish::Restore | FileWish::RestoreExactly => {
                 self.read_chosen(wish, &path)
             }
-            FileWish::Export => {
+            FileWish::HandheldImport => {
+                let result = self.import_handheld(&path);
+                self.tell(result);
+            }
+            FileWish::Export | FileWish::HandheldExport => {
                 self.tell(Ok(done));
             }
             FileWish::Recording => self.play_chosen(&path),
@@ -1036,6 +1062,7 @@ impl Station {
     /// A file with contacts was chosen.
     fn read_chosen(&mut self, wish: FileWish, path: &Path) {
         let result = match wish {
+            FileWish::HandheldImport => self.import_handheld(path),
             FileWish::RestoreExactly => return self.ask(Ask::Restore(path.into())),
             FileWish::Restore => self.restore_file(path, Restore::Missing),
             _ => {
@@ -1056,13 +1083,16 @@ impl Station {
     fn choose_on_desktop(&mut self, wish: FileWish, cx: &mut Context<Self>) {
         let folder = files::folder(Folder::Documents).unwrap_or_default();
         match wish {
-            FileWish::Import | FileWish::Restore | FileWish::RestoreExactly => {
+            FileWish::Import
+            | FileWish::Restore
+            | FileWish::RestoreExactly
+            | FileWish::HandheldImport => {
                 let paths = cx.prompt_for_paths(PathPromptOptions {
                     files: true,
                     directories: false,
                     multiple: false,
                     prompt: Some(t(match wish {
-                        FileWish::Import => "Import",
+                        FileWish::Import | FileWish::HandheldImport => "Import",
                         _ => "Restore",
                     })),
                 });
@@ -1165,6 +1195,24 @@ impl Station {
                             )),
                             _ => return,
                         }
+                        cx.notify();
+                    });
+                })
+                .detach();
+            }
+            FileWish::HandheldExport => {
+                let _ = std::fs::create_dir_all(&folder);
+                let path = cx.prompt_for_new_path(&folder, Some(&self.handheld_export_name()));
+                cx.spawn(async move |this, cx| {
+                    let chosen = path.await;
+                    let _ = this.update(cx, |this, cx| {
+                        let result = match chosen {
+                            Ok(Ok(Some(path))) => this.export_handheld(&path),
+                            // Without such a window the file goes where the backups are.
+                            Ok(Err(_)) => this.export_handheld_beside(),
+                            _ => return,
+                        };
+                        this.tell(result);
                         cx.notify();
                     });
                 })

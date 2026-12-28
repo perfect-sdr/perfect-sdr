@@ -40,7 +40,7 @@ pub fn tabs(screen: Screen) -> &'static [&'static str] {
         ],
         Screen::Propagation => &["Home", "Web pages", "Windows"],
         Screen::Logbook => &["Home", "Import and sync", "Windows"],
-        Screen::Cards | Screen::Awards | Screen::Online => &["Home"],
+        Screen::Cards | Screen::Awards | Screen::Online | Screen::Handhelds => &["Home"],
         Screen::Scan
         | Screen::Sstv
         | Screen::Ft8
@@ -607,6 +607,7 @@ impl Station {
             Screen::Propagation => self.propagation_ribbon(cx),
             Screen::Scan => self.scan_ribbon(cx),
             Screen::Spots => self.spots_ribbon(cx),
+            Screen::Handhelds => self.handheld_ribbon(cx),
             Screen::Logbook => self.logbook_ribbon(cx),
             Screen::Cards => self.cards_ribbon(cx),
             Screen::Awards => self.awards_ribbon(cx),

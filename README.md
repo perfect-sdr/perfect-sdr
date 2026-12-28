@@ -333,6 +333,20 @@ Your location is not sent: everybody asks for the whole world, and the app picks
 are our own estimate from how many parts of the world were reached. **wspr.live does not allow commercial use**, so
 whoever sells an app made from this one needs another source.
 
+### Handheld radios
+
+The Handhelds screen programs a handheld radio over its cable, without another program. It works with the Baofeng UV-5R and radios of the
+same kind. Plug the cable in, switch the radio on and press **Read**: its channels are listed, and a backup of everything in it is
+saved in Documents, Perfect SDR, Handheld radios. **Put back** in Backups makes the radio as it was then.
+
+- **Channels** are changed in a form: name, receive and send frequency, tones, power and bandwidth. **Write** saves another backup, writes
+  only what is different and checks it. A radio with other channels than the one that was read is not touched.
+- **Satellites** in FM, such as the ISS, SO-50 or AO-91, become a row of channels with the Doppler shift for receiving and
+  sending, and with the tone of the repeater. The same row fits every pass. Beside it stands which channel fits when in the next one.
+- **Files** of CHIRP can be read: lists of channels (CSV) and backups of a UV-5R (IMG).
+
+Phones and tablets cannot use the cable. They can use a serial port in the network, and show the channels for a pass.
+
 ### DX spots
 
 The DX spots screen shows who is on the air where, as a list and as a map of a band. Press a callsign to listen there; it also
@@ -771,6 +785,7 @@ The microphone can only be switched on by hand, in the app.
 | `crates/remote` | The encrypted connection between the app and a remote station, and how stations are found in the network |
 | `crates/tailnet` | The user's own Tailscale or Headscale network, for reaching a remote station from everywhere |
 | `crates/rotor` | Turns an antenna: Yaesu, EasyComm, SPID, rotctld, PstRotator, and the best way through a pass |
+| `crates/handheld` | Reads and writes the memory of handheld radios, keeps backups, and makes channels for satellites |
 | `crates/entity` | Countries, zones and distances, 25 awards as files, what was worked before, and the answers of HamQTH and QRZ.com. Pure computation |
 | `crates/logbook` | Contacts, how they are kept on the disk, and ADIF files |
 | `crates/upload` | Sends contacts to online logbooks and fetches confirmations |
@@ -796,7 +811,7 @@ each screen. A new screen or tool starts from `receiver()` or `current()`, says 
 with one by itself, as the scan does, and never takes "the first" or "the last" one. What runs in the background names its
 screen with `At::On`, because another one may be open.
 
-The desktop app has one full screen per job: Receive, Scan, Satellites, Propagation, SSTV, FT8, Weather, Logbook, QSL cards, DX spots, Awards; the transmitter and the log are parts of Receive (`tablet/beside.rs`). The screens are in the menu at
+The desktop app has one full screen per job: Receive, Scan, Satellites, Propagation, SSTV, FT8, Weather, Logbook, QSL cards, DX spots, Awards, Handhelds; the transmitter and the log are parts of Receive (`tablet/beside.rs`). The screens are in the menu at
 the left with Recordings, Search and Settings, and the radios keep playing when the screen changes. In `apps/desktop/src`, `station.rs` holds the state and what the controls
 do. `screen.rs` draws the window. `tablet.rs` and the files in `tablet` lay out the screens for the computer and the iPad: both have the
 same menu, `desk.rs` and `desk_screens.rs` hold what only a computer has, and `tight`, `wide` and `letters` in `theme.rs` make sizes smaller for

@@ -221,7 +221,7 @@ impl Module {
             Screen::Sstv => &[Module::Picture],
             Screen::Ft8 | Screen::Weather => &[],
             Screen::Logbook => &[Module::Card, Module::ContactMap],
-            Screen::Cards | Screen::Awards | Screen::Online => &[],
+            Screen::Cards | Screen::Awards | Screen::Online | Screen::Handhelds => &[],
             Screen::Transmit => &[],
             Screen::Spots => &[Module::Spots, Module::BandMap],
         }

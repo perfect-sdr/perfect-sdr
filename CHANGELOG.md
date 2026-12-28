@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.66.1](https://github.com/perfect-sdr/perfect-sdr/compare/v0.66.0...v0.66.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **app:** keep search and settings in view in the menu of a low window ([8e4cf33](https://github.com/perfect-sdr/perfect-sdr/commit/8e4cf33c2f01a624651e3781cd56aefbb49d99a8))
+* **windows:** make the packages for Windows again ([230831d](https://github.com/perfect-sdr/perfect-sdr/commit/230831dc2098eb06d890d770191f7734d507eea6))
+
+## [0.66.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.65.0...v0.66.0) (2026-12-28)
+
+
+### Features
+
+* **handheld:** program a UV-5R over its cable, with backups and channels for satellites ([67df6fc](https://github.com/perfect-sdr/perfect-sdr/commit/67df6fc79edc2d6c59d69cd15870790a6a935143))
+
+## [0.65.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.64.0...v0.65.0) (2026-12-28)
+
+
+### Features
+
+* **logbook:** show one contact for each country, callsign or grid ([b9c352d](https://github.com/perfect-sdr/perfect-sdr/commit/b9c352df91522cc1be8bf68a0463dd8e4b33fceb))
+
 ## [0.64.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.63.3...v0.64.0) (2026-12-28)
 
 

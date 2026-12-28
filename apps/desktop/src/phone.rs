@@ -26,6 +26,7 @@ mod awards;
 mod countries;
 mod ft8;
 pub mod globe;
+mod handhelds;
 pub mod kit;
 mod listen;
 pub mod log;
@@ -122,6 +123,10 @@ enum Page {
     /// Sources and filters of the DX spots, and the band map.
     SpotOptions,
     SpotMap,
+    /// One channel of the handheld radio, its backups, and the rest.
+    HandheldChannel,
+    HandheldBackups,
+    HandheldOptions,
     PictureTune,
     PictureMode,
     /// The spectrum of the radio this screen works with.
@@ -171,6 +176,8 @@ impl Page {
             Page::ScanBand => "scan band",
             Page::ScanRun => "scan found",
             Page::SpotOptions => "spot options",
+            Page::HandheldChannel => "handheld channel",
+            Page::HandheldOptions => "handheld options",
             Page::PictureTune => "picture tune",
             Page::AirBand => "propagation band",
             Page::Recordings => "recordings",
@@ -480,6 +487,7 @@ impl Station {
                 Screen::Online => self.online_phone(cx),
                 Screen::Scan => self.scan_page(cx),
                 Screen::Spots => self.spots_page(cx),
+                Screen::Handhelds => self.handhelds_page(cx),
                 Screen::Sstv => self.pictures_page(area, cx),
                 Screen::Ft8 => self.ft8_phone(area, cx),
                 Screen::Weather => self.weather_phone(area, cx),
@@ -521,6 +529,9 @@ impl Station {
             Page::ScanOptions => self.scan_options(cx),
             Page::SpotOptions => self.spot_options(cx),
             Page::SpotMap => self.spot_map(cx),
+            Page::HandheldChannel => self.handheld_channel_page(cx),
+            Page::HandheldBackups => self.handheld_backups_page(cx),
+            Page::HandheldOptions => self.handheld_options_page(cx),
             Page::PictureTune => self.picture_tune(cx),
             Page::PictureMode => self.picture_mode_page(cx),
             Page::Signal => self.spectrum_page(area, cx),
@@ -942,6 +953,10 @@ mod tests {
             (Screen::Logbook, &log),
             (Screen::Scan, &scan),
             (Screen::Spots, &[SpotOptions, SpotMap]),
+            (
+                Screen::Handhelds,
+                &[HandheldChannel, HandheldBackups, HandheldOptions],
+            ),
             (Screen::Sstv, &[PictureTune, PictureMode]),
             (Screen::Propagation, &air),
             (Screen::Receive, &rest),

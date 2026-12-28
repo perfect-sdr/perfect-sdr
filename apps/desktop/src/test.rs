@@ -13,6 +13,7 @@ mod digital;
 mod everywhere;
 mod forward;
 mod ft8;
+mod handheld;
 mod logbook;
 mod lookup;
 mod on_air;
@@ -342,6 +343,9 @@ impl Running {
         let sound = mcp::wav(&vec![[0.1, 0.1]; 48_000], 48_000);
         let name = "20261224_040506Z_145800000Hz_NFM.wav";
         std::fs::write(recordings.join(name), sound).unwrap();
+        // The memory of the handheld that was read last.
+        let memory = perfect_sdr_handheld::made_up::image().to_file();
+        std::fs::write(crate::handheld::kept().unwrap(), memory).unwrap();
     }
 
     /// Presses the whole window in a grid, and turns the wheel. Whatever that opens is pressed too; `back` leads to the

@@ -213,7 +213,10 @@ fn a_station_has_several_radios() {
         Quality::Normal,
     );
     wait(&second, "the second radio", hears);
-    assert!(matches!(first.status().connection, Connection::Retrying(_)));
+    // Windows takes a few seconds to say that nobody listens at a port.
+    wait(&first, "the first radio is missed", |s| {
+        matches!(s.connection, Connection::Retrying(_))
+    });
 
     let (third, _c) = app(&format!("{address}?radio=none"), PASSWORD, Quality::Normal);
     let status = wait(&third, "the refusal", |s| {
@@ -287,7 +290,8 @@ fn on_the_same_computer_all_of_the_band_comes_over() {
     engine.record_signal(Some(folder.clone()));
     wait(&engine, "a file", |_| {
         let mut files = std::fs::read_dir(&folder).into_iter().flatten().flatten();
-        files.any(|f| f.metadata().is_ok_and(|m| m.len() > 1_000_000))
+        // The folder itself still says 0 on Windows while a file is written.
+        files.any(|f| std::fs::metadata(f.path()).is_ok_and(|m| m.len() > 1_000_000))
     });
     engine.record_signal(None);
 

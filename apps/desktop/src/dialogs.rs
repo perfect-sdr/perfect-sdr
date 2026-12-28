@@ -1284,6 +1284,7 @@ dim(crate::phone::KINDS)
             _ if let Some(all) = crate::cluster::entries(name) => return all,
             _ if let Some(all) = crate::country_data::entries(name) => return all,
             _ if let Some(all) = crate::ft8::needed::entries(name) => return all,
+            _ if let Some(all) = crate::handheld::entries(name) => return all,
             _ => {
                 return crate::log_tools::entries(name)
                     .or_else(|| crate::log_table::entries(name))
