@@ -572,14 +572,15 @@ impl Station {
                 MATRIX => view.base,
                 _ => self.row_named(award, view.base, &view.row).filter,
             };
-            let mut things = self.make_things(award, &filter, &view, &log);
-            if part == MATRIX {
-                let mut seen = HashSet::new();
-                things.retain(|t| seen.insert(t.key.clone()));
-            }
+            let things = self.make_things(award, &filter, &view, &log);
             let count = |shown| {
                 let of = things.iter().filter(|t| belongs(shown, t.status, t.stage));
-                (shown, of.count())
+                // The matrix has one line for what an award counts on each band.
+                let count = match part {
+                    MATRIX => of.map(|t| &t.key).collect::<HashSet<_>>().len(),
+                    _ => of.count(),
+                };
+                (shown, count)
             };
             choices.map(count).collect()
         };

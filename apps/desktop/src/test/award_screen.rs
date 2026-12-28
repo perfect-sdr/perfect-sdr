@@ -452,3 +452,28 @@ fn every_part_can_be_pressed(cx: &mut TestAppContext) {
         });
     }
 }
+
+/// Also for an award that counts everything once on each band.
+#[gpui::test]
+fn the_choices_say_how_many_lines_the_matrix_has(cx: &mut TestAppContext) {
+    let mut app = Running::start(cx, Device::Computer);
+    app.with_contacts();
+    app.look(|s| {
+        let mut worked = 0;
+        for id in ["dxcc", "5bdxcc"] {
+            let award = s.award(id).unwrap();
+            let view = s.award_view();
+            let counts = s.award_line_counts(&award, &view, MATRIX);
+            for &(shown, count) in counts.iter() {
+                let view = crate::award_lists::View {
+                    shown,
+                    ..view.clone()
+                };
+                let lines = s.award_matrix(&award, &view).lines.len();
+                assert_eq!(count, lines, "{id}, {shown}");
+                worked += usize::from(shown == "Worked") * count;
+            }
+        }
+        assert!(worked > 3, "{worked}");
+    });
+}
