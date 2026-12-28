@@ -52,6 +52,9 @@ pub struct Wish {
     /// More of the high tones, twice the data.
     pub fine: bool,
     pub look: Option<Look>,
+    /// How many seconds ago that was received which they want to hear, 0 is the present. It counts each time the number in front
+    /// changes.
+    pub back: (u64, f64),
 }
 
 /// The part of the band that is on the screen.
@@ -102,6 +105,10 @@ impl Wish {
             sound: is("sound"),
             fine: is("fine"),
             look,
+            back: (
+                v["back"][0].as_u64().unwrap_or_default(),
+                v["back"][1].as_f64().unwrap_or_default(),
+            ),
         })
     }
 
@@ -129,6 +136,9 @@ struct Seat {
     refused: (u64, &'static str),
     encoder: Encoder,
     waves: Vec<Wave>,
+    /// The last way back that was done, and where they are now.
+    back: u64,
+    ago: Option<Duration>,
     rows: u64,
     told: String,
 }
@@ -152,6 +162,9 @@ pub struct Crowd {
     peek: Arc<Peek>,
     peeks: bool,
     posts: Posts,
+    /// How far visitors may go back, and whether the radio keeps it now.
+    rewind: Duration,
+    keeps: bool,
     picture: Picture,
     /// The last one, and when it came.
     row: Option<(Row, Instant)>,
@@ -192,11 +205,19 @@ impl Crowd {
             peek,
             peeks: false,
             posts,
+            rewind: Duration::ZERO,
+            keeps: false,
             row: None,
             signals: Signals::default(),
             news: None,
             home: Home::Away,
         }
+    }
+
+    /// Lets visitors go back so far.
+    pub fn with_rewind(mut self, rewind: Duration) -> Self {
+        self.rewind = rewind;
+        self
     }
 
     /// Whether nobody needs the radio.
@@ -224,6 +245,8 @@ impl Crowd {
                 refused: (0, ""),
                 encoder: Encoder::new(Quality::Low, self.band.mode),
                 waves: Vec::new(),
+                back: 0,
+                ago: None,
                 rows: 0,
                 told: String::new(),
             });
@@ -252,6 +275,12 @@ impl Crowd {
         self.peeks = self.peek.wants() || is_asked;
         self.count.store(self.seats.len(), Ordering::Relaxed);
         self.come_home(radio, may_move, is_used || !self.is_empty());
+        // It needs much memory, so only while somebody could want it.
+        let keeps = !self.seats.is_empty() && !self.rewind.is_zero();
+        if keeps != self.keeps {
+            self.keeps = keeps;
+            radio.keep(if keeps { self.rewind } else { Duration::ZERO });
+        }
         let reads = !self.seats.is_empty() || is_asked;
         let usual = self.home_wanted(Gain::Auto);
         self.posts.follow(radio, reads, &usual);
@@ -338,7 +367,13 @@ impl Crowd {
                 if !wish.sound {
                     radio.forget(seat.who);
                     seat.waves.clear();
+                } else if wish.back.0 != seat.back {
+                    let ago = wish.back.1.clamp(0.0, self.rewind.as_secs_f64());
+                    let ago = Duration::try_from_secs_f64(ago).unwrap_or_default();
+                    radio.rewind(seat.who, Some(ago).filter(|ago| !ago.is_zero()));
+                    seat.waves.clear();
                 }
+                seat.back = wish.back.0;
                 if !seat.encoder.fits(wish.quality(), wish.mode) {
                     seat.encoder = Encoder::new(wish.quality(), wish.mode);
                     seat.waves.clear();
@@ -424,6 +459,7 @@ impl Crowd {
         for seat in &mut self.seats {
             let mut heard = radio.hear(seat.who);
             heard.level_db += meter;
+            seat.ago = heard.ago;
             seat.hear(heard, &self.open);
             if fresh && let Some((row, _)) = row {
                 seat.see(row);
@@ -461,6 +497,7 @@ impl Seat {
             state["mode"] = json!(now.mode.label());
         }
         state["refused"] = json!(self.refused);
+        state["ago"] = json!(self.ago.map(|ago| ago.as_secs_f32().round()));
         let state = state.to_string();
         if state != self.told
             && self

@@ -437,6 +437,7 @@ impl Radio for Transceiver {
             false => 0.0,
         };
         Heard {
+            ago: None,
             sound: sound.iter().map(|x| (x * gain).clamp(-1.0, 1.0)).collect(),
             level_db: level.unwrap_or(-100.0),
             open,

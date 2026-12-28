@@ -125,6 +125,7 @@ All of them tell the station the real address of a visitor, so blocking and limi
 - See the waterfall of the whole band and look closer at a part of it, each as they like.
 - Tune by a tap on the waterfall, by typing a frequency, with the arrow keys or with the mouse wheel over the frequency.
 - Choose from the list **On the air now**. Who presses **Listen** without choosing begins on a strong signal, not in noise.
+- Go back: **10 s back** plays again what was just said, on any frequency of the band, up to 30 seconds. The waterfall stays in the present.
 - Read along: the station reads FT8 and FT4 in the band and shows each message with strength, country and distance.
 - LSB, USB, CW, AM, narrow and wide FM, the width of the filter, squelch, less noise, removing whistles and clicks.
 - Record the sound as a WAV file on their own device. Frequency, mode, station and time are in the file.
@@ -229,6 +230,7 @@ In `[public]`:
 | `behind` | programs on other computers that stand in front of the page | none |
 | `open` | what they may hear | `["amateur"]` |
 | `decode` | what the station reads for all visitors: `"FT8"`, `"FT4"`, or `[]` for nothing | both |
+| `rewind` | seconds that visitors can go back, up to 600, 0 switches it off | 30 |
 | `logo` | a picture beside the settings (PNG, JPEG, WebP or GIF, at most 1 MB) | none |
 | `[public.sites]` | [websites that may show the receiver](#on-other-websites) | none |
 | `[public.domain]` | [a name on the internet](#a-name-on-the-internet) | none |
@@ -269,5 +271,6 @@ in each band, and `http://…:7389/decodes.json` has the messages of the last ho
 - **Upload:** up to about 80 kbit/s for each listener, and about 60 with the page in the background, where only the sound is sent. Ten listeners need less than 1 Mbit/s.
 - **Computer:** the waterfall and the first filter are made once for all. A listener with sound takes between 1 and 2 % of one core of a 2.8 GHz server
   processor, so 40 of them about half a core. Wide FM needs more. Somebody who only looks costs nearly nothing.
+- **Memory:** going back needs 2 MB for each second of a band of 960 kHz, so 58 MB for the usual 30 seconds, only while somebody is there.
 - **Reading FT8 and FT4:** once for all, only while somebody is there.
 - A page that nobody listens to and nobody sees gives its place back after a minute.

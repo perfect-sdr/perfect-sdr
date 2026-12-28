@@ -42,6 +42,8 @@
       <button id="play" class="b big"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="playing" d="M7 4l13 8-13 8z"/></svg><span></span></button>
       <button id="record" class="b big" aria-pressed="false"><i class="dot"></i><span></span></button>
     </div>
+    <div id="time" class="chips" role="group" data-l="Time" hidden>
+      <button id="back" class="c" data-t="10 s back"></button><button id="live" class="c" data-t="Live"></button><span id="ago" class="dim"></span></div>
     <label class="slide"><span data-t="Volume"></span><input id="volume" type="range" min="0" max="100"></label>
     <div id="modes" class="seg" role="group" data-l="Mode"></div>
     <label class="slide"><span data-t="Filter"></span><input id="width" type="range"><output id="widthout"></output></label>

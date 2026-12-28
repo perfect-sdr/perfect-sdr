@@ -3,12 +3,12 @@
 //! The last minutes of everything a radio received, to listen to it once more or to begin a recording earlier.
 
 use std::collections::VecDeque;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use perfect_sdr_dsp::{AUDIO_RATE, Complex32, Demodulator, OffsetFilter};
 
-use crate::{Settings, demodulator};
+use crate::{Settings, demodulator, lock};
 
 /// Filters and gain control need a moment to settle, so the sound is made from this much earlier on and only then heard.
 const RUN_UP: Duration = Duration::from_millis(300);
@@ -70,8 +70,8 @@ impl History {
         !self.keep.is_zero()
     }
 
-    pub fn push(&mut self, block: Block) {
-        self.blocks.push_back(Arc::new(block));
+    pub fn push(&mut self, block: impl Into<Arc<Block>>) {
+        self.blocks.push_back(block.into());
         self.forget();
     }
 
@@ -290,21 +290,50 @@ impl Replay {
         self.position
     }
 
-    /// Gives the sound that is due by now to `play`. Returns false at the end of the history.
+    /// How strong the signal was, and whether it opened the squelch. `None` before the first sound, and where the band was elsewhere.
+    pub fn strength(&self) -> Option<(f32, bool)> {
+        let (demod, ..) = self.listener.demod.as_ref()?;
+        let state = demod.state();
+        Some((state.level_db, state.open))
+    }
+
+    /// Gives the sound that is due by now to `play`. Returns false at the end of the history. It is only locked for a moment
+    /// for each block, because others need it too.
+    pub fn play_shared(
+        &mut self,
+        history: &Mutex<History>,
+        settings: &Settings,
+        play: impl FnMut(&[f32]),
+    ) -> bool {
+        let first = lock(history).first;
+        self.play_from(first, |n| lock(history).get(n).cloned(), settings, play)
+    }
+
+    /// The same for a history that belongs to this thread.
     pub fn play(
         &mut self,
         history: &History,
+        settings: &Settings,
+        play: impl FnMut(&[f32]),
+    ) -> bool {
+        self.play_from(history.first, |n| history.get(n).cloned(), settings, play)
+    }
+
+    fn play_from(
+        &mut self,
+        first: u64,
+        block: impl Fn(u64) -> Option<Arc<Block>>,
         settings: &Settings,
         mut play: impl FnMut(&[f32]),
     ) -> bool {
         let due = (self.started.elapsed().as_secs_f64() * AUDIO_RATE as f64) as u64;
         // What was forgotten in the meantime is skipped.
-        self.listener.next = self.listener.next.max(history.first);
+        self.listener.next = self.listener.next.max(first);
         while self.made < due {
-            let Some(block) = history.get(self.listener.next) else {
+            let Some(block) = block(self.listener.next) else {
                 return false;
             };
-            let sound = self.listener.hear(block, settings);
+            let sound = self.listener.hear(&block, settings);
             play(sound);
             self.made += sound.len() as u64;
             self.position = self.position.max(block.time);

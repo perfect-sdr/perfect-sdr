@@ -373,6 +373,35 @@ fn the_page_is_small_and_loads_nothing_from_elsewhere() {
     }
 }
 
+#[test]
+fn a_visitor_goes_back_in_time() {
+    let station = station("rewind = 20");
+    let address = station.page().unwrap();
+    let mut browser = Browser::open_from(address, "192.0.2.1", "").unwrap();
+    let mut other = Browser::open_from(address, "192.0.2.2", "").unwrap();
+    let wish = |back: Value| {
+        let wish = json!({"frequency": STATION, "mode": "NFM", "sound": true, "back": back});
+        Message::text(wish.to_string())
+    };
+    browser.socket.send(wish(Value::Null)).unwrap();
+    other.wish(STATION, "NFM", true);
+    browser.wait("no sound", |b| b.sound.len() > 3 * 24_000);
+    assert_eq!(browser.state["ago"], Value::Null);
+    browser.socket.send(wish(json!([1, 2.0]))).unwrap();
+    browser.wait("not back", |b| b.state["ago"].as_f64().is_some());
+    let ago = browser.state["ago"].as_f64().unwrap();
+    assert!((1.0..=3.0).contains(&ago), "{ago}");
+    browser.sound.clear();
+    browser.wait("the past is silent", |b| b.sound.len() > 24_000);
+    assert!((browser.tone() - 1000.0).abs() < 20.0, "{}", browser.tone());
+    other.wait("no state", |b| b.state.is_object());
+    assert_eq!(other.state["ago"], Value::Null);
+    // The same number again is no new wish.
+    browser.socket.send(wish(json!([1, 0]))).unwrap();
+    browser.socket.send(wish(json!([2, 0]))).unwrap();
+    browser.wait("not in the present", |b| b.state["ago"].is_null());
+}
+
 /// The websites that may show this in a frame.
 fn frames(address: SocketAddr, path: &str) -> String {
     let (head, _) = get(address, path, "");

@@ -245,6 +245,7 @@ tailscale_key = \"\"
 #open = [\"amateur\"]           # what they may hear; also \"amateur americas\", \"amateur asia-pacific\", \"broadcast\", \"cb\"
 #                              # or a range in kHz such as \"7000-7200\". In many countries other services may not be shared.
 #decode = [\"FT8\", \"FT4\"]      # what the station reads for all visitors, [] is nothing
+#rewind = 30                   # seconds that visitors can go back; a band of 960 kHz needs 2 MB of memory for each
 #title = \"\"                    # the rest is shown on the page, each only if it is not empty
 #callsign = \"\"
 #locator = \"\"

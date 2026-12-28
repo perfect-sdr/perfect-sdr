@@ -88,6 +88,9 @@ function show() {
   $("record").querySelector("span").textContent = player.tape ? clock(player.recorded) : t("Record");
   $("record").setAttribute("aria-pressed", !!player.tape);
   $("begin").hidden = player.on;
+  $("time").hidden = !station?.rewind || !player.on;
+  $("live").setAttribute("aria-pressed", !state.ago);
+  $("ago").textContent = state.ago ? t("{} s ago", state.ago) : "";
   $("span").textContent = wide(fall.high - fall.low);
   $("crowd").textContent = station ? t("{} of {} places taken", station.listeners, station.places) : "";
   const { frequency } = wish, side = { USB: [0, 1], LSB: [-1, 0] }[wish.mode] ?? [-0.5, 0.5];
@@ -232,6 +235,8 @@ function connect() {
   mine.binaryType = "arraybuffer";
   state = { since: Date.now() };
   refused = 0;
+  // Who comes back is in the present.
+  delete wish.back;
   mine.onopen = () => send();
   mine.onmessage = ({ data }) => mine === socket && (typeof data === "string" ? hear(JSON.parse(data)) : receive(new DataView(data)));
   mine.onclose = () => {
@@ -498,6 +503,13 @@ for (const mode of Object.keys(MODES)) {
 $("in").onclick = () => closer(isIn(wish.frequency) ? wish.frequency : (fall.low + fall.high) / 2, 0.5);
 $("out").onclick = () => closer(isIn(wish.frequency) ? wish.frequency : (fall.low + fall.high) / 2, 2);
 $("all").onclick = () => look(...edges());
+// The number says that it is a new wish.
+function goBack(seconds) {
+  wish.back = [(wish.back?.[0] ?? 0) + 1, seconds];
+  send();
+}
+$("back").onclick = () => goBack(Math.min((state.ago ?? 0) + 10, station.rewind));
+$("live").onclick = () => goBack(0);
 $("cq").onclick = () => {
   saved.cq = !saved.cq;
   save();

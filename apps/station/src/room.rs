@@ -46,6 +46,8 @@ pub struct Heard {
     pub sound: Vec<f32>,
     pub level_db: f32,
     pub open: bool,
+    /// How long ago this was received, if it is not the present.
+    pub ago: Option<Duration>,
 }
 
 /// Something that is to be recorded now.
@@ -96,6 +98,10 @@ pub trait Radio {
     fn listen(&mut self) {}
     /// The sound for this guest since the last time.
     fn hear(&mut self, who: Who) -> Heard;
+    /// Keeps so much of what is received, so that guests can go back. Zero keeps nothing.
+    fn keep(&mut self, _length: Duration) {}
+    /// This guest hears what was received so long ago and goes on from there. `None` is the present.
+    fn rewind(&mut self, _who: Who, _ago: Option<Duration>) {}
     /// The raw signal since the last time, if somebody wants it.
     fn band(&mut self, _on: bool) -> Vec<Band> {
         Vec::new()

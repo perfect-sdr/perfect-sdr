@@ -15,13 +15,13 @@ use std::sync::mpsc::{
     Receiver as Inbox, RecvTimeoutError, Sender, SyncSender, TrySendError, channel, sync_channel,
 };
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use perfect_sdr_dsp::{AUDIO_RATE, CHANNEL_RATE, Complex32, Demodulator, Mode, Processing, Slicer};
 
 use crate::file::{self, Format, Recorded, Recorder};
-use crate::history::value;
-use crate::{is_received, lock};
+use crate::history::{History, Replay, value};
+use crate::{Settings, is_received, lock};
 
 /// So many blocks may wait for a channel, about a second. Then the computer is too slow, and they are left out.
 const WAITING: usize = 64;
@@ -151,6 +151,8 @@ pub struct ChannelState {
     pub received: bool,
     pub level_db: f32,
     pub open: bool,
+    /// How long ago that was received which is heard now. `None` is the present.
+    pub ago: Option<Duration>,
     /// The file that grows now.
     pub file: Option<Recorded>,
     /// Files that are complete, since the recording began.
@@ -165,6 +167,7 @@ impl Default for ChannelState {
             received: false,
             level_db: -150.0,
             open: false,
+            ago: None,
             file: None,
             files: 0,
             problem: None,
@@ -175,6 +178,7 @@ impl Default for ChannelState {
 enum Order {
     Listen(Listening),
     Record(Option<Recording>),
+    Rewind(Option<Duration>),
 }
 
 /// A channel of an engine. It ends when this is dropped.
@@ -192,6 +196,12 @@ impl Channel {
     /// Begins another recording, or ends it.
     pub fn record(&self, how: Option<Recording>) {
         let _ = self.orders.send(Order::Record(how));
+    }
+
+    /// Plays what was received so long ago and goes on from there, as far as [`Engine::set_history`](crate::Engine::set_history)
+    /// keeps it. `None` goes back to the present. A channel that is recorded stays there.
+    pub fn rewind(&self, ago: Option<Duration>) {
+        let _ = self.orders.send(Order::Rewind(ago));
     }
 
     pub fn state(&self) -> ChannelState {
@@ -218,6 +228,8 @@ pub(crate) struct Channels {
     all: Mutex<Vec<Listener>>,
     taps: Mutex<Vec<SyncSender<Arc<Cut>>>>,
     knife: Mutex<Knife>,
+    /// The same blocks as the engine keeps.
+    pub past: Arc<Mutex<History>>,
 }
 
 /// All that is received, for somebody outside of the engine. It ends when this is dropped.
@@ -258,6 +270,8 @@ impl Channels {
             state: state.clone(),
             tape: None,
             records: records.clone(),
+            past: self.past.clone(),
+            replay: None,
         };
         std::thread::Builder::new()
             .name("sdr-channel".into())
@@ -301,6 +315,8 @@ struct Worker {
     state: Arc<Mutex<ChannelState>>,
     tape: Option<SoundTape>,
     records: Arc<AtomicBool>,
+    past: Arc<Mutex<History>>,
+    replay: Option<Replay>,
 }
 
 impl Worker {
@@ -315,19 +331,53 @@ impl Worker {
                         self.to = to;
                     }
                     Ok(Order::Record(how)) => self.record(how),
+                    Ok(Order::Rewind(ago)) => {
+                        let time = ago.and_then(|ago| Instant::now().checked_sub(ago));
+                        let time = time.filter(|_| self.tape.is_none());
+                        self.replay = time.and_then(|t| Replay::start(&lock(&self.past), t));
+                    }
                     Err(std::sync::mpsc::TryRecvError::Empty) => break,
                     Err(std::sync::mpsc::TryRecvError::Disconnected) => return,
                 }
             }
             match feed.recv_timeout(Duration::from_millis(50)) {
-                Ok(band) => self.receive(&band),
-                Err(RecvTimeoutError::Timeout) => {}
+                Ok(band) if self.replay.is_none() => self.receive(&band),
+                Ok(_) | Err(RecvTimeoutError::Timeout) => self.play_past(),
                 Err(RecvTimeoutError::Disconnected) => return,
             }
         }
     }
 
+    /// Plays the part of the past that is due.
+    fn play_past(&mut self) {
+        let Some(replay) = &mut self.replay else {
+            return;
+        };
+        let settings = Settings {
+            frequency: self.to.frequency + self.to.shift,
+            mode: self.to.mode,
+            squelch_db: self.to.squelch_db,
+            processing: self.to.processing,
+            ..Settings::default()
+        };
+        let out = &mut self.out;
+        let goes_on = replay.play_shared(&self.past, &settings, |sound| {
+            for sample in sound {
+                let _ = out.push(sample.clamp(-1.0, 1.0));
+            }
+        });
+        let mut state = lock(&self.state);
+        let heard = replay.strength();
+        state.received = heard.is_some();
+        (state.level_db, state.open) = heard.unwrap_or((-150.0, false));
+        state.ago = goes_on.then(|| replay.position().elapsed());
+        if !goes_on {
+            self.replay = None;
+        }
+    }
+
     fn record(&mut self, how: Option<Recording>) {
+        self.replay = None;
         if let Some(tape) = &mut self.tape {
             tape.end();
         }
@@ -391,7 +441,7 @@ impl Worker {
             }
         }
         let mut state = lock(&self.state);
-        state.received = received;
+        (state.received, state.ago) = (received, None);
         (state.level_db, state.open) = heard.map_or((-150.0, false), |h| (h.level_db, h.open));
         if let Some(tape) = &self.tape {
             state.file = tape.file.as_ref().map(Recorder::state);

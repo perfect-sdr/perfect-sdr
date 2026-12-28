@@ -35,6 +35,8 @@ pub struct Public {
     pub open: Ranges,
     /// What the page says about the station, each part only if it is not empty.
     pub about: About,
+    /// How far visitors may go back in time.
+    pub rewind: Duration,
     /// What the station reads for everybody.
     pub reads: Vec<Protocol>,
     /// Other websites that may show the receiver and the player, and the most listeners each may bring at the same time. `*` is any.
@@ -115,6 +117,7 @@ impl Public {
             "link",
             "logo",
             "decode",
+            "rewind",
             "domain",
             "sites",
             "band",
@@ -182,6 +185,7 @@ impl Public {
                 link,
                 logo: word("logo")?,
             },
+            rewind: Duration::from_secs(number("rewind", 30, 0, 600)? as u64),
             reads: match table.get("decode") {
                 None => vec![Protocol::Ft8, Protocol::Ft4],
                 Some(all) => {

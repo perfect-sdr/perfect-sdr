@@ -197,3 +197,33 @@ fn says_why_it_cannot_record() {
     assert!(state.file.is_none());
     std::fs::remove_file(file).unwrap();
 }
+
+#[test]
+fn a_channel_goes_back_in_time_alone() {
+    let engine = radio();
+    engine.set_history(Duration::from_secs(30), Duration::ZERO);
+    let station = engine.open_channel(nfm(STATION));
+    let other = engine.open_channel(nfm(435e6));
+    wait(&station, "the whistle", |s| s.level_db > -40.0);
+    let heard = Instant::now();
+    std::thread::sleep(Duration::from_secs(2));
+    engine.set_center(435e6);
+    wait(&station, "the station is gone", |s| !s.received);
+
+    // One second after it was heard first, the band was still there.
+    station.rewind(Some(heard.elapsed() - Duration::from_millis(500)));
+    let state = wait(&station, "the whistle again", |s| s.level_db > -40.0);
+    assert!(state.ago.is_some_and(|ago| ago > Duration::from_secs(1)));
+    let other = wait(&other, "the other band", |s| s.received);
+    assert_eq!(other.ago, None);
+    station.rewind(None);
+    wait(&station, "the present", |s| !s.received && s.ago.is_none());
+    // What is recorded stays in the present.
+    let folder = folder("rewound");
+    station.record(recording(&folder, false));
+    station.rewind(Some(Duration::from_secs(2)));
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(station.state().ago, None);
+    drop((station, engine));
+    let _ = std::fs::remove_dir_all(&folder);
+}

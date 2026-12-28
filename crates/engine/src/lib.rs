@@ -1316,6 +1316,7 @@ impl Worker {
             Command::History(keep, lead) => {
                 self.lead = lead;
                 self.history.set_length(keep.max(lead));
+                lock(&self.shared.channels.past).set_length(keep.max(lead));
                 self.show_past();
             }
             Command::Rewind(time) => {
@@ -1783,6 +1784,8 @@ impl Worker {
         }
         self.record(samples, settling);
         if let Some(block) = block {
+            let block = Arc::new(block);
+            lock(&self.shared.channels.past).push(block.clone());
             self.history.push(block);
         }
         if let Some(lookout) = &mut self.lookout {

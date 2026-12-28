@@ -423,6 +423,17 @@ impl Radio for Sdr {
             sound,
             level_db: state.level_db,
             open: state.open,
+            ago: state.ago,
+        }
+    }
+
+    fn keep(&mut self, length: Duration) {
+        self.engine.set_history(length, Duration::ZERO);
+    }
+
+    fn rewind(&mut self, who: Who, ago: Option<Duration>) {
+        if let Some(ear) = self.ears.get(&who) {
+            ear.channel.rewind(ago);
         }
     }
 

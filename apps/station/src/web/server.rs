@@ -250,7 +250,8 @@ impl Server {
         let reads = frequencies(&shared.public.reads, &open, band.edges());
         let grid = &shared.public.about.locator;
         let posts = Posts::new(reads, POSTS, grid, shared.decodes[place].clone());
-        Some(Crowd::new(band, open, door, count, peek, posts))
+        let crowd = Crowd::new(band, open, door, count, peek, posts);
+        Some(crowd.with_rewind(shared.public.rewind))
     }
 }
 
@@ -426,6 +427,7 @@ impl Shared {
             "version": VERSION,
             "listeners": self.guard.count(),
             "places": self.public.listeners,
+            "rewind": self.public.rewind.as_secs(),
             "bands": bands.collect::<Vec<_>>(),
         })
         .to_string()
