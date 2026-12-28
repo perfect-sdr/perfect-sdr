@@ -10,7 +10,7 @@ use std::collections::HashSet;
 use gpui::SystemNotification;
 
 use crate::choice::At;
-use crate::orbit::{self, Pass, SATELLITES};
+use crate::orbit::{Pass, SATELLITES};
 use crate::station::*;
 use crate::stay::{Stay, is_at_satellite, is_over};
 
@@ -82,7 +82,6 @@ pub struct Watch {
     done: HashSet<usize>,
     /// Passes whose problem was told.
     told: HashSet<usize>,
-    reminded: HashSet<usize>,
     /// For the desktop.
     pub news: Vec<SystemNotification>,
 }
@@ -101,6 +100,7 @@ impl Station {
         Ticks::read(self.text(TICKS))
     }
 
+    /// Degrees that a pass has to reach to be in the lists.
     pub fn lowest_pass(&self) -> f64 {
         let lowest = self.option("Lowest pass").trim_end_matches('°').parse();
         lowest.unwrap_or(0.0)
@@ -110,6 +110,7 @@ impl Station {
     pub fn will_record(&self, pass: &Pass) -> bool {
         let satellite = pass.satellite();
         let every = self.is_on(EVERY)
+            && !satellite.is_body()
             && pass.highest >= self.lowest_pass()
             && self.is_on(satellite.list)
             // Their pictures are too wide for the sound.
@@ -167,7 +168,7 @@ impl Station {
     /// Runs once a second.
     pub fn follow_passes(&mut self) {
         let now = now();
-        self.remind(now);
+        self.ring_alarms(now);
         if let Some(job) = &self.watch.job {
             let runs = job
                 .made
@@ -270,59 +271,9 @@ impl Station {
             self.follow(job.followed);
         }
         let rx = self.receivers.iter().find(|r| r.id == job.before.receiver);
-        if rx.is_some_and(|r| is_at_satellite(job.satellite, r)) {
+        if rx.is_some_and(|r| self.is_at_satellite(job.satellite, r)) {
             self.at(At::On(Screen::Satellites), |s| {
                 s.return_receiver(&job.before)
-            });
-        }
-    }
-
-    /// Tells about the followed satellite and those that will be recorded.
-    fn remind(&mut self, now: f64) {
-        let Some(lead) = self
-            .option(REMIND)
-            .strip_suffix(" min")
-            .and_then(|m| m.parse::<f64>().ok())
-        else {
-            return;
-        };
-        let soon: Vec<(usize, String, String)> = self
-            .sky
-            .passes(now)
-            .filter(|p| p.rise > now && p.rise - now <= lead * 60.0)
-            .filter(|p| !self.watch.reminded.contains(&p.number))
-            .filter_map(|p| {
-                let recorded = self.will_record(p);
-                let followed = p.satellite == self.tracked && p.highest >= self.lowest_pass();
-                if !recorded && !followed {
-                    return None;
-                }
-                let side = |time: f64| {
-                    let view = self.sky.view(p.satellite, time);
-                    view.map_or("", |v| orbit::compass(v.azimuth))
-                };
-                let minutes = ((p.rise - now) / 60.0).ceil();
-                let title = format!("{} rises in {minutes:.0} min", p.satellite().name);
-                let mut text = format!(
-                    "From {} to {}, {:.0}° at the highest.",
-                    side(p.rise),
-                    side(p.set),
-                    p.highest
-                );
-                if recorded {
-                    text += " It will be recorded.";
-                }
-                Some((p.number, title, text))
-            })
-            .collect();
-        for (number, title, text) in soon {
-            self.watch.reminded.insert(number);
-            self.say(format!("{title}. {text}"));
-            self.watch.news.push(SystemNotification {
-                tag: format!("pass {number}").into(),
-                title: title.into(),
-                body: text.into(),
-                actions: Vec::new(),
             });
         }
     }

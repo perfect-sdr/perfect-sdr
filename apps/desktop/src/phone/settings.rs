@@ -79,6 +79,17 @@ impl Station {
                             .into_any_element(),
                     );
                 }
+                Item::Own(draw) => {
+                    content.push(caption(name).into_any_element());
+                    content.push(
+                        div()
+                            .flex_none()
+                            .px(px(SIDES))
+                            .py(px(8.0))
+                            .child(draw(self, cx))
+                            .into_any_element(),
+                    );
+                }
                 Item::Devices => {
                     content.push(caption(name).into_any_element());
                     let chosen = self.text(name).to_string();

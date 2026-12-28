@@ -16,6 +16,7 @@ mkdir -p "dist/$name/LICENSES"
 cp README.md LICENSE "dist/$name/"
 cp LICENSES/Apache-2.0.txt "dist/$name/LICENSES/"
 cp apps/desktop/assets/land.LICENSE.txt "dist/$name/LICENSES/world-map.txt"
+cp apps/desktop/assets/relief.LICENSE.txt "dist/$name/LICENSES/mountains.txt"
 cargo about generate --locked --fail -c packaging/about.toml --manifest-path apps/desktop/Cargo.toml \
   --target "$(rustc -vV | sed -n 's/^host: //p')" -o "dist/$name/LICENSES/libraries.txt" packaging/licenses.hbs
 

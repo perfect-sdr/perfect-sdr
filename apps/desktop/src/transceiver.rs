@@ -9,6 +9,8 @@
 pub mod beside;
 mod help;
 pub mod panel;
+pub mod satellite;
+pub mod second;
 pub mod send;
 pub mod setup;
 
@@ -170,6 +172,7 @@ pub struct Transceiver {
     said: Option<String>,
     asked: panel::Asked,
     beside: beside::Beside,
+    work: satellite::Work,
     /// A folder to show in the file manager.
     pub open_folder: Option<PathBuf>,
 }
@@ -252,8 +255,8 @@ impl Station {
         if !self.transceiver.status.settled {
             return;
         }
-        if self.is_sending_to_satellite() {
-            // The receiver listens elsewhere.
+        if self.is_tuned_by_satellite() {
+            // The satellite decides where it is.
             self.transceiver.follower = Follower::default();
             return;
         }
@@ -391,7 +394,7 @@ impl Station {
     }
 
     /// Frequency, mode and meter of the radio, or why there are none.
-    fn transceiver_display(&self) -> Div {
+    pub fn transceiver_display(&self) -> Div {
         let status = &self.transceiver.status;
         let content = column().w(px(270.0)).gap(px(4.0)).justify_center();
         let Some(hz) = status.frequency else {

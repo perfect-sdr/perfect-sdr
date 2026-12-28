@@ -13,6 +13,9 @@ use crate::orbit::{self, Outlook, SATELLITES};
 use crate::passes;
 use crate::qo100;
 use crate::reader::Rows;
+use crate::sat::tuning::DOWNLINK;
+use crate::sat::{View, lists};
+use crate::transceiver::beside::UPLINK;
 use crate::windows::Module;
 use crate::words::prelude::*;
 
@@ -62,7 +65,7 @@ impl Station {
         }
     }
 
-    fn star_mark(&self, on: bool) -> Stateful<Div> {
+    pub(super) fn star_mark(&self, on: bool) -> Stateful<Div> {
         let (name, color) = match on {
             true => ("starred", self.mark_color()),
             false => ("star", hue().text_dim),
@@ -143,7 +146,10 @@ impl Station {
                     .children(fixed)
             })
             .child(add);
-        part.child(self.scrolls("satellites", list, cx))
+        let groups = !self.sat.lists.groups.is_empty();
+        let shown = groups.then(|| self.option_row("Shown", lists::SHOWN, cx));
+        part.children(shown)
+            .child(self.scrolls("satellites", list, cx))
     }
 
     fn every_satellite(&self, part: Div, cx: &mut Context<Self>) -> Div {
@@ -267,17 +273,26 @@ impl Station {
         };
         let rotator = self.rotator_button(cx).map(|b| b.into_any_element());
         let menus = [
+            self.alarm_button(cx).into_any_element(),
             menu("follows", "Radio follows", Sheet::Follows, cx),
             menu("passes", "Passes", Sheet::Passes, cx),
             menu("pass recording", "Recording", Sheet::PassRecording, cx),
-            menu("orbits", "Orbit data", Sheet::Orbits, cx),
+            menu(
+                "orbits",
+                match self.old_orbits().is_empty() {
+                    true => "Orbit data",
+                    false => "Old orbit data",
+                },
+                Sheet::Orbits,
+                cx,
+            ),
             menu("on map", "On the map", Sheet::OnMap, cx),
         ];
         rotator.into_iter().chain(menus).collect()
     }
 
     /// A line that does something and closes the menu.
-    fn deed(
+    pub(super) fn deed(
         name: &'static str,
         picture: &'static str,
         run: fn(&mut Self),
@@ -295,15 +310,35 @@ impl Station {
     }
 
     pub(super) fn follows_sheet(&self, cx: &mut Context<Self>) -> Div {
-        column().child(self.sheet_head("Radio follows", cx)).child(
-            column()
-                .child(self.switch_row("Doppler shift", "Doppler", cx))
-                .child(self.switch_row("Tune when it rises", "Follow receive", cx))
-                .child(
-                    self.switch_row("Show where to send", "Follow send", cx)
-                        .border_b_0(),
-                ),
-        )
+        let words = self.radio_words();
+        let words = words.map(|w| above(w).whitespace_normal().pb(px(tight(4.0))));
+        let more = Self::deed(
+            "Corrections and converters",
+            "dsp",
+            |s| s.show_sat(View::Radio),
+            cx,
+        );
+        column()
+            .child(self.sheet_head("Radio follows", cx))
+            .children(words)
+            .child(
+                column()
+                    .child(self.option_row("Receive frequency", DOWNLINK, cx))
+                    .child(self.option_row("Send frequency", UPLINK, cx))
+                    .child(Self::deed(
+                        "Suggest for this radio",
+                        "own",
+                        Self::suggest_ways,
+                        cx,
+                    ))
+                    .child(more)
+                    .child(self.switch_row("Doppler shift", "Doppler", cx))
+                    .child(self.switch_row("Tune when it rises", "Follow receive", cx))
+                    .child(
+                        self.switch_row("Show where to send", "Follow send", cx)
+                            .border_b_0(),
+                    ),
+            )
     }
 
     pub(super) fn pass_recording_sheet(&self, cx: &mut Context<Self>) -> Div {
@@ -326,17 +361,73 @@ impl Station {
     }
 
     pub(super) fn orbits_sheet(&self, cx: &mut Context<Self>) -> Div {
+        let satellite = &SATELLITES[self.tracked];
         let update = line()
-            .child(two_lines("Orbits", self.orbit_note(self.tracked)))
+            .child(two_lines("All orbits", self.last_download()))
             .child(chip("update", "Update", false).on_click(Self::act(cx, Self::update_orbits)));
+        let about = match self.orbit_source(self.tracked).as_str() {
+            "" => self.orbit_note(self.tracked),
+            source if satellite.is_body() => source.to_string(),
+            source => format!("{} old, {source}", self.orbit_age_words(self.tracked)),
+        };
+        let shown = self.sat.sources.elements;
+        let mine = line().child(two_lines(satellite.name, about)).child(
+            chip("elements", "Elements", shown)
+                .pressed(shown)
+                .on_click(cx.listener(|s, _: &gpui::ClickEvent, _, cx| {
+                    s.sat.sources.elements = !s.sat.sources.elements;
+                    cx.notify();
+                })),
+        );
+        let warn = |text: String| {
+            bold(text)
+                .py(px(tight(6.0)))
+                .whitespace_normal()
+                .text_color(rgb(hue().text_strong))
+        };
+        let old = self.old_orbits();
+        let old = (!old.is_empty()).then(|| {
+            let names: Vec<&str> = old.iter().take(4).map(|i| SATELLITES[*i].name).collect();
+            let more = match old.len() {
+                n if n > 4 => format!(" and {} more", n - 4),
+                _ => String::new(),
+            };
+            warn(format!("Old orbit data: {}{more}", names.join(", ")))
+        });
+        let problems = self.source_problems().into_iter();
+        let problems = problems.map(|(name, problem)| warn(format!("{name}: {problem}")));
+        let sources = |name: &'static str, picture, cx: &mut Context<Self>| {
+            Self::deed(name, picture, Self::open_sources, cx)
+        };
         column().child(self.sheet_head("Orbit data", cx)).child(
             column()
                 .child(update)
+                .child(mine)
+                .when(shown, |d| {
+                    d.child(self.sat_elements(self.tracked, cx).py(px(tight(8.0))))
+                })
+                .children(old)
+                .children(problems)
+                .child(sources("Sources, addresses and files", "folder", cx))
+                .child(Self::deed(
+                    "Remove old satellites",
+                    "trash",
+                    Self::ask_remove_old,
+                    cx,
+                ))
+                .child(Self::deed(
+                    "Load the list of all satellites again",
+                    "loop",
+                    Self::reload_catalog,
+                    cx,
+                ))
+                .child(self.option_row("Satellites shown", lists::SHOWN, cx))
                 .child(above("Groups in the list").pt(px(8.0)))
                 .child(self.switch_row("Amateur", "List of amateur satellites", cx))
                 .child(self.switch_row("CubeSats", orbit::CUBESATS, cx))
                 .child(self.switch_row("Weather", "List of weather satellites", cx))
                 .child(self.switch_row("Stations", "List of space stations", cx))
+                .child(self.switch_row("Sun and moon", orbit::BODIES, cx))
                 .child(
                     Self::deed("Options", "dsp", |s| s.open_settings("Satellites"), cx)
                         .border_b_0(),

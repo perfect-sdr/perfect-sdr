@@ -39,6 +39,7 @@ pub const SETTINGS: [(&str, &[(&str, &str)]); 4] = [
             ("Modules in the menu", crate::modules::PAGE),
             ("Appearance", "Display"),
             ("Satellites", "Satellites"),
+            ("Orbits of satellites", crate::sat::sources::PAGE),
             ("Propagation", "Propagation"),
             ("Recording", "Recording"),
             ("Alarms", crate::cluster::ways::PAGE),

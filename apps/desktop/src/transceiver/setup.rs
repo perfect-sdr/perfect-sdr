@@ -221,48 +221,15 @@ impl Station {
 
     /// Where the transceiver is, or what is missing in the settings.
     pub(super) fn transceiver_address(&self) -> Result<Address, String> {
-        let text = |name| self.text(name).trim().to_string();
-        let or_here = |address: String| match address.is_empty() {
-            true => "localhost".into(),
-            false => address,
-        };
-        let way = self.option(WAY);
-        let password = self.text(PASSWORD).to_string();
-        Ok(match way {
-            ICOM => Address::Icom {
-                host: text(ADDRESS),
-                user: text(USER),
-                password,
-            },
-            FLRIG => Address::Flrig(or_here(text(ADDRESS))),
-            CABLE | LAN => {
-                let radio = model(self.option(MODEL)).ok_or("Choose the model in the settings")?;
-                let login = has_login(way, Some(&radio));
-                let place = match way {
-                    CABLE => Place::Serial {
-                        port: Some(text(PORT))
-                            .filter(|p| !p.is_empty())
-                            .ok_or("Choose the port in the settings")?,
-                        baud: self.option(SPEED).parse().ok(),
-                    },
-                    _ => Place::Network {
-                        host: Some(text(ADDRESS))
-                            .filter(|a| !a.is_empty())
-                            .ok_or("Type the address of the radio in the settings")?,
-                        user: if login { text(USER) } else { String::new() },
-                        password: if login { password } else { String::new() },
-                    },
-                };
-                Address::Radio {
-                    radio,
-                    place,
-                    civ: civ(self.text(CIV))?,
-                }
-            }
-            way => match OMNIRIG.iter().position(|o| *o == way) {
-                Some(i) => Address::OmniRig(i as u8 + 1),
-                None => Address::Rigctld(or_here(text(ADDRESS))),
-            },
+        address_of(Fields {
+            way: self.option(WAY),
+            model: self.option(MODEL),
+            port: self.text(PORT),
+            speed: self.option(SPEED),
+            address: self.text(ADDRESS),
+            user: self.text(USER),
+            password: self.text(PASSWORD),
+            civ: self.text(CIV),
         })
     }
 
@@ -302,6 +269,65 @@ impl Station {
             .children(ports)
             .child(self.field(PORT, empty, cx))
     }
+}
+
+/// What was chosen and typed for a radio.
+pub(super) struct Fields<'a> {
+    pub way: &'static str,
+    pub model: &'static str,
+    pub port: &'a str,
+    pub speed: &'static str,
+    pub address: &'a str,
+    pub user: &'a str,
+    pub password: &'a str,
+    pub civ: &'a str,
+}
+
+/// Where that radio is, or what is missing.
+pub(super) fn address_of(fields: Fields) -> Result<Address, String> {
+    let address = fields.address.trim().to_string();
+    let user = fields.user.trim().to_string();
+    let password = fields.password.to_string();
+    let or_here = |address: String| match address.is_empty() {
+        true => "localhost".into(),
+        false => address,
+    };
+    Ok(match fields.way {
+        ICOM => Address::Icom {
+            host: address,
+            user,
+            password,
+        },
+        FLRIG => Address::Flrig(or_here(address)),
+        way @ (CABLE | LAN) => {
+            let radio = model(fields.model).ok_or("Choose the model in the settings")?;
+            let login = has_login(way, Some(&radio));
+            let place = match way {
+                CABLE => Place::Serial {
+                    port: Some(fields.port.trim().to_string())
+                        .filter(|p| !p.is_empty())
+                        .ok_or("Choose the port in the settings")?,
+                    baud: fields.speed.parse().ok(),
+                },
+                _ => Place::Network {
+                    host: Some(address)
+                        .filter(|a| !a.is_empty())
+                        .ok_or("Type the address of the radio in the settings")?,
+                    user: if login { user } else { String::new() },
+                    password: if login { password } else { String::new() },
+                },
+            };
+            Address::Radio {
+                radio,
+                place,
+                civ: civ(fields.civ)?,
+            }
+        }
+        way => match OMNIRIG.iter().position(|o| *o == way) {
+            Some(i) => Address::OmniRig(i as u8 + 1),
+            None => Address::Rigctld(or_here(address)),
+        },
+    })
 }
 
 /// Name and description of each.

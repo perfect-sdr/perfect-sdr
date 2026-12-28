@@ -42,9 +42,10 @@ const USED: &str = "Callsign in use";
 const FIRST: &str = "0";
 
 /// What each of them has for itself. The name of the person is the same for all.
-const TEXTS: [&str; 6] = [
+const TEXTS: [&str; 7] = [
     "Callsign",
     "Grid locator",
+    crate::sat::maps::PLACE,
     "Height, m",
     OWN[1].0,
     OWN[2].0,
@@ -551,7 +552,8 @@ impl Station {
     pub fn callsigns_state(&self) -> Value {
         let own = |o: Own| {
             json!({
-                "id": o.id, "callsign": o.call(), "grid": o.grid(), "height_m": o.get("Height, m"),
+                "id": o.id, "callsign": o.call(), "grid": o.grid(), "latitude_longitude": o.get(crate::sat::maps::PLACE),
+                "height_m": o.get("Height, m"),
                 "city_and_country": o.get(OWN[1].0), "power": o.get(OWN[2].0), "antenna": o.get(OWN[3].0),
                 "in_use": self.is_in_use(&o),
             })

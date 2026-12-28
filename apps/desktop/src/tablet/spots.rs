@@ -35,7 +35,7 @@ impl Station {
                             .child(dim(format!("A click tunes {name}")))
                     }))
                     .children(self.connection_heading().map(dim))
-                    .child(self.alarm_words()),
+                    .child(self.spot_alarm_words()),
             )
             .child(self.sheet_button(
                 "send spot",
@@ -127,7 +127,7 @@ impl Station {
         for name in [WWFF, WEB] {
             parts.push(self.switch_row(name, name, cx).into_any_element());
             if self.is_on(name) {
-                parts.push(Self::source_words(self.list_words(name)).into_any_element());
+                parts.push(Self::source_words(self.spot_list_words(name)).into_any_element());
             }
         }
         if self.is_on(WEB) {

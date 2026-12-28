@@ -32,6 +32,7 @@ pub mod qsl;
 pub mod quick_log;
 mod recordings;
 mod rotator;
+mod sat;
 mod sat_menus;
 mod sat_page;
 mod satellites;
@@ -170,6 +171,8 @@ pub enum Sheet {
     /// The keys for a frequency, bands and steps.
     Tune,
     Passes,
+    /// Alarms before a pass, and what is said aloud.
+    SatAlarms,
     OnMap,
     /// What the radio does while a satellite comes by, on a computer.
     Follows,
@@ -641,7 +644,11 @@ impl Station {
             (None, Screen::Receive) if self.has_columns() => self.listen_wide(cx),
             (None, Screen::Receive) => self.listen_screen(cx),
             (None, Screen::Satellites) if desk() => self.satellite_desk(cx),
-            (None, Screen::Satellites) if self.shows_qo100() => self.qo100_wide(cx),
+            (None, Screen::Satellites)
+                if self.shows_qo100() && self.sat.view != crate::sat::View::Details =>
+            {
+                self.qo100_wide(cx)
+            }
             (None, Screen::Satellites) => self.satellite_screen(cx),
             (None, Screen::Logbook) => self.logbook_page(cx),
             (None, Screen::Cards) => self.qsl_page(cx),
@@ -1270,13 +1277,14 @@ impl Station {
             }
             Sheet::Tune => (Stands::Above("frequency"), 760.0, self.tune_sheet(cx)),
             Sheet::Passes => (Stands::BelowRight("passes"), 400.0, self.passes_sheet(cx)),
+            Sheet::SatAlarms => (Stands::BelowRight("alarms"), 440.0, self.alarm_sheet(cx)),
             Sheet::OnMap => (Stands::BelowRight("on map"), 300.0, self.on_map_sheet(cx)),
-            Sheet::Follows => (Stands::BelowRight("follows"), 300.0, self.follows_sheet(cx)),
+            Sheet::Follows => (Stands::BelowRight("follows"), 380.0, self.follows_sheet(cx)),
             Sheet::PassRecording => {
                 let content = self.pass_recording_sheet(cx);
                 (Stands::BelowRight("pass recording"), 300.0, content)
             }
-            Sheet::Orbits => (Stands::BelowRight("orbits"), 300.0, self.orbits_sheet(cx)),
+            Sheet::Orbits => (Stands::BelowRight("orbits"), 380.0, self.orbits_sheet(cx)),
             Sheet::LogMore => (Stands::BelowRight("log more"), 330.0, self.log_sheet(cx)),
             Sheet::LogView => (Stands::Below("log view"), 300.0, self.log_view_sheet(cx)),
             Sheet::LogLayout => (
@@ -1299,7 +1307,7 @@ impl Station {
             Sheet::Cluster => (Stands::Middle, 620.0, self.nodes_sheet(cx)),
             Sheet::Node => (Stands::Middle, 620.0, self.node_sheet(cx)),
             Sheet::Alarms => (Stands::Middle, 660.0, self.alarms_sheet(cx)),
-            Sheet::Alarm => (Stands::Middle, 660.0, self.alarm_sheet(cx)),
+            Sheet::Alarm => (Stands::Middle, 660.0, self.spot_alarm_sheet(cx)),
             Sheet::AwardDays => (
                 Stands::Below(crate::awards::DAYS),
                 360.0,
@@ -1569,6 +1577,7 @@ mod tests {
             (Screen::Receive, None, Sheet::Noise),
             (Screen::Receive, None, Sheet::Tune),
             (Screen::Satellites, None, Sheet::Passes),
+            (Screen::Satellites, None, Sheet::SatAlarms),
             (Screen::Satellites, None, Sheet::OnMap),
             (Screen::Logbook, None, Sheet::LogMore),
             (Screen::Logbook, None, Sheet::LogView),

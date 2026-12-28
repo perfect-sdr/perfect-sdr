@@ -546,7 +546,7 @@ impl Station {
         }
         arrived.extend(self.follow_pota(now));
         arrived.extend(self.follow_reporter(now));
-        arrived.extend(self.follow_lists(now));
+        arrived.extend(self.follow_spot_lists(now));
         self.follow_deeds();
         // They were there before we came, so nobody has to be called.
         for spot in earlier {
@@ -767,7 +767,7 @@ impl Station {
     }
 
     /// The lists that are read over the web, of which every answer has all spots.
-    fn follow_lists(&mut self, now: f64) -> Vec<Spot> {
+    fn follow_spot_lists(&mut self, now: f64) -> Vec<Spot> {
         let mut all = Vec::new();
         for name in [WEB, WWFF] {
             let wanted = self.is_on(name);
@@ -948,7 +948,7 @@ impl Station {
     }
 
     /// The same for the lists that are read over the web.
-    pub fn list_words(&self, name: &str) -> (String, bool) {
+    pub fn spot_list_words(&self, name: &str) -> (String, bool) {
         match (self.is_on(name), name) {
             (false, _) => (OFF.into(), false),
             (_, WEB) => Self::asked_words(&self.cluster.web),

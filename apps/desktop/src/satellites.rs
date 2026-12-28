@@ -11,6 +11,9 @@ use perfect_sdr_orbit::{Location, View};
 use crate::borders::{Border, Part};
 use crate::draw::{Brush, drawing, section};
 use crate::orbit::{self, Outlook, Pass, SATELLITES};
+use crate::sat::axes::times;
+use crate::sat::maps::scene;
+use crate::sat::tables::{ground, heading};
 use crate::station::*;
 use crate::theme::*;
 use crate::windows::Module;
@@ -111,19 +114,29 @@ impl Station {
         }
     }
 
+    /// Follows the next or the previous one of the favorites.
+    pub fn step_satellite(&mut self, by: isize) {
+        self.show(Screen::Satellites);
+        let all = self.satellites_wanted();
+        let next = match all.iter().position(|i| *i == self.tracked) {
+            Some(place) => (place as isize + by).rem_euclid(all.len() as isize) as usize,
+            None => 0,
+        };
+        if let Some(satellite) = all.get(next) {
+            self.track(*satellite);
+        }
+    }
+
     pub fn passes_shown(&self) -> Vec<&Pass> {
         let now = now();
-        let lowest = self
-            .option("Lowest pass")
-            .trim_end_matches('°')
-            .parse()
-            .unwrap_or(0.0);
-        let group = self.option("Satellites shown");
+        let lowest = self.lowest_pass();
         self.sky
             .passes(now)
             .filter(|p| p.rise < now + self.hours() * 3600.0 && p.highest >= lowest)
-            .filter(|p| p.satellite == self.tracked || self.has_satellite(p.satellite))
-            .filter(|p| group == "All" || (group == "Weather") == p.satellite().weather())
+            .filter(|p| {
+                self.shows_satellite(p.satellite)
+                    || p.satellite == self.tracked && self.fits_shown(p.satellite)
+            })
             .collect()
     }
 
@@ -137,15 +150,13 @@ impl Station {
     /// Where to send in Hz, so that one is heard where the receiver listens. The satellite's movement is taken into
     /// account the other way around than for receiving.
     pub fn send_frequency(&self) -> Option<f64> {
-        let hz = SATELLITES[self.tracked].send_for(self.listened_mhz())? * 1e6;
-        let view = self.sky.view(self.tracked, now());
-        let shift = view.filter(|v| v.elevation > -5.0);
-        Some(hz - shift.map_or(0.0, |v| v.doppler(hz)))
+        self.sat_link()?.up
     }
 
     /// Where the orbit comes from, and whether something is wrong with it.
     pub fn orbit_note(&self, satellite: usize) -> String {
         match self.sky.epoch(satellite, now()) {
+            _ if SATELLITES[satellite].is_body() => "Needs no orbit data".into(),
             _ if self.sky.is_loading() => "Loading orbit data".into(),
             None => "No orbit data yet".into(),
             Some((epoch, false)) => format!("Orbit data from {}", date_at(epoch)),
@@ -154,24 +165,26 @@ impl Station {
     }
 
     pub fn live_map(&self, cx: &mut Context<Self>) -> Div {
-        let now = now();
+        let now = self.sky_time();
         let index = self.tracked;
         let satellite = &SATELLITES[index];
         let at = self.sky.at(index, now);
         let view = self.sky.view(index, now);
         let up = view.is_some_and(|v| v.elevation > 0.0);
-        let outlook = self.sky.outlook(index, now);
-        let pass = match outlook {
-            Outlook::Pass(pass) => Some(pass),
-            _ => None,
-        };
+        let elsewhen = self.is_sky_elsewhen();
+        let pass = self.pass_at(index, now);
         // In its own window it is made to be read from far away.
         let tracker = self.inside.is_some() && self.window.0 > 700.0 && self.window.1 > 380.0;
         let large = match tracker {
             true => (self.window.0 / 1280.0).clamp(1.0, 1.6),
             false => 1.0,
         };
-        let (count, time) = match outlook {
+        let (count, time) = match self.sky.outlook(index, now) {
+            Outlook::Pass(_) | Outlook::Never if elsewhen => match pass {
+                Some(p) if p.rise <= now => ("Sets in", minutes(p.set - now)),
+                Some(p) => ("Rises in", minutes(p.rise - now)),
+                None => ("No pass in ten days", String::new()),
+            },
             Outlook::NoData => ("No orbit data", String::new()),
             Outlook::NoLocation => ("Enter your location", String::new()),
             Outlook::Fixed(true) => ("Always in view", String::new()),
@@ -193,10 +206,10 @@ impl Station {
         let facts = [
             ("Azimuth", seen(&|v| format!("{:.1}°", v.azimuth))),
             ("Elevation", seen(&|v| format!("{:.1}°", v.elevation))),
-            ("Distance", seen(&|v| format!("{:.0} km", v.distance))),
+            ("Distance", seen(&|v| self.sat_far(v.distance))),
             (
                 "Height",
-                at.map_or("Unknown".into(), |p| format!("{:.0} km", p.height)),
+                at.map_or("Unknown".into(), |p| self.sat_far(p.height)),
             ),
             (
                 "Doppler",
@@ -209,79 +222,12 @@ impl Station {
             ("Recording", self.pass_recording_words(index).into()),
         ];
 
-        let [past, next] = self.sky.track(index, now);
-        let foot = at
-            .filter(|_| self.is_on("Footprint"))
-            .map(|p| orbit::footprint(&p));
-        let dark = self.is_on("Night").then(|| orbit::night(now));
-        let names = self.is_on("Names");
-        let others: Vec<(&'static str, (f32, f32))> = self
-            .satellites_wanted()
-            .into_iter()
-            .filter(|i| *i != index)
-            .filter_map(|i| {
-                let place = self.sky.at(i, now)?;
-                let spot = orbit::spot(place.latitude, place.longitude);
-                Some((SATELLITES[i].name, spot))
-            })
-            .collect();
-        let (name, dot) = (
-            satellite.name,
-            at.map(|p| orbit::spot(p.latitude, p.longitude)),
-        );
-        let station = self.sky.home();
-        let map = section((0.0, 4.0, 360.0, 168.0), true, move |b| {
-            b.land(theme().land, None);
-            grid(b, 1.0);
-            if let Some(dark) = dark {
-                b.shape(&dark, None, rgba(0x0000006b));
-            }
-            b.shapes(&past, Some(1.3), Some(3.5), rgb(hue().mark));
-            b.shapes(&next, Some(1.5), None, rgb(hue().text));
-            if let Some(foot) = foot {
-                area(b, &foot);
-            }
-            home(b, station);
-            let mut taken: Vec<(f32, f32)> = dot.into_iter().collect();
-            for (name, (x, y)) in others {
-                b.circle((x, y), b.mark(1.5), None, rgb(hue().text_dim));
-                let mut line = y;
-                while taken
-                    .iter()
-                    .any(|t| (t.0 - x).abs() < b.mark(32.0) && (t.1 - line).abs() < b.mark(6.0))
-                {
-                    line += b.mark(6.0);
-                }
-                taken.push((x, line));
-                if names {
-                    let (at, align) = if x > 315.0 {
-                        (x - b.mark(4.0), TextAlign::Right)
-                    } else {
-                        (x + b.mark(4.0), TextAlign::Left)
-                    };
-                    b.text(
-                        name,
-                        (at, line + b.mark(2.0)),
-                        b.letters(),
-                        align,
-                        hue().text_dim,
-                        Some(theme().sea),
-                    );
-                }
-            }
-            let Some(dot) = dot else { return };
-            b.circle(dot, b.mark(2.4), None, rgb(hue().text_strong));
-            if names {
-                b.text(
-                    name,
-                    (dot.0 - b.mark(6.0), dot.1 - b.mark(4.0)),
-                    b.letters(),
-                    TextAlign::Right,
-                    hue().text_strong,
-                    Some(theme().sea),
-                );
-            }
-        });
+        let plotted = self.plotted();
+        let color = hue().text_strong;
+        let mut scene = self.sat_scene(&plotted, now, color);
+        scene.large = large;
+        let legend = self.map_legend(&plotted, color);
+        let map = section((0.0, 4.0, 360.0, 168.0), true, move |b| scene.paint(b));
 
         let sky = self.is_on("Sky plot").then(|| {
             let way = |from: f64, to: f64| -> Vec<(f32, f32)> {
@@ -297,6 +243,7 @@ impl Station {
                 .filter(|p| p.rise <= now)
                 .map_or(Vec::new(), |p| way(p.rise, now));
             let dot = view.filter(|_| up).map(|v| orbit::sky(&v, 74.0, 90.0));
+            let bodies = self.sky_bodies(now);
             div()
                 .absolute()
                 .left(px(8.0))
@@ -311,6 +258,9 @@ impl Station {
                         [(49.0, hue().line), (25.0, hue().line), (74.0, hue().mark)]
                     {
                         b.circle(middle, radius, Some(1.0), rgb(color));
+                    }
+                    for (sun, at) in bodies {
+                        scene::body(b, sun, at, 5.0);
                     }
                     b.shape(&whole, Some(1.5), rgb(hue().text_dim));
                     b.shape(&done, Some(2.5), rgb(hue().text_strong));
@@ -342,13 +292,23 @@ impl Station {
             };
             self.tracker_bar(satellite.name, label, time, facts, cx)
         } else {
+            let still = self.sky.orbit(index).is_some_and(|o| o.stationary);
+            let more = [
+                (
+                    "Direction",
+                    at.filter(|_| !still)
+                        .map_or("Stands still".into(), |p| heading(&p).to_string()),
+                ),
+                ("Range rate", seen(&|v| self.sat_speed(v.speed))),
+                ("Is above", at.map_or("Unknown".into(), |p| ground(&p))),
+            ];
             headline()
                 .gap(px(22.0))
-                .map(|d| match phone() {
-                    true => d.h_auto().flex_wrap().gap_y(px(4.0)).py(px(8.0)),
-                    false => d.overflow_hidden(),
-                })
-                .children(facts.map(|(name, value)| {
+                .h_auto()
+                .flex_wrap()
+                .gap_y(px(4.0))
+                .py(px(either(8.0, 5.0)))
+                .children(facts.into_iter().chain(more).map(|(name, value)| {
                     row().flex_none().gap(px(4.0)).child(dim(name)).child(value)
                 }))
                 .children(self.info("Sky plot", cx))
@@ -365,6 +325,10 @@ impl Station {
                     .bg(rgb(theme().sea))
                     .child(map)
                     .children(sky)
+                    .children(legend.map(|l| {
+                        // Below the name.
+                        l.left(px(8.0)).top(px(if tracker { 8.0 } else { 44.0 }))
+                    }))
                     .children((!tracker).then(|| {
                         sign(18.0)
                             .left(px(8.0))
@@ -389,7 +353,16 @@ impl Station {
                         sign(18.0 * large)
                             .right(px(8.0))
                             .top(px(8.0))
-                            .child(format!("{} UTC", clock())),
+                            .when(elsewhen, |d| d.text_color(rgb(hue().text_strong)))
+                            .child(match elsewhen {
+                                true => format!(
+                                    "{} {} {}",
+                                    self.sat_date(now),
+                                    self.sat_second(now),
+                                    self.sat_zone()
+                                ),
+                                false => format!("{} {}", self.sat_second(now), self.sat_zone()),
+                            }),
                     )
                     .child(
                         sign(12.0)
@@ -482,22 +455,32 @@ impl Station {
             .iter()
             .enumerate()
             .map(|(i, c)| {
-                let hz = (c.down * 1e6 - converter).round();
+                let hz = self.at_receiver(c.down);
                 let mode = c.receive_mode();
-                line([
+                let tones = c.tones().map(|t| {
+                    dim(t)
+                        .px(px(6.0))
+                        .pb(px(4.0))
+                        .text_size(px(small()))
+                        .whitespace_normal()
+                });
+                let frequency = line([
                     text(c.name),
                     right_text(format!("{:.3}", c.down)),
                     right_text(c.up),
                     right_text(c.mode),
-                ])
-                .id(("channel", i))
-                .border_t_1()
-                .border_color(rgb(hue().line))
-                .cursor_pointer()
-                .when(current == Some(i), |d| {
-                    d.bg(rgb(hue().row_selected)).pressed(true)
-                })
-                .on_click(Self::act(cx, move |s| s.jump_with(hz, mode)))
+                ]);
+                column()
+                    .id(("channel", i))
+                    .child(frequency)
+                    .children(tones)
+                    .border_t_1()
+                    .border_color(rgb(hue().line))
+                    .cursor_pointer()
+                    .when(current == Some(i), |d| {
+                        d.bg(rgb(hue().row_selected)).pressed(true)
+                    })
+                    .on_click(Self::act(cx, move |s| s.jump_with(hz, mode)))
             })
             .collect();
         let listening = if current.is_some() {
@@ -522,6 +505,10 @@ impl Station {
                             cx,
                         ))
                         .child(div().flex_1())
+                        .child(
+                            flat("edit frequencies", "Edit")
+                                .on_click(Self::act(cx, Self::edit_frequencies)),
+                        )
                         .children(self.out_button(Module::Frequencies, cx)),
                 )
                 .child(
@@ -550,6 +537,10 @@ impl Station {
                                 .child(dim("Listening on"))
                                 .child(div().font_weight(MEDIUM).child(listening)),
                         )
+                        .children(
+                            self.radio_words()
+                                .map(|w| dim(w).whitespace_normal().px(px(6.0)).py(px(4.0))),
+                        )
                         .children(sending.map(|hz| {
                             row()
                                 .h(px(tap(28.0)))
@@ -571,15 +562,14 @@ impl Station {
     /// The right part: one pass on a map, all passes as hills and as a table.
     pub fn selected_pass(&self, cx: &mut Context<Self>) -> Div {
         let shown = self.passes_shown();
-        let selected = self.sky.pass(self.pass).filter(|p| p.set > now());
-        let Some(pass) = selected.or(shown.first().copied()) else {
+        let Some(pass) = self.pass_in_view().or(shown.first().map(|p| **p)) else {
             return self.no_pass(cx);
         };
-        let part = f64::from(self.value(Slider::PassTime)) / 100.0;
-        let moment = pass.rise + (pass.set - pass.rise) * part;
+        // A pass that does not run is shown where it rises, until somebody moves the mark.
+        let moment = self.moment_of(&pass).unwrap_or(pass.rise);
         let (satellite, index) = (pass.satellite(), pass.satellite);
         let (at, view) = (self.sky.at(index, moment), self.sky.view(index, moment));
-        let minute = |t: f64| clock_at(t)[..5].to_string();
+        let minute = |t: f64| self.sat_minute(t);
         let tracked = self.tracked == index;
 
         let way = self.sky.ground(index, pass.rise - 900.0, pass.set + 1500.0);
@@ -600,35 +590,6 @@ impl Station {
                 b.circle(dot, b.mark(2.4), None, rgb(hue().text_strong));
             }
         });
-        let heights: Vec<f64> = (0..=40)
-            .map(|i| {
-                let time = pass.rise + (pass.set - pass.rise) * i as f64 / 40.0;
-                self.sky.elevation(index, time)
-            })
-            .collect();
-        let profile = drawing(1.0, move |b| {
-            let (w, h) = b.size;
-            b.scale = 1.0;
-            let line: Vec<_> = heights
-                .iter()
-                .enumerate()
-                .map(|(i, e)| (i as f32 / 40.0 * w, h - *e as f32 * 0.38))
-                .collect();
-            let mut hill = line.clone();
-            hill.extend([(w, h), (0.0, h)]);
-            b.shape(&hill, None, rgb(hue().button_lit));
-            b.shape(&line, Some(1.0), rgb(hue().text_dim));
-            b.rect(0.0, h - 1.0, w, 1.0, rgb(hue().text_dim));
-            // The middle of the slider's thumb.
-            b.rect(
-                4.5 + (w - 9.0) * part as f32 - 0.75,
-                0.0,
-                1.5,
-                h,
-                rgb(hue().text_strong),
-            );
-        });
-
         let count = format!(
             "{} pass{}",
             shown.len(),
@@ -680,18 +641,17 @@ impl Station {
                             .font_weight(MEDIUM)
                             .child(satellite.name),
                     )
-                    .child(
-                        sign(16.0)
-                            .right(px(8.0))
-                            .top(px(8.0))
-                            .child(format!("{} UTC", clock_at(moment))),
-                    )
+                    .child(sign(16.0).right(px(8.0)).top(px(8.0)).child(format!(
+                        "{} {}",
+                        self.sat_second(moment),
+                        self.sat_zone()
+                    )))
                     .children(view.map(|v| {
                         sign(13.0).left(px(8.0)).bottom(px(8.0)).child(format!(
-                            "Azimuth {:.0}°, elevation {:.0}°, {:.0} km",
+                            "Azimuth {:.0}°, elevation {:.0}°, {}",
                             v.azimuth,
                             v.elevation.max(0.0),
-                            v.distance
+                            self.sat_far(v.distance)
                         ))
                     })),
             )
@@ -699,10 +659,18 @@ impl Station {
             .child(
                 column()
                     .flex_none()
-                    .h(px(62.0))
+                    .h(px(196.0))
                     .mx(px(10.0))
                     .pt(px(4.0))
-                    .child(div().h(px(36.0)).child(profile))
+                    .child(
+                        row()
+                            .flex_wrap()
+                            .gap_x(px(12.0))
+                            .text_size(px(small()))
+                            .whitespace_nowrap()
+                            .children(self.spot_words(&pass).into_iter().map(dim)),
+                    )
+                    .child(div().flex_1().min_h_0().child(self.pass_chart(&pass, cx)))
                     .child(row().h(px(20.0)).child(self.slider(Slider::PassTime, cx))),
             )
             .child(
@@ -785,6 +753,7 @@ impl Station {
             self.track(satellite);
         }
         self.pass = number;
+        self.tablet.ahead = false;
     }
 
     /// Every pass as a hill; higher is better.
@@ -806,11 +775,10 @@ impl Station {
                 (p.number == chosen, line)
             })
             .collect();
-        let first = (start / 3600.0).ceil() * 3600.0;
-        let hours: Vec<(f32, String)> = (0..6)
-            .map(|i| first + i as f64 * 3600.0)
-            .filter(|t| *t < start + whole - 300.0)
-            .map(|t| (place(t), clock_at(t + 1.0)[..5].to_string()))
+        let hours: Vec<(f32, String)> = times(start, start + whole, 6.0, self.sat_wall(now) - now)
+            .into_iter()
+            .filter(|t| *t < start + whole * 0.98)
+            .map(|t| (place(t), self.sat_minute(t + 1.0)))
             .collect();
         let passes: Vec<(usize, f64, f64)> =
             shown.iter().map(|p| (p.number, p.rise, p.set)).collect();
@@ -962,7 +930,7 @@ impl Station {
                 let path = format!("{} to {}", side(p.rise), side(p.set));
                 line([
                     text(p.satellite().name).font_weight(MEDIUM),
-                    text(&clock_at(p.rise)[..5]),
+                    text(&self.sat_minute(p.rise)),
                     text(&wait).text_color(rgb(color)),
                     right_text(format!("{:.0}°", p.highest)),
                     right_text(minutes(p.set - p.rise)),

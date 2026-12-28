@@ -93,7 +93,7 @@ impl Station {
         for name in [WWFF, WEB] {
             content.push(self.switch_line(name, name, cx));
             if self.is_on(name) {
-                content.push(words(self.list_words(name).0));
+                content.push(words(self.spot_list_words(name).0));
             }
         }
         if self.is_on(WEB) {

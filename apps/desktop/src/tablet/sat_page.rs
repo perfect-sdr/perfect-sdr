@@ -108,7 +108,9 @@ impl Station {
     pub fn talks_through(&self) -> Option<&'static str> {
         let talks = self.place() == Screen::Satellites
             && self.signal().is_some_and(|c| c.purpose().talks());
-        talks.then(|| SATELLITES[self.tracked].name)
+        talks
+            .then(|| SATELLITES[self.tracked].name)
+            .or_else(|| self.talks_by_radio())
     }
 
     pub(super) fn satellite_signal(
@@ -345,6 +347,7 @@ impl Station {
                 look.flex_wrap().gap_y(px(6.0)),
                 when,
                 far,
+                dim(self.radio_words().unwrap_or_default()).whitespace_normal(),
             ]))
     }
 

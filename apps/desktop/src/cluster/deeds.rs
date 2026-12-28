@@ -58,6 +58,7 @@ pub enum Deed {
     LookUp,
     Page,
     Turn,
+    Keep,
     Earlier,
     Send,
     Park,
@@ -69,12 +70,13 @@ pub enum Deed {
 }
 
 impl Deed {
-    const ALL: [Deed; 13] = [
+    const ALL: [Deed; 14] = [
         Deed::Listen,
         Deed::Log,
         Deed::LookUp,
         Deed::Page,
         Deed::Turn,
+        Deed::Keep,
         Deed::Earlier,
         Deed::Send,
         Deed::Park,
@@ -92,6 +94,7 @@ impl Deed {
             Deed::LookUp => "Look up",
             Deed::Page => "QRZ.com page",
             Deed::Turn => "Turn the antenna",
+            Deed::Keep => "Add for satellites",
             Deed::Earlier => "Earlier spots",
             Deed::Send => "Send this spot on",
             Deed::Park => "Spot in the park again",
@@ -246,6 +249,7 @@ impl Station {
                 self.copy = Some(spot.raw.clone());
                 self.say("The line of the cluster is copied");
             }
+            Deed::Keep => self.add_station_of_spot(spot),
             Deed::LeaveOut => self.leave_out(&spot.call),
             Deed::LeaveOutSpotter => self.leave_out(spot.spotter.split('-').next().unwrap_or("")),
             Deed::Remove => _ = self.cluster.spots.remove(&spot.call, spot.frequency),
@@ -576,7 +580,7 @@ impl Station {
             way: self.way_to_spot(spot),
             spot: spot.clone(),
         };
-        self.line_of(&row, now())
+        self.table_line_of(&row, now())
     }
 
     /// The columns of a phone leave out what stands elsewhere on its lines.
@@ -590,7 +594,7 @@ impl Station {
         least.chain(shown.clone()).collect()
     }
 
-    fn line_of(&self, row: &super::list::Row, now: f64) -> String {
+    fn table_line_of(&self, row: &super::list::Row, now: f64) -> String {
         let columns = self.columns_to_write().into_iter();
         let cells = columns.map(|c| self.spot_text(c, row, now));
         let cells = cells.map(|c| c.replace(['\t', '\n'], " "));
@@ -603,7 +607,7 @@ impl Station {
         let names = self.columns_to_write().into_iter();
         let head: Vec<_> = names.map(|c| t(c.name()).to_string()).collect();
         let rows = self.spot_rows();
-        let lines = rows.iter().map(|r| self.line_of(r, now));
+        let lines = rows.iter().map(|r| self.table_line_of(r, now));
         std::iter::once(head.join("\t"))
             .chain(lines)
             .map(|line| line + "\n")

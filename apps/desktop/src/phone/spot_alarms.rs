@@ -31,7 +31,7 @@ impl Station {
 
     pub(super) fn spot_alarm_page(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let title = self.small_title("Alarm", None, cx);
-        let content = self.part_lines(self.alarm_editor(), cx);
+        let content = self.part_lines(self.rule_editor(), cx);
         self.rolls("spot alarm", title, content, cx)
     }
 
@@ -52,7 +52,7 @@ impl Station {
         self.open_alarm_part(Sheet::Alarms, Page::SpotAlarms);
     }
 
-    pub fn open_alarm_page(&mut self) {
+    pub fn open_spot_alarm(&mut self) {
         self.open_alarm_part(Sheet::Alarm, Page::SpotAlarm);
     }
 

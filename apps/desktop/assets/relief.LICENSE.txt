@@ -1,0 +1,2 @@
+relief.jpg is the 1:50m shaded relief of Natural Earth (SR_50M, https://www.naturalearthdata.com, public domain),
+made smaller to 2048 x 1024 pixels.

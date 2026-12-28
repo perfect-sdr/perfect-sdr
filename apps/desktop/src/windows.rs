@@ -20,6 +20,7 @@ use crate::borders::Part;
 use crate::choice::At;
 use crate::cluster::maps;
 use crate::config::Place;
+use crate::orbit::SATELLITES;
 use crate::reader;
 use crate::search::Kind;
 use crate::station::*;
@@ -77,10 +78,12 @@ pub enum Module {
     BandMap(usize),
     /// Which shortwave stations send when.
     Schedule,
+    /// One more satellite, by its number. The followed one is in the parts above.
+    Satellite(u64),
 }
 
 impl Module {
-    /// All but the radios.
+    /// All but the radios and the satellites.
     const BOXES: [Module; 27] = [
         Module::Schedule,
         Module::Spots,
@@ -139,6 +142,7 @@ impl Module {
         match self {
             Module::Radio(device) => format!("radio {device}"),
             Module::BandMap(map) if map > 0 => format!("band map {}", map + 1),
+            Module::Satellite(number) => format!("satellite {number}"),
             other => other.title().to_lowercase(),
         }
     }
@@ -147,6 +151,9 @@ impl Module {
         let map = key.strip_prefix("band map ").and_then(|n| n.parse().ok());
         if let Some(number) = map.filter(|n| (2..=maps::MOST).contains(n)) {
             return Some(Module::BandMap(number - 1));
+        }
+        if let Some(number) = key.strip_prefix("satellite ").and_then(|n| n.parse().ok()) {
+            return Some(Module::Satellite(number));
         }
         let radio = key.strip_prefix("radio ").and_then(|n| n.parse().ok());
         match radio {
@@ -184,6 +191,7 @@ impl Module {
             Module::Talk => "Talk",
             Module::Spots => "Spots",
             Module::BandMap(_) => "Band map",
+            Module::Satellite(_) => "Satellite",
             Module::Schedule => crate::broadcast::TITLE,
         }
     }
@@ -194,7 +202,7 @@ impl Module {
             Module::Controls => "dsp",
             Module::Receivers => "rx",
             Module::Memories => "mem",
-            Module::Map => "sat",
+            Module::Map | Module::Satellite(_) => "sat",
             Module::Frequencies => "tag",
             Module::Passes => "clock",
             Module::Picture => "sstv",
@@ -251,7 +259,7 @@ impl Module {
 
     /// The screen a part belongs to, whose receiver it works with.
     pub fn screen(self) -> Screen {
-        if Module::QO100.contains(&self) {
+        if Module::QO100.contains(&self) || matches!(self, Module::Satellite(_)) {
             return Screen::Satellites;
         }
         if matches!(self, Module::BandMap(_)) {
@@ -291,6 +299,7 @@ impl Module {
             Module::Talk => (400.0, 780.0),
             Module::Spots => (980.0, 620.0),
             Module::BandMap(_) => (300.0, 860.0),
+            Module::Satellite(_) => (720.0, 580.0),
             Module::Schedule => (1320.0, 720.0),
         }
     }
@@ -460,6 +469,7 @@ impl Station {
         match module {
             Module::Radio(device) => self.radio(device).is_some(),
             Module::BandMap(map) => map < self.band_maps().len(),
+            Module::Satellite(number) => SATELLITES.iter().any(|s| s.number == number),
             _ => true,
         }
     }
@@ -472,6 +482,11 @@ impl Station {
             Module::BandMap(map) if self.band_maps().len() > 1 => {
                 format!("Band map, {}", self.map_title(map))
             }
+            Module::Satellite(number) => SATELLITES
+                .iter()
+                .find(|s| s.number == number)
+                .map_or(module.title(), |s| s.name)
+                .into(),
             _ => module.title().into(),
         }
     }
@@ -848,6 +863,10 @@ impl Station {
             Module::Talk => self.talk(cx).into_any_element(),
             Module::Spots => self.spot_list(cx).into_any_element(),
             Module::BandMap(map) => self.band_map_box(map, cx),
+            Module::Satellite(number) => match SATELLITES.iter().position(|s| s.number == number) {
+                Some(index) => self.satellite_window(index, cx).into_any_element(),
+                None => dim("No orbit data yet").into_any_element(),
+            },
             Module::Schedule => self.broadcast_part(cx).into_any_element(),
         }
     }
@@ -942,7 +961,14 @@ impl Station {
         let others = Module::BOXES.into_iter().filter(|m| !own.contains(m));
         let maps = (1..self.band_maps().len()).map(Module::BandMap);
         let own = own.iter().copied();
-        radios.chain(own).chain(others).chain(maps).collect()
+        let satellites = self.satellite_windows().into_iter();
+        let satellites = satellites.map(|i| Module::Satellite(SATELLITES[i].number));
+        radios
+            .chain(own)
+            .chain(others)
+            .chain(maps)
+            .chain(satellites)
+            .collect()
     }
 
     /// The tab "Windows": a button for each part of the screen.
@@ -1030,7 +1056,8 @@ mod tests {
     fn names_are_found_again() {
         let radios = (0..DEVICES.len()).map(Module::Radio);
         let more = (1..maps::MOST).map(Module::BandMap);
-        for module in Module::BOXES.into_iter().chain(radios).chain(more) {
+        let more = radios.chain(more).chain([Module::Satellite(25544)]);
+        for module in Module::BOXES.into_iter().chain(more) {
             assert_eq!(Module::from_key(&module.key()), Some(module));
         }
         assert_eq!(Module::from_key("radio 99"), None);

@@ -4,7 +4,7 @@
 //! one: its SGP4 is the one by David Vallado in C++, and the way from there to azimuth and passes is its own.
 //! The orbits are real ones of December 2026. Two days from 2026-12-24 00:00 UTC, seen from three places.
 
-use perfect_sdr_orbit::{Location, Orbit, passes};
+use perfect_sdr_orbit::{Location, Orbit, mutual, next_passes, passes, passes_above};
 
 const START: f64 = 1_798_070_400.0;
 const PLACES: [Location; 3] = [
@@ -126,4 +126,67 @@ fn a_running_pass_comes_first_and_a_standing_satellite_has_none() {
         "{view:?}"
     );
     assert!(view.doppler(10_489.75e6).abs() < 500.0);
+}
+
+#[test]
+fn places_that_see_a_satellite_together_agree() {
+    let expected = table(include_str!("skyfield/passes.csv"));
+    let end = START + 2.0 * 86_400.0;
+    let both = [PLACES[0], PLACES[2]];
+    let mut compared = 0;
+    for orbit in orbits().iter().filter(|o| !o.stationary) {
+        let seen = |place: usize| -> Vec<(f64, f64)> {
+            let theirs = expected
+                .iter()
+                .filter(|e| e.0 == orbit.name && e.1 == place);
+            theirs.map(|e| (e.2[0], e.2[2])).collect()
+        };
+        let mut theirs = Vec::new();
+        for a in seen(0) {
+            for b in seen(2) {
+                let (from, to) = (a.0.max(b.0), a.1.min(b.1));
+                if from < to {
+                    theirs.push((from, to));
+                }
+            }
+        }
+        // Skyfield leaves out what is cut off at the edges, and what is barely there is there for one of the two only.
+        let ours = mutual(orbit, &both, START, end, 0.0);
+        for (from, to) in theirs.into_iter().filter(|w| w.1 - w.0 > 10.0) {
+            let near = |w: &&perfect_sdr_orbit::Window| {
+                (w.from - from).abs() < 2.0 && (w.to - to).abs() < 2.0
+            };
+            assert!(ours.iter().any(|w| near(&w)), "{} at {from}", orbit.name);
+            compared += 1;
+        }
+        // The other side of the world sees nothing low at the same time.
+        let far = [PLACES[0], PLACES[1]];
+        if orbit.name == "ISS" {
+            assert!(mutual(orbit, &far, START, end, 0.0).is_empty());
+        }
+    }
+    assert!(compared > 20, "{compared}");
+    assert!(mutual(&orbits()[0], &[], START, end, 0.0).is_empty());
+}
+
+#[test]
+fn finds_many_passes_of_one_satellite() {
+    let orbits = orbits();
+    let iss = orbits.iter().find(|o| o.name == "ISS").unwrap();
+    let end = START + 40.0 * 86_400.0;
+    let whole = passes(iss, &PLACES[0], START, end);
+    let parts = next_passes(iss, &PLACES[0], START, end, 0.0, 1000);
+    assert_eq!(whole.len(), parts.len());
+    for (a, b) in whole.iter().zip(&parts) {
+        assert!((a.rise - b.rise).abs() < 0.2 && (a.set - b.set).abs() < 0.2);
+    }
+    assert_eq!(next_passes(iss, &PLACES[0], START, end, 0.0, 7).len(), 7);
+    // Above ten degrees they are shorter, and the low ones are gone.
+    let high = passes_above(iss, &PLACES[0], START, end, 10.0);
+    assert!(high.len() < whole.len() && high.iter().all(|p| p.highest > 10.0));
+    for pass in &whole {
+        let azimuth = |time| iss.at(time).unwrap().seen_from(&PLACES[0]).azimuth;
+        assert!((azimuth(pass.rise) - pass.azimuths[0]).abs() < 1e-6);
+        assert!((azimuth(pass.set) - pass.azimuths[2]).abs() < 1e-6);
+    }
 }

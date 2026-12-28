@@ -45,7 +45,7 @@ impl Station {
     }
 
     fn announcement_part(&self, cx: &mut Context<Self>) -> Div {
-        let lines = self.announcement_lines();
+        let lines = self.said_to_all();
         let empty = lines.is_empty();
         let list = column()
             .id("announcements")

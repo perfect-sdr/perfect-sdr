@@ -8,6 +8,7 @@ use gpui::{
 
 use crate::dialogs::PAGES;
 use crate::records::FileWish;
+use crate::sat::View;
 use crate::station::*;
 
 /// What was chosen: a menu of [`MENUS`] and its line.
@@ -39,7 +40,7 @@ enum Line {
 use crate::words::t;
 use Line::{Do, Gap, Services, Switch, Window as InWindow};
 
-const MENUS: [(&str, &[Line]); 8] = [
+const MENUS: [(&str, &[Line]); 9] = [
     (
         "Perfect SDR",
         &[
@@ -148,6 +149,36 @@ const MENUS: [(&str, &[Line]); 8] = [
             Do("Previous spot", "", |s| s.step_spot(false, false)),
             Do("Next new spot", "", |s| s.step_spot(true, true)),
             Do("Previous new spot", "", |s| s.step_spot(false, true)),
+        ],
+    ),
+    (
+        "Satellite",
+        &[
+            Do("Next favorite", "", |s| s.step_satellite(1)),
+            Do("Previous favorite", "", |s| s.step_satellite(-1)),
+            Do("Add satellite\u{2026}", "", Station::look_for_satellite),
+            Gap,
+            Do("Map", "", |s| s.show_sat(View::Map)),
+            Do("In the sky now", "", |s| s.show_sat(View::Now)),
+            Do("Next passes", "", |s| s.show_sat(View::Passes)),
+            Do("Schedule", "", |s| s.show_sat(View::Schedule)),
+            Do("With others", "", |s| s.show_sat(View::Together)),
+            Do("Satellite data", "", |s| s.show_sat(View::Details)),
+            Gap,
+            Do("Alarms\u{2026}", "", Station::show_alarms),
+            Do("Update orbit data", "", Station::update_orbits),
+            Gap,
+            Switch("Correct the Doppler shift", "Doppler"),
+            Switch("Radio follows when it rises", "Follow receive"),
+            Switch("Show where to send", "Follow send"),
+            Do("Antenna rotator\u{2026}", "", |s| {
+                s.open_settings("Rotator")
+            }),
+            Gap,
+            Do("Talk through QO-100", "", |s| {
+                s.show(Screen::Satellites);
+                s.open_qo100();
+            }),
         ],
     ),
     (

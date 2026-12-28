@@ -800,7 +800,7 @@ const TEXTS: &[(&str, &str)] = &[
     ),
     (
         "Satellites shown",
-        "Shows all satellites, only amateur radio satellites, or only weather satellites.",
+        "Shows all favorites, only amateur radio satellites, only weather satellites, or one of your own groups. It counts for the list, the map and the passes.",
     ),
     ("Update", "Loads fresh satellite orbits from the internet."),
     (
@@ -1419,6 +1419,10 @@ const TEXTS: &[(&str, &str)] = &[
         "Shows below the frequencies where to send to be heard where you listen, with the Doppler shift. Set it on your transmitter, unless the app sends.",
     ),
     (
+        crate::orbit::BODIES,
+        "Shows the sun and the moon like satellites: where they are and when they rise. Good for contacts over the moon, and to check the direction of an antenna by the noise of the sun.",
+    ),
+    (
         "List of amateur satellites",
         "QO-100, SO-50, RS-44, AO-7 and FO-29, which carry the voices and Morse of radio amateurs.",
     ),
@@ -1569,6 +1573,7 @@ pub fn text(key: &str) -> &'static str {
         .chain(crate::digital::HELP)
         .chain(crate::outgoing::HELP)
         .chain(crate::sstv_send::HELP)
+        .chain(crate::sat::help())
         .chain(crate::award_lists::HELP)
         .chain(crate::award_marks::HELP)
         .chain(crate::award_reports::HELP)

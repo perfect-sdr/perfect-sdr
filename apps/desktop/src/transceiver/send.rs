@@ -155,6 +155,9 @@ impl Station {
         if self.transceiver.now.is_some() || self.transceiver.status.morse_left == 0 {
             self.can_send_over()?;
         }
+        if let Some(done) = self.morse_for_satellite(text) {
+            return done;
+        }
         let Some((_, rig)) = &self.transceiver.rig else {
             return Err("The transceiver is not connected".into());
         };
@@ -163,6 +166,7 @@ impl Station {
 
     /// Ends whatever is being sent, at once.
     pub fn stop_over(&mut self) {
+        self.forget_waiting();
         self.transceiver.now = None;
         if let Some((_, rig)) = &self.transceiver.rig {
             rig.stop_sending();
@@ -174,6 +178,9 @@ impl Station {
     }
 
     fn ask_to_key(&self, sound: bool) -> Result<(), String> {
+        if let Some(done) = self.key_for_satellite(sound) {
+            return done;
+        }
         if self.option(KEYING) == VOX && sound {
             return Ok(());
         }

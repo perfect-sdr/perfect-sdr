@@ -25,7 +25,7 @@ impl Station {
     }
 
     /// In the line above the spots. While alarms are silent it says so.
-    pub(super) fn alarm_words(&self) -> Div {
+    pub(super) fn spot_alarm_words(&self) -> Div {
         match self.silence_words() {
             Some(words) => div().text_color(rgb(hue().transmit_text)).child(words),
             None => dim(format!("Alarms, {}", self.alarm_count())),
@@ -38,10 +38,10 @@ impl Station {
             .children(self.part_rows(self.alarm_parts(), cx))
     }
 
-    pub(super) fn alarm_sheet(&self, cx: &mut Context<Self>) -> Div {
+    pub(super) fn spot_alarm_sheet(&self, cx: &mut Context<Self>) -> Div {
         column()
             .child(self.back_head("Change the alarm", Sheet::Alarms, cx))
-            .children(self.part_rows(self.alarm_editor(), cx))
+            .children(self.part_rows(self.rule_editor(), cx))
     }
 
     /// The first line of a sheet that was opened from another one.

@@ -5179,6 +5179,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "image",
+ "jiff 1.1.1",
  "log",
  "objc2 0.6.5",
  "objc2-avf-audio",
@@ -5187,6 +5188,7 @@ dependencies = [
  "objc2-uniform-type-identifiers 0.3.2",
  "perfect-sdr-android",
  "perfect-sdr-cluster",
+ "perfect-sdr-dde",
  "perfect-sdr-dsp",
  "perfect-sdr-engine",
  "perfect-sdr-entity",
@@ -5246,6 +5248,13 @@ dependencies = [
  "roxmltree",
  "serde_json",
  "toml 1.2.3+spec-1.1.0",
+]
+
+[[package]]
+name = "perfect-sdr-dde"
+version = "0.0.0"
+dependencies = [
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -8409,6 +8418,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d14ef2a0a9a4a8ae4425f87bf7e33a29dcbb7ccfa382d5becaae62dca7e588a4"
 dependencies = [
  "base64 0.23.1",
+ "flate2",
  "log",
  "percent-encoding",
  "rustls",

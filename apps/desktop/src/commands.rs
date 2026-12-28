@@ -13,6 +13,12 @@ mod handheld;
 mod log_commands;
 mod measure;
 mod online_logs;
+mod sat_alarms;
+mod sat_lists;
+mod sat_maps;
+mod sat_sources;
+mod sat_tables;
+mod sat_tuning;
 mod spot_alarms;
 mod spot_list;
 mod spot_maps;
@@ -51,6 +57,7 @@ use crate::panels::{CHOICES, GROUPS};
 use crate::propagation;
 use crate::qo100::{self, Kind};
 use crate::records::{Contact, Memory};
+use crate::sat::{maps, together};
 use crate::scan;
 use crate::sound;
 use crate::station::*;
@@ -119,6 +126,12 @@ const TOOLS: &[Tool] = &[
     measure::TOOL,
     spots::TOOL,
     handheld::TOOL,
+    sat_sources::TOOL,
+    sat_lists::TOOL,
+    sat_tables::TOOL,
+    sat_maps::TOOL,
+    sat_tuning::TOOL,
+    sat_alarms::TOOL,
     broadcasts::TOOL,
     world_map::TOOL,
     online_logs::TOOL,
@@ -1191,6 +1204,11 @@ const TOOLS: &[Tool] = &[
             ("new_callsign", "string", "For set: what it is from now on"),
             ("grid", "string", "For add and set: its grid locator"),
             (
+                "latitude_longitude",
+                "string",
+                "For add and set: the exact place, as 50.4512, 9.1034. It fills in the grid locator",
+            ),
+            (
                 "height_m",
                 "string",
                 "For add and set: height above the sea",
@@ -1520,9 +1538,10 @@ const CHANGED_CONTACT: &[(&str, &str, &str)] = contact_arguments!(
 );
 
 /// The switches that are off at the start; [`ON`] has the others.
-const OFF: [&str; 88] = [
+const OFF: [&str; 89] = [
     cluster::maps::OWN,
     cluster::overview::HEARD,
+    crate::orbit::BODIES,
     crate::chart::SQUARES,
     crate::log_sound::KEEP,
     crate::weather::TURN,
@@ -1636,6 +1655,7 @@ pub fn switches() -> impl Iterator<Item = &'static str> {
     ON.into_iter()
         .chain(more)
         .chain(crate::online_logs::switches())
+        .chain(crate::sat::switches())
         .chain(modules::switches())
         .chain(crate::members::switches())
         .chain(crate::lookup::switches())
@@ -1741,6 +1761,15 @@ pub fn run(
         return Err(format!("{tool} has no argument \"{name}\""));
     }
     let given = Given(arguments);
+    // A value of a wrong kind is refused, also where this action would not look at it.
+    for (name, kind, _) in known.arguments {
+        match *kind {
+            "string" => _ = given.text(name)?,
+            "number" | "integer" => _ = given.number(name)?,
+            "boolean" => _ = given.truth(name)?,
+            _ => {}
+        }
+    }
     let gone = |_| "The window is closed".to_string();
 
     let (module, target) = match tool {
@@ -1804,7 +1833,10 @@ pub fn run(
                 // Tools that belong to a screen work with its receiver, the others with that of the open screen.
                 let at = match tool {
                     "scan" => At::On(Screen::Scan),
-                    "satellite" | "rotator" => At::On(Screen::Satellites),
+                    "satellite" | "satellite_data" | "orbits" | "passes" | "sky"
+                    | "satellite_radio" | "satellite_alarms" | "rotator" => {
+                        At::On(Screen::Satellites)
+                    }
                     "transceiver" | "digital" => At::On(Screen::Receive),
                     _ => At::Main,
                 };
@@ -2045,6 +2077,11 @@ impl Station {
             "measure" => return self.measure_command(given),
             "spots" => return self.spots_command(given),
             "handheld" => return self.handheld_command(given),
+            "orbits" => return self.orbits_command(given),
+            "satellite_data" => return self.satellite_data_command(given),
+            "passes" => return self.passes_command(given),
+            "sky" => return self.sky_command(given),
+            "satellite_alarms" => return self.sat_alarms_command(given),
             "world_map" => return self.world_map_command(given),
             "broadcasts" => return self.broadcasts_command(given),
             "transmit" => return self.transmit_command(given),
@@ -2367,6 +2404,7 @@ impl Station {
                 entry.set("RST_RCVD", "59");
                 fill(&mut entry, given)?;
                 self.fill_own(&mut entry, given)?;
+                self.note_satellite(&mut entry);
                 let id = new_id();
                 self.save_entry(&id, entry)?;
                 return Ok(json!({"id": id, "contact": self.contact_by_id(&id).map(contact_json)}));
@@ -2394,6 +2432,7 @@ impl Station {
                     macro_name: given.text("macro")?,
                 });
             }
+            "satellite_radio" => return self.satellite_radio_command(given),
             "rotator" => {
                 let action = given.text("action")?;
                 let azimuth = given.number("azimuth")?;
@@ -2570,6 +2609,7 @@ impl Station {
         for (argument, name) in [
             ("new_callsign", "Callsign"),
             ("grid", "Grid locator"),
+            ("latitude_longitude", maps::PLACE),
             ("height_m", "Height, m"),
             ("city_and_country", cards::OWN[1].0),
             ("power", cards::OWN[2].0),
@@ -3058,6 +3098,12 @@ impl Station {
                     "{text} is no grid locator, which looks like JO40 or JO40ab"
                 ));
             }
+            if field == together::LIST {
+                return Err("Use the tool sky for the other stations".into());
+            }
+            if field == maps::PLACE && !text.trim().is_empty() && Location::read(text).is_none() {
+                return Err(format!("{text} is no place such as 50.4512, 9.1034"));
+            }
             let text = match field {
                 "Callsign" | "Grid locator" => text.to_uppercase(),
                 qo100::LNB if qo100::lnb(text).is_none() => {
@@ -3067,6 +3113,9 @@ impl Station {
             };
             self.texts.insert(field, text);
             self.unsaved = true;
+            if [maps::PLACE, "Grid locator"].contains(&field) {
+                self.fit_place();
+            }
         } else {
             return Err(format!(
                 "There is nothing named \"{name}\"; state with all=true lists the names"
@@ -3530,17 +3579,14 @@ impl Station {
             Outlook::Pass(_) => "rises later, see passes",
             Outlook::Never => "no pass within ten days",
         };
-        let converter = match index == self.tracked {
-            true => self.converter(),
-            false => 0.0,
-        };
         let channels: Vec<Value> = satellite
             .channels
             .iter()
             .map(|c| {
                 let hz = (c.down * 1e6).round();
                 json!({
-                    "name": c.name, "down_hz": hz, "tune_to_hz": (hz - converter).round(), "up_mhz": c.up, "mode": c.mode, "kind": c.purpose().label(),
+                    "name": c.name, "down_hz": hz, "tune_to_hz": self.tunes_to(index, c.down), "up_mhz": c.up, "mode": c.mode, "kind": c.purpose().label(),
+                    "send_mode": c.send_mode, "tone_hz": c.tone, "arming_tone_hz": c.arm, "comment": c.comment,
                     "doppler_hz": view.map(|v| v.doppler(hz).round()),
                 })
             })

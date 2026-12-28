@@ -9,10 +9,15 @@
 //! Times are UTC in seconds since 1970, angles are in degrees and distances in km, unless a name says otherwise.
 //! Refraction and the small motion of the poles are left out; both matter far less than the age of the elements.
 
+mod bodies;
+mod degrees;
 mod elements;
 mod passes;
 
-pub use passes::{Pass, passes};
+pub use elements::{Kepler, Source};
+pub use passes::{Pass, Window, mutual, next_passes, passes, passes_above};
+
+use std::sync::Arc;
 
 use sgp4::{Constants, MinutesSinceEpoch};
 
@@ -159,6 +164,11 @@ impl Position {
         }
     }
 
+    /// Whether it is on its way to the north.
+    pub fn northbound(&self) -> bool {
+        self.velocity[2] > 0.0
+    }
+
     pub fn seen_from(&self, place: &Location) -> View {
         let here = place.position();
         let way: [f64; 3] = std::array::from_fn(|i| self.position[i] - here[i]);
@@ -178,7 +188,8 @@ impl Position {
     }
 }
 
-/// The orbit of one satellite.
+/// The orbit of one satellite, or the way of the sun or the moon.
+#[derive(Clone)]
 pub struct Orbit {
     /// Number in the catalog of the US Space Force (NORAD).
     pub number: u64,
@@ -189,15 +200,30 @@ pub struct Orbit {
     pub period: f64,
     /// Whether it stands still in the sky, more or less.
     pub stationary: bool,
-    constants: Constants,
+    /// The elements it is calculated from; the sun and the moon have none.
+    pub kepler: Option<Kepler>,
+    motion: Motion,
+}
+
+/// What moves it.
+#[derive(Clone)]
+enum Motion {
+    Elements(Arc<Constants>),
+    Sun,
+    Moon,
 }
 
 impl Orbit {
     /// Where the satellite is, or nothing if the elements give no answer for this moment, for example because it has
     /// come down.
     pub fn at(&self, time: f64) -> Option<Position> {
+        let constants = match &self.motion {
+            Motion::Elements(constants) => constants,
+            Motion::Sun => return Some(bodies::turning(bodies::sun, time)),
+            Motion::Moon => return Some(bodies::turning(bodies::moon, time)),
+        };
         let minutes = MinutesSinceEpoch((time - self.epoch) / 60.0);
-        let state = self.constants.propagate(minutes).ok()?;
+        let state = constants.propagate(minutes).ok()?;
         // The elements do not turn with the earth, everything here does.
         let (sin, cos) = sidereal(time).sin_cos();
         let turn = |v: [f64; 3]| [cos * v[0] + sin * v[1], cos * v[1] - sin * v[0], v[2]];

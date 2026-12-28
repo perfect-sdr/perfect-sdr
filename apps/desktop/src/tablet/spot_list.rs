@@ -469,6 +469,7 @@ fn picture_of(deed: Deed) -> &'static str {
         Deed::Page => "own",
         Deed::Turn => "dish",
         Deed::Earlier => "hist",
+        Deed::Keep => "sat",
         Deed::Send => "out",
         Deed::Park => "map",
         Deed::Copy | Deed::Raw => "copy",

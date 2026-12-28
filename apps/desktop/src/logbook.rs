@@ -20,15 +20,17 @@ use crate::words::raw;
 
 /// Distance from the station in km.
 pub fn distance(grid: &str, home: Location) -> Option<f64> {
-    let a = Location::from_grid(grid)?;
+    Some(between(Location::from_grid(grid)?, home))
+}
+
+/// Between two places in km.
+pub fn between(a: Location, home: Location) -> f64 {
     let (from, to) = (a.latitude.to_radians(), home.latitude.to_radians());
     let turn = (a.longitude - home.longitude).to_radians();
-    Some(
-        6371.0
-            * (from.sin() * to.sin() + from.cos() * to.cos() * turn.cos())
-                .min(1.0)
-                .acos(),
-    )
+    6371.0
+        * (from.sin() * to.sin() + from.cos() * to.cos() * turn.cos())
+            .min(1.0)
+            .acos()
 }
 
 /// The part of the flat map with Europe: x, y, width and height.

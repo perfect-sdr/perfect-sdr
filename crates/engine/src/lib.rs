@@ -37,8 +37,8 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime};
 
 pub use audio::{
-    AudioOutput, AudioReceiver, Delay, Device as SoundDevice, Ear, Microphone, OutputState, Over,
-    OverState, Playback, Recording, Side, Sound, Voice, Wish, microphones, speakers,
+    AudioOutput, AudioReceiver, Delay, Device as SoundDevice, Ear, Microphone, Note, OutputState,
+    Over, OverState, Playback, Recording, Side, Sound, Voice, Wish, microphones, speakers,
     use_no_devices,
 };
 use channels::Channels;

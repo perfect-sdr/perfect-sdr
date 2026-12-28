@@ -33,6 +33,10 @@ const ABOUT: &[(&str, &str)] = &[
         "Satellite passes and distances are worked out for this place.",
     ),
     (
+        crate::sat::maps::PLACE,
+        "Only if you want it more exact than the locator, which it fills in.",
+    ),
+    (
         "Height, m",
         "Above sea level. Makes satellite passes a little more exact.",
     ),
@@ -231,7 +235,8 @@ fn about(name: &str) -> &'static str {
         .chain(crate::rotor::ABOUT)
         .chain(crate::online_logs::ABOUT)
         .chain(crate::digital::ABOUT)
-        .chain(crate::cluster::mail::about());
+        .chain(crate::cluster::mail::about())
+        .chain(crate::sat::sources::ABOUT);
     let found = all.find(|a| a.0 == name).map(|a| a.1);
     found.unwrap_or_else(|| crate::modules::about(name))
 }
@@ -267,6 +272,12 @@ fn locator(place: (f64, f64)) -> String {
         height: 0.0,
     };
     place.grid().to_uppercase()
+}
+
+/// What few people fill in: the place more exactly, and what is only on the card.
+fn is_below_map(name: &str) -> bool {
+    [crate::sat::maps::PLACE, "Height, m"].contains(&name)
+        || crate::cards::OWN.iter().any(|o| o.0 == name)
 }
 
 impl Station {
@@ -318,8 +329,8 @@ impl Station {
             let items = items(self.page, self.way(self.page));
             // The map says it.
             let items = items.into_iter().filter(|i| i.0 != "Position");
-            // They stand with the card, below the map.
-            let items = items.filter(|i| !crate::cards::OWN.iter().any(|o| o.0 == i.0));
+            // They stand below the map.
+            let items = items.filter(|i| !is_below_map(i.0));
             let mut rows = Vec::new();
             for (name, item) in items {
                 if let Item::Heading = item {
@@ -338,7 +349,7 @@ impl Station {
         if self.page == "Station" {
             content.push(self.place_finder(cx));
             let own = items("Station", "").into_iter();
-            let own = own.filter(|i| crate::cards::OWN.iter().any(|o| o.0 == i.0));
+            let own = own.filter(|i| is_below_map(i.0));
             let rows = own.map(|(name, item)| self.setting(name, item, cx));
             let rows = rows.collect();
             content.push(frame(rows).into_any_element());
@@ -509,6 +520,10 @@ impl Station {
                         .text_right(),
                 ),
             Item::Info(text) => quiet(text.into()),
+            Item::Own(draw) => {
+                below = true;
+                draw(self, cx)
+            }
             Item::Devices => {
                 below = true;
                 self.device_list(name, cx)

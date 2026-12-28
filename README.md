@@ -264,13 +264,34 @@ repeaters and transponders, recording for the rest. The button at the upper left
 radio to what it received before, unless it is recording. This is on computers. The list of all satellites is on phones and
 tablets too: under the passes, **All satellites** or **Add satellite**.
 
+The buttons above the map choose what you see. On a phone they are lines below the passes.
+
+| View | What it shows |
+|---|---|
+| Map | All favorites with their tracks and footprints, sun, moon and night. Below it the course of the pass: elevation, azimuth, height or distance |
+| In the sky now | Azimuth, elevation, distance, height, range rate and Doppler shift of every satellite, sorted by any column |
+| Next passes | Up to 1,000 passes of one satellite, with a bell for an alarm and a circle for a recording |
+| Schedule | The passes of all favorites beside each other, for 1 to 96 hours |
+| With others | When a satellite is in view of you and of your friends at the same time |
+| Satellite data | Frequencies, tones, groups, web pages and orbital elements. Everything can be changed, and a satellite can be added by hand |
+| Radio | Which radio gets which frequency, converters and transverters, and fine corrections |
+
+- **Now** moves the sky to any time, and lets it run faster.
+- Tables can be copied, printed and saved as text or CSV, and passes go into your calendar.
+- **Alarms** rings before a satellite rises, for one satellite, a group or a single pass, and can say aloud where the satellite is.
+- **On the map** chooses the picture, the tracks and the names. On a computer it also opens Google Earth, which then follows the satellite.
+- A radio that receives and sends at the same time is switched to its satellite mode. Two radios can share the work, one for each way.
+- Settings, Satellites, **Send satellite data to programs** gives other programs the direction and both frequencies, over the network or,
+  on Windows, by DDE.
+
 Tick a pass in the list and it is recorded by itself, from rise to set; **Record every pass** under Recording does that for all of them.
 The receiver of the Satellites screen is tuned to the satellite and goes back afterwards. **Record as** chooses sound, spectrum or
 both. The app and your desktop remind you before the satellite you follow rises, and before a pass that will be recorded.
 
-The orbits come from [CelesTrak](https://celestrak.org), once a day while the app runs, or as chosen in Settings, Satellites. When
+The orbits come from [CelesTrak](https://celestrak.org), once a day while the app runs, or as chosen in Settings, Orbits of satellites. When
 it does not answer, they come from [SatNOGS DB](https://db.satnogs.org) (CC BY-SA 4.0), as do the names and frequencies of all satellites. They are
-kept in the settings folder, so everything also works without internet, for about two weeks well. Your location is not sent.
+kept in the settings folder, so everything also works without internet, for about two weeks well. Your location is not sent. Settings,
+Orbits of satellites adds other lists, such as that of AMSAT, and files of your own, as TLE or CSV, and shows how old the elements of each satellite are.
 
 ### Send on the air
 
@@ -829,7 +850,8 @@ The microphone can only be switched on by hand, in the app.
 | Crate | Contents |
 |---|---|
 | `crates/dsp` | Filters, demodulators, modulators, Morse code, gain control, noise reduction, spectrum, SSTV decoder, pictures of weather satellites, FT8 and FT4, kinds of signals, beacon and siren of QO-100. Pure computation |
-| `crates/orbit` | Positions, passes and Doppler shift of satellites. Pure computation |
+| `crates/orbit` | Positions, passes and Doppler shift of satellites, sun and moon. Pure computation |
+| `crates/dde` | Gives data to old Windows programs by DDE |
 | `crates/propagation` | Shortwave conditions: beacons, reception reports, sun and magnetic field. Pure computation |
 | `crates/cluster` | Who is on the air where: DX cluster over telnet, answers of POTA, WWFF, HamQTH and PSK Reporter, filters and alarms |
 | `crates/notify` | Tells about an alarm: e-mail, voice, sounds, lights on USB and messages in the network |

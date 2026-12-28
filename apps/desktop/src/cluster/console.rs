@@ -312,7 +312,7 @@ impl Station {
     }
 
     /// What people said to everybody, the newest first.
-    pub fn announcement_lines(&self) -> Vec<Div> {
+    pub fn said_to_all(&self) -> Vec<Div> {
         let said = |b: &&Bulletin| matches!(b.topic, Topic::Announcement { .. } | Topic::Talk);
         let all = self.cluster.bulletins.iter().filter(said).take(LISTED);
         let lines = all.map(|b| {

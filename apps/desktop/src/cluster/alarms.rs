@@ -263,7 +263,7 @@ impl Station {
         self.cluster.alerts.open = Some(at);
         self.show_alarm(&rule);
         self.texts.insert(FIND_COUNTRY, String::new());
-        self.open_alarm_page();
+        self.open_spot_alarm();
     }
 
     /// Writes the alarm into the fields.
@@ -345,7 +345,7 @@ impl Station {
     }
 
     /// Changes the alarm that is open.
-    fn change_alarm(&mut self, change: impl FnOnce(&mut Rule)) {
+    fn change_rule(&mut self, change: impl FnOnce(&mut Rule)) {
         self.apply_alarm(true);
         let Some(at) = self.cluster.alerts.open else {
             return;
@@ -718,7 +718,7 @@ impl Station {
     }
 
     /// The page of the alarm that is open.
-    pub fn alarm_editor(&self) -> Vec<Part> {
+    pub fn rule_editor(&self) -> Vec<Part> {
         let open = self.cluster.alerts.open;
         let Some((at, rule)) = open.and_then(|at| Some((at, self.cluster.kept.rules.get(at)?)))
         else {
@@ -750,7 +750,7 @@ impl Station {
                     let on = !r.wants.has(thing, level);
                     r.wants.set(thing, level, on);
                 };
-                Press::new(level.label(), move |s| s.change_alarm(turn))
+                Press::new(level.label(), move |s| s.change_rule(turn))
                     .id(format!("{} {}", thing.label(), level.label()))
                     .on(rule.wants.has(thing, level))
             };
@@ -762,7 +762,7 @@ impl Station {
                 let on = !r.members.has(member);
                 r.members.set(member, on);
             };
-            Press::new(member.label(), move |s| s.change_alarm(turn)).on(rule.members.has(member))
+            Press::new(member.label(), move |s| s.change_rule(turn)).on(rule.members.has(member))
         };
         parts.push(Part::Grid("Only members", Member::ALL.map(member).into()));
         parts.push(Part::Choice("Filter", EDIT_FILTER));
@@ -772,7 +772,7 @@ impl Station {
             ));
         }
         let log = Press::new("Not in the log", |s| {
-            s.change_alarm(|r| r.not_in_log = !r.not_in_log)
+            s.change_rule(|r| r.not_in_log = !r.not_in_log)
         });
         parts.push(Part::Buttons(vec![log.on(rule.not_in_log)]));
         parts.push(Part::Field("Not again for so many minutes", MINUTES, "30"));
@@ -806,7 +806,7 @@ impl Station {
             let prefix = prefix.to_string();
             let act = move |s: &mut Station| {
                 let prefix = prefix.clone();
-                s.change_alarm(move |r| match r.countries.contains(&prefix) {
+                s.change_rule(move |r| match r.countries.contains(&prefix) {
                     true => r.countries.retain(|c| *c != prefix),
                     false => r.countries.push(prefix),
                 });
@@ -866,7 +866,7 @@ impl Station {
                 let way = of(&mut r.ways);
                 *way = !*way;
             };
-            Press::new(label, move |s| s.change_alarm(turn))
+            Press::new(label, move |s| s.change_rule(turn))
                 .id(format!("way {label}"))
                 .on(on)
         });

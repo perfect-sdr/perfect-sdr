@@ -577,7 +577,7 @@ impl Station {
                 ),
                 None => Rank::Nothing,
             },
-            _ => match self.spot_words(column, row, 0.0) {
+            _ => match self.column_words(column, row, 0.0) {
                 text if text.is_empty() => Rank::Nothing,
                 text => Rank::Text(text.to_uppercase()),
             },
@@ -681,7 +681,7 @@ impl Station {
 
     /// What stands in a column, in the language of the app. What people wrote stays as it is.
     pub fn spot_text(&self, column: Column, row: &Row, now: f64) -> String {
-        let text = self.spot_words(column, row, now);
+        let text = self.column_words(column, row, now);
         match column {
             Column::Ago
             | Column::Log
@@ -693,7 +693,7 @@ impl Station {
         }
     }
 
-    fn spot_words(&self, column: Column, row: &Row, now: f64) -> String {
+    fn column_words(&self, column: Column, row: &Row, now: f64) -> String {
         let (spot, dx) = (&row.spot, row.facts.dx.as_ref());
         let clock = || clock_at(spot.time)[..5].to_string();
         let place = || self.spot_place(spot).map(|p| p.0);

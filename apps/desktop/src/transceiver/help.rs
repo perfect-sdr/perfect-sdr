@@ -37,7 +37,8 @@ pub const HELP: &[(&str, &str)] = &[
         beside::UPLINK,
         "While the satellite you follow is above the horizon, your radio gets the frequency to send on, corrected for the Doppler shift \
          again and again. Second frequency suits a radio that also receives; split is switched on for the pass. Main frequency suits a \
-         radio that only sends while the app receives.",
+         radio that only sends while the app receives. Sub band is for radios with two receivers, XIT for a send frequency close by. \
+         With Main frequency while sending a radio with one frequency goes there when you transmit through the app, and back afterwards.",
     ),
     (
         setup::MODEL,

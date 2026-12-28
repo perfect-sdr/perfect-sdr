@@ -38,7 +38,7 @@ pub const NETWORK: &str = "Alarms to the network";
 pub const SOUND: &str = "Alarm sound";
 const TRY: &str = "Test alarm";
 
-pub const SOUND_LEVEL: &str = "Alarm volume";
+pub const SOUND_LEVEL: &str = "Alarm sound volume";
 const OWN_SOUNDS: &str = "Own sounds";
 const HEAR: &str = "Hear the sound";
 
@@ -48,7 +48,7 @@ pub const SPEECH_LEVEL: &str = "Speech volume";
 pub const SPEECH_SPEED: &str = "Speech speed";
 pub const SPEECH_PITCH: &str = "Speech pitch";
 pub const SENTENCE: &str = "Test sentence";
-const VOICE: &str = "Voice of the system";
+const VOICE: &str = "Voice for alarms";
 
 const LIGHTS: &str = "Lights found";
 const COLOR: &str = "Light color";
@@ -379,7 +379,7 @@ pub fn items(way: &str) -> Vec<(&'static str, Item)> {
         (SENTENCE, Text("")),
         (
             VOICE,
-            State(Station::voice_words, |_| {
+            State(Station::system_voice_words, |_| {
                 Some(("Speak", Station::speak_sentence))
             }),
         ),
@@ -679,7 +679,7 @@ impl Station {
         self.speak_aloud(&text);
     }
 
-    fn voice_words(&self) -> String {
+    fn system_voice_words(&self) -> String {
         self.cluster
             .alerts
             .telling

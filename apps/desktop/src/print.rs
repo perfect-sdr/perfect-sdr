@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 //! PDF files to print: QSL cards, four in their real size on each A4 page, and sheets with labels for cards that come
-//! from a print shop. And how a file gets to a printer without another program.
+//! from a print shop. Paper for the tables of the satellites. And how a file gets to a printer without another program.
 
 pub mod table;
 
@@ -246,6 +246,127 @@ pub fn labels(
     file(&objects)
 }
 
+/// A page of A4 to draw and write on. Places are in millimetres from its upper left corner.
+pub struct Paper {
+    size: (f32, f32),
+    contents: String,
+}
+
+impl Paper {
+    /// `wide` if it lies on its side.
+    pub fn new(wide: bool) -> Self {
+        Self {
+            size: if wide { (297.0, 210.0) } else { (210.0, 297.0) },
+            contents: String::new(),
+        }
+    }
+
+    /// Width and height.
+    pub fn size(&self) -> (f32, f32) {
+        self.size
+    }
+
+    fn way(&mut self, points: &[(f32, f32)]) {
+        for (i, (x, y)) in points.iter().enumerate() {
+            let letter = if i == 0 { 'm' } else { 'l' };
+            let (x, y) = (x * MM, (self.size.1 - y) * MM);
+            self.contents += &format!("{x:.2} {y:.2} {letter} ");
+        }
+    }
+
+    /// A line this many points wide, from black at 0 to white at 1.
+    pub fn line(&mut self, points: &[(f32, f32)], width: f32, gray: f32) {
+        if points.len() > 1 {
+            self.contents += &format!("{width:.2} w {gray:.2} G ");
+            self.way(points);
+            self.contents += "S\n";
+        }
+    }
+
+    pub fn area(&mut self, points: &[(f32, f32)], gray: f32) {
+        if points.len() > 2 {
+            self.contents += &format!("{gray:.2} g ");
+            self.way(points);
+            self.contents += "f\n";
+        }
+    }
+
+    pub fn rect(&mut self, x: f32, y: f32, width: f32, height: f32, gray: f32) {
+        let (right, down) = (x + width, y + height);
+        self.area(&[(x, y), (right, y), (right, down), (x, down)], gray);
+    }
+
+    /// Whatever `draw` does outside of this part of the page is cut off.
+    pub fn inside(
+        &mut self,
+        x: f32,
+        y: f32,
+        width: f32,
+        height: f32,
+        draw: impl FnOnce(&mut Self),
+    ) {
+        let corners = [x, self.size.1 - y - height, width, height].map(|n| n * MM);
+        let [x, y, width, height] = corners;
+        self.contents += &format!("q {x:.2} {y:.2} {width:.2} {height:.2} re W n\n");
+        draw(self);
+        self.contents += "Q\n";
+    }
+
+    /// Letters of this size in points that stand at this place. All of them are equally wide, 0.6 of their size.
+    pub fn write(&mut self, bold: bool, size: f32, (x, y): (f32, f32), text: &str) {
+        let font = if bold { "B" } else { "C" };
+        let (x, y) = (x * MM, (self.size.1 - y) * MM);
+        let text = western(text);
+        self.contents += &format!("0 g BT /{font} {size} Tf {x:.2} {y:.2} Td ({text}) Tj ET\n");
+    }
+}
+
+/// How wide so many letters of this size are, in millimetres.
+pub fn letters_wide(count: usize, size: f32) -> f32 {
+    count as f32 * size * 0.6 / MM
+}
+
+/// Letters for a font of western Europe, the others without their marks.
+fn western(text: &str) -> String {
+    let letter = |c: char| match c {
+        '\u{2212}' | '\u{2013}' => "-".to_string(),
+        '\u{a0}'..='\u{ff}' => format!("\\{:03o}", c as u32),
+        c => escaped(c.encode_utf8(&mut [0; 4])),
+    };
+    text.chars().map(letter).collect()
+}
+
+/// A PDF file of these pages.
+pub fn papers(pages: &[Paper]) -> Vec<u8> {
+    let mut objects = vec![("<< /Type /Catalog /Pages 2 0 R >>".to_string(), None)];
+    let kids: Vec<String> = (0..pages.len())
+        .map(|p| format!("{} 0 R", 5 + 2 * p))
+        .collect();
+    let (kids, count) = (kids.join(" "), pages.len());
+    let head = format!("<< /Type /Pages /Kids [{kids}] /Count {count} >>");
+    objects.push((head, None));
+    for font in ["Courier-Bold", "Courier"] {
+        let font = format!(
+            "<< /Type /Font /Subtype /Type1 /BaseFont /{font} /Encoding /WinAnsiEncoding >>"
+        );
+        objects.push((font, None));
+    }
+    for (i, page) in pages.iter().enumerate() {
+        let (width, height) = (page.size.0 * MM, page.size.1 * MM);
+        objects.push((
+            format!(
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {width:.2} {height:.2}] /Contents {} 0 R \
+                 /Resources << /Font << /B 3 0 R /C 4 0 R >> >> >>",
+                6 + 2 * i
+            ),
+            None,
+        ));
+        let head = format!("<< /Length {} >>", page.contents.len());
+        objects.push((head, Some(page.contents.as_bytes())));
+    }
+    file(&objects)
+}
+
 /// Whether the app can hand a file to a printer by itself.
 pub const PRINTS: bool = cfg!(any(target_os = "linux", target_os = "macos", windows));
 
@@ -378,6 +499,28 @@ mod tests {
         assert!(text.contains("(2026-12-24 00:00 20 m   USB)"));
         assert!(text.contains("[0 0 595.28 841.89]"));
         assert!(!labels(sheet, 0, &[], &contacts, "").is_empty());
+    }
+
+    #[test]
+    fn writes_and_draws_on_paper() {
+        let mut page = Paper::new(true);
+        page.write(
+            true,
+            10.0,
+            (10.0, 20.0),
+            "\u{dc}berflug (45\u{b0}) \u{2212}3 \u{15f}",
+        );
+        page.inside(10.0, 30.0, 50.0, 20.0, |p| {
+            p.rect(0.0, 0.0, 20.0, 40.0, 0.8);
+            p.line(&[(10.0, 30.0), (60.0, 50.0)], 1.0, 0.0);
+        });
+        let file = papers(&[page, Paper::new(false)]);
+        let text = String::from_utf8_lossy(&file);
+        assert!(text.contains(r"(\334berflug \(45\260\) -3 s) Tj"), "{text}");
+        assert!(text.contains("[0 0 841.89 595.28]") && text.contains("[0 0 595.28 841.89]"));
+        assert!(text.contains("/Count 2 ") && text.contains(" re W n"));
+        assert_eq!(text.matches(" 0 obj").count(), 8);
+        assert_eq!(letters_wide(10, 10.0).round(), 21.0);
     }
 
     #[test]

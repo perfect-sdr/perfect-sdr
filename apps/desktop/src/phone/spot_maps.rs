@@ -78,7 +78,7 @@ impl Station {
         let nodes = self.console_nodes(cx).map(|n| inside().child(n));
         Some(match self.option(VIEW) {
             ANNOUNCEMENTS => {
-                let lines = self.announcement_lines();
+                let lines = self.said_to_all();
                 let empty = lines.is_empty();
                 let mut content = vec![views];
                 content.extend(nodes.map(|n| n.into_any_element()));

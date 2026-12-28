@@ -120,7 +120,7 @@ fn an_alarm_is_told_in_every_way(cx: &mut TestAppContext) {
     app.look(|s| s.open_alarm(0));
     app.look(|s| {
         for way in ["Voice", "E-mail", "Light", "Network"] {
-            let press = s.alarm_editor().into_iter().find_map(|p| match p {
+            let press = s.rule_editor().into_iter().find_map(|p| match p {
                 crate::cluster::parts::Part::Buttons(all) => {
                     all.into_iter().find(|b| b.label == *way)
                 }

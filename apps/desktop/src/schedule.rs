@@ -121,7 +121,7 @@ fn read(text: &str) -> Vec<Plan> {
 }
 
 /// Seconds since 1970 of a date as 2026-12-24 and a time as 19:30, both in UTC.
-fn moment(date: &str, time: &str) -> Result<f64, String> {
+pub fn moment(date: &str, time: &str) -> Result<f64, String> {
     let wrong_date = || format!("\"{date}\" is no date such as 2026-12-24");
     let wrong_time = || format!("\"{time}\" is no time such as 19:30");
     let numbers = |text: &str, mark| -> Option<Vec<i64>> {

@@ -1237,8 +1237,13 @@ impl Station {
                 s.save_files(crate::log_tools::Form::Kml)
             }),
         ];
+        let call = self.contacts.get(self.contact).map(|c| c.call.clone());
+        let station = call.map(|c| {
+            let words = format!("Add {c} as a station for satellites");
+            self.log_deed("sat", words, cx, |s, _| s.add_station_of_contact())
+        });
         column()
-            .child(column().children(deeds))
+            .child(column().children(deeds).children(station))
             .child(dim(count).text_size(px(small())))
     }
 
