@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.67.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.66.1...v0.67.0) (2026-12-28)
+
+
+### Features
+
+* **logbook:** keep several logbooks, recordings of contacts and listener reports ([ee23f73](https://github.com/perfect-sdr/perfect-sdr/commit/ee23f73bcad9601d585592b96e6a67945e50c738))
+
 ## [0.66.1](https://github.com/perfect-sdr/perfect-sdr/compare/v0.66.0...v0.66.1) (2026-12-28)
 
 
