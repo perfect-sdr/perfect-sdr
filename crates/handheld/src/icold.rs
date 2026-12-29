@@ -795,10 +795,22 @@ impl Layout for C2100 {
     }
 }
 
-/// The Icom IC-208H for the car: frequencies counted in steps, and names of six bits a letter.
-pub(crate) struct C208;
+/// The Icom IC-208H and ID-800H for the car: frequencies counted in steps, and names of six bits a letter.
+pub(crate) struct C208 {
+    first: usize,
+    row: usize,
+    marks: usize,
+    /// The letters in the order in which the radio counts them, and where to begin to look for one. Nothing where
+    /// it has none.
+    letters: &'static [u8],
+    from: usize,
+    /// Where it says what it is set to, if it can also do digital voice.
+    mode: Option<usize>,
+}
 
-const C208_MARKS: usize = 0x1fe0;
+const C208_NARROW: u8 = 0x10;
+const C208_MODE: u8 = 0x70;
+const C208_DIGITAL: u8 = 0x40;
 const C208_FREE: u8 = 0x40;
 const C208_PASSED: u8 = 0x10;
 const C208_FIRST: u8 = 0x20;
@@ -810,8 +822,10 @@ const IS_FM: u8 = 0x20;
 const IS_WIDE: u8 = 0x10;
 const C208_NAME: usize = 11;
 const NAMED: u16 = 1 << 13;
-/// The letters in the order in which the radio counts them. A star stands where it has none.
-const C208_LETTERS: &[u8; 0x3b] = b" *******()*+*-*/0123456789**|=***ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+const C208_LETTERS: &[u8; 0x3b] =
+    b" \0\0\0\0\0\0\0()*+\0-\0/0123456789\0\0|=\0\0\0ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+const D800_LETTERS: &[u8; 0x3b] = b" 123456789+-=*/(0123456789+-=*/(\0ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+const D800_ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ 0123456789+-=*/(";
 const C208_ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ 0123456789()*+-/|=";
 const SAME: &str = "This radio can only have the same tone or code in both directions, or a tone that is only sent";
 
@@ -828,7 +842,14 @@ pub(crate) const IC_208: Facts = Facts {
     has_middle: true,
     size: 0x2600,
     read: &[0..0x2600],
-    layout: &C208,
+    layout: &C208 {
+        first: 0,
+        row: 16,
+        marks: 0x1fe0,
+        letters: C208_LETTERS,
+        from: 0,
+        mode: None,
+    },
     speech: Speech::Icom(&Cloned {
         model: [0x26, 0x32, 0, 1],
         last: b"Icom Inc.30",
@@ -840,13 +861,67 @@ pub(crate) const IC_208: Facts = Facts {
     ..IC_T7H
 };
 
+pub(crate) const ID_800: Facts = Facts {
+    model: "ID-800H",
+    numbers: 1..500,
+    size: 14528,
+    read: &[0..14528],
+    layout: &C208 {
+        first: 0x20,
+        row: 22,
+        marks: 0x2bf4,
+        letters: D800_LETTERS,
+        from: 16,
+        mode: Some(21),
+    },
+    speech: Speech::Icom(&Cloned {
+        model: [0x27, 0x88, 2, 0],
+        last: b"Icom Inc.CB",
+        parts: &[
+            (0x0020, 0x2b18, 32),
+            (0x2b18, 0x2b20, 8),
+            (0x2b20, 0x2be0, 32),
+            (0x2be0, 0x2bf4, 20),
+            (0x2bf4, 0x2c00, 12),
+            (0x2c00, 0x2de0, 32),
+            (0x2de0, 0x2df4, 20),
+            (0x2df4, 0x2e00, 12),
+            (0x2e00, 0x2e20, 32),
+            (0x2f00, 0x3070, 32),
+            (0x30d0, 0x30e0, 16),
+            (0x30e0, 0x3160, 32),
+            (0x3160, 0x3180, 16),
+            (0x3180, 0x31a0, 32),
+            (0x31a0, 0x31b0, 16),
+            (0x3220, 0x3240, 32),
+            (0x3240, 0x3260, 16),
+            (0x3260, 0x3560, 32),
+            (0x3560, 0x3580, 16),
+            (0x3580, 0x3720, 32),
+            (0x3720, 0x3780, 8),
+            (0x3798, 0x37a0, 8),
+            (0x37a0, 0x37b0, 16),
+            (0x37b0, 0x37b1, 1),
+            (0x37d8, 0x37e0, 8),
+            (0x37e0, 0x3898, 32),
+            (0x3898, 0x389a, 2),
+            (0x38a8, 0x38c0, 16),
+        ],
+        is_fast: true,
+        ..cloned([0; 4], 0)
+    }),
+    also: &["ID-800"],
+    ..IC_208
+};
+
 impl C208 {
-    fn row(number: usize) -> Range<usize> {
-        (number - 1) * 16..number * 16
+    fn row(&self, number: usize) -> Range<usize> {
+        let start = self.first + (number - 1) * self.row;
+        start..start + self.row
     }
 
-    fn mark(number: usize) -> usize {
-        C208_MARKS + number - 1
+    fn mark(&self, number: usize) -> usize {
+        self.marks + number - 1
     }
 
     /// The kind of squelch, the two tones, the code and how it is turned: `None` if the radio cannot have that.
@@ -865,16 +940,16 @@ impl C208 {
 
 impl Layout for C208 {
     fn places(&self, number: usize) -> Vec<Range<usize>> {
-        let mark = Self::mark(number);
-        vec![Self::row(number), mark..mark + 1]
+        let mark = self.mark(number);
+        vec![self.row(number), mark..mark + 1]
     }
 
     fn channel(&self, memory: &[u8], number: usize) -> Option<Channel> {
-        let mark = memory[Self::mark(number)];
+        let mark = memory[self.mark(number)];
         if mark & C208_FREE != 0 {
             return None;
         }
-        let row = &memory[Self::row(number)];
+        let row = &memory[self.row(number)];
         let kind = row[C208_KIND];
         let step = if kind & SIXTH != 0 { 6250 } else { 5000 };
         let steps = u32::from_be_bytes([0, row[0], row[1], row[2]]);
@@ -891,7 +966,8 @@ impl Layout for C208 {
         let name = u64::from(u32::from_be_bytes([0, row[13], row[14], row[15]]))
             | u64::from(u16::from_be_bytes([row[11], row[12]]) & 0x0fff) << 24;
         let letters = (0..6).rev().map(|n| (name >> (n * 6) & 0x3f) as usize);
-        let letters = letters.map(|l| C208_LETTERS.get(l).copied().unwrap_or(b'*'));
+        let letters = letters.map(|l| self.letters.get(l).copied().unwrap_or(0));
+        let letters = letters.map(|l| if l == 0 { b' ' } else { l });
         let name: String = letters.map(char::from).collect();
         Some(Channel {
             name: name.trim_end().into(),
@@ -908,13 +984,16 @@ impl Layout for C208 {
                 2 => Power::Middle,
                 _ => Power::High,
             },
-            wide: kind & IS_WIDE != 0,
+            wide: match self.mode {
+                Some(at) => row[at] & C208_DIGITAL != 0 || row[at] & C208_NARROW == 0,
+                None => kind & IS_WIDE != 0,
+            },
             scan: mark & (C208_PASSED | C208_FIRST) == 0,
         })
     }
 
     fn write(&self, memory: &mut [u8], number: usize, channel: Option<&Channel>) {
-        let at = Self::mark(number);
+        let at = self.mark(number);
         let Some(channel) = channel else {
             memory[at] = memory[at] & 0xf0 | C208_FREE | NO_GROUP;
             return;
@@ -927,10 +1006,18 @@ impl Layout for C208 {
         } else if !passed {
             memory[at] |= C208_PASSED;
         }
-        let row = &mut memory[Self::row(number)];
-        if is_new {
-            row.fill(0);
-            row[C208_KIND] = IS_FM;
+        let row = &mut memory[self.row(number)];
+        match self.mode {
+            // Here an empty row keeps what the radio has in it, and becomes FM without the names of stations.
+            Some(at) if is_new => {
+                row[at - 3..at].fill(0);
+                row[at] &= !C208_MODE;
+            }
+            None if is_new => {
+                row.fill(0);
+                row[C208_KIND] = IS_FM;
+            }
+            _ => {}
         }
         let receive = channel.receive;
         let sixth = !receive.is_multiple_of(5000);
@@ -964,16 +1051,27 @@ impl Layout for C208 {
         } else if row[8] >> 4 == 2 && !receive.is_multiple_of(12_500) {
             row[8] &= 0x0f;
         }
-        let wide = if channel.wide { IS_WIDE } else { 0 };
         let sixth = if sixth { SIXTH } else { 0 };
-        row[C208_KIND] = row[C208_KIND] & !(SIXTH | IS_WIDE | 3) | sixth | wide | kind;
+        match self.mode {
+            Some(at) if row[at] & C208_DIGITAL == 0 => {
+                let narrow = if channel.wide { 0 } else { C208_NARROW };
+                row[at] = row[at] & !C208_NARROW | narrow;
+                row[C208_KIND] = row[C208_KIND] & !(SIXTH | 3) | sixth | kind;
+            }
+            Some(_) => row[C208_KIND] = row[C208_KIND] & !(SIXTH | 3) | sixth | kind,
+            None => {
+                let wide = if channel.wide { IS_WIDE } else { 0 };
+                row[C208_KIND] = row[C208_KIND] & !(SIXTH | IS_WIDE | 3) | sixth | wide | kind;
+            }
+        }
         let name = channel.name.trim_end();
         let mut packed = 0u64;
         for at in 0..6 {
             let letter = name.as_bytes().get(at).map_or(b' ', u8::to_ascii_uppercase);
-            let letter = if letter == b'*' { b' ' } else { letter };
-            let place = C208_LETTERS.iter().position(|l| *l == letter);
-            packed = packed << 6 | place.unwrap_or(0) as u64;
+            let known = self.letters[self.from..].iter();
+            let place = known.into_iter().position(|l| *l == letter);
+            let place = place.map_or(0, |p| p + self.from);
+            packed = packed << 6 | if letter == b' ' { 0 } else { place as u64 };
         }
         let about = if name.is_empty() { 0 } else { NAMED } | u16::from(turned) << 14;
         // Two halves: the first two letters with the bits beside them, and the other four.
@@ -983,7 +1081,7 @@ impl Layout for C208 {
     }
 
     fn is_free(&self, memory: &[u8], number: usize) -> bool {
-        memory[Self::mark(number)] & C208_FREE != 0
+        memory[self.mark(number)] & C208_FREE != 0
     }
 
     fn fits(&self, channel: &Channel) -> Result<(), String> {
@@ -997,7 +1095,374 @@ impl Layout for C208 {
     }
 
     fn alphabet(&self) -> &'static [u8] {
-        C208_ALPHABET
+        match self.mode {
+            Some(_) => D800_ALPHABET,
+            None => C208_ALPHABET,
+        }
+    }
+}
+
+/// The Icom IC-P7: frequencies counted in thirds of a hertz, and three bits for each channel elsewhere.
+pub(crate) struct P7;
+
+const P7_ROW: usize = 21;
+const P7_FREE: usize = 0x689e;
+const P7_PASSED: usize = 0x6922;
+const P7_FIRST: usize = 0x69a6;
+const P7_NAME: usize = 15;
+/// What the radio has in a row that is empty.
+const P7_EMPTY: [u8; P7_NAME] = [
+    0x98, 0x3a, 0, 0, 0x68, 0xfd, 0x9b, 0x1c, 0xff, 0xff, 0xff, 0xff, 0xff, 0x03, 0xff,
+];
+/// The tone of a kind of squelch that is not used here, as the radio has it.
+const P7_OTHER: u16 = 228;
+/// How far the knob goes, in Hz. Nothing where it does not go evenly.
+const P7_STEPS: [u32; 13] = [
+    5000, 6250, 0, 9000, 10_000, 12_500, 15_000, 20_000, 25_000, 30_000, 50_000, 100_000, 200_000,
+];
+
+pub(crate) const IC_P7: Facts = Facts {
+    model: "IC-P7",
+    numbers: 0..1000,
+    letters: 6,
+    bands: &[(495_000, 999_990_000)],
+    size: 0x7500,
+    read: &[0..0x7500],
+    layout: &P7,
+    speech: Speech::Icom(&Cloned {
+        model: [0x28, 0x69, 0, 1],
+        last: b"Icom Inc.A8",
+        parts: &[(0, 0x7500, 32)],
+        is_fast: true,
+        ..cloned([0; 4], 0)
+    }),
+    also: &["IC-P7A", "IC-E7"],
+    ..IC_T7H
+};
+
+impl P7 {
+    fn row(number: usize) -> Range<usize> {
+        number * P7_ROW..(number + 1) * P7_ROW
+    }
+
+    fn bit(from: usize, number: usize) -> (usize, u8) {
+        (from + number / 8, 1 << (number % 8))
+    }
+
+    fn word(row: &[u8], at: usize) -> u16 {
+        u16::from_le_bytes([row[at], row[at + 1]])
+    }
+
+    fn third(row: &[u8], at: usize) -> u32 {
+        u32::from_le_bytes([row[at], row[at + 1], row[at + 2], row[at + 3]]) / 3
+    }
+
+    /// How far the knob has to go for a frequency: 5 kHz, or 12.5 or 6.25 kHz where those do not lead.
+    fn knob(receive: u32) -> u8 {
+        let wanted = [0, 5, 1].into_iter();
+        let mut fitting = wanted.filter(|at| receive.is_multiple_of(P7_STEPS[*at]));
+        fitting.next().unwrap_or(0) as u8
+    }
+
+    /// The kind of squelch as the radio counts it.
+    fn squelch(channel: &Channel) -> Option<(u16, Tone, u8)> {
+        let (kind, tone, turned) = C208::squelch(channel)?;
+        Some((if kind == 3 { 4 } else { kind.into() }, tone, turned))
+    }
+}
+
+impl Layout for P7 {
+    fn places(&self, number: usize) -> Vec<Range<usize>> {
+        vec![Self::row(number)]
+    }
+
+    fn bits(&self, number: usize) -> Vec<(usize, u8)> {
+        [P7_FREE, P7_PASSED, P7_FIRST]
+            .map(|from| Self::bit(from, number))
+            .into()
+    }
+
+    fn channel(&self, memory: &[u8], number: usize) -> Option<Channel> {
+        if self.is_free(memory, number) {
+            return None;
+        }
+        let row = &memory[Self::row(number)];
+        let receive = Some(Self::third(row, 0)).filter(|f| *f > 0)?;
+        let far = Self::third(row, 4);
+        let (kind, tones, code) = (Self::word(row, 8), Self::word(row, 10), row[12] & 0x7f);
+        let turned = row[14] & 3;
+        let tone = |shift: u16| Tone::at(1, (tones >> shift & 0x3f) as u8);
+        let (send_tone, receive_tone) = match kind >> 11 & 7 {
+            1 => (tone(6), Tone::None),
+            2 => (tone(0), tone(0)),
+            4 => (
+                Tone::at(2 + (turned >> 1), code),
+                Tone::at(2 + (turned & 1), code),
+            ),
+            _ => (Tone::None, Tone::None),
+        };
+        let letters = row[P7_NAME..].iter();
+        let letters = letters.take_while(|l| (0x20..0x7f).contains(*l));
+        let name: String = letters.map(|l| char::from(*l)).collect();
+        let (at, bit) = Self::bit(P7_PASSED, number);
+        Some(Channel {
+            name: name.trim_end().into(),
+            receive,
+            send: match kind >> 9 & 3 {
+                1 => receive.checked_sub(far),
+                2 => receive.checked_add(far),
+                _ => Some(receive),
+            },
+            receive_tone,
+            send_tone,
+            wide: true,
+            scan: memory[at] & bit == 0,
+            ..Channel::default()
+        })
+    }
+
+    fn write(&self, memory: &mut [u8], number: usize, channel: Option<&Channel>) {
+        let (free, bit) = Self::bit(P7_FREE, number);
+        let is_new = memory[free] & bit != 0;
+        let Some(channel) = channel else {
+            memory[free] |= bit;
+            for from in [P7_PASSED, P7_FIRST] {
+                memory[Self::bit(from, number).0] |= bit;
+            }
+            let row = &mut memory[Self::row(number)];
+            row[..P7_NAME].copy_from_slice(&P7_EMPTY);
+            row[P7_NAME..].fill(b' ');
+            return;
+        };
+        memory[free] &= !bit;
+        let (passed, first) = (P7_PASSED + number / 8, P7_FIRST + number / 8);
+        if channel.scan {
+            memory[passed] &= !bit;
+            memory[first] &= !bit;
+        } else if is_new || memory[passed] & bit == 0 {
+            memory[passed] |= bit;
+            memory[first] &= !bit;
+        }
+        let row = &mut memory[Self::row(number)];
+        if is_new {
+            // FM, and nothing of what it does not use.
+            row[8..P7_NAME].copy_from_slice(&[0, 0, 0, 0, 0, 0, 0xfc]);
+        }
+        let receive = channel.receive;
+        row[..4].copy_from_slice(&(receive * 3).to_le_bytes());
+        let send = channel.send.unwrap_or(receive);
+        row[4..8].copy_from_slice(&(send.abs_diff(receive) * 3).to_le_bytes());
+        let (kind, tone, turned) = Self::squelch(channel).unwrap_or((0, Tone::None, 0));
+        let way = match send {
+            send if send < receive => 1,
+            send if send > receive => 2,
+            _ => 0,
+        };
+        row[8..10].copy_from_slice(&(kind << 11 | way << 9 | P7_OTHER).to_le_bytes());
+        let mut tones = Self::word(row, 10);
+        let step = usize::from(tones >> 12);
+        let fits = |step: &u32| *step > 0 && receive.is_multiple_of(*step);
+        if is_new || !P7_STEPS.get(step).is_some_and(fits) {
+            let step = u16::from(P7::knob(receive));
+            tones = tones & 0x0fff | step << 12;
+        }
+        match (kind, tone.place()) {
+            (1, Ok((_, place))) => tones = tones & !0x0fc0 | u16::from(place) << 6,
+            (2, Ok((_, place))) => tones = tones & !0x003f | u16::from(place),
+            (4, Ok((_, place))) => row[12] = row[12] & 0x80 | place,
+            _ => {}
+        }
+        row[10..12].copy_from_slice(&tones.to_le_bytes());
+        row[14] = row[14] & 0xfc | turned;
+        let to = &mut row[P7_NAME..];
+        to.fill(b' ');
+        let letters = channel.name.bytes().filter(|l| (0x20..0x7f).contains(l));
+        for (to, letter) in to.iter_mut().zip(letters) {
+            *to = letter;
+        }
+    }
+
+    fn is_free(&self, memory: &[u8], number: usize) -> bool {
+        let (at, bit) = Self::bit(P7_FREE, number);
+        memory[at] & bit != 0
+    }
+
+    fn fits(&self, channel: &Channel) -> Result<(), String> {
+        let is_step = |f: u32| f.is_multiple_of(5000) || f.is_multiple_of(6250);
+        if !channel.wide {
+            return Err("The radio has no narrow channels".into());
+        }
+        if !is_step(channel.receive) {
+            return Err("The radio only has frequencies in steps of 5 and 6.25 kHz".into());
+        }
+        Self::squelch(channel).map(|_| ()).ok_or(SAME.into())
+    }
+}
+
+/// The Icom IC-E90 and IC-T90: frequencies counted in steps, the lowest byte first.
+pub(crate) struct E90;
+
+const E90_ROW: usize = 16;
+const E90_MARKS: usize = 0x2260;
+/// In the two bytes of a channel elsewhere: that it is not shown, and that the scan passes it in one way or the other.
+const E90_HIDDEN: u8 = 0x80;
+const E90_FIRST: u8 = 0x40;
+const E90_PASSED: u8 = 0x20;
+const E90_NO_GROUP: u8 = 0x1f;
+const E90_NAME: usize = 10;
+const E90_ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789()*+-,/|= ";
+
+pub(crate) const IC_E90: Facts = Facts {
+    model: "IC-E90",
+    numbers: 0..500,
+    letters: 6,
+    bands: &[(495_000, 999_990_000)],
+    size: 0x2d40,
+    read: &[0..0x2d40],
+    layout: &E90,
+    speech: Speech::Icom(&Cloned {
+        model: [0x25, 7, 0, 1],
+        parts: &[(0, 0x2d40, 32)],
+        ..cloned([0; 4], 0)
+    }),
+    also: &["IC-T90", "IC-T90A"],
+    ..IC_T7H
+};
+
+impl E90 {
+    fn row(number: usize) -> Range<usize> {
+        number * E90_ROW..(number + 1) * E90_ROW
+    }
+
+    fn mark(number: usize) -> usize {
+        E90_MARKS + number * 2
+    }
+
+    fn step(is_sixth: bool) -> u32 {
+        if is_sixth { 6250 } else { 5000 }
+    }
+}
+
+impl Layout for E90 {
+    fn places(&self, number: usize) -> Vec<Range<usize>> {
+        let mark = Self::mark(number);
+        vec![Self::row(number), mark..mark + 1]
+    }
+
+    fn channel(&self, memory: &[u8], number: usize) -> Option<Channel> {
+        let row = &memory[Self::row(number)];
+        let steps = u32::from_le_bytes([row[0], row[1], row[2], 0]);
+        let receive = Some(steps * Self::step(row[3] & 1 != 0)).filter(|f| *f > 0)?;
+        let far = u32::from(u16::from_le_bytes([row[5], row[6]])) * Self::step(row[3] & 8 != 0);
+        let turned = row[3] >> 6;
+        let sent = (row[9] & 3) << 4 | row[8] >> 4;
+        let (send_tone, receive_tone) = match row[4] & 7 {
+            1 => (Tone::at(1, sent), Tone::None),
+            2 => (Tone::at(1, row[9] >> 2), Tone::at(1, row[9] >> 2)),
+            3 => (
+                Tone::at(2 + (turned >> 1), row[7]),
+                Tone::at(2 + (turned & 1), row[7]),
+            ),
+            _ => (Tone::None, Tone::None),
+        };
+        let letters = row[E90_NAME..].iter();
+        let letters = letters.take_while(|l| (0x20..0x7f).contains(*l));
+        let name: String = letters.map(|l| char::from(*l)).collect();
+        let mark = memory[Self::mark(number)];
+        Some(Channel {
+            name: name.trim_end().into(),
+            receive,
+            send: match row[4] >> 5 & 3 {
+                1 => receive.checked_sub(far),
+                2 => receive.checked_add(far),
+                _ => Some(receive),
+            },
+            receive_tone,
+            send_tone,
+            wide: true,
+            scan: mark & (E90_PASSED | E90_FIRST) == 0,
+            ..Channel::default()
+        })
+    }
+
+    fn write(&self, memory: &mut [u8], number: usize, channel: Option<&Channel>) {
+        let at = Self::mark(number);
+        let Some(channel) = channel else {
+            memory[Self::row(number)].fill(0);
+            memory[at] = E90_HIDDEN | E90_NO_GROUP | memory[at] & E90_PASSED;
+            return;
+        };
+        memory[at] &= !E90_HIDDEN;
+        let passed = memory[at] & (E90_PASSED | E90_FIRST) != 0;
+        if channel.scan {
+            memory[at] &= !(E90_PASSED | E90_FIRST);
+        } else if !passed {
+            memory[at] |= E90_PASSED;
+        }
+        let row = &mut memory[Self::row(number)];
+        let receive = channel.receive;
+        let sixth = !receive.is_multiple_of(5000);
+        let steps = receive / Self::step(sixth);
+        row[..3].copy_from_slice(&steps.to_le_bytes()[..3]);
+        let send = channel.send.unwrap_or(receive);
+        let far = send.abs_diff(receive);
+        let far_sixth = !far.is_multiple_of(5000);
+        let far = (far / Self::step(far_sixth)) as u16;
+        row[5..7].copy_from_slice(&far.to_le_bytes());
+        let (kind, tone, turned) = C208::squelch(channel).unwrap_or((0, Tone::None, 0));
+        row[3] = row[3] & 0x36 | turned << 6 | u8::from(far_sixth) << 3 | u8::from(sixth);
+        let way = match send {
+            send if send < receive => 1,
+            send if send > receive => 2,
+            _ => 0,
+        };
+        row[4] = row[4] & 0x98 | way << 5 | kind;
+        match (kind, tone.place()) {
+            (1, Ok((_, place))) => {
+                row[8] = row[8] & 0x0f | place << 4;
+                row[9] = row[9] & 0xfc | place >> 4;
+            }
+            (2, Ok((_, place))) => row[9] = row[9] & 3 | place << 2,
+            (3, Ok((_, place))) => row[7] = place,
+            _ => {}
+        }
+        // The knob goes in steps of 5 kHz, or of 12.5 and 6.25 kHz where those do not lead.
+        let knob = usize::from(row[8] & 0x0f);
+        let fits = |step: &u32| *step > 0 && receive.is_multiple_of(*step);
+        if !P7_STEPS.get(knob).is_some_and(fits) {
+            let knob = P7::knob(receive);
+            row[8] = row[8] & 0xf0 | knob;
+        }
+        let to = &mut row[E90_NAME..];
+        to.fill(b' ');
+        for (to, letter) in to.iter_mut().zip(channel.name.bytes()) {
+            let letter = letter.to_ascii_uppercase();
+            if E90_ALPHABET.contains(&letter) {
+                *to = letter;
+            }
+        }
+    }
+
+    fn is_free(&self, memory: &[u8], number: usize) -> bool {
+        memory[Self::row(number)][..3] == [0; 3]
+    }
+
+    fn fits(&self, channel: &Channel) -> Result<(), String> {
+        let send = channel.send.unwrap_or(channel.receive);
+        let far = send.abs_diff(channel.receive);
+        let is_step = |f: u32| f.is_multiple_of(5000) || f.is_multiple_of(6250);
+        let far_sixth = !far.is_multiple_of(5000);
+        if !channel.wide {
+            return Err("The radio has no narrow channels".into());
+        }
+        if !is_step(channel.receive) || !is_step(far) || far / Self::step(far_sixth) > 0xffff {
+            return Err("The radio only has frequencies in steps of 5 and 6.25 kHz".into());
+        }
+        C208::squelch(channel).map(|_| ()).ok_or(SAME.into())
+    }
+
+    fn alphabet(&self) -> &'static [u8] {
+        E90_ALPHABET
     }
 }
 
@@ -1080,9 +1545,10 @@ mod tests {
             ..channel.clone()
         };
         let mut memory = vec![0xff; IC_208.size];
-        assert!(C208.fits(&code).is_ok());
-        C208.write(&mut memory, 500, Some(&code));
-        assert_eq!(C208.channel(&memory, 500), Some(code));
+        let Facts { layout, .. } = IC_208;
+        assert!(layout.fits(&code).is_ok());
+        layout.write(&mut memory, 500, Some(&code));
+        assert_eq!(layout.channel(&memory, 500), Some(code));
         assert_eq!(memory[499 * 16..499 * 16 + 5], [0, 0x5b, 0x02, 0, 120]);
 
         let mut memory = vec![0xff; IC_W32A.size];
@@ -1102,5 +1568,53 @@ mod tests {
         assert_eq!(memory[0x0e2f], NEEDED << 4 | BELOW << 2 | W32_PASSED);
         assert_eq!(memory[SCANNING[1]] & 0x80, 0);
         assert_eq!(W32.channel(&memory, 101), Some(high));
+    }
+
+    #[test]
+    fn rows_of_those_that_count_steps() {
+        let code = Channel {
+            name: "DB0XYZ".into(),
+            send_tone: Tone::Dcs(23, true),
+            receive_tone: Tone::Dcs(23, false),
+            ..channel()
+        };
+        let mut memory = vec![0xff; IC_P7.size];
+        assert!(P7.fits(&code).is_ok());
+        P7.write(&mut memory, 9, Some(&code));
+        assert_eq!(P7.channel(&memory, 9), Some(code.clone()));
+        let row = &memory[9 * P7_ROW..10 * P7_ROW];
+        assert_eq!(row[..8], [0x7c, 0x9c, 0x09, 0x1a, 0x40, 0x77, 0x1b, 0]);
+        assert_eq!(row[8..15], [0xe4, 0x22, 0, 0x50, 0, 0, 0xfe]);
+        assert_eq!(memory[P7_FREE + 1] & 2, 0);
+        assert_eq!(memory[P7_PASSED + 1] & 2, 2);
+        P7.write(&mut memory, 9, None);
+        assert!(P7.is_free(&memory, 9));
+        assert_eq!(memory[9 * P7_ROW..9 * P7_ROW + P7_NAME], P7_EMPTY);
+
+        let mut memory = vec![0; IC_E90.size];
+        assert!(E90.fits(&code).is_ok());
+        E90.write(&mut memory, 2, Some(&code));
+        assert_eq!(E90.channel(&memory, 2), Some(code.clone()));
+        assert_eq!(
+            memory[32..42],
+            [0x02, 0x5b, 0, 0x81, 0x23, 0x78, 0, 0, 5, 0]
+        );
+        E90.write(&mut memory, 2, None);
+        assert!(E90.is_free(&memory, 2));
+        assert_eq!(
+            memory[E90_MARKS + 4],
+            E90_HIDDEN | E90_NO_GROUP | E90_PASSED
+        );
+
+        let Facts { layout, size, .. } = ID_800;
+        let mut memory = vec![0; size];
+        let narrow = Channel {
+            name: "D-0(*1".into(),
+            wide: false,
+            ..code
+        };
+        layout.write(&mut memory, 1, Some(&narrow));
+        assert_eq!(layout.channel(&memory, 1), Some(narrow));
+        assert_eq!(memory[0x20 + 21], C208_NARROW);
     }
 }

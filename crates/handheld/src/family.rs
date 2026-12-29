@@ -170,6 +170,12 @@ families! {
     Ic2100 => icold::IC_2100,
     /// Icom IC-208H.
     Ic208 => icold::IC_208,
+    /// Icom IC-P7.
+    IcP7 => icold::IC_P7,
+    /// Icom ID-800H.
+    Id800 => icold::ID_800,
+    /// Icom IC-E90.
+    IcE90 => icold::IC_E90,
     /// Icom IC-V82.
     IcV82 => icom::IC_V82,
     /// Icom IC-U82.
