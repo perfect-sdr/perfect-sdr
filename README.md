@@ -463,6 +463,8 @@ These are also programmed over their cable, without another program:
 | For cars: Yaesu FTM-3200DR, FTM-3200DE, FTM-7250DR, FTM-7250DE | 199 |
 | Kenwood TH-D72A, TH-D72E, and for cars: TM-D710A, TM-D710E, TM-D710GA, TM-D710GE, TM-V71A, TM-V71E | 1000 |
 | Kenwood TH-F6A, TH-F7E | 400 |
+| Kenwood TH-D7A, TH-D7E, TH-G71A, TH-G71E, and for cars: TM-D700A, TM-D700E, TM-G707A, TM-G707E | 180 to 200 |
+| For cars: Kenwood TM-V7A, TM-V7E | 280 |
 | Kenwood TH-K2AT, TH-K2A, TH-K2E, TH-K2ET, and for cars: TM-271A, TM-271E, TM-281A, TM-281E, TM-471A, TM-471E | 50 to 100 |
 | For cars: Leixen VV-898, VV-898S, VV-898E, LUITON LT-898UV, Jetstream JT270M, JT270MH | 198 to 199 |
 | Retevis RB15, RB615 | 99 |

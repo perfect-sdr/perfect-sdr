@@ -82,6 +82,7 @@ mod image;
 mod jc8810;
 mod job;
 mod kenwood;
+mod kenwood_old;
 mod kguvd1p;
 mod kyd;
 mod leixen;

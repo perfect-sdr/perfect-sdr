@@ -11825,3 +11825,4 @@
 "Through the program flrig" = "flrig programı üzerinden"
 "An IC-7300 inside the app, to try everything" = "Uygulamanın içinde bir IC-7300, her şeyi denemek için"
 "The radio of a station that runs this app somewhere else" = "Bu uygulamanın başka yerde çalıştığı bir istasyonun telsizi"
+"The channels 1 to 140 are those of the 2 m band. Those from 141 on are those of the 70 cm band" = "1 ile 140 arasındaki kanallar 2 m bandına ait. 141 ve sonrası 70 cm bandına ait"

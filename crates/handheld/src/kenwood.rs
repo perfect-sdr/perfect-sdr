@@ -15,6 +15,7 @@ use std::time::Duration;
 use crate::channel::{Channel, Power, TONES, Tone};
 use crate::family::{Facts, Family, Layout, Named, Speech};
 use crate::job::Radio;
+use crate::kenwood_old::Old;
 use crate::port::Port;
 
 pub(crate) const ROW: usize = 96;
@@ -26,7 +27,7 @@ const SIZE: usize = 1000 * ROW;
 const SMALL: usize = 100;
 const SMALLEST: usize = 50;
 const OLDER: usize = 400;
-const CAPITALS: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-/";
+pub(crate) const CAPITALS: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-/";
 /// Tones that these do not have. Their list counts the others.
 const LEFT_OUT: [u16; 8] = [1598, 1655, 1713, 1773, 1835, 1899, 1966, 1995];
 /// The places of 5 and 6.25 kHz in the list of steps.
@@ -52,6 +53,19 @@ pub(crate) struct Lines {
     /// How many digits a frequency has, and the distance to the one to send on.
     widths: (usize, usize),
     has_narrow: bool,
+    /// The oldest ones, which have other lines.
+    pub(crate) old: Option<&'static Old>,
+}
+
+/// One of the oldest ones.
+pub(crate) const fn old(said: &'static str, old: &'static Old, letters: &'static [u8]) -> Lines {
+    Lines {
+        said,
+        letters,
+        has_narrow: false,
+        old: Some(old),
+        ..D710
+    }
 }
 
 /// Stands between the numbers of a channel and a frequency to send on that was asked for by itself.
@@ -97,6 +111,7 @@ const D710: Lines = Lines {
     letters: &[],
     widths: (10, 8),
     has_narrow: true,
+    old: None,
 };
 
 const V71: Lines = Lines {
@@ -295,8 +310,8 @@ pub(crate) fn row(numbers: &str, name: &str) -> [u8; ROW] {
 }
 
 impl Lines {
-    fn at(number: usize) -> usize {
-        number * ROW
+    fn at(&self, number: usize) -> usize {
+        number.saturating_sub(self.old.map_or(0, Old::first)) * ROW
     }
 
     /// A channel that is new: 12.5 kHz steps or less do not matter until a frequency is set.
@@ -316,12 +331,15 @@ impl Lines {
 
 impl Layout for Lines {
     fn places(&self, number: usize) -> Vec<Range<usize>> {
-        let at = Self::at(number);
+        let at = self.at(number);
         vec![at..at + ROW]
     }
 
     fn channel(&self, memory: &[u8], number: usize) -> Option<Channel> {
-        let row = &memory[Self::at(number)..][..ROW];
+        let row = &memory[self.at(number)..][..ROW];
+        if let Some(old) = self.old {
+            return old.channel(row);
+        }
         let (numbers, apart) = apart(text(&row[..NAME]));
         let numbers: Vec<&str> = numbers.split(',').collect();
         if numbers.len() < self.count {
@@ -368,11 +386,14 @@ impl Layout for Lines {
     }
 
     fn write(&self, memory: &mut [u8], number: usize, channel: Option<&Channel>) {
-        let at = Self::at(number);
+        let at = self.at(number);
         let Some(channel) = channel else {
             memory[at..at + ROW].fill(0);
             return;
         };
+        if let Some(old) = self.old {
+            return old.write(&mut memory[at..at + ROW], channel);
+        }
         let (old, _) = apart(text(&memory[at..at + NAME]));
         let mut numbers: Vec<String> = old.split(',').map(str::to_owned).collect();
         if numbers.len() < self.count {
@@ -438,10 +459,13 @@ impl Layout for Lines {
     }
 
     fn is_free(&self, memory: &[u8], number: usize) -> bool {
-        memory[Self::at(number)] == 0
+        memory[self.at(number)] == 0
     }
 
     fn knows(&self, tone: Tone) -> bool {
+        if let Some(old) = self.old {
+            return old.knows(tone);
+        }
         match tone {
             Tone::Ctcss(tone) => tones().any(|t| t == tone),
             Tone::Dcs(_, is_turned) => !is_turned,
@@ -478,6 +502,14 @@ impl Layout for Lines {
     fn alphabet(&self) -> &'static [u8] {
         self.letters
     }
+
+    fn takes(&self, number: usize, channel: &Channel) -> Result<(), String> {
+        self.old.map_or(Ok(()), |old| old.takes(number, channel))
+    }
+
+    fn behind(&self, receive: u32) -> usize {
+        self.old.map_or(0, |old| old.behind(receive))
+    }
 }
 
 pub(crate) const END: u8 = b'\r';
@@ -503,7 +535,11 @@ impl Talk {
     }
 
     /// The line that the radio answers. `None` if it stays silent.
-    fn ask(port: &mut Port, words: &str, patience: Duration) -> Result<Option<String>, String> {
+    pub(crate) fn ask(
+        port: &mut Port,
+        words: &str,
+        patience: Duration,
+    ) -> Result<Option<String>, String> {
         port.send(&[words.as_bytes(), &[END]].concat())?;
         let mut line = Vec::new();
         loop {
@@ -544,12 +580,16 @@ impl Radio for Talk {
             }
         }
         let said = said.ok_or(SILENT)?;
-        // A later one of the same kind has a letter more.
-        if !said.starts_with(self.how.said) {
+        // A later one of the same kind has a letter more. One with a digit more is another radio.
+        let is_like = |name: &str| {
+            let more = said.strip_prefix(name).and_then(|m| m.chars().next());
+            said.starts_with(name) && !more.is_some_and(|m| m.is_ascii_digit())
+        };
+        if !is_like(self.how.said) {
             let other = Family::ALL
                 .iter()
                 .map(|f| f.facts())
-                .find(|f| matches!(f.speech, Speech::Lines(how) if said.starts_with(how.said)));
+                .find(|f| matches!(f.speech, Speech::Lines(how) if is_like(how.said)));
             let kind = match other {
                 Some(facts) => format!("the kind \"{} {}\"", facts.maker, facts.model),
                 None => "its kind".into(),
@@ -565,6 +605,9 @@ impl Radio for Talk {
 
     fn piece(&mut self, port: &mut Port, address: usize, _: usize) -> Result<Vec<u8>, String> {
         let number = address / ROW;
+        if let Some(old) = self.how.old {
+            return old.piece(port, number);
+        }
         let digits = self.how.digits;
         let is_older = self.how.places.send.is_none();
         let silent = || format!("The radio went silent at channel {number}");
@@ -598,6 +641,9 @@ impl Radio for Talk {
 
     fn write(&mut self, port: &mut Port, address: usize, new: &[u8]) -> Result<(), String> {
         let number = address / ROW;
+        if let Some(old) = self.how.old {
+            return old.send(port, number, new);
+        }
         let digits = self.how.digits;
         let is_older = self.how.places.send.is_none();
         let refused = || format!("The radio did not take channel {number}");

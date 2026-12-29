@@ -12,8 +12,8 @@ use crate::family::{Family, Speech};
 use crate::image::Image;
 use crate::program::{Hears, Words, YES};
 use crate::{
-    alinco, at778, at5888, bj9900, btech, d9000, ft4, ft2800, icom, kenwood, leixen, lt725, m6,
-    program, rh5pro, th9800, uv17, uv17pro, uv88, uvk5, v6, wouxun, yaesu,
+    alinco, at778, at5888, bj9900, btech, d9000, ft4, ft2800, icom, kenwood, kenwood_old, leixen,
+    lt725, m6, program, rh5pro, th9800, uv17, uv17pro, uv88, uvk5, v6, wouxun, yaesu,
 };
 
 /// What goes wrong, once.
@@ -464,6 +464,71 @@ fn take_row(state: &mut State, at: usize, row: &[u8]) -> Take {
     Take::Keeps
 }
 
+/// What one of the oldest Kenwoods answers to a line. `None` if it goes silent.
+fn old_line(state: &mut State, old: &kenwood_old::Old, said: &str, line: &str) -> Option<String> {
+    let (word, rest) = line.split_once(' ').unwrap_or((line, ""));
+    match word {
+        "ID" => return Some(format!("ID {said}")),
+        "AI" => return Some(line.into()),
+        "MR" | "MW" | "MNA" => {}
+        _ => return Some(kenwood::WHAT.into()),
+    }
+    let begins = if word == "MNA" { 2 } else { 3 };
+    let mut parts = rest.splitn(begins + 1, ',');
+    let mut number = || parts.next().and_then(|p| p.trim().parse::<usize>().ok());
+    let band = number();
+    let kind = if word == "MNA" { Some(0) } else { number() };
+    let channel = number();
+    let rest = parts.next();
+    let count = state.image.memory.len() / kenwood::ROW;
+    let (Some(band), Some(kind), Some(channel)) = (band, kind, channel) else {
+        return Some(kenwood::WHAT.into());
+    };
+    let Some(place) = old.meant(band, channel, count) else {
+        return Some(kenwood::NO.into());
+    };
+    let at = place * kenwood::ROW;
+    let row = state.image.bytes(at..at + kenwood::ROW).to_vec();
+    let is_there = row[0] != 0;
+    let (numbers, name) = row.split_at(kenwood::NAME);
+    let (numbers, far) = kenwood::apart(kenwood::text(numbers));
+    let name = kenwood::text(name);
+    Some(match (word, kind, rest) {
+        ("MR", 0, None) if is_there => format!("{line},{numbers}"),
+        ("MR", 1, None) => match far {
+            Some(far) if is_there => format!("{line},{far},0"),
+            _ => kenwood::NO.into(),
+        },
+        ("MNA", _, None) if is_there => format!("{line},{name}"),
+        ("MNA", _, Some(letters)) => {
+            // A channel that is not there has no name either.
+            if is_there {
+                let new = kenwood::row("", letters);
+                state.image.put(at + kenwood::NAME, &new[kenwood::NAME..]);
+            }
+            line.into()
+        }
+        ("MW", 0, new) => {
+            let new = new.unwrap_or_default();
+            let name = if new.is_empty() { "" } else { name };
+            match take_row(state, at, &kenwood::row(new, name)) {
+                Take::Keeps => line.into(),
+                Take::Refuses => kenwood::NO.into(),
+                Take::GoesSilent => return None,
+            }
+        }
+        ("MW", 1, Some(far)) => {
+            let far = far.split(',').next().unwrap_or_default();
+            if is_there {
+                let numbers = format!("{numbers}{}{far}", kenwood::APART);
+                state.image.put(at, &kenwood::row(&numbers, name));
+            }
+            line.into()
+        }
+        _ => kenwood::NO.into(),
+    })
+}
+
 /// A Baofeng UV-17, which has its blocks in an order of its own.
 fn serve_mapped(
     mut stream: TcpStream,
@@ -581,6 +646,14 @@ fn serve_lines(
         let (word, rest) = line.split_once(' ').unwrap_or((&line, ""));
         is_silent &= word != "ID";
         if is_silent {
+            continue;
+        }
+        if let Some(old) = how.old {
+            let Some(answer) = old_line(&mut lock(), old, how.said, &line) else {
+                is_silent = true;
+                continue;
+            };
+            stream.write_all(&[answer.as_bytes(), &[kenwood::END]].concat())?;
             continue;
         }
         // The older ones say first whether they mean the channel or the frequency it sends on.

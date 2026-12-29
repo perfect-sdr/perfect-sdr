@@ -11825,3 +11825,4 @@
 "Through the program flrig" = "Über das Programm flrig"
 "An IC-7300 inside the app, to try everything" = "Ein IC-7300 in der App, um alles auszuprobieren"
 "The radio of a station that runs this app somewhere else" = "Das Funkgerät einer Station, auf der diese App woanders läuft"
+"The channels 1 to 140 are those of the 2 m band. Those from 141 on are those of the 70 cm band" = "Die Kanäle 1 bis 140 gehören zum 2-m-Band. Die ab 141 gehören zum 70-cm-Band"

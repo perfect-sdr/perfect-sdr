@@ -10,9 +10,9 @@ use crate::yaesu::Hand;
 use crate::{
     alinco, at778, at5888, bf888s, bft1, bft8, bj9900, btech, d9000, djg7, fd268, ft4, ft50, ft90,
     ft1500, ft2800, ft2900, ft7100, ft8000, ft8100, ft8800, h777v4, icold, icom, jc8810, kenwood,
-    kguvd1p, kyd, leixen, lt725, m6, ma1, program, puxing, r2, rb15, rh5pro, rt21, t18, tdh,
-    th9800, thuv3r, uv3r, uv5r, uv17, uv17pro, uv88, uv8000, uvb5, uvf8d, uvk5, v6, v8plus, vx,
-    vx1, vx7, vx8, vx150, wouxun, yaesu,
+    kenwood_old, kguvd1p, kyd, leixen, lt725, m6, ma1, program, puxing, r2, rb15, rh5pro, rt21,
+    t18, tdh, th9800, thuv3r, uv3r, uv5r, uv17, uv17pro, uv88, uv8000, uvb5, uvf8d, uvk5, v6,
+    v8plus, vx, vx1, vx7, vx8, vx150, wouxun, yaesu,
 };
 
 /// Makes the list of families, each with the place where its facts are.
@@ -381,6 +381,16 @@ families! {
     Tm281 => kenwood::TM281,
     /// Kenwood TM-471.
     Tm471 => kenwood::TM471,
+    /// Kenwood TH-G71.
+    ThG71 => kenwood_old::THG71,
+    /// Kenwood TH-D7 and TH-D7G.
+    ThD7 => kenwood_old::THD7,
+    /// Kenwood TM-D700.
+    TmD700 => kenwood_old::TMD700,
+    /// Kenwood TM-G707.
+    TmG707 => kenwood_old::TMG707,
+    /// Kenwood TM-V7.
+    TmV7 => kenwood_old::TMV7,
     /// Leixen VV-898 and LUITON LT-898UV.
     Vv898 => leixen::VV898,
     /// Jetstream JT270M.
