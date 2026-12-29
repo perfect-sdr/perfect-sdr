@@ -15,6 +15,7 @@ use base64::engine::general_purpose::STANDARD;
 use crate::at5888;
 use crate::channel::{Channel, Power};
 use crate::family::{Family, Named, Speech};
+use crate::kyd;
 use crate::leixen;
 use crate::ma1;
 use crate::puxing;
@@ -431,6 +432,13 @@ impl Image {
         let sister = Family::IcW32e.facts().size;
         if let Some((0, memory)) = file.split_last().filter(|(_, m)| m.len() == sister) {
             return Self::with_memory(Family::IcW32e, memory, None, 0x40)
+                .ok_or("This is no backup of a handheld radio that is known here".into());
+        }
+        // Older files of one end before its memory does.
+        if file.len() == kyd::SHORT && file[kyd::NAME..].starts_with(kyd::SAYS) {
+            let mut whole = file.to_vec();
+            whole.resize(Family::Nc630a.facts().size, 0xff);
+            return Self::with_memory(Family::Nc630a, &whole, None, 0x40)
                 .ok_or("This is no backup of a handheld radio that is known here".into());
         }
         let size = |f: &Family| kept(*f).iter().map(|p| p.len()).sum::<usize>();

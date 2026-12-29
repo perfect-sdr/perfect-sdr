@@ -479,6 +479,8 @@ These are also programmed over their cable, without another program:
 | Alinco DJ-G7T, DJ-G7E | 1000 |
 | Weierwei VEV-V8 Plus | 199 |
 | Weierwei VEV-V6 | 128 |
+| KSUN M6 | 80 |
+| KYD NC-630A, Plant-Tours MT-700 | 16 |
 | For cars: Luiton LT-725UV, Baojie BJ-218 (also Zastone, Hesenate), BJ-318 | 256 |
 | Alinco DJ-596, DJ-175, and for cars DR-135T, DR-235T, DR-435T, DR-03T, DR-06T, Jetstream JT220M | 100 |
 | Baofeng BF-T8, BF-U9, Arcshell AR-8, Retevis RB27 | 99 |

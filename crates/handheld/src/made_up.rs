@@ -12,7 +12,7 @@ use crate::family::{Family, Speech};
 use crate::image::Image;
 use crate::program::{Hears, Words, YES};
 use crate::{
-    alinco, at778, at5888, btech, ft4, ft2800, icom, kenwood, leixen, lt725, program, rh5pro,
+    alinco, at778, at5888, btech, ft4, ft2800, icom, kenwood, leixen, lt725, m6, program, rh5pro,
     th9800, uv17, uv17pro, uv88, uvk5, v6, wouxun, yaesu,
 };
 
@@ -230,6 +230,9 @@ pub fn image_of(family: Family) -> Image {
     if let Speech::Framed(hello) = &family.facts().speech {
         image = Image::empty(family, hello.says.to_vec());
     }
+    if let Speech::Summed = &family.facts().speech {
+        image = Image::empty(family, b"M6".to_vec());
+    }
     if let Speech::Paged = &family.facts().speech {
         image = Image::empty(family, v6::HELLO.to_vec());
     }
@@ -386,6 +389,7 @@ impl MadeUp {
                     Speech::Asked(how) => serve_asked(stream, &shared, how),
                     Speech::Luiton(_) => serve_luiton(stream, &shared),
                     Speech::Paged => serve_paged(stream, &shared),
+                    Speech::Summed => serve_summed(stream, &shared),
                     Speech::Mapped(how) => serve_mapped(stream, &shared, how),
                     Speech::Leixen(_) => serve_leixen(stream, &shared, &leixen::USUAL),
                     Speech::Framed(hello) => serve_leixen(stream, &shared, hello),
@@ -1197,6 +1201,51 @@ fn serve_paged(mut stream: TcpStream, state: &Mutex<State>) -> std::io::Result<(
                     Take::Keeps => stream.write_all(&[v6::YES])?,
                     Take::Refuses => stream.write_all(&[0x15])?,
                     Take::GoesSilent => is_open = false,
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// A KSUN M6, which must be told before it takes rows.
+fn serve_summed(mut stream: TcpStream, state: &Mutex<State>) -> std::io::Result<()> {
+    stream.set_nodelay(true)?;
+    let lock = || state.lock().unwrap_or_else(|e| e.into_inner());
+    let mut takes = false;
+    loop {
+        let mut said = vec![0; 1];
+        stream.read_exact(&mut said)?;
+        let more = match said[0] {
+            m6::WRITES => 2 + m6::PIECE + 1,
+            m6::READS => 3,
+            _ => 4,
+        };
+        said.resize(1 + more, 0);
+        stream.read_exact(&mut said[1..])?;
+        let sum = said.pop();
+        if lock().fault == Some(Fault::Off) || m6::summed(&said).last() != sum.as_ref() {
+            continue;
+        }
+        let at = || (usize::from(said[1]) << 8 | usize::from(said[2])).checked_sub(m6::FIRST);
+        match said[0] {
+            _ if said == m6::TAKE => {
+                takes = true;
+                stream.write_all(&[m6::YES])?;
+            }
+            _ if said == m6::LEAVE => takes = false,
+            // While it takes rows it gives none.
+            m6::READS if !takes => {
+                let Some(at) = at() else { continue };
+                let piece = lock().image.bytes(at..at + m6::PIECE).to_vec();
+                stream.write_all(&m6::summed(&[&said[..], &piece[..]].concat()))?;
+            }
+            m6::WRITES if takes => {
+                let Some(at) = at() else { continue };
+                match take_row(&mut lock(), at, &said[3..]) {
+                    Take::Keeps => stream.write_all(&[m6::YES])?,
+                    Take::Refuses => stream.write_all(&[0x15])?,
+                    Take::GoesSilent => takes = false,
                 }
             }
             _ => {}
