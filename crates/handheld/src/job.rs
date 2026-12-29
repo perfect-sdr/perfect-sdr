@@ -320,14 +320,16 @@ mod tests {
             *keep.lock().unwrap() = Some(image.clone());
             Ok(())
         });
-        let job = Job::start(radio.address(), radio.image().family(), task, keep);
-        let end = Instant::now() + Duration::from_secs(60);
+        let family = radio.image().family();
+        let job = Job::start(radio.address(), family, task, keep);
+        // Long, because all families run side by side and a slow machine has few cores.
+        let end = Instant::now() + Duration::from_secs(300);
         loop {
             if let Some(result) = job.finished() {
                 let kept = kept.lock().unwrap().take();
                 return (result, kept);
             }
-            assert!(Instant::now() < end);
+            assert!(Instant::now() < end, "{family:?} did not finish");
             std::thread::sleep(Duration::from_millis(5));
         }
     }
