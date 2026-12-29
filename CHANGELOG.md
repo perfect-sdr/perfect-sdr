@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.96.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.95.0...v0.96.0) (2026-12-29)
+
+
+### Features
+
+* **handheld:** program the TYT UVL-15W ([8f6257a](https://github.com/perfect-sdr/perfect-sdr/commit/8f6257a464ca8a0d7e1f895efbc85b64fbd24dc5))
+
 ## [0.95.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.94.0...v0.95.0) (2026-12-29)
 
 
