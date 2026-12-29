@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.80.1](https://github.com/perfect-sdr/perfect-sdr/compare/v0.80.0...v0.80.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* **rig:** let the radio hear the last command before the connection ends ([4e0e244](https://github.com/perfect-sdr/perfect-sdr/commit/4e0e24452cd3173a155cd2ed8f70e342a30c439b))
+
 ## [0.80.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.79.1...v0.80.0) (2026-12-29)
 
 
