@@ -256,6 +256,56 @@ const PROGRAMMED: &[(Family, &[&str])] = &[
     ),
     (Family::Rt24v, &["Retevis RT24V"]),
     (Family::Rb17p, &["Retevis RB17P"]),
+    (Family::UvK1, &["Quansheng UV-K1"]),
+    (Family::UvK5F4hwn, &["Quansheng UV-K5 F4HWN 4"]),
+    (
+        Family::UvK1F4hwn,
+        &["Quansheng UV-K1 F4HWN", "Quansheng UV-K5 V3 F4HWN"],
+    ),
+    (Family::UvK5Dondji, &["Quansheng UV-K5 V3 Dondji"]),
+    (Family::KgUv8d, &["Wouxun KG-UV8D"]),
+    (Family::KgUv8dPlus, &["Wouxun KG-UV8D Plus"]),
+    (Family::KgUv8e, &["Wouxun KG-UV8E"]),
+    (
+        Family::Kg935g,
+        &[
+            "Wouxun KG-935G",
+            "Wouxun KG-935G Plus",
+            "Wouxun KG-935H",
+            "Wouxun KG-UV8H",
+        ],
+    ),
+    (
+        Family::KgXs20g,
+        &["Wouxun KG-XS20G", "Wouxun KG-XS20G Plus", "Wouxun KG-XS20H"],
+    ),
+    (Family::KgWv50, &["Wouxun KG-WV50"]),
+    (Family::KgUv96g, &["Wouxun KG-UV96G"]),
+    (
+        Family::KgUv9d,
+        &[
+            "Wouxun KG-UV9D Plus",
+            "Wouxun KG-UV9K",
+            "Wouxun KG-UV9PX",
+            "Wouxun KG-UV9GX",
+            "Wouxun KG-UV9G Pro",
+        ],
+    ),
+    (
+        Family::KgUv980p,
+        &[
+            "Wouxun KG-UV980P",
+            "Wouxun KG-1000G",
+            "Wouxun KG-1000G Plus",
+        ],
+    ),
+    (
+        Family::KgUvd1p,
+        &["Wouxun KG-UVD1P", "Wouxun KG-UV2D", "Wouxun KG-UV3D"],
+    ),
+    (Family::KgUv6, &["Wouxun KG-UV6D", "Wouxun KG-UV6X"]),
+    (Family::Kg816, &["Wouxun KG-816", "Wouxun KG-818"]),
+    (Family::Kg805g, &["Wouxun KG-805G"]),
 ];
 
 /// What a radio has in its memory, if it can be read here.
@@ -298,7 +348,7 @@ struct Look {
     /// Width, height and how round the corners are.
     body: (f32, f32, f32),
     color: u32,
-    /// Height and width of the antenna.
+    /// Height and width of the antenna. Radios for the car have none.
     antenna: (f32, f32),
     /// How many knobs, and whether the antenna is on the right.
     knobs: usize,
@@ -613,6 +663,10 @@ const MODELS: &[(Look, &[&str])] = &[
             "Quansheng UV-K5 (99)",
             "Quansheng UV-K6",
             "Quansheng UV-K1",
+            "Quansheng UV-K1 F4HWN",
+            "Quansheng UV-K5 F4HWN 4",
+            "Quansheng UV-K5 V3 F4HWN",
+            "Quansheng UV-K5 V3 Dondji",
             "Quansheng TK-11",
             "Quansheng TG-UV2",
             "Retevis RA79",
@@ -746,6 +800,14 @@ const MODELS: &[(Look, &[&str])] = &[
             "Wouxun KG-UV9PX",
             "Wouxun KG-Q10H",
             "Wouxun KG-935G",
+            "Wouxun KG-935G Plus",
+            "Wouxun KG-935H",
+            "Wouxun KG-UV8H",
+            "Wouxun KG-WV50",
+            "Wouxun KG-UV96G",
+            "Wouxun KG-UV9K",
+            "Wouxun KG-UV9GX",
+            "Wouxun KG-UV9G Pro",
         ],
     ),
     (
@@ -763,6 +825,12 @@ const MODELS: &[(Look, &[&str])] = &[
         &[
             "Wouxun KG-UVD1P",
             "Wouxun KG-UV6D",
+            "Wouxun KG-UV6X",
+            "Wouxun KG-UV2D",
+            "Wouxun KG-UV3D",
+            "Wouxun KG-816",
+            "Wouxun KG-818",
+            "Wouxun KG-805G",
             "Puxing PX-777",
             "Puxing PX-888K",
             "Retevis RT1",
@@ -1071,6 +1139,25 @@ const MODELS: &[(Look, &[&str])] = &[
             "Alinco DJ-X100",
         ],
     ),
+    (
+        // For the car: no antenna on it.
+        Look {
+            body: (188.0, 112.0, 9.0),
+            color: 0x26282d,
+            antenna: (0.0, 0.0),
+            knobs: 0,
+            parts: &[Screen(58.0, Ink::Color), Keys(6, 1)],
+            ..PLAIN
+        },
+        &[
+            "Wouxun KG-UV980P",
+            "Wouxun KG-1000G",
+            "Wouxun KG-1000G Plus",
+            "Wouxun KG-XS20G",
+            "Wouxun KG-XS20G Plus",
+            "Wouxun KG-XS20H",
+        ],
+    ),
     (PLAIN, &[ANOTHER]),
 ];
 
@@ -1175,7 +1262,12 @@ pub fn drawing(kind: &str, high: u32) -> (usize, String) {
     let place = look_of(kind);
     let look = &MODELS[place].0;
     let (width, height, round) = look.body;
-    let (left, top) = (100.0 - width / 2.0, 544.0 - height);
+    let is_for_cars = look.antenna.0 == 0.0;
+    let top = match is_for_cars {
+        true => 280.0 - height / 2.0,
+        false => 544.0 - height,
+    };
+    let left = 100.0 - width / 2.0;
     let mut pen = Pen(String::new());
     let wide = high as f32 * 300.0 / 840.0;
     let _ = write!(
@@ -1195,31 +1287,33 @@ pub fn drawing(kind: &str, high: u32) -> (usize, String) {
         true => 200.0 - from_left,
         false => from_left,
     };
-    let mast = side(left + 24.0);
-    pen.block(
-        mast - thick / 2.0,
-        top - long,
-        thick,
-        long + 8.0,
-        thick / 2.0,
-        "url(#b)",
-        &edge,
-    );
-    pen.block(mast - 13.0, top - 20.0, 26.0, 26.0, 4.0, "url(#b)", &edge);
+    if !is_for_cars {
+        let mast = side(left + 24.0);
+        pen.block(
+            mast - thick / 2.0,
+            top - long,
+            thick,
+            long + 8.0,
+            thick / 2.0,
+            "url(#b)",
+            &edge,
+        );
+        pen.block(mast - 13.0, top - 20.0, 26.0, 26.0, 4.0, "url(#b)", &edge);
+        pen.block(
+            left - 6.0,
+            top + 56.0,
+            9.0,
+            62.0,
+            4.0,
+            &lit(look.color, 6),
+            &edge,
+        );
+    }
     for i in 0..look.knobs {
         let at = side(left + width - 26.0 - i as f32 * 32.0);
         let (w, h) = if i == 0 { (28.0, 24.0) } else { (20.0, 16.0) };
         pen.block(at - w / 2.0, top - h + 4.0, w, h, 5.0, "url(#b)", &edge);
     }
-    pen.block(
-        left - 6.0,
-        top + 56.0,
-        9.0,
-        62.0,
-        4.0,
-        &lit(look.color, 6),
-        &edge,
-    );
     pen.block(left, top, width, height, round, "url(#b)", &edge);
     if let Some(rim) = look.rim {
         pen.block(

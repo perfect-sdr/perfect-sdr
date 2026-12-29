@@ -21,6 +21,8 @@ const REST: Duration = Duration::from_millis(30);
 pub(crate) struct Words {
     /// The first word. If there are more, they are tried in turns.
     pub hello: &'static [&'static [u8]],
+    /// Whether it answers that with [`YES`]. If not, it says at once what it is.
+    pub agrees: bool,
     /// What follows, and what the radio says to it.
     pub steps: &'static [(&'static [u8], Hears)],
     /// What is in the name that the radio says, if it is one of these. Empty if it is not known what it says.
@@ -52,6 +54,7 @@ pub(crate) enum Hears {
 
 pub(crate) const USUAL: Words = Words {
     hello: &[b"PROGRAM"],
+    agrees: true,
     steps: &[(&[2], Hears::Name(8)), (&[YES], Hears::Word(&[YES]))],
     names: &[],
     gives: b'W',
@@ -137,7 +140,7 @@ impl Talk {
     fn begin(&self, port: &mut Port, hello: &[u8]) -> Result<Option<Vec<u8>>, String> {
         port.clear()?;
         self.say(port, hello)?;
-        if port.byte(PATIENCE)? != Some(YES) {
+        if self.words.agrees && port.byte(PATIENCE)? != Some(YES) {
             return Ok(None);
         }
         let mut name = Vec::new();
@@ -178,7 +181,8 @@ impl Radio for Talk {
         self.say(port, &[b'R', high, low, count as u8])?;
         let silent = || format!("The radio went silent at {address:04X}");
         let head = port.bytes(4, PATIENCE)?.ok_or_else(silent)?;
-        if head != [self.words.gives, high, low, count as u8] {
+        // Some old radios are not described well enough to know which of the two they say.
+        if !matches!(head[0], b'R' | b'W') || head[1..] != [high, low, count as u8] {
             return Err(format!(
                 "The radio answered something else at {address:04X}"
             ));

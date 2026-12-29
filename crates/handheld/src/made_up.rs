@@ -11,7 +11,7 @@ use crate::channel::{Channel, Tone};
 use crate::family::{Family, Speech};
 use crate::image::Image;
 use crate::program::{Hears, Words, YES};
-use crate::{program, uv17pro, uv88, uvk5};
+use crate::{program, uv17pro, uv88, uvk5, wouxun};
 
 /// What goes wrong, once.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -99,6 +99,10 @@ pub fn image_of(family: Family) -> Image {
             return image;
         }
         Family::UvK5 => b"k5_2.01.26",
+        Family::UvK1 => b"7.03.05",
+        Family::UvK5F4hwn => b"F4HWN v4.3",
+        Family::UvK1F4hwn => b"F4HWN v6.3.0",
+        Family::UvK5Dondji => b"Dondji 1.0",
         _ => &[1, 0x36, 1, 0x74, 4, 0, 5, 0x20, 2, 0, 2, 0x60, 0, 0, 0, 0],
     };
     let mut image = Image::empty(family, ident.into());
@@ -125,6 +129,23 @@ pub fn image_of(family: Family) -> Image {
         ident.push(uv88::END);
         image = Image::empty(family, ident);
         image.put(0x1160, &[0; 0x60]);
+    }
+    if let Speech::Wouxun(frames) = &family.facts().speech {
+        let mut ident = frames.name.to_vec();
+        ident.resize(if frames.place.is_some() { 16 } else { 74 }, 0);
+        image = Image::empty(family, ident.clone());
+        if let Some(place) = frames.place {
+            image.put(place, &ident);
+        }
+        for setting in family.settings() {
+            let first = setting.values.first().expect("it has some");
+            image
+                .set_setting(setting, first)
+                .expect("it is one of them");
+        }
+        for number in family.numbers() {
+            family.layout().write(&mut image.memory, number, None);
+        }
     }
     match family {
         Family::UvK5 => {
@@ -207,9 +228,10 @@ impl MadeUp {
             for stream in listener.incoming().flatten() {
                 let _ = match &family.facts().speech {
                     Speech::Uv5r(hello) => serve(stream, &shared, hello),
-                    Speech::UvK5 => serve_uvk5(stream, &shared),
+                    Speech::UvK5(_) => serve_uvk5(stream, &shared),
                     Speech::Uv17Pro(start) => serve_uv17pro(stream, &shared, start),
                     Speech::Uv88(word) => serve_uv88(stream, &shared, word),
+                    Speech::Wouxun(frames) => serve_wouxun(stream, &shared, frames),
                     Speech::Words(words) => serve_words(stream, &shared, words),
                 };
             }
@@ -307,7 +329,10 @@ fn serve_uvk5(mut stream: TcpStream, state: &Mutex<State>) -> std::io::Result<()
             _ if time.as_deref() != data.get(4..8) => continue,
             uvk5::READ => {
                 let count = usize::from(data[2]);
-                [&data[..4], state.image.bytes(at()..at() + count)].concat()
+                let end = state.image.family().facts().size;
+                let mut piece = state.image.bytes(at()..end.min(at() + count)).to_vec();
+                piece.resize(count, 0xff);
+                [&data[..4], &piece].concat()
             }
             uvk5::WRITE => match take_row(&mut state, at(), &data[8..]) {
                 Take::Keeps => data[..2].to_vec(),
@@ -462,6 +487,54 @@ fn serve_uv88(mut stream: TcpStream, state: &Mutex<State>, word: &[u8; 4]) -> st
     }
 }
 
+/// One of the newer radios of Wouxun.
+fn serve_wouxun(
+    mut stream: TcpStream,
+    state: &Mutex<State>,
+    frames: &wouxun::Frames,
+) -> std::io::Result<()> {
+    stream.set_nodelay(true)?;
+    let lock = || state.lock().unwrap_or_else(|e| e.into_inner());
+    let mut is_first = true;
+    loop {
+        let mut head = [0; 4];
+        stream.read_exact(&mut head)?;
+        let mut rest = vec![0; usize::from(head[3]) + 1];
+        stream.read_exact(&mut rest)?;
+        let bytes = frames.unwrap(&head, rest).expect("the sum is right");
+        if lock().fault == Some(Fault::Off) || head[0] != frames.start {
+            continue;
+        }
+        assert_eq!(head[2], wouxun::PROGRAM);
+        let at = || usize::from(bytes[0]) << 8 | usize::from(bytes[1]);
+        let answer = match head[1] {
+            wouxun::WHO if frames.place.is_none() => {
+                let mut answer = frames.wrap(wouxun::WHO, 0, lock().image.ident());
+                // The sum of its first answer is wrong.
+                if std::mem::take(&mut is_first) {
+                    *answer.last_mut().expect("it has a sum") ^= 5;
+                }
+                answer
+            }
+            wouxun::GIVE => {
+                let place = at()..at() + usize::from(bytes[2]);
+                let piece = lock().image.bytes(place).to_vec();
+                frames.wrap(wouxun::GIVE, 0, &[&bytes[..2], &piece].concat())
+            }
+            wouxun::TAKE => {
+                let taken = take_row(&mut lock(), at(), &bytes[2..]);
+                match taken {
+                    Take::Keeps => frames.wrap(wouxun::TAKE, 0, &bytes[..2]),
+                    Take::Refuses => frames.wrap(wouxun::TAKE, 0, &[0xff; 2]),
+                    Take::GoesSilent => continue,
+                }
+            }
+            _ => continue,
+        };
+        stream.write_all(&answer)?;
+    }
+}
+
 /// One of the many that only differ in their words.
 fn serve_words(mut stream: TcpStream, state: &Mutex<State>, words: &Words) -> std::io::Result<()> {
     stream.set_nodelay(true)?;
@@ -502,9 +575,13 @@ fn serve_words(mut stream: TcpStream, state: &Mutex<State>, words: &Words) -> st
                 };
                 if hello.by_ref().take(count).any(|h| heard.ends_with(h)) {
                     heard.clear();
-                    greeted = Some(0);
+                    greeted = Some(usize::from(!words.agrees));
                     reads = false;
-                    stream.write_all(&[YES])?;
+                    let answer = match words.agrees {
+                        true => vec![YES],
+                        false => lock().image.ident().to_vec(),
+                    };
+                    stream.write_all(&answer)?;
                 }
             }
             Some(step) if step < words.steps.len() => {

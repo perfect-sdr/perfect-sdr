@@ -17,7 +17,7 @@
 //! Each [`Family`] of radios has its facts in one place: where its channels and settings are, and how it talks over the
 //! cable. Most of the small ones talk in the same way, which is in `program.rs`, and have their channels in rows, which are
 //! described in a table for `table.rs`. A new model is then mostly a new table. The others have code of their own: `uv5r.rs`
-//! and `uv17pro.rs` for Baofeng, `uvk5.rs`, `uv88.rs`, `uvb5.rs` and `bft1.rs`.
+//! and `uv17pro.rs` for Baofeng, `uvk5.rs`, `uv88.rs`, `uvb5.rs`, `bft1.rs` and `wouxun.rs`.
 //!
 //! What is known about the protocols and memories comes from descriptions and from other programs. Only facts were taken,
 //! such as addresses, speeds and commands:
@@ -29,8 +29,9 @@
 //! - BF-888S, BF-T1, UV-B5: github.com/sergev/baoclone by Serge Vakulenko, KK6ABQ (BSD)
 //! - UV-17 Pro, UV-5RM, UV-5R Mini, BF-F8HP Pro, BF-K6 and their relatives: the descriptions in
 //!   github.com/ricktek954/newchirp and what CHIRP knows of them (both GPL), and github.com/MegaTheLEGEND/Open-UV5R-Mini
-//! - TIDRADIO TD-H3, TD-H8 and TD-H9, Radtel, TYT TH-UV88, and the small radios of Retevis and others: addresses, first words and speeds
-//!   from CHIRP, and the descriptions in github.com/ricktek954/newchirp
+//! - TIDRADIO TD-H3, TD-H8 and TD-H9, Radtel, TYT TH-UV88, Wouxun, and the small radios of Retevis and others:
+//!   addresses, first words and speeds from CHIRP, and the descriptions in github.com/ricktek954/newchirp
+//! - UV-K1 and the programs F4HWN and Dondji: the descriptions in github.com/ricktek954/newchirp and what CHIRP knows
 //!
 //! No code of CHIRP or NewChirp is in here, and none was translated.
 
@@ -48,6 +49,7 @@ mod h777v4;
 mod image;
 mod jc8810;
 mod job;
+mod kguvd1p;
 pub mod made_up;
 mod port;
 mod program;
@@ -62,6 +64,7 @@ mod uv5r;
 mod uv88;
 mod uvb5;
 mod uvk5;
+mod wouxun;
 
 pub use channel::{CODES, Channel, Power, TONES, Tone};
 pub use csv::{from_csv, to_csv};

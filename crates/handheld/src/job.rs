@@ -9,7 +9,7 @@ use std::time::Duration;
 use crate::family::{Family, Speech};
 use crate::image::Image;
 use crate::port::Port;
-use crate::{program, uv5r, uv17pro, uv88, uvk5};
+use crate::{program, uv5r, uv17pro, uv88, uvk5, wouxun};
 
 /// How often it goes on after something went wrong while writing.
 const ATTEMPTS: usize = 3;
@@ -43,9 +43,10 @@ impl Link {
         let mut port = Port::open(address, family.facts().baud)?;
         let mut radio: Box<dyn Radio> = match &family.facts().speech {
             Speech::Uv5r(hello) => Box::new(uv5r::Talk(hello)),
-            Speech::UvK5 => Box::new(uvk5::Talk),
+            Speech::UvK5(_) => Box::new(uvk5::Talk(family)),
             Speech::Uv17Pro(start) => Box::new(uv17pro::Talk::new(start)),
             Speech::Uv88(word) => Box::new(uv88::Talk::new(family, word)),
+            Speech::Wouxun(frames) => Box::new(wouxun::Talk::new(family, frames)),
             Speech::Words(words) => Box::new(program::Talk::new(family, words)),
         };
         let ident = radio.greet(&mut port)?;
@@ -70,7 +71,9 @@ impl Link {
         let pieces: Vec<usize> = pieces.flat_map(|r| r.step_by(facts.piece)).collect();
         for (number, address) in pieces.iter().enumerate() {
             let piece = self.radio.piece(&mut self.port, *address, facts.piece)?;
-            image.put(*address, &piece);
+            // The last one can go beyond the end.
+            let count = piece.len().min(facts.size - address);
+            image.put(*address, &piece[..count]);
             if !step(number + 1, pieces.len()) {
                 return Err("Stopped. Nothing was written".into());
             }
@@ -473,7 +476,8 @@ mod tests {
                         let own = family.facts().own;
                         let written = radio.written();
                         assert!(!written.iter().any(|a| own.iter().any(|o| o.contains(a))));
-                        let again = [Family::UvK5, Family::BfT1].contains(&family);
+                        let restarts = matches!(family.facts().speech, Speech::UvK5(_));
+                        let again = restarts || family == Family::BfT1;
                         assert_eq!(radio.restarts(), usize::from(again));
                     }
 
@@ -525,7 +529,7 @@ mod tests {
 
         // A program in the radio that nobody here knows is read, but not written.
         let known = made_up::image_of(Family::UvK5);
-        let mut strange = Image::empty(Family::UvK5, b"F4HWN v4.0".into());
+        let mut strange = Image::empty(Family::UvK5, b"F4HWN v5.0".into());
         strange.put(0, known.bytes(0..0x2000));
         let mut after = strange.clone();
         after.set_channel(1, None).unwrap();

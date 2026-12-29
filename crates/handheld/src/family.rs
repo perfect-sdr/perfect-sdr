@@ -7,8 +7,8 @@ use std::ops::Range;
 use crate::channel::{Channel, Tone};
 use crate::settings::Setting;
 use crate::{
-    bf888s, bft1, bft8, h777v4, jc8810, program, r2, rt21, t18, tdh, uv5r, uv17pro, uv88, uvb5,
-    uvk5,
+    bf888s, bft1, bft8, h777v4, jc8810, kguvd1p, program, r2, rt21, t18, tdh, uv5r, uv17pro, uv88,
+    uvb5, uvk5, wouxun,
 };
 
 /// Makes the list of families, each with the place where its facts are.
@@ -37,6 +37,14 @@ families! {
     Uv5r => uv5r::UV5R,
     /// Quansheng UV-K5 and UV-K6.
     UvK5 => uvk5::FACTS,
+    /// Quansheng UV-K1.
+    UvK1 => uvk5::UVK1,
+    /// Quansheng UV-K5 with the program F4HWN 4.
+    UvK5F4hwn => uvk5::F4HWN,
+    /// Quansheng UV-K1 or UV-K5 V3 with the program F4HWN 6 or 7.
+    UvK1F4hwn => uvk5::F4HWN_WIDE,
+    /// Quansheng UV-K5 V3 with the program Dondji.
+    UvK5Dondji => uvk5::DONDJI,
     /// Baofeng BF-888S.
     Bf888s => bf888s::FACTS,
     /// Baofeng BF-T1.
@@ -289,6 +297,32 @@ families! {
     Rt24v => r2::RT24V,
     /// Retevis RB17P.
     Rb17p => r2::RB17P,
+    /// Wouxun KG-UV8D.
+    KgUv8d => wouxun::UV8D,
+    /// Wouxun KG-UV8D Plus.
+    KgUv8dPlus => wouxun::UV8D_PLUS,
+    /// Wouxun KG-UV8E.
+    KgUv8e => wouxun::UV8E,
+    /// Wouxun KG-935G, KG-935G Plus, KG-935H and KG-UV8H.
+    Kg935g => wouxun::KG935G,
+    /// Wouxun KG-XS20G, KG-XS20G Plus and KG-XS20H.
+    KgXs20g => wouxun::XS20G,
+    /// Wouxun KG-WV50.
+    KgWv50 => wouxun::WV50,
+    /// Wouxun KG-UV96G.
+    KgUv96g => wouxun::UV96G,
+    /// Wouxun KG-UV9D Plus, KG-UV9K, KG-UV9PX, KG-UV9GX and KG-UV9G Pro.
+    KgUv9d => wouxun::UV9D,
+    /// Wouxun KG-UV980P, KG-1000G and KG-1000G Plus.
+    KgUv980p => wouxun::UV980P,
+    /// Wouxun KG-UVD1P, KG-UV2D and KG-UV3D.
+    KgUvd1p => kguvd1p::UVD1P,
+    /// Wouxun KG-UV6D and KG-UV6X.
+    KgUv6 => kguvd1p::UV6,
+    /// Wouxun KG-816 and KG-818.
+    Kg816 => kguvd1p::KG816,
+    /// Wouxun KG-805G.
+    Kg805g => kguvd1p::KG805G,
 }
 
 /// What a family has.
@@ -346,9 +380,11 @@ pub(crate) enum Named {
 pub(crate) enum Speech {
     /// With the first words that it may know, the most likely one first.
     Uv5r(&'static [&'static [u8; 7]]),
-    UvK5,
+    /// With how the versions begin whose memory is known.
+    UvK5(&'static [&'static str]),
     /// In frames, with the word that is its name.
     Uv88(&'static [u8; 4]),
+    Wouxun(wouxun::Frames),
     Uv17Pro(uv17pro::Start),
     Words(program::Words),
 }
@@ -369,6 +405,10 @@ pub(crate) trait Layout: Sync {
     /// Whether single channels can be left out of the scan.
     fn can_skip(&self) -> bool {
         true
+    }
+    /// The letters of its names. Empty if there are all.
+    fn alphabet(&self) -> &'static [u8] {
+        &[]
     }
     /// Bits of a channel in bytes that it shares with others.
     fn bits(&self, _: usize) -> Vec<(usize, u8)> {
@@ -476,6 +516,11 @@ impl Family {
     pub fn usual(self, name: &str) -> String {
         let fits = |c: &char| match self {
             Self::UvB5 => uvb5::LETTERS.contains(&(*c as u32 as u8)) && c.is_ascii(),
+            _ if !self.layout().alphabet().is_empty() => self
+                .layout()
+                .alphabet()
+                .iter()
+                .any(|a| char::from(*a) == *c),
             _ => c.is_ascii_graphic() || *c == ' ',
         };
         let name = match self {

@@ -162,7 +162,9 @@ impl Image {
     pub fn version(&self) -> String {
         match self.family {
             family if family.is_like_uv5r() => uv5r::version(&self.memory),
-            Family::UvK5 => String::from_utf8_lossy(&self.ident).into(),
+            family if matches!(family.facts().speech, Speech::UvK5(_)) => {
+                String::from_utf8_lossy(&self.ident).into()
+            }
             _ => String::new(),
         }
     }
@@ -176,8 +178,8 @@ impl Image {
 
     /// Whether it is certain what the memory means in the program that this radio has.
     pub(crate) fn may_be_written(&self) -> Result<(), String> {
-        match self.family {
-            Family::UvK5 if !uvk5::is_known(&self.version()) => Err(format!(
+        match self.family.facts().speech {
+            Speech::UvK5(known) if !uvk5::is_known(&self.version(), known) => Err(format!(
                 "The program {} in this radio is not known here, so it is only read. Nothing was written",
                 self.version()
             )),
@@ -512,10 +514,7 @@ mod tests {
                 continue;
             }
             let number = image.free(family.numbers().start, 1).unwrap();
-            let name = match family {
-                Family::UvK5 => "Repeater 7",
-                _ => &"AB 12-Z"[..family.letters().min(7)],
-            };
+            let name = family.usual("AB 12-Z7");
             let (receive, send, other) = match family.possible(438_800_000) {
                 Ok(()) => (438_800_000, 431_200_000, 445_000_000),
                 Err(_) => {
@@ -525,7 +524,7 @@ mod tests {
             };
             let is_turned = family.layout().knows(Tone::Dcs(23, true));
             let first = Channel {
-                name: name.into(),
+                name,
                 receive,
                 send: Some(send),
                 receive_tone: Tone::Dcs(23, is_turned),

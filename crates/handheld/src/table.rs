@@ -15,7 +15,10 @@ pub(crate) enum Digits {
     Decimal,
     /// A number, in steps of 10 Hz.
     Number,
-    /// The same in three bytes, counted from this many steps on.
+    /// The same two, the other way round.
+    DecimalFirst,
+    NumberFirst,
+    /// A number in three bytes, counted from this many steps on.
     Short(u32),
 }
 
@@ -28,12 +31,71 @@ pub(crate) enum Tones {
     Octal { code: u16, turned: u16 },
     /// Four digits for a tone, and a DCS code as in `Octal`.
     Mixed { code: u16, turned: u16 },
+    /// Like `Octal`, with one more bit for each tone.
+    Marked(Marks),
     /// The kind, and the place in the list of its kind. All codes are in it, or all but one.
     Listed { all: bool },
     /// A number of tenths of a Hz, or the place in the list of codes. All that are upside down come after the others.
     Counted,
     /// One byte that counts through some of the tones and then some of the codes.
     Few,
+}
+
+/// The bits that say what the number of a tone is.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) struct Marks {
+    pub code: u16,
+    pub turned: u16,
+    pub tone: u16,
+    /// Whether a code is a number of eight digits.
+    pub is_octal: bool,
+    /// Whether the high byte is the first one.
+    pub is_turned: bool,
+}
+
+impl Marks {
+    fn swap(self, bytes: [u8; 2]) -> [u8; 2] {
+        match self.is_turned {
+            true => [bytes[1], bytes[0]],
+            false => bytes,
+        }
+    }
+
+    fn read(self, bytes: [u8; 2]) -> Tone {
+        let word = u16::from_le_bytes(self.swap(bytes));
+        if word & self.code != self.code {
+            return match word & 0x3fff {
+                number @ 600..=3000 => Tone::Ctcss(number),
+                _ => Tone::None,
+            };
+        }
+        let number = word & 0x3ff;
+        let digits = [6, 3, 0].map(|bit| number >> bit & 7);
+        let code = match self.is_octal {
+            true => digits.into_iter().fold(0, |n, d| n * 10 + d),
+            false => number,
+        };
+        match word != 0xffff && CODES.contains(&code) {
+            true => Tone::Dcs(code, word & self.turned != 0),
+            false => Tone::None,
+        }
+    }
+
+    fn write(self, tone: Tone) -> [u8; 2] {
+        let word = match tone {
+            Tone::None => 0,
+            Tone::Ctcss(tone) => tone | self.tone,
+            Tone::Dcs(code, is_turned) => {
+                let digits = [code / 100, code / 10 % 10, code % 10];
+                let number = match self.is_octal {
+                    true => digits.into_iter().fold(0, |n, d| n << 3 | d),
+                    false => code,
+                };
+                number | self.code | if is_turned { self.turned } else { 0 }
+            }
+        };
+        self.swap(word.to_le_bytes())
+    }
 }
 
 /// The tones and codes that [`Tones::Few`] leaves out.
@@ -60,6 +122,10 @@ pub(crate) enum Flag {
     Bit(usize, u8, bool),
     /// One bit for each channel, from this address on, the lowest one first. Then what it is for yes.
     Map(usize, bool),
+    /// Yes if any of these bits in this byte of the row is set, and what is written for yes.
+    Any(usize, u8, u8),
+    /// One byte for each channel, from this address on: what is written for yes and for no, and what is read as no.
+    Byte(usize, u8, u8, Option<u8>),
 }
 
 #[derive(Clone, Copy)]
@@ -91,12 +157,20 @@ pub(crate) struct Table {
     pub used: Flag,
     /// Whether it may send there.
     pub sends: Flag,
+    /// Whether the radio shows the name.
+    pub named: Flag,
+    /// Whether it sends in another band.
+    pub splits: Flag,
     pub names: Names,
     pub letters: usize,
+    /// The letters that it counts through. Empty if they are written as everywhere.
+    pub alphabet: &'static [u8],
     /// What the rest of a short name is filled with.
     pub pad: u8,
     /// What a new channel begins with. Fewer bytes than it has are repeated.
     pub fresh: &'static [u8],
+    /// What an empty place is filled with.
+    pub erased: u8,
     /// Each byte of the frequency to send on, if it only listens.
     pub silent: u8,
     /// Whether it is the same as the one that is heard instead, because `sends` says enough.
@@ -123,10 +197,14 @@ pub(crate) const USUAL: Table = Table {
     scan: Flag::None,
     used: Flag::None,
     sends: Flag::None,
+    named: Flag::None,
+    splits: Flag::None,
     names: Names::None,
     letters: 0,
+    alphabet: &[],
     pad: 0xff,
     fresh: &[0],
+    erased: 0xff,
     silent: 0xff,
     repeats: false,
     no_tone: [0xff; 2],
@@ -144,9 +222,12 @@ impl Digits {
     fn read(self, bytes: &[u8]) -> Option<u32> {
         let mut four = [0; 4];
         four[..bytes.len()].copy_from_slice(bytes);
+        if matches!(self, Self::DecimalFirst | Self::NumberFirst) {
+            four.reverse();
+        }
         match self {
-            Self::Decimal => read_frequency(&four),
-            Self::Number => {
+            Self::Decimal | Self::DecimalFirst => read_frequency(&four),
+            Self::Number | Self::NumberFirst => {
                 let number = u32::from_le_bytes(four);
                 number.checked_mul(10).filter(|n| *n > 0)
             }
@@ -161,7 +242,9 @@ impl Digits {
         let mut four = write_frequency(frequency);
         match self {
             Self::Decimal => {}
+            Self::DecimalFirst => four.reverse(),
             Self::Number => four = (frequency / 10).to_le_bytes(),
+            Self::NumberFirst => four = (frequency / 10).to_be_bytes(),
             Self::Short(from) => four = (frequency / 10).saturating_sub(from).to_le_bytes(),
         }
         four
@@ -189,6 +272,7 @@ impl Tones {
                 (kind @ 2..=3, Some(code)) if all => Tone::Dcs(*code, kind == 3),
                 (kind, _) => Tone::at(kind, bytes[1]),
             },
+            Self::Marked(marks) => marks.read([bytes[0], bytes[1]]),
             Self::Counted => Tone::read(word),
             Self::Few => match usize::from(bytes[0]) {
                 0 | 0xff => Tone::None,
@@ -223,6 +307,7 @@ impl Tones {
     pub(crate) fn write(self, tone: Tone) -> Option<[u8; 2]> {
         let word = match (self, tone) {
             (_, Tone::None) => return None,
+            (Self::Marked(marks), tone) => return Some(marks.write(tone)),
             (Self::Counted, tone) => tone.write(),
             (Self::Listed { all: true }, Tone::Dcs(code, is_turned)) => {
                 let place = CODES.iter().position(|c| *c == code)?;
@@ -272,18 +357,36 @@ impl Table {
         let place = number - self.first;
         let bit = (place % 8) as u8;
         match flag {
-            Flag::None => None,
+            Flag::None | Flag::Any(..) | Flag::Byte(..) => None,
             Flag::Bit(byte, bit, yes) => Some((self.row(number) + byte, 1 << bit, yes)),
             Flag::Map(start, yes) => Some((start + place / 8, 1 << bit, yes)),
         }
     }
 
     fn is(&self, memory: &[u8], flag: Flag, number: usize) -> Option<bool> {
+        match flag {
+            Flag::Any(byte, mask, _) => return Some(memory[self.row(number) + byte] & mask != 0),
+            Flag::Byte(start, _, _, no) => {
+                let byte = memory[start + number - self.first];
+                return no.map(|no| byte != no);
+            }
+            _ => {}
+        }
         let (address, bit, yes) = self.bit(flag, number)?;
         Some((memory[address] & bit != 0) == yes)
     }
 
     fn set(&self, memory: &mut [u8], flag: Flag, number: usize, value: bool) {
+        match flag {
+            Flag::Any(byte, mask, yes) if self.is(memory, flag, number) != Some(value) => {
+                let byte = &mut memory[self.row(number) + byte];
+                *byte = *byte & !mask | if value { yes } else { 0 };
+            }
+            Flag::Byte(start, yes, no, _) => {
+                memory[start + number - self.first] = if value { yes } else { no };
+            }
+            _ => {}
+        }
         if let Some((address, bit, yes)) = self.bit(flag, number) {
             memory[address] &= !bit;
             if value == yes {
@@ -299,6 +402,21 @@ impl Table {
             Names::Inside(byte) => self.row(number) + byte,
         };
         Some(start..start + self.letters)
+    }
+
+    /// Whether the radio says that there is something. Not all have such a sign, or keep to it.
+    fn is_used(&self, memory: &[u8], number: usize) -> bool {
+        match self.used {
+            Flag::Byte(..) => self.is(memory, self.used, number) != Some(false),
+            _ => true,
+        }
+    }
+
+    fn letter(&self, byte: u8) -> Option<u8> {
+        match self.alphabet {
+            [] => Some(byte).filter(|b| (32..127).contains(b)),
+            letters => letters.get(usize::from(byte)).copied(),
+        }
     }
 
     /// The bits of the power, where they begin.
@@ -320,25 +438,35 @@ impl Layout for Table {
     fn bits(&self, number: usize) -> Vec<(usize, u8)> {
         let flags = [self.narrow, self.scan, self.used].into_iter();
         let shared = flags.filter(|f| matches!(f, Flag::Map(..)));
-        shared
+        let mut bits: Vec<_> = shared
             .filter_map(|f| self.bit(f, number))
             .map(|(address, bit, _)| (address, bit))
-            .collect()
+            .collect();
+        if let Flag::Byte(start, ..) = self.used {
+            bits.push((start + number - self.first, 0xff));
+        }
+        bits
     }
 
     fn channel(&self, memory: &[u8], number: usize) -> Option<Channel> {
+        if !self.is_used(memory, number) {
+            return None;
+        }
         let row = &memory[self.row(number)..][..self.step];
         let width = self.digits.width();
         let receive = self.digits.read(&row[self.receive..][..width])?;
         let name = self.name(number).map(|place| {
-            let letters = memory[place].iter();
-            let letters = letters.take_while(|b| (32..127).contains(*b));
-            letters.map(|b| char::from(*b)).collect::<String>()
+            let letters = memory[place].iter().map_while(|b| self.letter(*b));
+            letters.map(char::from).collect::<String>()
         });
         let (byte, bit, powers) = self.power;
         let power = usize::from(row[byte] >> bit & self.power_bits());
         Some(Channel {
-            name: name.unwrap_or_default().trim_end().into(),
+            name: name
+                .filter(|_| self.is(memory, self.named, number) != Some(false))
+                .unwrap_or_default()
+                .trim_end()
+                .into(),
             receive,
             send: self
                 .digits
@@ -363,9 +491,9 @@ impl Layout for Table {
         let row = &mut memory[place..][..self.step - self.keeps];
         let width = self.digits.width();
         let Some(channel) = channel else {
-            row.fill(0xff);
+            row.fill(self.erased);
             if let Some(place) = self.name(number) {
-                memory[place].fill(0xff);
+                memory[place].fill(self.erased);
             }
             return;
         };
@@ -403,7 +531,7 @@ impl Layout for Table {
             }
         }
         let (byte, bit, powers) = self.power;
-        if let Some(power) = powers.iter().position(|p| *p == channel.power)
+        if let Some(power) = powers.iter().rposition(|p| *p == channel.power)
             && (old.is_none() || old_one.power != channel.power)
         {
             row[byte] = row[byte] & !(self.power_bits() << bit) | (power as u8) << bit;
@@ -411,20 +539,31 @@ impl Layout for Table {
         self.set(memory, self.narrow, number, !channel.wide);
         self.set(memory, self.scan, number, channel.scan);
         self.set(memory, self.sends, number, channel.send.is_some());
+        if old.is_none() || old_one.send != channel.send {
+            let far = channel.send.map_or(0, |s| s.abs_diff(channel.receive));
+            self.set(memory, self.splits, number, far > 70_000_000);
+        }
         if old.is_none_or(|o| o.name != channel.name)
             && let Some(place) = self.name(number)
         {
             let name = &mut memory[place];
             name.fill(self.pad);
             for (to, letter) in name.iter_mut().zip(channel.name.bytes()) {
-                *to = letter;
+                let place = self.alphabet.iter().position(|a| *a == letter);
+                *to = place.map_or(letter, |place| place as u8);
             }
+            self.set(memory, self.named, number, !channel.name.is_empty());
         }
     }
 
     fn is_free(&self, memory: &[u8], number: usize) -> bool {
         let row = &memory[self.row(number) + self.receive..][..self.digits.width()];
-        row.iter().all(|b| *b == 0) || row.iter().all(|b| *b == 0xff)
+        let is_empty = row.iter().all(|b| *b == 0) || row.iter().all(|b| *b == 0xff);
+        is_empty || !self.is_used(memory, number)
+    }
+
+    fn alphabet(&self) -> &'static [u8] {
+        self.alphabet
     }
 
     fn knows(&self, tone: Tone) -> bool {
@@ -475,5 +614,9 @@ impl Layout for Two {
 
     fn can_skip(&self) -> bool {
         self.0.can_skip()
+    }
+
+    fn alphabet(&self) -> &'static [u8] {
+        self.0.alphabet
     }
 }

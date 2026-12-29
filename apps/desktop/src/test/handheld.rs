@@ -488,6 +488,7 @@ fn programs_radios_of_other_families(cx: &mut TestAppContext) {
     let mut app = Running::start(cx, Device::Computer);
     let kinds = [
         ("Quansheng UV-K5 (8)", Family::UvK5, 200),
+        ("Quansheng UV-K1 F4HWN", Family::UvK1F4hwn, 1024),
         ("Baofeng BF-888S", Family::Bf888s, 16),
         ("Baofeng BF-T1", Family::BfT1, 20),
         ("Baofeng UV-B6", Family::UvB5, 99),
@@ -500,6 +501,8 @@ fn programs_radios_of_other_families(cx: &mut TestAppContext) {
         ("Retevis H777 V4", Family::H777v4, 16),
         ("Radtel RT-470", Family::Rt470, 256),
         ("TYT TH-UV88", Family::ThUv88, 200),
+        ("Wouxun KG-UV9D Plus", Family::KgUv9d, 999),
+        ("Wouxun KG-1000G", Family::KgUv980p, 999),
     ];
     let mut backups = Vec::new();
     for (kind, family, last) in kinds {
@@ -520,8 +523,12 @@ fn programs_radios_of_other_families(cx: &mut TestAppContext) {
             "action": "set_channel", "number": last, "name": "Home", "receive_hz": 433_600_000, "send_tone": "88.5",
         });
         app.call("handheld", change);
-        let setting = json!({"action": "set_setting", "setting": "Radio squelch", "value": "5"});
-        app.call("handheld", setting);
+        // Not all of them have it.
+        if family.settings().iter().any(|s| s.name == "Radio squelch") {
+            let setting =
+                json!({"action": "set_setting", "setting": "Radio squelch", "value": "5"});
+            app.call("handheld", setting);
+        }
         // Every part of its page is drawn.
         app.look(|s| {
             s.show(Screen::Handhelds);

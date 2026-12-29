@@ -51,8 +51,14 @@ pub(crate) const FACTS: Facts = Facts {
     baud: 38400,
     piece: 0x80,
     block: ROW,
-    layout: &Memory,
-    speech: Speech::UvK5,
+    layout: &Memory {
+        kind: Kind::Usual,
+        flags: FLAGS,
+        names: NAMES,
+        letters: NAME,
+    },
+    // Those of the maker, and two others that people put in.
+    speech: Speech::UvK5(&["2.", "3.", "4.", "OEFW-", "EGZUMER"]),
     has_middle: true,
     has_small_letters: true,
     also: &["RA79", "TK-6", "UV-K5 egzumer"],
@@ -60,12 +66,71 @@ pub(crate) const FACTS: Facts = Facts {
     is_fixed: false,
 };
 
-/// Programs whose memory is known to be like this: those of the maker, and two others that people put in.
-pub(crate) fn is_known(version: &str) -> bool {
+/// The one after it, with the program of the maker.
+pub(crate) const UVK1: Facts = Facts {
+    model: "UV-K1",
+    // Its settings are not known.
+    own: &[0x0e40..0x0f50, 0x1bd0..0x2000],
+    settings: &[],
+    speech: Speech::UvK5(&["7.03."]),
+    also: &[],
+    ..FACTS
+};
+
+/// The free program of Armel, F4HWN, which went on from the one of egzumer.
+pub(crate) const F4HWN: Facts = Facts {
+    model: "UV-K5 F4HWN 4",
+    bands: &[(18_000_000, 1_300_000_000)],
+    own: &[0x0e40..0x0f50, 0x1bd0..0x2000],
+    settings: &[],
+    layout: &Memory {
+        kind: Kind::EightPowers,
+        flags: FLAGS,
+        names: NAMES,
+        letters: NAME,
+    },
+    speech: Speech::UvK5(&["F4HWN v4."]),
+    also: &[],
+    ..FACTS
+};
+
+/// Later it got 1024 channels, in the UV-K1 and the third UV-K5.
+pub(crate) const F4HWN_WIDE: Facts = Facts {
+    model: "UV-K1 F4HWN",
+    numbers: 1..1025,
+    size: 0xb190,
+    read: &[0..0xb190],
+    // Its settings, and the adjustment.
+    own: &[0x8800..0xb190],
+    block: 0x80,
+    layout: &Memory {
+        kind: Kind::Wide,
+        flags: 0x8000,
+        names: 0x4000,
+        letters: NAME,
+    },
+    speech: Speech::UvK5(&["F4HWN v6.3.", "F4HWN v7.0."]),
+    ..F4HWN
+};
+
+/// Dondji by BG8ADW is made from that.
+pub(crate) const DONDJI: Facts = Facts {
+    model: "UV-K5 Dondji",
+    letters: 15,
+    layout: &Memory {
+        kind: Kind::Wide,
+        flags: 0x8000,
+        names: 0x4000,
+        letters: 15,
+    },
+    speech: Speech::UvK5(&["BD1AHN", "Dondji"]),
+    ..F4HWN_WIDE
+};
+
+/// Whether the memory of this program is known to be like one of these.
+pub(crate) fn is_known(version: &str, known: &[&str]) -> bool {
     let version = version.trim_start_matches("k5_");
-    ["2.", "3.", "4.", "OEFW-", "EGZUMER"]
-        .iter()
-        .any(|v| version.starts_with(v))
+    known.iter().any(|v| version.starts_with(v))
 }
 
 /// Airplanes speak in AM here.
@@ -96,30 +161,107 @@ const NARROW: u8 = 1 << 1;
 const LISTS: u8 = 0xc0;
 const FIRST_LIST: u8 = 0x80;
 
-pub(crate) struct Memory;
+/// How a program writes its channels.
+#[derive(Clone, Copy, PartialEq)]
+enum Kind {
+    Usual,
+    /// With eight powers and three lists for scanning.
+    EightPowers,
+    /// The same, but with a whole byte for the list.
+    Wide,
+}
+
+impl Kind {
+    fn power(self, byte: u8) -> Power {
+        match (self, byte >> 2) {
+            (Self::Usual, power) => match power & 3 {
+                0 => Power::Low,
+                1 => Power::Middle,
+                _ => Power::High,
+            },
+            // The first one is what the person has set, the next five are low.
+            (_, power) => match power & 7 {
+                0..=5 => Power::Low,
+                6 => Power::Middle,
+                _ => Power::High,
+            },
+        }
+    }
+
+    /// The bits of it, and what they are for this power.
+    fn power_bits(self, power: Power) -> (u8, u8) {
+        let place = match (self, power) {
+            (Self::Usual, Power::Low) => 0,
+            (Self::Usual, Power::Middle) => 1,
+            (Self::Usual, Power::High) => 2,
+            // As much as the low power of the maker's program.
+            (_, Power::Low) => 5,
+            (_, Power::Middle) => 6,
+            (_, Power::High) => 7,
+        };
+        match self {
+            Self::Usual => (0b1100, place << 2),
+            _ => (0b1_1100, place << 2),
+        }
+    }
+
+    /// The bits for scanning in the last byte of the flags, and what they are for the first list.
+    fn lists(self) -> (u8, u8) {
+        match self {
+            Self::Usual => (LISTS, FIRST_LIST),
+            Self::EightPowers => (0xe0, 0x20),
+            Self::Wide => (0xff, 1),
+        }
+    }
+
+    /// Bytes of flags.
+    fn width(self) -> usize {
+        if self == Self::Wide { 2 } else { 1 }
+    }
+}
+
+pub(crate) struct Memory {
+    kind: Kind,
+    flags: usize,
+    names: usize,
+    letters: usize,
+}
+
+impl Memory {
+    fn flags(&self, number: usize) -> Range<usize> {
+        let start = self.flags + (number - 1) * self.kind.width();
+        start..start + self.kind.width()
+    }
+
+    fn name(&self, number: usize) -> Range<usize> {
+        let start = self.names + (number - 1) * ROW;
+        start..start + ROW
+    }
+}
 
 impl Layout for Memory {
     fn places(&self, number: usize) -> Vec<Range<usize>> {
         let place = number - 1;
         vec![
             place * ROW..(place + 1) * ROW,
-            FLAGS + place..FLAGS + place + 1,
-            NAMES + place * ROW..NAMES + (place + 1) * ROW,
+            self.flags(number),
+            self.name(number),
         ]
     }
 
     fn channel(&self, memory: &[u8], number: usize) -> Option<Channel> {
         let place = number - 1;
-        let flags = memory[FLAGS + place];
+        let flags = &memory[self.flags(number)];
+        let (lists, _) = self.kind.lists();
         let row = &memory[place * ROW..][..ROW];
         let word = |at: usize| u32::from_le_bytes([row[at], row[at + 1], row[at + 2], row[at + 3]]);
         let receive = word(0).checked_mul(10)?;
         // Some programs also listen where the maker's does not.
-        if flags == 0xff || !(1_000_000..=1_300_000_000).contains(&receive) {
+        if flags[0] == 0xff || !(1_000_000..=1_300_000_000).contains(&receive) {
             return None;
         }
         let offset = word(4).saturating_mul(10);
-        let name = memory[NAMES + place * ROW..][..NAME].iter();
+        let name = memory[self.name(number)][..self.letters].iter();
         let name: String = name
             .take_while(|b| (32..127).contains(*b))
             .map(|b| char::from(*b))
@@ -136,13 +278,9 @@ impl Layout for Memory {
             },
             receive_tone: Tone::at(row[KINDS] & 15, row[CODES]),
             send_tone: Tone::at(row[KINDS] >> 4, row[CODES + 1]),
-            power: match kind >> 2 & 3 {
-                0 => Power::Low,
-                1 => Power::Middle,
-                _ => Power::High,
-            },
+            power: self.kind.power(kind),
             wide: kind & NARROW == 0,
-            scan: flags & LISTS != 0,
+            scan: flags[flags.len() - 1] & lists != 0,
         })
     }
 
@@ -192,32 +330,37 @@ impl Layout for Memory {
         row[CODES] = receive_place;
         row[CODES + 1] = send_place;
         row[KINDS] = send_kind << 4 | receive_kind;
-        let power = match channel.power {
-            Power::Low => 0,
-            Power::Middle => 1,
-            Power::High => 2,
-        };
-        row[POWER] = row[POWER] & !0b1110 | power << 2 | if channel.wide { 0 } else { NARROW };
+        row[POWER] = row[POWER] & !NARROW | if channel.wide { 0 } else { NARROW };
+        // There may be more powers than are told apart here.
+        if old.as_ref().is_none_or(|o| o.power != channel.power) {
+            let (bits, power) = self.kind.power_bits(channel.power);
+            row[POWER] = row[POWER] & !bits | power;
+        }
 
-        let flags = &mut memory[FLAGS + place];
+        let flags = &mut memory[self.flags(number)];
         if old.is_none() {
-            *flags = 0;
+            flags.fill(0);
         }
         let band = BANDS.iter().rposition(|b| *b <= channel.receive);
-        *flags = *flags & 0xf0 | band.unwrap_or(0) as u8;
-        if (*flags & LISTS != 0) != channel.scan {
-            *flags = *flags & !LISTS | if channel.scan { FIRST_LIST } else { 0 };
+        // Older programs only use three of these bits as well.
+        let bits = if self.kind == Kind::Usual { 0xf0 } else { 0xf8 };
+        flags[0] = flags[0] & bits | band.unwrap_or(0) as u8;
+        let (lists, first) = self.kind.lists();
+        let last = &mut flags[self.kind.width() - 1];
+        if (*last & lists != 0) != channel.scan {
+            *last = *last & !lists | if channel.scan { first } else { 0 };
         }
         if old.is_none_or(|o| o.name != channel.name) {
-            let place = &mut memory[NAMES + place * ROW..][..ROW];
+            let place = &mut memory[self.name(number)];
             place.fill(0);
-            let name = Family::UvK5.usual(&channel.name);
-            place[..name.len()].copy_from_slice(name.as_bytes());
+            for (to, letter) in place[..self.letters].iter_mut().zip(channel.name.bytes()) {
+                *to = letter;
+            }
         }
     }
 
     fn is_free(&self, memory: &[u8], number: usize) -> bool {
-        memory[FLAGS + number - 1] == 0xff
+        memory[self.flags(number).start] == 0xff
     }
 }
 
@@ -239,6 +382,8 @@ const LONGEST: usize = 0x100;
 
 const TRIES: usize = 4;
 const PATIENCE: Duration = Duration::from_millis(1500);
+/// Later ones keep their memory in a chip that has to be emptied first.
+const LONG_PATIENCE: Duration = Duration::from_secs(6);
 
 fn mix(bytes: &mut [u8]) {
     for (byte, with) in bytes.iter_mut().zip(MIX.iter().cycle()) {
@@ -273,7 +418,7 @@ pub(crate) fn unwrap(mut inner: Vec<u8>) -> Option<(u16, Vec<u8>)> {
     Some((word(0)?, data.into()))
 }
 
-pub(crate) struct Talk;
+pub(crate) struct Talk(pub Family);
 
 impl Talk {
     /// Asks and waits for the answer with this number. Radios also send messages that nobody asked for.
@@ -284,12 +429,18 @@ impl Talk {
         answer: u16,
     ) -> Result<Option<Vec<u8>>, String> {
         port.send(&wrap(number, data))?;
+        let mut patience = if number == WRITE {
+            LONG_PATIENCE
+        } else {
+            PATIENCE
+        };
         // So many bytes that are no answer are more than chatter.
         let mut before = 0;
         for _ in 0..0x400 {
-            let Some(byte) = port.byte(PATIENCE)? else {
+            let Some(byte) = port.byte(patience)? else {
                 return Ok(None);
             };
+            patience = PATIENCE;
             if [before, byte] != HEAD {
                 before = byte;
                 continue;
@@ -333,7 +484,20 @@ impl Radio for Talk {
                 );
             }
             let version = answer[..16].iter().take_while(|b| (32..127).contains(*b));
-            return Ok(version.copied().collect());
+            let version: Vec<u8> = version.copied().collect();
+            let text = String::from_utf8_lossy(&version);
+            let knows = |family: &Family| match family.facts().speech {
+                Speech::UvK5(known) => is_known(&text, known),
+                _ => false,
+            };
+            let right = Family::ALL.iter().find(|f| knows(f));
+            return match right {
+                Some(right) if *right != self.0 => Err(format!(
+                    "The program {text} in this radio belongs to a {}. Choose what it is in its details",
+                    right.model()
+                )),
+                _ => Ok(version),
+            };
         }
         Err(SILENT.into())
     }
@@ -403,7 +567,7 @@ mod tests {
             wide: true,
             ..Default::default()
         };
-        Memory.write(&mut memory, 3, Some(&channel));
+        FACTS.layout.write(&mut memory, 3, Some(&channel));
         // 11827500 is 0x00b4792c.
         let row = [
             0x2c, 0x79, 0xb4, 0, 0x2c, 0x79, 0xb4, 0, 0, 0, 0, 0x12, 8, 0, 1, 0,
@@ -411,13 +575,13 @@ mod tests {
         assert_eq!(memory[0x20..0x30], row, "AM, and nowhere to send");
         assert_eq!(memory[FLAGS + 2], 0x81);
         assert_eq!(&memory[NAMES + 0x20..][..6], b"Tower\0");
-        assert_eq!(Memory.channel(&memory, 3), Some(channel.clone()));
+        assert_eq!(FACTS.layout.channel(&memory, 3), Some(channel.clone()));
 
         channel.receive = 438_800_000;
         channel.send = Some(431_200_000);
         channel.send_tone = Tone::Ctcss(1230);
         channel.power = Power::Low;
-        Memory.write(&mut memory, 3, Some(&channel));
+        FACTS.layout.write(&mut memory, 3, Some(&channel));
         assert_eq!(memory[0x20 + KINDS..][..3], [0x10, 0x02, 0]);
         assert_eq!(memory[0x20 + CODES + 1], 18);
         assert_eq!(memory[FLAGS + 2], 0x85);
@@ -425,12 +589,15 @@ mod tests {
         memory[0x20 + POWER] |= 0x10;
         memory[FLAGS + 2] |= 0x50;
         channel.name = "RPT".into();
-        Memory.write(&mut memory, 3, Some(&channel));
+        FACTS.layout.write(&mut memory, 3, Some(&channel));
         assert_eq!((memory[0x20 + POWER], memory[FLAGS + 2]), (0x10, 0xd5));
     }
 
     #[test]
     fn programs() {
+        let Speech::UvK5(usual) = &FACTS.speech else {
+            panic!("it talks like itself");
+        };
         for known in [
             "k5_2.01.26",
             "2.01.31",
@@ -438,10 +605,10 @@ mod tests {
             "4.00.01",
             "EGZUMER v0.22",
         ] {
-            assert!(is_known(known), "{known}");
+            assert!(is_known(known, usual), "{known}");
         }
-        for unknown in ["", "F4HWN v4.0", "hello"] {
-            assert!(!is_known(unknown), "{unknown}");
+        for unknown in ["", "F4HWN v4.0", "7.03.01", "hello"] {
+            assert!(!is_known(unknown, usual), "{unknown}");
         }
     }
 }

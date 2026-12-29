@@ -421,8 +421,13 @@ These are also programmed over their cable, without another program:
 | Radtel RT-900, RT-910, RT-920, Bajeton BJ7800, Talkpod A36plus | 512 to 999 |
 | Radioddity GA-510, GS-5B, TIDRADIO TD-H6, Retevis RA85, RA685, Abbree AR-F5, SenhaiX 8800, Cignus XTR-5, Anysecu AC-580 | 128 |
 | TYT TH-UV88, TH-UV98, Retevis RT85, RA89, P2, P62, Explorer QRZ-1 | 200 |
+| Wouxun KG-UV8D, KG-UV8D Plus, KG-UV8E, KG-UV8H, KG-UV9D Plus, KG-UV9K, KG-UV9PX, KG-UV9GX, KG-UV9G Pro, KG-935G, KG-935G Plus, KG-935H, KG-WV50, for cars KG-XS20G, KG-XS20G Plus, KG-XS20H, KG-UV980P, KG-1000G, KG-1000G Plus | 999 |
+| Wouxun KG-UV96G | 400 |
+| Wouxun KG-UVD1P, KG-UV2D, KG-UV3D, KG-UV6D, KG-UV6X, KG-805G, KG-816, KG-818 | 128 to 199 |
 | Radioddity R2, Retevis RT24, RT24V, H777S | 6 to 16 |
-| Quansheng UV-K5, UV-K5 (8), UV-K5 (99), UV-K6, Retevis RA79, MaxTalker TK-6 | 200 |
+| Quansheng UV-K5, UV-K5 (8), UV-K5 (99), UV-K6, UV-K1, Retevis RA79, MaxTalker TK-6 | 200 |
+| Quansheng UV-K5 with the program F4HWN 4 | 200 |
+| Quansheng UV-K1 and UV-K5 V3 with the program F4HWN 6.3 or 7.0, or Dondji | 1024 |
 | Baofeng UV-B5, UV-B6 | 99 |
 | Baofeng BF-888S, BF-M4, BF-1901, BF-1904, BF-1909, BF-V8A, BF-T20, W31E, Retevis H777, H777 Plus, H777 V4 | 16 |
 | Baofeng MP31 | 38 |
