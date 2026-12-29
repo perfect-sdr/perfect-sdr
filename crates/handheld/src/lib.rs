@@ -17,8 +17,8 @@
 //! Each [`Family`] of radios has its facts in one place: where its channels and settings are, and how it talks over the
 //! cable. Most of the small ones talk in the same way, which is in `program.rs`, and have their channels in rows, which are
 //! described in a table for `table.rs`. A new model is then mostly a new table. The others have code of their own: `uv5r.rs`
-//! and `uv17pro.rs` for Baofeng, `uvk5.rs`, `uv88.rs`, `uvb5.rs`, `bft1.rs`, `wouxun.rs`, `rh5pro.rs`, `ft4.rs`
-//! and `icom.rs`.
+//! and `uv17pro.rs` for Baofeng, `uvk5.rs`, `uv88.rs`, `uvb5.rs`, `bft1.rs`, `wouxun.rs`, `rh5pro.rs`, `ft4.rs`,
+//! `icom.rs` and `btech.rs`.
 //!
 //! What is known about the protocols and memories comes from descriptions and from other programs. Only facts were taken,
 //! such as addresses, speeds and commands:
@@ -34,7 +34,8 @@
 //!   addresses, first words and speeds from CHIRP, and the descriptions in github.com/ricktek954/newchirp
 //! - 5RH Pro and UV-5RM Pro: the description in github.com/ricktek954/newchirp
 //! - Yaesu FT-4X, FT-4V, FT-65 and FT-25: addresses and commands from CHIRP
-//! - Icom IC-V80, IC-T70, IC-V86, IC-V82 and IC-U82: frames, addresses and bits from CHIRP
+//! - Icom IC-V80, IC-T70, IC-T10, IC-V86, IC-V82 and IC-U82: frames, addresses and bits from CHIRP
+//! - BTECH UV-2501, UV-25X2, QYT KT8900 and those built alike: first words, answers and addresses from CHIRP
 //! - UV-K1 and the programs F4HWN and Dondji: the descriptions in github.com/ricktek954/newchirp and what CHIRP knows
 //!
 //! No code of CHIRP or NewChirp is in here, and none was translated.
@@ -45,6 +46,7 @@
 mod bf888s;
 mod bft1;
 mod bft8;
+mod btech;
 mod channel;
 mod csv;
 pub mod doppler;

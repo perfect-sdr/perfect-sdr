@@ -9,7 +9,7 @@ use std::time::Duration;
 use crate::family::{Family, Speech};
 use crate::image::Image;
 use crate::port::Port;
-use crate::{ft4, icom, program, rh5pro, uv5r, uv17pro, uv88, uvk5, wouxun};
+use crate::{btech, ft4, icom, program, rh5pro, uv5r, uv17pro, uv88, uvk5, wouxun};
 
 /// How often it goes on after something went wrong while writing.
 const ATTEMPTS: usize = 3;
@@ -49,6 +49,7 @@ impl Link {
             Speech::Seeded(other) => Box::new(rh5pro::Talk::new(family.facts().baud, *other)),
             Speech::Echoed(name) => Box::new(ft4::Talk::new(name)),
             Speech::Icom(how) => Box::new(icom::Talk::new(family, how)),
+            Speech::Mobile(how) => Box::new(btech::Talk::new(family, how)),
             Speech::Wouxun(frames) => Box::new(wouxun::Talk::new(family, frames)),
             Speech::Words(words) => Box::new(program::Talk::new(family, words)),
         };

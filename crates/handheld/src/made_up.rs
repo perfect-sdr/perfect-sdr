@@ -11,7 +11,7 @@ use crate::channel::{Channel, Tone};
 use crate::family::{Family, Speech};
 use crate::image::Image;
 use crate::program::{Hears, Words, YES};
-use crate::{ft4, icom, program, rh5pro, uv17pro, uv88, uvk5, wouxun};
+use crate::{btech, ft4, icom, program, rh5pro, uv17pro, uv88, uvk5, wouxun};
 
 /// What goes wrong, once.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -164,6 +164,12 @@ pub fn image_of(family: Family) -> Image {
             family.layout().write(&mut image.memory, number, None);
         }
     }
+    if let Speech::Mobile(how) = &family.facts().speech {
+        let mut ident = [&[btech::YES][..], how.names[0]].concat();
+        ident.resize(btech::IDENT, 0);
+        image = Image::empty(family, ident);
+        image.put(0x3f70, how.names[0]);
+    }
     if let Speech::Wouxun(frames) = &family.facts().speech {
         let mut ident = frames.name.to_vec();
         ident.resize(if frames.place.is_some() { 16 } else { 74 }, 0);
@@ -268,6 +274,7 @@ impl MadeUp {
                     Speech::Seeded(_) => serve_seeded(stream, &shared),
                     Speech::Echoed(_) => serve_echoed(stream, &shared),
                     Speech::Icom(how) => serve_icom(stream, &shared, how),
+                    Speech::Mobile(how) => serve_mobile(stream, &shared, how),
                     Speech::Wouxun(frames) => serve_wouxun(stream, &shared, frames),
                     Speech::Words(words) => serve_words(stream, &shared, words),
                 };
@@ -700,6 +707,60 @@ fn serve_icom(
                 stream.write_all(&answer(icom::TAKEN, &[u8::from(!is_whole)]))?;
             }
             _ => {}
+        }
+    }
+}
+
+/// A radio for the car of BTECH or QYT.
+fn serve_mobile(
+    mut stream: TcpStream,
+    state: &Mutex<State>,
+    how: &btech::Mobile,
+) -> std::io::Result<()> {
+    stream.set_nodelay(true)?;
+    let lock = || state.lock().unwrap_or_else(|e| e.into_inner());
+    let take = |count: usize, stream: &mut TcpStream| {
+        let mut bytes = vec![0; count];
+        stream.read_exact(&mut bytes)?;
+        std::io::Result::Ok(bytes)
+    };
+    loop {
+        let mut first = take(1, &mut stream)?[0];
+        let mut kind = 0;
+        if first == btech::YES {
+            kind = take(1, &mut stream)?[0];
+            // The end of the last time, and then the first word.
+            if kind == how.hello[0] {
+                first = kind;
+            }
+        }
+        if lock().fault == Some(Fault::Off) {
+            continue;
+        }
+        if first == how.hello[0] {
+            if take(7, &mut stream)? == how.hello[1..] {
+                let ident = lock().image.ident().to_vec();
+                stream.write_all(&ident)?;
+            }
+            continue;
+        }
+        if kind != btech::GIVE && kind != btech::TAKE {
+            continue;
+        }
+        let head = take(3, &mut stream)?;
+        let at = usize::from(head[0]) << 8 | usize::from(head[1]);
+        let count = usize::from(head[2]);
+        if kind == btech::GIVE {
+            let piece = lock().image.bytes(at..at + count).to_vec();
+            stream.write_all(&[&[btech::YES, btech::TAKE][..], &head, &piece].concat())?;
+        } else {
+            let row = take(count, &mut stream)?;
+            let taken = take_row(&mut lock(), at, &row);
+            match taken {
+                Take::Keeps => stream.write_all(&[btech::YES])?,
+                Take::Refuses => stream.write_all(b"NN")?,
+                Take::GoesSilent => {}
+            }
         }
     }
 }

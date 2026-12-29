@@ -14,17 +14,18 @@ use crate::station::Station;
 pub const TOOL: Tool = tool(
     "handheld",
     false,
-    "The handheld radios the person owns, and programming them over their cable, without CHIRP: \
-     most radios of Baofeng, TIDRADIO TD-H3 and TD-H8, Quansheng UV-K5, Radtel RT-470 and RT-900, TYT TH-UV88, Wouxun, \
-     Yaesu FT-4X and FT-65, Icom IC-V80 and IC-T70, the small ones of Retevis and radios of the same kinds; set kind \
-     before reading. numbers are the channels it has. list shows them with what is in each one, and everything else is about the chosen radio: choose_radio takes another one. \
-     change_radio writes down label, code, serial, place and so on. read fetches its memory and saves a backup. \
-     set_channel, delete_channel, set_setting, add_satellite and import only change the copy in the app, undo forgets \
-     that; write puts the changes into the radio after another backup, and checks them. restore writes a whole backup. \
-     Only write or restore if the person asked for it and is beside the radio. Reading and writing take up to a minute: \
-     ask again until busy is null, then look at problem. add_satellite makes a row of channels with the Doppler shift for \
-     receiving and sending; next_pass says which channel fits when, in UTC, and passes are the ones that can be \
-     chosen. guide shows the person outside which channel to switch to, and says it aloud.",
+    "The handheld radios the person owns, and programming them over their cable, without CHIRP: most radios of \
+     Baofeng, TIDRADIO TD-H3 and TD-H8, Quansheng UV-K5, Radtel RT-470 and RT-900, TYT TH-UV88, Wouxun, Yaesu FT-4X \
+     and FT-65, Icom IC-V80 and IC-T70, BTECH and QYT for the car, the small ones of Retevis and radios of the same \
+     kinds; set kind before reading. numbers are the channels it has. list shows them with what is in each one, and \
+     everything else is about the chosen radio: choose_radio takes another one. change_radio writes down label, code, \
+     serial, place and so on. read fetches its memory and saves a backup. set_channel, delete_channel, set_setting, \
+     add_satellite and import only change the copy in the app, undo forgets that; write puts the changes into the \
+     radio after another backup, and checks them. restore writes a whole backup. Only write or restore if the person \
+     asked for it and is beside the radio. Reading and writing take up to a minute: ask again until busy is null, \
+     then look at problem. add_satellite makes a row of channels with the Doppler shift for receiving and sending; \
+     next_pass says which channel fits when, in UTC, and passes are the ones that can be chosen. guide shows the \
+     person outside which channel to switch to, and says it aloud.",
     &[
         (
             "action",

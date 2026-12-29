@@ -367,6 +367,17 @@ impl Image {
     /// From older programs that did not write down which radio it is.
     fn without_name(file: &[u8]) -> Result<Self, String> {
         let size = |f: &Family| kept(*f).iter().map(|p| p.len()).sum::<usize>();
+        // Those for the car keep what they are in their memory.
+        let named = Family::ALL.iter().find(|f| match &f.facts().speech {
+            Speech::Mobile(how) => {
+                let name = file.get(0x3f70..0x3f76).unwrap_or_default();
+                size(f) == file.len() && how.names.iter().any(|n| name.starts_with(n))
+            }
+            _ => false,
+        });
+        if let Some(image) = named.and_then(|f| Self::with_memory(*f, file, None, 0x40)) {
+            return Ok(image);
+        }
         let sizes = [Family::Bf888s, Family::BfT1].into_iter();
         let families = [Family::Uv5r]
             .into_iter()

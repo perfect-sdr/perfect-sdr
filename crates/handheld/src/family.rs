@@ -7,8 +7,8 @@ use std::ops::Range;
 use crate::channel::{Channel, Tone};
 use crate::settings::Setting;
 use crate::{
-    bf888s, bft1, bft8, ft4, h777v4, icom, jc8810, kguvd1p, program, r2, rh5pro, rt21, t18, tdh,
-    uv5r, uv17pro, uv88, uvb5, uvk5, wouxun,
+    bf888s, bft1, bft8, btech, ft4, h777v4, icom, jc8810, kguvd1p, program, r2, rh5pro, rt21, t18,
+    tdh, uv5r, uv17pro, uv88, uvb5, uvk5, wouxun,
 };
 
 /// Makes the list of families, each with the place where its facts are.
@@ -117,10 +117,40 @@ families! {
     IcT70 => icom::IC_T70,
     /// Icom IC-V86.
     IcV86 => icom::IC_V86,
+    /// Icom IC-T10.
+    IcT10 => icom::IC_T10,
     /// Icom IC-V82.
     IcV82 => icom::IC_V82,
     /// Icom IC-U82.
     IcU82 => icom::IC_U82,
+    /// BTECH UV-2501 and UV-5001.
+    Uv2501 => btech::UV2501,
+    /// BTECH UV-2501+220.
+    Uv2501220 => btech::UV2501_220,
+    /// WACCOM MINI-8900.
+    Mini8900 => btech::MINI8900,
+    /// QYT KT-UV980.
+    KtUv980 => btech::KTUV980,
+    /// QYT KT8900 and those built alike.
+    Kt8900 => btech::KT8900,
+    /// QYT KT8900R.
+    Kt8900r => btech::KT8900R,
+    /// BTECH UV-25X2 and UV-50X2.
+    Uv25x2 => btech::UV25X2,
+    /// BTECH UV-25X4.
+    Uv25x4 => btech::UV25X4,
+    /// QYT KT7900D.
+    Kt7900d => btech::KT7900D,
+    /// QYT KT8900D.
+    Kt8900d => btech::KT8900D,
+    /// QYT KT5800 and KT980 Plus.
+    Kt5800 => btech::KT5800,
+    /// QYT KT-8R.
+    Kt8r => btech::KT8R,
+    /// QYT KT-WP12 and Anysecu WP-9900.
+    KtWp12 => btech::KTWP12,
+    /// QYT KT-5000.
+    Kt5000 => btech::KT5000,
     /// Baofeng BF-F8HP Pro.
     BfF8hpPro => uv17pro::BFF8HP_PRO,
     /// Baofeng BF-K6.
@@ -415,6 +445,8 @@ pub(crate) enum Speech {
     Seeded(u32),
     /// Over one wire, so that everything comes back. With how what it says about itself begins.
     Echoed(&'static [u8]),
+    /// For the car, with the word that begins and what it may answer.
+    Mobile(&'static btech::Mobile),
     /// Gives and takes its whole memory in one go.
     Icom(&'static icom::Cloned),
     Uv17Pro(uv17pro::Start),

@@ -491,6 +491,31 @@ const V86: Sheet = Sheet {
     ..V80
 };
 
+const T10: Sheet = Sheet {
+    start: 0x240,
+    name: (8, 6),
+    tone: Bits(14, 0, 6),
+    heard: Bits(15, 0, 6),
+    code: Bits(16, 0, 7),
+    turned: Bits(19, 4, 2),
+    squelch: Bits(19, 0, 4),
+    squelches: USUAL,
+    way: Bits(18, 2, 2),
+    narrow: Bits(18, 5, 1),
+    power: Bits(20, 0, 2),
+    powers: THREE_POWERS,
+    sends: NO_BITS,
+    pace: Bits(17, 0, 4),
+    unused: Marks::Map(0x60),
+    passed: Marks::Map(0x40),
+    passed_too: Marks::Map(0x20),
+    fresh: &[
+        0x90, 0xf0, 0xb3, 0x08, 0x90, 0xf0, 0xb3, 0x08, 32, 32, 32, 32, 32, 32, 8, 8, 0, 0, 0, 0,
+        0, 0, 0, 0,
+    ],
+    ..V86
+};
+
 const V82: Sheet = Sheet {
     step: 24,
     tuned: Tuned::Steps(Bits(21, 7, 1), 1, false),
@@ -587,6 +612,24 @@ pub(crate) const IC_V86: Facts = Facts {
         model: [0x40, 0x66, 0, 1],
         last: b"Icom Inc.AC",
         parts: &[(0, 5504, 32)],
+        asks_twice: false,
+        is_fast: false,
+    }),
+    ..IC_V80
+};
+
+pub(crate) const IC_T10: Facts = Facts {
+    model: "IC-T10",
+    letters: 6,
+    bands: &[(136_000_000, 174_000_000), (400_000_000, 479_000_000)],
+    can_only_listen: false,
+    size: 5888,
+    read: &[0..5888],
+    layout: &T10,
+    speech: Speech::Icom(&Cloned {
+        model: [0x43, 0x28, 0, 1],
+        last: b"Icom Inc.B8",
+        parts: &[(0, 5888, 32)],
         asks_twice: false,
         is_fast: false,
     }),
