@@ -16,6 +16,7 @@ use crate::at5888;
 use crate::channel::{Channel, Power};
 use crate::family::{Family, Named, Speech};
 use crate::fd268;
+use crate::ft7100;
 use crate::kyd;
 use crate::leixen;
 use crate::ma1;
@@ -517,6 +518,7 @@ impl Image {
             Family::Fd460uh,
             Family::Bj9900,
             Family::Vx1,
+            Family::Ft7100,
         ]
         .into_iter();
         // Two have files of the same length. Only the later one keeps something at this place.
@@ -547,6 +549,7 @@ impl Image {
             Family::Px777 => puxing::is_px777(file),
             Family::Ip620 => kyd::is_ip620(file),
             Family::Vx1 => vx1::is_vx1(file),
+            Family::Ft7100 => ft7100::is_ft7100(file),
             Family::Fd268a => fd268::is_fd268a(file),
             Family::Fd268b => fd268::is_fd268b(file),
             Family::Fd460uh => fd268::is_fd460uh(file),

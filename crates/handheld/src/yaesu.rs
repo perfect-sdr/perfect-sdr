@@ -44,6 +44,9 @@ pub(crate) enum Parts {
     Paced(&'static [usize]),
     /// Everything in one go, with nothing that says what it is. What takes it says this byte at the end.
     Whole(u8),
+    /// A line that says what it is and so many bytes more, then the memory so many bytes at once. Each piece is
+    /// answered, and the last one twice. A file only has the memory.
+    Named(usize, usize),
     /// Everything in one go, and nothing is answered. It takes every byte alone, with a pause, over a cable that
     /// gives back what is said, and a yes at the end.
     Silent,
@@ -549,7 +552,7 @@ impl Copied {
     pub(crate) fn is_apart(&self) -> bool {
         matches!(
             self.parts,
-            Parts::Apart(..) | Parts::Framed | Parts::Whole(_)
+            Parts::Apart(..) | Parts::Framed | Parts::Whole(_) | Parts::Named(..)
         )
     }
 
@@ -561,6 +564,7 @@ impl Copied {
     pub(crate) fn around(&self) -> (usize, usize) {
         match self.parts {
             Parts::Apart(head, _) => (head, 1),
+            Parts::Named(more, _) => (self.model.len() + more, 0),
             _ => (0, 0),
         }
     }
@@ -581,6 +585,16 @@ impl Copied {
                 ends.collect()
             }
             Parts::Whole(_) => vec![(size, true)],
+            Parts::Named(more, block) => {
+                let line = self.model.len();
+                let size = size + line + more;
+                let rest = (line + more..size).step_by(block);
+                let rest = rest.map(|at| ((at + block).min(size), true));
+                [(line, true), (line + more, true)]
+                    .into_iter()
+                    .chain(rest)
+                    .collect()
+            }
             Parts::Silent => vec![(size, false)],
             Parts::Framed => {
                 let ends = (0..size).step_by(crate::ft2800::BLOCK);
@@ -635,7 +649,7 @@ impl Talk {
             // The cable of these has one wire.
             echoes: matches!(
                 how.parts,
-                Parts::Each(_) | Parts::Numbered(_) | Parts::Silent
+                Parts::Each(_) | Parts::Numbered(_) | Parts::Silent | Parts::Named(..)
             )
             .then_some(true),
             memory: Vec::new(),
@@ -878,8 +892,16 @@ impl Radio for Talk {
                 self.rest(port);
                 self.say(port, &[YES])?;
             }
+            // One wants to hear at the end that all of it came.
+            if self.memory.len() == self.size && matches!(self.how.parts, Parts::Named(..)) {
+                self.rest(port);
+                self.say(port, &[YES])?;
+            }
         }
-        let is_whole = matches!(self.how.parts, Parts::Whole(_) | Parts::Silent);
+        let is_whole = matches!(
+            self.how.parts,
+            Parts::Whole(_) | Parts::Silent | Parts::Named(..)
+        );
         if self.memory.len() == self.size && !self.is_numbered() && !is_whole {
             let sum = self.memory[..self.size - 1].iter();
             let sum = sum.fold(0u8, |sum, b| sum.wrapping_add(*b));

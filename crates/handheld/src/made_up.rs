@@ -1585,8 +1585,12 @@ fn serve_copied(
             let bytes = packed(number, &all()[part]);
             stream.write_all(&bytes)?;
             if is_answered && !is_whole_one && take(1, stream)? != [ft4::YES] {
-                break;
+                return Ok(());
             }
+        }
+        // One is told once more at the end that all of it came.
+        if matches!(how.parts, yaesu::Parts::Named(..)) {
+            take(1, stream)?;
         }
         std::io::Result::Ok(())
     };

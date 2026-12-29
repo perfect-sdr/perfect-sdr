@@ -10,7 +10,7 @@
 use std::ops::Range;
 
 use crate::channel::{Channel, Power, TONES, Tone};
-use crate::family::{Facts, Layout, Speech};
+use crate::family::{Facts, Layout, Named, Speech};
 use crate::vx;
 use crate::yaesu::{Copied, Hand, Parts};
 
@@ -90,6 +90,8 @@ pub(crate) const FT8000: Facts = Facts {
         },
     }),
     also: &["FT-8000"],
+    // What it is, is kept beside the memory: nothing in the memory says it for sure.
+    name: Named::Nowhere,
     ..vx::FT1802
 };
 

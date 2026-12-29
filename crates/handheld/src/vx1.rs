@@ -10,7 +10,7 @@
 use std::ops::Range;
 
 use crate::channel::{Channel, Power, TONES, Tone};
-use crate::family::{Facts, Layout, Speech};
+use crate::family::{Facts, Layout, Named, Speech};
 use crate::yaesu::{self, Copied, Hand, Parts};
 
 const NUMBERS: Range<usize> = 1..53;
@@ -94,6 +94,8 @@ pub(crate) const VX1: Facts = Facts {
         },
     }),
     also: &[],
+    // What it is, is kept beside the memory: nothing in the memory says it for sure.
+    name: Named::Nowhere,
     ..yaesu::VX170
 };
 

@@ -9,10 +9,10 @@ use crate::settings::Setting;
 use crate::yaesu::Hand;
 use crate::{
     alinco, at778, at5888, bf888s, bft1, bft8, bj9900, btech, d9000, djg7, fd268, ft4, ft50, ft90,
-    ft1500, ft2800, ft2900, ft8000, ft8100, ft8800, h777v4, icold, icom, jc8810, kenwood, kguvd1p,
-    kyd, leixen, lt725, m6, ma1, program, puxing, r2, rb15, rh5pro, rt21, t18, tdh, th9800, thuv3r,
-    uv3r, uv5r, uv17, uv17pro, uv88, uv8000, uvb5, uvf8d, uvk5, v6, v8plus, vx, vx1, vx7, vx8,
-    vx150, wouxun, yaesu,
+    ft1500, ft2800, ft2900, ft7100, ft8000, ft8100, ft8800, h777v4, icold, icom, jc8810, kenwood,
+    kguvd1p, kyd, leixen, lt725, m6, ma1, program, puxing, r2, rb15, rh5pro, rt21, t18, tdh,
+    th9800, thuv3r, uv3r, uv5r, uv17, uv17pro, uv88, uv8000, uvb5, uvf8d, uvk5, v6, v8plus, vx,
+    vx1, vx7, vx8, vx150, wouxun, yaesu,
 };
 
 /// Makes the list of families, each with the place where its facts are.
@@ -351,6 +351,8 @@ families! {
     Vx1 => vx1::VX1,
     /// Yaesu FT-8000 for the car.
     Ft8000 => ft8000::FT8000,
+    /// Yaesu FT-7100M for the car.
+    Ft7100 => ft7100::FT7100,
     /// Yaesu VX-170.
     Vx170 => yaesu::VX170,
     /// Yaesu VX-177.
