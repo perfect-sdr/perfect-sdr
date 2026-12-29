@@ -8,10 +8,10 @@ use crate::channel::{Channel, Tone};
 use crate::settings::Setting;
 use crate::yaesu::Hand;
 use crate::{
-    alinco, at778, at5888, bf888s, bft1, bft8, btech, ft4, ft50, ft90, ft1500, ft2800, ft2900,
-    ft8100, ft8800, h777v4, icold, icom, jc8810, kenwood, kguvd1p, leixen, ma1, program, puxing,
-    r2, rb15, rh5pro, rt21, t18, tdh, th9800, thuv3r, uv3r, uv5r, uv17, uv17pro, uv88, uv8000,
-    uvb5, uvf8d, uvk5, vx, vx7, vx8, vx150, wouxun, yaesu,
+    alinco, at778, at5888, bf888s, bft1, bft8, btech, djg7, ft4, ft50, ft90, ft1500, ft2800,
+    ft2900, ft8100, ft8800, h777v4, icold, icom, jc8810, kenwood, kguvd1p, leixen, ma1, program,
+    puxing, r2, rb15, rh5pro, rt21, t18, tdh, th9800, thuv3r, uv3r, uv5r, uv17, uv17pro, uv88,
+    uv8000, uvb5, uvf8d, uvk5, vx, vx7, vx8, vx150, wouxun, yaesu,
 };
 
 /// Makes the list of families, each with the place where its facts are.
@@ -314,6 +314,10 @@ families! {
     Dj175 => alinco::DJ175,
     /// Jetstream JT220M.
     Jt220m => alinco::JT220M,
+    /// Alinco DJ-G7EG.
+    DjG7eg => djg7::DJG7EG,
+    /// Alinco DJ-G7T.
+    DjG7t => djg7::DJG7T,
     /// Yaesu VX-150.
     Vx150 => vx150::VX150,
     /// Yaesu VX-170.
@@ -776,6 +780,11 @@ impl Family {
             Speech::Copied(how) => Some(how.hand),
             _ => None,
         }
+    }
+
+    /// What a person does on the radio before it listens to the cable, if it can be asked after that.
+    pub fn ready(self) -> Option<&'static str> {
+        matches!(self, Self::DjG7eg | Self::DjG7t).then_some(djg7::READY)
     }
 
     /// Whether the radio says that it took what was written. Some only show it on their display.

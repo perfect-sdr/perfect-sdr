@@ -229,7 +229,14 @@ pub fn image_of(family: Family) -> Image {
     }
     if let Speech::Asked(how) = &family.facts().speech {
         image = Image::empty(family, how.word.to_vec());
-        image.memory.fill(0);
+        if how.is_long {
+            // Only the first byte of a free channel is zero, and the beginning is never read.
+            for number in family.numbers() {
+                image.put(family.layout().places(number)[0].start, &[0]);
+            }
+        } else {
+            image.memory.fill(0);
+        }
         image.put(how.mark.0, how.mark.1);
     }
     if let Speech::Tyt(how) = &family.facts().speech {
@@ -1144,16 +1151,20 @@ fn serve_asked(
     stream.set_nodelay(true)?;
     let lock = || state.lock().unwrap_or_else(|e| e.into_inner());
     let mut is_open = false;
+    let digits = if how.is_long { 5 } else { 4 };
     let mut line = Vec::new();
     loop {
         let mut byte = [0];
         stream.read_exact(&mut byte)?;
-        line.push(byte[0]);
-        if !line.ends_with(b"\r\n") {
+        // A line ends where the carriage goes back. Some send a new line after that, some do not.
+        if byte[0] != b'\r' {
+            if byte[0] != b'\n' || !line.is_empty() {
+                line.push(byte[0]);
+            }
             continue;
         }
         let said = std::mem::take(&mut line);
-        let said = &said[..said.len() - 2];
+        let said = &said[..];
         if lock().fault == Some(Fault::Off) {
             continue;
         }
@@ -1170,20 +1181,18 @@ fn serve_asked(
             b"AL~E" => is_open = false,
             [b'A', b'L', b'~', b'F', at @ .., b'R'] => {
                 let Some(at) = place(at) else { continue };
-                let piece = lock().image.bytes(at..at + alinco::PIECE).to_vec();
-                let line = alinco::gives(at, ':', &piece);
-                match how.is_bare {
-                    true => stream.write_all(&line[5..])?,
-                    false => stream.write_all(&[b"\r\n", &line[..]].concat())?,
-                }
+                let piece = lock().image.bytes(at..at + how.piece()).to_vec();
+                stream.write_all(&how.answers(at, &piece))?;
             }
-            [b'A', b'L', b'~', b'F', rest @ ..] if rest.get(4) == Some(&b'W') => {
-                let row = alinco::bytes_of(&rest[5..]);
-                let (Some(at), Some(row)) = (place(&rest[..4]), row) else {
+            [b'A', b'L', b'~', b'F', rest @ ..] if rest.get(digits) == Some(&b'W') => {
+                let row = alinco::bytes_of(&rest[digits + 1..]);
+                let (Some(at), Some(row)) = (place(&rest[..digits]), row) else {
                     continue;
                 };
-                if let Take::GoesSilent = take_row(&mut lock(), at, &row) {
-                    is_open = false;
+                match take_row(&mut lock(), at, &row) {
+                    Take::GoesSilent => is_open = false,
+                    Take::Keeps if how.is_long => stream.write_all(b"\r\nOK\r\n")?,
+                    _ => {}
                 }
             }
             _ => {}

@@ -476,6 +476,7 @@ These are also programmed over their cable, without another program:
 | Baofeng MP31 | 38 |
 | Ansoko A-8S, Arcshell AR-5, AR-6, Greaval GV-8S, GV-9S, Maverick RA-100, RA-425, MaxTalker MT-8S, Radioddity GA-2S, Tenway TW-325, Zartek ZA-758 | 16 |
 | Puxing PX-777, PX-328, PX-2R | 128 |
+| Alinco DJ-G7T, DJ-G7E | 1000 |
 | Alinco DJ-596, DJ-175, and for cars DR-135T, DR-235T, DR-435T, DR-03T, DR-06T, Jetstream JT220M | 100 |
 | Baofeng BF-T8, BF-U9, Arcshell AR-8, Retevis RB27 | 99 |
 | Baofeng BF-T1 | 20 |

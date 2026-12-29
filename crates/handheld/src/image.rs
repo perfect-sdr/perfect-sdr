@@ -307,7 +307,7 @@ impl Image {
             about["variant"] = "V2".into();
         }
         // Other programs write the names of these without the line in them.
-        if let Speech::Asked(_) = facts.speech {
+        if matches!(&facts.speech, Speech::Asked(how) if !how.is_long) {
             about["model"] = facts.model.replace('-', "").into();
         }
         let about = STANDARD.encode(about.to_string());

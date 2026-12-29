@@ -160,6 +160,8 @@ const PROGRAMMED: &[(Family, &[&str])] = &[
     (Family::Dj596, &["Alinco DJ-596"]),
     (Family::Dj175, &["Alinco DJ-175"]),
     (Family::Jt220m, &["Jetstream JT220M"]),
+    (Family::DjG7eg, &["Alinco DJ-G7E"]),
+    (Family::DjG7t, &["Alinco DJ-G7T"]),
     (Family::T18, &["Radtel T18"]),
     (Family::H777h, &["Retevis H777H"]),
     (Family::H777v4, &["Retevis H777 V4"]),

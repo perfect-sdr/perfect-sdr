@@ -17,6 +17,8 @@ use crate::port::Port;
 use crate::vx::{khz, khz_bytes};
 
 pub(crate) const PIECE: usize = 16;
+/// The newer DJ-G7 takes four times as much in a line.
+pub(crate) const LONG: usize = 64;
 const PATIENCE: Duration = Duration::from_millis(1500);
 /// What comes back of a line that was said, on a cable with one wire, is over after this.
 const ECHO: Duration = Duration::from_millis(100);
@@ -66,12 +68,52 @@ pub(crate) struct Asked {
     pub mark: (usize, &'static [u8]),
     /// It answers with the bytes alone, without the address in front.
     pub is_bare: bool,
+    /// Longer lines and addresses, and it says OK to what was written.
+    pub is_long: bool,
 }
 
 impl Asked {
     /// Whether this memory is of this radio.
     pub(crate) fn is_of(&self, memory: &[u8]) -> bool {
         memory.get(self.mark.0..self.mark.0 + self.mark.1.len()) == Some(self.mark.1)
+    }
+
+    /// How many bytes go in a line.
+    pub(crate) fn piece(&self) -> usize {
+        if self.is_long { LONG } else { PIECE }
+    }
+
+    fn place(&self, address: usize) -> String {
+        match self.is_long {
+            true => format!("{address:05X}"),
+            false => format!("{address:04X}"),
+        }
+    }
+
+    fn end(&self) -> &'static str {
+        if self.is_long { "\r" } else { "\r\n" }
+    }
+
+    /// The line that asks for the bytes at an address.
+    pub(crate) fn asks(&self, address: usize) -> Vec<u8> {
+        format!("AL~F{}R{}", self.place(address), self.end()).into_bytes()
+    }
+
+    /// The line that writes bytes at an address.
+    pub(crate) fn writes(&self, address: usize, piece: &[u8]) -> Vec<u8> {
+        let (place, end) = (self.place(address), self.end());
+        format!("AL~F{place}W{}{end}", digits_of(piece)).into_bytes()
+    }
+
+    /// What the radio says when it is asked for the bytes at an address.
+    pub(crate) fn answers(&self, address: usize, piece: &[u8]) -> Vec<u8> {
+        let digits = digits_of(piece);
+        match (self.is_bare, self.is_long) {
+            (true, false) => format!("{digits}\r\n"),
+            (true, true) => format!("\r\n{digits}\r\n"),
+            (false, _) => format!("\r\n{}:{digits}\r\n", self.place(address)),
+        }
+        .into_bytes()
     }
 }
 
@@ -80,6 +122,7 @@ const fn asked(word: &'static [u8], mark: &'static [u8]) -> Speech {
         word,
         mark: (0x64, mark),
         is_bare: false,
+        is_long: false,
     })
 }
 
@@ -186,6 +229,7 @@ pub(crate) const DJ175: Facts = Facts {
         word: b"DJ175",
         mark: (0, b""),
         is_bare: true,
+        is_long: false,
     }),
     also: &["DJ175", "DJ-175T", "DJ-175E"],
     ..DR135
@@ -206,6 +250,7 @@ pub(crate) const JT220M: Facts = Facts {
         word: b"DR136",
         mark: (0x60, b"2009"),
         is_bare: false,
+        is_long: false,
     }),
     also: &["JT-220M"],
     ..DR135
@@ -226,12 +271,8 @@ impl Rows {
         (from + number / 8, 0x80 >> (number % 8))
     }
 
-    fn tones() -> impl Iterator<Item = u16> {
-        TONES.into_iter().filter(|t| !NO_TONES.contains(t))
-    }
-
     fn tone(place: u8) -> Tone {
-        let tone = Self::tones().nth(usize::from(place));
+        let tone = tones().nth(usize::from(place));
         tone.map_or(Tone::None, Tone::Ctcss)
     }
 
@@ -356,7 +397,7 @@ impl Layout for Rows {
         row[KIND] = row[KIND] & 0xf0 | kind;
         match channel.send_tone {
             Tone::Ctcss(tone) => {
-                let place = Self::tones().position(|t| t == tone).unwrap_or(0) as u8;
+                let place = tones().position(|t| t == tone).unwrap_or(0) as u8;
                 row[TONE] = place;
                 if kind == NEEDED {
                     row[TONE + 1] = place;
@@ -431,15 +472,13 @@ fn two(number: u32) -> u8 {
     (((number / 10 % 10) << 4) | (number % 10)) as u8
 }
 
-/// The line that asks for the bytes at an address.
-pub(crate) fn asks(address: usize) -> Vec<u8> {
-    format!("AL~F{address:04X}R\r\n").into_bytes()
+/// The tones that these radios have.
+pub(crate) fn tones() -> impl Iterator<Item = u16> {
+    TONES.into_iter().filter(|t| !NO_TONES.contains(t))
 }
 
-/// The line that gives the bytes at an address, as the radio answers and as the program writes.
-pub(crate) fn gives(address: usize, mark: char, piece: &[u8]) -> Vec<u8> {
-    let digits: String = piece.iter().map(|b| format!("{b:02X}")).collect();
-    format!("{address:04X}{mark}{digits}\r\n").into_bytes()
+fn digits_of(piece: &[u8]) -> String {
+    piece.iter().map(|b| format!("{b:02X}")).collect()
 }
 
 /// The bytes that a line of letters and digits stands for.
@@ -506,24 +545,25 @@ impl Radio for Talk {
 
     fn piece(&mut self, port: &mut Port, address: usize, count: usize) -> Result<Vec<u8>, String> {
         let mut all = Vec::new();
-        for address in (address..address + count).step_by(PIECE) {
-            port.send(&asks(address))?;
+        let size = self.how.piece();
+        for address in (address..address + count).step_by(size) {
+            port.send(&self.how.asks(address))?;
             let silent = || format!("The radio went silent at {address:04X}");
             // Empty lines and the question itself, which comes back on a cable with one wire, come before it.
             let mut line = Vec::new();
             for _ in 0..4 {
-                line = Self::until(port, b"\r\n", 64)?.ok_or_else(silent)?;
+                line = Self::until(port, b"\r\n", 2 * size + 32)?.ok_or_else(silent)?;
                 line.truncate(line.len() - 2);
                 if !line.is_empty() && !line.starts_with(b"AL~") {
                     break;
                 }
             }
-            let place = format!("{address:04X}:").into_bytes();
+            let place = format!("{}:", self.how.place(address)).into_bytes();
             let digits = match self.how.is_bare {
                 true => Some(&line[..]),
                 false => line.strip_prefix(&place[..]),
             };
-            match digits.and_then(bytes_of).filter(|p| p.len() == PIECE) {
+            match digits.and_then(bytes_of).filter(|p| p.len() == size) {
                 Some(piece) => all.extend(piece),
                 None => {
                     return Err("What the radio sent did not arrive whole. Read it again".into());
@@ -535,10 +575,17 @@ impl Radio for Talk {
     }
 
     fn write(&mut self, port: &mut Port, address: usize, row: &[u8]) -> Result<(), String> {
-        for (at, piece) in row.chunks(PIECE).enumerate() {
-            let line = gives(address + at * PIECE, 'W', piece);
-            port.send(&[b"AL~F", &line[..]].concat())?;
-            Self::drain(port)?;
+        let size = self.how.piece();
+        for (at, piece) in row.chunks(size).enumerate() {
+            let address = address + at * size;
+            port.send(&self.how.writes(address, piece))?;
+            if !self.how.is_long {
+                Self::drain(port)?;
+            } else if Self::until(port, OK, 4 * size)?.is_none() {
+                return Err(format!(
+                    "The radio did not take what was sent for {address:05X}"
+                ));
+            }
         }
         Ok(())
     }
@@ -581,8 +628,12 @@ mod tests {
         layout.write(&mut memory, 9, None);
         assert!(layout.is_free(&memory, 9));
 
-        assert_eq!(asks(0x0120), b"AL~F0120R\r\n");
-        assert_eq!(gives(0x01f0, ':', &[0xab, 1]), b"01F0:AB01\r\n");
+        let Speech::Asked(how) = DJ596.speech else {
+            panic!("It is asked in lines");
+        };
+        assert_eq!(how.asks(0x0120), b"AL~F0120R\r\n");
+        assert_eq!(how.writes(0x01f0, &[0xab, 1]), b"AL~F01F0WAB01\r\n");
+        assert_eq!(how.answers(0x01f0, &[0xab, 1]), b"\r\n01F0:AB01\r\n");
         assert_eq!(bytes_of(b"AB01"), Some(vec![0xab, 1]));
         assert_eq!(bytes_of(b"AX"), None);
     }

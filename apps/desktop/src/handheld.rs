@@ -721,13 +721,11 @@ impl Station {
         }
     }
 
-    /// What to do on the radio before it is read or written, for those that only send when a key is pressed.
+    /// What to do on the radio before it is read or written, for those that need a key pressed first.
     pub fn handheld_hint(&self) -> Option<&'static str> {
         let family = self.chosen_handheld()?.family()?;
-        family
-            .by_hand()
-            .filter(|_| !self.handheld.is_busy())
-            .map(|hand| hand.prepare)
+        let hint = family.by_hand().map(|hand| hand.prepare);
+        hint.or(family.ready()).filter(|_| !self.handheld.is_busy())
     }
 
     fn start_handheld(&mut self, what: &'static str, task: Task) -> Result<(), String> {
