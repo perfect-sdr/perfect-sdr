@@ -187,9 +187,12 @@ impl Channel {
     pub(crate) fn check(&self, family: Family) -> Result<(), String> {
         family.possible(self.receive)?;
         self.send.map_or(Ok(()), |send| family.possible(send))?;
-        if family.facts().counts_tones {
-            for tone in [self.receive_tone, self.send_tone] {
+        for tone in [self.receive_tone, self.send_tone] {
+            if family.facts().counts_tones {
                 tone.place()?;
+            }
+            if !family.layout().knows(tone) {
+                return Err(format!("The radio does not have the tone {tone}"));
             }
         }
         Ok(())

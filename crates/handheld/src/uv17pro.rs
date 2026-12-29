@@ -12,7 +12,7 @@ use std::ops::Range;
 use std::time::Duration;
 
 use crate::channel::Channel;
-use crate::family::{Facts, Family, Layout};
+use crate::family::{Facts, Family, Layout, Named, Speech};
 use crate::job::{Radio, SILENT};
 use crate::port::Port;
 use crate::settings::{LEVELS, SWITCH, Setting, setting};
@@ -89,10 +89,21 @@ pub(crate) const UV17PRO: Facts = Facts {
     baud: 115_200,
     piece: BLOCK,
     block: BLOCK,
+    layout: &Memory,
+    speech: Speech::Uv17Pro(Start {
+        hello: &[b"PROGRAMBFNORMALU"],
+        mix: FIRST,
+    }),
+    has_middle: false,
+    has_small_letters: true,
+    also: &["UV-25"],
+    name: Named::Nowhere,
+    is_fixed: false,
 };
 
 pub(crate) const UV5RM: Facts = Facts {
     model: "UV-5RM",
+    has_middle: true,
     bands: &[AIR, MIDDLE, LOWER_UHF, UHF],
     settings: &[
         squelch(LEVELS),
@@ -106,16 +117,29 @@ pub(crate) const UV5RM: Facts = Facts {
         LOWER,
         LOCKS,
     ],
+    also: &["5RM", "P15", "MT-5RM", "K5-Plus", "UV-5RH"],
     ..UV17PRO
 };
 
 pub(crate) const UV5RM_PLUS: Facts = Facts {
     model: "UV-5RM Plus",
+    speech: Speech::Uv17Pro(Start {
+        hello: &[b"PROGRAMBFNORMALU"],
+        mix: Some((
+            b"C SL",
+            *b"SEND\x13\x0f\x0d\x13\x0e\x0e\x0e\x0d\x0a\x0e\x0e\x02\x0f\x08\x04\x11\x0c\x00\x0d\x0e\x00",
+        )),
+    }),
+    also: &[],
     ..UV5RM
 };
 
 pub(crate) const UV17PRO_GPS: Facts = Facts {
     model: "UV-17 Pro GPS",
+    speech: Speech::Uv17Pro(Start {
+        hello: &[b"PROGRAMCOLORPROU"],
+        mix: FIRST,
+    }),
     bands: &[AIR, MIDDLE, LOWER_UHF, UHF],
     settings: &[
         squelch(FEW),
@@ -130,11 +154,20 @@ pub(crate) const UV17PRO_GPS: Facts = Facts {
         LOWER,
         LOCKS,
     ],
+    also: &["UV-21ProGPS", "GM-21", "GM-30 Plus", "GM-30 Pro"],
     ..UV17PRO
 };
 
 pub(crate) const BFF8HP_PRO: Facts = Facts {
     model: "BF-F8HP Pro",
+    speech: Speech::Uv17Pro(Start {
+        hello: &[b"PROGRAMBF5RTECHU"],
+        mix: Some((
+            b" EIY",
+            *b"SEND\x12\x0d\x0a\x0a\x10\x03\x0d\x02\x11\x0c\x12\x0a\x11\x06\x04\x0e\x02\x09\x0d\x00\x00",
+        )),
+    }),
+    has_middle: true,
     bands: &[(108_000_000, 520_000_000)],
     size: 0xd0c0,
     read: &[0..0x8040, 0x9000..0x9080, 0xa000..0xa2c0, 0xd000..0xd0c0],
@@ -150,11 +183,16 @@ pub(crate) const BFF8HP_PRO: Facts = Facts {
         LOWER,
         LOCKS,
     ],
+    also: &[],
     ..UV17PRO
 };
 
 pub(crate) const BFK6: Facts = Facts {
     model: "BF-K6",
+    speech: Speech::Uv17Pro(Start {
+        hello: &[b"PROGRAMBF-K6PROU"],
+        mix: None,
+    }),
     numbers: 1..1000,
     bands: &[AIR, MIDDLE, LOWER_UHF, (400_000_000, 600_000_000)],
     read: &[
@@ -178,11 +216,16 @@ pub(crate) const BFK6: Facts = Facts {
         LOWER,
         LOCKS,
     ],
+    also: &["K6"],
     ..UV17PRO
 };
 
 pub(crate) const UV5R_MINI: Facts = Facts {
     model: "UV-5R Mini",
+    speech: Speech::Uv17Pro(Start {
+        hello: &[b"PROGRAMCOLORPROU"],
+        mix: FIRST,
+    }),
     numbers: 1..1000,
     bands: &[AIR, LOWER_UHF, UHF],
     size: 0xa1c0,
@@ -202,7 +245,43 @@ pub(crate) const UV5R_MINI: Facts = Facts {
         LOWER,
         LOCKS,
     ],
+    also: &[],
     ..UV17PRO
+};
+
+/// Those that may send as the law of the USA has it for GMRS.
+pub(crate) const GM5RH: Facts = Facts {
+    model: "GM-5RH",
+    speech: Speech::Uv17Pro(Start {
+        hello: &[b"PROGRAMBFGMRS05U"],
+        mix: FIRST,
+    }),
+    has_middle: true,
+    also: &["UV-5G Plus"],
+    ..UV17PRO
+};
+
+pub(crate) const UV5G_MINI: Facts = Facts {
+    model: "UV-5G Mini",
+    speech: Speech::Uv17Pro(Start {
+        hello: &[b"PROGRAMGMRS5RMIU", b"PROGRAMCOLORPROU"],
+        mix: FIRST,
+    }),
+    ..UV5R_MINI
+};
+
+pub(crate) const UV17R_PLUS: Facts = Facts {
+    model: "UV-17R Plus",
+    bands: &[AIR, MIDDLE, LOWER_UHF, UHF],
+    also: &["UV-21ProV2"],
+    ..UV17PRO
+};
+
+pub(crate) const UV32: Facts = Facts {
+    model: "UV-32",
+    has_middle: true,
+    also: &["UV-28Plus"],
+    ..UV17PRO_GPS
 };
 
 pub(crate) struct Memory;
@@ -252,7 +331,8 @@ pub(crate) const IDENT: usize = 16;
 
 /// How one of them begins.
 pub(crate) struct Start {
-    pub hello: &'static [u8; 16],
+    /// If there are more, they are tried in turns.
+    pub hello: &'static [&'static [u8; 16]],
     /// The letters that everything is mixed with, and the message that chooses them.
     pub mix: Option<(&'static [u8; 4], [u8; 25])>,
 }
@@ -262,31 +342,6 @@ const FIRST: Option<(&[u8; 4], [u8; 25])> = Some((
     b"CO 7",
     *b"SEND!\x05\x0d\x01\x01\x01\x04\x11\x08\x05\x0d\x0d\x01\x11\x0f\x09\x12\x09\x10\x04\x00",
 ));
-
-/// `None` if it talks in another way.
-pub(crate) fn start(family: Family) -> Option<Start> {
-    let (hello, mix) = match family {
-        Family::Uv17Pro | Family::Uv5rm => (b"PROGRAMBFNORMALU", FIRST),
-        Family::Uv17ProGps | Family::Uv5rMini => (b"PROGRAMCOLORPROU", FIRST),
-        Family::Uv5rmPlus => (
-            b"PROGRAMBFNORMALU",
-            Some((
-                b"C SL",
-                *b"SEND\x13\x0f\x0d\x13\x0e\x0e\x0e\x0d\x0a\x0e\x0e\x02\x0f\x08\x04\x11\x0c\x00\x0d\x0e\x00",
-            )),
-        ),
-        Family::BfF8hpPro => (
-            b"PROGRAMBF5RTECHU",
-            Some((
-                b" EIY",
-                *b"SEND\x12\x0d\x0a\x0a\x10\x03\x0d\x02\x11\x0c\x12\x0a\x11\x06\x04\x0e\x02\x09\x0d\x00\x00",
-            )),
-        ),
-        Family::BfK6 => (b"PROGRAMBF-K6PROU", None),
-        _ => return None,
-    };
-    Some(Start { hello, mix })
-}
 
 /// Mixes the bytes of a piece, or makes them clear again. Some stay as they are, so that no byte becomes 0 or 255.
 pub(crate) fn mix(bytes: &mut [u8], letters: &[u8; 4]) {
@@ -299,12 +354,12 @@ pub(crate) fn mix(bytes: &mut [u8], letters: &[u8; 4]) {
 }
 
 pub(crate) struct Talk {
-    start: Start,
+    start: &'static Start,
     is_open: bool,
 }
 
 impl Talk {
-    pub(crate) fn new(start: Start) -> Self {
+    pub(crate) fn new(start: &'static Start) -> Self {
         Self {
             start,
             is_open: false,
@@ -332,9 +387,9 @@ impl Talk {
     }
 
     /// `None` if it did not answer as it should, so that it is worth another try.
-    fn begin(&self, port: &mut Port) -> Result<Option<Vec<u8>>, String> {
+    fn begin(&self, port: &mut Port, hello: &[u8; 16]) -> Result<Option<Vec<u8>>, String> {
         port.clear()?;
-        port.send(self.start.hello)?;
+        port.send(hello)?;
         let told = Self::told(port)?;
         if told.first() == Some(&NEWER) {
             return Err(
@@ -376,7 +431,8 @@ impl Radio for Talk {
                 // It takes the word for something else until the time before is over.
                 port.rest(Duration::from_secs(1));
             }
-            if let Some(ident) = self.begin(port)? {
+            let hello = self.start.hello[number % self.start.hello.len()];
+            if let Some(ident) = self.begin(port, hello)? {
                 self.is_open = true;
                 return Ok(ident);
             }
@@ -443,8 +499,10 @@ mod tests {
         mix(&mut mixed, b"CO 7");
         assert_eq!(mixed, clear);
         for family in Family::ALL {
-            let mix = start(family).and_then(|s| s.mix);
-            assert!(mix.is_none_or(|(_, choice)| choice.starts_with(b"SEND")));
+            if let Speech::Uv17Pro(start) = &family.facts().speech {
+                let mix = start.mix.as_ref();
+                assert!(mix.is_none_or(|(_, choice)| choice.starts_with(b"SEND")));
+            }
         }
     }
 

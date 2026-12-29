@@ -4,45 +4,238 @@
 
 use std::ops::Range;
 
-use crate::channel::Channel;
+use crate::channel::{Channel, Tone};
 use crate::settings::Setting;
-use crate::{bf888s, bft1, uv5r, uv17pro, uvb5, uvk5};
+use crate::{bf888s, bft1, bft8, h777v4, program, rt21, t18, tdh, uv5r, uv17pro, uvb5, uvk5};
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub enum Family {
+/// Makes the list of families, each with the place where its facts are.
+macro_rules! families {
+    ($($(#[$about:meta])* $name:ident => $facts:path,)*) => {
+        #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+        pub enum Family {
+            $($(#[$about])* $name,)*
+        }
+
+        impl Family {
+            pub const ALL: &'static [Self] = &[$(Self::$name),*];
+
+            pub(crate) fn facts(self) -> &'static Facts {
+                match self {
+                    $(Self::$name => &$facts,)*
+                }
+            }
+        }
+    };
+}
+
+families! {
     /// Baofeng UV-5R and its many names.
     #[default]
-    Uv5r,
+    Uv5r => uv5r::UV5R,
     /// Quansheng UV-K5 and UV-K6.
-    UvK5,
+    UvK5 => uvk5::FACTS,
     /// Baofeng BF-888S.
-    Bf888s,
+    Bf888s => bf888s::FACTS,
     /// Baofeng BF-T1.
-    BfT1,
+    BfT1 => bft1::FACTS,
     /// Baofeng UV-B5 and UV-B6.
-    UvB5,
+    UvB5 => uvb5::FACTS,
     /// Baofeng UV-82.
-    Uv82,
+    Uv82 => uv5r::UV82,
     /// Baofeng UV-82HP.
-    Uv82hp,
+    Uv82hp => uv5r::UV82HP,
     /// Baofeng BF-F8HP.
-    BfF8hp,
+    BfF8hp => uv5r::BFF8HP,
     /// Baofeng UV-9R and others that stand water.
-    Uv9r,
+    Uv9r => uv5r::UV9R,
+    /// Baofeng BF-A58S and others that stand water, with two powers.
+    BfA58s => uv5r::BFA58S,
+    /// Baofeng 5RX.
+    Bf5rx => uv5r::BF5RX,
+    /// Baofeng UV-5RX3.
+    Uv5rx3 => uv5r::UV5RX3,
+    /// Baofeng UV-82X3.
+    Uv82x3 => uv5r::UV82X3,
+    /// Baofeng UV-5G Pro.
+    Uv5gPro => uv5r::UV5G_PRO,
+    /// Baofeng F-11.
+    F11 => uv5r::F11,
+    /// Radioddity UV-5G.
+    Uv5g => uv5r::UV5G,
+    /// Baofeng UV-6.
+    Uv6 => uv5r::UV6,
+    /// Baofeng UV-6R.
+    Uv6r => uv5r::UV6R,
+    /// BTECH UV-5X3.
+    Uv5x3 => uv5r::UV5X3,
+    /// MTC UV-5R-3.
+    Uv5r3 => uv5r::UV5R3,
+    /// BTECH GMRS-V1.
+    GmrsV1 => uv5r::GMRS_V1,
+    /// BTECH GMRS-V2 and MURS-V2.
+    GmrsV2 => uv5r::GMRS_V2,
+    /// BTECH MURS-V1.
+    MursV1 => uv5r::MURS_V1,
     /// Baofeng UV-17 Pro.
-    Uv17Pro,
+    Uv17Pro => uv17pro::UV17PRO,
     /// Baofeng UV-5RM, UV-5RH and others with the airplanes.
-    Uv5rm,
+    Uv5rm => uv17pro::UV5RM,
     /// Baofeng UV-17 Pro GPS, UV-32 and others with satellite positions.
-    Uv17ProGps,
+    Uv17ProGps => uv17pro::UV17PRO_GPS,
     /// Baofeng UV-5RM Plus.
-    Uv5rmPlus,
+    Uv5rmPlus => uv17pro::UV5RM_PLUS,
     /// Baofeng BF-F8HP Pro.
-    BfF8hpPro,
+    BfF8hpPro => uv17pro::BFF8HP_PRO,
     /// Baofeng BF-K6.
-    BfK6,
+    BfK6 => uv17pro::BFK6,
     /// Baofeng UV-5R Mini.
-    Uv5rMini,
+    Uv5rMini => uv17pro::UV5R_MINI,
+    /// Baofeng GM-5RH and Radioddity UV-5G Plus.
+    Gm5rh => uv17pro::GM5RH,
+    /// Baofeng UV-5G Mini.
+    Uv5gMini => uv17pro::UV5G_MINI,
+    /// Baofeng UV-17R Plus and UV-21 Pro V2.
+    Uv17rPlus => uv17pro::UV17R_PLUS,
+    /// Baofeng UV-32 and UV-28 Plus.
+    Uv32 => uv17pro::UV32,
+    /// Baofeng BF-M4 and others with the memory of the BF-888S.
+    Bf888sAlike => bf888s::ALIKE,
+    /// Baofeng BF-1901, BF-1904.
+    Bf1904 => bf888s::BF1904,
+    /// Baofeng BF-1909.
+    Bf1909 => bf888s::BF1909,
+    /// Baofeng MP31.
+    Mp31 => bf888s::MP31,
+    /// Zartek ZA-758.
+    Za758 => bf888s::ZA758,
+    /// Radtel T18.
+    T18 => t18::T18,
+    /// Retevis H777H for FRS and PMR.
+    H777h => t18::H777H,
+    /// Retevis RB17 and RB617.
+    Rb17 => t18::RB17,
+    /// Retevis RB17V.
+    Rb17v => t18::RB17V,
+    /// Retevis RB19.
+    Rb19 => t18::RB19,
+    /// Retevis RB619.
+    Rb619 => t18::RB619,
+    /// Retevis RT22S.
+    Rt22s => t18::RT22S,
+    /// Retevis RB19P.
+    Rb19p => t18::RB19P,
+    /// Retevis RB29 and RB629.
+    Rb29 => t18::RB29,
+    /// Retevis RB87.
+    Rb87 => t18::RB87,
+    /// Retevis RT47.
+    Rt47 => t18::RT47,
+    /// Retevis RT47V.
+    Rt47v => t18::RT47V,
+    /// Retevis RT647.
+    Rt647 => t18::RT647,
+    /// Retevis RT68 and RT668.
+    Rt68 => t18::RT68,
+    /// Retevis RB75.
+    Rb75 => t18::RB75,
+    /// Retevis RB85.
+    Rb85 => t18::RB85,
+    /// Retevis RT15.
+    Rt15 => t18::RT15,
+    /// Retevis RT20.
+    Rt20 => t18::RT20,
+    /// Baofeng BF-V8A.
+    BfV8a => t18::BFV8A,
+    /// BTECH FRS-B1.
+    FrsB1 => t18::FRSB1,
+    /// Baofeng BF-T20FRS.
+    BfT20frs => t18::BFT20FRS,
+    /// Retevis RB18 and RB618.
+    Rb18 => t18::RB18,
+    /// Retevis RB618.
+    Rb618 => t18::RB618,
+    /// Abbree AR-63.
+    Ar63 => rt21::AR63,
+    /// Retevis RB23.
+    Rb23 => rt21::RB23,
+    /// Retevis RB26.
+    Rb26 => rt21::RB26,
+    /// Retevis RB626.
+    Rb626 => rt21::RB626,
+    /// Retevis RB89.
+    Rb89 => rt21::RB89,
+    /// Retevis RB28B.
+    Rb28b => rt21::RB28B,
+    /// Retevis RB628B.
+    Rb628b => rt21::RB628B,
+    /// Retevis RT19.
+    Rt19 => rt21::RT19,
+    /// Retevis RT619.
+    Rt619 => rt21::RT619,
+    /// Retevis RT40B.
+    Rt40b => rt21::RT40B,
+    /// Retevis RT76.
+    Rt76 => rt21::RT76,
+    /// Retevis RT86.
+    Rt86 => rt21::RT86,
+    /// Retevis RT86A.
+    Rt86a => rt21::RT86A,
+    /// Retevis RT86S.
+    Rt86s => rt21::RT86S,
+    /// Retevis RT21.
+    Rt21 => rt21::RT21,
+    /// Retevis RT21V.
+    Rt21v => rt21::RT21V,
+    /// Retevis RT29 for 70 cm.
+    Rt29 => rt21::RT29,
+    /// Retevis RT29 for 2 m.
+    Rt29v => rt21::RT29V,
+    /// Retevis RB17A.
+    Rb17a => rt21::RB17A,
+    /// Retevis RB28.
+    Rb28 => rt21::RB28,
+    /// Retevis RB628.
+    Rb628 => rt21::RB628,
+    /// Retevis RB48.
+    Rb48 => rt21::RB48,
+    /// Retevis RB648.
+    Rb648 => rt21::RB648,
+    /// Retevis RT22 and its many names.
+    Rt22 => rt21::RT22,
+    /// Baofeng W31E.
+    W31e => rt21::W31E,
+    /// WLN KD-C1T.
+    KdC1t => rt21::KDC1T,
+    /// Baofeng BF-T8, BF-U9 and Arcshell AR-8.
+    BfT8 => bft8::BFT8,
+    /// Retevis RT16.
+    Rt16 => bft8::RT16,
+    /// Retevis RB27.
+    Rb27 => bft8::RB27,
+    /// Retevis RB27B.
+    Rb27b => bft8::RB27B,
+    /// Retevis RB27V.
+    Rb27v => bft8::RB27V,
+    /// Retevis RB627B.
+    Rb627b => bft8::RB627B,
+    /// BTECH FRS-A1.
+    FrsA1 => bft8::FRSA1,
+    /// Retevis H777 V4.
+    H777v4 => h777v4::H777V4,
+    /// Retevis RT21H.
+    Rt21h => h777v4::RT21H,
+    /// TIDRADIO TD-H8.
+    TdH8 => tdh::TDH8,
+    /// TIDRADIO TD-H8 of the third generation.
+    TdH8G3 => tdh::TDH8_G3,
+    /// TIDRADIO TD-H8 of the fourth generation.
+    TdH8G4 => tdh::TDH8_G4,
+    /// TIDRADIO TD-H9.
+    TdH9 => tdh::TDH9,
+    /// TIDRADIO TD-H3.
+    TdH3 => tdh::TDH3,
+    /// Radtel RT-730.
+    Rt730 => tdh::RT730,
 }
 
 /// What a family has.
@@ -73,6 +266,36 @@ pub(crate) struct Facts {
     pub piece: usize,
     /// Bytes that are written at once.
     pub block: usize,
+    pub layout: &'static dyn Layout,
+    pub speech: Speech,
+    /// Whether there is a power between high and low.
+    pub has_middle: bool,
+    pub has_small_letters: bool,
+    /// What it is also called in the files of CHIRP.
+    pub also: &'static [&'static str],
+    /// Where its files have what the radio says it is.
+    pub name: Named,
+    /// Whether the law has set its frequencies, so that they may not be changed.
+    pub is_fixed: bool,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Named {
+    /// Only in what CHIRP writes behind the memory.
+    Nowhere,
+    /// In the first eight bytes, with parts of the memory behind them that are not next to each other.
+    First,
+    /// Behind the memory.
+    Last,
+}
+
+/// How it talks over the cable.
+pub(crate) enum Speech {
+    /// With the first words that it may know, the most likely one first.
+    Uv5r(&'static [&'static [u8; 7]]),
+    UvK5,
+    Uv17Pro(uv17pro::Start),
+    Words(program::Words),
 }
 
 /// Where the channels are in the memory. The numbers are those that the radio shows.
@@ -84,59 +307,23 @@ pub(crate) trait Layout: Sync {
     /// Writes a channel, or empties its place.
     fn write(&self, memory: &mut [u8], number: usize, channel: Option<&Channel>);
     fn is_free(&self, memory: &[u8], number: usize) -> bool;
+    /// Whether the radio has this tone.
+    fn knows(&self, _: Tone) -> bool {
+        true
+    }
+    /// Whether single channels can be left out of the scan.
+    fn can_skip(&self) -> bool {
+        true
+    }
+    /// Bits of a channel in bytes that it shares with others.
+    fn bits(&self, _: usize) -> Vec<(usize, u8)> {
+        Vec::new()
+    }
 }
 
 impl Family {
-    pub const ALL: [Self; 16] = [
-        Self::Uv5r,
-        Self::UvK5,
-        Self::Bf888s,
-        Self::BfT1,
-        Self::UvB5,
-        Self::Uv82,
-        Self::Uv82hp,
-        Self::BfF8hp,
-        Self::Uv9r,
-        Self::Uv17Pro,
-        Self::Uv5rm,
-        Self::Uv17ProGps,
-        Self::Uv5rmPlus,
-        Self::BfF8hpPro,
-        Self::BfK6,
-        Self::Uv5rMini,
-    ];
-
-    pub(crate) fn facts(self) -> &'static Facts {
-        match self {
-            Self::Uv5r => &uv5r::UV5R,
-            Self::Uv82 => &uv5r::UV82,
-            Self::Uv82hp => &uv5r::UV82HP,
-            Self::BfF8hp => &uv5r::BFF8HP,
-            Self::Uv9r => &uv5r::UV9R,
-            Self::UvK5 => &uvk5::FACTS,
-            Self::Bf888s => &bf888s::FACTS,
-            Self::BfT1 => &bft1::FACTS,
-            Self::UvB5 => &uvb5::FACTS,
-            Self::Uv17Pro => &uv17pro::UV17PRO,
-            Self::Uv5rm => &uv17pro::UV5RM,
-            Self::Uv17ProGps => &uv17pro::UV17PRO_GPS,
-            Self::Uv5rmPlus => &uv17pro::UV5RM_PLUS,
-            Self::BfF8hpPro => &uv17pro::BFF8HP_PRO,
-            Self::BfK6 => &uv17pro::BFK6,
-            Self::Uv5rMini => &uv17pro::UV5R_MINI,
-        }
-    }
-
     pub(crate) fn layout(self) -> &'static dyn Layout {
-        match self {
-            Self::Uv5r | Self::Uv82 => &uv5r::Memory { is_turned: false },
-            Self::Uv82hp | Self::BfF8hp | Self::Uv9r => &uv5r::Memory { is_turned: true },
-            Self::UvK5 => &uvk5::Memory,
-            Self::Bf888s => &bf888s::Memory,
-            Self::BfT1 => &bft1::Memory,
-            Self::UvB5 => &uvb5::Memory,
-            _ => &uv17pro::Memory,
-        }
+        self.facts().layout
     }
 
     /// Such as "UV-5R".
@@ -159,28 +346,29 @@ impl Family {
         self.facts().has_power
     }
 
-    /// Whether there is a power between high and low.
-    pub(crate) fn has_middle(self) -> bool {
-        matches!(
-            self,
-            Self::UvK5
-                | Self::Uv82hp
-                | Self::BfF8hp
-                | Self::Uv9r
-                | Self::Uv5rm
-                | Self::Uv5rmPlus
-                | Self::BfF8hpPro
-        )
+    /// Whether single channels can be left out of the scan.
+    pub fn can_skip(self) -> bool {
+        self.layout().can_skip()
     }
 
-    /// Whether its memory is that of a UV-5R, but perhaps with another meaning of the power.
+    /// Whether there is a power between high and low.
+    pub fn has_middle(self) -> bool {
+        self.facts().has_middle
+    }
+
+    /// Whether it talks like a UV-5R and has nearly the same memory.
     pub(crate) fn is_like_uv5r(self) -> bool {
-        uv5r::hello(self).is_some()
+        matches!(self.facts().speech, Speech::Uv5r(_))
     }
 
     /// Whether there are gaps in its memory, which are left out of its files.
     pub(crate) fn has_gaps(self) -> bool {
-        uv17pro::start(self).is_some()
+        matches!(self.facts().speech, Speech::Uv17Pro(_))
+    }
+
+    /// Whether the law has set its frequencies, so that they may not be changed.
+    pub fn is_fixed(self) -> bool {
+        self.facts().is_fixed
     }
 
     /// Whether a channel can be kept from sending.
@@ -236,8 +424,7 @@ impl Family {
             _ => c.is_ascii_graphic() || *c == ' ',
         };
         let name = match self {
-            Self::UvK5 => name.trim().to_string(),
-            _ if self.has_gaps() => name.trim().to_string(),
+            _ if self.facts().has_small_letters => name.trim().to_string(),
             _ => name.trim().to_uppercase(),
         };
         let name: String = name.chars().filter(fits).take(self.letters()).collect();

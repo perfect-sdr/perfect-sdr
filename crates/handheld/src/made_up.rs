@@ -8,9 +8,10 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use crate::channel::{Channel, Tone};
-use crate::family::Family;
+use crate::family::{Family, Speech};
 use crate::image::Image;
-use crate::{uv5r, uv17pro, uvk5};
+use crate::program::{Hears, Words, YES};
+use crate::{program, uv17pro, uvk5};
 
 /// What goes wrong, once.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -91,15 +92,33 @@ pub fn image_of(family: Family) -> Image {
         family if family.is_like_uv5r() => {
             let mut image = image();
             image.family = family;
+            if family.numbers().start > 0 {
+                image.memory[..0x800].fill(0xff);
+                add_channels(&mut image);
+            }
             return image;
         }
         Family::UvK5 => b"k5_2.01.26",
-        Family::Bf888s => b"P3107\xf7\0\0",
-        Family::BfT1 => b" BF9100S",
-        Family::UvB5 => b"HKT511\0\x04",
         _ => &[1, 0x36, 1, 0x74, 4, 0, 5, 0x20, 2, 0, 2, 0x60, 0, 0, 0, 0],
     };
     let mut image = Image::empty(family, ident.into());
+    if let Speech::Words(words) = &family.facts().speech {
+        let names = words.steps.iter().filter_map(|s| match s.1 {
+            Hears::Name(count) => Some(count),
+            Hears::Word(_) => None,
+        });
+        image = Image::empty(family, words.names.first().map_or(vec![], |n| n.to_vec()));
+        image.ident.resize(names.sum(), 0);
+        for setting in family.settings() {
+            let first = setting.values.first().expect("it has some");
+            image
+                .set_setting(setting, first)
+                .expect("it is one of them");
+        }
+        for number in family.numbers() {
+            family.layout().write(&mut image.memory, number, None);
+        }
+    }
     match family {
         Family::UvK5 => {
             image.put(0x0e70, &[0, 1, 1, 0, 0, 0, 4, 2]);
@@ -120,11 +139,19 @@ pub fn image_of(family: Family) -> Image {
             image.put(0x0d00, &[1, 0x60, 8, 2, 0, 1, 0]);
             image.put(0x0f00, &[0x60, 0x13, 0x40, 0x17, 0x00, 0x40, 0x00, 0x48]);
         }
-        _ => {
+        _ if family.has_gaps() => {
             image.put(0x9000, &[3, 1, 0, 3, 1, 2, 1, 1, 0, 0, 1, 0, 0, 0, 0, 0]);
             image.put(0x9010, &[0; 0x30]);
         }
+        _ => {}
     }
+    add_channels(&mut image);
+    image
+}
+
+/// Some channels for a radio of any family.
+fn add_channels(image: &mut Image) {
+    let family = image.family;
     let first = family.numbers().start;
     let channels = [
         ("Calling 70", 433_500_000, 433_500_000, 0),
@@ -133,24 +160,28 @@ pub fn image_of(family: Family) -> Image {
         ("Simplex", 433_450_000, 433_450_000, 0),
     ];
     for (place, (name, receive, send, tone)) in channels.into_iter().enumerate() {
-        let channel = Channel {
+        let mut channel = Channel {
             name: family.usual(name),
             receive,
             send: Some(send),
-            send_tone: if tone > 0 {
-                Tone::Ctcss(tone)
-            } else {
-                Tone::None
+            send_tone: match tone {
+                0 => Tone::None,
+                _ => Tone::Ctcss(tone),
             },
             wide: true,
             scan: true,
             ..Default::default()
         };
-        image
-            .set_channel(first + place, Some(&channel))
-            .expect("they fit");
+        // Those that it does not have become others.
+        let (start, end) = family.facts().bands[0];
+        if family.possible(receive).is_err() || family.is_fixed() {
+            channel.receive = (start + end) / 200_000 * 100_000 + 100_000 * place as u32;
+            channel.send = Some(channel.receive);
+        }
+        family
+            .layout()
+            .write(&mut image.memory, first + place, Some(&channel));
     }
-    image
 }
 
 impl MadeUp {
@@ -167,11 +198,11 @@ impl MadeUp {
         let family = state.lock().map(|s| s.image.family()).unwrap_or_default();
         std::thread::spawn(move || {
             for stream in listener.incoming().flatten() {
-                let _ = match family {
-                    f if f.is_like_uv5r() => serve(stream, &shared),
-                    Family::UvK5 => serve_uvk5(stream, &shared),
-                    Family::Bf888s | Family::BfT1 | Family::UvB5 => serve_program(stream, &shared),
-                    _ => serve_uv17pro(stream, &shared),
+                let _ = match &family.facts().speech {
+                    Speech::Uv5r(hello) => serve(stream, &shared, hello),
+                    Speech::UvK5 => serve_uvk5(stream, &shared),
+                    Speech::Uv17Pro(start) => serve_uv17pro(stream, &shared, start),
+                    Speech::Words(words) => serve_words(stream, &shared, words),
                 };
             }
         });
@@ -288,11 +319,13 @@ fn serve_uvk5(mut stream: TcpStream, state: &Mutex<State>) -> std::io::Result<()
 }
 
 /// One of the newer radios of Baofeng.
-fn serve_uv17pro(mut stream: TcpStream, state: &Mutex<State>) -> std::io::Result<()> {
+fn serve_uv17pro(
+    mut stream: TcpStream,
+    state: &Mutex<State>,
+    start: &uv17pro::Start,
+) -> std::io::Result<()> {
     stream.set_nodelay(true)?;
     let lock = || state.lock().unwrap_or_else(|e| e.into_inner());
-    let family = lock().image.family();
-    let start = uv17pro::start(family).expect("it is one of them");
     let mixed = |mut bytes: Vec<u8>| {
         if let Some((letters, _)) = &start.mix {
             uv17pro::mix(&mut bytes, letters);
@@ -317,7 +350,7 @@ fn serve_uv17pro(mut stream: TcpStream, state: &Mutex<State>) -> std::io::Result
                 let word = [vec![first], take(15, &mut stream)?].concat();
                 if fault == Some(Fault::NewerProgram) {
                     stream.write_all(b"A")?;
-                } else if word == start.hello {
+                } else if start.hello.iter().any(|h| word == h[..]) {
                     greeted = 1;
                     // The cable gives back a little of what it sent.
                     stream.write_all(&[0, 0x10, 6])?;
@@ -362,64 +395,94 @@ fn serve_uv17pro(mut stream: TcpStream, state: &Mutex<State>) -> std::io::Result
     }
 }
 
-/// A BF-888S, a BF-T1 or a UV-B5.
-fn serve_program(mut stream: TcpStream, state: &Mutex<State>) -> std::io::Result<()> {
+/// One of the many that only differ in their words.
+fn serve_words(mut stream: TcpStream, state: &Mutex<State>, words: &Words) -> std::io::Result<()> {
     stream.set_nodelay(true)?;
     let lock = || state.lock().unwrap_or_else(|e| e.into_inner());
-    let family = lock().image.family();
-    let mut open = false;
-    let mut greeted = false;
-    let mut reads = false;
     let take = |count: usize, stream: &mut TcpStream| {
         let mut bytes = vec![0; count];
-        stream.read_exact(&mut bytes).map(|()| bytes)
+        stream.read_exact(&mut bytes)?;
+        if words.echoes {
+            stream.write_all(&bytes)?;
+        }
+        std::io::Result::Ok(bytes)
     };
+    // What it heard since its last answer, and how far the greeting is.
+    let mut heard = Vec::new();
+    let mut greeted = None;
+    let mut reads = false;
     loop {
         let asked = Instant::now();
         let first = take(1, &mut stream)?[0];
-        // After a while of silence it is a normal radio again.
-        open &= asked.elapsed() < Duration::from_secs(1);
         let fault = lock().fault;
+        // After a while of silence it is a normal radio again.
+        if asked.elapsed() > Duration::from_secs(1) || fault == Some(Fault::Off) {
+            greeted = None;
+            heard.clear();
+        }
         if fault == Some(Fault::Off) {
             continue;
         }
-        match first {
-            b'P' if !open => {
-                reads = false;
-                open = take(6, &mut stream)? == b"ROGRAM";
-                // Some do not listen to the word alone.
-                open &= fault != Some(Fault::OldHello) || std::mem::take(&mut greeted);
-                if open {
-                    stream.write_all(&[6])?;
+        if greeted != Some(words.steps.len()) {
+            heard.push(first);
+        }
+        match greeted {
+            None => {
+                let mut hello = words.hello.iter().rev();
+                let count = match fault {
+                    Some(Fault::OldHello) => 1,
+                    _ => words.hello.len(),
+                };
+                if hello.by_ref().take(count).any(|h| heard.ends_with(h)) {
+                    heard.clear();
+                    greeted = Some(0);
+                    reads = false;
+                    stream.write_all(&[YES])?;
                 }
             }
-            2 if open => stream.write_all(lock().image.ident())?,
-            2 => greeted = true,
-            6 if open && reads && family == Family::UvB5 => stream.write_all(&[0x78])?,
-            6 if open => stream.write_all(&[6])?,
-            b'b' if open => {
-                open = false;
-                lock().restarts += 1;
-                stream.write_all(&[0])?;
+            Some(step) if step < words.steps.len() => {
+                let (say, hears) = words.steps[step];
+                if heard == say {
+                    heard.clear();
+                    greeted = Some(step + 1);
+                    match hears {
+                        Hears::Word(word) => stream.write_all(word)?,
+                        Hears::Name(_) => stream.write_all(lock().image.ident())?,
+                    }
+                }
             }
-            b'R' if open => {
+            Some(_) if words.end.first() == Some(&first) => {
+                greeted = None;
+                if words.restarts {
+                    lock().restarts += 1;
+                    stream.write_all(&[0])?;
+                }
+            }
+            Some(_) if first == YES && reads && words.thanks => stream.write_all(&[YES])?,
+            Some(_) if first == b'R' => {
                 reads = true;
                 let ask = take(3, &mut stream)?;
                 let at = usize::from(ask[0]) << 8 | usize::from(ask[1]);
-                let head = [b'W', ask[0], ask[1], ask[2]];
                 let place = at..at + usize::from(ask[2]);
-                let answer = [&head[..], lock().image.bytes(place)].concat();
+                let piece = lock().image.bytes(place).to_vec();
+                let mut answer = [&[words.gives], &ask[..], &piece].concat();
+                if words.has_sum {
+                    answer.push(program::sum(&piece));
+                }
                 stream.write_all(&answer)?;
             }
-            b'W' if open => {
+            Some(_) if first == b'W' => {
                 let head = take(3, &mut stream)?;
                 let at = usize::from(head[0]) << 8 | usize::from(head[1]);
                 let row = take(usize::from(head[2]), &mut stream)?;
+                if words.has_sum {
+                    assert_eq!(take(1, &mut stream)?[0], program::sum(&row));
+                }
                 let taken = take_row(&mut lock(), at, &row);
                 match taken {
-                    Take::Keeps => stream.write_all(&[6])?,
+                    Take::Keeps => stream.write_all(&[YES])?,
                     Take::Refuses => stream.write_all(&[0x15])?,
-                    Take::GoesSilent => open = false,
+                    Take::GoesSilent => greeted = None,
                 }
             }
             _ => std::thread::sleep(Duration::from_millis(1)),
@@ -427,11 +490,10 @@ fn serve_program(mut stream: TcpStream, state: &Mutex<State>) -> std::io::Result
     }
 }
 
-fn serve(mut stream: TcpStream, state: &Mutex<State>) -> std::io::Result<()> {
+fn serve(mut stream: TcpStream, state: &Mutex<State>, hello: &[&[u8; 7]]) -> std::io::Result<()> {
     stream.set_nodelay(true)?;
     let lock = || state.lock().unwrap_or_else(|e| e.into_inner());
     let mut open = false;
-    let hello = uv5r::hello(lock().image.family()).expect("it is one of them");
     let mut late = false;
     let take = |count: usize, stream: &mut TcpStream| {
         let mut bytes = vec![0; count];
@@ -450,7 +512,7 @@ fn serve(mut stream: TcpStream, state: &Mutex<State>) -> std::io::Result<()> {
                     Some(Fault::OldHello) => hello[hello.len() - 1],
                     _ => hello[0],
                 };
-                open = magic[2..] == wanted;
+                open = magic == wanted[1..];
                 if open {
                     stream.write_all(&[6])?;
                 }

@@ -6,8 +6,9 @@ use std::ops::Range;
 
 use crate::bft1::{read_tone, write_tone};
 use crate::channel::{Channel, Power, read_frequency, write_frequency};
-use crate::family::{Facts, Layout};
+use crate::family::{Facts, Layout, Named, Speech};
 use crate::image::ROW;
+use crate::program::{self, Words};
 use crate::settings::{LEVELS, SWITCH, TURNED, bits, setting};
 
 pub(crate) const LETTERS: &[u8] = b"0123456789- ABCDEFGHIJKLMNOPQRSTUVWXYZ/_+*";
@@ -48,6 +49,16 @@ pub(crate) const FACTS: Facts = Facts {
     baud: 9600,
     piece: 0x10,
     block: ROW,
+    layout: &Memory,
+    speech: Speech::Words(Words {
+        names: &[b"HKT511"],
+        ..program::USUAL
+    }),
+    has_middle: false,
+    has_small_letters: false,
+    also: &[],
+    name: Named::Nowhere,
+    is_fixed: false,
 };
 
 const TURNS: usize = 8;

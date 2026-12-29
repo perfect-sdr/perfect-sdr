@@ -5,8 +5,9 @@
 use std::ops::Range;
 
 use crate::channel::{Channel, Power, Tone, read_frequency, write_frequency};
-use crate::family::{Facts, Layout};
+use crate::family::{Facts, Layout, Named, Speech};
 use crate::image::ROW;
+use crate::program::{self, Words};
 use crate::settings::{LEVELS, SWITCH, VOICE, bits, setting};
 
 const LIGHT: &[&str] = &["Off", "With keys", "On"];
@@ -40,6 +41,20 @@ pub(crate) const FACTS: Facts = Facts {
     baud: 9600,
     piece: 0x10,
     block: ROW,
+    layout: &Memory,
+    // It does not want to hear that a piece arrived, and begins anew at the end.
+    speech: Speech::Words(Words {
+        names: &[b" BF9100S"],
+        thanks: false,
+        end: b"b",
+        restarts: true,
+        ..program::USUAL
+    }),
+    has_middle: false,
+    has_small_letters: false,
+    also: &[],
+    name: Named::Nowhere,
+    is_fixed: false,
 };
 
 const RECEIVE_TONE: usize = 4;

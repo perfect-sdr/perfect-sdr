@@ -14,21 +14,23 @@
 //! - Channels are only written to a radio that still has those that were read before, so that several radios of the same
 //!   kind are not mixed up.
 //!
-//! Each [`Family`] of radios has its own file with its memory and with how it talks over the cable: `uv5r.rs`, `uvk5.rs`,
-//! `bf888s.rs`, `bft1.rs`, `uvb5.rs` and `uv17pro.rs`. The three before the last talk in the same way, which is in
-//! `program.rs`. The last one is for the many newer radios of Baofeng.
+//! Each [`Family`] of radios has its facts in one place: where its channels and settings are, and how it talks over the
+//! cable. Most of the small ones talk in the same way, which is in `program.rs`, and have their channels in rows, which are
+//! described in a table for `table.rs`. A new model is then mostly a new table. The others have code of their own: `uv5r.rs`
+//! and `uv17pro.rs` for Baofeng, `uvk5.rs`, `uvb5.rs` and `bft1.rs`.
 //!
 //! What is known about the protocols and memories comes from descriptions and from other programs. Only facts were taken,
 //! such as addresses, speeds and commands:
 //!
 //! - UV-5R: radiofoundry.org/docs/spec/hardware-uv5r-chirp-image, github.com/springfield-ham-radio/radio-module-baofeng
 //!   and github.com/bogde/uv5rtool (MIT)
-//! - UV-82, UV-82HP, BF-F8HP, UV-9R: their first words and the order of their powers, from CHIRP
+//! - The relatives of the UV-5R: their first words, bands and the order of their powers, from CHIRP
 //! - UV-K5: github.com/DualTachyon/uv-k5-firmware and github.com/egzumer/uv-k5-firmware-custom (Apache 2.0)
 //! - BF-888S, BF-T1, UV-B5: github.com/sergev/baoclone by Serge Vakulenko, KK6ABQ (BSD)
-//!
 //! - UV-17 Pro, UV-5RM, UV-5R Mini, BF-F8HP Pro, BF-K6 and their relatives: the descriptions in
 //!   github.com/ricktek954/newchirp and what CHIRP knows of them (both GPL), and github.com/MegaTheLEGEND/Open-UV5R-Mini
+//! - TIDRADIO TD-H3, TD-H8 and TD-H9, Radtel, and the small radios of Retevis and others: addresses, first words and speeds
+//!   from CHIRP, and the descriptions in github.com/ricktek954/newchirp
 //!
 //! No code of CHIRP or NewChirp is in here, and none was translated.
 
@@ -37,16 +39,22 @@
 
 mod bf888s;
 mod bft1;
+mod bft8;
 mod channel;
 mod csv;
 pub mod doppler;
 mod family;
+mod h777v4;
 mod image;
 mod job;
 pub mod made_up;
 mod port;
 mod program;
+mod rt21;
 mod settings;
+mod t18;
+mod table;
+mod tdh;
 mod uv17pro;
 mod uv5r;
 mod uvb5;

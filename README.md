@@ -401,22 +401,30 @@ season when the list is opened for the first time and then once a week, and work
 ### Handheld radios
 
 The Handhelds screen is the list of all your handheld radios. Each one has a code for its sticker, such as #001, a name, its maker and
-model with a drawing, chosen from more than 200, serial number, where it is, and a note. Beside it stands what is in it and when it was read. The list is on all your
+model with a drawing, chosen from more than 300, serial number, where it is, and a note. Beside it stands what is in it and when it was read. The list is on all your
 devices if they are synced. Radios of any maker can be in it.
 
 These are also programmed over their cable, without another program:
 
 | Radio | Channels |
 | --- | --- |
-| Baofeng UV-5R, UV-5R Plus, UV-5RA, UV-5RE, UV-5X, GT-3, GT-5R, BF-F8HP, UV-82, UV-82HP, Retevis RT-5R | 128 |
-| Baofeng UV-9R, UV-9R Plus, UV-9R Pro, BF-A58, Retevis RT6 | 128 |
-| Baofeng UV-17 Pro, UV-17 Pro GPS, UV-17R, UV-21 Pro, UV-21 Pro GPS, UV-25, UV-28, UV-32 | 1000 |
-| Baofeng UV-5RM, UV-5RM Plus, UV-5RH, K5 Plus, BF-F8HP Pro | 1000 |
-| Baofeng UV-5R Mini, BF-K6 | 999 |
-| Quansheng UV-K5, UV-K5 (8), UV-K5 (99), UV-K6 | 200 |
+| Baofeng UV-5R, UV-5R Plus, UV-5RA, UV-5RE, UV-5X, UV-5RX3, 5RX, UV-5G Pro, GT-3, GT-5R, F-11, BF-F8HP, UV-6, UV-6R, UV-82, UV-82HP, UV-82X3 | 128 |
+| Baofeng UV-9R, UV-9R Plus, UV-9R Pro, BF-A58, BF-A58S, UV-82III, UV-S9X3 | 128 |
+| Retevis RT-5R, RT6, Radioddity UV-5G, MTC UV-5R-3, BTECH UV-5X3, GMRS-V1, MURS-V1 | up to 128 |
+| BTECH GMRS-V2, MURS-V2 | 200 |
+| Baofeng UV-17 Pro, UV-17 Pro GPS, UV-17R, UV-17R Plus, UV-21 Pro, UV-21 Pro V2, UV-21 Pro GPS, UV-25, UV-28, UV-28 Plus, UV-32 | 1000 |
+| Baofeng UV-5RM, UV-5RM Plus, UV-5RH, 5RM, K5 Plus, BF-F8HP Pro, GM-5RH, GM-21, MaxTalker MT-5RM, P15, Radioddity UV-5G Plus, GM-30 Plus, GM-30 Pro | 1000 |
+| Baofeng UV-5R Mini, UV-5G Mini, BF-K6 | 999 |
+| TIDRADIO TD-H3, TD-H8 of all generations, TD-H9, TD-UV68, Radtel RT-730 | 199 |
+| Quansheng UV-K5, UV-K5 (8), UV-K5 (99), UV-K6, Retevis RA79, MaxTalker TK-6 | 200 |
 | Baofeng UV-B5, UV-B6 | 99 |
-| Baofeng BF-888S, Retevis H777 | 16 |
+| Baofeng BF-888S, BF-M4, BF-1901, BF-1904, BF-1909, BF-V8A, BF-T20, W31E, Retevis H777, H777 Plus, H777 V4 | 16 |
+| Baofeng MP31 | 38 |
+| Ansoko A-8S, Arcshell AR-5, AR-6, Greaval GV-8S, GV-9S, Maverick RA-100, RA-425, MaxTalker MT-8S, Radioddity GA-2S, Tenway TW-325, Zartek ZA-758 | 16 |
+| Baofeng BF-T8, BF-U9, Arcshell AR-8, Retevis RB27 | 99 |
 | Baofeng BF-T1 | 20 |
+| Retevis RT15, RT20, RT21, RT21H, RT22, RT29, RT86, RT86A, RT86S, RT622, RB26, RB48, RB75, RB85, RB89, RB626, RB648, Radtel T18, Abbree AR-63, LUITON LT-316, TIDRADIO TD-M8, WLN KD-C1, KD-C1T, Zastone ZT-X6 | 16 to 32 |
+| For FRS, GMRS, MURS and PMR446: Baofeng BF-T20FRS, BTECH FRS-A1, FRS-B1, Retevis H777H, RB17, RB17A, RB17V, RB18, RB19, RB19P, RB23, RB27B, RB27V, RB28, RB28B, RB29, RB87, RB617, RB618, RB619, RB627B, RB628, RB628B, RB629, RT16, RT19, RT22S, RT40B, RT47, RT47V, RT68, RT76, RT619, RT647, RT668. The law has set their frequencies, so that only tones, names and power are changed | 5 to 30 |
 
 Choose the model in the details of the radio, plug the cable in, switch
 the radio on and press **Read**: its channels are listed, and a backup of everything in it is saved in Documents, Perfect SDR,
@@ -430,7 +438,7 @@ cable than the chosen one, the app says so.
 - **Passes** are listed with their height, and for the chosen one a table says at which time to switch to which channel or frequency,
   and where to point the antenna. **Print** puts it on paper. **Start** is for outside, on a phone or tablet: it counts down to the
   pass, then shows the channel in large letters, says each new one aloud, and needs no internet.
-- **Files** of CHIRP can be read: lists of channels (CSV) and backups of a UV-5R, a UV-K5 and the newer radios of Baofeng (IMG).
+- **Files** of CHIRP can be read: lists of channels (CSV) and backups of the radios in this table (IMG).
 
 Phones and tablets cannot use the cable. They can use a serial port in the network, and show the list, the channels and what fits in a pass.
 

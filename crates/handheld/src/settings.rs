@@ -38,8 +38,12 @@ pub(crate) const SWITCH: &[&str] = &["Off", "On"];
 /// Where a set bit means no.
 pub(crate) const TURNED: &[&str] = &["On", "Off"];
 pub(crate) const LEVELS: &[&str] = &["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
+/// Levels of which the first one means that it is off.
+pub(crate) const GRADES: &[&str] = &["Off", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
 pub(crate) const SAVER: &[&str] = &["Off", "1:1", "1:2", "1:3", "1:4"];
 pub(crate) const VOICE: &[&str] = &["Off", "English", "Chinese"];
+pub(crate) const VOICE_LATER: &[&str] = &["Off", "Chinese", "English"];
+pub(crate) const SPOKEN: &[&str] = &["English", "Chinese"];
 
 impl Setting {
     fn mask(&self) -> u8 {

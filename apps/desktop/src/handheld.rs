@@ -53,7 +53,7 @@ pub const FORM: [&str; 5] = [CALLED, RECEIVE, SEND, SEND_TONE, RECEIVE_TONE];
 pub const POWER: &str = "Channel power";
 pub const BROAD: &str = "Channel bandwidth";
 pub const SCANNED: &str = "Channel in the scan of the radio";
-pub const POWERS: &[&str] = &["High", "Low"];
+pub const POWERS: &[&str] = &["High", "Medium", "Low"];
 pub const BROADS: &[&str] = &["Wide", "Narrow"];
 pub const SCANS: &[&str] = &["Scanned", "Left out"];
 /// They belong to the form and are not kept.
@@ -865,8 +865,7 @@ impl Station {
         ] {
             self.texts.insert(name, text);
         }
-        let low = channel.power != Power::High;
-        self.options.insert(POWER, POWERS[usize::from(low)]);
+        self.options.insert(POWER, power_word(channel.power));
         self.options
             .insert(BROAD, BROADS[usize::from(!channel.wide)]);
         self.options
@@ -895,15 +894,6 @@ impl Station {
     pub fn save_channel(&mut self) -> Result<(), String> {
         let number = self.handheld.chosen.ok_or("Choose a channel first")?;
         let text = |name: &str| self.text(name).trim().to_string();
-        let old = self
-            .handheld
-            .wanted
-            .as_ref()
-            .and_then(|i| i.channel(number));
-        let low = match old.map(|c| c.power) {
-            Some(Power::Middle) => Power::Middle,
-            _ => Power::Low,
-        };
         let family = self.handheld.family();
         let channel = Channel {
             name: family.usual(&text(CALLED)),
@@ -914,9 +904,10 @@ impl Station {
             },
             send_tone: text(SEND_TONE).parse()?,
             receive_tone: text(RECEIVE_TONE).parse()?,
-            power: match self.option(POWER) == POWERS[0] {
-                true => Power::High,
-                false => low,
+            power: match self.option(POWER) {
+                "High" => Power::High,
+                "Medium" => Power::Middle,
+                _ => Power::Low,
             },
             wide: self.option(BROAD) == BROADS[0],
             scan: self.option(SCANNED) == SCANS[0],
@@ -1199,7 +1190,7 @@ impl Station {
                 json!({
                     "number": number, "name": c.name, "receive_hz": c.receive, "send_hz": c.send,
                     "send_tone": c.send_tone.to_string(), "receive_tone": c.receive_tone.to_string(),
-                    "power": if c.power == Power::High { "High" } else { "Low" },
+                    "power": power_word(c.power),
                     "wide": c.wide, "scan": c.scan,
                 })
             };
@@ -1363,6 +1354,31 @@ pub fn deed(name: &str) -> fn(&mut Station) {
     found.expect("a known name").2
 }
 
+fn power_word(power: Power) -> &'static str {
+    match power {
+        Power::High => POWERS[0],
+        Power::Middle => POWERS[1],
+        Power::Low => POWERS[2],
+    }
+}
+
+/// What can be chosen for a channel, and the choices.
+pub fn channel_choices(family: Family) -> Vec<(&'static str, Vec<&'static str>)> {
+    let powers = POWERS.iter().copied();
+    let powers = powers.filter(|p| *p != "Medium" || family.has_middle());
+    let mut all = vec![
+        (POWER, powers.collect()),
+        (BROAD, BROADS.to_vec()),
+        (SCANNED, SCANS.to_vec()),
+    ];
+    all.retain(|(name, _)| match *name {
+        POWER => family.has_power(),
+        SCANNED => family.can_skip(),
+        _ => true,
+    });
+    all
+}
+
 pub fn entries(name: &str) -> Option<Vec<&'static str>> {
     Some(match name {
         KIND => kinds(),
@@ -1481,8 +1497,9 @@ mod tests {
             assert!(channels_of(satellite("SO-50"), &image).is_empty());
             assert_eq!(satellites_in(&image), ["ISS"]);
         }
-        // Only 70 cm, and nothing without a place to send.
-        assert!(channels_for(satellite("ISS"), 5000.0, Family::Bf888s).is_empty());
+        // Only 70 cm: it hears the way down and cannot send on the way up.
+        let made = channels_for(satellite("ISS"), 5000.0, Family::Bf888s);
+        assert!(!made.is_empty() && made.iter().all(|c| c.send.is_none()));
     }
 
     #[test]

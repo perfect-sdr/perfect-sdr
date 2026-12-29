@@ -8,8 +8,8 @@ use perfect_sdr_handheld::{Channel, Family};
 
 use super::*;
 use crate::handheld::{
-    ADDRESS, BROAD, CALLED, CODE, KIND, LABEL, MODEL, NOTE, Owned, PLACE, POWER, Part, RECEIVE,
-    RECEIVE_TONE, SCANNED, SEND, SEND_TONE, SERIAL, backup_words, deed, picture, shown, turn_at,
+    ADDRESS, CALLED, CODE, KIND, LABEL, MODEL, NOTE, Owned, PLACE, Part, RECEIVE, RECEIVE_TONE,
+    SEND, SEND_TONE, SERIAL, backup_words, channel_choices, deed, picture, shown, turn_at,
 };
 use crate::words::prelude::*;
 
@@ -606,10 +606,9 @@ impl Station {
             .filter(|f| f.1 != CALLED || family.letters() > 0)
             .map(|(label, name, empty)| self.named_field(label, name, empty, cx))
             .collect();
-        let choices: Vec<_> = [POWER, BROAD, SCANNED]
+        let choices: Vec<_> = channel_choices(family)
             .into_iter()
-            .filter(|c| *c != POWER || family.has_power())
-            .map(|name| {
+            .map(|(name, all)| {
                 column()
                     .flex_none()
                     .gap(px(tight(5.0)))
@@ -618,7 +617,13 @@ impl Station {
                             .text_size(px(small()))
                             .text_color(rgb(hue().text_dim)),
                     )
-                    .child(self.option_segments(name, cx))
+                    .child(Self::segments(
+                        name,
+                        all.into_iter().map(|o| (o, o)),
+                        Some(self.option(name)),
+                        cx,
+                        move |s, o| s.set_option(name, o),
+                    ))
             })
             .collect();
         let list = column()

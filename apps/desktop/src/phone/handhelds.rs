@@ -9,8 +9,8 @@ use perfect_sdr_handheld::Family;
 use super::Page;
 use super::kit::*;
 use crate::handheld::{
-    ADDRESS, BROAD, CALLED, CODE, FIND, FIRST, FITS, LABEL, Line, MODEL, NOTE, PLACE, POWER, Part,
-    RECEIVE, RECEIVE_TONE, SATELLITE, SCANNED, SEND, SEND_TONE, SERIAL, WIDTH, backup_words, deed,
+    ADDRESS, CALLED, CODE, FIND, FIRST, FITS, LABEL, Line, MODEL, NOTE, PLACE, Part, RECEIVE,
+    RECEIVE_TONE, SATELLITE, SEND, SEND_TONE, SERIAL, WIDTH, backup_words, channel_choices, deed,
     family_of, mhz, models_like, picture, shown,
 };
 use crate::orbit::compass;
@@ -377,9 +377,8 @@ impl Station {
         .filter(|f| f.1 != CALLED || family.letters() > 0)
         .map(|(label, name, empty)| self.typing_line(label, name, empty, cx).into_any_element())
         .collect();
-        let choices = [POWER, BROAD, SCANNED].into_iter();
-        let choices = choices.filter(|c| *c != POWER || family.has_power());
-        content.extend(choices.map(|name| self.option_line(name, name, cx)));
+        let choices = channel_choices(family).into_iter();
+        content.extend(choices.map(|(name, all)| self.line_of_choices(name, name, all, cx)));
         content.push(self.deed_line("Use", "", cx, |s| match s.save_channel() {
             Ok(()) => s.go_back(),
             Err(e) => s.say(e),

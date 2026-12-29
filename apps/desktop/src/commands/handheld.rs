@@ -15,8 +15,8 @@ pub const TOOL: Tool = tool(
     "handheld",
     false,
     "The handheld radios the person owns, and programming them over their cable, without CHIRP: \
-     Baofeng UV-5R, BF-888S, BF-T1 and UV-B5, Quansheng UV-K5 and UV-K6 and radios of the same kinds; set kind before \
-     reading. numbers are the channels it has. list shows \
+     most radios of Baofeng, TIDRADIO TD-H3 and TD-H8, Quansheng UV-K5, the small ones of Retevis and radios of the \
+     same kinds; set kind before reading. numbers are the channels it has. list shows \
      them with what is in each one, and everything else is about the chosen radio: choose_radio takes another one. \
      change_radio writes down label, code, serial, place and so on. read fetches its memory and saves a backup. \
      set_channel, delete_channel, set_setting, add_satellite and import only change the copy in the app, undo forgets \
@@ -73,7 +73,11 @@ pub const TOOL: Tool = tool(
             "Such as 67.0 or D023N, empty is none",
         ),
         ("receive_tone", "string", "The same for opening the squelch"),
-        ("power", "string", "High or Low"),
+        (
+            "power",
+            "string",
+            "High or Low, and Medium for the radios that have it",
+        ),
         ("wide", "boolean", "25 kHz instead of 12.5 kHz"),
         ("scan", "boolean", "Whether the radio scans this channel"),
         ("setting", "string", "One of settings"),

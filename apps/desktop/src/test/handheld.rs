@@ -494,6 +494,10 @@ fn programs_radios_of_other_families(cx: &mut TestAppContext) {
         ("Baofeng UV-82HP", Family::Uv82hp, 127),
         ("Baofeng UV-17 Pro", Family::Uv17Pro, 1000),
         ("Baofeng UV-5R Mini", Family::Uv5rMini, 999),
+        ("TIDRADIO TD-H3", Family::TdH3, 199),
+        ("Retevis RT22", Family::Rt22, 16),
+        ("Baofeng BF-T8", Family::BfT8, 99),
+        ("Retevis H777 V4", Family::H777v4, 16),
     ];
     let mut backups = Vec::new();
     for (kind, family, last) in kinds {

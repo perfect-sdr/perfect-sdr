@@ -413,8 +413,19 @@ impl Station {
         key: &'static str,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        self.line_of_choices(label, key, Self::entries(key), cx)
+    }
+
+    /// The same with only some of its choices.
+    pub fn line_of_choices(
+        &self,
+        label: &'static str,
+        key: &'static str,
+        all: Vec<&'static str>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let chosen = self.option(key);
-        let chips: Vec<_> = Self::entries(key)
+        let chips: Vec<_> = all
             .into_iter()
             .map(|o| chip(o, o, o == chosen).on_click(Self::act(cx, move |s| s.set_option(key, o))))
             .collect();

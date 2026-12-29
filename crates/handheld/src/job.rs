@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use crate::family::Family;
+use crate::family::{Family, Speech};
 use crate::image::Image;
 use crate::port::Port;
 use crate::{program, uv5r, uv17pro, uvk5};
@@ -41,13 +41,11 @@ struct Link {
 impl Link {
     fn open(address: &str, family: Family) -> Result<Self, String> {
         let mut port = Port::open(address, family.facts().baud)?;
-        let mut radio: Box<dyn Radio> = match (family, uv17pro::start(family)) {
-            (_, Some(start)) => Box::new(uv17pro::Talk::new(start)),
-            (Family::UvK5, _) => Box::new(uvk5::Talk),
-            _ => match uv5r::hello(family) {
-                Some(hello) => Box::new(uv5r::Talk(hello)),
-                None => Box::new(program::Talk(family)),
-            },
+        let mut radio: Box<dyn Radio> = match &family.facts().speech {
+            Speech::Uv5r(hello) => Box::new(uv5r::Talk(hello)),
+            Speech::UvK5 => Box::new(uvk5::Talk),
+            Speech::Uv17Pro(start) => Box::new(uv17pro::Talk::new(start)),
+            Speech::Words(words) => Box::new(program::Talk::new(family, words)),
         };
         let ident = radio.greet(&mut port)?;
         Ok(Self {
@@ -291,6 +289,7 @@ mod tests {
     use std::time::Instant;
 
     use super::*;
+    use crate::Tone;
     use crate::made_up::{self, Fault, MadeUp};
 
     fn run(radio: &MadeUp, task: Task) -> (Result<Done, String>, Option<Image>) {
@@ -429,7 +428,7 @@ mod tests {
     #[test]
     fn every_family_is_read_and_written() {
         std::thread::scope(|scope| {
-            for family in Family::ALL {
+            for family in Family::ALL.iter().copied() {
                 scope.spawn(move || {
                     let first = made_up::image_of(family);
                     let number = family.numbers().start;
@@ -445,9 +444,15 @@ mod tests {
 
                     let mut after = before.clone();
                     let mut channel = before.channel(number).unwrap();
-                    channel.receive = 437_800_000;
-                    after.set_channel(number + 9, Some(&channel)).unwrap();
-                    after.set_channel(number + 1, None).unwrap();
+                    if family.is_fixed() {
+                        channel.send_tone = Tone::Ctcss(670);
+                        after.set_channel(number, Some(&channel)).unwrap();
+                    } else {
+                        channel.receive = before.channel(number + 1).unwrap().receive;
+                        let far = (number + 9).min(family.numbers().end - 1);
+                        after.set_channel(far, Some(&channel)).unwrap();
+                        after.set_channel(number + 1, None).unwrap();
+                    }
                     let squelch = &family.settings()[0];
                     let last = squelch.values.last().unwrap();
                     after.set_setting(squelch, last).unwrap();

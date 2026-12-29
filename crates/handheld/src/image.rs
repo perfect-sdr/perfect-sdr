@@ -6,29 +6,41 @@
 //! programs for these radios keep them the same way. Of all others it is the memory as it is in the radio, without its gaps. Behind it stands
 //! which radio it is, in the way in which CHIRP writes it down.
 
+use std::fmt;
 use std::ops::Range;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 
-use crate::channel::Channel;
-use crate::family::Family;
+use crate::channel::{Channel, Power};
+use crate::family::{Family, Named, Speech};
 use crate::settings::Setting;
-use crate::uv5r::{self, EXTRA, MAIN};
+use crate::uv5r;
 use crate::uvk5;
 
 /// Bytes that belong together in most radios.
 pub(crate) const ROW: usize = 0x10;
 
 const HEAD: usize = 8;
-const CHIRP: &[u8] = b"chirp\xeeimg\x00";
+const FIXED: &str =
+    "The law has set the frequencies of this radio. Only its tones, names and power can be changed";
+/// Between the channels of the repeaters the law allows only half a watt.
+const WEAK: Range<u32> = 467_550_000..467_725_000;
+const CHIRP: &[u8] = b"\x00\xffchirp\xeeimg\x00";
 
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Image {
     pub(crate) family: Family,
     /// What the radio says it is.
-    ident: Vec<u8>,
-    memory: Vec<u8>,
+    pub(crate) ident: Vec<u8>,
+    pub(crate) memory: Vec<u8>,
+}
+
+// All its bytes would fill many pages.
+impl fmt::Debug for Image {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "the memory of a {}", self.family.model())
+    }
 }
 
 impl Image {
@@ -92,8 +104,24 @@ impl Image {
         }
         if let Some(channel) = channel {
             channel.check(self.family)?;
+            let is_same = old.as_ref().is_some_and(|o| {
+                (o.receive, o.send, o.wide) == (channel.receive, channel.send, channel.wide)
+            });
+            if self.family.facts().is_fixed && !is_same {
+                return Err(FIXED.into());
+            }
+            let is_weak = self.family.facts().is_fixed && WEAK.contains(&channel.receive);
+            let is_louder = old.as_ref().is_some_and(|o| o.power != channel.power);
+            if is_weak && is_louder && channel.power != Power::Low {
+                return Err("The law only allows low power in this channel".into());
+            }
+            let has_no_middle = channel.power == Power::Middle && !self.family.has_middle();
+            if has_no_middle && old.as_ref().is_none_or(|o| o.power != channel.power) {
+                return Err("This radio only has high and low power".into());
+            }
             // One that was found so in the radio may stay so.
-            let only_listens = channel.send.is_none() && old.is_none_or(|o| o.send.is_some());
+            let only_listens =
+                channel.send.is_none() && old.as_ref().is_none_or(|o| o.send.is_some());
             if only_listens && !self.family.can_only_listen() {
                 return Err(format!(
                     "A {} sends in every channel. Type a frequency for that too",
@@ -101,8 +129,17 @@ impl Image {
                 ));
             }
         }
+        if self.family.facts().is_fixed && channel.is_none() {
+            return Err(FIXED.into());
+        }
+        let mut channel = channel.cloned();
+        if let Some(channel) = &mut channel
+            && old.as_ref().is_none_or(|o| o.name != channel.name)
+        {
+            channel.name = self.family.usual(&channel.name);
+        }
         let layout = self.family.layout();
-        layout.write(&mut self.memory, number, channel);
+        layout.write(&mut self.memory, number, channel.as_ref());
         Ok(())
     }
 
@@ -155,7 +192,10 @@ impl Image {
         }
         let same = |place: Range<usize>| self.memory[place.clone()] == other.memory[place];
         let layout = self.family.layout();
-        let differs = |n: &usize| !layout.places(*n).into_iter().all(same);
+        let bits = |(at, mask): (usize, u8)| (self.memory[at] ^ other.memory[at]) & mask == 0;
+        let differs = |n: &usize| {
+            !layout.places(*n).into_iter().all(same) || !layout.bits(*n).into_iter().all(bits)
+        };
         self.family.numbers().filter(differs).collect()
     }
 
@@ -182,7 +222,13 @@ impl Image {
             let has_it = |i: &&Self| i.memory[place.clone()] == self.memory[place.clone()];
             [before, after].iter().any(has_it)
         };
-        if self.family != before.family || self.ident != before.ident || !places.all(known) {
+        let mut bits = self.family.numbers().flat_map(|n| layout.bits(n));
+        let known_bit = |(at, mask): (usize, u8)| {
+            let has_it = |i: &&Self| (i.memory[at] ^ self.memory[at]) & mask == 0;
+            [before, after].iter().any(has_it)
+        };
+        let is_known = places.all(known) && bits.all(known_bit);
+        if self.family != before.family || self.ident != before.ident || !is_known {
             return None;
         }
         let mut result = self.clone();
@@ -210,11 +256,15 @@ impl Image {
             "vendor": facts.maker, "model": facts.model, "ident": STANDARD.encode(&self.ident),
         });
         let about = STANDARD.encode(about.to_string());
-        let memory = kept(self.family).into_iter();
-        let memory = memory.flat_map(|p| self.bytes(p)).copied();
-        let mut file: Vec<u8> = memory.collect();
-        if self.family.is_like_uv5r() {
-            file = [&self.ident, &self.memory[MAIN], &self.memory[EXTRA]].concat();
+        let mut file = Vec::new();
+        if facts.name == Named::First {
+            file.extend(&self.ident);
+        }
+        for place in kept(self.family) {
+            file.extend(self.bytes(place));
+        }
+        if facts.name == Named::Last {
+            file.extend(&self.ident);
         }
         if self.family == Family::Uv5r {
             return file;
@@ -235,63 +285,99 @@ impl Image {
 
     pub fn from_file(file: &[u8]) -> Result<Self, String> {
         let Some((place, about)) = about(file) else {
-            return Self::from_uv5r(file, Family::Uv5r);
+            return Self::without_name(file);
         };
         let model = about["model"].as_str().unwrap_or("radio").to_string();
-        // "UV-5R" is also in the names of others. They are written with and without spaces.
-        let plain = |name: &str| name.replace([' ', '-'], "").to_uppercase();
-        let named = Family::ALL.into_iter();
-        let named = named.filter(|f| plain(&model).contains(&plain(f.model())));
-        let family = match named.max_by_key(|f| f.model().len()) {
-            Some(family) if family.is_like_uv5r() => {
-                return Self::from_uv5r(&file[..place], family);
-            }
-            Some(family) => family,
-            None => {
-                return Err(format!(
-                    "This is the memory of a {model}, which is not known here yet"
-                ));
-            }
+        // They are written with and without spaces.
+        let plain = |name: &str| name.replace([' ', '-', '_'], "").to_uppercase();
+        let is_named = |family: &&Family, model: &str| {
+            let facts = family.facts();
+            let mut names = [facts.model].into_iter().chain(facts.also.iter().copied());
+            names.any(|n| plain(n) == plain(model))
         };
+        // Later generations have the same name, and which one it is stands beside it.
+        let variant = about["variant"].as_str().unwrap_or_default();
+        let whole = format!("{model} {variant}");
+        let with = |model: &str| -> Vec<_> {
+            let found = Family::ALL.iter().filter(|f| is_named(f, model));
+            found.collect()
+        };
+        let mut named = with(&whole);
+        named.extend(with(&model));
+        if named.is_empty() {
+            return Err(format!(
+                "This is the memory of a {model}, which is not known here yet"
+            ));
+        }
         let ident = about["ident"]
             .as_str()
             .and_then(|i| STANDARD.decode(i).ok());
-        // CHIRP keeps the memory of these as it is too, only without what the radio says it is.
-        let is_same = family == Family::UvK5 || family.has_gaps();
-        let places = kept(family);
-        let size: usize = places.iter().map(|p| p.len()).sum();
-        if place != size || (ident.is_none() && !is_same) {
-            return Err(format!(
-                "This memory of a {model} was saved in another way than here"
-            ));
-        }
+        // Some radios have the same name but another memory.
+        // Older programs kept more of the memory.
+        let more = if variant.is_empty() { 0x800 } else { 0x40 };
+        [0x40, more]
+            .iter()
+            .flat_map(|rest| named.iter().map(move |f| (*f, *rest)))
+            .find_map(|(f, rest)| Self::with_memory(*f, &file[..place], ident.clone(), rest))
+            .ok_or_else(|| format!("This memory of a {model} was saved in another way than here"))
+    }
+
+    /// `None` if this cannot be its memory. Up to `most` other bytes may stand behind it.
+    fn with_memory(
+        family: Family,
+        file: &[u8],
+        ident: Option<Vec<u8>>,
+        most: usize,
+    ) -> Option<Self> {
+        let name = family.facts().name;
+        let (first, mut rest) = match name {
+            Named::First => file.split_at_checked(HEAD)?,
+            _ => (&[][..], file),
+        };
         let mut image = Self::empty(family, ident.unwrap_or_default());
-        let mut rest = file;
-        for place in places {
-            let (part, next) = rest.split_at(place.len());
+        for place in kept(family) {
+            let (part, next) = rest.split_at_checked(place.len())?;
             image.put(place.start, part);
             rest = next;
         }
-        Ok(image)
+        match name {
+            Named::Nowhere => {}
+            Named::First => image.ident = first.into(),
+            Named::Last => image.ident = std::mem::take(&mut rest).into(),
+        }
+        // What every radio of this family says begins and ends that way.
+        let is_like_uv5r = image.ident.first() == Some(&0xaa) && image.ident.last() == Some(&0xdd);
+        if family.is_like_uv5r() && !is_like_uv5r {
+            return None;
+        }
+        if let Speech::Words(words) = &family.facts().speech
+            && name == Named::First
+            && !words.knows(&image.ident)
+        {
+            return None;
+        }
+        (rest.len() < most).then_some(image)
     }
 
-    fn from_uv5r(file: &[u8], family: Family) -> Result<Self, String> {
-        let whole = HEAD + MAIN.len() + EXTRA.len();
-        // Every radio of this family begins and ends that way.
-        if file.len() < whole || file[0] != 0xaa || file[HEAD - 1] != 0xdd {
-            return Err("This is no backup of a handheld radio that is known here".into());
-        }
-        let mut image = Self::empty(family, file[..HEAD].into());
-        image.put(MAIN.start, &file[HEAD..HEAD + MAIN.len()]);
-        image.put(EXTRA.start, &file[HEAD + MAIN.len()..whole]);
-        Ok(image)
+    /// From older programs that did not write down which radio it is.
+    fn without_name(file: &[u8]) -> Result<Self, String> {
+        let size = |f: &Family| kept(*f).iter().map(|p| p.len()).sum::<usize>();
+        let sizes = [Family::Bf888s, Family::BfT1].into_iter();
+        let families = [Family::Uv5r]
+            .into_iter()
+            .chain(sizes.filter(|f| size(f) == file.len()));
+        families
+            .filter_map(|f| Self::with_memory(f, file, None, 0x40))
+            // Others have files of the same length. What these set makes no sense in them.
+            .find(|i| i.family.settings().iter().all(|s| i.setting(s).is_some()))
+            .ok_or("This is no backup of a handheld radio that is known here".into())
     }
 }
 
 /// The parts of the memory that are in a file, one behind the other.
 fn kept(family: Family) -> Vec<Range<usize>> {
     let facts = family.facts();
-    match family.has_gaps() {
+    match family.has_gaps() || (family.is_like_uv5r() && facts.name == Named::First) {
         true => facts.read.to_vec(),
         false => vec![0..facts.size],
     }
@@ -309,8 +395,9 @@ fn about(file: &[u8]) -> Option<(usize, serde_json::Value)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::channel::{Power, Tone};
+    use crate::channel::Tone;
     use crate::made_up;
+    use crate::uv5r::EXTRA;
 
     #[test]
     fn files() {
@@ -329,9 +416,9 @@ mod tests {
         };
         assert_eq!(Image::from_file(&chirp("UV-5R")).as_ref(), Ok(&image));
         assert!(
-            Image::from_file(&chirp("UV-6"))
+            Image::from_file(&chirp("XY-1"))
                 .unwrap_err()
-                .contains("UV-6")
+                .contains("XY-1")
         );
         assert!(Image::from_file(&file[..100]).is_err());
         file[0] = 0;
@@ -389,7 +476,7 @@ mod tests {
 
     #[test]
     fn files_of_every_family() {
-        for family in Family::ALL {
+        for family in Family::ALL.iter().copied() {
             let image = made_up::image_of(family);
             let file = image.to_file();
             assert_eq!(Image::from_file(&file).as_ref(), Ok(&image), "{family:?}");
@@ -408,19 +495,45 @@ mod tests {
     /// Whatever can be typed comes out of the memory again, and nothing else in it changes.
     #[test]
     fn channels_of_every_family() {
-        for family in Family::ALL {
+        for family in Family::ALL.iter().copied() {
             let before = made_up::image_of(family);
             let mut image = before.clone();
+            if family.is_fixed() {
+                let number = family.numbers().start;
+                let old = image.channel(number).unwrap();
+                assert!(image.set_channel(number, None).is_err());
+                let other = Channel {
+                    receive: old.receive + 12_500,
+                    ..old.clone()
+                };
+                assert!(image.set_channel(number, Some(&other)).is_err());
+                let quiet = Channel {
+                    send_tone: Tone::Ctcss(885),
+                    ..old.clone()
+                };
+                image.set_channel(number, Some(&quiet)).unwrap();
+                assert_eq!(image.channel(number), Some(quiet));
+                assert_eq!(image.changes(&before), [number]);
+                continue;
+            }
             let number = image.free(family.numbers().start, 1).unwrap();
             let name = match family {
                 Family::UvK5 => "Repeater 7",
                 _ => &"AB 12-Z"[..family.letters().min(7)],
             };
+            let (receive, send, other) = match family.possible(438_800_000) {
+                Ok(()) => (438_800_000, 431_200_000, 445_000_000),
+                Err(_) => {
+                    let start = family.facts().bands[0].0;
+                    (start + 150_000, start + 50_000, start + 100_000)
+                }
+            };
+            let is_turned = family.layout().knows(Tone::Dcs(23, true));
             let first = Channel {
                 name: name.into(),
-                receive: 438_800_000,
-                send: Some(431_200_000),
-                receive_tone: Tone::Dcs(23, true),
+                receive,
+                send: Some(send),
+                receive_tone: Tone::Dcs(23, is_turned),
                 send_tone: Tone::Ctcss(1230),
                 wide: true,
                 scan: true,
@@ -430,18 +543,18 @@ mod tests {
                 receive_tone: Tone::Dcs(754, false),
                 send_tone: Tone::None,
                 wide: false,
-                scan: false,
+                scan: !family.can_skip(),
                 power: match family.has_power() {
                     true => Power::Low,
                     false => Power::High,
                 },
-                send: Some(438_800_000),
+                send: Some(receive),
                 ..first.clone()
             };
             let third = Channel {
-                send: Some(445_000_000),
+                send: Some(other),
                 receive_tone: Tone::Ctcss(670),
-                send_tone: Tone::Dcs(754, true),
+                send_tone: Tone::Dcs(754, is_turned),
                 ..first.clone()
             };
             for channel in [&first, &second, &third, &first] {
@@ -476,7 +589,7 @@ mod tests {
 
     #[test]
     fn settings_of_every_family() {
-        for family in Family::ALL {
+        for family in Family::ALL.iter().copied() {
             let before = made_up::image_of(family);
             for setting in family.settings() {
                 let mut image = before.clone();

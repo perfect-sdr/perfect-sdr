@@ -9,7 +9,7 @@ use std::ops::Range;
 use std::time::Duration;
 
 use crate::channel::Channel;
-use crate::family::{Facts, Family, Layout};
+use crate::family::{Facts, Family, Layout, Named, Speech};
 use crate::image::ROW;
 use crate::job::{Radio, SILENT};
 use crate::port::Port;
@@ -56,37 +56,234 @@ pub(crate) const UV5R: Facts = Facts {
     baud: 9600,
     piece: 0x40,
     block: ROW,
+    layout: &USUAL_MEMORY,
+    // The second one is of the first radios.
+    speech: Speech::Uv5r(&[USUAL, b"\x50\xbb\xff\x01\x25\x98\x4d"]),
+    has_middle: false,
+    has_small_letters: false,
+    also: &[
+        "UV-5X", "GT-5R", "RT5R", "RT5RV", "RT5", "RH5R", "UV-5R EX", "A-5R",
+    ],
+    name: Named::First,
+    is_fixed: false,
 };
 
 /// These only have another first word or another power.
 pub(crate) const UV82: Facts = Facts {
     model: "UV-82",
+    speech: Speech::Uv5r(&[b"\x50\xbb\xff\x20\x13\x01\x05"]),
     ..UV5R
 };
 
 pub(crate) const UV82HP: Facts = Facts {
     model: "UV-82HP",
-    ..UV5R
+    also: &["UV-82 Pro"],
+    layout: &TURNED_MEMORY,
+    has_middle: true,
+    ..UV82
 };
 
 pub(crate) const BFF8HP: Facts = Facts {
     model: "BF-F8HP",
+    also: &[
+        "UV-5XP",
+        "GA-5S",
+        "RT5(tri-power)",
+        "TD-UV5R TriPower",
+        "TI-F8+",
+        "TS-T9+",
+        "UV-5R Pro",
+        "KT-980HP",
+    ],
+    layout: &TURNED_MEMORY,
+    speech: Speech::Uv5r(&[USUAL, THREE]),
+    has_middle: true,
     ..UV5R
 };
 
+/// These keep their files in another way.
 pub(crate) const UV9R: Facts = Facts {
     model: "UV-9R",
+    layout: &TURNED_MEMORY,
+    speech: Speech::Uv5r(&[THREE, b"\x50\xbb\xff\x20\x12\x05\x25"]),
+    has_middle: true,
+    also: &[
+        "WP970I",
+        "BF-A58",
+        "RH5X",
+        "UV-9R Pro",
+        "UV-82WP",
+        "GT-3WP",
+        "RT6",
+        "UV-9G",
+    ],
+    name: Named::Last,
     ..UV5R
+};
+
+pub(crate) const BFA58S: Facts = Facts {
+    model: "BF-A58S",
+    bands: THREE_BANDS,
+    speech: Speech::Uv5r(&[THREE, USUAL]),
+    also: &["UV-82III", "UV-S9X3"],
+    name: Named::Last,
+    ..UV5R
+};
+
+pub(crate) const BF5RX: Facts = Facts {
+    model: "5RX",
+    bands: FIVE_BANDS,
+    speech: Speech::Uv5r(&[USUAL]),
+    name: Named::Last,
+    ..UV5R
+};
+
+const THREE_BANDS: &[(u32, u32)] = &[
+    (136_000_000, 174_000_000),
+    (200_000_000, 260_000_000),
+    (400_000_000, 520_000_000),
+];
+const FIVE_BANDS: &[(u32, u32)] = &[
+    (108_000_000, 174_000_000),
+    (200_000_000, 260_000_000),
+    (350_000_000, 390_000_000),
+    (400_000_000, 520_000_000),
+];
+
+pub(crate) const UV5RX3: Facts = Facts {
+    model: "UV-5RX3",
+    bands: THREE_BANDS,
+    ..UV5R
+};
+
+pub(crate) const UV82X3: Facts = Facts {
+    model: "UV-82X3",
+    bands: THREE_BANDS,
+    ..UV82
+};
+
+pub(crate) const UV5G_PRO: Facts = Facts {
+    model: "UV-5G Pro",
+    bands: FIVE_BANDS,
+    ..UV5R
+};
+
+pub(crate) const F11: Facts = Facts {
+    model: "F-11",
+    speech: Speech::Uv5r(&[b"\x50\xbb\xff\x13\xa1\x11\xdd"]),
+    ..UV5R
+};
+
+/// For the service that is called GMRS in America.
+pub(crate) const UV5G: Facts = Facts {
+    maker: "Radioddity",
+    model: "UV-5G",
+    speech: Speech::Uv5r(&[b"\x50\xbb\xff\x20\x12\x06\x25"]),
+    ..UV5R
+};
+
+pub(crate) const UV6: Facts = Facts {
+    model: "UV-6",
+    numbers: 1..129,
+    layout: &Memory {
+        first: 1,
+        ..USUAL_MEMORY
+    },
+    speech: Speech::Uv5r(&[
+        b"\x50\xbb\xff\x20\x12\x08\x23",
+        b"\x50\xbb\xff\x12\x03\x98\x4d",
+    ]),
+    ..UV5R
+};
+
+pub(crate) const UV6R: Facts = Facts {
+    model: "UV-6R",
+    speech: Speech::Uv5r(&[b"\x50\xbb\xff\x20\x14\x11\x22"]),
+    name: Named::Last,
+    ..UV5R
+};
+
+pub(crate) const UV5X3: Facts = Facts {
+    maker: "BTECH",
+    model: "UV-5X3",
+    bands: &[
+        (130_000_000, 180_000_000),
+        (220_000_000, 226_000_000),
+        (400_000_000, 521_000_000),
+    ],
+    speech: Speech::Uv5r(&[b"\x50\x0d\x0c\x20\x16\x03\x28"]),
+    name: Named::Last,
+    ..UV5R
+};
+
+pub(crate) const UV5R3: Facts = Facts {
+    maker: "MTC",
+    model: "UV-5R-3",
+    bands: THREE_BANDS,
+    speech: Speech::Uv5r(&[b"\x50\x0d\x0c\x20\x17\x09\x19"]),
+    name: Named::Last,
+    ..UV5R
+};
+
+pub(crate) const GMRS_V1: Facts = Facts {
+    maker: "BTECH",
+    model: "GMRS-V1",
+    speech: Speech::Uv5r(&[b"\x50\x5f\x20\x15\x12\x15\x4d"]),
+    name: Named::Last,
+    ..UV5R
+};
+
+/// With 200 channels, so that their names go on into places that are free in the others.
+pub(crate) const GMRS_V2: Facts = Facts {
+    model: "GMRS-V2",
+    also: &["MURS-V2"],
+    numbers: 0..200,
+    read: &[0..0x2000],
+    own: &[0x1c80..0x2000],
+    speech: Speech::Uv5r(&[b"\x50\x5f\x20\x21\x12\x15\x4d"]),
+    ..GMRS_V1
+};
+
+/// For the service that is called MURS in America: five frequencies in 15 channels.
+pub(crate) const MURS_V1: Facts = Facts {
+    model: "MURS-V1",
+    numbers: 1..16,
+    bands: &[(151_000_000, 155_000_000)],
+    layout: &Memory {
+        first: 1,
+        place: 1,
+        ..USUAL_MEMORY
+    },
+    is_fixed: true,
+    ..GMRS_V1
 };
 
 /// `is_turned` is for radios with three powers: low is the last one, not the second.
 pub(crate) struct Memory {
     pub is_turned: bool,
+    /// The number of the first channel.
+    pub first: usize,
+    /// The place of the first channel, in rows.
+    pub place: usize,
 }
+
+const USUAL_MEMORY: Memory = Memory {
+    is_turned: false,
+    first: 0,
+    place: 0,
+};
+const TURNED_MEMORY: Memory = Memory {
+    is_turned: true,
+    ..USUAL_MEMORY
+};
 
 const POWER: usize = 14;
 
 impl Memory {
+    fn at(&self, number: usize) -> usize {
+        (number - self.first + self.place) * ROW
+    }
+
     /// The numbers 1 and 2 change their places.
     fn turn(&self, row: &mut [u8]) {
         if self.is_turned && matches!(row[POWER] & 3, 1 | 2) {
@@ -97,21 +294,21 @@ impl Memory {
 
 impl Layout for Memory {
     fn places(&self, number: usize) -> Vec<Range<usize>> {
-        let places = [number * ROW, NAMES + number * ROW];
+        let places = [self.at(number), NAMES + self.at(number)];
         places.map(|start| start..start + ROW).into()
     }
 
     fn channel(&self, memory: &[u8], number: usize) -> Option<Channel> {
-        let name = &memory[NAMES + number * ROW..][..LETTERS];
-        let mut row = memory[number * ROW..][..ROW].to_vec();
+        let name = &memory[NAMES + self.at(number)..][..LETTERS];
+        let mut row = memory[self.at(number)..][..ROW].to_vec();
         self.turn(&mut row);
         Channel::read(&row, name)
     }
 
     fn write(&self, memory: &mut [u8], number: usize, channel: Option<&Channel>) {
         let (channels, names) = memory.split_at_mut(NAMES);
-        let row = &mut channels[number * ROW..][..ROW];
-        let name = &mut names[number * ROW..][..ROW];
+        let row = &mut channels[self.at(number)..][..ROW];
+        let name = &mut names[self.at(number)..][..ROW];
         match channel {
             Some(channel) => {
                 self.turn(row);
@@ -126,7 +323,7 @@ impl Layout for Memory {
     }
 
     fn is_free(&self, memory: &[u8], number: usize) -> bool {
-        memory[number * ROW..][..4].iter().all(|b| *b == 0xff)
+        memory[self.at(number)..][..4].iter().all(|b| *b == 0xff)
     }
 }
 
@@ -138,33 +335,23 @@ pub(crate) fn version(memory: &[u8]) -> String {
 }
 
 const YES: u8 = 6;
-/// All begin like this.
-const FIRST: [u8; 3] = [0x50, 0xbb, 0xff];
 /// Of radios since 2012.
-const USUAL: [u8; 4] = [0x20, 0x12, 0x07, 0x25];
+const USUAL: &[u8; 7] = b"\x50\xbb\xff\x20\x12\x07\x25";
+/// Of those with three powers.
+const THREE: &[u8; 7] = b"\x50\xbb\xff\x20\x14\x04\x13";
 const TRIES: usize = 6;
-
-/// What follows, the most likely one first. `None` if it talks in another way.
-pub(crate) fn hello(family: Family) -> Option<&'static [[u8; 4]]> {
-    match family {
-        // The second one is of the first radios.
-        Family::Uv5r => Some(&[USUAL, [0x01, 0x25, 0x98, 0x4d]]),
-        Family::BfF8hp => Some(&[USUAL, [0x20, 0x14, 0x04, 0x13]]),
-        Family::Uv9r => Some(&[[0x20, 0x14, 0x04, 0x13]]),
-        Family::Uv82 | Family::Uv82hp => Some(&[[0x20, 0x13, 0x01, 0x05]]),
-        _ => None,
-    }
-}
+/// Bytes with which a radio may say what it is.
+const LONGEST: usize = 14;
 
 const PATIENCE: Duration = Duration::from_millis(1500);
 /// The radio needs a moment to keep what it was given.
 const REST: Duration = Duration::from_millis(50);
 
-pub(crate) struct Talk(pub &'static [[u8; 4]]);
+pub(crate) struct Talk(pub &'static [&'static [u8; 7]]);
 
 impl Radio for Talk {
     fn greet(&mut self, port: &mut Port) -> Result<Vec<u8>, String> {
-        greet(port, self.0).map(Vec::from)
+        greet(port, self.0)
     }
 
     fn piece(&mut self, port: &mut Port, address: usize, count: usize) -> Result<Vec<u8>, String> {
@@ -206,25 +393,25 @@ impl Radio for Talk {
 }
 
 /// Some radios say what they are with twelve bytes instead of eight.
-fn short(ident: &[u8]) -> Option<[u8; 8]> {
-    if ident.last() != Some(&0xdd) {
+fn short(ident: &[u8]) -> Option<Vec<u8>> {
+    if ident.first() != Some(&0xaa) || ident.last() != Some(&0xdd) {
         return None;
     }
     match ident {
         [a, _, _, b, _, c, _, rest @ ..] if ident.len() == 12 => {
-            [&[*a, *b, *c], rest].concat().try_into().ok()
+            Some([&[*a, *b, *c], rest].concat())
         }
-        _ => ident.try_into().ok(),
+        _ => (ident.len() == 8 || ident.len() == LONGEST).then(|| ident.into()),
     }
 }
 
 /// Returns what the radio says it is.
-fn greet(port: &mut Port, hello: &[[u8; 4]]) -> Result<[u8; 8], String> {
+fn greet(port: &mut Port, hello: &[&[u8; 7]]) -> Result<Vec<u8>, String> {
     for number in 0..TRIES {
         port.clear()?;
         // It misses some if they come at full speed.
-        for byte in FIRST.into_iter().chain(hello[number % hello.len()]) {
-            port.send(&[byte])?;
+        for byte in hello[number % hello.len()] {
+            port.send(&[*byte])?;
             port.rest(Duration::from_millis(10));
         }
         if port.byte(PATIENCE)? != Some(YES) {
@@ -233,7 +420,7 @@ fn greet(port: &mut Port, hello: &[[u8; 4]]) -> Result<[u8; 8], String> {
         }
         port.send(&[2])?;
         let mut ident = Vec::new();
-        while ident.len() < 12 && ident.last() != Some(&0xdd) {
+        while ident.len() < LONGEST && ident.last() != Some(&0xdd) {
             match port.byte(PATIENCE)? {
                 Some(byte) => ident.push(byte),
                 None => break,

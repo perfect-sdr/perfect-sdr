@@ -10,7 +10,7 @@ use std::ops::Range;
 use std::time::Duration;
 
 use crate::channel::{Channel, Power, Tone};
-use crate::family::{Facts, Family, Layout};
+use crate::family::{Facts, Family, Layout, Named, Speech};
 use crate::image::ROW;
 use crate::job::{Radio, SILENT};
 use crate::port::Port;
@@ -51,6 +51,13 @@ pub(crate) const FACTS: Facts = Facts {
     baud: 38400,
     piece: 0x80,
     block: ROW,
+    layout: &Memory,
+    speech: Speech::UvK5,
+    has_middle: true,
+    has_small_letters: true,
+    also: &["RA79", "TK-6"],
+    name: Named::Nowhere,
+    is_fixed: false,
 };
 
 /// Programs whose memory is known to be like this: those of the maker, and two others that people put in.
@@ -107,7 +114,8 @@ impl Layout for Memory {
         let row = &memory[place * ROW..][..ROW];
         let word = |at: usize| u32::from_le_bytes([row[at], row[at + 1], row[at + 2], row[at + 3]]);
         let receive = word(0).checked_mul(10)?;
-        if flags == 0xff || Family::UvK5.possible(receive).is_err() {
+        // Some programs also listen where the maker's does not.
+        if flags == 0xff || !(1_000_000..=1_300_000_000).contains(&receive) {
             return None;
         }
         let offset = word(4).saturating_mul(10);
