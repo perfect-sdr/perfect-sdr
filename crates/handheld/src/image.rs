@@ -15,6 +15,7 @@ use base64::engine::general_purpose::STANDARD;
 use crate::channel::{Channel, Power};
 use crate::family::{Family, Named, Speech};
 use crate::settings::Setting;
+use crate::th9800;
 use crate::uv5r;
 use crate::uvk5;
 use crate::yaesu;
@@ -217,6 +218,7 @@ impl Image {
             Speech::Seeded(_)
             | Speech::Echoed(_)
             | Speech::Plain(_)
+            | Speech::Tyt(_)
             | Speech::Icom(_)
             | Speech::Copied(_)
                 if rows.clone().any(|a| differs(&a)) =>
@@ -351,6 +353,9 @@ impl Image {
             rest = next;
         }
         match name {
+            Named::Nowhere if matches!(family.facts().speech, Speech::Tyt(_)) => {
+                image.ident = image.memory[..th9800::IDENT].into();
+            }
             Named::Nowhere => {}
             Named::Inside => image.ident = image.memory[..yaesu::HEAD].into(),
             Named::First => image.ident = first.into(),
@@ -381,6 +386,10 @@ impl Image {
             }
             // And these begin with it.
             Speech::Copied(how) => size(f) == file.len() && file.starts_with(how.model),
+            // Two of them say the same about themselves. One has a band less.
+            Speech::Tyt(_) => {
+                size(f) == file.len() && th9800::is_narrower(file) == Some(**f == Family::Th7800)
+            }
             _ => false,
         });
         if let Some(image) = named.and_then(|f| Self::with_memory(*f, file, None, 0x40)) {
@@ -679,6 +688,7 @@ mod tests {
                     Speech::Seeded(_)
                         | Speech::Echoed(_)
                         | Speech::Plain(_)
+                        | Speech::Tyt(_)
                         | Speech::Icom(_)
                         | Speech::Copied(_)
                 );

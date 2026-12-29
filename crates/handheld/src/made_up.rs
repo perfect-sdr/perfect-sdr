@@ -11,7 +11,7 @@ use crate::channel::{Channel, Tone};
 use crate::family::{Family, Speech};
 use crate::image::Image;
 use crate::program::{Hears, Words, YES};
-use crate::{at778, btech, ft4, icom, program, rh5pro, uv17pro, uv88, uvk5, wouxun, yaesu};
+use crate::{at778, btech, ft4, icom, program, rh5pro, th9800, uv17pro, uv88, uvk5, wouxun, yaesu};
 
 /// What goes wrong, once.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -187,6 +187,16 @@ pub fn image_of(family: Family) -> Image {
             family.layout().write(&mut image.memory, number, None);
         }
     }
+    if let Speech::Tyt(_) = &family.facts().speech {
+        image = Image::empty(family, th9800::SAID.to_vec());
+        image.put(0, th9800::SAID);
+        for number in family.numbers() {
+            for (at, bit) in family.layout().bits(number) {
+                image.memory[at] &= !bit;
+            }
+            family.layout().write(&mut image.memory, number, None);
+        }
+    }
     if let Speech::Mobile(how) = &family.facts().speech {
         let mut ident = [&[btech::YES][..], how.names[0]].concat();
         ident.resize(btech::IDENT, 0);
@@ -300,6 +310,7 @@ impl MadeUp {
                     Speech::Icom(how) => serve_icom(stream, &shared, how),
                     Speech::Copied(how) => serve_copied(stream, &shared, how),
                     Speech::Mobile(how) => serve_mobile(stream, &shared, how),
+                    Speech::Tyt(how) => serve_tyt(stream, &shared, how),
                     Speech::Wouxun(frames) => serve_wouxun(stream, &shared, frames),
                     Speech::Words(words) => serve_words(stream, &shared, words),
                 };
@@ -678,6 +689,73 @@ fn serve_echoed(mut stream: TcpStream, state: &Mutex<State>, echoes: bool) -> st
                 Take::GoesSilent => is_open = false,
             }
         } else if [ft4::READS, ft4::WRITES, ft4::END[0]].contains(&heard[0]) {
+            continue;
+        }
+        heard.clear();
+    }
+}
+
+/// A TYT for the car, which says yes with a letter.
+fn serve_tyt(
+    mut stream: TcpStream,
+    state: &Mutex<State>,
+    how: &th9800::Tyt,
+) -> std::io::Result<()> {
+    stream.set_nodelay(true)?;
+    let lock = || state.lock().unwrap_or_else(|e| e.into_inner());
+    // Shut, asked to open, asked what it is, open.
+    let mut step = 0;
+    let mut heard = Vec::new();
+    loop {
+        let mut byte = [0];
+        stream.read_exact(&mut byte)?;
+        heard.push(byte[0]);
+        if lock().fault == Some(Fault::Off) {
+            heard.clear();
+            continue;
+        }
+        if step < 3 {
+            if step == 0 && heard.ends_with(how.open) {
+                stream.write_all(&[th9800::YES])?;
+                step = 1;
+            } else if step == 1 && heard == how.who {
+                let ident = lock().image.bytes(0..th9800::IDENT).to_vec();
+                stream.write_all(&ident)?;
+                step = 2;
+            } else if step == 2 && heard == [th9800::YES] {
+                stream.write_all(&[th9800::YES])?;
+                step = 3;
+            } else {
+                continue;
+            }
+            heard.clear();
+            continue;
+        }
+        let at = |heard: &[u8]| {
+            let address = usize::from(heard[1]) << 8 | usize::from(heard[2]);
+            address.saturating_sub(th9800::SHIFT)
+        };
+        if heard == [th9800::YES] {
+            stream.write_all(&[th9800::YES])?;
+        } else if heard == th9800::END_READ {
+            step = 0;
+        } else if heard == th9800::END_WRITE {
+            stream.write_all(&[0; 3])?;
+            step = 0;
+        } else if heard[0] == th9800::READS && heard.len() == 4 {
+            let count = usize::from(heard[3]);
+            let piece = lock().image.bytes(at(&heard)..at(&heard) + count).to_vec();
+            stream.write_all(&[&[th9800::WRITES][..], &heard[1..], &piece].concat())?;
+        } else if heard[0] == th9800::WRITES
+            && heard.len() > 4
+            && heard.len() == usize::from(heard[3]) + 4
+        {
+            match take_row(&mut lock(), at(&heard), &heard[4..]) {
+                Take::Keeps => stream.write_all(&[th9800::YES])?,
+                Take::Refuses => stream.write_all(b"N")?,
+                Take::GoesSilent => step = 0,
+            }
+        } else if [th9800::READS, th9800::WRITES, th9800::END_READ[0]].contains(&heard[0]) {
             continue;
         }
         heard.clear();
