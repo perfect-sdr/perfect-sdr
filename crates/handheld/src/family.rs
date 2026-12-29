@@ -8,10 +8,10 @@ use crate::channel::{Channel, Tone};
 use crate::settings::Setting;
 use crate::yaesu::Hand;
 use crate::{
-    alinco, at778, at5888, bf888s, bft1, bft8, btech, d9000, djg7, ft4, ft50, ft90, ft1500, ft2800,
-    ft2900, ft8100, ft8800, h777v4, icold, icom, jc8810, kenwood, kguvd1p, kyd, leixen, lt725, m6,
-    ma1, program, puxing, r2, rb15, rh5pro, rt21, t18, tdh, th9800, thuv3r, uv3r, uv5r, uv17,
-    uv17pro, uv88, uv8000, uvb5, uvf8d, uvk5, v6, v8plus, vx, vx7, vx8, vx150, wouxun, yaesu,
+    alinco, at778, at5888, bf888s, bft1, bft8, btech, d9000, djg7, fd268, ft4, ft50, ft90, ft1500,
+    ft2800, ft2900, ft8100, ft8800, h777v4, icold, icom, jc8810, kenwood, kguvd1p, kyd, leixen,
+    lt725, m6, ma1, program, puxing, r2, rb15, rh5pro, rt21, t18, tdh, th9800, thuv3r, uv3r, uv5r,
+    uv17, uv17pro, uv88, uv8000, uvb5, uvf8d, uvk5, v6, v8plus, vx, vx7, vx8, vx150, wouxun, yaesu,
 };
 
 /// Makes the list of families, each with the place where its facts are.
@@ -336,6 +336,12 @@ families! {
     Ip620 => kyd::IP620,
     /// Zastone ZT-D9000.
     D9000 => d9000::D9000,
+    /// Feidaxin FD-268A, FD-288A, FD-150A and FD-160A.
+    Fd268a => fd268::FD268A,
+    /// Feidaxin FD-268B, FD-288B, FD-450A and FD-460A.
+    Fd268b => fd268::FD268B,
+    /// Feidaxin FD-460UH.
+    Fd460uh => fd268::FD460UH,
     /// Yaesu VX-150.
     Vx150 => vx150::VX150,
     /// Yaesu VX-170.

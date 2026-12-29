@@ -593,6 +593,14 @@ impl Layout for Table {
     fn can_skip(&self) -> bool {
         !matches!(self.scan, Flag::None)
     }
+
+    fn fits(&self, channel: &Channel) -> Result<(), String> {
+        // Where no channel says how wide it is, the radio has one width for all of them.
+        match (&self.narrow, channel.wide) {
+            (Flag::None, false) => Err("The radio has one width for all its channels".into()),
+            _ => Ok(()),
+        }
+    }
 }
 
 /// Two tables one after the other, for radios that got more channels later. The second one begins with this number.

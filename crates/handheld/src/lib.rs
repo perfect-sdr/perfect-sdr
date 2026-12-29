@@ -63,6 +63,7 @@ mod d9000;
 mod djg7;
 pub mod doppler;
 mod family;
+mod fd268;
 mod ft1500;
 mod ft2800;
 mod ft2900;

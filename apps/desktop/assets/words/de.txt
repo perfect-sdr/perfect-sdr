@@ -2831,6 +2831,7 @@
 "Press VFO on the radio" = "Drücke VFO am Gerät"
 "Press MR on the radio so that it shows CLONE WAIT" = "Drücke MR am Gerät, sodass es CLONE WAIT zeigt"
 "The radio has no narrow channels" = "Das Gerät hat keine schmalen Kanäle"
+"The radio has one width for all its channels" = "Das Gerät hat eine Breite für alle seine Kanäle"
 "The radio keeps frequencies in steps of 100 Hz" = "Das Gerät speichert Frequenzen in Schritten von 100 Hz"
 "The radio sends at a distance in steps of 100 kHz, up to 25.5 MHz" = "Das Gerät sendet mit einer Ablage in Schritten von 100 kHz, bis 25,5 MHz"
 "The radio has one tone for a channel, the same in both directions" = "Das Gerät hat für einen Kanal einen Ton, in beiden Richtungen denselben"

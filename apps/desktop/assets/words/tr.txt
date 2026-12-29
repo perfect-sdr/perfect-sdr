@@ -2832,6 +2832,7 @@
 "Press VFO on the radio" = "Telsizde VFO'ya bas"
 "Press MR on the radio so that it shows CLONE WAIT" = "Telsizde MR'ye bas, ekranda CLONE WAIT görünsün"
 "The radio has no narrow channels" = "Telsizde dar kanal yok"
+"The radio has one width for all its channels" = "Telsizin bütün kanalları için tek bir genişliği var"
 "The radio keeps frequencies in steps of 100 Hz" = "Telsiz frekansları 100 Hz'lik adımlarla tutar"
 "The radio sends at a distance in steps of 100 kHz, up to 25.5 MHz" = "Telsiz 100 kHz'lik adımlarla, en çok 25,5 MHz uzaklıkta gönderir"
 "The radio has one tone for a channel, the same in both directions" = "Telsizde bir kanal için tek bir ton var, iki yönde de aynısı"

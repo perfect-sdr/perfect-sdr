@@ -15,6 +15,7 @@ use base64::engine::general_purpose::STANDARD;
 use crate::at5888;
 use crate::channel::{Channel, Power};
 use crate::family::{Family, Named, Speech};
+use crate::fd268;
 use crate::kyd;
 use crate::leixen;
 use crate::ma1;
@@ -510,6 +511,9 @@ impl Image {
             Family::Dj175,
             Family::Jt220m,
             Family::Ip620,
+            Family::Fd268a,
+            Family::Fd268b,
+            Family::Fd460uh,
         ]
         .into_iter();
         // Two have files of the same length. Only the later one keeps something at this place.
@@ -539,6 +543,9 @@ impl Image {
             Family::Px2r => !is_icom,
             Family::Px777 => puxing::is_px777(file),
             Family::Ip620 => kyd::is_ip620(file),
+            Family::Fd268a => fd268::is_fd268a(file),
+            Family::Fd268b => fd268::is_fd268b(file),
+            Family::Fd460uh => fd268::is_fd460uh(file),
             family => match &family.facts().speech {
                 Speech::Asked(how) => how.is_of(file),
                 _ => true,
