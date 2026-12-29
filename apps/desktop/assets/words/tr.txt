@@ -2792,6 +2792,7 @@
 "Press BAND on the radio" = "Telsizde BAND'e bas"
 "Press V/M on the radio so that it shows WAIT" = "Telsizde V/M'ye bas, ekranda WAIT görünsün"
 "The radio only has frequencies in steps of 5 and 12.5 kHz" = "Telsizde frekanslar yalnızca 5 ve 12,5 kHz adımlarla var"
+"Press MODE on the radio so that it shows WAIT" = "Telsizde MODE'a bas, ekranda WAIT görünsün"
 "Switch the radio on while you hold MON-F, so that it shows CLONE" = "Telsizi MON-F tuşuna basılı tutarak aç, ekranda CLONE görünsün"
 "Press V/M on the radio so that it shows CLONE WAIT" = "Telsizde V/M'ye bas, ekranda CLONE WAIT görünsün"
 "Press VFO on the radio" = "Telsizde VFO'ya bas"

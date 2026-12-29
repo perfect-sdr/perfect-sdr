@@ -309,6 +309,9 @@ const PROGRAMMED: &[(Family, &[&str])] = &[
     (Family::Vx3, &["Yaesu VX-3R", "Yaesu VX-3E"]),
     (Family::Vx7, &["Yaesu VX-7R"]),
     (Family::Vx5, &["Yaesu VX-5R"]),
+    (Family::Vx8r, &["Yaesu VX-8R", "Yaesu VX-8E"]),
+    (Family::Vx8dr, &["Yaesu VX-8DR", "Yaesu VX-8DE"]),
+    (Family::Vx8ge, &["Yaesu VX-8GR", "Yaesu VX-8GE"]),
     (
         Family::Ft7800,
         &[
@@ -982,6 +985,9 @@ const MODELS: &[(Look, &[&str])] = &[
             "Yaesu VX-8R",
             "Yaesu VX-8DR",
             "Yaesu VX-8GR",
+            "Yaesu VX-8E",
+            "Yaesu VX-8DE",
+            "Yaesu VX-8GE",
             "Yaesu FT-70DR",
             "Yaesu FT-70DE",
         ],

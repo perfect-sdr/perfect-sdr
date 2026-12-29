@@ -25,17 +25,17 @@ const TWELVE: u8 = 2;
 /// From the lowest to the highest. Two of them are in the middle.
 const POWERS: [Power; 4] = [Power::Low, Power::Middle, Power::Middle, Power::High];
 
-const KHZ: &str = "The radio only has frequencies in whole kHz or in steps of 6.25 kHz";
-const UNSENT: &str = "The radio cannot wait for a tone or a code that it does not send";
+pub(crate) const KHZ: &str = "The radio only has frequencies in whole kHz or in steps of 6.25 kHz";
+pub(crate) const UNSENT: &str = "The radio cannot wait for a tone or a code that it does not send";
 
-fn sum_up(memory: &mut [u8], from: usize, at: usize) {
+pub(crate) fn sum_up(memory: &mut [u8], from: usize, at: usize) {
     memory[at] = memory[from..at]
         .iter()
         .fold(0, |sum, b| sum.wrapping_add(*b));
 }
 
 /// The way to the frequency it sends on, and what is kept for it in kHz.
-fn way(channel: &Channel) -> (u8, u32) {
+pub(crate) fn way(channel: &Channel) -> (u8, u32) {
     let send = channel.send.unwrap_or(channel.receive);
     let far = send.abs_diff(channel.receive);
     match send {
@@ -46,7 +46,7 @@ fn way(channel: &Channel) -> (u8, u32) {
     }
 }
 
-fn send(receive: u32, way: u8, kept: u32) -> Option<u32> {
+pub(crate) fn send(receive: u32, way: u8, kept: u32) -> Option<u32> {
     match way {
         BELOW => receive.checked_sub(kept * 1000),
         ABOVE => receive.checked_add(kept * 1000),
@@ -56,7 +56,7 @@ fn send(receive: u32, way: u8, kept: u32) -> Option<u32> {
 }
 
 /// Whether both frequencies can be kept in whole kHz.
-fn keeps(channel: &Channel) -> bool {
+pub(crate) fn keeps(channel: &Channel) -> bool {
     let is_kept = |frequency: u32| distance(frequency / 1000) == frequency;
     let send = channel.send.unwrap_or(channel.receive);
     let far = send.abs_diff(channel.receive);

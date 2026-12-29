@@ -9,7 +9,7 @@ use crate::settings::Setting;
 use crate::yaesu::Hand;
 use crate::{
     at778, bf888s, bft1, bft8, btech, ft4, h777v4, icom, jc8810, kguvd1p, program, r2, rh5pro,
-    rt21, t18, tdh, uv5r, uv17pro, uv88, uvb5, uvk5, vx, vx7, wouxun, yaesu,
+    rt21, t18, tdh, uv5r, uv17pro, uv88, uvb5, uvk5, vx, vx7, vx8, wouxun, yaesu,
 };
 
 /// Makes the list of families, each with the place where its facts are.
@@ -178,6 +178,12 @@ families! {
     Vx7 => vx7::VX7,
     /// Yaesu VX-5.
     Vx5 => vx7::VX5,
+    /// Yaesu VX-8R.
+    Vx8r => vx8::VX8R,
+    /// Yaesu VX-8DR.
+    Vx8dr => vx8::VX8DR,
+    /// Yaesu VX-8GE and VX-8GR.
+    Vx8ge => vx8::VX8GE,
     /// Yaesu FT-7800 and FT-7900.
     Ft7800 => yaesu::FT7800,
     /// Baofeng BF-F8HP Pro.

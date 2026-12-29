@@ -2791,6 +2791,7 @@
 "Press BAND on the radio" = "Drücke BAND am Gerät"
 "Press V/M on the radio so that it shows WAIT" = "Drücke V/M am Gerät, sodass es WAIT zeigt"
 "The radio only has frequencies in steps of 5 and 12.5 kHz" = "Das Gerät hat nur Frequenzen in Schritten von 5 und 12,5 kHz"
+"Press MODE on the radio so that it shows WAIT" = "Drücke MODE am Gerät, sodass es WAIT zeigt"
 "Switch the radio on while you hold MON-F, so that it shows CLONE" = "Schalte das Gerät mit gedrückter MON-F-Taste ein, sodass es CLONE zeigt"
 "Press V/M on the radio so that it shows CLONE WAIT" = "Drücke V/M am Gerät, sodass es CLONE WAIT zeigt"
 "Press VFO on the radio" = "Drücke VFO am Gerät"

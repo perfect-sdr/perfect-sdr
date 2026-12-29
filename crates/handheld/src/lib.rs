@@ -37,7 +37,7 @@
 //! - Icom IC-V80, IC-T70, IC-T10, IC-V86, IC-V82 and IC-U82: frames, addresses and bits from CHIRP
 //! - BTECH UV-2501, UV-25X2, QYT KT8900 and those built alike: first words, answers and addresses from CHIRP
 //! - AnyTone AT-778UV and those sold under other names: commands, what they say they are and addresses from CHIRP
-//! - Yaesu FT-60, FT-7800, VX-6, VX-3, VX-7 and VX-5: the order in which they copy, addresses and bits from CHIRP
+//! - Yaesu FT-60, FT-7800, VX-6, VX-3, VX-7, VX-5 and VX-8: the order in which they copy, addresses and bits from CHIRP
 //! - UV-K1 and the programs F4HWN and Dondji: the descriptions in github.com/ricktek954/newchirp and what CHIRP knows
 //!
 //! No code of CHIRP or NewChirp is in here, and none was translated.
@@ -78,6 +78,7 @@ mod uvb5;
 mod uvk5;
 mod vx;
 mod vx7;
+mod vx8;
 mod wouxun;
 mod yaesu;
 
