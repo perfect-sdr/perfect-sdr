@@ -230,7 +230,7 @@ pub fn image_of(family: Family) -> Image {
     if let Speech::Asked(how) = &family.facts().speech {
         image = Image::empty(family, how.word.to_vec());
         image.memory.fill(0);
-        image.put(alinco::MARK.start, &how.mark);
+        image.put(how.mark.0, how.mark.1);
     }
     if let Speech::Tyt(how) = &family.facts().speech {
         image = Image::empty(family, how.said.to_vec());
@@ -1171,8 +1171,11 @@ fn serve_asked(
             [b'A', b'L', b'~', b'F', at @ .., b'R'] => {
                 let Some(at) = place(at) else { continue };
                 let piece = lock().image.bytes(at..at + alinco::PIECE).to_vec();
-                stream.write_all(b"\r\n")?;
-                stream.write_all(&alinco::gives(at, ':', &piece))?;
+                let line = alinco::gives(at, ':', &piece);
+                match how.is_bare {
+                    true => stream.write_all(&line[5..])?,
+                    false => stream.write_all(&[b"\r\n", &line[..]].concat())?,
+                }
             }
             [b'A', b'L', b'~', b'F', rest @ ..] if rest.get(4) == Some(&b'W') => {
                 let row = alinco::bytes_of(&rest[5..]);

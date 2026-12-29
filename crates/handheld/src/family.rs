@@ -310,6 +310,10 @@ families! {
     Dr06 => alinco::DR06,
     /// Alinco DJ-596.
     Dj596 => alinco::DJ596,
+    /// Alinco DJ-175.
+    Dj175 => alinco::DJ175,
+    /// Jetstream JT220M.
+    Jt220m => alinco::JT220M,
     /// Yaesu VX-150.
     Vx150 => vx150::VX150,
     /// Yaesu VX-170.

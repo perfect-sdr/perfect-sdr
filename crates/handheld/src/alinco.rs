@@ -4,7 +4,8 @@
 //!
 //! The program says the name of the radio, and the radio says OK. Then 16 bytes at a time are asked for or sent,
 //! written as letters and digits. Nothing answers a line that was written, so what the radio has is read again.
-//! A channel has 32 bytes, and a bit elsewhere says whether it is there.
+//! A channel has 32 bytes, and a bit elsewhere says whether it is there. Two later ones differ: the DJ-175 has that
+//! bit in the channel and answers without the address, the Jetstream JT220M has a channel where a frequency is.
 
 use std::ops::Range;
 use std::time::Duration;
@@ -30,6 +31,10 @@ const ROWS: usize = 0x0200;
 const ROW: usize = 32;
 const NARROW: u8 = 0x20;
 const HIGH: u8 = 0x08;
+/// On the DJ-175: the channel is there.
+const MARKED: u8 = 0x80;
+/// On the DJ-175: low, middle or high power.
+const POWER: usize = 25;
 const WAY: usize = 1;
 const BELOW: u8 = 1;
 const ABOVE: u8 = 2;
@@ -58,13 +63,35 @@ const SAME: &str = "The radio has one tone or one code for a channel, the same i
 /// The word that opens it, and what it has at one place in its memory, which tells sisters apart.
 pub(crate) struct Asked {
     pub word: &'static [u8],
-    pub mark: [u8; 2],
+    pub mark: (usize, &'static [u8]),
+    /// It answers with the bytes alone, without the address in front.
+    pub is_bare: bool,
 }
 
-pub(crate) const MARK: Range<usize> = 0x64..0x66;
+impl Asked {
+    /// Whether this memory is of this radio.
+    pub(crate) fn is_of(&self, memory: &[u8]) -> bool {
+        memory.get(self.mark.0..self.mark.0 + self.mark.1.len()) == Some(self.mark.1)
+    }
+}
 
-const fn asked(word: &'static [u8], mark: [u8; 2]) -> Speech {
-    Speech::Asked(Asked { word, mark })
+const fn asked(word: &'static [u8], mark: &'static [u8]) -> Speech {
+    Speech::Asked(Asked {
+        word,
+        mark: (0x64, mark),
+        is_bare: false,
+    })
+}
+
+/// How a channel says that it is there.
+#[derive(Clone, Copy, PartialEq)]
+enum There {
+    /// A bit in a list before the channels.
+    Listed,
+    /// A bit in the channel itself.
+    Marked,
+    /// It is there when it has a frequency.
+    Tuned,
 }
 
 pub(crate) const DR135: Facts = Facts {
@@ -85,8 +112,11 @@ pub(crate) const DR135: Facts = Facts {
     baud: 9600,
     piece: PIECE,
     block: PIECE,
-    layout: &Rows { has_power: false },
-    speech: asked(b"DR135", [0x01, 0x44]),
+    layout: &Rows {
+        has_power: false,
+        there: There::Listed,
+    },
+    speech: asked(b"DR135", &[0x01, 0x44]),
     has_middle: false,
     has_small_letters: false,
     also: &["DR135T", "DR-135", "DR-135E"],
@@ -97,7 +127,7 @@ pub(crate) const DR135: Facts = Facts {
 pub(crate) const DR235: Facts = Facts {
     model: "DR-235T",
     bands: &[(216_000_000, 280_000_000)],
-    speech: asked(b"DR235", [0x02, 0x22]),
+    speech: asked(b"DR235", &[0x02, 0x22]),
     also: &["DR235T", "DR-235"],
     ..DR135
 };
@@ -105,7 +135,7 @@ pub(crate) const DR235: Facts = Facts {
 pub(crate) const DR435: Facts = Facts {
     model: "DR-435T",
     bands: &[(350_000_000, 511_000_000)],
-    speech: asked(b"DR435", [0x04, 0x00]),
+    speech: asked(b"DR435", &[0x04, 0x00]),
     also: &["DR435T", "DR-435", "DR-435E"],
     ..DR135
 };
@@ -114,7 +144,7 @@ pub(crate) const DR435: Facts = Facts {
 pub(crate) const DR03: Facts = Facts {
     model: "DR-03T",
     bands: &[(28_000_000, 29_695_000)],
-    speech: asked(b"DR135", [0x00, 0x28]),
+    speech: asked(b"DR135", &[0x00, 0x28]),
     also: &["DR03T", "DR-03"],
     ..DR135
 };
@@ -122,7 +152,7 @@ pub(crate) const DR03: Facts = Facts {
 pub(crate) const DR06: Facts = Facts {
     model: "DR-06T",
     bands: &[(50_000_000, 53_995_000)],
-    speech: asked(b"DR435", [0x00, 0x50]),
+    speech: asked(b"DR435", &[0x00, 0x50]),
     also: &["DR06T", "DR-06"],
     ..DR135
 };
@@ -131,14 +161,59 @@ pub(crate) const DJ596: Facts = Facts {
     model: "DJ-596",
     bands: &[(136_000_000, 174_000_000), (400_000_000, 511_000_000)],
     has_power: true,
-    layout: &Rows { has_power: true },
-    speech: asked(b"DJ596", [0x45, 0x01]),
+    layout: &Rows {
+        has_power: true,
+        there: There::Listed,
+    },
+    speech: asked(b"DJ596", &[0x45, 0x01]),
     also: &["DJ596", "DJ-596T", "DJ-596E"],
+    ..DR135
+};
+
+/// Its memory is longer, and no place in it is known to tell what it is.
+pub(crate) const DJ175: Facts = Facts {
+    model: "DJ-175",
+    bands: &[(136_000_000, 174_000_000), (400_000_000, 511_000_000)],
+    has_power: true,
+    has_middle: true,
+    size: 0x1af0,
+    read: &[0..0x1af0],
+    layout: &Rows {
+        has_power: true,
+        there: There::Marked,
+    },
+    speech: Speech::Asked(Asked {
+        word: b"DJ175",
+        mark: (0, b""),
+        is_bare: true,
+    }),
+    also: &["DJ175", "DJ-175T", "DJ-175E"],
+    ..DR135
+};
+
+/// A radio for cars that Alinco built for Jetstream. A date stands in its memory.
+pub(crate) const JT220M: Facts = Facts {
+    maker: "Jetstream",
+    model: "JT220M",
+    bands: &[(216_000_000, 280_000_000)],
+    size: 0x2000,
+    read: &[0..0x2000],
+    layout: &Rows {
+        has_power: false,
+        there: There::Tuned,
+    },
+    speech: Speech::Asked(Asked {
+        word: b"DR136",
+        mark: (0x60, b"2009"),
+        is_bare: false,
+    }),
+    also: &["JT-220M"],
     ..DR135
 };
 
 struct Rows {
     has_power: bool,
+    there: There,
 }
 
 impl Rows {
@@ -160,6 +235,15 @@ impl Rows {
         tone.map_or(Tone::None, Tone::Ctcss)
     }
 
+    /// The Jetstream has one code more than the others, in front of them.
+    fn code(&self, place: u8) -> Tone {
+        match self.there {
+            There::Tuned if place == 0 => Tone::Dcs(17, false),
+            There::Tuned => Tone::at(2, place - 1),
+            _ => Tone::at(2, place),
+        }
+    }
+
     fn squelch(channel: &Channel) -> Option<u8> {
         match (channel.send_tone, channel.receive_tone) {
             (Tone::None, Tone::None) => Some(0),
@@ -177,7 +261,11 @@ impl Layout for Rows {
     }
 
     fn bits(&self, number: usize) -> Vec<(usize, u8)> {
-        [THERE, PASSED].map(|from| Self::bit(from, number)).into()
+        let lists: &[usize] = match self.there {
+            There::Listed => &[THERE, PASSED],
+            _ => &[PASSED],
+        };
+        lists.iter().map(|from| Self::bit(*from, number)).collect()
     }
 
     fn channel(&self, memory: &[u8], number: usize) -> Option<Channel> {
@@ -191,7 +279,7 @@ impl Layout for Rows {
         let (send_tone, receive_tone) = match row[KIND] & 0x0f {
             SENT => (Self::tone(row[TONE]), Tone::None),
             NEEDED => (Self::tone(row[TONE + 1]), Self::tone(row[TONE + 1])),
-            CODED => (Tone::at(2, row[CODE]), Tone::at(2, row[CODE])),
+            CODED => (self.code(row[CODE]), self.code(row[CODE])),
             _ => (Tone::None, Tone::None),
         };
         let letters = row[NAME].iter().take_while(|l| ![0, 0xff].contains(*l));
@@ -209,9 +297,14 @@ impl Layout for Rows {
             },
             receive_tone,
             send_tone,
-            power: match self.has_power && row[0] & HIGH == 0 {
-                true => Power::Low,
-                false => Power::High,
+            power: match self.there {
+                There::Marked => match row[POWER] & 3 {
+                    0 => Power::Low,
+                    1 => Power::Middle,
+                    _ => Power::High,
+                },
+                _ if self.has_power && row[0] & HIGH == 0 => Power::Low,
+                _ => Power::High,
             },
             wide: row[0] & NARROW == 0,
             scan: memory[at] & bit == 0,
@@ -220,17 +313,32 @@ impl Layout for Rows {
 
     fn write(&self, memory: &mut [u8], number: usize, channel: Option<&Channel>) {
         let (there, bit) = Self::bit(THERE, number);
+        let is_new = self.is_free(memory, number);
         let Some(channel) = channel else {
-            memory[there] &= !bit;
+            match self.there {
+                There::Listed => memory[there] &= !bit,
+                There::Marked => memory[Self::row(number).start] &= !MARKED,
+                There::Tuned => memory[Self::row(number)][RECEIVE..RECEIVE + 4].fill(0),
+            }
             return;
         };
-        let is_new = memory[there] & bit == 0;
-        memory[there] |= bit;
+        if self.there == There::Listed {
+            memory[there] |= bit;
+        }
         let passed = PASSED + number / 8;
         memory[passed] = memory[passed] & !bit | if channel.scan { 0 } else { bit };
         let row = &mut memory[Self::row(number)];
         if is_new {
             row.fill(0);
+        }
+        if self.there == There::Marked {
+            row[0] |= MARKED;
+            let power = match channel.power {
+                Power::Low => 0,
+                Power::Middle => 1,
+                Power::High => 2,
+            };
+            row[POWER] = row[POWER] & !3 | power;
         }
         let receive = channel.receive / 100;
         row[RECEIVE..RECEIVE + 3].copy_from_slice(&khz_bytes(receive / 100));
@@ -256,7 +364,7 @@ impl Layout for Rows {
             }
             Tone::Dcs(..) => {
                 let place = channel.send_tone.place().map_or(0, |p| p.1);
-                row[CODE..CODE + 2].fill(place);
+                row[CODE..CODE + 2].fill(place + u8::from(self.there == There::Tuned));
             }
             Tone::None => {}
         }
@@ -267,7 +375,7 @@ impl Layout for Rows {
             row[KNOB] &= 0xf0;
         }
         let narrow = if channel.wide { 0 } else { NARROW };
-        let high = match self.has_power {
+        let high = match self.has_power && self.there != There::Marked {
             true if channel.power != Power::Low => HIGH,
             true => 0,
             false => row[0] & HIGH,
@@ -283,7 +391,12 @@ impl Layout for Rows {
 
     fn is_free(&self, memory: &[u8], number: usize) -> bool {
         let (at, bit) = Self::bit(THERE, number);
-        memory[at] & bit == 0
+        let row = &memory[Self::row(number)];
+        match self.there {
+            There::Listed => memory[at] & bit == 0,
+            There::Marked => row[0] & MARKED == 0,
+            There::Tuned => row[RECEIVE..RECEIVE + 4].iter().all(|b| *b == 0),
+        }
     }
 
     fn knows(&self, tone: Tone) -> bool {
@@ -396,14 +509,25 @@ impl Radio for Talk {
         for address in (address..address + count).step_by(PIECE) {
             port.send(&asks(address))?;
             let silent = || format!("The radio went silent at {address:04X}");
-            // Its answer has a colon, which the question has not.
-            let head = Self::until(port, b":", 64)?.ok_or_else(silent)?;
-            let line = Self::until(port, b"\r\n", 2 * PIECE + 2)?.ok_or_else(silent)?;
-            let piece = bytes_of(&line[..line.len() - 2]).filter(|p| p.len() == PIECE);
+            // Empty lines and the question itself, which comes back on a cable with one wire, come before it.
+            let mut line = Vec::new();
+            for _ in 0..4 {
+                line = Self::until(port, b"\r\n", 64)?.ok_or_else(silent)?;
+                line.truncate(line.len() - 2);
+                if !line.is_empty() && !line.starts_with(b"AL~") {
+                    break;
+                }
+            }
             let place = format!("{address:04X}:").into_bytes();
-            match piece {
-                Some(piece) if head.ends_with(&place) => all.extend(piece),
-                _ => return Err("What the radio sent did not arrive whole. Read it again".into()),
+            let digits = match self.how.is_bare {
+                true => Some(&line[..]),
+                false => line.strip_prefix(&place[..]),
+            };
+            match digits.and_then(bytes_of).filter(|p| p.len() == PIECE) {
+                Some(piece) => all.extend(piece),
+                None => {
+                    return Err("What the radio sent did not arrive whole. Read it again".into());
+                }
             }
         }
         all.truncate(count);
