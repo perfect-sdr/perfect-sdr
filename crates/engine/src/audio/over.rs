@@ -17,6 +17,7 @@ use rtrb::{Producer, RingBuffer};
 use super::AudioReceiver;
 use super::device::{Host, no_devices};
 use super::microphone::Microphone;
+use crate::cable::{self, Speaker};
 
 /// What is sent, all of it mono at [`AUDIO_RATE`].
 pub enum Voice {
@@ -168,7 +169,48 @@ fn format_of(device: &cpal::Device) -> Result<cpal::SupportedStreamConfig, Strin
     Ok(better.unwrap_or(usual))
 }
 
+/// The end of a sound is still in the filter, so there is a little silence after it, in samples.
+const TAIL: usize = 480;
+
+/// The same for a radio that takes its sound over the cable of its commands.
+fn play_over_cable(mut speaker: Speaker, mut feed: Feed) {
+    let shared = feed.shared.clone();
+    while !shared.stopped.load(Relaxed) {
+        std::thread::sleep(Duration::from_millis(5));
+        if let Some(problem) = speaker.problem() {
+            return shared.fail(problem);
+        }
+        if feed.ended {
+            if speaker.is_empty() {
+                shared.done.store(true, Relaxed);
+                return;
+            }
+            continue;
+        }
+        if !shared.begun.load(Relaxed) {
+            continue;
+        }
+        let mut sound: Vec<f32> = Vec::new();
+        for _ in 0..speaker.room() {
+            sound.push(feed.next());
+            if feed.ended {
+                sound.extend([0.0; TAIL]);
+                break;
+            }
+        }
+        let before = f32::from_bits(shared.level.load(Relaxed));
+        let peak = sound.iter().fold(before, |peak, x| peak.max(x.abs()));
+        shared.level.store(peak.to_bits(), Relaxed);
+        speaker.give(&sound);
+    }
+}
+
 fn open(speaker: &str, mut feed: Feed) -> Result<Option<cpal::Stream>, String> {
+    if cable::is_id(speaker) {
+        let speaker = Speaker::open(speaker)?;
+        std::thread::spawn(move || play_over_cable(speaker, feed));
+        return Ok(None);
+    }
     if no_devices() {
         // Takes as long as a sound card would.
         std::thread::spawn(move || {

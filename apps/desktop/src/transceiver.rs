@@ -8,6 +8,7 @@
 //! What makes the radio transmit is in `transceiver/send.rs`, which connection it is in `transceiver/setup.rs`.
 
 pub mod beside;
+pub mod cable;
 pub mod distant;
 pub mod face;
 pub mod garage;
@@ -287,7 +288,9 @@ impl Station {
                     if self.transceiver.rig.as_ref().map(|r| &r.0) != Some(&wanted) {
                         let rig = match &wanted {
                             Which::Here(address, keying, tuning) => {
-                                Rc::new(connect(address.clone(), keying.clone(), tuning.clone()))
+                                let rig = connect(address.clone(), keying.clone(), tuning.clone());
+                                cable::lay(&rig);
+                                Rc::new(rig)
                             }
                             Which::Station(device) => match self.station_rig(*device) {
                                 Some(rig) => rig,

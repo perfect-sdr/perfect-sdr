@@ -9,6 +9,7 @@ mod award_screen;
 mod awards;
 mod bands;
 mod broadcast;
+mod cable;
 mod calendar;
 mod cards;
 mod clock;

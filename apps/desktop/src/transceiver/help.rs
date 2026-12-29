@@ -127,7 +127,8 @@ pub const HELP: &[(&str, &str)] = &[
     (
         send::SOUND,
         "The sound card that leads into the radio: the one inside the radio, which appears with its USB cable, or an interface \
-         between them. Nothing that is to be sent ever comes out of another loudspeaker.",
+         between them. A (tr)uSDX with firmware 2.00u or newer takes it over the cable of the radio. Nothing that is to be sent ever comes out of another \
+         loudspeaker.",
     ),
     (
         send::LEVEL,

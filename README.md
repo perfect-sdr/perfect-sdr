@@ -532,6 +532,10 @@ You hear nothing twice, because this radio starts muted. What you send goes back
 that was pulled out comes back by itself. Computers, iPad and iPhone can do this. A program that controls the app cannot choose the sound
 card, because it could be a microphone.
 
+A **(tr)uSDX** with firmware 2.00u or newer needs no sound card: one USB cable carries its commands and its sound in both directions. Choose
+the model (tr)uSDX and uSDX and the port, connect it, and press Use at Receive with the transceiver. It gives and takes sound only while the
+app needs it, its own loudspeaker stays on, and its frequency cannot be changed while it transmits.
+
 **Transmitting** is off after every start. Switch on Allow transmitting to key the radio, speak through it or send Morse code with its
 keyer. The radio is let go when the connection breaks, the app hangs, or the longest transmission is over. You need a licence for the
 frequency you send on.

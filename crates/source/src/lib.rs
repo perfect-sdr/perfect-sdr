@@ -55,6 +55,7 @@ use std::io;
 use num_complex::Complex32;
 
 pub use address::{WEB_PAGE, belongs_to_others, full_address, scheme};
+pub use resample::Resampler;
 
 /// Connects to `usb`, `usb:SERIAL`, the address of another receiver in [`devices::list`], `file:PATH`, a radio at a sound card, see [`iq`], one behind a converter, see [`shift`], one of the network addresses in [`scheme`],
 /// `pluto://HOST` or the

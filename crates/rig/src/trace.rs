@@ -136,6 +136,14 @@ impl Wire for Watched {
     fn line(&mut self, line: Line, on: bool) -> Result<()> {
         self.0.line(line, on)
     }
+
+    fn waiting(&mut self) -> Option<usize> {
+        self.0.waiting()
+    }
+
+    fn write_sound(&mut self, bytes: &[u8]) -> Result<()> {
+        self.0.write_sound(bytes)
+    }
 }
 
 #[cfg(test)]

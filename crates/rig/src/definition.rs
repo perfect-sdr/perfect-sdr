@@ -145,6 +145,21 @@ pub struct Scope {
     pub sub: bool,
 }
 
+/// How a radio sends and takes its sound over the same cable as its commands, see `cable.rs`.
+#[derive(Clone, PartialEq, Debug)]
+pub struct RadioSound {
+    pub on: Vec<Vec<u8>>,
+    pub off: Vec<Vec<u8>>,
+    /// After this every byte is a sample, until a semicolon.
+    pub begins: Vec<u8>,
+    /// Samples per second it may have, the usual ones first.
+    pub rates: Vec<f64>,
+    /// Keys the radio. What follows is sound until `release`.
+    pub key: Vec<u8>,
+    pub release: Vec<u8>,
+    pub send_rate: u32,
+}
+
 /// How the settings in the radio's own menu are read and changed.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Menu {
@@ -208,6 +223,7 @@ pub struct Definition {
     pub morse: Option<Morse>,
     pub scope: Option<Scope>,
     pub menu: Option<Menu>,
+    pub sound: Option<RadioSound>,
     /// The codes of the modes in an answer, if they are not those of the command.
     pub heard_modes: Vec<(String, String)>,
     /// How long it wants to wait between two bytes, in milliseconds.
@@ -826,7 +842,7 @@ fn whole(id: &str, files: &Files, depth: usize) -> Read<Table> {
         whole.remove("heard_modes");
     }
     for name in without {
-        if matches!(name.as_str(), Some("morse" | "scope" | "menu")) {
+        if matches!(name.as_str(), Some("morse" | "scope" | "menu" | "sound")) {
             whole.remove(name.as_str().unwrap_or_default());
         }
     }
@@ -871,6 +887,7 @@ impl Definition {
             "morse",
             "scope",
             "menu",
+            "sound",
             "heard_modes",
             "gap",
             "confirm",
@@ -971,6 +988,42 @@ impl Definition {
                 })
             }
         };
+        let sound = match part(
+            "sound",
+            &[
+                "on",
+                "off",
+                "begins",
+                "rates",
+                "key",
+                "release",
+                "send_rate",
+            ],
+        )? {
+            None => None,
+            Some(s) => {
+                let one = |key: &str| {
+                    let bytes = s.bytes(key)?.pop().filter(|b| !b.is_empty());
+                    bytes.ok_or_else(|| s.wrong(key))
+                };
+                let rates = s.get("rates", |v| v.as_array()?.iter().map(number).collect())?;
+                let is_possible = |all: &Vec<f64>| {
+                    !all.is_empty() && all.iter().all(|r| (1e3..=48e3).contains(r))
+                };
+                Some(RadioSound {
+                    on: s.bytes("on")?,
+                    off: s.bytes("off")?,
+                    begins: one("begins")?,
+                    rates: rates.filter(is_possible).ok_or_else(|| s.wrong("rates"))?,
+                    key: one("key")?,
+                    release: one("release")?,
+                    send_rate: s
+                        .get("send_rate", |v| u32::try_from(v.as_integer()?).ok())?
+                        .filter(|r| (1_000..=48_000).contains(r))
+                        .ok_or_else(|| s.wrong("send_rate"))?,
+                })
+            }
+        };
         let time = |key: &str, usual: u64| {
             r.get(key, |v| {
                 u64::try_from(v.as_integer()?).ok().filter(|t| *t <= 5000)
@@ -1042,6 +1095,7 @@ impl Definition {
             morse,
             scope,
             menu,
+            sound,
             heard_modes,
             gap: r
                 .get("gap", |v| u64::try_from(v.as_integer()?).ok())?

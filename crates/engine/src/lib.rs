@@ -8,6 +8,7 @@
 //! An interface sends commands through [`Engine`] and reads [`Status`] and the spectrum whenever it draws.
 
 mod audio;
+pub mod cable;
 mod channels;
 mod closeup;
 mod digital;

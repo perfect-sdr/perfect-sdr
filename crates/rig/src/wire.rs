@@ -31,6 +31,14 @@ pub trait Wire {
     fn line(&mut self, _: Line, _: bool) -> Result<()> {
         Err(Error::Rejected)
     }
+    /// How many bytes have not left yet, if the port knows.
+    fn waiting(&mut self) -> Option<usize> {
+        None
+    }
+    /// Samples and no command, so nobody wants to read them.
+    fn write_sound(&mut self, bytes: &[u8]) -> Result<()> {
+        self.write(bytes)
+    }
 }
 
 pub struct Tcp(TcpStream);
@@ -308,6 +316,10 @@ mod serial {
 
         fn line(&mut self, line: Line, on: bool) -> Result<()> {
             switch(&mut *self.port, line, on)
+        }
+
+        fn waiting(&mut self) -> Option<usize> {
+            self.port.bytes_to_write().ok().map(|count| count as usize)
         }
     }
 

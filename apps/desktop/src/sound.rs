@@ -14,7 +14,7 @@ use crate::sharing;
 use crate::sound_card;
 use crate::station::*;
 use crate::theme::*;
-use crate::transceiver::send;
+use crate::transceiver::{cable, send};
 use crate::transmit;
 use crate::words::prelude::*;
 
@@ -158,6 +158,10 @@ impl Station {
         let is_radio = kind == send::SOUND || kind == sound_card::INPUT && !crate::MOBILE;
         let nothing = if is_radio { "Not chosen" } else { DEFAULT };
         let mut all = vec![(String::new(), nothing.to_string())];
+        let takes_cable = [send::SOUND, sound_card::INPUT].contains(&kind);
+        if takes_cable && self.has_cable_sound() {
+            all.push((cable::ID.into(), cable::NAME.into()));
+        }
         let there = self.devices(kind).iter();
         all.extend(there.map(|d| (d.id.clone(), d.name.clone())));
         if all.iter().all(|d| d.0 != chosen) {
@@ -179,6 +183,8 @@ impl Station {
         let device = self.devices(kind).iter().find(|d| d.id == id);
         if let Some(name) = device.map(|d| d.name.clone()) {
             self.texts.insert(name_of(kind), name);
+        } else if id == cable::ID {
+            self.texts.insert(name_of(kind), cable::NAME.into());
         } else if id.is_empty() {
             self.texts.insert(name_of(kind), String::new());
         }

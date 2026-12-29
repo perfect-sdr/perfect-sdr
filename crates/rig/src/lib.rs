@@ -14,6 +14,7 @@
 //! a few seconds, or transmits for longer than [`Rig::set_longest`] allows. If the connection was lost meanwhile,
 //! letting go is the first thing that happens when it is back.
 
+mod cable;
 mod definition;
 mod far;
 mod find;
@@ -42,6 +43,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+pub use cable::Cable;
 pub use definition::{
     Control, Definition, Kind, Protocol, definition, definitions, definitions_in, like,
 };
@@ -314,6 +316,7 @@ pub struct Rig {
     stop: Stop,
     ended: Receiver<()>,
     trace: Trace,
+    cable: Option<Arc<Cable>>,
 }
 
 const NOT_ALLOWED: &str = "Transmitting is not switched on";
@@ -336,9 +339,14 @@ impl Rig {
         let (shared, stopped) = (state.clone(), stop.clone());
         let trace = Trace::default();
         let traced = trace.clone();
+        let cable = match &address {
+            Address::Radio { radio, .. } => radio.sound.clone().map(|s| Arc::new(Cable::new(s))),
+            _ => None,
+        };
+        let sound = cable.clone();
         std::thread::spawn(move || {
             traced.follow();
-            run(&address, &keying, &tuning, &shared, &stopped);
+            run(&address, &keying, &tuning, &sound, &shared, &stopped);
             drop(end);
         });
         Self {
@@ -346,7 +354,13 @@ impl Rig {
             stop,
             ended,
             trace,
+            cable,
         }
+    }
+
+    /// The sound of a radio that sends it over the same cable as its commands.
+    pub fn cable(&self) -> Option<Arc<Cable>> {
+        self.cable.clone()
     }
 
     /// Has to be called again and again while the radio transmits. It is let go when nobody does.
@@ -557,11 +571,18 @@ impl Drop for Rig {
     }
 }
 
-fn open(address: &Address, tuning: &Tuning, wake: bool, stop: &Stop) -> Result<Box<dyn Link>> {
+fn open(
+    address: &Address,
+    tuning: &Tuning,
+    cable: &Option<Arc<Cable>>,
+    wake: bool,
+    stop: &Stop,
+) -> Result<Box<dyn Link>> {
     let manner = |lan: bool, baud: u32| Manner {
         lan,
         wake: wake.then_some(baud),
         tuning: tuning.clone(),
+        cable: cable.clone(),
     };
     Ok(match address {
         Address::Rigctld(host) => Box::new(rigctld::Rigctld::connect(host)?),
@@ -671,13 +692,20 @@ fn open_key(keying: &Keying) -> Result<Option<(Serial, Line)>> {
 }
 
 /// Connects again and again until it is stopped or there is no point in it.
-fn run(address: &Address, keying: &Keying, tuning: &Tuning, state: &State, stop: &Stop) {
+fn run(
+    address: &Address,
+    keying: &Keying,
+    tuning: &Tuning,
+    cable: &Option<Arc<Cable>>,
+    state: &State,
+    stop: &Stop,
+) {
     // The radio may still transmit, because the connection broke at the wrong moment.
     let mut keyed = false;
     while !stop.is_set() {
         let wake = std::mem::take(&mut lock(state).wake);
         let connected =
-            open(address, tuning, wake, stop).and_then(|link| Ok((link, open_key(keying)?)));
+            open(address, tuning, cable, wake, stop).and_then(|link| Ok((link, open_key(keying)?)));
         let error = match connected {
             Ok((link, own)) => {
                 let key = match (own, keying) {
@@ -994,6 +1022,9 @@ impl Worker {
     }
 
     fn switch(&mut self, on: bool, sound: bool) -> Result<()> {
+        if self.link.has_sound_to_send() {
+            return self.link.key(on, sound);
+        }
         match &mut self.key {
             Key::Command => self.link.key(on, sound),
             Key::Same(line) => self.link.line(*line, on),
@@ -1202,7 +1233,7 @@ impl Worker {
         match self.step {
             Step::Frequency => {
                 self.frequency = self.link.frequency()?;
-                self.next = Instant::now() + self.tuning.poll;
+                self.next = Instant::now() + self.tuning.poll.max(self.link.calm());
                 self.step = Step::Mode;
             }
             Step::Mode => {

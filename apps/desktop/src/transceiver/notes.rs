@@ -286,6 +286,16 @@ pub const MODELS: &[Note] = &[
         more: &[FAST, DATA, NETWORK],
     },
     Note {
+        of: &["usdx"],
+        cable: "A micro USB cable that carries data leads to the (tr)uSDX. Some cables only charge. Windows and a Mac may need the driver of the \
+             CH340 chip.",
+        menu: &[],
+        more: &[
+            "With firmware 2.00u or newer the sound for digital modes, pictures and your voice goes through the same USB cable, without a sound card.",
+            "From USB alone it transmits with about 0.5 W. The full power needs a supply at its other socket.",
+        ],
+    },
+    Note {
         of: &["elecraft-k3"],
         cable: "The K3S has a USB port. The K3 has a serial port and needs a serial cable or the USB adapter of Elecraft.",
         menu: &[("CONFIG:RS232", "38400 / USB")],

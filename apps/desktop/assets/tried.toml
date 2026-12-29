@@ -129,6 +129,13 @@ radios = ["sound:"]
 page = "features/digital"
 
 [[feature]]
+group = "Receiving"
+name = "Sound of a (tr)uSDX over its USB cable"
+proven = false
+about = "Receiving and transmitting with one cable, tried with a made-up (tr)uSDX only."
+page = "features/digital"
+
+[[feature]]
 group = "Satellites"
 name = "Orbits, passes and map"
 proven = true

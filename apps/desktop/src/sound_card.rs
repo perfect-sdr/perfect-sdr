@@ -19,7 +19,7 @@ use crate::screen::mhz;
 use crate::search::Kind;
 use crate::station::*;
 use crate::theme::*;
-use crate::transceiver::{SWITCH, for_receiver, send};
+use crate::transceiver::{SWITCH, cable, for_receiver, send};
 use crate::words::prelude::*;
 
 /// The sound card that hears the transceiver.
@@ -77,7 +77,7 @@ pub const HELP: &[(&str, &str)] = &[
     (
         INPUT,
         "The sound card that hears the radio: the one inside the radio, which appears with its USB cable, or the line input or \
-         interface its cable leads to.",
+         interface its cable leads to. A (tr)uSDX with firmware 2.00u or newer needs none: its sound comes over the cable of the radio.",
     ),
     (
         METER,
@@ -315,6 +315,9 @@ impl Station {
     /// The sound card that was chosen or, before that, the one that must be meant.
     fn sound_card_wanted(&self) -> Option<String> {
         let chosen = self.text(INPUT);
+        if chosen.is_empty() && self.has_cable_sound() {
+            return Some(cable::ID.into());
+        }
         // There a transceiver takes the place of the microphone.
         if !chosen.is_empty() || crate::MOBILE {
             return Some(chosen.into());
@@ -384,7 +387,8 @@ impl Station {
 
     /// Whether a program asks for a sound card that no person has chosen.
     pub fn is_forbidden_sound_card(&self, address: &str) -> bool {
-        self.remote && card::name(address).is_some_and(|id| id.is_empty() || id != self.text(INPUT))
+        let is_room = |id: &str| id != cable::ID && (id.is_empty() || id != self.text(INPUT));
+        self.remote && card::name(address).is_some_and(is_room)
     }
 
     /// Right before it is connected: the receiver begins where the transceiver is.

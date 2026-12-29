@@ -2,6 +2,8 @@
 
 //! What every way to a radio can do for it.
 
+use std::time::Duration;
+
 use crate::definition::{Control, When};
 use crate::menu::MenuItem;
 use crate::scope::Sweep;
@@ -105,6 +107,15 @@ pub trait Link {
     }
     fn set_menu(&mut self, _number: u32, _value: &str) -> Result<()> {
         Err(Error::Rejected)
+    }
+
+    /// Whether the key now belongs to sound that goes through the same cable.
+    fn has_sound_to_send(&self) -> bool {
+        false
+    }
+    /// It should not be asked more often than this.
+    fn calm(&self) -> Duration {
+        Duration::ZERO
     }
 
     /// Called often while there is nothing to do.

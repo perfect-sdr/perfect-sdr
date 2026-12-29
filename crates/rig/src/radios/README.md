@@ -18,7 +18,7 @@ WFM = "06 00"
 | Key | Meaning |
 |---|---|
 | `base` | The file everything else comes from |
-| `without` | Items of the base this radio lacks, also `"morse"` and `"scope"` |
+| `without` | Items of the base this radio lacks, also `"morse"`, `"scope"` and `"sound"` |
 | `only_these_modes` | Forget the modes of the base |
 | `name`, `maker` | As they are shown |
 | `protocol` | `"civ"` for Icom CI-V, `"text"` for commands of letters, `"five"` for five bytes, `"nothing"` for a cable that only keys |
@@ -46,6 +46,10 @@ WFM = "06 00"
 `[modes]` gives each name its code. A code can have several parts with blanks between them, one for each place in the command. The part `-` is not sent and fits everything. `[heard_modes]` gives them the codes of an answer, if those are not the ones of the command.
 
 `[whole]` is for a radio that takes several things only together. `set` is that command, with a place for each, and `parts` are the items that fill the places after the frequency, with the code that counts until one is set.
+
+Some radios send and take their sound over the same cable. `[sound]` says how: `on` and `off` switch the sound of the radio, `begins` is what
+comes before its samples, `key` makes it transmit what follows and `release` ends that, `rates` are the samples in a second it may have and
+`send_rate` those it wants. A sample is one byte, 128 is silence, and a semicolon ends them.
 
 ## The items
 

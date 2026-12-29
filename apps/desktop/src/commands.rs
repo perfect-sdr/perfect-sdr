@@ -1649,7 +1649,7 @@ const TOOLS: &[Tool] = &[
                 "action",
                 "string",
                 "state (default), connect, disconnect, use_sound_card (makes the sound of the transceiver a receiver \
-                 of the app, which all decoders read; a person has chosen Sound from the radio before), leave_sound_card, take_over (tunes the selected receiver like the transceiver), \
+                 of the app, which all decoders read; a person has chosen Sound from the radio before, which a radio with its sound on its cable does not need), leave_sound_card, take_over (tunes the selected receiver like the transceiver), \
                  send (tunes the transceiver like the selected receiver), transmit (holds the key), stop (ends all \
                  transmitting), morse (sends text with the keyer beside the radio if one is chosen, otherwise with that of the radio), \
                  rtty (sends text as FSK with the chosen keyer), test_keyer, tune (holds the key of the WinKeyer, or lets it go), \
@@ -3534,6 +3534,14 @@ impl Station {
                 .filter(|v| (0.01..=1000.0).contains(v))
                 .ok_or("The step must be 0.01 to 1000 kHz")?;
             self.choose_tuning_step(step * 1e3);
+        } else if same(&sound_card::INPUT)
+            && self.has_cable_sound()
+            && value.as_str().is_some_and(|v| {
+                v == transceiver::cable::ID || v.eq_ignore_ascii_case(transceiver::cable::NAME)
+            })
+        {
+            // Nobody can be overheard with it.
+            self.choose_device(sound_card::INPUT, transceiver::cable::ID.into());
         } else if same(&sound_card::INPUT) {
             return Err(sound_card::NOT_BY_PROGRAMS.into());
         } else if let Some(kind) = [

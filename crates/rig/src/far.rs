@@ -341,6 +341,7 @@ impl Rig {
         };
         let trace = Trace::default();
         let rig = Self {
+            cable: None,
             state,
             stop,
             ended,

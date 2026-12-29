@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use crate::cable::{Cable, Pace, Split};
 use crate::definition::{Definition, Item, Kind, Protocol, When, definitions, like};
 use crate::link::{Link, Portrait};
 use crate::notation::{makes_it_send, typed};
@@ -21,6 +22,15 @@ const COMPUTER: u8 = 0xe0;
 /// An answer counts for a second question of the same kind for this long. Several values are often in one answer.
 const FRESH: Duration = Duration::from_millis(60);
 
+/// Opening its port can start a radio with sound on its cable again, like many small boards. It answers after this.
+const START: Duration = Duration::from_secs(4);
+
+/// Time between two rounds of questions while a radio sends its sound, because each one makes a gap in that.
+const CALM: Duration = Duration::from_secs(1);
+
+/// Its sound begins at once when it is switched on.
+const PROOF: Duration = Duration::from_millis(1500);
+
 /// The characters Morse code has and every radio takes.
 const MORSE: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 /?.,=+-@:()'\"";
 
@@ -32,6 +42,8 @@ pub struct Manner {
     /// It has to be switched on first, at this speed of the serial port.
     pub wake: Option<u32>,
     pub tuning: Tuning,
+    /// For the sound of a radio that has it on the same cable.
+    pub cable: Option<Arc<Cable>>,
 }
 
 pub struct Scripted {
@@ -75,6 +87,15 @@ pub struct Scripted {
     echo: Option<Vec<u8>>,
     /// It was told what it is told once.
     begun: bool,
+    cable: Option<Arc<Cable>>,
+    /// It was told to send its sound.
+    hears: bool,
+    /// Its sound is switched off and on again, as it does not always come back by itself after transmitting.
+    again: bool,
+    /// Its sound is left as it is until then.
+    later: Instant,
+    /// It transmits the sound of the cable.
+    pace: Option<Pace>,
 }
 
 impl Scripted {
@@ -93,6 +114,9 @@ impl Scripted {
             .pause
             .unwrap_or(Duration::from_millis(link.radio.pause));
         link.begun = true;
+        if let Some(cable) = &link.cable {
+            cable.connect(true);
+        }
         for command in link.radio.begin.clone() {
             match link.tell(&command) {
                 Ok(()) | Err(Error::Rejected) => {}
@@ -111,6 +135,11 @@ impl Scripted {
         manner: &Manner,
         stop: &Stop,
     ) -> Result<(Self, Vec<u8>)> {
+        let cable = manner.cable.clone().filter(|_| radio.sound.is_some());
+        let wire = match &cable {
+            Some(cable) => Box::new(Split::new(wire, cable.clone())),
+            None => wire,
+        };
         let mut link = Self {
             address: address.unwrap_or(radio.address),
             wire: crate::trace::over(wire),
@@ -137,6 +166,11 @@ impl Scripted {
             keyed: false,
             echo: None,
             begun: false,
+            cable,
+            hears: false,
+            again: false,
+            later: Instant::now(),
+            pace: None,
             radio,
         };
         if link.radio.protocol == Protocol::Nothing {
@@ -203,7 +237,13 @@ impl Scripted {
         let check = self.radio.check.clone();
         let length = self.check_length();
         let wait = Duration::from_millis(350) + travel(length);
-        let end = Instant::now() + (wait * 3).max(Duration::from_millis(1200));
+        let mut end = Instant::now() + (wait * 3).max(Duration::from_millis(1200));
+        if let (Some(_), Some(sound)) = (&self.cable, self.radio.sound.clone()) {
+            end = Instant::now() + START;
+            // A program that ended badly may have left it transmitting or sending its sound.
+            self.wire.write(&sound.release)?;
+            sound.off.iter().try_for_each(|c| self.send(c))?;
+        }
         self.drain()?;
         // Some of these answer nothing before they were told that a computer is there.
         let first = match self.radio.protocol {
@@ -218,7 +258,9 @@ impl Scripted {
             // The first command after switching on often ends in the middle of something.
             self.send(&check)?;
             if let Some(answer) = self.frame(wait, &[], length)? {
-                if self.is_refusal(&answer) {
+                // Among sound there may be anything.
+                let is_noise = self.cable.is_some() && answer.get(..2) != check.get(..2);
+                if self.is_refusal(&answer) || is_noise {
                     continue;
                 }
                 self.greeting = answer[..answer.len().min(2)].to_vec();
@@ -639,6 +681,56 @@ impl Scripted {
         commands.iter().try_for_each(|c| self.tell(c))
     }
 
+    /// Switches the sound of the radio on while somebody wants it, and gives it what it has to transmit.
+    fn follow_sound(&mut self) -> Result<()> {
+        let (Some(cable), Some(sound)) = (self.cable.clone(), self.radio.sound.clone()) else {
+            return Ok(());
+        };
+        if let Some(pace) = &mut self.pace {
+            cable.excuse();
+            return pace.go_on(&cable, &mut *self.wire);
+        }
+        if self.sends {
+            // Somebody has pressed its own key.
+            cable.excuse();
+            return Ok(());
+        }
+        if Instant::now() < self.later {
+            return Ok(());
+        }
+        let is_wanted = cable.is_wanted();
+        let done = if self.hears && (self.again || !is_wanted) {
+            (self.hears, self.again) = (false, false);
+            self.later = Instant::now() + Duration::from_millis(200);
+            self.tell_all(&sound.off)
+        } else if !self.hears && is_wanted {
+            self.hears = true;
+            cable.excuse();
+            self.tell_all(&sound.on)
+        } else {
+            return Ok(());
+        };
+        match done {
+            // Then there will be no sound, and that is told.
+            Err(Error::Rejected) => Ok(()),
+            done => done,
+        }
+    }
+
+    /// It does not transmit any more.
+    fn listen_again(&mut self) {
+        if let Some(cable) = &self.cable {
+            cable.excuse();
+        }
+        self.again = self.hears;
+        self.later = Instant::now() + Duration::from_millis(50);
+    }
+
+    /// Every byte belongs to the sound now, so nothing can be asked or told.
+    fn is_busy(&self) -> bool {
+        self.pace.is_some()
+    }
+
     /// An item as it is in the mode the radio is in.
     fn item(&self, name: &str) -> Result<Item> {
         let item = self.radio.item(name).cloned().ok_or(Error::Rejected)?;
@@ -729,6 +821,15 @@ fn travel(bytes: usize) -> Duration {
 impl Drop for Scripted {
     fn drop(&mut self) {
         if self.begun {
+            if let (Some(cable), Some(sound)) = (&self.cable, self.radio.sound.clone()) {
+                cable.connect(false);
+                if self.pace.take().is_some() {
+                    let _ = self.wire.write(&sound.release);
+                }
+                if self.hears {
+                    let _ = sound.off.iter().try_for_each(|c| self.send(c));
+                }
+            }
             for command in self.radio.leave.clone() {
                 let _ = self.send(&command);
             }
@@ -778,6 +879,9 @@ impl Link for Scripted {
         if !item.is_readable() {
             return Ok(self.told.0);
         }
+        if self.is_busy() {
+            return Ok(Some(self.frequency));
+        }
         let found = self.look(&item)?;
         let hz = found.and_then(|f| item.value(&f));
         self.frequency = hz.unwrap_or(self.frequency);
@@ -792,6 +896,9 @@ impl Link for Scripted {
             name: name.clone(),
             like: like(name),
         };
+        if self.is_busy() {
+            return Ok(Some(named(&self.mode)));
+        }
         let Some(found) = self.look(&item)? else {
             return Ok(self.told.1.as_ref().map(named));
         };
@@ -805,12 +912,19 @@ impl Link for Scripted {
     }
 
     fn sending(&mut self) -> Result<Option<bool>> {
+        if self.is_busy() {
+            return Ok(Some(true));
+        }
+        let before = self.sends;
         match self.item("ptt") {
             Ok(item) if item.answer.iter().any(|a| self.is_too_long(a.length())) => Ok(None),
             Ok(item) if !item.ask.is_empty() => {
                 let found = self.look(&item)?;
                 let sends = found.and_then(|f| item.value(&f)).map(|v| v != 0.0);
                 self.sends = sends.unwrap_or(false);
+                if before && !self.sends {
+                    self.listen_again();
+                }
                 Ok(sends)
             }
             _ => Ok(None),
@@ -823,6 +937,9 @@ impl Link for Scripted {
 
     fn value(&mut self, name: &str) -> Result<Option<f64>> {
         let item = self.item(name)?;
+        if self.is_busy() {
+            return Ok(self.known.get(name).copied());
+        }
         let now = if self.sends {
             When::Sending
         } else {
@@ -853,6 +970,9 @@ impl Link for Scripted {
     }
 
     fn set_frequency(&mut self, hz: f64) -> Result<()> {
+        if self.is_busy() {
+            return Err(Error::Rejected);
+        }
         if self.radio.whole.is_some() {
             let before = self.told.0.replace(hz);
             return self.tell_whole().inspect_err(|_| self.told.0 = before);
@@ -863,6 +983,9 @@ impl Link for Scripted {
     }
 
     fn set_mode(&mut self, name: &str) -> Result<()> {
+        if self.is_busy() {
+            return Err(Error::Rejected);
+        }
         let item = self.item("mode")?;
         let (name, code) = self.radio.mode(name).ok_or(Error::Rejected)?.clone();
         if item.in_whole {
@@ -877,6 +1000,9 @@ impl Link for Scripted {
     }
 
     fn set(&mut self, name: &str, value: f64) -> Result<()> {
+        if self.is_busy() {
+            return Err(Error::Rejected);
+        }
         let item = self.item(name)?;
         if let Some((other, by)) = &item.of {
             let next = self.next(other, *by)?;
@@ -925,6 +1051,42 @@ impl Link for Scripted {
     }
 
     fn key(&mut self, on: bool, sound: bool) -> Result<()> {
+        if let (Some(cable), Some(radio)) = (self.cable.clone(), self.radio.sound.clone()) {
+            if on && cable.has_sender() {
+                if self.pace.is_none() {
+                    if !self.hears {
+                        self.tell_all(&radio.on)?;
+                        self.hears = true;
+                    }
+                    // One that knows nothing of sound would transmit and take every sample for a command.
+                    let end = Instant::now() + PROOF;
+                    while !cable.is_proven() && Instant::now() < end {
+                        self.wire.read(&mut self.heard, Duration::from_millis(20))?;
+                    }
+                    if !cable.is_proven() {
+                        cable.give_up();
+                        return Err(Error::Rejected);
+                    }
+                    // It cannot answer any more after that.
+                    self.last = None;
+                    self.wire.write(&radio.key)?;
+                    self.pace = Some(Pace::begin());
+                }
+                self.sends = true;
+                return Ok(());
+            }
+            if self.pace.is_some() {
+                self.tell(&radio.release)?;
+                (self.pace, self.sends) = (None, false);
+                self.listen_again();
+                return Ok(());
+            }
+            if on && self.hears {
+                // Otherwise it would wait for sound from here instead of taking its microphone.
+                self.hears = false;
+                self.tell_all(&radio.off)?;
+            }
+        }
         let item = self.item("ptt")?;
         let commands = match on && sound && !item.on_data.is_empty() {
             true => Some(item.on_data.clone()),
@@ -934,6 +1096,12 @@ impl Link for Scripted {
         let last = self.last.take();
         self.tell_all(&commands.ok_or(Error::Rejected)?)?;
         self.keyed = on;
+        if self.cable.is_some() {
+            self.sends = on;
+            if !on {
+                self.listen_again();
+            }
+        }
         self.last = last.filter(|l| self.is_too_long(l.1.len()));
         Ok(())
     }
@@ -987,6 +1155,9 @@ impl Link for Scripted {
     }
 
     fn raw(&mut self, text: &str) -> Result<String> {
+        if self.is_busy() {
+            return Err(Error::Rejected);
+        }
         let commands = typed(&self.radio, text).ok_or(Error::Rejected)?;
         self.last = None;
         self.drain()?;
@@ -1066,6 +1237,18 @@ impl Link for Scripted {
 
     fn idle(&mut self) -> Result<()> {
         self.wire.keep()?;
+        self.follow_sound()?;
         self.drain()
+    }
+
+    fn has_sound_to_send(&self) -> bool {
+        self.is_busy() || self.cable.as_ref().is_some_and(|c| c.has_sender())
+    }
+
+    fn calm(&self) -> Duration {
+        match self.hears {
+            true => CALM,
+            false => Duration::ZERO,
+        }
     }
 }

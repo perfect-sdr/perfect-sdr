@@ -110,7 +110,7 @@ impl Station {
         at: Option<f64>,
     ) -> Result<(), String> {
         self.can_send_over()?;
-        let card = self.text(SOUND).to_string();
+        let card = self.sound_to_radio().to_string();
         if card.is_empty() {
             return Err(
                 "Choose the sound card of the radio in the settings, at Sound to the radio".into(),
@@ -204,12 +204,17 @@ impl Station {
         if let Some(done) = self.key_for_satellite(sound) {
             return done;
         }
-        if self.option(KEYING) == VOX && sound {
+        if sound && self.is_keyed_by_sound() {
             return Ok(());
         }
         let rig = self.transceiver.rig.as_ref();
         let (_, rig) = rig.ok_or("The transceiver is not connected")?;
         rig.key(true, sound && self.option(DATA_KEY) != MICROPHONE_KEY)
+    }
+
+    /// The radio hears its sound card and keys itself. Over its cable there is no sound before the key.
+    fn is_keyed_by_sound(&self) -> bool {
+        self.option(KEYING) == VOX && self.sound_to_radio() != cable::ID
     }
 
     /// Runs all the time, after the status was read.
@@ -276,7 +281,7 @@ impl Station {
         if let Some(problem) = sound.as_ref().and_then(|s| s.problem.clone()) {
             return Err(problem);
         }
-        let by_sound = self.option(KEYING) == VOX && now.over.is_some();
+        let by_sound = self.is_keyed_by_sound() && now.over.is_some();
         let waited = now.since.elapsed().as_secs_f64();
         match now.phase {
             Phase::Opening => {

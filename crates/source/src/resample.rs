@@ -12,7 +12,7 @@ const TAPS: f64 = 64.0;
 const BETA: f64 = 7.86;
 
 /// Makes `up` samples of every `down`. What does not fit into the lower rate is filtered out.
-pub(crate) struct Resampler {
+pub struct Resampler {
     up: usize,
     down: usize,
     /// One filter for each position between two samples, one after the other.
