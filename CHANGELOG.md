@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.90.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.89.0...v0.90.0) (2026-12-29)
+
+
+### Features
+
+* **handheld:** program the Zastone ZT-D9000 ([9eedb2a](https://github.com/perfect-sdr/perfect-sdr/commit/9eedb2a0c3d0db113e13528a636a1deb1efbd32b))
+
 ## [0.89.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.88.0...v0.89.0) (2026-12-29)
 
 
