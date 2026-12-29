@@ -150,14 +150,32 @@ impl Station {
         self.set_up.open.clear();
     }
 
-    /// The settings that a screen shows as its page Set up, one subject for each page they had in Settings.
+    /// The settings that a screen shows as its page Set up. A screen with one page of settings has a subject for each
+    /// heading of it; one with several has a subject for each page, so that what belongs together stays together.
     pub fn subjects_on(&self, screen: &str) -> Vec<Subject> {
-        let pages = ON_SCREENS.iter().filter(|p| p.1 == screen);
-        pages
-            .map(|(page, _, name)| {
-                Subject::items(name, crate::dialogs::items(page, self.way(page)))
-            })
-            .collect()
+        let pages: Vec<_> = ON_SCREENS.iter().filter(|p| p.1 == screen).collect();
+        let items = |page: &str| crate::dialogs::items(page, self.way(page));
+        match pages[..] {
+            [(page, _, name)] => subjects(name, items(page)),
+            _ => {
+                let whole = pages
+                    .iter()
+                    .map(|(page, _, name)| Subject::items(name, items(page)));
+                whole.collect()
+            }
+        }
+    }
+
+    /// The subject with which a page of the settings begins on its screen.
+    pub fn first_subject(&self, page: &str) -> Option<&'static str> {
+        let (_, screen, name) = ON_SCREENS.iter().find(|p| p.0 == page)?;
+        let all = self.subjects_on(screen);
+        let there = all.iter().any(|s| s.name == *name);
+        if there {
+            Some(name)
+        } else {
+            all.first().map(|s| s.name)
+        }
     }
 
     /// Closes it without ending what is being typed, for a screen that is opened to type something there.

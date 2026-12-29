@@ -108,6 +108,43 @@ impl Station {
         all
     }
 
+    /// The ways to reach a radio, each with a line about what it is for.
+    fn way_cards(&self, cx: &mut Context<Self>) -> Div {
+        let chosen = self.option(WAY);
+        let cards = Self::entries(WAY).into_iter().enumerate();
+        wrap(cards.map(|(i, way)| {
+            let on = way == chosen;
+            let (back, color) = match on {
+                true => (hue().selected, hue().selected_text),
+                false => (hue().button, hue().text),
+            };
+            column()
+                .id(("way to the radio", i))
+                .named(way)
+                .pressed(on)
+                .flex_none()
+                .w(px(wide(268.0)))
+                .max_w_full()
+                .min_h(px(tight(70.0)))
+                .px(px(tight(12.0)))
+                .py(px(tight(9.0)))
+                .gap(px(tight(2.0)))
+                .rounded(px(tight(10.0)))
+                .cursor_pointer()
+                .bg(rgb(back))
+                .text_color(rgb(color))
+                .child(bold(way))
+                .child(
+                    div()
+                        .text_size(px(small()))
+                        .whitespace_normal()
+                        .when(!on, |d| d.text_color(rgb(hue().text_dim)))
+                        .child(setup::in_short(way)),
+                )
+                .on_click(Self::act(cx, move |s| s.set_option(WAY, way)))
+        }))
+    }
+
     /// The three steps.
     fn radio_and_cable(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let way = self.option(WAY);
@@ -133,7 +170,7 @@ impl Station {
         let how = card()
             .flex_none()
             .child(step(2, "How does it reach this computer?"))
-            .child(self.option_chips(WAY, cx))
+            .child(self.way_cards(cx))
             .child(dim(setup::note(way)).text_size(px(small())));
         let items = setup::items(way).into_iter();
         let items = items

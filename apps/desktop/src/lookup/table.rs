@@ -36,6 +36,7 @@ impl Station {
     /// All callbooks in their order. What the one that was clicked needs is below it.
     pub fn callbook_list(&self, cx: &mut Context<Self>) -> Div {
         let open = self.open_source();
+        let beside = !phone() && self.window.0 >= 1250.0;
         let listed = self.sources_listed();
         let count = listed.iter().filter(|s| s.1).count();
         let mut lines: Vec<AnyElement> = Vec::new();
@@ -83,7 +84,7 @@ impl Station {
                 .children(steps)
                 .on_click(Self::act(cx, move |s| s.open_callbook(source)));
             lines.push(line.into_any_element());
-            if source == open {
+            if source == open && !beside {
                 lines.push(self.callbook_details(source, cx).into_any_element());
             }
         }
@@ -97,7 +98,24 @@ impl Station {
                 ))
                 .into_any_element(),
         );
-        column().w_full().gap(px(6.0)).children(lines)
+        let list = column().gap(px(6.0)).children(lines);
+        if !beside {
+            return list.w_full();
+        }
+        // With room for both, nothing opens between the lines: the chosen callbook stands beside the list.
+        row()
+            .w_full()
+            .items_start()
+            .gap(px(14.0))
+            .child(list.flex_none().w(px(330.0)))
+            .child(
+                column()
+                    .flex_1()
+                    .min_w_0()
+                    .gap(px(6.0))
+                    .child(bold(open.label()))
+                    .child(self.callbook_details(open, cx)),
+            )
     }
 
     /// Below a callbook that was clicked: what it is, its account, and its file.

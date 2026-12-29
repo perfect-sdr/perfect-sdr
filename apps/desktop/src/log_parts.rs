@@ -73,7 +73,7 @@ impl Station {
             _ => Screen::Logbook,
         });
         // The phone has its own page for it.
-        match (part, crate::theme::phone()) {
+        match (part, self.phone.on) {
             (Part::Callbook, true) => self.open_settings(crate::lookup::PAGE),
             _ => self.set_up(CALLBOOK, part == Part::Callbook),
         }
@@ -85,7 +85,7 @@ impl Station {
             self.open_settings("Display");
             return true;
         }
-        if crate::theme::phone() || !crate::set_up::is_on_screen(page) {
+        if self.phone.on || !crate::set_up::is_on_screen(page) {
             return false;
         }
         self.dialog = None;
@@ -101,6 +101,7 @@ impl Station {
                     self.dialog = Some(Dialog::Recordings);
                 }
             }
+            let subject = self.first_subject(page).unwrap_or(subject);
             self.set_up_at(screen, subject);
             return true;
         }

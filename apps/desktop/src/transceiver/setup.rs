@@ -231,6 +231,19 @@ fn problems() -> String {
     }
 }
 
+/// A way to reach a radio in one line, for somebody who chooses between them.
+pub fn in_short(way: &str) -> &'static str {
+    match way {
+        CABLE => "The USB cable of the radio, or a CI-V or CAT cable",
+        LAN => "A radio with a network port, or a serial server",
+        ICOM => "IC-705, IC-7610, IC-9700 and IC-905 over the network",
+        HAMLIB => "Through rigctld, for several hundred radios",
+        FLRIG => "Through the program flrig",
+        PRETEND => "An IC-7300 inside the app, to try everything",
+        _ => "The radio of a station that runs this app somewhere else",
+    }
+}
+
 /// What is said below the settings.
 pub fn note(way: &str) -> &'static str {
     match way {

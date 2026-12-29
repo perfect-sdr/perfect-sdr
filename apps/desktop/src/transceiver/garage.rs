@@ -938,7 +938,7 @@ impl Station {
     pub fn open_connections(&mut self) {
         self.show(Screen::Rig);
         // The phone has a page for it; elsewhere it is the first subject of Set up.
-        match crate::theme::phone() {
+        match self.phone.on {
             true => self.set_option(PAGE, "Connections"),
             false => self.set_up_at(super::SET_UP, super::RADIO),
         }
