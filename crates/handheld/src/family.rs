@@ -9,10 +9,10 @@ use crate::settings::Setting;
 use crate::yaesu::Hand;
 use crate::{
     alinco, at778, at5888, bf888s, bft1, bft8, bj9900, btech, d9000, djg7, dr735, fd268, ft4, ft50,
-    ft90, ft1500, ft2800, ft2900, ft7100, ft8000, ft8100, ft8800, h777v4, icold, icom, jc8810,
-    kenwood, kenwood_old, kguvd1p, kyd, leixen, lt725, m6, ma1, program, puxing, r2, rb15, rh5pro,
-    rt1, rt21, rt87, t18, tdh, th9800, thd74, thk20, thuv3r, uv3r, uv5r, uv17, uv17pro, uv88,
-    uv8000, uvb5, uvf8d, uvk5, v6, v8plus, vx, vx1, vx7, vx8, vx150, wouxun, yaesu,
+    ft90, ft1500, ft2800, ft2900, ft7100, ft8000, ft8100, ft8800, h777v4, hguv98, icold, icom,
+    jc8810, kenwood, kenwood_old, kguvd1p, kyd, leixen, lt725, m6, ma1, program, puxing, r2, rb15,
+    rh5pro, rt1, rt21, rt87, t18, tdh, tdq8a, th9800, thd74, thk20, thuv3r, uv3r, uv5r, uv17,
+    uv17pro, uv88, uv8000, uvb5, uvf8d, uvk5, v6, v8plus, vx, vx1, vx7, vx8, vx150, wouxun, yaesu,
 };
 
 /// Makes the list of families, each with the place where its facts are.
@@ -407,6 +407,12 @@ families! {
     Rt87 => rt87::RT87,
     /// Alinco DR-735T.
     Dr735 => dr735::DR735,
+    /// TDXone TD-Q8A.
+    TdQ8a => tdq8a::TDQ8A,
+    /// Boristone BR-3.
+    Br3 => tdq8a::BR3,
+    /// Lanchonlh HG-UV98.
+    HgUv98 => hguv98::HGUV98,
     /// Leixen VV-898 and LUITON LT-898UV.
     Vv898 => leixen::VV898,
     /// Jetstream JT270M.

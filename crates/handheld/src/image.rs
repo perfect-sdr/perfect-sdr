@@ -23,6 +23,7 @@ use crate::ma1;
 use crate::puxing;
 use crate::r2;
 use crate::settings::Setting;
+use crate::tdq8a;
 use crate::th9800;
 use crate::uv5r;
 use crate::uvk5;
@@ -479,6 +480,8 @@ impl Image {
                 size(f) + TITLE == file.len() && is_it
             }
             Speech::Words(_) if **f == Family::ThUvf1 => r2::is_uvf1(file),
+            // This one has its name behind the memory.
+            Speech::Words(_) if **f == Family::TdQ8a => file.get(size(f)..) == Some(tdq8a::KEPT),
             // These keep it a little after the beginning.
             Speech::Plain(_) => size(f) == file.len() && at5888::told(file) == Some(**f),
             _ => false,

@@ -58,6 +58,10 @@ pub(crate) struct Words {
     /// If not 0, every piece has so many bytes. Then nobody says how many there are, and what is asked, given
     /// and written ends with a byte into which all of it is added, the letter and the address too.
     pub always: usize,
+    /// Whether it wants to hear a second time that a piece arrived, and also after it agreed to what was written.
+    pub twice: bool,
+    /// Whether every byte has one bit more that makes the number of its ones even.
+    pub is_even: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -92,6 +96,8 @@ pub(crate) const USUAL: Words = Words {
     spare: 0,
     nods: true,
     always: 0,
+    twice: false,
+    is_even: false,
 };
 
 impl Words {
@@ -227,6 +233,9 @@ impl Talk {
 
 impl Radio for Talk {
     fn greet(&mut self, port: &mut Port) -> Result<Vec<u8>, String> {
+        if self.words.is_even {
+            port.even()?;
+        }
         for hello in self.words.hello.iter().cycle().take(TRIES) {
             if let Some(name) = self.begin(port, hello)? {
                 return Ok(name);
@@ -283,6 +292,10 @@ impl Radio for Talk {
                 port.byte(PATIENCE)?.ok_or_else(silent)?;
             }
         }
+        if self.words.twice {
+            self.say(port, &[self.words.yes])?;
+            port.byte(PATIENCE)?.ok_or_else(silent)?;
+        }
         self.words.mix(address, &mut piece);
         Ok(piece)
     }
@@ -302,12 +315,21 @@ impl Radio for Talk {
         let answer = port.byte(PATIENCE)?;
         port.rest(REST);
         match answer {
-            Some(yes) if yes == self.words.yes => Ok(()),
-            Some(_) => Err(format!(
-                "The radio refused what was written at {address:04X}"
-            )),
-            None => Err(format!("The radio went silent at {address:04X}")),
+            Some(yes) if yes == self.words.yes => {}
+            Some(_) => {
+                return Err(format!(
+                    "The radio refused what was written at {address:04X}"
+                ));
+            }
+            None => return Err(format!("The radio went silent at {address:04X}")),
         }
+        if self.words.twice {
+            self.say(port, &[self.words.yes])?;
+            if port.byte(PATIENCE)?.is_none() {
+                return Err(format!("The radio went silent at {address:04X}"));
+            }
+        }
+        Ok(())
     }
 
     fn end(&mut self, port: &mut Port, is_changed: bool) -> Result<(), String> {

@@ -2107,6 +2107,8 @@ fn serve_words(mut stream: TcpStream, state: &Mutex<State>, words: &Words) -> st
     let mut heard = Vec::new();
     let mut greeted = None;
     let mut reads = false;
+    // How often it still waits to hear that something arrived.
+    let mut owed = 0;
     loop {
         let asked = Instant::now();
         let first = take(1, &mut stream)?[0];
@@ -2163,7 +2165,19 @@ fn serve_words(mut stream: TcpStream, state: &Mutex<State>, words: &Words) -> st
                         Hears::Name(_) => stream.write_all(lock().image.ident())?,
                         Hears::Some(count) => stream.write_all(&vec![0x80; count])?,
                     }
+                    // What it says without being asked follows at once.
+                    while let Some((say, Hears::Some(count))) = words.steps.get(step + 1)
+                        && say.is_empty()
+                        && greeted == Some(step + 1)
+                    {
+                        stream.write_all(&vec![0x80; *count])?;
+                        greeted = Some(step + 2);
+                    }
                 }
+            }
+            Some(_) if first == words.yes && !reads && owed > 0 => {
+                owed -= 1;
+                stream.write_all(&[words.yes])?;
             }
             Some(_) if first == words.yes && reads && words.thanks => {
                 reads = false;
@@ -2202,6 +2216,7 @@ fn serve_words(mut stream: TcpStream, state: &Mutex<State>, words: &Words) -> st
             }
             Some(_) if first == b'R' => {
                 reads = true;
+                owed = usize::from(words.twice);
                 let ask = take(3, &mut stream)?;
                 let at = usize::from(ask[0]) << 8 | usize::from(ask[1]);
                 let place = at..at + usize::from(ask[2]);
@@ -2222,6 +2237,7 @@ fn serve_words(mut stream: TcpStream, state: &Mutex<State>, words: &Words) -> st
                     assert_eq!(take(1, &mut stream)?[0], program::sum(&row));
                 }
                 words.mix(at, &mut row);
+                owed = usize::from(words.twice);
                 let taken = take_row(&mut lock(), at, &row);
                 match taken {
                     Take::Keeps => stream.write_all(&[words.yes])?,
