@@ -132,7 +132,13 @@ fn it_transmits_what_it_is_given() {
         let radio = radio.lock().unwrap();
         let time = radio.released.unwrap() - radio.keyed.unwrap();
         let rate = radio.sent.len() as f64 / time.as_secs_f64();
-        assert!((rate / SENDS - 1.0).abs() < 0.1, "{rate} samples a second");
+        // Never faster than the radio plays it. How exact the pace is, is measured where the breaks of a busy
+        // computer can be told from it, in `the_pace_is_that_of_the_radio`: such a break is not made up for, so here
+        // it only shows as fewer samples a second.
+        assert!(
+            (0.5..1.1).contains(&(rate / SENDS)),
+            "{rate} samples a second"
+        );
         // Nothing was asked meanwhile, or it would have ended early.
         assert!(radio.sent.starts_with(b"US"));
         // Every sample has arrived, once and in its place. Where this test was late with the next ones there is

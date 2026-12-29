@@ -430,6 +430,34 @@ mod tests {
     }
 
     #[test]
+    fn the_pace_is_that_of_the_radio() {
+        let (_, cable) = split();
+        let rate = f64::from(cable.send_rate());
+        let (kept, mut pace) = (Arc::new(Mutex::new(Vec::new())), Pace::begin());
+        let mut wire = Kept(kept.clone());
+        // Breaks of this computer, which are not made up for. Only what goes beyond them counts as too slow.
+        let (begin, mut last, mut breaks) = (Instant::now(), Instant::now(), 0.0);
+        while begin.elapsed() < Duration::from_millis(1_500) {
+            cable.give(&vec![0.5; cable.room()]);
+            pace.go_on(&cable, &mut wire).unwrap();
+            let gap = last.elapsed().as_secs_f64();
+            if gap > AHEAD {
+                breaks += gap;
+            }
+            last = Instant::now();
+            // Never more than the radio plays in this time, or it would have to throw some away.
+            let most = begin.elapsed().as_secs_f64() * rate * FASTER + rate * AHEAD + 1.0;
+            assert!(kept.lock().unwrap().len() as f64 <= most);
+            std::thread::sleep(Duration::from_millis(3));
+        }
+        let (count, time) = (kept.lock().unwrap().len() as f64, last - begin);
+        let least = (time.as_secs_f64() - breaks) * rate;
+        assert!(count >= least, "{count} samples, {breaks} s of breaks");
+        // And none of it is silence, as there was always something to send.
+        assert!(kept.lock().unwrap().iter().all(|b| *b == 192));
+    }
+
+    #[test]
     fn no_sample_ends_the_sound() {
         let all: Vec<u8> = (-1100..=1100).map(|i| byte(i as f32 / 1000.0)).collect();
         assert!(!all.contains(&END));
