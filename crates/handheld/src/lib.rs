@@ -84,6 +84,7 @@ mod th9800;
 mod uv17;
 mod uv17pro;
 mod uv5r;
+mod uv8000;
 mod uv88;
 mod uvb5;
 mod uvf8d;

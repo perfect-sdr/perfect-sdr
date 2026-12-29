@@ -113,7 +113,7 @@ pub fn image_of(family: Family) -> Image {
         let names = words.steps.iter().filter_map(|s| match s.1 {
             Hears::Name(count) => Some(count),
             Hears::Means(_, name) => Some(name.len()),
-            Hears::Word(_) => None,
+            Hears::Word(_) | Hears::Some(_) => None,
         });
         image = Image::empty(family, words.names.first().map_or(vec![], |n| n.to_vec()));
         image.ident.resize(names.sum(), 0);
@@ -1400,6 +1400,7 @@ fn serve_words(mut stream: TcpStream, state: &Mutex<State>, words: &Words) -> st
                         match hears {
                             Hears::Word(word) | Hears::Means(word, _) => stream.write_all(word)?,
                             Hears::Name(_) => stream.write_all(lock().image.ident())?,
+                            Hears::Some(count) => stream.write_all(&vec![0x80; *count])?,
                         }
                         greeted = greeted.map(|g| g + 1);
                     }
@@ -1413,6 +1414,7 @@ fn serve_words(mut stream: TcpStream, state: &Mutex<State>, words: &Words) -> st
                     match hears {
                         Hears::Word(word) | Hears::Means(word, _) => stream.write_all(word)?,
                         Hears::Name(_) => stream.write_all(lock().image.ident())?,
+                        Hears::Some(count) => stream.write_all(&vec![0x80; count])?,
                     }
                 }
             }

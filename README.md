@@ -458,6 +458,7 @@ These are also programmed over their cable, without another program:
 | Quansheng UV-K1 and UV-K5 V3 with the program F4HWN 6.3 or 7.0, or Dondji | 1024 |
 | Baofeng UV-B5, UV-B6 | 99 |
 | TYT TH-350 | 128 |
+| TYT TH-UV8000D, TH-UV8000E | 128 |
 | Baofeng BF-888S, BF-M4, BF-1901, BF-1904, BF-1909, BF-V8A, BF-T20, W31E, Retevis H777, H777 Plus, H777 V4 | 16 |
 | Baofeng MP31 | 38 |
 | Ansoko A-8S, Arcshell AR-5, AR-6, Greaval GV-8S, GV-9S, Maverick RA-100, RA-425, MaxTalker MT-8S, Radioddity GA-2S, Tenway TW-325, Zartek ZA-758 | 16 |

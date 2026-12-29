@@ -58,6 +58,8 @@ pub(crate) enum Hears {
     Name(usize),
     /// A word from which it is known what it is, and the name that is kept for it.
     Means(&'static [u8], &'static [u8]),
+    /// So many bytes of which it is not known what they are.
+    Some(usize),
 }
 
 pub(crate) const USUAL: Words = Words {
@@ -184,6 +186,11 @@ impl Talk {
                 Hears::Word(word) => {
                     if port.bytes(word.len(), PATIENCE)?.as_deref() != Some(word) {
                         return Err("The radio does not let its memory be read".into());
+                    }
+                }
+                Hears::Some(count) => {
+                    if port.bytes(*count, PATIENCE)?.is_none() {
+                        return Ok(None);
                     }
                 }
                 Hears::Means(word, kept) => {

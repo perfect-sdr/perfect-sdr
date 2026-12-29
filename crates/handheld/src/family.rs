@@ -9,8 +9,8 @@ use crate::settings::Setting;
 use crate::yaesu::Hand;
 use crate::{
     at778, at5888, bf888s, bft1, bft8, btech, ft4, ft8800, h777v4, icom, jc8810, kenwood, kguvd1p,
-    leixen, program, r2, rh5pro, rt21, t18, tdh, th9800, uv5r, uv17, uv17pro, uv88, uvb5, uvf8d,
-    uvk5, vx, vx7, vx8, wouxun, yaesu,
+    leixen, program, r2, rh5pro, rt21, t18, tdh, th9800, uv5r, uv17, uv17pro, uv88, uv8000, uvb5,
+    uvf8d, uvk5, vx, vx7, vx8, wouxun, yaesu,
 };
 
 /// Makes the list of families, each with the place where its facts are.
@@ -193,6 +193,8 @@ families! {
     Th9000d440 => at5888::TH9000_440,
     /// Retevis RT9000D for 66 to 88 MHz.
     Rt9000d66 => at5888::RT9000D_66,
+    /// TYT TH-UV8000.
+    ThUv8000 => uv8000::UV8000,
     /// TYT TH-UVF8D.
     ThUvf8d => uvf8d::UVF8D,
     /// AnyTone AT-5888UV, a car radio with 750 channels.
