@@ -2831,6 +2831,7 @@
 "The radio sent nothing. Put it into its copy mode and press the key that sends" = "Das Gerät hat nichts gesendet. Bring es in seinen Kopiermodus und drücke die Taste, die sendet"
 "The radio does not wait for a copy. Put it into its copy mode, press the key that makes it wait and write again" = "Das Gerät wartet nicht auf eine Kopie. Bring es in seinen Kopiermodus, drücke die Taste, mit der es wartet, und schreibe noch einmal"
 "Another radio than the chosen kind answers. Choose its kind and read it again. Nothing was written" = "Ein anderes Gerät als die gewählte Art antwortet. Wähle seine Art und lies es noch einmal. Nichts wurde geschrieben"
+"The radio has another program inside than the kind that is known here. Nothing was written" = "Im Gerät ist ein anderes Programm als das, das hier bekannt ist. Nichts wurde geschrieben"
 "The memory of the radio is not in order: a part of it is missing. Nothing was written. The program of the maker can put it in order" = "Der Speicher des Geräts ist nicht in Ordnung: Ein Teil davon fehlt. Nichts wurde geschrieben. Das Programm des Herstellers kann ihn in Ordnung bringen"
 "Another radio than the chosen kind is sending. Choose its kind and read it again. Nothing was written" = "Ein anderes Gerät als die gewählte Art sendet. Wähle seine Art und lies es noch einmal. Nichts wurde geschrieben"
 "What the radio sent did not arrive whole. Read it again" = "Was das Gerät gesendet hat, kam nicht vollständig an. Lies es noch einmal"

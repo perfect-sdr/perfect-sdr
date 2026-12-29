@@ -129,6 +129,18 @@ families! {
     Ic2720 => icom::IC_2720,
     /// Icom IC-2820H.
     Ic2820 => icom::IC_2820,
+    /// Icom ID-31A.
+    Id31 => icom::ID_31,
+    /// Icom ID-51.
+    Id51 => icom::ID_51,
+    /// Icom ID-51 Plus.
+    Id51Plus => icom::ID_51_PLUS,
+    /// Icom ID-51 Plus2.
+    Id51Plus2 => icom::ID_51_PLUS2,
+    /// Icom ID-4100.
+    Id4100 => icom::ID_4100,
+    /// Icom ID-5100.
+    Id5100 => icom::ID_5100,
     /// Icom IC-V86.
     IcV86 => icom::IC_V86,
     /// Icom IC-T10.

@@ -439,6 +439,8 @@ These are also programmed over their cable, without another program:
 | Icom IC-2730A, IC-2730E | 1000 |
 | Icom IC-2720H | 200 |
 | Icom IC-2820H | 500 |
+| Icom ID-31A, ID-51A, ID-51E, also Plus and Plus2 | 500 |
+| Icom ID-4100A, ID-4100E, ID-5100A, ID-5100E | 1000 |
 | For cars: BTECH UV-2501, UV-2501+220, UV-5001, UV-25X2, UV-25X4, UV-50X2, QYT KT8900, KT8900R, KT8900D, KT7900D, KT5800, KT980 Plus, KT-UV980, KT-WP12, KT-5000, WACCOM MINI-8900, Juentai JT-6188 Mini and Plus, Sainsonic GT-890, Zastone MP-300, Luiton LT-588UV, Jetstream JT2705M, Surecom S-KT8900D, Radioddity QB25, Anysecu WP-9900, and the handheld QYT KT-8R | 200 |
 | For cars: AnyTone AT-778UV, Retevis RT95, CRT Micron UV, Midland DBR2500, Yedro YC-M04VUS | 200 |
 | For cars: TYT TH-9800, TH-7800 | 800 |

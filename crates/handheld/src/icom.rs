@@ -151,6 +151,10 @@ pub(crate) struct Sheet {
     pub way: Bits,
     pub ways: (u8, u8),
     pub narrow: Bits,
+    /// What it is set to, if there is more than FM and narrow FM. Other kinds are left as they are.
+    pub mode: Bits,
+    /// Whether the last of several places in the list is the one to write.
+    pub takes_last: bool,
     pub power: Bits,
     pub powers: &'static [Power],
     /// 1 if it may send.
@@ -182,6 +186,11 @@ impl Sheet {
     fn row(&self, number: usize) -> Range<usize> {
         let start = self.start + number * self.step;
         start..start + self.step
+    }
+
+    /// Whether it is set to something else than FM, such as AM or digital voice.
+    fn is_other(&self, row: &[u8]) -> bool {
+        self.mode.is_there() && self.mode.get(row) > 1
     }
 
     fn high_first(row: &[u8], at: usize) -> u32 {
@@ -269,10 +278,11 @@ impl Sheet {
             Some(send) => {
                 let distance = send.abs_diff(channel.receive);
                 let is_marked = matches!(self.tuned, Tuned::Marked);
-                let unit = if is_marked && !distance.is_multiple_of(5000) {
-                    6250
-                } else {
-                    unit
+                // The step of the frequency if it fits, so that both are counted alike.
+                let unit = match (is_marked, distance.is_multiple_of(step)) {
+                    (true, true) => step,
+                    (true, false) if !distance.is_multiple_of(5000) => 6250,
+                    _ => unit,
                 };
                 is_far_fine = unit == 6250;
                 let fits =
@@ -402,7 +412,7 @@ impl Layout for Sheet {
             receive_tone,
             send_tone,
             power: power.copied().unwrap_or_default(),
-            wide: self.narrow.get(row) == 0,
+            wide: self.is_other(row) || self.narrow.get(row) == 0,
             scan: !self.passed.is(memory, number) && !self.passed_too.is(memory, number),
         })
     }
@@ -503,14 +513,20 @@ impl Layout for Sheet {
                         .set(row, is_turned(tones.0) << 1 | is_turned(tones.1));
                 }
             }
-            let squelch = self.squelches.iter().position(|s| *s == plan.squelch);
+            let squelch = if self.takes_last && plan.squelch != Off {
+                self.squelches.iter().rposition(|s| *s == plan.squelch)
+            } else {
+                self.squelches.iter().position(|s| *s == plan.squelch)
+            };
             self.squelch.set(row, squelch.unwrap_or(0) as u8);
         }
         if is_new || channel.power != old.power {
             let power = self.powers.iter().position(|p| *p == channel.power);
             self.power.set(row, power.unwrap_or(0) as u8);
         }
-        self.narrow.set(row, u8::from(!channel.wide));
+        if !self.is_other(row) {
+            self.narrow.set(row, u8::from(!channel.wide));
+        }
         if is_new || channel.name != old.name {
             let (at, letters) = self.name;
             let name = &mut row[at..at + letters];
@@ -554,6 +570,8 @@ const V80: Sheet = Sheet {
     way: Bits(13, 2, 2),
     ways: (1, 2),
     narrow: Bits(13, 5, 1),
+    mode: NO_BITS,
+    takes_last: false,
     power: Bits(15, 0, 2),
     powers: THREE_POWERS,
     sends: Bits(15, 2, 1),
@@ -589,6 +607,56 @@ const T70: Sheet = Sheet {
     ..V80
 };
 
+const LATER_SQUELCHES: &[Squelch] = &[
+    Off,
+    Sent,
+    Off,
+    Squelch::Tone,
+    Off,
+    Code,
+    Off,
+    Off,
+    CodeSent,
+    ToneCode,
+    CodeTone,
+    Tones,
+];
+
+/// Those for digital voice have the same rows.
+const D31: Sheet = Sheet {
+    step: 49,
+    tone: Bits(5, 2, 6),
+    heard: Bits(6, 4, 6),
+    mode: Bits(6, 0, 3),
+    narrow: Bits(6, 0, 1),
+    code: Bits(7, 0, 8),
+    pace: Bits(8, 4, 4),
+    // The third and the fifth beep too.
+    squelches: &[Off, Sent, Squelch::Tone, Squelch::Tone, Code, Code],
+    takes_last: true,
+    name: (11, 16),
+    unused: Marks::Map(0x69c0),
+    passed: Marks::Map(0x6a06),
+    passed_too: Marks::Map(0x6a4b),
+    ..C2730
+};
+
+const D51: Sheet = Sheet {
+    unused: Marks::Map(0x6a40),
+    passed: Marks::Map(0x6a86),
+    passed_too: Marks::Map(0x6acb),
+    ..D31
+};
+
+const D5100: Sheet = Sheet {
+    squelches: LATER_SQUELCHES,
+    takes_last: false,
+    unused: Marks::Map(0xc040),
+    passed: Marks::Map(0xc0be),
+    passed_too: Marks::Map(0xc13b),
+    ..D31
+};
+
 const C2730: Sheet = Sheet {
     start: 0,
     step: 17,
@@ -603,20 +671,7 @@ const C2730: Sheet = Sheet {
     code: Bits(9, 0, 8),
     squelch: Bits(10, 4, 4),
     // The third and the fifth only beep, the seventh and the eighth open when the tone or the code is not there.
-    squelches: &[
-        Off,
-        Sent,
-        Off,
-        Squelch::Tone,
-        Off,
-        Code,
-        Off,
-        Off,
-        CodeSent,
-        ToneCode,
-        CodeTone,
-        Tones,
-    ],
+    squelches: LATER_SQUELCHES,
     way: Bits(10, 2, 2),
     turned: Bits(10, 0, 2),
     name: (11, 6),
@@ -830,6 +885,7 @@ pub(crate) const IC_V80: Facts = Facts {
         is_fast: true,
         is_raw: false,
         names_itself: false,
+        is_exact: false,
     }),
     has_middle: true,
     has_small_letters: false,
@@ -855,6 +911,7 @@ pub(crate) const IC_T70: Facts = Facts {
         is_fast: false,
         is_raw: false,
         names_itself: false,
+        is_exact: false,
     }),
     ..IC_V80
 };
@@ -872,6 +929,7 @@ pub(crate) const IC_V86: Facts = Facts {
         is_fast: false,
         is_raw: false,
         names_itself: false,
+        is_exact: false,
     }),
     ..IC_V80
 };
@@ -892,6 +950,7 @@ pub(crate) const IC_T10: Facts = Facts {
         is_fast: false,
         is_raw: false,
         names_itself: false,
+        is_exact: false,
     }),
     ..IC_V80
 };
@@ -911,6 +970,7 @@ pub(crate) const IC_2300: Facts = Facts {
         is_fast: true,
         is_raw: false,
         names_itself: false,
+        is_exact: false,
     }),
     ..IC_V80
 };
@@ -942,6 +1002,7 @@ pub(crate) const IC_2200: Facts = Facts {
         is_fast: true,
         is_raw: false,
         names_itself: false,
+        is_exact: false,
     }),
     ..IC_2300
 };
@@ -973,6 +1034,7 @@ const C2730_TALK: Cloned = Cloned {
     is_fast: true,
     is_raw: true,
     names_itself: false,
+    is_exact: false,
 };
 
 /// The one for Europe begins faster and wants to be asked by its name.
@@ -1003,6 +1065,7 @@ pub(crate) const IC_2720: Facts = Facts {
         is_fast: false,
         is_raw: false,
         names_itself: false,
+        is_exact: false,
     }),
     ..IC_V80
 };
@@ -1030,8 +1093,103 @@ pub(crate) const IC_2820: Facts = Facts {
         is_fast: true,
         is_raw: false,
         names_itself: false,
+        is_exact: false,
     }),
     ..IC_2720
+};
+
+pub(crate) const ID_31: Facts = Facts {
+    model: "ID-31A",
+    numbers: 0..500,
+    letters: 16,
+    bands: &[(400_000_000, 479_000_000)],
+    size: 0x15500,
+    read: &[0..0x15500],
+    layout: &D31,
+    speech: Speech::Icom(&D31_TALK),
+    ..IC_2730
+};
+
+const D31_TALK: Cloned = Cloned {
+    model: [0x33, 0x22, 0, 1],
+    last: b"Icom Inc.A8",
+    parts: &[(0, 0x15500, 32)],
+    asks_twice: false,
+    is_fast: true,
+    is_raw: false,
+    names_itself: false,
+    is_exact: false,
+};
+
+const D51_TALK: Cloned = Cloned {
+    model: [0x33, 0x90, 0, 1],
+    last: b"Icom Inc.DA",
+    parts: &[(0, 0x1fb40, 32)],
+    ..D31_TALK
+};
+
+pub(crate) const ID_51: Facts = Facts {
+    model: "ID-51",
+    bands: &[(108_000_000, 174_000_000), (400_000_000, 479_000_000)],
+    size: 0x1fb40,
+    read: &[0..0x1fb40],
+    layout: &D51,
+    speech: Speech::Icom(&D51_TALK),
+    ..ID_31
+};
+
+pub(crate) const ID_51_PLUS: Facts = Facts {
+    model: "ID-51 Plus",
+    bands: &[(108_000_000, 174_000_000), (380_000_000, 479_000_000)],
+    speech: Speech::Icom(&Cloned {
+        model: [0x33, 0x90, 0, 2],
+        ..D51_TALK
+    }),
+    ..ID_51
+};
+
+pub(crate) const ID_51_PLUS2: Facts = Facts {
+    model: "ID-51 Plus2",
+    speech: Speech::Icom(&Cloned {
+        model: [0x33, 0x90, 0, 3],
+        is_raw: true,
+        ..D51_TALK
+    }),
+    ..ID_51_PLUS
+};
+
+pub(crate) const ID_4100: Facts = Facts {
+    model: "ID-4100",
+    numbers: 0..1000,
+    bands: &[(118_000_000, 174_000_000), (375_000_000, 550_000_000)],
+    size: 0x2a3c0,
+    read: &[0..0x2a3c0],
+    layout: &D5100,
+    speech: Speech::Icom(&Cloned {
+        model: [0x38, 0x66, 0, 1],
+        last: b"Icom Inc.8F",
+        parts: &[(0, 0x2a3c0, 64)],
+        is_raw: true,
+        is_exact: true,
+        ..D31_TALK
+    }),
+    ..ID_31
+};
+
+/// With the newest program inside. Older ones have a memory of another size.
+pub(crate) const ID_5100: Facts = Facts {
+    model: "ID-5100",
+    size: 0x2a380,
+    read: &[0..0x2a380],
+    speech: Speech::Icom(&Cloned {
+        model: [0x34, 0x84, 0, 1],
+        last: b"Icom Inc.8E",
+        parts: &[(0, 0x2a380, 64)],
+        is_raw: true,
+        is_exact: true,
+        ..D31_TALK
+    }),
+    ..ID_4100
 };
 
 /// The IC-V82 and the IC-U82 say the same about themselves.
@@ -1051,6 +1209,7 @@ const X8X: Cloned = Cloned {
     is_fast: false,
     is_raw: false,
     names_itself: false,
+    is_exact: false,
 };
 
 pub(crate) const IC_V82: Facts = Facts {
@@ -1090,6 +1249,8 @@ pub(crate) struct Cloned {
     pub is_raw: bool,
     /// Whether it only answers who it is if it is asked by its name.
     pub names_itself: bool,
+    /// Whether a radio that gives less or more than this is another kind of it.
+    pub is_exact: bool,
 }
 
 impl Cloned {
@@ -1120,6 +1281,9 @@ const CLOSE: u8 = 0xfd;
 const FAST: u32 = 38_400;
 const ESCAPE: u8 = 0xff;
 const HIGHEST: u8 = 0xfa;
+
+const OTHER: &str =
+    "The radio has another program inside than the kind that is known here. Nothing was written";
 
 const TRIES: usize = 3;
 const PATIENCE: Duration = Duration::from_secs(1);
@@ -1346,6 +1510,9 @@ impl Radio for Talk {
                     };
                     let (at, bytes) = read(&letters, size, self.how.is_raw).ok_or_else(wrong)?;
                     // Some leave out parts that nothing is in.
+                    if self.how.is_exact && at + bytes.len() > size {
+                        return Err(OTHER.into());
+                    }
                     if at < self.memory.len() || at + bytes.len() > size {
                         return Err(wrong());
                     }
@@ -1356,6 +1523,9 @@ impl Radio for Talk {
                 Some(_) => {}
                 None => return Err(format!("The radio went silent at {address:04X}")),
             }
+        }
+        if self.has_all && self.how.is_exact && self.memory.len() != size {
+            return Err(OTHER.into());
         }
         // Some keep less than there is room for.
         if self.has_all {

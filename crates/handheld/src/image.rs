@@ -407,8 +407,18 @@ impl Image {
             Family::Ic2730,
             Family::Ic2720,
             Family::Ic2820,
+            Family::Id31,
         ]
         .into_iter();
+        // Two have files of the same length. Only the later one keeps something at this place.
+        let later = file
+            .get(0x1af40..0x1af60)
+            .map(|at| at.iter().any(|b| *b != 0xff));
+        let pair = match later {
+            Some(true) => Family::Id51Plus,
+            _ => Family::Id51,
+        };
+        let sizes = sizes.chain([pair]);
         let families = [Family::Uv5r]
             .into_iter()
             .chain(sizes.filter(|f| size(f) == file.len()));
