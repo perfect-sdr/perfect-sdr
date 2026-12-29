@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.97.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.96.0...v0.97.0) (2026-12-29)
+
+
+### Features
+
+* **sstv:** decode pictures from sound files ([fd05cd4](https://github.com/perfect-sdr/perfect-sdr/commit/fd05cd4f68ce48df61dc8609c7e4f54f1a152322))
+
 ## [0.96.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.95.0...v0.96.0) (2026-12-29)
 
 
