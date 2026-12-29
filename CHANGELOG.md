@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.92.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.91.0...v0.92.0) (2026-12-29)
+
+
+### Features
+
+* **handheld:** program the Alinco DR-735T ([81a63ad](https://github.com/perfect-sdr/perfect-sdr/commit/81a63ade74b475580c36309002397ad81b110cc2))
+* **handheld:** program the Boblov X3Plus and Quansheng TG-UV2+ ([b2ff5bb](https://github.com/perfect-sdr/perfect-sdr/commit/b2ff5bbc7a8cce9e41c9c60697b39437450dc369))
+* **handheld:** program the Kenwood TH-D74 and TH-D75 ([6ced0d5](https://github.com/perfect-sdr/perfect-sdr/commit/6ced0d521c49e5248304b2945229b764bd712f5c))
+* **handheld:** program the Kenwood TH-K20 ([c781400](https://github.com/perfect-sdr/perfect-sdr/commit/c7814000bc852f724e250eef2a4f395c3982d1fd))
+* **handheld:** program the older Kenwoods TH-D7, TH-G71, TM-D700, TM-G707 and TM-V7 ([c66ef05](https://github.com/perfect-sdr/perfect-sdr/commit/c66ef05e31b791c48b27a452b6a285d607ec4a83))
+* **handheld:** program the Retevis RT1, RT23 and RT26 ([468d595](https://github.com/perfect-sdr/perfect-sdr/commit/468d5951279d1c837f29c5a538d7f73ac23206b5))
+* **handheld:** program the Retevis RT87 ([70b57e9](https://github.com/perfect-sdr/perfect-sdr/commit/70b57e9569d2afbf1d7cdbbc0d72f3cb81581f39))
+* **handheld:** program the TDXone TD-Q8A, Boristone BR-3 and Lanchonlh HG-UV98 ([9e68296](https://github.com/perfect-sdr/perfect-sdr/commit/9e6829652fd321061779588da0aefd838c4d9a76))
+* **handheld:** program the Wouxun KG-UV920P-A and BridgeCom BCM-220 ([0576409](https://github.com/perfect-sdr/perfect-sdr/commit/057640976b58d1b4f480a620c645bd42b74011aa))
+* **handheld:** program the Yaesu FT-7100M ([1c20dd9](https://github.com/perfect-sdr/perfect-sdr/commit/1c20dd93f68e1e12077e7e1c00ff8a3bbb36c6ca))
+
 ## [0.91.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.90.0...v0.91.0) (2026-12-29)
 
 
