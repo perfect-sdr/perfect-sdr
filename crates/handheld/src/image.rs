@@ -12,6 +12,7 @@ use std::ops::Range;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 
+use crate::at5888;
 use crate::channel::{Channel, Power};
 use crate::family::{Family, Named, Speech};
 use crate::leixen;
@@ -394,6 +395,8 @@ impl Image {
             Speech::Tyt(_) => {
                 size(f) == file.len() && th9800::is_narrower(file) == Some(**f == Family::Th7800)
             }
+            // These keep it a little after the beginning.
+            Speech::Plain(_) => size(f) == file.len() && at5888::told(file) == Some(**f),
             _ => false,
         });
         if let Some(image) = named.and_then(|f| Self::with_memory(*f, file, None, 0x40)) {

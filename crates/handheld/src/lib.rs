@@ -50,6 +50,7 @@
 // Many radios have only one piece of memory where others have several.
 #![allow(clippy::single_range_in_vec_init)]
 
+mod at5888;
 mod at778;
 mod bf888s;
 mod bft1;

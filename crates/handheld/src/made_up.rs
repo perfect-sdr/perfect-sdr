@@ -175,14 +175,17 @@ pub fn image_of(family: Family) -> Image {
         }
     }
     if let Speech::Plain(names) = &family.facts().speech {
-        let (name, version) = names[0].split_once(' ').expect("both are there");
+        let is_first_kind = names[0].contains(' ');
+        let (name, version) = names[0].split_once(' ').unwrap_or((names[0], "V100"));
         let mut ident = format!("I{name}").into_bytes();
         ident.resize(8, 0);
         ident.push(1);
         ident.extend(version.bytes());
         ident.resize(at778::IDENT - 1, 0);
         image = Image::empty(family, ident);
-        image.put(at778::USED, &[0; 0x40]);
+        if is_first_kind {
+            image.put(at778::USED, &[0; 0x40]);
+        }
         for number in family.numbers() {
             family.layout().write(&mut image.memory, number, None);
         }

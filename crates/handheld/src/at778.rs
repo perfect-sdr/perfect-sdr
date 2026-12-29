@@ -440,6 +440,14 @@ fn said(ident: &[u8]) -> String {
     format!("{} {}", text(&ident[1..8]), text(&ident[9..15]))
 }
 
+/// Whether it is one of these. Where no version is named, any will do.
+fn is_one(names: &[&str], said: &str) -> bool {
+    let name = said.split(' ').next();
+    names
+        .iter()
+        .any(|n| *n == said || (!n.contains(' ') && name == Some(*n)))
+}
+
 impl Radio for Talk {
     fn greet(&mut self, port: &mut Port) -> Result<Vec<u8>, String> {
         self.close(port)?;
@@ -451,12 +459,13 @@ impl Radio for Talk {
             _ => return Err(SILENT.into()),
         };
         let said = said(&ident);
-        if !self.names.contains(&said.as_str()) {
+        if !is_one(self.names, &said) {
             Self::ask(port, END, 1)?;
             // The later ones look the same from outside.
-            let other = Family::ALL.iter().map(|f| f.facts()).find(
-                |f| matches!(f.speech, Speech::Plain(names) if names.contains(&said.as_str())),
-            );
+            let other = Family::ALL
+                .iter()
+                .map(|f| f.facts())
+                .find(|f| matches!(f.speech, Speech::Plain(names) if is_one(names, &said)));
             let kind = match other {
                 Some(facts) => format!("the kind \"{} {}\"", facts.maker, facts.model),
                 None => "its kind".into(),

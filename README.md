@@ -443,6 +443,7 @@ These are also programmed over their cable, without another program:
 | Icom ID-4100A, ID-4100E, ID-5100A, ID-5100E, ID-880H, ID-80H | 1000 |
 | For cars: BTECH UV-2501, UV-2501+220, UV-5001, UV-25X2, UV-25X4, UV-50X2, QYT KT8900, KT8900R, KT8900D, KT7900D, KT5800, KT980 Plus, KT-UV980, KT-WP12, KT-5000, WACCOM MINI-8900, Juentai JT-6188 Mini and Plus, Sainsonic GT-890, Zastone MP-300, Luiton LT-588UV, Jetstream JT2705M, Surecom S-KT8900D, Radioddity QB25, Anysecu WP-9900, and the handheld QYT KT-8R | 200 |
 | For cars: AnyTone AT-778UV, Retevis RT95, CRT Micron UV, Midland DBR2500, Yedro YC-M04VUS | 200 |
+| For cars: AnyTone AT-5888UV, Intek HR-2040, Polmar DB-50M, Powerwerx DB-750X | 750 |
 | For cars: TYT TH-9800, TH-7800 | 800 |
 | For cars: Yaesu FTM-3200DR, FTM-3200DE, FTM-7250DR, FTM-7250DE | 199 |
 | Kenwood TH-D72A, TH-D72E, and for cars: TM-D710A, TM-D710E, TM-D710GA, TM-D710GE, TM-V71A, TM-V71E | 1000 |

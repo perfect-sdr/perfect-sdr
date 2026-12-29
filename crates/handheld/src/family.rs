@@ -8,9 +8,9 @@ use crate::channel::{Channel, Tone};
 use crate::settings::Setting;
 use crate::yaesu::Hand;
 use crate::{
-    at778, bf888s, bft1, bft8, btech, ft4, ft8800, h777v4, icom, jc8810, kenwood, kguvd1p, leixen,
-    program, r2, rh5pro, rt21, t18, tdh, th9800, uv5r, uv17, uv17pro, uv88, uvb5, uvk5, vx, vx7,
-    vx8, wouxun, yaesu,
+    at778, at5888, bf888s, bft1, bft8, btech, ft4, ft8800, h777v4, icom, jc8810, kenwood, kguvd1p,
+    leixen, program, r2, rh5pro, rt21, t18, tdh, th9800, uv5r, uv17, uv17pro, uv88, uvb5, uvk5, vx,
+    vx7, vx8, wouxun, yaesu,
 };
 
 /// Makes the list of families, each with the place where its facts are.
@@ -181,6 +181,14 @@ families! {
     KtWp12 => btech::KTWP12,
     /// QYT KT-5000.
     Kt5000 => btech::KT5000,
+    /// AnyTone AT-5888UV, a car radio with 750 channels.
+    At5888uv => at5888::AT5888UV,
+    /// Intek HR-2040, the same radio under another name.
+    Hr2040 => at5888::HR2040,
+    /// Polmar DB-50M, the same radio under another name.
+    Db50m => at5888::DB50M,
+    /// Powerwerx DB-750X, the same radio under another name.
+    Db750x => at5888::DB750X,
     /// AnyTone AT-778UV.
     At778uv => at778::AT778UV,
     /// Retevis RT95.
