@@ -92,6 +92,17 @@ pub struct Sending {
     tone: Option<f64>,
 }
 
+/// How far the contact is that is being made, for the contact guide.
+pub struct Present {
+    pub step: Step,
+    /// Whether our message is out, and the other station has its turn.
+    pub waits: bool,
+    pub with: Option<String>,
+    pub their_grid: Option<String>,
+    /// How strong the other station is here, and we are there.
+    pub reports: (Option<i32>, Option<i32>),
+}
+
 /// A contact, or the wish for one.
 struct Run {
     contact: Contact,
@@ -530,6 +541,18 @@ impl Station {
     pub fn ft8_worked_now(&self) -> Option<String> {
         let run = self.ft8.sending.run.as_ref()?;
         run.contact.with().map(String::from)
+    }
+
+    /// How far that contact is.
+    pub fn ft8_present(&self) -> Option<Present> {
+        let run = self.ft8.sending.run.as_ref()?;
+        Some(Present {
+            step: run.contact.step(),
+            waits: run.out.is_none() && run.tries > 0 && !run.owed,
+            with: run.contact.with().map(String::from),
+            their_grid: run.contact.their_grid().map(String::from),
+            reports: run.contact.reports(),
+        })
     }
 
     /// The message that is being sent or comes next.

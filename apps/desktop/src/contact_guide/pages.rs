@@ -249,25 +249,34 @@ impl Station {
         }
     }
 
-    /// An explanation, in which only the callsign of the other station is not translated.
+    /// An explanation, in which only what stands for the other station and the reports is not translated.
     fn guide_text(&self, text: &str) -> String {
-        match text.contains("{them}") {
-            true => text.replace("{them}", &raw(self.guide_words("{them}"))),
-            false => text.into(),
+        let mut text = text.to_string();
+        for part in ["{them}", "{their_grid}", "{sent}", "{received}"] {
+            if text.contains(part) {
+                text = text.replace(part, &raw(self.guide_words(self.contact_guide.at, part)));
+            }
         }
+        text
     }
 
     fn guide_steps(&self, role: &super::Role, room: f32) -> Div {
         let beside = room >= 520.0;
-        let steps = role.steps.iter().flat_map(|step| {
+        let at = self.contact_guide.at;
+        let now = self.guide_now(at);
+        let steps = role.steps.iter().enumerate().flat_map(|(i, step)| {
+            let is_now = now == Some(i);
             let says = match step.who {
                 Who::First => step.says.to_string(),
-                _ => raw(self.guide_words(step.says)).to_string(),
+                _ => raw(self.guide_words(at, step.says)).to_string(),
             };
             let who = match step.who {
                 Who::You => bold(step.who.label()).text_color(rgb(hue().text_strong)),
                 _ => dim(step.who.label()),
             };
+            let who = column()
+                .child(who)
+                .children(is_now.then(|| bold("Now").text_color(rgb(green()))));
             let otherwise = (!step.otherwise.is_empty()).then(|| {
                 row()
                     .items_start()
@@ -294,6 +303,9 @@ impl Station {
             };
             let one = frame
                 .flex_none()
+                .when(is_now, |d| d.rounded(px(8.0)).bg(rgb(hue().row_selected)))
+                // What is over steps back.
+                .when(now.is_some_and(|now| i < now), |d| d.opacity(0.6))
                 .px(px(12.0))
                 .py(px(9.0))
                 .child(who.flex_none().w(px(88.0)).when(beside, |d| d.pt(px(2.0))))

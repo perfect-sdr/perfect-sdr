@@ -17,6 +17,7 @@ use perfect_sdr_wait::arrives;
 use serde_json::{Value, json};
 
 use super::{Device, Running, transceiver};
+use crate::contact_guide::{At, KINDS};
 use crate::ft8::send::CALL;
 use crate::ft8::{READ, REPORT, SHOWN};
 use crate::station::{Screen, now};
@@ -403,12 +404,25 @@ fn calls_and_makes_a_whole_contact(cx: &mut TestAppContext) {
     assert!(app.look(|s| s.sends_on_air()));
     assert!(radio.is_silent());
 
+    // The contact guide is open at the other side, and turns to this one.
+    let ft8 = KINDS.iter().position(|k| k.name == "FT8 and FT4").unwrap();
+    app.look(|s| s.show_in_guide(At::Kind(ft8, 1)));
     let answer = app.call("ft8", json!({"action": "call", "tone_hz": 1_800.0}));
     let sending = &answer["sending"];
     assert_eq!(
         (&sending["running"], &sending["message"]),
         (&json!(true), &json!("CQ Q0OWN KN41"))
     );
+    app.wait(0.1);
+    assert_eq!(app.look(|s| s.contact_guide.at), At::Kind(ft8, 0));
+    let page = app.call("contact_guide", json!({"page": "FT8 and FT4"}));
+    let now = |page: &Value| {
+        let steps = page["steps"].as_array().unwrap();
+        steps.iter().position(|s| s["now"] == json!(true))
+    };
+    // Calling, or listening for an answer.
+    assert!(matches!(now(&page), Some(1 | 2)), "{page:#}");
+    assert_eq!(page["steps"][1]["says"], "CQ Q0OWN KN41");
     // The other station answers what it hears in the slot after ours, and says it again if we do.
     let talk = [
         ("CQ Q0OWN KN41", "Q0OWN Q1ABC JO62"),
@@ -431,6 +445,8 @@ fn calls_and_makes_a_whole_contact(cx: &mut TestAppContext) {
     });
     app.until("it goes on", |_| radio.is_silent());
     let sent = sent.into_inner();
+    let page = app.call("contact_guide", json!({"page": "FT8 and FT4"}));
+    assert_eq!(now(&page), None, "it is over");
     let steps = ["CQ Q0OWN KN41", "Q1ABC Q0OWN ", "Q1ABC Q0OWN RR73"];
     let is_step = |(sent, step): (&String, &str)| sent.starts_with(step);
     assert!(

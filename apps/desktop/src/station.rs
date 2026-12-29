@@ -1987,6 +1987,7 @@ impl Station {
         self.follow_pictures(cx);
         self.follow_weather(cx);
         self.follow_ft8();
+        self.follow_in_guide();
         self.follow_heard_text();
         self.arrange_windows(cx);
         // Whatever changed, by whichever way, is on the disk within two seconds, also if the app is killed then.

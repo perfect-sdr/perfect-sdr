@@ -15,6 +15,7 @@
 
 mod pages;
 
+use perfect_sdr_engine::ft8::Step as FtStep;
 use perfect_sdr_logbook::Activity;
 use perfect_sdr_notify::speech::words_for;
 use serde_json::{Value, json};
@@ -285,27 +286,27 @@ const FT8: &[Role] = &[
             ),
             step(
                 They,
-                "{call} {them} JO62",
-                "{them} answers you, from the grid square JO62.",
+                "{call} {them} {their_grid}",
+                "{them} answers you, from the grid square {their_grid}.",
                 "",
             ),
             step(
                 You,
-                "{them} {call} -08",
-                "Your report for them: 8 dB below the noise.",
+                "{them} {call} {sent}",
+                "Your report for them, in dB against the noise.",
                 "If nothing comes back, the same message is sent again.",
             ),
             step(
                 They,
-                "{call} {them} R-12",
-                "R means \"I got your report\". -12 is the one for you.",
+                "{call} {them} R{received}",
+                "R means \"I got your report\". {received} is the one for you.",
                 "Without the R they did not get yours. Send it again.",
             ),
             last(
                 You,
                 "{them} {call} RR73",
                 "You got it too. RR73 means \"all received, best regards\".",
-                "If R-12 comes again, they did not hear it. Send RR73 once more.",
+                "If their R comes again, they did not hear it. Send RR73 once more.",
             ),
             step(
                 They,
@@ -335,21 +336,21 @@ const FT8: &[Role] = &[
             ),
             step(
                 They,
-                "{call} {them} -08",
-                "They heard you. -08 is the report for you.",
+                "{call} {them} {received}",
+                "They heard you. {received} is the report for you.",
                 "If nothing comes after a few tries, choose somebody else.",
             ),
             step(
                 You,
-                "{them} {call} R-12",
-                "R means \"I got your report\". -12 is yours for them.",
+                "{them} {call} R{sent}",
+                "R means \"I got your report\". {sent} is yours for them.",
                 "",
             ),
             last(
                 They,
                 "{call} {them} RR73",
                 "They got your report too. RRR means the same.",
-                "If -08 comes again, they did not hear your R-12. Send it once more.",
+                "If the report comes again, they did not hear your R. Send it once more.",
             ),
             step(
                 You,
@@ -655,8 +656,8 @@ const SATELLITE: &[Role] = &[Role {
         ),
         step(
             They,
-            "{call}, {them}, JO62",
-            "{them} answers you, from the grid square JO62.",
+            "{call}, {them}, {their_grid}",
+            "{them} answers you, from the grid square {their_grid}.",
             "If you got only a part, say what you got.",
         ),
         step(
@@ -978,6 +979,24 @@ pub enum At {
 #[derive(Default)]
 pub struct Guide {
     pub at: At,
+    /// Which side of FT8 the running contact showed last.
+    followed: Option<usize>,
+}
+
+/// The page that follows what the app does.
+const FOLLOWING: &str = "FT8 and FT4";
+
+/// Which role and step of the FT8 page a message belongs to.
+fn step_of(step: FtStep) -> Option<(usize, usize)> {
+    Some(match step {
+        FtStep::Cq => (0, 1),
+        FtStep::Report => (0, 3),
+        FtStep::Received => (0, 5),
+        FtStep::Answer => (1, 1),
+        FtStep::ReportBack => (1, 3),
+        FtStep::Bye => (1, 5),
+        FtStep::Done => return None,
+    })
 }
 
 /// How far a park or a summit is.
@@ -1034,6 +1053,38 @@ impl Station {
             .set_offset(Default::default());
     }
 
+    fn is_followed(at: At) -> bool {
+        matches!(at, At::Kind(kind, _) if KINDS[kind].name == FOLLOWING)
+    }
+
+    /// The step of this page where the FT8 contact is that is being made now.
+    pub fn guide_now(&self, at: At) -> Option<usize> {
+        let At::Kind(_, shown) = at else { return None };
+        let present = self.ft8_present().filter(|_| Self::is_followed(at))?;
+        let (role, step) = step_of(present.step)?;
+        // The goodbye is the last one, nothing is waited for.
+        let last = KINDS.iter().find(|k| k.name == FOLLOWING)?.roles[role]
+            .steps
+            .len()
+            - 1;
+        (role == shown).then_some((step + usize::from(present.waits)).min(last))
+    }
+
+    /// Turns the open FT8 page to the side of the contact that is being made. Who looks at the other side after that may do so.
+    pub fn follow_in_guide(&mut self) {
+        let role = self.ft8_present().and_then(|p| step_of(p.step));
+        let role = role.map(|r| r.0);
+        if role == self.contact_guide.followed {
+            return;
+        }
+        self.contact_guide.followed = role;
+        if let (At::Kind(kind, _), Some(role)) = (self.contact_guide.at, role)
+            && Self::is_followed(self.contact_guide.at)
+        {
+            self.contact_guide.at = At::Kind(kind, role);
+        }
+    }
+
     /// The callsign that is typed into the log right now, or an invented one.
     fn guided_call(&self) -> String {
         let typed = self.quick_line().calls.into_iter().next();
@@ -1041,7 +1092,7 @@ impl Station {
     }
 
     /// Words of the guide with the callsigns, name and locator in their places.
-    pub fn guide_words(&self, text: &str) -> String {
+    pub fn guide_words(&self, at: At, text: &str) -> String {
         let or = |text: &str, other: &str| match text.trim() {
             "" => other.to_string(),
             own => own.to_string(),
@@ -1050,7 +1101,19 @@ impl Station {
         let name = or(self.text(crate::cards::OWN[0].0), "Deniz");
         let grid = or(self.text("Grid locator"), "KM69").to_uppercase();
         let grid: String = grid.chars().take(4).collect();
-        let them = self.guided_call();
+        let present = self.ft8_present().filter(|_| Self::is_followed(at));
+        let (mut them, mut their_grid) = (self.guided_call(), "JO62".to_string());
+        // As an example, the one who calls hears the other one better.
+        let (mut sent, mut received) = match at {
+            At::Kind(_, 1) => (-12, -8),
+            _ => (-8, -12),
+        };
+        if let Some(present) = present {
+            them = present.with.unwrap_or(them);
+            their_grid = present.their_grid.unwrap_or(their_grid);
+            sent = present.reports.0.unwrap_or(sent);
+            received = present.reports.1.unwrap_or(received);
+        }
         let spelled = |call: &str| words_for(call, true, true);
         text.replace("{call}", &call)
             .replace("{spelled}", &spelled(&call))
@@ -1058,6 +1121,9 @@ impl Station {
             .replace("{NAME}", &name.to_uppercase())
             .replace("{grid}", &grid)
             .replace("{them}", &them)
+            .replace("{their_grid}", &their_grid)
+            .replace("{sent}", &format!("{sent:+03}"))
+            .replace("{received}", &format!("{received:+03}"))
             .replace("{them_spelled}", &spelled(&them))
     }
 
@@ -1099,10 +1165,11 @@ impl Station {
         }
     }
 
-    fn guide_role(&self, role: &Role) -> Value {
-        let steps = role.steps.iter().map(|s| {
-            json!({"who": s.who.label(), "says": self.guide_words(s.says), "means": self.guide_words(s.means),
-                "otherwise": s.otherwise, "counts_from_here": s.counts})
+    fn guide_role(&self, at: At, role: &Role) -> Value {
+        let now = self.guide_now(at);
+        let steps = role.steps.iter().enumerate().map(|(i, s)| {
+            json!({"who": s.who.label(), "says": self.guide_words(at, s.says), "means": self.guide_words(at, s.means),
+                "otherwise": s.otherwise, "now": now == Some(i), "counts_from_here": s.counts})
         });
         let after = role
             .after
@@ -1145,7 +1212,7 @@ impl Station {
             }
             At::Kind(kind, role) => {
                 let kind = &KINDS[kind];
-                let mut page = self.guide_role(&kind.roles[role]);
+                let mut page = self.guide_role(at, &kind.roles[role]);
                 page["page"] = kind.name.into();
                 page
             }
@@ -1173,6 +1240,24 @@ mod tests {
                 let there = both.map(|who| role.steps.iter().any(|s| s.who == who));
                 assert_eq!(there, [true; 2], "{}", kind.name);
             }
+        }
+    }
+
+    #[test]
+    fn messages_stand_at_their_step() {
+        let ft8 = KINDS.iter().find(|k| k.name == FOLLOWING).unwrap();
+        let ends = [
+            (FtStep::Cq, "{grid}"),
+            (FtStep::Answer, "{grid}"),
+            (FtStep::Report, " {sent}"),
+            (FtStep::ReportBack, " R{sent}"),
+            (FtStep::Received, " RR73"),
+            (FtStep::Bye, " 73"),
+        ];
+        for (step, end) in ends {
+            let (role, place) = step_of(step).unwrap();
+            let step = &ft8.roles[role].steps[place];
+            assert!(step.who == Who::You && step.says.ends_with(end), "{end}");
         }
     }
 
