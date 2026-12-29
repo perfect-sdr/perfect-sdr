@@ -11,7 +11,7 @@ use crate::channel::{Channel, Tone};
 use crate::family::{Family, Speech};
 use crate::image::Image;
 use crate::program::{Hears, Words, YES};
-use crate::{program, uv17pro, uv88, uvk5, wouxun};
+use crate::{program, rh5pro, uv17pro, uv88, uvk5, wouxun};
 
 /// What goes wrong, once.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -130,6 +130,21 @@ pub fn image_of(family: Family) -> Image {
         image = Image::empty(family, ident);
         image.put(0x1160, &[0; 0x60]);
     }
+    if let Speech::Seeded(_) = &family.facts().speech {
+        let mut ident = b"BF-K6".to_vec();
+        ident.resize(rh5pro::IDENT, 0xff);
+        image = Image::empty(family, ident);
+        image.put(0x7a80, &[0xff; 0x600]);
+        for setting in family.settings() {
+            let first = setting.values.first().expect("it has some");
+            image
+                .set_setting(setting, first)
+                .expect("it is one of them");
+        }
+        for number in family.numbers() {
+            family.layout().write(&mut image.memory, number, None);
+        }
+    }
     if let Speech::Wouxun(frames) = &family.facts().speech {
         let mut ident = frames.name.to_vec();
         ident.resize(if frames.place.is_some() { 16 } else { 74 }, 0);
@@ -231,6 +246,7 @@ impl MadeUp {
                     Speech::UvK5(_) => serve_uvk5(stream, &shared),
                     Speech::Uv17Pro(start) => serve_uv17pro(stream, &shared, start),
                     Speech::Uv88(word) => serve_uv88(stream, &shared, word),
+                    Speech::Seeded(_) => serve_seeded(stream, &shared),
                     Speech::Wouxun(frames) => serve_wouxun(stream, &shared, frames),
                     Speech::Words(words) => serve_words(stream, &shared, words),
                 };
@@ -483,6 +499,72 @@ fn serve_uv88(mut stream: TcpStream, state: &Mutex<State>, word: &[u8; 4]) -> st
                 }
             }
             _ => {}
+        }
+    }
+}
+
+/// A 5RH Pro.
+fn serve_seeded(mut stream: TcpStream, state: &Mutex<State>) -> std::io::Result<()> {
+    stream.set_nodelay(true)?;
+    let lock = || state.lock().unwrap_or_else(|e| e.into_inner());
+    let take = |count: usize, seed: u8, stream: &mut TcpStream| {
+        let mut bytes = vec![0; count];
+        stream.read_exact(&mut bytes)?;
+        std::io::Result::Ok(rh5pro::mixed(&bytes, seed))
+    };
+    loop {
+        // Whatever it hears, the first word makes it begin anew.
+        let mut heard = Vec::new();
+        while !heard.ends_with(&rh5pro::ANNOUNCE) {
+            heard.extend(take(1, 0, &mut stream)?);
+        }
+        if lock().fault == Some(Fault::Off) {
+            continue;
+        }
+        stream.write_all(&[rh5pro::YES])?;
+        let sync = take(8, 0, &mut stream)?;
+        let seed = sync[7];
+        let yes = [rh5pro::YES ^ seed];
+        if rh5pro::mixed(&sync[..7], seed) != rh5pro::SYNC {
+            stream.write_all(b"N")?;
+            continue;
+        }
+        stream.write_all(&yes)?;
+        if take(8, seed, &mut stream)? != [0xff; 8] {
+            continue;
+        }
+        stream.write_all(&yes)?;
+        if take(rh5pro::WHO.len(), seed, &mut stream)? != rh5pro::WHO {
+            continue;
+        }
+        let ident = lock().image.ident().to_vec();
+        stream.write_all(&rh5pro::mixed(&ident, seed))?;
+        let does = take(1, seed, &mut stream)?[0];
+        if ![rh5pro::READS, rh5pro::WRITES].contains(&does) {
+            continue;
+        }
+        stream.write_all(&yes)?;
+        loop {
+            let head = take(4, seed, &mut stream)?;
+            let at = usize::from(head[1]) << 8 | usize::from(head[2]);
+            let block = lock().image.family().facts().block;
+            if head == rh5pro::END {
+                stream.write_all(&yes)?;
+                break;
+            } else if head[0] == rh5pro::READS && does == rh5pro::READS {
+                let piece = lock().image.bytes(at..at + block).to_vec();
+                stream.write_all(&[&head[..], &rh5pro::mixed(&piece, seed)].concat())?;
+            } else if head[0] == rh5pro::WRITES && does == rh5pro::WRITES {
+                let row = take(block, seed, &mut stream)?;
+                let taken = take_row(&mut lock(), at, &row);
+                match taken {
+                    Take::Keeps => stream.write_all(&yes)?,
+                    Take::Refuses => stream.write_all(b"N")?,
+                    Take::GoesSilent => break,
+                }
+            } else {
+                break;
+            }
         }
     }
 }

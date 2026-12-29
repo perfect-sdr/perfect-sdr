@@ -414,6 +414,7 @@ These are also programmed over their cable, without another program:
 | BTECH GMRS-V2, MURS-V2 | 200 |
 | Baofeng UV-17 Pro, UV-17 Pro GPS, UV-17R, UV-17R Plus, UV-21 Pro, UV-21 Pro V2, UV-21 Pro GPS, UV-25, UV-28, UV-28 Plus, UV-32 | 1000 |
 | Baofeng UV-5RM, UV-5RM Plus, UV-5RH, 5RM, K5 Plus, BF-F8HP Pro, GM-5RH, GM-21, MaxTalker MT-5RM, P15, Radioddity UV-5G Plus, GM-30 Plus, GM-30 Pro | 1000 |
+| Baofeng BF-5RH Pro, UV-5RH Pro, UV-5RM Pro, UV-5RM Plus GPS | 640 |
 | Baofeng UV-5R Mini, UV-5G Mini, BF-K6 | 999 |
 | TIDRADIO TD-H3, TD-H8 of all generations, TD-H9, TD-UV68, Radtel RT-730 | 199 |
 | Radtel RT-470, RT-470L, RT-470X, RT-495, RT-630, Hiroyasu HI-8811, Anysecu UV-A37, Abbree AR-730, Radioddity GS-10B | 256 |

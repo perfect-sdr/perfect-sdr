@@ -209,9 +209,13 @@ impl Image {
             .iter()
             .cloned()
             .flat_map(|r| r.step_by(facts.block));
-        rows.filter(|a| !facts.own.iter().any(|own| own.contains(a)))
-            .filter(|a| self.row(*a) != other.row(*a))
-            .collect()
+        let rows = rows.filter(|a| !facts.own.iter().any(|own| own.contains(a)));
+        let differs = |a: &usize| self.row(*a) != other.row(*a);
+        match facts.speech {
+            // These want everything, as their maker writes it.
+            Speech::Seeded(_) if rows.clone().any(|a| differs(&a)) => rows.collect(),
+            _ => rows.filter(differs).collect(),
+        }
     }
 
     /// This one with what somebody changed from `before` to `after`. The rest, such as the channel that is chosen on the
@@ -602,7 +606,11 @@ mod tests {
                 let mut other = before.clone();
                 let new = setting.values.iter().find(|v| Some(**v) != value).unwrap();
                 other.set_setting(setting, new).unwrap();
-                assert_eq!(before.rows_to(&other).len(), 1, "it must be written");
+                // Some get all of their memory written at once.
+                let whole = matches!(family.facts().speech, Speech::Seeded(_));
+                let facts = family.facts();
+                let rows = if whole { facts.size / facts.block } else { 1 };
+                assert_eq!(before.rows_to(&other).len(), rows, "it must be written");
             }
         }
     }

@@ -14,8 +14,23 @@ use perfect_sdr_wait::Patient;
 const WAIT: Duration = Duration::from_millis(30);
 const LIMIT: Duration = Duration::from_secs(3);
 
-trait Wire: Read + Write + Send {}
-impl<T: Read + Write + Send> Wire for T {}
+trait Wire: Read + Write + Send {
+    /// Another speed, for what has one.
+    fn speed(&mut self, _: u32) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl Wire for Patient {}
+
+#[cfg(not(any(target_os = "ios", target_os = "android")))]
+impl Wire for serial2::SerialPort {
+    fn speed(&mut self, baud: u32) -> std::io::Result<()> {
+        let mut settings = self.get_configuration()?;
+        settings.set_baud_rate(baud)?;
+        self.set_configuration(&settings)
+    }
+}
 
 pub struct Port {
     wire: Box<dyn Wire>,
@@ -131,6 +146,12 @@ impl Port {
             wire,
             heard: VecDeque::new(),
         })
+    }
+
+    /// Some radios answer at one of two speeds.
+    pub fn speed(&mut self, baud: u32) -> Result<(), String> {
+        let set = self.wire.speed(baud);
+        set.map_err(|e| format!("The cable cannot talk at {baud} baud: {e}"))
     }
 
     pub fn rest(&self, time: Duration) {

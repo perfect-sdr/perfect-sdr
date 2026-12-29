@@ -256,6 +256,15 @@ const PROGRAMMED: &[(Family, &[&str])] = &[
     ),
     (Family::Rt24v, &["Retevis RT24V"]),
     (Family::Rb17p, &["Retevis RB17P"]),
+    (
+        Family::Rh5Pro,
+        &[
+            "Baofeng BF-5RH Pro",
+            "Baofeng UV-5RH Pro",
+            "Baofeng UV-5RM Plus GPS",
+        ],
+    ),
+    (Family::Uv5rmPro, &["Baofeng UV-5RM Pro"]),
     (Family::UvK1, &["Quansheng UV-K1"]),
     (Family::UvK5F4hwn, &["Quansheng UV-K5 F4HWN 4"]),
     (
@@ -399,6 +408,9 @@ const MODELS: &[(Look, &[&str])] = &[
             "Baofeng GT-3",
             "Baofeng UV-6R",
             "Baofeng BF-5RH Pro",
+            "Baofeng UV-5RH Pro",
+            "Baofeng UV-5RM Plus GPS",
+            "Baofeng UV-5RM Pro",
             "BTECH UV-5X3",
             "Retevis RT-5R",
             "Retevis RT85",

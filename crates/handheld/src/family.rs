@@ -7,8 +7,8 @@ use std::ops::Range;
 use crate::channel::{Channel, Tone};
 use crate::settings::Setting;
 use crate::{
-    bf888s, bft1, bft8, h777v4, jc8810, kguvd1p, program, r2, rt21, t18, tdh, uv5r, uv17pro, uv88,
-    uvb5, uvk5, wouxun,
+    bf888s, bft1, bft8, h777v4, jc8810, kguvd1p, program, r2, rh5pro, rt21, t18, tdh, uv5r,
+    uv17pro, uv88, uvb5, uvk5, wouxun,
 };
 
 /// Makes the list of families, each with the place where its facts are.
@@ -95,6 +95,10 @@ families! {
     Uv17ProGps => uv17pro::UV17PRO_GPS,
     /// Baofeng UV-5RM Plus.
     Uv5rmPlus => uv17pro::UV5RM_PLUS,
+    /// Baofeng 5RH Pro, UV-5RH Pro and the UV-5RM Plus with the later program.
+    Rh5Pro => rh5pro::RH5_PRO,
+    /// Baofeng UV-5RM Pro.
+    Uv5rmPro => rh5pro::UV5RM_PRO,
     /// Baofeng BF-F8HP Pro.
     BfF8hpPro => uv17pro::BFF8HP_PRO,
     /// Baofeng BF-K6.
@@ -385,6 +389,8 @@ pub(crate) enum Speech {
     /// In frames, with the word that is its name.
     Uv88(&'static [u8; 4]),
     Wouxun(wouxun::Frames),
+    /// Mixed with a byte of the program's choice. With the other speed at which it may answer.
+    Seeded(u32),
     Uv17Pro(uv17pro::Start),
     Words(program::Words),
 }

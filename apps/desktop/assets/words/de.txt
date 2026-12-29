@@ -1579,7 +1579,7 @@
 "This is the memory of a {}, not of a {}. Nothing was written" = "Das ist der Speicher eines {}, nicht eines {}. Es wurde nichts geschrieben"
 "This is the memory of a {}, which is not known here yet" = "Das ist der Speicher eines {}, das hier noch nicht bekannt ist"
 "This memory of a {} was saved in another way than here" = "Dieser Speicher eines {} wurde anders gespeichert als hier"
-"This radio has a newer program that talks in another way, which is not known here yet. Nothing was written" = "Dieses Gerät hat ein neueres Programm, das anders spricht und hier noch nicht bekannt ist. Es wurde nichts geschrieben"
+"This radio has a newer program that talks in another way. Choose Baofeng BF-5RH Pro as its kind. Nothing was written" = "Dieses Gerät hat ein neueres Programm, das anders spricht. Wähle Baofeng BF-5RH Pro als seine Art. Es wurde nichts geschrieben"
 "This radio is locked with a key of its own, so its memory cannot be read" = "Dieses Gerät ist mit einem eigenen Schlüssel gesperrt, sein Speicher kann nicht ausgelesen werden"
 "Those that say With cable can be read and written over the cable. For all others the list keeps what you write about them." = "Die mit dem Hinweis Mit Kabel können über das Kabel ausgelesen und beschrieben werden. Bei allen anderen merkt sich die Liste, was du über sie schreibst."
 "Upper line" = "Obere Zeile"

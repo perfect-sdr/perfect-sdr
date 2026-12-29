@@ -393,7 +393,7 @@ impl Talk {
         let told = Self::told(port)?;
         if told.first() == Some(&NEWER) {
             return Err(
-                "This radio has a newer program that talks in another way, which is not known here yet. Nothing was written"
+                "This radio has a newer program that talks in another way. Choose Baofeng BF-5RH Pro as its kind. Nothing was written"
                     .into(),
             );
         }

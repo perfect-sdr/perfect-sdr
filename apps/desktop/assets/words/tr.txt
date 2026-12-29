@@ -1580,7 +1580,7 @@
 "This is the memory of a {}, not of a {}. Nothing was written" = "Bu bir {} hafızası, {} değil. Hiçbir şey yazılmadı"
 "This is the memory of a {}, which is not known here yet" = "Bu bir {} hafızası, burada henüz bilinmiyor"
 "This memory of a {} was saved in another way than here" = "Bu {} hafızası buradakinden başka bir biçimde kaydedilmiş"
-"This radio has a newer program that talks in another way, which is not known here yet. Nothing was written" = "Bu telsizde başka türlü konuşan daha yeni bir program var, burada henüz bilinmiyor. Hiçbir şey yazılmadı"
+"This radio has a newer program that talks in another way. Choose Baofeng BF-5RH Pro as its kind. Nothing was written" = "Bu telsizde başka türlü konuşan daha yeni bir program var. Türü olarak Baofeng BF-5RH Pro seç. Hiçbir şey yazılmadı"
 "This radio is locked with a key of its own, so its memory cannot be read" = "Bu telsiz kendi anahtarıyla kilitli, bu yüzden hafızası okunamaz"
 "Those that say With cable can be read and written over the cable. For all others the list keeps what you write about them." = "Üzerinde Kabloyla yazanlar kabloyla okunup yazılabilir. Diğerleri için liste, yazdıklarını saklar."
 "Upper line" = "Üst satır"
