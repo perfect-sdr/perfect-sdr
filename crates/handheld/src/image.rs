@@ -130,6 +130,7 @@ impl Image {
         }
         if let Some(channel) = channel {
             channel.check(self.family)?;
+            self.family.layout().takes(number, channel)?;
             let is_same = old.as_ref().is_some_and(|o| {
                 (o.receive, o.send, o.wide) == (channel.receive, channel.send, channel.wide)
             });
@@ -414,6 +415,12 @@ impl Image {
 
     /// From older programs that did not write down which radio it is.
     fn without_name(file: &[u8]) -> Result<Self, String> {
+        // One file is a byte longer than that of its sister, and nothing else tells them apart.
+        let sister = Family::IcW32e.facts().size;
+        if let Some((0, memory)) = file.split_last().filter(|(_, m)| m.len() == sister) {
+            return Self::with_memory(Family::IcW32e, memory, None, 0x40)
+                .ok_or("This is no backup of a handheld radio that is known here".into());
+        }
         let size = |f: &Family| kept(*f).iter().map(|p| p.len()).sum::<usize>();
         // Those for the car keep what they are in their memory.
         let named = Family::ALL.iter().find(|f| match &f.facts().speech {
@@ -462,6 +469,9 @@ impl Image {
             Family::IcT7h,
             Family::IcT8a,
             Family::IcQ7,
+            Family::IcW32a,
+            Family::Ic2100,
+            Family::Ic208,
         ]
         .into_iter();
         // Two have files of the same length. Only the later one keeps something at this place.
@@ -634,7 +644,6 @@ mod tests {
                 assert_eq!(image.changes(&before), [number]);
                 continue;
             }
-            let number = image.free(family.numbers().start, 1).unwrap();
             let name = family.usual("AB 12-Z7");
             let (receive, send, other) = match family.possible(438_800_000) {
                 Ok(()) => (438_800_000, 431_200_000, 445_000_000),
@@ -649,6 +658,8 @@ mod tests {
                     (start + 150_000, start + 50_000, other)
                 }
             };
+            let behind = family.layout().behind(receive);
+            let number = image.free(family.numbers().start + behind, 1).unwrap();
             let is_turned = family.layout().knows(Tone::Dcs(23, true));
             // Some cannot have a tone in one direction and a code in the other.
             let mixed = Channel {
@@ -756,7 +767,11 @@ mod tests {
             assert!(image.set_channel(family.numbers().end, None).is_err());
 
             // The first and the last one, too.
-            for number in [family.numbers().start, family.numbers().end - 1] {
+            let ends = [family.numbers().start, family.numbers().end - 1];
+            let ends = ends
+                .into_iter()
+                .filter(|n| family.layout().takes(*n, &first).is_ok());
+            for number in ends {
                 let mut image = before.clone();
                 image.set_channel(number, Some(&first)).unwrap();
                 assert_eq!(image.channel(number).as_ref(), Some(&first));

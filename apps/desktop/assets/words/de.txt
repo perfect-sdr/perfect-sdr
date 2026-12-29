@@ -2830,6 +2830,7 @@
 "The radio has one tone for a channel, the same in both directions" = "Das Gerät hat für einen Kanal einen Ton, in beiden Richtungen denselben"
 "Switch the radio on while you hold MHz, LOW and D/MR" = "Schalte das Gerät mit gedrückten Tasten MHz, LOW und D/MR ein"
 "The radio only has frequencies in whole kHz or in steps of 6.25 kHz" = "Das Gerät hat nur Frequenzen in ganzen kHz oder in Schritten von 6,25 kHz"
+"The channels 0 to 99 are those of the band of 2 m, those from 100 on are those of 70 cm" = "Die Kanäle 0 bis 99 gehören zum 2-m-Band, die ab 100 zum 70-cm-Band"
 "The radio only has frequencies in whole kHz or in steps of 12.5 kHz" = "Das Gerät hat nur Frequenzen in ganzen kHz oder in Schritten von 12,5 kHz"
 "The radio sends at a distance in steps of 100 kHz" = "Das Gerät sendet mit einer Ablage in Schritten von 100 kHz"
 "Read the radio first" = "Lies zuerst das Gerät aus"

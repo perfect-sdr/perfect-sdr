@@ -481,7 +481,7 @@ mod tests {
             for family in Family::ALL.iter().copied() {
                 scope.spawn(move || {
                     let first = made_up::image_of(family);
-                    let number = family.numbers().start;
+                    let number = made_up::first_of(family);
                     let radio = MadeUp::start(first.clone());
                     // The two that know another first word.
                     if family.is_like_uv5r() || family == Family::Bf888s {

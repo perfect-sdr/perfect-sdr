@@ -7,7 +7,7 @@
 
 use std::ops::Range;
 
-use crate::channel::{Channel, Tone};
+use crate::channel::{Channel, Power, Tone};
 use crate::family::{Facts, Layout, Speech};
 use crate::icom::{Cloned, IC_V80};
 use crate::vx::{distance, is_between, khz, khz_bytes};
@@ -48,7 +48,8 @@ const fn cloned(model: [u8; 4], size: usize) -> Cloned {
         parts: match size {
             0x03b0 => &[(0, 0x03b0, 16)],
             0x07b0 => &[(0, 0x07b0, 16)],
-            _ => &[(0, 0x07c0, 16)],
+            0x07c0 => &[(0, 0x07c0, 16)],
+            _ => &[],
         },
         asks_twice: false,
         is_fast: false,
@@ -432,6 +433,574 @@ impl Layout for Q7 {
     }
 }
 
+/// The Icom IC-W32: each of its two bands has its own hundred channels. Here those of 70 cm follow those of 2 m.
+pub(crate) struct W32;
+
+const SIDE: usize = 100;
+/// Where the rows of each band begin, and the bytes that say what is in them.
+const SIDES: [(usize, usize); 2] = [(0, 0x0dc0), (0x06e0, 0x0e2e)];
+const W32_ROW: usize = 16;
+const W32_NAME: usize = 8;
+const W32_PASSED: u8 = 0x40;
+/// Two bits that say that a band is being scanned. That of a band is taken away with a change in it.
+const SCANNING: [usize; 2] = [0x0e9f, 0x0e9d];
+const W32_ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ 0123456789-./";
+const OWN_BAND: &str =
+    "The channels 0 to 99 are those of the band of 2 m, those from 100 on are those of 70 cm";
+
+pub(crate) const IC_W32A: Facts = Facts {
+    model: "IC-W32A",
+    numbers: 0..2 * SIDE,
+    letters: W32_NAME,
+    bands: &[(118_000_000, 174_000_000), (400_000_000, 470_000_000)],
+    size: 4064,
+    read: &[0..4064],
+    layout: &W32,
+    speech: Speech::Icom(&Cloned {
+        model: [0x18, 0x82, 0, 1],
+        parts: &[(0, 0x0fe0, 16)],
+        ..cloned([0; 4], 0)
+    }),
+    ..IC_T7H
+};
+
+pub(crate) const IC_W32E: Facts = Facts {
+    model: "IC-W32E",
+    speech: Speech::Icom(&Cloned {
+        model: [0x18, 0x82, 0, 2],
+        parts: &[(0, 0x0fe0, 16)],
+        ..cloned([0; 4], 0)
+    }),
+    ..IC_W32A
+};
+
+impl W32 {
+    fn row(number: usize) -> Range<usize> {
+        let start = SIDES[number / SIDE].0 + number % SIDE * W32_ROW;
+        start..start + W32_ROW
+    }
+
+    fn mark(number: usize) -> usize {
+        SIDES[number / SIDE].1 + number % SIDE
+    }
+}
+
+impl Layout for W32 {
+    fn places(&self, number: usize) -> Vec<Range<usize>> {
+        let mark = Self::mark(number);
+        vec![Self::row(number), mark..mark + 1]
+    }
+
+    fn bits(&self, number: usize) -> Vec<(usize, u8)> {
+        vec![(SCANNING[number / SIDE], 0x80)]
+    }
+
+    fn channel(&self, memory: &[u8], number: usize) -> Option<Channel> {
+        let mark = memory[Self::mark(number)];
+        if mark & FREE != 0 {
+            return None;
+        }
+        let row = &memory[Self::row(number)];
+        let receive = distance(khz(row)?);
+        let far = khz(&row[3..])? * 100;
+        let (send_tone, receive_tone) = match mark >> 4 & 3 {
+            SENT => (Tone::at(1, row[RECEIVE_TONE]), Tone::None),
+            NEEDED => (Tone::at(1, row[SEND_TONE]), Tone::at(1, row[SEND_TONE])),
+            _ => (Tone::None, Tone::None),
+        };
+        let letters = row[W32_NAME..].iter();
+        let letters = letters.take_while(|l| (0x20..0x7f).contains(*l));
+        let name: String = letters.map(|l| char::from(*l)).collect();
+        Some(Channel {
+            name: name.trim_end().into(),
+            receive,
+            send: match mark >> 2 & 3 {
+                BELOW => receive.checked_sub(far),
+                ABOVE => receive.checked_add(far),
+                _ => Some(receive),
+            },
+            receive_tone,
+            send_tone,
+            wide: true,
+            scan: mark & W32_PASSED == 0,
+            ..Channel::default()
+        })
+    }
+
+    fn write(&self, memory: &mut [u8], number: usize, channel: Option<&Channel>) {
+        let at = Self::mark(number);
+        memory[SCANNING[number / SIDE]] &= 0x7f;
+        let Some(channel) = channel else {
+            memory[at] |= FREE;
+            return;
+        };
+        let is_new = memory[at] & FREE != 0;
+        let row = &mut memory[Self::row(number)];
+        if is_new {
+            row[SEND_TONE..W32_NAME].fill(0);
+        }
+        row[..3].copy_from_slice(&khz_bytes(channel.receive / 1000));
+        let send = channel.send.unwrap_or(channel.receive);
+        let far = send.abs_diff(channel.receive);
+        row[3..6].copy_from_slice(&khz_bytes(far / 100));
+        let (kind, tone) = squelch(channel).unwrap_or((0, Tone::None));
+        if let Ok((1, place)) = tone.place() {
+            let to = if kind == NEEDED {
+                SEND_TONE
+            } else {
+                RECEIVE_TONE
+            };
+            row[to] = place;
+        }
+        let name = channel.name.trim_end();
+        let to = &mut row[W32_NAME..];
+        to.fill(if name.is_empty() { 0xff } else { b' ' });
+        for (to, letter) in to.iter_mut().zip(name.bytes()) {
+            let letter = letter.to_ascii_uppercase();
+            *to = if W32_ALPHABET.contains(&letter) {
+                letter
+            } else {
+                b' '
+            };
+        }
+        let way = match send {
+            send if send < channel.receive => BELOW,
+            send if send > channel.receive => ABOVE,
+            _ => 0,
+        };
+        let passed = if channel.scan { 0 } else { W32_PASSED };
+        // The lowest bits say whether it is AM, which stays as it was.
+        let kept = if is_new { 0 } else { memory[at] & 3 };
+        memory[at] = kind << 4 | way << 2 | passed | kept;
+    }
+
+    fn is_free(&self, memory: &[u8], number: usize) -> bool {
+        memory[Self::mark(number)] & FREE != 0
+    }
+
+    fn knows(&self, tone: Tone) -> bool {
+        !matches!(tone, Tone::Dcs(..))
+    }
+
+    fn fits(&self, channel: &Channel) -> Result<(), String> {
+        let send = channel.send.unwrap_or(channel.receive);
+        let far = send.abs_diff(channel.receive);
+        let is_whole = |f: u32| distance(f / 1000) == f || f.is_multiple_of(1000);
+        if !channel.wide {
+            return Err("The radio has no narrow channels".into());
+        }
+        if !is_whole(channel.receive) || !far.is_multiple_of(100) || far >= 100_000_000 {
+            return Err(
+                "The radio only has frequencies in whole kHz or in steps of 6.25 kHz".into(),
+            );
+        }
+        squelch(channel).map(|_| ()).ok_or(ONE_TONE.into())
+    }
+
+    fn takes(&self, number: usize, channel: &Channel) -> Result<(), String> {
+        match number / SIDE * SIDE == self.behind(channel.receive) {
+            true => Ok(()),
+            false => Err(OWN_BAND.into()),
+        }
+    }
+
+    fn behind(&self, receive: u32) -> usize {
+        if receive < 300_000_000 { 0 } else { SIDE }
+    }
+
+    fn alphabet(&self) -> &'static [u8] {
+        W32_ALPHABET
+    }
+}
+
+/// The Icom IC-2100H for the car, with rows of 16 bytes and a bit for each channel that says that it is empty.
+pub(crate) struct C2100;
+
+const C2100_PASSED: usize = 0x06f0;
+const C2100_FREE: usize = 0x0700;
+const C2100_FAR: usize = 4;
+const C2100_KIND: usize = 6;
+const C2100_NAME: Range<usize> = 9..15;
+/// The bit that says that the frequency is on the steps of 12.5 kHz, and the one that says that the name is shown.
+const HALVES: u8 = 0x80;
+const SHOWN: u8 = 0x20;
+/// In the last half byte of the distance, this stands for 5 kHz.
+const FIVE: u8 = 0x0a;
+const C2100_ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ 0123456789-/";
+
+pub(crate) const IC_2100: Facts = Facts {
+    model: "IC-2100H",
+    numbers: 1..101,
+    letters: 6,
+    bands: &[(118_000_000, 174_000_000)],
+    size: 2016,
+    read: &[0..2016],
+    layout: &C2100,
+    speech: Speech::Icom(&Cloned {
+        model: [0x20, 0x88, 0, 1],
+        parts: &[(0, 0x07e0, 32)],
+        ..cloned([0; 4], 0)
+    }),
+    also: &["IC-2100"],
+    ..IC_T7H
+};
+
+impl C2100 {
+    fn row(number: usize) -> Range<usize> {
+        (number - 1) * 16..number * 16
+    }
+
+    /// The byte and the bit of a channel in a row of bits.
+    fn bit(from: usize, number: usize) -> (usize, u8) {
+        (from + (number - 1) / 8, 1 << ((number - 1) % 8))
+    }
+}
+
+impl Layout for C2100 {
+    fn places(&self, number: usize) -> Vec<Range<usize>> {
+        vec![Self::row(number)]
+    }
+
+    fn bits(&self, number: usize) -> Vec<(usize, u8)> {
+        [C2100_PASSED, C2100_FREE]
+            .map(|from| Self::bit(from, number))
+            .into()
+    }
+
+    fn channel(&self, memory: &[u8], number: usize) -> Option<Channel> {
+        if self.is_free(memory, number) {
+            return None;
+        }
+        let row = &memory[Self::row(number)];
+        let digit = u32::from(row[2] >> 1 & 7);
+        let coarse = khz(&[0, row[0], row[1]])? * 100_000 + u32::from(row[2] >> 4) * 10_000;
+        let mut receive = coarse + digit * 1000;
+        if row[C2100_KIND] & HALVES != 0 && !receive.is_multiple_of(12_500) {
+            receive += match digit {
+                2 | 7 => 500,
+                5 => 2500,
+                _ => 0,
+            };
+        }
+        let five = row[C2100_FAR + 1] & 0x0f == FIVE;
+        let last = if five { 0xf0 } else { 0xff };
+        let far = khz(&[0, row[C2100_FAR], row[C2100_FAR + 1] & last])? * 1000;
+        let far = far + if five { 5000 } else { 0 };
+        let (send_tone, receive_tone) = match row[C2100_KIND] & 3 {
+            1 => (Tone::at(1, row[8]), Tone::None),
+            3 => (Tone::at(1, row[7]), Tone::at(1, row[7])),
+            _ => (Tone::None, Tone::None),
+        };
+        let letters = row[C2100_NAME].iter();
+        let letters = letters.take_while(|l| (0x20..0x7f).contains(*l));
+        let name: String = letters.map(|l| char::from(*l)).collect();
+        let (at, bit) = Self::bit(C2100_PASSED, number);
+        Some(Channel {
+            name: name.trim_end().into(),
+            receive,
+            // Here above comes first.
+            send: match row[C2100_KIND] >> 2 & 3 {
+                2 => receive.checked_add(far),
+                3 => receive.checked_sub(far),
+                _ => Some(receive),
+            },
+            receive_tone,
+            send_tone,
+            wide: true,
+            scan: memory[at] & bit == 0,
+            ..Channel::default()
+        })
+    }
+
+    fn write(&self, memory: &mut [u8], number: usize, channel: Option<&Channel>) {
+        let (at, bit) = Self::bit(C2100_FREE, number);
+        let Some(channel) = channel else {
+            memory[at] |= bit;
+            return;
+        };
+        let is_new = memory[at] & bit != 0;
+        memory[at] &= !bit;
+        let (at, bit) = Self::bit(C2100_PASSED, number);
+        memory[at] = memory[at] & !bit | if channel.scan { 0 } else { bit };
+        let row = &mut memory[Self::row(number)];
+        if is_new {
+            row.fill(0);
+        }
+        let receive = channel.receive;
+        row[..2].copy_from_slice(&khz_bytes(receive / 100_000)[1..]);
+        row[2] = ((receive / 10_000 % 10) << 4 | (receive / 1000 % 10) << 1) as u8;
+        let send = channel.send.unwrap_or(receive);
+        let far = send.abs_diff(receive) / 1000;
+        let five = far % 10 == 5;
+        row[C2100_FAR..C2100_FAR + 2].copy_from_slice(&khz_bytes(far)[1..]);
+        if five {
+            row[C2100_FAR + 1] = row[C2100_FAR + 1] & 0xf0 | FIVE;
+        }
+        let (kind, tone) = squelch(channel).unwrap_or((0, Tone::None));
+        if let Ok((1, place)) = tone.place() {
+            row[if kind == NEEDED { 7 } else { 8 }] = place;
+        }
+        let kind = match kind {
+            SENT => 1,
+            other => other,
+        };
+        let way = match send {
+            send if send > receive => 2,
+            send if send < receive => 3,
+            _ => 0,
+        };
+        let name = channel.name.trim_end();
+        let halves = if receive.is_multiple_of(12_500) {
+            HALVES
+        } else {
+            0
+        };
+        let shown = if name.is_empty() { 0 } else { SHOWN };
+        let kept = row[C2100_KIND] & 0x50;
+        row[C2100_KIND] = kept | halves | shown | way << 2 | kind;
+        let to = &mut row[C2100_NAME];
+        to.fill(b' ');
+        for (to, letter) in to.iter_mut().zip(name.bytes()) {
+            let letter = letter.to_ascii_uppercase();
+            if C2100_ALPHABET.contains(&letter) {
+                *to = letter;
+            }
+        }
+    }
+
+    fn is_free(&self, memory: &[u8], number: usize) -> bool {
+        let (at, bit) = Self::bit(C2100_FREE, number);
+        memory[at] & bit != 0
+    }
+
+    fn knows(&self, tone: Tone) -> bool {
+        !matches!(tone, Tone::Dcs(..))
+    }
+
+    fn fits(&self, channel: &Channel) -> Result<(), String> {
+        let send = channel.send.unwrap_or(channel.receive);
+        let far = send.abs_diff(channel.receive);
+        let is_step = |f: u32| f.is_multiple_of(5000) || f.is_multiple_of(12_500);
+        if !channel.wide {
+            return Err("The radio has no narrow channels".into());
+        }
+        if !is_step(channel.receive) || !far.is_multiple_of(5000) || far >= 10_000_000 {
+            return Err("The radio only has frequencies in steps of 5 and 12.5 kHz".into());
+        }
+        squelch(channel).map(|_| ()).ok_or(ONE_TONE.into())
+    }
+
+    fn alphabet(&self) -> &'static [u8] {
+        C2100_ALPHABET
+    }
+}
+
+/// The Icom IC-208H for the car: frequencies counted in steps, and names of six bits a letter.
+pub(crate) struct C208;
+
+const C208_MARKS: usize = 0x1fe0;
+const C208_FREE: u8 = 0x40;
+const C208_PASSED: u8 = 0x10;
+const C208_FIRST: u8 = 0x20;
+/// What the lower half of the byte says while the channel is in no group.
+const NO_GROUP: u8 = 0x0a;
+const C208_KIND: usize = 10;
+const SIXTH: u8 = 0x80;
+const IS_FM: u8 = 0x20;
+const IS_WIDE: u8 = 0x10;
+const C208_NAME: usize = 11;
+const NAMED: u16 = 1 << 13;
+/// The letters in the order in which the radio counts them. A star stands where it has none.
+const C208_LETTERS: &[u8; 0x3b] = b" *******()*+*-*/0123456789**|=***ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+const C208_ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ 0123456789()*+-/|=";
+const SAME: &str = "This radio can only have the same tone or code in both directions, or a tone that is only sent";
+
+pub(crate) const IC_208: Facts = Facts {
+    model: "IC-208H",
+    numbers: 1..501,
+    letters: 6,
+    bands: &[
+        (118_000_000, 174_000_000),
+        (230_000_000, 550_000_000),
+        (810_000_000, 999_995_000),
+    ],
+    has_power: true,
+    has_middle: true,
+    size: 0x2600,
+    read: &[0..0x2600],
+    layout: &C208,
+    speech: Speech::Icom(&Cloned {
+        model: [0x26, 0x32, 0, 1],
+        last: b"Icom Inc.30",
+        parts: &[(0, 0x2600, 32)],
+        is_fast: true,
+        ..cloned([0; 4], 0)
+    }),
+    also: &["IC-E208"],
+    ..IC_T7H
+};
+
+impl C208 {
+    fn row(number: usize) -> Range<usize> {
+        (number - 1) * 16..number * 16
+    }
+
+    fn mark(number: usize) -> usize {
+        C208_MARKS + number - 1
+    }
+
+    /// The kind of squelch, the two tones, the code and how it is turned: `None` if the radio cannot have that.
+    fn squelch(channel: &Channel) -> Option<(u8, Tone, u8)> {
+        match (channel.send_tone, channel.receive_tone) {
+            (Tone::None, Tone::None) => Some((0, Tone::None, 0)),
+            (tone @ Tone::Ctcss(_), Tone::None) => Some((1, tone, 0)),
+            (send @ Tone::Ctcss(_), receive) if send == receive => Some((2, send, 0)),
+            (send @ Tone::Dcs(code, sent), Tone::Dcs(heard, turned)) if code == heard => {
+                Some((3, send, u8::from(sent) << 1 | u8::from(turned)))
+            }
+            _ => None,
+        }
+    }
+}
+
+impl Layout for C208 {
+    fn places(&self, number: usize) -> Vec<Range<usize>> {
+        let mark = Self::mark(number);
+        vec![Self::row(number), mark..mark + 1]
+    }
+
+    fn channel(&self, memory: &[u8], number: usize) -> Option<Channel> {
+        let mark = memory[Self::mark(number)];
+        if mark & C208_FREE != 0 {
+            return None;
+        }
+        let row = &memory[Self::row(number)];
+        let kind = row[C208_KIND];
+        let step = if kind & SIXTH != 0 { 6250 } else { 5000 };
+        let steps = u32::from_be_bytes([0, row[0], row[1], row[2]]);
+        let receive = steps.checked_mul(step).filter(|f| *f > 0)?;
+        let far = u32::from(u16::from_be_bytes([row[3], row[4]])) * 5000;
+        let turned = row[C208_NAME] >> 6;
+        let code = |turned: u8| Tone::at(2 + (turned & 1), row[7] & 0x7f);
+        let (send_tone, receive_tone) = match kind & 3 {
+            1 => (Tone::at(1, row[5] & 0x3f), Tone::None),
+            2 => (Tone::at(1, row[6] & 0x3f), Tone::at(1, row[6] & 0x3f)),
+            3 => (code(turned >> 1), code(turned)),
+            _ => (Tone::None, Tone::None),
+        };
+        let name = u64::from(u32::from_be_bytes([0, row[13], row[14], row[15]]))
+            | u64::from(u16::from_be_bytes([row[11], row[12]]) & 0x0fff) << 24;
+        let letters = (0..6).rev().map(|n| (name >> (n * 6) & 0x3f) as usize);
+        let letters = letters.map(|l| C208_LETTERS.get(l).copied().unwrap_or(b'*'));
+        let name: String = letters.map(char::from).collect();
+        Some(Channel {
+            name: name.trim_end().into(),
+            receive,
+            send: match row[6] >> 6 {
+                BELOW => receive.checked_sub(far),
+                ABOVE => receive.checked_add(far),
+                _ => Some(receive),
+            },
+            receive_tone,
+            send_tone,
+            power: match row[5] >> 6 {
+                1 => Power::Low,
+                2 => Power::Middle,
+                _ => Power::High,
+            },
+            wide: kind & IS_WIDE != 0,
+            scan: mark & (C208_PASSED | C208_FIRST) == 0,
+        })
+    }
+
+    fn write(&self, memory: &mut [u8], number: usize, channel: Option<&Channel>) {
+        let at = Self::mark(number);
+        let Some(channel) = channel else {
+            memory[at] = memory[at] & 0xf0 | C208_FREE | NO_GROUP;
+            return;
+        };
+        let is_new = memory[at] & C208_FREE != 0;
+        memory[at] &= !C208_FREE;
+        let passed = memory[at] & (C208_PASSED | C208_FIRST) != 0;
+        if channel.scan {
+            memory[at] &= !(C208_PASSED | C208_FIRST);
+        } else if !passed {
+            memory[at] |= C208_PASSED;
+        }
+        let row = &mut memory[Self::row(number)];
+        if is_new {
+            row.fill(0);
+            row[C208_KIND] = IS_FM;
+        }
+        let receive = channel.receive;
+        let sixth = !receive.is_multiple_of(5000);
+        let steps = receive / if sixth { 6250 } else { 5000 };
+        row[..3].copy_from_slice(&steps.to_be_bytes()[1..]);
+        let send = channel.send.unwrap_or(receive);
+        let far = (send.abs_diff(receive) / 5000) as u16;
+        row[3..5].copy_from_slice(&far.to_be_bytes());
+        let (kind, tone, turned) = Self::squelch(channel).unwrap_or((0, Tone::None, 0));
+        let power = match channel.power {
+            Power::High => 0,
+            Power::Low => 1,
+            Power::Middle => 2,
+        };
+        row[5] = row[5] & 0x3f | power << 6;
+        let way = match send {
+            send if send < receive => BELOW,
+            send if send > receive => ABOVE,
+            _ => 0,
+        };
+        row[6] = row[6] & 0x3f | way << 6;
+        match (kind, tone.place()) {
+            (1, Ok((_, place))) => row[5] = row[5] & 0xc0 | place,
+            (2, Ok((_, place))) => row[6] = row[6] & 0xc0 | place,
+            (3, Ok((_, place))) => row[7] = row[7] & 0x80 | place,
+            _ => {}
+        }
+        // The knob goes in steps of 12.5 kHz where those of 5 kHz do not lead.
+        if sixth {
+            row[8] = row[8] & 0x0f | 0x20;
+        } else if row[8] >> 4 == 2 && !receive.is_multiple_of(12_500) {
+            row[8] &= 0x0f;
+        }
+        let wide = if channel.wide { IS_WIDE } else { 0 };
+        let sixth = if sixth { SIXTH } else { 0 };
+        row[C208_KIND] = row[C208_KIND] & !(SIXTH | IS_WIDE | 3) | sixth | wide | kind;
+        let name = channel.name.trim_end();
+        let mut packed = 0u64;
+        for at in 0..6 {
+            let letter = name.as_bytes().get(at).map_or(b' ', u8::to_ascii_uppercase);
+            let letter = if letter == b'*' { b' ' } else { letter };
+            let place = C208_LETTERS.iter().position(|l| *l == letter);
+            packed = packed << 6 | place.unwrap_or(0) as u64;
+        }
+        let about = if name.is_empty() { 0 } else { NAMED } | u16::from(turned) << 14;
+        // Two halves: the first two letters with the bits beside them, and the other four.
+        let first = about | (packed >> 24) as u16;
+        row[C208_NAME..C208_NAME + 2].copy_from_slice(&first.to_be_bytes());
+        row[13..16].copy_from_slice(&packed.to_be_bytes()[5..]);
+    }
+
+    fn is_free(&self, memory: &[u8], number: usize) -> bool {
+        memory[Self::mark(number)] & C208_FREE != 0
+    }
+
+    fn fits(&self, channel: &Channel) -> Result<(), String> {
+        let send = channel.send.unwrap_or(channel.receive);
+        let far = send.abs_diff(channel.receive);
+        let is_step = |f: u32| f.is_multiple_of(5000) || f.is_multiple_of(6250);
+        if !is_step(channel.receive) || !far.is_multiple_of(5000) || far / 5000 > 0xffff {
+            return Err("The radio only has frequencies in steps of 5 and 6.25 kHz".into());
+        }
+        Self::squelch(channel).map(|_| ()).ok_or(SAME.into())
+    }
+
+    fn alphabet(&self) -> &'static [u8] {
+        C208_ALPHABET
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -487,5 +1056,51 @@ mod tests {
         assert_eq!(memory[24..32], [0x14, 0x56, 0x12, 0x80, 0x06, 0, 8 << 2, 3]);
         assert_eq!(memory[Q7_MARKS + 3], NEEDED << 6 | BELOW << 4 | Q7_PASSED);
         assert_eq!(Q7.channel(&memory, 3), Some(channel));
+    }
+
+    #[test]
+    fn rows_of_those_for_the_car_and_of_the_one_with_two_bands() {
+        let channel = Channel {
+            name: "DB0XYZ".into(),
+            ..channel()
+        };
+        let mut memory = vec![0xff; IC_2100.size];
+        assert!(C2100.fits(&channel).is_ok());
+        C2100.write(&mut memory, 10, Some(&channel));
+        assert_eq!(memory[144..153], [0x14, 0x56, 0x14, 0, 0x06, 0, 0xaf, 8, 0]);
+        assert_eq!(memory[C2100_FREE + 1] & 2, 0);
+        assert_eq!(memory[C2100_PASSED + 1] & 2, 2);
+        assert_eq!(C2100.channel(&memory, 10), Some(channel.clone()));
+
+        let code = Channel {
+            send_tone: Tone::Dcs(23, true),
+            receive_tone: Tone::Dcs(23, false),
+            power: Power::Middle,
+            wide: false,
+            ..channel.clone()
+        };
+        let mut memory = vec![0xff; IC_208.size];
+        assert!(C208.fits(&code).is_ok());
+        C208.write(&mut memory, 500, Some(&code));
+        assert_eq!(C208.channel(&memory, 500), Some(code));
+        assert_eq!(memory[499 * 16..499 * 16 + 5], [0, 0x5b, 0x02, 0, 120]);
+
+        let mut memory = vec![0xff; IC_W32A.size];
+        let high = Channel {
+            name: "DB0/X.-".into(),
+            receive: 438_612_500,
+            send: Some(431_012_500),
+            ..channel
+        };
+        assert!(W32.takes(100, &high).is_ok());
+        assert!(W32.takes(99, &high).is_err());
+        W32.write(&mut memory, 101, Some(&high));
+        assert_eq!(
+            memory[0x06f0..0x06f8],
+            [0x43, 0x86, 0x12, 0x07, 0x60, 0, 8, 0]
+        );
+        assert_eq!(memory[0x0e2f], NEEDED << 4 | BELOW << 2 | W32_PASSED);
+        assert_eq!(memory[SCANNING[1]] & 0x80, 0);
+        assert_eq!(W32.channel(&memory, 101), Some(high));
     }
 }

@@ -319,10 +319,19 @@ fn add_channels(image: &mut Image) {
             channel.receive = (start + end) / 200_000 * 100_000 + 100_000 * place as u32;
             channel.send = Some(channel.receive);
         }
+        let first = first + family.layout().behind(channel.receive);
         family
             .layout()
             .write(&mut image.memory, first + place, Some(&channel));
     }
+}
+
+/// The number of the first channel of a made-up radio.
+pub fn first_of(family: Family) -> usize {
+    let numbers = family.numbers();
+    let image = image_of(family);
+    let found = numbers.clone().find(|n| image.channel(*n).is_some());
+    found.unwrap_or(numbers.start)
 }
 
 impl MadeUp {

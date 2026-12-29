@@ -441,8 +441,9 @@ These are also programmed over their cable, without another program:
 | Yaesu VX-8R, VX-8E, VX-8DR, VX-8DE, VX-8GR, VX-8GE | 900 |
 | Yaesu FT-70DR, FT-70DE, FT1DR, FT1DE, FT2DR, FT2DE, FT3DR, FT3DE, FT5DR, FT5DE | 900 |
 | Icom IC-V80, IC-V80E, IC-V86, IC-V82, IC-U82, IC-T10, IC-T70A, IC-T70E | 200 to 300 |
-| Icom IC-T7H, IC-T8A, IC-Q7A, IC-Q7E | 60 to 200 |
+| Icom IC-T7H, IC-T8A, IC-Q7A, IC-Q7E, IC-W32A, IC-W32E | 60 to 200 |
 | Icom IC-2300H, IC-2200H | 200 |
+| Icom IC-2100H, IC-208H, IC-E208 | 100 to 500 |
 | Icom IC-2730A, IC-2730E | 1000 |
 | Icom IC-2720H | 200 |
 | Icom IC-2820H | 500 |

@@ -2831,6 +2831,7 @@
 "The radio has one tone for a channel, the same in both directions" = "Telsizde bir kanal için tek bir ton var, iki yönde de aynısı"
 "Switch the radio on while you hold MHz, LOW and D/MR" = "Telsizi MHz, LOW ve D/MR tuşlarına basılı tutarak aç"
 "The radio only has frequencies in whole kHz or in steps of 6.25 kHz" = "Telsizde frekanslar yalnızca tam kHz ya da 6,25 kHz adımlarla var"
+"The channels 0 to 99 are those of the band of 2 m, those from 100 on are those of 70 cm" = "0 ile 99 arasındaki kanallar 2 m bandına, 100 ve sonrası 70 cm bandına ait"
 "The radio only has frequencies in whole kHz or in steps of 12.5 kHz" = "Telsizde frekanslar yalnızca tam kHz ya da 12,5 kHz adımlarla var"
 "The radio sends at a distance in steps of 100 kHz" = "Telsiz 100 kHz'lik adımlarla uzakta gönderir"
 "Read the radio first" = "Önce telsizi oku"

@@ -162,6 +162,14 @@ families! {
     IcT8a => icold::IC_T8A,
     /// Icom IC-Q7A.
     IcQ7 => icold::IC_Q7,
+    /// Icom IC-W32A.
+    IcW32a => icold::IC_W32A,
+    /// Icom IC-W32E.
+    IcW32e => icold::IC_W32E,
+    /// Icom IC-2100H.
+    Ic2100 => icold::IC_2100,
+    /// Icom IC-208H.
+    Ic208 => icold::IC_208,
     /// Icom IC-V82.
     IcV82 => icom::IC_V82,
     /// Icom IC-U82.
@@ -682,6 +690,14 @@ pub(crate) trait Layout: Sync {
     /// Whether it can have all of this together.
     fn fits(&self, _: &Channel) -> Result<(), String> {
         Ok(())
+    }
+    /// Whether a channel may be in this place, where some places are only for some frequencies.
+    fn takes(&self, _: usize, _: &Channel) -> Result<(), String> {
+        Ok(())
+    }
+    /// How far behind the first place those for a frequency begin.
+    fn behind(&self, _: u32) -> usize {
+        0
     }
     /// The letters of its names. Empty if there are all.
     fn alphabet(&self) -> &'static [u8] {
