@@ -121,6 +121,7 @@ mod tk11;
 mod uv17;
 mod uv17pro;
 mod uv3r;
+mod uv50x3;
 mod uv5118;
 mod uv5r;
 mod uv8000;

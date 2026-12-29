@@ -69,6 +69,8 @@ pub(crate) struct Words {
     pub bare: usize,
     /// How much further on in the radio everything lies than in its files.
     pub shift: usize,
+    /// Whether it sometimes says twice that it agrees, or begins a piece with one letter too many.
+    pub stutters: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -108,6 +110,7 @@ pub(crate) const USUAL: Words = Words {
     has_two_stops: false,
     bare: 0,
     shift: 0,
+    stutters: false,
 };
 
 impl Words {
@@ -292,7 +295,11 @@ impl Radio for Talk {
         }
         self.say(port, &[b'R', high, low, count as u8])?;
         let silent = || format!("The radio went silent at {address:04X}");
-        let head = port.bytes(4, PATIENCE)?.ok_or_else(silent)?;
+        let mut head = port.bytes(4, PATIENCE)?.ok_or_else(silent)?;
+        if self.words.stutters && head[..3] == [b'W', b'W', high] {
+            head.remove(0);
+            head.push(port.byte(PATIENCE)?.ok_or_else(silent)?);
+        }
         // Some old radios are not described well enough to know which of the two they say.
         let is_it = matches!(head[0], b'R' | b'W') && head[1..] == [high, low, count as u8];
         if self.words.tells_place && !is_it {
@@ -349,6 +356,9 @@ impl Radio for Talk {
                 ));
             }
             None => return Err(format!("The radio went silent at {address:04X}")),
+        }
+        if self.words.stutters {
+            port.clear()?;
         }
         if self.words.twice {
             self.say(port, &[self.words.yes])?;

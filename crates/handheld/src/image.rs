@@ -27,6 +27,7 @@ use crate::settings::Setting;
 use crate::tdq8a;
 use crate::th9800;
 use crate::uv5r;
+use crate::uv50x3;
 use crate::uvk5;
 use crate::vx1;
 use crate::yaesu;
@@ -520,6 +521,7 @@ impl Image {
             Family::Px777,
             Family::Px2r,
             Family::Px888k,
+            Family::Uv50x3,
             Family::Dr135,
             Family::Dr235,
             Family::Dr435,
@@ -567,6 +569,7 @@ impl Image {
             Family::Px2r => !is_icom,
             Family::Px777 => puxing::is_px777(file),
             Family::Px888k => px888k::is_px888k(file),
+            Family::Uv50x3 => uv50x3::is_uv50x3(file),
             Family::Ip620 => kyd::is_ip620(file),
             Family::Vx1 => vx1::is_vx1(file),
             Family::Ft7100 => ft7100::is_ft7100(file),

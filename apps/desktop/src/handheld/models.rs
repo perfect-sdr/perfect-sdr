@@ -257,6 +257,7 @@ const PROGRAMMED: &[(Family, &[&str])] = &[
     (Family::Tk11, &["Quansheng TK11"]),
     (Family::Termn8r, &["AnyTone TERMN-8R"]),
     (Family::Px888k, &["Puxing PX-888K"]),
+    (Family::Uv50x3, &["BTECH UV-50X3"]),
     (
         Family::Ar518,
         &[
@@ -1572,6 +1573,7 @@ const MODELS: &[(Look, &[&str])] = &[
             "Powerwerx DB-750X",
             "AnyTone AT-5189",
             "AnyTone AT-5888UVIII",
+            "BTECH UV-50X3",
             "TYT TH-9000D 144",
             "TYT TH-9000D Plus 144",
             "Luiton LT-580 VHF",

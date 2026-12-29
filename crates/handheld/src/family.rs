@@ -12,8 +12,8 @@ use crate::{
     dr735, fd268, ft4, ft50, ft90, ft1500, ft2800, ft2900, ft7100, ft8000, ft8100, ft8800, h777v4,
     hguv98, icold, icom, jc8810, kenwood, kenwood_old, kguv920, kguvd1p, kyd, leixen, lt725, m6,
     ma1, program, puxing, px888k, r2, rb15, rh5pro, rt1, rt21, rt87, t18, tdh, tdm11, tdq8a, termn,
-    tguv2p, th9800, thd74, thk20, thuv3r, tk11, uv3r, uv5r, uv17, uv17pro, uv88, uv5118, uv8000,
-    uvb5, uvf8d, uvk5, v6, v8plus, vx, vx1, vx7, vx8, vx150, wouxun, x3plus, yaesu,
+    tguv2p, th9800, thd74, thk20, thuv3r, tk11, uv3r, uv5r, uv17, uv17pro, uv50x3, uv88, uv5118,
+    uv8000, uvb5, uvf8d, uvk5, v6, v8plus, vx, vx1, vx7, vx8, vx150, wouxun, x3plus, yaesu,
 };
 
 /// Makes the list of families, each with the place where its facts are.
@@ -424,6 +424,8 @@ families! {
     Bcm220 => bcm220::BCM220,
     /// Quansheng TK11.
     Tk11 => tk11::TK11,
+    /// BTECH UV-50X3, a radio for the car with two sides.
+    Uv50x3 => uv50x3::UV50X3,
     /// Abbree AR-518, also the Iradio UV-5118.
     Ar518 => uv5118::AR518,
     /// Puxing PX-888K.
