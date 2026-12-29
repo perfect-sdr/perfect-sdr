@@ -467,7 +467,7 @@ These are also programmed over their cable, without another program:
 | Ansoko A-8S, Arcshell AR-5, AR-6, Greaval GV-8S, GV-9S, Maverick RA-100, RA-425, MaxTalker MT-8S, Radioddity GA-2S, Tenway TW-325, Zartek ZA-758 | 16 |
 | Baofeng BF-T8, BF-U9, Arcshell AR-8, Retevis RB27 | 99 |
 | Baofeng BF-T1 | 20 |
-| Retevis RT15, RT20, RT21, RT21H, RT22, RT29, RT86, RT86A, RT86S, RT622, RB26, RB48, RB75, RB85, RB89, RB626, RB648, Radtel T18, Abbree AR-63, LUITON LT-316, TIDRADIO TD-M8, WLN KD-C1, KD-C1T, Zastone ZT-X6 | 16 to 32 |
+| Retevis RT15, RT18, RT20, RT21, RT21H, RT22, RT29, RT86, RT86A, RT86S, RT622, RB26, RB48, RB75, RB85, RB89, RB626, RB648, Radtel T18, Abbree AR-63, LUITON LT-316, TIDRADIO TD-M8, WLN KD-C1, KD-C1T, Zastone ZT-X6 | 16 to 32 |
 | For FRS, GMRS, MURS and PMR446: Baofeng BF-T20FRS, BTECH FRS-A1, FRS-B1, Retevis H777H, RB17, RB17A, RB17P, RB17V, RB18, RB19, RB19P, RB23, RB27B, RB27V, RB28, RB28B, RB29, RB87, RB617, RB618, RB619, RB627B, RB628, RB628B, RB629, RT16, RT19, RT22S, RT40B, RT47, RT47V, RT68, RT76, RT619, RT647, RT668. The law has set their frequencies, so that only tones, names and power are changed | 5 to 128 |
 
 Choose the model in the details of the radio, plug the cable in, switch

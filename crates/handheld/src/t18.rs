@@ -6,6 +6,7 @@
 use std::ops::Range;
 
 use crate::bf888s;
+use crate::channel::Power;
 use crate::family::{Facts, Speech};
 use crate::image::ROW;
 use crate::program::{self, Hears, Words, YES};
@@ -127,6 +128,29 @@ pub(crate) const RB17V: Facts = Facts {
 pub(crate) const RB19: Facts = Facts {
     settings: SWITCHED,
     ..fixed("RB19", 22, words(&[b"9COGRAM"], NAME, b"b"), &[])
+};
+/// The Retevis RT18: after the usual words it also tells its password of six numbers.
+const RT18_TALK: Facts = free(
+    "RT18",
+    16,
+    Words {
+        steps: &[
+            (&[2], Hears::Name(8)),
+            (&[YES], Hears::Word(&[YES])),
+            (&[5], Hears::Some(6)),
+            (&[YES], Hears::Word(&[YES])),
+        ],
+        ..words(&[b"JSOGRAP"], &[b"\x06"], b"b")
+    },
+);
+
+pub(crate) const RT18: Facts = Facts {
+    settings: &[SQUELCH, SAVE, VOX, BEEP],
+    layout: &Table {
+        power: (LAYOUT.power.0, LAYOUT.power.1, &[Power::High, Power::Low]),
+        ..LAYOUT
+    },
+    ..RT18_TALK
 };
 pub(crate) const RB619: Facts = fixed("RB619", 16, words(&[b"9COGRAM"], NAME, b"b"), &[]);
 pub(crate) const RT22S: Facts = Facts {

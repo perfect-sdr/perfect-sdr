@@ -369,6 +369,8 @@ families! {
     Rt68 => t18::RT68,
     /// Retevis RB75.
     Rb75 => t18::RB75,
+    /// Retevis RT18.
+    Rt18 => t18::RT18,
     /// Retevis RB85.
     Rb85 => t18::RB85,
     /// Retevis RT15.
