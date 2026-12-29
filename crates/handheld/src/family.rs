@@ -191,6 +191,10 @@ families! {
     Ft3d => vx8::FT3D,
     /// Yaesu FT5D.
     Ft5d => vx8::FT5D,
+    /// Yaesu FTM-3200D.
+    Ftm3200d => vx8::FTM3200D,
+    /// Yaesu FTM-7250D.
+    Ftm7250d => vx8::FTM7250D,
     /// Kenwood TM-D710.
     TmD710 => kenwood::TMD710,
     /// Kenwood TM-V71.

@@ -7,7 +7,7 @@
 //! The FT-70D came later: it has the same rows in other places, shows six letters of a name as they are, and knows narrow
 //! channels and a tone in one direction with a code in the other. The FT-1D, FT2D, FT3D and FT5D have twice the
 //! memory, the rows where the FT-70D has them, and narrow channels. All but the FT-1D keep the letters of a name as
-//! they are.
+//! they are. The FTM-3200D and FTM-7250D for cars have 199 such rows.
 
 use std::ops::Range;
 
@@ -73,6 +73,8 @@ pub(crate) struct Vx8 {
     is_newer: bool,
     /// The letters of a name as they are, and not their places in a list.
     is_plain: bool,
+    /// Those for cars. `Some` with what stands before a name that is not empty.
+    car: Option<u8>,
 }
 
 const OLD: Vx8 = Vx8 {
@@ -82,6 +84,7 @@ const OLD: Vx8 = Vx8 {
     is_later: false,
     is_newer: false,
     is_plain: false,
+    car: None,
 };
 
 const LARGE: usize = 130_507;
@@ -93,6 +96,7 @@ const FT1: Vx8 = Vx8 {
     is_later: false,
     is_newer: true,
     is_plain: false,
+    car: None,
 };
 
 const FT2: Vx8 = Vx8 {
@@ -114,7 +118,26 @@ const LATER: Vx8 = Vx8 {
     is_later: true,
     is_newer: true,
     is_plain: true,
+    car: None,
 };
+
+const FTM32: Vx8 = Vx8 {
+    sums: &SUMS,
+    is_plain: true,
+    car: Some(0x80),
+    ..FT1
+};
+
+const FTM72: Vx8 = Vx8 {
+    car: Some(0),
+    ..FTM32
+};
+
+const SHOWN_CAR: usize = 8;
+const CAR_LETTERS: &[u8] =
+    b"0123456789:>=<?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]_abcdefghijklmnopqrstuvwxyz%*+,-/=$ ";
+/// The place of 6.25 kHz in the list of steps of those for cars, which begins with a step that the radio finds.
+const SIXTH_CAR: u8 = 2;
 
 /// The later one says in the first byte of a row whether it shows the name, and the newer ones whether the channel
 /// is narrow.
@@ -271,6 +294,45 @@ pub(crate) const FT5D: Facts = Facts {
     ..FT2D
 };
 
+const CAR_HAND: Hand = Hand {
+    prepare: "Switch the radio on while you hold MHz, so that it shows CLONE",
+    give: "Press REV on the radio",
+    take: "Press MHz on the radio so that it shows WAIT",
+};
+
+pub(crate) const FTM3200D: Facts = Facts {
+    model: "FTM-3200D",
+    also: &["FTM-3200D R"],
+    numbers: 1..200,
+    letters: SHOWN_CAR,
+    bands: &[(136_000_000, 174_000_000)],
+    layout: &FTM32,
+    speech: Speech::Copied(&Copied {
+        model: b"AH52N",
+        parts: Parts::Rest(&[10], 32),
+        is_slow: false,
+        hand: CAR_HAND,
+    }),
+    ..VX8R
+};
+
+pub(crate) const FTM7250D: Facts = Facts {
+    model: "FTM-7250D",
+    also: &["FTM-7250D R"],
+    bands: &[(108_000_000, 580_000_000)],
+    layout: &FTM72,
+    speech: Speech::Copied(&Copied {
+        model: b"AH75M",
+        parts: Parts::Rest(&[10], 32),
+        is_slow: false,
+        hand: Hand {
+            give: "Press GM on the radio",
+            ..CAR_HAND
+        },
+    }),
+    ..FTM3200D
+};
+
 impl Vx8 {
     fn row(&self, number: usize) -> usize {
         self.rows + (number - NUMBERS.start) * ROW
@@ -286,13 +348,18 @@ impl Vx8 {
         }
     }
 
+    /// Whether it takes a tone in one direction with a code in the other, or a code that is only sent.
+    fn crosses(&self) -> bool {
+        self.is_later || self.car.is_some()
+    }
+
     /// The bits that say how it waits and sends.
     fn kinds(&self) -> u8 {
         if self.is_newer { 0x0f } else { 3 }
     }
 
     fn powers(&self) -> &'static [Power; 4] {
-        if self.is_later {
+        if self.is_later || self.car.is_some() {
             &POWERS_LATER
         } else {
             &POWERS
@@ -300,9 +367,10 @@ impl Vx8 {
     }
 
     fn name(&self) -> Range<usize> {
-        match self.is_later {
-            true => NAME.start..NAME.start + SHOWN_LATER,
-            false => NAME,
+        match (self.is_later, self.car) {
+            (true, _) => NAME.start..NAME.start + SHOWN_LATER,
+            (_, Some(_)) => NAME.start..NAME.start + SHOWN_CAR,
+            _ => NAME,
         }
     }
 }
@@ -327,9 +395,9 @@ impl Layout for Vx8 {
             1 => (tone, Tone::None),
             2 => (tone, tone),
             3 => (code, code),
-            CODE_SENT if self.is_later => (code, Tone::None),
-            TONE_THEN_CODE if self.is_later => (tone, code),
-            CODE_THEN_TONE if self.is_later => (code, tone),
+            CODE_SENT if self.crosses() => (code, Tone::None),
+            TONE_THEN_CODE if self.crosses() => (tone, code),
+            CODE_THEN_TONE if self.crosses() => (code, tone),
             _ => (Tone::None, Tone::None),
         };
         let letters = row[self.name()].iter().take_while(|l| **l != END);
@@ -390,6 +458,7 @@ impl Layout for Vx8 {
         let step = match (is_between(channel.receive), is_fine, self.is_newer) {
             (true, _, true) => Some(TWELVE_LATER),
             (true, _, false) => Some(TWELVE),
+            (false, true, _) if self.car.is_some() => Some(SIXTH_CAR),
             (false, true, _) => Some(SIXTH),
             _ => None,
         };
@@ -405,11 +474,11 @@ impl Layout for Vx8 {
         if is_first || tones != (old.send_tone, old.receive_tone) {
             let squelch = match tones {
                 (Tone::None, _) => 0,
-                (Tone::Dcs(..), Tone::None) if self.is_later => CODE_SENT,
-                (Tone::Dcs(..), Tone::Ctcss(_)) if self.is_later => CODE_THEN_TONE,
+                (Tone::Dcs(..), Tone::None) if self.crosses() => CODE_SENT,
+                (Tone::Dcs(..), Tone::Ctcss(_)) if self.crosses() => CODE_THEN_TONE,
                 (Tone::Dcs(..), _) => 3,
                 (_, Tone::None) => 1,
-                (_, Tone::Dcs(..)) if self.is_later => TONE_THEN_CODE,
+                (_, Tone::Dcs(..)) if self.crosses() => TONE_THEN_CODE,
                 _ => 2,
             };
             row[SQUELCH] = row[SQUELCH] & !self.kinds() | squelch;
@@ -429,6 +498,9 @@ impl Layout for Vx8 {
             row[NAME].fill(END);
             // Its own letters only, not those of another language.
             row[NAME.start - 2..NAME.start].fill(0);
+            if let Some(named) = self.car.filter(|_| !channel.name.trim_end().is_empty()) {
+                row[NAME.start - 1] = named;
+            }
             for (to, letter) in row[self.name()]
                 .iter_mut()
                 .zip(channel.name.trim_end().bytes())
@@ -467,8 +539,8 @@ impl Layout for Vx8 {
             return Err("The radio has no narrow channels".into());
         }
         let problem = match (channel.send_tone, channel.receive_tone) {
-            (Tone::Dcs(..), Tone::None | Tone::Ctcss(_)) if self.is_later => return Ok(()),
-            (Tone::Ctcss(_), Tone::Dcs(..)) if self.is_later => return Ok(()),
+            (Tone::Dcs(..), Tone::None | Tone::Ctcss(_)) if self.crosses() => return Ok(()),
+            (Tone::Ctcss(_), Tone::Dcs(..)) if self.crosses() => return Ok(()),
             (Tone::Dcs(..), Tone::None) => "The radio cannot send a code without waiting for it",
             (_, Tone::None) => return Ok(()),
             (Tone::None, _) => UNSENT,
@@ -481,7 +553,11 @@ impl Layout for Vx8 {
     }
 
     fn alphabet(&self) -> &'static [u8] {
-        if self.is_later { CAPITALS } else { SHOWN }
+        match (self.is_later, self.car) {
+            (true, _) => CAPITALS,
+            (_, Some(_)) => CAR_LETTERS,
+            _ => SHOWN,
+        }
     }
 }
 

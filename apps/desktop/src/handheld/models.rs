@@ -318,6 +318,8 @@ const PROGRAMMED: &[(Family, &[&str])] = &[
     (Family::Ft2dLater, &["Yaesu FT2DR v2", "Yaesu FT2DE v2"]),
     (Family::Ft3d, &["Yaesu FT3DR", "Yaesu FT3DE"]),
     (Family::Ft5d, &["Yaesu FT5DR", "Yaesu FT5DE"]),
+    (Family::Ftm3200d, &["Yaesu FTM-3200DR", "Yaesu FTM-3200DE"]),
+    (Family::Ftm7250d, &["Yaesu FTM-7250DR", "Yaesu FTM-7250DE"]),
     (
         Family::Ft7800,
         &[
@@ -1322,6 +1324,10 @@ const MODELS: &[(Look, &[&str])] = &[
             "Yedro YC-M04VUS",
             "TYT TH-9800",
             "TYT TH-7800",
+            "Yaesu FTM-3200DR",
+            "Yaesu FTM-3200DE",
+            "Yaesu FTM-7250DR",
+            "Yaesu FTM-7250DE",
             "Kenwood TM-D710A",
             "Kenwood TM-D710E",
             "Kenwood TM-D710GA",
