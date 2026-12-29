@@ -419,6 +419,14 @@ impl Image {
             _ => Family::Id51,
         };
         let sizes = sizes.chain([pair]);
+        // And two more say in their memory which one they are.
+        let has = |name: &[u8]| file.windows(name.len()).any(|w| w == name);
+        let pair = if has(b"API80,") {
+            Family::Id80
+        } else {
+            Family::Id880
+        };
+        let sizes = sizes.chain([pair]);
         let families = [Family::Uv5r]
             .into_iter()
             .chain(sizes.filter(|f| size(f) == file.len()));

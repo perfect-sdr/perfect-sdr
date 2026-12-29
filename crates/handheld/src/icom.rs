@@ -123,10 +123,7 @@ use Squelch::{Code, CodeSent, CodeTone, Off, Sent, ToneCode, Tones};
 
 /// The bits above the steps of some: steps of 6.25 kHz, of the 8.33 kHz of the air band, and the same for the distance.
 const FINE: u32 = 0x08;
-const AIR_STEPS: u32 = 0x10;
 const FAR_FINE: u32 = 0x01;
-const FAR_AIR: u32 = 0x02;
-const AIR: u32 = 8333;
 
 pub(crate) struct Sheet {
     pub start: usize,
@@ -135,6 +132,8 @@ pub(crate) struct Sheet {
     /// What the frequency is counted from, in Hz.
     pub base: u32,
     pub tuned: Tuned,
+    /// How large the steps are for each number in the bits above them.
+    pub sizes: &'static [u32],
     pub receive: usize,
     /// The distance to the frequency it sends on.
     pub distance: usize,
@@ -225,17 +224,9 @@ impl Sheet {
             }
             Tuned::Marked => {
                 let number = u32::from_be_bytes([0, row[at], row[at + 1], row[at + 2]]);
-                let marks = number >> 18;
-                let size = |fine: u32, air: u32| match marks {
-                    m if m & air != 0 => AIR,
-                    m if m & fine != 0 => 6250,
-                    _ => 5000,
-                };
-                (
-                    number & 0x3_ffff,
-                    size(FINE, AIR_STEPS),
-                    size(FAR_FINE, FAR_AIR),
-                )
+                let marks = (number >> 18) as usize;
+                let size = |place: usize| self.sizes.get(place).copied();
+                (number & 0x3_ffff, size(marks >> 3)?, size(marks & 7)?)
             }
         };
         let frequency = steps.checked_mul(step)?.checked_add(self.base)?;
@@ -558,6 +549,7 @@ const V80: Sheet = Sheet {
     step: 16,
     base: 0,
     tuned: Tuned::Steps(Bits(13, 0, 2), 3, true),
+    sizes: &[5000, 6250, 8333, 8333],
     receive: 0,
     distance: 2,
     name: (4, 5),
@@ -639,6 +631,20 @@ const D31: Sheet = Sheet {
     passed: Marks::Map(0x6a06),
     passed_too: Marks::Map(0x6a4b),
     ..C2730
+};
+
+const D880: Sheet = Sheet {
+    step: 41,
+    sizes: &[5000, 6250, 6250, 8333, 9000],
+    squelch: Bits(10, 4, 3),
+    // The fourth and the fifth ring a bell too.
+    squelches: &[Off, Sent, Squelch::Tone, Squelch::Tone, Off, Code],
+    takes_last: false,
+    name: (11, 8),
+    unused: Marks::Map(0xaa80),
+    passed: Marks::Map(0xab04),
+    passed_too: Marks::Map(0xab88),
+    ..D31
 };
 
 const D51: Sheet = Sheet {
@@ -1156,6 +1162,45 @@ pub(crate) const ID_51_PLUS2: Facts = Facts {
         ..D51_TALK
     }),
     ..ID_51_PLUS
+};
+
+const D880_TALK: Cloned = Cloned {
+    model: [0x31, 0x67, 0, 1],
+    last: b"Icom Inc.B1",
+    parts: &[
+        (0x0000, 0xf5c0, 32),
+        (0xf5c0, 0xf5e0, 16),
+        (0xf5e0, 0xf600, 32),
+    ],
+    ..D31_TALK
+};
+
+pub(crate) const ID_880: Facts = Facts {
+    model: "ID-880H",
+    numbers: 0..1000,
+    letters: 8,
+    bands: &[
+        (118_000_000, 173_995_000),
+        (230_000_000, 549_995_000),
+        (810_000_000, 823_990_000),
+        (849_000_000, 868_990_000),
+        (894_000_000, 999_990_000),
+    ],
+    size: 62976,
+    read: &[0..62976],
+    layout: &D880,
+    speech: Speech::Icom(&D880_TALK),
+    ..ID_31
+};
+
+pub(crate) const ID_80: Facts = Facts {
+    model: "ID-80H",
+    bands: &[(495_000, 999_990_000)],
+    speech: Speech::Icom(&Cloned {
+        model: [0x31, 0x55, 0, 1],
+        ..D880_TALK
+    }),
+    ..ID_880
 };
 
 pub(crate) const ID_4100: Facts = Facts {

@@ -292,6 +292,8 @@ const PROGRAMMED: &[(Family, &[&str])] = &[
         &["Icom ID-51A Plus2", "Icom ID-51E Plus2"],
     ),
     (Family::Id4100, &["Icom ID-4100A", "Icom ID-4100E"]),
+    (Family::Id880, &["Icom ID-880H"]),
+    (Family::Id80, &["Icom ID-80H"]),
     (Family::Id5100, &["Icom ID-5100A", "Icom ID-5100E"]),
     (Family::IcT10, &["Icom IC-T10"]),
     (Family::Uv2501, &["BTECH UV-2501", "BTECH UV-5001"]),
@@ -1148,6 +1150,7 @@ const MODELS: &[(Look, &[&str])] = &[
             ..PLAIN
         },
         &[
+            "Icom ID-80H",
             "Icom ID-31A",
             "Icom ID-31E",
             "Icom ID-31E Plus",
@@ -1358,6 +1361,7 @@ const MODELS: &[(Look, &[&str])] = &[
             "Icom IC-2730E",
             "Icom IC-2720H",
             "Icom IC-2820H",
+            "Icom ID-880H",
             "Icom ID-4100A",
             "Icom ID-4100E",
             "Icom ID-5100A",

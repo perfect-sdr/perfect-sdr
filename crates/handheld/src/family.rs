@@ -137,6 +137,10 @@ families! {
     Id51Plus => icom::ID_51_PLUS,
     /// Icom ID-51 Plus2.
     Id51Plus2 => icom::ID_51_PLUS2,
+    /// Icom ID-880H.
+    Id880 => icom::ID_880,
+    /// Icom ID-80H.
+    Id80 => icom::ID_80,
     /// Icom ID-4100.
     Id4100 => icom::ID_4100,
     /// Icom ID-5100.
