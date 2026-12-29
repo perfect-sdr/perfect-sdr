@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.83.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.82.0...v0.83.0) (2026-12-29)
+
+
+### Features
+
+* **desktop:** bring FT8 and the digital modes together on one screen ([8925739](https://github.com/perfect-sdr/perfect-sdr/commit/89257399428b2dc2e0d62c1c34d4211d34312631))
+
 ## [0.82.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.81.0...v0.82.0) (2026-12-29)
 
 
