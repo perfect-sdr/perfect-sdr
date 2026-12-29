@@ -9,9 +9,9 @@ use crate::settings::Setting;
 use crate::yaesu::Hand;
 use crate::{
     at778, at5888, bf888s, bft1, bft8, btech, ft4, ft50, ft90, ft1500, ft2800, ft2900, ft8800,
-    h777v4, icom, jc8810, kenwood, kguvd1p, leixen, ma1, program, r2, rb15, rh5pro, rt21, t18, tdh,
-    th9800, thuv3r, uv3r, uv5r, uv17, uv17pro, uv88, uv8000, uvb5, uvf8d, uvk5, vx, vx7, vx8,
-    wouxun, yaesu,
+    h777v4, icold, icom, jc8810, kenwood, kguvd1p, leixen, ma1, program, r2, rb15, rh5pro, rt21,
+    t18, tdh, th9800, thuv3r, uv3r, uv5r, uv17, uv17pro, uv88, uv8000, uvb5, uvf8d, uvk5, vx, vx7,
+    vx8, wouxun, yaesu,
 };
 
 /// Makes the list of families, each with the place where its facts are.
@@ -156,6 +156,12 @@ families! {
     IcV86 => icom::IC_V86,
     /// Icom IC-T10.
     IcT10 => icom::IC_T10,
+    /// Icom IC-T7H.
+    IcT7h => icold::IC_T7H,
+    /// Icom IC-T8A.
+    IcT8a => icold::IC_T8A,
+    /// Icom IC-Q7A.
+    IcQ7 => icold::IC_Q7,
     /// Icom IC-V82.
     IcV82 => icom::IC_V82,
     /// Icom IC-U82.

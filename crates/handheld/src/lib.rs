@@ -68,6 +68,7 @@ mod ft50;
 mod ft8800;
 mod ft90;
 mod h777v4;
+mod icold;
 mod icom;
 mod image;
 mod jc8810;
