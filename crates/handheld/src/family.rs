@@ -9,8 +9,8 @@ use crate::settings::Setting;
 use crate::yaesu::Hand;
 use crate::{
     at778, at5888, bf888s, bft1, bft8, btech, ft4, ft8800, h777v4, icom, jc8810, kenwood, kguvd1p,
-    leixen, program, r2, rh5pro, rt21, t18, tdh, th9800, uv5r, uv17, uv17pro, uv88, uvb5, uvk5, vx,
-    vx7, vx8, wouxun, yaesu,
+    leixen, program, r2, rh5pro, rt21, t18, tdh, th9800, uv5r, uv17, uv17pro, uv88, uvb5, uvf8d,
+    uvk5, vx, vx7, vx8, wouxun, yaesu,
 };
 
 /// Makes the list of families, each with the place where its facts are.
@@ -53,6 +53,10 @@ families! {
     BfT1 => bft1::FACTS,
     /// Baofeng UV-B5 and UV-B6.
     UvB5 => uvb5::FACTS,
+    /// TYT TH-350, for three bands.
+    Th350 => uvb5::TH350,
+    /// TYT TH-350 as it is sold in America.
+    Th350Us => uvb5::TH350_US,
     /// Baofeng UV-82.
     Uv82 => uv5r::UV82,
     /// Baofeng UV-82HP.
@@ -181,6 +185,8 @@ families! {
     KtWp12 => btech::KTWP12,
     /// QYT KT-5000.
     Kt5000 => btech::KT5000,
+    /// TYT TH-UVF8D.
+    ThUvf8d => uvf8d::UVF8D,
     /// AnyTone AT-5888UV, a car radio with 750 channels.
     At5888uv => at5888::AT5888UV,
     /// Intek HR-2040, the same radio under another name.

@@ -86,6 +86,7 @@ mod uv17pro;
 mod uv5r;
 mod uv88;
 mod uvb5;
+mod uvf8d;
 mod uvk5;
 mod vx;
 mod vx7;

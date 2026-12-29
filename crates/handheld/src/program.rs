@@ -43,6 +43,12 @@ pub(crate) struct Words {
     pub is_slow: bool,
     /// Four letters with which each piece is mixed, up to this address.
     pub mix: Option<(&'static [u8; 4], usize)>,
+    /// With which letter a piece is agreed to.
+    pub yes: u8,
+    /// Said at the end if something was written. Empty if that is the same word.
+    pub end_written: &'static [u8],
+    /// Whether a piece from the radio begins with its place. If not, it is not known what stands there.
+    pub tells_place: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -67,6 +73,9 @@ pub(crate) const USUAL: Words = Words {
     echoes: false,
     is_slow: false,
     mix: None,
+    yes: YES,
+    end_written: b"",
+    tells_place: true,
 };
 
 impl Words {
@@ -77,6 +86,14 @@ impl Words {
         {
             uv17pro::mix(piece, letters);
         }
+    }
+
+    /// How many bytes it says about itself, which files of it begin with.
+    pub(crate) fn head(&self) -> Option<usize> {
+        self.steps.iter().find_map(|step| match step.1 {
+            Hears::Name(count) => Some(count),
+            _ => None,
+        })
     }
 
     pub(crate) fn knows(&self, name: &[u8]) -> bool {
@@ -115,7 +132,7 @@ impl Talk {
     }
 
     /// Whether the radio is the right one.
-    fn check(&self, name: &[u8]) -> Result<(), String> {
+    fn check(&self, name: &[u8], hello: &[u8]) -> Result<(), String> {
         if self.words.knows(name) {
             return Ok(());
         }
@@ -123,7 +140,15 @@ impl Talk {
             Speech::Words(words) => !words.names.is_empty() && words.knows(name),
             _ => false,
         };
-        let others: Vec<_> = Family::ALL.iter().filter(is_other).collect();
+        let mut others: Vec<_> = Family::ALL.iter().filter(is_other).collect();
+        // Some say the same about themselves, but are woken with another word.
+        let wakes = |f: &&Family| match &f.facts().speech {
+            Speech::Words(words) => words.hello.iter().any(|h| hello.ends_with(h)),
+            _ => false,
+        };
+        if others.len() > 1 && others.iter().any(wakes) {
+            others.retain(wakes);
+        }
         Err(match others[..] {
             [other] => format!(
                 "The radio on the cable is a {}, not a {}. Choose what it is in its details",
@@ -153,7 +178,7 @@ impl Talk {
                     let Some(told) = port.bytes(*count, PATIENCE)? else {
                         return Ok(None);
                     };
-                    self.check(&told)?;
+                    self.check(&told, hello)?;
                     name = told;
                 }
                 Hears::Word(word) => {
@@ -190,7 +215,8 @@ impl Radio for Talk {
         let silent = || format!("The radio went silent at {address:04X}");
         let head = port.bytes(4, PATIENCE)?.ok_or_else(silent)?;
         // Some old radios are not described well enough to know which of the two they say.
-        if !matches!(head[0], b'R' | b'W') || head[1..] != [high, low, count as u8] {
+        let is_it = matches!(head[0], b'R' | b'W') && head[1..] == [high, low, count as u8];
+        if self.words.tells_place && !is_it {
             return Err(format!(
                 "The radio answered something else at {address:04X}"
             ));
@@ -202,7 +228,7 @@ impl Radio for Talk {
             ));
         }
         if self.words.thanks {
-            self.say(port, &[YES])?;
+            self.say(port, &[self.words.yes])?;
             // The UV-B5 answers that with changing bytes.
             port.byte(PATIENCE)?.ok_or_else(silent)?;
         }
@@ -221,7 +247,7 @@ impl Radio for Talk {
         let answer = port.byte(PATIENCE)?;
         port.rest(REST);
         match answer {
-            Some(YES) => Ok(()),
+            Some(yes) if yes == self.words.yes => Ok(()),
             Some(_) => Err(format!(
                 "The radio refused what was written at {address:04X}"
             )),
@@ -233,8 +259,12 @@ impl Radio for Talk {
         if self.words.restarts && !is_changed {
             return Ok(());
         }
-        if !self.words.end.is_empty() {
-            self.say(port, self.words.end)?;
+        let end = match self.words.end_written {
+            word if is_changed && !word.is_empty() => word,
+            _ => self.words.end,
+        };
+        if !end.is_empty() {
+            self.say(port, end)?;
         }
         // All is written and checked by then, so that the answer does not matter.
         if self.words.restarts {

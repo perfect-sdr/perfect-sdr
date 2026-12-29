@@ -1384,19 +1384,19 @@ fn serve_words(mut stream: TcpStream, state: &Mutex<State>, words: &Words) -> st
                 };
                 if hello.by_ref().take(count).any(|h| heard.ends_with(h)) {
                     heard.clear();
-                    greeted = Some(usize::from(!words.agrees));
+                    greeted = Some(0);
                     reads = false;
-                    let answer = match words.agrees {
-                        true => vec![YES],
-                        false => lock().image.ident().to_vec(),
-                    };
-                    stream.write_all(&answer)?;
+                    if words.agrees {
+                        stream.write_all(&[YES])?;
+                    }
                     // What it says without being asked follows at once.
                     while let Some((say, hears)) = words.steps.get(greeted.unwrap_or(0))
                         && say.is_empty()
-                        && let Hears::Means(word, _) = hears
                     {
-                        stream.write_all(word)?;
+                        match hears {
+                            Hears::Word(word) | Hears::Means(word, _) => stream.write_all(word)?,
+                            Hears::Name(_) => stream.write_all(lock().image.ident())?,
+                        }
                         greeted = greeted.map(|g| g + 1);
                     }
                 }
@@ -1412,9 +1412,9 @@ fn serve_words(mut stream: TcpStream, state: &Mutex<State>, words: &Words) -> st
                     }
                 }
             }
-            Some(_) if first == YES && reads && words.thanks => {
+            Some(_) if first == words.yes && reads && words.thanks => {
                 reads = false;
-                stream.write_all(&[YES])?;
+                stream.write_all(&[words.yes])?;
             }
             Some(_) if words.end.first() == Some(&first) => {
                 greeted = None;
@@ -1446,7 +1446,7 @@ fn serve_words(mut stream: TcpStream, state: &Mutex<State>, words: &Words) -> st
                 words.mix(at, &mut row);
                 let taken = take_row(&mut lock(), at, &row);
                 match taken {
-                    Take::Keeps => stream.write_all(&[YES])?,
+                    Take::Keeps => stream.write_all(&[words.yes])?,
                     Take::Refuses => stream.write_all(&[0x15])?,
                     Take::GoesSilent => greeted = None,
                 }

@@ -26,6 +26,26 @@ use crate::yaesu;
 pub(crate) const ROW: usize = 0x10;
 
 const HEAD: usize = 8;
+
+/// The line of text with which files of some radios begin, though it is not in the radio.
+fn title(family: Family) -> &'static [u8] {
+    match family {
+        Family::UvB5 => b"KT511 Radio Program data v1.08",
+        Family::Th350 | Family::Th350Us => b"TRI350 Radio Program data v1.08",
+        _ => b"",
+    }
+}
+
+/// So long it is with what is empty behind it.
+const TITLE: usize = 0x30;
+
+/// How long the name is with which a file of such a radio begins.
+fn head(family: Family) -> usize {
+    match &family.facts().speech {
+        Speech::Words(words) => words.head().unwrap_or(HEAD),
+        _ => HEAD,
+    }
+}
 const FIXED: &str =
     "The law has set the frequencies of this radio. Only its tones, names and power can be changed";
 /// Between the channels of the repeaters the law allows only half a watt.
@@ -276,6 +296,10 @@ impl Image {
         });
         let about = STANDARD.encode(about.to_string());
         let mut file = Vec::new();
+        if !title(self.family).is_empty() {
+            file.extend(title(self.family));
+            file.resize(TITLE, 0);
+        }
         if facts.name == Named::First {
             file.extend(&self.ident);
         }
@@ -344,8 +368,12 @@ impl Image {
         most: usize,
     ) -> Option<Self> {
         let name = family.facts().name;
+        let file = match title(family).is_empty() {
+            true => file,
+            false => file.get(TITLE..)?,
+        };
         let (first, mut rest) = match name {
-            Named::First => file.split_at_checked(HEAD)?,
+            Named::First => file.split_at_checked(head(family))?,
             _ => (&[][..], file),
         };
         let mut image = Self::empty(family, ident.unwrap_or_default());
@@ -394,6 +422,13 @@ impl Image {
             // Two of them say the same about themselves. One has a band less.
             Speech::Tyt(_) => {
                 size(f) == file.len() && th9800::is_narrower(file) == Some(**f == Family::Th7800)
+            }
+            // These have a line of text first. Older files spell it another way.
+            Speech::Words(_) if !title(**f).is_empty() => {
+                let said = &title(**f)[..5];
+                let is_it =
+                    file.starts_with(said) || (**f == Family::Th350 && file.starts_with(b"TH350"));
+                size(f) + TITLE == file.len() && is_it
             }
             // These keep it a little after the beginning.
             Speech::Plain(_) => size(f) == file.len() && at5888::told(file) == Some(**f),
