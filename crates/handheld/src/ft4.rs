@@ -429,7 +429,7 @@ const PATIENCE: Duration = Duration::from_secs(1);
 const REST: Duration = Duration::from_millis(300);
 /// What it says about itself is not longer.
 const LONGEST: usize = 64;
-const NO_ECHO: &str =
+pub(crate) const NO_ECHO: &str =
     "Nothing comes back from the cable. Is it the one for this radio, and is it plugged in?";
 
 pub(crate) fn sum(bytes: &[u8]) -> u8 {

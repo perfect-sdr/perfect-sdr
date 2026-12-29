@@ -717,6 +717,15 @@ impl Station {
         }
     }
 
+    /// What to do on the radio before it is read or written, for those that only send when a key is pressed.
+    pub fn handheld_hint(&self) -> Option<&'static str> {
+        let family = self.chosen_handheld()?.family()?;
+        family
+            .by_hand()
+            .filter(|_| !self.handheld.is_busy())
+            .map(|hand| hand.prepare)
+    }
+
     fn start_handheld(&mut self, what: &'static str, task: Task) -> Result<(), String> {
         if self.handheld.is_busy() {
             return Err("The handheld is busy".into());
@@ -1169,6 +1178,7 @@ impl Station {
         json!({
             "radios": self.handheld_list(),
             "says": self.handheld_words(),
+            "by_hand": self.handheld_hint(),
             "busy": state.progress().map(|(doing, done)| json!({"doing": doing, "percent": (done * 100.0).round()})),
             "problem": state.problem,
             "firmware": state.wanted.as_ref().map(Image::version),

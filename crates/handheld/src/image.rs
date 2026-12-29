@@ -17,6 +17,7 @@ use crate::family::{Family, Named, Speech};
 use crate::settings::Setting;
 use crate::uv5r;
 use crate::uvk5;
+use crate::yaesu;
 
 /// Bytes that belong together in most radios.
 pub(crate) const ROW: usize = 0x10;
@@ -213,7 +214,11 @@ impl Image {
         let differs = |a: &usize| self.row(*a) != other.row(*a);
         match facts.speech {
             // These want everything, as their maker writes it.
-            Speech::Seeded(_) | Speech::Echoed(_) | Speech::Plain(_) | Speech::Icom(_)
+            Speech::Seeded(_)
+            | Speech::Echoed(_)
+            | Speech::Plain(_)
+            | Speech::Icom(_)
+            | Speech::Copied(_)
                 if rows.clone().any(|a| differs(&a)) =>
             {
                 rows.collect()
@@ -347,6 +352,7 @@ impl Image {
         }
         match name {
             Named::Nowhere => {}
+            Named::Inside => image.ident = image.memory[..yaesu::HEAD].into(),
             Named::First => image.ident = first.into(),
             Named::Last => image.ident = std::mem::take(&mut rest).into(),
         }
@@ -373,6 +379,8 @@ impl Image {
                 let name = file.get(0x3f70..0x3f76).unwrap_or_default();
                 size(f) == file.len() && how.names.iter().any(|n| name.starts_with(n))
             }
+            // And these begin with it.
+            Speech::Copied(how) => size(f) == file.len() && file.starts_with(how.model),
             _ => false,
         });
         if let Some(image) = named.and_then(|f| Self::with_memory(*f, file, None, 0x40)) {
@@ -557,6 +565,12 @@ mod tests {
                 ..mixed.clone()
             };
             let same = !mixes && family.layout().fits(&two).is_err();
+            // And some cannot wait for what they do not send.
+            let hears = Channel {
+                send_tone: Tone::None,
+                ..mixed.clone()
+            };
+            let same = same || family.layout().fits(&hears).is_err();
             let first = Channel {
                 name,
                 receive,
@@ -657,7 +671,11 @@ mod tests {
                 let facts = family.facts();
                 let whole = matches!(
                     facts.speech,
-                    Speech::Seeded(_) | Speech::Echoed(_) | Speech::Plain(_) | Speech::Icom(_)
+                    Speech::Seeded(_)
+                        | Speech::Echoed(_)
+                        | Speech::Plain(_)
+                        | Speech::Icom(_)
+                        | Speech::Copied(_)
                 );
                 let own: usize = facts.own.iter().map(|o| o.len()).sum();
                 let rows = if whole {

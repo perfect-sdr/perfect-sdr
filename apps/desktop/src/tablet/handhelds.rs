@@ -286,7 +286,8 @@ impl Station {
             .child(facts)
             .children(visiting)
             .children(self.handheld_progress(cx))
-            .children(radio.is_known().then_some(actions));
+            .children(radio.is_known().then_some(actions))
+            .children(self.handheld_hint().map(dim));
         card().flex_none().child(
             row()
                 .items_start()

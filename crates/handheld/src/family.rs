@@ -6,9 +6,10 @@ use std::ops::Range;
 
 use crate::channel::{Channel, Tone};
 use crate::settings::Setting;
+use crate::yaesu::Hand;
 use crate::{
     at778, bf888s, bft1, bft8, btech, ft4, h777v4, icom, jc8810, kguvd1p, program, r2, rh5pro,
-    rt21, t18, tdh, uv5r, uv17pro, uv88, uvb5, uvk5, wouxun,
+    rt21, t18, tdh, uv5r, uv17pro, uv88, uvb5, uvk5, wouxun, yaesu,
 };
 
 /// Makes the list of families, each with the place where its facts are.
@@ -167,6 +168,8 @@ families! {
     Rt95Vox => at778::RT95_VOX,
     /// CRT Micron UV V2.
     MicronUvV2 => at778::MICRON_UV_V2,
+    /// Yaesu FT-60.
+    Ft60 => yaesu::FT60,
     /// Baofeng BF-F8HP Pro.
     BfF8hpPro => uv17pro::BFF8HP_PRO,
     /// Baofeng BF-K6.
@@ -446,6 +449,8 @@ pub(crate) enum Named {
     First,
     /// Behind the memory.
     Last,
+    /// In the memory itself, which begins with it.
+    Inside,
 }
 
 /// How it talks over the cable.
@@ -463,6 +468,8 @@ pub(crate) enum Speech {
     Echoed(&'static [u8]),
     /// Like those over one wire, with what it may say that it is and its version.
     Plain(&'static [&'static str]),
+    /// Sends and takes everything when a key on it is pressed.
+    Copied(&'static yaesu::Copied),
     /// For the car, with the word that begins and what it may answer.
     Mobile(&'static btech::Mobile),
     /// Gives and takes its whole memory in one go.
@@ -525,6 +532,14 @@ impl Family {
     /// Whether each channel has its own power.
     pub fn has_power(self) -> bool {
         self.facts().has_power
+    }
+
+    /// What a person does on the radio, if it cannot be asked for its memory.
+    pub fn by_hand(self) -> Option<Hand> {
+        match self.facts().speech {
+            Speech::Copied(how) => Some(how.hand),
+            _ => None,
+        }
     }
 
     /// Whether single channels can be left out of the scan.

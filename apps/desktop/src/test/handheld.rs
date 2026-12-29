@@ -414,11 +414,14 @@ fn guides_through_a_pass(cx: &mut TestAppContext) {
 
     let state = app.call("handheld", json!({"action": "guide"}));
     assert_eq!(state["guide"]["stage"], "before the pass", "{state:#}");
-    assert_eq!(state["guide"]["channel"], 100);
+    // Which one of the row is the first depends on how high the pass is.
+    let first = state["guide"]["channel"].as_u64().unwrap();
+    assert!((100..=104).contains(&first), "{state:#}");
+    let first = format!("Channel {first}");
     app.wait(1.5);
     let said = |s: &crate::station::Station| s.sat.alarms.voice.said.back().cloned();
     app.look(|s| {
-        assert_eq!(said(s).as_deref(), Some("Channel 100"));
+        assert_eq!(said(s), Some(first.clone()));
         assert_eq!(s.guide_stage(now()), Stage::Before);
         // The same pass, but it is almost half over.
         let mut pass = s.handheld_pass(now()).unwrap();
@@ -430,7 +433,7 @@ fn guides_through_a_pass(cx: &mut TestAppContext) {
     app.wait(1.5);
     app.look(|s| {
         assert!(matches!(s.guide_stage(now()), Stage::Turn(_)));
-        assert_eq!(said(s).as_deref(), Some("Channel 100"), "it is silent");
+        assert_eq!(said(s), Some(first.clone()), "it is silent");
         s.set_option(handheld::VOICE, "Aloud");
         // The voice of the astronauts has channels of its own.
         s.choose_handheld_row(1);
@@ -457,9 +460,9 @@ fn the_pass_on_paper_and_without_a_cable(cx: &mut TestAppContext) {
     let (mut app, _radio) = at_home(cx, Device::Iphone);
     app.look(|s| {
         // Frequencies are of use with every radio.
-        s.take_handheld_kind("Yaesu FT-60R");
+        s.take_handheld_kind("Kenwood TH-D75E");
         let radio = s.chosen_handheld().unwrap();
-        assert!(!radio.is_known() && radio.kind() == "Yaesu FT-60R");
+        assert!(!radio.is_known() && radio.kind() == "Kenwood TH-D75E");
         s.plan_handheld(now());
         let sheet = s.handheld_sheet().unwrap();
         assert!(sheet.rows.len() >= 6, "both signals");
@@ -504,6 +507,7 @@ fn programs_radios_of_other_families(cx: &mut TestAppContext) {
         ("Icom IC-T70A", Family::IcT70, 299),
         ("QYT KT8900D", Family::Kt8900d, 199),
         ("Retevis RT95 VOX", Family::Rt95Vox, 200),
+        ("Yaesu FT-60R", Family::Ft60, 1000),
         ("Radtel RT-470", Family::Rt470, 256),
         ("TYT TH-UV88", Family::ThUv88, 200),
         ("Wouxun KG-UV9D Plus", Family::KgUv9d, 999),

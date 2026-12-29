@@ -9,7 +9,7 @@ use std::time::Duration;
 use crate::family::{Family, Speech};
 use crate::image::Image;
 use crate::port::Port;
-use crate::{at778, btech, ft4, icom, program, rh5pro, uv5r, uv17pro, uv88, uvk5, wouxun};
+use crate::{at778, btech, ft4, icom, program, rh5pro, uv5r, uv17pro, uv88, uvk5, wouxun, yaesu};
 
 /// How often it goes on after something went wrong while writing.
 const ATTEMPTS: usize = 3;
@@ -50,6 +50,7 @@ impl Link {
             Speech::Echoed(name) => Box::new(ft4::Talk::new(name)),
             Speech::Plain(names) => Box::new(at778::Talk::new(names)),
             Speech::Icom(how) => Box::new(icom::Talk::new(family, how)),
+            Speech::Copied(how) => Box::new(yaesu::Talk::new(how, family.facts().size)),
             Speech::Mobile(how) => Box::new(btech::Talk::new(family, how)),
             Speech::Wouxun(frames) => Box::new(wouxun::Talk::new(family, frames)),
             Speech::Words(words) => Box::new(program::Talk::new(family, words)),
@@ -203,7 +204,9 @@ impl Work {
                 family.model()
             ));
         }
-        self.tell("Connecting", 0, 1);
+        // Some only send when a key on them is pressed.
+        let hand = family.by_hand();
+        self.tell(hand.map_or("Connecting", |h| h.give), 0, 1);
         let mut link = Link::open(address, family)?;
         let image = link.read(|done, all| {
             self.tell("Reading", done, all);
@@ -256,7 +259,8 @@ impl Work {
             }
             let mut write = || {
                 for (number, address) in rows.iter().enumerate() {
-                    self.tell("Writing", number, rows.len());
+                    let hand = link.family.by_hand().filter(|_| number == 0);
+                    self.tell(hand.map_or("Writing", |h| h.take), number, rows.len());
                     link.radio
                         .write(&mut link.port, *address, wanted.row(*address))?;
                 }
@@ -280,7 +284,8 @@ impl Work {
     }
 
     fn again(&self, link: &mut Link, before: &Image) -> Result<Image, String> {
-        self.tell("Connecting again", 0, 1);
+        let hand = link.family.by_hand();
+        self.tell(hand.map_or("Connecting again", |h| h.give), 0, 1);
         link.greet_again()?;
         let image = link.read(|done, all| {
             self.tell("Reading again", done, all);
@@ -473,7 +478,8 @@ mod tests {
                     };
                     for fault in [Fault::Silent(1), Fault::Forgets(0), Fault::Refuses(1)] {
                         // These cannot be read again after they were written, so their word counts.
-                        let trusted = matches!(family.facts().speech, Speech::Icom(_));
+                        let speech = &family.facts().speech;
+                        let trusted = matches!(speech, Speech::Icom(_) | Speech::Copied(_));
                         if trusted && fault == Fault::Forgets(0) {
                             continue;
                         }

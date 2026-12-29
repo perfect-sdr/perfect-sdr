@@ -11,7 +11,7 @@ use crate::channel::{Channel, Tone};
 use crate::family::{Family, Speech};
 use crate::image::Image;
 use crate::program::{Hears, Words, YES};
-use crate::{at778, btech, ft4, icom, program, rh5pro, uv17pro, uv88, uvk5, wouxun};
+use crate::{at778, btech, ft4, icom, program, rh5pro, uv17pro, uv88, uvk5, wouxun, yaesu};
 
 /// What goes wrong, once.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -170,6 +170,16 @@ pub fn image_of(family: Family) -> Image {
             family.layout().write(&mut image.memory, number, None);
         }
     }
+    if let Speech::Copied(how) = &family.facts().speech {
+        let mut ident = how.model.to_vec();
+        ident.resize(yaesu::HEAD, 0);
+        image = Image::empty(family, ident.clone());
+        image.memory.fill(0);
+        image.put(0, &ident);
+        for number in family.numbers() {
+            family.layout().write(&mut image.memory, number, None);
+        }
+    }
     if let Speech::Icom(how) = &family.facts().speech {
         image = Image::empty(family, [&how.model[..], &[1, 0, 0, 0]].concat());
         image.memory.fill(0);
@@ -288,6 +298,7 @@ impl MadeUp {
                     Speech::Echoed(_) => serve_echoed(stream, &shared, true),
                     Speech::Plain(_) => serve_echoed(stream, &shared, false),
                     Speech::Icom(how) => serve_icom(stream, &shared, how),
+                    Speech::Copied(how) => serve_copied(stream, &shared, how),
                     Speech::Mobile(how) => serve_mobile(stream, &shared, how),
                     Speech::Wouxun(frames) => serve_wouxun(stream, &shared, frames),
                     Speech::Words(words) => serve_words(stream, &shared, words),
@@ -729,6 +740,74 @@ fn serve_icom(
                 stream.write_all(&answer(icom::TAKEN, &[u8::from(!is_whole)]))?;
             }
             _ => {}
+        }
+    }
+}
+
+/// A Yaesu in its copy mode, on a cable with one wire. Nobody presses its keys: it sends when the cable is plugged in,
+/// and once more a while after something went wrong, and it waits for a copy at all other times.
+fn serve_copied(
+    mut stream: TcpStream,
+    state: &Mutex<State>,
+    how: &yaesu::Copied,
+) -> std::io::Result<()> {
+    stream.set_nodelay(true)?;
+    let lock = || state.lock().unwrap_or_else(|e| e.into_inner());
+    let size = lock().image.family().facts().size;
+    // What comes is given back, as the one wire does it.
+    let take = |count: usize, stream: &mut TcpStream| {
+        let mut bytes = vec![0; count];
+        stream.read_exact(&mut bytes)?;
+        stream.write_all(&bytes)?;
+        std::io::Result::Ok(bytes)
+    };
+    let parts = || {
+        let rest = (yaesu::HEAD..size).step_by(how.block);
+        let rest = rest.map(|at| at..(at + how.block).min(size));
+        [0..yaesu::HEAD].into_iter().chain(rest)
+    };
+    let give = |stream: &mut TcpStream| {
+        if lock().fault == Some(Fault::Off) {
+            return Ok(());
+        }
+        for part in parts() {
+            let bytes = lock().image.bytes(part).to_vec();
+            stream.write_all(&bytes)?;
+            if take(1, stream)? != [ft4::YES] {
+                break;
+            }
+        }
+        std::io::Result::Ok(())
+    };
+    give(&mut stream)?;
+    loop {
+        let mut is_whole = true;
+        for part in parts() {
+            let bytes = take(part.len(), &mut stream)?;
+            if lock().fault == Some(Fault::Off) {
+                is_whole = false;
+                break;
+            }
+            let taken = match part.start {
+                0 if !bytes.starts_with(how.model) => Take::Refuses,
+                _ => take_row(&mut lock(), part.start, &bytes),
+            };
+            match taken {
+                Take::Keeps => stream.write_all(&[ft4::YES])?,
+                Take::Refuses => {
+                    stream.write_all(b"N")?;
+                    is_whole = false;
+                }
+                Take::GoesSilent => is_whole = false,
+            }
+            if !is_whole {
+                break;
+            }
+        }
+        if !is_whole {
+            // Longer than the program waits for an answer.
+            std::thread::sleep(std::time::Duration::from_millis(3200));
+            give(&mut stream)?;
         }
     }
 }

@@ -18,7 +18,7 @@
 //! cable. Most of the small ones talk in the same way, which is in `program.rs`, and have their channels in rows, which are
 //! described in a table for `table.rs`. A new model is then mostly a new table. The others have code of their own: `uv5r.rs`
 //! and `uv17pro.rs` for Baofeng, `uvk5.rs`, `uv88.rs`, `uvb5.rs`, `bft1.rs`, `wouxun.rs`, `rh5pro.rs`, `ft4.rs`,
-//! `icom.rs`, `btech.rs` and `at778.rs`.
+//! `icom.rs`, `btech.rs`, `at778.rs` and `yaesu.rs`.
 //!
 //! What is known about the protocols and memories comes from descriptions and from other programs. Only facts were taken,
 //! such as addresses, speeds and commands:
@@ -37,6 +37,7 @@
 //! - Icom IC-V80, IC-T70, IC-T10, IC-V86, IC-V82 and IC-U82: frames, addresses and bits from CHIRP
 //! - BTECH UV-2501, UV-25X2, QYT KT8900 and those built alike: first words, answers and addresses from CHIRP
 //! - AnyTone AT-778UV and those sold under other names: commands, what they say they are and addresses from CHIRP
+//! - Yaesu FT-60: the order in which it copies, addresses and bits from CHIRP
 //! - UV-K1 and the programs F4HWN and Dondji: the descriptions in github.com/ricktek954/newchirp and what CHIRP knows
 //!
 //! No code of CHIRP or NewChirp is in here, and none was translated.
@@ -76,6 +77,7 @@ mod uv88;
 mod uvb5;
 mod uvk5;
 mod wouxun;
+mod yaesu;
 
 pub use channel::{CODES, Channel, Power, TONES, Tone};
 pub use csv::{from_csv, to_csv};
@@ -84,3 +86,4 @@ pub use image::Image;
 pub use job::{Done, Job, Progress, Task};
 pub use port::{is_serial, serial_ports, usb_ports};
 pub use settings::Setting;
+pub use yaesu::Hand;

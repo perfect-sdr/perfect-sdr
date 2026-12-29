@@ -141,6 +141,9 @@ impl Station {
                     .when(wrong, |d| d.text_color(rgb(hue().transmit_text)))
                     .into_any_element(),
             );
+            if let Some(hint) = self.handheld_hint() {
+                content.push(remark(hint).into_any_element());
+            }
             if self.shows_backup() {
                 content.push(self.deed_line("Back to the radio", "Backup", cx, |s| {
                     let id = s.handheld.radio.clone().unwrap_or_default();
