@@ -428,6 +428,7 @@ These are also programmed over their cable, without another program:
 | Yaesu FT-4XR, FT-4XE, FT-4VR, FT-65R, FT-65E, FT-25R | 200 |
 | Yaesu FT-60R, FT-60E, VX-6R, VX-6E, VX-3R, VX-3E, and for cars FT-7800R, FT-7800E, FT-7900R, FT-7900E | 999 to 1000 |
 | Yaesu VX-7R, VX-5R | 220 to 450 |
+| For cars: Yaesu FT-8800R, FT-8800E, FT-8900R, FT-8900E | 799 to 1024 |
 | Yaesu VX-8R, VX-8E, VX-8DR, VX-8DE, VX-8GR, VX-8GE | 900 |
 | Icom IC-V80, IC-V80E, IC-V86, IC-V82, IC-U82, IC-T10, IC-T70A, IC-T70E | 200 to 300 |
 | For cars: BTECH UV-2501, UV-2501+220, UV-5001, UV-25X2, UV-25X4, UV-50X2, QYT KT8900, KT8900R, KT8900D, KT7900D, KT5800, KT980 Plus, KT-UV980, KT-WP12, KT-5000, WACCOM MINI-8900, Juentai JT-6188 Mini and Plus, Sainsonic GT-890, Zastone MP-300, Luiton LT-588UV, Jetstream JT2705M, Surecom S-KT8900D, Radioddity QB25, Anysecu WP-9900, and the handheld QYT KT-8R | 200 |
@@ -450,7 +451,7 @@ the radio on and press **Read**: its channels are listed, and a backup of everyt
 Handheld radios. Every radio has its own backups, and **Put back** makes it as it was then. If another radio of the list is on the
 cable than the chosen one, the app says so.
 
-The Yaesu FT-60, VX-3, VX-5, VX-6, VX-7, VX-8, FT-7800 and FT-7900 cannot be asked for their memory. They are put into their copy mode by hand, and the app says which key to press when. The VX radios show on their own display whether a copy arrived.
+The Yaesu FT-60, VX-3, VX-5, VX-6, VX-7, VX-8, FT-7800, FT-7900, FT-8800 and FT-8900 cannot be asked for their memory. They are put into their copy mode by hand, and the app says which key to press when. The VX radios show on their own display whether a copy arrived. The FT-8800 has 512 channels for each of its sides: those of the right side come after those of the left one, from 513 on, and which channels its scan passes stays as it is.
 
 - **Channels** are changed in a form: name, receive and send frequency, tones, power and bandwidth. **Write** saves another backup, writes
   only what is different and checks it. A radio with other channels than the one that was read is not touched.

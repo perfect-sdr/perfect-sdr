@@ -189,7 +189,7 @@ pub(crate) const FT7800: Facts = Facts {
 };
 
 /// Six digits in steps of 10 kHz, and two bits for what is between them.
-fn frequency(bytes: &[u8]) -> Option<u32> {
+pub(crate) fn frequency(bytes: &[u8]) -> Option<u32> {
     let digits = [
         bytes[0] & 0x0f,
         bytes[1] >> 4,
@@ -206,7 +206,7 @@ fn frequency(bytes: &[u8]) -> Option<u32> {
     Some(count * 10_000 + half + quarter).filter(|f| *f > 0)
 }
 
-fn frequency_bytes(frequency: u32) -> [u8; 3] {
+pub(crate) fn frequency_bytes(frequency: u32) -> [u8; 3] {
     let count = frequency / 10_000;
     let digit = |place: u32| (count / place % 10) as u8;
     let rest = frequency % 10_000;
