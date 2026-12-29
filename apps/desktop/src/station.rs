@@ -698,12 +698,14 @@ pub enum Screen {
     /// The rotator of the antenna.
     Rotator,
     Calendar,
+    /// What to say and when a contact counts.
+    Guide,
     /// Remote stations and what their owner looks after.
     Stations,
 }
 
 impl Screen {
-    pub const ALL: [Screen; 19] = [
+    pub const ALL: [Screen; 20] = [
         Screen::Receive,
         Screen::Scan,
         Screen::Satellites,
@@ -722,6 +724,7 @@ impl Screen {
         Screen::Rig,
         Screen::Rotator,
         Screen::Calendar,
+        Screen::Guide,
         Screen::Stations,
     ];
 
@@ -745,6 +748,7 @@ impl Screen {
             Screen::Rig => "Transceiver",
             Screen::Rotator => "Rotator",
             Screen::Calendar => "Calendar",
+            Screen::Guide => crate::contact_guide::TITLE,
             Screen::Stations => "Stations",
         }
     }
@@ -1110,6 +1114,7 @@ pub struct Station {
     /// Which shortwave stations send when, see `broadcast.rs`.
     pub broadcasts: Broadcasts,
     pub calendar: crate::calendar::Calendar,
+    pub contact_guide: crate::contact_guide::Guide,
     pub lock: crate::lock::Lock,
     /// Position of the followed satellite in [`SATELLITES`], and whether it was in view a moment ago.
     pub tracked: usize,
@@ -1641,6 +1646,7 @@ impl Station {
             cluster: Cluster::default(),
             broadcasts: Broadcasts::new(),
             calendar: Default::default(),
+            contact_guide: Default::default(),
             lock: Default::default(),
             tracked: 0,
             was_up: true,

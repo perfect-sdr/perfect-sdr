@@ -17,6 +17,7 @@ mod awards;
 pub mod beside;
 mod calendar;
 mod card_editor;
+mod contact_guide;
 mod countries;
 mod desk;
 mod desk_screens;
@@ -108,7 +109,7 @@ fn entry_height_on_desk(room: f32, entries: usize, callsign: bool) -> f32 {
     if callsign {
         rest += CALLSIGN_HEIGHT + ENTRY_GAP;
     }
-    ((room - rest) / entries).floor().clamp(30.0, 56.0)
+    ((room - rest) / entries).floor().clamp(29.0, 56.0)
 }
 
 /// Height of the line above each screen.
@@ -674,6 +675,7 @@ impl Station {
             (None, Screen::Rig) => self.rig_page(cx),
             (None, Screen::Rotator) => self.rotator_page(cx),
             (None, Screen::Calendar) => self.calendar_page(cx),
+            (None, Screen::Guide) => self.contact_guide_page(cx),
             (None, Screen::Stations) => self.stations_page(cx),
         };
         let caution = self.caution(cx);
@@ -790,6 +792,7 @@ impl Station {
                 None => page == Some(Page::Recordings),
             };
             entry(label, picture, on).on_click(Self::act(cx, move |s| match screen {
+                Some(Screen::Guide) => s.open_contact_guide(),
                 Some(screen) => {
                     s.show(screen);
                     if screen == Screen::Satellites {
@@ -978,6 +981,7 @@ impl Station {
                     "Transceiver" => "Transceiver tab",
                     "Rotator" => "Rotator tab",
                     "Calendar" => "Calendar tab",
+                    crate::contact_guide::TITLE => "Contact guide tab",
                     "Stations" => crate::manage::PAGE,
                     _ => return None,
                 };

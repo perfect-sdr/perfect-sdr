@@ -432,7 +432,10 @@ impl Station {
                 "Screen",
                 "",
                 Kind::Do,
-                move |s| s.show(screen),
+                move |s| match screen {
+                    Screen::Guide => s.open_contact_guide(),
+                    screen => s.show(screen),
+                },
             ));
         }
 

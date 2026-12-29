@@ -538,6 +538,13 @@ page = "features/calendar"
 
 [[feature]]
 group = "Programs"
+name = "What to say in each kind of contact"
+proven = false
+about = "The rules come from the official sources. Not yet used beside real contacts."
+at = ["Contact guide"]
+
+[[feature]]
+group = "Programs"
 name = "Program lock"
 proven = false
 about = "Only tried by automatic tests."

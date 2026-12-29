@@ -88,6 +88,7 @@ const ICONS: &[(&str, &str)] = &[
     ("win", "M4 18c3 0 4-12 8-12s5 12 8 12"),
     ("power", "M12 4v8M7.5 7a7 7 0 1 0 9 0"),
     ("clock", "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16M12 8v4l3 2"),
+    ("guide", "M4 5h16v11h-8l-5 4v-4H4zM8 9h8M8 12h5"),
     ("plan", "M4 9h6v6H4zM10 9h4v6h-4zM14 9h6v6h-6zM4 19h16"),
     ("nav", "M3 9h18v6H3zM8 9v6M16 9v6"),
     ("scale", "M8 4h5v16H8zM16 6h3M16 10h3M16 14h3M16 18h3"),

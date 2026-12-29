@@ -9,6 +9,7 @@ mod awards;
 mod bands;
 mod broadcasts;
 mod calendar;
+mod contact_guide;
 mod countries;
 mod handheld;
 mod keys;
@@ -144,6 +145,7 @@ const TOOLS: &[Tool] = &[
     keys::KEYS_TOOL,
     keys::KNOBS_TOOL,
     calendar::TOOL,
+    contact_guide::TOOL,
     lock::TOOL,
     online_logs::TOOL,
     log_commands::CONTEST_TOOL,
@@ -2522,6 +2524,7 @@ impl Station {
             "keys" => return self.keys_command(given),
             "knobs" => return self.knobs_command(given),
             "calendar" => return self.calendar_command(given),
+            "contact_guide" => return self.contact_guide_command(given),
             "lock" => return self.lock_command(given),
             "transmit" => return self.transmit_command(given),
             "setup" => {

@@ -144,6 +144,14 @@ pub const MODULES: &[Module] = &[
         help: "Shows Calendar in the menu: your appointments with reminders, and what the app does when their time comes.",
     },
     Module {
+        name: "Contact guide",
+        switch: "Contact guide module",
+        picture: "guide",
+        screen: Some(Screen::Guide),
+        about: "What to say, and when it counts",
+        help: "Shows Contact guide in the menu: what to say and wait for in each kind of contact, and when it counts.",
+    },
+    Module {
         name: "Recordings",
         switch: "Recordings module",
         picture: "folder",
@@ -216,6 +224,7 @@ pub const GROUPS: &[Group] = &[
             "Propagation",
             "Handhelds",
             "Calendar",
+            "Contact guide",
             "Transceiver",
             "Rotator",
             "Stations",

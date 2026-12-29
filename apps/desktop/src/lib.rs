@@ -29,6 +29,7 @@ mod clock_check;
 mod cluster;
 mod commands;
 mod config;
+mod contact_guide;
 mod controls;
 mod correct;
 mod country_data;

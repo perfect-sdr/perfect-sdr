@@ -243,6 +243,7 @@ const MENUS: [(&str, &[Line]); 9] = [
             Line::Screen(Screen::Rotator, "cmd-shift-a"),
             Line::Screen(Screen::Calendar, "cmd-y"),
             Line::Screen(Screen::Stations, ""),
+            Line::Screen(Screen::Guide, ""),
             Gap,
             Switch("Controls", "Controls"),
             Switch("Log beside the waterfall", "Log part"),
@@ -286,6 +287,7 @@ const MENUS: [(&str, &[Line]); 9] = [
             InWindow("Search for a function", "cmd-k", |s, _, cx| {
                 s.open_search(cx)
             }),
+            Do("What to say in a contact", "", Station::open_contact_guide),
             Do("Keyboard", "", |s| s.open_settings("Keyboard")),
             Switch("Show info buttons", "Show info buttons"),
             Gap,

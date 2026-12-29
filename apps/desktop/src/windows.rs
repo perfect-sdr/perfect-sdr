@@ -83,13 +83,16 @@ pub enum Module {
     BandMap(usize),
     /// Which shortwave stations send when.
     Schedule,
+    /// What to say and when a contact counts.
+    Guide,
     /// One more satellite, by its number. The followed one is in the parts above.
     Satellite(u64),
 }
 
 impl Module {
     /// All but the radios and the satellites.
-    const BOXES: [Module; 30] = [
+    const BOXES: [Module; 31] = [
+        Module::Guide,
         Module::Schedule,
         Module::DigitalText,
         Module::DigitalMacros,
@@ -206,6 +209,7 @@ impl Module {
             Module::BandMap(_) => "Band map",
             Module::Satellite(_) => "Satellite",
             Module::Schedule => crate::broadcast::TITLE,
+            Module::Guide => crate::contact_guide::TITLE,
         }
     }
 
@@ -240,6 +244,7 @@ impl Module {
             Module::DigitalContact => "log",
             Module::BandMap(_) => "scale",
             Module::Schedule => "listen",
+            Module::Guide => "guide",
         }
     }
 
@@ -278,6 +283,7 @@ impl Module {
             | Screen::Rotator
             | Screen::Calendar
             | Screen::Stations => &[],
+            Screen::Guide => &[Module::Guide],
             Screen::Spots => &[Module::Spots, Module::BandMap(0)],
         }
     }
@@ -329,6 +335,7 @@ impl Module {
             Module::BandMap(_) => (300.0, 860.0),
             Module::Satellite(_) => (720.0, 580.0),
             Module::Schedule => (1320.0, 720.0),
+            Module::Guide => (1060.0, 860.0),
         }
     }
 
@@ -926,6 +933,10 @@ impl Station {
                 None => dim("No orbit data yet").into_any_element(),
             },
             Module::Schedule => self.broadcast_part(cx).into_any_element(),
+            Module::Guide => {
+                let width = self.window.0;
+                self.contact_guide_view(width, cx).into_any_element()
+            }
         }
     }
 
@@ -960,9 +971,18 @@ impl Station {
                 .on_click(|_, window, _| window.toggle_fullscreen()),
             )
             .child(
-                button("back", "Put back", false)
-                    .h(px(23.0))
-                    .on_click(Self::act(cx, move |s| s.put_back(module))),
+                // The guide is only left beside the others, it is missing nowhere.
+                button(
+                    "back",
+                    if module == Module::Guide {
+                        "Close"
+                    } else {
+                        "Put back"
+                    },
+                    false,
+                )
+                .h(px(23.0))
+                .on_click(Self::act(cx, move |s| s.put_back(module))),
             )
     }
 

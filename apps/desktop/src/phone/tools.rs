@@ -194,6 +194,10 @@ impl Station {
         if let Some(plan) = screen(Screen::Calendar, "cal", "Calendar", about, cx) {
             content.extend([caption("Appointments").into_any_element(), plan]);
         }
+        let about = "What to say, and when it counts";
+        if let Some(guide) = screen(Screen::Guide, "guide", "Contact guide", about, cx) {
+            content.extend([caption("For beginners").into_any_element(), guide]);
+        }
         let test = "Nothing goes on the air";
         if let Some(test) = screen(Screen::Transmit, "tx", "Test transmitter", test, cx) {
             content.extend([caption("Transmit").into_any_element(), test]);

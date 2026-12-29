@@ -28,6 +28,7 @@ mod air_forecast;
 mod air_sun;
 mod awards;
 mod calendar;
+mod contact_guide;
 mod countries;
 mod digital;
 mod ft8;
@@ -574,6 +575,7 @@ impl Station {
                 Screen::Rig => self.rig_phone(cx),
                 Screen::Rotator => self.rotator_phone(area, cx),
                 Screen::Calendar => self.calendar_phone(cx),
+                Screen::Guide => self.contact_guide_phone(area, cx),
                 Screen::Stations => self.stations_phone(cx),
             },
             Page::Satellite => self.satellite_page(area, cx),

@@ -12,6 +12,7 @@ mod broadcast;
 mod calendar;
 mod cards;
 mod clock;
+mod contact_guide;
 mod countries;
 mod digital;
 mod digital_screen;
