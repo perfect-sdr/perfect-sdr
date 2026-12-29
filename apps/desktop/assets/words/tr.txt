@@ -11839,3 +11839,7 @@
 "The radio is locked with a password. Take it off with the program of its maker" = "Telsiz parolayla kilitli. Parolayı üreticisinin programıyla kaldır"
 "This is another radio than the one that was chosen" = "Bu, seçilen telsiz değil, başka bir telsiz"
 "The radio does not say which version it is" = "Telsiz hangi sürüm olduğunu söylemiyor"
+"The memory of this radio has an order that is not known here yet" = "Bu telsizin belleği burada henüz bilinmeyen bir düzende"
+"The radio answers with something that makes no sense" = "Telsiz anlamsız bir şeyle yanıt veriyor"
+"The radio did not come back after it restarted" = "Telsiz yeniden başladıktan sonra geri gelmedi"
+"The radio is locked with a password. Take it off on the radio itself" = "Telsiz parolayla kilitli. Parolayı telsizin kendisinden kaldır"

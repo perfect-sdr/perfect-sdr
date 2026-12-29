@@ -274,6 +274,7 @@ impl Image {
         match facts.speech {
             // These want everything, as their maker writes it.
             Speech::Seeded(_)
+            | Speech::Shifted
             | Speech::Echoed(_)
             | Speech::Plain(_)
             | Speech::Tyt(_)
@@ -936,6 +937,7 @@ mod tests {
                 let whole = matches!(
                     facts.speech,
                     Speech::Seeded(_)
+                        | Speech::Shifted
                         | Speech::Echoed(_)
                         | Speech::Plain(_)
                         | Speech::Tyt(_)

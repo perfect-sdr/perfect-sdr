@@ -11,8 +11,8 @@ use crate::image::Image;
 use crate::port::Port;
 use crate::{
     alinco, at778, bcm220, bj9900, btech, d9000, dr735, ft4, ft2800, ha1, icom, kenwood, leixen,
-    lt725, m6, program, rh5pro, th9800, thd74, thk20, tk11, uv5r, uv17, uv17pro, uv88, uvk5, v6,
-    wouxun, yaesu,
+    lt725, m6, program, rh5pro, th9800, thd74, thk20, tk11, uv5r, uv17, uv17pro, uv88, uvk5,
+    uvl15w, v6, wouxun, yaesu,
 };
 
 /// How often it goes on after something went wrong while writing.
@@ -64,6 +64,7 @@ impl Link {
             Speech::Asked(how) => Box::new(alinco::Talk::new(how)),
             Speech::Luiton(name) => Box::new(lt725::Talk::new(name)),
             Speech::Paged => Box::new(v6::Talk::new()),
+            Speech::Shifted => Box::new(uvl15w::Talk::new()),
             Speech::Parted(kind) => Box::new(ha1::Talk::new(kind)),
             Speech::Bracketed => Box::new(d9000::Talk::new()),
             Speech::Unasked => Box::new(bj9900::Talk),

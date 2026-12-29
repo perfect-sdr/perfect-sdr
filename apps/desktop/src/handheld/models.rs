@@ -321,6 +321,7 @@ const PROGRAMMED: &[(Family, &[&str])] = &[
     (Family::Uv50x3, &["BTECH UV-50X3"]),
     (Family::Rt98, &["Retevis RT98", "AnyTone AT-779UV"]),
     (Family::Ha1uv, &["Retevis HA1UV"]),
+    (Family::Uvl15w, &["TYT UVL-15W"]),
     (Family::Ha2, &["Retevis HA2", "Ailunce HA2"]),
     (
         Family::Uv58Plus,
@@ -808,6 +809,7 @@ const MODELS: &[(Look, &[&str])] = &[
             "Retevis RA85",
             "Retevis RA685",
             "Retevis HA1UV",
+            "TYT UVL-15W",
             "Retevis HA2",
             "Ailunce HA2",
             "Abbree AR-F5",

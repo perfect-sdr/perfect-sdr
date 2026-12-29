@@ -14,7 +14,7 @@ use crate::program::{Hears, Words, YES};
 use crate::{
     alinco, at778, at5888, bcm220, bj9900, btech, d9000, dr735, ft4, ft2800, ha1, icom, kenwood,
     kenwood_old, leixen, lt725, m6, program, rh5pro, th9800, thd74, thk20, tk11, tk280, tk3140,
-    uv17, uv17pro, uv88, uvk5, v6, wouxun, yaesu,
+    uv17, uv17pro, uv88, uvk5, uvl15w, v6, wouxun, yaesu,
 };
 
 /// What goes wrong, once.
@@ -238,6 +238,12 @@ pub fn image_of(family: Family) -> Image {
         image = Image::empty(family, b"HRK-2820H".to_vec());
         image.memory.fill(0);
     }
+    if let Speech::Shifted = &family.facts().speech {
+        image = Image::empty(family, uvl15w::NAME.to_vec());
+        uvl15w::emptied(&mut image.memory);
+        add_channels(&mut image);
+        return image;
+    }
     if let Speech::Paged = &family.facts().speech {
         image = Image::empty(family, v6::HELLO.to_vec());
     }
@@ -434,6 +440,7 @@ impl MadeUp {
                     Speech::Asked(how) => serve_asked(stream, &shared, how),
                     Speech::Luiton(_) => serve_luiton(stream, &shared),
                     Speech::Paged => serve_paged(stream, &shared),
+                    Speech::Shifted => serve_shifted(stream, &shared),
                     Speech::Parted(kind) => serve_parted(stream, &shared, kind),
                     Speech::Bracketed => serve_bracketed(stream, &shared),
                     Speech::Unasked => serve_unasked(stream, &shared),
@@ -1389,6 +1396,82 @@ fn serve_parted(
                 }
             }
             _ => continue,
+        };
+        stream.write_all(&answer)?;
+    }
+}
+
+/// A TYT UVL-15W, which is opened to be read or to be written.
+fn serve_shifted(mut stream: TcpStream, state: &Mutex<State>) -> std::io::Result<()> {
+    stream.set_nodelay(true)?;
+    let lock = || state.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut reads, mut writes, mut is_silent) = (false, false, false);
+    loop {
+        let mut byte = [0];
+        let mut frame = Vec::new();
+        while byte[0] != uvl15w::ENDS {
+            stream.read_exact(&mut byte)?;
+            frame.push(byte[0]);
+        }
+        let begins = frame.iter().position(|b| *b != 0xfe).unwrap_or(0);
+        let frame = &frame[begins..frame.len() - 1];
+        if lock().fault == Some(Fault::Off) {
+            continue;
+        }
+        let said = frame.strip_prefix(&uvl15w::BEGINS[2..]);
+        let said = said.and_then(|f| f.split_first());
+        let Some((kind, brought)) = said.and_then(|(k, rest)| Some((*k, uvl15w::brought(rest)?)))
+        else {
+            stream.write_all(&uvl15w::answer(uvl15w::WRONG, b"Lrc Error"))?;
+            continue;
+        };
+        if kind == uvl15w::ASKS {
+            is_silent = false;
+        }
+        if is_silent {
+            continue;
+        }
+        let place = |head: &[u8]| {
+            let at = u32::from_be_bytes([head[0], head[1], head[2], head[3]]) as usize;
+            let count = usize::from(head[4]) << 8 | usize::from(head[5]);
+            (at - uvl15w::FIRST, count)
+        };
+        let answer = match kind {
+            uvl15w::ASKS => {
+                let mut says = uvl15w::NAME.to_vec();
+                says.resize(12, 0);
+                says.extend(b"V3.09.21");
+                uvl15w::answer(uvl15w::SAYS, &says)
+            }
+            uvl15w::READING => {
+                (reads, writes) = (true, false);
+                uvl15w::answer(kind, uvl15w::READS)
+            }
+            uvl15w::WRITING => {
+                (reads, writes) = (false, true);
+                uvl15w::answer(kind, uvl15w::WRITES)
+            }
+            uvl15w::DONE => {
+                (reads, writes) = (false, false);
+                uvl15w::answer(kind, b"OK")
+            }
+            uvl15w::WANTS if reads => {
+                let (at, count) = place(&brought);
+                let piece = lock().image.bytes(at..at + count).to_vec();
+                uvl15w::answer(uvl15w::BRINGS, &[&brought[..6], &piece[..]].concat())
+            }
+            uvl15w::BRINGS if writes => {
+                let (at, _) = place(&brought);
+                match take_row(&mut lock(), at, &brought[6..]) {
+                    Take::Keeps => uvl15w::answer(kind, &[uvl15w::TOOK, &brought[..6]].concat()),
+                    Take::Refuses => uvl15w::answer(uvl15w::WRONG, b"Write Error"),
+                    Take::GoesSilent => {
+                        is_silent = true;
+                        continue;
+                    }
+                }
+            }
+            _ => uvl15w::answer(uvl15w::WRONG, b"Not Ready"),
         };
         stream.write_all(&answer)?;
     }

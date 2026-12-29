@@ -137,6 +137,7 @@ mod uv88;
 mod uvb5;
 mod uvf8d;
 mod uvk5;
+mod uvl15w;
 mod v6;
 mod v8plus;
 mod vx;

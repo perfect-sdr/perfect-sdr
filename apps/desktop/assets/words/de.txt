@@ -11839,3 +11839,7 @@
 "The radio is locked with a password. Take it off with the program of its maker" = "Das Gerät ist mit einem Passwort gesperrt. Entferne es mit dem Programm des Herstellers"
 "This is another radio than the one that was chosen" = "Das ist ein anderes Gerät als das gewählte"
 "The radio does not say which version it is" = "Das Gerät sagt nicht, welche Version es hat"
+"The memory of this radio has an order that is not known here yet" = "Der Speicher dieses Geräts hat eine Ordnung, die hier noch nicht bekannt ist"
+"The radio answers with something that makes no sense" = "Das Gerät antwortet mit etwas, das keinen Sinn ergibt"
+"The radio did not come back after it restarted" = "Das Gerät hat sich nach dem Neustart nicht wieder gemeldet"
+"The radio is locked with a password. Take it off on the radio itself" = "Das Gerät ist mit einem Passwort gesperrt. Entferne es am Gerät selbst"

@@ -487,6 +487,7 @@ These are also programmed over their cable, without another program:
 | For cars: BTECH UV-50X3 | 2 x 500 |
 | For cars: Retevis RT98, AnyTone AT-779UV | 199 |
 | Retevis HA1UV, HA2, Ailunce HA2 | 1024 |
+| TYT UVL-15W | 1000 |
 | Ruyage UV58 Plus, Radtel RT-890, Iradio UV-5118 Plus | 999 |
 | Abbree AR-518, Iradio UV-5118, Hiroyasu UV-5118, Socotran UV-5118, Jianpai FT-UV78, Radtel RT-850, Ruyage UV58 | 128 |
 | Quansheng UV-K1 and UV-K5 V3 with the program F4HWN 6.3 or 7.0, or Dondji | 1024 |
