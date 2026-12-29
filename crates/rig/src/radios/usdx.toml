@@ -6,10 +6,20 @@ ready = false
 # 115200 from firmware 2.00t on, 38400 before. RTS keys Morse code, so it stays off.
 baud = [115200, 38400, 9600]
 dtr = true
-without = ["squelch", "mic", "nr", "nb", "notch", "vox", "compressor", "preamp", "att", "lock", "power_out", "s", "rf", "af", "power", "speed", "split", "b", "vfo", "rit", "xit", "rit_clear", "morse"]
+# It leaves out whether it transmits when it tells its state, so it is not asked for that.
+without = ["ptt", "squelch", "mic", "nr", "nb", "notch", "vox", "compressor", "preamp", "att", "lock", "power_out", "s", "rf", "af", "power", "speed", "split", "b", "vfo", "rit", "xit", "rit_clear", "morse"]
+only_these_modes = true
+
+[modes]
+LSB = "1"
+USB = "2"
+CW = "3"
+FM = "4"
+AM = "5"
 
 [item.ptt]
 on = "TX0;"
+off = "RX;"
 
 # From firmware 2.00u on, as https://dl2man.de/5-trusdx-details/ describes it. The page says 7825 samples a second. Others
 # have measured 7812.5, and 6250 with a crystal of 16 MHz. The loudspeaker of the radio stays on, UA2 would mute it.
@@ -18,7 +28,8 @@ on = "UA1;"
 off = "UA0;"
 begins = "US"
 rates = [7812.5, 6250]
-# The page leaves open whether US has to come first here too. If not, these are two samples that nobody hears.
+# US announces sound, also after a command. The page does not say it for this direction in particular. If it is not needed
+# here, these are two samples that nobody hears.
 key = ";TX0;US"
 release = ";RX;"
 send_rate = 11520

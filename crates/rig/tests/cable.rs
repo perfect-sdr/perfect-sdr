@@ -147,6 +147,9 @@ fn it_transmits_what_it_is_given() {
     // Its own microphone needs the sound of the cable to be off.
     rig.key(true, false).unwrap();
     wait(&rig, |s| s.keyed);
+    // It stays off until the end, or the microphone would be cut off.
+    listen(&rig, &cable, Duration::from_millis(1_500));
+    assert!(rig.status().sending);
     {
         let radio = radio.lock().unwrap();
         let last = |what: &str| radio.told.iter().rposition(|t| t == what);

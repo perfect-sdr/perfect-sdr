@@ -133,7 +133,9 @@ impl Cable {
             return Some("The transceiver is not connected".into());
         }
         let is_wanted = inner.listeners + inner.senders > 0;
-        let is_silent = is_wanted && inner.last.is_some_and(|l| l.elapsed() > PATIENCE);
+        // Once it has sent some, it is only silent while somebody presses its own key.
+        let is_silent =
+            is_wanted && !inner.proven && inner.last.is_some_and(|l| l.elapsed() > PATIENCE);
         (is_silent || inner.silent).then(|| "The transceiver sends no sound over its cable. Its firmware may be too old for that".into())
     }
 
@@ -288,6 +290,10 @@ impl Split {
                 self.in_sound = self.length == begins.len();
                 continue;
             }
+            // Sound that goes on after a command begins with a semicolon of its own.
+            if self.length == 0 && *first == END {
+                continue;
+            }
             // It was only the beginning of something else.
             text.append(&mut self.begun);
             text.push(*first);
@@ -356,7 +362,7 @@ mod tests {
 
     #[test]
     fn answers_and_sound_are_told_apart() {
-        let all = b"ID020;US\x80\x81US\x82;FA00007100000;US\x90;?;UB;U;";
+        let all = b"ID020;US\x80\x81US\x82;FA00007100000;;US\x90;?;UB;U;";
         // However the bytes are cut into pieces.
         for size in 1..all.len() {
             let (mut split, cable) = split();

@@ -87,8 +87,8 @@ fn talk(mut stream: TcpStream, radio: &Shared) {
                 "FA" => format!("FA{frequency:011};"),
                 "MD" => format!("MD{mode};"),
                 "IF" => {
-                    let keyed = u8::from(keyed);
-                    format!("IF{frequency:011}     +0000000000{keyed}{mode}000000 ;")
+                    // Only the frequency and the mode are true, whether it transmits is not told.
+                    format!("IF{frequency:011}     +00000000000{mode}000000 ;")
                 }
                 "TX0" => {
                     (keyed, takes) = (true, sounds);
@@ -106,6 +106,7 @@ fn talk(mut stream: TcpStream, radio: &Shared) {
                 }
                 "UA0" | "UA1" | "UA2" if !is_old => {
                     sounds = text != "UA0";
+                    takes = keyed && sounds;
                     (since, given) = (Instant::now(), 0);
                     String::new()
                 }
@@ -128,7 +129,7 @@ fn talk(mut stream: TcpStream, radio: &Shared) {
         }
         if sounds && !keyed {
             if !is_open {
-                out.extend(b"US");
+                out.extend(b";US");
                 is_open = true;
             }
             let due = (since.elapsed().as_secs_f64() * RECEIVES) as usize;
