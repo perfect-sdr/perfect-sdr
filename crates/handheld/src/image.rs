@@ -128,6 +128,9 @@ impl Image {
         if old.as_ref() == channel {
             return Ok(());
         }
+        if channel.is_none() && self.family.layout().keeps(number) {
+            return Err("The radio always keeps this channel. Change it instead".into());
+        }
         if let Some(channel) = channel {
             channel.check(self.family)?;
             self.family.layout().takes(number, channel)?;
@@ -736,6 +739,13 @@ mod tests {
             };
             // And a few have no codes at all.
             let has_codes = family.layout().knows(Tone::Dcs(23, false));
+            // And one only has a tone that it sends.
+            let waits = Channel {
+                send_tone: Tone::Ctcss(885),
+                receive_tone: Tone::Ctcss(885),
+                ..first.clone()
+            };
+            let waits = has_codes || family.layout().fits(&waits).is_ok();
             let plain = |channel: &Channel| {
                 let tone = |tone: Tone| match tone {
                     Tone::Dcs(..) if !has_codes => Tone::Ctcss(885),
@@ -743,7 +753,10 @@ mod tests {
                 };
                 Channel {
                     send_tone: tone(channel.send_tone),
-                    receive_tone: tone(channel.receive_tone),
+                    receive_tone: match waits {
+                        true => tone(channel.receive_tone),
+                        false => Tone::None,
+                    },
                     ..channel.clone()
                 }
             };

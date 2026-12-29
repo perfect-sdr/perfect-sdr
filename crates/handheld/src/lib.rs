@@ -65,6 +65,7 @@ mod ft2800;
 mod ft2900;
 mod ft4;
 mod ft50;
+mod ft8100;
 mod ft8800;
 mod ft90;
 mod h777v4;
