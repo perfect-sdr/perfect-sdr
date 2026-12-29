@@ -37,6 +37,8 @@ pub(crate) enum Parts {
     /// Eight bytes that say what it is, and then the memory in frames of 32 bytes, each with its number and a sum.
     /// A file only has the memory.
     Framed,
+    /// Pieces of these lengths, each with its number before it and its sum behind it, and each answered.
+    Numbered(&'static [usize]),
 }
 
 /// What a person does on a radio that cannot be asked.
@@ -508,6 +510,9 @@ pub(crate) const OFFER: Duration = Duration::from_millis(1500);
 const BETWEEN: Duration = Duration::from_millis(2);
 /// So long a byte that the cable gives back may take.
 const BACK: Duration = Duration::from_millis(300);
+/// So long a radio may take that keeps a numbered piece before it answers, and the pause before the next one.
+const SLOW: Duration = Duration::from_secs(5);
+const BEFORE: Duration = Duration::from_millis(400);
 /// The pause between pieces that the radio does not answer.
 const BREATH: Duration = Duration::from_millis(30);
 pub(crate) const OTHER: &str = "Another radio than the chosen kind is sending. Choose its kind and read it again. Nothing was written";
@@ -547,6 +552,13 @@ impl Copied {
                 let rest = (HEAD..size).step_by(block);
                 let rest = rest.map(|at| ((at + block).min(size), true));
                 [(HEAD, true)].into_iter().chain(rest).collect()
+            }
+            Parts::Numbered(lengths) => {
+                let ends = lengths.iter().scan(0, |at, length| {
+                    *at += length;
+                    Some((*at, true))
+                });
+                ends.collect()
             }
             Parts::Framed => {
                 let ends = (0..size).step_by(crate::ft2800::BLOCK);
@@ -595,7 +607,7 @@ impl Talk {
             size: before + size + behind,
             pieces: how.pieces(size),
             // The cable of these has one wire.
-            echoes: matches!(how.parts, Parts::Each(_)).then_some(true),
+            echoes: matches!(how.parts, Parts::Each(_) | Parts::Numbered(_)).then_some(true),
             memory: Vec::new(),
             wanted: Vec::new(),
             gone: 0,
@@ -650,11 +662,45 @@ impl Talk {
         Ok(Some(bytes))
     }
 
+    fn is_numbered(&self) -> bool {
+        matches!(self.how.parts, Parts::Numbered(_))
+    }
+
+    /// A piece as it goes over the cable.
+    fn packed(&self, at: usize, piece: &[u8]) -> Vec<u8> {
+        if !self.is_numbered() {
+            return piece.to_vec();
+        }
+        let number = self.pieces.iter().take_while(|p| p.0 <= at).count();
+        let sum = piece.iter().fold(0u8, |sum, b| sum.wrapping_add(*b));
+        [&[number as u8][..], piece, &[sum]].concat()
+    }
+
+    /// The piece that begins here and ends there, taken out of what comes over the cable.
+    fn unpacked(&mut self, port: &mut Port, at: usize, until: usize) -> Result<Vec<u8>, String> {
+        let silent = || format!("The radio went silent at {at:04X}");
+        if !self.is_numbered() {
+            return self.hear(port, until - at)?.ok_or_else(silent);
+        }
+        let packed = port.bytes(until - at + 2, SLOW)?.ok_or_else(silent)?;
+        let piece = &packed[1..packed.len() - 1];
+        if packed != self.packed(at, piece) {
+            return Err("What the radio sent did not arrive whole. Read it again".into());
+        }
+        Ok(piece.to_vec())
+    }
+
+    /// How long it may take to answer a piece.
+    fn patience(&self) -> Duration {
+        if self.is_numbered() { SLOW } else { PATIENCE }
+    }
+
     /// The first bytes go again and again until it waits for them.
     fn offer(&self, port: &mut Port, first: &[u8]) -> Result<(), String> {
         for _ in 0..OFFERS {
             self.say(port, first)?;
-            match port.byte(OFFER)? {
+            let patience = if self.is_numbered() { SLOW } else { OFFER };
+            match port.byte(patience)? {
                 Some(YES) => return Ok(()),
                 Some(_) => break,
                 None => {}
@@ -690,6 +736,10 @@ impl Radio for Talk {
             let first = heard.len().saturating_sub(head);
             if heard.len() >= head && heard[first..].starts_with(model) {
                 self.memory = heard.split_off(first);
+                if self.is_numbered() {
+                    // The sum of the first piece.
+                    port.byte(PATIENCE)?;
+                }
                 break;
             }
             if heard.len() > 4 * head {
@@ -697,7 +747,7 @@ impl Radio for Talk {
             }
         }
         self.say(port, &[YES])?;
-        Ok(self.memory[..HEAD].to_vec())
+        Ok(self.memory[..HEAD.min(self.memory.len())].to_vec())
     }
 
     fn piece(&mut self, port: &mut Port, address: usize, count: usize) -> Result<Vec<u8>, String> {
@@ -713,16 +763,14 @@ impl Radio for Talk {
         while self.memory.len() < until {
             let at = self.memory.len();
             let (until, is_answered) = self.piece_at(at);
-            let Some(block) = self.hear(port, until - at)? else {
-                return Err(format!("The radio went silent at {at:04X}"));
-            };
+            let block = self.unpacked(port, at, until)?;
             self.memory.extend(block);
             if is_answered {
                 self.rest(port);
                 self.say(port, &[YES])?;
             }
         }
-        if self.memory.len() == self.size {
+        if self.memory.len() == self.size && !self.is_numbered() {
             let sum = self.memory[..self.size - 1].iter();
             let sum = sum.fold(0u8, |sum, b| sum.wrapping_add(*b));
             if sum != self.memory[self.size - 1] {
@@ -755,15 +803,18 @@ impl Radio for Talk {
             if next > behind {
                 break;
             }
-            let piece = &self.wanted[self.gone..next];
+            let piece = &self.packed(self.gone, &self.wanted[self.gone..next]);
             if self.gone == 0 {
                 self.offer(port, piece)?;
             } else {
                 self.rest(port);
+                if self.is_numbered() && !cfg!(test) {
+                    port.rest(BEFORE);
+                }
                 self.say(port, piece)?;
                 if !is_answered {
                     port.rest(if cfg!(test) { Duration::ZERO } else { BREATH });
-                } else if port.byte(PATIENCE)? != Some(YES) {
+                } else if port.byte(self.patience())? != Some(YES) {
                     return Err(format!(
                         "The radio did not take what was written at {:04X}",
                         self.gone

@@ -192,7 +192,10 @@ pub fn image_of(family: Family) -> Image {
     }
     if let Speech::Copied(how) = &family.facts().speech {
         let mut ident = how.model.to_vec();
-        ident.resize(yaesu::HEAD, 0);
+        // One says in two bytes what it is.
+        if !matches!(how.parts, yaesu::Parts::Numbered(_)) {
+            ident.resize(yaesu::HEAD, 0);
+        }
         image = Image::empty(family, ident.clone());
         image.memory.fill(0);
         if !how.is_apart() {
@@ -1207,6 +1210,15 @@ fn serve_copied(
         }
         all
     };
+    let is_numbered = matches!(how.parts, yaesu::Parts::Numbered(_));
+    // A piece as it goes over the cable.
+    let packed = |number: usize, piece: &[u8]| match is_numbered {
+        true => {
+            let sum = piece.iter().fold(0u8, |sum, b| sum.wrapping_add(*b));
+            [&[number as u8][..], piece, &[sum]].concat()
+        }
+        false => piece.to_vec(),
+    };
     let parts = || {
         let starts = [0].into_iter().chain(pieces.iter().map(|p| p.0));
         starts
@@ -1217,8 +1229,8 @@ fn serve_copied(
         if lock().fault == Some(Fault::Off) {
             return Ok(());
         }
-        for (part, is_answered) in parts() {
-            let bytes = all()[part].to_vec();
+        for (number, (part, is_answered)) in parts().enumerate() {
+            let bytes = packed(number, &all()[part]);
             stream.write_all(&bytes)?;
             if is_answered && take(1, stream)? != [ft4::YES] {
                 break;
@@ -1229,8 +1241,13 @@ fn serve_copied(
     give(&mut stream)?;
     loop {
         let mut is_whole = true;
-        for (part, is_answered) in parts() {
-            let bytes = take(part.len(), &mut stream)?;
+        for (number, (part, is_answered)) in parts().enumerate() {
+            let mut bytes = take(packed(number, &all()[part.clone()]).len(), &mut stream)?;
+            if is_numbered {
+                let piece = bytes[1..bytes.len() - 1].to_vec();
+                assert_eq!(bytes, packed(number, &piece));
+                bytes = piece;
+            }
             if lock().fault == Some(Fault::Off) {
                 is_whole = false;
                 break;

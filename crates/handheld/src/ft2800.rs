@@ -62,7 +62,6 @@ pub(crate) const FT2800: Facts = Facts {
     bands: &[(137_000_000, 174_000_000)],
     is_coarse: false,
     can_only_listen: false,
-    counts_tones: false,
     size: SIZE,
     read: &[0..SIZE],
     baud: 9600,
