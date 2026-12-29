@@ -272,6 +272,13 @@ about = "Tried with made-up pictures only."
 page = "features/sstv"
 
 [[feature]]
+group = "Digital modes and pictures"
+name = "SSTV pictures from sound files"
+proven = false
+about = "One recording of a real PD120 transmission was read correctly. Recordings of the ISS and of phones were not tried yet."
+page = "features/sstv"
+
+[[feature]]
 group = "On the air"
 name = "Transmitting"
 proven = false

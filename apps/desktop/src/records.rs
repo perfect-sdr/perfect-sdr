@@ -433,6 +433,8 @@ pub enum FileWish {
     MapPicture,
     /// For SSTV.
     PictureToSend,
+    /// A sound file with SSTV pictures in it, see `sstv/from_file.rs`.
+    PictureSound,
     /// For the field of the digital modes and Morse code.
     TextToSend,
     /// For the waterfall.
@@ -1221,6 +1223,7 @@ impl Station {
             | FileWish::LoadRadioLayout
             | FileWish::Colors
             | FileWish::PictureToSend
+            | FileWish::PictureSound
             | FileWish::TextToSend
             | FileWish::VoiceMessage
             | FileWish::LoadMacros
@@ -1343,6 +1346,10 @@ impl Station {
                 let result = self.picture_to_send(&path);
                 self.or_say(result);
             }
+            FileWish::PictureSound => {
+                let result = self.decode_sound_file(&path);
+                self.or_say(result);
+            }
             FileWish::TextToSend => {
                 let result = self.use_text_file(&path);
                 self.or_say(result);
@@ -1453,6 +1460,7 @@ impl Station {
             | FileWish::CardPicture
             | FileWish::MapPicture
             | FileWish::PictureToSend
+            | FileWish::PictureSound
             | FileWish::OrbitFile
             | FileWish::Tqsl
             | FileWish::TextToSend
@@ -1466,6 +1474,7 @@ impl Station {
                     FileWish::Tqsl => "Use this program",
                     FileWish::VoiceMessage => "Use this file",
                     FileWish::OrbitFile => "Add file",
+                    FileWish::PictureSound => "Decode",
                     _ => "Use this picture",
                 };
                 let paths = cx.prompt_for_paths(PathPromptOptions {
@@ -1491,6 +1500,10 @@ impl Station {
                                 }
                                 Some(path) if wish == FileWish::PictureToSend => {
                                     let result = this.picture_to_send(path);
+                                    this.or_say(result);
+                                }
+                                Some(path) if wish == FileWish::PictureSound => {
+                                    let result = this.decode_sound_file(path);
                                     this.or_say(result);
                                 }
                                 Some(path) if wish == FileWish::VoiceMessage => {

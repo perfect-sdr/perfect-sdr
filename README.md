@@ -1079,6 +1079,10 @@ report or the goodbye, and can be changed and saved. **Correct** at a received p
 in another mode. A picture leaves the same way as [text](#sending-text). Modes that take longer than
 "Longest transmission" in Settings > Transmit need a higher value there.
 
+**Decode sound file** under **Receive** finds the pictures in a recording from anywhere, without a radio: one of another program, of
+a phone or from the internet, as WAV, MP3, FLAC, OGG, Opus, M4A or AIFF with any sample rate. The file is read much faster than it
+plays, and each picture in it is saved beside the received ones. Picture mode also counts here for pictures whose beginning is missing.
+
 To decode a WAV recording of the app, without the app:
 
 ```bash
@@ -1137,7 +1141,7 @@ In this folder Claude Code finds it by itself (`.mcp.json`), elsewhere:
 claude mcp add --transport http perfect-sdr http://127.0.0.1:7373/mcp
 ```
 
-An assistant can read the state, update the app, scan bands, use radios, receivers, screens, switches and options, search and change the logbook and the memories, find and run every function that Ctrl+K knows, look at and send SSTV pictures, look at pictures of weather satellites, read and send digital modes and APRS, read, call and answer in FT8 and FT4, measure and record the sound of
+An assistant can read the state, update the app, scan bands, use radios, receivers, screens, switches and options, search and change the logbook and the memories, find and run every function that Ctrl+K knows, look at and send SSTV pictures, find those in sound files, look at pictures of weather satellites, read and send digital modes and APRS, read, call and answer in FT8 and FT4, measure and record the sound of
 each side, measure and identify signals, and take pictures of the window (only on Linux). For everything else it can click and type in the window.
 Without a password any program on this computer can connect while it is on. With an **MCP password** they have to send it, and
 **Add to Claude Code** copies a command that does. No web page can connect, and no other computer unless you allow it: enter its

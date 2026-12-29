@@ -980,6 +980,14 @@ const TOOLS: &[Tool] = &[
                  \"Send on the air\" or \"Allow transmitting\". The answer has the state and no picture; digital with stop ends it",
             ),
             (
+                "sound_file",
+                "string",
+                "Finds the pictures in a sound file from anywhere, without a radio: its path (WAV, MP3, FLAC, OGG, M4A and others, any \
+                 sample rate). It is read much faster than it plays, and every picture is saved beside the received ones. The answer \
+                 is sound_file with reading, read_percent and the names of the pictures so far; ask again with state until reading \
+                 is false, then fetch them with picture. stop ends it",
+            ),
+            (
                 "send_template",
                 "string",
                 "Sends a template instead, for example Reply: the callsigns, the report and the received picture are filled in. picture \
@@ -2287,6 +2295,10 @@ pub fn run(
                     let state = s.at(At::On(Screen::Sstv), |s| {
                         s.send_template_command(&name, picture.as_deref())
                     })?;
+                    return Ok(Outcome::Image(None, state));
+                }
+                if let Some(file) = given.text("sound_file")? {
+                    let state = s.at(At::On(Screen::Sstv), |s| s.sound_file_command(&file))?;
                     return Ok(Outcome::Image(None, state));
                 }
                 if let Some(file) = given.text("send")? {
@@ -3839,6 +3851,7 @@ impl Station {
             "playing": self.playback_state(),
             "schedule": self.schedule_state(),
             "sstv": self.picture_state(),
+            "sstv_sound_file": self.sound_file_state(),
             "sending_text": self.outgoing_state(),
             "sending_picture": self.picture_sending_state(),
             "ft8": self.ft8_state(),

@@ -507,7 +507,7 @@ impl Station {
                 .map(|(name, place, help, run)| Function::new(name, place, help, Kind::Do, run)),
         );
 
-        let more: [Extra; 82] = [
+        let more: [Extra; 83] = [
             (
                 "Grey line map",
                 "Propagation",
@@ -828,6 +828,15 @@ impl Station {
                 "Send",
                 "Template editor",
                 |s| s.file_wish = Some(FileWish::SaveTemplate),
+            ),
+            (
+                "Decode SSTV pictures from a sound file",
+                "SSTV",
+                crate::sstv::from_file::TITLE,
+                |s| {
+                    s.show(Screen::Sstv);
+                    s.file_wish = Some(FileWish::PictureSound)
+                },
             ),
             (
                 "Correct a received picture",

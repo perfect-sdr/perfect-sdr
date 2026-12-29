@@ -57,6 +57,7 @@ mod sat_tables;
 mod sat_tuning;
 mod shared;
 mod sound_card;
+mod sound_file;
 mod spots;
 mod spots_alarms;
 mod spots_easy;

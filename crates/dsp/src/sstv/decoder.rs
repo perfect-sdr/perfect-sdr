@@ -43,6 +43,13 @@ pub struct Picture {
     pub start: f64,
 }
 
+impl Picture {
+    /// Where its first line begins, in seconds since the decoder began.
+    pub fn seconds_in(&self) -> f64 {
+        self.start / RATE
+    }
+}
+
 /// Receives pictures out of sound at [`AUDIO_RATE`], one after the other.
 pub struct Decoder {
     mixer: (Complex32, Complex32),

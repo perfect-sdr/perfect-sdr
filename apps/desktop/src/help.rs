@@ -1766,6 +1766,7 @@ static BY_KEY: LazyLock<HashMap<&str, &str>> = LazyLock::new(|| {
         crate::macros::HELP,
         crate::sstv_templates::HELP,
         crate::sstv::by_hand::HELP,
+        crate::sstv::from_file::HELP,
         crate::award_lists::HELP,
         crate::award_marks::HELP,
         crate::award_reports::HELP,

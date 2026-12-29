@@ -253,6 +253,12 @@ impl Recorder {
         Ok(())
     }
 
+    /// Values that are not written yet.
+    #[cfg(test)]
+    pub fn waiting(&self) -> u64 {
+        self.waiting.load(Relaxed)
+    }
+
     pub fn state(&self) -> Recorded {
         let path = self.path.lock().unwrap_or_else(PoisonError::into_inner);
         Recorded {

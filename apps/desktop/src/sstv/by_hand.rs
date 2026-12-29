@@ -276,23 +276,29 @@ impl Station {
         cx: &mut Context<Self>,
     ) -> Option<Div> {
         let is_open = self.pictures.open.is_some();
-        if self.is_correcting() || !(is_open || self.has_finished_picture()) {
+        if self.is_correcting() {
             return None;
         }
-        let correct = chip("correct picture", "Correct", false).on_click(Self::act(cx, |s| {
-            let result = s.correct_picture();
-            s.or_say(result);
-        }));
-        let send = is_open.then(|| {
+        let has_picture = (is_open || self.has_finished_picture()) && !self.is_reading_sound_file();
+        let correct = has_picture.then(|| {
+            chip("correct picture", "Correct", false).on_click(Self::act(cx, |s| {
+                let result = s.correct_picture();
+                s.or_say(result);
+            }))
+        });
+        let about = self.info(TITLE, cx).filter(|_| has_picture);
+        let send = (is_open && has_picture).then(|| {
             chip("send open picture", "Send this picture", false)
                 .on_click(Self::act(cx, Self::send_open_picture))
         });
         let row = div().flex().flex_none().flex_wrap().items_center();
         Some(
             row.gap(px(tight(8.0)))
-                .child(correct)
-                .children(self.info(TITLE, cx))
-                .children(send),
+                .children(correct)
+                .children(about)
+                .children(send)
+                .child(self.sound_file_button(chip, cx))
+                .children(self.info(super::from_file::TITLE, cx)),
         )
     }
 

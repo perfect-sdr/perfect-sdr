@@ -6,6 +6,7 @@
 //! saved when it ends.
 
 pub mod by_hand;
+pub mod from_file;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -93,6 +94,8 @@ pub struct Pictures {
     taken: Vec<(PathBuf, usize, Picture)>,
     /// The picture that is being corrected.
     bench: Option<by_hand::Bench>,
+    /// The sound file in which pictures are looked for, or the last one.
+    from_file: Option<from_file::FromFile>,
     /// What was drawn for one that is gone.
     pub unused: Vec<Arc<RenderImage>>,
 }
@@ -304,6 +307,7 @@ impl Station {
     pub fn follow_pictures(&mut self, cx: &mut Context<Self>) {
         self.follow_picture_to_send(cx);
         self.follow_bench(cx);
+        self.follow_sound_file();
         let mut finished = Vec::new();
         for radio in &self.radios {
             let Source::Live { engine, .. } = &radio.source else {
@@ -673,6 +677,9 @@ impl Station {
         if let Some(shown) = self.shown_bench() {
             return shown;
         }
+        if let Some(shown) = self.shown_sound_file() {
+            return shown;
+        }
         let radio = self.current();
         if let Some((path, image)) = &self.pictures.open {
             let label = time_label(name(path), &date());
@@ -886,6 +893,13 @@ impl Station {
                         button("add", "Add to logbook", false)
                             .on_click(Self::act(cx, |s| s.show_with_receiver(Screen::Logbook))),
                     ),
+            )
+            .child(
+                row()
+                    .flex_none()
+                    .gap(px(5.0))
+                    .child(self.sound_file_button(&|id, label, on| button(id, label, on), cx))
+                    .children(self.info(from_file::TITLE, cx)),
             )
             .child(rule())
             .child(self.title("Picture mode", "Picture mode", cx))
