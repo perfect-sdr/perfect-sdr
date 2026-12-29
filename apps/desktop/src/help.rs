@@ -405,6 +405,10 @@ const TEXTS: &[(&str, &str)] = &[
         "Shows or hides the transmitter beside the waterfall. It makes test recordings, or sends with a radio that can transmit.",
     ),
     (
+        "Antenna part",
+        "Shows or hides the antenna beside the waterfall: where it points, and what turns it while you listen.",
+    ),
+    (
         "Send on",
         "Where you send: on the frequency you hear, where a repeater listens, or on a frequency you type.",
     ),

@@ -11757,3 +11757,6 @@
 "‹ Back" = "‹ Zurück"
 "Each screen has its own settings now, at its upper right under Set up:" = "Jeder Bildschirm hat seine Einstellungen jetzt selbst, oben rechts unter Einrichten:"
 "Appearance and clock" = "Aussehen und Uhr"
+"Antenna part" = "Teil Antenne"
+"Antenna beside the waterfall" = "Antenne neben dem Wasserfall"
+"Shows or hides the antenna beside the waterfall: where it points, and what turns it while you listen." = "Zeigt oder verbirgt die Antenne neben dem Wasserfall: wohin sie zeigt, und was sie dreht, während du hörst."

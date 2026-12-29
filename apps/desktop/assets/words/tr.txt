@@ -11757,3 +11757,6 @@
 "‹ Back" = "‹ Geri"
 "Each screen has its own settings now, at its upper right under Set up:" = "Her ekranın ayarları artık kendi içinde, sağ üstte Kur altında:"
 "Appearance and clock" = "Görünüm ve saat"
+"Antenna part" = "Anten bölümü"
+"Antenna beside the waterfall" = "Şelalenin yanında anten"
+"Shows or hides the antenna beside the waterfall: where it points, and what turns it while you listen." = "Şelalenin yanındaki anteni gösterir veya gizler: nereye baktığını ve dinlerken onu döndüren düğmeleri."

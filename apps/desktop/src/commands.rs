@@ -1896,7 +1896,8 @@ const CHANGED_CONTACT: &[(&str, &str, &str)] = contact_arguments!(
 );
 
 /// The switches that are off at the start; [`ON`] has the others.
-const OFF: [&str; 129] = [
+const OFF: [&str; 130] = [
+    crate::tablet::beside::ANTENNA,
     crate::digital::history::REPORT,
     crate::digital::alarms::OWN,
     crate::digital::alarms::COUNTRIES,
@@ -3681,10 +3682,15 @@ impl Station {
         if let Some(name) = given.text("screen")? {
             self.show(find("screen", &name, Screen::ALL, |s| s.label())?);
         }
+        // A page that is on its screen opens there, and then there is nothing to show in Settings.
+        let mut moved = false;
         if let Some(name) = given.text("page")? {
-            self.open_settings(find("page", &name, PAGES, |p| p)?);
+            let page = find("page", &name, PAGES, |p| p)?;
+            self.open_settings(page);
+            moved = self.dialog != Some(Dialog::Settings);
         }
         let window = given.text("window")?;
+        let window = window.filter(|w| !(moved && w == "settings"));
         let edits = window.as_deref() == Some("card editor");
         if edits {
             self.show(Screen::Cards);

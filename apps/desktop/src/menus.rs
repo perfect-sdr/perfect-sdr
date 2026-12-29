@@ -248,6 +248,7 @@ const MENUS: [(&str, &[Line]); 9] = [
             Switch("Controls", "Controls"),
             Switch("Log beside the waterfall", "Log part"),
             Switch("Transmitter beside the waterfall", "Transmit part"),
+            Switch("Antenna beside the waterfall", "Antenna part"),
             Switch("Receivers", "Receivers"),
             Do("Saved frequencies", "", Station::show_memories),
             Do("Shortwave stations", "", Station::open_broadcasts),
