@@ -335,18 +335,24 @@ impl Scripted {
                 Ok(())
             }
             Protocol::Five if !self.radio.confirm.is_empty() => {
-                self.heard.clear();
-                self.wire.write(command)?;
-                let end = Instant::now() + Duration::from_millis(300);
-                while self.heard.len() < command.len() && Instant::now() < end {
-                    self.wire.read(&mut self.heard, Duration::from_millis(20))?;
+                for _ in 0..3 {
+                    self.heard.clear();
+                    self.wire.write(command)?;
+                    let end = Instant::now() + Duration::from_millis(600);
+                    while self.heard.len() < command.len() && Instant::now() < end {
+                        self.wire.read(&mut self.heard, Duration::from_millis(20))?;
+                    }
+                    if self.heard.starts_with(command) {
+                        self.heard.drain(..command.len());
+                        return self.wire.write(&self.radio.confirm);
+                    }
+                    if self.heard.is_empty() {
+                        break;
+                    }
+                    // It heard something else, so it must not do it. Or this was the end of an answer that came late.
+                    self.hush(Duration::from_millis(50), Duration::from_millis(400))?;
                 }
-                // It heard something else, so it must not do it.
-                if !self.heard.starts_with(command) {
-                    return Ok(());
-                }
-                self.heard.drain(..command.len());
-                self.wire.write(&self.radio.confirm)
+                Ok(())
             }
             _ => {
                 if self.radio.echo {

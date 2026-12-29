@@ -249,10 +249,18 @@ fn reads_and_sets_and_says_goodbye() {
     assert!(rig.take_rejected().is_some());
 
     rig.close();
+    // A slow computer reads the last packets a little later.
+    let end = Instant::now() + Duration::from_secs(5);
+    while let radio = radio.lock().unwrap()
+        && (radio.taken || radio.sound != Some(0))
+    {
+        let (taken, sound) = (radio.taken, radio.sound);
+        assert!(Instant::now() < end, "taken: {taken}, sound: {sound:?}");
+        drop(radio);
+        std::thread::sleep(Duration::from_millis(5));
+    }
     let radio = radio.lock().unwrap();
-    assert!(!radio.taken, "the radio still counts us as connected");
     assert!(radio.asked_again > 0);
-    assert_eq!(radio.sound, Some(0), "sound to the radio");
     let sends =
         |c: &&Vec<u8>| c[0] == 0x17 || c.starts_with(&[0x1c, 0, 1]) || c.starts_with(&[0x1c, 1, 2]);
     assert_eq!(radio.told.iter().find(sends), None);

@@ -4,7 +4,7 @@
 //! servers that offer a serial port on the network and for radios with a network port of their own.
 
 use std::io::{ErrorKind, Read, Write};
-use std::net::{TcpStream, ToSocketAddrs};
+use std::net::{Shutdown, TcpStream, ToSocketAddrs};
 use std::time::{Duration, Instant};
 
 use perfect_sdr_wait::arrives;
@@ -96,6 +96,27 @@ impl Tcp {
 
 fn refused() -> Error {
     Error::Refused("The radio does not accept this user name and password".into())
+}
+
+impl Drop for Tcp {
+    /// If an answer has not been read when a connection is closed, the system breaks it off, and the last commands may
+    /// never reach the radio. So this says that nothing more comes, and waits a moment for the other side to close too.
+    fn drop(&mut self) {
+        if self.0.shutdown(Shutdown::Write).is_err() {
+            return;
+        }
+        let end = Instant::now() + Duration::from_millis(250);
+        let mut buffer = [0; 4096];
+        while let left = end.saturating_duration_since(Instant::now())
+            && !left.is_zero()
+        {
+            match arrives(&self.0, left).and_then(|()| self.0.read(&mut buffer)) {
+                Ok(1..) => {}
+                Err(e) if e.kind() == ErrorKind::Interrupted => {}
+                _ => return,
+            }
+        }
+    }
 }
 
 impl Wire for Tcp {

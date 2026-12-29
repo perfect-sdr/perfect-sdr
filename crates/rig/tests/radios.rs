@@ -115,6 +115,17 @@ fn has(told: &Told, command: &[u8]) -> bool {
     told.lock().unwrap().iter().any(|t| t == command)
 }
 
+/// Waits for what the app says at the end: a slow computer reads it a little after the connection was closed.
+#[track_caller]
+fn ends_with(told: &Told, wanted: impl Fn(&[Vec<u8>]) -> bool) {
+    let end = Instant::now() + Duration::from_secs(5);
+    while !wanted(&told.lock().unwrap()) {
+        let last = told.lock().unwrap().last().cloned();
+        assert!(Instant::now() < end, "the last command was {last:?}");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
 /// What every radio must be able to do. Ends connected and allowed to transmit.
 fn usual_things(rig: &Rig) {
     let status = wait(rig, |s| s.settled);
@@ -296,14 +307,10 @@ fn a_newer_yaesu() {
         (100.0, 1.5)
     );
     rig.close();
-    assert_eq!(
-        told.lock()
-            .unwrap()
-            .iter()
-            .rfind(|t| t.starts_with(b"TX") && t.len() == 4)
-            .unwrap(),
-        b"TX0;"
-    );
+    ends_with(&told, |t| {
+        let last = t.iter().rfind(|t| t.starts_with(b"TX") && t.len() == 4);
+        last.is_some_and(|l| l == b"TX0;")
+    });
 }
 
 /// Answers like an FT-857, a byte that means nothing after every command included.
@@ -603,8 +610,28 @@ fn older_yaesus_that_repeat_a_command() {
     wait(&rig, |_| has(&told, &[0, 0, 0, 0x30, 0x0a]));
     assert!(!rig.status().portrait.keys);
     rig.close();
-    let last = told.lock().unwrap().last().cloned();
-    assert_eq!(last.as_deref(), Some(&[0, 0, 0, 1, 0][..]));
+    ends_with(&told, |t| t.last().is_some_and(|l| *l == [0, 0, 0, 1, 0]));
+}
+
+/// The answer to the last command is still on its way when the app says goodbye.
+#[test]
+fn an_older_yaesu_that_answers_late_hears_the_goodbye() {
+    let (mut brain, told) = with_records(records("yaesu-ft-767gx").unwrap());
+    let late = move |heard: &mut Vec<u8>| {
+        // It repeats a command at once, but takes its time to tell its state.
+        let does_it = heard.ends_with(&[0, 0, 0, 0, 0x0b]);
+        let answer = brain(heard);
+        if does_it {
+            std::thread::sleep(Duration::from_millis(80));
+        }
+        answer
+    };
+    let rig = Rig::connect(serve("yaesu-ft-767gx", Box::new(late)));
+    wait(&rig, |s| s.settled && s.frequency == Some(7.1e6));
+    rig.set("split", 1.0).unwrap();
+    wait(&rig, |_| has(&told, &[0, 0, 0, 0x30, 0x0a]));
+    rig.close();
+    ends_with(&told, |t| t.last().is_some_and(|l| *l == [0, 0, 0, 1, 0]));
 }
 
 #[test]
@@ -908,7 +935,10 @@ fn a_ts_590() -> (Address, Told) {
 
 /// The last word about the key.
 fn is_keyed(told: &Told) -> bool {
-    let told = told.lock().unwrap();
+    was_keyed(&told.lock().unwrap())
+}
+
+fn was_keyed(told: &[Vec<u8>]) -> bool {
     let last = told
         .iter()
         .rfind(|t| [&b"TX;"[..], b"TX0;", b"TX1;", b"RX;"].contains(&t.as_slice()));
@@ -946,7 +976,7 @@ fn stops_when_the_program_hangs_or_ends() {
     rig.key(true, false).unwrap();
     wait(&rig, |s| s.keyed);
     rig.close();
-    assert!(!is_keyed(&told));
+    ends_with(&told, |t| !was_keyed(t));
 }
 
 /// The connection breaks while it transmits. Letting it go comes first when it is back.

@@ -93,8 +93,10 @@ fn an_alinco() {
     );
     rig.set_frequency(14_050_000.0);
     rig.set_mode_named("CW-L");
-    wait(&rig, |_| has(&told, b"AL2G2\r"));
-    assert!(has(&told, b"AL0B0014050000\r"));
+    // The mode goes first if the frequency still waits.
+    wait(&rig, |_| {
+        has(&told, b"AL2G2\r") && has(&told, b"AL0B0014050000\r")
+    });
 }
 
 #[test]
