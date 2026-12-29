@@ -481,91 +481,111 @@ mod tests {
         assert_eq!(radio.image(), before);
     }
 
+    /// Only some at a time: on a machine with few cores, hundreds of made-up radios side by side answer so late
+    /// that the waits of the program run out. Most of the time a radio is waited for, so more than one for each
+    /// core is fine, and one after the other would take many minutes.
     #[test]
     fn every_family_is_read_and_written() {
+        let workers = 4 * std::thread::available_parallelism().map_or(2, |cores| cores.get());
+        let next = std::sync::atomic::AtomicUsize::new(0);
         std::thread::scope(|scope| {
-            for family in Family::ALL.iter().copied() {
-                scope.spawn(move || {
-                    let first = made_up::image_of(family);
-                    let number = made_up::first_of(family);
-                    let radio = MadeUp::start(first.clone());
-                    // The two that know another first word.
-                    if family.is_like_uv5r() || family == Family::Bf888s {
-                        radio.break_down(Fault::OldHello);
-                    }
-                    let (result, kept) = run(&radio, Task::Read);
-                    let before = result.unwrap_or_else(|e| panic!("{family:?}: {e}")).image;
-                    assert_eq!((&before, kept.as_ref()), (&first, Some(&before)));
-                    assert_eq!(radio.restarts(), 0);
-
-                    let mut after = before.clone();
-                    let mut channel = before.channel(number).unwrap();
-                    if family.is_fixed() {
-                        channel.send_tone = Tone::Ctcss(670);
-                        channel.name.truncate(1);
-                        after.set_channel(number, Some(&channel)).unwrap();
-                    } else {
-                        channel.receive = before.channel(number + 1).unwrap().receive;
-                        let far = (number + 9).min(family.numbers().end - 1);
-                        after.set_channel(far, Some(&channel)).unwrap();
-                        after.set_channel(number + 1, None).unwrap();
-                    }
-                    if let Some(squelch) = family.settings().first() {
-                        let last = squelch.values.last().unwrap();
-                        after.set_setting(squelch, last).unwrap();
-                    }
-                    let task = |before: &Image, after: &Image| Task::Write {
-                        before: before.clone(),
-                        after: after.clone(),
-                    };
-                    for fault in [Fault::Silent(1), Fault::Forgets(0), Fault::Refuses(1)] {
-                        // These cannot be read again after they were written, so their word counts.
-                        let speech = &family.facts().speech;
-                        let trusted = matches!(speech, Speech::Icom(_) | Speech::Copied(_));
-                        if trusted && fault == Fault::Forgets(0) {
-                            continue;
+            for _ in 0..workers {
+                scope.spawn(|| {
+                    loop {
+                        let place = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        match Family::ALL.get(place) {
+                            Some(family) => read_and_written(*family),
+                            None => break,
                         }
-                        // And some say nothing at all while they take most of it.
-                        if matches!(speech, Speech::Copied(how) if how.is_unanswered()) {
-                            continue;
-                        }
-                        let radio = MadeUp::start(before.clone());
-                        radio.break_down(fault);
-                        let (result, kept) = run(&radio, task(&before, &after));
-                        let done = result.unwrap_or_else(|e| panic!("{family:?} {fault:?}: {e}"));
-                        assert_eq!((&done.image, kept.as_ref()), (&after, Some(&before)));
-                        assert_eq!(radio.image(), after, "{family:?} {fault:?}");
-                        let own = family.facts().own;
-                        let written = radio.written();
-                        assert!(!written.iter().any(|a| own.iter().any(|o| o.contains(a))));
-                        let restarts = matches!(family.facts().speech, Speech::UvK5(_));
-                        let again = restarts || family == Family::BfT1;
-                        assert_eq!(radio.restarts(), usize::from(again));
-                    }
-
-                    // The backup goes back, but not what belongs to the radio alone.
-                    let mut radio_now = after.clone();
-                    let own = family.facts().own.first().map(|o| o.start);
-                    if let Some(own) = own {
-                        radio_now.put(own, &[7]);
-                    }
-                    let radio = MadeUp::start(radio_now);
-                    run(&radio, Task::Restore(before.clone())).0.unwrap();
-                    let mut expected = before.clone();
-                    if let Some(own) = own {
-                        expected.put(own, &[7]);
-                    }
-                    assert_eq!(radio.image(), expected, "{family:?}");
-
-                    // One of each way to talk is enough, because it takes long.
-                    if [Family::UvK5, Family::BfT1].contains(&family) {
-                        radio.break_down(Fault::Off);
-                        let error = run(&radio, Task::Read).0.unwrap_err();
-                        assert!(error.contains("does not answer"), "{error}");
                     }
                 });
             }
         });
+    }
+
+    fn read_and_written(family: Family) {
+        let first = made_up::image_of(family);
+        let number = made_up::first_of(family);
+        let radio = MadeUp::start(first.clone());
+        // The two that know another first word.
+        if family.is_like_uv5r() || family == Family::Bf888s {
+            radio.break_down(Fault::OldHello);
+        }
+        let (result, kept) = run(&radio, Task::Read);
+        let before = result.unwrap_or_else(|e| panic!("{family:?}: {e}")).image;
+        assert_eq!((&before, kept.as_ref()), (&first, Some(&before)));
+        assert_eq!(radio.restarts(), 0);
+
+        let mut after = before.clone();
+        let mut channel = before.channel(number).unwrap();
+        if family.is_fixed() {
+            channel.send_tone = Tone::Ctcss(670);
+            channel.name.truncate(1);
+            after.set_channel(number, Some(&channel)).unwrap();
+        } else {
+            channel.receive = before.channel(number + 1).unwrap().receive;
+            let far = (number + 9).min(family.numbers().end - 1);
+            after.set_channel(far, Some(&channel)).unwrap();
+            after.set_channel(number + 1, None).unwrap();
+        }
+        if let Some(squelch) = family.settings().first() {
+            let last = squelch.values.last().unwrap();
+            after.set_setting(squelch, last).unwrap();
+        }
+        let task = |before: &Image, after: &Image| Task::Write {
+            before: before.clone(),
+            after: after.clone(),
+        };
+        for fault in [Fault::Silent(1), Fault::Forgets(0), Fault::Refuses(1)] {
+            // These cannot be read again after they were written, so their word counts.
+            let speech = &family.facts().speech;
+            let trusted = matches!(speech, Speech::Icom(_) | Speech::Copied(_));
+            if trusted && fault == Fault::Forgets(0) {
+                continue;
+            }
+            // And some say nothing at all while they take most of it.
+            if matches!(speech, Speech::Copied(how) if how.is_unanswered()) {
+                continue;
+            }
+            let radio = MadeUp::start(before.clone());
+            radio.break_down(fault);
+            let (result, kept) = run(&radio, task(&before, &after));
+            let done = result.unwrap_or_else(|e| panic!("{family:?} {fault:?}: {e}"));
+            assert_eq!((&done.image, kept.as_ref()), (&after, Some(&before)));
+            assert_eq!(radio.image(), after, "{family:?} {fault:?}");
+            let own = family.facts().own;
+            let written = radio.written();
+            assert!(!written.iter().any(|a| own.iter().any(|o| o.contains(a))));
+            let restarts = matches!(family.facts().speech, Speech::UvK5(_));
+            let again = restarts || family == Family::BfT1;
+            // The made-up radio counts that in its own thread, a moment after it was told.
+            let end = Instant::now() + Duration::from_secs(10);
+            while radio.restarts() < usize::from(again) && Instant::now() < end {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            assert_eq!(radio.restarts(), usize::from(again), "{family:?} {fault:?}");
+        }
+
+        // The backup goes back, but not what belongs to the radio alone.
+        let mut radio_now = after.clone();
+        let own = family.facts().own.first().map(|o| o.start);
+        if let Some(own) = own {
+            radio_now.put(own, &[7]);
+        }
+        let radio = MadeUp::start(radio_now);
+        run(&radio, Task::Restore(before.clone())).0.unwrap();
+        let mut expected = before.clone();
+        if let Some(own) = own {
+            expected.put(own, &[7]);
+        }
+        assert_eq!(radio.image(), expected, "{family:?}");
+
+        // One of each way to talk is enough, because it takes long.
+        if [Family::UvK5, Family::BfT1].contains(&family) {
+            radio.break_down(Fault::Off);
+            let error = run(&radio, Task::Read).0.unwrap_err();
+            assert!(error.contains("does not answer"), "{error}");
+        }
     }
 
     #[test]
