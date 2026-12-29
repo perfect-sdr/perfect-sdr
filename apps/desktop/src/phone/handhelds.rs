@@ -4,14 +4,14 @@
 //! What it does is in [`crate::handheld`].
 
 use gpui::{AnyElement, Context, Div, SharedString, div, px, rgb};
-use perfect_sdr_handheld::SETTINGS;
+use perfect_sdr_handheld::Family;
 
 use super::Page;
 use super::kit::*;
 use crate::handheld::{
     ADDRESS, BROAD, CALLED, CODE, FIND, FIRST, FITS, LABEL, Line, MODEL, NOTE, PLACE, POWER, Part,
     RECEIVE, RECEIVE_TONE, SATELLITE, SCANNED, SEND, SEND_TONE, SERIAL, WIDTH, backup_words, deed,
-    mhz, models_like, picture, shown,
+    family_of, mhz, models_like, picture, shown,
 };
 use crate::orbit::compass;
 use crate::station::*;
@@ -320,6 +320,7 @@ impl Station {
                     .when(now == Some(kind), |d| d.bg(rgb(hue().button)))
                     .child(picture(kind, 58.0))
                     .child(div().flex_1().min_w_0().child(kind))
+                    .children(family_of(kind).map(|_| more("With cable")))
                     .on_click(Self::act(cx, move |s| s.take_handheld_kind(kind)))
                     .into_any_element(),
             );
@@ -363,17 +364,22 @@ impl Station {
             None => "Channel".into(),
         };
         let title = self.small_title(name, None, cx);
+        let image = self.handheld.wanted();
+        let family = image.map_or(Family::default(), |i| i.family());
         let mut content: Vec<AnyElement> = [
             ("Name", CALLED, "CALL 2"),
             ("Receive, MHz", RECEIVE, "145.500"),
-            ("Send, MHz", SEND, "Receives only"),
+            ("Send, MHz", SEND, family.empty_send()),
             ("Tone it sends", SEND_TONE, "None"),
             ("Tone it waits for", RECEIVE_TONE, "None"),
         ]
         .into_iter()
+        .filter(|f| f.1 != CALLED || family.letters() > 0)
         .map(|(label, name, empty)| self.typing_line(label, name, empty, cx).into_any_element())
         .collect();
-        content.extend([POWER, BROAD, SCANNED].map(|name| self.option_line(name, name, cx)));
+        let choices = [POWER, BROAD, SCANNED].into_iter();
+        let choices = choices.filter(|c| *c != POWER || family.has_power());
+        content.extend(choices.map(|name| self.option_line(name, name, cx)));
         content.push(self.deed_line("Use", "", cx, |s| match s.save_channel() {
             Ok(()) => s.go_back(),
             Err(e) => s.say(e),
@@ -442,7 +448,7 @@ impl Station {
         content.push(caption("Radio settings").into_any_element());
         match self.handheld.wanted() {
             None => content.push(remark("Read the handheld first").into_any_element()),
-            Some(image) => content.extend(SETTINGS.iter().map(|setting| {
+            Some(image) => content.extend(image.family().settings().iter().map(|setting| {
                 let value = image.setting(setting).unwrap_or("Unknown");
                 entry(SharedString::from(setting.name))
                     .child(div().flex_1().child(setting.name))

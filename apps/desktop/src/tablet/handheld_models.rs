@@ -5,7 +5,7 @@
 use gpui::{Context, Div, SharedString, div, px, rgb};
 
 use super::*;
-use crate::handheld::{ANOTHER, FIND, models_like, picture};
+use crate::handheld::{ANOTHER, FIND, family_of, models_like, picture};
 
 impl Station {
     pub(super) fn handheld_models_sheet(&mut self, cx: &mut Context<Self>) -> Div {
@@ -35,6 +35,12 @@ impl Station {
                         .line_height(px(wide(17.0)))
                         .child(name),
                 )
+                .children(family_of(kind).map(|_| {
+                    div()
+                        .text_size(px(small()))
+                        .text_color(rgb(hue().text_dim))
+                        .child("With cable")
+                }))
                 .on_click(Self::act(cx, move |s| s.take_handheld_kind(kind)))
         };
         let maker = |kind: &'static str| kind.split_once(' ').unwrap_or((kind, kind));

@@ -404,7 +404,17 @@ The Handhelds screen is the list of all your handheld radios. Each one has a cod
 model with a drawing, chosen from more than 200, serial number, where it is, and a note. Beside it stands what is in it and when it was read. The list is on all your
 devices if they are synced. Radios of any maker can be in it.
 
-A Baofeng UV-5R and radios of the same kind are also programmed over their cable, without another program. Plug the cable in, switch
+These are also programmed over their cable, without another program:
+
+| Radio | Channels |
+| --- | --- |
+| Baofeng UV-5R, UV-5R Plus, UV-5RA, UV-5RE | 128 |
+| Quansheng UV-K5, UV-K5 (8), UV-K5 (99), UV-K6 | 200 |
+| Baofeng UV-B5, UV-B6 | 99 |
+| Baofeng BF-888S, Retevis H777 | 16 |
+| Baofeng BF-T1 | 20 |
+
+Choose the model in the details of the radio, plug the cable in, switch
 the radio on and press **Read**: its channels are listed, and a backup of everything in it is saved in Documents, Perfect SDR,
 Handheld radios. Every radio has its own backups, and **Put back** makes it as it was then. If another radio of the list is on the
 cable than the chosen one, the app says so.
@@ -416,7 +426,7 @@ cable than the chosen one, the app says so.
 - **Passes** are listed with their height, and for the chosen one a table says at which time to switch to which channel or frequency,
   and where to point the antenna. **Print** puts it on paper. **Start** is for outside, on a phone or tablet: it counts down to the
   pass, then shows the channel in large letters, says each new one aloud, and needs no internet.
-- **Files** of CHIRP can be read: lists of channels (CSV) and backups of a UV-5R (IMG).
+- **Files** of CHIRP can be read: lists of channels (CSV) and backups of a UV-5R or UV-K5 (IMG).
 
 Phones and tablets cannot use the cable. They can use a serial port in the network, and show the list, the channels and what fits in a pass.
 

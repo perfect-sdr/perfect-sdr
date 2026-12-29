@@ -5,11 +5,10 @@
 use std::fmt;
 use std::str::FromStr;
 
-/// Letters in the name of a channel.
-pub const NAME: usize = 7;
+use crate::family::Family;
 
-/// What a UV-5R receives and sends on in its channels, in Hz.
-const BANDS: [(u32, u32); 2] = [(136_000_000, 174_000_000), (400_000_000, 520_000_000)];
+/// Letters in the name of a channel of a UV-5R.
+const NAME: usize = 7;
 
 /// The usual CTCSS tones in tenths of a hertz.
 pub const TONES: [u16; 50] = [
@@ -27,6 +26,9 @@ pub const CODES: [u16; 105] = [
     503, 506, 516, 523, 526, 532, 546, 565, 606, 612, 624, 627, 631, 632, 645, 654, 662, 664, 703,
     712, 723, 731, 732, 734, 743, 754,
 ];
+
+/// Radios that count 104 codes do not have this one.
+const MISSING: u16 = 645;
 
 /// What opens the squelch of a repeater or of the radio.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -95,6 +97,38 @@ impl Tone {
         }
     }
 
+    /// The kind and the place in the list of its kind, for radios that count them: 0 is none, 1 a CTCSS tone, 2 a DCS
+    /// code and 3 one that is upside down.
+    pub(crate) fn place(self) -> Result<(u8, u8), String> {
+        let place = |found: Option<usize>| {
+            found
+                .map(|p| p as u8)
+                .ok_or_else(|| format!("The radio does not have the tone {self}"))
+        };
+        Ok(match self {
+            Self::None => (0, 0),
+            Self::Ctcss(tone) => (1, place(TONES.iter().position(|t| *t == tone))?),
+            Self::Dcs(code, inverted) => {
+                let codes = CODES.iter().filter(|c| **c != MISSING);
+                (
+                    2 + u8::from(inverted),
+                    place(codes.into_iter().position(|c| *c == code))?,
+                )
+            }
+        })
+    }
+
+    pub(crate) fn at(kind: u8, place: u8) -> Self {
+        let place = usize::from(place);
+        let mut codes = CODES.iter().filter(|c| **c != MISSING);
+        let found = match kind {
+            1 => TONES.get(place).map(|t| Self::Ctcss(*t)),
+            2 | 3 => codes.nth(place).map(|c| Self::Dcs(*c, kind == 3)),
+            _ => None,
+        };
+        found.unwrap_or_default()
+    }
+
     fn write(self) -> u16 {
         match self {
             Self::None => 0,
@@ -134,31 +168,8 @@ pub struct Channel {
     pub scan: bool,
 }
 
-/// Whether the radio can be set to this frequency in Hz.
-pub fn possible(frequency: u32) -> Result<(), String> {
-    let mhz = f64::from(frequency) / 1e6;
-    if !BANDS.iter().any(|b| (b.0..=b.1).contains(&frequency)) {
-        return Err(format!(
-            "{mhz} MHz is outside of the radio, which has 136 to 174 and 400 to 520 MHz"
-        ));
-    }
-    if !frequency.is_multiple_of(2500) && !frequency.is_multiple_of(6250) {
-        return Err(format!(
-            "{mhz} MHz does not fit the steps of the radio, 2.5 and 6.25 kHz"
-        ));
-    }
-    Ok(())
-}
-
-/// The letters that the radio can show.
-pub fn usual(name: &str) -> String {
-    let fits = |c: &char| c.is_ascii_graphic() || *c == ' ';
-    let name = name.trim().to_uppercase();
-    name.chars().filter(fits).take(NAME).collect()
-}
-
 /// Two digits in each byte, the last ones first, in steps of 10 Hz.
-fn read_frequency(bytes: &[u8]) -> Option<u32> {
+pub(crate) fn read_frequency(bytes: &[u8]) -> Option<u32> {
     let digits = bytes.iter().rev().flat_map(|b| [b >> 4, b & 15]);
     let number = digits
         .into_iter()
@@ -166,7 +177,7 @@ fn read_frequency(bytes: &[u8]) -> Option<u32> {
     number.and_then(|n| n.checked_mul(10)).filter(|n| *n > 0)
 }
 
-fn write_frequency(frequency: u32) -> [u8; 4] {
+pub(crate) fn write_frequency(frequency: u32) -> [u8; 4] {
     let mut rest = frequency / 10;
     [(); 4].map(|()| {
         let two = (rest % 100) as u8;
@@ -176,9 +187,15 @@ fn write_frequency(frequency: u32) -> [u8; 4] {
 }
 
 impl Channel {
-    pub fn check(&self) -> Result<(), String> {
-        possible(self.receive)?;
-        self.send.map_or(Ok(()), possible)
+    pub(crate) fn check(&self, family: Family) -> Result<(), String> {
+        family.possible(self.receive)?;
+        self.send.map_or(Ok(()), |send| family.possible(send))?;
+        if family.facts().counts_tones {
+            for tone in [self.receive_tone, self.send_tone] {
+                tone.place()?;
+            }
+        }
+        Ok(())
     }
 
     /// `None` if the place is empty or holds something that is no channel.
@@ -230,7 +247,7 @@ impl Channel {
         row[15] = row[15] & !0x44 | u8::from(self.wide) << 6 | u8::from(self.scan) << 2;
         if new || old.name != self.name {
             name.fill(0xff);
-            for (to, letter) in name.iter_mut().zip(usual(&self.name).bytes()) {
+            for (to, letter) in name.iter_mut().zip(Family::Uv5r.usual(&self.name).bytes()) {
                 *to = letter;
             }
         }
@@ -285,7 +302,7 @@ mod tests {
         channel.power = Power::Low;
         let mut changed = row;
         channel.write(&mut changed, &mut name);
-        assert_eq!(&name[..8], b"S20 FM \xff");
+        assert_eq!(&name[..8], b"S20 FM\xff\xff");
         row[14] = 0x81;
         assert_eq!(changed, row);
     }
@@ -312,12 +329,44 @@ mod tests {
     }
 
     #[test]
-    fn frequencies_that_fit() {
-        for good in [145_990_000, 437_802_500, 446_006_250, 400_000_000] {
-            assert_eq!(possible(good), Ok(()));
+    fn tones_of_radios_that_count_them() {
+        for (tone, place) in [
+            (Tone::None, (0, 0)),
+            (Tone::Ctcss(670), (1, 0)),
+            (Tone::Ctcss(2541), (1, 49)),
+            (Tone::Dcs(23, false), (2, 0)),
+            (Tone::Dcs(754, true), (3, 103)),
+        ] {
+            assert_eq!(tone.place(), Ok(place));
+            assert_eq!(Tone::at(place.0, place.1), tone);
         }
-        for bad in [100_000_000, 145_991_000, 222_000_000, 520_002_500] {
-            assert!(possible(bad).is_err(), "{bad}");
+        assert!(Tone::Dcs(645, false).place().is_err());
+        assert!(Tone::Ctcss(671).place().is_err());
+        assert_eq!(Tone::at(1, 50), Tone::None);
+        assert_eq!(Tone::at(2, 104), Tone::None);
+    }
+
+    #[test]
+    fn frequencies_that_fit() {
+        for (family, good, bad) in [
+            (
+                Family::Uv5r,
+                &[145_990_000, 437_802_500, 446_006_250, 400_000_000][..],
+                &[100_000_000, 145_991_000, 222_000_000, 520_002_500][..],
+            ),
+            (
+                Family::UvK5,
+                &[118_275_000, 145_991_000],
+                &[90_000_000, 145_500_001],
+            ),
+            (Family::Bf888s, &[446_006_250], &[145_500_000, 480_000_000]),
+        ] {
+            for frequency in good {
+                assert_eq!(family.possible(*frequency), Ok(()));
+            }
+            for frequency in bad {
+                assert!(family.possible(*frequency).is_err(), "{frequency}");
+            }
         }
     }
 }

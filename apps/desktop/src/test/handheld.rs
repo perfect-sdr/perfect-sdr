@@ -3,8 +3,8 @@
 //! Handheld radios in the whole app, with a made-up radio on a port of this computer.
 
 use gpui::TestAppContext;
-use perfect_sdr_handheld::made_up::{Fault, MadeUp, image};
-use perfect_sdr_handheld::{Channel, Tone};
+use perfect_sdr_handheld::made_up::{Fault, MadeUp, image, image_of};
+use perfect_sdr_handheld::{Channel, Family, Tone};
 use serde_json::{Value, json};
 
 use super::{Device, Running};
@@ -481,4 +481,57 @@ fn the_pass_on_paper_and_without_a_cable(cx: &mut TestAppContext) {
         deed("Delete the handheld")(s);
         assert!(s.question_text().0.contains("Red one"));
     });
+}
+
+#[gpui::test]
+fn programs_radios_of_other_families(cx: &mut TestAppContext) {
+    let mut app = Running::start(cx, Device::Computer);
+    let kinds = [
+        ("Quansheng UV-K5 (8)", Family::UvK5, 200),
+        ("Baofeng BF-888S", Family::Bf888s, 16),
+        ("Baofeng BF-T1", Family::BfT1, 20),
+        ("Baofeng UV-B6", Family::UvB5, 99),
+    ];
+    let mut backups = Vec::new();
+    for (kind, family, last) in kinds {
+        let radio = MadeUp::start(image_of(family));
+        app.call("handheld", json!({"action": "add_radio", "kind": kind}));
+        let read = json!({"action": "read", "port": radio.address()});
+        app.call("handheld", read);
+        let state = done(&mut app);
+        assert_eq!(state["handheld"]["problem"], Value::Null, "{state:#}");
+        assert_eq!(state["handheld"]["channels"], 4, "{kind}");
+        let state = app.call("handheld", json!({}));
+        assert_eq!(state["numbers"], json!([1, last]));
+        backups.push(state["backups"][0].as_str().unwrap().to_string());
+
+        let change = json!({
+            "action": "set_channel", "number": last, "name": "Home", "receive_hz": 433_600_000, "send_tone": "88.5",
+        });
+        app.call("handheld", change);
+        let setting = json!({"action": "set_setting", "setting": "Radio squelch", "value": "7"});
+        app.call("handheld", setting);
+        // Every part of its page is drawn.
+        app.look(|s| {
+            s.show(Screen::Handhelds);
+            s.choose_channel(last);
+        });
+        for (part, _) in handheld::Part::ALL {
+            app.look(|s| s.handheld.part = part);
+            app.wait(0.3);
+        }
+        let before = radio.image();
+        app.call("handheld", json!({"action": "write"}));
+        let state = done(&mut app);
+        assert_eq!(state["handheld"]["problem"], Value::Null, "{state:#}");
+        let written = radio.image();
+        assert_eq!(written.changes(&before), [last]);
+        assert_eq!(written.channel(last).unwrap().receive, 433_600_000);
+    }
+    // The backup of another family stays out of the radio.
+    let wrong = json!({"action": "restore", "backup": backups[0]});
+    app.call("handheld", wrong);
+    let state = done(&mut app);
+    let problem = state["handheld"]["problem"].as_str().unwrap();
+    assert!(problem.contains("memory of a UV-K5"), "{problem}");
 }

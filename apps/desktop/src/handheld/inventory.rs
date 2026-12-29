@@ -91,7 +91,11 @@ impl Owned {
 
     /// Whether its memory can be read here.
     pub fn is_known(&self) -> bool {
-        programs(self.kind())
+        self.family().is_some()
+    }
+
+    pub fn family(&self) -> Option<Family> {
+        family_of(self.kind())
     }
 
     pub fn model(&self) -> &str {
@@ -114,7 +118,7 @@ impl Owned {
     pub fn label(&self) -> String {
         let name = match self.is_named() {
             true => self.name(),
-            false => "UV-5R",
+            false => self.family().unwrap_or_default().model(),
         };
         format!("{} {name}", self.code())
     }
@@ -166,12 +170,9 @@ fn days_between(then: f64, now: f64) -> i64 {
 
 /// The satellites that have channels in a memory.
 pub fn satellites_in(memory: &Image) -> Vec<&'static str> {
-    let names: Vec<String> = memory.channels().map(|c| c.1.name).collect();
-    let is_there = |s: &&'static str| {
-        let short = short(s);
-        names.iter().any(|n| is_of(n, &short))
-    };
-    satellites().into_iter().filter(is_there).collect()
+    let is_there = |s: &&Satellite| !channels_of(s, memory).is_empty();
+    let useful = SATELLITES.iter().filter(is_there).map(|s| s.name);
+    useful.filter(|s| satellites().contains(s)).collect()
 }
 
 /// `7` as `007`, and nothing that a file cannot be called.
@@ -641,7 +642,8 @@ pub fn picture(kind: &str, height: f32) -> AnyElement {
     }
     let high = (height * DOTS).round().clamp(8.0, 840.0) as u32;
     let drawn = DRAWN.with_borrow_mut(|all| {
-        let kind = if programs(kind) { UV_5R } else { kind };
+        let is_first = family_of(kind) == Some(Family::Uv5r);
+        let kind = if is_first { UV_5R } else { kind };
         let new = || match kind {
             UV_5R => ImageSource::Render(uv_5r(high)),
             // GPUI draws them twice as large by itself.

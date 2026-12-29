@@ -12,8 +12,8 @@ use std::time::Duration;
 
 use gpui::{Context, Div, Stateful};
 use perfect_sdr_handheld::{
-    COUNT, Channel, Image, Job, Power, SETTINGS, Setting, Task, Tone, doppler, from_csv, is_serial,
-    made_up, possible, to_csv, usb_ports,
+    Channel, Family, Image, Job, Power, Setting, Task, Tone, doppler, from_csv, is_serial, made_up,
+    to_csv, usb_ports,
 };
 use serde_json::{Value, json};
 
@@ -31,7 +31,7 @@ pub use inventory::{
     CODE, KIND, MODEL, NOTE, Owned, PLACE, Part, SERIAL, TYPED, picture, satellites_in,
 };
 use inventory::{file_label, has_label, someone_else};
-pub use models::{ANOTHER, FIND, UV_5R, kinds, models_like, programs};
+pub use models::{ANOTHER, FIND, UV_5R, family_of, kinds, models_like};
 pub use plan::{Line, Stage, VOICE, VOICES, countdown, purpose};
 
 pub const ADDRESS: &str = "Handheld port";
@@ -40,6 +40,7 @@ pub const LABEL: &str = "Name of this handheld";
 pub const SATELLITE: &str = "Satellite in the handheld";
 pub const WIDTH: &str = "Doppler step";
 pub const FIRST: &str = "First satellite channel";
+const FIRST_USUAL: &str = "100";
 pub const WIDTHS: &[&str] = &["5 kHz", "2.5 kHz"];
 
 /// The form for a channel.
@@ -67,7 +68,7 @@ pub const TEXTS: [(&str, &str); 14] = [
     (SERIAL, ""),
     (PLACE, ""),
     (NOTE, ""),
-    (FIRST, "100"),
+    (FIRST, FIRST_USUAL),
     (CALLED, ""),
     (RECEIVE, ""),
     (SEND, ""),
@@ -88,11 +89,11 @@ pub const OPTIONS: [(&str, &str); 7] = [
 pub const HELP: &[(&str, &str)] = &[
     (
         "Handhelds tab",
-        "Your handheld radios: what each one is called and where it is, what is in it and its backups. The Baofeng UV-5R and radios of the same kind are read and written over their cable.",
+        "Your handheld radios: what each one is called and where it is, what is in it and its backups. Many of them are read and written over their cable, such as the Baofeng UV-5R and the Quansheng UV-K5.",
     ),
     (
         "Add a handheld",
-        "Puts another radio into the list, with the next free number. Radios of other makers can be in the list too, only their memory cannot be read here yet.",
+        "Puts another radio into the list, with the next free number. Radios whose memory cannot be read here yet can be in the list too.",
     ),
     (
         CODE,
@@ -100,7 +101,7 @@ pub const HELP: &[(&str, &str)] = &[
     ),
     (
         KIND,
-        "The UV-5R and radios of the same kind can be read and written over the cable. For all others the list keeps what you write about them.",
+        "Those that say With cable can be read and written over the cable. For all others the list keeps what you write about them.",
     ),
     (
         MODEL,
@@ -111,7 +112,7 @@ pub const HELP: &[(&str, &str)] = &[
     (NOTE, "Anything else you want to remember about this radio."),
     (
         ADDRESS,
-        "The serial port with the programming cable, such as COM3 or /dev/ttyUSB0. Empty is the cable that is plugged in. A box in the network that has a serial port works too, with its port, such as 192.168.1.30:4001.",
+        "The serial port with the programming cable, such as COM3 or /dev/ttyUSB0. Empty is the cable that is plugged in. A box in the network that has a serial port works too, with its port, such as 192.168.1.30:4001. Such a box must be set to 9600 baud, for a UV-K5 to 38400.",
     ),
     (
         LABEL,
@@ -138,14 +139,17 @@ pub const HELP: &[(&str, &str)] = &[
         "New channel",
         "Fills in the form for the first empty channel.",
     ),
-    (CALLED, "Up to 7 letters, digits and signs."),
+    (
+        CALLED,
+        "Letters, digits and signs. A UV-5R shows 7 of them, a UV-K5 10 and a UV-B5 5.",
+    ),
     (
         RECEIVE,
         "Where the radio listens in this channel, such as 145.500.",
     ),
     (
         SEND,
-        "Where it sends, such as 145.000. The same frequency as above without a repeater. Empty is a channel that only receives.",
+        "Where it sends, such as 145.000. The same frequency as above without a repeater. Empty is a channel that only receives, which not every radio has.",
     ),
     (
         SEND_TONE,
@@ -250,8 +254,8 @@ struct Signal {
 }
 
 /// What of a satellite fits a handheld radio.
-fn signals(satellite: &Satellite) -> Vec<Signal> {
-    let fits = |mhz: f64| possible((mhz * 1e6).round() as u32).is_ok();
+fn signals(satellite: &Satellite, family: Family) -> Vec<Signal> {
+    let fits = |mhz: f64| family.possible((mhz * 1e6).round() as u32).is_ok();
     let mut found: Vec<Signal> = Vec::new();
     for channel in satellite.channels {
         let kind = match channel.purpose() {
@@ -267,6 +271,10 @@ fn signals(satellite: &Satellite) -> Vec<Signal> {
             continue;
         }
         let up = channel.up.parse::<f64>().ok().filter(|up| fits(*up));
+        // Nobody must call on the frequency of a satellite by mistake.
+        if up.is_none() && !family.can_only_listen() {
+            continue;
+        }
         found.push(Signal {
             kind,
             down: channel.down * 1e6,
@@ -280,7 +288,7 @@ fn signals(satellite: &Satellite) -> Vec<Signal> {
 
 /// The names of the satellites that a handheld radio can hear.
 pub fn satellites() -> Vec<&'static str> {
-    let useful = |s: &&Satellite| !signals(s).is_empty();
+    let useful = |s: &&Satellite| !signals(s, Family::Uv5r).is_empty();
     SATELLITES.iter().filter(useful).map(|s| s.name).collect()
 }
 
@@ -305,12 +313,48 @@ fn is_of(name: &str, short: &str) -> bool {
     })
 }
 
+/// The channels of a satellite in the memory of a radio.
+fn channels_of(satellite: &Satellite, image: &Image) -> Vec<(usize, Channel)> {
+    let short = short(satellite.name);
+    let family = image.family();
+    if family.letters() >= LONG_NAME {
+        return image
+            .channels()
+            .filter(|(_, c)| is_of(&c.name, &short))
+            .collect();
+    }
+    // Without room for such a name only the frequencies tell it. The name is for the screen.
+    let widths = [5000.0, 2500.0];
+    let made = widths.map(|w| channels_for(satellite, w, family)).concat();
+    let same = |(number, c): (usize, Channel)| {
+        let made = made.iter().find(|m| {
+            (m.receive, m.send, m.send_tone) == (c.receive, c.send, c.send_tone) && m.wide == c.wide
+        })?;
+        let name = made.name.clone();
+        Some((number, Channel { name, ..c }))
+    };
+    image.channels().filter_map(same).collect()
+}
+
+/// How a channel of a satellite is called in a radio with little room: `ISSR1`.
+fn name_for(name: &str, family: Family) -> String {
+    if family.letters() >= LONG_NAME {
+        return name.into();
+    }
+    let rest = name.get(4..).unwrap_or("").trim_start();
+    let begin = name.get(..3).unwrap_or(name);
+    family.usual(&format!("{begin}{rest}"))
+}
+
+/// Letters that the names of the channels of a satellite need.
+const LONG_NAME: usize = 7;
+
 /// The channels for a satellite, for every pass.
-fn channels_for(satellite: &Satellite, width: f64) -> Vec<Channel> {
+fn channels_for(satellite: &Satellite, width: f64, family: Family) -> Vec<Channel> {
     let short = short(satellite.name);
     let tones = TONES.iter().find(|t| t.0 == satellite.number);
     let mut all = Vec::new();
-    for signal in signals(satellite) {
+    for signal in signals(satellite, family) {
         let steps = doppler::row(signal.down, signal.up, width, &[]);
         let tone = |send: Option<u32>| match (send, tones) {
             (Some(_), Some(t)) => Tone::Ctcss(t.1),
@@ -398,6 +442,13 @@ pub struct Handheld {
 }
 
 impl Handheld {
+    /// What the memory is that is shown.
+    fn family(&self) -> Family {
+        self.wanted
+            .as_ref()
+            .map_or(Family::default(), Image::family)
+    }
+
     pub fn wanted(&self) -> Option<&Image> {
         self.wanted.as_ref()
     }
@@ -514,12 +565,12 @@ pub fn mhz(hz: u32) -> String {
     text.strip_suffix('0').unwrap_or(&text).to_string()
 }
 
-fn hz(name: &str, text: &str) -> Result<u32, String> {
+fn hz(family: Family, name: &str, text: &str) -> Result<u32, String> {
     let number = text.trim().replace(',', ".").parse::<f64>().ok();
     let number = number.map(|n| (n * 1e6).round() as u32);
     number
-        .filter(|hz| possible(*hz).is_ok())
-        .ok_or_else(|| format!("{name}: the radio needs 136 to 174 or 400 to 520 MHz"))
+        .filter(|hz| family.possible(*hz).is_ok())
+        .ok_or_else(|| format!("{name}: the radio needs {}", family.bands()))
 }
 
 /// Which channel fits now, of a row.
@@ -535,9 +586,12 @@ impl Station {
             return Ok(typed);
         }
         if self.samples {
+            let chosen = self.chosen_handheld().and_then(Owned::family);
+            let family = chosen.unwrap_or_default();
             let sample = &mut self.handheld.sample;
-            let sample = sample.get_or_insert_with(|| made_up::MadeUp::start(made_up::image()));
-            return Ok(sample.address());
+            sample.take_if(|s| s.image().family() != family);
+            let start = || made_up::MadeUp::start(made_up::image_of(family));
+            return Ok(sample.get_or_insert_with(start).address());
         }
         self.look_for_cables();
         match self.handheld.ports.as_slice() {
@@ -677,6 +731,9 @@ impl Station {
         self.save_handheld_details()?;
         let chosen = self.chosen_handheld().ok_or("Choose a radio first")?;
         let label = chosen.label();
+        let family = chosen
+            .family()
+            .ok_or("The memory of this kind of radio cannot be read here yet")?;
         let own = chosen.memory.clone();
         let others = self.handheld.owned.iter().filter(|o| o.id != chosen.id);
         let others: Vec<(Image, String)> = others
@@ -689,7 +746,7 @@ impl Station {
             back_up(image, label, &folder)
         });
         self.handheld.problem = None;
-        self.handheld.job = Some((Job::start(address, task, keep), what));
+        self.handheld.job = Some((Job::start(address, family, task, keep), what));
         Ok(())
     }
 
@@ -818,7 +875,12 @@ impl Station {
     }
 
     pub fn new_channel(&mut self) {
-        match self.handheld.wanted.as_ref().map(|i| i.free(0, 1)) {
+        match self
+            .handheld
+            .wanted
+            .as_ref()
+            .map(|i| i.free(i.family().numbers().start, 1))
+        {
             Some(Some(free)) => {
                 self.choose_channel(free);
                 self.wants_keyboard = true;
@@ -842,12 +904,13 @@ impl Station {
             Some(Power::Middle) => Power::Middle,
             _ => Power::Low,
         };
+        let family = self.handheld.family();
         let channel = Channel {
-            name: text(CALLED),
-            receive: hz(RECEIVE, &text(RECEIVE))?,
+            name: family.usual(&text(CALLED)),
+            receive: hz(family, RECEIVE, &text(RECEIVE))?,
             send: match text(SEND).as_str() {
                 "" => None,
-                typed => Some(hz(SEND, typed)?),
+                typed => Some(hz(family, SEND, typed)?),
             },
             send_tone: text(SEND_TONE).parse()?,
             receive_tone: text(RECEIVE_TONE).parse()?,
@@ -912,8 +975,17 @@ impl Station {
 
     fn first_channel(&self) -> Result<usize, String> {
         let typed = self.text(FIRST).trim();
-        let number = typed.parse().ok().filter(|n| *n < COUNT);
-        number.ok_or(format!("{FIRST}: a number from 0 to {}", COUNT - 1))
+        let numbers = self.handheld.family().numbers();
+        match typed.parse() {
+            Ok(number) if numbers.contains(&number) => Ok(number),
+            // What stands there at first is too much for the small ones.
+            _ if typed == FIRST_USUAL => Ok(numbers.start),
+            _ => Err(format!(
+                "{FIRST}: a number from {} to {}",
+                numbers.start,
+                numbers.end - 1
+            )),
+        }
     }
 
     /// Puts the channels for a satellite into the memory, in place of those it had there.
@@ -921,16 +993,16 @@ impl Station {
         let name = self.option(SATELLITE);
         let satellite = SATELLITES.iter().find(|s| s.name == name);
         let satellite = satellite.ok_or("Choose a satellite first")?;
-        let channels = channels_for(satellite, self.handheld_width());
+        let family = self.handheld.family();
+        let channels = channels_for(satellite, self.handheld_width(), family);
+        if channels.is_empty() {
+            return Err(format!("{name} sends nothing that this radio can use"));
+        }
         let first = self.first_channel()?;
-        let short = short(name);
         let image = self.handheld_image()?;
         let mut new = image.clone();
-        let old: Vec<usize> = image
-            .channels()
-            .filter(|(_, c)| is_of(&c.name, &short))
-            .map(|(n, _)| n)
-            .collect();
+        let old = channels_of(satellite, image).into_iter();
+        let old: Vec<usize> = old.map(|(n, _)| n).collect();
         for number in &old {
             new.set_channel(*number, None)?;
         }
@@ -947,7 +1019,11 @@ impl Station {
                 channels.len()
             ))?;
         for (i, channel) in channels.iter().enumerate() {
-            new.set_channel(start + i, Some(channel))?;
+            let channel = Channel {
+                name: name_for(&channel.name, family),
+                ..channel.clone()
+            };
+            new.set_channel(start + i, Some(&channel))?;
         }
         *image = new;
         self.leave_channel();
@@ -1006,7 +1082,7 @@ impl Station {
 
     /// Takes the channels of a list into the places it names.
     pub fn import_channels(&mut self, text: &str) -> Result<String, String> {
-        let (channels, problems) = from_csv(text)?;
+        let (channels, problems) = from_csv(text, self.handheld.family())?;
         let image = self.handheld_image()?;
         let mut new = image.clone();
         let mut problems = problems;
@@ -1128,7 +1204,12 @@ impl Station {
                 })
             };
             state["channel_list"] = image.channels().map(channel).collect();
-            let settings = SETTINGS.iter();
+            let family = image.family();
+            let numbers = family.numbers();
+            state["memory_of"] = json!(family.model());
+            state["numbers"] = json!([numbers.start, numbers.end - 1]);
+            state["name_letters"] = json!(family.letters());
+            let settings = family.settings().iter();
             let settings = settings.map(|s| (s.name.to_string(), json!(image.setting(s))));
             state["settings"] = Value::Object(settings.collect());
         }
@@ -1332,7 +1413,7 @@ mod tests {
 
     #[test]
     fn channels_of_the_space_station() {
-        let all = channels_for(satellite("ISS"), 5000.0);
+        let all = channels_for(satellite("ISS"), 5000.0, Family::Uv5r);
         let names: Vec<&str> = all.iter().map(|c| c.name.as_str()).collect();
         let wanted = [
             "ISS R1", "ISS R2", "ISS R3", "ISS R4", "ISS R5", "ISS V1", "ISS V2", "ISS V3",
@@ -1346,15 +1427,12 @@ mod tests {
         // Nobody sends on the frequency of the astronauts.
         assert!(all[5..].iter().all(|c| c.send.is_none()));
         assert_eq!(all[6].receive, 145_800_000);
-        assert!(
-            all.iter()
-                .all(|c| c.name.len() <= perfect_sdr_handheld::NAME)
-        );
+        assert!(all.iter().all(|c| c.name.len() <= LONG_NAME));
     }
 
     #[test]
     fn a_satellite_that_has_to_be_switched_on() {
-        let all = channels_for(satellite("SO-50"), 2500.0);
+        let all = channels_for(satellite("SO-50"), 2500.0, Family::Uv5r);
         assert_eq!(all[0].name, "SO50ARM");
         assert_eq!(all[0].send_tone, Tone::Ctcss(744));
         assert_eq!(all[0].receive, 436_795_000);
@@ -1381,9 +1459,36 @@ mod tests {
     }
 
     #[test]
+    fn satellites_in_radios_with_little_room() {
+        for (family, name, count) in [
+            (Family::UvB5, "ISSR1", 5),
+            (Family::UvK5, "ISS R1", 8),
+            (Family::Uv5r, "ISS R1", 8),
+        ] {
+            let mut image = made_up::image_of(family);
+            let iss = satellite("ISS");
+            assert!(channels_of(iss, &image).is_empty());
+            let made = channels_for(iss, 5000.0, family);
+            assert_eq!(made.len(), count, "{family:?}");
+            for (i, channel) in made.iter().enumerate() {
+                let mut channel = channel.clone();
+                channel.name = name_for(&channel.name, family);
+                image.set_channel(50 + i, Some(&channel)).unwrap();
+            }
+            assert_eq!(image.channel(50).unwrap().name, name);
+            let found = channels_of(iss, &image).into_iter();
+            assert_eq!(found.map(|c| c.1).collect::<Vec<_>>(), made);
+            assert!(channels_of(satellite("SO-50"), &image).is_empty());
+            assert_eq!(satellites_in(&image), ["ISS"]);
+        }
+        // Only 70 cm, and nothing without a place to send.
+        assert!(channels_for(satellite("ISS"), 5000.0, Family::Bf888s).is_empty());
+    }
+
+    #[test]
     fn times_of_a_pass() {
-        let signal = &signals(satellite("AO-91"))[0];
-        let row: Vec<_> = channels_for(satellite("AO-91"), 5000.0)
+        let signal = &signals(satellite("AO-91"), Family::Uv5r)[0];
+        let row: Vec<_> = channels_for(satellite("AO-91"), 5000.0, Family::Uv5r)
             .into_iter()
             .enumerate()
             .collect();

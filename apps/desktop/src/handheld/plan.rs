@@ -193,9 +193,11 @@ impl Station {
         let first = self.first_channel().unwrap_or(100);
         let short = short(name);
         // The memory may have been made with the other step.
-        let there = self.handheld.wanted.as_ref().map_or(Vec::new(), |i| {
-            i.channels().filter(|c| is_of(&c.1.name, &short)).collect()
-        });
+        let there = self
+            .handheld
+            .wanted
+            .as_ref()
+            .map_or(Vec::new(), |i| channels_of(&SATELLITES[index], i));
         let made = (width, first, there);
         let same = |t: &Timetable| {
             t.pass.satellite == index
@@ -218,9 +220,14 @@ impl Station {
             self.handheld.timetable = None;
             return;
         }
-        let general = channels_for(satellite, width);
+        // A radio that cannot use it still shows when it comes.
+        let family = match signals(satellite, self.handheld.family()).is_empty() {
+            true => Family::default(),
+            false => self.handheld.family(),
+        };
+        let general = channels_for(satellite, width, family);
         let there = &made.2;
-        let rows = signals(satellite).into_iter().map(|signal| {
+        let rows = signals(satellite, family).into_iter().map(|signal| {
             let kind = format!("{short} {}", signal.kind);
             let own = |c: &Channel| c.name.starts_with(&kind);
             let known: Vec<&(usize, Channel)> = there.iter().filter(|c| own(&c.1)).collect();

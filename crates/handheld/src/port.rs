@@ -66,9 +66,9 @@ fn is_usb(port: &str) -> bool {
 }
 
 #[cfg(not(any(target_os = "ios", target_os = "android")))]
-fn open_serial(name: &str) -> Result<Box<dyn Wire>, String> {
+fn open_serial(name: &str, baud: u32) -> Result<Box<dyn Wire>, String> {
     let open = || {
-        let mut port = serial2::SerialPort::open(name, 9600)?;
+        let mut port = serial2::SerialPort::open(name, baud)?;
         port.set_read_timeout(WAIT)?;
         port.set_write_timeout(LIMIT)?;
         // Some cables take their power from these.
@@ -86,7 +86,7 @@ fn open_serial(name: &str) -> Result<Box<dyn Wire>, String> {
 }
 
 #[cfg(any(target_os = "ios", target_os = "android"))]
-fn open_serial(_: &str) -> Result<Box<dyn Wire>, String> {
+fn open_serial(_: &str, _: u32) -> Result<Box<dyn Wire>, String> {
     Err("Apps cannot use a cable here. Connect the radio to a computer, or to a box that puts a serial port into the network".into())
 }
 
@@ -118,13 +118,13 @@ fn connect(address: &str) -> Result<Box<dyn Wire>, String> {
 }
 
 impl Port {
-    pub fn open(address: &str) -> Result<Self, String> {
+    pub fn open(address: &str, baud: u32) -> Result<Self, String> {
         let address = address.trim();
         if address.is_empty() {
             return Err("Choose the port of the cable first".into());
         }
         let wire = match is_serial(address) {
-            true => open_serial(address)?,
+            true => open_serial(address, baud)?,
             false => connect(address)?,
         };
         Ok(Self {
@@ -205,7 +205,7 @@ mod tests {
             ("shack", "port is missing"),
             ("/dev/no-such-port", "not there"),
         ] {
-            let error = Port::open(address).err().unwrap();
+            let error = Port::open(address, 9600).err().unwrap();
             assert!(error.contains(reason) || cfg!(windows), "{error}");
         }
     }

@@ -6,14 +6,91 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use crate::image::Image;
+use crate::family::Family;
+use crate::image::{Image, ROW};
 use crate::port::Port;
-use crate::uv5r::{PIECES, Radio};
+use crate::{program, uv5r, uvk5};
 
 /// How often it goes on after something went wrong while writing.
 const ATTEMPTS: usize = 3;
 /// The radio needs so long until it listens again.
 const PAUSE: Duration = Duration::from_secs(2);
+
+pub(crate) const SILENT: &str = "The radio does not answer. Switch it on, turn up its volume and push the plug in until it clicks";
+
+/// How a family talks over the cable. The program asks, the radio only answers.
+pub(crate) trait Radio {
+    /// Begins, also once more after something went wrong. Returns what the radio says it is.
+    fn greet(&mut self, port: &mut Port) -> Result<Vec<u8>, String>;
+    fn piece(&mut self, port: &mut Port, address: usize, count: usize) -> Result<Vec<u8>, String>;
+    fn write(&mut self, port: &mut Port, address: usize, row: &[u8]) -> Result<(), String>;
+    /// After something was written.
+    fn end(&mut self, _: &mut Port) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+/// A radio on the cable.
+struct Link {
+    family: Family,
+    port: Port,
+    radio: Box<dyn Radio>,
+    ident: Vec<u8>,
+}
+
+impl Link {
+    fn open(address: &str, family: Family) -> Result<Self, String> {
+        let mut port = Port::open(address, family.facts().baud)?;
+        let mut radio: Box<dyn Radio> = match family {
+            Family::Uv5r => Box::new(uv5r::Talk),
+            Family::UvK5 => Box::new(uvk5::Talk),
+            Family::Bf888s | Family::BfT1 | Family::UvB5 => Box::new(program::Talk(family)),
+        };
+        let ident = radio.greet(&mut port)?;
+        Ok(Self {
+            family,
+            port,
+            radio,
+            ident,
+        })
+    }
+
+    fn greet_again(&mut self) -> Result<(), String> {
+        self.ident = self.radio.greet(&mut self.port)?;
+        Ok(())
+    }
+
+    /// Everything the radio has. `step` is told how far it is and says whether to go on.
+    fn read(&mut self, mut step: impl FnMut(usize, usize) -> bool) -> Result<Image, String> {
+        let mut image = Image::empty(self.family, self.ident.clone());
+        let facts = self.family.facts();
+        let pieces = facts.read.iter().cloned();
+        let pieces: Vec<usize> = pieces.flat_map(|r| r.step_by(facts.piece)).collect();
+        for (number, address) in pieces.iter().enumerate() {
+            let piece = self.radio.piece(&mut self.port, *address, facts.piece)?;
+            image.put(*address, &piece);
+            if !step(number + 1, pieces.len()) {
+                return Err("Stopped. Nothing was written".into());
+            }
+        }
+        Ok(image)
+    }
+
+    /// Reads again the pieces in which these rows are.
+    fn look_again(&mut self, rows: &[usize], image: &mut Image) -> Result<(), String> {
+        let size = self.family.facts().piece;
+        let mut pieces: Vec<_> = rows
+            .iter()
+            .flat_map(|r| (r / size * size..r + ROW).step_by(size))
+            .collect();
+        pieces.dedup();
+        for address in pieces {
+            let piece = self.radio.piece(&mut self.port, address, size)?;
+            image.put(address, &piece);
+        }
+        Ok(())
+    }
+}
 
 pub enum Task {
     Read,
@@ -61,14 +138,14 @@ fn lock(shared: &Mutex<Shared>) -> MutexGuard<'_, Shared> {
 }
 
 impl Job {
-    pub fn start(address: String, task: Task, keep: Keep) -> Self {
+    pub fn start(address: String, family: Family, task: Task, keep: Keep) -> Self {
         let (shared, stop) = (Arc::<Mutex<Shared>>::default(), Arc::default());
         let work = Work {
             shared: Arc::clone(&shared),
             stop: Arc::clone(&stop),
         };
         std::thread::spawn(move || {
-            let result = work.run(&address, task, keep);
+            let result = work.run(&address, family, task, keep);
             lock(&work.shared).result = Some(result);
         });
         Self { shared, stop }
@@ -102,12 +179,23 @@ impl Work {
         };
     }
 
-    fn run(&self, address: &str, task: Task, keep: Keep) -> Result<Done, String> {
+    fn run(&self, address: &str, family: Family, task: Task, keep: Keep) -> Result<Done, String> {
+        let known = match &task {
+            Task::Read => family,
+            Task::Write { before, .. } => before.family(),
+            Task::Restore(kept) => kept.family(),
+        };
+        if known != family {
+            return Err(format!(
+                "This is the memory of a {}, not of a {}. Nothing was written",
+                known.model(),
+                family.model()
+            ));
+        }
         self.tell("Connecting", 0, 1);
-        let mut port = Port::open(address)?;
-        let mut radio = Radio::greet(&mut port)?;
-        let image = radio.read(|done| {
-            self.tell("Reading", done, PIECES);
+        let mut link = Link::open(address, family)?;
+        let image = link.read(|done, all| {
+            self.tell("Reading", done, all);
             !self.stop.load(Ordering::Relaxed)
         })?;
         keep(&image)
@@ -124,17 +212,22 @@ impl Work {
             }
             Task::Restore(kept) => image.restored(&kept),
         };
-        self.write(radio, image, &wanted)
+        image.may_be_written()?;
+        let done = self.write(&mut link, image, &wanted)?;
+        if done.written > 0 {
+            link.radio.end(&mut link.port)?;
+        }
+        Ok(done)
     }
 
-    fn write(&self, mut radio: Radio, mut image: Image, wanted: &Image) -> Result<Done, String> {
+    fn write(&self, link: &mut Link, mut image: Image, wanted: &Image) -> Result<Done, String> {
         let all = image.rows_to(wanted).len();
         let mut problem = String::new();
         for attempt in 0..ATTEMPTS {
             if attempt > 0 {
                 // Whatever went wrong, only the radio itself knows what it has now.
                 std::thread::sleep(PAUSE);
-                match self.again(&mut radio, &image) {
+                match self.again(link, &image) {
                     Ok(now) => image = now,
                     Err(e) => {
                         problem = e;
@@ -152,10 +245,11 @@ impl Work {
             let mut write = || {
                 for (number, address) in rows.iter().enumerate() {
                     self.tell("Writing", number, rows.len());
-                    radio.write(*address, wanted.row(*address))?;
+                    link.radio
+                        .write(&mut link.port, *address, wanted.row(*address))?;
                 }
                 self.tell("Checking", 1, 1);
-                radio.look_again(&rows, &mut image)
+                link.look_again(&rows, &mut image)
             };
             match write() {
                 Ok(()) if image.rows_to(wanted).is_empty() => {
@@ -173,11 +267,11 @@ impl Work {
         ))
     }
 
-    fn again(&self, radio: &mut Radio, before: &Image) -> Result<Image, String> {
+    fn again(&self, link: &mut Link, before: &Image) -> Result<Image, String> {
         self.tell("Connecting again", 0, 1);
-        radio.greet_again()?;
-        let image = radio.read(|done| {
-            self.tell("Reading again", done, PIECES);
+        link.greet_again()?;
+        let image = link.read(|done, all| {
+            self.tell("Reading again", done, all);
             true
         })?;
         match image.same_kind(before) {
@@ -201,7 +295,7 @@ mod tests {
             *keep.lock().unwrap() = Some(image.clone());
             Ok(())
         });
-        let job = Job::start(radio.address(), task, keep);
+        let job = Job::start(radio.address(), radio.image().family(), task, keep);
         let end = Instant::now() + Duration::from_secs(60);
         loop {
             if let Some(result) = job.finished() {
@@ -297,6 +391,7 @@ mod tests {
         let radio = MadeUp::start(before.clone());
         let job = Job::start(
             radio.address(),
+            Family::Uv5r,
             task(),
             Box::new(|_| Err("no space".into())),
         );
@@ -324,5 +419,111 @@ mod tests {
         radio.break_down(Fault::Off);
         let error = run(&radio, Task::Read).0.unwrap_err();
         assert!(error.contains("does not answer"), "{error}");
+    }
+
+    #[test]
+    fn every_family_is_read_and_written() {
+        std::thread::scope(|scope| {
+            for family in Family::ALL {
+                scope.spawn(move || {
+                    let first = made_up::image_of(family);
+                    let number = family.numbers().start;
+                    let radio = MadeUp::start(first.clone());
+                    // The two that know another first word.
+                    if [Family::Uv5r, Family::Bf888s].contains(&family) {
+                        radio.break_down(Fault::OldHello);
+                    }
+                    let (result, kept) = run(&radio, Task::Read);
+                    let before = result.unwrap_or_else(|e| panic!("{family:?}: {e}")).image;
+                    assert_eq!((&before, kept.as_ref()), (&first, Some(&before)));
+                    assert_eq!(radio.restarts(), 0);
+
+                    let mut after = before.clone();
+                    let mut channel = before.channel(number).unwrap();
+                    channel.receive = 437_800_000;
+                    after.set_channel(number + 9, Some(&channel)).unwrap();
+                    after.set_channel(number + 1, None).unwrap();
+                    let squelch = &family.settings()[0];
+                    after.set_setting(squelch, "7").unwrap();
+                    let task = |before: &Image, after: &Image| Task::Write {
+                        before: before.clone(),
+                        after: after.clone(),
+                    };
+                    for fault in [Fault::Silent(1), Fault::Forgets(0), Fault::Refuses(1)] {
+                        let radio = MadeUp::start(before.clone());
+                        radio.break_down(fault);
+                        let (result, kept) = run(&radio, task(&before, &after));
+                        let done = result.unwrap_or_else(|e| panic!("{family:?} {fault:?}: {e}"));
+                        assert_eq!((&done.image, kept.as_ref()), (&after, Some(&before)));
+                        assert_eq!(radio.image(), after, "{family:?} {fault:?}");
+                        let own = family.facts().own;
+                        let written = radio.written();
+                        assert!(!written.iter().any(|a| own.iter().any(|o| o.contains(a))));
+                        let again = [Family::UvK5, Family::BfT1].contains(&family);
+                        assert_eq!(radio.restarts(), usize::from(again));
+                    }
+
+                    // The backup goes back, but not what belongs to the radio alone.
+                    let mut radio_now = after.clone();
+                    let own = family.facts().own[0].start;
+                    radio_now.put(own, &[7]);
+                    let radio = MadeUp::start(radio_now);
+                    run(&radio, Task::Restore(before.clone())).0.unwrap();
+                    let mut expected = before.clone();
+                    expected.put(own, &[7]);
+                    assert_eq!(radio.image(), expected, "{family:?}");
+
+                    // One of each way to talk is enough, because it takes long.
+                    if [Family::UvK5, Family::BfT1].contains(&family) {
+                        radio.break_down(Fault::Off);
+                        let error = run(&radio, Task::Read).0.unwrap_err();
+                        assert!(error.contains("does not answer"), "{error}");
+                    }
+                });
+            }
+        });
+    }
+
+    #[test]
+    fn families_are_not_mixed_up() {
+        let start = |radio: &MadeUp, family, task| {
+            let job = Job::start(radio.address(), family, task, Box::new(|_| Ok(())));
+            let end = Instant::now() + Duration::from_secs(60);
+            loop {
+                if let Some(result) = job.finished() {
+                    return result.unwrap_err();
+                }
+                assert!(Instant::now() < end);
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        };
+        let radio = MadeUp::start(made_up::image_of(Family::UvB5));
+        let error = start(&radio, Family::Bf888s, Task::Read);
+        assert!(error.contains("is a UV-B5, not a BF-888S"), "{error}");
+        let backup = Task::Restore(made_up::image_of(Family::UvK5));
+        let error = start(&radio, Family::UvB5, backup);
+        assert!(error.contains("memory of a UV-K5"), "{error}");
+        assert!(radio.written().is_empty());
+
+        // A program in the radio that nobody here knows is read, but not written.
+        let known = made_up::image_of(Family::UvK5);
+        let mut strange = Image::empty(Family::UvK5, b"F4HWN v4.0".into());
+        strange.put(0, known.bytes(0..0x2000));
+        let mut after = strange.clone();
+        after.set_channel(1, None).unwrap();
+        let radio = MadeUp::start(strange.clone());
+        assert_eq!(run(&radio, Task::Read).0.unwrap().image, strange);
+        let task = Task::Write {
+            before: strange,
+            after,
+        };
+        let error = run(&radio, task).0.unwrap_err();
+        assert!(error.contains("only read"), "{error}");
+        assert!(radio.written().is_empty());
+
+        let radio = MadeUp::start(known);
+        radio.break_down(Fault::Locked);
+        let error = run(&radio, Task::Read).0.unwrap_err();
+        assert!(error.contains("locked"), "{error}");
     }
 }

@@ -14,7 +14,9 @@ use crate::station::Station;
 pub const TOOL: Tool = tool(
     "handheld",
     false,
-    "The handheld radios the person owns, and programming a Baofeng UV-5R over its cable, without CHIRP. list shows \
+    "The handheld radios the person owns, and programming them over their cable, without CHIRP: \
+     Baofeng UV-5R, BF-888S, BF-T1 and UV-B5, Quansheng UV-K5 and UV-K6 and radios of the same kinds; set kind before \
+     reading. numbers are the channels it has. list shows \
      them with what is in each one, and everything else is about the chosen radio: choose_radio takes another one. \
      change_radio writes down label, code, serial, place and so on. read fetches its memory and saves a backup. \
      set_channel, delete_channel, set_setting, add_satellite and import only change the copy in the app, undo forgets \
@@ -57,13 +59,13 @@ pub const TOOL: Tool = tool(
         ("serial", "string", "Its serial number"),
         ("place", "string", "Where it is, or who has it"),
         ("note", "string", "Anything else about it"),
-        ("number", "number", "The channel, 0 to 127"),
-        ("name", "string", "Name of the channel, up to 7 letters"),
+        ("number", "number", "The channel, one of numbers"),
+        ("name", "string", "Name of the channel, up to name_letters"),
         ("receive_hz", "number", "Where the channel receives"),
         (
             "send_hz",
             "number",
-            "Where it sends. 0 is a channel that only receives, default is the same as receive_hz",
+            "Where it sends. 0 is a channel that only receives, if the radio has that, default is the same as receive_hz",
         ),
         (
             "send_tone",
@@ -167,7 +169,8 @@ impl Station {
             Some("set_setting") => {
                 let wanted = given.text("setting")?.ok_or_else(|| needs("setting"))?;
                 let value = given.text("value")?.ok_or_else(|| needs("value"))?;
-                let all = perfect_sdr_handheld::SETTINGS.iter();
+                let image = self.handheld.wanted().ok_or("Read the handheld first")?;
+                let all = image.family().settings().iter();
                 let setting = find("setting", &wanted, all, |s| s.name)?;
                 self.set_handheld_setting(setting, &value)?;
             }

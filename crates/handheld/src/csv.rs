@@ -3,7 +3,9 @@
 //! Lists of channels as CHIRP and others exchange them: one line for each channel, with the names of the columns in the
 //! first line.
 
-use crate::channel::{Channel, Power, Tone, possible, usual};
+use crate::channel::{Channel, Power, Tone};
+use crate::family::Family;
+use crate::uvk5::is_air;
 
 const HEAD: &str = "Location,Name,Frequency,Duplex,Offset,Tone,rToneFreq,cToneFreq,DtcsCode,DtcsPolarity,RxDtcsCode,CrossMode,Mode,TStep,Skip,Power,Comment,URCALL,RPT1CALL,RPT2CALL,DVCODE";
 
@@ -108,7 +110,10 @@ fn split(line: &str) -> Vec<String> {
 
 /// The channels with their numbers, and what is wrong with the lines that were left out.
 #[allow(clippy::type_complexity)]
-pub fn from_csv(text: &str) -> Result<(Vec<(usize, Channel)>, Vec<String>), String> {
+pub fn from_csv(
+    text: &str,
+    family: Family,
+) -> Result<(Vec<(usize, Channel)>, Vec<String>), String> {
     let mut lines = text.trim_start_matches('\u{feff}').lines();
     let head = split(lines.next().unwrap_or(""));
     let place = |name: &str| {
@@ -128,7 +133,7 @@ pub fn from_csv(text: &str) -> Result<(Vec<(usize, Channel)>, Vec<String>), Stri
                 .and_then(|p| fields.get(p))
                 .map_or("", |f| f.trim())
         };
-        match channel(field) {
+        match channel(field, family) {
             Ok(Some(channel)) => channels.push(channel),
             Ok(None) => {}
             Err(e) => wrong.push(format!("Line {}: {e}", number + 2)),
@@ -144,7 +149,10 @@ fn hz(text: &str) -> Result<u32, String> {
     Ok((mhz * 1e6).round().clamp(0.0, 4e9) as u32)
 }
 
-fn channel<'a>(field: impl Fn(&str) -> &'a str) -> Result<Option<(usize, Channel)>, String> {
+fn channel<'a>(
+    field: impl Fn(&str) -> &'a str,
+    family: Family,
+) -> Result<Option<(usize, Channel)>, String> {
     if field("Frequency").is_empty() {
         return Ok(None);
     }
@@ -153,10 +161,12 @@ fn channel<'a>(field: impl Fn(&str) -> &'a str) -> Result<Option<(usize, Channel
         .parse()
         .map_err(|_| format!("\"{number}\" is no channel"))?;
     let mode = field("Mode");
-    if !["FM", "NFM", ""].contains(&mode) {
+    let receive = hz(field("Frequency"))?;
+    // A UV-K5 takes AM by itself in the band of the airplanes.
+    let is_air = family == Family::UvK5 && is_air(receive);
+    if !["FM", "NFM", ""].contains(&mode) && !(mode == "AM" && is_air) {
         return Err(format!("the radio has no {mode}"));
     }
-    let receive = hz(field("Frequency"))?;
     let offset = || hz(field("Offset"));
     let send = match field("Duplex") {
         "" => Some(receive),
@@ -198,17 +208,18 @@ fn channel<'a>(field: impl Fn(&str) -> &'a str) -> Result<Option<(usize, Channel
         other => return Err(format!("\"{other}\" is no kind of tone")),
     };
     let power = field("Power").trim_end_matches(['W', 'w']).parse::<f64>();
-    possible(receive)?;
+    family.possible(receive)?;
     // Where the radio cannot send, it only receives.
-    let send = send.filter(|s| possible(*s).is_ok());
+    let send = send.filter(|s| family.possible(*s).is_ok());
     let channel = Channel {
-        name: usual(field("Name")),
+        name: family.usual(field("Name")),
         receive,
         send,
         receive_tone,
         send_tone,
         power: match power {
             Ok(watts) if watts < 1.5 => Power::Low,
+            Ok(watts) if watts < 3.0 && family == Family::UvK5 => Power::Middle,
             _ => Power::High,
         },
         wide: mode != "NFM",
@@ -247,7 +258,7 @@ mod tests {
             channels.push((100 + i, channel));
         }
         let text = to_csv(channels.clone());
-        assert_eq!(from_csv(&text), Ok((channels, vec![])));
+        assert_eq!(from_csv(&text, Family::Uv5r), Ok((channels, vec![])));
         assert_eq!(first.send, Some(first.receive));
     }
 
@@ -256,7 +267,7 @@ mod tests {
         let text = "Location,Name,Frequency,Duplex,Offset,Mode\n\
             1,good,145.500000,,0.600000,FM\n\n\
             2,far,1296.0,,0,FM\n3,digital,145.5,,0,DMR\n4,,,,,\n5,listen,145.5,-,60,FM\n";
-        let (channels, wrong) = from_csv(text).unwrap();
+        let (channels, wrong) = from_csv(text, Family::Uv5r).unwrap();
         assert_eq!(channels.len(), 2);
         assert_eq!(channels[0].1.name, "GOOD");
         assert_eq!(channels[1].1.send, None);
@@ -265,6 +276,22 @@ mod tests {
             wrong[0].starts_with("Line 4") && wrong[1].contains("DMR"),
             "{wrong:?}"
         );
-        assert!(from_csv("hello").is_err());
+        assert!(from_csv("hello", Family::Uv5r).is_err());
+    }
+
+    #[test]
+    fn every_radio_takes_what_it_can() {
+        let text = "Location,Name,Frequency,Duplex,Offset,Mode,Power\n\
+            1,Tower,118.275,off,0,AM,5W\n2,Calling,433.5,,0,FM,2W\n3,pmr 1!,446.00625,,0,NFM,1W\n";
+        let (channels, wrong) = from_csv(text, Family::UvK5).unwrap();
+        assert!(wrong.is_empty(), "{wrong:?}");
+        assert_eq!(channels[0].1.name, "Tower");
+        assert_eq!(channels[1].1.power, Power::Middle);
+        let (channels, wrong) = from_csv(text, Family::UvB5).unwrap();
+        assert_eq!((channels.len(), wrong.len()), (2, 1));
+        assert_eq!(channels[0].1.name, "CALLI");
+        assert_eq!(channels[1].1.name, "PMR 1");
+        let (channels, _) = from_csv(text, Family::Bf888s).unwrap();
+        assert_eq!(channels[0].1.name, "");
     }
 }

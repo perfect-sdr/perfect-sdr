@@ -4,7 +4,7 @@
 //! in [`crate::handheld`].
 
 use gpui::{Context, Div, SharedString, div, px, rgb};
-use perfect_sdr_handheld::{Channel, SETTINGS};
+use perfect_sdr_handheld::{Channel, Family};
 
 use super::*;
 use crate::handheld::{
@@ -98,7 +98,7 @@ impl Station {
                         .gap(px(tight(12.0)))
                         .child(headline("Your handheld radios in one place"))
                         .child(dim("Each radio gets a number for its sticker. What is in it, its backups and its settings stay with it here."))
-                        .child(dim("A UV-5R comes into the list by itself when you read it over its cable."))
+                        .child(dim("A UV-5R comes into the list by itself when you read it over its cable. Choose the model of any other radio first."))
                         .child(
                             row()
                                 .flex_wrap()
@@ -231,7 +231,7 @@ impl Station {
             .gap_y(px(tight(6.0)))
             .when(radio.is_known(), |d| {
                 let channels = image.map_or("\u{2013}".to_string(), |i| {
-                    format!("{} / {}", i.channels().count(), perfect_sdr_handheld::COUNT)
+                    format!("{} / {}", i.channels().count(), i.family().numbers().len())
                 });
                 let firmware = image.map(|i| i.version()).filter(|v| !v.is_empty());
                 d.child(fact("Channels", channels))
@@ -492,7 +492,9 @@ impl Station {
             .map(|t| t.channel)
             .collect();
         let channels: Vec<(usize, Option<Channel>)> = match self.handheld.wanted() {
-            Some(image) => (0..perfect_sdr_handheld::COUNT)
+            Some(image) => image
+                .family()
+                .numbers()
                 .map(|n| (n, image.channel(n)))
                 // Those that are taken away stay in sight until that is written.
                 .filter(|(n, c)| c.is_some() || changes.contains(n))
@@ -590,19 +592,23 @@ impl Station {
 
     /// The form for one channel.
     fn channel_card(&self, number: usize, cx: &mut Context<Self>) -> Div {
+        let image = self.handheld.wanted();
+        let family = image.map_or(Family::default(), |i| i.family());
         let fields = [
             ("Name", CALLED, "CALL 2"),
             ("Receive, MHz", RECEIVE, "145.500"),
-            ("Send, MHz", SEND, "Receives only"),
+            ("Send, MHz", SEND, family.empty_send()),
             ("Tone it sends", SEND_TONE, "None"),
             ("Tone it waits for", RECEIVE_TONE, "None"),
         ];
         let fields: Vec<_> = fields
             .into_iter()
+            .filter(|f| f.1 != CALLED || family.letters() > 0)
             .map(|(label, name, empty)| self.named_field(label, name, empty, cx))
             .collect();
         let choices: Vec<_> = [POWER, BROAD, SCANNED]
             .into_iter()
+            .filter(|c| *c != POWER || family.has_power())
             .map(|name| {
                 column()
                     .flex_none()
@@ -710,7 +716,9 @@ impl Station {
 
     fn handheld_settings_card(&self, cx: &mut Context<Self>) -> Div {
         let image = self.handheld.wanted();
-        let rows: Vec<_> = SETTINGS
+        let rows: Vec<_> = image
+            .map_or(Family::default(), |i| i.family())
+            .settings()
             .iter()
             .map(|setting| {
                 let value = image.and_then(|i| i.setting(setting)).unwrap_or("Unknown");

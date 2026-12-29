@@ -5,10 +5,94 @@
 //! Seven magic bytes begin, the radio agrees with [`YES`]. It says what it is after a 2, and agrees once more. Then
 //! `S`, an address and a length read a piece, and `X`, an address, a length and the bytes write one.
 
+use std::ops::Range;
 use std::time::Duration;
 
-use crate::image::{EXTRA, Image, MAIN};
+use crate::channel::Channel;
+use crate::family::{Facts, Layout};
+use crate::image::ROW;
+use crate::job::{Radio, SILENT};
 use crate::port::Port;
+use crate::settings::{LEVELS, SAVER, SWITCH, VOICE, setting};
+
+/// Channels, settings and names.
+pub(crate) const MAIN: Range<usize> = 0..0x1800;
+/// The greeting, the version, and what belongs to this one radio: limits of the bands and adjustment of the squelch.
+pub(crate) const EXTRA: Range<usize> = 0x1ec0..0x2000;
+const NAMES: usize = 0x1000;
+const VERSION: Range<usize> = 0x1ef0..0x1efe;
+
+const VOX: &[&str] = &["Off", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"];
+const SHOWN: &[&str] = &["Number", "Name", "Frequency"];
+
+pub(crate) const FACTS: Facts = Facts {
+    maker: "Baofeng",
+    model: "UV-5R",
+    numbers: 0..128,
+    letters: 7,
+    bands: &[(136_000_000, 174_000_000), (400_000_000, 520_000_000)],
+    is_coarse: true,
+    has_power: true,
+    can_only_listen: true,
+    counts_tones: false,
+    size: 0x2000,
+    read: &[MAIN, EXTRA],
+    // Newer radios keep something in the first two that must not change.
+    own: &[0x0cf0..0x0d00, 0x0df0..0x0e00, EXTRA],
+    // In the order of the menu of the radio.
+    settings: &[
+        setting("Radio squelch", 0x0e20, LEVELS),
+        setting("Battery saver", 0x0e23, SAVER),
+        setting("Sends when you speak", 0x0e24, VOX),
+        setting("Dual watch", 0x0e27, SWITCH),
+        setting("Key beep", 0x0e28, SWITCH),
+        setting("Voice of the radio", 0x0e2e, VOICE),
+        setting("Upper line shows", 0x0e35, SHOWN),
+        setting("Lower line shows", 0x0e36, SHOWN),
+        setting("Not on a busy channel", 0x0e37, SWITCH),
+        setting("Keys lock by themselves", 0x0e38, SWITCH),
+    ],
+    baud: 9600,
+    piece: 0x40,
+};
+
+pub(crate) struct Memory;
+
+impl Layout for Memory {
+    fn places(&self, number: usize) -> Vec<Range<usize>> {
+        let places = [number * ROW, NAMES + number * ROW];
+        places.map(|start| start..start + ROW).into()
+    }
+
+    fn channel(&self, memory: &[u8], number: usize) -> Option<Channel> {
+        let name = &memory[NAMES + number * ROW..][..ROW];
+        Channel::read(&memory[number * ROW..][..ROW], name)
+    }
+
+    fn write(&self, memory: &mut [u8], number: usize, channel: Option<&Channel>) {
+        let (channels, names) = memory.split_at_mut(NAMES);
+        let row = &mut channels[number * ROW..][..ROW];
+        let name = &mut names[number * ROW..][..ROW];
+        match channel {
+            Some(channel) => channel.write(row, name),
+            None => {
+                row.fill(0xff);
+                name.fill(0xff);
+            }
+        }
+    }
+
+    fn is_free(&self, memory: &[u8], number: usize) -> bool {
+        memory[number * ROW..][..4].iter().all(|b| *b == 0xff)
+    }
+}
+
+/// The version of the program in the radio, as far as it tells.
+pub(crate) fn version(memory: &[u8]) -> String {
+    let letters = memory[VERSION].iter().filter(|b| (32..127).contains(*b));
+    let letters: String = letters.map(|b| char::from(*b)).collect();
+    letters.trim().into()
+}
 
 const YES: u8 = 6;
 /// Of radios since 2012, and of the first ones.
@@ -17,87 +101,46 @@ const HELLO: [[u8; 7]; 2] = [
     [0x50, 0xbb, 0xff, 0x01, 0x25, 0x98, 0x4d],
 ];
 const TRIES: usize = 3;
-/// Bytes that are read and written at once.
-const PIECE: usize = 0x40;
-pub const ROW: usize = 0x10;
 
 const PATIENCE: Duration = Duration::from_millis(1500);
 /// The radio needs a moment to keep what it was given.
 const REST: Duration = Duration::from_millis(50);
 
-/// Pieces of a whole reading.
-pub const PIECES: usize = (MAIN.end - MAIN.start + EXTRA.end - EXTRA.start) / PIECE;
+pub(crate) struct Talk;
 
-pub struct Radio<'a> {
-    port: &'a mut Port,
-    ident: [u8; 8],
-}
-
-impl<'a> Radio<'a> {
-    pub fn greet(port: &'a mut Port) -> Result<Self, String> {
-        let ident = greet(port)?;
-        Ok(Self { port, ident })
+impl Radio for Talk {
+    fn greet(&mut self, port: &mut Port) -> Result<Vec<u8>, String> {
+        greet(port).map(Vec::from)
     }
 
-    /// Begins once more after something went wrong.
-    pub fn greet_again(&mut self) -> Result<(), String> {
-        self.ident = greet(self.port)?;
-        Ok(())
-    }
-
-    fn piece(&mut self, address: usize) -> Result<Vec<u8>, String> {
+    fn piece(&mut self, port: &mut Port, address: usize, count: usize) -> Result<Vec<u8>, String> {
         let [high, low] = (address as u16).to_be_bytes();
-        self.port.send(&[b'S', high, low, PIECE as u8])?;
+        port.send(&[b'S', high, low, count as u8])?;
         let silent = || format!("The radio went silent at {address:04X}");
-        let mut first = self.port.byte(PATIENCE)?;
+        let mut first = port.byte(PATIENCE)?;
         // Some agree with the piece before only now.
         if first == Some(YES) {
-            first = self.port.byte(PATIENCE)?;
+            first = port.byte(PATIENCE)?;
         }
-        let head = self.port.bytes(3, PATIENCE)?.ok_or_else(silent)?;
-        if first != Some(b'X') || head != [high, low, PIECE as u8] {
+        let head = port.bytes(3, PATIENCE)?.ok_or_else(silent)?;
+        if first != Some(b'X') || head != [high, low, count as u8] {
             return Err(format!(
                 "The radio answered something else at {address:04X}"
             ));
         }
-        let piece = self.port.bytes(PIECE, PATIENCE)?.ok_or_else(silent)?;
-        self.port.send(&[YES])?;
-        self.port.byte(Duration::from_millis(200))?;
+        let piece = port.bytes(count, PATIENCE)?.ok_or_else(silent)?;
+        port.send(&[YES])?;
+        port.byte(Duration::from_millis(200))?;
         Ok(piece)
     }
 
-    /// Everything the radio has. `step` is called after each piece and says whether to go on.
-    pub fn read(&mut self, mut step: impl FnMut(usize) -> bool) -> Result<Image, String> {
-        let mut image = Image::empty(self.ident);
-        let addresses = MAIN.chain(EXTRA).step_by(PIECE);
-        for (number, address) in addresses.enumerate() {
-            let piece = self.piece(address)?;
-            image.put(address, &piece);
-            if !step(number + 1) {
-                return Err("Stopped. Nothing was written".into());
-            }
-        }
-        Ok(image)
-    }
-
-    /// Reads again the pieces in which these rows are.
-    pub fn look_again(&mut self, rows: &[usize], image: &mut Image) -> Result<(), String> {
-        let mut pieces: Vec<_> = rows.iter().map(|r| r / PIECE * PIECE).collect();
-        pieces.dedup();
-        for address in pieces {
-            let piece = self.piece(address)?;
-            image.put(address, &piece);
-        }
-        Ok(())
-    }
-
-    pub fn write(&mut self, address: usize, row: &[u8]) -> Result<(), String> {
+    fn write(&mut self, port: &mut Port, address: usize, row: &[u8]) -> Result<(), String> {
         let [high, low] = (address as u16).to_be_bytes();
         let mut message = vec![b'X', high, low, row.len() as u8];
         message.extend(row);
-        self.port.send(&message)?;
-        let answer = self.port.byte(PATIENCE)?;
-        self.port.rest(REST);
+        port.send(&message)?;
+        let answer = port.byte(PATIENCE)?;
+        port.rest(REST);
         match answer {
             Some(YES) => Ok(()),
             Some(_) => Err(format!(
@@ -151,5 +194,5 @@ fn greet(port: &mut Port) -> Result<[u8; 8], String> {
         }
         return Ok(ident);
     }
-    Err("The radio does not answer. Switch it on, turn up its volume and push the plug in until it clicks".into())
+    Err(SILENT.into())
 }

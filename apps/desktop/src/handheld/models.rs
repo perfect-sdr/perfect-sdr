@@ -8,6 +8,8 @@
 use std::fmt::Write;
 use std::sync::OnceLock;
 
+use perfect_sdr_handheld::Family;
+
 /// The kind that was there first.
 pub const UV_5R: &str = "Baofeng UV-5R";
 /// For all that are not in the list.
@@ -15,16 +17,35 @@ pub const ANOTHER: &str = "Another radio";
 /// What is typed to find one.
 pub const FIND: &str = "Find a model";
 
-/// These have the memory that `perfect_sdr_handheld` knows. It asks the radio itself before it does anything.
-const PROGRAMMED: [&str; 4] = [
-    UV_5R,
-    "Baofeng UV-5R Plus",
-    "Baofeng UV-5RA",
-    "Baofeng UV-5RE",
+/// These have a memory that `perfect_sdr_handheld` knows. It asks the radio itself before it does anything.
+const PROGRAMMED: [(Family, &[&str]); 5] = [
+    (
+        Family::Uv5r,
+        &[
+            UV_5R,
+            "Baofeng UV-5R Plus",
+            "Baofeng UV-5RA",
+            "Baofeng UV-5RE",
+        ],
+    ),
+    (
+        Family::UvK5,
+        &[
+            "Quansheng UV-K5",
+            "Quansheng UV-K5 (8)",
+            "Quansheng UV-K5 (99)",
+            "Quansheng UV-K6",
+        ],
+    ),
+    (Family::Bf888s, &["Baofeng BF-888S", "Retevis H777"]),
+    (Family::BfT1, &["Baofeng BF-T1"]),
+    (Family::UvB5, &["Baofeng UV-B5", "Baofeng UV-B6"]),
 ];
 
-pub fn programs(kind: &str) -> bool {
-    PROGRAMMED.contains(&kind)
+/// What a radio has in its memory, if it can be read here.
+pub fn family_of(kind: &str) -> Option<Family> {
+    let found = PROGRAMMED.iter().find(|(_, all)| all.contains(&kind));
+    found.map(|(family, _)| *family)
 }
 
 /// Display: how it is lit.
@@ -960,6 +981,14 @@ mod tests {
         assert!(models_like("kenwood d75").contains(&"Kenwood TH-D75E"));
         assert_eq!(models_like(""), kinds());
         assert!(kinds().len() > 200);
+        for (family, all) in PROGRAMMED {
+            assert!(all.iter().all(|k| kinds().contains(k)), "{family:?}");
+        }
+        assert!(
+            Family::ALL
+                .iter()
+                .all(|f| PROGRAMMED.iter().any(|p| p.0 == *f))
+        );
     }
 
     #[test]
