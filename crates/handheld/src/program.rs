@@ -81,6 +81,21 @@ pub(crate) struct Words {
     pub pages: bool,
     /// Whether it only answers to a page when it is told once more that the page is all.
     pub urges: bool,
+    /// Whether a page of one byte again and again is said with the letter for an empty one and that byte.
+    pub fills: bool,
+    /// A part behind the pages that is asked for and written by its address.
+    pub tail: Option<Tail>,
+}
+
+/// Where a part behind the pages lies here and in the radio, how long it is, and in which pieces it goes. Some
+/// want a sum behind what is written, and to hear that their answer arrived.
+#[derive(Clone, Copy)]
+pub(crate) struct Tail {
+    pub from: usize,
+    pub at: usize,
+    pub len: usize,
+    pub piece: usize,
+    pub has_sum: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -129,6 +144,8 @@ pub(crate) const USUAL: Words = Words {
     spells: false,
     pages: false,
     urges: false,
+    fills: false,
+    tail: None,
 };
 
 impl Words {
@@ -302,14 +319,33 @@ impl Radio for Talk {
 
     fn piece(&mut self, port: &mut Port, address: usize, count: usize) -> Result<Vec<u8>, String> {
         let [high, low] = self.place(address, false);
+        if let Some(tail) = self.words.tail
+            && address >= tail.from
+        {
+            let silent = || format!("The radio went silent at {address:04X}");
+            let mut all = Vec::new();
+            for start in (address - tail.from..tail.len).step_by(tail.piece) {
+                let at = ((tail.at + start) as u16).to_be_bytes();
+                self.say(port, &[b'S', at[0], at[1], tail.piece as u8])?;
+                if port.byte(PATIENCE)?.ok_or_else(silent)? != b'X' {
+                    return Err(format!(
+                        "The radio answered something else at {address:04X}"
+                    ));
+                }
+                all.extend(port.bytes(tail.piece, PATIENCE)?.ok_or_else(silent)?);
+                self.say(port, &[self.words.yes])?;
+                port.byte(PATIENCE)?.ok_or_else(silent)?;
+            }
+            return Ok(all);
+        }
         if self.words.pages {
             let page = (address / PAGE) as u16;
             self.say(port, &[&b"R"[..], &page.to_be_bytes()].concat())?;
             let silent = || format!("The radio went silent at {address:04X}");
             let piece = match port.byte(PATIENCE)?.ok_or_else(silent)? {
                 EMPTY => {
-                    port.byte(PATIENCE)?.ok_or_else(silent)?;
-                    vec![0xff; count]
+                    let fill = port.byte(PATIENCE)?.ok_or_else(silent)?;
+                    vec![fill; count]
                 }
                 b'W' => {
                     let mut piece = port.bytes(count + 1, PATIENCE)?.ok_or_else(silent)?;
@@ -399,6 +435,31 @@ impl Radio for Talk {
     }
 
     fn write(&mut self, port: &mut Port, address: usize, row: &[u8]) -> Result<(), String> {
+        if let Some(tail) = self.words.tail
+            && address >= tail.from
+        {
+            let silent = || format!("The radio went silent at {address:04X}");
+            let rows = row[..tail.len - (address - tail.from)].chunks(tail.piece);
+            for (number, piece) in rows.enumerate() {
+                let at = tail.at + address - tail.from + number * tail.piece;
+                let at = (at as u16).to_be_bytes();
+                let mut message = [&[b'X', at[0], at[1], piece.len() as u8], piece].concat();
+                if tail.has_sum {
+                    let all: u32 = piece.iter().map(|b| u32::from(*b)).sum();
+                    message.push((all % 255) as u8);
+                }
+                self.say(port, &message)?;
+                if port.byte(PATIENCE)?.ok_or_else(silent)? != self.words.yes {
+                    return Err(format!(
+                        "The radio refused what was written at {address:04X}"
+                    ));
+                }
+                if tail.has_sum {
+                    self.say(port, &[self.words.yes])?;
+                }
+            }
+            return Ok(());
+        }
         let [high, low] = self.place(address, true);
         let letter = self.words.counted.map_or(b'W', |counted| counted.1);
         let mut message = [&[letter, high, low, row.len() as u8], row].concat();
@@ -411,8 +472,9 @@ impl Radio for Talk {
         }
         if self.words.pages {
             let page = (address / PAGE) as u16;
-            message = match row.iter().all(|b| *b == 0xff) {
-                true => [&[EMPTY][..], &page.to_be_bytes(), &[0xff]].concat(),
+            let fill = if self.words.fills { row[0] } else { 0xff };
+            message = match row.iter().all(|b| *b == fill) {
+                true => [&[EMPTY][..], &page.to_be_bytes(), &[fill]].concat(),
                 false => [&b"W"[..], &page.to_be_bytes(), row, &[sum(row)]].concat(),
             };
         }

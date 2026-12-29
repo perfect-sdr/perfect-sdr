@@ -618,7 +618,8 @@ impl Image {
 /// The parts of the memory that are in a file, one behind the other.
 fn kept(family: Family) -> Vec<Range<usize>> {
     let facts = family.facts();
-    match family.has_gaps() || (family.is_like_uv5r() && facts.name == Named::First) {
+    let has_tail = matches!(&facts.speech, Speech::Words(words) if words.tail.is_some());
+    match family.has_gaps() || has_tail || (family.is_like_uv5r() && facts.name == Named::First) {
         true => facts.read.to_vec(),
         false => vec![0..facts.size],
     }

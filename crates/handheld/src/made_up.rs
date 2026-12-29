@@ -13,8 +13,8 @@ use crate::image::Image;
 use crate::program::{Hears, Words, YES};
 use crate::{
     alinco, at778, at5888, bcm220, bj9900, btech, d9000, dr735, ft4, ft2800, icom, kenwood,
-    kenwood_old, leixen, lt725, m6, program, rh5pro, th9800, thd74, thk20, tk11, tk280, uv17,
-    uv17pro, uv88, uvk5, v6, wouxun, yaesu,
+    kenwood_old, leixen, lt725, m6, program, rh5pro, th9800, thd74, thk20, tk11, tk280, tk3140,
+    uv17, uv17pro, uv88, uvk5, v6, wouxun, yaesu,
 };
 
 /// What goes wrong, once.
@@ -340,6 +340,9 @@ pub fn image_of(family: Family) -> Image {
         }
         Family::Tk280 | Family::Tk380 | Family::Tk780 | Family::Tk880 => {
             tk280::with_a_group(&mut image.memory);
+        }
+        Family::Tk2140k | Family::Tk3140k | Family::Tk3140k2 | Family::Tk3140k3 => {
+            tk3140::with_a_group(&mut image.memory);
         }
         _ => {}
     }
@@ -2244,6 +2247,8 @@ fn serve_words(mut stream: TcpStream, state: &Mutex<State>, words: &Words) -> st
     let mut reads = false;
     // How often it still waits to hear that something arrived.
     let mut owed = 0;
+    // Whether it is told next that its answer arrived, and says nothing to that.
+    let mut swallows = false;
     loop {
         let asked = Instant::now();
         let first = take(1, &mut stream)?[0];
@@ -2327,13 +2332,49 @@ fn serve_words(mut stream: TcpStream, state: &Mutex<State>, words: &Words) -> st
                     stream.write_all(&[0])?;
                 }
             }
+            Some(_) if swallows && first == words.yes => swallows = false,
+            Some(_) if first == b'S' && words.tail.is_some() => {
+                reads = true;
+                let tail = words.tail.expect("it was just seen");
+                let ask = take(3, &mut stream)?;
+                let at = (usize::from(ask[0]) << 8 | usize::from(ask[1])) - tail.at + tail.from;
+                let piece = lock().image.bytes(at..at + usize::from(ask[2])).to_vec();
+                stream.write_all(&[&b"X"[..], &piece].concat())?;
+            }
+            Some(_) if first == b'X' && words.tail.is_some() => {
+                let tail = words.tail.expect("it was just seen");
+                let head = take(3, &mut stream)?;
+                let at = (usize::from(head[0]) << 8 | usize::from(head[1])) - tail.at + tail.from;
+                let row = take(usize::from(head[2]), &mut stream)?;
+                if tail.has_sum {
+                    let all: u32 = row.iter().map(|b| u32::from(*b)).sum();
+                    assert_eq!(u32::from(take(1, &mut stream)?[0]), all % 255);
+                }
+                let first_piece = at == tail.from;
+                let taken = match first_piece {
+                    true => take_row(&mut lock(), at, &row),
+                    false => {
+                        lock().image.put(at, &row);
+                        Take::Keeps
+                    }
+                };
+                match taken {
+                    Take::Keeps => {
+                        swallows = tail.has_sum;
+                        stream.write_all(&[words.yes])?
+                    }
+                    Take::Refuses => stream.write_all(&[0x15])?,
+                    Take::GoesSilent => greeted = None,
+                }
+            }
             Some(_) if first == b'R' && words.pages => {
                 reads = true;
                 let ask = take(2, &mut stream)?;
                 let at = (usize::from(ask[0]) << 8 | usize::from(ask[1])) * program::PAGE;
                 let piece = lock().image.bytes(at..at + program::PAGE).to_vec();
-                if piece.iter().all(|b| *b == 0xff) {
-                    stream.write_all(&[program::EMPTY, 0xff])?;
+                let fill = if words.fills { piece[0] } else { 0xff };
+                if piece.iter().all(|b| *b == fill) {
+                    stream.write_all(&[program::EMPTY, fill])?;
                 } else {
                     let answer = [&b"W"[..], &piece, &[program::sum(&piece)]].concat();
                     stream.write_all(&answer)?;
@@ -2349,8 +2390,8 @@ fn serve_words(mut stream: TcpStream, state: &Mutex<State>, words: &Words) -> st
                         row
                     }
                     _ => {
-                        take(1, &mut stream)?;
-                        vec![0xff; program::PAGE]
+                        let fill = take(1, &mut stream)?[0];
+                        vec![fill; program::PAGE]
                     }
                 };
                 if words.urges {

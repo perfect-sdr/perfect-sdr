@@ -17,33 +17,33 @@ use crate::table::Digits;
 use crate::tk760g::{read_tone, tone_bytes};
 
 const SIZE: usize = 0x8000;
-const MOST: usize = 250;
+pub(crate) const MOST: usize = 250;
 /// How many groups and how many channels are in use.
-const GROUPS: usize = 0x0e;
-const COUNT: usize = 0x0f;
+pub(crate) const GROUPS: usize = 0x0e;
+pub(crate) const COUNT: usize = 0x0f;
 /// One bit for each row, the lowest one first: whether its channel is scanned.
 const SCANNED: usize = 0x60;
 /// Four bytes for each channel in use: its group, its number in the group, the record of the group, and its row.
-const LIST: usize = 0x300;
+pub(crate) const LIST: usize = 0x300;
 /// Sixteen bytes for each group: its number, how many channels it has, and its name.
-const GROUP_LIST: usize = 0x1000;
+pub(crate) const GROUP_LIST: usize = 0x1000;
 const ROWS: usize = 0x2000;
-const ROW: usize = 48;
+pub(crate) const ROW: usize = 48;
 /// In a row: its number in its group and the group.
-const NUMBER: usize = 0;
-const GROUP: usize = 1;
-const NAME: Range<usize> = 2..12;
-const RECEIVE: Range<usize> = 12..16;
-const SEND: Range<usize> = 16..20;
+pub(crate) const NUMBER: usize = 0;
+pub(crate) const GROUP: usize = 1;
+pub(crate) const NAME: Range<usize> = 2..12;
+pub(crate) const RECEIVE: Range<usize> = 12..16;
+pub(crate) const SEND: Range<usize> = 16..20;
 /// The step of each frequency, with this in the upper half.
-const STEPS: usize = 20;
-const STEP: u8 = 0x30;
-const RECEIVE_TONE: Range<usize> = 22..24;
-const SEND_TONE: Range<usize> = 24..26;
-const WAY: usize = 32;
-const HIGH: u8 = 4;
-const WIDE: u8 = 1;
-const NO_GROUP: &str =
+pub(crate) const STEPS: usize = 20;
+pub(crate) const STEP: u8 = 0x30;
+pub(crate) const RECEIVE_TONE: Range<usize> = 22..24;
+pub(crate) const SEND_TONE: Range<usize> = 24..26;
+pub(crate) const WAY: usize = 32;
+pub(crate) const HIGH: u8 = 4;
+pub(crate) const WIDE: u8 = 1;
+pub(crate) const NO_GROUP: &str =
     "This radio has no group of channels yet. Make one with the program of its maker";
 
 pub(crate) struct Rows;
@@ -114,7 +114,7 @@ fn group(memory: &[u8]) -> Option<(u8, u8)> {
 }
 
 /// An entry of the list, if it is in use.
-fn entry(memory: &[u8], at: usize) -> Option<[u8; 4]> {
+pub(crate) fn entry(memory: &[u8], at: usize) -> Option<[u8; 4]> {
     let entry: [u8; 4] = memory[LIST + at * 4..][..4].try_into().ok()?;
     (entry[0] != 0xff && entry[1] != 0xff).then_some(entry)
 }
@@ -130,7 +130,7 @@ fn row_of(memory: &[u8], number: usize) -> Option<usize> {
         .filter(|row| *row < MOST)
 }
 
-fn row(at: usize) -> Range<usize> {
+pub(crate) fn row(at: usize) -> Range<usize> {
     ROWS + at * ROW..ROWS + (at + 1) * ROW
 }
 

@@ -12,9 +12,9 @@ use crate::{
     dr735, fd268, ft4, ft50, ft90, ft1500, ft2800, ft2900, ft7100, ft8000, ft8100, ft8800, h777v4,
     hguv98, icold, icom, jc8810, kenwood, kenwood_old, kguv920, kguvd1p, kyd, leixen, lt725, m6,
     ma1, program, puxing, px888k, r2, rb15, rh5pro, rt1, rt21, rt87, rt98, t18, tdh, tdm11, tdq8a,
-    termn, tguv2p, th9800, thd74, thk20, thuv3r, tk11, tk270, tk280, tk760g, tk8102, uv3r, uv5r,
-    uv17, uv17pro, uv50x3, uv58plus, uv88, uv5118, uv8000, uvb5, uvf8d, uvk5, v6, v8plus, vx, vx1,
-    vx7, vx8, vx150, wouxun, x3plus, yaesu,
+    termn, tguv2p, th9800, thd74, thk20, thuv3r, tk11, tk270, tk280, tk760g, tk3140, tk8102, uv3r,
+    uv5r, uv17, uv17pro, uv50x3, uv58plus, uv88, uv5118, uv8000, uvb5, uvf8d, uvk5, v6, v8plus, vx,
+    vx1, vx7, vx8, vx150, wouxun, x3plus, yaesu,
 };
 
 /// Makes the list of families, each with the place where its facts are.
@@ -487,6 +487,14 @@ families! {
     Tk780 => tk280::TK780,
     /// Kenwood TK-880.
     Tk880 => tk280::TK880,
+    /// Kenwood TK-2140K.
+    Tk2140k => tk3140::TK2140K,
+    /// Kenwood TK-3140K.
+    Tk3140k => tk3140::TK3140K,
+    /// Kenwood TK-3140K2.
+    Tk3140k2 => tk3140::TK3140K2,
+    /// Kenwood TK-3140K3.
+    Tk3140k3 => tk3140::TK3140K3,
     /// Kenwood TK-7102.
     Tk7102 => tk8102::TK7102,
     /// Kenwood TK-8102.

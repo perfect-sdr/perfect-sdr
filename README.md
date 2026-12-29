@@ -502,7 +502,7 @@ These are also programmed over their cable, without another program:
 | For cars: BridgeCom BCM-220 | 250 |
 | Kenwood TK-260G, TK-270G, TK-272G, TK-278G, TK-360G, TK-370G, TK-372G, TK-378G, TK-388G | up to 128 |
 | For cars: Kenwood TK-760G, TK-762G, TK-768G, TK-860G, TK-862G, TK-868G | up to 128 |
-| Kenwood TK-280, TK-380 and for cars TK-780, TK-880: the first group | 250 |
+| Kenwood TK-280, TK-380, TK-2140K, TK-3140K, TK-3140K2, TK-3140K3 and for cars TK-780, TK-880: the first group | 250 |
 | Kenwood TK-270, TK-278, TK-370, TK-378 | 32 |
 | Kenwood TK-272, TK-372 | 10 |
 | Kenwood TK-260, TK-360 | 4 |

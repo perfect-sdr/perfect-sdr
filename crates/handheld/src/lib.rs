@@ -121,6 +121,7 @@ mod thuv3r;
 mod tk11;
 mod tk270;
 mod tk280;
+mod tk3140;
 mod tk760g;
 mod tk8102;
 mod uv17;

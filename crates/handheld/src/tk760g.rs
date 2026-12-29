@@ -48,11 +48,10 @@ const SEND_TONE: Range<usize> = 24..26;
 const WAY: usize = 32;
 const HIGH: u8 = 4;
 const WIDE: u8 = 1;
-/// From here on a tone is a code, and with this bit it is upside down.
+/// From here on a tone is a code, and with this bit it is upside down. Files that the program of the maker wrote
+/// have it so. Another program adds something else for one that is upside down, which the radio may not know.
 const CODE: u16 = 0x2800;
 const TURNED: u16 = 0x8000;
-/// What is added to a code that is upside down.
-const TURNS: u16 = 0xa000;
 
 pub(crate) struct Rows;
 
@@ -313,7 +312,7 @@ pub(crate) fn tone_bytes(tone: Tone) -> [u8; 2] {
         Tone::Ctcss(tenths) => tenths,
         Tone::Dcs(code, is_turned) => {
             let number = ((code / 100) << 6) | ((code / 10 % 10) << 3) | (code % 10);
-            CODE + number + if is_turned { TURNS } else { 0 }
+            CODE | number | if is_turned { TURNED } else { 0 }
         }
     };
     number.to_le_bytes()
@@ -486,7 +485,7 @@ mod tests {
         Rows.write(&mut memory, 3, Some(&channel));
         Rows.write(&mut memory, 2, Some(&channel));
         assert_eq!(Rows.channel(&memory, 3), Some(channel));
-        assert_eq!(memory[row(3)][RECEIVE_TONE], [0xec, 0xc9]);
+        assert_eq!(memory[row(3)][RECEIVE_TONE], [0xec, 0xa9]);
         assert_eq!((memory[GROUPS], memory[COUNT]), (1, 2));
         assert_eq!(
             memory[LIST][..12],
