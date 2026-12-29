@@ -37,7 +37,7 @@
 //! - Icom IC-V80, IC-T70, IC-T10, IC-V86, IC-V82 and IC-U82: frames, addresses and bits from CHIRP
 //! - BTECH UV-2501, UV-25X2, QYT KT8900 and those built alike: first words, answers and addresses from CHIRP
 //! - AnyTone AT-778UV and those sold under other names: commands, what they say they are and addresses from CHIRP
-//! - Yaesu FT-60, FT-7800, FT-8800, FT-8900, VX-6, VX-3, VX-7, VX-5 and VX-8: the order in which they copy, addresses and bits from CHIRP
+//! - Yaesu FT-60, FT-7800, FT-8800, FT-8900, VX-6, VX-3, VX-7, VX-5, VX-8, VX-170, VX-177 and FT-1802M: the order in which they copy, addresses and bits from CHIRP
 //! - Yaesu FT-70D, FT-1D, FT2D, FT3D, FT5D, FTM-3200D and FTM-7250D: addresses, bits and sums from CHIRP
 //! - Kenwood TM-D710, TM-V71, TH-D72, TH-F6, TH-F7, TH-K2, TM-271, TM-281 and TM-471: commands and the order of the numbers in their lines from CHIRP
 //! - Leixen VV-898 and those built alike: frames, addresses and bits from CHIRP

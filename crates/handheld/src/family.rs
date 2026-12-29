@@ -191,6 +191,12 @@ families! {
     Ft3d => vx8::FT3D,
     /// Yaesu FT5D.
     Ft5d => vx8::FT5D,
+    /// Yaesu VX-170.
+    Vx170 => yaesu::VX170,
+    /// Yaesu VX-177.
+    Vx177 => yaesu::VX177,
+    /// Yaesu FT-1802M.
+    Ft1802 => vx::FT1802,
     /// Yaesu FTM-3200D.
     Ftm3200d => vx8::FTM3200D,
     /// Yaesu FTM-7250D.

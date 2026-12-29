@@ -188,6 +188,55 @@ pub(crate) const FT7800: Facts = Facts {
     ..FT60
 };
 
+/// The VX-170 and VX-177 have the rows of the FT-7800 in a much smaller memory.
+const VX170_ROWS: Sixteen = Sixteen {
+    rows: 0x0168,
+    names: 0x0f28,
+    passed: 0x1768,
+    is_turned: false,
+    sum: 0x17a8,
+    powers: &[Power::High, Power::Middle, Power::Low],
+    ..FT7800_ROWS
+};
+
+pub(crate) const VX170: Facts = Facts {
+    model: "VX-170",
+    numbers: 1..201,
+    bands: &[(137_000_000, 174_000_000)],
+    size: 0x17a9,
+    read: &[0..0x17a9],
+    piece: 32,
+    layout: &VX170_ROWS,
+    speech: Speech::Copied(&Copied {
+        model: b"AH022$",
+        parts: Parts::Each(32),
+        is_slow: true,
+        hand: Hand {
+            prepare: "Switch the radio on while you hold MONI, choose CLONE in the menu and press F, so that it shows CLONE",
+            give: "Hold PTT on the radio for a moment so that it shows TX",
+            take: "Press MONI on the radio so that it shows RX",
+        },
+    }),
+    also: &[],
+    ..FT7800
+};
+
+pub(crate) const VX177: Facts = Facts {
+    model: "VX-177",
+    bands: &[(420_000_000, 470_000_000)],
+    speech: Speech::Copied(&Copied {
+        model: b"AH022U",
+        parts: Parts::Each(32),
+        is_slow: true,
+        hand: Hand {
+            prepare: "Switch the radio on while you hold MONI, choose CLONE in the menu and press F, so that it shows CLONE",
+            give: "Hold PTT on the radio for a moment so that it shows TX",
+            take: "Press MONI on the radio so that it shows RX",
+        },
+    }),
+    ..VX170
+};
+
 /// Six digits in steps of 10 kHz, and two bits for what is between them.
 pub(crate) fn frequency(bytes: &[u8]) -> Option<u32> {
     let digits = [

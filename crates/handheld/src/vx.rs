@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
 
-//! The Yaesu VX-6 and VX-3, which copy their memory like the others in `yaesu.rs`.
+//! The Yaesu VX-6, VX-3 and FT-1802M, which copy their memory like the others in `yaesu.rs`.
 //!
 //! A channel has 18 bytes with its name in them. Whether it is there, and whether the radio passes it when it scans,
 //! is in four bits of a list of its own. Frequencies are whole kHz; the half kHz of the channels 12.5 kHz apart is
-//! kept beside them.
+//! kept beside them. The FT-1802M for cars has the rows of the VX-6 without that half kHz, which it adds by itself.
 
 use std::ops::Range;
 
@@ -49,7 +49,42 @@ const SHOWN: &[u8; 66] =
     b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ +-/?[]u_\0\0\0\0\0\0\0\0\0$%%\0*#.|=\\o@";
 const ALPHABET: &[u8] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ +-/?[]_$%*#.|=@";
 
-pub(crate) struct Vx6;
+pub(crate) struct Vx6 {
+    first: usize,
+    marks: usize,
+    rows: usize,
+    sum: usize,
+    shown: &'static [u8],
+    alphabet: &'static [u8],
+    /// The FT-1802M.
+    is_car: bool,
+}
+
+const SIX: Vx6 = Vx6 {
+    first: NUMBERS.start,
+    marks: MARKS,
+    rows: ROWS,
+    sum: SUM,
+    shown: SHOWN,
+    alphabet: ALPHABET,
+    is_car: false,
+};
+
+const CAR_SIZE: usize = 8011;
+
+const CAR: Vx6 = Vx6 {
+    first: 0,
+    marks: 0x06ea,
+    rows: 0x076a,
+    sum: CAR_SIZE - 1,
+    shown: b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ +-/?()?_",
+    alphabet: b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ +-/?()_",
+    is_car: true,
+};
+
+/// The car radio says with this bit that the step was chosen, and ends a name with this.
+const CHOSEN: u8 = 0x40;
+const END: u8 = 0xff;
 
 const HAND: Hand = Hand {
     prepare: "Switch the radio on while you hold F/W, so that it shows CLONE",
@@ -75,7 +110,7 @@ pub(crate) const VX6: Facts = Facts {
     piece: 64,
     // The memory has no whole number of rows of any length.
     block: 1,
-    layout: &Vx6,
+    layout: &SIX,
     speech: Speech::Copied(&Copied {
         model: b"AH021",
         parts: Parts::Rest(&[10], 16),
@@ -136,20 +171,47 @@ fn is_near(far: u32) -> bool {
     far < 100_000_000 && distance(far / 1000) == far
 }
 
+pub(crate) const FT1802: Facts = Facts {
+    model: "FT-1802M",
+    numbers: 0..200,
+    bands: &[(137_000_000, 174_000_000)],
+    size: CAR_SIZE,
+    read: &[0..CAR_SIZE],
+    layout: &CAR,
+    speech: Speech::Copied(&Copied {
+        model: b"AH023",
+        parts: Parts::Rest(&[10], 8),
+        is_slow: false,
+        hand: Hand {
+            prepare: "Switch the radio on while you hold LOW",
+            give: "Press MHz on the radio",
+            take: "Press D/MR on the radio so that it shows WAIT",
+        },
+    }),
+    ..VX6
+};
+
 impl Vx6 {
-    fn row(number: usize) -> usize {
-        ROWS + (number - NUMBERS.start) * ROW
+    fn row(&self, number: usize) -> usize {
+        self.rows + (number - self.first) * ROW
     }
 
     /// The byte with the four bits of this channel, and how far they are shifted.
-    fn marks(number: usize) -> (usize, u8) {
-        let place = number - NUMBERS.start;
-        (MARKS + place / 2, (place % 2 * 4) as u8)
+    fn marks(&self, number: usize) -> (usize, u8) {
+        let place = number - self.first;
+        (self.marks + place / 2, (place % 2 * 4) as u8)
     }
 
-    fn mark(memory: &[u8], number: usize) -> u8 {
-        let (at, shift) = Self::marks(number);
+    fn mark(&self, memory: &[u8], number: usize) -> u8 {
+        let (at, shift) = self.marks(number);
         memory[at] >> shift & 0x0f
+    }
+
+    fn sums(&self, memory: &mut [u8]) {
+        let sum = memory[..self.sum]
+            .iter()
+            .fold(0u8, |sum, b| sum.wrapping_add(*b));
+        memory[self.sum] = sum;
     }
 
     fn sum_up(memory: &mut [u8]) {
@@ -159,22 +221,27 @@ impl Vx6 {
 
 impl Layout for Vx6 {
     fn places(&self, number: usize) -> Vec<Range<usize>> {
-        let row = Self::row(number);
+        let row = self.row(number);
         vec![row..row + ROW]
     }
 
     fn bits(&self, number: usize) -> Vec<(usize, u8)> {
-        let (at, shift) = Self::marks(number);
+        let (at, shift) = self.marks(number);
         vec![(at, 0x0f << shift)]
     }
 
     fn channel(&self, memory: &[u8], number: usize) -> Option<Channel> {
-        let mark = Self::mark(memory, number);
+        let mark = self.mark(memory, number);
         if mark & SHOWN_ONE == 0 || mark & THERE == 0 {
             return None;
         }
-        let row = &memory[Self::row(number)..][..ROW];
+        let row = &memory[self.row(number)..][..ROW];
         let fine = row[FINE] & 0x0f;
+        // The car radio has whole kHz alone and knows what is missing.
+        let with_tenths = |khz: u32, fine: u8| match self.is_car {
+            true => distance(khz),
+            false => with_tenths(khz, fine),
+        };
         let receive = Some(with_tenths(khz(&row[RECEIVE..])?, fine)).filter(|f| *f > 0)?;
         let far = khz(&row[DISTANCE..]).unwrap_or(0);
         let send = match row[WAY] >> 4 & 3 {
@@ -196,7 +263,7 @@ impl Layout for Vx6 {
             _ => (Tone::None, Tone::None),
         };
         let letters = row[NAME].iter().take_while(|l| **l != 0xff);
-        let letters = letters.filter_map(|l| SHOWN.get(usize::from(*l & 0x7f)));
+        let letters = letters.filter_map(|l| self.shown.get(usize::from(*l & 0x7f)));
         let name: String = letters
             .filter(|l| **l != 0)
             .map(|l| char::from(*l))
@@ -215,22 +282,28 @@ impl Layout for Vx6 {
 
     fn write(&self, memory: &mut [u8], number: usize, channel: Option<&Channel>) {
         let old = self.channel(memory, number);
-        let (at, shift) = Self::marks(number);
+        let (at, shift) = self.marks(number);
         let Some(channel) = channel else {
             // It stays where it is and is only not shown any more.
-            memory[at] &= !(SHOWN_ONE << shift);
-            Self::sum_up(memory);
+            let shown = if self.is_car { THERE } else { SHOWN_ONE };
+            memory[at] &= !(shown << shift);
+            self.sums(memory);
             return;
         };
         let is_new = old.is_none();
         let old = old.unwrap_or_default();
-        let place = Self::row(number);
+        let place = self.row(number);
         let row = &mut memory[place..place + ROW];
         if is_new {
             row[FINE] = 0;
             row[WAY] = 0;
             row[SQUELCH] &= 0xc7;
             row[17] = 0;
+        }
+        // A row that was never used has no tone that the radio knows.
+        if is_new && self.is_car {
+            row[TONE] = 8;
+            row[CODE] = 0;
         }
         row[FINE] = row[FINE] & !NARROW | if channel.wide { 0 } else { NARROW };
         let send = channel.send.unwrap_or(channel.receive);
@@ -247,7 +320,11 @@ impl Layout for Vx6 {
             _ => tenths(channel.receive),
         };
         let fine = fine.unwrap_or(0);
-        row[FINE] = row[FINE] & 0xf0 | fine;
+        if self.is_car {
+            row[FINE] = row[FINE] & !CHOSEN | if fine != 0 { CHOSEN } else { 0 };
+        } else {
+            row[FINE] = row[FINE] & 0xf0 | fine;
+        }
         row[RECEIVE..RECEIVE + 3].copy_from_slice(&khz_bytes(channel.receive / 1000));
         if is_new || (channel.send, channel.receive) != (old.send, old.receive) {
             row[WAY] = row[WAY] & !0x30 | way << 4;
@@ -285,23 +362,26 @@ impl Layout for Vx6 {
             row[SQUELCH] = row[SQUELCH] & 0x3f | (power.unwrap_or(3) as u8) << 6;
         }
         if is_new || channel.name != old.name {
-            row[NAME].fill(SPACE);
-            for (to, letter) in row[NAME].iter_mut().zip(channel.name.bytes()) {
-                let at = SHOWN.iter().position(|s| *s == letter.to_ascii_uppercase());
+            row[NAME].fill(if self.is_car { END } else { SPACE });
+            for (to, letter) in row[NAME].iter_mut().zip(channel.name.trim_end().bytes()) {
+                let at = self
+                    .shown
+                    .iter()
+                    .position(|s| *s == letter.to_ascii_uppercase());
                 *to = at.map_or(SPACE, |a| a as u8);
             }
             if !channel.name.trim().is_empty() {
                 row[NAME.start] |= 0x80;
             }
         }
-        let mut mark = Self::mark(memory, number) | SHOWN_ONE | THERE;
+        let mut mark = self.mark(memory, number) | SHOWN_ONE | THERE;
         mark = mark & !PASSED | if channel.scan { 0 } else { PASSED };
         memory[at] = memory[at] & !(0x0f << shift) | mark << shift;
-        Self::sum_up(memory);
+        self.sums(memory);
     }
 
     fn is_free(&self, memory: &[u8], number: usize) -> bool {
-        let mark = Self::mark(memory, number);
+        let mark = self.mark(memory, number);
         mark & SHOWN_ONE == 0 || mark & THERE == 0
     }
 
@@ -329,7 +409,7 @@ impl Layout for Vx6 {
     }
 
     fn alphabet(&self) -> &'static [u8] {
-        ALPHABET
+        self.alphabet
     }
 }
 
@@ -558,8 +638,8 @@ mod tests {
             scan: false,
             ..Default::default()
         };
-        Vx6.write(&mut memory, 2, Some(&channel));
-        let row = &memory[Vx6::row(2)..][..ROW];
+        SIX.write(&mut memory, 2, Some(&channel));
+        let row = &memory[SIX.row(2)..][..ROW];
         assert_eq!(
             row[..6],
             [
@@ -575,34 +655,34 @@ mod tests {
         assert_eq!(row[DISTANCE..CODE], [0, 6, 0, 8]);
         // The second of two has the higher bits.
         assert_eq!(memory[MARKS], (SHOWN_ONE | THERE | PASSED) << 4);
-        assert_eq!(Vx6.channel(&memory, 2).as_ref(), Some(&channel));
+        assert_eq!(SIX.channel(&memory, 2).as_ref(), Some(&channel));
         let sum = memory[..SUM].iter().fold(0u8, |s, b| s.wrapping_add(*b));
         assert_eq!(memory[SUM], sum);
         // A distance of 12.5 kHz steps loses what is behind the kHz, and gets it back.
         channel.send = Some(153_212_500 - 12_500);
         channel.receive = 153_212_500;
         channel.scan = true;
-        Vx6.write(&mut memory, 2, Some(&channel));
-        assert_eq!(memory[Vx6::row(2)..][DISTANCE..TONE], [0, 0, 0x12]);
+        SIX.write(&mut memory, 2, Some(&channel));
+        assert_eq!(memory[SIX.row(2)..][DISTANCE..TONE], [0, 0, 0x12]);
         assert_eq!(memory[MARKS], (SHOWN_ONE | THERE) << 4);
-        assert_eq!(Vx6.channel(&memory, 2).as_ref(), Some(&channel));
+        assert_eq!(SIX.channel(&memory, 2).as_ref(), Some(&channel));
         // Somewhere else it sends, written as it is.
         channel.receive = 435_000_000;
         channel.send = Some(145_987_500);
         channel.send_tone = Tone::Dcs(23, false);
         channel.receive_tone = Tone::Ctcss(885);
-        Vx6.write(&mut memory, 2, Some(&channel));
-        let row = &memory[Vx6::row(2)..][..ROW];
+        SIX.write(&mut memory, 2, Some(&channel));
+        let row = &memory[SIX.row(2)..][..ROW];
         assert_eq!(row[..2], [NARROW | 5, WRITTEN << 4 | TWELVE]);
         assert_eq!(row[DISTANCE..TONE], [0x14, 0x59, 0x87]);
         assert_eq!(row[SQUELCH] & 7, 7);
-        assert_eq!(Vx6.channel(&memory, 2).as_ref(), Some(&channel));
-        assert!(Vx6.fits(&channel).is_ok());
+        assert_eq!(SIX.channel(&memory, 2).as_ref(), Some(&channel));
+        assert!(SIX.fits(&channel).is_ok());
         channel.receive = 437_802_500;
-        assert!(Vx6.fits(&channel).is_err());
+        assert!(SIX.fits(&channel).is_err());
         // What is deleted is only hidden.
-        Vx6.write(&mut memory, 2, None);
-        assert!(Vx6.is_free(&memory, 2));
+        SIX.write(&mut memory, 2, None);
+        assert!(SIX.is_free(&memory, 2));
         assert_eq!(memory[MARKS], THERE << 4);
     }
 
