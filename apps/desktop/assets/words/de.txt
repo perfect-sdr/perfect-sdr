@@ -11831,3 +11831,4 @@
 "The radio went silent before it said what it is" = "Das Gerät ist verstummt, bevor es gesagt hat, was es ist"
 "This radio says that it is something else. Choose its kind and read it again. Nothing was written" = "Dieses Gerät sagt, dass es etwas anderes ist. Wähle seine Art und lies es noch einmal. Es wurde nichts geschrieben"
 "The radio must hear and send in the same part of its band: both between 219 and 220 MHz, or both above 222 MHz" = "Das Gerät muss im selben Teil seines Bands hören und senden: beides zwischen 219 und 220 MHz oder beides über 222 MHz"
+"This radio is set up for the channels that need no licence, and the law has set their frequencies. Only tones and names can be changed" = "Dieses Gerät ist für die anmeldefreien Kanäle eingerichtet, deren Frequenzen gesetzlich festgelegt sind. Nur Töne und Namen lassen sich ändern"

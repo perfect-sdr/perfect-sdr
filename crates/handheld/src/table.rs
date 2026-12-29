@@ -282,8 +282,9 @@ impl Tones {
                 let digits = digits.into_iter().fold(0, |n, d| n * 10 + d);
                 match word {
                     600..=3000 => Tone::Ctcss(word),
-                    _ if word & !0x1ff == code => Tone::Dcs(digits, false),
-                    _ if word & !0x1ff == turned => Tone::Dcs(digits, true),
+                    // Not everything that writes them sets all of these bits.
+                    _ if word & 0xf000 == code & 0xf000 => Tone::Dcs(digits, false),
+                    _ if word & 0xf000 == turned & 0xf000 => Tone::Dcs(digits, true),
                     _ => Tone::None,
                 }
             }

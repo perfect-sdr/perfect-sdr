@@ -71,6 +71,9 @@ pub(crate) struct Words {
     pub shift: usize,
     /// Whether it sometimes says twice that it agrees, or begins a piece with one letter too many.
     pub stutters: bool,
+    /// If set, an address counts pieces. What is read begins at this number, what is written at 0 and with this
+    /// letter.
+    pub counted: Option<(usize, u8)>,
 }
 
 #[derive(Clone, Copy)]
@@ -111,6 +114,7 @@ pub(crate) const USUAL: Words = Words {
     bare: 0,
     shift: 0,
     stutters: false,
+    counted: None,
 };
 
 impl Words {
@@ -198,6 +202,16 @@ impl Talk {
         })
     }
 
+    /// An address as the radio wants to hear it.
+    fn place(&self, address: usize, is_written: bool) -> [u8; 2] {
+        let place = match self.words.counted {
+            Some(_) if is_written => address / self.words.always,
+            Some((first, _)) => address / self.words.always + first,
+            None => address + self.words.shift,
+        };
+        (place as u16).to_be_bytes()
+    }
+
     /// `None` if it did not answer as it should, so that it is worth another try.
     fn begin(&self, port: &mut Port, hello: &[u8]) -> Result<Option<Vec<u8>>, String> {
         port.clear()?;
@@ -262,7 +276,7 @@ impl Radio for Talk {
     }
 
     fn piece(&mut self, port: &mut Port, address: usize, count: usize) -> Result<Vec<u8>, String> {
-        let [high, low] = ((address + self.words.shift) as u16).to_be_bytes();
+        let [high, low] = self.place(address, false);
         if self.words.bare > 0 {
             self.say(port, &[b'R', low, high, count as u8])?;
             let silent = || format!("The radio went silent at {address:04X}");
@@ -332,8 +346,9 @@ impl Radio for Talk {
     }
 
     fn write(&mut self, port: &mut Port, address: usize, row: &[u8]) -> Result<(), String> {
-        let [high, low] = ((address + self.words.shift) as u16).to_be_bytes();
-        let mut message = [&[b'W', high, low, row.len() as u8], row].concat();
+        let [high, low] = self.place(address, true);
+        let letter = self.words.counted.map_or(b'W', |counted| counted.1);
+        let mut message = [&[letter, high, low, row.len() as u8], row].concat();
         if self.words.always > 0 {
             message.remove(3);
             message.push(sum(&message));

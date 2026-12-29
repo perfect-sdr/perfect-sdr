@@ -258,6 +258,11 @@ const PROGRAMMED: &[(Family, &[&str])] = &[
     (Family::Termn8r, &["AnyTone TERMN-8R"]),
     (Family::Px888k, &["Puxing PX-888K"]),
     (Family::Uv50x3, &["BTECH UV-50X3"]),
+    (Family::Rt98, &["Retevis RT98", "AnyTone AT-779UV"]),
+    (
+        Family::Uv58Plus,
+        &["Ruyage UV58 Plus", "Radtel RT-890", "Iradio UV-5118 Plus"],
+    ),
     (
         Family::Ar518,
         &[
@@ -931,6 +936,8 @@ const MODELS: &[(Look, &[&str])] = &[
             "Radtel RT-730",
             "Radtel RT-880",
             "Radtel RT-890",
+            "Ruyage UV58 Plus",
+            "Iradio UV-5118 Plus",
             "Radtel RT-4D",
             "Radtel RT-950 Pro",
             "TIDRADIO TD-H8",
@@ -1574,6 +1581,8 @@ const MODELS: &[(Look, &[&str])] = &[
             "AnyTone AT-5189",
             "AnyTone AT-5888UVIII",
             "BTECH UV-50X3",
+            "Retevis RT98",
+            "AnyTone AT-779UV",
             "TYT TH-9000D 144",
             "TYT TH-9000D Plus 144",
             "Luiton LT-580 VHF",

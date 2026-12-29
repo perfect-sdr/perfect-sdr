@@ -139,11 +139,11 @@ pub(crate) const MICRON_UV_V2: Facts = Facts {
 };
 
 /// Two digits in each byte, the first ones first, in steps of 10 Hz.
-fn frequency(bytes: &[u8]) -> Option<u32> {
+pub(crate) fn frequency(bytes: &[u8]) -> Option<u32> {
     read_frequency(&[bytes[3], bytes[2], bytes[1], bytes[0]])
 }
 
-fn frequency_bytes(frequency: u32) -> [u8; 4] {
+pub(crate) fn frequency_bytes(frequency: u32) -> [u8; 4] {
     let mut bytes = write_frequency(frequency);
     bytes.reverse();
     bytes

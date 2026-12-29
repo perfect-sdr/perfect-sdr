@@ -143,6 +143,8 @@ impl Image {
         if let Some(channel) = channel {
             channel.check(self.family)?;
             self.family.layout().takes(number, channel)?;
+            let layout = self.family.layout();
+            layout.allows(&self.memory, number, channel)?;
             let is_same = old.as_ref().is_some_and(|o| {
                 (o.receive, o.send, o.wide) == (channel.receive, channel.send, channel.wide)
             });
