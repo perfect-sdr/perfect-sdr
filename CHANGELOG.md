@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.94.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.93.0...v0.94.0) (2026-12-29)
+
+
+### Features
+
+* **handheld:** program 37 radios of the Kenwood TK series ([d33cde4](https://github.com/perfect-sdr/perfect-sdr/commit/d33cde43ca15c5f7c2ccf1e5b6286451b1b67e21))
+* **handheld:** program the AnyTone AT-5888UVIII, TIDRADIO TD-M11, Puxing PX-888K and Abbree AR-518 ([fa151a9](https://github.com/perfect-sdr/perfect-sdr/commit/fa151a93bdb0b222dcb0a8baace71baa0f8d92f0))
+* **handheld:** program the AnyTone TERMN-8R, OBLTR-8R and AT-5189 ([6d3b7ca](https://github.com/perfect-sdr/perfect-sdr/commit/6d3b7cac2252177c194cedd632ffd332b61cf1b5))
+* **handheld:** program the Baojie BJ-UV55 and name more twins of the UV-5R ([e8f6716](https://github.com/perfect-sdr/perfect-sdr/commit/e8f671629ff1ed6e7506a3f9c8e8fb6d2c9ea180))
+* **handheld:** program the BTECH UV-50X3 ([8a1da67](https://github.com/perfect-sdr/perfect-sdr/commit/8a1da67b59c3380fd5a036eb28d414fdc8b93d78))
+* **handheld:** program the Kenwood TK-2140K and TK-3140K ([e8a6ed7](https://github.com/perfect-sdr/perfect-sdr/commit/e8a6ed71728e57afd004dcb48d95ec27caa1ecee))
+* **handheld:** program the Ruyage UV58 Plus, Retevis RT98 and AnyTone AT-779 ([cada0ca](https://github.com/perfect-sdr/perfect-sdr/commit/cada0cad2cba096bc7971cd96420aa2cb3cdeb49))
+
+
+### Bug Fixes
+
+* **rig:** never fill up the sound for a (tr)uSDX with silence, however late the computer is ([b07cee1](https://github.com/perfect-sdr/perfect-sdr/commit/b07cee16cc94ada630e178ba23e1ccdf4cdac987))
+
 ## [0.93.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.92.0...v0.93.0) (2026-12-29)
 
 
