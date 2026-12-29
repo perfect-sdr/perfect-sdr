@@ -435,6 +435,8 @@ These are also programmed over their cable, without another program:
 | For cars: AnyTone AT-778UV, Retevis RT95, CRT Micron UV, Midland DBR2500, Yedro YC-M04VUS | 200 |
 | For cars: TYT TH-9800, TH-7800 | 800 |
 | Kenwood TH-D72A, TH-D72E, and for cars: TM-D710A, TM-D710E, TM-D710GA, TM-D710GE, TM-V71A, TM-V71E | 1000 |
+| Kenwood TH-F6A, TH-F7E | 400 |
+| Kenwood TH-K2AT, TH-K2A, TH-K2E, TH-K2ET, and for cars: TM-271A, TM-271E, TM-281A, TM-281E, TM-471A, TM-471E | 50 to 100 |
 | For cars: Leixen VV-898, VV-898S, VV-898E, LUITON LT-898UV, Jetstream JT270M, JT270MH | 198 to 199 |
 | Radioddity R2, Retevis RT24, RT24V, H777S | 6 to 16 |
 | Quansheng UV-K5, UV-K5 (8), UV-K5 (99), UV-K6, UV-K1, Retevis RA79, MaxTalker TK-6 | 200 |
@@ -454,7 +456,7 @@ the radio on and press **Read**: its channels are listed, and a backup of everyt
 Handheld radios. Every radio has its own backups, and **Put back** makes it as it was then. If another radio of the list is on the
 cable than the chosen one, the app says so.
 
-The Yaesu FT-60, VX-3, VX-5, VX-6, VX-7, VX-8, FT-7800, FT-7900, FT-8800 and FT-8900 cannot be asked for their memory. They are put into their copy mode by hand, and the app says which key to press when. The VX radios show on their own display whether a copy arrived. Later VV-898S and VV-898E have two lists of channels: choose "Leixen VV-898S Dual Bank" for them, which the app also says when it reads one, and find the second list after the first, from 100 on. The FT-8800 has 512 channels for each of its sides: those of the right side come after those of the left one, from 513 on, and which channels its scan passes stays as it is. The Kenwood TM-D710, TM-V71 and TH-D72 are asked for one channel after the other, at the speed that is set for their PC port: a backup of them holds their channels, and their other settings stay in the radio.
+The Yaesu FT-60, VX-3, VX-5, VX-6, VX-7, VX-8, FT-7800, FT-7900, FT-8800 and FT-8900 cannot be asked for their memory. They are put into their copy mode by hand, and the app says which key to press when. The VX radios show on their own display whether a copy arrived. Later VV-898S and VV-898E have two lists of channels: choose "Leixen VV-898S Dual Bank" for them, which the app also says when it reads one, and find the second list after the first, from 100 on. The FT-8800 has 512 channels for each of its sides: those of the right side come after those of the left one, from 513 on, and which channels its scan passes stays as it is. The Kenwood radios are asked for one channel after the other, at the speed that is set for their PC port: a backup of them holds their channels, and their other settings stay in the radio. The TH-K2 and the TM-271, TM-281 and TM-471 are programmed as they come, with names and half of their channels.
 
 - **Channels** are changed in a form: name, receive and send frequency, tones, power and bandwidth. **Write** saves another backup, writes
   only what is different and checks it. A radio with other channels than the one that was read is not touched.

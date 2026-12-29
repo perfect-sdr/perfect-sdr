@@ -185,6 +185,18 @@ families! {
     TmV71 => kenwood::TMV71,
     /// Kenwood TH-D72.
     ThD72 => kenwood::THD72,
+    /// Kenwood TH-F6.
+    ThF6 => kenwood::THF6,
+    /// Kenwood TH-F7.
+    ThF7 => kenwood::THF7,
+    /// Kenwood TH-K2.
+    ThK2 => kenwood::THK2,
+    /// Kenwood TM-271.
+    Tm271 => kenwood::TM271,
+    /// Kenwood TM-281.
+    Tm281 => kenwood::TM281,
+    /// Kenwood TM-471.
+    Tm471 => kenwood::TM471,
     /// Leixen VV-898 and LUITON LT-898UV.
     Vv898 => leixen::VV898,
     /// Jetstream JT270M.

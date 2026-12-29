@@ -413,10 +413,23 @@ fn serve_lines(
         if is_silent {
             continue;
         }
+        // The older ones say first whether they mean the channel or the frequency it sends on.
+        let (word, rest) = match (word, rest.split_once(',')) {
+            ("MR", Some(("0", rest))) => ("ME", rest),
+            ("MW", Some(("0", rest))) if rest.contains(',') => ("ME", rest),
+            ("MW", Some(("0", rest))) => ("erase", rest),
+            ("MR", Some(("1", rest))) => ("far", rest),
+            ("MW", Some(("1", rest))) => ("far", rest),
+            ("MNA", _) => ("MN", rest),
+            _ => (word, rest),
+        };
+        let said = line.split_once(' ').map_or("", |l| l.0);
         let (number, rest) = match rest.split_once(',') {
             Some((number, rest)) => (number, Some(rest)),
+            None if word == "erase" => (rest, Some("")),
             None => (rest, None),
         };
+        let word = if word == "erase" { "ME" } else { word };
         let at = number.parse::<usize>().unwrap_or(0) * kenwood::ROW;
         let name = at + kenwood::NAME..at + kenwood::ROW;
         let answer = match (word, rest) {
@@ -425,11 +438,38 @@ fn serve_lines(
             ("ME" | "MN", None) => {
                 let row = lock().image.bytes(at..at + kenwood::ROW).to_vec();
                 let (numbers, name) = row.split_at(kenwood::NAME);
-                let part = if word == "ME" { numbers } else { name };
-                match row[0] {
-                    0 => kenwood::NO.into(),
-                    _ => format!("{word} {number},{}", kenwood::text(part)),
+                let (numbers, _) = kenwood::apart(kenwood::text(numbers));
+                let part = if word == "ME" {
+                    numbers
+                } else {
+                    kenwood::text(name)
+                };
+                match (row[0], said) {
+                    (0, _) => kenwood::NO.into(),
+                    (_, "MR") => format!("MR 0,{number},{part}"),
+                    _ => format!("{said} {number},{part}"),
                 }
+            }
+            ("far", None) => {
+                let row = lock().image.bytes(at..at + kenwood::NAME).to_vec();
+                match kenwood::apart(kenwood::text(&row)).1 {
+                    Some(far) => format!("MR 1,{number},{far},0"),
+                    None => kenwood::NO.into(),
+                }
+            }
+            ("far", Some(far)) => {
+                let far = far.split(',').next().unwrap_or_default();
+                let mut state = lock();
+                let old = state.image.bytes(at..at + kenwood::ROW).to_vec();
+                let (numbers, name) = old.split_at(kenwood::NAME);
+                let (numbers, _) = kenwood::apart(kenwood::text(numbers));
+                let numbers = format!("{numbers}{}{far}", kenwood::APART);
+                if old[0] != 0 {
+                    state
+                        .image
+                        .put(at, &kenwood::row(&numbers, kenwood::text(name)));
+                }
+                line.clone()
             }
             ("ME", Some(numbers)) => {
                 let old = lock().image.bytes(name).to_vec();

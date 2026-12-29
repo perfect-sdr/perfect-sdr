@@ -445,6 +445,30 @@ mod tests {
         assert!(error.contains("does not answer"), "{error}");
     }
 
+    /// An older Kenwood is asked once more for a frequency to send on that is far away.
+    #[test]
+    fn far_frequencies_of_an_older_kenwood() {
+        let first = made_up::image_of(Family::ThF6);
+        let radio = MadeUp::start(first.clone());
+        let before = run(&radio, Task::Read).0.unwrap().image;
+        assert_eq!(before, first);
+        let mut after = before.clone();
+        let mut channel = before.channel(0).unwrap();
+        channel.send = Some(channel.receive + 290_000_000);
+        after.set_channel(3, Some(&channel)).unwrap();
+        let write = Task::Write {
+            before: before.clone(),
+            after: after.clone(),
+        };
+        run(&radio, write).0.unwrap();
+        assert_eq!(radio.image(), after);
+        let read = run(&radio, Task::Read).0.unwrap().image;
+        assert_eq!(read.channel(3), Some(channel));
+        // And it is gone again when the channel sends close by.
+        run(&radio, Task::Restore(before.clone())).0.unwrap();
+        assert_eq!(radio.image(), before);
+    }
+
     #[test]
     fn every_family_is_read_and_written() {
         std::thread::scope(|scope| {
