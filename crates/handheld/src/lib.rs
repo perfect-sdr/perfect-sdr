@@ -59,6 +59,7 @@ mod bft8;
 mod btech;
 mod channel;
 mod csv;
+mod d9000;
 mod djg7;
 pub mod doppler;
 mod family;

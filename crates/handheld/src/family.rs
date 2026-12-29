@@ -8,7 +8,7 @@ use crate::channel::{Channel, Tone};
 use crate::settings::Setting;
 use crate::yaesu::Hand;
 use crate::{
-    alinco, at778, at5888, bf888s, bft1, bft8, btech, djg7, ft4, ft50, ft90, ft1500, ft2800,
+    alinco, at778, at5888, bf888s, bft1, bft8, btech, d9000, djg7, ft4, ft50, ft90, ft1500, ft2800,
     ft2900, ft8100, ft8800, h777v4, icold, icom, jc8810, kenwood, kguvd1p, kyd, leixen, lt725, m6,
     ma1, program, puxing, r2, rb15, rh5pro, rt21, t18, tdh, th9800, thuv3r, uv3r, uv5r, uv17,
     uv17pro, uv88, uv8000, uvb5, uvf8d, uvk5, v6, v8plus, vx, vx7, vx8, vx150, wouxun, yaesu,
@@ -334,6 +334,8 @@ families! {
     Nc630a => kyd::NC630A,
     /// KYD IP-620.
     Ip620 => kyd::IP620,
+    /// Zastone ZT-D9000.
+    D9000 => d9000::D9000,
     /// Yaesu VX-150.
     Vx150 => vx150::VX150,
     /// Yaesu VX-170.
@@ -716,6 +718,8 @@ pub(crate) enum Speech {
     Framed(&'static leixen::Hello),
     /// Asked 16 bytes at a time, in a memory with gaps.
     Paged,
+    /// Lines between a 2 and a 3, rows with a sum.
+    Bracketed,
     /// 16 bytes at a time with a sum, and it is told before rows come.
     Summed,
     /// One word opens it, and it never says what it is. The name is what older files have behind the memory.

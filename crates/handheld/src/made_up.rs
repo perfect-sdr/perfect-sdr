@@ -12,8 +12,8 @@ use crate::family::{Family, Speech};
 use crate::image::Image;
 use crate::program::{Hears, Words, YES};
 use crate::{
-    alinco, at778, at5888, btech, ft4, ft2800, icom, kenwood, leixen, lt725, m6, program, rh5pro,
-    th9800, uv17, uv17pro, uv88, uvk5, v6, wouxun, yaesu,
+    alinco, at778, at5888, btech, d9000, ft4, ft2800, icom, kenwood, leixen, lt725, m6, program,
+    rh5pro, th9800, uv17, uv17pro, uv88, uvk5, v6, wouxun, yaesu,
 };
 
 /// What goes wrong, once.
@@ -233,6 +233,10 @@ pub fn image_of(family: Family) -> Image {
     if let Speech::Summed = &family.facts().speech {
         image = Image::empty(family, b"M6".to_vec());
     }
+    if let Speech::Bracketed = &family.facts().speech {
+        image = Image::empty(family, b"HRK-2820H".to_vec());
+        image.memory.fill(0);
+    }
     if let Speech::Paged = &family.facts().speech {
         image = Image::empty(family, v6::HELLO.to_vec());
     }
@@ -389,6 +393,7 @@ impl MadeUp {
                     Speech::Asked(how) => serve_asked(stream, &shared, how),
                     Speech::Luiton(_) => serve_luiton(stream, &shared),
                     Speech::Paged => serve_paged(stream, &shared),
+                    Speech::Bracketed => serve_bracketed(stream, &shared),
                     Speech::Summed => serve_summed(stream, &shared),
                     Speech::Mapped(how) => serve_mapped(stream, &shared, how),
                     Speech::Leixen(_) => serve_leixen(stream, &shared, &leixen::USUAL),
@@ -1246,6 +1251,69 @@ fn serve_summed(mut stream: TcpStream, state: &Mutex<State>) -> std::io::Result<
                     Take::Keeps => stream.write_all(&[m6::YES])?,
                     Take::Refuses => stream.write_all(&[0x15])?,
                     Take::GoesSilent => takes = false,
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// A Zastone ZT-D9000, which wants to be asked for its bands first.
+fn serve_bracketed(mut stream: TcpStream, state: &Mutex<State>) -> std::io::Result<()> {
+    stream.set_nodelay(true)?;
+    let lock = || state.lock().unwrap_or_else(|e| e.into_inner());
+    // How far the beginning went: nothing, the first word, the bands.
+    let mut step = 0;
+    loop {
+        let mut head = [0; 4];
+        stream.read_exact(&mut head)?;
+        let mut rest = match head {
+            d9000::READS | d9000::WRITES => vec![0; 3],
+            _ => Vec::new(),
+        };
+        stream.read_exact(&mut rest)?;
+        if head == d9000::WRITES {
+            rest.resize(3 + usize::from(rest[2]) + 1, 0);
+            stream.read_exact(&mut rest[3..])?;
+        }
+        let mut last = [0];
+        stream.read_exact(&mut last)?;
+        if lock().fault == Some(Fault::Off) || last[0] != d9000::LAST {
+            continue;
+        }
+        let at = match rest[..] {
+            [high, low, ..] => usize::from(high) << 8 | usize::from(low),
+            _ => 0,
+        };
+        match head {
+            d9000::HELLO => {
+                step = 1;
+                stream.write_all(&d9000::YES)?;
+            }
+            d9000::BAND if step >= 1 => {
+                step = 2;
+                let mut says = d9000::BAND_IS.to_vec();
+                says.resize(d9000::BAND_SAYS, 0);
+                stream.write_all(&says)?;
+            }
+            d9000::END => {
+                step = 0;
+                stream.write_all(&d9000::YES)?;
+            }
+            d9000::READS if step == 2 => {
+                let piece = lock().image.bytes(at..at + usize::from(rest[2])).to_vec();
+                stream.write_all(&d9000::brings(at, &piece))?;
+            }
+            d9000::WRITES if step == 2 => {
+                let sum = rest.pop();
+                if sum != Some(d9000::sum(&rest)) {
+                    stream.write_all(&d9000::NO)?;
+                    continue;
+                }
+                match take_row(&mut lock(), at, &rest[3..]) {
+                    Take::Keeps => stream.write_all(&d9000::YES)?,
+                    Take::Refuses => stream.write_all(&d9000::NO)?,
+                    Take::GoesSilent => step = 0,
                 }
             }
             _ => {}
