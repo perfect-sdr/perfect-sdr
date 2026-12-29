@@ -76,6 +76,7 @@ pub mod made_up;
 mod port;
 mod program;
 mod r2;
+mod rb15;
 mod rh5pro;
 mod rt21;
 mod settings;

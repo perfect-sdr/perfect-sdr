@@ -39,6 +39,9 @@ pub(crate) enum Tones {
     Counted,
     /// One byte that counts through some of the tones and then some of the codes.
     Few,
+    /// The high byte first: a number of tenths of a Hz, or a code as a number of eight digits with one bit, or
+    /// with the bit above it if it is upside down. Both bits mean that there is none.
+    Either,
 }
 
 /// The bits that say what the number of a tone is.
@@ -274,6 +277,17 @@ impl Tones {
             },
             Self::Marked(marks) => marks.read([bytes[0], bytes[1]]),
             Self::Counted => Tone::read(word),
+            Self::Either => {
+                let word = word.swap_bytes();
+                let digits = [6, 3, 0].map(|bit| word >> bit & 7);
+                let code = digits.into_iter().fold(0, |n, d| n * 10 + d);
+                match (word >> 14, word & 0x3fff) {
+                    (0, tone @ 600..=3000) => Tone::Ctcss(tone),
+                    (1, _) if CODES.contains(&code) => Tone::Dcs(code, false),
+                    (2, _) if CODES.contains(&code) => Tone::Dcs(code, true),
+                    _ => Tone::None,
+                }
+            }
             Self::Few => match usize::from(bytes[0]) {
                 0 | 0xff => Tone::None,
                 place => few().nth(place - 1).unwrap_or_default(),
@@ -309,6 +323,12 @@ impl Tones {
             (_, Tone::None) => return None,
             (Self::Marked(marks), tone) => return Some(marks.write(tone)),
             (Self::Counted, tone) => tone.write(),
+            (Self::Either, Tone::Ctcss(tone)) => tone.swap_bytes(),
+            (Self::Either, Tone::Dcs(code, is_turned)) => {
+                let digits = [code / 100, code / 10 % 10, code % 10];
+                let number = digits.into_iter().fold(0, |n, d| n << 3 | d);
+                (number | if is_turned { 0x8000 } else { 0x4000 }).swap_bytes()
+            }
             (Self::Listed { all: true }, Tone::Dcs(code, is_turned)) => {
                 let place = CODES.iter().position(|c| *c == code)?;
                 return Some([2 + u8::from(is_turned), place as u8]);

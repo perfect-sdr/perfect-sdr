@@ -9,8 +9,8 @@ use crate::settings::Setting;
 use crate::yaesu::Hand;
 use crate::{
     at778, at5888, bf888s, bft1, bft8, btech, ft4, ft1500, ft8800, h777v4, icom, jc8810, kenwood,
-    kguvd1p, leixen, ma1, program, r2, rh5pro, rt21, t18, tdh, th9800, thuv3r, uv3r, uv5r, uv17,
-    uv17pro, uv88, uv8000, uvb5, uvf8d, uvk5, vx, vx7, vx8, wouxun, yaesu,
+    kguvd1p, leixen, ma1, program, r2, rb15, rh5pro, rt21, t18, tdh, th9800, thuv3r, uv3r, uv5r,
+    uv17, uv17pro, uv88, uv8000, uvb5, uvf8d, uvk5, vx, vx7, vx8, wouxun, yaesu,
 };
 
 /// Makes the list of families, each with the place where its facts are.
@@ -371,6 +371,10 @@ families! {
     Rt68 => t18::RT68,
     /// Retevis RB75.
     Rb75 => t18::RB75,
+    /// Retevis RB15.
+    Rb15 => rb15::RB15,
+    /// Retevis RB615.
+    Rb615 => rb15::RB615,
     /// Retevis RT18.
     Rt18 => t18::RT18,
     /// Retevis RB85.

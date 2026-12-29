@@ -55,6 +55,9 @@ pub(crate) struct Words {
     pub spare: usize,
     /// Whether it answers when it is told that a piece arrived.
     pub nods: bool,
+    /// If not 0, every piece has so many bytes. Then nobody says how many there are, and what is asked, given
+    /// and written ends with a byte into which all of it is added, the letter and the address too.
+    pub always: usize,
 }
 
 #[derive(Clone, Copy)]
@@ -88,6 +91,7 @@ pub(crate) const USUAL: Words = Words {
     tells_place: true,
     spare: 0,
     nods: true,
+    always: 0,
 };
 
 impl Words {
@@ -234,6 +238,25 @@ impl Radio for Talk {
 
     fn piece(&mut self, port: &mut Port, address: usize, count: usize) -> Result<Vec<u8>, String> {
         let [high, low] = (address as u16).to_be_bytes();
+        if self.words.always > 0 {
+            let ask = [b'R', high, low];
+            self.say(port, &[&ask[..], &[sum(&ask)]].concat())?;
+            let silent = || format!("The radio went silent at {address:04X}");
+            let answer = port.bytes(ask.len() + count + 1, PATIENCE)?;
+            let answer = answer.ok_or_else(silent)?;
+            let (given, added) = answer.split_at(answer.len() - 1);
+            if given[..ask.len()] != ask {
+                return Err(format!(
+                    "The radio answered something else at {address:04X}"
+                ));
+            }
+            if added[0] != sum(given) {
+                return Err(format!(
+                    "Something was lost on the way from the radio at {address:04X}"
+                ));
+            }
+            return Ok(given[ask.len()..].to_vec());
+        }
         self.say(port, &[b'R', high, low, count as u8])?;
         let silent = || format!("The radio went silent at {address:04X}");
         let head = port.bytes(4, PATIENCE)?.ok_or_else(silent)?;
@@ -267,6 +290,10 @@ impl Radio for Talk {
     fn write(&mut self, port: &mut Port, address: usize, row: &[u8]) -> Result<(), String> {
         let [high, low] = (address as u16).to_be_bytes();
         let mut message = [&[b'W', high, low, row.len() as u8], row].concat();
+        if self.words.always > 0 {
+            message.remove(3);
+            message.push(sum(&message));
+        }
         self.words.mix(address, &mut message[4..]);
         if self.words.has_sum {
             message.push(sum(row));
