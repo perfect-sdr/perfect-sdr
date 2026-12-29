@@ -90,18 +90,18 @@ pub(crate) const VX6: Facts = Facts {
 };
 
 /// Six digits of kHz.
-fn khz(bytes: &[u8]) -> Option<u32> {
+pub(crate) fn khz(bytes: &[u8]) -> Option<u32> {
     let mut digits = bytes[..3].iter().flat_map(|b| [b >> 4, b & 0x0f]);
     digits.try_fold(0, |sum, d| (d < 10).then_some(sum * 10 + u32::from(d)))
 }
 
-fn khz_bytes(khz: u32) -> [u8; 3] {
+pub(crate) fn khz_bytes(khz: u32) -> [u8; 3] {
     let two = |place: u32| (((khz / place / 10 % 10) << 4) | (khz / place % 10)) as u8;
     [two(10_000), two(100), two(1)]
 }
 
 /// Whether a frequency is between the steps of 5 kHz on those of 12.5 kHz.
-fn is_between(frequency: u32) -> bool {
+pub(crate) fn is_between(frequency: u32) -> bool {
     frequency.is_multiple_of(12_500) && !frequency.is_multiple_of(5000)
 }
 
@@ -122,7 +122,7 @@ fn tenths(frequency: u32) -> Option<u8> {
 }
 
 /// A distance in kHz. The radio leaves out what is behind them where the steps of 12.5 and 6.25 kHz need more.
-fn distance(khz: u32) -> u32 {
+pub(crate) fn distance(khz: u32) -> u32 {
     let near = khz * 1000;
     let finer = [500, 250, 750].into_iter().map(|more| near + more);
     finer

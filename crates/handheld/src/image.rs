@@ -585,6 +585,10 @@ mod tests {
                 scan: true,
                 power: Power::High,
             };
+            let narrow = Channel {
+                wide: false,
+                ..first.clone()
+            };
             let second = Channel {
                 receive_tone: Tone::Dcs(754, false),
                 send_tone: if same {
@@ -592,7 +596,8 @@ mod tests {
                 } else {
                     Tone::None
                 },
-                wide: false,
+                // Some have no narrow channels.
+                wide: family.layout().fits(&narrow).is_err(),
                 scan: !family.can_skip(),
                 power: match family.has_power() {
                     true => Power::Low,
