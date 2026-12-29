@@ -2850,6 +2850,7 @@
 "The radio cannot send a code without waiting for it" = "Telsiz bir kodu beklemeden gönderemez"
 "Switch the radio on while you hold MONI, turn the knob to F8 CLONE and press F/W" = "Telsizi MONI tuşuna basılı tutarak aç, düğmeyi F8 CLONE'a çevir ve F/W'ye bas"
 "Switch the radio on and press PTT three times while you hold MONI. It needs firmware 4.10 or newer" = "Telsizi aç ve MONI tuşunu basılı tutarken PTT'ye üç kez bas. Yazılım sürümü 4.10 veya daha yeni olmalı"
+"Switch the radio off, take its front off and plug the cable in where the front was, not where the microphone is" = "Telsizi kapat, ön panelini çıkar ve kabloyu mikrofon girişine değil, ön panelin takılı olduğu yere tak"
 "The radio has a code only for both directions, and it is the same" = "Telsizde kod yalnızca iki yön için birlikte ayarlanır ve ikisinde aynıdır"
 "Hold PTT on the radio for a second" = "Telsizde PTT'ye bir saniye basılı tut"
 "Press MONI on the radio so that it shows RX" = "Telsizde MONI'ye bas, ekranda RX görünsün"

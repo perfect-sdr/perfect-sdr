@@ -10,8 +10,8 @@ use crate::family::{Family, Speech};
 use crate::image::Image;
 use crate::port::Port;
 use crate::{
-    alinco, at778, btech, d9000, ft4, ft2800, icom, kenwood, leixen, lt725, m6, program, rh5pro,
-    th9800, uv5r, uv17, uv17pro, uv88, uvk5, v6, wouxun, yaesu,
+    alinco, at778, bj9900, btech, d9000, ft4, ft2800, icom, kenwood, leixen, lt725, m6, program,
+    rh5pro, th9800, uv5r, uv17, uv17pro, uv88, uvk5, v6, wouxun, yaesu,
 };
 
 /// How often it goes on after something went wrong while writing.
@@ -64,6 +64,7 @@ impl Link {
             Speech::Luiton(name) => Box::new(lt725::Talk::new(name)),
             Speech::Paged => Box::new(v6::Talk::new()),
             Speech::Bracketed => Box::new(d9000::Talk::new()),
+            Speech::Unasked => Box::new(bj9900::Talk),
             Speech::Summed => Box::new(m6::Talk::new()),
             Speech::Mapped(how) => Box::new(uv17::Talk::new(how)),
             Speech::Leixen(how) => Box::new(leixen::Talk::new(how)),

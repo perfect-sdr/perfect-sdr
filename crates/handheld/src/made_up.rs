@@ -12,8 +12,8 @@ use crate::family::{Family, Speech};
 use crate::image::Image;
 use crate::program::{Hears, Words, YES};
 use crate::{
-    alinco, at778, at5888, btech, d9000, ft4, ft2800, icom, kenwood, leixen, lt725, m6, program,
-    rh5pro, th9800, uv17, uv17pro, uv88, uvk5, v6, wouxun, yaesu,
+    alinco, at778, at5888, bj9900, btech, d9000, ft4, ft2800, icom, kenwood, leixen, lt725, m6,
+    program, rh5pro, th9800, uv17, uv17pro, uv88, uvk5, v6, wouxun, yaesu,
 };
 
 /// What goes wrong, once.
@@ -243,6 +243,9 @@ pub fn image_of(family: Family) -> Image {
     if let Speech::Luiton(name) = &family.facts().speech {
         image = Image::empty(family, name.to_vec());
     }
+    if let Speech::Unasked = &family.facts().speech {
+        image = Image::empty(family, bj9900::NAME.to_vec());
+    }
     if let Speech::Asked(how) = &family.facts().speech {
         image = Image::empty(family, how.word.to_vec());
         if how.is_long {
@@ -394,6 +397,7 @@ impl MadeUp {
                     Speech::Luiton(_) => serve_luiton(stream, &shared),
                     Speech::Paged => serve_paged(stream, &shared),
                     Speech::Bracketed => serve_bracketed(stream, &shared),
+                    Speech::Unasked => serve_unasked(stream, &shared),
                     Speech::Summed => serve_summed(stream, &shared),
                     Speech::Mapped(how) => serve_mapped(stream, &shared, how),
                     Speech::Leixen(_) => serve_leixen(stream, &shared, &leixen::USUAL),
@@ -1358,6 +1362,42 @@ fn serve_luiton(mut stream: TcpStream, state: &Mutex<State>) -> std::io::Result<
                     Take::Keeps => stream.write_all(&[lt725::YES])?,
                     Take::Refuses => stream.write_all(&[0x15])?,
                     Take::GoesSilent => is_open = false,
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// A Baojie BJ-9900, which has no first word and keeps its parts in another order than the files do.
+fn serve_unasked(mut stream: TcpStream, state: &Mutex<State>) -> std::io::Result<()> {
+    stream.set_nodelay(true)?;
+    let lock = || state.lock().unwrap_or_else(|e| e.into_inner());
+    loop {
+        let mut word = [0; 4];
+        stream.read_exact(&mut word)?;
+        let mut rest = [0; 4];
+        stream.read_exact(&mut rest)?;
+        let at = usize::from(rest[0]) << 8 | usize::from(rest[1]);
+        let count = usize::from(rest[2]) << 8 | usize::from(rest[3]);
+        let is_off = lock().fault == Some(Fault::Off);
+        match &word {
+            lt725::READS if !is_off => {
+                if let Some(place) = bj9900::kept(at) {
+                    let piece = lock().image.bytes(place..place + count).to_vec();
+                    stream.write_all(&piece)?;
+                }
+            }
+            lt725::WRITES => {
+                let mut row = vec![0; count];
+                stream.read_exact(&mut row)?;
+                let Some(place) = bj9900::kept(at).filter(|_| !is_off) else {
+                    continue;
+                };
+                match take_row(&mut lock(), place, &row) {
+                    Take::Keeps => stream.write_all(&[lt725::YES])?,
+                    Take::Refuses => stream.write_all(&[0x15])?,
+                    Take::GoesSilent => {}
                 }
             }
             _ => {}

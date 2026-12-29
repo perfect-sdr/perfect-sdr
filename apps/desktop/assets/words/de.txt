@@ -2849,6 +2849,7 @@
 "The radio cannot send a code without waiting for it" = "Das Gerät kann keinen Code senden, ohne auf ihn zu warten"
 "Switch the radio on while you hold MONI, turn the knob to F8 CLONE and press F/W" = "Schalte das Gerät mit gedrückter MONI-Taste ein, dreh den Knopf auf F8 CLONE und drücke F/W"
 "Switch the radio on and press PTT three times while you hold MONI. It needs firmware 4.10 or newer" = "Schalte das Gerät ein und drücke dreimal PTT, während du MONI gedrückt hältst. Es braucht Firmware 4.10 oder neuer"
+"Switch the radio off, take its front off and plug the cable in where the front was, not where the microphone is" = "Schalte das Gerät aus, nimm das Bedienteil ab und stecke das Kabel dort ein, wo das Bedienteil war, nicht am Mikrofonanschluss"
 "The radio has a code only for both directions, and it is the same" = "Das Gerät hat einen Code nur für beide Richtungen, und es ist derselbe"
 "Hold PTT on the radio for a second" = "Halte PTT am Gerät eine Sekunde lang gedrückt"
 "Press MONI on the radio so that it shows RX" = "Drücke MONI am Gerät, sodass es RX zeigt"

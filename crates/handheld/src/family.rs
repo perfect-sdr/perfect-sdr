@@ -8,10 +8,11 @@ use crate::channel::{Channel, Tone};
 use crate::settings::Setting;
 use crate::yaesu::Hand;
 use crate::{
-    alinco, at778, at5888, bf888s, bft1, bft8, btech, d9000, djg7, fd268, ft4, ft50, ft90, ft1500,
-    ft2800, ft2900, ft8100, ft8800, h777v4, icold, icom, jc8810, kenwood, kguvd1p, kyd, leixen,
-    lt725, m6, ma1, program, puxing, r2, rb15, rh5pro, rt21, t18, tdh, th9800, thuv3r, uv3r, uv5r,
-    uv17, uv17pro, uv88, uv8000, uvb5, uvf8d, uvk5, v6, v8plus, vx, vx7, vx8, vx150, wouxun, yaesu,
+    alinco, at778, at5888, bf888s, bft1, bft8, bj9900, btech, d9000, djg7, fd268, ft4, ft50, ft90,
+    ft1500, ft2800, ft2900, ft8100, ft8800, h777v4, icold, icom, jc8810, kenwood, kguvd1p, kyd,
+    leixen, lt725, m6, ma1, program, puxing, r2, rb15, rh5pro, rt21, t18, tdh, th9800, thuv3r,
+    uv3r, uv5r, uv17, uv17pro, uv88, uv8000, uvb5, uvf8d, uvk5, v6, v8plus, vx, vx7, vx8, vx150,
+    wouxun, yaesu,
 };
 
 /// Makes the list of families, each with the place where its facts are.
@@ -342,6 +343,8 @@ families! {
     Fd268b => fd268::FD268B,
     /// Feidaxin FD-460UH.
     Fd460uh => fd268::FD460UH,
+    /// Baojie BJ-9900.
+    Bj9900 => bj9900::BJ9900,
     /// Yaesu VX-150.
     Vx150 => vx150::VX150,
     /// Yaesu VX-170.
@@ -730,6 +733,8 @@ pub(crate) enum Speech {
     Summed,
     /// One word opens it, and it never says what it is. The name is what older files have behind the memory.
     Luiton(&'static [u8]),
+    /// The words of the Luiton without a first one, and the memory in another order. Baojie BJ-9900.
+    Unasked,
     /// Asked for one channel at a time in lines of text.
     Lines(&'static kenwood::Lines),
     /// Asked piece by piece, with the letter A for yes.
@@ -818,7 +823,11 @@ impl Family {
 
     /// What a person does on the radio before it listens to the cable, if it can be asked after that.
     pub fn ready(self) -> Option<&'static str> {
-        matches!(self, Self::DjG7eg | Self::DjG7t).then_some(djg7::READY)
+        match self {
+            Self::DjG7eg | Self::DjG7t => Some(djg7::READY),
+            Self::Bj9900 => Some(bj9900::READY),
+            _ => None,
+        }
     }
 
     /// Whether the radio says that it took what was written. Some only show it on their display.

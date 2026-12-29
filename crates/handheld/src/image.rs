@@ -514,6 +514,7 @@ impl Image {
             Family::Fd268a,
             Family::Fd268b,
             Family::Fd460uh,
+            Family::Bj9900,
         ]
         .into_iter();
         // Two have files of the same length. Only the later one keeps something at this place.

@@ -56,6 +56,7 @@ mod at778;
 mod bf888s;
 mod bft1;
 mod bft8;
+mod bj9900;
 mod btech;
 mod channel;
 mod csv;
