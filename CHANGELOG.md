@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.91.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.90.0...v0.91.0) (2026-12-29)
+
+
+### Features
+
+* **handheld:** program the Baojie BJ-9900 ([6c31356](https://github.com/perfect-sdr/perfect-sdr/commit/6c313568d27e25339342e4f38b41d4a24a9cc31c))
+* **handheld:** program the Feidaxin FD-268 and its sisters ([9253967](https://github.com/perfect-sdr/perfect-sdr/commit/9253967acef86d0eeb16a91743a4fef352c6a424))
+* **handheld:** program the Yaesu FT-8000R ([badaa5b](https://github.com/perfect-sdr/perfect-sdr/commit/badaa5b88033c08d0abf4e58e5a8c09e8746cf8d))
+* **handheld:** program the Yaesu VX-1 ([6183327](https://github.com/perfect-sdr/perfect-sdr/commit/6183327174bb286522573a2268c52dd386ea32f9))
+
 ## [0.90.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.89.0...v0.90.0) (2026-12-29)
 
 
