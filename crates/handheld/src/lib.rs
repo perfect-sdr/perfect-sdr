@@ -61,6 +61,7 @@ mod csv;
 pub mod doppler;
 mod family;
 mod ft1500;
+mod ft2800;
 mod ft2900;
 mod ft4;
 mod ft8800;

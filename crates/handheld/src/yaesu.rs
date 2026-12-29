@@ -34,6 +34,9 @@ pub(crate) enum Parts {
     /// So many bytes that say what it is and are answered, the memory in one go, sent so many bytes at once,
     /// and a byte into which all of it is added. A file only has the memory.
     Apart(usize, usize),
+    /// Eight bytes that say what it is, and then the memory in frames of 32 bytes, each with its number and a sum.
+    /// A file only has the memory.
+    Framed,
 }
 
 /// What a person does on a radio that cannot be asked.
@@ -496,28 +499,37 @@ impl Layout for Sixteen {
 }
 
 /// So long a person has to press the key.
-const WAIT: Duration = Duration::from_secs(30);
-const PATIENCE: Duration = Duration::from_secs(2);
+pub(crate) const WAIT: Duration = Duration::from_secs(30);
+pub(crate) const PATIENCE: Duration = Duration::from_secs(2);
 /// So often it is asked whether it waits for a copy, a little more than a minute long.
-const OFFERS: usize = 45;
-const OFFER: Duration = Duration::from_millis(1500);
+pub(crate) const OFFERS: usize = 45;
+pub(crate) const OFFER: Duration = Duration::from_millis(1500);
 /// The pause after a byte for those that need one.
 const BETWEEN: Duration = Duration::from_millis(2);
 /// So long a byte that the cable gives back may take.
 const BACK: Duration = Duration::from_millis(300);
 /// The pause between pieces that the radio does not answer.
 const BREATH: Duration = Duration::from_millis(30);
-const OTHER: &str = "Another radio than the chosen kind is sending. Choose its kind and read it again. Nothing was written";
-const NOTHING: &str =
+pub(crate) const OTHER: &str = "Another radio than the chosen kind is sending. Choose its kind and read it again. Nothing was written";
+pub(crate) const NOTHING: &str =
     "The radio sent nothing. Put it into its copy mode and press the key that sends";
-const NOT_WAITING: &str = "The radio does not wait for a copy. Put it into its copy mode, press the key that makes it wait and write again";
-const OTHER_BACK: &str =
+pub(crate) const NOT_WAITING: &str = "The radio does not wait for a copy. Put it into its copy mode, press the key that makes it wait and write again";
+pub(crate) const OTHER_BACK: &str =
     "The cable gives back something else than was sent. Push the plug in until it clicks";
 
 impl Copied {
     /// Whether most of what it takes goes without a yes.
     pub(crate) fn is_unanswered(&self) -> bool {
         matches!(self.parts, Parts::Rest(..) | Parts::Apart(..))
+    }
+
+    /// Whether a file has nothing that says what the radio is.
+    pub(crate) fn is_apart(&self) -> bool {
+        matches!(self.parts, Parts::Apart(..) | Parts::Framed)
+    }
+
+    pub(crate) fn is_framed(&self) -> bool {
+        matches!(self.parts, Parts::Framed)
     }
 
     /// How many bytes come before the memory, and how many after it, that a file does not have.
@@ -535,6 +547,10 @@ impl Copied {
                 let rest = (HEAD..size).step_by(block);
                 let rest = rest.map(|at| ((at + block).min(size), true));
                 [(HEAD, true)].into_iter().chain(rest).collect()
+            }
+            Parts::Framed => {
+                let ends = (0..size).step_by(crate::ft2800::BLOCK);
+                ends.map(|at| (at + crate::ft2800::BLOCK, true)).collect()
             }
             Parts::Apart(head, chunk) => {
                 let size = size + head + 1;

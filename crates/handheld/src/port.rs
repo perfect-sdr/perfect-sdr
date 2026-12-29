@@ -19,6 +19,10 @@ trait Wire: Read + Write + Send {
     fn speed(&mut self, _: u32) -> std::io::Result<()> {
         Ok(())
     }
+    /// A ninth bit that makes the number of ones in every byte even, for what has bits.
+    fn even(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
 }
 
 impl Wire for Patient {}
@@ -28,6 +32,12 @@ impl Wire for serial2::SerialPort {
     fn speed(&mut self, baud: u32) -> std::io::Result<()> {
         let mut settings = self.get_configuration()?;
         settings.set_baud_rate(baud)?;
+        self.set_configuration(&settings)
+    }
+
+    fn even(&mut self) -> std::io::Result<()> {
+        let mut settings = self.get_configuration()?;
+        settings.set_parity(serial2::Parity::Even);
         self.set_configuration(&settings)
     }
 }
@@ -152,6 +162,12 @@ impl Port {
     pub fn speed(&mut self, baud: u32) -> Result<(), String> {
         let set = self.wire.speed(baud);
         set.map_err(|e| format!("The cable cannot talk at {baud} baud: {e}"))
+    }
+
+    /// Some old radios count the ones in every byte.
+    pub fn even(&mut self) -> Result<(), String> {
+        let set = self.wire.even();
+        set.map_err(|e| format!("The cable cannot check its bytes as this radio does: {e}"))
     }
 
     pub fn rest(&self, time: Duration) {

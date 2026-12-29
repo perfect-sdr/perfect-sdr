@@ -434,6 +434,7 @@ These are also programmed over their cable, without another program:
 | Yaesu VX-170, VX-177, and for cars FT-1802M | 200 |
 | Yaesu VX-2R, VX-2E | 1000 |
 | For cars: Yaesu FT-1500M | 130 |
+| For cars: Yaesu FT-2800M | 200 |
 | For cars: Yaesu FT-2900R, FT-2900E, FT-1900R, FT-1900E | 200 |
 | Yaesu VX-8R, VX-8E, VX-8DR, VX-8DE, VX-8GR, VX-8GE | 900 |
 | Yaesu FT-70DR, FT-70DE, FT1DR, FT1DE, FT2DR, FT2DE, FT3DR, FT3DE, FT5DR, FT5DE | 900 |
@@ -478,7 +479,7 @@ the radio on and press **Read**: its channels are listed, and a backup of everyt
 Handheld radios. Every radio has its own backups, and **Put back** makes it as it was then. If another radio of the list is on the
 cable than the chosen one, the app says so.
 
-The Yaesu FT-60, VX-2, VX-3, VX-5, VX-6, VX-7, VX-8, VX-170, VX-177, FT-1500M, FT-1802M, FT-1900, FT-2900, FT-70D, FT1D, FT2D, FT3D, FT5D, FT-7800, FT-7900, FT-8800, FT-8900, FTM-3200D and FTM-7250D cannot be asked for their memory. They are put into their copy mode by hand, and the app says which key to press when. The VX radios, the FT-70D to FT5D and the two FTM show on their own display whether a copy arrived. An FT2D with the second version of its program is in the list as "Yaesu FT2DR v2". Later VV-898S and VV-898E have two lists of channels: choose "Leixen VV-898S Dual Bank" for them, which the app also says when it reads one, and find the second list after the first, from 100 on. The FT-8800 has 512 channels for each of its sides: those of the right side come after those of the left one, from 513 on, and which channels its scan passes stays as it is. The Kenwood radios are asked for one channel after the other, at the speed that is set for their PC port: a backup of them holds their channels, and their other settings stay in the radio. The TH-K2 and the TM-271, TM-281 and TM-471 are programmed as they come, with names and half of their channels.
+The Yaesu FT-60, VX-2, VX-3, VX-5, VX-6, VX-7, VX-8, VX-170, VX-177, FT-1500M, FT-1802M, FT-1900, FT-2800M, FT-2900, FT-70D, FT1D, FT2D, FT3D, FT5D, FT-7800, FT-7900, FT-8800, FT-8900, FTM-3200D and FTM-7250D cannot be asked for their memory. They are put into their copy mode by hand, and the app says which key to press when. The VX radios, the FT-70D to FT5D and the two FTM show on their own display whether a copy arrived. An FT2D with the second version of its program is in the list as "Yaesu FT2DR v2". Later VV-898S and VV-898E have two lists of channels: choose "Leixen VV-898S Dual Bank" for them, which the app also says when it reads one, and find the second list after the first, from 100 on. The FT-8800 has 512 channels for each of its sides: those of the right side come after those of the left one, from 513 on, and which channels its scan passes stays as it is. The Kenwood radios are asked for one channel after the other, at the speed that is set for their PC port: a backup of them holds their channels, and their other settings stay in the radio. The TH-K2 and the TM-271, TM-281 and TM-471 are programmed as they come, with names and half of their channels.
 
 - **Channels** are changed in a form: name, receive and send frequency, tones, power and bandwidth. **Write** saves another backup, writes
   only what is different and checks it. A radio with other channels than the one that was read is not touched.

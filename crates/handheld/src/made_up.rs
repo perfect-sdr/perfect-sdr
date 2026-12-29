@@ -12,8 +12,8 @@ use crate::family::{Family, Speech};
 use crate::image::Image;
 use crate::program::{Hears, Words, YES};
 use crate::{
-    at778, at5888, btech, ft4, icom, kenwood, leixen, program, rh5pro, th9800, uv17, uv17pro, uv88,
-    uvk5, wouxun, yaesu,
+    at778, at5888, btech, ft4, ft2800, icom, kenwood, leixen, program, rh5pro, th9800, uv17,
+    uv17pro, uv88, uvk5, wouxun, yaesu,
 };
 
 /// What goes wrong, once.
@@ -195,7 +195,7 @@ pub fn image_of(family: Family) -> Image {
         ident.resize(yaesu::HEAD, 0);
         image = Image::empty(family, ident.clone());
         image.memory.fill(0);
-        if how.around().0 == 0 {
+        if !how.is_apart() {
             image.put(0, &ident);
         }
         for number in family.numbers() {
@@ -345,6 +345,7 @@ impl MadeUp {
                     Speech::Echoed(_) => serve_echoed(stream, &shared, true),
                     Speech::Plain(_) => serve_echoed(stream, &shared, false),
                     Speech::Icom(how) => serve_icom(stream, &shared, how),
+                    Speech::Copied(how) if how.is_framed() => serve_framed(stream, &shared, how),
                     Speech::Copied(how) => serve_copied(stream, &shared, how),
                     Speech::Mobile(how) => serve_mobile(stream, &shared, how),
                     Speech::Tyt(how) => serve_tyt(stream, &shared, how),
@@ -1253,6 +1254,75 @@ fn serve_copied(
             }
         }
         if !is_whole {
+            // Longer than the program waits for an answer.
+            std::thread::sleep(std::time::Duration::from_millis(3200));
+            give(&mut stream)?;
+        }
+    }
+}
+
+/// A Yaesu that copies in frames with a number and a sum.
+fn serve_framed(
+    mut stream: TcpStream,
+    state: &Mutex<State>,
+    how: &yaesu::Copied,
+) -> std::io::Result<()> {
+    use ft2800::{BLOCK, END, YES, frame};
+    stream.set_nodelay(true)?;
+    let lock = || state.lock().unwrap_or_else(|e| e.into_inner());
+    let size = lock().image.family().facts().size;
+    // What comes is given back, as the one wire does it.
+    let take = |count: usize, stream: &mut TcpStream| {
+        let mut bytes = vec![0; count];
+        stream.read_exact(&mut bytes)?;
+        stream.write_all(&bytes)?;
+        std::io::Result::Ok(bytes)
+    };
+    let mut name = how.model.to_vec();
+    name.resize(ft2800::NAME, 0);
+    let give = |stream: &mut TcpStream| {
+        if lock().fault == Some(Fault::Off) {
+            return Ok(());
+        }
+        stream.write_all(&name)?;
+        for at in (0..size).step_by(BLOCK) {
+            if take(YES.len(), stream)? != YES {
+                return Ok(());
+            }
+            let bytes = lock().image.bytes(at..at + BLOCK).to_vec();
+            stream.write_all(&frame(at / BLOCK, &bytes))?;
+        }
+        if take(YES.len(), stream)? == YES {
+            stream.write_all(&END)?;
+        }
+        std::io::Result::Ok(())
+    };
+    give(&mut stream)?;
+    loop {
+        let said = take(name.len(), &mut stream)?;
+        let mut is_whole = said.starts_with(how.model) && lock().fault != Some(Fault::Off);
+        if is_whole {
+            stream.write_all(&YES)?;
+        }
+        for at in (0..size).step_by(BLOCK) {
+            if !is_whole {
+                break;
+            }
+            let framed = take(BLOCK + 6, &mut stream)?;
+            let bytes = &framed[5..5 + BLOCK];
+            assert_eq!(framed, frame(at / BLOCK, bytes));
+            match take_row(&mut lock(), at, bytes) {
+                Take::Keeps => stream.write_all(&YES)?,
+                Take::Refuses => {
+                    stream.write_all(b"N")?;
+                    is_whole = false;
+                }
+                Take::GoesSilent => is_whole = false,
+            }
+        }
+        if is_whole {
+            take(END.len(), &mut stream)?;
+        } else {
             // Longer than the program waits for an answer.
             std::thread::sleep(std::time::Duration::from_millis(3200));
             give(&mut stream)?;

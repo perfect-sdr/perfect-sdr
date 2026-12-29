@@ -10,8 +10,8 @@ use crate::family::{Family, Speech};
 use crate::image::Image;
 use crate::port::Port;
 use crate::{
-    at778, btech, ft4, icom, kenwood, leixen, program, rh5pro, th9800, uv5r, uv17, uv17pro, uv88,
-    uvk5, wouxun, yaesu,
+    at778, btech, ft4, ft2800, icom, kenwood, leixen, program, rh5pro, th9800, uv5r, uv17, uv17pro,
+    uv88, uvk5, wouxun, yaesu,
 };
 
 /// How often it goes on after something went wrong while writing.
@@ -53,6 +53,9 @@ impl Link {
             Speech::Echoed(name) => Box::new(ft4::Talk::new(name)),
             Speech::Plain(names) => Box::new(at778::Talk::new(names)),
             Speech::Icom(how) => Box::new(icom::Talk::new(family, how)),
+            Speech::Copied(how) if how.is_framed() => {
+                Box::new(ft2800::Talk::new(how, family.facts().size))
+            }
             Speech::Copied(how) => Box::new(yaesu::Talk::new(how, family.facts().size)),
             Speech::Mobile(how) => Box::new(btech::Talk::new(family, how)),
             Speech::Tyt(how) => Box::new(th9800::Talk::new(how)),
