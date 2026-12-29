@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.88.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.87.0...v0.88.0) (2026-12-29)
+
+
+### Features
+
+* **handheld:** program the AnyTone AT-5888UV and its sister models ([912644c](https://github.com/perfect-sdr/perfect-sdr/commit/912644c4432462a36e4e27941f6dd29e1e561591))
+* **handheld:** program the Baofeng UV-3R and the TYT TH-UV3R ([076f59f](https://github.com/perfect-sdr/perfect-sdr/commit/076f59faa0c30d51c3c35307cf0f4512e21f5dad))
+* **handheld:** program the Icom IC-P7, ID-800H, IC-E90 and IC-T90 ([600eea8](https://github.com/perfect-sdr/perfect-sdr/commit/600eea8ac682b6b949576b016a222423e0915906))
+* **handheld:** program the Icom IC-T7H, IC-T8A and IC-Q7 ([b43066f](https://github.com/perfect-sdr/perfect-sdr/commit/b43066f173ab8dba070f135d814fcdafb67f6979))
+* **handheld:** program the Icom IC-W32, IC-2100H and IC-208H ([9942b8c](https://github.com/perfect-sdr/perfect-sdr/commit/9942b8c440073ad92fdef1198db1262dd04253cd))
+* **handheld:** program the newer Retevis RT24 ([145ce7a](https://github.com/perfect-sdr/perfect-sdr/commit/145ce7a0953b8aa3b833263c5b6c5426867cf611))
+* **handheld:** program the Retevis MA1 ([2c37884](https://github.com/perfect-sdr/perfect-sdr/commit/2c37884e23b07d7f4d59e13d93694641601a2cb2))
+* **handheld:** program the Retevis RB15 and RB615 ([04d2c33](https://github.com/perfect-sdr/perfect-sdr/commit/04d2c332a400d4c68350be537966ef18b14ef316))
+* **handheld:** program the Retevis RT18 ([f8fdddc](https://github.com/perfect-sdr/perfect-sdr/commit/f8fdddcd0a891a447d8a2800d584218d265a1df2))
+* **handheld:** program the TYT TH-9000D, Luiton LT-580 and Retevis RT9000D ([d283410](https://github.com/perfect-sdr/perfect-sdr/commit/d2834100cea14bb32299e6e4cd0dfbaed4b9af61))
+* **handheld:** program the TYT TH-UV8000 ([7502336](https://github.com/perfect-sdr/perfect-sdr/commit/7502336a5616de84f62e4bb0d4c69bfa8b9ba56d))
+* **handheld:** program the TYT TH-UVF1 ([f2f296c](https://github.com/perfect-sdr/perfect-sdr/commit/f2f296c048019bc0b7b156e28370551baf617383))
+* **handheld:** program the TYT TH-UVF8D and TH-350 ([e55ad51](https://github.com/perfect-sdr/perfect-sdr/commit/e55ad514f619cdf786ec09522de603d3770a7713))
+* **handheld:** program the Yaesu FT-2800M ([97fd228](https://github.com/perfect-sdr/perfect-sdr/commit/97fd228f3a679c78e1b95dd2a75660be8c54e5df))
+* **handheld:** program the Yaesu FT-2900 and FT-1900 ([3e33235](https://github.com/perfect-sdr/perfect-sdr/commit/3e33235b889aaab514b6419e59c1bc4544f28ed0))
+* **handheld:** program the Yaesu FT-50R ([a425eab](https://github.com/perfect-sdr/perfect-sdr/commit/a425eabd77960077d34bbe7b06ab67c77c493bb5))
+* **handheld:** program the Yaesu FT-8100R ([317d597](https://github.com/perfect-sdr/perfect-sdr/commit/317d59784b052fab15f4f808f4b6e603b121d6ed))
+* **handheld:** program the Yaesu FT-90R ([937e3c6](https://github.com/perfect-sdr/perfect-sdr/commit/937e3c614d0ffbe47d20d7c50e6c4e0bb0a73fae))
+* **handheld:** program the Yaesu VX-150 ([7645e05](https://github.com/perfect-sdr/perfect-sdr/commit/7645e05f98810ebf015f885689cf27a721019c0b))
+* **handheld:** program the Yaesu VX-2 and FT-1500M ([6f8b87b](https://github.com/perfect-sdr/perfect-sdr/commit/6f8b87bbb319720ec64e2bb5ff92b4bf5a6cfa6b))
+* **ui:** show the chosen callbook beside the list and the ways to a radio as cards ([c550528](https://github.com/perfect-sdr/perfect-sdr/commit/c55052828e6c59150d37671ff8e5ec148ca9d9d6))
+
 ## [0.87.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.86.0...v0.87.0) (2026-12-29)
 
 
