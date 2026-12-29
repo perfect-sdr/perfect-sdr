@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.89.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.88.0...v0.89.0) (2026-12-29)
+
+
+### Features
+
+* **handheld:** program the Alinco DJ-175 and the Jetstream JT220M ([bb3cc32](https://github.com/perfect-sdr/perfect-sdr/commit/bb3cc32ba26e6c8da2e9cab26d137fbf67ebd7ca))
+* **handheld:** program the Alinco DJ-596, DR-135, DR-235, DR-435, DR-03 and DR-06 ([3a7ec84](https://github.com/perfect-sdr/perfect-sdr/commit/3a7ec848808a584c9711718bf968f1afbb4cf4fa))
+* **handheld:** program the Alinco DJ-G7 ([7ec45e0](https://github.com/perfect-sdr/perfect-sdr/commit/7ec45e05c68207ba97038b82a5d3cf5a2e751981))
+* **handheld:** program the KSUN M6 and the KYD NC-630A ([5c1ef5a](https://github.com/perfect-sdr/perfect-sdr/commit/5c1ef5a00ce194687134c9b69ac28488d309e689))
+* **handheld:** program the KYD IP-620 ([2b96f1c](https://github.com/perfect-sdr/perfect-sdr/commit/2b96f1c64d24fe683dd2617fc12aaa4ed187e1ed))
+* **handheld:** program the Luiton LT-725UV and the Baojie BJ-218 and BJ-318 ([b1ad7e1](https://github.com/perfect-sdr/perfect-sdr/commit/b1ad7e1f2fd4d6b622e9fadd6e2e546061213eda))
+* **handheld:** program the Puxing PX-777 and PX-2R ([8b027be](https://github.com/perfect-sdr/perfect-sdr/commit/8b027bef40eb0b7b5098073ac5e9d0e304d405f0))
+* **handheld:** program the Weierwei VEV-V8 Plus and VEV-V6 ([0b932e9](https://github.com/perfect-sdr/perfect-sdr/commit/0b932e972e8a3591ac372587f747a16a982b529f))
+
 ## [0.88.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.87.0...v0.88.0) (2026-12-29)
 
 
