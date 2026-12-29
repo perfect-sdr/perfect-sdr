@@ -111,9 +111,10 @@ fn it_transmits_what_it_is_given() {
     assert!(status.sending && status.frequency == Some(7.074e6));
 
     // Two seconds, with every loudness there is.
-    let mut left: Vec<f32> = (0..2 * SENDS as usize)
+    let tone: Vec<f32> = (0..2 * SENDS as usize)
         .map(|i| (std::f64::consts::TAU * 1_500.0 * i as f64 / SENDS).sin() as f32)
         .collect();
+    let mut left = tone.clone();
     while !left.is_empty() {
         let count = cable.room().min(left.len());
         cable.give(&left.drain(..count).collect::<Vec<_>>());
@@ -132,13 +133,24 @@ fn it_transmits_what_it_is_given() {
         let time = radio.released.unwrap() - radio.keyed.unwrap();
         let rate = radio.sent.len() as f64 / time.as_secs_f64();
         assert!((rate / SENDS - 1.0).abs() < 0.1, "{rate} samples a second");
-        let sound: Vec<f32> = radio.sent[2..]
-            .iter()
-            .map(|b| f32::from(*b) - 128.0)
-            .collect();
-        assert_eq!(ups(&sound).round(), 3_000.0, "nothing is lost");
         // Nothing was asked meanwhile, or it would have ended early.
-        assert!(!sound.is_empty() && radio.sent.starts_with(b"US"));
+        assert!(radio.sent.starts_with(b"US"));
+        // Every sample has arrived, once and in its place. Where this test was late with the next ones there is
+        // silence in between, which is a zero, so the zeros of the tone are left out too.
+        let loud =
+            |bytes: &[u8]| -> Vec<u8> { bytes.iter().copied().filter(|b| *b != 128).collect() };
+        let given: Vec<u8> = tone
+            .iter()
+            .map(|x| (x * 127.0 + 128.0).round() as u8)
+            .collect();
+        assert!(!given.contains(&b';'));
+        assert!(
+            loud(&radio.sent[2..]) == loud(&given),
+            "something is lost or added"
+        );
+        // Hardly any silence at that: all of it would be about 3 % of two seconds here.
+        let silence = radio.sent.len() - 2 - given.len();
+        assert!(silence < 4_000, "{silence} samples of silence");
     }
     // It listens again.
     listen(&rig, &cable, Duration::from_millis(600));

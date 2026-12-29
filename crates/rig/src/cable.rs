@@ -236,6 +236,12 @@ impl Pace {
         let ahead = (rate * AHEAD) as usize;
         let due = (self.since.elapsed().as_secs_f64() * rate * FASTER) as usize + ahead;
         let mut count = due.saturating_sub(self.given);
+        // After a break of the computer the radio has run dry anyway. What was missed is not made up for, or there
+        // would be more to hand over than waits here, and the rest would go out as silence in the middle of the sound.
+        if count > 2 * ahead {
+            count = ahead.min(cable.lock().to_send.len());
+            self.given = due - count;
+        }
         if let Some(waiting) = wire.waiting() {
             count = count.min(ahead.saturating_sub(waiting));
         }
@@ -386,6 +392,41 @@ mod tests {
         text.clear();
         split.sort(b";FA00007100000;", &mut text);
         assert_eq!(text, b"FA00007100000;");
+    }
+
+    /// Writes down what it is given.
+    struct Kept(Arc<Mutex<Vec<u8>>>);
+
+    impl Wire for Kept {
+        fn write(&mut self, bytes: &[u8]) -> Result<()> {
+            self.0.lock().unwrap().extend(bytes);
+            Ok(())
+        }
+
+        fn read(&mut self, _: &mut Vec<u8>, _: Duration) -> Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_break_of_the_computer_adds_no_silence() {
+        let (_, cable) = split();
+        let (kept, mut pace) = (Arc::new(Mutex::new(Vec::new())), Pace::begin());
+        let mut wire = Kept(kept.clone());
+        cable.give(&vec![0.5; cable.room()]);
+        pace.go_on(&cable, &mut wire).unwrap();
+        // Much longer than what waits here lasts.
+        std::thread::sleep(Duration::from_millis(400));
+        pace.go_on(&cable, &mut wire).unwrap();
+        cable.give(&vec![0.5; cable.room()]);
+        std::thread::sleep(Duration::from_millis(20));
+        pace.go_on(&cable, &mut wire).unwrap();
+        let kept = kept.lock().unwrap();
+        assert!(
+            kept.len() > 1_200 && kept.iter().all(|b| *b == 192),
+            "{}",
+            kept.len()
+        );
     }
 
     #[test]

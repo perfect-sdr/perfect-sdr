@@ -1058,6 +1058,11 @@ fn connection_words(connection: &Connection) -> String {
 #[cfg(test)]
 pub const MADE_UP: &str = "made up ";
 
+/// The same with a clock that jumps over the pauses, so that the times it writes down are those that were meant, on a
+/// busy computer too. It is about twenty times as fast.
+#[cfg(test)]
+pub const EXACT: &str = "made up exact ";
+
 #[cfg(test)]
 type Noted = Vec<(String, Instant, Line, bool)>;
 
@@ -1070,12 +1075,17 @@ fn open_line(lines: Lines) -> KeyLine {
         && name.starts_with(MADE_UP)
     {
         let name = name.clone();
+        let clock = match name.starts_with(EXACT) {
+            true => perfect_sdr_rig::KeyClock::made_up(),
+            false => perfect_sdr_rig::KeyClock::default(),
+        };
+        let time = clock.clone();
         let note = move |line, on| {
             let mut noted = NOTED.lock().unwrap();
-            noted.push((name.clone(), Instant::now(), line, on));
+            noted.push((name.clone(), time.now(), line, on));
             Ok(())
         };
-        return KeyLine::over(lines, Box::new(note));
+        return KeyLine::over_with(lines, Box::new(note), clock);
     }
     KeyLine::connect(lines)
 }

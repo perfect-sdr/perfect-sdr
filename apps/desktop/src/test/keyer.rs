@@ -203,7 +203,9 @@ fn read(port: &str, line: Line) -> String {
 
 #[gpui::test]
 fn a_serial_line_keys_morse_code(cx: &mut TestAppContext) {
-    let port = format!("{MADE_UP}for Morse code");
+    // How even the keying is on a real clock is measured in `crates/rig/tests/keyline.rs`. Here the app has to hand
+    // over the right text and wires, which a computer that is busy with a thousand other tests must not garble.
+    let port = format!("{EXACT}for Morse code");
     let mut app = with_receiver(cx, Device::Computer, 28.05e6, "CW");
     set(&mut app, json!({CW_WAY: "Serial line"}));
     let words = app.look(|s| s.keyer_state().words);
@@ -215,21 +217,40 @@ fn a_serial_line_keys_morse_code(cx: &mut TestAppContext) {
     until(&mut app, "ready", |s| s["keyer"]["connected"] == true);
     allow(&mut app);
     morse(&mut app, "CQ CQ DE Q1ABC Q1ABC").unwrap();
-    until(&mut app, "sending", |s| s["keyer"]["sending"] == true);
-    assert!(app.look(|s| s.is_over()));
-    until(&mut app, "sent", |s| s["keyer"]["sending"] == false);
-    let text = read(&port, Line::Dtr);
-    assert!(text.contains("DE Q1ABC Q1ABC"), "{text}");
-    let held = |line| {
+    let held = |port: &str, line| {
         let noted = NOTED.lock().unwrap();
         let mut of_port = noted.iter().rev().filter(|n| n.0 == port && n.2 == line);
         of_port.next().is_some_and(|n| n.3)
     };
-    assert!(!held(Line::Rts));
+    let keyed = |port: &str| {
+        NOTED
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|n| n.0 == port && n.2 == Line::Dtr && n.3)
+    };
+    until(&mut app, "sending", |_| keyed(&port));
+    until(&mut app, "sent", |s| s["keyer"]["sending"] == false);
+    let text = read(&port, Line::Dtr);
+    assert!(text.contains("CQ CQ DE Q1ABC Q1ABC"), "{text}");
+    assert!(!held(&port, Line::Rts));
+    // The key of the radio came first, by the time that was set.
+    let first = |line| {
+        let noted = NOTED.lock().unwrap();
+        let mut on = noted.iter().filter(|n| n.0 == port && n.2 == line && n.3);
+        on.next().unwrap().1
+    };
+    let lead = (first(Line::Dtr) - first(Line::Rts)).as_secs_f64();
+    assert!((0.099..0.101).contains(&lead), "{lead}");
 
-    // Whoever switches the permission off ends it in the middle.
+    // Whoever switches the permission off ends it in the middle. That is in the time of the computer again.
+    let port = format!("{MADE_UP}for Morse code that is stopped");
+    set(&mut app, json!({LINE_PORT: port}));
+    until(&mut app, "ready", |s| s["keyer"]["connected"] == true);
+    let held = |line| held(&port, line);
     morse(&mut app, "A TEXT THAT IS LONG ENOUGH TO BE STOPPED").unwrap();
     until(&mut app, "keyed", |_| held(Line::Rts));
+    assert!(app.look(|s| s.is_over()));
     app.look(|s| s.toggle(ALLOWED));
     until(&mut app, "let go", |s| {
         s["keyer"]["sending"] == false && !held(Line::Rts)
