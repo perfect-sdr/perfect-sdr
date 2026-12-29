@@ -172,6 +172,8 @@ families! {
     Ft60 => yaesu::FT60,
     /// Yaesu VX-6.
     Vx6 => vx::VX6,
+    /// Yaesu VX-3.
+    Vx3 => vx::VX3,
     /// Yaesu FT-7800 and FT-7900.
     Ft7800 => yaesu::FT7800,
     /// Baofeng BF-F8HP Pro.

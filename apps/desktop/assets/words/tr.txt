@@ -2792,6 +2792,8 @@
 "Press BAND on the radio" = "Telsizde BAND'e bas"
 "Press V/M on the radio so that it shows WAIT" = "Telsizde V/M'ye bas, ekranda WAIT görünsün"
 "The radio only has frequencies in steps of 5 and 12.5 kHz" = "Telsizde frekanslar yalnızca 5 ve 12,5 kHz adımlarla var"
+"The radio only has frequencies in whole kHz or in steps of 6.25 kHz" = "Telsizde frekanslar yalnızca tam kHz ya da 6,25 kHz adımlarla var"
+"The radio has one tone or one code for a channel, the same in both directions" = "Telsizde bir kanal için tek bir ton ya da tek bir kod var, iki yönde de aynısı"
 "The radio cannot have a tone in one direction and a code in the other" = "Telsizde bir yönde ton, diğer yönde kod olamaz"
 "Switch the radio on while you hold MHz, turn the knob to F-7 CLONE and hold BAND until it shows CLONE" = "Telsizi MHz tuşuna basılı tutarak aç, düğmeyi F-7 CLONE'a çevir ve ekranda CLONE görünene kadar BAND'e basılı tut"
 "Press V/M on the radio" = "Telsizde V/M'ye bas"

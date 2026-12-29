@@ -306,6 +306,7 @@ const PROGRAMMED: &[(Family, &[&str])] = &[
     (Family::Kt5000, &["QYT KT-5000"]),
     (Family::Ft60, &["Yaesu FT-60R", "Yaesu FT-60E"]),
     (Family::Vx6, &["Yaesu VX-6R", "Yaesu VX-6E"]),
+    (Family::Vx3, &["Yaesu VX-3R", "Yaesu VX-3E"]),
     (
         Family::Ft7800,
         &[

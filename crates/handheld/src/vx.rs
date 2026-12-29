@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 
-//! The Yaesu VX-6, which copies its memory like the others in `yaesu.rs`.
+//! The Yaesu VX-6 and VX-3, which copy their memory like the others in `yaesu.rs`.
 //!
 //! A channel has 18 bytes with its name in them. Whether it is there, and whether the radio passes it when it scans,
 //! is in four bits of a list of its own. Frequencies are whole kHz; the half kHz of the channels 12.5 kHz apart is
@@ -51,6 +51,12 @@ const ALPHABET: &[u8] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ +-/?[]_$%*#.|=@";
 
 pub(crate) struct Vx6;
 
+const HAND: Hand = Hand {
+    prepare: "Switch the radio on while you hold F/W, so that it shows CLONE",
+    give: "Press BAND on the radio",
+    take: "Press V/M on the radio so that it shows WAIT",
+};
+
 pub(crate) const VX6: Facts = Facts {
     maker: "Yaesu",
     model: "VX-6",
@@ -74,11 +80,7 @@ pub(crate) const VX6: Facts = Facts {
         model: b"AH021",
         parts: Parts::Rest(&[10], 16),
         is_slow: false,
-        hand: Hand {
-            prepare: "Switch the radio on while you hold F/W, so that it shows CLONE",
-            give: "Press BAND on the radio",
-            take: "Press V/M on the radio so that it shows WAIT",
-        },
+        hand: HAND,
     }),
     has_middle: true,
     has_small_letters: false,
@@ -331,6 +333,214 @@ impl Layout for Vx6 {
     }
 }
 
+/// The Yaesu VX-3. Its rows are two bytes longer and keep whole kHz only: what is behind them follows from the step.
+pub(crate) struct Vx3;
+
+const MARKS_3: usize = 0x20ca;
+const ROWS_3: usize = 0x244a;
+const ROW_3: usize = 20;
+/// What a row that was never used has in its last bytes.
+const FRESH_3: [u8; 3] = [0x0d, 0, 0x18];
+/// The place of the step of 12.5 kHz in its list.
+const TWELVE_3: u8 = 3;
+
+const SHOWN_3: &[u8; 69] =
+    b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ +-/\0[](){}\0\0_\0\0\0\0\0\0\0\0\0\0\0\0\0*\0\0,'|";
+const ALPHABET_3: &[u8] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ +-/[](){}_*,'|";
+
+pub(crate) const VX3: Facts = Facts {
+    model: "VX-3",
+    layout: &Vx3,
+    speech: Speech::Copied(&Copied {
+        model: b"AH028",
+        parts: Parts::Rest(&[10], 32),
+        is_slow: false,
+        hand: HAND,
+    }),
+    has_middle: false,
+    ..VX6
+};
+
+impl Vx3 {
+    fn row(number: usize) -> usize {
+        ROWS_3 + (number - NUMBERS.start) * ROW_3
+    }
+
+    fn marks(number: usize) -> (usize, u8) {
+        let place = number - NUMBERS.start;
+        (MARKS_3 + place / 2, (place % 2 * 4) as u8)
+    }
+
+    fn mark(memory: &[u8], number: usize) -> u8 {
+        let (at, shift) = Self::marks(number);
+        memory[at] >> shift & 0x0f
+    }
+
+    /// Whether the radio can keep this frequency in whole kHz.
+    fn keeps(frequency: u32) -> bool {
+        distance(frequency / 1000) == frequency
+    }
+}
+
+impl Layout for Vx3 {
+    fn places(&self, number: usize) -> Vec<Range<usize>> {
+        let row = Self::row(number);
+        vec![row..row + ROW_3]
+    }
+
+    fn bits(&self, number: usize) -> Vec<(usize, u8)> {
+        let (at, shift) = Self::marks(number);
+        vec![(at, 0x0f << shift)]
+    }
+
+    fn channel(&self, memory: &[u8], number: usize) -> Option<Channel> {
+        let mark = Self::mark(memory, number);
+        if mark & SHOWN_ONE == 0 || mark & THERE == 0 {
+            return None;
+        }
+        let row = &memory[Self::row(number)..][..ROW_3];
+        let receive = Some(distance(khz(&row[RECEIVE..])?)).filter(|f| *f > 0)?;
+        let far = khz(&row[DISTANCE..]).unwrap_or(0);
+        let send = match row[WAY] >> 4 & 3 {
+            BELOW => receive.checked_sub(far * 1000),
+            ABOVE => receive.checked_add(far * 1000),
+            WRITTEN => Some(distance(far)),
+            _ => Some(receive),
+        };
+        let tone = Tone::at(1, row[TONE] & 0x3f);
+        let code = Tone::at(2, row[CODE] & 0x7f);
+        let (send_tone, receive_tone) = match row[SQUELCH] & 3 {
+            1 => (tone, Tone::None),
+            2 => (tone, tone),
+            3 => (code, code),
+            _ => (Tone::None, Tone::None),
+        };
+        let letters = row[NAME].iter().take_while(|l| **l != 0xff);
+        let letters = letters.filter_map(|l| SHOWN_3.get(usize::from(*l & 0x7f)));
+        let name: String = letters
+            .filter(|l| **l != 0)
+            .map(|l| char::from(*l))
+            .collect();
+        Some(Channel {
+            name: name.trim_end().into(),
+            receive,
+            send,
+            receive_tone,
+            send_tone,
+            power: if row[SQUELCH] >> 6 & 1 == 1 {
+                Power::High
+            } else {
+                Power::Low
+            },
+            wide: row[FINE] & NARROW == 0,
+            scan: mark & PASSED == 0,
+        })
+    }
+
+    fn write(&self, memory: &mut [u8], number: usize, channel: Option<&Channel>) {
+        let old = self.channel(memory, number);
+        let (at, shift) = Self::marks(number);
+        let Some(channel) = channel else {
+            memory[at] &= !(SHOWN_ONE << shift);
+            Vx6::sum_up(memory);
+            return;
+        };
+        let is_new = Self::mark(memory, number) & THERE == 0;
+        let is_first = old.is_none();
+        let old = old.unwrap_or_default();
+        let place = Self::row(number);
+        let row = &mut memory[place..place + ROW_3];
+        if is_new {
+            row.fill(0);
+            row[17..].copy_from_slice(&FRESH_3);
+        }
+        row[FINE] = row[FINE] & !NARROW | if channel.wide { 0 } else { NARROW };
+        let send = channel.send.unwrap_or(channel.receive);
+        let far = send.abs_diff(channel.receive);
+        let (way, kept) = match send {
+            _ if far == 0 => (0, 0),
+            _ if far.is_multiple_of(1000) && send > channel.receive => (ABOVE, far),
+            _ if far.is_multiple_of(1000) => (BELOW, far),
+            _ => (WRITTEN, send),
+        };
+        row[RECEIVE..RECEIVE + 3].copy_from_slice(&khz_bytes(channel.receive / 1000));
+        if is_first || (channel.send, channel.receive) != (old.send, old.receive) {
+            row[WAY] = row[WAY] & !0x30 | way << 4;
+            row[DISTANCE..DISTANCE + 3].copy_from_slice(&khz_bytes(kept / 1000));
+        }
+        if is_between(channel.receive) {
+            row[WAY] = row[WAY] & 0xf0 | TWELVE_3;
+        }
+        let tones = (channel.send_tone, channel.receive_tone);
+        if is_first || tones != (old.send_tone, old.receive_tone) {
+            let squelch = match tones {
+                (Tone::None, _) => 0,
+                (Tone::Dcs(..), _) => 3,
+                (_, Tone::None) => 1,
+                _ => 2,
+            };
+            row[SQUELCH] = row[SQUELCH] & !3 | squelch;
+            match channel.send_tone.place() {
+                Ok((1, at)) => row[TONE] = row[TONE] & 0xc0 | at,
+                Ok((2, at)) => row[CODE] = row[CODE] & 0x80 | at,
+                _ => {}
+            }
+        }
+        if is_first || channel.power != old.power {
+            let power = if channel.power == Power::Low { 0 } else { 3 };
+            row[SQUELCH] = row[SQUELCH] & 0x3f | power << 6;
+        }
+        if is_first || channel.name != old.name {
+            row[NAME].fill(SPACE);
+            for (to, letter) in row[NAME].iter_mut().zip(channel.name.bytes()) {
+                let letter = letter.to_ascii_uppercase();
+                let at = SHOWN_3.iter().position(|s| *s == letter);
+                *to = at.map_or(SPACE, |a| a as u8);
+            }
+            if !channel.name.trim().is_empty() {
+                row[NAME.start] |= 0x80;
+            }
+        }
+        let mut mark = Self::mark(memory, number) | SHOWN_ONE | THERE;
+        mark = mark & !PASSED | if channel.scan { 0 } else { PASSED };
+        memory[at] = memory[at] & !(0x0f << shift) | mark << shift;
+        Vx6::sum_up(memory);
+    }
+
+    fn is_free(&self, memory: &[u8], number: usize) -> bool {
+        let mark = Self::mark(memory, number);
+        mark & SHOWN_ONE == 0 || mark & THERE == 0
+    }
+
+    fn knows(&self, tone: Tone) -> bool {
+        !matches!(tone, Tone::Dcs(_, true))
+    }
+
+    fn fits(&self, channel: &Channel) -> Result<(), String> {
+        let send = channel.send.unwrap_or(channel.receive);
+        let far = send.abs_diff(channel.receive);
+        if !Self::keeps(channel.receive) || !(far.is_multiple_of(1000) || Self::keeps(send)) {
+            return Err(
+                "The radio only has frequencies in whole kHz or in steps of 6.25 kHz".into(),
+            );
+        }
+        let problem = match (channel.send_tone, channel.receive_tone) {
+            (Tone::Dcs(..), Tone::None) => "The radio cannot send a code without waiting for it",
+            (_, Tone::None) => return Ok(()),
+            (Tone::None, _) => "The radio cannot wait for a tone or a code that it does not send",
+            (send, receive) if send != receive => {
+                "The radio has one tone or one code for a channel, the same in both directions"
+            }
+            _ => return Ok(()),
+        };
+        Err(problem.into())
+    }
+
+    fn alphabet(&self) -> &'static [u8] {
+        ALPHABET_3
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -394,5 +604,52 @@ mod tests {
         Vx6.write(&mut memory, 2, None);
         assert!(Vx6.is_free(&memory, 2));
         assert_eq!(memory[MARKS], THERE << 4);
+    }
+
+    #[test]
+    fn longer_rows_in_whole_khz() {
+        let mut memory = vec![0; SIZE];
+        let mut channel = Channel {
+            name: "DB0XY".into(),
+            receive: 145_612_500,
+            send: Some(145_012_500),
+            send_tone: Tone::Ctcss(885),
+            power: Power::High,
+            wide: false,
+            scan: false,
+            ..Default::default()
+        };
+        Vx3.write(&mut memory, 2, Some(&channel));
+        let row = &memory[Vx3::row(2)..][..ROW_3];
+        assert_eq!(
+            row[..6],
+            [NARROW, BELOW << 4 | TWELVE_3, 0x14, 0x56, 0x12, 3 << 6 | 1]
+        );
+        assert_eq!(row[NAME], [0x80 | 13, 11, 0, 33, 34, SPACE]);
+        assert_eq!(row[DISTANCE..CODE], [0, 6, 0, 8]);
+        assert_eq!(row[17..], FRESH_3);
+        assert_eq!(memory[MARKS_3], (SHOWN_ONE | THERE | PASSED) << 4);
+        assert_eq!(Vx3.channel(&memory, 2).as_ref(), Some(&channel));
+        let sum = memory[..SUM].iter().fold(0u8, |s, b| s.wrapping_add(*b));
+        assert_eq!(memory[SUM], sum);
+        // A distance that is no whole kHz is written as the frequency itself.
+        channel.send = Some(145_600_000);
+        channel.send_tone = Tone::Dcs(23, false);
+        channel.receive_tone = Tone::Dcs(23, false);
+        channel.power = Power::Low;
+        Vx3.write(&mut memory, 2, Some(&channel));
+        let row = &memory[Vx3::row(2)..][..ROW_3];
+        assert_eq!(row[WAY] >> 4, WRITTEN);
+        assert_eq!(row[DISTANCE..TONE], [0x14, 0x56, 0]);
+        assert_eq!(row[SQUELCH], 3);
+        assert_eq!(Vx3.channel(&memory, 2).as_ref(), Some(&channel));
+        assert!(Vx3.fits(&channel).is_ok());
+        channel.receive_tone = Tone::None;
+        assert!(Vx3.fits(&channel).is_err());
+        channel.send_tone = Tone::None;
+        channel.receive = 437_802_500;
+        assert!(Vx3.fits(&channel).is_err());
+        Vx3.write(&mut memory, 2, None);
+        assert!(Vx3.is_free(&memory, 2));
     }
 }
