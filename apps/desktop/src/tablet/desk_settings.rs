@@ -279,7 +279,7 @@ fn about(name: &str) -> &'static str {
 }
 
 /// Settings that belong together, in a frame.
-fn frame(rows: Vec<AnyElement>) -> Div {
+pub(super) fn frame(rows: Vec<AnyElement>) -> Div {
     let last = rows.len().saturating_sub(1);
     let rows = rows.into_iter().enumerate().map(|(i, row)| {
         div()
@@ -515,7 +515,12 @@ impl Station {
     }
 
     /// The name with its sentence, and the control beside it or below.
-    fn setting(&self, name: &'static str, item: Item, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn setting(
+        &self,
+        name: &'static str,
+        item: Item,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let quiet = |text: String| div().text_color(rgb(hue().text_soft)).child(text);
         if let Item::Fact(text) = item {
             return column()

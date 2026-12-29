@@ -52,6 +52,9 @@ impl Station {
             self.tablet.writing = true;
         }
         let writing = self.tablet.writing;
+        if self.logbook_part() == crate::log_parts::Part::Callbook && !writing {
+            return self.callbook_page(cx);
+        }
         let upright = self.is_upright();
         let head = self.log_head(cx);
         let tools = self.log_toolbar(cx);
@@ -91,6 +94,25 @@ impl Station {
                 .into_any_element()
         }));
         page
+    }
+
+    /// The callbooks and the country file, in place of the contacts.
+    fn callbook_page(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        use crate::log_parts::CALLBOOK;
+        let head = self
+            .head(Some("Logbook"), cx)
+            .children(self.log_parts(self.window.0 >= wide(1000.0), cx));
+        let page = crate::lookup::PAGE;
+        let items = crate::dialogs::items(page, self.way(page));
+        let subjects = crate::set_up::subjects("Callbooks", items);
+        let body = div()
+            .flex()
+            .flex_1()
+            .min_h_0()
+            .px(px(tight(12.0)))
+            .pb(px(tight(12.0)))
+            .child(self.set_up_page(CALLBOOK, subjects, cx));
+        vec![head.into_any_element(), body.into_any_element()]
     }
 
     pub(super) fn log_search(&self, narrow: bool, cx: &mut Context<Self>) -> Stateful<Div> {
@@ -196,6 +218,7 @@ impl Station {
             open("filter", filter, Sheet::Filter, filters > 0),
         ];
         self.head(Some("Logbook"), cx)
+            .children(self.log_parts(room >= wide(1700.0), cx))
             .child(search)
             .children(choices)
             .children(self.book_label().map(|label| {

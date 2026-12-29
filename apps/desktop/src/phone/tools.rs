@@ -18,8 +18,6 @@ pub const SETTINGS: [(&str, &[(&str, &str)]); 4] = [
             ("Callsign and place", "Station"),
             (words::CHOICE, words::CHOICE),
             ("Sync and backup", "Sync"),
-            ("Online logs", "Online logs"),
-            ("Callbook and countries", crate::lookup::PAGE),
         ],
     ),
     (
@@ -165,12 +163,6 @@ impl Station {
                 "award",
                 "Awards",
                 "Countries, zones, parks, and who is who",
-            ),
-            (
-                Screen::Online,
-                "cloud",
-                "Online logs",
-                "LoTW, eQSL, QRZ and others",
             ),
         ];
         let log = log.map(|(to, picture, name, about)| screen(to, picture, name, about, cx));
@@ -337,7 +329,8 @@ mod tests {
     fn every_page_of_the_settings_is_in_the_list() {
         for page in crate::dialogs::PAGES {
             let there = SETTINGS.iter().any(|g| g.1.iter().any(|l| l.1 == page));
-            assert!(there, "{page}");
+            let inside = crate::set_up::INSIDE.contains(&page);
+            assert!(there != inside, "{page}");
         }
     }
 }

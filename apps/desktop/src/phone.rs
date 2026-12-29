@@ -303,7 +303,7 @@ impl Tab {
             _ if matches!(page, Page::Tools | Page::Recordings | Page::Plan) => Tab::Tools,
             Screen::Receive => Tab::Listen,
             Screen::Satellites => Tab::Satellites,
-            Screen::Logbook => Tab::Logbook,
+            Screen::Logbook | Screen::Online => Tab::Logbook,
             _ => Tab::Tools,
         }
     }

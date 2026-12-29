@@ -18,8 +18,8 @@ const LINES: usize = 100;
 
 impl Station {
     pub fn online_phone(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let title = self.small_title("Online logs", None, cx);
-        let mut content = Vec::new();
+        let title = self.large_title("Logbook", [], cx);
+        let mut content = vec![self.log_parts_phone(cx).into_any_element()];
         for s in self.online_standings() {
             let service = s.service;
             content.push(

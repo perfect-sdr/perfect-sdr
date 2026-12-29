@@ -1043,6 +1043,8 @@ pub struct Station {
     pub face: transceiver::face::Face,
     /// The other ones that are saved, see `transceiver/garage.rs`.
     pub garage: transceiver::garage::Garage,
+    /// The screens that show their own settings.
+    pub set_up: crate::set_up::State,
     /// The page with its macros, see `transceiver/macros.rs`.
     pub radio_macros: transceiver::macros::Macros,
     /// The programs that use it, see `transceiver/serve.rs`.
@@ -1599,6 +1601,7 @@ impl Station {
             sound_card: Default::default(),
             face: Default::default(),
             garage: Default::default(),
+            set_up: Default::default(),
             radio_macros: Default::default(),
             programs: Default::default(),
             bands: Default::default(),
@@ -2607,6 +2610,8 @@ impl Station {
             self.digital.page = Default::default();
         }
         self.screen = screen;
+        // Whoever opens the logbook wants the contacts.
+        self.leave_set_up(crate::log_parts::CALLBOOK);
         self.cards.starting = false;
         self.leave_page();
         self.popup = None;
@@ -2627,6 +2632,10 @@ impl Station {
     pub fn open_settings(&mut self, page: &'static str) {
         self.end_welcome();
         self.close_card_editor();
+        if self.moved_settings(page) {
+            self.dialog = None;
+            return;
+        }
         self.page = page;
         self.dialog = Some(Dialog::Settings);
     }

@@ -45,6 +45,7 @@ mod sat_menus;
 mod sat_page;
 mod satellites;
 mod scan;
+mod set_up;
 mod settings;
 mod sheets;
 mod spot_alarms;
@@ -70,6 +71,7 @@ use gpui::{
 use crate::borders::Part;
 use crate::digital::jobs;
 use crate::icons::picture_name;
+use crate::log_parts::is_logbook;
 use crate::modules::MODULES;
 use crate::phone::globe::Globe;
 use crate::phone::is_phone;
@@ -747,6 +749,9 @@ impl Station {
             Some(Screen::Digital) => {
                 self.is_on(m.switch) || page.is_none() && jobs::is_digital(self.screen)
             }
+            Some(Screen::Logbook) => {
+                self.is_on(m.switch) || page.is_none() && is_logbook(self.screen)
+            }
             Some(screen) => self.is_on(m.switch) || page.is_none() && self.screen == screen,
             None => self.is_on(m.switch) || page == Some(Page::Recordings),
         });
@@ -794,6 +799,7 @@ impl Station {
         let screens = screens.into_iter().map(|(label, picture, screen)| {
             let on = match screen {
                 Some(Screen::Digital) => page.is_none() && jobs::is_digital(self.screen),
+                Some(Screen::Logbook) => page.is_none() && is_logbook(self.screen),
                 Some(screen) => page.is_none() && self.screen == screen,
                 None => page == Some(Page::Recordings),
             };

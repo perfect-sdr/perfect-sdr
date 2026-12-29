@@ -139,6 +139,17 @@ impl Station {
         chips
     }
 
+    /// The three parts of the logbook, of which one is open.
+    pub fn log_parts_phone(&self, cx: &mut Context<Self>) -> Div {
+        use crate::log_parts::Part;
+        let open = self.logbook_part();
+        segments(Part::ALL.map(|part| {
+            chip(("log part", part as usize), part.short(), part == open)
+                .pressed(part == open)
+                .on_click(Self::act(cx, move |s| s.choose_log_part(part)))
+        }))
+    }
+
     pub fn log_page(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let title = self.large_title(
             "Logbook",
@@ -215,6 +226,7 @@ impl Station {
             .flex_1()
             .min_h_0()
             .child(title)
+            .child(self.log_parts_phone(cx))
             .child(search)
             .child(tools)
             .child(filters)

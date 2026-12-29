@@ -26,7 +26,8 @@ impl Station {
         let upright = self.is_upright();
         let call = self.text("Callsign").trim().to_uppercase();
         let head = self
-            .head(Some("Online logs"), cx)
+            .head(Some("Logbook"), cx)
+            .children(self.log_parts(self.window.0 >= wide(1250.0), cx))
             .child(dim(crate::words::raw(&call)))
             .child(div().flex_1())
             .child(
@@ -111,10 +112,32 @@ impl Station {
                     s.shared.open = Some(service.website().into());
                 }))
             }))
-            .child(
-                chip("online account", "Account", false)
-                    .on_click(Self::act(cx, |s| s.open_settings(PAGE))),
-            );
+            .child(self.set_up_button(PAGE, cx));
+        if self.is_setting_up(PAGE) {
+            // The service is chosen at the left.
+            let items = crate::dialogs::items(PAGE, self.way(PAGE)).into_iter();
+            let items = items.filter(|i| i.0 != crate::online_logs::WHICH);
+            let rows: Vec<_> = match desk() {
+                true => {
+                    let _room = roomy();
+                    let rows = items.map(|(name, item)| self.setting(name, item, cx));
+                    vec![desk_settings::frame(rows.collect()).into_any_element()]
+                }
+                false => self.setting_rows(items.collect(), cx),
+            };
+            let page = column()
+                .id("online account")
+                .flex_1()
+                .min_h_0()
+                .overflow_y_scroll()
+                .gap(px(tight(4.0)))
+                .children(rows)
+                .child(dim(crate::online_logs::note(self.way(PAGE))).pt(px(tight(8.0))));
+            return card()
+                .min_h_0()
+                .child(title)
+                .child(self.scrolls("online account", page, cx));
+        }
         let facts = self.online_facts().into_iter().map(|(words, wrong)| {
             div()
                 .flex_none()

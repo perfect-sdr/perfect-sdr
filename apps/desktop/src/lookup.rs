@@ -371,25 +371,25 @@ impl Station {
         let lacks =
             user.is_some() && access.user.is_empty() || secret.is_some() && text(secret).is_empty();
         match source {
-            Source::HamQth if lacks => Err("Enter your free HamQTH key in Settings, Callbook."),
+            Source::HamQth if lacks => Err("Enter your free HamQTH key in Logbook, Callbook."),
             Source::Qrz if lacks => {
-                Err("Enter your QRZ.com user and password in Settings, Callbook.")
+                Err("Enter your QRZ.com user and password in Logbook, Callbook.")
             }
             Source::Qrzcq if lacks => {
-                Err("Enter your QRZCQ user and password in Settings, Callbook.")
+                Err("Enter your QRZCQ user and password in Logbook, Callbook.")
             }
             Source::HamCall if lacks => {
-                Err("Enter your HamCall.net user and password in Settings, Callbook.")
+                Err("Enter your HamCall.net user and password in Logbook, Callbook.")
             }
             Source::HamQth => Ok(Access {
                 secret: access.secret.trim().into(),
                 ..access
             }),
             Source::Canada | Source::Usa if !offline::is_there(source) => {
-                Err("Load the list in Settings, Callbook.")
+                Err("Load the list in Logbook, Callbook.")
             }
             Source::Own if !offline::is_there(source) => {
-                Err("Choose your callbook file in Settings, Callbook.")
+                Err("Choose your callbook file in Logbook, Callbook.")
             }
             _ => Ok(access),
         }

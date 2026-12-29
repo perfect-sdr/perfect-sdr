@@ -45,7 +45,7 @@ pub const MODULES: &[Module] = &[
         picture: "log",
         screen: Some(Screen::Logbook),
         about: "Every contact you make",
-        help: "Shows Logbook in the menu, and the log beside the waterfall. Without it your contacts stay where they are.",
+        help: "Shows Logbook in the menu with your contacts, the online logbooks and the callbooks, and the log beside the waterfall. Without it your contacts stay where they are.",
     },
     Module {
         name: "QSL cards",
@@ -62,14 +62,6 @@ pub const MODULES: &[Module] = &[
         screen: Some(Screen::Awards),
         about: "Countries, zones and parks",
         help: "Shows Awards in the menu: which countries, zones and parks you have worked, and which are confirmed.",
-    },
-    Module {
-        name: "Online logs",
-        switch: "Online logs module",
-        picture: "cloud",
-        screen: Some(Screen::Online),
-        about: "LoTW, eQSL, QRZ and others",
-        help: "Shows Online logs in the menu: what LoTW, eQSL, QRZ, Club Log and others have of your logbook, what is missing there and what is confirmed.",
     },
     Module {
         name: "Scan",
@@ -209,7 +201,6 @@ pub const GROUPS: &[Group] = &[
             "Logbook",
             "QSL cards",
             "Awards",
-            "Online logs",
             "DX spots",
             "Digital",
             "Propagation",
@@ -263,9 +254,10 @@ pub fn switches() -> impl Iterator<Item = &'static str> {
 }
 
 fn of(screen: Screen) -> Option<&'static Module> {
-    // Both of its screens are one in the menu.
+    // Both of its screens are one in the menu, and so are those of the logbook.
     let screen = match screen {
         Screen::Ft8 => Screen::Digital,
+        Screen::Online => Screen::Logbook,
         screen => screen,
     };
     MODULES.iter().find(|m| m.screen == Some(screen))
