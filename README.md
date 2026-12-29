@@ -481,6 +481,10 @@ These are also programmed over their cable, without another program:
 | Quansheng TK11 | 999 |
 | AnyTone TERMN-8R, OBLTR-8R | 200 |
 | For cars, 4 m band: AnyTone AT-5189 | 250 |
+| For cars: AnyTone AT-5888UVIII | 750 |
+| TIDRADIO TD-M11 | 22 or 16 |
+| Puxing PX-888K | 128 |
+| Abbree AR-518, Iradio UV-5118, Hiroyasu UV-5118, Socotran UV-5118, Jianpai FT-UV78, Radtel RT-850, Ruyage UV58 | 128 |
 | Quansheng UV-K1 and UV-K5 V3 with the program F4HWN 6.3 or 7.0, or Dondji | 1024 |
 | Baofeng UV-B5, UV-B6 | 99 |
 | Baofeng UV-3R | 99 |

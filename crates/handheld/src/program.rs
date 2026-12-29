@@ -64,6 +64,11 @@ pub(crate) struct Words {
     pub is_even: bool,
     /// Whether it wants a pause of two bits after every byte.
     pub has_two_stops: bool,
+    /// If not 0, so many bytes are written at a time without saying how many. Then the low byte of an address
+    /// comes first, and what the radio gives is nothing but the piece and its sum.
+    pub bare: usize,
+    /// How much further on in the radio everything lies than in its files.
+    pub shift: usize,
 }
 
 #[derive(Clone, Copy)]
@@ -101,6 +106,8 @@ pub(crate) const USUAL: Words = Words {
     twice: false,
     is_even: false,
     has_two_stops: false,
+    bare: 0,
+    shift: 0,
 };
 
 impl Words {
@@ -252,7 +259,18 @@ impl Radio for Talk {
     }
 
     fn piece(&mut self, port: &mut Port, address: usize, count: usize) -> Result<Vec<u8>, String> {
-        let [high, low] = (address as u16).to_be_bytes();
+        let [high, low] = ((address + self.words.shift) as u16).to_be_bytes();
+        if self.words.bare > 0 {
+            self.say(port, &[b'R', low, high, count as u8])?;
+            let silent = || format!("The radio went silent at {address:04X}");
+            let mut piece = port.bytes(count + 1, PATIENCE)?.ok_or_else(silent)?;
+            if piece.pop() != Some(sum(&piece)) {
+                return Err(format!(
+                    "Something was lost on the way from the radio at {address:04X}"
+                ));
+            }
+            return Ok(piece);
+        }
         if self.words.always > 0 {
             let ask = [b'R', high, low];
             self.say(port, &[&ask[..], &[sum(&ask)]].concat())?;
@@ -307,11 +325,14 @@ impl Radio for Talk {
     }
 
     fn write(&mut self, port: &mut Port, address: usize, row: &[u8]) -> Result<(), String> {
-        let [high, low] = (address as u16).to_be_bytes();
+        let [high, low] = ((address + self.words.shift) as u16).to_be_bytes();
         let mut message = [&[b'W', high, low, row.len() as u8], row].concat();
         if self.words.always > 0 {
             message.remove(3);
             message.push(sum(&message));
+        }
+        if self.words.bare > 0 {
+            message = [&[b'W', low, high], row, &[sum(row)]].concat();
         }
         self.words.mix(address, &mut message[4..]);
         if self.words.has_sum {

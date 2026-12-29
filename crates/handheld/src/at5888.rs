@@ -9,6 +9,7 @@
 
 use std::ops::Range;
 
+use crate::at5888iii;
 use crate::channel::{Channel, Power, TONES, Tone};
 use crate::family::{Facts, Family, Layout, Named, Speech};
 use crate::ft4::OPEN;
@@ -115,6 +116,14 @@ pub(crate) const DB750X: Facts = Facts {
 pub(crate) fn told(file: &[u8]) -> Option<Family> {
     if let Some(family) = termn::told(file) {
         return Some(family);
+    }
+    let later = at5888iii::NAME_SAID;
+    if file
+        .get(at5888iii::SAID)?
+        .windows(later.len())
+        .any(|w| w == later)
+    {
+        return Some(Family::At5888uv3);
     }
     if file.len() == TH9000_144.size {
         // What it may receive, in MHz: a byte of hundreds and one with two digits.

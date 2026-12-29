@@ -2321,9 +2321,28 @@ fn serve_words(mut stream: TcpStream, state: &Mutex<State>, words: &Words) -> st
                     stream.write_all(&[0])?;
                 }
             }
+            Some(_) if first == b'R' && words.bare > 0 => {
+                let ask = take(3, &mut stream)?;
+                let at = usize::from(ask[1]) << 8 | usize::from(ask[0]);
+                let mut piece = lock().image.bytes(at..at + usize::from(ask[2])).to_vec();
+                piece.push(program::sum(&piece));
+                stream.write_all(&piece)?;
+            }
+            Some(_) if first == b'W' && words.bare > 0 => {
+                let head = take(2, &mut stream)?;
+                let at = usize::from(head[1]) << 8 | usize::from(head[0]);
+                let row = take(words.bare, &mut stream)?;
+                assert_eq!(take(1, &mut stream)?[0], program::sum(&row));
+                let taken = take_row(&mut lock(), at, &row);
+                match taken {
+                    Take::Keeps => stream.write_all(&[words.yes])?,
+                    Take::Refuses => stream.write_all(&[0x15])?,
+                    Take::GoesSilent => greeted = None,
+                }
+            }
             Some(_) if first == b'R' && words.always > 0 => {
                 let ask = take(3, &mut stream)?;
-                let at = usize::from(ask[0]) << 8 | usize::from(ask[1]);
+                let at = (usize::from(ask[0]) << 8 | usize::from(ask[1])) - words.shift;
                 assert_eq!(ask[2], program::sum(&[first, ask[0], ask[1]]));
                 let piece = lock().image.bytes(at..at + words.always).to_vec();
                 let mut answer = [&[first], &ask[..2], &piece].concat();
@@ -2332,7 +2351,7 @@ fn serve_words(mut stream: TcpStream, state: &Mutex<State>, words: &Words) -> st
             }
             Some(_) if first == b'W' && words.always > 0 => {
                 let head = take(2, &mut stream)?;
-                let at = usize::from(head[0]) << 8 | usize::from(head[1]);
+                let at = (usize::from(head[0]) << 8 | usize::from(head[1])) - words.shift;
                 let row = take(words.always, &mut stream)?;
                 let all = [&[first], &head[..], &row].concat();
                 assert_eq!(take(1, &mut stream)?[0], program::sum(&all));

@@ -21,6 +21,7 @@ use crate::kyd;
 use crate::leixen;
 use crate::ma1;
 use crate::puxing;
+use crate::px888k;
 use crate::r2;
 use crate::settings::Setting;
 use crate::tdq8a;
@@ -312,6 +313,11 @@ impl Image {
             about["model"] = "RT24".into();
             about["variant"] = "V2".into();
         }
+        // Two radios with one name: how many channels it has stands beside it.
+        if let Some(variant) = facts.model.strip_prefix("TD-M11 ") {
+            about["model"] = "TD-M11".into();
+            about["variant"] = variant.into();
+        }
         // Other programs write this maker in capital letters.
         if self.family == Family::Lt725uv {
             about["vendor"] = "LUITON".into();
@@ -513,6 +519,7 @@ impl Image {
             Family::IcE90,
             Family::Px777,
             Family::Px2r,
+            Family::Px888k,
             Family::Dr135,
             Family::Dr235,
             Family::Dr435,
@@ -559,6 +566,7 @@ impl Image {
             Family::IcW32a => is_icom,
             Family::Px2r => !is_icom,
             Family::Px777 => puxing::is_px777(file),
+            Family::Px888k => px888k::is_px888k(file),
             Family::Ip620 => kyd::is_ip620(file),
             Family::Vx1 => vx1::is_vx1(file),
             Family::Ft7100 => ft7100::is_ft7100(file),

@@ -27,6 +27,11 @@ pub(crate) enum Digits {
 pub(crate) enum Tones {
     /// Four digits. From 8000 on it is a DCS code, from 12000 on one that is upside down.
     Decimal,
+    /// The same, the first digits first.
+    DecimalFirst,
+    /// A number of tenths of a Hz, or a DCS code as a number of eight digits with the first of these bits, or with
+    /// the second ones if it is upside down.
+    Apart { code: u16, turned: u16 },
     /// A number of tenths of a Hz, or a DCS code as if it were a number of eight digits, with these bits.
     Octal { code: u16, turned: u16 },
     /// Four digits for a tone, and a DCS code as in `Octal`.
@@ -271,6 +276,17 @@ impl Tones {
                     _ => Tone::None,
                 }
             }
+            Self::DecimalFirst => Self::Decimal.read(&[bytes[1], bytes[0]]),
+            Self::Apart { code, turned } => {
+                let digits = [6, 3, 0].map(|bit| word >> bit & 7);
+                let digits = digits.into_iter().fold(0, |n, d| n * 10 + d);
+                match word {
+                    600..=3000 => Tone::Ctcss(word),
+                    _ if word & !0x1ff == code => Tone::Dcs(digits, false),
+                    _ if word & !0x1ff == turned => Tone::Dcs(digits, true),
+                    _ => Tone::None,
+                }
+            }
             Self::Listed { all } => match (bytes[0], CODES.get(usize::from(bytes[1]))) {
                 (kind @ 2..=3, Some(code)) if all => Tone::Dcs(*code, kind == 3),
                 (kind, _) => Tone::at(kind, bytes[1]),
@@ -352,6 +368,15 @@ impl Tones {
                     number % 10,
                 ];
                 digits.into_iter().fold(0, |n, d| n << 4 | d)
+            }
+            (Self::DecimalFirst, tone) => {
+                return Self::Decimal.write(tone).map(|two| [two[1], two[0]]);
+            }
+            (Self::Apart { .. }, Tone::Ctcss(tone)) => tone,
+            (Self::Apart { code, turned }, Tone::Dcs(number, is_turned)) => {
+                let digits = [number / 100, number / 10 % 10, number % 10];
+                let number = digits.into_iter().fold(0, |n, d| n << 3 | d);
+                number | if is_turned { turned } else { code }
             }
             (Self::Octal { .. }, Tone::Ctcss(tone)) => tone,
             (
