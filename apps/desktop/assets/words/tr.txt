@@ -2818,6 +2818,8 @@
 "Press BAND on the radio" = "Telsizde BAND'e bas"
 "Press V/M on the radio so that it shows WAIT" = "Telsizde V/M'ye bas, ekranda WAIT görünsün"
 "The radio only has frequencies in steps of 5 and 6.25 kHz" = "Telsizde frekanslar yalnızca 5 ve 6,25 kHz adımlarla var"
+"The radio only has frequencies in steps of 500 Hz" = "Telsizde yalnızca 500 Hz adımlı frekanslar var"
+"The radio cannot send more than 25.5 MHz away from where it listens" = "Telsiz, dinlediği frekanstan en çok 25,5 MHz uzakta gönderebilir"
 "The radio does not answer. Switch it on and look at the plug of the cable on both ends" = "Telsiz yanıt vermiyor. Telsizi aç ve kablonun iki ucundaki fişe bak"
 "The radio only has frequencies in steps of 2.5 and 6.25 kHz" = "Telsizde frekanslar yalnızca 2,5 ve 6,25 kHz adımlarla var"
 "The radio only has frequencies in steps of 5 and 12.5 kHz" = "Telsizde frekanslar yalnızca 5 ve 12,5 kHz adımlarla var"

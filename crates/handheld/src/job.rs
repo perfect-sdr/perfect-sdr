@@ -11,7 +11,7 @@ use crate::image::Image;
 use crate::port::Port;
 use crate::{
     alinco, at778, btech, ft4, ft2800, icom, kenwood, leixen, lt725, program, rh5pro, th9800, uv5r,
-    uv17, uv17pro, uv88, uvk5, wouxun, yaesu,
+    uv17, uv17pro, uv88, uvk5, v6, wouxun, yaesu,
 };
 
 /// How often it goes on after something went wrong while writing.
@@ -62,8 +62,10 @@ impl Link {
             Speech::Lines(how) => Box::new(kenwood::Talk::new(how)),
             Speech::Asked(how) => Box::new(alinco::Talk::new(how)),
             Speech::Luiton(name) => Box::new(lt725::Talk::new(name)),
+            Speech::Paged => Box::new(v6::Talk::new()),
             Speech::Mapped(how) => Box::new(uv17::Talk::new(how)),
             Speech::Leixen(how) => Box::new(leixen::Talk::new(how)),
+            Speech::Framed(hello) => Box::new(leixen::Talk::like(hello)),
             Speech::Wouxun(frames) => Box::new(wouxun::Talk::new(family, frames)),
             Speech::Words(words) => Box::new(program::Talk::new(family, words)),
         };

@@ -2817,6 +2817,8 @@
 "Press BAND on the radio" = "Drücke BAND am Gerät"
 "Press V/M on the radio so that it shows WAIT" = "Drücke V/M am Gerät, sodass es WAIT zeigt"
 "The radio only has frequencies in steps of 5 and 6.25 kHz" = "Das Gerät hat nur Frequenzen in Schritten von 5 und 6,25 kHz"
+"The radio only has frequencies in steps of 500 Hz" = "Das Gerät hat nur Frequenzen in Schritten von 500 Hz"
+"The radio cannot send more than 25.5 MHz away from where it listens" = "Das Gerät kann nicht mehr als 25,5 MHz neben der Empfangsfrequenz senden"
 "The radio does not answer. Switch it on and look at the plug of the cable on both ends" = "Das Gerät antwortet nicht. Schalte es ein und sieh an beiden Enden nach dem Stecker des Kabels"
 "The radio only has frequencies in steps of 2.5 and 6.25 kHz" = "Das Gerät hat nur Frequenzen in Schritten von 2,5 und 6,25 kHz"
 "The radio only has frequencies in steps of 5 and 12.5 kHz" = "Das Gerät hat nur Frequenzen in Schritten von 5 und 12,5 kHz"

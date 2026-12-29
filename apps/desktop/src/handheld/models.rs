@@ -168,6 +168,8 @@ const PROGRAMMED: &[(Family, &[&str])] = &[
         &["Baojie BJ-218", "Zastone BJ-218", "Hesenate BJ-218"],
     ),
     (Family::Bj318, &["Baojie BJ-318"]),
+    (Family::V8Plus, &["Weierwei VEV-V8 Plus"]),
+    (Family::V6, &["Weierwei VEV-V6"]),
     (Family::T18, &["Radtel T18"]),
     (Family::H777h, &["Retevis H777H"]),
     (Family::H777v4, &["Retevis H777 V4"]),
@@ -697,6 +699,8 @@ const MODELS: &[(Look, &[&str])] = &[
         },
         &[
             "Baofeng BF-888S",
+            "Weierwei VEV-V8 Plus",
+            "Weierwei VEV-V6",
             "Retevis H777",
             "Retevis RT22",
             "Baofeng BF-T1",

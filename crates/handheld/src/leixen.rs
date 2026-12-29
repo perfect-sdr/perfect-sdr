@@ -312,7 +312,16 @@ impl Layout for Kind {
 }
 
 pub(crate) const HELLO: u8 = 0x02;
-pub(crate) const WORD: &[u8] = b"LEIXEN";
+/// The word that opens it, and what it says to that.
+pub(crate) struct Hello {
+    pub word: &'static [u8],
+    pub says: &'static [u8],
+}
+
+pub(crate) const USUAL: Hello = Hello {
+    word: b"LEIXEN",
+    says: b"leixen",
+};
 pub(crate) const YES: u8 = 0x06;
 pub(crate) const NO: u8 = 0x09;
 pub(crate) const READS: u8 = b'R';
@@ -332,7 +341,9 @@ pub(crate) fn frame(kind: u8, rest: &[u8]) -> Vec<u8> {
 }
 
 pub(crate) struct Talk {
-    how: &'static Kind,
+    hello: &'static Hello,
+    /// Which Leixen it is, if it is one. Others only talk like them.
+    how: Option<&'static Kind>,
     is_open: bool,
     /// Whether it is read or written since it was opened.
     does: Option<u8>,
@@ -341,7 +352,17 @@ pub(crate) struct Talk {
 impl Talk {
     pub(crate) fn new(how: &'static Kind) -> Self {
         Self {
-            how,
+            hello: &USUAL,
+            how: Some(how),
+            is_open: false,
+            does: None,
+        }
+    }
+
+    pub(crate) fn like(hello: &'static Hello) -> Self {
+        Self {
+            hello,
+            how: None,
             is_open: false,
             does: None,
         }
@@ -364,18 +385,19 @@ impl Talk {
         Ok(())
     }
 
-    fn open(port: &mut Port) -> Result<bool, String> {
+    fn open(&self, port: &mut Port) -> Result<bool, String> {
+        let Hello { word, says } = self.hello;
         for attempt in 0..TRIES {
             if attempt > 0 {
                 port.rest(REST);
             }
             port.clear()?;
-            port.send(&frame(HELLO, WORD))?;
-            let Some(answer) = port.bytes(WORD.len() + 3, PATIENCE)? else {
+            port.send(&frame(HELLO, word))?;
+            let Some(answer) = port.bytes(says.len() + 3, PATIENCE)? else {
                 continue;
             };
-            let said = &answer[2..2 + WORD.len()];
-            if answer[0] == YES && said.eq_ignore_ascii_case(WORD) && Self::agrees(port)? {
+            let said = &answer[2..2 + says.len()];
+            if answer[0] == YES && said.eq_ignore_ascii_case(says) && Self::agrees(port)? {
                 return Ok(true);
             }
         }
@@ -393,7 +415,7 @@ impl Talk {
 
     /// Tells which kind to choose if the memory is of another one.
     fn check(&self, said: &[u8]) -> Result<(), String> {
-        if said == self.how.model {
+        if self.how.is_none_or(|how| said == how.model) {
             return Ok(());
         }
         let other = Family::ALL
@@ -413,11 +435,11 @@ impl Talk {
 impl Radio for Talk {
     fn greet(&mut self, port: &mut Port) -> Result<Vec<u8>, String> {
         self.close(port)?;
-        if !Self::open(port)? {
+        if !self.open(port)? {
             return Err(SILENT.into());
         }
         self.is_open = true;
-        Ok(WORD.to_ascii_lowercase())
+        Ok(self.hello.says.to_vec())
     }
 
     fn piece(&mut self, port: &mut Port, address: usize, count: usize) -> Result<Vec<u8>, String> {

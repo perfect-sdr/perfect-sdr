@@ -13,7 +13,7 @@ use crate::image::Image;
 use crate::program::{Hears, Words, YES};
 use crate::{
     alinco, at778, at5888, btech, ft4, ft2800, icom, kenwood, leixen, lt725, program, rh5pro,
-    th9800, uv17, uv17pro, uv88, uvk5, wouxun, yaesu,
+    th9800, uv17, uv17pro, uv88, uvk5, v6, wouxun, yaesu,
 };
 
 /// What goes wrong, once.
@@ -227,6 +227,12 @@ pub fn image_of(family: Family) -> Image {
         image = Image::empty(family, how.said.as_bytes().to_vec());
         image.memory.fill(0);
     }
+    if let Speech::Framed(hello) = &family.facts().speech {
+        image = Image::empty(family, hello.says.to_vec());
+    }
+    if let Speech::Paged = &family.facts().speech {
+        image = Image::empty(family, v6::HELLO.to_vec());
+    }
     if let Speech::Luiton(name) = &family.facts().speech {
         image = Image::empty(family, name.to_vec());
     }
@@ -379,8 +385,10 @@ impl MadeUp {
                     Speech::Lines(how) => serve_lines(stream, &shared, how),
                     Speech::Asked(how) => serve_asked(stream, &shared, how),
                     Speech::Luiton(_) => serve_luiton(stream, &shared),
+                    Speech::Paged => serve_paged(stream, &shared),
                     Speech::Mapped(how) => serve_mapped(stream, &shared, how),
-                    Speech::Leixen(_) => serve_leixen(stream, &shared),
+                    Speech::Leixen(_) => serve_leixen(stream, &shared, &leixen::USUAL),
+                    Speech::Framed(hello) => serve_leixen(stream, &shared, hello),
                     Speech::Wouxun(frames) => serve_wouxun(stream, &shared, frames),
                     Speech::Words(words) => serve_words(stream, &shared, words),
                 };
@@ -1100,7 +1108,11 @@ fn serve_tyt(
 }
 
 /// A Leixen, which is asked in frames.
-fn serve_leixen(mut stream: TcpStream, state: &Mutex<State>) -> std::io::Result<()> {
+fn serve_leixen(
+    mut stream: TcpStream,
+    state: &Mutex<State>,
+    hello: &leixen::Hello,
+) -> std::io::Result<()> {
     stream.set_nodelay(true)?;
     let lock = || state.lock().unwrap_or_else(|e| e.into_inner());
     let mut is_open = false;
@@ -1117,10 +1129,10 @@ fn serve_leixen(mut stream: TcpStream, state: &Mutex<State>) -> std::io::Result<
         }
         let at = || usize::from(rest[0]) << 8 | usize::from(rest[1]);
         match head[0] {
-            leixen::HELLO if rest == leixen::WORD => {
+            leixen::HELLO if rest == hello.word => {
                 is_open = true;
                 taken = None;
-                stream.write_all(&leixen::frame(leixen::YES, b"leixen"))?;
+                stream.write_all(&leixen::frame(leixen::YES, hello.says))?;
             }
             _ if !is_open => {}
             leixen::YES => match taken.take() {
@@ -1140,6 +1152,52 @@ fn serve_leixen(mut stream: TcpStream, state: &Mutex<State>) -> std::io::Result<
             leixen::END => {
                 is_open = false;
                 stream.write_all(&[0; 8])?;
+            }
+            _ => {}
+        }
+    }
+}
+
+/// A Weierwei VEV-V6, which has gaps between the pages of its memory.
+fn serve_paged(mut stream: TcpStream, state: &Mutex<State>) -> std::io::Result<()> {
+    stream.set_nodelay(true)?;
+    let lock = || state.lock().unwrap_or_else(|e| e.into_inner());
+    let mut is_open = false;
+    loop {
+        let mut first = [0];
+        stream.read_exact(&mut first)?;
+        let mut rest = match first[0] {
+            b'F' => vec![0; v6::HELLO.len() - 1],
+            _ => vec![0; 3],
+        };
+        stream.read_exact(&mut rest)?;
+        let is_off = lock().fault == Some(Fault::Off);
+        let at = v6::here(usize::from(rest[1]) << 8 | usize::from(rest[2]));
+        let count = usize::from(rest[0]);
+        match first[0] {
+            b'F' if [&first[..], &rest[..]].concat() == v6::HELLO => {
+                is_open = !is_off;
+                if is_open {
+                    stream.write_all(&[0x50; v6::SAYS])?;
+                }
+            }
+            b'D' => is_open = false,
+            v6::READS if is_open && !is_off => {
+                let Some(at) = at else { continue };
+                let piece = lock().image.bytes(at..at + count).to_vec();
+                stream.write_all(&[&[v6::YES][..], &piece[..]].concat())?;
+            }
+            v6::WRITES => {
+                let mut row = vec![0; count];
+                stream.read_exact(&mut row)?;
+                let Some(at) = at.filter(|_| is_open && !is_off) else {
+                    continue;
+                };
+                match take_row(&mut lock(), at, &row) {
+                    Take::Keeps => stream.write_all(&[v6::YES])?,
+                    Take::Refuses => stream.write_all(&[0x15])?,
+                    Take::GoesSilent => is_open = false,
+                }
             }
             _ => {}
         }

@@ -11,7 +11,7 @@ use crate::{
     alinco, at778, at5888, bf888s, bft1, bft8, btech, djg7, ft4, ft50, ft90, ft1500, ft2800,
     ft2900, ft8100, ft8800, h777v4, icold, icom, jc8810, kenwood, kguvd1p, leixen, lt725, ma1,
     program, puxing, r2, rb15, rh5pro, rt21, t18, tdh, th9800, thuv3r, uv3r, uv5r, uv17, uv17pro,
-    uv88, uv8000, uvb5, uvf8d, uvk5, vx, vx7, vx8, vx150, wouxun, yaesu,
+    uv88, uv8000, uvb5, uvf8d, uvk5, v6, v8plus, vx, vx7, vx8, vx150, wouxun, yaesu,
 };
 
 /// Makes the list of families, each with the place where its facts are.
@@ -324,6 +324,10 @@ families! {
     Bj218 => lt725::BJ218,
     /// Baojie BJ-318.
     Bj318 => lt725::BJ318,
+    /// Weierwei VEV-V8 Plus.
+    V8Plus => v8plus::V8PLUS,
+    /// Weierwei VEV-V6.
+    V6 => v6::V6,
     /// Yaesu VX-150.
     Vx150 => vx150::VX150,
     /// Yaesu VX-170.
@@ -702,6 +706,10 @@ pub(crate) enum Speech {
     Mapped(&'static uv17::Map),
     /// Asked for 16 bytes at a time in lines of text, after the name of the radio opened it.
     Asked(alinco::Asked),
+    /// It talks like a Leixen, with another first word.
+    Framed(&'static leixen::Hello),
+    /// Asked 16 bytes at a time, in a memory with gaps.
+    Paged,
     /// One word opens it, and it never says what it is. The name is what older files have behind the memory.
     Luiton(&'static [u8]),
     /// Asked for one channel at a time in lines of text.
