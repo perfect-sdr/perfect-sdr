@@ -10,6 +10,7 @@ use std::time::Duration;
 use crate::family::{Family, Speech};
 use crate::job::{Radio, SILENT};
 use crate::port::Port;
+use crate::uv17pro;
 
 pub(crate) const YES: u8 = 6;
 const TRIES: usize = 6;
@@ -38,6 +39,8 @@ pub(crate) struct Words {
     pub echoes: bool,
     /// Whether it misses letters that come at full speed.
     pub is_slow: bool,
+    /// Four letters with which each piece is mixed, up to this address.
+    pub mix: Option<(&'static [u8; 4], usize)>,
 }
 
 #[derive(Clone, Copy)]
@@ -58,9 +61,19 @@ pub(crate) const USUAL: Words = Words {
     restarts: false,
     echoes: false,
     is_slow: false,
+    mix: None,
 };
 
 impl Words {
+    /// Mixes a piece, or makes it clear again.
+    pub(crate) fn mix(&self, address: usize, piece: &mut [u8]) {
+        if let Some((letters, end)) = self.mix
+            && address < end
+        {
+            uv17pro::mix(piece, letters);
+        }
+    }
+
     pub(crate) fn knows(&self, name: &[u8]) -> bool {
         let is_in = |n: &&[u8]| name.windows(n.len()).any(|w| w == *n);
         self.names.is_empty() || self.names.iter().any(is_in)
@@ -170,7 +183,7 @@ impl Radio for Talk {
                 "The radio answered something else at {address:04X}"
             ));
         }
-        let piece = port.bytes(count, PATIENCE)?.ok_or_else(silent)?;
+        let mut piece = port.bytes(count, PATIENCE)?.ok_or_else(silent)?;
         if self.words.has_sum && port.byte(PATIENCE)? != Some(sum(&piece)) {
             return Err(format!(
                 "Something was lost on the way from the radio at {address:04X}"
@@ -181,12 +194,14 @@ impl Radio for Talk {
             // The UV-B5 answers that with changing bytes.
             port.byte(PATIENCE)?.ok_or_else(silent)?;
         }
+        self.words.mix(address, &mut piece);
         Ok(piece)
     }
 
     fn write(&mut self, port: &mut Port, address: usize, row: &[u8]) -> Result<(), String> {
         let [high, low] = (address as u16).to_be_bytes();
         let mut message = [&[b'W', high, low, row.len() as u8], row].concat();
+        self.words.mix(address, &mut message[4..]);
         if self.words.has_sum {
             message.push(sum(row));
         }

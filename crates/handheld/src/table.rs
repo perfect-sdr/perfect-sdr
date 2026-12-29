@@ -30,6 +30,8 @@ pub(crate) enum Tones {
     Mixed { code: u16, turned: u16 },
     /// The kind, and the place in the list of its kind. All codes are in it, or all but one.
     Listed { all: bool },
+    /// A number of tenths of a Hz, or the place in the list of codes. All that are upside down come after the others.
+    Counted,
     /// One byte that counts through some of the tones and then some of the codes.
     Few,
 }
@@ -65,6 +67,8 @@ pub(crate) enum Names {
     None,
     /// In rows of their own: the first address, and how far they are apart.
     Apart(usize, usize),
+    /// In the row, from this byte on.
+    Inside(usize),
 }
 
 pub(crate) struct Table {
@@ -85,6 +89,8 @@ pub(crate) struct Table {
     pub scan: Flag,
     /// Whether the place is in use.
     pub used: Flag,
+    /// Whether it may send there.
+    pub sends: Flag,
     pub names: Names,
     pub letters: usize,
     /// What the rest of a short name is filled with.
@@ -93,6 +99,8 @@ pub(crate) struct Table {
     pub fresh: &'static [u8],
     /// Each byte of the frequency to send on, if it only listens.
     pub silent: u8,
+    /// Whether it is the same as the one that is heard instead, because `sends` says enough.
+    pub repeats: bool,
     /// What stands for no tone.
     pub no_tone: [u8; 2],
     /// So many bytes at the end of the row are not of the channel, and stay.
@@ -114,11 +122,13 @@ pub(crate) const USUAL: Table = Table {
     narrow: Flag::None,
     scan: Flag::None,
     used: Flag::None,
+    sends: Flag::None,
     names: Names::None,
     letters: 0,
     pad: 0xff,
     fresh: &[0],
     silent: 0xff,
+    repeats: false,
     no_tone: [0xff; 2],
     keeps: 0,
 };
@@ -179,6 +189,7 @@ impl Tones {
                 (kind @ 2..=3, Some(code)) if all => Tone::Dcs(*code, kind == 3),
                 (kind, _) => Tone::at(kind, bytes[1]),
             },
+            Self::Counted => Tone::read(word),
             Self::Few => match usize::from(bytes[0]) {
                 0 | 0xff => Tone::None,
                 place => few().nth(place - 1).unwrap_or_default(),
@@ -212,6 +223,7 @@ impl Tones {
     pub(crate) fn write(self, tone: Tone) -> Option<[u8; 2]> {
         let word = match (self, tone) {
             (_, Tone::None) => return None,
+            (Self::Counted, tone) => tone.write(),
             (Self::Listed { all: true }, Tone::Dcs(code, is_turned)) => {
                 let place = CODES.iter().position(|c| *c == code)?;
                 return Some([2 + u8::from(is_turned), place as u8]);
@@ -284,6 +296,7 @@ impl Table {
         let start = match self.names {
             Names::None => return None,
             Names::Apart(start, step) => start + (number - self.first) * step,
+            Names::Inside(byte) => self.row(number) + byte,
         };
         Some(start..start + self.letters)
     }
@@ -327,7 +340,10 @@ impl Layout for Table {
         Some(Channel {
             name: name.unwrap_or_default().trim_end().into(),
             receive,
-            send: self.digits.read(&row[self.send..][..width]),
+            send: self
+                .digits
+                .read(&row[self.send..][..width])
+                .filter(|_| self.is(memory, self.sends, number) != Some(false)),
             receive_tone: self.tones.read(&row[self.receive_tone..][..2]),
             send_tone: self.tones.read(&row[self.send_tone..][..2]),
             power: match powers.get(power) {
@@ -366,7 +382,10 @@ impl Layout for Table {
         row[self.receive..][..width].copy_from_slice(&receive[..width]);
         if old.is_none() || old_one.send != channel.send {
             let send = channel.send.map(|s| self.digits.write(s));
-            let send = send.unwrap_or([self.silent; 4]);
+            let send = send.unwrap_or(match self.repeats {
+                true => receive,
+                false => [self.silent; 4],
+            });
             row[self.send..][..width].copy_from_slice(&send[..width]);
         }
         // What a tone means that is not understood must survive a change of the name.
@@ -391,6 +410,7 @@ impl Layout for Table {
         }
         self.set(memory, self.narrow, number, !channel.wide);
         self.set(memory, self.scan, number, channel.scan);
+        self.set(memory, self.sends, number, channel.send.is_some());
         if old.is_none_or(|o| o.name != channel.name)
             && let Some(place) = self.name(number)
         {

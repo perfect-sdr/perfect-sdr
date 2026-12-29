@@ -11,7 +11,7 @@ use crate::channel::{Channel, Tone};
 use crate::family::{Family, Speech};
 use crate::image::Image;
 use crate::program::{Hears, Words, YES};
-use crate::{program, uv17pro, uvk5};
+use crate::{program, uv17pro, uv88, uvk5};
 
 /// What goes wrong, once.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -119,6 +119,13 @@ pub fn image_of(family: Family) -> Image {
             family.layout().write(&mut image.memory, number, None);
         }
     }
+    if let Speech::Uv88(word) = &family.facts().speech {
+        let mut ident = [&uv88::SAYS[..], &[uv88::NAME], &word[..]].concat();
+        ident.resize(uv88::IDENT - 1, 0);
+        ident.push(uv88::END);
+        image = Image::empty(family, ident);
+        image.put(0x1160, &[0; 0x60]);
+    }
     match family {
         Family::UvK5 => {
             image.put(0x0e70, &[0, 1, 1, 0, 0, 0, 4, 2]);
@@ -202,6 +209,7 @@ impl MadeUp {
                     Speech::Uv5r(hello) => serve(stream, &shared, hello),
                     Speech::UvK5 => serve_uvk5(stream, &shared),
                     Speech::Uv17Pro(start) => serve_uv17pro(stream, &shared, start),
+                    Speech::Uv88(word) => serve_uv88(stream, &shared, word),
                     Speech::Words(words) => serve_words(stream, &shared, words),
                 };
             }
@@ -395,6 +403,65 @@ fn serve_uv17pro(
     }
 }
 
+/// A TH-UV88.
+fn serve_uv88(mut stream: TcpStream, state: &Mutex<State>, word: &[u8; 4]) -> std::io::Result<()> {
+    stream.set_nodelay(true)?;
+    let lock = || state.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut is_known, mut does) = (false, None);
+    loop {
+        let mut head = [0; 5];
+        stream.read_exact(&mut head)?;
+        assert_eq!(head[..4], uv88::ASKS[..], "a frame");
+        let mut take = |count: usize| {
+            let mut bytes = vec![0; count];
+            stream.read_exact(&mut bytes).map(|()| bytes)
+        };
+        let block = lock().image.family().facts().block;
+        let bytes = take(match head[4] {
+            uv88::GIVE => 7,
+            uv88::PIECE => 8 + block,
+            _ => 5,
+        })?;
+        assert_eq!(bytes.last(), Some(&uv88::END));
+        if lock().fault == Some(Fault::Off) {
+            continue;
+        }
+        let agrees = [&uv88::SAYS[..], &[uv88::AGREES, 0, uv88::END]].concat();
+        let at = || usize::from(bytes[2]) << 8 | usize::from(bytes[3]);
+        let is_mine = bytes.starts_with(word);
+        match head[4] {
+            uv88::WHO if is_mine && does.is_none() => {
+                is_known = true;
+                stream.write_all(lock().image.ident())?;
+            }
+            to @ (uv88::READS | uv88::WRITES) if is_mine && is_known => {
+                (is_known, does) = (false, Some(to));
+                stream.write_all(&agrees)?;
+            }
+            uv88::STOPS => (is_known, does) = (false, None),
+            uv88::GIVE if does == Some(uv88::READS) => {
+                let piece = lock()
+                    .image
+                    .bytes(at()..at() + usize::from(bytes[5]))
+                    .to_vec();
+                let said = [&bytes[..6], &piece].concat();
+                let sum = [uv88::check(&said), uv88::END];
+                stream.write_all(&[&uv88::SAYS[..], &[uv88::PIECE], &said, &sum].concat())?;
+            }
+            uv88::PIECE if does == Some(uv88::WRITES) => {
+                assert_eq!(program::sum(&bytes[..7 + block]), 0);
+                let taken = take_row(&mut lock(), at(), &bytes[6..6 + block]);
+                match taken {
+                    Take::Keeps => stream.write_all(&agrees)?,
+                    Take::Refuses => stream.write_all(&[0xfe; 7])?,
+                    Take::GoesSilent => (is_known, does) = (false, None),
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
 /// One of the many that only differ in their words.
 fn serve_words(mut stream: TcpStream, state: &Mutex<State>, words: &Words) -> std::io::Result<()> {
     stream.set_nodelay(true)?;
@@ -451,6 +518,10 @@ fn serve_words(mut stream: TcpStream, state: &Mutex<State>, words: &Words) -> st
                     }
                 }
             }
+            Some(_) if first == YES && reads && words.thanks => {
+                reads = false;
+                stream.write_all(&[YES])?;
+            }
             Some(_) if words.end.first() == Some(&first) => {
                 greeted = None;
                 if words.restarts {
@@ -458,13 +529,13 @@ fn serve_words(mut stream: TcpStream, state: &Mutex<State>, words: &Words) -> st
                     stream.write_all(&[0])?;
                 }
             }
-            Some(_) if first == YES && reads && words.thanks => stream.write_all(&[YES])?,
             Some(_) if first == b'R' => {
                 reads = true;
                 let ask = take(3, &mut stream)?;
                 let at = usize::from(ask[0]) << 8 | usize::from(ask[1]);
                 let place = at..at + usize::from(ask[2]);
-                let piece = lock().image.bytes(place).to_vec();
+                let mut piece = lock().image.bytes(place).to_vec();
+                words.mix(at, &mut piece);
                 let mut answer = [&[words.gives], &ask[..], &piece].concat();
                 if words.has_sum {
                     answer.push(program::sum(&piece));
@@ -474,10 +545,11 @@ fn serve_words(mut stream: TcpStream, state: &Mutex<State>, words: &Words) -> st
             Some(_) if first == b'W' => {
                 let head = take(3, &mut stream)?;
                 let at = usize::from(head[0]) << 8 | usize::from(head[1]);
-                let row = take(usize::from(head[2]), &mut stream)?;
+                let mut row = take(usize::from(head[2]), &mut stream)?;
                 if words.has_sum {
                     assert_eq!(take(1, &mut stream)?[0], program::sum(&row));
                 }
+                words.mix(at, &mut row);
                 let taken = take_row(&mut lock(), at, &row);
                 match taken {
                     Take::Keeps => stream.write_all(&[YES])?,

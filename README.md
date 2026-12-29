@@ -416,6 +416,12 @@ These are also programmed over their cable, without another program:
 | Baofeng UV-5RM, UV-5RM Plus, UV-5RH, 5RM, K5 Plus, BF-F8HP Pro, GM-5RH, GM-21, MaxTalker MT-5RM, P15, Radioddity UV-5G Plus, GM-30 Plus, GM-30 Pro | 1000 |
 | Baofeng UV-5R Mini, UV-5G Mini, BF-K6 | 999 |
 | TIDRADIO TD-H3, TD-H8 of all generations, TD-H9, TD-UV68, Radtel RT-730 | 199 |
+| Radtel RT-470, RT-470L, RT-470X, RT-495, RT-630, Hiroyasu HI-8811, Anysecu UV-A37, Abbree AR-730, Radioddity GS-10B | 256 |
+| Radtel RT-490, MML JC-8629, Socotran FB-8629, Jianpai 8800 Plus, Boristone 8RS, Abbree AR-869, HamGeek HG-590 | 255 |
+| Radtel RT-900, RT-910, RT-920, Bajeton BJ7800, Talkpod A36plus | 512 to 999 |
+| Radioddity GA-510, GS-5B, TIDRADIO TD-H6, Retevis RA85, RA685, Abbree AR-F5, SenhaiX 8800, Cignus XTR-5, Anysecu AC-580 | 128 |
+| TYT TH-UV88, TH-UV98, Retevis RT85, RA89, P2, P62, Explorer QRZ-1 | 200 |
+| Radioddity R2, Retevis RT24, RT24V, H777S | 6 to 16 |
 | Quansheng UV-K5, UV-K5 (8), UV-K5 (99), UV-K6, Retevis RA79, MaxTalker TK-6 | 200 |
 | Baofeng UV-B5, UV-B6 | 99 |
 | Baofeng BF-888S, BF-M4, BF-1901, BF-1904, BF-1909, BF-V8A, BF-T20, W31E, Retevis H777, H777 Plus, H777 V4 | 16 |
@@ -424,7 +430,7 @@ These are also programmed over their cable, without another program:
 | Baofeng BF-T8, BF-U9, Arcshell AR-8, Retevis RB27 | 99 |
 | Baofeng BF-T1 | 20 |
 | Retevis RT15, RT20, RT21, RT21H, RT22, RT29, RT86, RT86A, RT86S, RT622, RB26, RB48, RB75, RB85, RB89, RB626, RB648, Radtel T18, Abbree AR-63, LUITON LT-316, TIDRADIO TD-M8, WLN KD-C1, KD-C1T, Zastone ZT-X6 | 16 to 32 |
-| For FRS, GMRS, MURS and PMR446: Baofeng BF-T20FRS, BTECH FRS-A1, FRS-B1, Retevis H777H, RB17, RB17A, RB17V, RB18, RB19, RB19P, RB23, RB27B, RB27V, RB28, RB28B, RB29, RB87, RB617, RB618, RB619, RB627B, RB628, RB628B, RB629, RT16, RT19, RT22S, RT40B, RT47, RT47V, RT68, RT76, RT619, RT647, RT668. The law has set their frequencies, so that only tones, names and power are changed | 5 to 30 |
+| For FRS, GMRS, MURS and PMR446: Baofeng BF-T20FRS, BTECH FRS-A1, FRS-B1, Retevis H777H, RB17, RB17A, RB17P, RB17V, RB18, RB19, RB19P, RB23, RB27B, RB27V, RB28, RB28B, RB29, RB87, RB617, RB618, RB619, RB627B, RB628, RB628B, RB629, RT16, RT19, RT22S, RT40B, RT47, RT47V, RT68, RT76, RT619, RT647, RT668. The law has set their frequencies, so that only tones, names and power are changed | 5 to 128 |
 
 Choose the model in the details of the radio, plug the cable in, switch
 the radio on and press **Read**: its channels are listed, and a backup of everything in it is saved in Documents, Perfect SDR,

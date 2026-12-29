@@ -9,7 +9,7 @@ use std::time::Duration;
 use crate::family::{Family, Speech};
 use crate::image::Image;
 use crate::port::Port;
-use crate::{program, uv5r, uv17pro, uvk5};
+use crate::{program, uv5r, uv17pro, uv88, uvk5};
 
 /// How often it goes on after something went wrong while writing.
 const ATTEMPTS: usize = 3;
@@ -45,6 +45,7 @@ impl Link {
             Speech::Uv5r(hello) => Box::new(uv5r::Talk(hello)),
             Speech::UvK5 => Box::new(uvk5::Talk),
             Speech::Uv17Pro(start) => Box::new(uv17pro::Talk::new(start)),
+            Speech::Uv88(word) => Box::new(uv88::Talk::new(family, word)),
             Speech::Words(words) => Box::new(program::Talk::new(family, words)),
         };
         let ident = radio.greet(&mut port)?;
@@ -446,6 +447,7 @@ mod tests {
                     let mut channel = before.channel(number).unwrap();
                     if family.is_fixed() {
                         channel.send_tone = Tone::Ctcss(670);
+                        channel.name.truncate(1);
                         after.set_channel(number, Some(&channel)).unwrap();
                     } else {
                         channel.receive = before.channel(number + 1).unwrap().receive;
@@ -453,9 +455,10 @@ mod tests {
                         after.set_channel(far, Some(&channel)).unwrap();
                         after.set_channel(number + 1, None).unwrap();
                     }
-                    let squelch = &family.settings()[0];
-                    let last = squelch.values.last().unwrap();
-                    after.set_setting(squelch, last).unwrap();
+                    if let Some(squelch) = family.settings().first() {
+                        let last = squelch.values.last().unwrap();
+                        after.set_setting(squelch, last).unwrap();
+                    }
                     let task = |before: &Image, after: &Image| Task::Write {
                         before: before.clone(),
                         after: after.clone(),

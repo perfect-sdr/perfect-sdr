@@ -6,7 +6,10 @@ use std::ops::Range;
 
 use crate::channel::{Channel, Tone};
 use crate::settings::Setting;
-use crate::{bf888s, bft1, bft8, h777v4, program, rt21, t18, tdh, uv5r, uv17pro, uvb5, uvk5};
+use crate::{
+    bf888s, bft1, bft8, h777v4, jc8810, program, r2, rt21, t18, tdh, uv5r, uv17pro, uv88, uvb5,
+    uvk5,
+};
 
 /// Makes the list of families, each with the place where its facts are.
 macro_rules! families {
@@ -236,6 +239,56 @@ families! {
     TdH3 => tdh::TDH3,
     /// Radtel RT-730.
     Rt730 => tdh::RT730,
+    /// Radtel RT-470.
+    Rt470 => jc8810::RT470,
+    /// Radtel RT-470L and Hiroyasu HI-8811.
+    Rt470l => jc8810::RT470L,
+    /// Radtel RT-470X.
+    Rt470x => jc8810::RT470X,
+    /// Radtel RT-630 and RT-495.
+    Rt630 => jc8810::RT630,
+    /// Anysecu UV-A37 and Abbree AR-730.
+    UvA37 => jc8810::UVA37,
+    /// Talkpod A36plus.
+    A36plus => jc8810::A36PLUS,
+    /// Radtel RT-900.
+    Rt900 => jc8810::RT900,
+    /// Radtel RT-910.
+    Rt910 => jc8810::RT910,
+    /// Radioddity GS-10B.
+    Gs10b => jc8810::GS10B,
+    /// Radtel RT-920.
+    Rt920 => jc8810::RT920,
+    /// Bajeton BJ7800.
+    Bj7800 => jc8810::BJ7800,
+    /// Radtel RT-490, the JC-8629 and their other names.
+    Rt490 => jc8810::RT490,
+    /// Radioddity GA-510 and TIDRADIO TD-H6.
+    Ga510 => jc8810::GA510,
+    /// Retevis RA85 and RA685.
+    Ra85 => jc8810::RA85,
+    /// Abbree AR-F5.
+    ArF5 => jc8810::ARF5,
+    /// SenhaiX 8800, Cignus XTR-5 and Anysecu AC-580.
+    Shx8800 => jc8810::SHX8800,
+    /// Radioddity GS-5B.
+    Gs5b => jc8810::GS5B,
+    /// TYT TH-UV88 and Retevis RT85.
+    ThUv88 => uv88::UV88,
+    /// TYT TH-UV98.
+    ThUv98 => uv88::UV98,
+    /// Retevis RA89.
+    Ra89 => uv88::RA89,
+    /// Retevis P2 and P62.
+    P2 => uv88::P2,
+    /// Explorer QRZ-1.
+    Qrz1 => uv88::QRZ1,
+    /// Radioddity R2, Retevis RT24 and H777S.
+    R2 => r2::R2,
+    /// Retevis RT24V.
+    Rt24v => r2::RT24V,
+    /// Retevis RB17P.
+    Rb17p => r2::RB17P,
 }
 
 /// What a family has.
@@ -294,6 +347,8 @@ pub(crate) enum Speech {
     /// With the first words that it may know, the most likely one first.
     Uv5r(&'static [&'static [u8; 7]]),
     UvK5,
+    /// In frames, with the word that is its name.
+    Uv88(&'static [u8; 4]),
     Uv17Pro(uv17pro::Start),
     Words(program::Words),
 }

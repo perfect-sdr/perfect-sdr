@@ -84,7 +84,8 @@ impl FromStr for Tone {
 }
 
 impl Tone {
-    fn read(word: u16) -> Self {
+    /// A tone as a number, or a DCS code as its place in the list.
+    pub(crate) fn read(word: u16) -> Self {
         let code = |n: u16| CODES.get(n as usize).copied();
         match word {
             600..=3000 => Self::Ctcss(word),
@@ -126,7 +127,7 @@ impl Tone {
         found.unwrap_or_default()
     }
 
-    fn write(self) -> u16 {
+    pub(crate) fn write(self) -> u16 {
         match self {
             Self::None => 0,
             Self::Ctcss(tone) => tone,

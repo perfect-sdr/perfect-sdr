@@ -297,13 +297,8 @@ impl Image {
         };
         // Later generations have the same name, and which one it is stands beside it.
         let variant = about["variant"].as_str().unwrap_or_default();
-        let whole = format!("{model} {variant}");
-        let with = |model: &str| -> Vec<_> {
-            let found = Family::ALL.iter().filter(|f| is_named(f, model));
-            found.collect()
-        };
-        let mut named = with(&whole);
-        named.extend(with(&model));
+        let model = format!("{model} {variant}").trim_end().to_owned();
+        let named: Vec<_> = Family::ALL.iter().filter(|f| is_named(f, &model)).collect();
         if named.is_empty() {
             return Err(format!(
                 "This is the memory of a {model}, which is not known here yet"

@@ -498,6 +498,8 @@ fn programs_radios_of_other_families(cx: &mut TestAppContext) {
         ("Retevis RT22", Family::Rt22, 16),
         ("Baofeng BF-T8", Family::BfT8, 99),
         ("Retevis H777 V4", Family::H777v4, 16),
+        ("Radtel RT-470", Family::Rt470, 256),
+        ("TYT TH-UV88", Family::ThUv88, 200),
     ];
     let mut backups = Vec::new();
     for (kind, family, last) in kinds {

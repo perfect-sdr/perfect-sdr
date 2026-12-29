@@ -55,7 +55,7 @@ pub(crate) const FACTS: Facts = Facts {
     speech: Speech::UvK5,
     has_middle: true,
     has_small_letters: true,
-    also: &["RA79", "TK-6"],
+    also: &["RA79", "TK-6", "UV-K5 egzumer"],
     name: Named::Nowhere,
     is_fixed: false,
 };
