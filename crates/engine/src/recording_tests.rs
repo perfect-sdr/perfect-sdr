@@ -408,10 +408,15 @@ fn repeats_a_part_to_the_sample() {
     for format in ALL {
         let path = record(&folder, with(format), &sound);
         let (tape, mut audio) = play(&path).unwrap();
+        // Something from the start of the file is always heard before the jump, as when somebody presses the button.
+        let limit = Instant::now() + Duration::from_secs(60);
+        while audio.slots() == 0 {
+            assert!(Instant::now() < limit);
+            std::thread::sleep(Duration::from_millis(1));
+        }
         tape.set_loop(Some((0.5, 0.7)));
         tape.go_to(0.5);
         let mut heard = Vec::new();
-        let limit = Instant::now() + Duration::from_secs(60);
         while heard.len() < 40_000 {
             assert!(Instant::now() < limit);
             match audio.pop() {
@@ -419,15 +424,21 @@ fn repeats_a_part_to_the_sample() {
                 Err(_) => std::thread::sleep(Duration::from_millis(2)),
             }
         }
-        // The very first block may be older than the jump.
+        // The part begins where it fits best. The sound before it is alike, so a place a few hundred samples too
+        // early fits a little too.
         let part = &sound[24_000..33_600];
-        let start = (0..20_000)
-            .find(|i| difference(&part[..2000], &heard[*i..]) > 15.0)
-            .unwrap_or_else(|| panic!("{format:?}: the part is not heard"));
+        let fits = |i: usize| difference(&part[..2000], &heard[i..]);
+        let start = (0..20_000).max_by(|a, b| fits(*a).total_cmp(&fits(*b)));
+        let start = start.unwrap();
+        // What loses nothing gives back every sample.
+        let least = match format {
+            Format::Wav | Format::Flac => 60.0,
+            _ => 15.0,
+        };
         for round in 0..2 {
             let again = &heard[start + round * part.len()..][..part.len().min(9_000)];
             let off = difference(part, again);
-            assert!(off > 15.0, "{format:?} round {round}: {off}");
+            assert!(off > least, "{format:?} round {round} at {start}: {off}");
         }
         tape.close();
     }
