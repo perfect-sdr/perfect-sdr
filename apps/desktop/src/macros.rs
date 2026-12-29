@@ -247,6 +247,10 @@ fn path() -> Option<PathBuf> {
     Some(config::folder()?.join("macros.toml"))
 }
 
+/// So many macros are buttons below a talk, and the list with the others.
+const QUICK_TEXTS: usize = 5;
+const MORE_TEXTS: &str = "More texts";
+
 impl Station {
     /// Reads the macros at the start, after the settings.
     pub fn load_macros(&mut self) {
@@ -406,7 +410,11 @@ impl Station {
         let places = self.places.clone();
         chip(name, "", false)
             .relative()
-            .child(format!("{} ▾", raw(label)))
+            .child(match label == name {
+                // A name of ours, not one that somebody gave.
+                true => format!("{label} ▾"),
+                false => format!("{} ▾", raw(label)),
+            })
             .child(
                 canvas(
                     move |bounds, _, _| {
@@ -442,22 +450,84 @@ impl Station {
                     .collect(),
             );
         }
+        if name == MORE_TEXTS {
+            let all = self.macros_shown().into_iter().skip(QUICK_TEXTS);
+            let more: Deed = Rc::new(Self::open_macros);
+            let change = ("Change macros".into(), false, more);
+            return Some(all.map(|m| self.macro_choice(m)).chain([change]).collect());
+        }
         let group = name.strip_prefix(GROUP)?;
         let set = self.macros.sets.used();
         let all = self.macros_shown().into_iter();
         let all = all.filter(|(_, place)| set.macros[*place].group_name() == group);
-        let all = all.map(|(number, place)| {
-            let one = &set.macros[place];
-            let key = if phone() {
-                String::new()
-            } else {
-                key_words(number)
-            };
-            let label = format!("{}  {} {}", one.title, one.signs().0, key);
-            let run: Deed = Rc::new(move |s| s.press_macro(number));
-            (raw(label.trim_end()), false, run)
+        Some(all.map(|m| self.macro_choice(m)).collect())
+    }
+
+    /// One macro as an entry of a list.
+    fn macro_choice(&self, (number, place): (usize, usize)) -> (SharedString, bool, Deed) {
+        let one = &self.macros.sets.used().macros[place];
+        let key = if phone() {
+            String::new()
+        } else {
+            key_words(number)
+        };
+        let label = format!("{}  {} {}", one.title, one.signs().0, key);
+        let run: Deed = Rc::new(move |s| s.press_macro(number));
+        (raw(label.trim_end()), false, run)
+    }
+
+    /// The first macros as buttons and a list with the others, for the place below a talk. Whoever chose how the macros
+    /// look gets them that way.
+    pub fn quick_texts(
+        &self,
+        chip: &impl Fn(&'static str, &'static str, bool) -> Stateful<Div>,
+        cx: &mut Context<Self>,
+    ) -> Option<Div> {
+        if matches!(self.option(VIEW), BUTTONS | LISTS | ALL) {
+            return self.macro_row(chip, cx);
+        }
+        let set = (self.macros.sets.all.len() > 1)
+            .then(|| self.macro_opener(SET, &self.macros.sets.used().name, chip, cx));
+        let mut all = Vec::new();
+        for one in self.macros_shown().into_iter().take(QUICK_TEXTS) {
+            all.push(self.macro_button(one, chip, cx));
+        }
+        Some(
+            div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(px(tight(8.0)))
+                .children(self.macro_alerts(chip, cx))
+                .children(all)
+                .child(self.macro_opener(MORE_TEXTS, MORE_TEXTS, chip, cx))
+                .children(set),
+        )
+    }
+
+    /// Buttons that end something a macro does for a while.
+    fn macro_alerts(
+        &self,
+        chip: &impl Fn(&'static str, &'static str, bool) -> Stateful<Div>,
+        cx: &mut Context<Self>,
+    ) -> Vec<Stateful<Div>> {
+        let waits = self.macro_waits().map(|seconds| {
+            let label = format!("Again in {seconds} s, stop");
+            chip("stop repeating", "", false)
+                .bg(rgb(hue().transmit))
+                .text_color(rgb(ON_RED))
+                .child(SharedString::from(label))
+                .on_click(Self::act(cx, Self::halt_macro))
         });
-        Some(all.collect())
+        let records = self.is_recording_radio().then(|| {
+            chip(
+                "stop recording commands",
+                "Commands are recorded, stop",
+                true,
+            )
+            .on_click(Self::act(cx, Self::stop_recording_radio))
+        });
+        waits.into_iter().chain(records).collect()
     }
 
     /// The groups in the order in which they are first used.
@@ -495,23 +565,7 @@ impl Station {
         let set = (self.macros.sets.all.len() > 1)
             .then(|| self.macro_opener(SET, &self.macros.sets.used().name, chip, cx));
         let edit = chip("edit macros", "Edit", false).on_click(Self::act(cx, Self::open_macros));
-        let waits = self.macro_waits().map(|seconds| {
-            let label = format!("Again in {seconds} s, stop");
-            chip("stop repeating", "", false)
-                .bg(rgb(hue().transmit))
-                .text_color(rgb(ON_RED))
-                .child(SharedString::from(label))
-                .on_click(Self::act(cx, Self::halt_macro))
-        });
-        let records = self.is_recording_radio().then(|| {
-            chip(
-                "stop recording commands",
-                "Commands are recorded, stop",
-                true,
-            )
-            .on_click(Self::act(cx, Self::stop_recording_radio))
-        });
-        let first = row().children(waits).children(records);
+        let first = row().children(self.macro_alerts(chip, cx));
         Some(match view {
             LISTS => {
                 let mut lists = Vec::new();

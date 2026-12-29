@@ -69,7 +69,10 @@ pub const SETTINGS: [(&str, &[(&str, &str)]); 4] = [
 impl Station {
     /// Opens a tool from the list, which is one step back from it.
     fn open_tool(&mut self, screen: Screen) {
-        self.show(screen);
+        match screen {
+            Screen::Digital => self.show_last_digital(),
+            screen => self.show(screen),
+        }
         self.phone.back = vec![Page::Tools];
     }
 
@@ -100,16 +103,10 @@ impl Station {
                     "Pictures sent by radio",
                 ),
                 (
-                    Screen::Ft8,
-                    "ft8",
-                    "FT8 and FT4",
-                    "Short messages from far away",
-                ),
-                (
                     Screen::Digital,
                     "data",
                     "Digital modes",
-                    "Text by PSK31, RTTY and Morse",
+                    "FT8, PSK31, RTTY, Morse and APRS",
                 ),
                 (
                     Screen::Weather,

@@ -821,12 +821,11 @@ pub const FORM: [&str; 12] = [
 pub const SENT_MHZ: &str = "Sent on MHz";
 
 /// Switches that are on at the start.
-pub const ON: [&str; 66] = [
+pub const ON: [&str; 65] = [
     crate::digital::history::SWITCH,
     crate::digital::alarms::NOTIFY,
     crate::outgoing::options::MORE,
     crate::digital::meters::FOLLOWS,
-    crate::digital::families::PANE,
     waterfall::GRID,
     clock_check::FOLLOW,
     crate::sstv_send::FSK,
@@ -1293,6 +1292,7 @@ impl Station {
                 (quick_log::MODE, String::new()),
                 (catalog::FIND, String::new()),
                 (crate::digital::tabs::KEPT, String::new()),
+                (crate::digital::jobs::LAST, String::new()),
                 (crate::digital::families::FAVORITES, String::new()),
                 (
                     crate::digital::families::STARRED,
@@ -2602,6 +2602,9 @@ impl Station {
         // Then the transmitter is beside the waterfall.
         let sends = self.has_columns() && screen == Screen::Transmit;
         let screen = if sends { Screen::Receive } else { screen };
+        if self.screen != screen {
+            self.digital.page = Default::default();
+        }
         self.screen = screen;
         self.cards.starting = false;
         self.leave_page();

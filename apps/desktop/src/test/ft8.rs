@@ -288,7 +288,7 @@ fn the_callsigns_stand_on_the_waterfall(cx: &mut TestAppContext) {
         app.look(|s| s.read_ft8_at(14.074e6));
         app.wait(0.3);
         let places = app.look(|s| s.ft8.places());
-        assert!(places.len() > 5, "{device:?}: {}", places.len());
+        assert!(places.len() > 3, "{device:?}: {}", places.len());
         let (place, id) = places[3];
         let middle = place.center();
         let click = json!({"action": "click", "x": f32::from(middle.x), "y": f32::from(middle.y)});

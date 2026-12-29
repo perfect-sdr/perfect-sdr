@@ -11,11 +11,12 @@ use gpui::{
 
 use super::kit::*;
 use super::log::{Line, Who};
+use super::parts::Side;
 use super::tabs::NAMES;
+use super::talk::groups;
 use super::water::color_of;
 use super::*;
 use crate::cluster::Worked;
-use crate::windows::Module;
 
 pub const SIZE: &str = "Digital text size";
 pub const SIZES: [&str; 4] = ["Small", "Normal", "Large", "Very large"];
@@ -242,17 +243,16 @@ impl Station {
             .id(SharedString::from(format!("{id} line")))
             .flex()
             .flex_none()
-            .w_full()
+            .max_w_full()
             .gap(px(tight(8.0)))
             .text_color(rgb(if is_sent { sent } else { heard }))
-            .when(is_sent, |d| d.italic())
             .when(is_loud, |d| {
                 d.bg(rgb(hue().selected))
                     .text_color(rgb(hue().selected_text))
             })
             .named(spoken)
             .children(clock)
-            .child(div().flex_1().min_w_0().child(words))
+            .child(div().min_w_0().child(words))
     }
 
     /// The text of the chosen place.
@@ -264,7 +264,7 @@ impl Station {
                 .flex()
                 .flex_col()
                 .flex_1()
-                .min_h(px(90.0))
+                .min_h(px(70.0))
                 .overflow_hidden()
                 .rounded(px(tight(10.0)))
                 .bg(rgb(paper))
@@ -272,14 +272,19 @@ impl Station {
                 .text_size(px(letters))
                 .line_height(px((letters * 1.42).round()))
         };
-        if let Some(body) = self.other_reading(cx) {
+        if matches!(self.digital_work(), DigitalWork::Packets(_)) {
+            return box_of().child(self.packet_talk(cx));
+        }
+        if let Some(body) = self.other_reading() {
             return box_of().p(px(tight(10.0))).child(body);
         }
         let log = &self.digital.tabs.chosen().log;
         if log.is_empty() {
             let words = match self.digital_receiver().is_some() {
-                true => "Text appears here. Click a signal in the waterfall.",
-                false => "Connect a radio first. Then click a signal in the waterfall.",
+                true => {
+                    "Press a station in the list or in the waterfall, and its text appears here."
+                }
+                false => "Connect a radio first. Then press a station.",
             };
             return box_of()
                 .p(px(tight(10.0)))
@@ -293,50 +298,57 @@ impl Station {
         });
         let has_clock = self.is_on(TIMES);
         let id = self.digital.tabs.chosen().id;
-        let lines: Vec<_> = log
-            .lines
-            .iter()
-            .enumerate()
-            .skip(skipped)
-            .map(|(i, l)| {
-                self.text_line(
-                    format!("text {id} {i}"),
-                    l,
-                    (heard, sent, soft),
-                    has_clock,
-                    cx,
-                )
-            })
-            .collect();
+        let is_theme = self.option(COLORS) == COLOR_CHOICES[0];
+        let lines: Vec<&Line> = log.lines.iter().skip(skipped).collect();
+        let sends = self.is_text_out();
+        let last_own = lines.iter().rposition(|l| l.who == Who::Sent);
+        let mut bubbles = Vec::new();
+        for group in groups(&lines) {
+            let is_own = lines[group.start].who == Who::Sent;
+            let sends = sends && last_own.is_some_and(|l| group.contains(&l));
+            let whose = match (is_own, sends) {
+                (true, true) => Whose::Sending,
+                (true, false) => Whose::Own,
+                _ => Whose::Theirs,
+            };
+            // In colors of one's own the letters have them, and not the bubbles.
+            let colors = match (is_theme, whose) {
+                (false, _) => (heard, sent, soft),
+                (_, Whose::Sending) => (ON_RED, ON_RED, ON_RED),
+                _ => (hue().text_strong, hue().selected_text, soft),
+            };
+            let head = self.bubble_head(&lines[group.clone()], sends);
+            let words: Vec<_> = group
+                .map(|i| {
+                    let name = format!("text {id} {}", skipped + i);
+                    self.text_line(name, lines[i], colors, has_clock, cx)
+                })
+                .collect();
+            let words = column().min_w_0().children(words);
+            bubbles.push(match is_theme {
+                true => bubble(whose, head, words),
+                false => plain_bubble(is_own, soft, head, words),
+            });
+        }
         let list = column()
             .id("received text")
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()
             .px(px(tight(10.0)))
-            .py(px(tight(6.0)))
+            .py(px(tight(8.0)))
+            .gap(px(tight(7.0)))
             .children(more)
-            .children(lines);
-        self.stick_to_end(log.lines.back().map_or(0, |l| l.text.len()) + log.lines.len() * 1_000);
+            .children(bubbles);
+        let length = log.lines.back().map_or(0, |l| l.text.len()) + log.lines.len() * 1_000;
+        self.follow_end("received text", (id, length));
         box_of()
             .child(self.scrolls("received text", list, cx))
             .children(self.picture_below_text(id, cx))
     }
 
-    /// Keeps the newest line in sight, unless somebody has gone back to read something.
-    fn stick_to_end(&self, length: usize) {
-        let handle = self.scrolled.of("received text");
-        let key = (self.digital.tabs.chosen().id, length);
-        let before = self.digital.stuck.replace(key);
-        let hidden = handle.max_offset().y;
-        let is_low = hidden + handle.offset().y < px(60.0);
-        if before.0 != key.0 || before.1 != key.1 && is_low {
-            handle.scroll_to_bottom();
-        }
-    }
-
     /// Pictures and packets are no text.
-    fn other_reading(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    fn other_reading(&self) -> Option<AnyElement> {
         let reading = self.reading_of(self.digital.tabs.chosen().id)?;
         match self.digital_work() {
             DigitalWork::Text(mode) if mode.is_picture() => {
@@ -347,32 +359,8 @@ impl Station {
                     .object_fit(ObjectFit::Fill);
                 Some(picture.into_any_element())
             }
-            DigitalWork::Packets(_) if !reading.packets.is_empty() => {
-                Some(self.packet_list(reading, cx))
-            }
             _ => None,
         }
-    }
-
-    fn packet_list(&self, reading: &DigitalReading, cx: &mut Context<Self>) -> AnyElement {
-        let home = self.sky.home();
-        let rows = reading.packets.iter().rev().take(200).map(|heard| {
-            let (from, words) = shown_words(heard, home);
-            row()
-                .flex_none()
-                .items_start()
-                .gap(px(tight(10.0)))
-                .child(dim(clock_at(seconds(heard))).flex_none())
-                .child(bold(raw(from)).flex_none())
-                .child(div().flex_1().min_w_0().child(words))
-        });
-        let list = column()
-            .id("packets")
-            .flex_1()
-            .min_h_0()
-            .overflow_y_scroll()
-            .children(rows.collect::<Vec<_>>());
-        self.scrolls("packets", list, cx).into_any_element()
     }
 
     /// The tabs with their modes, and the places of the open one.
@@ -380,7 +368,7 @@ impl Station {
         let tabs = &self.digital.tabs;
         let all = (0..tabs.all.len()).map(|number| {
             let (mode, reversed) = self.mode_of_tab(number);
-            let label = format!("{}: {}", number + 1, name_of(mode, reversed));
+            let label = name_of(mode, reversed);
             small_chip(format!("digital tab {number}"), label, number == tabs.open)
                 .on_click(Self::act(cx, move |s| s.open_digital_tab(number)))
         });
@@ -395,6 +383,18 @@ impl Station {
         let add = small_chip("new digital tab", "+", false)
             .named("New tab")
             .on_click(Self::act(cx, Self::add_digital_tab));
+        row()
+            .flex_none()
+            .flex_wrap()
+            .gap(px(tight(6.0)))
+            .children(all)
+            .children(close)
+            .child(add)
+    }
+
+    /// The three places of the open tab that are read at once.
+    pub fn digital_places_row(&self, cx: &mut Context<Self>) -> Div {
+        let tabs = &self.digital.tabs;
         let places = NAMES.iter().enumerate().map(|(number, name)| {
             let is_used = tabs.now().channels[number].is_some();
             let label = if is_used {
@@ -425,23 +425,17 @@ impl Station {
             .flex_none()
             .flex_wrap()
             .gap(px(tight(6.0)))
-            .children(all)
-            .child(add)
-            .children(close)
-            .child(div().flex_1())
             .children(places)
             .children(end)
             .children(self.info("Digital places", cx))
-            .children(
-                self.out_button(Module::DigitalText, cx)
-                    .filter(|_| !phone()),
-            )
     }
 
     /// What can be done with the whole text.
     pub fn digital_text_buttons(&self, cx: &mut Context<Self>) -> Stateful<Div> {
         let small = |id: &'static str, label: &'static str, on: bool| small_chip(id, label, on);
         flowing("digital text buttons")
+            .flex_wrap()
+            .gap(px(tight(6.0)))
             .children([
                 small("read again", "Read again", false)
                     .on_click(Self::act(cx, Self::read_digital_again)),
@@ -449,49 +443,27 @@ impl Station {
                     .on_click(Self::act(cx, Self::save_digital_text)),
                 small("clear digital", "Clear", false)
                     .on_click(Self::act(cx, Self::clear_digital_text)),
-                self.switch_chip(TIMES, "Times", cx),
-                self.option_chip(SIZE, &small, cx),
-                self.option_chip(COLORS, &small, cx),
+                small("saved digital", "Saved texts", false).on_click(Self::act(cx, |s| {
+                    s.tablet.sheet = None;
+                    s.show_digital_side(Side::Texts);
+                })),
             ])
             .children(self.info("Read again", cx))
     }
 
-    /// In one line, for a phone: whether something is read, how strong it is, and what is needed most.
-    fn digital_state_line(&self, cx: &mut Context<Self>) -> Div {
-        let reading = self.reading_of(self.digital.tabs.chosen().id);
-        let snr = reading.and_then(|r| r.text.snr);
-        let words = match (reading, snr) {
-            (Some(r), Some(snr)) if r.text.is_locked => format!("Reading, {snr:.0} dB"),
-            (Some(r), None) if r.text.is_locked => "Reading".into(),
-            _ => "Waiting for a signal".into(),
-        };
-        row()
-            .flex_none()
-            .gap(px(8.0))
-            .child(dim(words).flex_1().min_w_0().truncate())
-            .child(
-                small_chip("save digital", "Save", false)
-                    .on_click(Self::act(cx, Self::save_digital_text)),
-            )
-            .child(
-                small_chip("clear digital", "Clear", false)
-                    .on_click(Self::act(cx, Self::clear_digital_text)),
-            )
+    /// How the text looks.
+    pub fn digital_text_look(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let small = |id: &'static str, label: &'static str, on: bool| small_chip(id, label, on);
+        flowing("digital text look")
+            .flex_wrap()
+            .gap(px(tight(6.0)))
+            .child(self.switch_chip(TIMES, "Times", cx))
+            .child(self.option_chip(SIZE, &small, cx))
+            .child(self.option_chip(COLORS, &small, cx))
     }
 
     /// The window with the text alone.
     pub fn digital_text_part(&self, cx: &mut Context<Self>) -> Div {
-        if phone() {
-            // The meters have a page of their own there.
-            return card()
-                .flex_1()
-                .min_h_0()
-                .min_w_0()
-                .child(self.digital_tabs(cx))
-                .children(self.announced_row(cx))
-                .child(self.digital_text_box(cx))
-                .child(self.digital_state_line(cx));
-        }
         card()
             .flex_1()
             .min_h_0()
@@ -501,7 +473,9 @@ impl Station {
             .child(self.digital_meters(cx))
             .child(self.digital_text_box(cx))
             .children(self.again_box(cx))
+            .child(self.digital_places_row(cx))
             .child(self.digital_text_buttons(cx))
+            .child(self.digital_text_look(cx))
     }
 }
 

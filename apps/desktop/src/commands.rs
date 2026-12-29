@@ -1896,7 +1896,7 @@ const CHANGED_CONTACT: &[(&str, &str, &str)] = contact_arguments!(
 );
 
 /// The switches that are off at the start; [`ON`] has the others.
-const OFF: [&str; 128] = [
+const OFF: [&str; 129] = [
     crate::digital::history::REPORT,
     crate::digital::alarms::OWN,
     crate::digital::alarms::COUNTRIES,
@@ -1937,6 +1937,7 @@ const OFF: [&str; 128] = [
     crate::sharing::MAY_TURN,
     crate::digital::SWITCH,
     crate::digital::BAND,
+    crate::digital::jobs::ALONE,
     crate::digital::REVERSED,
     crate::digital::meters::AUTO,
     crate::digital::text::TIMES,
@@ -2581,7 +2582,6 @@ impl Station {
                 }
                 for (argument, switch) in [
                     ("on", crate::digital::SWITCH),
-                    ("whole_band", crate::digital::BAND),
                     ("other_sideband", crate::digital::REVERSED),
                 ] {
                     if given
@@ -2590,6 +2590,9 @@ impl Station {
                     {
                         self.toggle(switch);
                     }
+                }
+                if let Some(on) = given.truth("whole_band")? {
+                    self.read_band(on);
                 }
                 self.digital_screen_command(
                     given.whole("tab")?,

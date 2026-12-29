@@ -7,6 +7,7 @@ use gpui::{
 };
 
 use crate::dialogs::PAGES;
+use crate::digital::jobs::is_digital;
 use crate::records::FileWish;
 use crate::sat::View;
 use crate::station::*;
@@ -234,8 +235,7 @@ const MENUS: [(&str, &[Line]); 9] = [
             Line::Screen(Screen::Cards, "cmd-8"),
             Line::Screen(Screen::Spots, "cmd-9"),
             Line::Screen(Screen::Awards, "cmd-0"),
-            Line::Screen(Screen::Ft8, "cmd-d"),
-            Line::Screen(Screen::Digital, "cmd-shift-d"),
+            Line::Screen(Screen::Digital, "cmd-d"),
             Line::Screen(Screen::Online, "cmd-u"),
             Line::Screen(Screen::Weather, "cmd-shift-w"),
             Line::Screen(Screen::Handhelds, ""),
@@ -312,6 +312,7 @@ impl Line {
     fn is_on(&self, station: &Station) -> bool {
         match self {
             Switch(_, key) => station.is_on(key),
+            Line::Screen(Screen::Digital, _) => is_digital(station.screen),
             Line::Screen(screen, _) => station.screen == *screen,
             Line::Mode(mode) => station.receiver().is_some_and(|r| r.mode == *mode),
             _ => false,
@@ -389,6 +390,7 @@ impl Station {
             Some(Do(_, _, run)) => run(self),
             Some(InWindow(_, _, run)) => run(self, window, cx),
             Some(Switch(_, key)) => self.toggle(key),
+            Some(Line::Screen(Screen::Digital, _)) => self.show_last_digital(),
             Some(Line::Screen(screen, _)) => self.show(*screen),
             Some(Line::Mode(mode)) => {
                 if self.has_receiver() {

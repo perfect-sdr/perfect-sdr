@@ -8,6 +8,7 @@ use serde_json::json;
 use super::rotator::{Told, connect};
 use super::{Device, Node, Running};
 use crate::cluster::deeds::Deed;
+use crate::digital::parts::Page;
 use crate::station::Screen;
 use crate::tablet::quick_log::LINE;
 
@@ -185,6 +186,8 @@ fn from_the_ft8_screen(cx: &mut TestAppContext) {
         let call = call.unwrap().to_string();
         let words = app.look(|s| {
             s.choose_heard(id);
+            // A phone has the station on a page of its own.
+            s.digital.page = Page::Talk;
             let (call, grid) = s.ft8_partners().remove(0);
             s.station_way_words(&call, &grid).unwrap()
         });

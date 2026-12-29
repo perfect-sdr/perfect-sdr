@@ -96,20 +96,12 @@ pub const MODULES: &[Module] = &[
         help: "Shows SSTV in the menu: receives pictures that amateurs and the space station send.",
     },
     Module {
-        name: "FT8",
-        switch: "FT8 module",
-        picture: "ft8",
-        screen: Some(Screen::Ft8),
-        about: "Short messages from far away",
-        help: "Shows FT8 in the menu: reads the short messages of everybody in an FT8 or FT4 channel at once.",
-    },
-    Module {
         name: "Digital",
         switch: "Digital module",
         picture: "data",
         screen: Some(Screen::Digital),
-        about: "Text by PSK31, RTTY and Morse",
-        help: "Shows Digital in the menu: writes and reads text in PSK31, RTTY, Olivia, Morse code and many other modes.",
+        about: "FT8, PSK31, RTTY, Morse and APRS",
+        help: "Shows Digital in the menu: quick contacts with FT8 and FT4, chats in PSK31, RTTY, Olivia and many other modes, Morse code, and the positions of APRS.",
     },
     Module {
         name: "Weather",
@@ -219,7 +211,6 @@ pub const GROUPS: &[Group] = &[
             "Awards",
             "Online logs",
             "DX spots",
-            "FT8",
             "Digital",
             "Propagation",
             "Handhelds",
@@ -253,7 +244,6 @@ pub const GROUPS: &[Group] = &[
         has: &[
             "Scan",
             "SSTV",
-            "FT8",
             "Digital",
             "Propagation",
             "Recordings",
@@ -273,6 +263,11 @@ pub fn switches() -> impl Iterator<Item = &'static str> {
 }
 
 fn of(screen: Screen) -> Option<&'static Module> {
+    // Both of its screens are one in the menu.
+    let screen = match screen {
+        Screen::Ft8 => Screen::Digital,
+        screen => screen,
+    };
     MODULES.iter().find(|m| m.screen == Some(screen))
 }
 

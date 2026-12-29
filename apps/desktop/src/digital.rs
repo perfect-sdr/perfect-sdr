@@ -8,15 +8,19 @@ mod command;
 pub mod contact;
 pub mod families;
 pub mod history;
+pub mod jobs;
 pub mod kit;
 pub mod log;
 mod menu;
 pub mod meters;
+pub mod more;
 pub mod parts;
 pub mod pictures;
 pub mod places;
 mod sample;
+pub mod stations;
 pub mod tabs;
+pub mod talk;
 pub mod text;
 pub mod viewer;
 pub mod water;
@@ -137,11 +141,11 @@ pub const HELP: &[(&str, &str)] = &[
     ),
     (
         "Read again",
-        "Reads the last minute at the marked place once more, for what you missed. The radio has to keep its past: Settings, Recordings. Save writes the text into a file in your documents, and Texts lists them.",
+        "Reads the last minute at the marked place once more, for what you missed. The radio has to keep its past: Settings, Recordings. Save writes the text into a file in your documents, and Saved texts lists them.",
     ),
     (
         "Digital tab",
-        "Text that is sent as data, and Morse code. Choose a mode at the left and a usual frequency at the top, then click a signal in the waterfall. A right click, or a long press, shows what can be read there. Every word of the text can be pressed to take it into the logbook.",
+        "First choose what you want to do: quick contacts with FT8, chats that are typed, Morse code, or the positions that stations send. Then choose a usual frequency. Everybody who is heard is in the list; press a station to talk with it. In the waterfall a right click, or a long press, shows what can be read there. Every word of the text can be pressed to take it into the logbook.",
     ),
     (
         "Receive APRS",
@@ -182,7 +186,7 @@ pub const ABOUT: &[(&str, &str)] = &[
     crate::sstv_send::ABOUT[5],
 ];
 
-pub const NOTE: &str = "The radio reads near the frequency of the receiver on the Listen screen. FT8 and FT4 have a screen of their own. \
+pub const NOTE: &str = "The radio reads near the frequency of the receiver on the Listen screen. The Digital screen reads for itself, FT8 and FT4 too. \
      Text can also be sent, with a radio or a transceiver that transmits; without one it goes into a recording.";
 
 pub fn settings() -> Vec<(&'static str, Item)> {
@@ -444,6 +448,17 @@ pub struct Desk {
     /// The last announced mode that was taken or refused.
     answered: Option<(SystemTime, i64)>,
     shows_again: bool,
+    /// Where the receiver was before the packets.
+    before_places: Option<f64>,
+    /// The callsign that came into the contact with a press on a station.
+    pressed: String,
+    /// The FT8 list shows every message with its time.
+    pub all_messages: bool,
+    /// Of the packets only those for the own station, and the station whose packets are read.
+    pub only_mine: bool,
+    pub packets_of: Option<String>,
+    /// The own packets.
+    pub posted: Vec<stations::Posted>,
 }
 
 /// Dark points on a light ground, twice above each other, because the lines of a letter may begin anywhere.
@@ -537,6 +552,7 @@ impl Station {
             Screen::Receive => self.digital.on_own_screen = false,
             _ => {}
         }
+        self.note_job();
         self.follow_morse_mode();
         let wanted = self.digital_receiver().filter(|_| self.reads_digital());
         let wanted = wanted.and_then(|rx| {

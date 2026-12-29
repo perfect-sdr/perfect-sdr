@@ -99,12 +99,16 @@ fn end_of_line(text: &str) -> String {
 impl Station {
     /// Starts or ends the reading of the whole band. All of it is then in sight.
     pub fn toggle_band_reading(&mut self) {
-        self.toggle(BAND);
-        let span = if self.is_on(BAND) { SPANS[5] } else { SPANS[1] };
+        self.read_band(!self.reads_band());
+        let span = if self.reads_band() {
+            SPANS[5]
+        } else {
+            SPANS[1]
+        };
         self.set_option(SPAN, span);
     }
 
-    fn digital_rx(&self) -> Option<&Receiver> {
+    pub(super) fn digital_rx(&self) -> Option<&Receiver> {
         self.receivers.get(self.selected_on(Screen::Digital))
     }
 
@@ -268,7 +272,7 @@ impl Station {
 
     /// The last words of every station of the band, to be written beside its signal.
     fn traces(&self) -> Vec<Trace> {
-        if !self.is_on(BAND) {
+        if !self.reads_band() {
             return Vec::new();
         }
         let Some(reading) = self.reading_of(WHOLE) else {
@@ -497,7 +501,7 @@ impl Station {
                 part()
                     .child(self.option_chip(SPAN, &|id, label, on| small_chip(id, label, on), cx))
                     .child(
-                        small_chip(BAND, "Whole band", self.is_on(BAND))
+                        small_chip(BAND, "Whole band", self.reads_band())
                             .on_click(Self::act(cx, Self::toggle_band_reading)),
                     )
                     .children(self.info(BAND, cx)),
@@ -513,28 +517,6 @@ impl Station {
                 .on_click(Self::act(cx, move |s| s.center_signal(tone)))
         };
         CENTERS.iter().map(one).collect()
-    }
-
-    /// The waterfall in its box, with the line of buttons.
-    pub fn digital_water_card(&self, cx: &mut Context<Self>) -> Div {
-        let picture = div()
-            .relative()
-            .flex_1()
-            .min_h(px(140.0))
-            .overflow_hidden()
-            .rounded(px(tight(10.0)))
-            .bg(rgb(theme().plot))
-            .child(match self.digital_rx() {
-                Some(_) => self.digital_waterfall(cx).into_any_element(),
-                None => dim("Connect a radio, and its signals appear here.")
-                    .p(px(tight(20.0)))
-                    .into_any_element(),
-            });
-        card()
-            .flex_1()
-            .min_h_0()
-            .child(picture)
-            .child(self.digital_tuning(cx))
     }
 }
 

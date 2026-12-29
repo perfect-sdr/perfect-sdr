@@ -4,7 +4,10 @@
 
 use std::collections::BTreeMap;
 
-use perfect_sdr_engine::{DigitalReading, DigitalStation, SpectrumFrame};
+use std::time::{Duration, SystemTime};
+
+use perfect_sdr_dsp::packet::Packet;
+use perfect_sdr_engine::{DigitalReading, DigitalStation, HeardPacket, SpectrumFrame};
 
 use super::tabs::{REACH, WHOLE};
 use super::*;
@@ -65,6 +68,32 @@ const STATIONS: [Sent; 9] = [
         "Q3TTY DE Q5RTT UR 599 599 001 001 KN\r\n",
     ),
 ];
+/// Who sends a packet, the seconds between two of them, and what is in it. `OWN` stands for the own callsign.
+const PACKETS: [(&str, f64, &str); 5] = [
+    (
+        "Q1CAR-9",
+        75.0,
+        "!5230.60N/01322.10E>088/036Testing in the car",
+    ),
+    (
+        "Q2WX",
+        240.0,
+        "!5227.40N/01318.20E_225/004g009t041h71b10132",
+    ),
+    ("Q5DIG", 420.0, "!5231.20N/01327.90E#Digipeater, 45 m high"),
+    (
+        "Q4PORT-7",
+        150.0,
+        "!5226.10N/01314.00E[Portable at the lake",
+    ),
+    (
+        "Q4PORT-7",
+        600.0,
+        ":OWN      :Hello, are you on 2 m tonight?",
+    ),
+];
+/// Packets go back so many seconds.
+const PAST: f64 = 1_200.0;
 /// Seconds between two overs.
 const PAUSE: f64 = 9.0;
 /// Overs that a text goes back.
@@ -91,6 +120,36 @@ fn sent(number: usize, time: f64) -> (String, bool) {
     let mut all = text.repeat((turn - first).min(2 * OVERS) as usize);
     all.push_str(&text[..count]);
     (all.replace('\r', ""), now < over)
+}
+
+/// The packets of the last minutes.
+fn packets(own: &str, hz: f64, time: f64) -> Vec<HeardPacket> {
+    let mut all = Vec::new();
+    for (i, (from, every, content)) in PACKETS.iter().enumerate() {
+        let begin = i as f64 * 31.0;
+        let last = ((time - begin) / every) as u64;
+        for turn in last.saturating_sub((PAST / every) as u64)..=last {
+            let content = content.replace("OWN      ", &format!("{own:<9}"));
+            let (Ok(from), Ok(to)) = (from.parse(), "APZPSD".parse()) else {
+                continue;
+            };
+            let packet = Packet::broadcast(from, to, Vec::new(), &content);
+            let at = begin + turn as f64 * every;
+            all.push(HeardPacket {
+                number: 0,
+                time: SystemTime::UNIX_EPOCH + Duration::from_secs_f64(at),
+                frequency: hz,
+                report: packet.report(),
+                packet,
+            });
+        }
+    }
+    all.sort_by_key(|p| p.time);
+    // The numbers go on, whoever asks.
+    for (packet, number) in all.iter_mut().zip(time as u64..) {
+        packet.number = number;
+    }
+    all
 }
 
 /// The width that a signal has in the waterfall.
@@ -160,6 +219,14 @@ impl Station {
             return all;
         };
         let (base, time) = (base(rx.frequency), now());
+        if matches!(self.digital_work(), DigitalWork::Packets(_)) {
+            let reading = DigitalReading {
+                packets: packets(&self.text("Callsign").to_uppercase(), rx.frequency, time).into(),
+                ..Default::default()
+            };
+            all.insert(self.digital.tabs.chosen().id, reading);
+            return all;
+        }
         if (base - rx.frequency).abs() > REACH {
             return all;
         }
@@ -206,7 +273,7 @@ impl Station {
             imd: None,
             speed: None,
         });
-        if self.is_on(BAND) {
+        if self.reads_band() {
             let band = DigitalReading {
                 stations: stations.collect(),
                 signals: signals(mode),
@@ -229,6 +296,14 @@ mod tests {
         assert!(after.starts_with(&before), "{before} {after}");
         assert!(sent(4, 1e6).0.contains("de Q1ABC"));
         assert!(sent(4, 1.8e9).0.len() < 2_000);
+    }
+
+    #[test]
+    fn packets_are_understood_and_stay() {
+        let all = packets("Q0OWN", 144.8e6, 1.8e9);
+        assert!(all.len() > 10 && all.iter().all(|p| p.report.is_some()));
+        let later = packets("Q0OWN", 144.8e6, 1.8e9 + 1.0);
+        assert_eq!(all.last().unwrap().time, later.last().unwrap().time);
     }
 
     #[test]

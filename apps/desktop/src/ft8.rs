@@ -9,6 +9,7 @@ pub mod needed;
 pub mod reports;
 mod sample;
 pub mod send;
+pub mod talk;
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
@@ -150,6 +151,8 @@ type Places = Vec<(Bounds<Pixels>, u64)>;
 pub struct Ft8 {
     /// The oldest first.
     heard: VecDeque<Heard>,
+    /// What was sent.
+    own: talk::Own,
     /// How many there have ever been.
     count: u64,
     chosen: Option<u64>,
@@ -193,6 +196,7 @@ impl Default for Ft8 {
         scope.keep(PAST);
         Self {
             heard: VecDeque::new(),
+            own: talk::Own::default(),
             count: 0,
             chosen: None,
             scope: Rc::new(RefCell::new(scope)),
@@ -521,17 +525,19 @@ impl Station {
         last.map_or(String::new(), |h| h.grid().to_string())
     }
 
-    /// The messages that are to be seen, the newest first.
-    pub fn ft8_heard(&self) -> impl Iterator<Item = &Heard> {
-        let shown = self.option(SHOWN);
-        // An answer must never be out of sight.
-        let is_shown = move |h: &&Heard| match shown {
-            "CQ" => h.cq && (h.for_me || self.is_ft8_wanted(h)),
+    /// Whether a message is to be seen. An answer must never be out of sight.
+    fn shows_heard(&self, h: &Heard) -> bool {
+        match self.option(SHOWN) {
+            "CQ" => h.cq && (h.for_me || self.is_ft8_wanted(h)) || h.for_me,
             "For me" => h.for_me,
             needed::ONLY => h.for_me || h.worth.reason.is_some() && self.is_ft8_wanted(h),
             _ => h.for_me || self.is_ft8_wanted(h),
-        };
-        self.ft8.heard.iter().rev().filter(is_shown)
+        }
+    }
+
+    /// The messages that are to be seen, the newest first.
+    pub fn ft8_heard(&self) -> impl Iterator<Item = &Heard> {
+        self.ft8.heard.iter().rev().filter(|h| self.shows_heard(h))
     }
 
     pub fn ft8_chosen(&self) -> Option<&Heard> {
@@ -643,9 +649,10 @@ impl Station {
             );
         }
         match self.ft8.last {
-            Some((start, count)) => {
-                let time = clock_at(start);
-                format!("{time} UTC: {count} {}", plural(count))
+            Some((_, count)) => {
+                let slot = self.ft8_protocol().slot();
+                let left = slot - self.true_now().rem_euclid(slot);
+                format!("{count} {}, next turn in {left:.0} s", plural(count))
             }
             None => "Waiting for a whole slot".into(),
         }

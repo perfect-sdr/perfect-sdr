@@ -1,103 +1,148 @@
 // SPDX-License-Identifier: MPL-2.0
 
-//! The Digital screen of a phone: the same parts as on a computer, on pages.
+//! The Digital screen of a phone: first who is on the air, then the talk with one station.
 
-use gpui::{Context, div, px, rgb};
+use gpui::{AnyElement, Context, IntoElement, div, px, rgb};
 
 use super::kit::*;
-use super::*;
+use crate::digital::jobs::Job;
+use crate::digital::kit as parts;
 use crate::digital::parts::Page as Part;
-use crate::digital::{MODE, REVERSED, name_of};
+use crate::ft8::{PROTOCOL, PROTOCOLS, READ};
+use crate::station::*;
+use crate::theme::*;
+use crate::words::prelude::*;
 
 impl Station {
     pub(super) fn digital_phone(&mut self, area: (f32, f32), cx: &mut Context<Self>) -> AnyElement {
         let page = self.digital.page;
-        let chips = Part::ALL.map(|(part, label)| {
-            chip(format!("digital page {label}"), label, page == part)
-                .on_click(Self::act(cx, move |s| s.show_digital_page(part)))
-        });
-        let title = column()
-            .flex_none()
-            .child(self.small_title(name_of(self.option(MODE), self.is_on(REVERSED)), None, cx))
-            .child(strip("digital pages", chips));
-        let content = match page {
-            Part::Text => return self.digital_text_page(area, title, cx),
-            Part::Modes => {
-                let mut lines: Vec<_> = self
-                    .digital_modes_list(cx)
-                    .into_iter()
-                    .map(|l| l.px(px(12.0)).into_any_element())
-                    .collect();
-                let places = strip("digital places", self.digital_places(cx));
-                lines.insert(0, places.into_any_element());
-                lines.insert(
-                    0,
-                    self.digital_mode_switches(cx)
-                        .px(px(12.0))
-                        .into_any_element(),
-                );
-                return self.rolls("digital modes", title, lines, cx);
+        match page {
+            Part::List => self.digital_list_page(area, cx),
+            Part::Talk => {
+                let title = self.small_title(self.talk_title(), None, cx);
+                column()
+                    .flex_1()
+                    .min_h_0()
+                    .child(title)
+                    .children(self.notes_of_job(cx))
+                    .child(self.talk_part(cx))
+                    .into_any_element()
             }
-            Part::Meters => {
-                let mut lines = vec![crate::digital::kit::card().child(self.digital_meters(cx))];
-                lines.extend(self.again_box(cx).map(|b| b.mx(px(12.0)).mt(px(8.0))));
-                let buttons = self.digital_text_buttons(cx).px(px(12.0)).py(px(10.0));
-                lines.push(div().child(buttons));
-                let lines = lines.into_iter().map(IntoElement::into_any_element);
-                return self.rolls("digital meters", title, lines, cx);
+            page => {
+                let title = self.small_title(page.title(), None, cx);
+                let content = self.digital_more(page, cx);
+                let content = parts::card().children(content).into_any_element();
+                self.rolls("digital more", title, [content], cx)
             }
-            Part::Contact => {
-                let contact = self.digital_contact_part(cx).into_any_element();
-                return self.rolls("digital contact", title, [contact], cx);
-            }
-            Part::Side(side) => self.digital_side_content(side, cx),
-        };
-        column()
-            .flex_1()
-            .min_h_0()
-            .child(title)
-            .child(content.px(px(12.0)).pb(px(8.0)))
-            .into_any_element()
+        }
     }
 
-    /// Waterfall, text and field. Lying down the waterfall is beside the text.
-    fn digital_text_page(
-        &mut self,
-        area: (f32, f32),
-        title: Div,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
+    /// The kind of contact, the band, the waterfall, and everybody who is heard. Lying down the waterfall is beside the
+    /// list.
+    fn digital_list_page(&mut self, area: (f32, f32), cx: &mut Context<Self>) -> AnyElement {
         let lies = area.0 > area.1;
+        let view = flat("view", "View").on_click(Self::act(cx, Self::open_view));
+        let title = self.small_title("Digital", Some(view), cx);
+        let tiles = row()
+            .flex_none()
+            .px(px(12.0))
+            .py(px(5.0))
+            .gap(px(6.0))
+            .children(self.job_tiles(false, cx));
+        let is_quick = self.job() == Job::Quick;
+        let first: Vec<_> = match is_quick {
+            true => {
+                let one = |p: &&'static str| {
+                    let p = *p;
+                    parts::small_chip(p, p, self.option(PROTOCOL) == p)
+                        .on_click(Self::act(cx, move |s| s.set_ft8_protocol(p)))
+                };
+                PROTOCOLS.iter().map(one).collect()
+            }
+            false => vec![self.mode_opener(cx), self.tuning_opener(cx)],
+        };
+        let places = self.places_of_job(cx);
+        let bar = strip("digital places", first.into_iter().chain(places));
         let water = div()
             .relative()
             .flex_none()
             .overflow_hidden()
             .bg(rgb(theme().plot))
             .map(|d| match lies {
-                true => d.w(px(area.0 * 0.45)).h_full(),
-                false => d.w_full().h(px((area.1 * 0.24).max(150.0))),
+                true => d.w(px(area.0 * 0.42)).h_full(),
+                false => d.w_full().h(px((area.1 * 0.2).max(110.0))),
             })
-            .child(self.digital_waterfall(cx));
-        // While one types, the keyboard needs the room.
-        let tuning = (self.editing.is_none()).then(|| self.digital_tuning(cx));
-        let send = self.digital_send_part(cx);
-        let text = self.digital_text_part(cx);
+            .child(self.water_of_job(cx));
+        let more = parts::dots("list more", Part::MoreList.title());
+        let more = self.digital_opener(Part::MoreList, more, cx);
+        let choice = self.stations_choice(Some(more), cx);
+        let list = self.stations_part(area.0, choice, cx);
+        let words = is_quick.then(|| {
+            dim(self.ft8_words())
+                .flex_none()
+                .px(px(SIDES))
+                .py(px(4.0))
+                .text_size(px(small()))
+        });
+        let above = column()
+            .flex_none()
+            .child(tiles)
+            .child(bar)
+            .children(self.notes_of_job(cx));
         let rest = column().flex_1().min_w_0().min_h_0();
-        match lies {
-            true => row()
-                .items_stretch()
-                .flex_1()
-                .min_h_0()
-                .child(water)
-                .child(rest.child(title).children(tuning).child(text).child(send))
-                .into_any_element(),
+        let page = match lies {
+            true => column().flex_1().min_h_0().child(title).child(
+                row()
+                    .items_stretch()
+                    .flex_1()
+                    .min_h_0()
+                    .child(water)
+                    .child(rest.child(above).children(words).child(list)),
+            ),
             false => rest
                 .child(title)
+                .child(above)
                 .child(water)
-                .children(tuning)
-                .child(text)
-                .child(send)
-                .into_any_element(),
+                .children(words)
+                .child(list),
+        };
+        let page = page.into_any_element();
+        match is_quick {
+            true => self.with_foot(page, self.quick_foot(cx), cx),
+            false => page,
+        }
+    }
+
+    /// What does not fit to the mode, and a station that says in which one it sends.
+    fn notes_of_job(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        if self.job() == Job::Quick {
+            return Vec::new();
+        }
+        let notes = [self.wrong_receiver(cx), self.announced_row(cx)];
+        let notes = notes.into_iter().flatten();
+        notes
+            .map(|n| parts::card().child(n).into_any_element())
+            .collect()
+    }
+
+    /// The large buttons below the list of FT8.
+    fn quick_foot(&self, cx: &mut Context<Self>) -> Vec<gpui::Stateful<gpui::Div>> {
+        if self.is_ft8_sending() {
+            let stop = large_button("call ft8", "Stop sending", true)
+                .bg(rgb(hue().transmit))
+                .text_color(rgb(ON_RED));
+            return vec![stop.on_click(Self::act(cx, Self::press_ft8_call))];
+        }
+        let reads = self.is_on(READ);
+        let read = large_button(READ, if reads { "Stop" } else { "Read" }, !reads)
+            .on_click(Self::act(cx, Self::read_ft8));
+        let call = large_button("call ft8", "Call everybody", false).on_click(Self::act(cx, |s| {
+            s.press_ft8_call();
+            s.digital.page = Part::Talk;
+        }));
+        match reads {
+            true => vec![read, call],
+            false => vec![read],
         }
     }
 }

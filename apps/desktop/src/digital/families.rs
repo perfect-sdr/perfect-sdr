@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
 
-//! The choice of the mode: a column with all of them in groups, those that are used often at the top.
+//! The choice of the mode: all of them in groups, those that are used often at the top.
 
 use gpui::{Context, Div, SharedString, div, px, rgb};
 
+use super::jobs::Job;
 use super::kit::*;
 use super::places::{Favorite, read, write};
 use super::*;
@@ -12,8 +13,6 @@ use super::*;
 pub const STARRED: &str = "Favorite modes";
 pub const FAVORITES: &str = "Digital favorites";
 pub const FIRST: &str = "PSK31; RTTY 45; CW";
-/// Hides the column with the modes.
-pub const PANE: &str = "Column with the modes";
 
 /// The groups in the order of the list.
 pub fn families() -> Vec<&'static str> {
@@ -209,9 +208,11 @@ impl Station {
         row().flex_none().child(line).child(star)
     }
 
-    /// All modes: the favorites, and the groups that can be opened.
+    /// The modes for what is being done: the favorites, and the groups that can be opened.
     pub fn digital_modes_list(&self, cx: &mut Context<Self>) -> Vec<Div> {
-        let starred = self.starred();
+        let job = self.job();
+        let mut starred = self.starred();
+        starred.retain(|m| Job::of(m) == job);
         let chosen = family_of(self.option(MODE));
         let mut lines = Vec::new();
         if !starred.is_empty() {
@@ -224,8 +225,11 @@ impl Station {
         for family in families() {
             let members: Vec<_> = modes()
                 .into_iter()
-                .filter(|m| family_of(m) == family)
+                .filter(|m| family_of(m) == family && Job::of(m) == job)
                 .collect();
+            if members.is_empty() {
+                continue;
+            }
             if let [only] = members[..] {
                 lines.push(self.mode_line("mode", only, starred.contains(&only), cx));
                 continue;
@@ -266,32 +270,11 @@ impl Station {
         }));
         let aprs = small_chip("aprs preset", "Receive APRS", false)
             .on_click(Self::act(cx, Self::receive_aprs));
-        wrapped([
-            self.switch_chip(REVERSED, "Other sideband", cx),
-            aprs,
-            voice,
-        ])
-        .children(self.info("Digital voice", cx))
-    }
-
-    /// The column with the modes, beside the waterfall.
-    pub fn digital_modes_pane(&self, cx: &mut Context<Self>) -> Div {
-        let list = column()
-            .id("digital modes")
-            .flex_1()
-            .min_h_0()
-            .overflow_y_scroll()
-            .children(self.digital_modes_list(cx));
-        let head = row()
-            .flex_none()
-            .child(self.label("Mode", MODE, cx).flex_1())
-            .children((!phone()).then(|| {
-                small_chip("hide modes", "Hide", false).on_click(Self::act(cx, |s| s.toggle(PANE)))
-            }));
-        card()
-            .min_h_0()
-            .child(head)
-            .child(self.scrolls("digital modes", list, cx))
-            .child(self.digital_mode_switches(cx))
+        let has_packets = self.job() == Job::Places;
+        let first = match has_packets {
+            true => aprs,
+            false => self.switch_chip(REVERSED, "Other sideband", cx),
+        };
+        wrapped([first, voice]).children(self.info("Digital voice", cx))
     }
 }

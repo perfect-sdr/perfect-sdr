@@ -14,11 +14,14 @@ use super::*;
 use crate::screen::mhz;
 use crate::theme::*;
 use crate::transmit::SPEED;
+use crate::windows::Module;
 use crate::words::prelude::*;
 use crate::words::raw;
 
 /// Lines of the text.
 const LINES: f32 = 3.0;
+/// And below a talk.
+const TALK_LINES: f32 = 2.0;
 /// So much of what was sent is drawn, in bytes.
 const SHOWN: usize = 600;
 /// Contacts below the text.
@@ -106,7 +109,7 @@ impl Station {
     }
 
     /// The text that was sent, that is on its way and that is typed, one behind the other.
-    fn written(&self, empty: &'static str, cx: &mut Context<Self>) -> Stateful<Div> {
+    fn written(&self, empty: &'static str, lines: f32, cx: &mut Context<Self>) -> Stateful<Div> {
         let editing = self.editing == Some(TEXT);
         let typed = self.text(TEXT);
         let (sent, waits) = self.said_parts();
@@ -149,7 +152,7 @@ impl Station {
             .justify_end()
             .flex_1()
             .min_w(px(150.0))
-            .h(px(height * LINES + 12.0))
+            .h(px(height * lines + 12.0))
             .px(px(8.0))
             .py(px(5.0))
             .overflow_hidden()
@@ -199,7 +202,7 @@ impl Station {
             .items_start()
             .gap(gap)
             .children(to)
-            .child(self.written(empty, cx))
+            .child(self.written(empty, LINES, cx))
             .children(self.info(if has_packets { TO } else { TEXT }, cx));
         let is_more = !has_packets && self.is_on(MORE);
         let macros = (!has_packets).then(|| self.macro_row(chip, cx)).flatten();
@@ -312,7 +315,7 @@ impl Station {
     }
 
     /// The switches for how text is sent.
-    fn sending_choices(
+    pub fn sending_choices(
         &self,
         chip: &impl Fn(&'static str, &'static str, bool) -> Stateful<Div>,
         cx: &mut Context<Self>,
@@ -415,7 +418,7 @@ impl Station {
     }
 
     /// How strong it is sent, on the way it goes.
-    fn level_row(&self, cx: &mut Context<Self>) -> Option<Div> {
+    pub fn level_row(&self, cx: &mut Context<Self>) -> Option<Div> {
         let label = match self.outgoing_way() {
             Way::Test => return None,
             Way::Air => crate::transmit::POWER,
@@ -459,6 +462,124 @@ impl Station {
             )
             .child(div().w(px(wide(46.0))).child(self.field(SPEED, "20", cx)))
             .child(dim("wpm"))
+    }
+
+    /// What is written below a talk: the quick texts, the field with Send, and how far it is. The rest is in the menu of the
+    /// talk.
+    pub fn talk_rows(
+        &self,
+        chip: &impl Fn(&'static str, &'static str, bool) -> Stateful<Div>,
+        cx: &mut Context<Self>,
+    ) -> Option<Div> {
+        if !self.can_write() {
+            return None;
+        }
+        let has_packets = self.has_packets();
+        let gap = px(tight(8.0));
+        let texts = (!has_packets && !self.is_out(Module::DigitalMacros))
+            .then(|| self.quick_texts(chip, cx))
+            .flatten();
+        let to = has_packets.then(|| {
+            div()
+                .flex_none()
+                .w(px(wide(110.0)))
+                .child(self.field(TO, "To everybody", cx))
+        });
+        let empty = match has_packets {
+            true => "Text of the message",
+            false => "Type here, Enter sends",
+        };
+        let has_text = !self.text(TEXT).trim().is_empty();
+        let (is_out, stays) = (self.is_outgoing(), self.stays_on_air());
+        let is_red = self.outgoing_way() != Way::Test;
+        let send = match is_out && stays && !has_packets {
+            true => "End after the text",
+            false => "Send",
+        };
+        let height = px(wide(21.0) * TALK_LINES + 12.0);
+        let send = chip("send typed", send, false)
+            .h(height)
+            .px(px(tight(18.0)))
+            .font_weight(BOLD)
+            .bg(rgb(if is_red {
+                hue().transmit
+            } else {
+                hue().selected
+            }))
+            .text_color(rgb(if is_red { ON_RED } else { hue().selected_text }))
+            .on_click(Self::act(cx, Self::send_and_end));
+        let stop = self.has_outgoing().then(|| {
+            chip("stop outgoing", "Stop", false)
+                .h(height)
+                .px(px(tight(18.0)))
+                .on_click(Self::act(cx, Self::stop_outgoing))
+        });
+        let write = div()
+            .flex()
+            .items_center()
+            .gap(gap)
+            .children(to)
+            .child(self.written(empty, TALK_LINES, cx))
+            .children(self.info(if has_packets { TO } else { TEXT }, cx))
+            .children(stop)
+            .child(send);
+        let has_said = !self.outgoing.said.is_empty();
+        let is_text = self
+            .outgoing
+            .run
+            .as_ref()
+            .is_some_and(|r| r.signal.is_some());
+        let mut more = Vec::new();
+        if has_packets {
+            let place = chip("send place", "Send my position", false);
+            more.push(place.on_click(Self::act(cx, |s| {
+                let result = s.send_aprs_place();
+                s.or_say(result);
+            })));
+        }
+        if is_text {
+            let (label, is_paused) = match self.is_paused() {
+                true => ("Go on", true),
+                false => ("Pause", false),
+            };
+            let pause = chip("pause sending", label, is_paused);
+            more.push(pause.on_click(Self::act(cx, Self::pause_or_go_on)));
+        }
+        if !has_packets && (has_text || is_out) {
+            let stay = chip("send and stay", "Send and stay on the air", stays);
+            more.push(
+                stay.pressed(stays)
+                    .on_click(Self::act(cx, Self::send_and_stay)),
+            );
+        }
+        if has_said && !has_packets {
+            let again = chip("send again", "Again", false);
+            more.push(again.on_click(Self::act(cx, Self::press_again)));
+        }
+        if has_said || has_text {
+            let clear = chip("clear text to send", "Clear", false).named("Clear the text to send");
+            more.push(clear.on_click(Self::act(cx, Self::clear_outgoing)));
+        }
+        let contacts = self.is_on(CONTACTS).then(|| self.contacts_below());
+        // Before that the line below says where it goes.
+        let is_busy = self.has_outgoing() || has_said;
+        let has_line = is_busy || !more.is_empty();
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .flex_none()
+                .gap(gap)
+                .children(texts)
+                .child(write)
+                .children(self.picture_choices(chip, cx).filter(|_| !has_packets))
+                .children(has_line.then(|| {
+                    let line = div().flex().flex_wrap().items_center().gap(gap);
+                    line.children(more)
+                        .children(is_busy.then(|| self.state_line()))
+                }))
+                .children(contacts),
+        )
     }
 
     fn contacts_below(&self) -> Div {

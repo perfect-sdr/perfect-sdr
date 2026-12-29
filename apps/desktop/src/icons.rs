@@ -138,6 +138,8 @@ const ICONS: &[(&str, &str)] = &[
         "data",
         "M5 6c0-1.5 14-1.5 14 0v12c0 1.5-14 1.5-14 0zM5 6c0 1.5 14 1.5 14 0M5 12c0 1.5 14 1.5 14 0",
     ),
+    ("chat", "M4 5h16v11h-9l-4 4v-4H4z"),
+    ("morse", "M3 12h.1M7 12h6M17 12h4"),
     ("bell", "M6 17h12l-1.5-2V11a4.5 4.5 0 0 0-9 0v4zM10.5 20h3"),
     ("in", "M12 4v10M8 10l4 4 4-4M5 19h14"),
     ("out", "M12 14V4M8 8l4-4 4 4M5 19h14"),
@@ -181,6 +183,7 @@ pub fn picture_name(picture: &str) -> &'static str {
         "folder" => "Folder",
         "own" => "Own window",
         "more" => "More",
+        "bell" => "Alarms",
         // A test finds the button that is left without a name.
         _ => "",
     }

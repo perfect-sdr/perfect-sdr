@@ -98,7 +98,7 @@ impl Station {
         let all: Vec<_> = (0..tabs.all.len()).map(of_tab).collect();
         let favorites = self.digital_favorites();
         let favorites: Vec<_> = favorites.iter().map(|f| f.label()).collect();
-        let band = self.reading_of(WHOLE).filter(|_| self.is_on(BAND));
+        let band = self.reading_of(WHOLE).filter(|_| self.reads_band());
         let signals = band.map(|band| {
             let one = |s: &perfect_sdr_engine::DigitalStation| {
                 json!({

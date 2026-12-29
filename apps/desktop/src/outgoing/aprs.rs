@@ -62,6 +62,7 @@ impl Station {
         };
         self.send_frame(way, &content)?;
         self.outgoing.number = (self.outgoing.number + 1) % 9_999;
+        self.note_posted(to, text);
         self.outgoing.said = match to {
             "" => text.to_string(),
             to => format!("To {to}: {text}"),
@@ -113,6 +114,7 @@ impl Station {
         let comment = self.fill_in(self.text(TEXT).trim(), "FM")?;
         let place = aprs_place(home.latitude, home.longitude, &comment);
         self.send_frame(way, &place)?;
+        self.note_posted("", &place);
         self.outgoing.said = "Your position".into();
         self.texts.insert(TEXT, String::new());
         Ok(())

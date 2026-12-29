@@ -68,6 +68,7 @@ use gpui::{
 };
 
 use crate::borders::Part;
+use crate::digital::jobs;
 use crate::icons::picture_name;
 use crate::modules::MODULES;
 use crate::phone::globe::Globe;
@@ -236,6 +237,8 @@ pub enum Sheet {
     Person,
     /// All kinds of handheld radios with their pictures.
     HandheldModels,
+    /// What is behind a button of the Digital screen.
+    Digital(crate::digital::parts::Page),
 }
 
 impl Tablet {
@@ -667,8 +670,7 @@ impl Station {
             (None, Screen::Spots) => self.spots_wide(cx),
             (None, Screen::Handhelds) => self.handhelds_wide(cx),
             (None, Screen::Sstv) => self.sstv_page(cx),
-            (None, Screen::Ft8) => self.ft8_page(cx),
-            (None, Screen::Digital) => self.digital_page(cx),
+            (None, Screen::Ft8 | Screen::Digital) => self.digital_page(cx),
             (None, Screen::Weather) => self.weather_page(cx),
             (None, Screen::Propagation) => self.propagation_page(cx),
             (None, Screen::Transmit) => self.transmit_page(cx),
@@ -742,6 +744,9 @@ impl Station {
         // What was left out is there while it is open.
         let shown = MODULES.iter().filter(|m| match m.screen {
             Some(Screen::Transmit) if !sends => false,
+            Some(Screen::Digital) => {
+                self.is_on(m.switch) || page.is_none() && jobs::is_digital(self.screen)
+            }
             Some(screen) => self.is_on(m.switch) || page.is_none() && self.screen == screen,
             None => self.is_on(m.switch) || page == Some(Page::Recordings),
         });
@@ -788,11 +793,13 @@ impl Station {
         };
         let screens = screens.into_iter().map(|(label, picture, screen)| {
             let on = match screen {
+                Some(Screen::Digital) => page.is_none() && jobs::is_digital(self.screen),
                 Some(screen) => page.is_none() && self.screen == screen,
                 None => page == Some(Page::Recordings),
             };
             entry(label, picture, on).on_click(Self::act(cx, move |s| match screen {
                 Some(Screen::Guide) => s.open_contact_guide(),
+                Some(Screen::Digital) => s.show_last_digital(),
                 Some(screen) => {
                     s.show(screen);
                     if screen == Screen::Satellites {
@@ -974,7 +981,6 @@ impl Station {
                     "DX spots" => "DX spots tab",
                     "Handhelds" => "Handhelds tab",
                     "SSTV" => "SSTV tab",
-                    "FT8" => "FT8 tab",
                     "Digital" => "Digital tab",
                     "Propagation" => "Propagation tab",
                     "Transmit test" => "Transmit tab",
@@ -1007,7 +1013,7 @@ impl Station {
     }
 
     /// A button that opens a sheet, and closes it again.
-    fn sheet_button(
+    pub fn sheet_button(
         &self,
         key: &'static str,
         sheet: Sheet,
@@ -1333,6 +1339,7 @@ impl Station {
                 (Stands::BelowRight("award files"), 380.0, content)
             }
             Sheet::Credits => (Stands::Middle, 620.0, self.credits_sheet(cx)),
+            Sheet::Digital(page) => self.digital_sheet(page, cx),
             Sheet::Person => (Stands::Middle, 652.0, self.person_sheet(cx)),
             Sheet::PropagationMap => {
                 let content = self.propagation_map_sheet(cx);
@@ -1354,6 +1361,26 @@ impl Station {
             Sheet::LogModes => (Stands::Below("log modes"), 200.0, self.modes_sheet(cx)),
         };
         Some(self.stand(stands, width, content, cx).into_any_element())
+    }
+
+    /// A menu of the Digital screen.
+    fn digital_sheet(
+        &self,
+        page: crate::digital::parts::Page,
+        cx: &mut Context<Self>,
+    ) -> (Stands, f32, Div) {
+        use crate::digital::parts::Page as Part;
+        let key = page.title();
+        let (stands, width) = match page {
+            Part::Modes => (Stands::Below(key), 320.0),
+            Part::Tuning => (Stands::BelowRight(key), 460.0),
+            Part::Sending => (Stands::Above(key), 380.0),
+            _ => (Stands::BelowRight(key), 440.0),
+        };
+        let content = column()
+            .child(self.sheet_head(key, cx))
+            .children(self.digital_more(page, cx));
+        (stands, width, content)
     }
 
     fn stand(
@@ -1530,6 +1557,7 @@ impl Station {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::digital::parts::Page as Part;
     use crate::test::{Device, Running};
     use gpui::size;
 
@@ -1609,6 +1637,16 @@ mod tests {
             (Screen::Spots, None, Sheet::EarlierSpots),
             (Screen::Spots, None, Sheet::ParkSpot),
             (Screen::Logbook, None, Sheet::Person),
+            (Screen::Ft8, None, Sheet::Digital(Part::MoreList)),
+            (Screen::Ft8, None, Sheet::Digital(Part::MoreTalk)),
+            (Screen::Ft8, None, Sheet::Digital(Part::Sending)),
+            (Screen::Digital, None, Sheet::Digital(Part::Modes)),
+            (Screen::Digital, None, Sheet::Digital(Part::Tuning)),
+            (Screen::Digital, None, Sheet::Digital(Part::Meters)),
+            (Screen::Digital, None, Sheet::Digital(Part::Contact)),
+            (Screen::Digital, None, Sheet::Digital(Part::MoreList)),
+            (Screen::Digital, None, Sheet::Digital(Part::MoreTalk)),
+            (Screen::Digital, None, Sheet::Digital(Part::Sending)),
             (Screen::Propagation, None, Sheet::PropagationMap),
             (Screen::Propagation, None, Sheet::WebPages),
             (Screen::Receive, Some(Page::Recordings), Sheet::Plan),

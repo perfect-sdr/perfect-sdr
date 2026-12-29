@@ -469,7 +469,7 @@ pub const HELP: &[(&str, &str)] = &[
     ),
     (
         wheel::STEPS[0].0,
-        "How far one notch of the wheel or an arrow key tunes in CW and on the FT8 screen.",
+        "How far one notch of the wheel or an arrow key tunes in CW and in FT8.",
     ),
     (wheel::STEPS[1].0, "The same while Coarse steps is on."),
     (

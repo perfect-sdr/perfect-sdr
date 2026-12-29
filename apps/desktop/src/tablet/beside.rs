@@ -751,7 +751,7 @@ impl Station {
     }
 
     /// What decides whether the signal leaves the antenna, where a radio can transmit.
-    pub(super) fn air_rows(&self, cx: &mut Context<Self>) -> Vec<Div> {
+    pub fn air_rows(&self, cx: &mut Context<Self>) -> Vec<Div> {
         if !self.has_transmitter() && !self.sends_on_air() {
             return Vec::new();
         }

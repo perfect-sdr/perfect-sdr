@@ -8,6 +8,8 @@ use perfect_sdr_logbook::{Contact as Entry, band_of, fields};
 use perfect_sdr_orbit::Location;
 use serde_json::{Map, Value, json};
 
+use super::kit::small_chip;
+use super::parts::Page;
 use super::words::{Field, guess, tidy};
 use crate::choice::At;
 use crate::log_tools::{CONTEST, RUNS};
@@ -623,6 +625,55 @@ impl Station {
             .gap(px(tight(4.0)))
             .child(self.contact_field(label, name, "UTC", cx))
             .child(button(id, "Now", false).on_click(Self::act(cx, move |s| s.note_moment(name))))
+    }
+
+    /// The fields that every contact needs, in one line above the talk.
+    pub fn contact_line(&self, cx: &mut Context<Self>) -> Div {
+        let call = self.text("Call").trim().to_uppercase();
+        let field =
+            |name: &'static str, empty: &'static str, width: f32, cx: &mut Context<Self>| {
+                div()
+                    .flex_1()
+                    .min_w(px(wide(width)))
+                    .child(self.field(name, empty, cx))
+            };
+        let report = |name: &'static str, cx: &mut Context<Self>| {
+            row()
+                .flex_none()
+                .gap(px(tight(4.0)))
+                .child(dim(name).text_size(px(small())))
+                .child(div().w(px(wide(50.0))).child(self.field(name, "", cx)))
+        };
+        let log = small_chip("log digital contact", "Log", false)
+            .on_click(Self::act(cx, Self::log_digital_contact));
+        let all = small_chip("all fields", "All fields", false);
+        let known = self.who_words(&call);
+        let known = (!known.is_empty()).then(|| {
+            let color = self.worked_word(&call).worked.color();
+            dim(known)
+                .truncate()
+                .text_size(px(small()))
+                .text_color(rgb(color))
+        });
+        column()
+            .flex_none()
+            .gap(px(tight(4.0)))
+            .child(
+                row()
+                    .flex_wrap()
+                    .gap(px(tight(6.0)))
+                    .child(field("Call", "Callsign", 80.0, cx))
+                    .child(field("Name", "Name", 70.0, cx))
+                    // A phone has the others on their own page.
+                    .when(!phone(), |d| {
+                        d.child(field(QTH, "QTH", 70.0, cx))
+                            .child(report("Sent", cx))
+                            .child(report("Received", cx))
+                    })
+                    .child(self.digital_opener(Page::Contact, all, cx))
+                    .child(log),
+            )
+            .children(known)
     }
 
     /// The fields of the contact with the buttons to log it, for the column beside the text and for a phone.

@@ -37,6 +37,9 @@ pub enum Part {
     Picture,
     /// What was read in FT8.
     Messages,
+    /// Who is on the air, beside a typed talk, and the waterfall above both.
+    Stations,
+    Water,
     Transmit,
     Card,
     /// The chosen contact below the logbook.
@@ -66,6 +69,8 @@ impl Part {
             Part::Frequencies => "frequencies",
             Part::Picture => "picture",
             Part::Messages => "messages",
+            Part::Stations => "stations on the air",
+            Part::Water => "waterfall above",
             Part::Transmit => "transmit",
             Part::Card => "card",
             Part::Details => "contact details",
@@ -78,7 +83,10 @@ impl Border {
     /// Whether the boxes are side by side.
     fn upright(self) -> bool {
         match self {
-            Border::Part(part) => !matches!(part, Part::Receivers | Part::PassMap | Part::Details),
+            Border::Part(part) => !matches!(
+                part,
+                Part::Receivers | Part::PassMap | Part::Details | Part::Water
+            ),
             Border::Rows(_) => false,
             Border::Columns(_) => true,
         }
@@ -129,6 +137,8 @@ impl Station {
                 (sized(380.0, 340.0), usual, (w - 105.0) / 2.0)
             }
             Part::Messages => (sized(400.0, 330.0), sized(480.0, 440.0), (w - 105.0) / 2.0),
+            Part::Stations => (sized(320.0, 270.0), sized(400.0, 390.0), (w - 105.0) / 2.0),
+            Part::Water => (90.0, h * sized(0.2, 0.24), h - sized(560.0, 420.0)),
             Part::Transmit => (340.0, 440.0, w - 560.0),
             Part::Card => (320.0, 400.0, w - 700.0),
             Part::Details => (sized(230.0, 170.0), sized(330.0, 262.0), h - 260.0),
@@ -272,7 +282,14 @@ impl Station {
         match border {
             Border::Part(part) => {
                 // These lie left of or above their border.
-                let leads = matches!(part, Part::Controls | Part::Frequencies | Part::PassMap);
+                let leads = matches!(
+                    part,
+                    Part::Controls
+                        | Part::Frequencies
+                        | Part::PassMap
+                        | Part::Stations
+                        | Part::Water
+                );
                 let (least, _, most) = self.limits(part);
                 let size = if leads {
                     before + moved

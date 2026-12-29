@@ -793,13 +793,29 @@ In CW the Listen screen writes down the Morse code you hear, below the waterfall
 - Volume, squelch and noise reduction do not affect it. Very weak signals and crowded frequencies give wrong letters.
 - **Write** opens a line for text to send in Morse code, see [Sending text](#sending-text).
 
+### Digital
+
+The **Digital** screen has everything that is sent as data instead of speech. First choose at the top what you want to do:
+
+| | |
+| --- | --- |
+| Quick contacts | FT8 and FT4: short messages, and a contact that goes on by itself |
+| Typed chat | PSK31, RTTY, Olivia and many others: you type to each other |
+| Morse code | read and sent as text |
+| Positions | APRS and packet radio: who is where, weather and messages |
+
+All four look the same. The waterfall shows the signals, **Who is on the air** lists every station that is heard, and beside it is
+the talk with the station you chose. Choose a usual frequency at the top and press a station. The button with the three dots at the
+list and at the talk has what is needed less often. The line at the bottom says whether your messages go on the air or into a
+recording, and **Change** beside it switches that. On a phone the list comes first, and a station opens its talk.
+
 ### FT8 and FT4
 
-The FT8 screen reads the short messages of FT8 and FT4, everybody in a channel of 4 kHz at once. Choose a band there: the receiver
+**Quick contacts** reads the short messages of FT8 and FT4, everybody in a channel of 4 kHz at once. Choose a band there: the receiver
 of this screen is tuned to its usual frequency and reading begins. It goes on without sound while another screen is open.
 
-- The callsigns stand on the waterfall beside their signals, and all messages in a list with the time, the strength and the tone.
-  Click one to see who and how far away it is.
+- The callsigns stand on the waterfall beside their signals. The list says in plain words what each station does, how far away it is
+  and how well it is heard. **All messages** in the menu of the list shows every message with its time and tone instead.
 - **Add to logbook** writes the sender into the logbook, with time, frequency, mode, grid locator and reports. The list tells
   who is in there already, on this band or on another one.
 - **CQ** and **For me** show only calls to everybody or messages for your callsign.
@@ -808,7 +824,7 @@ of this screen is tuned to its usual frequency and reading begins. It goes on wi
 - Signals down to about 20 dB below the noise are read, also several on top of each other.
 - All stations send at the same moments, so the clock of the computer has to be right to about a second. The screen says so if it
   is not. Recordings of FT8 can be read too, there the app finds the moments by the signals.
-- "Call CQ" calls everybody, "Answer" replies to the chosen message. The rest of the contact goes on by itself, from the reports
+- **Call everybody** sends a CQ, **Answer** replies to a station. The rest of the contact goes on by itself, from the reports
   to the goodbye, and is then written into the logbook. After eight times without an answer it ends, and Escape ends it at once.
 - The own signal lies where nobody was heard. A click on a free place of the waterfall moves it.
 - It sends with an SDR that can transmit, after "Send on the air" was switched on, or with a transceiver, after "Allow
@@ -825,9 +841,9 @@ cargo run --release -p perfect-sdr-dsp --example ft8 -- recording.wav
 
 ### Digital modes and APRS
 
-Many stations send text as tones instead of speaking. The **Digital** screen reads and answers them. Choose a mode at the left, one of its
-usual frequencies at the top, and click a signal in the waterfall. **Digital decoder** in the Mode menu shows the same text below the
-waterfall of the Listen screen.
+**Typed chat**, **Morse code** and **Positions** read and answer stations that send text as tones. Choose the mode and one of its usual
+frequencies at the top, and press a station in the list or a signal in the waterfall. **Digital decoder** in the Mode menu shows the
+same text below the waterfall of the Listen screen.
 
 | Modes | |
 | --- | --- |
@@ -842,11 +858,11 @@ waterfall of the Listen screen.
 - In USB or LSB, click a signal in the waterfall to read it. It does not have to be exact: the decoder finds the middle and follows it.
   A right click or a long press shows what else can be done there.
 - **Tabs** read several modes at the same time. Each has the places Main, A and B for three stations, and text is sent at Main.
-- **Read the whole band** reads all signals of the mode in the 40 kHz around the receiver at the same time, and Morse code too. The
-  callsigns stand beside the signals, with what a contact would bring.
+- All signals of the mode in the 40 kHz around the receiver are read at the same time, and Morse code too. That fills the list, and
+  **Only the chosen signal** in its menu ends it. The callsigns stand beside the signals, with what a contact would bring.
 - **Read again** goes through the last minute at the marked place once more, for what you missed.
 - Strength, IMD, quality and a tuning picture show how well a signal is heard. **RSID** tells the mode of a station and offers to switch.
-- **Save** writes the text into a file in your documents folder, and Texts lists what was saved.
+- **Save** writes the text into a file in your documents folder, and **Saved texts** lists them.
 - **Other sideband** is for a station that sends upside down.
 - **Receive APRS** tunes to the APRS frequency of your region. It shows who is where, with distance and direction from your station,
   speed, weather and messages.
@@ -855,7 +871,7 @@ JS8 is left out, because there is no description of it that may be used here.
 
 #### Sending text
 
-**Write** opens a line below the text that is read. What you type there is sent with Enter, in the chosen mode at the marked place in the
+The line below the talk is for your text, on the Listen screen **Write** opens it. What you type there is sent with Enter, in the chosen mode at the marked place in the
 waterfall, or in Morse code while the receiver is in CW. You can go on typing while it is sent.
 
 - It goes out with an SDR that can transmit, after "Send on the air" was switched on, or with a transceiver, after "Allow
@@ -1071,7 +1087,7 @@ each screen. A new screen or tool starts from `receiver()` or `current()`, says 
 with one by itself, as the scan does, and never takes "the first" or "the last" one. What runs in the background names its
 screen with `At::On`, because another one may be open.
 
-The desktop app has one full screen per job: Receive, Scan, Satellites, Propagation, SSTV, FT8, Weather, Logbook, QSL cards, DX spots, Awards, Handhelds; the transmitter and the log are parts of Receive (`tablet/beside.rs`). The screens are in the menu at
+The desktop app has one full screen per job: Receive, Scan, Satellites, Propagation, SSTV, Digital, Weather, Logbook, QSL cards, DX spots, Awards, Handhelds; the transmitter and the log are parts of Receive (`tablet/beside.rs`). The screens are in the menu at
 the left with Recordings, Search and Settings, and the radios keep playing when the screen changes. In `apps/desktop/src`, `station.rs` holds the state and what the controls
 do. `screen.rs` draws the window. `tablet.rs` and the files in `tablet` lay out the screens for the computer and the iPad: both have the
 same menu, `desk.rs` and `desk_screens.rs` hold what only a computer has, and `tight`, `wide` and `letters` in `theme.rs` make sizes smaller for

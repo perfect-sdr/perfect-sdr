@@ -9,6 +9,7 @@ use perfect_sdr_engine::ft8::{Contact, Message, Protocol, START, Step, sound};
 use perfect_sdr_engine::{Message as Sent, Voice};
 use serde_json::{Value, json};
 
+use super::talk::Next;
 use super::{Heard, READ, now};
 use crate::choice::At;
 use crate::station::*;
@@ -483,6 +484,9 @@ impl Station {
             self.end_ft8();
             return self.say(why);
         }
+        let start = number as f64 * protocol.slot();
+        let with = self.ft8_worked_now();
+        self.ft8.own.note(start, with.as_deref(), &message);
         if let Some(run) = &mut self.ft8.sending.run {
             run.last = Some(number);
             run.tries += 1;
@@ -520,6 +524,39 @@ impl Station {
         // No silence before it: the radio begins at the right moment.
         let sound = part(&whole, START - LEAD + late);
         self.send_over("FT8", Voice::Samples(sound), Some(at))
+    }
+
+    /// The station of the contact that is being made.
+    pub fn ft8_worked_now(&self) -> Option<String> {
+        let run = self.ft8.sending.run.as_ref()?;
+        run.contact.with().map(String::from)
+    }
+
+    /// The message that is being sent or comes next.
+    pub fn ft8_next(&self) -> Option<Next> {
+        let run = self.ft8.sending.run.as_ref()?;
+        let logs = run.way != Way::Test && self.is_on(LOG);
+        let [_, about] = self.ft8_sending_words();
+        let message = run.contact.message()?;
+        Some(Next::of(
+            &message,
+            run.contact.step(),
+            logs,
+            self.is_ft8_out(),
+            about,
+        ))
+    }
+
+    /// Where the messages go, in a few words.
+    pub fn ft8_way_words(&self) -> String {
+        match self.ft8_way() {
+            Way::Test => "Nothing leaves the antenna, it becomes a recording".into(),
+            Way::Air => format!("Sends with the SDR, {}", self.power_words()),
+            Way::Radio => format!(
+                "Sends with the transceiver, {:.0} %",
+                self.value(Slider::Sent)
+            ),
+        }
     }
 
     /// What is or would be sent, and when.

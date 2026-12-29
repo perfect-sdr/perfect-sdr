@@ -13,6 +13,7 @@ use gpui::{
 
 use crate::catalog::Only;
 use crate::choice::At;
+use crate::digital::jobs;
 use crate::orbit::SATELLITES;
 use crate::reader;
 use crate::station::*;
@@ -344,6 +345,10 @@ impl Station {
 
     pub fn go_back(&mut self) {
         self.close_over();
+        if let Some(page) = self.digital_page_before() {
+            self.digital.page = page;
+            return;
+        }
         self.phone.page = match self.phone.back.pop() {
             Some(page) => page,
             // A tool that was opened from somewhere else.
@@ -352,16 +357,26 @@ impl Station {
         };
     }
 
+    /// The Digital screen has pages of its own.
+    fn digital_page_before(&self) -> Option<crate::digital::parts::Page> {
+        let is_open = self.phone.page == Page::Home && jobs::is_digital(self.screen);
+        is_open.then(|| self.digital.page.before()).flatten()
+    }
+
     /// The name of the page one goes back to.
     fn page_before(&self) -> &'static str {
         let home = match self.screen {
             Screen::Receive => "Listen",
             Screen::Sstv => "Pictures",
-            Screen::Ft8 => "FT8",
-            Screen::Digital => "Digital",
+            Screen::Ft8 | Screen::Digital => "Digital",
             Screen::Transmit => "Test",
             screen => screen.label(),
         };
+        match self.digital_page_before() {
+            Some(crate::digital::parts::Page::List) => return "List",
+            Some(_) => return "Contact",
+            None => {}
+        }
         match self.phone.back.last() {
             Some(Page::Home) => home,
             Some(Page::Satellite) => SATELLITES[self.tracked].name,
@@ -443,7 +458,7 @@ impl Station {
     /// Whether a page beside Listen has a waterfall, so that View can be opened there.
     fn shows_waterfall(&self) -> bool {
         self.phone.page == Page::Signal
-            || self.phone.page == Page::Home && self.screen == Screen::Ft8
+            || self.phone.page == Page::Home && jobs::is_digital(self.screen)
     }
 
     /// Opens what belongs to the spectrum from below.
@@ -567,8 +582,7 @@ impl Station {
                 Screen::Spots => self.spots_page(cx),
                 Screen::Handhelds => self.handhelds_page(cx),
                 Screen::Sstv => self.pictures_page(area, cx),
-                Screen::Ft8 => self.ft8_phone(area, cx),
-                Screen::Digital => self.digital_phone(area, cx),
+                Screen::Ft8 | Screen::Digital => self.digital_phone(area, cx),
                 Screen::Weather => self.weather_phone(area, cx),
                 Screen::Transmit => self.test_page(cx),
                 Screen::Propagation => self.air_page(cx),
@@ -699,10 +713,8 @@ impl Station {
         match (self.phone.page, self.screen) {
             _ if small => 0.0,
             (Page::ScanRun, _)
-            | (
-                Page::Home,
-                Screen::Scan | Screen::Sstv | Screen::Ft8 | Screen::Weather | Screen::Rotator,
-            ) => 66.0,
+            | (Page::Home, Screen::Scan | Screen::Sstv | Screen::Weather | Screen::Rotator) => 66.0,
+            (Page::Home, Screen::Ft8) if self.digital.page.before().is_none() => 66.0,
             (Page::Home, Screen::Transmit) if self.phone.morse => 66.0,
             (Page::Home, Screen::Transmit) => 84.0,
             (Page::Recordings, _) if self.tape().is_some() => 166.0,

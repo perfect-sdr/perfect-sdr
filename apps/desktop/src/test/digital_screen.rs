@@ -13,7 +13,7 @@ use crate::digital::log::Who;
 use crate::digital::parts::{Page, Side};
 use crate::digital::text::WORD_MENU;
 use crate::digital::water::{CENTER_MENU, PLACE_MENU};
-use crate::digital::{BAND, CW, MODE};
+use crate::digital::{CW, MODE};
 use crate::station::{Mode, Popup, Screen};
 
 const FIRST: f64 = 145.2015e6;
@@ -75,8 +75,8 @@ fn reads_several_places_and_tabs_at_once(cx: &mut TestAppContext) {
             r["signals"].as_array().is_some_and(|s| s.len() == 2)
         });
         assert!(!band["text"].as_str().unwrap().is_empty());
-        for (page, _) in Page::ALL {
-            app.look(|s| s.show_digital_page(page));
+        for page in Page::ALL {
+            app.look(|s| s.digital.page = page);
             app.wait(0.1);
         }
         app.call("digital", json!({"action": "close_tab"}));
@@ -183,7 +183,7 @@ fn the_lists_open_over_the_screen(cx: &mut TestAppContext) {
             s.show(Screen::Digital);
             s.choose_digital("PSK31", false);
             s.go_to_usual(14.07e6);
-            s.toggle(BAND);
+            s.read_band(true);
             s.show_digital_side(Side::Signals);
         });
         app.wait(1.0);

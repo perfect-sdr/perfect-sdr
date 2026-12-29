@@ -316,7 +316,7 @@ impl Station {
         }
         if let band @ (DigitalWork::Band(_) | DigitalWork::MorseBand) =
             work(self.option(MODE), true)
-            && self.is_on(BAND)
+            && self.reads_band()
         {
             plans.push((WHOLE, plan(band, rx.frequency, self.is_on(REVERSED))));
         }
@@ -328,7 +328,7 @@ impl Station {
         let ids: Vec<u64> = {
             let tabs = self.digital.tabs.all.iter();
             let places = tabs.flat_map(|t| t.channels.iter().flatten().map(|c| c.id));
-            places.chain(self.is_on(BAND).then_some(WHOLE)).collect()
+            places.chain(self.reads_band().then_some(WHOLE)).collect()
         };
         if self.ticks.is_multiple_of(EVERY) {
             let read = |id: u64| Some((id, self.digital_engine()?.digital_of(id)));
@@ -386,7 +386,7 @@ impl Station {
                 });
             }
         }
-        let band = self.reading_of(WHOLE).filter(|_| self.is_on(BAND));
+        let band = self.reading_of(WHOLE).filter(|_| self.reads_band());
         let stations = band.map_or(&[][..], |b| &b.stations);
         all.extend(stations.iter().map(|s| history::HeardText {
             id: (WHOLE, s.number),
