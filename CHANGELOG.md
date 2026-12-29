@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.81.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.80.1...v0.81.0) (2026-12-29)
+
+
+### Features
+
+* **desktop:** choose the language at the first start and on a page of its own ([17eb82b](https://github.com/perfect-sdr/perfect-sdr/commit/17eb82ba514d43e850806fdda2dc529d7b18b494))
+* **desktop:** copy the frequency of a receiver, and paste one ([0a037a7](https://github.com/perfect-sdr/perfect-sdr/commit/0a037a74f87c82b51367cc15ad057d7f22eeb302))
+
+
+### Bug Fixes
+
+* **desktop:** choose, copy and delete parts of a text in every field ([0a037a7](https://github.com/perfect-sdr/perfect-sdr/commit/0a037a74f87c82b51367cc15ad057d7f22eeb302))
+* **desktop:** take the band over from the public page when the owner tunes elsewhere ([52b60d5](https://github.com/perfect-sdr/perfect-sdr/commit/52b60d53e946b8a6bfb2a39aea52bb714c6ae485))
+
 ## [0.80.1](https://github.com/perfect-sdr/perfect-sdr/compare/v0.80.0...v0.80.1) (2026-12-29)
 
 
