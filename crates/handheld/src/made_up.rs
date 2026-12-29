@@ -1554,6 +1554,11 @@ fn serve_copied(
         all
     };
     let is_numbered = matches!(how.parts, yaesu::Parts::Numbered(_));
+    // One sends and takes everything in one go, and says a byte of its own after it took it.
+    let (is_whole_one, yes) = match how.parts {
+        yaesu::Parts::Whole(taken) => (true, taken),
+        _ => (false, ft4::YES),
+    };
     // A piece as it goes over the cable.
     let packed = |number: usize, piece: &[u8]| match is_numbered {
         true => {
@@ -1575,7 +1580,7 @@ fn serve_copied(
         for (number, (part, is_answered)) in parts().enumerate() {
             let bytes = packed(number, &all()[part]);
             stream.write_all(&bytes)?;
-            if is_answered && take(1, stream)? != [ft4::YES] {
+            if is_answered && !is_whole_one && take(1, stream)? != [ft4::YES] {
                 break;
             }
         }
@@ -1601,7 +1606,7 @@ fn serve_copied(
                 start => take_row(&mut lock(), start - before, &bytes),
             };
             match taken {
-                Take::Keeps if is_answered => stream.write_all(&[ft4::YES])?,
+                Take::Keeps if is_answered => stream.write_all(&[yes])?,
                 Take::Keeps => {}
                 Take::Refuses => {
                     stream.write_all(b"N")?;

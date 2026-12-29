@@ -112,6 +112,7 @@ mod uvk5;
 mod v6;
 mod v8plus;
 mod vx;
+mod vx1;
 mod vx150;
 mod vx7;
 mod vx8;

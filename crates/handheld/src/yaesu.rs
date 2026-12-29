@@ -42,6 +42,8 @@ pub(crate) enum Parts {
     /// Pieces of these lengths that are answered, and one byte at the end that is not. It wants every byte alone,
     /// with a pause.
     Paced(&'static [usize]),
+    /// Everything in one go, with nothing that says what it is. What takes it says this byte at the end.
+    Whole(u8),
 }
 
 /// What a person does on a radio that cannot be asked.
@@ -515,6 +517,10 @@ const BETWEEN: Duration = Duration::from_millis(2);
 const BACK: Duration = Duration::from_millis(300);
 /// So long a radio may take that keeps a numbered piece before it answers, and the pause before the next one.
 const SLOW: Duration = Duration::from_secs(5);
+/// A radio that takes everything in one go answers when it has put it away.
+const TAKING: Duration = Duration::from_secs(7);
+const NOT_TAKEN: &str =
+    "The radio did not take what was written. Read it again and see that it waits for it";
 const BEFORE: Duration = Duration::from_millis(400);
 /// The pause after a byte for one that is slower still.
 const PACE: Duration = Duration::from_millis(20);
@@ -535,7 +541,10 @@ impl Copied {
 
     /// Whether a file has nothing that says what the radio is.
     pub(crate) fn is_apart(&self) -> bool {
-        matches!(self.parts, Parts::Apart(..) | Parts::Framed)
+        matches!(
+            self.parts,
+            Parts::Apart(..) | Parts::Framed | Parts::Whole(_)
+        )
     }
 
     pub(crate) fn is_framed(&self) -> bool {
@@ -565,6 +574,7 @@ impl Copied {
                 });
                 ends.collect()
             }
+            Parts::Whole(_) => vec![(size, true)],
             Parts::Framed => {
                 let ends = (0..size).step_by(crate::ft2800::BLOCK);
                 ends.map(|at| (at + crate::ft2800::BLOCK, true)).collect()
@@ -680,6 +690,47 @@ impl Talk {
         matches!(self.how.parts, Parts::Numbered(_))
     }
 
+    /// Hears everything that a radio sends in one go. Nothing is said to it.
+    fn hear_whole(&mut self, port: &mut Port) -> Result<Vec<u8>, String> {
+        let end = Instant::now() + WAIT;
+        let mut heard = Vec::new();
+        while heard.len() < self.size {
+            match port.byte(Duration::from_secs(1))? {
+                Some(byte) => heard.push(byte),
+                None if !heard.is_empty() => return Err(OTHER.into()),
+                None if Instant::now() >= end => return Err(NOTHING.into()),
+                None => {}
+            }
+        }
+        if !crate::vx1::adds_up(&heard) {
+            return Err("What the radio sent did not arrive whole. Read it again".into());
+        }
+        self.memory = heard;
+        // Nothing in it says for sure what it is.
+        Ok(vec![0; HEAD])
+    }
+
+    /// Gives everything in one go and waits for the byte that says it was taken.
+    fn give_whole(&self, port: &mut Port, all: &[u8], taken: u8) -> Result<(), String> {
+        let refused = || NOT_TAKEN.to_string();
+        port.clear()?;
+        port.send(all)?;
+        let first = port.byte(TAKING)?.ok_or_else(refused)?;
+        // A cable with one wire gives back what was said, and the answer comes after that.
+        let more = match first == taken {
+            true => port.byte(BACK)?.map(|_| 2),
+            false => Some(1),
+        };
+        let Some(back) = more else {
+            return Ok(());
+        };
+        port.bytes(all.len() - back, TAKING)?.ok_or_else(refused)?;
+        match port.byte(TAKING)? {
+            Some(answer) if answer == taken => Ok(()),
+            _ => Err(refused()),
+        }
+    }
+
     /// A piece as it goes over the cable.
     fn packed(&self, at: usize, piece: &[u8]) -> Vec<u8> {
         if !self.is_numbered() {
@@ -735,6 +786,9 @@ impl Radio for Talk {
     fn greet(&mut self, port: &mut Port) -> Result<Vec<u8>, String> {
         let (before, behind) = self.how.around();
         *self = Self::new(self.how, self.size - before - behind);
+        if let Parts::Whole(_) = self.how.parts {
+            return self.hear_whole(port);
+        }
         let (head, _) = self.piece_at(0);
         let end = Instant::now() + WAIT;
         let mut heard: Vec<u8> = Vec::new();
@@ -784,7 +838,8 @@ impl Radio for Talk {
                 self.say(port, &[YES])?;
             }
         }
-        if self.memory.len() == self.size && !self.is_numbered() {
+        let is_whole = matches!(self.how.parts, Parts::Whole(_));
+        if self.memory.len() == self.size && !self.is_numbered() && !is_whole {
             let sum = self.memory[..self.size - 1].iter();
             let sum = sum.fold(0u8, |sum, b| sum.wrapping_add(*b));
             if sum != self.memory[self.size - 1] {
@@ -818,7 +873,9 @@ impl Radio for Talk {
                 break;
             }
             let piece = &self.packed(self.gone, &self.wanted[self.gone..next]);
-            if self.gone == 0 {
+            if let Parts::Whole(taken) = self.how.parts {
+                self.give_whole(port, piece, taken)?;
+            } else if self.gone == 0 {
                 self.offer(port, piece)?;
             } else {
                 self.rest(port);
