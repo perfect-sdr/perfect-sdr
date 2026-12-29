@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 
-//! Yaesu radios that copy their whole memory to another radio, here the FT-60.
+//! Yaesu radios that copy their whole memory to another radio: the FT-60, and the FT-7800 and FT-7900 for the car.
 //!
 //! Nothing can be asked of them. The radio is put into its copy mode by hand, and a key on it sends everything it
 //! has; another key makes it wait for a copy. The cable has one wire for both directions, so everything that is said
@@ -21,6 +21,8 @@ pub(crate) struct Copied {
     pub model: &'static [u8],
     /// Bytes that it gives and takes at once behind the first ones.
     pub block: usize,
+    /// Whether it needs a pause after every byte and block.
+    pub is_slow: bool,
     pub hand: Hand,
 }
 
@@ -38,17 +40,9 @@ pub struct Hand {
 /// The memory begins with what the radio is.
 pub(crate) const HEAD: usize = 8;
 
-const NUMBERS: Range<usize> = 1..1001;
-const SIZE: usize = 0x6fc9;
-const ROWS: usize = 0x0248;
 const ROW: usize = 16;
-const NAMES: usize = 0x4708;
 const NAME: usize = 8;
 const LETTERS: usize = 6;
-/// Two bits for each channel: whether the radio passes it when it scans.
-const PASSED: usize = 0x6ec8;
-/// The sum of everything before it.
-const SUM: usize = SIZE - 1;
 
 /// Whether it is there, its width and the way to the frequency it sends on.
 const KIND: usize = 0;
@@ -68,41 +62,90 @@ const CODE: usize = 9;
 /// How far away it sends, in steps of 50 kHz.
 const DISTANCE: usize = 11;
 const STEP: u32 = 50_000;
-const POWERS: [Power; 3] = [Power::High, Power::Middle, Power::Low];
 /// In a frequency: 5 kHz more, and 2.5 kHz more.
 const HALF: u8 = 0x80;
 const QUARTER: u8 = 0x40;
 /// The step of 12.5 kHz, which the frequencies between the others need.
 const FINE: u8 = 2 << 4;
 
-const SHOWN: &[u8; 64] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ !`o$%&'()*+,-./|;/=>?@[u]^_";
 const SPACE: u8 = 36;
-const ALPHABET: &[u8] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ !$%&'()*+,-./;=>?@[]^_";
 
-pub(crate) struct Ft60;
+/// Where one of them has its channels, and what it can do with them.
+pub(crate) struct Sixteen {
+    first: usize,
+    rows: usize,
+    names: usize,
+    /// Two bits for each channel: whether the radio passes it when it scans.
+    passed: usize,
+    /// Whether the first channel of four has the highest bits there.
+    is_turned: bool,
+    /// The last byte, the sum of everything before it.
+    sum: usize,
+    /// The letters in the order in which it counts them.
+    shown: &'static [u8; 64],
+    alphabet: &'static [u8],
+    powers: &'static [Power],
+    /// Whether a tone can go with a code, and a code can be sent without waiting for it.
+    crosses: bool,
+    /// Whether a channel can be kept from sending.
+    silences: bool,
+    /// Whether the distance to the frequency it sends on has two bytes.
+    is_far: bool,
+}
+
+const FT60_ROWS: Sixteen = Sixteen {
+    first: 1,
+    rows: 0x0248,
+    names: 0x4708,
+    passed: 0x6ec8,
+    is_turned: false,
+    sum: 0x6fc8,
+    shown: b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ !`o$%&'()*+,-./|;/=>?@[u]^_",
+    alphabet: b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ !$%&'()*+,-./;=>?@[]^_",
+    powers: &[Power::High, Power::Middle, Power::Low],
+    crosses: true,
+    silences: true,
+    is_far: true,
+};
+
+const FT7800_ROWS: Sixteen = Sixteen {
+    rows: 0x04c8,
+    names: 0x4988,
+    passed: 0x7648,
+    is_turned: true,
+    sum: 0x7b48,
+    shown: b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ          *+,- /|      [ ] _",
+    alphabet: b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ *+,-/|[]_",
+    powers: &[Power::High, Power::Middle, Power::Middle, Power::Low],
+    crosses: false,
+    silences: false,
+    is_far: false,
+    ..FT60_ROWS
+};
 
 pub(crate) const FT60: Facts = Facts {
     maker: "Yaesu",
     model: "FT-60",
-    numbers: NUMBERS,
+    numbers: 1..1001,
     letters: LETTERS,
     bands: &[(108_000_000, 520_000_000), (700_000_000, 999_990_000)],
     is_coarse: true,
     has_power: true,
     can_only_listen: true,
     counts_tones: true,
-    size: SIZE,
-    read: &[0..SIZE],
+    size: 0x6fc9,
+    read: &[0..0x6fc9],
     own: &[],
     settings: &[],
     baud: 9600,
     piece: 64,
     // The memory has no whole number of rows of any length.
     block: 1,
-    layout: &Ft60,
+    layout: &FT60_ROWS,
     speech: Speech::Copied(&Copied {
         model: b"AH017",
         block: 64,
+        is_slow: false,
         hand: Hand {
             prepare: "Switch the radio on while you hold MONI, turn the knob to F8 CLONE and press F/W",
             give: "Hold PTT on the radio for a second",
@@ -114,6 +157,28 @@ pub(crate) const FT60: Facts = Facts {
     also: &[],
     name: Named::Inside,
     is_fixed: false,
+};
+
+pub(crate) const FT7800: Facts = Facts {
+    // As CHIRP calls both in its files.
+    model: "FT-7800/7900",
+    numbers: 1..1000,
+    can_only_listen: false,
+    size: 0x7b49,
+    read: &[0..0x7b49],
+    layout: &FT7800_ROWS,
+    speech: Speech::Copied(&Copied {
+        model: b"AH016",
+        block: 64,
+        is_slow: true,
+        hand: Hand {
+            prepare: "Switch the radio on while you hold MHz, turn the knob to F-7 CLONE and hold BAND until it shows CLONE",
+            give: "Press V/M on the radio",
+            take: "Press LOW on the radio so that it shows RX",
+        },
+    }),
+    also: &["FT-7800", "FT-7900"],
+    ..FT60
 };
 
 /// Six digits in steps of 10 kHz, and two bits for what is between them.
@@ -151,52 +216,62 @@ fn frequency_bytes(frequency: u32) -> [u8; 3] {
     ]
 }
 
-/// Fixes the sum at the end.
-fn sum_up(memory: &mut [u8]) {
-    memory[SUM] = memory[..SUM].iter().fold(0, |sum, b| sum.wrapping_add(*b));
-}
-
-impl Ft60 {
-    fn row(number: usize) -> usize {
-        ROWS + (number - NUMBERS.start) * ROW
+impl Sixteen {
+    fn row(&self, number: usize) -> usize {
+        self.rows + (number - self.first) * ROW
     }
 
-    fn name(number: usize) -> Range<usize> {
-        let start = NAMES + (number - NUMBERS.start) * NAME;
+    fn name(&self, number: usize) -> Range<usize> {
+        let start = self.names + (number - self.first) * NAME;
         start..start + NAME
     }
 
     /// The byte with the two bits of this channel, and how far they are shifted.
-    fn passed(number: usize) -> (usize, u8) {
-        let place = number - NUMBERS.start;
-        (PASSED + place / 4, (place % 4 * 2) as u8)
+    fn passed(&self, number: usize) -> (usize, u8) {
+        let place = number - self.first;
+        let shift = if self.is_turned {
+            3 - place % 4
+        } else {
+            place % 4
+        };
+        (self.passed + place / 4, (shift * 2) as u8)
+    }
+
+    /// Fixes the sum at the end.
+    fn sum_up(&self, memory: &mut [u8]) {
+        let sum = memory[..self.sum].iter();
+        memory[self.sum] = sum.fold(0, |sum, b| sum.wrapping_add(*b));
+    }
+
+    fn distance(&self, row: &[u8]) -> u32 {
+        let far = if self.is_far { row[DISTANCE] & 0x7f } else { 0 };
+        u32::from(u16::from_be_bytes([far, row[DISTANCE + 1]])) * STEP
     }
 }
 
-impl Layout for Ft60 {
+impl Layout for Sixteen {
     fn places(&self, number: usize) -> Vec<Range<usize>> {
-        let row = Self::row(number);
-        vec![row..row + ROW, Self::name(number)]
+        let row = self.row(number);
+        vec![row..row + ROW, self.name(number)]
     }
 
     fn bits(&self, number: usize) -> Vec<(usize, u8)> {
-        let (at, shift) = Self::passed(number);
+        let (at, shift) = self.passed(number);
         vec![(at, 3 << shift)]
     }
 
     fn channel(&self, memory: &[u8], number: usize) -> Option<Channel> {
-        let row = &memory[Self::row(number)..][..ROW];
+        let row = &memory[self.row(number)..][..ROW];
         if row[KIND] & USED == 0 {
             return None;
         }
         let receive = frequency(&row[RECEIVE..])?;
-        let distance = u16::from_be_bytes([row[DISTANCE], row[DISTANCE + 1]]) & 0x7fff;
-        let distance = u32::from(distance) * STEP;
-        let send = match row[KIND] & 0x0f {
+        let distance = self.distance(row);
+        let send = match row[KIND] & 7 {
             BELOW => receive.checked_sub(distance),
             ABOVE => receive.checked_add(distance),
             WRITTEN => frequency(&row[SEND..]),
-            SILENCED => None,
+            SILENCED if self.silences => None,
             _ => Some(receive),
         };
         let tone = Tone::at(1, row[TONE] & 0x3f);
@@ -211,19 +286,20 @@ impl Layout for Ft60 {
             7 => (code, tone),
             _ => (Tone::None, Tone::None),
         };
-        let name = &memory[Self::name(number)];
-        let is_named = name[6] & 0x80 != 0 && name[7] & 0x80 != 0;
-        let letters = name[..LETTERS].iter().take_while(|l| **l != 0xff);
-        let letters = letters.map(|l| char::from(SHOWN[usize::from(*l & 63)]));
+        let name = &memory[self.name(number)];
+        // The later ones have one mark less to tell that there is a name.
+        let is_named = name[7] & 0x80 != 0 && (name[6] & 0x80 != 0 || !self.is_far);
+        let letters = name[..LETTERS].iter().take_while(|l| **l < 64);
+        let letters = letters.map(|l| char::from(self.shown[usize::from(*l)]));
         let name: String = letters.take(if is_named { LETTERS } else { 0 }).collect();
-        let (at, shift) = Self::passed(number);
+        let (at, shift) = self.passed(number);
         Some(Channel {
             name: name.trim_end().into(),
             receive,
             send,
             receive_tone,
             send_tone,
-            power: POWERS[usize::from(row[TONE] >> 6).min(2)],
+            power: self.powers[usize::from(row[TONE] >> 6).min(self.powers.len() - 1)],
             wide: row[KIND] & NARROW == 0,
             scan: memory[at] >> shift & 3 != 1,
         })
@@ -231,10 +307,10 @@ impl Layout for Ft60 {
 
     fn write(&self, memory: &mut [u8], number: usize, channel: Option<&Channel>) {
         let old = self.channel(memory, number);
-        let place = Self::row(number);
+        let place = self.row(number);
         let Some(channel) = channel else {
             memory[place + KIND] &= !USED;
-            sum_up(memory);
+            self.sum_up(memory);
             return;
         };
         let is_new = old.is_none();
@@ -252,18 +328,23 @@ impl Layout for Ft60 {
         }
         if is_new || (channel.send, channel.receive) != (old.send, old.receive) {
             let distance = channel.send.map(|s| s.abs_diff(channel.receive));
+            let most = if self.is_far { 0x7fff } else { 0xff };
             let (way, steps, written) = match (channel.send, distance) {
                 (Some(_), Some(0)) => (0, 0, 0),
-                (Some(send), Some(d)) if d.is_multiple_of(STEP) && d / STEP <= 0x7fff => {
+                (Some(send), Some(d)) if d.is_multiple_of(STEP) && d / STEP <= most => {
                     let way = if send > channel.receive { ABOVE } else { BELOW };
                     (way, (d / STEP) as u16, 0)
                 }
                 (Some(send), _) => (WRITTEN, 0, send),
-                _ => (SILENCED, 0, 0),
+                _ if self.silences => (SILENCED, 0, 0),
+                _ => (0, 0, 0),
             };
-            row[KIND] = row[KIND] & 0xf0 | way;
-            let steps = u16::from(row[DISTANCE] & 0x80) << 8 | steps;
-            row[DISTANCE..DISTANCE + 2].copy_from_slice(&steps.to_be_bytes());
+            row[KIND] = row[KIND] & !7 | way;
+            let [far, near] = steps.to_be_bytes();
+            if self.is_far {
+                row[DISTANCE] = row[DISTANCE] & 0x80 | far;
+            }
+            row[DISTANCE + 1] = near;
             row[SEND..SEND + 3].copy_from_slice(&frequency_bytes(written));
         }
         let tones = (channel.send_tone, channel.receive_tone);
@@ -290,13 +371,16 @@ impl Layout for Ft60 {
                 }
             }
         }
-        let power = POWERS.iter().position(|p| *p == channel.power);
-        row[TONE] = row[TONE] & 0x3f | (power.unwrap_or(0) as u8) << 6;
+        if is_new || channel.power != old.power {
+            let power = self.powers.iter().position(|p| *p == channel.power);
+            row[TONE] = row[TONE] & 0x3f | (power.unwrap_or(0) as u8) << 6;
+        }
         if is_new || channel.name != old.name {
-            let name = &mut memory[Self::name(number)];
+            let shown = self.shown;
+            let name = &mut memory[self.name(number)];
             name[..LETTERS].fill(SPACE);
             for (to, letter) in name[..LETTERS].iter_mut().zip(channel.name.bytes()) {
-                let at = SHOWN.iter().position(|s| *s == letter.to_ascii_uppercase());
+                let at = shown.iter().position(|s| *s == letter.to_ascii_uppercase());
                 *to = at.map_or(SPACE, |a| a as u8);
             }
             let is_named = if channel.name.trim().is_empty() {
@@ -307,16 +391,16 @@ impl Layout for Ft60 {
             name[6] = name[6] & 0x7f | is_named;
             name[7] = name[7] & 0x7f | is_named;
         }
-        let (at, shift) = Self::passed(number);
+        let (at, shift) = self.passed(number);
         if channel.scan != (memory[at] >> shift & 3 != 1) {
             let passed = u8::from(!channel.scan) << shift;
             memory[at] = memory[at] & !(3 << shift) | passed;
         }
-        sum_up(memory);
+        self.sum_up(memory);
     }
 
     fn is_free(&self, memory: &[u8], number: usize) -> bool {
-        memory[Self::row(number) + KIND] & USED == 0
+        memory[self.row(number) + KIND] & USED == 0
     }
 
     fn knows(&self, tone: Tone) -> bool {
@@ -329,20 +413,26 @@ impl Layout for Ft60 {
             return Err("The radio only has frequencies in steps of 2.5 kHz".into());
         }
         let is_code = |tone: Tone| matches!(tone, Tone::Dcs(..));
-        match (channel.send_tone, channel.receive_tone) {
-            (Tone::None, Tone::None) | (_, Tone::None) => Ok(()),
-            (Tone::None, _) => {
-                Err("The radio cannot wait for a tone or a code that it does not send".into())
+        let (send, receive) = (channel.send_tone, channel.receive_tone);
+        let is_alike = is_code(send) == is_code(receive);
+        let problem = match (send, receive) {
+            (Tone::None, Tone::None) => return Ok(()),
+            (Tone::None, _) => "The radio cannot wait for a tone or a code that it does not send",
+            (_, Tone::None) if self.crosses || !is_code(send) => return Ok(()),
+            (_, Tone::None) => "The radio cannot send a code without waiting for it",
+            _ if is_alike && send != receive => {
+                "The radio has one tone and one code for a channel, not two different ones"
             }
-            (send, receive) if is_code(send) == is_code(receive) && send != receive => Err(
-                "The radio has one tone and one code for a channel, not two different ones".into(),
-            ),
-            _ => Ok(()),
-        }
+            _ if !is_alike && !self.crosses => {
+                "The radio cannot have a tone in one direction and a code in the other"
+            }
+            _ => return Ok(()),
+        };
+        Err(problem.into())
     }
 
     fn alphabet(&self) -> &'static [u8] {
-        ALPHABET
+        self.alphabet
     }
 }
 
@@ -352,6 +442,8 @@ const PATIENCE: Duration = Duration::from_secs(2);
 /// So often it is asked whether it waits for a copy, a little more than a minute long.
 const OFFERS: usize = 45;
 const OFFER: Duration = Duration::from_millis(1500);
+/// The pause after a byte for those that need one.
+const BETWEEN: Duration = Duration::from_millis(2);
 const OTHER: &str = "Another radio than the chosen kind is sending. Choose its kind and read it again. Nothing was written";
 const NOTHING: &str =
     "The radio sent nothing. Put it into its copy mode and press the key that sends";
@@ -381,8 +473,16 @@ impl Talk {
     }
 
     /// Says something and takes what the cable gives back.
-    fn say(port: &mut Port, words: &[u8]) -> Result<(), String> {
-        port.send(words)?;
+    fn say(&self, port: &mut Port, words: &[u8]) -> Result<(), String> {
+        // Some lose bytes that come one right after the other. The made-up ones do not.
+        if self.how.is_slow && !cfg!(test) {
+            for byte in words {
+                port.send(&[*byte])?;
+                port.rest(BETWEEN);
+            }
+        } else {
+            port.send(words)?;
+        }
         match port.bytes(words.len(), PATIENCE)? {
             Some(echo) if echo == words => Ok(()),
             Some(_) => Err("The cable gives back something else than was sent. Push the plug in until it clicks".into()),
@@ -390,10 +490,16 @@ impl Talk {
         }
     }
 
+    fn rest(&self, port: &mut Port) {
+        if self.how.is_slow && !cfg!(test) {
+            port.rest(BETWEEN * 5);
+        }
+    }
+
     /// The first bytes go again and again until it waits for them.
     fn offer(&self, port: &mut Port) -> Result<(), String> {
         for _ in 0..OFFERS {
-            Self::say(port, &self.wanted[..HEAD])?;
+            self.say(port, &self.wanted[..HEAD])?;
             match port.byte(OFFER)? {
                 Some(YES) => return Ok(()),
                 Some(_) => break,
@@ -427,7 +533,7 @@ impl Radio for Talk {
                 return Err(OTHER.into());
             }
         }
-        Self::say(port, &[YES])?;
+        self.say(port, &[YES])?;
         Ok(self.memory.clone())
     }
 
@@ -442,7 +548,8 @@ impl Radio for Talk {
                 ));
             };
             self.memory.extend(block);
-            Self::say(port, &[YES])?;
+            self.rest(port);
+            self.say(port, &[YES])?;
         }
         if self.memory.len() == self.size {
             let sum = self.memory[..self.size - 1].iter();
@@ -476,7 +583,8 @@ impl Radio for Talk {
             if self.gone == 0 {
                 self.offer(port)?;
             } else {
-                Self::say(port, &self.wanted[self.gone..next])?;
+                self.rest(port);
+                self.say(port, &self.wanted[self.gone..next])?;
                 if port.byte(PATIENCE)? != Some(YES) {
                     return Err(format!(
                         "The radio did not take what was written at {:04X}",
@@ -498,9 +606,11 @@ impl Radio for Talk {
 mod tests {
     use super::*;
 
+    const ROWS: Sixteen = FT60_ROWS;
+
     #[test]
     fn rows_names_and_the_sum() {
-        let mut memory = vec![0; SIZE];
+        let mut memory = vec![0; 0x6fc9];
         let mut channel = Channel {
             name: "ISS R1".into(),
             receive: 437_807_500,
@@ -511,44 +621,92 @@ mod tests {
             scan: false,
             ..Default::default()
         };
-        Ft60.write(&mut memory, 6, Some(&channel));
-        let row = &memory[Ft60::row(6)..][..ROW];
+        ROWS.write(&mut memory, 6, Some(&channel));
+        let row = &memory[ROWS.row(6)..][..ROW];
         assert_eq!(
             row[..5],
             [USED | WRITTEN, HALF | QUARTER | 4, 0x37, 0x80, FINE | 1]
         );
         assert_eq!(row[5..9], [1, 0x45, 0x99, 2 << 6]);
         let name = [18, 28, 28, SPACE, 27, 1, 0x80, 0x80];
-        assert_eq!(memory[Ft60::name(6)], name);
-        assert_eq!(memory[PASSED + 1], 1 << 2);
-        let sum = memory[..SUM].iter().fold(0u8, |s, b| s.wrapping_add(*b));
-        assert_eq!(memory[SUM], sum);
-        assert_eq!(Ft60.channel(&memory, 6).as_ref(), Some(&channel));
+        assert_eq!(memory[ROWS.name(6)], name);
+        assert_eq!(memory[ROWS.passed + 1], 1 << 2);
+        let sum = memory[..ROWS.sum]
+            .iter()
+            .fold(0u8, |s, b| s.wrapping_add(*b));
+        assert_eq!(memory[ROWS.sum], sum);
+        assert_eq!(ROWS.channel(&memory, 6).as_ref(), Some(&channel));
         // A repeater is a distance in steps of 50 kHz.
         channel.receive = 439_325_000;
         channel.send = Some(431_725_000);
         channel.send_tone = Tone::Dcs(23, false);
         channel.receive_tone = Tone::Ctcss(885);
         channel.scan = true;
-        Ft60.write(&mut memory, 6, Some(&channel));
-        let row = &memory[Ft60::row(6)..][..ROW];
+        ROWS.write(&mut memory, 6, Some(&channel));
+        let row = &memory[ROWS.row(6)..][..ROW];
         assert_eq!(row[..5], [USED | BELOW, HALF | 4, 0x39, 0x32, FINE | 7]);
         assert_eq!(row[TONE..DISTANCE + 2], [2 << 6 | 8, 0, 0, 0, 152]);
-        assert_eq!(memory[PASSED + 1], 0);
-        assert_eq!(Ft60.channel(&memory, 6).as_ref(), Some(&channel));
+        assert_eq!(memory[ROWS.passed + 1], 0);
+        assert_eq!(ROWS.channel(&memory, 6).as_ref(), Some(&channel));
         // Only listening.
         channel.send = None;
-        Ft60.write(&mut memory, 6, Some(&channel));
-        assert_eq!(memory[Ft60::row(6)] & 0x0f, SILENCED);
-        assert_eq!(Ft60.channel(&memory, 6).as_ref(), Some(&channel));
-        assert!(Ft60.fits(&channel).is_ok());
+        ROWS.write(&mut memory, 6, Some(&channel));
+        assert_eq!(memory[ROWS.row(6)] & 0x0f, SILENCED);
+        assert_eq!(ROWS.channel(&memory, 6).as_ref(), Some(&channel));
+        assert!(ROWS.fits(&channel).is_ok());
         channel.send_tone = Tone::None;
-        assert!(Ft60.fits(&channel).is_err());
+        assert!(ROWS.fits(&channel).is_err());
         channel.receive_tone = Tone::None;
         channel.receive = 145_006_250;
-        assert!(Ft60.fits(&channel).is_err());
-        Ft60.write(&mut memory, 6, None);
-        assert!(Ft60.is_free(&memory, 6));
-        assert_eq!(Ft60.channel(&memory, 6), None);
+        assert!(ROWS.fits(&channel).is_err());
+        ROWS.write(&mut memory, 6, None);
+        assert!(ROWS.is_free(&memory, 6));
+        assert_eq!(ROWS.channel(&memory, 6), None);
+    }
+
+    #[test]
+    fn rows_of_those_for_the_car() {
+        let rows = FT7800_ROWS;
+        let mut memory = vec![0; 0x7b49];
+        let mut channel = Channel {
+            name: "DB0-XY".into(),
+            receive: 145_612_500,
+            send: Some(145_012_500),
+            send_tone: Tone::Ctcss(770),
+            receive_tone: Tone::Ctcss(770),
+            power: Power::Low,
+            wide: false,
+            scan: false,
+        };
+        rows.write(&mut memory, 2, Some(&channel));
+        let row = &memory[rows.row(2)..][..ROW];
+        assert_eq!(
+            row[..5],
+            [USED | NARROW | BELOW, QUARTER | 1, 0x45, 0x61, FINE | 2]
+        );
+        assert_eq!(row[TONE..DISTANCE + 2], [3 << 6 | 4, 0, 0, 0, 12]);
+        assert_eq!(memory[rows.name(2)], [13, 11, 0, 49, 33, 34, 0x80, 0x80]);
+        // The first of four has the highest bits.
+        assert_eq!(memory[rows.passed], 1 << 4);
+        assert_eq!(rows.channel(&memory, 2).as_ref(), Some(&channel));
+        // The second of its two middle powers stays when something else changes.
+        memory[rows.row(2) + TONE] = 2 << 6 | 4;
+        channel.power = Power::Middle;
+        channel.scan = true;
+        rows.write(&mut memory, 2, Some(&channel));
+        assert_eq!(memory[rows.row(2) + TONE], 2 << 6 | 4);
+        assert_eq!(memory[rows.passed], 0);
+        // Farther away than a byte of steps it is written as a frequency.
+        channel.send = Some(431_012_500);
+        rows.write(&mut memory, 2, Some(&channel));
+        assert_eq!(memory[rows.row(2)] & 7, WRITTEN);
+        assert_eq!(rows.channel(&memory, 2).as_ref(), Some(&channel));
+        assert!(rows.fits(&channel).is_ok());
+        channel.receive_tone = Tone::None;
+        assert!(rows.fits(&channel).is_ok());
+        channel.send_tone = Tone::Dcs(23, false);
+        assert!(rows.fits(&channel).is_err());
+        channel.receive_tone = Tone::Ctcss(770);
+        assert!(rows.fits(&channel).is_err());
     }
 }

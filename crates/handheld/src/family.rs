@@ -170,6 +170,8 @@ families! {
     MicronUvV2 => at778::MICRON_UV_V2,
     /// Yaesu FT-60.
     Ft60 => yaesu::FT60,
+    /// Yaesu FT-7800 and FT-7900.
+    Ft7800 => yaesu::FT7800,
     /// Baofeng BF-F8HP Pro.
     BfF8hpPro => uv17pro::BFF8HP_PRO,
     /// Baofeng BF-K6.
