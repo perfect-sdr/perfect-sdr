@@ -300,8 +300,11 @@ fn on_the_same_computer_all_of_the_band_comes_over() {
     engine.set_frequency(STATION);
     std::thread::sleep(Duration::from_millis(500));
     wait(&engine, "the whistle in another band", hears);
-    let picture = engine.take_spectra().pop().unwrap();
-    assert!(picture.center > STATION + 100e3, "{}", picture.center);
+    // The whistle is in both bands, so it is heard before the first picture of the new one has come.
+    wait(&engine, "the picture of the other band", |_| {
+        let pictures = engine.take_spectra();
+        pictures.iter().any(|p| p.center > STATION + 100e3)
+    });
     let _ = std::fs::remove_dir_all(&folder);
 }
 
