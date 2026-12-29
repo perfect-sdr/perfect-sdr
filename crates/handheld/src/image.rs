@@ -523,6 +523,9 @@ impl Image {
             Family::Bj9900,
             Family::Vx1,
             Family::Ft7100,
+            Family::Rt1,
+            Family::Rt23,
+            Family::Rt26,
         ]
         .into_iter();
         // Two have files of the same length. Only the later one keeps something at this place.
@@ -554,6 +557,9 @@ impl Image {
             Family::Ip620 => kyd::is_ip620(file),
             Family::Vx1 => vx1::is_vx1(file),
             Family::Ft7100 => ft7100::is_ft7100(file),
+            Family::Rt1 => file.get(0x170..0x175) == Some(b"PXT8K"),
+            Family::Rt23 => file.starts_with(b"P31183"),
+            Family::Rt26 => file.get(0x170..0x175) == Some(b"PDK80"),
             Family::Fd268a => fd268::is_fd268a(file),
             Family::Fd268b => fd268::is_fd268b(file),
             Family::Fd460uh => fd268::is_fd460uh(file),

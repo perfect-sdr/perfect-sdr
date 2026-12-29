@@ -242,6 +242,9 @@ const PROGRAMMED: &[(Family, &[&str])] = &[
     (Family::Rt86a, &["Retevis RT86A"]),
     (Family::Rt86s, &["Retevis RT86S"]),
     (Family::Rt21, &["Retevis RT21"]),
+    (Family::Rt1, &["Retevis RT1"]),
+    (Family::Rt23, &["Retevis RT23"]),
+    (Family::Rt26, &["Retevis RT26"]),
     (Family::Rt21v, &["Retevis RT21V"]),
     (Family::Rt29, &["Retevis RT29 (70 cm)"]),
     (Family::Rt29v, &["Retevis RT29 (2 m)"]),
@@ -1138,6 +1141,8 @@ const MODELS: &[(Look, &[&str])] = &[
             "Feidaxin FD-460UH",
             "Puxing PX-888K",
             "Retevis RT1",
+            "Retevis RT23",
+            "Retevis RT26",
         ],
     ),
     (

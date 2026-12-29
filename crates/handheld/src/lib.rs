@@ -96,6 +96,7 @@ mod puxing;
 mod r2;
 mod rb15;
 mod rh5pro;
+mod rt1;
 mod rt21;
 mod settings;
 mod t18;
