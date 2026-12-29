@@ -1064,6 +1064,7 @@ fn serve_icom(
         let [icom::PROGRAM, icom::SET, kind, body @ ..] = &rest[..] else {
             continue;
         };
+        let body = body.strip_suffix(&[0xfd]).unwrap_or(body);
         if lock().fault == Some(Fault::Off) {
             continue;
         }
@@ -1077,12 +1078,12 @@ fn serve_icom(
             icom::GIVE => {
                 for part in how.frames() {
                     let bytes = lock().image.bytes(part.clone()).to_vec();
-                    let body = icom::written(part.start, &bytes, size);
+                    let body = icom::written(part.start, &bytes, size, how.is_raw);
                     stream.write_all(&answer(icom::DATA, &body))?;
                 }
                 stream.write_all(&answer(icom::LAST, how.last))?;
             }
-            icom::DATA => match icom::read(body, size) {
+            icom::DATA => match icom::read(body, size, how.is_raw) {
                 Some((at, bytes)) => match take_row(&mut lock(), at, &bytes) {
                     Take::Keeps => {}
                     Take::Refuses => is_whole = false,

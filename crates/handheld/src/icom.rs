@@ -82,6 +82,9 @@ pub(crate) enum Tuned {
     Hertz,
     /// Steps in two bytes, the low one first, of the size that the knob has. The distance is counted in them too.
     Paced(&'static [u32]),
+    /// Steps in the lower 18 of 24 bits, the high byte first. The six bits above say how large they are, and how
+    /// large those of the distance, which has its high byte first too.
+    Marked,
 }
 
 /// What opens the squelch.
@@ -94,9 +97,23 @@ pub(crate) enum Squelch {
     Tone,
     /// A code is sent and needed.
     Code,
+    /// A code is sent.
+    CodeSent,
+    /// A tone is sent and a code is needed, or the other way round.
+    ToneCode,
+    CodeTone,
+    /// One tone is sent and another one is needed.
+    Tones,
 }
 
-use Squelch::{Code, Off, Sent};
+use Squelch::{Code, CodeSent, CodeTone, Off, Sent, ToneCode, Tones};
+
+/// The bits above the steps of some: steps of 6.25 kHz, of the 8.33 kHz of the air band, and the same for the distance.
+const FINE: u32 = 0x08;
+const AIR_STEPS: u32 = 0x10;
+const FAR_FINE: u32 = 0x01;
+const FAR_AIR: u32 = 0x02;
+const AIR: u32 = 8333;
 
 pub(crate) struct Sheet {
     pub start: usize,
@@ -141,6 +158,7 @@ const SAME: &str = "This radio can only have the same tone or code in both direc
 struct Plan {
     steps: u32,
     is_fine: bool,
+    is_far_fine: bool,
     way: u8,
     distance: Option<u32>,
     squelch: Squelch,
@@ -177,6 +195,20 @@ impl Sheet {
                 let step = *sizes.get(usize::from(self.pace.get(row)))?;
                 (Self::number(row, at, 2), step, step)
             }
+            Tuned::Marked => {
+                let number = u32::from_be_bytes([0, row[at], row[at + 1], row[at + 2]]);
+                let marks = number >> 18;
+                let size = |fine: u32, air: u32| match marks {
+                    m if m & air != 0 => AIR,
+                    m if m & fine != 0 => 6250,
+                    _ => 5000,
+                };
+                (
+                    number & 0x3_ffff,
+                    size(FINE, AIR_STEPS),
+                    size(FAR_FINE, FAR_AIR),
+                )
+            }
         };
         let frequency = steps.checked_mul(step)?.checked_add(self.base)?;
         (steps > 0).then_some((frequency, distance))
@@ -193,6 +225,7 @@ impl Sheet {
         };
         let most = match self.tuned {
             Tuned::Steps(..) | Tuned::Paced(_) => 0xffff,
+            Tuned::Marked => 0x3_ffff,
             Tuned::Three => 0x7f_ffff,
             Tuned::Hertz => u32::MAX,
         };
@@ -204,6 +237,7 @@ impl Sheet {
             Tuned::Hertz => 1,
             _ => 5000,
         };
+        let mut is_far_fine = false;
         let (way, distance) = match channel.send {
             None if !self.sends.is_there() => {
                 return Err("This radio cannot be kept from sending".into());
@@ -212,6 +246,13 @@ impl Sheet {
             Some(send) if send == channel.receive => (0, None),
             Some(send) => {
                 let distance = send.abs_diff(channel.receive);
+                let is_marked = matches!(self.tuned, Tuned::Marked);
+                let unit = if is_marked && !distance.is_multiple_of(5000) {
+                    6250
+                } else {
+                    unit
+                };
+                is_far_fine = unit == 6250;
                 let fits =
                     distance.is_multiple_of(unit) && (distance / unit <= 0xffff || unit == 1);
                 if !fits {
@@ -231,6 +272,10 @@ impl Sheet {
             (Tone::Ctcss(_), Tone::None) => Sent,
             (Tone::Ctcss(send), Tone::Ctcss(receive)) if send == receive => Squelch::Tone,
             (Tone::Dcs(send, _), Tone::Dcs(receive, _)) if send == receive => Code,
+            (Tone::Dcs(..), Tone::None) => CodeSent,
+            (Tone::Ctcss(_), Tone::Dcs(..)) => ToneCode,
+            (Tone::Dcs(..), Tone::Ctcss(_)) => CodeTone,
+            (Tone::Ctcss(_), Tone::Ctcss(_)) => Tones,
             _ => return Err(SAME.into()),
         };
         if !self.squelches.contains(&squelch) {
@@ -239,6 +284,7 @@ impl Sheet {
         Ok(Plan {
             steps: from / step,
             is_fine: step == 6250,
+            is_far_fine,
             way,
             distance,
             squelch,
@@ -271,7 +317,14 @@ impl Layout for Sheet {
             Tuned::Hertz => 4,
             _ => 2,
         };
-        let distance = Self::number(row, self.distance, wide).checked_mul(unit);
+        let distance = match self.tuned {
+            Tuned::Marked => u32::from(u16::from_be_bytes([
+                row[self.distance],
+                row[self.distance + 1],
+            ])),
+            _ => Self::number(row, self.distance, wide),
+        };
+        let distance = distance.checked_mul(unit);
         let send = match self.way.get(row) {
             1 => distance.and_then(|d| receive.checked_sub(d)),
             2 => distance.and_then(|d| receive.checked_add(d)),
@@ -291,6 +344,22 @@ impl Layout for Sheet {
                 let code = |is_turned: bool| Tone::at(2 + u8::from(is_turned), self.code.get(row));
                 (code(turned & 2 != 0), code(turned & 1 != 0))
             }
+            CodeSent => (
+                Tone::at(2 + (turned >> 1 & 1), self.code.get(row)),
+                Tone::None,
+            ),
+            ToneCode => (
+                Tone::at(1, self.tone.get(row)),
+                Tone::at(2 + (turned & 1), self.code.get(row)),
+            ),
+            CodeTone => (
+                Tone::at(2 + (turned >> 1 & 1), self.code.get(row)),
+                Tone::at(1, self.heard.get(row)),
+            ),
+            Tones => (
+                Tone::at(1, self.tone.get(row)),
+                Tone::at(1, self.heard.get(row)),
+            ),
         };
         let (at, letters) = self.name;
         let name = row[at..at + letters].iter();
@@ -349,9 +418,15 @@ impl Layout for Sheet {
             }
             Tuned::Hertz => row[at..at + 4].copy_from_slice(&plan.steps.to_le_bytes()),
             Tuned::Paced(_) => row[at..at + 2].copy_from_slice(&(plan.steps as u16).to_le_bytes()),
+            Tuned::Marked => {
+                let fine = if plan.is_fine { FINE } else { 0 };
+                let far = if plan.is_far_fine { FAR_FINE } else { 0 };
+                let number = plan.steps | (fine | far) << 18;
+                row[at..at + 3].copy_from_slice(&number.to_be_bytes()[1..]);
+            }
         }
         // Where the knob's step is the unit, both follow the frequency every time.
-        let is_paced = matches!(self.tuned, Tuned::Paced(_));
+        let is_paced = matches!(self.tuned, Tuned::Paced(_) | Tuned::Marked);
         if is_new || is_paced || channel.receive != old.receive {
             let pace = if plan.is_fine {
                 self.paces.1
@@ -369,6 +444,9 @@ impl Layout for Sheet {
                 (Some(distance), Tuned::Hertz) => {
                     row[at..at + 4].copy_from_slice(&distance.to_le_bytes());
                 }
+                (Some(distance), Tuned::Marked) => {
+                    row[at..at + 2].copy_from_slice(&(distance as u16).to_be_bytes());
+                }
                 (Some(distance), _) => {
                     row[at..at + 2].copy_from_slice(&(distance as u16).to_le_bytes());
                 }
@@ -380,9 +458,16 @@ impl Layout for Sheet {
                 Off => {}
                 Sent => self.tone.set(row, place(tones.0)),
                 Squelch::Tone => self.heard.set(row, place(tones.1)),
-                Code => {
+                Code | CodeSent | ToneCode | CodeTone | Tones => {
                     let is_turned = |tone: Tone| u8::from(matches!(tone, Tone::Dcs(_, true)));
-                    self.code.set(row, place(tones.0));
+                    for tone in [tones.0, tones.1] {
+                        match tone {
+                            Tone::Dcs(..) => self.code.set(row, place(tone)),
+                            Tone::Ctcss(_) if tone == tones.0 => self.tone.set(row, place(tone)),
+                            Tone::Ctcss(_) => self.heard.set(row, place(tone)),
+                            Tone::None => {}
+                        }
+                    }
                     self.turned
                         .set(row, is_turned(tones.0) << 1 | is_turned(tones.1));
                 }
@@ -469,6 +554,47 @@ const T70: Sheet = Sheet {
     passed: Marks::Map(0x1306),
     passed_too: Marks::Map(0x132c),
     fresh: &[0, 0, 0, 0, 0, 32, 32, 32, 32, 32, 32, 8, 8, 0, 0, 0],
+    ..V80
+};
+
+const C2730: Sheet = Sheet {
+    start: 0,
+    step: 17,
+    tuned: Tuned::Marked,
+    receive: 0,
+    distance: 3,
+    pace: Bits(5, 4, 4),
+    paces: (0, 1),
+    narrow: Bits(5, 0, 1),
+    tone: Bits(6, 0, 6),
+    heard: Bits(7, 0, 6),
+    code: Bits(9, 0, 8),
+    squelch: Bits(10, 4, 4),
+    // The third and the fifth only beep, the seventh and the eighth open when the tone or the code is not there.
+    squelches: &[
+        Off,
+        Sent,
+        Off,
+        Squelch::Tone,
+        Off,
+        Code,
+        Off,
+        Off,
+        CodeSent,
+        ToneCode,
+        CodeTone,
+        Tones,
+    ],
+    way: Bits(10, 2, 2),
+    turned: Bits(10, 0, 2),
+    name: (11, 6),
+    power: NO_BITS,
+    powers: &[],
+    sends: NO_BITS,
+    unused: Marks::Map(0x42c0),
+    passed: Marks::Map(0x433e),
+    passed_too: Marks::Map(0x43bb),
+    fresh: &[0],
     ..V80
 };
 
@@ -622,6 +748,8 @@ pub(crate) const IC_V80: Facts = Facts {
         ],
         asks_twice: false,
         is_fast: true,
+        is_raw: false,
+        names_itself: false,
     }),
     has_middle: true,
     has_small_letters: false,
@@ -645,6 +773,8 @@ pub(crate) const IC_T70: Facts = Facts {
         parts: &[(0x0000, 0x19e0, 32)],
         asks_twice: false,
         is_fast: false,
+        is_raw: false,
+        names_itself: false,
     }),
     ..IC_V80
 };
@@ -660,6 +790,8 @@ pub(crate) const IC_V86: Facts = Facts {
         parts: &[(0, 5504, 32)],
         asks_twice: false,
         is_fast: false,
+        is_raw: false,
+        names_itself: false,
     }),
     ..IC_V80
 };
@@ -678,6 +810,8 @@ pub(crate) const IC_T10: Facts = Facts {
         parts: &[(0, 5888, 32)],
         asks_twice: false,
         is_fast: false,
+        is_raw: false,
+        names_itself: false,
     }),
     ..IC_V80
 };
@@ -695,6 +829,8 @@ pub(crate) const IC_2300: Facts = Facts {
         parts: &[(0x0000, 0x18a0, 32)],
         asks_twice: false,
         is_fast: true,
+        is_raw: false,
+        names_itself: false,
     }),
     ..IC_V80
 };
@@ -724,8 +860,51 @@ pub(crate) const IC_2200: Facts = Facts {
         ],
         asks_twice: false,
         is_fast: true,
+        is_raw: false,
+        names_itself: false,
     }),
     ..IC_2300
+};
+
+pub(crate) const IC_2730: Facts = Facts {
+    model: "IC-2730A",
+    numbers: 0..1000,
+    letters: 6,
+    bands: &[(118_000_000, 174_000_000), (375_000_000, 550_000_000)],
+    has_power: false,
+    has_middle: false,
+    can_only_listen: false,
+    size: 21312,
+    read: &[0..21312],
+    layout: &C2730,
+    speech: Speech::Icom(&C2730_TALK),
+    ..IC_V80
+};
+
+const C2730_TALK: Cloned = Cloned {
+    model: [0x35, 0x98, 0, 1],
+    last: b"Icom Inc.4E",
+    parts: &[
+        (0x0000, 0x5300, 64),
+        (0x5300, 0x5310, 16),
+        (0x5310, 0x5340, 48),
+    ],
+    asks_twice: false,
+    is_fast: true,
+    is_raw: true,
+    names_itself: false,
+};
+
+/// The one for Europe begins faster and wants to be asked by its name.
+pub(crate) const IC_2730E: Facts = Facts {
+    model: "IC-2730E",
+    baud: 19200,
+    speech: Speech::Icom(&Cloned {
+        last: b"Icom Inc.4D",
+        names_itself: true,
+        ..C2730_TALK
+    }),
+    ..IC_2730
 };
 
 /// The IC-V82 and the IC-U82 say the same about themselves.
@@ -743,6 +922,8 @@ const X8X: Cloned = Cloned {
     ],
     asks_twice: true,
     is_fast: false,
+    is_raw: false,
+    names_itself: false,
 };
 
 pub(crate) const IC_V82: Facts = Facts {
@@ -777,6 +958,11 @@ pub(crate) struct Cloned {
     pub asks_twice: bool,
     /// Whether it goes on at a higher speed.
     pub is_fast: bool,
+    /// Whether its memory goes over the cable as it is and not as letters. The first bit of every byte is then
+    /// the other way round in the radio.
+    pub is_raw: bool,
+    /// Whether it only answers who it is if it is asked by its name.
+    pub names_itself: bool,
 }
 
 impl Cloned {
@@ -805,6 +991,8 @@ pub(crate) const FASTER: u8 = 0xe8;
 const BEGIN: u8 = 0xfe;
 const CLOSE: u8 = 0xfd;
 const FAST: u32 = 38_400;
+const ESCAPE: u8 = 0xff;
+const HIGHEST: u8 = 0xfa;
 
 const TRIES: usize = 3;
 const PATIENCE: Duration = Duration::from_secs(1);
@@ -822,7 +1010,9 @@ fn is_large(size: usize) -> bool {
 }
 
 /// A piece of memory as it stands in a frame: every byte as two letters, with where it belongs and a sum.
-pub(crate) fn written(address: usize, bytes: &[u8], size: usize) -> Vec<u8> {
+pub(crate) fn written(address: usize, bytes: &[u8], size: usize, is_raw: bool) -> Vec<u8> {
+    let turned: Vec<u8> = bytes.iter().map(|b| b ^ 0x80).collect();
+    let bytes = if is_raw { &turned[..] } else { bytes };
     let address = (address as u32).to_be_bytes();
     let address = if is_large(size) {
         &address[..]
@@ -832,18 +1022,38 @@ pub(crate) fn written(address: usize, bytes: &[u8], size: usize) -> Vec<u8> {
     let mut body = [address, &[bytes.len() as u8], bytes].concat();
     let sum = body.iter().fold(0u8, |sum, b| sum.wrapping_add(*b));
     body.push(0u8.wrapping_sub(sum));
+    if is_raw {
+        // The highest ones would end the frame.
+        let escaped = body.iter().flat_map(|b| match *b {
+            HIGHEST.. => vec![ESCAPE, b & 0x0f],
+            b => vec![b],
+        });
+        return escaped.collect();
+    }
     let letters = body.iter().flat_map(|b| format!("{b:02X}").into_bytes());
     letters.collect()
 }
 
 /// `None` if the letters or the sum are wrong.
-pub(crate) fn read(letters: &[u8], size: usize) -> Option<(usize, Vec<u8>)> {
+pub(crate) fn read(letters: &[u8], size: usize, is_raw: bool) -> Option<(usize, Vec<u8>)> {
     let digit = |letter: &u8| char::from(*letter).to_digit(16).map(|d| d as u8);
     let (pairs, _) = letters.as_chunks::<2>();
-    let bytes: Option<Vec<u8>> = pairs
-        .iter()
-        .map(|pair| Some(digit(&pair[0])? << 4 | digit(&pair[1])?))
-        .collect();
+    let bytes: Option<Vec<u8>> = if is_raw {
+        let mut bytes = Vec::new();
+        let mut letters = letters.iter();
+        while let Some(byte) = letters.next() {
+            bytes.push(match *byte {
+                ESCAPE => 0xf0 | letters.next()?,
+                byte => byte,
+            });
+        }
+        Some(bytes)
+    } else {
+        pairs
+            .iter()
+            .map(|pair| Some(digit(&pair[0])? << 4 | digit(&pair[1])?))
+            .collect()
+    };
     let bytes = bytes?;
     let head = if is_large(size) { 4 } else { 2 };
     let (address, rest) = bytes.split_at_checked(head)?;
@@ -852,7 +1062,8 @@ pub(crate) fn read(letters: &[u8], size: usize) -> Option<(usize, Vec<u8>)> {
     let all = bytes[..bytes.len() - sum.len()].iter();
     let is_right = sum.len() == 1 && all.fold(sum[0], |sum, b| sum.wrapping_add(*b)) == 0;
     let address = address.iter().fold(0, |a, b| a << 8 | usize::from(*b));
-    is_right.then(|| (address, data.to_vec()))
+    let turn = if is_raw { 0x80 } else { 0 };
+    is_right.then(|| (address, data.iter().map(|b| b ^ turn).collect()))
 }
 
 pub(crate) struct Talk {
@@ -925,7 +1136,13 @@ impl Talk {
 
     /// What it says that it is.
     fn ask(&mut self, port: &mut Port) -> Result<Option<Vec<u8>>, String> {
-        self.say(port, WHO, &[0; 4])?;
+        let model = self.how.model;
+        let name = if self.how.names_itself {
+            [model[0], model[1], model[2], 0]
+        } else {
+            [0; 4]
+        };
+        self.say(port, WHO, &name)?;
         Ok(match self.hear(port, PATIENCE)? {
             Some((IS, name)) => Some(name),
             _ => None,
@@ -1000,7 +1217,7 @@ impl Radio for Talk {
                     let wrong = || {
                         format!("The radio sent something else than its memory at {address:04X}")
                     };
-                    let (at, bytes) = read(&letters, size).ok_or_else(wrong)?;
+                    let (at, bytes) = read(&letters, size, self.how.is_raw).ok_or_else(wrong)?;
                     // Some leave out parts that nothing is in.
                     if at < self.memory.len() || at + bytes.len() > size {
                         return Err(wrong());
@@ -1041,7 +1258,7 @@ impl Radio for Talk {
             if next.end > filled && !is_last {
                 break;
             }
-            let body = written(next.start, &self.wanted[next], size);
+            let body = written(next.start, &self.wanted[next], size, self.how.is_raw);
             self.say(port, DATA, &body)?;
             if self.echoes {
                 // What comes back sets the pace.
@@ -1078,12 +1295,29 @@ mod tests {
 
     #[test]
     fn frames_with_sums() {
-        let body = written(0x0120, &[1, 2, 0xff], 0x0e80);
+        let body = written(0x0120, &[1, 2, 0xff], 0x0e80, false);
         assert_eq!(body, b"0120030102FFDA");
-        assert_eq!(read(&body, 0x0e80), Some((0x0120, vec![1, 2, 0xff])));
-        assert_eq!(read(b"0120030102FFDB", 0x0e80), None);
+        assert_eq!(read(&body, 0x0e80, false), Some((0x0120, vec![1, 2, 0xff])));
+        assert_eq!(read(b"0120030102FFDB", 0x0e80, false), None);
+        let body = written(0x0120, &[1, 0x7d, 0xff], 0x0e80, true);
+        assert_eq!(body, [0x01, 0x20, 3, 0x81, 0xff, 0x0d, 0x7f, 0xdf]);
         assert_eq!(
-            read(&written(0x12345, &[7], 0x20000), 0x20000),
+            read(&body, 0x0e80, true),
+            Some((0x0120, vec![1, 0x7d, 0xff]))
+        );
+        let all: Vec<u8> = (0..=255).collect();
+        let body = written(0x52c0, &all[..64], 0x5340, true);
+        assert_eq!(
+            read(&body, 0x5340, true),
+            Some((0x52c0, all[..64].to_vec()))
+        );
+        let body = written(0x00fa, &all[100..148], 0x5340, true);
+        assert_eq!(
+            read(&body, 0x5340, true),
+            Some((0x00fa, all[100..148].to_vec()))
+        );
+        assert_eq!(
+            read(&written(0x12345, &[7], 0x20000, false), 0x20000, false),
             Some((0x12345, vec![7]))
         );
         let frames = X8X.frames();

@@ -399,7 +399,14 @@ impl Image {
         if let Some(image) = named.and_then(|f| Self::with_memory(*f, file, None, 0x40)) {
             return Ok(image);
         }
-        let sizes = [Family::Bf888s, Family::BfT1, Family::Ic2300, Family::Ic2200].into_iter();
+        let sizes = [
+            Family::Bf888s,
+            Family::BfT1,
+            Family::Ic2300,
+            Family::Ic2200,
+            Family::Ic2730,
+        ]
+        .into_iter();
         let families = [Family::Uv5r]
             .into_iter()
             .chain(sizes.filter(|f| size(f) == file.len()));
