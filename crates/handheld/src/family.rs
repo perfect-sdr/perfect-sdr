@@ -8,9 +8,9 @@ use crate::channel::{Channel, Tone};
 use crate::settings::Setting;
 use crate::yaesu::Hand;
 use crate::{
-    at778, bf888s, bft1, bft8, btech, ft4, ft8800, h777v4, icom, jc8810, kguvd1p, leixen, program,
-    r2, rh5pro, rt21, t18, tdh, th9800, uv5r, uv17pro, uv88, uvb5, uvk5, vx, vx7, vx8, wouxun,
-    yaesu,
+    at778, bf888s, bft1, bft8, btech, ft4, ft8800, h777v4, icom, jc8810, kenwood, kguvd1p, leixen,
+    program, r2, rh5pro, rt21, t18, tdh, th9800, uv5r, uv17pro, uv88, uvb5, uvk5, vx, vx7, vx8,
+    wouxun, yaesu,
 };
 
 /// Makes the list of families, each with the place where its facts are.
@@ -179,6 +179,12 @@ families! {
     Vx7 => vx7::VX7,
     /// Yaesu VX-5.
     Vx5 => vx7::VX5,
+    /// Kenwood TM-D710.
+    TmD710 => kenwood::TMD710,
+    /// Kenwood TM-V71.
+    TmV71 => kenwood::TMV71,
+    /// Kenwood TH-D72.
+    ThD72 => kenwood::THD72,
     /// Leixen VV-898 and LUITON LT-898UV.
     Vv898 => leixen::VV898,
     /// Jetstream JT270M.
@@ -507,6 +513,8 @@ pub(crate) enum Speech {
     Mobile(&'static btech::Mobile),
     /// Asked in frames that end with all of it folded into one byte.
     Leixen(&'static leixen::Kind),
+    /// Asked for one channel at a time in lines of text.
+    Lines(&'static kenwood::Lines),
     /// Asked piece by piece, with the letter A for yes.
     Tyt(&'static th9800::Tyt),
     /// Gives and takes its whole memory in one go.

@@ -2790,6 +2790,8 @@
 "Switch the radio on while you hold F/W, so that it shows CLONE" = "Schalte das Gerät mit gedrückter F/W-Taste ein, sodass es CLONE zeigt"
 "Press BAND on the radio" = "Drücke BAND am Gerät"
 "Press V/M on the radio so that it shows WAIT" = "Drücke V/M am Gerät, sodass es WAIT zeigt"
+"The radio only has frequencies in steps of 5 and 6.25 kHz" = "Das Gerät hat nur Frequenzen in Schritten von 5 und 6,25 kHz"
+"The radio does not answer. Switch it on and look at the plug of the cable on both ends" = "Das Gerät antwortet nicht. Schalte es ein und sieh an beiden Enden nach dem Stecker des Kabels"
 "The radio only has frequencies in steps of 5 and 12.5 kHz" = "Das Gerät hat nur Frequenzen in Schritten von 5 und 12,5 kHz"
 "Switch the radio on while you hold the left V/M, turn the right knob to CLONE START and press SET" = "Schalte das Gerät mit gedrückter linker V/M-Taste ein, drehe den rechten Knopf auf CLONE START und drücke SET"
 "Press the left V/M on the radio" = "Drücke die linke V/M-Taste am Gerät"

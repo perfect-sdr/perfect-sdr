@@ -12,7 +12,8 @@ use crate::family::{Family, Speech};
 use crate::image::Image;
 use crate::program::{Hears, Words, YES};
 use crate::{
-    at778, btech, ft4, icom, leixen, program, rh5pro, th9800, uv17pro, uv88, uvk5, wouxun, yaesu,
+    at778, btech, ft4, icom, kenwood, leixen, program, rh5pro, th9800, uv17pro, uv88, uvk5, wouxun,
+    yaesu,
 };
 
 /// What goes wrong, once.
@@ -194,6 +195,10 @@ pub fn image_of(family: Family) -> Image {
         image.put(leixen::MAKER, b"Leixen\xff\x06");
         image.put(leixen::MODEL.start, how.model);
     }
+    if let Speech::Lines(how) = &family.facts().speech {
+        image = Image::empty(family, how.said.as_bytes().to_vec());
+        image.memory.fill(0);
+    }
     if let Speech::Tyt(_) = &family.facts().speech {
         image = Image::empty(family, th9800::SAID.to_vec());
         image.put(0, th9800::SAID);
@@ -318,6 +323,7 @@ impl MadeUp {
                     Speech::Copied(how) => serve_copied(stream, &shared, how),
                     Speech::Mobile(how) => serve_mobile(stream, &shared, how),
                     Speech::Tyt(how) => serve_tyt(stream, &shared, how),
+                    Speech::Lines(how) => serve_lines(stream, &shared, how),
                     Speech::Leixen(_) => serve_leixen(stream, &shared),
                     Speech::Wouxun(frames) => serve_wouxun(stream, &shared, frames),
                     Speech::Words(words) => serve_words(stream, &shared, words),
@@ -379,6 +385,81 @@ fn take_row(state: &mut State, at: usize, row: &[u8]) -> Take {
     }
     state.written.push(at);
     Take::Keeps
+}
+
+/// A Kenwood that is asked in lines of text.
+fn serve_lines(
+    mut stream: TcpStream,
+    state: &Mutex<State>,
+    how: &kenwood::Lines,
+) -> std::io::Result<()> {
+    stream.set_nodelay(true)?;
+    let lock = || state.lock().unwrap_or_else(|e| e.into_inner());
+    let mut is_silent = false;
+    let mut heard = Vec::new();
+    loop {
+        let mut byte = [0];
+        stream.read_exact(&mut byte)?;
+        if byte[0] != kenwood::END {
+            heard.push(byte[0]);
+            continue;
+        }
+        let line = String::from_utf8_lossy(&std::mem::take(&mut heard)).into_owned();
+        if lock().fault == Some(Fault::Off) {
+            continue;
+        }
+        let (word, rest) = line.split_once(' ').unwrap_or((&line, ""));
+        is_silent &= word != "ID";
+        if is_silent {
+            continue;
+        }
+        let (number, rest) = match rest.split_once(',') {
+            Some((number, rest)) => (number, Some(rest)),
+            None => (rest, None),
+        };
+        let at = number.parse::<usize>().unwrap_or(0) * kenwood::ROW;
+        let name = at + kenwood::NAME..at + kenwood::ROW;
+        let answer = match (word, rest) {
+            ("ID", _) => format!("ID {}", how.said),
+            ("AI", _) => line.clone(),
+            ("ME" | "MN", None) => {
+                let row = lock().image.bytes(at..at + kenwood::ROW).to_vec();
+                let (numbers, name) = row.split_at(kenwood::NAME);
+                let part = if word == "ME" { numbers } else { name };
+                match row[0] {
+                    0 => kenwood::NO.into(),
+                    _ => format!("{word} {number},{}", kenwood::text(part)),
+                }
+            }
+            ("ME", Some(numbers)) => {
+                let old = lock().image.bytes(name).to_vec();
+                let old = if numbers.is_empty() {
+                    ""
+                } else {
+                    kenwood::text(&old)
+                };
+                match take_row(&mut lock(), at, &kenwood::row(numbers, old)) {
+                    Take::Keeps => line.clone(),
+                    Take::Refuses => kenwood::NO.into(),
+                    Take::GoesSilent => {
+                        is_silent = true;
+                        continue;
+                    }
+                }
+            }
+            ("MN", Some(letters)) => {
+                let new = kenwood::row("", letters);
+                let mut state = lock();
+                // A channel that is not there has no name either.
+                if state.image.bytes(at..at + 1) != [0] {
+                    state.image.put(name.start, &new[kenwood::NAME..]);
+                }
+                line.clone()
+            }
+            _ => kenwood::WHAT.into(),
+        };
+        stream.write_all(&[answer.as_bytes(), &[kenwood::END]].concat())?;
+    }
 }
 
 /// A UV-K5.

@@ -2791,6 +2791,8 @@
 "Switch the radio on while you hold F/W, so that it shows CLONE" = "Telsizi F/W tuşuna basılı tutarak aç, ekranda CLONE görünsün"
 "Press BAND on the radio" = "Telsizde BAND'e bas"
 "Press V/M on the radio so that it shows WAIT" = "Telsizde V/M'ye bas, ekranda WAIT görünsün"
+"The radio only has frequencies in steps of 5 and 6.25 kHz" = "Telsizde frekanslar yalnızca 5 ve 6,25 kHz adımlarla var"
+"The radio does not answer. Switch it on and look at the plug of the cable on both ends" = "Telsiz yanıt vermiyor. Telsizi aç ve kablonun iki ucundaki fişe bak"
 "The radio only has frequencies in steps of 5 and 12.5 kHz" = "Telsizde frekanslar yalnızca 5 ve 12,5 kHz adımlarla var"
 "Switch the radio on while you hold the left V/M, turn the right knob to CLONE START and press SET" = "Telsizi soldaki V/M tuşuna basılı tutarak aç, sağdaki düğmeyi CLONE START'a çevir ve SET'e bas"
 "Press the left V/M on the radio" = "Telsizde soldaki V/M'ye bas"
