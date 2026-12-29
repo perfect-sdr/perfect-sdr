@@ -11,7 +11,7 @@ use crate::channel::{Channel, Tone};
 use crate::family::{Family, Speech};
 use crate::image::Image;
 use crate::program::{Hears, Words, YES};
-use crate::{program, rh5pro, uv17pro, uv88, uvk5, wouxun};
+use crate::{ft4, program, rh5pro, uv17pro, uv88, uvk5, wouxun};
 
 /// What goes wrong, once.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -145,6 +145,18 @@ pub fn image_of(family: Family) -> Image {
             family.layout().write(&mut image.memory, number, None);
         }
     }
+    if let Speech::Echoed(name) = &family.facts().speech {
+        let mut ident = name.to_vec();
+        ident.resize(9, 0);
+        ident.extend(b"V100\0\0");
+        image = Image::empty(family, ident);
+        image.put(0, b"4123");
+        image.put(0x0e50, &[0; 0x40]);
+        image.put(0x2000, &[0; 0x40]);
+        for number in family.numbers() {
+            family.layout().write(&mut image.memory, number, None);
+        }
+    }
     if let Speech::Wouxun(frames) = &family.facts().speech {
         let mut ident = frames.name.to_vec();
         ident.resize(if frames.place.is_some() { 16 } else { 74 }, 0);
@@ -247,6 +259,7 @@ impl MadeUp {
                     Speech::Uv17Pro(start) => serve_uv17pro(stream, &shared, start),
                     Speech::Uv88(word) => serve_uv88(stream, &shared, word),
                     Speech::Seeded(_) => serve_seeded(stream, &shared),
+                    Speech::Echoed(_) => serve_echoed(stream, &shared),
                     Speech::Wouxun(frames) => serve_wouxun(stream, &shared, frames),
                     Speech::Words(words) => serve_words(stream, &shared, words),
                 };
@@ -566,6 +579,60 @@ fn serve_seeded(mut stream: TcpStream, state: &Mutex<State>) -> std::io::Result<
                 break;
             }
         }
+    }
+}
+
+/// A Yaesu on a cable with one wire, which gives back everything that is said.
+fn serve_echoed(mut stream: TcpStream, state: &Mutex<State>) -> std::io::Result<()> {
+    stream.set_nodelay(true)?;
+    let lock = || state.lock().unwrap_or_else(|e| e.into_inner());
+    let mut is_open = false;
+    let mut heard = Vec::new();
+    loop {
+        let mut byte = [0];
+        stream.read_exact(&mut byte)?;
+        stream.write_all(&byte)?;
+        heard.push(byte[0]);
+        if lock().fault == Some(Fault::Off) {
+            heard.clear();
+            continue;
+        }
+        if heard.ends_with(ft4::END) && heard.len() == ft4::END.len() {
+            is_open = false;
+            stream.write_all(&[ft4::YES])?;
+        } else if !is_open && heard.ends_with(ft4::OPEN) {
+            is_open = true;
+            stream.write_all(&[&ft4::OPENED[..], &[ft4::YES]].concat())?;
+        } else if !is_open {
+            continue;
+        } else if heard == [ft4::WHO] {
+            let ident = lock().image.ident().to_vec();
+            stream.write_all(&[&ident[..], &[ft4::YES]].concat())?;
+        } else if heard[0] == ft4::READS && heard.len() == 4 {
+            let at = usize::from(heard[1]) << 8 | usize::from(heard[2]);
+            let piece = lock().image.bytes(at..at + usize::from(heard[3])).to_vec();
+            let body = [&heard[1..], &piece[..]].concat();
+            let answer = [&[ft4::WRITES], &body[..], &[ft4::sum(&body), ft4::YES]].concat();
+            stream.write_all(&answer)?;
+        } else if heard[0] == ft4::WRITES
+            && heard.len() > 4
+            && heard.len() == usize::from(heard[3]) + 6
+        {
+            let at = usize::from(heard[1]) << 8 | usize::from(heard[2]);
+            let (body, check) = heard[1..].split_at(heard.len() - 3);
+            let taken = match ft4::sum(body) == check[0] {
+                true => take_row(&mut lock(), at, &body[3..]),
+                false => Take::Refuses,
+            };
+            match taken {
+                Take::Keeps => stream.write_all(&[ft4::YES])?,
+                Take::Refuses => stream.write_all(b"N")?,
+                Take::GoesSilent => is_open = false,
+            }
+        } else if [ft4::READS, ft4::WRITES, ft4::END[0]].contains(&heard[0]) {
+            continue;
+        }
+        heard.clear();
     }
 }
 

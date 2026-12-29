@@ -213,7 +213,9 @@ impl Image {
         let differs = |a: &usize| self.row(*a) != other.row(*a);
         match facts.speech {
             // These want everything, as their maker writes it.
-            Speech::Seeded(_) if rows.clone().any(|a| differs(&a)) => rows.collect(),
+            Speech::Seeded(_) | Speech::Echoed(_) if rows.clone().any(|a| differs(&a)) => {
+                rows.collect()
+            }
             _ => rows.filter(differs).collect(),
         }
     }
@@ -527,12 +529,23 @@ mod tests {
                 }
             };
             let is_turned = family.layout().knows(Tone::Dcs(23, true));
+            // Some cannot have a tone in one direction and a code in the other.
+            let mixed = Channel {
+                receive_tone: Tone::Dcs(23, false),
+                send_tone: Tone::Ctcss(1230),
+                ..Default::default()
+            };
+            let mixes = family.layout().fits(&mixed).is_ok();
             let first = Channel {
                 name,
                 receive,
                 send: Some(send),
                 receive_tone: Tone::Dcs(23, is_turned),
-                send_tone: Tone::Ctcss(1230),
+                send_tone: if mixes {
+                    Tone::Ctcss(1230)
+                } else {
+                    Tone::Dcs(754, false)
+                },
                 wide: true,
                 scan: true,
                 power: Power::High,
@@ -551,7 +564,7 @@ mod tests {
             };
             let third = Channel {
                 send: Some(other),
-                receive_tone: Tone::Ctcss(670),
+                receive_tone: if mixes { Tone::Ctcss(670) } else { Tone::None },
                 send_tone: Tone::Dcs(754, is_turned),
                 ..first.clone()
             };
@@ -607,9 +620,14 @@ mod tests {
                 let new = setting.values.iter().find(|v| Some(**v) != value).unwrap();
                 other.set_setting(setting, new).unwrap();
                 // Some get all of their memory written at once.
-                let whole = matches!(family.facts().speech, Speech::Seeded(_));
                 let facts = family.facts();
-                let rows = if whole { facts.size / facts.block } else { 1 };
+                let whole = matches!(facts.speech, Speech::Seeded(_) | Speech::Echoed(_));
+                let own: usize = facts.own.iter().map(|o| o.len()).sum();
+                let rows = if whole {
+                    (facts.size - own) / facts.block
+                } else {
+                    1
+                };
                 assert_eq!(before.rows_to(&other).len(), rows, "it must be written");
             }
         }

@@ -425,6 +425,7 @@ These are also programmed over their cable, without another program:
 | Wouxun KG-UV8D, KG-UV8D Plus, KG-UV8E, KG-UV8H, KG-UV9D Plus, KG-UV9K, KG-UV9PX, KG-UV9GX, KG-UV9G Pro, KG-935G, KG-935G Plus, KG-935H, KG-WV50, for cars KG-XS20G, KG-XS20G Plus, KG-XS20H, KG-UV980P, KG-1000G, KG-1000G Plus | 999 |
 | Wouxun KG-UV96G | 400 |
 | Wouxun KG-UVD1P, KG-UV2D, KG-UV3D, KG-UV6D, KG-UV6X, KG-805G, KG-816, KG-818 | 128 to 199 |
+| Yaesu FT-4XR, FT-4XE, FT-4VR, FT-65R, FT-65E, FT-25R | 200 |
 | Radioddity R2, Retevis RT24, RT24V, H777S | 6 to 16 |
 | Quansheng UV-K5, UV-K5 (8), UV-K5 (99), UV-K6, UV-K1, Retevis RA79, MaxTalker TK-6 | 200 |
 | Quansheng UV-K5 with the program F4HWN 4 | 200 |

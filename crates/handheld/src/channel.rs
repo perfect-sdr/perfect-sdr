@@ -196,7 +196,7 @@ impl Channel {
                 return Err(format!("The radio does not have the tone {tone}"));
             }
         }
-        Ok(())
+        family.layout().fits(self)
     }
 
     /// `None` if the place is empty or holds something that is no channel. The name is as long as it can be.

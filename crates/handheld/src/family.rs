@@ -7,7 +7,7 @@ use std::ops::Range;
 use crate::channel::{Channel, Tone};
 use crate::settings::Setting;
 use crate::{
-    bf888s, bft1, bft8, h777v4, jc8810, kguvd1p, program, r2, rh5pro, rt21, t18, tdh, uv5r,
+    bf888s, bft1, bft8, ft4, h777v4, jc8810, kguvd1p, program, r2, rh5pro, rt21, t18, tdh, uv5r,
     uv17pro, uv88, uvb5, uvk5, wouxun,
 };
 
@@ -99,6 +99,18 @@ families! {
     Rh5Pro => rh5pro::RH5_PRO,
     /// Baofeng UV-5RM Pro.
     Uv5rmPro => rh5pro::UV5RM_PRO,
+    /// Yaesu FT-4XR.
+    Ft4xr => ft4::FT4XR,
+    /// Yaesu FT-4XE.
+    Ft4xe => ft4::FT4XE,
+    /// Yaesu FT-4VR.
+    Ft4vr => ft4::FT4VR,
+    /// Yaesu FT-65R.
+    Ft65r => ft4::FT65R,
+    /// Yaesu FT-65E.
+    Ft65e => ft4::FT65E,
+    /// Yaesu FT-25R.
+    Ft25r => ft4::FT25R,
     /// Baofeng BF-F8HP Pro.
     BfF8hpPro => uv17pro::BFF8HP_PRO,
     /// Baofeng BF-K6.
@@ -391,6 +403,8 @@ pub(crate) enum Speech {
     Wouxun(wouxun::Frames),
     /// Mixed with a byte of the program's choice. With the other speed at which it may answer.
     Seeded(u32),
+    /// Over one wire, so that everything comes back. With how what it says about itself begins.
+    Echoed(&'static [u8]),
     Uv17Pro(uv17pro::Start),
     Words(program::Words),
 }
@@ -411,6 +425,10 @@ pub(crate) trait Layout: Sync {
     /// Whether single channels can be left out of the scan.
     fn can_skip(&self) -> bool {
         true
+    }
+    /// Whether it can have all of this together.
+    fn fits(&self, _: &Channel) -> Result<(), String> {
+        Ok(())
     }
     /// The letters of its names. Empty if there are all.
     fn alphabet(&self) -> &'static [u8] {
