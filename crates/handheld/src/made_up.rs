@@ -130,8 +130,21 @@ pub fn image_of(family: Family) -> Image {
         let mut ident = [&uv88::SAYS[..], &[uv88::NAME], &word[..]].concat();
         ident.resize(uv88::IDENT - 1, 0);
         ident.push(uv88::END);
+        if *word == uv88::CODED {
+            ident = [
+                &uv88::SAYS[..],
+                &[uv88::NAME],
+                &uv88::coded(&[&word[..], &[0; 27]].concat()),
+            ]
+            .concat();
+            ident.push(uv88::END);
+        }
         image = Image::empty(family, ident);
-        image.put(0x1160, &[0; 0x60]);
+        if *word == uv88::CODED {
+            image.put(0x1f00, &[0; 0x40]);
+        } else {
+            image.put(0x1160, &[0; 0x60]);
+        }
     }
     if let Speech::Seeded(_) = &family.facts().speech {
         let mut ident = b"BF-K6".to_vec();
@@ -742,6 +755,9 @@ fn serve_uv88(mut stream: TcpStream, state: &Mutex<State>, word: &[u8; 4]) -> st
     stream.set_nodelay(true)?;
     let lock = || state.lock().unwrap_or_else(|e| e.into_inner());
     let (mut is_known, mut does) = (false, None);
+    if word == uv88::CODED {
+        return serve_coded(stream, state, word);
+    }
     loop {
         let mut head = [0; 5];
         stream.read_exact(&mut head)?;
@@ -788,6 +804,58 @@ fn serve_uv88(mut stream: TcpStream, state: &Mutex<State>, word: &[u8; 4]) -> st
                 match taken {
                     Take::Keeps => stream.write_all(&agrees)?,
                     Take::Refuses => stream.write_all(&[0xfe; 7])?,
+                    Take::GoesSilent => (is_known, does) = (false, None),
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// A Retevis RA89R, which says the same with every byte moved.
+fn serve_coded(mut stream: TcpStream, state: &Mutex<State>, word: &[u8; 4]) -> std::io::Result<()> {
+    let lock = || state.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut is_known, mut does) = (false, None);
+    let answer = |about: u8, said: &[u8]| {
+        [&uv88::SAYS[..], &[about], &uv88::coded(said), &[uv88::END]].concat()
+    };
+    loop {
+        let mut frame = Vec::new();
+        while frame.last() != Some(&uv88::END) {
+            let mut byte = [0];
+            stream.read_exact(&mut byte)?;
+            frame.push(byte[0]);
+        }
+        assert_eq!(frame[..4], uv88::ASKS[..], "a frame");
+        let about = frame[4];
+        let said = uv88::plain(&frame[5..frame.len() - 1]);
+        if lock().fault == Some(Fault::Off) {
+            continue;
+        }
+        let at = || usize::from(said[2]) << 8 | usize::from(said[3]);
+        let count = || usize::from(said[4]) << 8 | usize::from(said[5]);
+        match about {
+            uv88::WHO if said.starts_with(word) && does.is_none() => {
+                is_known = true;
+                stream.write_all(lock().image.ident())?;
+            }
+            to @ (uv88::READS | uv88::WRITES) if is_known => {
+                (is_known, does) = (false, Some(to));
+                stream.write_all(&answer(uv88::AGREES, &[0, 0]))?;
+            }
+            uv88::STOPS => (is_known, does) = (false, None),
+            uv88::GIVE if does == Some(uv88::READS) => {
+                let piece = lock().image.bytes(at()..at() + count()).to_vec();
+                let mut all = [&said[..6], &piece].concat();
+                all.push(uv88::check(&all));
+                stream.write_all(&answer(uv88::PIECE, &all))?;
+            }
+            uv88::PIECE if does == Some(uv88::WRITES) => {
+                assert_eq!(program::sum(&said), 0);
+                let taken = take_row(&mut lock(), at(), &said[6..6 + count()]);
+                match taken {
+                    Take::Keeps => stream.write_all(&answer(uv88::AGREES, &[0, 0]))?,
+                    Take::Refuses => stream.write_all(&answer(uv88::AGREES, &[1, 0]))?,
                     Take::GoesSilent => (is_known, does) = (false, None),
                 }
             }

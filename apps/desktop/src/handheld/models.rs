@@ -252,6 +252,7 @@ const PROGRAMMED: &[(Family, &[&str])] = &[
     (Family::ThUv88, &["TYT TH-UV88", "Retevis RT85"]),
     (Family::ThUv98, &["TYT TH-UV98"]),
     (Family::Ra89, &["Retevis RA89"]),
+    (Family::Ra89r, &["Retevis RA89R"]),
     (Family::P2, &["Retevis P2", "Retevis P62"]),
     (Family::Qrz1, &["Explorer QRZ-1"]),
     (
@@ -572,6 +573,7 @@ const MODELS: &[(Look, &[&str])] = &[
             "Abbree AR-F5",
             "TYT TH-UV98",
             "Retevis RA89",
+            "Retevis RA89R",
             "Explorer QRZ-1",
         ],
     ),

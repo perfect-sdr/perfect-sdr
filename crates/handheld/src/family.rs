@@ -467,6 +467,8 @@ families! {
     Gs5b => jc8810::GS5B,
     /// TYT TH-UV88 and Retevis RT85.
     ThUv88 => uv88::UV88,
+    /// Retevis RA89R.
+    Ra89r => uv88::RA89R,
     /// TYT TH-UV98.
     ThUv98 => uv88::UV98,
     /// Retevis RA89.
