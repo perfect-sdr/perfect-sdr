@@ -98,6 +98,7 @@ mod rb15;
 mod rh5pro;
 mod rt1;
 mod rt21;
+mod rt87;
 mod settings;
 mod t18;
 mod table;

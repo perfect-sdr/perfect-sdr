@@ -471,7 +471,7 @@ These are also programmed over their cable, without another program:
 | For cars: Leixen VV-898, VV-898S, VV-898E, LUITON LT-898UV, Jetstream JT270M, JT270MH | 198 to 199 |
 | Retevis RB15, RB615 | 99 |
 | Retevis RT1, RT26 | 16 |
-| Retevis RT23 | 128 |
+| Retevis RT23, RT87 | 128 |
 | Radioddity R2, Retevis RT24 (also the newer one that charges over USB-C), RT24V, H777S | 6 to 16 |
 | TYT TH-UVF8F, TH-UVF8D, TH-UVF1, Rugged RH5R-V2 | 128 |
 | Quansheng UV-K5, UV-K5 (8), UV-K5 (99), UV-K6, UV-K1, Retevis RA79, MaxTalker TK-6 | 200 |

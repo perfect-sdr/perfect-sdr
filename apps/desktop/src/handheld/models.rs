@@ -245,6 +245,7 @@ const PROGRAMMED: &[(Family, &[&str])] = &[
     (Family::Rt1, &["Retevis RT1"]),
     (Family::Rt23, &["Retevis RT23"]),
     (Family::Rt26, &["Retevis RT26"]),
+    (Family::Rt87, &["Retevis RT87"]),
     (Family::Rt21v, &["Retevis RT21V"]),
     (Family::Rt29, &["Retevis RT29 (70 cm)"]),
     (Family::Rt29v, &["Retevis RT29 (2 m)"]),
@@ -1143,6 +1144,7 @@ const MODELS: &[(Look, &[&str])] = &[
             "Retevis RT1",
             "Retevis RT23",
             "Retevis RT26",
+            "Retevis RT87",
         ],
     ),
     (
