@@ -179,6 +179,18 @@ families! {
     Vx7 => vx7::VX7,
     /// Yaesu VX-5.
     Vx5 => vx7::VX5,
+    /// Yaesu FT-70D.
+    Ft70d => vx8::FT70D,
+    /// Yaesu FT-1D.
+    Ft1d => vx8::FT1D,
+    /// Yaesu FT2D.
+    Ft2d => vx8::FT2D,
+    /// Yaesu FT2D with the later program.
+    Ft2dLater => vx8::FT2D_LATER,
+    /// Yaesu FT3D.
+    Ft3d => vx8::FT3D,
+    /// Yaesu FT5D.
+    Ft5d => vx8::FT5D,
     /// Kenwood TM-D710.
     TmD710 => kenwood::TMD710,
     /// Kenwood TM-V71.
