@@ -79,6 +79,7 @@ mod ft8100;
 mod ft8800;
 mod ft90;
 mod h777v4;
+mod ha1;
 mod hguv98;
 mod icold;
 mod icom;

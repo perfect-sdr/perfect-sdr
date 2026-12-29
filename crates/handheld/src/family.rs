@@ -10,11 +10,11 @@ use crate::yaesu::Hand;
 use crate::{
     alinco, at778, at5888, at5888iii, bcm220, bf888s, bft1, bft8, bj9900, btech, d9000, djg7,
     dr735, fd268, ft4, ft50, ft90, ft1500, ft2800, ft2900, ft7100, ft8000, ft8100, ft8800, h777v4,
-    hguv98, icold, icom, jc8810, kenwood, kenwood_old, kguv920, kguvd1p, kyd, leixen, lt725, m6,
-    ma1, program, puxing, px888k, r2, rb15, rh5pro, rt1, rt21, rt87, rt98, t18, tdh, tdm11, tdq8a,
-    termn, tguv2p, th9800, thd74, thk20, thuv3r, tk11, tk270, tk280, tk760g, tk3140, tk8102, uv3r,
-    uv5r, uv17, uv17pro, uv50x3, uv58plus, uv88, uv5118, uv8000, uvb5, uvf8d, uvk5, v6, v8plus, vx,
-    vx1, vx7, vx8, vx150, wouxun, x3plus, yaesu,
+    ha1, hguv98, icold, icom, jc8810, kenwood, kenwood_old, kguv920, kguvd1p, kyd, leixen, lt725,
+    m6, ma1, program, puxing, px888k, r2, rb15, rh5pro, rt1, rt21, rt87, rt98, t18, tdh, tdm11,
+    tdq8a, termn, tguv2p, th9800, thd74, thk20, thuv3r, tk11, tk270, tk280, tk760g, tk3140, tk8102,
+    uv3r, uv5r, uv17, uv17pro, uv50x3, uv58plus, uv88, uv5118, uv8000, uvb5, uvf8d, uvk5, v6,
+    v8plus, vx, vx1, vx7, vx8, vx150, wouxun, x3plus, yaesu,
 };
 
 /// Makes the list of families, each with the place where its facts are.
@@ -769,6 +769,10 @@ families! {
     Rt24V2 => r2::RT24_V2,
     /// Retevis RB17P.
     Rb17p => r2::RB17P,
+    /// Retevis HA1UV.
+    Ha1uv => ha1::HA1UV,
+    /// Retevis HA2, also sold as Ailunce HA2.
+    Ha2 => ha1::HA2,
     /// TYT TH-UVF8F.
     ThUvf8f => r2::UVF8F,
     /// Rugged RH5R-V2.
@@ -883,6 +887,8 @@ pub(crate) enum Speech {
     Framed(&'static leixen::Hello),
     /// Asked 16 bytes at a time, in a memory with gaps.
     Paged,
+    /// Asked for one part of its memory after the other, in packets with a sum. Retevis HA1UV and HA2.
+    Parted(&'static ha1::Kind),
     /// Lines between a 2 and a 3, rows with a sum.
     Bracketed,
     /// 16 bytes at a time with a sum, and it is told before rows come.

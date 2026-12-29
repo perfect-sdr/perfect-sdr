@@ -12,7 +12,7 @@ use crate::family::{Family, Speech};
 use crate::image::Image;
 use crate::program::{Hears, Words, YES};
 use crate::{
-    alinco, at778, at5888, bcm220, bj9900, btech, d9000, dr735, ft4, ft2800, icom, kenwood,
+    alinco, at778, at5888, bcm220, bj9900, btech, d9000, dr735, ft4, ft2800, ha1, icom, kenwood,
     kenwood_old, leixen, lt725, m6, program, rh5pro, th9800, thd74, thk20, tk11, tk280, tk3140,
     uv17, uv17pro, uv88, uvk5, v6, wouxun, yaesu,
 };
@@ -241,6 +241,12 @@ pub fn image_of(family: Family) -> Image {
     if let Speech::Paged = &family.facts().speech {
         image = Image::empty(family, v6::HELLO.to_vec());
     }
+    if let Speech::Parted(kind) = &family.facts().speech {
+        image = Image::empty(family, kind.said.to_vec());
+        ha1::emptied(kind, &mut image.memory);
+        add_channels(&mut image);
+        return image;
+    }
     if let Speech::Luiton(name) = &family.facts().speech {
         image = Image::empty(family, name.to_vec());
     }
@@ -428,6 +434,7 @@ impl MadeUp {
                     Speech::Asked(how) => serve_asked(stream, &shared, how),
                     Speech::Luiton(_) => serve_luiton(stream, &shared),
                     Speech::Paged => serve_paged(stream, &shared),
+                    Speech::Parted(kind) => serve_parted(stream, &shared, kind),
                     Speech::Bracketed => serve_bracketed(stream, &shared),
                     Speech::Unasked => serve_unasked(stream, &shared),
                     Speech::Rowwise => serve_rowwise(stream, &shared),
@@ -1324,6 +1331,66 @@ fn serve_paged(mut stream: TcpStream, state: &Mutex<State>) -> std::io::Result<(
             }
             _ => {}
         }
+    }
+}
+
+/// A Retevis HA1UV or HA2, which gives and takes one part of its memory after the other.
+fn serve_parted(
+    mut stream: TcpStream,
+    state: &Mutex<State>,
+    kind: &ha1::Kind,
+) -> std::io::Result<()> {
+    stream.set_nodelay(true)?;
+    let lock = || state.lock().unwrap_or_else(|e| e.into_inner());
+    let mut is_open = false;
+    loop {
+        let mut said = vec![0; ha1::BEGINS.len() + 2];
+        stream.read_exact(&mut said)?;
+        let rest = ha1::follows([said[said.len() - 2], said[said.len() - 1]]);
+        said.resize(said.len() + rest, 0);
+        stream.read_exact(&mut said[ha1::BEGINS.len() + 2..])?;
+        if !ha1::is_whole(&said) || lock().fault == Some(Fault::Off) {
+            continue;
+        }
+        let (number, does) = (said[14], said[15]);
+        let which = usize::from(said[16]) | usize::from(said[17]) << 8;
+        let brings = &said[ha1::HEAD..said.len() - 3];
+        let part = kind.parts.iter().find(|p| p.number == number);
+        let answer = match (number, does, part) {
+            (ha1::HELLO, _, _) => {
+                is_open = true;
+                let mut name = kind.said.to_vec();
+                name.resize(ha1::NAME_SENT, 0);
+                ha1::packet(ha1::HELLO, ha1::YES, 0, 1, &name)
+            }
+            (ha1::LEAVES, ..) => {
+                is_open = false;
+                continue;
+            }
+            (_, ha1::READS, Some(part)) if is_open => {
+                let wanted = usize::from(brings[0]) | usize::from(brings[1]) << 8;
+                let state = lock();
+                let has = state.image.bytes(part.place.clone());
+                let packets: Vec<&[u8]> = has.chunks(ha1::PACKET).collect();
+                let Some(packet) = packets.get(wanted) else {
+                    continue;
+                };
+                ha1::packet(number, ha1::READS, wanted, packets.len(), packet)
+            }
+            (_, ha1::WRITES, Some(part)) if is_open && part.is_written => {
+                let at = part.place.start + which * ha1::PACKET;
+                match take_row(&mut lock(), at, brings) {
+                    Take::Keeps => ha1::packet(number, ha1::YES, which, 1, &[]),
+                    Take::Refuses => ha1::packet(0xee, ha1::YES, which, 1, &[]),
+                    Take::GoesSilent => {
+                        is_open = false;
+                        continue;
+                    }
+                }
+            }
+            _ => continue,
+        };
+        stream.write_all(&answer)?;
     }
 }
 

@@ -17,6 +17,7 @@ use crate::channel::{Channel, Power};
 use crate::family::{Family, Named, Speech};
 use crate::fd268;
 use crate::ft7100;
+use crate::ha1;
 use crate::kyd;
 use crate::leixen;
 use crate::ma1;
@@ -411,6 +412,11 @@ impl Image {
         // Some radios have the same name but another memory.
         // Older programs kept more of the memory.
         let more = if variant.is_empty() { 0x800 } else { 0x40 };
+        // Files of one are longer than its memory, with nothing in what is too much.
+        let more = match named[..] {
+            [Family::Ha1uv] => ha1::MORE,
+            _ => more,
+        };
         [0x40, more]
             .iter()
             .flat_map(|rest| named.iter().map(move |f| (*f, *rest)))

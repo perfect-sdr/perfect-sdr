@@ -320,6 +320,8 @@ const PROGRAMMED: &[(Family, &[&str])] = &[
     (Family::Px888k, &["Puxing PX-888K"]),
     (Family::Uv50x3, &["BTECH UV-50X3"]),
     (Family::Rt98, &["Retevis RT98", "AnyTone AT-779UV"]),
+    (Family::Ha1uv, &["Retevis HA1UV"]),
+    (Family::Ha2, &["Retevis HA2", "Ailunce HA2"]),
     (
         Family::Uv58Plus,
         &["Ruyage UV58 Plus", "Radtel RT-890", "Iradio UV-5118 Plus"],
@@ -805,6 +807,9 @@ const MODELS: &[(Look, &[&str])] = &[
             "TIDRADIO TD-H6",
             "Retevis RA85",
             "Retevis RA685",
+            "Retevis HA1UV",
+            "Retevis HA2",
+            "Ailunce HA2",
             "Abbree AR-F5",
             "TYT TH-UV98",
             "Retevis RA89",
