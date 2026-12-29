@@ -509,6 +509,7 @@ impl Image {
             Family::Dj596,
             Family::Dj175,
             Family::Jt220m,
+            Family::Ip620,
         ]
         .into_iter();
         // Two have files of the same length. Only the later one keeps something at this place.
@@ -537,6 +538,7 @@ impl Image {
             Family::IcW32a => is_icom,
             Family::Px2r => !is_icom,
             Family::Px777 => puxing::is_px777(file),
+            Family::Ip620 => kyd::is_ip620(file),
             family => match &family.facts().speech {
                 Speech::Asked(how) => how.is_of(file),
                 _ => true,

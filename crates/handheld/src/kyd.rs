@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 //! KYD NC-630A: 16 channels without names for 70 cm. Plant-Tours sells it as MT-700.
+//! And the KYD IP-620 with 200 channels, which wants another first word.
 
 use crate::channel::Power;
 use crate::family::{Facts, Named, Speech};
@@ -54,4 +55,53 @@ pub(crate) const NC630A: Facts = Facts {
     also: &["MT-700"],
     name: Named::Nowhere,
     is_fixed: false,
+};
+
+/// Where the memory of the larger one says what it is.
+const MARK: std::ops::Range<usize> = 0x0f7e..0x0f80;
+
+/// Whether this is the memory of an IP-620.
+pub(crate) fn is_ip620(memory: &[u8]) -> bool {
+    memory.get(MARK) == Some(&[0x01, 0xe2])
+}
+
+/// The bits of a channel that mean nothing are set, and it is in the scan.
+const LARGER: Table = Table {
+    start: 0,
+    power: (13, 0, &[Power::Low, Power::Middle, Power::High]),
+    scan: Flag::Bit(13, 6, true),
+    fresh: &[
+        0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xf1, 0xf4, 0xff,
+        0xff,
+    ],
+    ..LAYOUT
+};
+
+/// It is built for one of several bands.
+pub(crate) const IP620: Facts = Facts {
+    model: "IP-620",
+    numbers: 1..201,
+    bands: &[
+        (136_000_000, 174_000_000),
+        (200_000_000, 260_000_000),
+        (300_000_000, 340_000_000),
+        (350_000_000, 390_000_000),
+        (400_000_000, 520_000_000),
+    ],
+    size: 0x2000,
+    read: &[0..0x2000],
+    // The names of the channels and how it is set.
+    own: &[0x0c80..0x2000],
+    piece: 0x40,
+    block: 0x10,
+    layout: &LARGER,
+    speech: Speech::Words(Words {
+        hello: &[b"iUHOUXUN\x02"],
+        names: &[b"\x06KG67\x01\x56\xf8"],
+        end: &[program::YES],
+        ..program::USUAL
+    }),
+    has_middle: true,
+    also: &[],
+    ..NC630A
 };

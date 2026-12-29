@@ -332,6 +332,8 @@ families! {
     M6 => m6::M6,
     /// KYD NC-630A and Plant-Tours MT-700.
     Nc630a => kyd::NC630A,
+    /// KYD IP-620.
+    Ip620 => kyd::IP620,
     /// Yaesu VX-150.
     Vx150 => vx150::VX150,
     /// Yaesu VX-170.
