@@ -23,6 +23,10 @@ trait Wire: Read + Write + Send {
     fn even(&mut self) -> std::io::Result<()> {
         Ok(())
     }
+    /// Two bits of rest after every byte, for what has bits.
+    fn pause(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
 }
 
 impl Wire for Patient {}
@@ -38,6 +42,12 @@ impl Wire for serial2::SerialPort {
     fn even(&mut self) -> std::io::Result<()> {
         let mut settings = self.get_configuration()?;
         settings.set_parity(serial2::Parity::Even);
+        self.set_configuration(&settings)
+    }
+
+    fn pause(&mut self) -> std::io::Result<()> {
+        let mut settings = self.get_configuration()?;
+        settings.set_stop_bits(serial2::StopBits::Two);
         self.set_configuration(&settings)
     }
 }
@@ -168,6 +178,12 @@ impl Port {
     pub fn even(&mut self) -> Result<(), String> {
         let set = self.wire.even();
         set.map_err(|e| format!("The cable cannot check its bytes as this radio does: {e}"))
+    }
+
+    /// Some radios want a longer pause after every byte.
+    pub fn pause(&mut self) -> Result<(), String> {
+        let set = self.wire.pause();
+        set.map_err(|e| format!("The cable cannot pause as this radio wants it: {e}"))
     }
 
     pub fn rest(&self, time: Duration) {

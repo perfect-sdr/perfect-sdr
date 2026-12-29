@@ -40,6 +40,7 @@ fn title(family: Family) -> &'static [u8] {
     match family {
         Family::UvB5 => b"KT511 Radio Program data v1.08",
         Family::Th350 | Family::Th350Us => b"TRI350 Radio Program data v1.08",
+        Family::TgUv2p => b"TG-UV2+ Radio Program Data v1.0",
         _ => b"",
     }
 }

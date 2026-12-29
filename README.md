@@ -470,13 +470,14 @@ These are also programmed over their cable, without another program:
 | Kenwood TH-K2AT, TH-K2A, TH-K2E, TH-K2ET, and for cars: TM-271A, TM-271E, TM-281A, TM-281E, TM-471A, TM-471E | 50 to 100 |
 | For cars: Leixen VV-898, VV-898S, VV-898E, LUITON LT-898UV, Jetstream JT270M, JT270MH | 198 to 199 |
 | Retevis RB15, RB615 | 99 |
-| Retevis RT1, RT26 | 16 |
+| Retevis RT1, RT26, Boblov X3Plus | 16 |
 | Retevis RT23, RT87 | 128 |
 | TDXone TD-Q8A, Boristone BR-3, Lanchonlh HG-UV98 | 128 |
 | Radioddity R2, Retevis RT24 (also the newer one that charges over USB-C), RT24V, H777S | 6 to 16 |
 | TYT TH-UVF8F, TH-UVF8D, TH-UVF1, Rugged RH5R-V2 | 128 |
 | Quansheng UV-K5, UV-K5 (8), UV-K5 (99), UV-K6, UV-K1, Retevis RA79, MaxTalker TK-6 | 200 |
 | Quansheng UV-K5 with the program F4HWN 4 | 200 |
+| Quansheng TG-UV2+ | 200 |
 | Quansheng UV-K1 and UV-K5 V3 with the program F4HWN 6.3 or 7.0, or Dondji | 1024 |
 | Baofeng UV-B5, UV-B6 | 99 |
 | Baofeng UV-3R | 99 |

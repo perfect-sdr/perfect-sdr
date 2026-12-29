@@ -106,6 +106,7 @@ mod t18;
 mod table;
 mod tdh;
 mod tdq8a;
+mod tguv2p;
 mod th9800;
 mod thd74;
 mod thk20;
@@ -127,6 +128,7 @@ mod vx150;
 mod vx7;
 mod vx8;
 mod wouxun;
+mod x3plus;
 mod yaesu;
 
 pub use channel::{CODES, Channel, Power, TONES, Tone};

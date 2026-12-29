@@ -62,6 +62,8 @@ pub(crate) struct Words {
     pub twice: bool,
     /// Whether every byte has one bit more that makes the number of its ones even.
     pub is_even: bool,
+    /// Whether it wants a pause of two bits after every byte.
+    pub has_two_stops: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -98,6 +100,7 @@ pub(crate) const USUAL: Words = Words {
     always: 0,
     twice: false,
     is_even: false,
+    has_two_stops: false,
 };
 
 impl Words {
@@ -235,6 +238,9 @@ impl Radio for Talk {
     fn greet(&mut self, port: &mut Port) -> Result<Vec<u8>, String> {
         if self.words.is_even {
             port.even()?;
+        }
+        if self.words.has_two_stops {
+            port.pause()?;
         }
         for hello in self.words.hello.iter().cycle().take(TRIES) {
             if let Some(name) = self.begin(port, hello)? {

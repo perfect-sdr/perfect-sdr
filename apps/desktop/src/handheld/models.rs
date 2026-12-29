@@ -250,6 +250,8 @@ const PROGRAMMED: &[(Family, &[&str])] = &[
     (Family::TdQ8a, &["TDXone TD-Q8A"]),
     (Family::Br3, &["Boristone BR-3"]),
     (Family::HgUv98, &["Lanchonlh HG-UV98"]),
+    (Family::X3Plus, &["Boblov X3Plus"]),
+    (Family::TgUv2p, &["Quansheng TG-UV2+"]),
     (Family::Rt21v, &["Retevis RT21V"]),
     (Family::Rt29, &["Retevis RT29 (70 cm)"]),
     (Family::Rt29v, &["Retevis RT29 (2 m)"]),
@@ -1152,6 +1154,8 @@ const MODELS: &[(Look, &[&str])] = &[
             "TDXone TD-Q8A",
             "Boristone BR-3",
             "Lanchonlh HG-UV98",
+            "Boblov X3Plus",
+            "Quansheng TG-UV2+",
         ],
     ),
     (
