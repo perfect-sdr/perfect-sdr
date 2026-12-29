@@ -1,7 +1,7 @@
 name: CI
 
 # Pull requests and pushes to main are only tested on Linux. Windows and macOS take longer, so they are tested for a new
-# version: by release-pr.yml for the pull request of the release bot, and by release.yml before anything is published.
+# version, by release.yml before anything is published. The pull request of the release bot is tested on Linux too.
 # Without a change to code only the format and the licenses are checked. Started by hand: everything.
 on:
   push:
