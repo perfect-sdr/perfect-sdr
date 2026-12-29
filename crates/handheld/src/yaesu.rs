@@ -44,6 +44,9 @@ pub(crate) enum Parts {
     Paced(&'static [usize]),
     /// Everything in one go, with nothing that says what it is. What takes it says this byte at the end.
     Whole(u8),
+    /// Everything in one go, and nothing is answered. It takes every byte alone, with a pause, over a cable that
+    /// gives back what is said, and a yes at the end.
+    Silent,
 }
 
 /// What a person does on a radio that cannot be asked.
@@ -536,7 +539,10 @@ pub(crate) const OTHER_BACK: &str =
 impl Copied {
     /// Whether most of what it takes goes without a yes.
     pub(crate) fn is_unanswered(&self) -> bool {
-        matches!(self.parts, Parts::Rest(..) | Parts::Apart(..))
+        matches!(
+            self.parts,
+            Parts::Rest(..) | Parts::Apart(..) | Parts::Silent
+        )
     }
 
     /// Whether a file has nothing that says what the radio is.
@@ -575,6 +581,7 @@ impl Copied {
                 ends.collect()
             }
             Parts::Whole(_) => vec![(size, true)],
+            Parts::Silent => vec![(size, false)],
             Parts::Framed => {
                 let ends = (0..size).step_by(crate::ft2800::BLOCK);
                 ends.map(|at| (at + crate::ft2800::BLOCK, true)).collect()
@@ -626,7 +633,11 @@ impl Talk {
             size: before + size + behind,
             pieces: how.pieces(size),
             // The cable of these has one wire.
-            echoes: matches!(how.parts, Parts::Each(_) | Parts::Numbered(_)).then_some(true),
+            echoes: matches!(
+                how.parts,
+                Parts::Each(_) | Parts::Numbered(_) | Parts::Silent
+            )
+            .then_some(true),
             memory: Vec::new(),
             wanted: Vec::new(),
             gone: 0,
@@ -694,6 +705,7 @@ impl Talk {
     fn hear_whole(&mut self, port: &mut Port) -> Result<Vec<u8>, String> {
         let end = Instant::now() + WAIT;
         let mut heard = Vec::new();
+        let model = self.how.model;
         while heard.len() < self.size {
             match port.byte(Duration::from_secs(1))? {
                 Some(byte) => heard.push(byte),
@@ -701,13 +713,42 @@ impl Talk {
                 None if Instant::now() >= end => return Err(NOTHING.into()),
                 None => {}
             }
+            // Two bytes that mean nothing can come first.
+            if heard.len() == model.len() + 2 && !heard.starts_with(model) {
+                heard.drain(..2);
+                if !heard.starts_with(model) {
+                    return Err(OTHER.into());
+                }
+            }
         }
-        if !crate::vx1::adds_up(&heard) {
+        let adds_up = match self.how.parts {
+            Parts::Silent => crate::ft8000::adds_up(&heard),
+            _ => crate::vx1::adds_up(&heard),
+        };
+        if !adds_up {
             return Err("What the radio sent did not arrive whole. Read it again".into());
         }
         self.memory = heard;
-        // Nothing in it says for sure what it is.
-        Ok(vec![0; HEAD])
+        // Beyond how it begins, nothing in it says for sure what it is.
+        let mut ident = model.to_vec();
+        ident.resize(HEAD, 0);
+        Ok(ident)
+    }
+
+    /// Gives everything byte by byte, each with a pause, and a yes at the end. The cable must give each one back.
+    fn give_silent(&self, port: &mut Port, all: &[u8]) -> Result<(), String> {
+        let pause = |port: &Port, long: bool| {
+            if !cfg!(test) {
+                port.rest(Duration::from_millis(if long { 150 } else { 10 }));
+            }
+        };
+        port.clear()?;
+        for (place, byte) in all.iter().enumerate() {
+            pause(port, place == 0);
+            self.say(port, &[*byte])?;
+        }
+        pause(port, true);
+        self.say(port, &[YES])
     }
 
     /// Gives everything in one go and waits for the byte that says it was taken.
@@ -786,7 +827,7 @@ impl Radio for Talk {
     fn greet(&mut self, port: &mut Port) -> Result<Vec<u8>, String> {
         let (before, behind) = self.how.around();
         *self = Self::new(self.how, self.size - before - behind);
-        if let Parts::Whole(_) = self.how.parts {
+        if let Parts::Whole(_) | Parts::Silent = self.how.parts {
             return self.hear_whole(port);
         }
         let (head, _) = self.piece_at(0);
@@ -838,7 +879,7 @@ impl Radio for Talk {
                 self.say(port, &[YES])?;
             }
         }
-        let is_whole = matches!(self.how.parts, Parts::Whole(_));
+        let is_whole = matches!(self.how.parts, Parts::Whole(_) | Parts::Silent);
         if self.memory.len() == self.size && !self.is_numbered() && !is_whole {
             let sum = self.memory[..self.size - 1].iter();
             let sum = sum.fold(0u8, |sum, b| sum.wrapping_add(*b));
@@ -875,6 +916,8 @@ impl Radio for Talk {
             let piece = &self.packed(self.gone, &self.wanted[self.gone..next]);
             if let Parts::Whole(taken) = self.how.parts {
                 self.give_whole(port, piece, taken)?;
+            } else if let Parts::Silent = self.how.parts {
+                self.give_silent(port, piece)?;
             } else if self.gone == 0 {
                 self.offer(port, piece)?;
             } else {

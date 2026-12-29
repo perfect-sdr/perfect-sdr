@@ -1535,10 +1535,14 @@ fn serve_copied(
     let lock = || state.lock().unwrap_or_else(|e| e.into_inner());
     let size = lock().image.family().facts().size;
     // What comes is given back, as the one wire does it.
+    let is_silent = matches!(how.parts, yaesu::Parts::Silent);
     let take = |count: usize, stream: &mut TcpStream| {
         let mut bytes = vec![0; count];
-        stream.read_exact(&mut bytes)?;
-        stream.write_all(&bytes)?;
+        // One is given every byte alone, and the next one only comes when the cable gave it back.
+        for part in bytes.chunks_mut(if is_silent { 1 } else { count.max(1) }) {
+            stream.read_exact(part)?;
+            stream.write_all(part)?;
+        }
         std::io::Result::Ok(bytes)
     };
     let pieces = how.pieces(size);
@@ -1607,6 +1611,10 @@ fn serve_copied(
             };
             match taken {
                 Take::Keeps if is_answered => stream.write_all(&[yes])?,
+                // One gets a yes at the end and says nothing to it.
+                Take::Keeps if is_silent => {
+                    take(1, &mut stream)?;
+                }
                 Take::Keeps => {}
                 Take::Refuses => {
                     stream.write_all(b"N")?;
