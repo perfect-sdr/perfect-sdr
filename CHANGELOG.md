@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.84.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.83.0...v0.84.0) (2026-12-29)
+
+
+### Features
+
+* **handheld:** program the newer Baofeng radios, the UV-82, BF-F8HP and UV-9R over their cable ([d0ed0fc](https://github.com/perfect-sdr/perfect-sdr/commit/d0ed0fcc49d7589506d8437f149e7df6fc285d95))
+* **handheld:** program the UV-K5, BF-888S, BF-T1 and UV-B5 over their cable ([30a4894](https://github.com/perfect-sdr/perfect-sdr/commit/30a4894a4900c2895b1743f192a44ec679a4a444))
+* **rig:** hear and send the sound of a (tr)uSDX over its USB cable ([11e1d0c](https://github.com/perfect-sdr/perfect-sdr/commit/11e1d0cf79b3e7efca3fcbe4ef6a3aee67278b34))
+
 ## [0.83.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.82.0...v0.83.0) (2026-12-29)
 
 
