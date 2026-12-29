@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.82.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.81.0...v0.82.0) (2026-12-29)
+
+
+### Features
+
+* **desktop:** add a guide to what to say and when a contact counts ([546469a](https://github.com/perfect-sdr/perfect-sdr/commit/546469a44e5f760686f2ef2e2b203eeb7cb50953))
+
 ## [0.81.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.80.1...v0.81.0) (2026-12-29)
 
 
