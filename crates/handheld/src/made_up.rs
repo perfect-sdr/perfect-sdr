@@ -11,7 +11,7 @@ use crate::channel::{Channel, Tone};
 use crate::family::{Family, Speech};
 use crate::image::Image;
 use crate::program::{Hears, Words, YES};
-use crate::{btech, ft4, icom, program, rh5pro, uv17pro, uv88, uvk5, wouxun};
+use crate::{at778, btech, ft4, icom, program, rh5pro, uv17pro, uv88, uvk5, wouxun};
 
 /// What goes wrong, once.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -157,6 +157,19 @@ pub fn image_of(family: Family) -> Image {
             family.layout().write(&mut image.memory, number, None);
         }
     }
+    if let Speech::Plain(names) = &family.facts().speech {
+        let (name, version) = names[0].split_once(' ').expect("both are there");
+        let mut ident = format!("I{name}").into_bytes();
+        ident.resize(8, 0);
+        ident.push(1);
+        ident.extend(version.bytes());
+        ident.resize(at778::IDENT - 1, 0);
+        image = Image::empty(family, ident);
+        image.put(at778::USED, &[0; 0x40]);
+        for number in family.numbers() {
+            family.layout().write(&mut image.memory, number, None);
+        }
+    }
     if let Speech::Icom(how) = &family.facts().speech {
         image = Image::empty(family, [&how.model[..], &[1, 0, 0, 0]].concat());
         image.memory.fill(0);
@@ -272,7 +285,8 @@ impl MadeUp {
                     Speech::Uv17Pro(start) => serve_uv17pro(stream, &shared, start),
                     Speech::Uv88(word) => serve_uv88(stream, &shared, word),
                     Speech::Seeded(_) => serve_seeded(stream, &shared),
-                    Speech::Echoed(_) => serve_echoed(stream, &shared),
+                    Speech::Echoed(_) => serve_echoed(stream, &shared, true),
+                    Speech::Plain(_) => serve_echoed(stream, &shared, false),
                     Speech::Icom(how) => serve_icom(stream, &shared, how),
                     Speech::Mobile(how) => serve_mobile(stream, &shared, how),
                     Speech::Wouxun(frames) => serve_wouxun(stream, &shared, frames),
@@ -598,7 +612,7 @@ fn serve_seeded(mut stream: TcpStream, state: &Mutex<State>) -> std::io::Result<
 }
 
 /// A Yaesu on a cable with one wire, which gives back everything that is said.
-fn serve_echoed(mut stream: TcpStream, state: &Mutex<State>) -> std::io::Result<()> {
+fn serve_echoed(mut stream: TcpStream, state: &Mutex<State>, echoes: bool) -> std::io::Result<()> {
     stream.set_nodelay(true)?;
     let lock = || state.lock().unwrap_or_else(|e| e.into_inner());
     let mut is_open = false;
@@ -606,7 +620,9 @@ fn serve_echoed(mut stream: TcpStream, state: &Mutex<State>) -> std::io::Result<
     loop {
         let mut byte = [0];
         stream.read_exact(&mut byte)?;
-        stream.write_all(&byte)?;
+        if echoes {
+            stream.write_all(&byte)?;
+        }
         heard.push(byte[0]);
         if lock().fault == Some(Fault::Off) {
             heard.clear();
@@ -625,7 +641,13 @@ fn serve_echoed(mut stream: TcpStream, state: &Mutex<State>) -> std::io::Result<
             stream.write_all(&[&ident[..], &[ft4::YES]].concat())?;
         } else if heard[0] == ft4::READS && heard.len() == 4 {
             let at = usize::from(heard[1]) << 8 | usize::from(heard[2]);
-            let piece = lock().image.bytes(at..at + usize::from(heard[3])).to_vec();
+            let count = usize::from(heard[3]);
+            let size = lock().image.family().facts().size;
+            // Behind the memory there is more, which nobody keeps.
+            let piece = match at + count <= size {
+                true => lock().image.bytes(at..at + count).to_vec(),
+                false => vec![0; count],
+            };
             let body = [&heard[1..], &piece[..]].concat();
             let answer = [&[ft4::WRITES], &body[..], &[ft4::sum(&body), ft4::YES]].concat();
             stream.write_all(&answer)?;

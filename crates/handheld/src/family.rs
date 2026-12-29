@@ -7,8 +7,8 @@ use std::ops::Range;
 use crate::channel::{Channel, Tone};
 use crate::settings::Setting;
 use crate::{
-    bf888s, bft1, bft8, btech, ft4, h777v4, icom, jc8810, kguvd1p, program, r2, rh5pro, rt21, t18,
-    tdh, uv5r, uv17pro, uv88, uvb5, uvk5, wouxun,
+    at778, bf888s, bft1, bft8, btech, ft4, h777v4, icom, jc8810, kguvd1p, program, r2, rh5pro,
+    rt21, t18, tdh, uv5r, uv17pro, uv88, uvb5, uvk5, wouxun,
 };
 
 /// Makes the list of families, each with the place where its facts are.
@@ -151,6 +151,22 @@ families! {
     KtWp12 => btech::KTWP12,
     /// QYT KT-5000.
     Kt5000 => btech::KT5000,
+    /// AnyTone AT-778UV.
+    At778uv => at778::AT778UV,
+    /// Retevis RT95.
+    Rt95 => at778::RT95,
+    /// CRT Micron UV.
+    MicronUv => at778::MICRON_UV,
+    /// Midland DBR2500.
+    Dbr2500 => at778::DBR2500,
+    /// Yedro YC-M04VUS.
+    YcM04vus => at778::YCM04VUS,
+    /// AnyTone AT-778UV that can send when someone speaks.
+    At778uvVox => at778::AT778UV_VOX,
+    /// Retevis RT95 that can send when someone speaks.
+    Rt95Vox => at778::RT95_VOX,
+    /// CRT Micron UV V2.
+    MicronUvV2 => at778::MICRON_UV_V2,
     /// Baofeng BF-F8HP Pro.
     BfF8hpPro => uv17pro::BFF8HP_PRO,
     /// Baofeng BF-K6.
@@ -445,6 +461,8 @@ pub(crate) enum Speech {
     Seeded(u32),
     /// Over one wire, so that everything comes back. With how what it says about itself begins.
     Echoed(&'static [u8]),
+    /// Like those over one wire, with what it may say that it is and its version.
+    Plain(&'static [&'static str]),
     /// For the car, with the word that begins and what it may answer.
     Mobile(&'static btech::Mobile),
     /// Gives and takes its whole memory in one go.

@@ -213,7 +213,7 @@ impl Image {
         let differs = |a: &usize| self.row(*a) != other.row(*a);
         match facts.speech {
             // These want everything, as their maker writes it.
-            Speech::Seeded(_) | Speech::Echoed(_) | Speech::Icom(_)
+            Speech::Seeded(_) | Speech::Echoed(_) | Speech::Plain(_) | Speech::Icom(_)
                 if rows.clone().any(|a| differs(&a)) =>
             {
                 rows.collect()
@@ -657,7 +657,7 @@ mod tests {
                 let facts = family.facts();
                 let whole = matches!(
                     facts.speech,
-                    Speech::Seeded(_) | Speech::Echoed(_) | Speech::Icom(_)
+                    Speech::Seeded(_) | Speech::Echoed(_) | Speech::Plain(_) | Speech::Icom(_)
                 );
                 let own: usize = facts.own.iter().map(|o| o.len()).sum();
                 let rows = if whole {

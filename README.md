@@ -428,6 +428,7 @@ These are also programmed over their cable, without another program:
 | Yaesu FT-4XR, FT-4XE, FT-4VR, FT-65R, FT-65E, FT-25R | 200 |
 | Icom IC-V80, IC-V80E, IC-V86, IC-V82, IC-U82, IC-T10, IC-T70A, IC-T70E | 200 to 300 |
 | For cars: BTECH UV-2501, UV-2501+220, UV-5001, UV-25X2, UV-25X4, UV-50X2, QYT KT8900, KT8900R, KT8900D, KT7900D, KT5800, KT980 Plus, KT-UV980, KT-WP12, KT-5000, WACCOM MINI-8900, Juentai JT-6188 Mini and Plus, Sainsonic GT-890, Zastone MP-300, Luiton LT-588UV, Jetstream JT2705M, Surecom S-KT8900D, Radioddity QB25, Anysecu WP-9900, and the handheld QYT KT-8R | 200 |
+| For cars: AnyTone AT-778UV, Retevis RT95, CRT Micron UV, Midland DBR2500, Yedro YC-M04VUS | 200 |
 | Radioddity R2, Retevis RT24, RT24V, H777S | 6 to 16 |
 | Quansheng UV-K5, UV-K5 (8), UV-K5 (99), UV-K6, UV-K1, Retevis RA79, MaxTalker TK-6 | 200 |
 | Quansheng UV-K5 with the program F4HWN 4 | 200 |

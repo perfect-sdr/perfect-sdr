@@ -503,6 +503,7 @@ fn programs_radios_of_other_families(cx: &mut TestAppContext) {
         ("Yaesu FT-65E", Family::Ft65e, 200),
         ("Icom IC-T70A", Family::IcT70, 299),
         ("QYT KT8900D", Family::Kt8900d, 199),
+        ("Retevis RT95 VOX", Family::Rt95Vox, 200),
         ("Radtel RT-470", Family::Rt470, 256),
         ("TYT TH-UV88", Family::ThUv88, 200),
         ("Wouxun KG-UV9D Plus", Family::KgUv9d, 999),
