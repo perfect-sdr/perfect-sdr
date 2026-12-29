@@ -88,8 +88,9 @@ pub enum Item {
 /// Label of a button and what it does.
 pub type Deed = (&'static str, fn(&mut Station));
 
-pub const PAGES: [&str; 30] = [
+pub const PAGES: [&str; 31] = [
     "Station",
+    words::CHOICE,
     modules::PAGE,
     "Radios",
     crate::remote::PAGE,
@@ -230,10 +231,10 @@ fn all_items(page: &str, way: &str) -> Vec<(&'static str, Item)> {
             (crate::sounds::ERROR, Options),
             (crate::sounds::VOLUME, Slide(Slider::Sounds)),
         ],
+        words::CHOICE => vec![(words::LIST, Own(Station::language_list))],
         "Display" => vec![
             ("Look", Heading),
             ("Theme", Options),
-            (words::CHOICE, Options),
             (crate::windows::START_FULL, Check),
             (crate::units::DISTANCES, Options),
             ("Spectrum", Heading),
@@ -1018,7 +1019,7 @@ dim(crate::phone::KINDS)
             ("Help", _) => {
                 "With info buttons, a small i beside every control explains what it does."
             }
-            ("Display" | "Keyboard" | waterfall::PAGE | clock_check::PAGE, _) => "",
+            ("Display" | words::CHOICE | "Keyboard" | waterfall::PAGE | clock_check::PAGE, _) => "",
             (crate::knobs::PAGE, _) => crate::knobs::NOTE,
             (crate::lock::PAGE, _) => {
                 "The lock keeps others from using the window. It does not protect the files on this device."

@@ -20,8 +20,10 @@ use std::sync::OnceLock;
 
 use gpui::SharedString;
 
-/// The name of the choice in the settings.
+/// The name of the choice, and of its page in the settings.
 pub const CHOICE: &str = "Language";
+/// What stands above the choice on that page.
+pub const LIST: &str = "Language of the app";
 /// Goes along with the system.
 pub const SYSTEM: &str = "Like this device";
 /// What can be chosen. Every language is called what its speakers call it.
@@ -35,6 +37,15 @@ pub enum Language {
 }
 
 impl Language {
+    /// What its speakers call it. It is shown as it is, so that somebody finds it who reads nothing else on the screen.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::English => "English",
+            Self::German => "Deutsch",
+            Self::Turkish => "Türkçe",
+        }
+    }
+
     /// What was chosen in the settings.
     pub fn chosen(name: &str) -> Self {
         match name {
@@ -55,7 +66,7 @@ impl Language {
         }
     }
 
-    fn of_system() -> Self {
+    pub fn of_system() -> Self {
         static SYSTEM: OnceLock<Language> = OnceLock::new();
         *SYSTEM.get_or_init(|| match system_locale() {
             // Tests read the English texts, wherever they run.

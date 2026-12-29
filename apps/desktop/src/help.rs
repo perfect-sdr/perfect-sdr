@@ -974,6 +974,11 @@ const TEXTS: &[(&str, &str)] = &[
          What you wrote yourself, callsigns and the answers to other programs stay as they are.",
     ),
     (
+        crate::words::LIST,
+        "The language of the app. Like this device uses that of the system, or English if the app does not speak it. \
+         What you wrote yourself, callsigns and the answers to other programs stay as they are.",
+    ),
+    (
         "Distances",
         "Whether distances over the ground are shown in kilometres or in miles. Files and other programs always get km.",
     ),

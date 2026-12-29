@@ -4682,6 +4682,7 @@
 "Lakshadweep Islands" = "Lakkadiven"
 "Land" = "Land"
 "Language" = "Sprache"
+"Language of the app" = "Sprache der App"
 "Lao" = "Laotisch"
 "Large text" = "Großer Text"
 "Larger map" = "Größere Karte"

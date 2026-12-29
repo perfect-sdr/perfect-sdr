@@ -4683,6 +4683,7 @@
 "Lakshadweep Islands" = "Lakshadweep Adaları"
 "Land" = "Kara"
 "Language" = "Dil"
+"Language of the app" = "Uygulamanın dili"
 "Lao" = "Laoca"
 "Large text" = "Büyük metin"
 "Larger map" = "Daha büyük harita"

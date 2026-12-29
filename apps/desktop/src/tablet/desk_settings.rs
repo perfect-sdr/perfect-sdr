@@ -477,7 +477,7 @@ impl Station {
                                 .text_color(rgb(hue().text_strong))
                         })
                         .when(!on, |d| d.hover(|d| d.bg(clear(hue().button, 0x80))))
-                        .child(div().flex_none().child(name))
+                        .child(div().flex_none().child(Self::page_label(name)))
                         .child(
                             div()
                                 .flex_1()

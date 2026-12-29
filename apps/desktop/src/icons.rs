@@ -7,6 +7,10 @@ use std::borrow::Cow;
 use gpui::{AssetSource, Result, SharedString};
 
 const ICONS: &[(&str, &str)] = &[
+    (
+        "globe",
+        "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M3 12h18M12 3c-3.4 3-3.4 15 0 18M12 3c3.4 3 3.4 15 0 18",
+    ),
     ("own", "M10 5H5v14h14v-5M14 4h6v6M20 4l-9 9"),
     (
         "net",

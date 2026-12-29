@@ -31,7 +31,7 @@ impl Running {
 
     /// Presses Tab until this has the focus.
     #[track_caller]
-    fn tab_to(&mut self, name: &str) -> Node {
+    pub(super) fn tab_to(&mut self, name: &str) -> Node {
         let mut seen = Vec::new();
         for _ in 0..400 {
             self.tap("tab");

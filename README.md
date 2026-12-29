@@ -227,7 +227,7 @@ that make up their signals, to look around without a radio. `--mute` starts with
 
 ### First start
 
-The app begins with a short setup, and every page of it can be skipped:
+The app begins with a short setup, and every page of it can be skipped. The first page has the language of the app, and then come:
 
 1. **Your station**: callsign, name and grid locator. The app finds the locator from your address or a click on the map.
 2. **Modules**: what the menu shows. Choose ready groups such as Make contacts, Satellites or Just listen, or switch single modules.
@@ -938,8 +938,8 @@ your own while the app shows every change as soon as you save it: see [themes/RE
 
 ### Languages
 
-The app speaks English, German and Turkish. It takes the language of the device, and English where it does not know that one. Settings,
-Appearance, Language chooses another at once. Contacts, comments, addresses and decoded texts stay as they were written, and the search
+The app speaks English, German and Turkish. It takes the language of the device, and English where it does not know that one. The first
+page of the setup and Settings, Language choose another at once. Contacts, comments, addresses and decoded texts stay as they were written, and the search
 finds a function by its English name too. Other programs always speak English with the app. How to correct a translation or add a
 language is in [CONTRIBUTING.md](CONTRIBUTING.md#translations).
 
@@ -1022,7 +1022,7 @@ The microphone can only be switched on by hand, in the app.
 | Reach every button without a mouse | Tab and Shift+Tab, then Space or Enter; see [Keyboard and screen readers](#keyboard-and-screen-readers) |
 | Make room for the waterfall | Receiver, Transmit and Log at the upper right of the Listen screen open and close the parts beside it |
 | Record how you would sound | Ctrl+Enter (Cmd+Enter on a Mac) on the Listen screen, also while you type a contact. Again or Escape stops |
-| Change the language | Settings, Appearance: Language |
+| Change the language | Settings, Language |
 | Explain a control | Settings, Help, Show info buttons |
 | See the version | Settings, About, or `perfect-sdr --version` |
 | Update the app | The button in the menu when there is a new version, or Settings, About |

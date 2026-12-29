@@ -188,6 +188,7 @@ impl Station {
             .pb(px(if low { 18.0 } else { 44.0 }))
             .gap(px(if low { 8.0 } else { 14.0 }))
             .bg(shade)
+            .child(self.language_row(cx))
             .child(
                 bold("Your station starts here")
                     .text_size(px(title))

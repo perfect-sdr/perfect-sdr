@@ -8,7 +8,7 @@ use super::kit::*;
 use super::{Page, Sheet};
 use crate::station::*;
 use crate::theme::*;
-use crate::words::prelude::*;
+use crate::words::{self, Language, prelude::*, raw};
 
 /// The groups of the settings, with the page behind each line.
 pub const SETTINGS: [(&str, &[(&str, &str)]); 4] = [
@@ -16,6 +16,7 @@ pub const SETTINGS: [(&str, &[(&str, &str)]); 4] = [
         "You",
         &[
             ("Callsign and place", "Station"),
+            (words::CHOICE, words::CHOICE),
             ("Sync and backup", "Sync"),
             ("Online logs", "Online logs"),
             ("Callbook and countries", crate::lookup::PAGE),
@@ -208,6 +209,18 @@ impl Station {
         self.rolls("tools", title, content, cx)
     }
 
+    /// A line in the list of the settings. The one for the language has its English name too, for somebody who cannot read
+    /// the others.
+    pub fn page_label(name: &'static str) -> gpui::SharedString {
+        match name {
+            words::CHOICE if words::language() != Language::English => {
+                raw(format!("{} ({name})", words::t(name)))
+            }
+            _ => name.into(),
+        }
+    }
+
+    /// What a page of the settings is set to.
     pub fn setting_value(&self, page: &str) -> String {
         match page {
             "Station" => {
@@ -215,6 +228,7 @@ impl Station {
                 let parts: Vec<_> = parts.into_iter().filter(|p| !p.is_empty()).collect();
                 parts.join(", ")
             }
+            words::CHOICE => words::language().name().into(),
             "Sync" => self.sync_short().0,
             crate::cluster::ways::PAGE => self.alarm_count(),
             "Online logs" => self.online_short(),
@@ -269,7 +283,7 @@ impl Station {
                 let page = *page;
                 content.push(
                     entry(*name)
-                        .child(div().flex_none().child(*name))
+                        .child(div().flex_none().child(Self::page_label(name)))
                         .child(div().flex_1())
                         .child(more(self.setting_value(page)))
                         .on_click(Self::act(cx, move |s| s.open_settings(page)))

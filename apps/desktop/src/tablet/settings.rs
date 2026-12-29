@@ -10,7 +10,7 @@ use crate::phone::tools::SETTINGS;
 use crate::phone::{NEW, PORT, shown_address};
 use crate::shared::Shared;
 use crate::shared::aims::Aim;
-use crate::words::{self, prelude::*, raw};
+use crate::words::{prelude::*, raw};
 use crate::{config, shared, sound_card, themes, usb};
 use perfect_sdr_engine::is_remote;
 
@@ -51,9 +51,9 @@ impl Station {
                                 .truncate()
                                 .child(match (page, narrow) {
                                     // The narrow list has no room for more.
-                                    ("Radios", true) => "Radios",
-                                    ("Radios", false) => "Radios and correction",
-                                    _ => name,
+                                    ("Radios", true) => "Radios".into(),
+                                    ("Radios", false) => "Radios and correction".into(),
+                                    _ => Self::page_label(name),
                                 }),
                         )
                         .child(dim(format!("{value} {MORE}")).flex_none())
@@ -748,9 +748,6 @@ impl Station {
                 )
                 .into_any_element(),
             cards.into_any_element(),
-            self.option_row(words::CHOICE, words::CHOICE, cx)
-                .pt(px(tight(8.0)))
-                .into_any_element(),
             above("Signal").pt(px(tight(12.0))).into_any_element(),
             self.option_chips("Signal display", cx).into_any_element(),
             above("Waterfall").pt(px(tight(8.0))).into_any_element(),

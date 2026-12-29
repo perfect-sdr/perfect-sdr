@@ -7,9 +7,10 @@ use serde_json::{Value, json};
 
 use super::{Device, Running};
 use crate::modules::{GROUPS, MODULES, PAGE};
-use crate::station::Screen;
+use crate::station::{Screen, Station};
 use crate::tablet::beside;
 use crate::welcome::Step;
+use crate::words;
 
 fn type_text(app: &mut Running, text: &str) {
     app.call("input", json!({"action": "type", "text": text}));
@@ -174,4 +175,48 @@ fn other_programs_can_lead_through_it(cx: &mut TestAppContext) {
     page(&mut app, "open");
     app.call("show", json!({"screen": "Logbook"}));
     assert_eq!(page(&mut app, "state"), Value::Null);
+}
+
+/// Somebody who cannot read the language of the app finds their own, at the first start and later.
+#[gpui::test]
+fn the_language_is_chosen_at_the_start_and_in_the_settings(cx: &mut TestAppContext) {
+    let shows = |app: &mut Running, text: &str| {
+        let all = app.heard();
+        all.iter().any(|n| n.name == text || n.value == text)
+    };
+    for device in Device::ALL {
+        let mut app = Running::start_new(cx, device);
+        app.listen();
+        let names: Vec<_> = app.heard().into_iter().map(|n| n.name).collect();
+        for name in ["English", "Deutsch", "Türkçe"] {
+            assert!(names.iter().any(|n| n == name), "{device:?} {names:?}");
+        }
+        if device == Device::Computer {
+            app.tab_to("Türkçe");
+            app.tap("enter");
+        } else {
+            app.look(|s| s.set_option(words::CHOICE, "Türkçe"));
+        }
+        app.wait(0.2);
+        assert!(app.look(|s| s.welcome.is_open()));
+        assert!(shows(&mut app, &words::t("Your station starts here")));
+        assert_ne!(
+            words::t("Your station starts here"),
+            "Your station starts here"
+        );
+        app.look(|s| s.end_welcome());
+        let mut app = app.start_again(cx);
+        app.listen();
+        assert_eq!(words::language(), words::Language::Turkish);
+        app.look(|s| s.open_settings(words::CHOICE));
+        app.wait(0.2);
+        // English and German are not called İngilizce and Almanca.
+        for name in ["English", "Deutsch", "Türkçe"] {
+            assert!(shows(&mut app, name), "{device:?} {name}");
+        }
+        assert_eq!(
+            Station::page_label(words::CHOICE),
+            words::raw("Dil (Language)")
+        );
+    }
 }
