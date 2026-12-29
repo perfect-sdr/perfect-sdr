@@ -306,6 +306,10 @@ impl Image {
             about["model"] = "RT24".into();
             about["variant"] = "V2".into();
         }
+        // Other programs write this maker in capital letters.
+        if self.family == Family::Lt725uv {
+            about["vendor"] = "LUITON".into();
+        }
         // Other programs write the names of these without the line in them.
         if matches!(&facts.speech, Speech::Asked(how) if !how.is_long) {
             about["model"] = facts.model.replace('-', "").into();
@@ -442,6 +446,10 @@ impl Image {
             Speech::Leixen(how) => {
                 size(f) == file.len() && file.get(leixen::MODEL) == Some(&how.model[..])
             }
+            // Older files of these have the name behind the memory.
+            Speech::Luiton(name) => file
+                .get(size(f)..)
+                .is_some_and(|rest| rest.len() == 8 && rest.starts_with(name)),
             // Two of them say the same about themselves. One has a band less.
             Speech::Tyt(_) if **f == Family::Ma1 => size(f) == file.len() && ma1::is_one(file),
             Speech::Tyt(_) => {

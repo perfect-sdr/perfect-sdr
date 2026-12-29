@@ -12,8 +12,8 @@ use crate::family::{Family, Speech};
 use crate::image::Image;
 use crate::program::{Hears, Words, YES};
 use crate::{
-    alinco, at778, at5888, btech, ft4, ft2800, icom, kenwood, leixen, program, rh5pro, th9800,
-    uv17, uv17pro, uv88, uvk5, wouxun, yaesu,
+    alinco, at778, at5888, btech, ft4, ft2800, icom, kenwood, leixen, lt725, program, rh5pro,
+    th9800, uv17, uv17pro, uv88, uvk5, wouxun, yaesu,
 };
 
 /// What goes wrong, once.
@@ -227,6 +227,9 @@ pub fn image_of(family: Family) -> Image {
         image = Image::empty(family, how.said.as_bytes().to_vec());
         image.memory.fill(0);
     }
+    if let Speech::Luiton(name) = &family.facts().speech {
+        image = Image::empty(family, name.to_vec());
+    }
     if let Speech::Asked(how) = &family.facts().speech {
         image = Image::empty(family, how.word.to_vec());
         if how.is_long {
@@ -375,6 +378,7 @@ impl MadeUp {
                     Speech::Tyt(how) => serve_tyt(stream, &shared, how),
                     Speech::Lines(how) => serve_lines(stream, &shared, how),
                     Speech::Asked(how) => serve_asked(stream, &shared, how),
+                    Speech::Luiton(_) => serve_luiton(stream, &shared),
                     Speech::Mapped(how) => serve_mapped(stream, &shared, how),
                     Speech::Leixen(_) => serve_leixen(stream, &shared),
                     Speech::Wouxun(frames) => serve_wouxun(stream, &shared, frames),
@@ -1136,6 +1140,50 @@ fn serve_leixen(mut stream: TcpStream, state: &Mutex<State>) -> std::io::Result<
             leixen::END => {
                 is_open = false;
                 stream.write_all(&[0; 8])?;
+            }
+            _ => {}
+        }
+    }
+}
+
+/// A Luiton, which gives what is asked for with nothing around it.
+fn serve_luiton(mut stream: TcpStream, state: &Mutex<State>) -> std::io::Result<()> {
+    stream.set_nodelay(true)?;
+    let lock = || state.lock().unwrap_or_else(|e| e.into_inner());
+    let mut is_open = false;
+    loop {
+        let mut word = [0; 4];
+        stream.read_exact(&mut word)?;
+        let mut rest = [0; 4];
+        if &word != lt725::END {
+            stream.read_exact(&mut rest)?;
+        }
+        let at = usize::from(rest[0]) << 8 | usize::from(rest[1]);
+        let count = usize::from(rest[2]) << 8 | usize::from(rest[3]);
+        let is_off = lock().fault == Some(Fault::Off);
+        match &word {
+            lt725::END => is_open = false,
+            _ if [&word[..], &rest[..]].concat() == lt725::HELLO => {
+                is_open = !is_off;
+                if is_open {
+                    stream.write_all(&[lt725::YES])?;
+                }
+            }
+            lt725::READS if is_open && !is_off => {
+                let piece = lock().image.bytes(at..at + count).to_vec();
+                stream.write_all(&piece)?;
+            }
+            lt725::WRITES => {
+                let mut row = vec![0; count];
+                stream.read_exact(&mut row)?;
+                if !is_open || is_off {
+                    continue;
+                }
+                match take_row(&mut lock(), at, &row) {
+                    Take::Keeps => stream.write_all(&[lt725::YES])?,
+                    Take::Refuses => stream.write_all(&[0x15])?,
+                    Take::GoesSilent => is_open = false,
+                }
             }
             _ => {}
         }

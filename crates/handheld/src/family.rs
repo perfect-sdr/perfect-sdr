@@ -9,9 +9,9 @@ use crate::settings::Setting;
 use crate::yaesu::Hand;
 use crate::{
     alinco, at778, at5888, bf888s, bft1, bft8, btech, djg7, ft4, ft50, ft90, ft1500, ft2800,
-    ft2900, ft8100, ft8800, h777v4, icold, icom, jc8810, kenwood, kguvd1p, leixen, ma1, program,
-    puxing, r2, rb15, rh5pro, rt21, t18, tdh, th9800, thuv3r, uv3r, uv5r, uv17, uv17pro, uv88,
-    uv8000, uvb5, uvf8d, uvk5, vx, vx7, vx8, vx150, wouxun, yaesu,
+    ft2900, ft8100, ft8800, h777v4, icold, icom, jc8810, kenwood, kguvd1p, leixen, lt725, ma1,
+    program, puxing, r2, rb15, rh5pro, rt21, t18, tdh, th9800, thuv3r, uv3r, uv5r, uv17, uv17pro,
+    uv88, uv8000, uvb5, uvf8d, uvk5, vx, vx7, vx8, vx150, wouxun, yaesu,
 };
 
 /// Makes the list of families, each with the place where its facts are.
@@ -318,6 +318,12 @@ families! {
     DjG7eg => djg7::DJG7EG,
     /// Alinco DJ-G7T.
     DjG7t => djg7::DJG7T,
+    /// Luiton LT-725UV.
+    Lt725uv => lt725::LT725UV,
+    /// Baojie BJ-218, also sold by Zastone and Hesenate.
+    Bj218 => lt725::BJ218,
+    /// Baojie BJ-318.
+    Bj318 => lt725::BJ318,
     /// Yaesu VX-150.
     Vx150 => vx150::VX150,
     /// Yaesu VX-170.
@@ -696,6 +702,8 @@ pub(crate) enum Speech {
     Mapped(&'static uv17::Map),
     /// Asked for 16 bytes at a time in lines of text, after the name of the radio opened it.
     Asked(alinco::Asked),
+    /// One word opens it, and it never says what it is. The name is what older files have behind the memory.
+    Luiton(&'static [u8]),
     /// Asked for one channel at a time in lines of text.
     Lines(&'static kenwood::Lines),
     /// Asked piece by piece, with the letter A for yes.
