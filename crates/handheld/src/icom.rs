@@ -14,7 +14,8 @@ use crate::family::{Facts, Family, Layout, Named, Speech};
 use crate::job::{Radio, SILENT};
 use crate::port::Port;
 
-/// Some bits of a row: the byte, the lowest bit, and how many there are. None if there are no such bits.
+/// Some bits of a row: the byte, the lowest bit, and how many there are. They may reach into the byte before. None
+/// if there are no such bits.
 #[derive(Clone, Copy)]
 pub(crate) struct Bits(pub usize, pub u8, pub u8);
 
@@ -25,13 +26,25 @@ impl Bits {
         (0xffu16 >> (8 - self.2)) as u8
     }
 
+    /// Whether they begin in the byte before.
+    fn is_split(self) -> bool {
+        self.1 + self.2 > 8
+    }
+
     fn get(self, row: &[u8]) -> u8 {
-        (row[self.0] >> self.1) & self.mask()
+        let before = if self.is_split() { row[self.0 - 1] } else { 0 };
+        let both = u16::from_be_bytes([before, row[self.0]]);
+        (both >> self.1) as u8 & self.mask()
     }
 
     fn set(self, row: &mut [u8], value: u8) {
-        let mask = self.mask() << self.1;
-        row[self.0] = row[self.0] & !mask | (value << self.1) & mask;
+        let mask = u16::from(self.mask()) << self.1;
+        let [before, here] = (u16::from(value) << self.1 & mask).to_be_bytes();
+        let [mask_before, mask_here] = mask.to_be_bytes();
+        row[self.0] = row[self.0] & !mask_here | here;
+        if self.is_split() {
+            row[self.0 - 1] = row[self.0 - 1] & !mask_before | before;
+        }
     }
 
     fn is_there(self) -> bool {
@@ -78,8 +91,8 @@ pub(crate) enum Tuned {
     Steps(Bits, u8, bool),
     /// Three bytes, the high one first, whose first bit says that the steps are 6.25 kHz.
     Three,
-    /// Hz in four bytes, also the distance.
-    Hertz,
+    /// Hz in four bytes, also the distance. Whether the high byte is first.
+    Hertz(bool),
     /// Steps in two bytes, the low one first, of the size that the knob has. The distance is counted in them too.
     Paced(&'static [u32]),
     /// Steps in the lower 18 of 24 bits, the high byte first. The six bits above say how large they are, and how
@@ -134,8 +147,9 @@ pub(crate) struct Sheet {
     pub turned: Bits,
     pub squelch: Bits,
     pub squelches: &'static [Squelch],
-    /// 1 if it sends below, 2 if above.
+    /// Whether it sends below or above, and what says so.
     pub way: Bits,
+    pub ways: (u8, u8),
     pub narrow: Bits,
     pub power: Bits,
     pub powers: &'static [Power],
@@ -170,6 +184,10 @@ impl Sheet {
         start..start + self.step
     }
 
+    fn high_first(row: &[u8], at: usize) -> u32 {
+        u32::from_be_bytes([row[at], row[at + 1], row[at + 2], row[at + 3]])
+    }
+
     fn number(row: &[u8], at: usize, bytes: usize) -> u32 {
         let mut four = [0; 4];
         four[..bytes].copy_from_slice(&row[at..at + bytes]);
@@ -190,7 +208,8 @@ impl Sheet {
                 let step = if number & 0x80_0000 != 0 { 6250 } else { 5000 };
                 (number & 0x7f_ffff, step, 5000)
             }
-            Tuned::Hertz => (Self::number(row, at, 4), 1, 1),
+            Tuned::Hertz(false) => (Self::number(row, at, 4), 1, 1),
+            Tuned::Hertz(true) => (Self::high_first(row, at), 1, 1),
             Tuned::Paced(sizes) => {
                 let step = *sizes.get(usize::from(self.pace.get(row)))?;
                 (Self::number(row, at, 2), step, step)
@@ -215,10 +234,13 @@ impl Sheet {
     }
 
     fn plan(&self, channel: &Channel) -> Result<Plan, String> {
+        if !channel.wide && !self.narrow.is_there() {
+            return Err("The radio has no narrow channels".into());
+        }
         let low = "The radio does not go that low";
         let from = channel.receive.checked_sub(self.base).ok_or(low)?;
         let step = match self.tuned {
-            Tuned::Hertz => 1,
+            Tuned::Hertz(_) => 1,
             _ if from.is_multiple_of(5000) => 5000,
             _ if from.is_multiple_of(6250) => 6250,
             _ => return Err("The radio only knows multiples of 5 and 6.25 kHz".into()),
@@ -227,14 +249,14 @@ impl Sheet {
             Tuned::Steps(..) | Tuned::Paced(_) => 0xffff,
             Tuned::Marked => 0x3_ffff,
             Tuned::Three => 0x7f_ffff,
-            Tuned::Hertz => u32::MAX,
+            Tuned::Hertz(_) => u32::MAX,
         };
         if from / step > most {
             return Err("The radio does not go that high".into());
         }
         let unit = match self.tuned {
             Tuned::Steps(_, _, true) | Tuned::Paced(_) => step,
-            Tuned::Hertz => 1,
+            Tuned::Hertz(_) => 1,
             _ => 5000,
         };
         let mut is_far_fine = false;
@@ -262,7 +284,11 @@ impl Sheet {
                     ));
                 }
                 (
-                    if send < channel.receive { 1 } else { 2 },
+                    if send < channel.receive {
+                        self.ways.0
+                    } else {
+                        self.ways.1
+                    },
                     Some(distance / unit),
                 )
             }
@@ -314,7 +340,7 @@ impl Layout for Sheet {
         let row = &memory[self.row(number)];
         let (receive, unit) = self.tuning(row)?;
         let wide = match self.tuned {
-            Tuned::Hertz => 4,
+            Tuned::Hertz(_) => 4,
             _ => 2,
         };
         let distance = match self.tuned {
@@ -322,12 +348,13 @@ impl Layout for Sheet {
                 row[self.distance],
                 row[self.distance + 1],
             ])),
+            Tuned::Hertz(true) => Self::high_first(row, self.distance),
             _ => Self::number(row, self.distance, wide),
         };
         let distance = distance.checked_mul(unit);
         let send = match self.way.get(row) {
-            1 => distance.and_then(|d| receive.checked_sub(d)),
-            2 => distance.and_then(|d| receive.checked_add(d)),
+            way if way == self.ways.0 => distance.and_then(|d| receive.checked_sub(d)),
+            way if way > self.ways.0 => distance.and_then(|d| receive.checked_add(d)),
             _ => Some(receive),
         };
         let may_send = !self.sends.is_there() || self.sends.get(row) != 0;
@@ -416,7 +443,8 @@ impl Layout for Sheet {
                 let fine = if plan.is_fine { 0x80_0000 } else { 0 };
                 row[at..at + 3].copy_from_slice(&(plan.steps | fine).to_be_bytes()[1..]);
             }
-            Tuned::Hertz => row[at..at + 4].copy_from_slice(&plan.steps.to_le_bytes()),
+            Tuned::Hertz(false) => row[at..at + 4].copy_from_slice(&plan.steps.to_le_bytes()),
+            Tuned::Hertz(true) => row[at..at + 4].copy_from_slice(&plan.steps.to_be_bytes()),
             Tuned::Paced(_) => row[at..at + 2].copy_from_slice(&(plan.steps as u16).to_le_bytes()),
             Tuned::Marked => {
                 let fine = if plan.is_fine { FINE } else { 0 };
@@ -441,8 +469,11 @@ impl Layout for Sheet {
             let at = self.distance;
             match (plan.distance, self.tuned) {
                 (None, _) => {}
-                (Some(distance), Tuned::Hertz) => {
+                (Some(distance), Tuned::Hertz(false)) => {
                     row[at..at + 4].copy_from_slice(&distance.to_le_bytes());
+                }
+                (Some(distance), Tuned::Hertz(true)) => {
+                    row[at..at + 4].copy_from_slice(&distance.to_be_bytes());
                 }
                 (Some(distance), Tuned::Marked) => {
                     row[at..at + 2].copy_from_slice(&(distance as u16).to_be_bytes());
@@ -521,6 +552,7 @@ const V80: Sheet = Sheet {
     squelch: Bits(14, 0, 2),
     squelches: USUAL,
     way: Bits(13, 2, 2),
+    ways: (1, 2),
     narrow: Bits(13, 5, 1),
     power: Bits(15, 0, 2),
     powers: THREE_POWERS,
@@ -598,6 +630,54 @@ const C2730: Sheet = Sheet {
     ..V80
 };
 
+const C2720: Sheet = Sheet {
+    tuned: Tuned::Hertz(true),
+    distance: 4,
+    name: (0, 0),
+    tone: Bits(8, 0, 6),
+    heard: Bits(9, 0, 6),
+    code: Bits(10, 0, 7),
+    pace: Bits(11, 0, 4),
+    paces: (0, 2),
+    squelch: Bits(12, 4, 2),
+    way: Bits(12, 2, 2),
+    ways: (2, 3),
+    power: Bits(13, 6, 2),
+    turned: Bits(13, 2, 2),
+    narrow: NO_BITS,
+    sends: NO_BITS,
+    unused: Marks::Map(0x0eb0),
+    passed: Marks::Map(0x0e20),
+    // It is set to FM.
+    fresh: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x20, 0, 0],
+    ..V80
+};
+
+const C2820: Sheet = Sheet {
+    step: 48,
+    tuned: Tuned::Hertz(true),
+    distance: 4,
+    name: (40, 8),
+    squelch: Bits(33, 2, 3),
+    squelches: &[Off, Sent, Off, Squelch::Tone, Off, Off, Code],
+    way: Bits(33, 5, 2),
+    heard: Bits(34, 2, 6),
+    tone: Bits(35, 4, 6),
+    pace: Bits(35, 0, 4),
+    paces: (0, 1),
+    code: Bits(36, 1, 7),
+    narrow: Bits(37, 6, 1),
+    turned: Bits(39, 4, 2),
+    power: NO_BITS,
+    powers: &[],
+    sends: NO_BITS,
+    unused: Marks::Map(0x61e0),
+    passed: Marks::Map(0x6222),
+    passed_too: Marks::Map(0x6263),
+    fresh: &[0],
+    ..V80
+};
+
 const MOBILE_POWERS: &[Power] = &[Power::High, Power::Low, Power::Middle, Power::Middle];
 
 const C2300: Sheet = Sheet {
@@ -638,7 +718,7 @@ const C2200: Sheet = Sheet {
 const V86: Sheet = Sheet {
     start: 0x200,
     step: 24,
-    tuned: Tuned::Hertz,
+    tuned: Tuned::Hertz(false),
     distance: 4,
     name: (8, 5),
     tone: Bits(13, 0, 6),
@@ -905,6 +985,53 @@ pub(crate) const IC_2730E: Facts = Facts {
         ..C2730_TALK
     }),
     ..IC_2730
+};
+
+pub(crate) const IC_2720: Facts = Facts {
+    model: "IC-2720H",
+    letters: 0,
+    bands: &[(118_000_000, 999_990_000)],
+    can_only_listen: false,
+    size: 5152,
+    read: &[0..5152],
+    layout: &C2720,
+    speech: Speech::Icom(&Cloned {
+        model: [0x24, 0x92, 0, 1],
+        last: b"Icom Inc.A0",
+        parts: &[(0x0000, 0x1400, 32)],
+        asks_twice: false,
+        is_fast: false,
+        is_raw: false,
+        names_itself: false,
+    }),
+    ..IC_V80
+};
+
+pub(crate) const IC_2820: Facts = Facts {
+    model: "IC-2820H",
+    numbers: 0..500,
+    letters: 8,
+    has_power: false,
+    has_middle: false,
+    size: 44224,
+    read: &[0..44224],
+    layout: &C2820,
+    speech: Speech::Icom(&Cloned {
+        model: [0x29, 0x70, 0, 1],
+        last: b"Icom Inc.68",
+        parts: &[
+            (0x0000, 0x6960, 32),
+            (0x6960, 0x6980, 16),
+            (0x6980, 0x7160, 32),
+            (0x7160, 0x7180, 16),
+            (0x7180, 0xacc0, 32),
+        ],
+        asks_twice: false,
+        is_fast: true,
+        is_raw: false,
+        names_itself: false,
+    }),
+    ..IC_2720
 };
 
 /// The IC-V82 and the IC-U82 say the same about themselves.

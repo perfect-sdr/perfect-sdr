@@ -405,6 +405,8 @@ impl Image {
             Family::Ic2300,
             Family::Ic2200,
             Family::Ic2730,
+            Family::Ic2720,
+            Family::Ic2820,
         ]
         .into_iter();
         let families = [Family::Uv5r]
