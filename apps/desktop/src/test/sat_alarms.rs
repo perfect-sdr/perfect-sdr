@@ -17,9 +17,10 @@ use crate::station::{Dialog, Screen, now};
 /// An app in which the ISS rises in ten minutes, and which stays on UTC and English.
 fn started(cx: &mut TestAppContext, device: Device) -> Running {
     let mut app = Running::start(cx, device);
-    app.fill();
+    // First, because a real pass can be minutes away, and its reminder would be right to ring.
     let values = json!({"Remind me before a pass": "Off", "Lowest pass": "0°"});
     app.call("set", json!({"values": values}));
+    app.fill();
     app
 }
 
@@ -77,9 +78,10 @@ fn only_what_was_chosen_rings(cx: &mut TestAppContext) {
     let mut app = started(cx, Device::Computer);
     let pass = next(&mut app);
     let name = pass.satellite().name;
-    // Started a minute before the rise, it rings once and not for every time that is over.
+    // Started a minute before the rise, it rings once and not for every time that is over. All of them are later than now,
+    // because the app itself looks at the clock too.
     let set = |app: &mut Running, more: Value| {
-        let mut given = json!({"action": "set", "satellite": name, "minutes": "30, 10, 2"});
+        let mut given = json!({"action": "set", "satellite": name, "minutes": "5, 2, 1"});
         let more = more.as_object().unwrap().clone();
         given.as_object_mut().unwrap().extend(more);
         alarms(app, given)
