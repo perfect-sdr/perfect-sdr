@@ -2246,6 +2246,8 @@
 "Do this on that computer" = "O bilgisayarda bunları yap"
 "Then it appears here by itself" = "Sonra burada kendiliğinden görünür"
 "Show the page" = "Sayfayı göster"
+"This device moves the band now. It goes back to the public page when you disconnect" = "Bandı artık bu cihaz kaydırıyor. Bağlantıyı kesince herkese açık sayfaya geri döner"
+"Taking it over lets you tune everywhere" = "Devralırsan her frekansa gidebilirsin"
 "Copy the line" = "Satırı kopyala"
 "Downloads" = "İndirmeler"
 "Guide" = "Kılavuz"

@@ -514,6 +514,69 @@ fn shares_a_station_and_takes_over_the_band(cx: &mut TestAppContext) {
     app.wait(0.3);
 }
 
+/// The public page has the band until the owner tunes elsewhere.
+#[gpui::test]
+fn the_owner_leaves_the_band_of_the_public_page(cx: &mut TestAppContext) {
+    let server = spy::Server {
+        station: 145.5e6,
+        rate: 2_400_000,
+        range: (24_000_000, 1_700_000_000),
+        fixed: None,
+    };
+    let page = "[[band]]\ncenter = 145500\nwidth = 2400\nfrequency = 145500\nmode = \"NFM\"\n";
+    let page = page.parse::<toml::Table>().unwrap();
+    let mut page = perfect_sdr_station::web::Public::read(&page).unwrap();
+    (page.listen, page.port) = (Ipv4Addr::LOCALHOST.into(), 0);
+    let shack = Shack::start(&Config {
+        password: SECRET.into(),
+        listen: Ipv4Addr::LOCALHOST.into(),
+        port: 0,
+        findable: false,
+        radios: vec![server.start().0],
+        public: Some(page),
+        ..Config::default()
+    })
+    .unwrap();
+    let address = format!("station://{}", shack.address());
+    let mut app = Running::start(cx, Device::Computer);
+    app.call(
+        "radio",
+        json!({"action": "connect", "radio": address, "password": SECRET}),
+    );
+    app.until("the radio is not there", |s| {
+        s["radios"].to_string().contains("SpyServer")
+    });
+    let used = |app: &mut Running| {
+        app.call("remote_stations", json!({"search": false}))["in_use"][0].clone()
+    };
+    let told = used(&mut app);
+    assert_eq!(told["band_moved_by"], "The public page", "{told}");
+    // Connecting takes nothing from the visitors, and neither does tuning inside of the band.
+    std::thread::sleep(std::time::Duration::from_secs(4));
+    app.wait(0.5);
+    app.call("receiver", json!({"frequency_hz": 145.6e6, "mode": "NFM"}));
+    app.wait(1.0);
+    assert_eq!(used(&mut app)["this_one_moves_the_band"], false);
+    app.call("receiver", json!({"frequency_hz": 435e6, "mode": "NFM"}));
+    let moved = (0..400).any(|_| {
+        std::thread::sleep(std::time::Duration::from_millis(25));
+        app.wait(0.1);
+        used(&mut app)["this_one_moves_the_band"] == true
+    });
+    let told = used(&mut app);
+    let state = app.call("state", json!({}));
+    let notice = app.look(|s| s.notice.as_ref().map(|n| n.0.clone()));
+    assert!(
+        moved,
+        "the page keeps the band: {told} {notice:?} {} {}",
+        state["receivers"], state["radios"]
+    );
+    app.wait(1.0);
+    app.until("the own frequency is not kept", |s| {
+        s["receivers"].to_string().contains("435000000")
+    });
+}
+
 /// With a radio that transmits at the station. The person there allows it first, and the one with the app after that.
 #[gpui::test]
 fn sends_with_the_radio_of_the_station(cx: &mut TestAppContext) {

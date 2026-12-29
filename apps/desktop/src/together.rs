@@ -20,6 +20,10 @@ use crate::words::prelude::*;
 
 /// The deed in the search.
 pub const TAKE: &str = "Take over the band";
+/// What a station says instead of a device while its public page has the band. Nobody is asked before taking it over.
+const PAGE: &str = "The public page";
+const FROM_PAGE: &str =
+    "This device moves the band now. It goes back to the public page when you disconnect";
 const ONLY_INSIDE: &str = "You may tune only inside the band that this station receives";
 
 #[derive(Default)]
@@ -28,6 +32,8 @@ pub struct Together {
     radios: BTreeMap<String, Vec<RadioName>>,
     /// What each radio said last about who moves its band.
     known: HashMap<usize, Share>,
+    /// Since when each radio is in use.
+    joined: HashMap<usize, Instant>,
     /// The welcome text of each radio that was shown.
     welcomed: HashMap<usize, String>,
     /// The message that takes over the band of this radio when it is pressed.
@@ -83,6 +89,9 @@ pub fn told_radio(radio: &RadioName) -> (String, String) {
     };
     (name, place.trim_end_matches(", ").into())
 }
+
+/// So long after connecting the app may still ask for the frequency it had before, which nobody has tuned to.
+const SETTLES: Duration = Duration::from_secs(3);
 
 /// So long a station may need to give the band to this device.
 const PATIENCE: Duration = Duration::from_secs(60);
@@ -141,6 +150,11 @@ impl Station {
             .together
             .known
             .retain(|device, _| devices.contains(device));
+        let together = &mut self.distant.together;
+        let known = &together.known;
+        together
+            .joined
+            .retain(|device, _| known.contains_key(device));
         for device in devices {
             let Some(info) = self.station_info(device) else {
                 continue;
@@ -160,6 +174,7 @@ impl Station {
             let Some(share) = share else { continue };
             let holder = share.holder.clone().unwrap_or_default();
             let last = together.known.insert(device, share.clone());
+            together.joined.entry(device).or_insert_with(Instant::now);
             let was_refused = share.refused > last.as_ref().map_or(0, |l| l.refused);
             let was_taken = last.is_some_and(|l| l.holds) && !share.holds;
             if !rights.tunes {
@@ -178,6 +193,20 @@ impl Station {
             }
         }
         if let Some((device, holder)) = offer {
+            // The radio belongs to whoever may move the band, not to the visitors.
+            let joined = self.distant.together.joined.get(&device);
+            let is_settled = joined.is_some_and(|since| since.elapsed() > SETTLES);
+            if holder == PAGE && is_settled {
+                if self.distant.together.wish.is_some() {
+                    self.take_and_go(device);
+                    self.say(FROM_PAGE);
+                }
+                return;
+            }
+            if holder == PAGE {
+                // The next refusal must not lead back to where the app was before it connected.
+                self.distant.together.wish = None;
+            }
             let words =
                 format!("{holder} moves the band of this radio. Press here to take it over");
             self.say(words.clone());
@@ -192,18 +221,23 @@ impl Station {
         if let Some((words, device)) = self.distant.together.offer.take()
             && notice.is_some_and(|n| n.0 == words)
         {
-            let wish = self.distant.together.wish.take();
-            let taken = self.take_band(device).is_ok();
-            // Back to what was refused, which the station has turned away meanwhile or will do.
-            if let Some(wish) = wish.filter(|w| taken && w.device == device) {
-                let place = wish.place.or_else(|| self.place_on(device));
-                self.distant.together.back = place.map(|place| Back {
-                    device,
-                    place,
-                    since: Instant::now(),
-                    is_done: false,
-                });
-            }
+            self.take_and_go(device);
+        }
+    }
+
+    /// Takes the band over, and goes to where the station did not let the receiver go.
+    fn take_and_go(&mut self, device: usize) {
+        let wish = self.distant.together.wish.take();
+        let taken = self.take_band(device).is_ok();
+        // Back to what was refused, which the station has turned away meanwhile or will do.
+        if let Some(wish) = wish.filter(|w| taken && w.device == device) {
+            let place = wish.place.or_else(|| self.place_on(device));
+            self.distant.together.back = place.map(|place| Back {
+                device,
+                place,
+                since: Instant::now(),
+                is_done: false,
+            });
         }
     }
 
@@ -386,15 +420,22 @@ impl Station {
                         .child(open),
                 );
             }
-            let Some(share) = self.shared_band(device).filter(|s| s.guests > 1) else {
+            let Some(share) = self.shared_band(device) else {
                 continue;
             };
+            // Who uses it alone has nobody to ask, unless the public page has the band.
+            if share.guests < 2 && (share.holds || share.holder.is_none()) {
+                continue;
+            }
             let words = match (&share.holder, share.holds) {
                 (Some(holder), false) => format!("{holder} moves the band"),
                 (None, false) => "Nobody moves the band".into(),
                 _ => "This device moves the band".into(),
             };
-            let about = format!("{} devices use {}", share.guests, radio.name());
+            let about = match share.guests {
+                0 | 1 => "Taking it over lets you tune everywhere".to_string(),
+                guests => format!("{guests} devices use {}", radio.name()),
+            };
             let may = self.station_info(device).is_some_and(|i| i.rights.tunes);
             let deed = (!share.holds && may).then(|| {
                 deed(100 + device, TAKE).on_click(Self::act(cx, move |s| {

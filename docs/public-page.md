@@ -201,7 +201,7 @@ The code is one link and one small script. Where scripts are not allowed, there 
 ## You and your visitors
 
 The band stays where `[[public.band]]` puts it. The app can use the station at the same time and tunes inside of the band like everybody else. When it has to go
-elsewhere, it offers to take the band over. Visitors are told that the owner uses the radio, and when the app is gone the band
+elsewhere, it takes the band over by itself and says so. Visitors are told that the owner uses the radio, and when the app is gone the band
 goes back. A planned recording moves the band as well.
 
 ### A line for everybody

@@ -2245,6 +2245,8 @@
 "Do this on that computer" = "Mach das an diesem Computer"
 "Then it appears here by itself" = "Dann erscheint sie hier von selbst"
 "Show the page" = "Seite zeigen"
+"This device moves the band now. It goes back to the public page when you disconnect" = "Dieses Gerät bewegt jetzt das Band. Wenn du trennst, geht es an die öffentliche Seite zurück"
+"Taking it over lets you tune everywhere" = "Wenn du es übernimmst, kannst du überall hin abstimmen"
 "Copy the line" = "Zeile kopieren"
 "Downloads" = "Downloads"
 "Guide" = "Anleitung"
