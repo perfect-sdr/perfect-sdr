@@ -1,5 +1,44 @@
 # Changelog
 
+## [0.87.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.86.0...v0.87.0) (2026-12-29)
+
+
+### Features
+
+* **awards:** begin with what is earned, what is near and what to do next ([fed923e](https://github.com/perfect-sdr/perfect-sdr/commit/fed923eb198cbe1a7d1928f07e38296529aad672))
+* **desktop:** make the DX spots screen easy to understand ([844564f](https://github.com/perfect-sdr/perfect-sdr/commit/844564f89208d069d790654f36230839f136231f))
+* **handheld:** program the AnyTone AT-778UV, the Retevis RT95 and those built alike over their cable ([6ffae6d](https://github.com/perfect-sdr/perfect-sdr/commit/6ffae6d0bd4e3a1acb9c383ba8c37134b3f765f3))
+* **handheld:** program the Baofeng UV-17, UV-13 Pro and Radtel RT-620 ([1cd757a](https://github.com/perfect-sdr/perfect-sdr/commit/1cd757aadc0e6107eb676bc997e2cae3d1baec2a))
+* **handheld:** program the Icom IC-2300H and IC-2200H ([4a2c23d](https://github.com/perfect-sdr/perfect-sdr/commit/4a2c23d8e5b3a217b47983fbb2c03fb92349ea4e))
+* **handheld:** program the Icom IC-2720H and IC-2820H ([04f2f0e](https://github.com/perfect-sdr/perfect-sdr/commit/04f2f0ef94207be286dfe1e3100579a96be54fa0))
+* **handheld:** program the Icom IC-2730A and IC-2730E ([a2d8cbd](https://github.com/perfect-sdr/perfect-sdr/commit/a2d8cbd51c904801bf4cddf33b45c2098f1020f8))
+* **handheld:** program the Icom ID-31, ID-51, ID-4100 and ID-5100 ([289ec99](https://github.com/perfect-sdr/perfect-sdr/commit/289ec99475ca526ffd34355af0928c840d084e18))
+* **handheld:** program the Icom ID-880H and ID-80H ([027dbf3](https://github.com/perfect-sdr/perfect-sdr/commit/027dbf347506a49866aaec8496cf0505dd10b5f0))
+* **handheld:** program the Kenwood TH-F6, TH-F7, TH-K2, TM-271, TM-281 and TM-471 ([c853f1d](https://github.com/perfect-sdr/perfect-sdr/commit/c853f1d6fde6676c56bbfa60379364b3fa8c2acb))
+* **handheld:** program the Kenwood TM-D710, TM-V71 and TH-D72 ([da2ede8](https://github.com/perfect-sdr/perfect-sdr/commit/da2ede8a8f29d33127b63862dea9be76438cc624))
+* **handheld:** program the later Radioddity GA-510 ([c320b64](https://github.com/perfect-sdr/perfect-sdr/commit/c320b64c7963b9d494dcbf3d9f45030ae2f10103))
+* **handheld:** program the Leixen VV-898 and those built alike ([fe1b9fb](https://github.com/perfect-sdr/perfect-sdr/commit/fe1b9fb6e47a05b9a4ccf0d6a73d28e20ea2ed48))
+* **handheld:** program the Retevis RA89R ([8ba2745](https://github.com/perfect-sdr/perfect-sdr/commit/8ba274560f0eb8d33b1061cd468a4999e26841b0))
+* **handheld:** program the TYT TH-9800 and TH-7800 ([09ed4d6](https://github.com/perfect-sdr/perfect-sdr/commit/09ed4d6a8a6a92a881497181d241d37355473138))
+* **handheld:** program the TYT TH-UVF8F and Rugged RH5R-V2 ([2ca2148](https://github.com/perfect-sdr/perfect-sdr/commit/2ca2148f87e5d379fbf2f682acb33361c602351e))
+* **handheld:** program the Yaesu FT-60, which copies its memory when a key on it is pressed ([89c1563](https://github.com/perfect-sdr/perfect-sdr/commit/89c156315f4815dcba4a40d676a22f723e88f65a))
+* **handheld:** program the Yaesu FT-70D, FT1D, FT2D, FT3D and FT5D ([ab615c4](https://github.com/perfect-sdr/perfect-sdr/commit/ab615c43b87642c96d2fe13c883f4cc37444bb13))
+* **handheld:** program the Yaesu FT-7800 and FT-7900 for the car ([80e0f52](https://github.com/perfect-sdr/perfect-sdr/commit/80e0f5269408d8cfdf01b525086f433ef1325e6d))
+* **handheld:** program the Yaesu FT-8800 and FT-8900 ([bc505cb](https://github.com/perfect-sdr/perfect-sdr/commit/bc505cb29d66c1ec9db59137ea0f020c4593f12d))
+* **handheld:** program the Yaesu FTM-3200D and FTM-7250D ([b807815](https://github.com/perfect-sdr/perfect-sdr/commit/b80781528e25ec57f2873f91cc41bca6fcccbd2d))
+* **handheld:** program the Yaesu VX-170, VX-177 and FT-1802M ([1a89e4f](https://github.com/perfect-sdr/perfect-sdr/commit/1a89e4f26f63145965783b47e4ac21f0e8b8a20e))
+* **handheld:** program the Yaesu VX-3 ([8e8c3bb](https://github.com/perfect-sdr/perfect-sdr/commit/8e8c3bb076cb2f18ed76ba59b253584eca662d3e))
+* **handheld:** program the Yaesu VX-6 ([91e4a4e](https://github.com/perfect-sdr/perfect-sdr/commit/91e4a4eece2ee62dfb4cc508d4a78762c01b7efa))
+* **handheld:** program the Yaesu VX-7 and VX-5 ([f76bd62](https://github.com/perfect-sdr/perfect-sdr/commit/f76bd62d208819367d7dadb1ff2f61f84ad2aaf3))
+* **handheld:** program the Yaesu VX-8 in its three kinds ([520784f](https://github.com/perfect-sdr/perfect-sdr/commit/520784f33f94cdc997bd67441ed5cc07b5956d8f))
+* **logbook:** put the online logs and the callbooks inside the logbook ([e54af72](https://github.com/perfect-sdr/perfect-sdr/commit/e54af728b85a8ad244209cf3baaedb533e1de65a))
+* **ui:** set up the transceiver, the antenna and each screen on the screen itself ([8b28777](https://github.com/perfect-sdr/perfect-sdr/commit/8b28777ac2f7926b25e9901e60f8d0328a0ca152))
+
+
+### Bug Fixes
+
+* **ui:** open a page of settings that is on its screen there, also when MCP asks for the window ([b1fc884](https://github.com/perfect-sdr/perfect-sdr/commit/b1fc884bc3734a471cd9e3f05b34ea130956d2d5))
+
 ## [0.86.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.85.0...v0.86.0) (2026-12-29)
 
 
