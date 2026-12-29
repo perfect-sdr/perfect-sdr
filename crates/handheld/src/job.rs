@@ -7,9 +7,9 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use crate::family::Family;
-use crate::image::{Image, ROW};
+use crate::image::Image;
 use crate::port::Port;
-use crate::{program, uv5r, uvk5};
+use crate::{program, uv5r, uv17pro, uvk5};
 
 /// How often it goes on after something went wrong while writing.
 const ATTEMPTS: usize = 3;
@@ -24,8 +24,8 @@ pub(crate) trait Radio {
     fn greet(&mut self, port: &mut Port) -> Result<Vec<u8>, String>;
     fn piece(&mut self, port: &mut Port, address: usize, count: usize) -> Result<Vec<u8>, String>;
     fn write(&mut self, port: &mut Port, address: usize, row: &[u8]) -> Result<(), String>;
-    /// After something was written.
-    fn end(&mut self, _: &mut Port) -> Result<(), String> {
+    /// At the end, with whether something was written.
+    fn end(&mut self, _: &mut Port, _: bool) -> Result<(), String> {
         Ok(())
     }
 }
@@ -41,10 +41,13 @@ struct Link {
 impl Link {
     fn open(address: &str, family: Family) -> Result<Self, String> {
         let mut port = Port::open(address, family.facts().baud)?;
-        let mut radio: Box<dyn Radio> = match family {
-            Family::Uv5r => Box::new(uv5r::Talk),
-            Family::UvK5 => Box::new(uvk5::Talk),
-            Family::Bf888s | Family::BfT1 | Family::UvB5 => Box::new(program::Talk(family)),
+        let mut radio: Box<dyn Radio> = match (family, uv17pro::start(family)) {
+            (_, Some(start)) => Box::new(uv17pro::Talk::new(start)),
+            (Family::UvK5, _) => Box::new(uvk5::Talk),
+            _ => match uv5r::hello(family) {
+                Some(hello) => Box::new(uv5r::Talk(hello)),
+                None => Box::new(program::Talk(family)),
+            },
         };
         let ident = radio.greet(&mut port)?;
         Ok(Self {
@@ -78,10 +81,11 @@ impl Link {
 
     /// Reads again the pieces in which these rows are.
     fn look_again(&mut self, rows: &[usize], image: &mut Image) -> Result<(), String> {
-        let size = self.family.facts().piece;
+        let facts = self.family.facts();
+        let size = facts.piece;
         let mut pieces: Vec<_> = rows
             .iter()
-            .flat_map(|r| (r / size * size..r + ROW).step_by(size))
+            .flat_map(|r| (r / size * size..r + facts.block).step_by(size))
             .collect();
         pieces.dedup();
         for address in pieces {
@@ -201,7 +205,10 @@ impl Work {
         keep(&image)
             .map_err(|e| format!("The backup could not be saved, so nothing was written: {e}"))?;
         let wanted = match task {
-            Task::Read => return Ok(Done { image, written: 0 }),
+            Task::Read => {
+                link.radio.end(&mut link.port, false)?;
+                return Ok(Done { image, written: 0 });
+            }
             Task::Write { before, after } => image.with_changes(&before, &after).ok_or(
                 "This radio has other channels than the one that was read. Read it first. Nothing was written",
             )?,
@@ -214,9 +221,7 @@ impl Work {
         };
         image.may_be_written()?;
         let done = self.write(&mut link, image, &wanted)?;
-        if done.written > 0 {
-            link.radio.end(&mut link.port)?;
-        }
+        link.radio.end(&mut link.port, done.written > 0)?;
         Ok(done)
     }
 
@@ -430,7 +435,7 @@ mod tests {
                     let number = family.numbers().start;
                     let radio = MadeUp::start(first.clone());
                     // The two that know another first word.
-                    if [Family::Uv5r, Family::Bf888s].contains(&family) {
+                    if family.is_like_uv5r() || family == Family::Bf888s {
                         radio.break_down(Fault::OldHello);
                     }
                     let (result, kept) = run(&radio, Task::Read);
@@ -444,7 +449,8 @@ mod tests {
                     after.set_channel(number + 9, Some(&channel)).unwrap();
                     after.set_channel(number + 1, None).unwrap();
                     let squelch = &family.settings()[0];
-                    after.set_setting(squelch, "7").unwrap();
+                    let last = squelch.values.last().unwrap();
+                    after.set_setting(squelch, last).unwrap();
                     let task = |before: &Image, after: &Image| Task::Write {
                         before: before.clone(),
                         after: after.clone(),
@@ -465,12 +471,16 @@ mod tests {
 
                     // The backup goes back, but not what belongs to the radio alone.
                     let mut radio_now = after.clone();
-                    let own = family.facts().own[0].start;
-                    radio_now.put(own, &[7]);
+                    let own = family.facts().own.first().map(|o| o.start);
+                    if let Some(own) = own {
+                        radio_now.put(own, &[7]);
+                    }
                     let radio = MadeUp::start(radio_now);
                     run(&radio, Task::Restore(before.clone())).0.unwrap();
                     let mut expected = before.clone();
-                    expected.put(own, &[7]);
+                    if let Some(own) = own {
+                        expected.put(own, &[7]);
+                    }
                     assert_eq!(radio.image(), expected, "{family:?}");
 
                     // One of each way to talk is enough, because it takes long.
@@ -525,5 +535,13 @@ mod tests {
         radio.break_down(Fault::Locked);
         let error = run(&radio, Task::Read).0.unwrap_err();
         assert!(error.contains("locked"), "{error}");
+    }
+
+    #[test]
+    fn a_newer_program_is_told_apart() {
+        let radio = MadeUp::start(made_up::image_of(Family::Uv5rmPlus));
+        radio.break_down(Fault::NewerProgram);
+        let error = run(&radio, Task::Read).0.unwrap_err();
+        assert!(error.contains("newer program"), "{error}");
     }
 }

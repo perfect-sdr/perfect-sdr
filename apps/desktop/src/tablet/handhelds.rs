@@ -474,7 +474,7 @@ impl Station {
                 .px(px(tight(10.0)))
                 .gap(px(tight(12.0)))
                 .whitespace_nowrap()
-                .child(number.flex_none().w(px(wide(34.0))))
+                .child(number.flex_none().w(px(wide(44.0))))
                 .child(name.flex_1().min_w(px(wide(68.0))).truncate())
                 .child(receive.flex_none().w(px(wide(92.0))))
                 .child(send.flex_none().w(px(wide(108.0))).truncate())

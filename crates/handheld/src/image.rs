@@ -2,8 +2,8 @@
 
 //! The memory of a radio, and the files it is kept in.
 //!
-//! The file of a UV-5R has the eight bytes with which the radio says what it is, and then both parts of its memory. Other
-//! programs for these radios keep them the same way. Of all others it is the memory as it is in the radio. Behind it stands
+//! The file of a UV-5R and its relatives has the eight bytes with which the radio says what it is, and then both parts of its memory. Other
+//! programs for these radios keep them the same way. Of all others it is the memory as it is in the radio, without its gaps. Behind it stands
 //! which radio it is, in the way in which CHIRP writes it down.
 
 use std::ops::Range;
@@ -17,7 +17,7 @@ use crate::settings::Setting;
 use crate::uv5r::{self, EXTRA, MAIN};
 use crate::uvk5;
 
-/// Bytes that are written at once.
+/// Bytes that belong together in most radios.
 pub(crate) const ROW: usize = 0x10;
 
 const HEAD: usize = 8;
@@ -25,7 +25,7 @@ const CHIRP: &[u8] = b"chirp\xeeimg\x00";
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Image {
-    family: Family,
+    pub(crate) family: Family,
     /// What the radio says it is.
     ident: Vec<u8>,
     memory: Vec<u8>,
@@ -48,8 +48,9 @@ impl Image {
         &self.memory[place]
     }
 
+    /// What is written at once.
     pub(crate) fn row(&self, address: usize) -> &[u8] {
-        self.bytes(address..address + ROW)
+        self.bytes(address..address + self.family.facts().block)
     }
 
     pub(crate) fn ident(&self) -> &[u8] {
@@ -123,7 +124,7 @@ impl Image {
     /// The version of the program in the radio, as far as it tells.
     pub fn version(&self) -> String {
         match self.family {
-            Family::Uv5r => uv5r::version(&self.memory),
+            family if family.is_like_uv5r() => uv5r::version(&self.memory),
             Family::UvK5 => String::from_utf8_lossy(&self.ident).into(),
             _ => String::new(),
         }
@@ -161,7 +162,11 @@ impl Image {
     /// Where the memory has to be written to become the other one.
     pub(crate) fn rows_to(&self, other: &Self) -> Vec<usize> {
         let facts = self.family.facts();
-        let rows = facts.read.iter().cloned().flat_map(|r| r.step_by(ROW));
+        let rows = facts
+            .read
+            .iter()
+            .cloned()
+            .flat_map(|r| r.step_by(facts.block));
         rows.filter(|a| !facts.own.iter().any(|own| own.contains(a)))
             .filter(|a| self.row(*a) != other.row(*a))
             .collect()
@@ -200,15 +205,22 @@ impl Image {
     }
 
     pub fn to_file(&self) -> Vec<u8> {
-        if self.family == Family::Uv5r {
-            return [&self.ident, &self.memory[MAIN], &self.memory[EXTRA]].concat();
-        }
         let facts = self.family.facts();
         let about = serde_json::json!({
             "vendor": facts.maker, "model": facts.model, "ident": STANDARD.encode(&self.ident),
         });
         let about = STANDARD.encode(about.to_string());
-        [&self.memory, CHIRP, b"\x01", about.as_bytes()].concat()
+        let memory = kept(self.family).into_iter();
+        let memory = memory.flat_map(|p| self.bytes(p)).copied();
+        let mut file: Vec<u8> = memory.collect();
+        if self.family.is_like_uv5r() {
+            file = [&self.ident, &self.memory[MAIN], &self.memory[EXTRA]].concat();
+        }
+        if self.family == Family::Uv5r {
+            return file;
+        }
+        file.extend([CHIRP, b"\x01", about.as_bytes()].concat());
+        file
     }
 
     /// The same as a file in one line of text.
@@ -223,44 +235,65 @@ impl Image {
 
     pub fn from_file(file: &[u8]) -> Result<Self, String> {
         let Some((place, about)) = about(file) else {
-            return Self::from_uv5r(file);
+            return Self::from_uv5r(file, Family::Uv5r);
         };
         let model = about["model"].as_str().unwrap_or("radio").to_string();
-        let mut others = Family::ALL.into_iter().skip(1);
-        let Some(family) = others.find(|f| model.to_uppercase().contains(f.model())) else {
-            return match model.to_uppercase().contains("UV-5R") {
-                true => Self::from_uv5r(file),
-                false => Err(format!(
+        // "UV-5R" is also in the names of others. They are written with and without spaces.
+        let plain = |name: &str| name.replace([' ', '-'], "").to_uppercase();
+        let named = Family::ALL.into_iter();
+        let named = named.filter(|f| plain(&model).contains(&plain(f.model())));
+        let family = match named.max_by_key(|f| f.model().len()) {
+            Some(family) if family.is_like_uv5r() => {
+                return Self::from_uv5r(&file[..place], family);
+            }
+            Some(family) => family,
+            None => {
+                return Err(format!(
                     "This is the memory of a {model}, which is not known here yet"
-                )),
-            };
+                ));
+            }
         };
         let ident = about["ident"]
             .as_str()
             .and_then(|i| STANDARD.decode(i).ok());
-        // CHIRP keeps the memory of this one as it is too, only without its version.
-        if place != family.facts().size || (ident.is_none() && family != Family::UvK5) {
+        // CHIRP keeps the memory of these as it is too, only without what the radio says it is.
+        let is_same = family == Family::UvK5 || family.has_gaps();
+        let places = kept(family);
+        let size: usize = places.iter().map(|p| p.len()).sum();
+        if place != size || (ident.is_none() && !is_same) {
             return Err(format!(
                 "This memory of a {model} was saved in another way than here"
             ));
         }
-        Ok(Self {
-            family,
-            ident: ident.unwrap_or_default(),
-            memory: file[..place].into(),
-        })
+        let mut image = Self::empty(family, ident.unwrap_or_default());
+        let mut rest = file;
+        for place in places {
+            let (part, next) = rest.split_at(place.len());
+            image.put(place.start, part);
+            rest = next;
+        }
+        Ok(image)
     }
 
-    fn from_uv5r(file: &[u8]) -> Result<Self, String> {
+    fn from_uv5r(file: &[u8], family: Family) -> Result<Self, String> {
         let whole = HEAD + MAIN.len() + EXTRA.len();
         // Every radio of this family begins and ends that way.
         if file.len() < whole || file[0] != 0xaa || file[HEAD - 1] != 0xdd {
             return Err("This is no backup of a handheld radio that is known here".into());
         }
-        let mut image = Self::empty(Family::Uv5r, file[..HEAD].into());
+        let mut image = Self::empty(family, file[..HEAD].into());
         image.put(MAIN.start, &file[HEAD..HEAD + MAIN.len()]);
         image.put(EXTRA.start, &file[HEAD + MAIN.len()..whole]);
         Ok(image)
+    }
+}
+
+/// The parts of the memory that are in a file, one behind the other.
+fn kept(family: Family) -> Vec<Range<usize>> {
+    let facts = family.facts();
+    match family.has_gaps() {
+        true => facts.read.to_vec(),
+        false => vec![0..facts.size],
     }
 }
 
@@ -296,9 +329,9 @@ mod tests {
         };
         assert_eq!(Image::from_file(&chirp("UV-5R")).as_ref(), Ok(&image));
         assert!(
-            Image::from_file(&chirp("UV-82"))
+            Image::from_file(&chirp("UV-6"))
                 .unwrap_err()
-                .contains("UV-82")
+                .contains("UV-6")
         );
         assert!(Image::from_file(&file[..100]).is_err());
         file[0] = 0;
@@ -464,6 +497,24 @@ mod tests {
                 other.set_setting(setting, new).unwrap();
                 assert_eq!(before.rows_to(&other).len(), 1, "it must be written");
             }
+        }
+    }
+
+    #[test]
+    fn names_that_are_in_other_names() {
+        let image = made_up::image_of(Family::Uv5rMini);
+        let file = image.to_file();
+        let place = 0x8240;
+        assert_eq!(&file[place..place + CHIRP.len()], CHIRP, "without the gaps");
+        for (model, family) in [
+            ("UV-5R Mini", Family::Uv5rMini),
+            ("UV-17ProGPS", Family::Uv17ProGps),
+            ("BF-F8HP-PRO", Family::BfF8hpPro),
+        ] {
+            let about = STANDARD.encode(format!(r#"{{"model": "{model}", "vendor": "Baofeng"}}"#));
+            let kept = kept(family).iter().map(|p| p.len()).sum();
+            let file = [&vec![0xff; kept], CHIRP, b"\x01", about.as_bytes()].concat();
+            assert_eq!(Image::from_file(&file).unwrap().family(), family);
         }
     }
 }

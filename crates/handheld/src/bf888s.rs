@@ -40,6 +40,7 @@ pub(crate) const FACTS: Facts = Facts {
     ],
     baud: 9600,
     piece: 8,
+    block: ROW,
 };
 
 // The bits of the byte with the kind of sending. All are 1 when something is off.

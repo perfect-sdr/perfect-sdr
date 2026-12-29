@@ -7,9 +7,6 @@ use std::str::FromStr;
 
 use crate::family::Family;
 
-/// Letters in the name of a channel of a UV-5R.
-const NAME: usize = 7;
-
 /// The usual CTCSS tones in tenths of a hertz.
 pub const TONES: [u16; 50] = [
     670, 693, 719, 744, 770, 797, 825, 854, 885, 915, 948, 974, 1000, 1035, 1072, 1109, 1148, 1188,
@@ -198,11 +195,11 @@ impl Channel {
         Ok(())
     }
 
-    /// `None` if the place is empty or holds something that is no channel.
+    /// `None` if the place is empty or holds something that is no channel. The name is as long as it can be.
     pub(crate) fn read(row: &[u8], name: &[u8]) -> Option<Self> {
         let receive = read_frequency(&row[..4])?;
         let word = |at: usize| u16::from_le_bytes([row[at], row[at + 1]]);
-        let letters = name[..NAME].iter().take_while(|b| (32..127).contains(*b));
+        let letters = name.iter().take_while(|b| (32..127).contains(*b));
         let letters: String = letters.map(|b| char::from(*b)).collect();
         Some(Self {
             name: letters.trim_end().into(),
@@ -221,13 +218,14 @@ impl Channel {
     }
 
     /// Leaves alone what this says nothing about, such as the codes that are sent when the key is pressed.
-    pub(crate) fn write(&self, row: &mut [u8], name: &mut [u8]) {
-        let new = Self::read(row, name).is_none();
+    pub(crate) fn write(&self, row: &mut [u8], name: &mut [u8], family: Family) {
+        let letters = family.letters();
+        let new = Self::read(row, &name[..letters]).is_none();
         if new {
             row.fill(0);
         }
         // What a tone means that is not understood must survive a change of the name.
-        let old = Self::read(row, name).unwrap_or_default();
+        let old = Self::read(row, &name[..letters]).unwrap_or_default();
         row[..4].copy_from_slice(&write_frequency(self.receive));
         row[4..8].copy_from_slice(&self.send.map_or([0xff; 4], write_frequency));
         if old.receive_tone != self.receive_tone {
@@ -247,7 +245,7 @@ impl Channel {
         row[15] = row[15] & !0x44 | u8::from(self.wide) << 6 | u8::from(self.scan) << 2;
         if new || old.name != self.name {
             name.fill(0xff);
-            for (to, letter) in name.iter_mut().zip(Family::Uv5r.usual(&self.name).bytes()) {
+            for (to, letter) in name.iter_mut().zip(family.usual(&self.name).bytes()) {
                 *to = letter;
             }
         }
@@ -269,7 +267,7 @@ mod tests {
         row[15] = 0x44;
         let mut name = [0xff; 16];
         name[..5].copy_from_slice(b"RPT 1");
-        let channel = Channel::read(&row, &name).unwrap();
+        let channel = Channel::read(&row, &name[..7]).unwrap();
         let expected = Channel {
             name: "RPT 1".into(),
             receive: 462_725_000,
@@ -282,7 +280,7 @@ mod tests {
         };
         assert_eq!(channel, expected);
         let (mut again, mut letters) = ([0xff; 16], [0xff; 16]);
-        channel.write(&mut again, &mut letters);
+        channel.write(&mut again, &mut letters, Family::Uv5r);
         assert_eq!((again, letters), (row, name));
         assert_eq!(Channel::read(&[0xff; 16], &name), None);
         assert_eq!(Channel::read(&[0xaa; 16], &name), None);
@@ -297,11 +295,11 @@ mod tests {
         row[8..10].copy_from_slice(&500u16.to_le_bytes());
         (row[12], row[13], row[14], row[15]) = (7, 0x20, 0x80, 0x1b);
         let mut name = [0xff; 16];
-        let mut channel = Channel::read(&row, &name).unwrap();
+        let mut channel = Channel::read(&row, &name[..7]).unwrap();
         channel.name = "s20 fm calling".into();
         channel.power = Power::Low;
         let mut changed = row;
-        channel.write(&mut changed, &mut name);
+        channel.write(&mut changed, &mut name, Family::Uv5r);
         assert_eq!(&name[..8], b"S20 FM\xff\xff");
         row[14] = 0x81;
         assert_eq!(changed, row);

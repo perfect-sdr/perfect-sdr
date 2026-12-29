@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use crate::channel::{Channel, Tone};
 use crate::family::Family;
 use crate::image::Image;
-use crate::uvk5;
+use crate::{uv5r, uv17pro, uvk5};
 
 /// What goes wrong, once.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -28,6 +28,8 @@ pub enum Fault {
     Off,
     /// It has a key of its own.
     Locked,
+    /// It answers in the way of newer programs.
+    NewerProgram,
 }
 
 struct State {
@@ -86,15 +88,19 @@ pub fn image() -> Image {
 /// The memory of a radio of another family with some channels.
 pub fn image_of(family: Family) -> Image {
     let ident: &[u8] = match family {
-        Family::Uv5r => return image(),
+        family if family.is_like_uv5r() => {
+            let mut image = image();
+            image.family = family;
+            return image;
+        }
         Family::UvK5 => b"k5_2.01.26",
         Family::Bf888s => b"P3107\xf7\0\0",
         Family::BfT1 => b" BF9100S",
         Family::UvB5 => b"HKT511\0\x04",
+        _ => &[1, 0x36, 1, 0x74, 4, 0, 5, 0x20, 2, 0, 2, 0x60, 0, 0, 0, 0],
     };
     let mut image = Image::empty(family, ident.into());
     match family {
-        Family::Uv5r => {}
         Family::UvK5 => {
             image.put(0x0e70, &[0, 1, 1, 0, 0, 0, 4, 2]);
             image.put(0x0e78, &[0, 2, 0, 4, 0, 3, 1, 1]);
@@ -113,6 +119,10 @@ pub fn image_of(family: Family) -> Image {
         Family::UvB5 => {
             image.put(0x0d00, &[1, 0x60, 8, 2, 0, 1, 0]);
             image.put(0x0f00, &[0x60, 0x13, 0x40, 0x17, 0x00, 0x40, 0x00, 0x48]);
+        }
+        _ => {
+            image.put(0x9000, &[3, 1, 0, 3, 1, 2, 1, 1, 0, 0, 1, 0, 0, 0, 0, 0]);
+            image.put(0x9010, &[0; 0x30]);
         }
     }
     let first = family.numbers().start;
@@ -158,9 +168,10 @@ impl MadeUp {
         std::thread::spawn(move || {
             for stream in listener.incoming().flatten() {
                 let _ = match family {
-                    Family::Uv5r => serve(stream, &shared),
+                    f if f.is_like_uv5r() => serve(stream, &shared),
                     Family::UvK5 => serve_uvk5(stream, &shared),
-                    _ => serve_program(stream, &shared),
+                    Family::Bf888s | Family::BfT1 | Family::UvB5 => serve_program(stream, &shared),
+                    _ => serve_uv17pro(stream, &shared),
                 };
             }
         });
@@ -276,6 +287,81 @@ fn serve_uvk5(mut stream: TcpStream, state: &Mutex<State>) -> std::io::Result<()
     }
 }
 
+/// One of the newer radios of Baofeng.
+fn serve_uv17pro(mut stream: TcpStream, state: &Mutex<State>) -> std::io::Result<()> {
+    stream.set_nodelay(true)?;
+    let lock = || state.lock().unwrap_or_else(|e| e.into_inner());
+    let family = lock().image.family();
+    let start = uv17pro::start(family).expect("it is one of them");
+    let mixed = |mut bytes: Vec<u8>| {
+        if let Some((letters, _)) = &start.mix {
+            uv17pro::mix(&mut bytes, letters);
+        }
+        bytes
+    };
+    // How far the greeting is. Pieces are only given after all of it.
+    let mut greeted = 0;
+    let whole = if start.mix.is_some() { 4 } else { 2 };
+    let take = |count: usize, stream: &mut TcpStream| {
+        let mut bytes = vec![0; count];
+        stream.read_exact(&mut bytes).map(|()| bytes)
+    };
+    loop {
+        let first = take(1, &mut stream)?[0];
+        let fault = lock().fault;
+        if fault == Some(Fault::Off) {
+            continue;
+        }
+        match first {
+            b'P' if greeted == 0 => {
+                let word = [vec![first], take(15, &mut stream)?].concat();
+                if fault == Some(Fault::NewerProgram) {
+                    stream.write_all(b"A")?;
+                } else if word == start.hello {
+                    greeted = 1;
+                    // The cable gives back a little of what it sent.
+                    stream.write_all(&[0, 0x10, 6])?;
+                }
+            }
+            b'F' if greeted == 1 => {
+                greeted = 2;
+                stream.write_all(lock().image.ident())?;
+            }
+            b'M' if greeted == 2 && whole == 4 => {
+                greeted = 3;
+                stream.write_all(b"BF v0.1 +L")?;
+            }
+            b'S' if greeted == 3 => {
+                let choice = [vec![first], take(24, &mut stream)?].concat();
+                if start.mix.is_some_and(|(_, c)| choice == c) {
+                    greeted = 4;
+                    stream.write_all(&[6])?;
+                }
+            }
+            b'E' => greeted = 0,
+            b'R' | b'W' if greeted == whole => {
+                let head = take(3, &mut stream)?;
+                let at = usize::from(head[0]) << 8 | usize::from(head[1]);
+                assert_eq!(usize::from(head[2]), uv17pro::BLOCK, "as the maker does it");
+                let place = at..at + uv17pro::BLOCK;
+                if first == b'R' {
+                    let piece = mixed(lock().image.bytes(place).to_vec());
+                    stream.write_all(&[&[first], &head[..], &piece].concat())?;
+                    continue;
+                }
+                let block = mixed(take(uv17pro::BLOCK, &mut stream)?);
+                let taken = take_row(&mut lock(), at, &block);
+                match taken {
+                    Take::Keeps => stream.write_all(&[6])?,
+                    Take::Refuses => stream.write_all(&[0x15])?,
+                    Take::GoesSilent => greeted = 0,
+                }
+            }
+            _ => std::thread::sleep(Duration::from_millis(1)),
+        }
+    }
+}
+
 /// A BF-888S, a BF-T1 or a UV-B5.
 fn serve_program(mut stream: TcpStream, state: &Mutex<State>) -> std::io::Result<()> {
     stream.set_nodelay(true)?;
@@ -341,13 +427,11 @@ fn serve_program(mut stream: TcpStream, state: &Mutex<State>) -> std::io::Result
     }
 }
 
-const MAGIC: [u8; 4] = [0x20, 0x12, 0x07, 0x25];
-const OLD: [u8; 4] = [0x01, 0x25, 0x98, 0x4d];
-
 fn serve(mut stream: TcpStream, state: &Mutex<State>) -> std::io::Result<()> {
     stream.set_nodelay(true)?;
     let lock = || state.lock().unwrap_or_else(|e| e.into_inner());
     let mut open = false;
+    let hello = uv5r::hello(lock().image.family()).expect("it is one of them");
     let mut late = false;
     let take = |count: usize, stream: &mut TcpStream| {
         let mut bytes = vec![0; count];
@@ -363,8 +447,8 @@ fn serve(mut stream: TcpStream, state: &Mutex<State>) -> std::io::Result<()> {
             0x50 => {
                 let magic = take(6, &mut stream)?;
                 let wanted = match fault {
-                    Some(Fault::OldHello) => OLD,
-                    _ => MAGIC,
+                    Some(Fault::OldHello) => hello[hello.len() - 1],
+                    _ => hello[0],
                 };
                 open = magic[2..] == wanted;
                 if open {

@@ -50,6 +50,7 @@ pub(crate) const FACTS: Facts = Facts {
     ],
     baud: 38400,
     piece: 0x80,
+    block: ROW,
 };
 
 /// Programs whose memory is known to be like this: those of the maker, and two others that people put in.
@@ -357,8 +358,11 @@ impl Radio for Talk {
         }
     }
 
-    fn end(&mut self, port: &mut Port) -> Result<(), String> {
-        port.send(&wrap(RESTART, &[]))
+    fn end(&mut self, port: &mut Port, is_changed: bool) -> Result<(), String> {
+        match is_changed {
+            true => port.send(&wrap(RESTART, &[])),
+            false => Ok(()),
+        }
     }
 }
 

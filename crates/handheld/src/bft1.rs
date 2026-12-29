@@ -39,6 +39,7 @@ pub(crate) const FACTS: Facts = Facts {
     ],
     baud: 9600,
     piece: 0x10,
+    block: ROW,
 };
 
 const RECEIVE_TONE: usize = 4;

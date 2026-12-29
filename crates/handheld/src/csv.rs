@@ -162,8 +162,8 @@ fn channel<'a>(
         .map_err(|_| format!("\"{number}\" is no channel"))?;
     let mode = field("Mode");
     let receive = hz(field("Frequency"))?;
-    // A UV-K5 takes AM by itself in the band of the airplanes.
-    let is_air = family == Family::UvK5 && is_air(receive);
+    // The radios that hear airplanes take AM by themselves there.
+    let is_air = is_air(receive);
     if !["FM", "NFM", ""].contains(&mode) && !(mode == "AM" && is_air) {
         return Err(format!("the radio has no {mode}"));
     }
@@ -219,7 +219,7 @@ fn channel<'a>(
         send_tone,
         power: match power {
             Ok(watts) if watts < 1.5 => Power::Low,
-            Ok(watts) if watts < 3.0 && family == Family::UvK5 => Power::Middle,
+            Ok(watts) if watts < 3.0 && family.has_middle() => Power::Middle,
             _ => Power::High,
         },
         wide: mode != "NFM",

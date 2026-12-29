@@ -110,9 +110,9 @@ impl Radio for Talk {
         Ok(())
     }
 
-    fn end(&mut self, port: &mut Port) -> Result<(), String> {
+    fn end(&mut self, port: &mut Port, is_changed: bool) -> Result<(), String> {
         // The BF-T1 begins anew after this and answers with a zero. All is written and checked by then.
-        if self.0 == Family::BfT1 {
+        if self.0 == Family::BfT1 && is_changed {
             port.send(b"b")?;
             port.byte(PATIENCE)?;
         }

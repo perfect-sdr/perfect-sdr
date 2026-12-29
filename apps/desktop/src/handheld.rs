@@ -89,7 +89,7 @@ pub const OPTIONS: [(&str, &str); 7] = [
 pub const HELP: &[(&str, &str)] = &[
     (
         "Handhelds tab",
-        "Your handheld radios: what each one is called and where it is, what is in it and its backups. Many of them are read and written over their cable, such as the Baofeng UV-5R and the Quansheng UV-K5.",
+        "Your handheld radios: what each one is called and where it is, what is in it and its backups. Many of them are read and written over their cable, such as the Baofeng UV-5R, UV-82 and UV-17 Pro and the Quansheng UV-K5.",
     ),
     (
         "Add a handheld",
@@ -112,7 +112,7 @@ pub const HELP: &[(&str, &str)] = &[
     (NOTE, "Anything else you want to remember about this radio."),
     (
         ADDRESS,
-        "The serial port with the programming cable, such as COM3 or /dev/ttyUSB0. Empty is the cable that is plugged in. A box in the network that has a serial port works too, with its port, such as 192.168.1.30:4001. Such a box must be set to 9600 baud, for a UV-K5 to 38400.",
+        "The serial port with the programming cable, such as COM3 or /dev/ttyUSB0. Empty is the cable that is plugged in. A box in the network that has a serial port works too, with its port, such as 192.168.1.30:4001. Such a box must be set to the speed of the radio: 9600 baud, for a UV-K5 38400, for a UV-17 Pro and newer ones 115200.",
     ),
     (
         LABEL,
@@ -141,7 +141,7 @@ pub const HELP: &[(&str, &str)] = &[
     ),
     (
         CALLED,
-        "Letters, digits and signs. A UV-5R shows 7 of them, a UV-K5 10 and a UV-B5 5.",
+        "Letters, digits and signs. A UV-5R shows 7 of them, a UV-K5 10, a UV-17 Pro 12 and a UV-B5 5.",
     ),
     (
         RECEIVE,

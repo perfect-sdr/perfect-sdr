@@ -408,7 +408,11 @@ These are also programmed over their cable, without another program:
 
 | Radio | Channels |
 | --- | --- |
-| Baofeng UV-5R, UV-5R Plus, UV-5RA, UV-5RE | 128 |
+| Baofeng UV-5R, UV-5R Plus, UV-5RA, UV-5RE, UV-5X, GT-3, GT-5R, BF-F8HP, UV-82, UV-82HP, Retevis RT-5R | 128 |
+| Baofeng UV-9R, UV-9R Plus, UV-9R Pro, BF-A58, Retevis RT6 | 128 |
+| Baofeng UV-17 Pro, UV-17 Pro GPS, UV-17R, UV-21 Pro, UV-21 Pro GPS, UV-25, UV-28, UV-32 | 1000 |
+| Baofeng UV-5RM, UV-5RM Plus, UV-5RH, K5 Plus, BF-F8HP Pro | 1000 |
+| Baofeng UV-5R Mini, BF-K6 | 999 |
 | Quansheng UV-K5, UV-K5 (8), UV-K5 (99), UV-K6 | 200 |
 | Baofeng UV-B5, UV-B6 | 99 |
 | Baofeng BF-888S, Retevis H777 | 16 |
@@ -426,7 +430,7 @@ cable than the chosen one, the app says so.
 - **Passes** are listed with their height, and for the chosen one a table says at which time to switch to which channel or frequency,
   and where to point the antenna. **Print** puts it on paper. **Start** is for outside, on a phone or tablet: it counts down to the
   pass, then shows the channel in large letters, says each new one aloud, and needs no internet.
-- **Files** of CHIRP can be read: lists of channels (CSV) and backups of a UV-5R or UV-K5 (IMG).
+- **Files** of CHIRP can be read: lists of channels (CSV) and backups of a UV-5R, a UV-K5 and the newer radios of Baofeng (IMG).
 
 Phones and tablets cannot use the cable. They can use a serial port in the network, and show the list, the channels and what fits in a pass.
 

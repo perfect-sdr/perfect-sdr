@@ -9,7 +9,7 @@ use std::ops::Range;
 use std::time::Duration;
 
 use crate::channel::Channel;
-use crate::family::{Facts, Layout};
+use crate::family::{Facts, Family, Layout};
 use crate::image::ROW;
 use crate::job::{Radio, SILENT};
 use crate::port::Port;
@@ -20,16 +20,17 @@ pub(crate) const MAIN: Range<usize> = 0..0x1800;
 /// The greeting, the version, and what belongs to this one radio: limits of the bands and adjustment of the squelch.
 pub(crate) const EXTRA: Range<usize> = 0x1ec0..0x2000;
 const NAMES: usize = 0x1000;
+const LETTERS: usize = 7;
 const VERSION: Range<usize> = 0x1ef0..0x1efe;
 
 const VOX: &[&str] = &["Off", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"];
 const SHOWN: &[&str] = &["Number", "Name", "Frequency"];
 
-pub(crate) const FACTS: Facts = Facts {
+pub(crate) const UV5R: Facts = Facts {
     maker: "Baofeng",
     model: "UV-5R",
     numbers: 0..128,
-    letters: 7,
+    letters: LETTERS,
     bands: &[(136_000_000, 174_000_000), (400_000_000, 520_000_000)],
     is_coarse: true,
     has_power: true,
@@ -54,9 +55,45 @@ pub(crate) const FACTS: Facts = Facts {
     ],
     baud: 9600,
     piece: 0x40,
+    block: ROW,
 };
 
-pub(crate) struct Memory;
+/// These only have another first word or another power.
+pub(crate) const UV82: Facts = Facts {
+    model: "UV-82",
+    ..UV5R
+};
+
+pub(crate) const UV82HP: Facts = Facts {
+    model: "UV-82HP",
+    ..UV5R
+};
+
+pub(crate) const BFF8HP: Facts = Facts {
+    model: "BF-F8HP",
+    ..UV5R
+};
+
+pub(crate) const UV9R: Facts = Facts {
+    model: "UV-9R",
+    ..UV5R
+};
+
+/// `is_turned` is for radios with three powers: low is the last one, not the second.
+pub(crate) struct Memory {
+    pub is_turned: bool,
+}
+
+const POWER: usize = 14;
+
+impl Memory {
+    /// The numbers 1 and 2 change their places.
+    fn turn(&self, row: &mut [u8]) {
+        if self.is_turned && matches!(row[POWER] & 3, 1 | 2) {
+            row[POWER] ^= 3;
+        }
+    }
+}
 
 impl Layout for Memory {
     fn places(&self, number: usize) -> Vec<Range<usize>> {
@@ -65,8 +102,10 @@ impl Layout for Memory {
     }
 
     fn channel(&self, memory: &[u8], number: usize) -> Option<Channel> {
-        let name = &memory[NAMES + number * ROW..][..ROW];
-        Channel::read(&memory[number * ROW..][..ROW], name)
+        let name = &memory[NAMES + number * ROW..][..LETTERS];
+        let mut row = memory[number * ROW..][..ROW].to_vec();
+        self.turn(&mut row);
+        Channel::read(&row, name)
     }
 
     fn write(&self, memory: &mut [u8], number: usize, channel: Option<&Channel>) {
@@ -74,7 +113,11 @@ impl Layout for Memory {
         let row = &mut channels[number * ROW..][..ROW];
         let name = &mut names[number * ROW..][..ROW];
         match channel {
-            Some(channel) => channel.write(row, name),
+            Some(channel) => {
+                self.turn(row);
+                channel.write(row, name, Family::Uv5r);
+                self.turn(row);
+            }
             None => {
                 row.fill(0xff);
                 name.fill(0xff);
@@ -95,22 +138,33 @@ pub(crate) fn version(memory: &[u8]) -> String {
 }
 
 const YES: u8 = 6;
-/// Of radios since 2012, and of the first ones.
-const HELLO: [[u8; 7]; 2] = [
-    [0x50, 0xbb, 0xff, 0x20, 0x12, 0x07, 0x25],
-    [0x50, 0xbb, 0xff, 0x01, 0x25, 0x98, 0x4d],
-];
-const TRIES: usize = 3;
+/// All begin like this.
+const FIRST: [u8; 3] = [0x50, 0xbb, 0xff];
+/// Of radios since 2012.
+const USUAL: [u8; 4] = [0x20, 0x12, 0x07, 0x25];
+const TRIES: usize = 6;
+
+/// What follows, the most likely one first. `None` if it talks in another way.
+pub(crate) fn hello(family: Family) -> Option<&'static [[u8; 4]]> {
+    match family {
+        // The second one is of the first radios.
+        Family::Uv5r => Some(&[USUAL, [0x01, 0x25, 0x98, 0x4d]]),
+        Family::BfF8hp => Some(&[USUAL, [0x20, 0x14, 0x04, 0x13]]),
+        Family::Uv9r => Some(&[[0x20, 0x14, 0x04, 0x13]]),
+        Family::Uv82 | Family::Uv82hp => Some(&[[0x20, 0x13, 0x01, 0x05]]),
+        _ => None,
+    }
+}
 
 const PATIENCE: Duration = Duration::from_millis(1500);
 /// The radio needs a moment to keep what it was given.
 const REST: Duration = Duration::from_millis(50);
 
-pub(crate) struct Talk;
+pub(crate) struct Talk(pub &'static [[u8; 4]]);
 
 impl Radio for Talk {
     fn greet(&mut self, port: &mut Port) -> Result<Vec<u8>, String> {
-        greet(port).map(Vec::from)
+        greet(port, self.0).map(Vec::from)
     }
 
     fn piece(&mut self, port: &mut Port, address: usize, count: usize) -> Result<Vec<u8>, String> {
@@ -165,11 +219,11 @@ fn short(ident: &[u8]) -> Option<[u8; 8]> {
 }
 
 /// Returns what the radio says it is.
-fn greet(port: &mut Port) -> Result<[u8; 8], String> {
-    for number in 0..TRIES * HELLO.len() {
+fn greet(port: &mut Port, hello: &[[u8; 4]]) -> Result<[u8; 8], String> {
+    for number in 0..TRIES {
         port.clear()?;
         // It misses some if they come at full speed.
-        for byte in HELLO[number % HELLO.len()] {
+        for byte in FIRST.into_iter().chain(hello[number % hello.len()]) {
             port.send(&[byte])?;
             port.rest(Duration::from_millis(10));
         }
@@ -195,4 +249,32 @@ fn greet(port: &mut Port) -> Result<[u8; 8], String> {
         return Ok(ident);
     }
     Err(SILENT.into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::channel::Power;
+
+    #[test]
+    fn three_powers() {
+        let mut memory = vec![0xff; UV5R.size];
+        for (family, power, number) in [
+            (Family::Uv5r, Power::Low, 1),
+            (Family::BfF8hp, Power::High, 0),
+            (Family::BfF8hp, Power::Middle, 1),
+            (Family::Uv82hp, Power::Low, 2),
+        ] {
+            let channel = Channel {
+                receive: 145_500_000,
+                send: Some(145_500_000),
+                power,
+                ..Default::default()
+            };
+            let layout = family.layout();
+            layout.write(&mut memory, 3, Some(&channel));
+            assert_eq!(memory[3 * ROW + POWER], number, "{family:?}");
+            assert_eq!(layout.channel(&memory, 3), Some(channel));
+        }
+    }
 }

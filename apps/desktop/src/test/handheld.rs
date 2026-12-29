@@ -491,25 +491,30 @@ fn programs_radios_of_other_families(cx: &mut TestAppContext) {
         ("Baofeng BF-888S", Family::Bf888s, 16),
         ("Baofeng BF-T1", Family::BfT1, 20),
         ("Baofeng UV-B6", Family::UvB5, 99),
+        ("Baofeng UV-82HP", Family::Uv82hp, 127),
+        ("Baofeng UV-17 Pro", Family::Uv17Pro, 1000),
+        ("Baofeng UV-5R Mini", Family::Uv5rMini, 999),
     ];
     let mut backups = Vec::new();
     for (kind, family, last) in kinds {
-        let radio = MadeUp::start(image_of(family));
+        let image = image_of(family);
+        let count = image.channels().count();
+        let radio = MadeUp::start(image);
         app.call("handheld", json!({"action": "add_radio", "kind": kind}));
         let read = json!({"action": "read", "port": radio.address()});
         app.call("handheld", read);
         let state = done(&mut app);
         assert_eq!(state["handheld"]["problem"], Value::Null, "{state:#}");
-        assert_eq!(state["handheld"]["channels"], 4, "{kind}");
+        assert_eq!(state["handheld"]["channels"], count, "{kind}");
         let state = app.call("handheld", json!({}));
-        assert_eq!(state["numbers"], json!([1, last]));
+        assert_eq!(state["numbers"], json!([family.numbers().start, last]));
         backups.push(state["backups"][0].as_str().unwrap().to_string());
 
         let change = json!({
             "action": "set_channel", "number": last, "name": "Home", "receive_hz": 433_600_000, "send_tone": "88.5",
         });
         app.call("handheld", change);
-        let setting = json!({"action": "set_setting", "setting": "Radio squelch", "value": "7"});
+        let setting = json!({"action": "set_setting", "setting": "Radio squelch", "value": "5"});
         app.call("handheld", setting);
         // Every part of its page is drawn.
         app.look(|s| {

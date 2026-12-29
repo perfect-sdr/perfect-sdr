@@ -15,17 +15,22 @@
 //!   kind are not mixed up.
 //!
 //! Each [`Family`] of radios has its own file with its memory and with how it talks over the cable: `uv5r.rs`, `uvk5.rs`,
-//! `bf888s.rs`, `bft1.rs` and `uvb5.rs`. The last three talk in the same way, which is in `program.rs`.
+//! `bf888s.rs`, `bft1.rs`, `uvb5.rs` and `uv17pro.rs`. The three before the last talk in the same way, which is in
+//! `program.rs`. The last one is for the many newer radios of Baofeng.
 //!
-//! What is known about the protocols and memories comes from descriptions and programs with licenses that allow it. Only
-//! facts were taken:
+//! What is known about the protocols and memories comes from descriptions and from other programs. Only facts were taken,
+//! such as addresses, speeds and commands:
 //!
 //! - UV-5R: radiofoundry.org/docs/spec/hardware-uv5r-chirp-image, github.com/springfield-ham-radio/radio-module-baofeng
 //!   and github.com/bogde/uv5rtool (MIT)
+//! - UV-82, UV-82HP, BF-F8HP, UV-9R: their first words and the order of their powers, from CHIRP
 //! - UV-K5: github.com/DualTachyon/uv-k5-firmware and github.com/egzumer/uv-k5-firmware-custom (Apache 2.0)
 //! - BF-888S, BF-T1, UV-B5: github.com/sergev/baoclone by Serge Vakulenko, KK6ABQ (BSD)
 //!
-//! Nothing here was taken from CHIRP.
+//! - UV-17 Pro, UV-5RM, UV-5R Mini, BF-F8HP Pro, BF-K6 and their relatives: the descriptions in
+//!   github.com/ricktek954/newchirp and what CHIRP knows of them (both GPL), and github.com/MegaTheLEGEND/Open-UV5R-Mini
+//!
+//! No code of CHIRP or NewChirp is in here, and none was translated.
 
 // Many radios have only one piece of memory where others have several.
 #![allow(clippy::single_range_in_vec_init)]
@@ -42,6 +47,7 @@ pub mod made_up;
 mod port;
 mod program;
 mod settings;
+mod uv17pro;
 mod uv5r;
 mod uvb5;
 mod uvk5;

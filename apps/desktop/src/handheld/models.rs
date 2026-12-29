@@ -18,7 +18,7 @@ pub const ANOTHER: &str = "Another radio";
 pub const FIND: &str = "Find a model";
 
 /// These have a memory that `perfect_sdr_handheld` knows. It asks the radio itself before it does anything.
-const PROGRAMMED: [(Family, &[&str]); 5] = [
+const PROGRAMMED: [(Family, &[&str]); 16] = [
     (
         Family::Uv5r,
         &[
@@ -26,6 +26,10 @@ const PROGRAMMED: [(Family, &[&str]); 5] = [
             "Baofeng UV-5R Plus",
             "Baofeng UV-5RA",
             "Baofeng UV-5RE",
+            "Baofeng UV-5X",
+            "Baofeng GT-3",
+            "Baofeng GT-5R",
+            "Retevis RT-5R",
         ],
     ),
     (
@@ -40,6 +44,43 @@ const PROGRAMMED: [(Family, &[&str]); 5] = [
     (Family::Bf888s, &["Baofeng BF-888S", "Retevis H777"]),
     (Family::BfT1, &["Baofeng BF-T1"]),
     (Family::UvB5, &["Baofeng UV-B5", "Baofeng UV-B6"]),
+    (Family::Uv82, &["Baofeng UV-82"]),
+    (Family::Uv82hp, &["Baofeng UV-82HP"]),
+    (Family::BfF8hp, &["Baofeng BF-F8HP"]),
+    (
+        Family::Uv9r,
+        &[
+            "Baofeng UV-9R",
+            "Baofeng UV-9R Plus",
+            "Baofeng UV-9R Pro",
+            "Baofeng BF-A58",
+            "Retevis RT6",
+        ],
+    ),
+    (Family::Uv17Pro, &["Baofeng UV-17 Pro", "Baofeng UV-25"]),
+    (
+        Family::Uv5rm,
+        &[
+            "Baofeng UV-5RM",
+            "Baofeng UV-5RH",
+            "Baofeng UV-17R",
+            "Baofeng UV-21 Pro",
+            "Baofeng K5 Plus",
+        ],
+    ),
+    (
+        Family::Uv17ProGps,
+        &[
+            "Baofeng UV-17 Pro GPS",
+            "Baofeng UV-21 Pro GPS",
+            "Baofeng UV-28",
+            "Baofeng UV-32",
+        ],
+    ),
+    (Family::Uv5rmPlus, &["Baofeng UV-5RM Plus"]),
+    (Family::BfF8hpPro, &["Baofeng BF-F8HP Pro"]),
+    (Family::BfK6, &["Baofeng BF-K6"]),
+    (Family::Uv5rMini, &["Baofeng UV-5R Mini"]),
 ];
 
 /// What a radio has in its memory, if it can be read here.
@@ -123,6 +164,10 @@ const MODELS: &[(Look, &[&str])] = &[
             "Baofeng UV-5RE",
             "Baofeng UV-5R Mini",
             "Baofeng UV-5RM",
+            "Baofeng UV-5RM Plus",
+            "Baofeng UV-5RH",
+            "Baofeng UV-5X",
+            "Baofeng BF-K6",
             "Baofeng GT-5R",
             "Baofeng BF-F8HP",
             "Baofeng BF-F8HP Pro",
@@ -201,6 +246,7 @@ const MODELS: &[(Look, &[&str])] = &[
             "Baofeng UV-9R Plus",
             "Baofeng UV-9R Pro",
             "Baofeng UV-21 Pro",
+            "Baofeng UV-21 Pro GPS",
             "Baofeng BF-A58",
             "Retevis RT6",
             "TYT TH-UV88",
@@ -222,6 +268,7 @@ const MODELS: &[(Look, &[&str])] = &[
             "Baofeng UV-13 Pro",
             "Baofeng UV-25",
             "Baofeng UV-28",
+            "Baofeng UV-32",
             "Baofeng DM-32UV",
             "Radtel RT-470",
             "Radtel RT-470L",
