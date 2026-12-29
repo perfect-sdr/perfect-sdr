@@ -53,6 +53,7 @@
 mod alinco;
 mod at5888;
 mod at778;
+mod bcm220;
 mod bf888s;
 mod bft1;
 mod bft8;
@@ -85,6 +86,7 @@ mod jc8810;
 mod job;
 mod kenwood;
 mod kenwood_old;
+mod kguv920;
 mod kguvd1p;
 mod kyd;
 mod leixen;

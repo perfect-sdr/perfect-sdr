@@ -424,7 +424,7 @@ These are also programmed over their cable, without another program:
 | Radtel RT-900, RT-910, RT-920, Bajeton BJ7800, Talkpod A36plus | 512 to 999 |
 | Radioddity GA-510, GS-5B, TIDRADIO TD-H6, Retevis RA85, RA685, Abbree AR-F5, SenhaiX 8800, Cignus XTR-5, Anysecu AC-580 | 128 |
 | TYT TH-UV88, TH-UV98, Retevis RT85, RA89, RA89R, P2, P62, Explorer QRZ-1 | 200 |
-| Wouxun KG-UV8D, KG-UV8D Plus, KG-UV8E, KG-UV8H, KG-UV9D Plus, KG-UV9K, KG-UV9PX, KG-UV9GX, KG-UV9G Pro, KG-935G, KG-935G Plus, KG-935H, KG-WV50, for cars KG-XS20G, KG-XS20G Plus, KG-XS20H, KG-UV980P, KG-1000G, KG-1000G Plus | 999 |
+| Wouxun KG-UV8D, KG-UV8D Plus, KG-UV8E, KG-UV8H, KG-UV9D Plus, KG-UV9K, KG-UV9PX, KG-UV9GX, KG-UV9G Pro, KG-935G, KG-935G Plus, KG-935H, KG-WV50, for cars KG-XS20G, KG-XS20G Plus, KG-XS20H, KG-UV980P, KG-UV920P-A, KG-1000G, KG-1000G Plus | 999 |
 | Wouxun KG-UV96G | 400 |
 | Wouxun KG-UVD1P, KG-UV2D, KG-UV3D, KG-UV6D, KG-UV6X, KG-805G, KG-816, KG-818 | 128 to 199 |
 | Yaesu FT-4XR, FT-4XE, FT-4VR, FT-65R, FT-65E, FT-25R | 200 |
@@ -489,6 +489,7 @@ These are also programmed over their cable, without another program:
 | Puxing PX-777, PX-328, PX-2R | 128 |
 | Alinco DJ-G7T, DJ-G7E | 1000 |
 | For cars: Alinco DR-735T, DR-735E | 1000 |
+| For cars: BridgeCom BCM-220 | 250 |
 | Weierwei VEV-V8 Plus | 199 |
 | Weierwei VEV-V6 | 128 |
 | KSUN M6 | 80 |

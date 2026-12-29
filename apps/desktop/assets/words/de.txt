@@ -11830,3 +11830,4 @@
 "The radio did not begin to be programmed" = "Das Gerät hat das Programmieren nicht begonnen"
 "The radio went silent before it said what it is" = "Das Gerät ist verstummt, bevor es gesagt hat, was es ist"
 "This radio says that it is something else. Choose its kind and read it again. Nothing was written" = "Dieses Gerät sagt, dass es etwas anderes ist. Wähle seine Art und lies es noch einmal. Es wurde nichts geschrieben"
+"The radio must hear and send in the same part of its band: both between 219 and 220 MHz, or both above 222 MHz" = "Das Gerät muss im selben Teil seines Bands hören und senden: beides zwischen 219 und 220 MHz oder beides über 222 MHz"

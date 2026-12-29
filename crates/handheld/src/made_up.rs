@@ -12,9 +12,9 @@ use crate::family::{Family, Speech};
 use crate::image::Image;
 use crate::program::{Hears, Words, YES};
 use crate::{
-    alinco, at778, at5888, bj9900, btech, d9000, dr735, ft4, ft2800, icom, kenwood, kenwood_old,
-    leixen, lt725, m6, program, rh5pro, th9800, thd74, thk20, uv17, uv17pro, uv88, uvk5, v6,
-    wouxun, yaesu,
+    alinco, at778, at5888, bcm220, bj9900, btech, d9000, dr735, ft4, ft2800, icom, kenwood,
+    kenwood_old, leixen, lt725, m6, program, rh5pro, th9800, thd74, thk20, uv17, uv17pro, uv88,
+    uvk5, v6, wouxun, yaesu,
 };
 
 /// What goes wrong, once.
@@ -253,6 +253,12 @@ pub fn image_of(family: Family) -> Image {
     if let Speech::Rowwise = &family.facts().speech {
         image = Image::empty(family, dr735::SAID.to_vec());
     }
+    if let Speech::Either = &family.facts().speech {
+        image = Image::empty(family, bcm220::SAID.to_vec());
+        image.memory.fill(0);
+        add_channels(&mut image);
+        return image;
+    }
     if let Speech::Unasked = &family.facts().speech {
         image = Image::empty(family, bj9900::NAME.to_vec());
     }
@@ -409,6 +415,7 @@ impl MadeUp {
                     Speech::Bracketed => serve_bracketed(stream, &shared),
                     Speech::Unasked => serve_unasked(stream, &shared),
                     Speech::Rowwise => serve_rowwise(stream, &shared),
+                    Speech::Either => serve_either(stream, &shared),
                     Speech::Keyed => serve_keyed(stream, &shared),
                     Speech::Programmed(name) => serve_programmed(stream, &shared, name),
                     Speech::Summed => serve_summed(stream, &shared),
@@ -1648,6 +1655,60 @@ fn serve_rowwise(mut stream: TcpStream, state: &Mutex<State>) -> std::io::Result
             _ => continue,
         };
         stream.write_all(&[&answer[..], dr735::LINE].concat())?;
+    }
+}
+
+/// A BridgeCom BCM-220, which is opened for reading or for writing and starts anew in between.
+fn serve_either(mut stream: TcpStream, state: &Mutex<State>) -> std::io::Result<()> {
+    stream.set_nodelay(true)?;
+    let lock = || state.lock().unwrap_or_else(|e| e.into_inner());
+    let take = |count: usize, stream: &mut TcpStream| {
+        let mut bytes = vec![0; count];
+        stream.read_exact(&mut bytes).map(|()| bytes)
+    };
+    let sum = |bytes: &[u8]| bytes.iter().fold(0u8, |sum, b| sum.wrapping_add(*b));
+    // What it is open for, and the block that was named.
+    let mut mode = None;
+    let mut knocks = 0;
+    let mut at = 0;
+    loop {
+        let first = take(1, &mut stream)?[0];
+        if lock().fault == Some(Fault::Off) {
+            continue;
+        }
+        match (mode, first) {
+            (None, bcm220::YES) => knocks += 1,
+            (None, bcm220::READS | bcm220::WRITES) if knocks >= 2 => {
+                assert_eq!(take(1, &mut stream)?[0], bcm220::YES);
+                mode = Some(first);
+                knocks = 0;
+                stream.write_all(&[bcm220::OPENED])?;
+            }
+            (Some(_), bcm220::RESET) => {
+                mode = None;
+                stream.write_all(&[bcm220::CLOSED])?;
+            }
+            (Some(word), bcm220::PLACE) => {
+                let place = take(2, &mut stream)?;
+                at = (usize::from(place[0]) | usize::from(place[1]) << 8) * bcm220::BLOCK;
+                stream.write_all(&[bcm220::YES])?;
+                if word == bcm220::WRITES {
+                    let block = take(bcm220::BLOCK + 1, &mut stream)?;
+                    assert_eq!(sum(&block), 0);
+                    match take_row(&mut lock(), at, &block[..bcm220::BLOCK]) {
+                        Take::Keeps => stream.write_all(&[bcm220::YES])?,
+                        Take::Refuses => stream.write_all(&[0x15])?,
+                        Take::GoesSilent => mode = None,
+                    }
+                }
+            }
+            (Some(bcm220::READS), bcm220::YES) => {
+                let mut block = lock().image.bytes(at..at + bcm220::BLOCK).to_vec();
+                block.push(sum(&block));
+                stream.write_all(&block)?;
+            }
+            _ => {}
+        }
     }
 }
 

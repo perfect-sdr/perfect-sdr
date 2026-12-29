@@ -11830,3 +11830,4 @@
 "The radio did not begin to be programmed" = "Telsiz programlamaya başlamadı"
 "The radio went silent before it said what it is" = "Telsiz ne olduğunu söylemeden sustu"
 "This radio says that it is something else. Choose its kind and read it again. Nothing was written" = "Bu telsiz başka bir şey olduğunu söylüyor. Türünü seç ve yeniden oku. Hiçbir şey yazılmadı"
+"The radio must hear and send in the same part of its band: both between 219 and 220 MHz, or both above 222 MHz" = "Telsiz, bandının aynı bölümünde dinlemeli ve göndermeli: ikisi de 219 ile 220 MHz arasında ya da ikisi de 222 MHz üstünde"
