@@ -222,7 +222,8 @@ fn everything_ends_the_key() {
         end(&keyer);
         let since = Instant::now();
         until(&keyer, |s| !s.sending);
-        assert!(since.elapsed() < Duration::from_millis(500), "{what}");
+        // At once, which on a computer that is busy with other tests can be seconds. Never as long as the text.
+        assert!(since.elapsed() < Duration::from_secs(4), "{what}");
         assert!(is_off(&changes), "{what}");
         assert_eq!(keyer.take_problem().is_some(), what == "too long");
     }

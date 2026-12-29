@@ -142,7 +142,8 @@ fn it_transmits_what_it_is_given() {
         // Nothing was asked meanwhile, or it would have ended early.
         assert!(radio.sent.starts_with(b"US"));
         // Every sample has arrived, once and in its place. Where this test was late with the next ones there is
-        // silence in between, which is a zero, so the zeros of the tone are left out too.
+        // silence in between, which is a zero, so the zeros of the tone are left out too. How much of it depends on this
+        // computer alone. That none comes while sound waits is tested in `the_pace_is_that_of_the_radio`.
         let loud =
             |bytes: &[u8]| -> Vec<u8> { bytes.iter().copied().filter(|b| *b != 128).collect() };
         let given: Vec<u8> = tone
@@ -154,9 +155,6 @@ fn it_transmits_what_it_is_given() {
             loud(&radio.sent[2..]) == loud(&given),
             "something is lost or added"
         );
-        // Hardly any silence at that: all of it would be about 3 % of two seconds here.
-        let silence = radio.sent.len() - 2 - given.len();
-        assert!(silence < 4_000, "{silence} samples of silence");
     }
     // It listens again.
     listen(&rig, &cable, Duration::from_millis(600));
