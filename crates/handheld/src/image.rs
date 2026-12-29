@@ -318,6 +318,10 @@ impl Image {
         if matches!(&facts.speech, Speech::Asked(how) if !how.is_long) {
             about["model"] = facts.model.replace('-', "").into();
         }
+        // Other programs say beside the name of this one how they speak with it.
+        if self.family == Family::ThD74 {
+            about["model"] = "TH-D74 (clone mode)".into();
+        }
         let about = STANDARD.encode(about.to_string());
         let mut file = Vec::new();
         if !title(self.family).is_empty() {

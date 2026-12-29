@@ -460,9 +460,9 @@ fn the_pass_on_paper_and_without_a_cable(cx: &mut TestAppContext) {
     let (mut app, _radio) = at_home(cx, Device::Iphone);
     app.look(|s| {
         // Frequencies are of use with every radio.
-        s.take_handheld_kind("Kenwood TH-D75E");
+        s.take_handheld_kind("AnyTone AT-D878UV");
         let radio = s.chosen_handheld().unwrap();
-        assert!(!radio.is_known() && radio.kind() == "Kenwood TH-D75E");
+        assert!(!radio.is_known() && radio.kind() == "AnyTone AT-D878UV");
         s.plan_handheld(now());
         let sheet = s.handheld_sheet().unwrap();
         assert!(sheet.rows.len() >= 6, "both signals");

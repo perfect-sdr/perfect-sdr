@@ -507,6 +507,8 @@ const PROGRAMMED: &[(Family, &[&str])] = &[
     (Family::TmD700, &["Kenwood TM-D700A", "Kenwood TM-D700E"]),
     (Family::TmG707, &["Kenwood TM-G707A", "Kenwood TM-G707E"]),
     (Family::TmV7, &["Kenwood TM-V7A", "Kenwood TM-V7E"]),
+    (Family::ThD74, &["Kenwood TH-D74A", "Kenwood TH-D74E"]),
+    (Family::ThD75, &["Kenwood TH-D75A", "Kenwood TH-D75E"]),
     (Family::Th9800, &["TYT TH-9800"]),
     (Family::Th7800, &["TYT TH-7800"]),
     (Family::Ma1, &["Retevis MA1"]),

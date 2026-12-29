@@ -462,6 +462,7 @@ These are also programmed over their cable, without another program:
 | For cars: Retevis MA1 | 999 |
 | For cars: Yaesu FTM-3200DR, FTM-3200DE, FTM-7250DR, FTM-7250DE | 199 |
 | Kenwood TH-D72A, TH-D72E, and for cars: TM-D710A, TM-D710E, TM-D710GA, TM-D710GE, TM-V71A, TM-V71E | 1000 |
+| Kenwood TH-D74A, TH-D74E, TH-D75A, TH-D75E | 1000 |
 | Kenwood TH-F6A, TH-F7E | 400 |
 | Kenwood TH-D7A, TH-D7E, TH-G71A, TH-G71E, and for cars: TM-D700A, TM-D700E, TM-G707A, TM-G707E | 180 to 200 |
 | For cars: Kenwood TM-V7A, TM-V7E | 280 |

@@ -13,7 +13,7 @@ use crate::image::Image;
 use crate::program::{Hears, Words, YES};
 use crate::{
     alinco, at778, at5888, bj9900, btech, d9000, ft4, ft2800, icom, kenwood, kenwood_old, leixen,
-    lt725, m6, program, rh5pro, th9800, uv17, uv17pro, uv88, uvk5, v6, wouxun, yaesu,
+    lt725, m6, program, rh5pro, th9800, thd74, uv17, uv17pro, uv88, uvk5, v6, wouxun, yaesu,
 };
 
 /// What goes wrong, once.
@@ -243,6 +243,9 @@ pub fn image_of(family: Family) -> Image {
     if let Speech::Luiton(name) = &family.facts().speech {
         image = Image::empty(family, name.to_vec());
     }
+    if let Speech::Programmed(name) = &family.facts().speech {
+        image = Image::empty(family, name.as_bytes().to_vec());
+    }
     if let Speech::Unasked = &family.facts().speech {
         image = Image::empty(family, bj9900::NAME.to_vec());
     }
@@ -398,6 +401,7 @@ impl MadeUp {
                     Speech::Paged => serve_paged(stream, &shared),
                     Speech::Bracketed => serve_bracketed(stream, &shared),
                     Speech::Unasked => serve_unasked(stream, &shared),
+                    Speech::Programmed(name) => serve_programmed(stream, &shared, name),
                     Speech::Summed => serve_summed(stream, &shared),
                     Speech::Mapped(how) => serve_mapped(stream, &shared, how),
                     Speech::Leixen(_) => serve_leixen(stream, &shared, &leixen::USUAL),
@@ -1433,6 +1437,72 @@ fn serve_luiton(mut stream: TcpStream, state: &Mutex<State>) -> std::io::Result<
                 }
                 match take_row(&mut lock(), at, &row) {
                     Take::Keeps => stream.write_all(&[lt725::YES])?,
+                    Take::Refuses => stream.write_all(&[0x15])?,
+                    Take::GoesSilent => is_open = false,
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// A Kenwood TH-D74, which is told in a line of text to be programmed and then gives and takes blocks.
+fn serve_programmed(
+    mut stream: TcpStream,
+    state: &Mutex<State>,
+    name: &str,
+) -> std::io::Result<()> {
+    stream.set_nodelay(true)?;
+    let lock = || state.lock().unwrap_or_else(|e| e.into_inner());
+    let mut is_open = false;
+    let mut heard = Vec::new();
+    loop {
+        let mut byte = [0];
+        stream.read_exact(&mut byte)?;
+        let is_off = lock().fault == Some(Fault::Off);
+        if !is_open {
+            if byte[0] != thd74::LINE {
+                heard.push(byte[0]);
+                continue;
+            }
+            let line = String::from_utf8_lossy(&std::mem::take(&mut heard)).into_owned();
+            if is_off {
+                continue;
+            }
+            let answer = match line.as_str() {
+                "ID" => format!("ID {name}"),
+                thd74::PROGRAM => {
+                    is_open = true;
+                    thd74::PROGRAMMED.into()
+                }
+                _ => "?".into(),
+            };
+            stream.write_all(&[answer.as_bytes(), &[thd74::LINE]].concat())?;
+            continue;
+        }
+        if byte[0] == thd74::END {
+            is_open = false;
+            continue;
+        }
+        let mut rest = [0; 4];
+        stream.read_exact(&mut rest)?;
+        let at = (usize::from(rest[0]) << 8 | usize::from(rest[1])) * thd74::BLOCK;
+        match byte[0] {
+            thd74::READS if !is_off => {
+                let piece = lock().image.bytes(at..at + thd74::BLOCK).to_vec();
+                let head = [thd74::WRITES, rest[0], rest[1], 0, 0];
+                stream.write_all(&[&head[..], &piece].concat())?;
+                stream.read_exact(&mut byte)?;
+                stream.write_all(&[thd74::YES])?;
+            }
+            thd74::WRITES => {
+                let mut row = vec![0; thd74::BLOCK];
+                stream.read_exact(&mut row)?;
+                if is_off {
+                    continue;
+                }
+                match take_row(&mut lock(), at, &row) {
+                    Take::Keeps => stream.write_all(&[thd74::YES])?,
                     Take::Refuses => stream.write_all(&[0x15])?,
                     Take::GoesSilent => is_open = false,
                 }
