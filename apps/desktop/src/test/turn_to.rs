@@ -287,6 +287,8 @@ fn from_the_list_of_spots(cx: &mut TestAppContext) {
         let told = connect(&mut app);
         app.call("show", json!({"screen": "DX spots"}));
         app.look(|s| add(s, &spot("14025.0  JA0XYZ")));
+        // The button is beside the chosen station.
+        app.look(|s| s.choose_spot(&spot("14025.0  JA0XYZ")));
         app.wait(0.2);
         // On a phone it is in the menu of the spot.
         if matches!(device, Device::Iphone | Device::IphoneOnItsSide) {

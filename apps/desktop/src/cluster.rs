@@ -9,6 +9,7 @@
 pub mod alarms;
 pub mod console;
 pub mod deeds;
+pub mod easy;
 pub mod facts;
 pub mod filters;
 pub mod list;
@@ -18,6 +19,7 @@ pub mod maps;
 pub mod nodes;
 pub mod overview;
 pub mod parts;
+pub mod plain;
 pub mod standing;
 pub mod ways;
 pub mod world;
@@ -248,6 +250,7 @@ pub fn entries(name: &str) -> Option<Vec<&'static str>> {
         SET => Station::filter_names(),
         AGE => AGES.map(|a| a.0).to_vec(),
         console::VIEW => console::VIEWS.to_vec(),
+        easy::AIM => easy::AIMS.map(|a| a.0).to_vec(),
         maps::BESIDE => vec!["1", "2", "3"],
         PLAN => Region::ALL.map(Region::label).to_vec(),
         _ => {

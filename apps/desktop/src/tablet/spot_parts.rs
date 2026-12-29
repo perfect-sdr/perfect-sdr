@@ -626,18 +626,26 @@ impl Station {
         let Some(spot) = self.chosen_spot().cloned() else {
             return vec![words("This spot is not in the list any more.")];
         };
-        let place = format!("{} MHz {}", mhz(spot.frequency), spot.mode);
+        let row = self.row_of(&spot);
+        let inside = |part: AnyElement| {
+            div()
+                .flex_none()
+                .when(phone(), |d| d.px(px(12.0)).py(px(4.0)))
+                .child(part)
+                .into_any_element()
+        };
         let mut parts = vec![
-            words(place.trim_end().to_string()),
             words(raw(self.chosen_words(&spot))),
-            words(self.about_spot(&spot)),
-            words(format!(
-                "Heard by {}, {}",
-                spot.spotter,
-                age(now() - spot.time)
-            )),
+            inside(self.known_lines(&row, now()).into_any_element()),
+            heading("What to do now"),
         ];
-        parts.extend(self.spot_deeds(&spot).into_iter().map(|deed: Deed| {
+        parts.extend(self.spot_steps(&spot, cx).into_iter().map(inside));
+        parts.push(inside(self.plays_on().into_any_element()));
+        parts.push(heading("More"));
+        // The first two are steps above.
+        let rest = self.spot_deeds(&spot).into_iter();
+        let rest = rest.filter(|d| !matches!(d, Deed::Listen | Deed::Log));
+        parts.extend(rest.map(|deed: Deed| {
             let spot = spot.clone();
             list_line(id("deed", deed.label()))
                 .child(deed.label())

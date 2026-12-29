@@ -123,7 +123,7 @@ pub(super) fn connected(cx: &mut TestAppContext, device: Device) -> (Running, Re
     let mut app = Running::start(cx, device);
     let values = json!({
         "Callsign": "Q0ABC", "Grid locator": "KN41", "Cluster address": address, "Spot alarm": "Q3*",
-        "DX cluster": true,
+        "DX cluster": true, "Spots to look for": "Everything", "DX spots view": "Table",
     });
     app.call("set", json!({"values": values}));
     (app, heard)

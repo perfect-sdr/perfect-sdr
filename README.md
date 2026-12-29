@@ -467,6 +467,13 @@ The DX spots screen shows who is on the air where, as a list and as maps of the 
 goes into the line of the logbook, with the reference of a park or a summit. While you listen, the callsigns stand on the waterfall
 and can be pressed too. The list can also stand below the waterfall and below the logbook.
 
+The screen is made for people who have never used a DX cluster. Before a source is on it says what a spot is and has one button
+to begin with. The list says each station in plain words: who it is and where, the mode and the band, and who heard it how far
+from you. **Best chance** shows the stations that were heard near you, the nearest listener first, because what is heard near you
+is what you may hear too; **New for you**, **Parks and summits** and **Everything** are the other choices. Press a station and the
+card beside the list says what to do next: listen, answer, write it into the logbook. Sources, filters, alarms and everything
+else have a button each, and **Table** shows the same stations with all columns and the band maps.
+
 Choose the sources, which are off at first:
 
 - **DX cluster** stays connected to one or several nodes where people tell each other whom they hear. About 50 nodes are ready to

@@ -352,6 +352,8 @@ pub struct Row {
     pub facts: Rc<Facts>,
     pub worked: Worked,
     pub way: Option<Way>,
+    /// How far from home whoever heard it is, in km.
+    pub near: Option<f64>,
 }
 
 /// What the rows were chosen with. They are only chosen again when something of it is another one.
@@ -361,6 +363,7 @@ struct With {
     facts: u64,
     filters: [Filter; 2],
     worth: &'static str,
+    aim: &'static str,
     order: String,
     /// Spots get too old also when nothing else happens.
     moment: u64,
@@ -626,6 +629,7 @@ impl Station {
             facts,
             filters: self.filters_now(),
             worth: self.option(super::WORTH),
+            aim: self.spot_aim(),
             order: self.text(ORDER).into(),
             moment: (now / STAY) as u64,
         };
@@ -635,13 +639,9 @@ impl Station {
         {
             return rows.clone();
         }
-        let rows = self.shown_spots().into_iter().map(|spot| Row {
-            facts: self.facts(spot),
-            worked: self.worked(spot),
-            way: self.way_to_spot(spot),
-            spot: spot.clone(),
-        });
-        let mut rows: Vec<Row> = rows.collect();
+        let aim = self.spot_aim();
+        let rows = self.shown_spots().into_iter().map(|s| self.row_of(s));
+        let mut rows: Vec<Row> = rows.filter(|r| self.fits_aim(aim, r)).collect();
         // They come with the newest first.
         let (column, down) = self.spot_order();
         if (column, down) != (Column::Ago, false) {
@@ -649,10 +649,25 @@ impl Station {
             let mut ranked: Vec<_> = ranked.collect();
             ranked.sort_by(|a, b| a.0.compare(&b.0, down));
             rows = ranked.into_iter().map(|r| r.1).collect();
+        } else if self.nearest_first() {
+            // What was heard near home may be heard there too. Of two that are equally near the newer one stays first.
+            let far = |r: &Row| r.near.unwrap_or(f64::MAX);
+            rows.sort_by(|a, b| far(a).total_cmp(&far(b)));
         }
         let rows = Rc::new(rows);
         *kept.borrow_mut() = Some((with, rows.clone()));
         rows
+    }
+
+    /// A spot with what is known about its station.
+    pub fn row_of(&self, spot: &Spot) -> Row {
+        Row {
+            facts: self.facts(spot),
+            worked: self.worked(spot),
+            way: self.way_to_spot(spot),
+            near: self.listener_km(spot),
+            spot: spot.clone(),
+        }
     }
 
     /// The spot that was pressed last, if it is still there.

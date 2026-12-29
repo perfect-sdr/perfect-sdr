@@ -1552,6 +1552,7 @@ impl Station {
                 (cluster::SET, "All"),
                 (cluster::PLAN, "Region 1"),
                 (cluster::console::VIEW, cluster::console::SPOTS),
+                (cluster::easy::AIM, cluster::easy::BEST),
                 (cluster::maps::BESIDE, "1"),
                 (broadcast::BAND, "All"),
                 (broadcast::LANGUAGE, "All"),

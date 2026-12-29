@@ -106,6 +106,7 @@ fn there_are_up_to_ten_maps_and_they_are_kept(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_window_moves_along_when_a_map_is_removed(cx: &mut TestAppContext) {
     let mut app = Running::start(cx, Device::Computer);
+    app.call("set", json!({"values": {VIEW: "Table"}}));
     for band in ["40 m", "15 m"] {
         app.call("spots", json!({"action": "add_map", "map_band": band}));
     }
@@ -121,6 +122,7 @@ fn a_window_moves_along_when_a_map_is_removed(cx: &mut TestAppContext) {
 fn several_maps_stand_beside_each_other(cx: &mut TestAppContext) {
     for device in [Device::Computer, Device::IpadUpright] {
         let mut app = Running::start(cx, device);
+        app.call("set", json!({"values": {VIEW: "Table"}}));
         for band in ["40 m", "15 m"] {
             app.call("spots", json!({"action": "add_map", "map_band": band}));
         }
@@ -494,6 +496,7 @@ fn the_views_speak_other_languages(cx: &mut TestAppContext) {
 #[gpui::test]
 fn ten_thousand_spots_are_drawn_quickly(cx: &mut TestAppContext) {
     let mut app = Running::start(cx, Device::Computer);
+    app.call("set", json!({"values": {VIEW: "Table"}}));
     for band in ["40 m", "15 m"] {
         app.call("spots", json!({"action": "add_map", "map_band": band}));
     }
@@ -548,7 +551,7 @@ fn the_world_shows_where_everybody_is(cx: &mut TestAppContext) {
         let mut app = Running::start(cx, device);
         app.call(
             "set",
-            json!({"values": {"Grid locator": "KN41", VIEW: WORLD}}),
+            json!({"values": {"Grid locator": "KN41", VIEW: WORLD, "Spots to look for": "Everything"}}),
         );
         app.look(|s| {
             for (call, grid) in [("Q1ABC", "JO62"), ("Q2XYZ", "PM95"), ("Q3DEF", "")] {

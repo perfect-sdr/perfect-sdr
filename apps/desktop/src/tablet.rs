@@ -222,6 +222,11 @@ pub enum Sheet {
     /// The own filters, the look of the list, and what belongs to one spot.
     SpotFilters,
     SpotColumns,
+    /// Where spots come from, which are left out, the quick alarms, and what is needed less often.
+    SpotSources,
+    SpotShow,
+    SpotBells,
+    SpotMore,
     EarlierSpots,
     ParkSpot,
     /// One own node.
@@ -1330,6 +1335,26 @@ impl Station {
             Sheet::SpotFilters | Sheet::SpotColumns | Sheet::EarlierSpots | Sheet::ParkSpot => {
                 (Stands::Middle, 600.0, self.spot_sheet(sheet, cx))
             }
+            Sheet::SpotSources => (
+                Stands::BelowRight("spot sources"),
+                400.0,
+                self.spot_sources_sheet(cx),
+            ),
+            Sheet::SpotShow => (
+                Stands::BelowRight("spot filters"),
+                400.0,
+                self.spot_show_sheet(cx),
+            ),
+            Sheet::SpotBells => (
+                Stands::BelowRight("spot bells"),
+                400.0,
+                self.spot_bells_sheet(cx),
+            ),
+            Sheet::SpotMore => (
+                Stands::BelowRight("spot more page"),
+                400.0,
+                self.spot_more_sheet(cx),
+            ),
             Sheet::Cluster => (Stands::Middle, 620.0, self.nodes_sheet(cx)),
             Sheet::Node => (Stands::Middle, 620.0, self.node_sheet(cx)),
             Sheet::Alarms => (Stands::Middle, 660.0, self.alarms_sheet(cx)),
@@ -1638,6 +1663,10 @@ mod tests {
             (Screen::Spots, None, Sheet::Alarms),
             (Screen::Spots, None, Sheet::Alarm),
             (Screen::Spots, None, Sheet::SendSpot),
+            (Screen::Spots, None, Sheet::SpotSources),
+            (Screen::Spots, None, Sheet::SpotShow),
+            (Screen::Spots, None, Sheet::SpotBells),
+            (Screen::Spots, None, Sheet::SpotMore),
             (Screen::Spots, None, Sheet::SpotFilters),
             (Screen::Spots, None, Sheet::SpotColumns),
             (Screen::Spots, None, Sheet::EarlierSpots),

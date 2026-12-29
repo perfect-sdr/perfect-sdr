@@ -46,7 +46,9 @@ fn calls(app: &mut Running) -> Vec<String> {
 
 fn open(cx: &mut TestAppContext, device: Device) -> Running {
     let mut app = Running::start(cx, device);
-    let values = json!({"Callsign": "Q0ABC", "Grid locator": "KN41"});
+    let values = json!({
+        "Callsign": "Q0ABC", "Grid locator": "KN41", "Spots to look for": "Everything", "DX spots view": "Table",
+    });
     app.call("set", json!({"values": values}));
     put(&mut app, &SOME);
     app.call("show", json!({"screen": "DX spots"}));

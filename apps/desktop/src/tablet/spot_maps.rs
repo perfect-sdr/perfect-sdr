@@ -5,27 +5,34 @@
 use gpui::{Context, Div, div, px};
 
 use super::*;
-use crate::cluster::console::VIEW;
+use crate::cluster::console::{BAND_MAP, VIEW};
 use crate::cluster::maps::{BESIDE, MAPS, OWN};
 use crate::cluster::overview::HEARD;
 use crate::windows::Module;
 
 /// Width of a band map.
 const WIDTH: f32 = 230.0;
-/// What the menu and the list of spots need beside the maps, and the card with the sources.
+/// What the menu and the list of spots need beside the maps.
 const MENU: f32 = 190.0;
 const LIST: f32 = 330.0;
-const SOURCES: f32 = 322.0;
 
 impl Station {
-    /// How many band maps stand beside each other: as many as chosen, if there is room.
+    /// How many band maps stand beside each other. Beside the table as many as chosen, and where they have the place
+    /// of the list as many as there are, if there is room.
     pub fn maps_side_by_side(&self) -> usize {
-        let chosen = self.option(BESIDE).parse().unwrap_or(1);
-        // Upright, the sources are below.
-        let sources = if self.is_upright() { 0.0 } else { SOURCES };
-        let room = self.window.0 - wide(MENU + LIST + sources);
+        let wide_ones = self.option(VIEW) == BAND_MAP;
+        let (most, beside) = match wide_ones {
+            true => (self.band_maps().len(), 0.0),
+            false => (self.option(BESIDE).parse().unwrap_or(1), LIST),
+        };
+        // Upright, the chosen station is below.
+        let station = match wide_ones && !self.is_upright() {
+            true => super::spots::STATION,
+            false => 0.0,
+        };
+        let room = self.window.0 - wide(MENU + beside + station);
         let fitting = (room / (wide(WIDTH) + tight(10.0))) as usize;
-        fitting.clamp(1, chosen)
+        fitting.clamp(1, most.max(1))
     }
 
     pub(super) fn spot_maps(&self, cx: &mut Context<Self>) -> Div {
@@ -69,28 +76,7 @@ impl Station {
             )
     }
 
-    /// Where the action is, and the choice of what is shown below it.
-    pub(super) fn spots_overview(&self, cx: &mut Context<Self>) -> Div {
-        column()
-            .flex_none()
-            .gap(px(tight(8.0)))
-            .children(self.news_line(cx).map(|d| d.px(px(tight(6.0)))))
-            .child(
-                card()
-                    .flex_none()
-                    .py(px(tight(8.0)))
-                    .gap(px(tight(4.0)))
-                    .child(
-                        self.label("Where the action is", "Where the action is", cx)
-                            .text_size(px(small()))
-                            .text_color(rgb(hue().text_dim)),
-                    )
-                    .child(self.action_bars(sized(64.0, 50.0), cx)),
-            )
-            .child(row().child(self.option_segments(VIEW, cx)))
-    }
-
-    /// The lines for all this in the card with the sources and filters.
+    /// The lines for all this among what is needed less often.
     pub(super) fn map_controls(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         vec![
             self.label("Band maps", MAPS, cx)

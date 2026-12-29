@@ -59,6 +59,7 @@ mod shared;
 mod sound_card;
 mod spots;
 mod spots_alarms;
+mod spots_easy;
 mod spots_list;
 mod spots_maps;
 mod sun;

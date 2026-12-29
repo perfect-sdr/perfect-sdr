@@ -2,12 +2,14 @@
 
 //! The band maps and the console of the DX cluster on a phone.
 
-use gpui::{AnyElement, Context, div, px};
+use gpui::{AnyElement, Context, px};
 
 use super::Page;
 use super::kit::*;
 use crate::cluster::LINE;
-use crate::cluster::console::{ANNOUNCE, ANNOUNCEMENTS, CONSOLE, SUN, VIEW, VIEWS, WORLD};
+use crate::cluster::console::{
+    ANNOUNCE, ANNOUNCEMENTS, BAND_MAP, CONSOLE, SPOTS, SUN, VIEW, VIEWS, WORLD,
+};
 use crate::cluster::maps::OWN;
 use crate::cluster::overview::HEARD;
 use crate::station::*;
@@ -37,29 +39,17 @@ impl Station {
     }
 
     /// The choice between spots, announcements, the sun and the console.
-    fn view_strip(&self, cx: &mut Context<Self>) -> AnyElement {
-        let chosen = self.option(VIEW);
-        let chips = VIEWS.map(|view| {
+    pub(super) fn view_strip(&self, cx: &mut Context<Self>) -> AnyElement {
+        let chosen = match self.option(VIEW) {
+            BAND_MAP => SPOTS,
+            view => view,
+        };
+        let views = VIEWS.into_iter().filter(|v| *v != BAND_MAP);
+        let chips = views.map(|view| {
             chip(view, view, view == chosen)
                 .on_click(Self::act(cx, move |s| s.set_option(VIEW, view)))
         });
         strip("spot views", chips).into_any_element()
-    }
-
-    /// What stands above the list of spots.
-    pub(super) fn spots_above(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let mut all = vec![self.view_strip(cx)];
-        let inside = |d: AnyElement| div().flex_none().px(px(SIDES)).py(px(6.0)).child(d);
-        let news = self.news_line(cx).map(|n| inside(n.into_any_element()));
-        all.extend(news.map(|n| n.into_any_element()));
-        let title = self.label("Where the action is", "Where the action is", cx);
-        let bars = match self.action().iter().any(|b| b.1 > 0) {
-            true => self.action_bars(56.0, cx).into_any_element(),
-            false => dim("Nothing was spotted in the last hour.").into_any_element(),
-        };
-        let part = column().gap(px(4.0)).child(title).child(bars);
-        all.push(inside(part.into_any_element()).into_any_element());
-        all
     }
 
     /// The switches for it on the page with the filters.

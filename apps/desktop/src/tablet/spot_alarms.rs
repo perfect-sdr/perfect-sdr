@@ -24,14 +24,6 @@ impl Station {
         parts
     }
 
-    /// In the line above the spots. While alarms are silent it says so.
-    pub(super) fn spot_alarm_words(&self) -> Div {
-        match self.silence_words() {
-            Some(words) => div().text_color(rgb(hue().transmit_text)).child(words),
-            None => dim(format!("Alarms, {}", self.alarm_count())),
-        }
-    }
-
     pub(super) fn alarms_sheet(&self, cx: &mut Context<Self>) -> Div {
         column()
             .child(self.sheet_head("Alarms", cx))

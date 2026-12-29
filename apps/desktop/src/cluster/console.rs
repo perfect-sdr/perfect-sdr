@@ -25,7 +25,12 @@ pub const SUN: &str = "Sun";
 pub const CONSOLE: &str = "Console";
 /// The spots on a map of the world.
 pub const WORLD: &str = "World map";
-pub const VIEWS: [&str; 5] = [SPOTS, WORLD, ANNOUNCEMENTS, SUN, CONSOLE];
+/// The list with all its columns, and the band maps as large as the window lets them be.
+pub const TABLE: &str = "Table";
+pub const BAND_MAP: &str = "Band map";
+pub const VIEWS: [&str; 7] = [SPOTS, TABLE, BAND_MAP, WORLD, ANNOUNCEMENTS, SUN, CONSOLE];
+/// Those that have a button of their own above the list. The others are behind the three dots.
+pub const USUAL_VIEWS: [&str; 4] = [SPOTS, TABLE, BAND_MAP, WORLD];
 /// What is said to everybody on the cluster.
 pub const ANNOUNCE: &str = "Announcement text";
 
@@ -37,7 +42,7 @@ const LISTED: usize = 200;
 pub const HELP: &[(&str, &str)] = &[
     (
         VIEW,
-        "Spots is the list of stations. World map shows where they are. Announcements are what people say to everybody on the cluster. Sun has the reports of the stations WWV and DK0WCY about the sun and the magnetic field of the earth. Console shows everything the node says and takes commands.",
+        "Spots is the list of stations in plain words. Table has the same stations with all columns, for those who know them. Band map shows each band from its lower to its upper end. World map shows where the stations are. Announcements are what people say to everybody on the cluster. Sun has the reports of the stations WWV and DK0WCY about the sun and the magnetic field of the earth. Console shows everything the node says and takes commands.",
     ),
     (
         CONSOLE,

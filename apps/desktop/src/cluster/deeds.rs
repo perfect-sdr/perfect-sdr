@@ -574,12 +574,7 @@ impl Station {
     // The list for others
 
     fn spot_as_text(&self, spot: &Spot) -> String {
-        let row = super::list::Row {
-            facts: self.facts(spot),
-            worked: self.worked(spot),
-            way: self.way_to_spot(spot),
-            spot: spot.clone(),
-        };
+        let row = self.row_of(spot);
         self.table_line_of(&row, now())
     }
 
