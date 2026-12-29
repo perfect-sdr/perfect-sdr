@@ -8,9 +8,21 @@ The page is off until you switch it on. If you have a WebSDR or an OpenWebRX alr
 
 ## Switch it on
 
-In the app: open **Stations** in the menu, choose your station, then **Public page**. Open **What can be heard** and choose a band,
-open **About the station** and write what visitors should know, then press **Switch on**. At the top stands whether the page is on, who can reach it, its addresses,
-how many listen, and whatever needs your attention. Each line below says what is set now, and opens when you press it. What you change there counts after **Save and restart**.
+In the app: open **Stations** in the menu, choose your station, then **Public page**. The page has a screen of its own. At the top stands whether it is
+on, who can reach it, its addresses, how many listen, and whatever needs your attention. At the left are its parts, each with a line that says what is set now:
+
+| Part | What is there |
+|---|---|
+| **Now** | who listens, whom you blocked, a line for all visitors, what they wrote to you, the numbers of the last days |
+| **Bands** | what visitors hear: every band of every receiver, with all its settings |
+| **Permissions and limits** | what may be heard, how many listen and for how long, what the page offers |
+| **What the page shows** | callsign, antenna, text, logo, color, with a small picture of the page beside it |
+| **Internet address** | the way from your home network to a name with encryption, step by step |
+| **Events and members** | nets and kept places |
+| **Other sites** | websites that may show your receiver, other stations on your page |
+
+Open **Bands**, press **Add a band** and choose one or several, write below **What the page shows** what visitors should know, then press **Switch on**.
+What you change counts after **Save and restart**; the bar at the bottom says which parts are not saved yet.
 
 Without the app: add this to the end of `station.toml` and start the station again. Newer files already have the lines, with a `#` in front.
 
@@ -140,7 +152,7 @@ does not count visitors anywhere else. Choices are kept in the visitor's own bro
 
 ## What visitors cannot do
 
-They never move the band, never transmit, and see no recordings, no other radios and no names of the devices that use the station.
+They never move the band, other than between the bands you have named if you [let them choose](#bands-that-visitors-choose), never transmit, and see no recordings, no other radios and no names of the devices that use the station.
 
 They hear only what is **open**. Without a word from you these are the amateur bands of Europe, Africa and the Middle East. The rest of the band has
 neither sound nor picture. `open` changes that:
@@ -241,6 +253,24 @@ Visitors see when the next change comes, and shortly before it a notice. Who lis
 
 They are in the time of the station's computer. With `UTC` at the end they are in UTC. The page shows them to all in their own time.
 
+### Bands that visitors choose
+
+Instead of the clock, or together with it, visitors can change the band of a radio with a press on the band. In the app this is **Who changes the band**
+below **Bands**, in the file one line in `[public]`:
+
+```toml
+choose = "alone"
+```
+
+| `choose` | Who changes the band |
+|---|---|
+| not there, or `"clock"` | only the clock |
+| `"alone"` | somebody who is the only listener of that radio, so nobody takes the band away from others |
+| `"most"` | more than half of those who listen to that radio; each address counts once, and a wish counts for five minutes |
+
+A chosen band stays at least five minutes. When the clock changes the band, or nobody listens any more after those minutes, the radio is where the clock
+wants it again. With `choose` several bands of one radio may be without times; the first of them is there when nobody has chosen.
+
 ## Events and kept places
 
 A net, a class or a contest stands on the page with its next time, and visitors go to its frequency with one press. In the app it is under **Events and kept places**. In `station.toml`:
@@ -329,6 +359,7 @@ In `[public]`:
 | `behind` | programs on other computers that stand in front of the page | none |
 | `open` | what they may hear | `["amateur"]` |
 | `decode` | what the station reads for all visitors: `"FT8"`, `"FT4"`, `"CW"` for Morse code, or `[]` for nothing | all three |
+| `choose` | who of the visitors [changes the band](#bands-that-visitors-choose) of a radio with several: `"alone"` or `"most"` | only the clock |
 | `rewind` | seconds that visitors can go back, up to 600, 0 switches it off | 30 |
 | `statistics` | `true`: visitors see what was heard most in the last 30 days, and at which hours | `false` |
 | `messages` | `true`: visitors can [write to you](#what-visitors-write) | `false` |

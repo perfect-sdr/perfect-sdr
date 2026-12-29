@@ -3,20 +3,23 @@
 //! What the owner of a remote station looks after from the app: who else may use it, what everybody reads who connects,
 //! what it has written down, its name, receivers and Tailscale, and a new start.
 //!
-//! It stands on the Stations screen, see `stations.rs`, and goes over the line of `away.rs`.
+//! It stands on the Stations screen, see `stations.rs`, and goes over the line of `away.rs`. The screen is made like the one of
+//! the public page, see `public_view.rs`: facts on top, the parts at the left, and nothing that opens or closes.
 
-use gpui::{Context, Div, SharedString, Stateful, div, px, rgb};
+use gpui::{AnyElement, Context, Div, SharedString, Stateful, div, px, rgb};
 use perfect_sdr_engine::usb;
 use perfect_sdr_remote::Rights;
 use serde_json::{Value, json};
 
+use crate::manage_kit::*;
 use crate::new_station::{Computer, Plug};
 use crate::phone::kit::two_lines;
+use crate::public_view::Managed;
 use crate::records::Ask;
 use crate::station::*;
 use crate::theme::*;
 use crate::words::prelude::*;
-use crate::words::raw;
+use crate::words::{raw, t};
 
 /// In the search and in the help.
 pub const PAGE: &str = "Manage a station";
@@ -53,6 +56,16 @@ impl Part {
         (Part::Public, "Public page"),
         (Part::Journal, "Journal"),
     ];
+
+    fn picture(self) -> &'static str {
+        match self {
+            Part::Overview => "station",
+            Part::Receivers => "radio",
+            Part::People => "own",
+            Part::Public => "nav",
+            Part::Journal => "log",
+        }
+    }
 }
 
 const RIGHTS: [(&str, &str); 3] = [
@@ -71,6 +84,8 @@ pub struct Manage {
     pub computer: Computer,
     pub plug: Plug,
     pub part: Part,
+    /// On a phone: whether a part is shown, and not their list.
+    pub inside: bool,
     /// Whether the fields have what the station has said.
     filled: bool,
     /// Tailscale at the station, as it will be after a restart.
@@ -115,6 +130,7 @@ impl Station {
             self.manage = Manage {
                 open: Some(address.into()),
                 part: self.manage.part,
+                inside: self.manage.inside,
                 ..Default::default()
             };
         }
@@ -133,6 +149,8 @@ impl Station {
 
     pub fn show_station_part(&mut self, part: Part) {
         self.manage.part = part;
+        self.manage.inside = true;
+        self.manage.page.inside = false;
         self.show_manage();
     }
 
@@ -370,9 +388,7 @@ impl Station {
                     .on_click(Self::act(cx, move |s| s.shared.open = Some(page.clone())))
             }));
         Some(
-            column()
-                .w_full()
-                .gap(px(8.0))
+            sheet("Name and Tailscale")
                 .child(field(NAME, "Remote station", cx))
                 .child(
                     column()
@@ -380,89 +396,302 @@ impl Station {
                         .gap(px(4.0))
                         .child(self.label(TAILSCALE, TAILSCALE, cx))
                         .child(tailscale),
-                )
-                .child(self.save_setup_line(cx)),
+                ),
         )
     }
 
-    /// One part of what the owner looks after. It says why, if the station cannot be asked.
-    pub fn manage_part(&self, cx: &mut Context<Self>) -> Div {
-        let page = column().w_full().gap(px(12.0));
-        if let Some(problem) = self.away_problem() {
-            let problem = div()
-                .text_color(rgb(hue().transmit_text))
-                .child(problem.to_string());
-            return page.child(problem);
-        }
-        let Some(told) = self.told().map(|t| &t.0["station"]) else {
-            return page.child(dim("Asking the station"));
+    /// What the fields of the station say that it does not know yet, by their names.
+    fn setup_changes(&self) -> Vec<&'static str> {
+        let Some(setup) = self.told().map(|t| &t.0["station"]["setup"]) else {
+            return Vec::new();
         };
-        if !told.is_object() {
-            let why = "Only its owner can manage a station, and it has to be up to date";
-            return page.child(dim(why));
+        if !setup.is_object() || !self.manage.filled {
+            return Vec::new();
         }
-        let by_hand = "This is set at the station itself, in its app or its file";
-        match self.manage.part {
-            Part::Overview => page
-                .child(self.station_facts(told, cx))
-                .children(self.update_line(&told["update"], cx))
-                .child(self.welcome_line(cx))
-                .children(self.setup_lines(&told["setup"], cx)),
-            Part::Receivers => match told["setup"].is_object() {
-                true => page.child(self.receiver_lines(&told["setup"], cx)),
-                false => page.child(dim(by_hand)),
+        let radios = setup["radios"].as_array().into_iter().flatten();
+        let radios: Vec<&str> = radios.filter_map(Value::as_str).collect();
+        let mut all = Vec::new();
+        if setup["name"].as_str().unwrap_or_default() != self.text(NAME).trim() {
+            all.push("Name");
+        }
+        if radios != self.manage.radios {
+            all.push("Receivers");
+        }
+        if (setup["tailscale"] == true) != self.manage.tailscale {
+            all.push("Tailscale");
+        }
+        all
+    }
+
+    /// Forgets what was chosen for the station and not saved.
+    fn discard_setup(&mut self) {
+        self.manage.filled = false;
+        self.manage.gone.clear();
+        self.follow_manage();
+    }
+
+    /// What the open station is called.
+    pub fn open_station_name(&self) -> String {
+        let Some(address) = self.manage.open.clone() else {
+            return String::new();
+        };
+        let told = self.places().into_iter().find(|p| p.0 == address);
+        let known = self
+            .known_stations()
+            .into_iter()
+            .find(|k| k.address == address);
+        told.map(|t| t.1)
+            .or(known.map(|k| k.name))
+            .unwrap_or_else(|| crate::stations::station_title("", &address))
+    }
+
+    /// What a part is now, for the list at the left. Already translated.
+    fn station_part_words(&self, part: Part, told: Option<&Value>) -> String {
+        let count = |of: &Value| of.as_array().map_or(0, Vec::len);
+        let address = self.manage.open.clone().unwrap_or_default();
+        match (part, told) {
+            (Part::Overview, _) => {
+                let radio = self.device_at(&address).and_then(|d| self.radio(d));
+                let state = match radio {
+                    Some(radio) if let Some(problem) = radio.problem() => problem,
+                    Some(radio) if radio.is_connected() => "Connected",
+                    Some(_) => "Connecting",
+                    None => "Not connected",
+                };
+                t(state).to_string()
+            }
+            (Part::Receivers, _) => {
+                let radios = self.radios_of(&address);
+                let names: Vec<String> = radios
+                    .iter()
+                    .map(|r| crate::together::told_radio(r).0)
+                    .collect();
+                match names.is_empty() {
+                    true => t("Which receivers it uses").to_string(),
+                    false => names.join(", "),
+                }
+            }
+            (Part::People, Some(told)) => match count(&told["users"]) {
+                0 => t("Only you").to_string(),
+                n => t(&format!("{n} others may use it")).to_string(),
             },
-            Part::People => page.child(self.people_lines(&told["users"], cx)),
-            Part::Public => match self.page_lines(&told["page"], &told["moving"], cx) {
-                Some(lines) => page.child(lines),
-                None => page.child(dim(by_hand)),
+            (Part::Public, Some(told)) => match (&told["page"], told["page"]["on"] == true) {
+                (Value::Null, _) => t("Set at the station itself").to_string(),
+                (_, false) => t("Off").to_string(),
+                (page, true) => match count(&page["listeners"]) {
+                    0 => t("On, nobody listens now").to_string(),
+                    n => t(&format!("On, {n} listen now")).to_string(),
+                },
             },
-            Part::Journal => page.child(Self::journal_lines(&told["lines"])),
+            (Part::Journal, Some(told)) => {
+                let last = told["lines"].as_array().and_then(|l| l.first());
+                let last = last.and_then(|l| l["text"].as_str());
+                last.map_or_else(|| t("Nothing yet").to_string(), String::from)
+            }
+            _ => String::new(),
         }
     }
 
-    fn station_facts(&self, told: &Value, cx: &mut Context<Self>) -> Div {
-        let began = told["began"].as_f64().unwrap_or(0.0);
-        let version = told["version"].as_str().unwrap_or_default();
-        row()
-            .w_full()
-            .gap(px(8.0))
-            .child(two_lines(
-                format!("Perfect SDR {version}"),
-                format!(
-                    "Runs since {} {} UTC",
-                    date_at(began),
-                    &clock_at(began)[..5]
-                ),
-            ))
-            .children((told["restarts"] == true).then(|| {
+    /// The screen of the open station, or of its public page.
+    pub fn manage_screen(&self, cx: &mut Context<Self>) -> Managed {
+        let told = self
+            .told()
+            .map(|t| &t.0["station"])
+            .filter(|t| t.is_object());
+        let problem = self.away_problem().map(str::to_string);
+        if let (Part::Public, None, Some(told)) = (self.manage.part, &problem, told) {
+            if let Some(page) = self.page_screen(&told["page"], &told["moving"], cx) {
+                return page;
+            }
+        }
+        let address = self.manage.open.clone().unwrap_or_default();
+        let known = self.known_stations().into_iter().enumerate();
+        let known = known.into_iter().find(|(_, k)| k.address == address);
+        let device = self.device_at(&address);
+        let radio = device.and_then(|d| self.radio(d));
+        let line = match radio {
+            Some(radio) if let Some(problem) = radio.problem() => t(problem).to_string(),
+            Some(radio) if radio.is_connected() => match self.carries_words(radio.device) {
+                Some(words) => t(&words).to_string(),
+                None => t("Connected").to_string(),
+            },
+            Some(_) => t("Connecting").to_string(),
+            None => t("Not connected").to_string(),
+        };
+        let version = told.and_then(|t| t["version"].as_str()).unwrap_or("?");
+        let began = told.and_then(|t| t["began"].as_f64());
+        let update = told.map(|t| &t["update"]);
+        let newer = update.and_then(|u| u["newer"].as_str());
+        let state: (SharedString, Option<u32>) = match (&problem, told, newer) {
+            (Some(problem), ..) => (raw(t(problem)), Some(hue().transmit_text)),
+            (None, None, _) => ("Asking the station".into(), None),
+            (None, Some(_), Some(newer)) => {
+                (format!("{newer} is available").into(), Some(hue().mark))
+            }
+            (None, Some(_), None) => ("Everything is fine".into(), Some(FINE)),
+        };
+        let shown = address.trim_start_matches("station://").to_string();
+        let mut all = vec![("Address", raw(shown), None), ("Line", raw(line), None)];
+        if told.is_some() {
+            all.push(("Version", raw(format!("Perfect SDR {version}")), None));
+            if let Some(began) = began {
+                let since = format!("{} {} UTC", date_at(began), &clock_at(began)[..5]);
+                all.push(("Runs since", raw(since), None));
+            }
+        }
+        all.push(("Condition", state.0, state.1));
+        let chosen = self.manage.part;
+        let mut parts: Vec<Stateful<Div>> = Part::ALL
+            .into_iter()
+            .map(|(part, label)| {
+                let on = !phone() && part == chosen;
+                let about = raw(self.station_part_words(part, told));
+                part_line(
+                    ("station part", part as usize),
+                    part.picture(),
+                    label,
+                    about,
+                    on,
+                )
+                .on_click(Self::act(cx, move |s| s.show_station_part(part)))
+            })
+            .collect();
+        parts.push(
+            part_line(
+                "recordings there",
+                "folder",
+                "Recordings",
+                "What it has recorded, and what it will",
+                false,
+            )
+            .on_click(Self::act(cx, |s| {
+                s.choose_station_place(s.manage.open.clone());
+                s.show_recordings();
+            })),
+        );
+        let mut deeds = Vec::new();
+        if told.is_some_and(|t| t["restarts"] == true) && problem.is_none() {
+            deeds.push(
                 button("restart station", "Restart", false)
-                    .flex_none()
                     .on_click(Self::act(cx, |s| {
                         s.ask_away("The station starts again", "restart", Value::Null)
                     }))
-            }))
+                    .into_any_element(),
+            );
+        }
+        let connection = known.map(|(i, mut known)| {
+            known.name = self.open_station_name();
+            sheet("This station")
+                .flex_none()
+                .child(self.station_line(i, known, false, cx))
+                .children(self.station_radios(i, &address, cx))
+        });
+        let alone = |words: SharedString, color: Option<u32>| {
+            let words = div()
+                .w_full()
+                .when_some(color, |d, color| d.text_color(rgb(color)))
+                .child(words);
+            sheet("Managing it")
+                .flex_none()
+                .child(words)
+                .into_any_element()
+        };
+        let mut cards: Vec<AnyElement> = Vec::new();
+        let mut bar = None;
+        match (problem, told) {
+            (Some(problem), _) => {
+                cards.extend(connection.map(|c| c.into_any_element()));
+                cards.push(alone(raw(t(&problem)), Some(hue().transmit_text)));
+            }
+            (None, None) => {
+                cards.extend(connection.map(|c| c.into_any_element()));
+                let is_asked = self.told().is_none();
+                let why = match is_asked {
+                    true => "Asking the station",
+                    false => "Only its owner can manage a station, and it has to be up to date",
+                };
+                cards.push(alone(why.into(), None));
+            }
+            (None, Some(told)) => {
+                let by_hand = "This is set at the station itself, in its app or its file";
+                let has_setup = told["setup"].is_object();
+                match chosen {
+                    Part::Overview => {
+                        cards.extend(connection.map(|c| c.into_any_element()));
+                        let version = sheet("Version")
+                            .child(two_lines(
+                                format!("Perfect SDR {version}"),
+                                match began {
+                                    Some(began) => format!(
+                                        "Runs since {} {} UTC",
+                                        date_at(began),
+                                        &clock_at(began)[..5]
+                                    ),
+                                    None => String::new(),
+                                },
+                            ))
+                            .children(self.update_line(&told["update"], cx));
+                        let welcome = sheet(self.label("Welcome text", WELCOME, cx))
+                            .child(self.welcome_line(cx));
+                        let mut both = vec![version];
+                        both.extend(self.setup_lines(&told["setup"], cx));
+                        cards.push(beside_each_other(both).into_any_element());
+                        cards.push(welcome.flex_none().into_any_element());
+                    }
+                    Part::Receivers => cards.push(match has_setup {
+                        true => self.receiver_lines(&told["setup"], cx).into_any_element(),
+                        false => alone(by_hand.into(), None),
+                    }),
+                    Part::People => {
+                        cards.push(self.people_lines(&told["users"], cx).into_any_element())
+                    }
+                    Part::Public => cards.push(alone(by_hand.into(), None)),
+                    Part::Journal => {
+                        cards.push(Self::journal_lines(&told["lines"]).into_any_element())
+                    }
+                }
+                if has_setup && matches!(chosen, Part::Overview | Part::Receivers) {
+                    let changed: Vec<String> = self
+                        .setup_changes()
+                        .into_iter()
+                        .map(|c| t(c).to_string())
+                        .collect();
+                    bar = Some(save_bar(
+                        raw(changed.join(", ")),
+                        button("discard setup", "Discard", Lit::No)
+                            .named("Discard what is not saved")
+                            .on_click(Self::act(cx, Self::discard_setup)),
+                        button("save setup", "Save and restart", MAIN)
+                            .on_click(Self::act(cx, Self::save_setup)),
+                    ));
+                }
+            }
+        }
+        Managed {
+            back: "Stations".into(),
+            title: raw(self.open_station_name()),
+            deeds,
+            facts: facts(all),
+            problems: Vec::new(),
+            parts,
+            cards,
+            bar,
+        }
     }
 
     fn welcome_line(&self, cx: &mut Context<Self>) -> Div {
-        column()
+        row()
             .w_full()
-            .gap(px(4.0))
-            .child(self.label("Welcome text", WELCOME, cx))
+            .gap(px(8.0))
+            .child(div().flex_1().min_w_0().child(self.field(
+                WELCOME,
+                "Everybody reads it who connects",
+                cx,
+            )))
             .child(
-                row()
-                    .w_full()
-                    .gap(px(8.0))
-                    .child(div().flex_1().min_w_0().child(self.field(
-                        WELCOME,
-                        "Everybody reads it who connects",
-                        cx,
-                    )))
-                    .child(
-                        button("save welcome", "Save", false)
-                            .flex_none()
-                            .on_click(Self::act(cx, Self::save_welcome)),
-                    ),
+                button("save welcome", "Save", false)
+                    .flex_none()
+                    .on_click(Self::act(cx, Self::save_welcome)),
             )
     }
 
@@ -495,11 +724,10 @@ impl Station {
                 cx,
                 |s, rights| s.manage.rights = NewRights(rights),
             ));
-        column()
-            .w_full()
-            .gap(px(8.0))
-            .child(self.label("Who else may use it", PEOPLE, cx))
+        sheet(self.label("Who else may use it", PEOPLE, cx))
+            .flex_none()
             .children(users)
+            .child(bold("Somebody new").pt(px(8.0)))
             .child(new)
     }
 
@@ -529,11 +757,7 @@ impl Station {
             true => "The station has written down nothing yet",
             false => "What the station has written down, UTC",
         };
-        column()
-            .w_full()
-            .gap(px(4.0))
-            .child(dim(words))
-            .children(lines)
+        sheet(words).flex_none().children(lines)
     }
 
     /// The receivers that are plugged in there and those it was told of, each with a switch.
@@ -598,20 +822,17 @@ impl Station {
                     .flex_none()
                     .on_click(Self::act(cx, Self::add_station_radio)),
             );
-        column()
-            .w_full()
-            .gap(px(8.0))
-            .child(self.label("Which receivers it uses", RADIOS, cx))
+        sheet(self.label("Which receivers it uses", RADIOS, cx))
+            .flex_none()
             .children(rows)
             .children(none)
             .child(every)
-            .child(dim("A receiver in the network of the station"))
+            .child(bold("A receiver in the network of the station").pt(px(8.0)))
             .child(new)
-            .child(self.save_setup_line(cx))
     }
 
     /// Address, name and whether it is there, of all that can be chosen.
-    fn receivers_there(&self, setup: &Value) -> Vec<(String, String, bool)> {
+    pub fn receivers_there(&self, setup: &Value) -> Vec<(String, String, bool)> {
         let plugged = setup["plugged"].as_array().into_iter().flatten();
         let text = |value: &Value| value.as_str().unwrap_or_default().to_string();
         let mut all: Vec<_> = plugged
@@ -690,22 +911,6 @@ impl Station {
         self.choose_station_radio(typed);
         self.texts.insert(RADIOS, String::new());
         self.editing = None;
-    }
-
-    fn save_setup_line(&self, cx: &mut Context<Self>) -> Div {
-        row()
-            .w_full()
-            .gap(px(10.0))
-            .child(
-                button("save setup", "Save and restart", MAIN)
-                    .flex_none()
-                    .on_click(Self::act(cx, Self::save_setup)),
-            )
-            .child(
-                dim("The station is away for a few seconds")
-                    .flex_1()
-                    .min_w_0(),
-            )
     }
 
     /// For other programs, which never see the codes.

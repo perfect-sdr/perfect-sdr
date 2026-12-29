@@ -8,10 +8,10 @@ use perfect_sdr_engine::{full_address, is_remote};
 
 use crate::manage::Part;
 use crate::phone::kit::two_lines;
+use crate::public_view::Managed;
 use crate::remote::{ADDRESS, station_of};
 use crate::remote_page::Known;
 use crate::station::*;
-use crate::tablet::card;
 use crate::theme::*;
 use crate::together::told_radio;
 use crate::words::prelude::*;
@@ -211,64 +211,45 @@ impl Station {
             )
     }
 
-    /// The open station, or the form for a new one.
-    pub fn station_cards(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let open = self.manage.open.as_ref();
-        let known = self.known_stations().into_iter().enumerate();
-        let known = known
-            .into_iter()
-            .find(|(_, k)| k.is_saved && Some(&k.address) == open);
-        let Some((i, mut known)) = known else {
-            return vec![self.new_station_card(cx).into_any_element()];
-        };
-        if let Some((_, name)) = self.places().into_iter().find(|p| p.0 == known.address) {
-            known.name = name;
+    /// Whether the public page of the open station has the screen now.
+    fn shows_page(&self) -> bool {
+        let page = self.told().map(|t| &t.0["station"]["page"]);
+        self.manage.part == Part::Public
+            && self.away_problem().is_none()
+            && page.is_some_and(|p| p.is_object())
+    }
+
+    /// The open station as a screen of its own. `None` while the list and the guide for a new one are shown.
+    pub fn open_screen(&self, cx: &mut Context<Self>) -> Option<Managed> {
+        let open = self.manage.open.as_ref()?;
+        let mut known = self.known_stations().into_iter();
+        known.find(|k| k.is_saved && k.address == *open)?;
+        Some(self.manage_screen(cx))
+    }
+
+    /// On a phone: whether the parts are listed, and not one of them shown.
+    pub fn lists_parts(&self) -> bool {
+        match self.shows_page() {
+            true => !self.manage.page.inside,
+            false => !self.manage.inside,
         }
-        let radios = self.station_radios(i, &known.address, cx);
-        let parts = Part::ALL.into_iter().map(|(part, label)| {
-            let on = self.manage.part == part;
-            button(label, label, on)
-                .flex_none()
-                .h(px(tap(36.0)))
-                .pressed(on)
-                .on_click(Self::act(cx, move |s| {
-                    s.editing = None;
-                    s.manage.part = part;
-                }))
-        });
-        let mut parts: Vec<_> = parts.collect();
-        parts.push(
-            button("recordings there", "Recordings", false)
-                .flex_none()
-                .h(px(tap(36.0)))
-                .on_click(Self::act(cx, |s| {
-                    s.choose_station_place(s.manage.open.clone());
-                    s.show_recordings();
-                })),
-        );
-        vec![
-            column()
-                .flex_none()
-                .w_full()
-                .max_w(px(820.0))
-                .gap(px(6.0))
-                .child(self.station_line(i, known, false, cx))
-                .children(radios)
-                .into_any_element(),
-            row()
-                .flex_none()
-                .w_full()
-                .flex_wrap()
-                .gap(px(6.0))
-                .children(parts)
-                .into_any_element(),
-            card()
-                .flex_none()
-                .w_full()
-                .max_w(px(820.0))
-                .child(self.manage_part(cx))
-                .into_any_element(),
-        ]
+    }
+
+    /// One step back: from a part to their list on a phone, from the public page to its station, from a station to all.
+    pub fn leave_station_part(&mut self) {
+        self.editing = None;
+        match (self.shows_page(), phone()) {
+            (true, true) if self.manage.page.inside => self.manage.page.inside = false,
+            (true, true) => self.manage.inside = false,
+            (true, false) => self.manage.part = Part::Overview,
+            (false, true) if self.manage.inside => self.manage.inside = false,
+            (false, _) => self.show_new_station(""),
+        }
+    }
+
+    /// The guide for a new station, while none is open.
+    pub fn station_cards(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        vec![self.new_station_card(cx).into_any_element()]
     }
 
     /// The width of the list beside the chosen station.

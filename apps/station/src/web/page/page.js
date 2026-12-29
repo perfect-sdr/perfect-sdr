@@ -327,13 +327,28 @@ function showStation() {
     if (!b.active) {
       // Whose radio has another band now.
       const small = document.createElement("small");
-      small.textContent = b.change?.to === i ? t("from {}", time(b.change.at)) : t("not now");
+      small.textContent = station.choose ? t("can be chosen") : b.change?.to === i ? t("from {}", time(b.change.at)) : t("not now");
       button.append(small);
-      button.setAttribute("aria-disabled", true);
+      if (!station.choose) button.setAttribute("aria-disabled", true);
     }
-    button.onclick = () => i === band ? 0 : b.active ? enter(i) : say(t("The radio has another band now."), 5);
+    button.onclick = () => i === band ? 0 : b.active ? enter(i) : station.choose ? chooseBand(i) : say(t("The radio has another band now."), 5);
     return button;
   }));
+}
+
+/** Asks for another band of a radio, where the owner lets visitors choose. Whoever listens to that radio comes along. */
+async function chooseBand(place) {
+  const told = await fetch(`/choose?band=${place}`, { method: "POST" }).then((answer) => answer.json()).catch(() => ({}));
+  const name = station.bands[place].name;
+  if (told.moved) {
+    say(t("The radio goes to {}. It stays there at least until {}.", name, time(told.until)), 8);
+    // Whoever was with another radio goes there too.
+    await news().catch(() => 0);
+    if (station.bands[place].active && place !== band) enter(place);
+  } else if (told.why === "held") say(t("Somebody has just chosen this band. It stays until {}.", time(told.until)), 6);
+  else if (told.why === "others") say(t("Others listen here too, so the band stays."), 6);
+  else if (told.why === "votes") say(t("{} of the {} that are needed want {}. The band changes when enough ask for it.", told.votes, told.needed, name), 8);
+  else say(t("The radio has another band now."), 5);
 }
 
 /** What the other stations of the club are doing, those first that have this frequency too. */

@@ -236,6 +236,11 @@ impl Crowd {
         self.place
     }
 
+    /// How many listen in this band.
+    pub fn listeners(&self) -> usize {
+        self.seats.len()
+    }
+
     /// The radio goes to another band of the page, and all go there too.
     pub fn leave(&mut self, radio: &mut dyn Radio, to: usize) {
         for seat in self.seats.drain(..) {

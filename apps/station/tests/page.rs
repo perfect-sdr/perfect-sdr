@@ -696,3 +696,67 @@ fn who_asks_for_a_band_of_another_time_hears_where_the_radio_is() {
     let mut browser = Browser::open(page);
     browser.wait("the other band", |b| b.moved == Some(1));
 }
+
+/// Asks for another band as the page does.
+fn choose(address: SocketAddr, visitor: &str, band: usize) -> Value {
+    let mut stream = TcpStream::connect(address).unwrap();
+    let request = format!(
+        "POST /choose?band={band} HTTP/1.1\r\nHost: here\r\nConnection: close\r\n\
+         X-Forwarded-For: {visitor}\r\nContent-Length: 0\r\n\r\n"
+    );
+    stream.write_all(request.as_bytes()).unwrap();
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer).unwrap();
+    let body = answer.split("\r\n\r\n").nth(1).unwrap();
+    serde_json::from_str(body).unwrap()
+}
+
+#[test]
+fn a_visitor_who_is_alone_chooses_the_band_of_the_radio() {
+    let more = "choose = \"alone\"\n[[band]]\nname = \"70 cm\"\ncenter = 433400\nfrequency = 433500\nmode = \"NFM\"";
+    let station = station(more);
+    let page = station.page().unwrap();
+    let told = || -> Value { serde_json::from_str(&get(page, "/station.json", "").1).unwrap() };
+    let now = told();
+    assert_eq!(now["choose"], "alone", "{now}");
+    assert_eq!(now["bands"][0]["active"], true, "{now}");
+    assert_eq!(now["bands"][1]["active"], false, "{now}");
+    let mut browser = Browser::open(page);
+    browser.wait("a place", |b| b.state["ready"] == true);
+    let mut other = Browser::open_for(page, "192.0.2.2");
+    other.wait("a second place", |b| b.state["listeners"] == 2);
+    // Nobody takes the band away from somebody else.
+    let refused = choose(page, "192.0.2.1", 1);
+    assert_eq!(refused["why"], "others", "{refused}");
+    assert_eq!(told()["bands"][0]["active"], true);
+    drop(other);
+    browser.wait("the other one leaves", |b| b.state["listeners"] == 1);
+    let start = Instant::now();
+    while told()["bands"][0]["listeners"] != 1 {
+        assert!(start.elapsed() < Duration::from_secs(20), "{}", told());
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let moved = choose(page, "192.0.2.1", 1);
+    assert_eq!(moved["moved"], true, "{moved}");
+    browser.wait("the band of the visitor", |b| b.moved == Some(1));
+    let now = told();
+    assert_eq!(now["bands"][1]["active"], true, "{now}");
+    assert!(now["bands"][1]["held_until"].is_number(), "{now}");
+    // It stays for a while, also for the one who chose it.
+    let held = choose(page, "192.0.2.1", 0);
+    assert_eq!(held["why"], "held", "{held}");
+    assert_eq!(choose(page, "192.0.2.1", 9)["why"], "off");
+}
+
+#[test]
+fn visitors_choose_no_band_unless_the_owner_wants_it() {
+    let past =
+        "[[band]]\nname = \"Last year\"\ncenter = 14185\ntimes = [\"2025-01-03 09:00-10:30 UTC\"]";
+    let station = station(past);
+    let page = station.page().unwrap();
+    let told = choose(page, "192.0.2.1", 0);
+    assert_eq!(told["why"], "off", "{told}");
+    let now: Value = serde_json::from_str(&get(page, "/station.json", "").1).unwrap();
+    assert!(now["choose"].is_null(), "{now}");
+    assert_eq!(now["bands"][0]["active"], false, "{now}");
+}

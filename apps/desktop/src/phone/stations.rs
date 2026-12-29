@@ -1,31 +1,82 @@
 // SPDX-License-Identifier: MPL-2.0
 
-//! The stations on a phone: the list, or the chosen one. See `stations.rs`.
+//! The stations on a phone: the list, the chosen one with its parts, or one part. See `stations.rs`.
 
 use gpui::{AnyElement, Context, px};
 
 use super::kit::*;
+use crate::public_view::Managed;
 use crate::station::*;
 use crate::theme::*;
 use crate::words::prelude::*;
 
 impl Station {
     pub fn stations_phone(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let is_open = self.manage.open.is_some();
-        let deed = match is_open {
-            true => chip("all stations", "All stations", false)
-                .on_click(Self::act(cx, |s| s.show_new_station(""))),
-            false => chip("find stations", "Look again", false)
-                .on_click(Self::act(cx, Self::find_remote)),
-        };
+        if let Some(open) = self.open_screen(cx) {
+            return self.managed_phone(open, cx);
+        }
+        let deed =
+            chip("find stations", "Look again", false).on_click(Self::act(cx, Self::find_remote));
         let title = self.small_title("Stations", Some(deed), cx);
         let parts = column()
             .flex_none()
             .px(px(8.0))
             .pt(px(6.0))
             .gap(px(10.0))
-            .children((!is_open).then(|| self.station_tiles(cx)))
+            .child(self.station_tiles(cx))
             .children(self.station_cards(cx));
         self.rolls("stations", title, [parts.into_any_element()], cx)
+    }
+
+    /// A station or its public page: first the facts and the list of the parts, then one part on a page of its own.
+    fn managed_phone(&self, open: Managed, cx: &mut Context<Self>) -> AnyElement {
+        let lists = self.lists_parts();
+        let Managed {
+            back,
+            title,
+            deeds,
+            facts,
+            problems,
+            parts,
+            cards,
+            bar,
+        } = open;
+        let head = row()
+            .flex_none()
+            .h(px(50.0))
+            .px(px(8.0))
+            .gap(px(6.0))
+            .child(
+                chip_icon("leave station part", "before", false)
+                    .named(back)
+                    .on_click(Self::act(cx, Self::leave_station_part)),
+            )
+            .child(
+                bold(title)
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_size(px(19.0)),
+            );
+        let content = match lists {
+            true => column()
+                .flex_none()
+                .px(px(10.0))
+                .pt(px(4.0))
+                .gap(px(9.0))
+                .child(facts)
+                .children(problems)
+                .child(row().w_full().flex_wrap().gap(px(8.0)).children(deeds))
+                .child(column().w_full().children(parts)),
+            false => column()
+                .flex_none()
+                .w_full()
+                .px(px(10.0))
+                .pt(px(4.0))
+                .gap(px(10.0))
+                .children(cards)
+                .children(bar),
+        };
+        self.rolls("stations", head, [content.into_any_element()], cx)
     }
 }

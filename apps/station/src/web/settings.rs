@@ -10,6 +10,7 @@ use perfect_sdr_engine::{MAX_CORRECTION, Mode, SAMPLE_RATES};
 use perfect_sdr_orbit::Location;
 use toml::{Table, Value};
 
+use super::choice::Rule;
 use super::domain::Domain;
 use super::events::{Event, times};
 use super::guard::Limits;
@@ -40,6 +41,8 @@ pub struct Public {
     pub open: Ranges,
     /// What the page says about the station, each part only if it is not empty.
     pub about: About,
+    /// Whether visitors change the band of a radio that has several, and who of them.
+    pub choose: Option<Rule>,
     /// How far visitors may go back in time.
     pub rewind: Duration,
     /// Whether visitors see what was heard most.
@@ -172,6 +175,7 @@ impl Public {
             "logo",
             "decode",
             "rewind",
+            "choose",
             "statistics",
             "messages",
             "domain",
@@ -266,6 +270,7 @@ impl Public {
                 },
                 logo: word("logo")?,
             },
+            choose: Rule::read(&word("choose")?)?,
             rewind: Duration::from_secs(number("rewind", 30, 0, 600)? as u64),
             statistics: truth(table, "statistics")?,
             letters: truth(table, "messages")?,
@@ -342,6 +347,8 @@ impl Public {
                         band.radio
                     ));
                 }
+                // Visitors choose between those that have no times.
+                _ if self.choose.is_some() => {}
                 _ => {
                     let name = same.next().map_or("", |b| &b.radio);
                     return Err(format!(

@@ -419,6 +419,13 @@ page = "features/public-page"
 
 [[feature]]
 group = "On the air"
+name = "Several bands on the public page, chosen by visitors"
+proven = false
+about = "Tried with made-up radios and visitors. No real visitor has changed a band yet."
+page = "features/public-page"
+
+[[feature]]
+group = "On the air"
 name = "Several stations on one public page"
 proven = false
 about = "Tried in a browser with made-up signals, not with a real radio yet."

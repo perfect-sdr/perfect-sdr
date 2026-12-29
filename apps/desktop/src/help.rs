@@ -1186,7 +1186,75 @@ const TEXTS: &[(&str, &str)] = &[
     ),
     (
         "Middle of the public band",
-        "Where the receiver stands for visitors, in kHz. A button above fills it in for an amateur band. Everybody sees 960 kHz around it, on 2 m and 70 cm 2400 kHz.",
+        "Where the receiver stands for this band, in kHz. Empty finds a place near the frequency where visitors begin. Many receivers have a small mark of their own in the very middle, so it is better a bit beside where people talk.",
+    ),
+    (
+        "Who changes the band",
+        "A receiver shows one band at a time. With the clock each band has its times. Or visitors choose with a press on the band: only somebody who is alone, so that nobody takes the band away from others, or more than half of those who listen. A chosen band stays at least five minutes.",
+    ),
+    (
+        "Name of the public band",
+        "What visitors read on the button of the band, such as 40 m.",
+    ),
+    (
+        "Width of the public band",
+        "How much of the band visitors see, in kHz. A narrower band is less work for the computer of the station. The receiver has to be able to give this much at once.",
+    ),
+    (
+        "Times of the public band",
+        "When the receiver has this band, if it has several: 18:00-06:00 every day, Sun 09:00-10:30 on a day of the week, sunset-sunrise by the sun at your locator, several with commas between them. They are in the time of the station's computer, with UTC behind them in UTC. One band of each receiver has no times and is there in all other hours.",
+    ),
+    (
+        "Gain of the public band",
+        "In dB. Empty leaves it to the receiver.",
+    ),
+    (
+        "Correction of the public band",
+        "How much too fast the clock of the receiver runs, in parts per million.",
+    ),
+    (
+        "Antenna of the public band",
+        "Shown to visitors in this band instead of the antenna of the page, if it has another one.",
+    ),
+    (
+        "Meter of the public band",
+        "What has to be added to the strength of signals to have it in dBm. With it the page also shows S values. Empty shows dB of the receiver.",
+    ),
+    (
+        "Title of the public page",
+        "What stands at the top of the page and in the tab of the browser. Empty takes the name of the station.",
+    ),
+    (
+        "Link on the public page",
+        "Your own website. Visitors get there with one press. It begins with https://.",
+    ),
+    (
+        "Logo of the public page",
+        "A picture file at the computer of the station, beside its settings or with its whole path: PNG, JPEG, WebP or GIF, at most 1 MB.",
+    ),
+    (
+        "Most listeners from one address",
+        "So that one home does not take all places. Usually 3.",
+    ),
+    (
+        "Minutes a day from one address",
+        "How long one address can listen in a day. Empty is no limit.",
+    ),
+    (
+        "Minutes until an idle place goes to others",
+        "When all places are taken, whoever has touched nothing for this long gives the place to the next visitor. While there is room everybody may stay. Usually 60.",
+    ),
+    (
+        "How far visitors can go back",
+        "In seconds, up to 600. Every second needs about 2 MB of memory at the station for a band of 960 kHz, only while somebody is there. Usually 30.",
+    ),
+    (
+        "Own ranges for visitors",
+        "Parts of the spectrum that you open besides the usual ones, in kHz, such as 7000-7200, with commas between them.",
+    ),
+    (
+        "What the page offers",
+        "What visitors get besides sound and waterfall: messages that the station reads for all of them, going back in time, what was heard most, and a form to write to you.",
     ),
     (
         "Where visitors begin",

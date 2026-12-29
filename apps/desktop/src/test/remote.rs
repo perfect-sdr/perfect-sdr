@@ -17,7 +17,7 @@ use tungstenite::client::IntoClientRequest;
 use super::on_air::{allow, listen};
 use super::{Device, Running};
 use crate::manage::Part;
-use crate::public_view::Fold;
+use crate::public_view::PagePart;
 use crate::remote::{ADDRESS, DATA, PAGE, PASSWORD};
 use crate::sharing::{MAY_SEND, ON, RIG};
 use crate::station::Station;
@@ -949,11 +949,20 @@ fn shows_what_the_station_has_recorded(cx: &mut TestAppContext) {
             "192.0.2.x"
         );
         app.look(|s| assert!(s.told().unwrap().0.to_string().contains("192.0.2.17")));
-        app.look(|s| s.show_station_part(Part::Public));
+        app.look(|s| s.show_page_part(PagePart::Sites));
         app.wait(0.2);
         let widgets = shown(&mut app, "Widgets");
         hears(&mut app, &widgets);
-        app.look(|s| s.show_page_part(Fold::Now));
+        // The page has a screen of its own, with its parts beside it.
+        app.look(|s| s.show_station_part(Part::Public));
+        app.wait(0.2);
+        let bands = shown(&mut app, "Bands");
+        let all = app.heard();
+        assert!(
+            all.iter().any(|n| n.name.contains(&bands)),
+            "{device:?}: {all:#?}"
+        );
+        app.look(|s| s.show_page_part(PagePart::Now));
         app.wait(0.2);
         let block = shown(&mut app, "Block for a day");
         hears(&mut app, &block);
@@ -990,10 +999,42 @@ fn shows_what_the_station_has_recorded(cx: &mut TestAppContext) {
                 s.page_typed(crate::public_page::EVENT);
             }
         });
+        // A second band of the same receiver, in the evening and at night.
+        app.look(|s| {
+            use crate::public_page::{BAND_TIMES, BANDS};
+            assert!(
+                s.page_changes().contains(&PagePart::Look.title()),
+                "{:?}",
+                s.page_changes()
+            );
+            s.show_new_bands();
+            let offered = BANDS.iter().position(|b| b.name == "70 cm").unwrap();
+            s.toggle_new_band(offered);
+            s.toggle_new_band(0);
+            s.toggle_new_band(0);
+            s.add_bands();
+            assert_eq!(s.manage.page.bands.len(), 2);
+            assert_eq!(s.manage.page.band, 1);
+            assert!(s.page_changes().contains(&PagePart::Bands.title()));
+            // Two bands of one receiver need times.
+            assert!(
+                s.typed_page()
+                    .and_then(|p| s.check_bands(&p["band"]))
+                    .is_err()
+            );
+            s.texts.insert(BAND_TIMES, "18:00-06:00".into());
+            s.choose_page_band(0);
+            assert_eq!(s.text(crate::public_page::MIDDLE), "145500");
+            s.choose_page_band(1);
+            assert_eq!(s.text(BAND_TIMES), "18:00-06:00");
+            // Visitors may change between them too.
+            s.manage.page.choose = "most".into();
+        });
         app.wait(0.2);
         let shows = [
-            (Fold::Offers, "Messages to you", None),
-            (Fold::Events, "Copy link", Some("Club")),
+            (PagePart::Bands, "Add a band", None),
+            (PagePart::Rules, "Messages to you", None),
+            (PagePart::Events, "Copy link", Some("Club")),
         ];
         for (fold, kind, name) in shows {
             app.look(|s| s.show_page_part(fold));
@@ -1004,6 +1045,7 @@ fn shows_what_the_station_has_recorded(cx: &mut TestAppContext) {
         }
         app.look(|s| {
             s.save_page();
+            assert!(s.page_changes().is_empty(), "{:?}", s.page_changes());
         });
         let changed = |_: &Value| {
             let text = std::fs::read_to_string(folder.join("station.toml")).unwrap();
@@ -1019,6 +1061,10 @@ fn shows_what_the_station_has_recorded(cx: &mut TestAppContext) {
                 && text.contains("antenna = \"Discone\"")
                 && (most("club.example"), most("school.example")) == (Some(5), Some(0))
                 && text.contains("name = \"2 m\"")
+                && text.contains("name = \"70 cm\"")
+                && text.contains("times = [\"18:00-06:00\"]")
+                && text.contains("choose = \"most\"")
+                && text.matches("[[public.band]]").count() == 2
                 && domain.get("name").and_then(|n| n.as_str()) == Some("Q0ABC.example.org")
                 && domain.get("outside").and_then(|p| p.as_integer()) == Some(443)
         };
@@ -1036,7 +1082,7 @@ fn shows_what_the_station_has_recorded(cx: &mut TestAppContext) {
         until(&mut app, "nothing is found", &|t| {
             t["now"]["station"]["moving"]["program"] == "WebSDR"
         });
-        app.look(|s| s.show_page_part(Fold::MoveIn));
+        app.look(|s| s.show_page_part(PagePart::MoveIn));
         app.wait(0.2);
         let take = shown(&mut app, "Take it over and restart");
         hears(&mut app, &take);
@@ -1056,10 +1102,14 @@ fn shows_what_the_station_has_recorded(cx: &mut TestAppContext) {
         app.wait(0.2);
         let copy = shown(&mut app, "Copy the code");
         hears(&mut app, &copy);
-        for fold in Fold::ALL {
-            app.look(|s| s.show_page_part(fold));
+        for part in PagePart::ALL {
+            app.press(30, |s| s.show_page_part(part));
+            app.look(|s| s.show_page_part(part));
             app.wait(0.2);
         }
+        // Back to the station, and from there to the list.
+        app.look(Station::leave_station_part);
+        app.wait(0.2);
         for (part, _) in Part::ALL {
             app.press(30, |s| s.show_station_part(part));
             app.look(|s| s.show_station_part(part));

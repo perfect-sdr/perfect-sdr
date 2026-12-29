@@ -31,7 +31,7 @@ use crate::help;
 use crate::manage::Part;
 use crate::own;
 use crate::panels::CHOICES;
-use crate::public_view::Fold;
+use crate::public_view::PagePart;
 use crate::records::FileWish;
 use crate::ribbon;
 use crate::screen::mhz;
@@ -499,7 +499,7 @@ impl Station {
                 .map(|(name, place, help, run)| Function::new(name, place, help, Kind::Do, run)),
         );
 
-        let more: [Extra; 77] = [
+        let more: [Extra; 82] = [
             (
                 "Grey line map",
                 "Propagation",
@@ -865,37 +865,67 @@ impl Station {
                 crate::public_page::SITES,
                 "Radio",
                 crate::public_page::SITES,
-                |s| s.show_page_part(Fold::Offers),
+                |s| s.show_page_part(PagePart::Sites),
             ),
             (
                 crate::public_page::OFFERS,
                 "Radio",
                 crate::public_page::OFFERS,
-                |s| s.show_page_part(Fold::Offers),
+                |s| s.show_page_part(PagePart::Rules),
             ),
             (
                 crate::public_page::NOTICE,
                 "Radio",
                 crate::public_page::NOTICE,
-                |s| s.show_page_part(Fold::Now),
+                |s| s.show_page_part(PagePart::Now),
             ),
             (
                 crate::public_page::EVENTS,
                 "Radio",
                 crate::public_page::EVENTS,
-                |s| s.show_page_part(Fold::Events),
+                |s| s.show_page_part(PagePart::Events),
             ),
             (
                 crate::public_page::FRIENDS,
                 "Radio",
                 crate::public_page::FRIENDS,
-                |s| s.show_page_part(Fold::Offers),
+                |s| s.show_page_part(PagePart::Sites),
             ),
             (
                 crate::public_page::MOVE_IN,
                 "Radio",
                 crate::public_page::MOVE_IN,
-                |s| s.show_page_part(Fold::MoveIn),
+                |s| s.show_page_part(PagePart::MoveIn),
+            ),
+            (
+                "Bands of the public page",
+                "Radio",
+                crate::public_page::PAGE,
+                |s| s.show_page_part(PagePart::Bands),
+            ),
+            (
+                "Add a band to the public page",
+                "Radio",
+                crate::public_page::PAGE,
+                Self::show_new_bands,
+            ),
+            (
+                crate::public_page::OPEN,
+                "Radio",
+                crate::public_page::OPEN,
+                |s| s.show_page_part(PagePart::Rules),
+            ),
+            (
+                "What the public page shows",
+                "Radio",
+                crate::public_page::PAGE,
+                |s| s.show_page_part(PagePart::Look),
+            ),
+            (
+                crate::public_page::NAME,
+                "Radio",
+                crate::public_page::NAME,
+                |s| s.show_page_part(PagePart::Address),
             ),
             (crate::manage::PEOPLE, "Radio", crate::manage::PEOPLE, |s| {
                 s.show_station_part(Part::People)

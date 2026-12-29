@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: MPL-2.0
 
-//! How the public page of a station is shown to its owner: first whether it is on, who reaches it and what is wrong, then
-//! one line for each thing that can be set, with what it is now. A line opens when it is pressed. What stands in the lines
-//! is in `public_page.rs`.
+//! How the public page of a station is shown to its owner. It has a screen of its own: on top whether it is on, its address
+//! and the numbers of now, at the left its parts with what each is set to, and beside them the chosen part with everything in
+//! it laid out. Nothing opens or closes. What the fields mean is in `public_page.rs`, the bands are in `public_bands.rs`.
 
-use gpui::{AnyElement, Context, Div, Stateful, div, px, rgb};
-use serde_json::Value;
+use gpui::{AnyElement, Context, Div, SharedString, Stateful, div, px, rgb};
+use serde_json::{Value, json};
 
 use crate::manage::Part;
+use crate::manage_kit::*;
 use crate::phone::kit::two_lines;
 use crate::public_page::*;
 use crate::station::*;
@@ -15,45 +16,100 @@ use crate::theme::*;
 use crate::words::prelude::*;
 use crate::words::{raw, t};
 
-/// What can be opened, from the top to the bottom.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Fold {
+/// The parts of the page, from the top to the bottom.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PagePart {
+    #[default]
     Now,
-    Band,
-    About,
+    Bands,
+    Rules,
+    Look,
     Address,
-    Offers,
     Events,
+    Sites,
     MoveIn,
 }
 
-impl Fold {
-    pub const ALL: [Fold; 7] = [
-        Fold::Now,
-        Fold::Band,
-        Fold::About,
-        Fold::Address,
-        Fold::Offers,
-        Fold::Events,
-        Fold::MoveIn,
+impl PagePart {
+    pub const ALL: [PagePart; 8] = [
+        PagePart::Now,
+        PagePart::Bands,
+        PagePart::Rules,
+        PagePart::Look,
+        PagePart::Address,
+        PagePart::Events,
+        PagePart::Sites,
+        PagePart::MoveIn,
     ];
 
-    fn title(self) -> &'static str {
+    pub fn title(self) -> &'static str {
         match self {
-            Fold::Now => "Listeners and messages",
-            Fold::Band => "What can be heard",
-            Fold::About => "About the station",
-            Fold::Address => "Address on the internet",
-            Fold::Offers => OFFERS,
-            Fold::Events => EVENTS,
-            Fold::MoveIn => MOVE_IN,
+            PagePart::Now => "Listeners and messages",
+            PagePart::Bands => "Bands",
+            PagePart::Rules => "Permissions and limits",
+            PagePart::Look => "What the page shows",
+            PagePart::Address => "Address on the internet",
+            PagePart::Events => EVENTS,
+            PagePart::Sites => "Other websites and stations",
+            PagePart::MoveIn => MOVE_IN,
         }
     }
 
-    /// Whether its fields count only after the station has started again.
-    fn is_saved(self) -> bool {
-        !matches!(self, Fold::Now | Fold::MoveIn)
+    fn picture(self) -> &'static str {
+        match self {
+            PagePart::Now => "stats",
+            PagePart::Bands => "spec",
+            PagePart::Rules => "lock",
+            PagePart::Look => "sstv",
+            PagePart::Address => "nav",
+            PagePart::Events => "cal",
+            PagePart::Sites => "out",
+            PagePart::MoveIn => "folder",
+        }
     }
+
+    /// What of the settings belongs to it, as the station calls it.
+    pub fn keys(self) -> &'static [&'static str] {
+        match self {
+            PagePart::Now | PagePart::MoveIn => &[],
+            PagePart::Bands => &["band", "choose"],
+            PagePart::Rules => &[
+                "open",
+                "listeners",
+                "each",
+                "minutes",
+                "idle",
+                "decode",
+                "rewind",
+                "statistics",
+                "messages",
+            ],
+            PagePart::Look => &[
+                "title", "callsign", "locator", "antenna", "radio", "computer", "text", "link",
+                "donate", "color", "logo",
+            ],
+            PagePart::Address => &["domain"],
+            PagePart::Events => &["event", "members"],
+            PagePart::Sites => &["sites", "station"],
+        }
+    }
+}
+
+/// What a screen of this kind is made of. The layouts of a computer and of a phone put it together.
+pub struct Managed {
+    /// Where the button at the top left leads back to.
+    pub back: SharedString,
+    pub title: SharedString,
+    /// The buttons at the top right.
+    pub deeds: Vec<AnyElement>,
+    pub facts: Div,
+    /// What the owner should look at, below the facts.
+    pub problems: Vec<Div>,
+    pub parts: Vec<Stateful<Div>>,
+    /// The chosen part.
+    pub cards: Vec<AnyElement>,
+    /// `None` where nothing is saved, or the station cannot be asked.
+    pub bar: Option<Div>,
 }
 
 /// What the owner should look at, in words that are translated.
@@ -63,13 +119,14 @@ fn problems(told: &Value) -> Vec<String> {
     for problem in [&domain["problem"], &domain["certificate"]["problem"]] {
         all.extend(problem.as_str().map(|p| t(p).to_string()));
     }
-    let band = &told["settings"]["band"][0];
-    let number = |key: &str| band[key].as_f64();
-    if let (Some(center), Some(start)) = (number("center"), number("frequency")) {
-        let width = number("width").unwrap_or(960.0);
-        if (center - start).abs() > width / 2.0 {
-            let why = "Visitors begin outside of the band and hear nothing. Open What can be heard, and save it again";
-            all.push(t(why).to_string());
+    for band in told["settings"]["band"].as_array().into_iter().flatten() {
+        let number = |key: &str| band[key].as_f64();
+        if let (Some(center), Some(start)) = (number("center"), number("frequency")) {
+            let width = number("width").unwrap_or(960.0);
+            if (center - start).abs() > width / 2.0 {
+                let why = "Visitors begin outside of the band and hear nothing. Open Bands, and save it again";
+                all.push(t(why).to_string());
+            }
         }
     }
     let open = told["settings"]["open"].as_array();
@@ -83,67 +140,36 @@ fn problems(told: &Value) -> Vec<String> {
     all
 }
 
-/// A band of the settings as one reads it.
-fn band_words(settings: &Value) -> Option<String> {
-    let band = &settings["band"][0];
-    let start = band["frequency"].as_f64().or(band["center"].as_f64())?;
-    let name = band["name"].as_str().filter(|n| !n.is_empty());
-    let mode = band["mode"].as_str().unwrap_or_default();
-    let place = format!("{start} kHz {mode}");
-    let more = settings["band"].as_array().map_or(0, Vec::len);
-    let more = (more > 1).then(|| format!("+{}", more - 1));
-    let parts = [name.map(String::from), Some(place.trim().into()), more];
-    Some(parts.into_iter().flatten().collect::<Vec<_>>().join(" · "))
-}
-
 fn joined(parts: impl IntoIterator<Item = String>) -> String {
     let parts = parts.into_iter().filter(|p| !p.is_empty());
     parts.collect::<Vec<_>>().join(" · ")
 }
 
+/// `#4f9de0` as a number. The yellow of the page without one.
+fn page_color(text: &str) -> u32 {
+    let digits = text.trim().strip_prefix('#').filter(|d| d.len() == 6);
+    let color = digits.and_then(|d| u32::from_str_radix(d, 16).ok());
+    color.unwrap_or(0xe6c63c)
+}
+
 impl Station {
-    /// Opens one part of the public page, from the search.
-    pub fn show_page_part(&mut self, fold: Fold) {
+    /// Opens one part of the public page.
+    pub fn show_page_part(&mut self, part: PagePart) {
         self.show_station_part(Part::Public);
-        self.manage.page.fold = Some(fold);
+        self.editing = None;
+        self.manage.page.part = part;
+        self.manage.page.inside = true;
     }
 
     /// Switches the page on or off at once. The station starts again for it.
     fn switch_page(&mut self) {
         self.manage.page.on = !self.manage.page.on;
-        if self.manage.page.on
-            && self.text(START).trim().is_empty()
-            && self.text(MIDDLE).trim().is_empty()
-        {
+        if self.manage.page.on && self.manage.page.bands.is_empty() {
             self.manage.page.on = false;
-            self.manage.page.fold = Some(Fold::Band);
+            self.show_new_bands();
             return self.say("Choose first what visitors hear");
         }
         self.save_page();
-    }
-
-    /// The whole part of the page. Nothing for a station that cannot have one.
-    pub fn page_lines(&self, told: &Value, moving: &Value, cx: &mut Context<Self>) -> Option<Div> {
-        if !told.is_object() {
-            return None;
-        }
-        let is_on = told["on"] == true;
-        let has_settings = told["settings"].is_object();
-        let folds = Fold::ALL.into_iter().filter(|fold| match fold {
-            Fold::Now => is_on,
-            _ => has_settings,
-        });
-        let folds: Vec<_> = folds
-            .map(|fold| self.page_fold(fold, told, moving, cx))
-            .collect();
-        Some(
-            column()
-                .w_full()
-                .gap(px(10.0))
-                .child(self.label(PAGE, PAGE, cx))
-                .child(self.page_state(told, cx))
-                .children(folds),
-        )
     }
 
     /// Where the page is: for everybody, and in the own network.
@@ -155,89 +181,87 @@ impl Station {
         (far, self.page_link(told))
     }
 
-    /// Whether it is on, what is wrong, and the numbers of now.
-    fn page_state(&self, told: &Value, cx: &mut Context<Self>) -> Div {
+    /// The screen of the public page. `None` for a station that cannot have one.
+    pub fn page_screen(
+        &self,
+        told: &Value,
+        moving: &Value,
+        cx: &mut Context<Self>,
+    ) -> Option<Managed> {
+        if !told.is_object() {
+            return None;
+        }
         let is_on = told["on"] == true;
         let (far, near) = self.page_places(told);
-        let (title, about) = match (is_on, &far) {
-            (false, _) => (
-                "The page is off",
-                "When it is on, everybody can listen in a browser, without a password and without this app",
-            ),
-            (true, Some(_)) => ("The page is on", "Everybody on the internet can listen"),
-            (true, None) => (
-                "The page is on",
-                "Only who is in your own network can listen. For everybody, open Address on the internet",
-            ),
-        };
         let link = far.clone().or(near.clone());
-        let has_settings = told["settings"].is_object();
-        let head = row()
-            .w_full()
-            .gap(px(12.0))
-            .child(
-                square(
-                    if is_on {
-                        theme().radios[0]
-                    } else {
-                        hue().text_faint
-                    },
-                    12.0,
-                )
-                .rounded(px(6.0)),
-            )
-            .child(two_lines(title, about))
-            .children(has_settings.then(|| {
-                let label = if is_on { "Switch off" } else { "Switch on" };
-                button(
-                    "public page",
-                    label,
-                    if is_on { Lit::No } else { MAIN.into() },
-                )
-                .flex_none()
-                .when(is_on, |b| b.bg(rgb(hue().panel)))
-                .named(format!("{label}, {PAGE}"))
-                .on_click(Self::act(cx, Self::switch_page))
-            }));
-        let place = |name: &'static str, link: String| {
-            row()
-                .w_full()
-                .gap(px(10.0))
-                .text_size(px(small()))
-                .child(dim(name).flex_none().w(px(110.0)))
-                .child(div().flex_1().min_w_0().child(raw(link)))
+        let mut deeds = Vec::new();
+        if let Some(link) = link.clone() {
+            let (opened, copied) = (link.clone(), link);
+            deeds.push(
+                button("open public page", "Show the page", Lit::No)
+                    .on_click(Self::act(cx, move |s| s.shared.open = Some(opened.clone())))
+                    .into_any_element(),
+            );
+            deeds.push(
+                button("copy public page", "Copy address", Lit::No)
+                    .on_click(Self::act(cx, move |s| {
+                        s.copy = Some(copied.clone());
+                        s.say("The address is copied");
+                    }))
+                    .into_any_element(),
+            );
+        }
+        if told["settings"].is_object() {
+            let words = if is_on {
+                "The page is on"
+            } else {
+                "The page is off"
+            };
+            let label = if is_on { "Switch off" } else { "Switch on" };
+            deeds.push(
+                row()
+                    .flex_none()
+                    .gap(px(8.0))
+                    .pl(px(6.0))
+                    .child(bold(words).text_color(rgb(hue().text_strong)))
+                    .child(
+                        switch("public page", format!("{label}, {PAGE}"), is_on)
+                            .on_click(Self::act(cx, Self::switch_page)),
+                    )
+                    .into_any_element(),
+            );
+        }
+        let wrong = if is_on { problems(told) } else { Vec::new() };
+        let state: (SharedString, Option<u32>) = match (is_on, wrong.len()) {
+            (false, _) => ("The page is off".into(), None),
+            (true, 0) => ("Everything is fine".into(), Some(FINE)),
+            (true, 1) => ("1 thing to look at".into(), Some(hue().transmit_text)),
+            (true, n) => (
+                format!("{n} things to look at").into(),
+                Some(hue().transmit_text),
+            ),
         };
-        let deeds = link.map(|link| {
-            let (opened, copied, widgets) = (link.clone(), link.clone(), format!("{link}widgets"));
-            row()
-                .w_full()
-                .flex_wrap()
-                .gap(px(8.0))
-                .child(
-                    button("open public page", "Show the page", MAIN)
-                        .flex_none()
-                        .on_click(Self::act(cx, move |s| s.shared.open = Some(opened.clone()))),
-                )
-                .child(
-                    button("copy public page", "Copy address", Lit::No)
-                        .flex_none()
-                        .bg(rgb(hue().panel))
-                        .on_click(Self::act(cx, move |s| {
-                            s.copy = Some(copied.clone());
-                            s.say("The address is copied");
-                        })),
-                )
-                .child(
-                    button("open widgets", "Widgets", Lit::No)
-                        .flex_none()
-                        .bg(rgb(hue().panel))
-                        .on_click(Self::act(cx, move |s| {
-                            s.shared.open = Some(widgets.clone());
-                        })),
-                )
-        });
-        let problems = if is_on { problems(told) } else { Vec::new() };
-        let problems = problems.into_iter().map(|problem| {
+        let count = |name: &str| told[name].as_array().map_or(0, Vec::len);
+        let today = &told["days"][0];
+        let number = |key: &str| today[key].as_f64().unwrap_or(0.0);
+        let listeners = match told["places"].as_u64() {
+            Some(places) => format!("{} / {places}", count("listeners")),
+            None => count("listeners").to_string(),
+        };
+        let address = match (&far, &near) {
+            (Some(far), _) => raw(far),
+            (None, Some(near)) => raw(near),
+            _ => "Nobody reaches it".into(),
+        };
+        let today = format!("{} visits, {}", number("visits"), hours(number("heard")));
+        let facts = facts(vec![
+            ("Address", address, None),
+            ("Listeners now", raw(listeners), None),
+            ("Today", today.into(), None),
+            ("Messages", raw(count("letters").to_string()), None),
+            ("Condition", state.0, state.1),
+        ]);
+        let problems = wrong.into_iter().map(|problem| {
             row()
                 .w_full()
                 .items_start()
@@ -250,96 +274,103 @@ impl Station {
                 )
                 .child(div().flex_1().min_w_0().child(raw(problem)))
         });
-        column()
-            .w_full()
-            .p(px(12.0))
-            .gap(px(12.0))
-            .rounded(px(10.0))
-            .bg(rgb(hue().button))
-            .child(head)
-            .children(problems)
-            .children(far.map(|far| place("Internet", far)))
-            .children(near.map(|near| place("Own network", near)))
-            .children(is_on.then(|| Self::page_numbers(told)))
-            .children(deeds)
-    }
-
-    fn page_numbers(told: &Value) -> Div {
-        let count = |name: &str| told[name].as_array().map_or(0, Vec::len);
-        let today = &told["days"][0];
-        let number = |key: &str| today[key].as_f64().unwrap_or(0.0);
-        let listeners = match told["places"].as_u64() {
-            Some(places) => format!("{} / {places}", count("listeners")),
-            None => count("listeners").to_string(),
-        };
-        let all = [
-            ("Listeners now", listeners),
-            ("Visits today", number("visits").to_string()),
-            ("Heard today", hours(number("heard"))),
-            ("Messages", count("letters").to_string()),
-        ];
-        let all = all.into_iter().map(|(name, value)| {
-            column()
-                .flex_1()
-                .min_w(px(either(140.0, 96.0)))
-                .px(px(10.0))
-                .py(px(8.0))
-                .gap(px(2.0))
-                .rounded(px(8.0))
-                .bg(rgb(hue().panel))
-                .child(bold(raw(value)).text_size(px(normal() + 4.0)))
-                .child(dim(name).text_size(px(small())))
+        let has_settings = told["settings"].is_object();
+        let shown = PagePart::ALL.into_iter().filter(|part| match part {
+            PagePart::Now => true,
+            _ => has_settings,
         });
-        row().w_full().flex_wrap().gap(px(8.0)).children(all)
+        let chosen = self.manage.page.part;
+        let parts = shown.map(|part| {
+            let on = !phone() && part == chosen;
+            let about = raw(self.part_words(part, told, moving));
+            part_line(
+                ("page part", part as usize),
+                part.picture(),
+                part.title(),
+                about,
+                on,
+            )
+            .on_click(Self::act(cx, move |s| s.show_page_part(part)))
+        });
+        let parts: Vec<_> = parts.collect();
+        let changed: Vec<String> = self
+            .page_changes()
+            .into_iter()
+            .map(|c| t(c).to_string())
+            .collect();
+        let bar = has_settings.then(|| {
+            save_bar(
+                raw(changed.join(", ")),
+                button("discard public page", "Discard", Lit::No)
+                    .named("Discard what is not saved")
+                    .on_click(Self::act(cx, Self::discard_page)),
+                button("save public page", "Save and restart", MAIN)
+                    .named("Save the public page and restart")
+                    .on_click(Self::act(cx, Self::save_page)),
+            )
+        });
+        Some(Managed {
+            back: raw(self.open_station_name()),
+            title: PAGE.into(),
+            deeds,
+            facts,
+            problems: problems.collect(),
+            parts,
+            cards: self.page_cards(chosen, told, moving, cx),
+            bar,
+        })
     }
 
-    /// What a line says while it is closed, already translated.
-    fn fold_words(&self, fold: Fold, told: &Value, moving: &Value) -> String {
+    /// What a part is set to, in the list at the left. Already translated.
+    fn part_words(&self, part: PagePart, told: &Value, moving: &Value) -> String {
         let settings = &told["settings"];
-        let word = |key: &str| settings[key].as_str().unwrap_or_default().to_string();
+        let word = |name: &'static str| self.text(name).trim().to_string();
         let count = |name: &str| told[name].as_array().map_or(0, Vec::len);
         let page = &self.manage.page;
-        match fold {
-            Fold::Now => {
-                let blocked = count("blocked");
-                let letters = count("letters");
-                joined([
-                    match count("listeners") {
-                        0 => t("Nobody listens now").to_string(),
-                        n => t(&format!("{n} listen now")).to_string(),
-                    },
-                    match letters {
-                        0 => String::new(),
-                        n => t(&format!("{n} messages")).to_string(),
-                    },
-                    match blocked {
-                        0 => String::new(),
-                        n => t(&format!("{n} blocked")).to_string(),
-                    },
-                ])
-            }
-            Fold::Band => band_words(settings)
-                .unwrap_or_else(|| t("Choose a band, that is enough to begin").to_string()),
-            Fold::About => {
-                match joined(["callsign", "locator", "antenna", "radio", "computer"].map(word)) {
-                    empty if empty.is_empty() => {
-                        t("Say who you are and what antenna you have").to_string()
-                    }
-                    words => words,
+        match part {
+            PagePart::Now => joined([
+                match count("listeners") {
+                    _ if told["on"] != true => t("The page is off").to_string(),
+                    0 => t("Nobody listens now").to_string(),
+                    n => t(&format!("{n} listen now")).to_string(),
+                },
+                match count("letters") {
+                    0 => String::new(),
+                    n => t(&format!("{n} messages")).to_string(),
+                },
+                match count("blocked") {
+                    0 => String::new(),
+                    n => t(&format!("{n} blocked")).to_string(),
+                },
+            ]),
+            PagePart::Bands => match self.bands_words() {
+                empty if empty.is_empty() => {
+                    t("Choose a band, that is enough to begin").to_string()
                 }
+                words => words,
+            },
+            PagePart::Rules => {
+                let places = match word(PLACES) {
+                    empty if empty.is_empty() => "10".to_string(),
+                    places => places,
+                };
+                let open = OPENS
+                    .iter()
+                    .filter(|o| page.open.iter().any(|w| w.starts_with(o.0)));
+                let open = open.map(|o| t(o.1).to_string());
+                joined(std::iter::once(t(&format!("{places} places")).to_string()).chain(open))
             }
-            Fold::Address => match settings["domain"]["name"].as_str() {
+            PagePart::Look => match joined([CALLSIGN, LOCATOR, ANTENNA].map(word)) {
+                empty if empty.is_empty() => {
+                    t("Say who you are and what antenna you have").to_string()
+                }
+                words => words,
+            },
+            PagePart::Address => match settings["domain"]["name"].as_str() {
                 Some(name) if !name.is_empty() => name.to_string(),
                 _ => t("None, only your own network reaches the page").to_string(),
             },
-            Fold::Offers => {
-                let on = OFFERED.iter().zip(page.offers).filter(|o| o.1);
-                match joined(on.map(|o| t(o.0.0).to_string())) {
-                    empty if empty.is_empty() => t("Only sound and waterfall").to_string(),
-                    words => words,
-                }
-            }
-            Fold::Events => {
+            PagePart::Events => {
                 let events = page.events.iter().flatten();
                 let names = events.filter_map(|e| e["name"].as_str().map(String::from));
                 match joined(names) {
@@ -347,111 +378,1000 @@ impl Station {
                     words => words,
                 }
             }
-            Fold::MoveIn => match moving["program"].as_str() {
+            PagePart::Sites => {
+                let sites = self
+                    .text(SITES)
+                    .split([',', ';'])
+                    .filter(|s| !s.trim().is_empty());
+                let friends = self
+                    .text(FRIENDS)
+                    .split([' ', ',', ';'])
+                    .filter(|s| !s.is_empty());
+                match (sites.count(), friends.count()) {
+                    (0, 0) => t("Only your own page shows the receiver").to_string(),
+                    (sites, friends) => joined([
+                        t(&format!("{sites} websites")).to_string(),
+                        t(&format!("{friends} stations")).to_string(),
+                    ]),
+                }
+            }
+            PagePart::MoveIn => match moving["program"].as_str() {
                 Some(program) => t(&format!("{program} was found")).to_string(),
                 None => t("Takes over its bands, names and logo").to_string(),
             },
         }
     }
 
-    fn page_fold(
+    fn page_cards(
         &self,
-        fold: Fold,
+        part: PagePart,
         told: &Value,
         moving: &Value,
         cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
-        let is_open = self.manage.page.fold == Some(fold);
-        let title = fold.title();
-        let head = row()
-            .id(("page fold", fold as usize))
+    ) -> Vec<AnyElement> {
+        match part {
+            PagePart::Now => self.now_part(told, cx),
+            PagePart::Bands => self.bands_part(told, cx),
+            PagePart::Rules => self.rules_part(cx),
+            PagePart::Look => self.look_part(told, cx),
+            PagePart::Address => self.address_part(told, cx),
+            PagePart::Events => self.events_part(told, cx),
+            PagePart::Sites => self.sites_part(told, cx),
+            PagePart::MoveIn => vec![self.move_in_card(moving, cx).into_any_element()],
+        }
+    }
+
+    /// A line with a field at its right.
+    fn field_line(
+        &self,
+        label: &'static str,
+        name: &'static str,
+        about: &'static str,
+        hint: &'static str,
+        width: f32,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        set_line(
+            self.label(label, name, cx),
+            about,
+            boxed(width, self.field(name, hint, cx)),
+        )
+    }
+
+    // Listeners and messages
+
+    fn listener(i: usize, told: &Value, cx: &mut Context<Self>) -> Div {
+        let address = told["address"].as_str().unwrap_or_default();
+        let since = crate::cluster::age(now() - told["since"].as_f64().unwrap_or(0.0));
+        let does = match (told["frequency"].as_f64(), told["mode"].as_str()) {
+            (Some(hz), Some(mode)) if told["sound"] == true => {
+                format!("{:.1} kHz {mode}", hz / 1e3)
+            }
+            _ => "Only looks".to_string(),
+        };
+        let id = told["id"].clone();
+        let from = [
+            told["band"].as_str(),
+            told["site"].as_str(),
+            told["event"].as_str(),
+        ];
+        let from = from.into_iter().flatten().map(String::from);
+        let from = joined(from.chain([since]));
+        set_line(
+            bold(raw(address)),
+            "",
+            row()
+                .flex_shrink(1.0)
+                .min_w_0()
+                .gap(px(12.0))
+                .child(
+                    column()
+                        .flex_shrink(1.0)
+                        .min_w_0()
+                        .items_end()
+                        .child(div().truncate().child(does))
+                        .child(dim(raw(from)).truncate().text_size(px(small()))),
+                )
+                .child(
+                    button(("block listener", i), "Block for a day", false)
+                        .flex_none()
+                        .named(format!("Block for a day, {}", raw(address)))
+                        .on_click(Self::act(cx, move |s| {
+                            let with = json!({"whom": id, "hours": 24});
+                            s.ask_away("Nobody gets in from there now", "block", with);
+                        })),
+                ),
+        )
+    }
+
+    fn blocked(i: usize, told: &Value, cx: &mut Context<Self>) -> Div {
+        let address = told["address"].as_str().unwrap_or_default().to_string();
+        let until = told["until"].as_f64();
+        let words = until.map_or("Blocked for good".to_string(), |until| {
+            format!(
+                "Blocked until {} {} UTC",
+                date_at(until),
+                &clock_at(until)[..5]
+            )
+        });
+        let shown = raw(&address);
+        let (always, allowed) = (address.clone(), address);
+        row()
             .w_full()
-            .min_h(px(tap(52.0)))
-            .px(px(12.0))
-            .gap(px(12.0))
-            .cursor_pointer()
-            .child(two_lines(title, raw(self.fold_words(fold, told, moving))))
-            .child(icon(
-                if is_open { "down" } else { "after" },
-                14.0,
-                hue().text_dim,
+            .gap(px(8.0))
+            .border_t_1()
+            .border_color(rgb(hue().line))
+            .child(two_lines(shown.clone(), words))
+            .children(until.map(|_| {
+                button(("block always", i), "For good", false)
+                    .flex_none()
+                    .named(format!("Block for good, {shown}"))
+                    .on_click(Self::act(cx, move |s| {
+                        let with = json!({"whom": always});
+                        s.ask_away("Nobody gets in from there now", "block", with);
+                    }))
+            }))
+            .child(
+                button(("allow again", i), "Let in again", false)
+                    .flex_none()
+                    .named(format!("Let in again, {shown}"))
+                    .on_click(Self::act(cx, move |s| {
+                        let with = json!({"address": allowed});
+                        s.ask_away("The station lets this address in again", "allow", with);
+                    })),
+            )
+    }
+
+    /// What visitors wrote. It is from strangers, so nothing in it can be pressed.
+    fn letter(i: usize, told: &Value, cx: &mut Context<Self>) -> Div {
+        let word = |key: &str| told[key].as_str().unwrap_or_default().to_string();
+        let time = told["time"].as_f64().unwrap_or(0.0);
+        let (name, contact) = (word("name"), word("contact"));
+        let when = format!("{} {} UTC", date_at(time), &clock_at(time)[..5]);
+        let from = [name.clone(), contact, when];
+        let from: Vec<String> = from.into_iter().filter(|p| !p.is_empty()).collect();
+        let id = told["id"].clone();
+        row()
+            .w_full()
+            .items_start()
+            .py(px(6.0))
+            .gap(px(8.0))
+            .border_t_1()
+            .border_color(rgb(hue().line))
+            .child(
+                column()
+                    .flex_1()
+                    .min_w_0()
+                    .gap(px(2.0))
+                    .child(dim(raw(from.join(" · "))))
+                    .child(div().w_full().child(raw(word("text")))),
+            )
+            .child(
+                button(("delete letter", i), "Delete", false)
+                    .flex_none()
+                    .named(format!("Delete the message of {}", raw(name)))
+                    .on_click(Self::act(cx, move |s| {
+                        s.ask_away("The message is deleted", "remove_letter", json!({"id": id}));
+                    })),
+            )
+    }
+
+    /// A line that all visitors see at once, without a restart.
+    fn notice_card(&self, told: &Value, cx: &mut Context<Self>) -> Div {
+        let is_shown = told["notice"].as_str().is_some_and(|n| !n.is_empty());
+        sheet(self.label(NOTICE, NOTICE, cx)).child(
+            row()
+                .w_full()
+                .flex_wrap()
+                .gap(px(8.0))
+                .child(div().flex_1().min_w(px(180.0)).child(self.field(
+                    NOTICE,
+                    "Such as Antenna work until 18:00",
+                    cx,
+                )))
+                .child(
+                    button("show notice", "Show it now", MAIN)
+                        .flex_none()
+                        .on_click(Self::act(cx, Self::show_notice)),
+                )
+                .children(is_shown.then(|| {
+                    button("remove notice", "Take it away", Lit::No)
+                        .flex_none()
+                        .on_click(Self::act(cx, |s| {
+                            s.texts.insert(NOTICE, String::new());
+                            s.show_notice();
+                        }))
+                })),
+        )
+    }
+
+    /// What was heard in the last 30 days and at which hours. The station never says by whom.
+    fn statistics_lines(told: &Value) -> Vec<Div> {
+        let hours_heard: Vec<f64> = (told["hours"].as_array().into_iter().flatten())
+            .filter_map(Value::as_f64)
+            .collect();
+        let most = hours_heard.iter().copied().fold(0.0, f64::max);
+        if hours_heard.len() != 24 || most <= 0.0 {
+            return Vec::new();
+        }
+        let busiest = hours_heard.iter().position(|h| *h == most).unwrap_or(0);
+        let bars = hours_heard.iter().map(|heard| {
+            div()
+                .flex_1()
+                .h(px((heard / most * 64.0).max(1.0) as f32))
+                .rounded_t(px(2.0))
+                .bg(rgb(hue().text_dim))
+        });
+        let list = |kind: &str, name: &dyn Fn(&Value) -> String| -> String {
+            let all = told[kind].as_array().into_iter().flatten().take(8);
+            let all = all.map(|one| {
+                let seconds = one["heard"].as_f64().unwrap_or(0.0);
+                format!("{} ({})", name(one), hours(seconds))
+            });
+            all.collect::<Vec<_>>().join(", ")
+        };
+        let word = |one: &Value| one["name"].as_str().unwrap_or_default().to_string();
+        let spot = |one: &Value| {
+            let mode = one["mode"].as_str().unwrap_or_default();
+            let khz = one["frequency"].as_f64().unwrap_or(0.0) / 1e3;
+            format!("{khz} {mode}")
+        };
+        let lines = [
+            ("Heard most", list("spots", &spot)),
+            ("Bands", list("bands", &word)),
+            ("Countries", list("countries", &word)),
+            ("Websites", list("sites", &word)),
+        ];
+        let lines = lines.into_iter().filter(|l| !l.1.is_empty());
+        let lines = lines.map(|(name, text)| {
+            set_line(
+                dim(name),
+                "",
+                div().flex_1().min_w_0().text_right().child(raw(text)),
+            )
+        });
+        let scale = row()
+            .w_full()
+            .justify_between()
+            .text_size(px(small()))
+            .children(["0", "6", "12", "18", "23"].map(|h| dim(raw(h))));
+        let chart = column()
+            .w_full()
+            .gap(px(3.0))
+            .child(note(format!(
+                "Most is heard at {busiest}:00 UTC. The hours of the day, last 30 days"
+            )))
+            .child(
+                row()
+                    .w_full()
+                    .h(px(64.0))
+                    .items_end()
+                    .gap(px(3.0))
+                    .children(bars),
+            )
+            .child(scale);
+        std::iter::once(chart).chain(lines).collect()
+    }
+
+    fn now_part(&self, told: &Value, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        if told["on"] != true {
+            let off = sheet("The page is off").child(note(
+                "When it is on, everybody can listen in a browser, without a password and without this app",
+            ));
+            return vec![off.into_any_element()];
+        }
+        let list = |name: &str| told[name].as_array().cloned().unwrap_or_default();
+        let here = list("listeners");
+        let count = match told["places"].as_u64() {
+            Some(places) => format!("{} / {places}", here.len()),
+            None => here.len().to_string(),
+        };
+        let listeners = sheet(sheet_head(
+            "Listeners",
+            vec![dim(raw(count)).into_any_element()],
+        ))
+        .children(
+            here.iter()
+                .enumerate()
+                .map(|(i, l)| Self::listener(i, l, cx)),
+        )
+        .children(here.is_empty().then(|| note("Nobody listens now")));
+        let letters = list("letters");
+        let blocked = list("blocked");
+        let mail = sheet("Messages from visitors")
+            .children(
+                letters
+                    .iter()
+                    .enumerate()
+                    .map(|(i, l)| Self::letter(i, l, cx)),
+            )
+            .children(letters.is_empty().then(|| {
+                note(match self.manage.page.offers[2] {
+                    true => "Nobody has written yet",
+                    false => "Visitors cannot write to you. Permissions and limits has the switch",
+                })
+            }))
+            .children((!blocked.is_empty()).then(|| bold("Blocked").pt(px(8.0))))
+            .children(
+                blocked
+                    .iter()
+                    .enumerate()
+                    .map(|(i, b)| Self::blocked(i, b, cx)),
+            );
+        let days = list("days");
+        let sums = |name: &'static str, days: &[Value]| {
+            let sum = |key: &str| -> f64 { days.iter().filter_map(|d| d[key].as_f64()).sum() };
+            let most = days.iter().filter_map(|d| d["most"].as_u64()).max();
+            set_line(
+                dim(name),
+                "",
+                div().flex_1().min_w_0().text_right().child(format!(
+                    "{} visits, {} heard, at most {} at once, {} sent",
+                    sum("visits"),
+                    hours(sum("heard")),
+                    most.unwrap_or(0),
+                    size(sum("bytes")),
+                )),
+            )
+        };
+        let usage = sheet("How much it is used")
+            .children(days.first().map(|d| sums("Today", std::slice::from_ref(d))))
+            .children((days.len() > 1).then(|| sums("Last 30 days", &days[..days.len().min(30)])))
+            .children(Self::statistics_lines(&told["statistics"]));
+        vec![
+            listeners.flex_none().into_any_element(),
+            self.notice_card(told, cx).flex_none().into_any_element(),
+            beside_each_other(vec![mail, usage]).into_any_element(),
+        ]
+    }
+
+    // Permissions and limits
+
+    fn rules_part(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let page = &self.manage.page;
+        let is_open = |word: &str| page.open.iter().any(|w| w.starts_with(word));
+        let opens = OPENS.iter().enumerate().map(|(i, (word, label, about))| {
+            let on = is_open(word);
+            set_line(
+                *label,
+                about,
+                switch(("public open", i), *label, on).on_click(Self::act(cx, move |s| {
+                    let open = &mut s.manage.page.open;
+                    match on {
+                        true => open.retain(|w| !w.starts_with(word)),
+                        false => open.push((*word).into()),
+                    }
+                })),
+            )
+        });
+        let opens: Vec<_> = opens.collect();
+        let hear = sheet(self.label(OPEN, OPEN, cx))
+            .children(opens)
+            .child(self.field_line(
+                "Ranges of your own, in kHz",
+                RANGES,
+                "",
+                "Such as 7000-7200, 156000-157000",
+                230.0,
+                cx,
             ))
-            .named(title)
-            .pressed(is_open)
-            .on_click(Self::act(cx, move |s| {
-                s.editing = None;
-                s.manage.page.fold = (!is_open).then_some(fold);
-            }));
-        let inside = is_open.then(|| {
-            let save = fold.is_saved().then(|| {
+            .child(note(
+                "Only this part of a band is heard. In many countries it is forbidden to pass on what is not meant for everybody. You answer for what you open",
+            ))
+            .child(bold("How many, and for how long").pt(px(8.0)))
+            .child(self.field_line(PLACES, PLACES, "Ten listeners need about 1 Mbit/s of upload", "10", 110.0, cx))
+            .child(self.field_line(EACH, EACH, "", "3", 110.0, cx))
+            .child(self.field_line(MINUTES, MINUTES, "", "No limit", 110.0, cx))
+            .child(self.field_line(
+                IDLE,
+                IDLE,
+                "Only while all places are taken",
+                "60",
+                110.0,
+                cx,
+            ));
+        let reads = READS.iter().zip(page.reads).enumerate();
+        let reads = reads.map(|(i, ((_, label), on))| {
+            set_line(
+                *label,
+                "",
+                switch(("page reads", i), *label, on)
+                    .on_click(Self::act(cx, move |s| s.manage.page.reads[i] = !on)),
+            )
+        });
+        let reads: Vec<_> = reads.collect();
+        let offers = OFFERED.iter().zip(page.offers).enumerate();
+        let offers = offers.map(|(i, ((label, key, about), on))| {
+            let seconds =
+                (*key == "rewind" && on).then(|| boxed(90.0, self.field(REWIND, "30", cx)));
+            set_line(
+                *label,
+                about,
+                row()
+                    .flex_none()
+                    .gap(px(10.0))
+                    .children(seconds)
+                    .children((*key == "rewind" && on).then(|| dim("s")))
+                    .child(
+                        switch(("page offers", i), *label, on)
+                            .on_click(Self::act(cx, move |s| s.manage.page.offers[i] = !on)),
+                    ),
+            )
+        });
+        let offers: Vec<_> = offers.collect();
+        let offer = sheet(self.label(OFFERS, OFFERS, cx))
+            .children(reads)
+            .children(offers)
+            .child(note(
+                "The station reads once for all visitors, and only while somebody is there",
+            ));
+        vec![beside_each_other(vec![hear, offer]).into_any_element()]
+    }
+
+    // What the page shows
+
+    /// A small picture of the page, made of what the fields say.
+    fn page_preview(&self, told: &Value) -> Div {
+        let word = |name: &'static str| self.text(name).trim().to_string();
+        let color = page_color(self.text(COLOR));
+        let title = match word(TITLE) {
+            empty if empty.is_empty() => self.open_station_name(),
+            title => title,
+        };
+        let places = word(PLACES);
+        let places = if places.is_empty() {
+            "10".into()
+        } else {
+            places
+        };
+        let here = told["listeners"].as_array().map_or(0, Vec::len);
+        let under = joined([word(CALLSIGN), word(LOCATOR), format!("{here} / {places}")]);
+        let bands = self.manage.page.bands.iter().enumerate().map(|(i, band)| {
+            let name = band["name"].as_str().unwrap_or("?").to_string();
+            div()
+                .flex_none()
+                .px(px(10.0))
+                .py(px(4.0))
+                .rounded(px(6.0))
+                .map(|d| match i {
+                    0 => d
+                        .bg(rgb(color))
+                        .text_color(rgb(0x111111))
+                        .font_weight(gpui::FontWeight::BOLD),
+                    _ => d.bg(rgb(0x2a2a2a)).text_color(rgb(0xdddddd)),
+                })
+                .child(raw(name))
+        });
+        let first = self.manage.page.bands.first();
+        let spot = first.and_then(|band| {
+            let khz = band["frequency"].as_f64().or(band["center"].as_f64())?;
+            let mode = band["mode"].as_str().unwrap_or_default();
+            Some((format!("{khz:.2}"), format!("kHz {mode}")))
+        });
+        // A few signals, always the same ones.
+        let signals = [0.12_f32, 0.31, 0.52, 0.68, 0.87].map(|at| {
+            div()
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .left(gpui::relative(at))
+                .w(px(5.0))
+                .bg(gpui::linear_gradient(
+                    180.0,
+                    gpui::linear_color_stop(rgb(0xffb43c), 0.0),
+                    gpui::linear_color_stop(rgb(0xc8641e), 1.0),
+                ))
+        });
+        let facts = [
+            ("Antenna", word(ANTENNA)),
+            ("Radio", word(RADIO)),
+            ("Computer", word(COMPUTER)),
+        ];
+        let facts = facts.into_iter().filter(|f| !f.1.is_empty());
+        let facts = facts.map(|(name, value)| {
+            row()
+                .gap(px(6.0))
+                .text_size(px(small()))
+                .text_color(rgb(0xa3a3a3))
+                .child(div().flex_none().child(name))
+                .child(div().flex_1().min_w_0().child(raw(value)))
+        });
+        let notice = word(NOTICE);
+        let link = [word(LINK), word(DONATE)]
+            .into_iter()
+            .filter(|l| !l.is_empty());
+        let link = link.map(|l| div().truncate().text_color(rgb(color)).child(raw(l)));
+        column()
+            .w_full()
+            .p(px(16.0))
+            .gap(px(9.0))
+            .rounded(px(8.0))
+            .border_1()
+            .border_color(rgb(0x3a3a3a))
+            .bg(rgb(0x0b0b0b))
+            .text_color(rgb(0xdddddd))
+            .children((!notice.is_empty()).then(|| {
+                div()
+                    .w_full()
+                    .px(px(12.0))
+                    .py(px(7.0))
+                    .rounded(px(6.0))
+                    .bg(rgb(0x3b3310))
+                    .text_color(rgb(0xffe48a))
+                    .child(raw(notice))
+            }))
+            .child(
+                bold(raw(title))
+                    .text_size(px(normal() + 7.0))
+                    .text_color(rgb(0xffffff)),
+            )
+            .child(div().text_color(rgb(0xa3a3a3)).child(raw(under)))
+            .child(row().w_full().flex_wrap().gap(px(6.0)).children(bands))
+            .child(
+                div()
+                    .relative()
+                    .w_full()
+                    .h(px(110.0))
+                    .rounded(px(6.0))
+                    .overflow_hidden()
+                    .bg(rgb(0x4a0d08))
+                    .children(signals),
+            )
+            .children(spot.map(|(khz, mode)| {
+                row()
+                    .items_end()
+                    .gap(px(8.0))
+                    .child(
+                        bold(raw(khz))
+                            .text_size(px(normal() + 14.0))
+                            .text_color(rgb(0xffffff)),
+                    )
+                    .child(div().pb(px(4.0)).text_color(rgb(0xa3a3a3)).child(raw(mode)))
+            }))
+            .children(
+                Some(word(TEXT))
+                    .filter(|t| !t.is_empty())
+                    .map(|t| div().w_full().child(raw(t))),
+            )
+            .children(facts)
+            .children(link)
+    }
+
+    fn look_part(&self, told: &Value, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let fields = FIELDS.iter().map(|(name, label, _, hint)| {
+            let about = match *name {
+                LOCATOR => "Only the square, so nobody sees your address",
+                COLOR => "Of buttons and links. One that is too dark is made lighter",
+                _ => "",
+            };
+            let field = boxed(270.0, self.field(name, hint, cx));
+            let swatch = (*name == COLOR).then(|| {
+                div()
+                    .flex_none()
+                    .size(px(24.0))
+                    .rounded(px(6.0))
+                    .bg(rgb(page_color(self.text(COLOR))))
+            });
+            set_line(
+                self.label(*label, name, cx),
+                about,
+                row().flex_none().gap(px(8.0)).children(swatch).child(field),
+            )
+        });
+        let says = sheet("What the page says").children(fields);
+        let sees = sheet("This is how visitors see it")
+            .child(self.page_preview(told))
+            .child(note(
+                "A sketch. Show the page at the top opens the real one",
+            ));
+        vec![beside_each_other(vec![says, sees]).into_any_element()]
+    }
+
+    // Address on the internet
+
+    fn address_part(&self, told: &Value, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let page = &self.manage.page;
+        let domain = &told["domain"];
+        let kept = &told["settings"]["domain"];
+        let step = |number: usize, state: Option<bool>, title: &'static str, about: String| {
+            let (back, text, sign) = match state {
+                Some(true) => (0x4aa657, 0xffffff, "✓".to_string()),
+                Some(false) => (hue().transmit, 0xffffff, "!".to_string()),
+                None => (hue().button_lit, hue().text, number.to_string()),
+            };
+            row()
+                .w_full()
+                .min_h(px(tap(56.0)))
+                .py(px(6.0))
+                .gap(px(12.0))
+                .border_t_1()
+                .border_color(rgb(hue().line))
+                .child(
+                    row()
+                        .flex_none()
+                        .size(px(26.0))
+                        .justify_center()
+                        .rounded_full()
+                        .bg(rgb(back))
+                        .text_color(rgb(text))
+                        .font_weight(gpui::FontWeight::BOLD)
+                        .child(raw(sign)),
+                )
+                .child(
+                    column()
+                        .flex_1()
+                        .min_w_0()
+                        .child(bold(title).text_color(rgb(hue().text_strong)))
+                        .child(dim(raw(about)).text_size(px(small()))),
+                )
+        };
+        let name = kept["name"].as_str().filter(|n| !n.is_empty());
+        let own = ["ipv4", "ipv6"].map(|kind| domain[kind].as_str());
+        let own: Vec<&str> = own.into_iter().flatten().collect();
+        let problem = |of: &Value| of["problem"].as_str().map(|p| t(p).to_string());
+        let certificate = &domain["certificate"];
+        let port = told["port"].as_u64().unwrap_or(7389);
+        let outside = kept["outside"].as_u64();
+        let door = match outside {
+            Some(outside) => t(&format!(
+                "Port {outside} of the router has to lead to port {port} of the station"
+            )),
+            None => t(&format!(
+                "A port of the router has to lead to port {port} of the station. Not with Cloudflare in front"
+            )),
+        };
+        let far = domain["link"].as_str();
+        let (headline, under) = match (told["on"] == true, far) {
+            (false, _) => ("The page is off", String::new()),
+            (true, Some(far)) => ("Everybody on the internet can listen", far.to_string()),
+            (true, None) => (
+                "Only who is in your own network can listen",
+                self.page_link(told).unwrap_or_default(),
+            ),
+        };
+        let reach = sheet("Who reaches the page")
+            .child(two_lines(headline, raw(under)))
+            .child(step(
+                1,
+                name.map(|_| true),
+                "A name",
+                match name {
+                    Some(name) => name.to_string(),
+                    None => t("Choose at the right who gives you one, and type it").to_string(),
+                },
+            ))
+            .child(step(
+                2,
+                match (own.is_empty(), problem(domain)) {
+                    (false, _) => Some(true),
+                    (true, Some(_)) => Some(false),
+                    _ => None,
+                },
+                "The name leads to your home",
+                match (own.is_empty(), problem(domain)) {
+                    (false, _) => own.join(", "),
+                    (true, Some(problem)) => problem,
+                    _ => t("The station keeps it up to date by itself").to_string(),
+                },
+            ))
+            .child(step(3, None, "The door at the router", door.to_string()))
+            .child(step(
+                4,
+                match (certificate["until"].as_f64(), problem(certificate)) {
+                    (Some(_), _) => Some(true),
+                    (None, Some(_)) => Some(false),
+                    _ => None,
+                },
+                "Encryption",
+                match (certificate["until"].as_f64(), problem(certificate)) {
+                    (Some(until), _) => {
+                        t(&format!("Encrypted, renewed before {}", date_at(until))).to_string()
+                    }
+                    (None, Some(problem)) => problem,
+                    _ => t("The station gets a certificate by itself when it is switched on").to_string(),
+                },
+            ))
+            .child(note(
+                "Cannot open a door at the router? Cloudflare in front needs none, and hides the address of your home",
+            ));
+        let services = SERVICES.iter().enumerate().map(|(i, (word, label, _))| {
+            let on = page.service == *word;
+            choice(("name service", i), *label, on).on_click(Self::act(cx, move |s| {
+                s.manage.page.service = (*word).into();
+                // It belongs to the other one.
+                s.texts.insert(TOKEN, String::new());
+            }))
+        });
+        let services: Vec<_> = services.collect();
+        let site = SERVICES.iter().find(|s| s.0 == page.service);
+        let site = site.map_or("", |s| s.2);
+        let has_token = kept["has_token"] == true && kept["service"] == page.service;
+        let token_hint = if has_token {
+            "The station has one"
+        } else {
+            "From the page of the service"
+        };
+        let (is_none, is_other) = (page.service == "none", page.service == OTHERS);
+        let switches = [
+            (
+                ENCRYPTED,
+                page.encrypted,
+                true,
+                "With https, by a certificate of Let's Encrypt",
+            ),
+            ("IPv6", page.ipv6, true, ""),
+            (
+                HIDDEN,
+                page.hidden,
+                page.service == CLOUDFLARE,
+                "Only with Cloudflare",
+            ),
+        ];
+        let switches = switches.into_iter().enumerate().filter(|(_, s)| s.2);
+        let switches = switches.map(|(i, (label, on, _, about))| {
+            set_line(
+                label,
+                about,
+                switch(("name switch", i), label, on).on_click(Self::act(cx, move |s| {
+                    let page = &mut s.manage.page;
+                    match label {
+                        ENCRYPTED => page.encrypted = !on,
+                        HIDDEN => page.hidden = !on,
+                        _ => page.ipv6 = !on,
+                    }
+                })),
+            )
+        });
+        let switches: Vec<_> = switches.collect();
+        let details = sheet(self.label(NAME, NAME, cx))
+            .child(
                 row()
                     .w_full()
                     .flex_wrap()
-                    .gap(px(10.0))
-                    .child(
-                        button("save public page", "Save and restart", MAIN)
+                    .gap(px(6.0))
+                    .children(services)
+                    .children((!site.is_empty()).then(|| {
+                        button("get a name", "Get a name", false)
                             .flex_none()
-                            .named("Save the public page and restart")
-                            .on_click(Self::act(cx, Self::save_page)),
-                    )
-                    .child(
-                        dim("What you change counts after that")
-                            .flex_1()
-                            .min_w(px(160.0))
-                            .text_size(px(small())),
-                    )
+                            .h(px(tap(30.0)))
+                            .on_click(Self::act(cx, move |s| s.shared.open = Some(site.into())))
+                    })),
+            )
+            .child(self.field_line("Name", NAME, "", "Such as q0abc.duckdns.org", 230.0, cx))
+            .children(is_other.then(|| {
+                self.field_line(SERVER, SERVER, "", "Such as dynupdate.no-ip.com", 230.0, cx)
+            }))
+            .children(is_other.then(|| self.field_line(USER, USER, "", "", 230.0, cx)))
+            .children((!is_none).then(|| {
+                self.field_line(
+                    TOKEN,
+                    TOKEN,
+                    "It never leaves the station again",
+                    token_hint,
+                    230.0,
+                    cx,
+                )
+            }))
+            .child(self.field_line(OUTSIDE, OUTSIDE, "", "Such as 443", 230.0, cx))
+            .children(switches);
+        vec![beside_each_other(vec![reach, details]).into_any_element()]
+    }
+
+    // Events and kept places
+
+    fn event_line(&self, kind: usize, i: usize, link: Option<&str>, cx: &mut Context<Self>) -> Div {
+        let event = &self.manage.page.events[kind][i];
+        let name = event["name"].as_str().unwrap_or_default();
+        let mut parts = Vec::new();
+        match KINDS[kind] {
+            "members" => parts.push(t("At any time").to_string()),
+            _ => parts.push(told_times(&event["times"])),
+        }
+        parts.extend(event["frequency"].as_f64().map(|khz| format!("{khz} kHz")));
+        let places = event["places"].as_u64().filter(|p| *p > 0);
+        parts.extend(places.map(|places| t(&format!("{places} places kept")).to_string()));
+        let link = link.zip(event["code"].as_str());
+        let link = link.map(|(link, code)| event_link(link, code, event));
+        let id = kind * 1000 + i;
+        row()
+            .w_full()
+            .px(px(14.0))
+            .gap(px(8.0))
+            .rounded(px(8.0))
+            .bg(rgb(hue().button))
+            .child(two_lines(raw(name), raw(parts.join(" · "))))
+            .children(link.map(|link| {
+                button(("copy event", id), "Copy link", false)
+                    .flex_none()
+                    .bg(rgb(hue().panel))
+                    .named(format!("Copy link, {}", raw(name)))
+                    .on_click(Self::act(cx, move |s| {
+                        s.copy = Some(link.clone());
+                        s.say("Whoever has this link gets one of the kept places");
+                    }))
+            }))
+            .child(
+                button(("remove event", id), "Remove", false)
+                    .flex_none()
+                    .bg(rgb(hue().panel))
+                    .named(format!("Remove {}", raw(name)))
+                    .on_click(Self::act(cx, move |s| {
+                        let events = &mut s.manage.page.events[kind];
+                        if i < events.len() {
+                            events.remove(i);
+                        }
+                    })),
+            )
+    }
+
+    fn events_part(&self, told: &Value, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let (far, near) = self.page_places(told);
+        let link = far.or(near);
+        let events = self.manage.page.events.iter().enumerate();
+        let events = events.flat_map(|(kind, all)| (0..all.len()).map(move |i| (kind, i)));
+        let events: Vec<Div> = events
+            .map(|(kind, i)| self.event_line(kind, i, link.as_deref(), cx))
+            .collect();
+        let none = events.is_empty().then(|| {
+            note("Nothing is announced. A net, a class or a contest stands on the page with its next time, and visitors go to its frequency with one press")
+        });
+        let list = sheet(self.label(EVENTS, EVENTS, cx))
+            .children(events)
+            .children(none)
+            .child(note(
+                "Places are kept from ten minutes before an event until its end, for those who come with its link",
+            ));
+        let new = sheet("A new one")
+            .child(self.field_line("Name", EVENT, "", "Such as Sunday net", 230.0, cx))
+            .child(self.field_line(
+                "Times",
+                EVENT_TIMES,
+                "Without times it is for members, who may come at any time",
+                "Such as Sun 09:00-10:30",
+                230.0,
+                cx,
+            ))
+            .child(self.field_line(
+                "Frequency in kHz",
+                EVENT_SPOT,
+                "",
+                "Such as 7090",
+                230.0,
+                cx,
+            ))
+            .child(self.field_line("Kept places", EVENT_PLACES, "", "0", 230.0, cx))
+            .child(
+                row().w_full().justify_end().pt(px(4.0)).child(
+                    button("add event", "Add the event", MAIN)
+                        .flex_none()
+                        .on_click(Self::act(cx, |s| s.page_typed(EVENT))),
+                ),
+            );
+        vec![beside_each_other(vec![list, new]).into_any_element()]
+    }
+
+    // Other websites and stations
+
+    fn sites_part(&self, told: &Value, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let wide = |s: &Self, name: &'static str, hint: &'static str, cx: &mut Context<Self>| {
+            column()
+                .w_full()
+                .gap(px(4.0))
+                .pt(px(4.0))
+                .child(s.label(name, name, cx))
+                .child(s.field(name, hint, cx))
+        };
+        let sites = sheet("On other websites")
+            .child(wide(self, SITES, "Such as club.example 5, school.example", cx))
+            .child(note(
+                "Only these may show the player and the whole receiver. The number is the most listeners from there at once",
+            ))
+            .child(wide(
+                self,
+                FRIENDS,
+                "Such as https://hill.example https://valley.example",
+                cx,
+            ))
+            .child(note(
+                "Visitors hear the same frequency at the other station with one press",
+            ));
+        let (far, near) = self.page_places(told);
+        let widgets = far.or(near).map(|link| format!("{link}widgets"));
+        let pieces = [
+            ("Badge", "Name, bands and listeners in a small picture"),
+            (
+                "Station card",
+                "Antenna, bands, listeners and a button to your page",
+            ),
+            (
+                "How lively the bands are",
+                "The signals in each band right now",
+            ),
+            ("Read messages", "FT8, FT4 and Morse code as they arrive"),
+            ("Next event", "With the time until then"),
+            ("Map", "Whom the station hears, and where it is night"),
+            ("Player", "One frequency. Needs the website in the list"),
+            ("Receiver", "The whole page. Needs the website in the list"),
+        ];
+        let pieces = pieces.map(|(name, about)| set_line(name, about, div()));
+        let deed = match widgets {
+            Some(link) => button("open widgets", "Choose one and copy its code", MAIN)
+                .flex_none()
+                .named("Widgets")
+                .on_click(Self::act(cx, move |s| s.shared.open = Some(link.clone())))
+                .into_any_element(),
+            None => note("Switch the page on first").into_any_element(),
+        };
+        let widgets = sheet("Pieces for a website")
+            .children(pieces)
+            .child(row().w_full().justify_end().pt(px(4.0)).child(deed));
+        vec![beside_each_other(vec![sites, widgets]).into_any_element()]
+    }
+
+    // Move in
+
+    /// Takes over the settings of another program that shows a radio in the browser.
+    fn move_in_card(&self, moving: &Value, cx: &mut Context<Self>) -> Div {
+        let text = |value: &Value| value.as_str().unwrap_or_default().to_string();
+        let list = |name: &str| moving[name].as_array().cloned().unwrap_or_default();
+        let found = moving["program"].as_str().map(|program| {
+            let bands = list("bands");
+            let has_bands = !bands.is_empty();
+            let bands = bands.iter().map(|band| {
+                let half = band["width"].as_f64().unwrap_or(0.0) / 2.0;
+                let center = band["center"].as_f64().unwrap_or(0.0);
+                let ends = format!("{:.0} to {:.0} kHz", center - half, center + half);
+                two_lines(
+                    raw(text(&band["name"])),
+                    format!("{ends}, {}", raw(text(&band["radio"]))),
+                )
+            });
+            let names = moving["labels"].as_u64().filter(|n| *n > 0);
+            let notes = list("notes").into_iter().map(|note| {
+                let line = text(&note["text"]).replace("{}", &text(&note["with"]));
+                dim(line)
             });
             column()
                 .w_full()
-                .px(px(12.0))
-                .pb(px(12.0))
-                .gap(px(10.0))
-                .child(self.fold_inside(fold, told, moving, cx))
-                .children(save)
+                .gap(px(6.0))
+                .child(dim(format!(
+                    "{} in {}",
+                    raw(program),
+                    raw(text(&moving["file"]))
+                )))
+                .children(bands)
+                .children(names.map(|n| dim(format!("{n} names of frequencies"))))
+                .children((moving["has_logo"] == true).then(|| dim("Its logo comes along")))
+                .children(notes)
+                .children(has_bands.then(|| {
+                    row().w_full().child(
+                        button("move in", "Take it over and restart", MAIN)
+                            .flex_none()
+                            .on_click(Self::act(cx, |s| s.ask_to_move_in("move_in"))),
+                    )
+                }))
         });
-        column()
-            .id(("page part", fold as usize))
-            .w_full()
-            .rounded(px(10.0))
-            .border_1()
-            .border_color(rgb(hue().button))
-            // The buttons inside have the color of a closed line.
-            .when(!is_open, |d| d.bg(rgb(hue().button)))
-            .child(head)
-            .children(inside)
-    }
-
-    fn fold_inside(
-        &self,
-        fold: Fold,
-        told: &Value,
-        moving: &Value,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let line = || row().w_full().flex_wrap().items_start().gap(px(8.0));
-        let inside = match fold {
-            Fold::Now => column()
-                .w_full()
-                .gap(px(10.0))
-                .child(self.notice_line(told, cx))
-                .child(Self::page_use(told, cx)),
-            Fold::Band => self.page_band_lines(cx),
-            Fold::About => {
-                let fields = FIELDS.iter().filter(|f| f.0 != PLACES);
-                let fields: Vec<Div> = fields
-                    .map(|(name, label, _, hint)| self.page_field(name, label, hint, cx))
-                    .collect();
-                line().children(fields)
-            }
-            Fold::Address => self.domain_lines(told, cx),
-            Fold::Offers => self.offer_lines(cx),
-            Fold::Events => {
-                let (far, near) = self.page_places(told);
-                self.event_lines(far.or(near).as_deref(), cx)
-            }
-            Fold::MoveIn => self.move_in_lines(moving, cx),
-        };
-        inside.into_any_element()
+        sheet(self.label(MOVE_IN, MOVE_IN, cx))
+            .flex_none()
+            .child(note(
+                "Reads their settings at the computer of the station. Nothing of the other program is changed, so you can go back",
+            ))
+            .child(
+                row()
+                    .w_full()
+                    .gap(px(8.0))
+                    .child(div().flex_1().min_w_0().child(self.field(
+                        FOLDER,
+                        "Empty looks in the usual places",
+                        cx,
+                    )))
+                    .child(
+                        button("look to move in", "Look for it", false)
+                            .flex_none()
+                            .on_click(Self::act(cx, |s| s.ask_to_move_in("look_to_move_in"))),
+                    ),
+            )
+            .children(found)
     }
 }
 
@@ -466,10 +1386,6 @@ mod tests {
         let good = json!({"settings": {"open": ["amateur"], "band": [{"name": "70 cm", "center": 433405, "width": 2400, "frequency": 433500, "mode": "NFM"}]},
             "listeners": [], "places": 10});
         assert!(problems(&good).is_empty());
-        assert_eq!(
-            band_words(&good["settings"]).unwrap(),
-            "70 cm · 433500 kHz NFM"
-        );
         // As a station up to 0.76.0 kept it.
         let mut bad = good.clone();
         bad["settings"]["band"][0]["center"] = json!(1);
@@ -479,6 +1395,22 @@ mod tests {
         bad["domain"] = json!({"problem": "No answer", "certificate": null});
         assert_eq!(problems(&bad).len(), 4);
         assert!(problems(&json!({"on": true})).is_empty());
-        assert_eq!(band_words(&json!({})), None);
+    }
+
+    #[test]
+    fn every_setting_belongs_to_a_part() {
+        let keys: Vec<&str> = PagePart::ALL
+            .iter()
+            .flat_map(|p| p.keys())
+            .copied()
+            .collect();
+        for (_, _, key, _) in FIELDS {
+            assert!(keys.contains(&key), "{key}");
+        }
+        for (_, key, ..) in NUMBERS {
+            assert!(keys.contains(&key), "{key}");
+        }
+        assert_eq!(page_color("#4f9de0"), 0x4f9de0);
+        assert_eq!(page_color("blue"), 0xe6c63c);
     }
 }

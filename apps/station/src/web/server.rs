@@ -33,6 +33,7 @@ use tokio_tungstenite::tungstenite::protocol::{Role, WebSocketConfig};
 use tokio_tungstenite::tungstenite::{Error, Message};
 
 use super::certificate::Certificate;
+use super::choice::Choices;
 use super::crowd::POSTS;
 use super::crowd::{Crowd, Visitor, WAITING, Wish};
 use super::decodes::{Decodes, Posts, frequencies, point};
@@ -163,6 +164,8 @@ struct Shared {
     stations: Option<Stations>,
     certificate: Option<Arc<Certificate>>,
     connected: Mutex<HashMap<IpAddr, usize>>,
+    /// The bands that visitors have chosen.
+    choices: Arc<Choices>,
 }
 
 impl Server {
@@ -220,6 +223,7 @@ impl Server {
             bands,
             guard: Arc::new(guard),
             connected: Mutex::default(),
+            choices: Arc::default(),
             public,
         });
         let runtime = tokio::runtime::Builder::new_current_thread()
@@ -266,6 +270,18 @@ impl Server {
         let mut told = self.shared.guard.json();
         let keeper = self.shared.keeper.as_ref();
         told["domain"] = json!(keeper.map(|k| k.json(self.address.port())));
+        let now = shifts::now();
+        let bands = self
+            .shared
+            .public
+            .bands
+            .iter()
+            .enumerate()
+            .map(|(place, band)| {
+                let (is_active, _, held) = self.shared.shift(place, now);
+                json!({"name": band.name, "active": is_active, "held_until": held})
+            });
+        told["bands"] = bands.collect();
         told
     }
 
@@ -283,7 +299,8 @@ impl Server {
         let places = places.filter(|_| is_named || first);
         let crowds = places.map(|(i, b)| Some((b.times.clone(), self.band(i)?)));
         let crowds: Vec<_> = crowds.collect::<Option<_>>()?;
-        (!crowds.is_empty()).then(|| Shifts::new(crowds))
+        let choices = self.shared.choices.clone();
+        (!crowds.is_empty()).then(|| Shifts::new(crowds).with_choices(choices, name))
     }
 
     fn band(&self, place: usize) -> Option<Crowd> {
@@ -455,15 +472,69 @@ impl Shared {
         )
     }
 
+    /// How many listen to the radio of this band, in all its bands.
+    fn listeners_of(&self, place: usize) -> usize {
+        let radio = &self.public.bands[place].radio;
+        let same = self.public.bands.iter().zip(&self.bands);
+        let same = same.filter(|(band, _)| band.radio == *radio);
+        same.map(|(_, (_, count, _))| count.load(Ordering::Relaxed))
+            .sum()
+    }
+
+    /// Whether the radio of this band has it now, when the clock changes it the next time and to which one, and until when
+    /// it stays because visitors chose it.
+    fn shift(&self, place: usize, now: f64) -> (bool, Option<(f64, usize)>, Option<f64>) {
+        let (by_clock, change) = self.public.shift(place, now);
+        if self.public.choose.is_none() {
+            return (by_clock, change, None);
+        }
+        let radio = &self.public.bands[place].radio;
+        let same = self.public.bands.iter().enumerate();
+        let mut same = same.filter(|(_, band)| band.radio == *radio);
+        let clock = same.find(|(other, _)| self.public.shift(*other, now).0);
+        let clock = clock.map_or(place, |(other, _)| other);
+        let listeners = self.listeners_of(place);
+        let active = self.choices.active(radio, clock, listeners, now);
+        (active == place, change, self.choices.held(radio, now))
+    }
+
+    /// A visitor wants the radio to have this band.
+    fn choose(&self, peer: IpAddr, request: &Request<Incoming>) -> String {
+        let place = asked(request, "band").and_then(|band| band.parse::<usize>().ok());
+        let place = place.filter(|place| *place < self.public.bands.len());
+        let (Some(rule), Some(place)) = (self.public.choose, place) else {
+            return json!({"moved": false, "why": "off"}).to_string();
+        };
+        let now = shifts::now();
+        let radio = &self.public.bands[place].radio;
+        let same = || {
+            self.public
+                .bands
+                .iter()
+                .enumerate()
+                .filter(|(_, band)| band.radio == *radio)
+        };
+        let active = same().find(|(other, _)| self.shift(*other, now).0);
+        let clock = same().find(|(other, _)| self.public.shift(*other, now).0);
+        let (active, clock) = (active.map_or(place, |b| b.0), clock.map_or(place, |b| b.0));
+        let who = self.visitor(peer, request);
+        let listeners = self.listeners_of(place);
+        let told = self
+            .choices
+            .wish(rule, radio, (place, active, clock), who, listeners, now);
+        told.to_string()
+    }
+
     fn station(&self) -> String {
         let about = &self.public.about;
         let now = shifts::now();
         let bands = self.public.bands.iter().zip(&self.bands).enumerate();
         let bands = bands.map(|(place, (band, (_, count, _)))| {
             let (low, high) = band.edges();
-            let (is_active, change) = self.public.shift(place, now);
+            let (is_active, change, held) = self.shift(place, now);
             json!({
                 "active": is_active,
+                "held_until": held,
                 "change": change.map(|(at, to)| json!({"at": at, "to": to})),
                 "name": band.name,
                 "low": low,
@@ -483,6 +554,7 @@ impl Shared {
         });
         json!({
             "title": about.title,
+            "choose": self.public.choose.map(|rule| rule.word()),
             "callsign": about.callsign,
             "locator": about.locator,
             "antenna": about.antenna,
@@ -695,6 +767,11 @@ async fn talk(
             let is_letter = request.method() == Method::POST && request.uri().path() == "/letter";
             Ok::<_, Infallible>(match *request.method() {
                 Method::GET | Method::HEAD => answer(request, peer, &shared, &connection, is_safe),
+                Method::POST if request.uri().path() == "/choose" => {
+                    let told = shared.choose(peer, &request);
+                    whole(request.into_body(), 0).await;
+                    open_json(told)
+                }
                 _ if is_letter && shared.public.letters => {
                     take_letter(request, peer, &shared).await
                 }
