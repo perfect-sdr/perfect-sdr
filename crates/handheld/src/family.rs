@@ -8,9 +8,9 @@ use crate::channel::{Channel, Tone};
 use crate::settings::Setting;
 use crate::yaesu::Hand;
 use crate::{
-    at778, at5888, bf888s, bft1, bft8, btech, ft4, ft8800, h777v4, icom, jc8810, kenwood, kguvd1p,
-    leixen, program, r2, rh5pro, rt21, t18, tdh, th9800, uv5r, uv17, uv17pro, uv88, uv8000, uvb5,
-    uvf8d, uvk5, vx, vx7, vx8, wouxun, yaesu,
+    at778, at5888, bf888s, bft1, bft8, btech, ft4, ft1500, ft8800, h777v4, icom, jc8810, kenwood,
+    kguvd1p, leixen, program, r2, rh5pro, rt21, t18, tdh, th9800, uv5r, uv17, uv17pro, uv88,
+    uv8000, uvb5, uvf8d, uvk5, vx, vx7, vx8, wouxun, yaesu,
 };
 
 /// Makes the list of families, each with the place where its facts are.
@@ -227,6 +227,10 @@ families! {
     Vx6 => vx::VX6,
     /// Yaesu VX-3.
     Vx3 => vx::VX3,
+    /// Yaesu FT-1500M, a car radio for 2 m.
+    Ft1500 => ft1500::FT1500,
+    /// Yaesu VX-2.
+    Vx2 => vx::VX2,
     /// Yaesu VX-7.
     Vx7 => vx7::VX7,
     /// Yaesu VX-5.

@@ -213,10 +213,6 @@ impl Vx6 {
             .fold(0u8, |sum, b| sum.wrapping_add(*b));
         memory[self.sum] = sum;
     }
-
-    fn sum_up(memory: &mut [u8]) {
-        memory[SUM] = memory[..SUM].iter().fold(0, |sum, b| sum.wrapping_add(*b));
-    }
 }
 
 impl Layout for Vx6 {
@@ -414,7 +410,51 @@ impl Layout for Vx6 {
 }
 
 /// The Yaesu VX-3. Its rows are two bytes longer and keep whole kHz only: what is behind them follows from the step.
-pub(crate) struct Vx3;
+pub(crate) struct Vx3 {
+    marks: usize,
+    rows: usize,
+    /// How long a row is. The later radio keeps more in it.
+    row: usize,
+    /// Where the sum of everything before it is.
+    sum: usize,
+    /// What says that it is tuned in steps of 12.5 kHz.
+    twelve: u8,
+}
+
+const THREE: Vx3 = Vx3 {
+    marks: MARKS_3,
+    rows: ROWS_3,
+    row: ROW_3,
+    sum: SUM,
+    twelve: TWELVE_3,
+};
+
+/// The VX-2 before it: shorter rows at another place, and a longer memory.
+const TWO_SIZE: usize = 0x7f53;
+const TWO: Vx3 = Vx3 {
+    marks: 0x1562,
+    rows: 0x17c2,
+    row: ROW,
+    sum: TWO_SIZE - 1,
+    twelve: TWELVE,
+};
+
+pub(crate) const VX2: Facts = Facts {
+    model: "VX-2",
+    numbers: 1..1001,
+    bands: &[(500_000, 999_000_000)],
+    size: TWO_SIZE,
+    read: &[0..TWO_SIZE],
+    layout: &TWO,
+    speech: Speech::Copied(&Copied {
+        model: b"AH015",
+        parts: Parts::Rest(&[10, 8], 8),
+        is_slow: false,
+        hand: HAND,
+    }),
+    has_middle: false,
+    ..VX6
+};
 
 const MARKS_3: usize = 0x20ca;
 const ROWS_3: usize = 0x244a;
@@ -430,7 +470,7 @@ const ALPHABET_3: &[u8] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ +-/[](){}_*,'|"
 
 pub(crate) const VX3: Facts = Facts {
     model: "VX-3",
-    layout: &Vx3,
+    layout: &THREE,
     speech: Speech::Copied(&Copied {
         model: b"AH028",
         parts: Parts::Rest(&[10], 32),
@@ -442,18 +482,23 @@ pub(crate) const VX3: Facts = Facts {
 };
 
 impl Vx3 {
-    fn row(number: usize) -> usize {
-        ROWS_3 + (number - NUMBERS.start) * ROW_3
+    fn row(&self, number: usize) -> usize {
+        self.rows + (number - NUMBERS.start) * self.row
     }
 
-    fn marks(number: usize) -> (usize, u8) {
+    fn marks(&self, number: usize) -> (usize, u8) {
         let place = number - NUMBERS.start;
-        (MARKS_3 + place / 2, (place % 2 * 4) as u8)
+        (self.marks + place / 2, (place % 2 * 4) as u8)
     }
 
-    fn mark(memory: &[u8], number: usize) -> u8 {
-        let (at, shift) = Self::marks(number);
+    fn mark(&self, memory: &[u8], number: usize) -> u8 {
+        let (at, shift) = self.marks(number);
         memory[at] >> shift & 0x0f
+    }
+
+    fn sum_up(&self, memory: &mut [u8]) {
+        let sum = memory[..self.sum].iter();
+        memory[self.sum] = sum.fold(0, |sum, b| sum.wrapping_add(*b));
     }
 
     /// Whether the radio can keep this frequency in whole kHz.
@@ -464,21 +509,21 @@ impl Vx3 {
 
 impl Layout for Vx3 {
     fn places(&self, number: usize) -> Vec<Range<usize>> {
-        let row = Self::row(number);
-        vec![row..row + ROW_3]
+        let row = self.row(number);
+        vec![row..row + self.row]
     }
 
     fn bits(&self, number: usize) -> Vec<(usize, u8)> {
-        let (at, shift) = Self::marks(number);
+        let (at, shift) = self.marks(number);
         vec![(at, 0x0f << shift)]
     }
 
     fn channel(&self, memory: &[u8], number: usize) -> Option<Channel> {
-        let mark = Self::mark(memory, number);
+        let mark = self.mark(memory, number);
         if mark & SHOWN_ONE == 0 || mark & THERE == 0 {
             return None;
         }
-        let row = &memory[Self::row(number)..][..ROW_3];
+        let row = &memory[self.row(number)..][..self.row];
         let receive = Some(distance(khz(&row[RECEIVE..])?)).filter(|f| *f > 0)?;
         let far = khz(&row[DISTANCE..]).unwrap_or(0);
         let send = match row[WAY] >> 4 & 3 {
@@ -519,20 +564,22 @@ impl Layout for Vx3 {
 
     fn write(&self, memory: &mut [u8], number: usize, channel: Option<&Channel>) {
         let old = self.channel(memory, number);
-        let (at, shift) = Self::marks(number);
+        let (at, shift) = self.marks(number);
         let Some(channel) = channel else {
             memory[at] &= !(SHOWN_ONE << shift);
-            Vx6::sum_up(memory);
+            self.sum_up(memory);
             return;
         };
-        let is_new = Self::mark(memory, number) & THERE == 0;
+        let is_new = self.mark(memory, number) & THERE == 0;
         let is_first = old.is_none();
         let old = old.unwrap_or_default();
-        let place = Self::row(number);
-        let row = &mut memory[place..place + ROW_3];
+        let place = self.row(number);
+        let row = &mut memory[place..place + self.row];
         if is_new {
             row.fill(0);
-            row[17..].copy_from_slice(&FRESH_3);
+            if let Some(rest) = row.get_mut(17..20) {
+                rest.copy_from_slice(&FRESH_3);
+            }
         }
         row[FINE] = row[FINE] & !NARROW | if channel.wide { 0 } else { NARROW };
         let send = channel.send.unwrap_or(channel.receive);
@@ -549,7 +596,7 @@ impl Layout for Vx3 {
             row[DISTANCE..DISTANCE + 3].copy_from_slice(&khz_bytes(kept / 1000));
         }
         if is_between(channel.receive) {
-            row[WAY] = row[WAY] & 0xf0 | TWELVE_3;
+            row[WAY] = row[WAY] & 0xf0 | self.twelve;
         }
         let tones = (channel.send_tone, channel.receive_tone);
         if is_first || tones != (old.send_tone, old.receive_tone) {
@@ -581,14 +628,14 @@ impl Layout for Vx3 {
                 row[NAME.start] |= 0x80;
             }
         }
-        let mut mark = Self::mark(memory, number) | SHOWN_ONE | THERE;
+        let mut mark = self.mark(memory, number) | SHOWN_ONE | THERE;
         mark = mark & !PASSED | if channel.scan { 0 } else { PASSED };
         memory[at] = memory[at] & !(0x0f << shift) | mark << shift;
-        Vx6::sum_up(memory);
+        self.sum_up(memory);
     }
 
     fn is_free(&self, memory: &[u8], number: usize) -> bool {
-        let mark = Self::mark(memory, number);
+        let mark = self.mark(memory, number);
         mark & SHOWN_ONE == 0 || mark & THERE == 0
     }
 
@@ -699,8 +746,8 @@ mod tests {
             scan: false,
             ..Default::default()
         };
-        Vx3.write(&mut memory, 2, Some(&channel));
-        let row = &memory[Vx3::row(2)..][..ROW_3];
+        THREE.write(&mut memory, 2, Some(&channel));
+        let row = &memory[THREE.row(2)..][..ROW_3];
         assert_eq!(
             row[..6],
             [NARROW, BELOW << 4 | TWELVE_3, 0x14, 0x56, 0x12, 3 << 6 | 1]
@@ -709,7 +756,7 @@ mod tests {
         assert_eq!(row[DISTANCE..CODE], [0, 6, 0, 8]);
         assert_eq!(row[17..], FRESH_3);
         assert_eq!(memory[MARKS_3], (SHOWN_ONE | THERE | PASSED) << 4);
-        assert_eq!(Vx3.channel(&memory, 2).as_ref(), Some(&channel));
+        assert_eq!(THREE.channel(&memory, 2).as_ref(), Some(&channel));
         let sum = memory[..SUM].iter().fold(0u8, |s, b| s.wrapping_add(*b));
         assert_eq!(memory[SUM], sum);
         // A distance that is no whole kHz is written as the frequency itself.
@@ -717,19 +764,19 @@ mod tests {
         channel.send_tone = Tone::Dcs(23, false);
         channel.receive_tone = Tone::Dcs(23, false);
         channel.power = Power::Low;
-        Vx3.write(&mut memory, 2, Some(&channel));
-        let row = &memory[Vx3::row(2)..][..ROW_3];
+        THREE.write(&mut memory, 2, Some(&channel));
+        let row = &memory[THREE.row(2)..][..ROW_3];
         assert_eq!(row[WAY] >> 4, WRITTEN);
         assert_eq!(row[DISTANCE..TONE], [0x14, 0x56, 0]);
         assert_eq!(row[SQUELCH], 3);
-        assert_eq!(Vx3.channel(&memory, 2).as_ref(), Some(&channel));
-        assert!(Vx3.fits(&channel).is_ok());
+        assert_eq!(THREE.channel(&memory, 2).as_ref(), Some(&channel));
+        assert!(THREE.fits(&channel).is_ok());
         channel.receive_tone = Tone::None;
-        assert!(Vx3.fits(&channel).is_err());
+        assert!(THREE.fits(&channel).is_err());
         channel.send_tone = Tone::None;
         channel.receive = 437_802_500;
-        assert!(Vx3.fits(&channel).is_err());
-        Vx3.write(&mut memory, 2, None);
-        assert!(Vx3.is_free(&memory, 2));
+        assert!(THREE.fits(&channel).is_err());
+        THREE.write(&mut memory, 2, None);
+        assert!(THREE.is_free(&memory, 2));
     }
 }

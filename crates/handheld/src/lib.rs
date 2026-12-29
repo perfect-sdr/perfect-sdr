@@ -60,6 +60,7 @@ mod channel;
 mod csv;
 pub mod doppler;
 mod family;
+mod ft1500;
 mod ft4;
 mod ft8800;
 mod h777v4;

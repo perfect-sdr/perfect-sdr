@@ -624,7 +624,13 @@ mod tests {
                 Ok(()) => (438_800_000, 431_200_000, 445_000_000),
                 Err(_) => {
                     let start = family.facts().bands[0].0;
-                    (start + 150_000, start + 50_000, start + 100_000)
+                    // Some only send at a distance of whole steps of 100 kHz.
+                    let far = start + 250_000;
+                    let other = match family.possible(far) {
+                        Ok(()) => far,
+                        Err(_) => start + 100_000,
+                    };
+                    (start + 150_000, start + 50_000, other)
                 }
             };
             let is_turned = family.layout().knows(Tone::Dcs(23, true));
@@ -698,6 +704,20 @@ mod tests {
                 },
                 ..first.clone()
             };
+            // And a few have no codes at all.
+            let has_codes = family.layout().knows(Tone::Dcs(23, false));
+            let plain = |channel: &Channel| {
+                let tone = |tone: Tone| match tone {
+                    Tone::Dcs(..) if !has_codes => Tone::Ctcss(885),
+                    tone => tone,
+                };
+                Channel {
+                    send_tone: tone(channel.send_tone),
+                    receive_tone: tone(channel.receive_tone),
+                    ..channel.clone()
+                }
+            };
+            let (first, second, third) = (plain(&first), plain(&second), plain(&third));
             for channel in [&first, &second, &third, &first] {
                 image.set_channel(number, Some(channel)).unwrap();
                 assert_eq!(image.channel(number).as_ref(), Some(channel), "{family:?}");
