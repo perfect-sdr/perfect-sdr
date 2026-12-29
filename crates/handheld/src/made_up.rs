@@ -13,8 +13,8 @@ use crate::image::Image;
 use crate::program::{Hears, Words, YES};
 use crate::{
     alinco, at778, at5888, bcm220, bj9900, btech, d9000, dr735, ft4, ft2800, icom, kenwood,
-    kenwood_old, leixen, lt725, m6, program, rh5pro, th9800, thd74, thk20, uv17, uv17pro, uv88,
-    uvk5, v6, wouxun, yaesu,
+    kenwood_old, leixen, lt725, m6, program, rh5pro, th9800, thd74, thk20, tk11, uv17, uv17pro,
+    uv88, uvk5, v6, wouxun, yaesu,
 };
 
 /// What goes wrong, once.
@@ -253,6 +253,13 @@ pub fn image_of(family: Family) -> Image {
     if let Speech::Rowwise = &family.facts().speech {
         image = Image::empty(family, dr735::SAID.to_vec());
     }
+    if let Speech::Wide = &family.facts().speech {
+        image = Image::empty(family, b"1.0.3".to_vec());
+        image.memory.fill(0);
+        image.memory[0x11000..0x11400].fill(0xff);
+        add_channels(&mut image);
+        return image;
+    }
     if let Speech::Either = &family.facts().speech {
         image = Image::empty(family, bcm220::SAID.to_vec());
         image.memory.fill(0);
@@ -416,6 +423,7 @@ impl MadeUp {
                     Speech::Unasked => serve_unasked(stream, &shared),
                     Speech::Rowwise => serve_rowwise(stream, &shared),
                     Speech::Either => serve_either(stream, &shared),
+                    Speech::Wide => serve_wide(stream, &shared),
                     Speech::Keyed => serve_keyed(stream, &shared),
                     Speech::Programmed(name) => serve_programmed(stream, &shared, name),
                     Speech::Summed => serve_summed(stream, &shared),
@@ -1655,6 +1663,66 @@ fn serve_rowwise(mut stream: TcpStream, state: &Mutex<State>) -> std::io::Result
             _ => continue,
         };
         stream.write_all(&[&answer[..], dr735::LINE].concat())?;
+    }
+}
+
+/// A Quansheng TK11, with the messages of the UV-K5 and other numbers in them.
+fn serve_wide(mut stream: TcpStream, state: &Mutex<State>) -> std::io::Result<()> {
+    stream.set_nodelay(true)?;
+    let mut is_greeted = false;
+    loop {
+        let mut head = [0; 4];
+        stream.read_exact(&mut head)?;
+        let size = usize::from(head[2]) | usize::from(head[3]) << 8;
+        let mut inner = vec![0; size + 4];
+        stream.read_exact(&mut inner)?;
+        inner.truncate(size);
+        uvk5::mix(&mut inner);
+        let number = u16::from_le_bytes([inner[0], inner[1]]);
+        let data = inner.split_off(4);
+        let mut state = state.lock().unwrap_or_else(|e| e.into_inner());
+        if state.fault == Some(Fault::Off) {
+            continue;
+        }
+        let place = || {
+            let at = u32::from_le_bytes([data[0], data[1], data[2], data[3]]);
+            let count = usize::from(data[4]) | usize::from(data[5]) << 8;
+            ((at - tk11::BASE) as usize, count)
+        };
+        let answer = match number {
+            tk11::HELLO => {
+                is_greeted = true;
+                let mut answer = [state.image.ident(), &[0; 16]].concat();
+                answer.truncate(16);
+                answer.resize(52, 0);
+                answer
+            }
+            tk11::RESTART => {
+                state.restarts += 1;
+                is_greeted = false;
+                continue;
+            }
+            _ if !is_greeted || data.get(8..12) != Some(&tk11::TIME.to_le_bytes()[..]) => continue,
+            tk11::READ => {
+                let (at, count) = place();
+                let piece = state.image.bytes(at..at + count).to_vec();
+                [&data[..tk11::BEFORE], &piece].concat()
+            }
+            tk11::WRITE => {
+                let (at, count) = place();
+                assert_eq!(data.len(), 12 + count);
+                match take_row(&mut state, at, &data[12..]) {
+                    Take::Keeps => data[..4].to_vec(),
+                    Take::Refuses | Take::GoesSilent => {
+                        is_greeted = false;
+                        continue;
+                    }
+                }
+            }
+            _ => continue,
+        };
+        drop(state);
+        stream.write_all(&uvk5::wrap(number + 1, &answer))?;
     }
 }
 

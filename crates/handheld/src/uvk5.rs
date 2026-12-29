@@ -366,8 +366,8 @@ impl Layout for Memory {
 
 // The cable
 
-const HEAD: [u8; 2] = [0xab, 0xcd];
-const TAIL: [u8; 2] = [0xdc, 0xba];
+pub(crate) const HEAD: [u8; 2] = [0xab, 0xcd];
+pub(crate) const TAIL: [u8; 2] = [0xdc, 0xba];
 /// What every message is mixed with.
 const MIX: [u8; 16] = [
     0x16, 0x6c, 0x14, 0xe6, 0x2e, 0x91, 0x0d, 0x40, 0x21, 0x35, 0xd5, 0x40, 0x13, 0x03, 0xe9, 0x80,
@@ -385,7 +385,7 @@ const PATIENCE: Duration = Duration::from_millis(1500);
 /// Later ones keep their memory in a chip that has to be emptied first.
 const LONG_PATIENCE: Duration = Duration::from_secs(6);
 
-fn mix(bytes: &mut [u8]) {
+pub(crate) fn mix(bytes: &mut [u8]) {
     for (byte, with) in bytes.iter_mut().zip(MIX.iter().cycle()) {
         *byte ^= with;
     }
@@ -401,7 +401,12 @@ fn check_sum(bytes: &[u8]) -> u16 {
 
 /// A message as it goes over the cable.
 pub(crate) fn wrap(number: u16, data: &[u8]) -> Vec<u8> {
-    let count = (data.len() as u16).to_le_bytes();
+    wrap_as(number, data.len() as u16, data)
+}
+
+/// The same for a radio that does not count all of what follows.
+pub(crate) fn wrap_as(number: u16, count: u16, data: &[u8]) -> Vec<u8> {
+    let count = count.to_le_bytes();
     let mut inner = [&number.to_le_bytes()[..], &count, data].concat();
     let size = (inner.len() as u16).to_le_bytes();
     inner.extend(check_sum(&inner).to_le_bytes());

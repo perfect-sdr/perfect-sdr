@@ -478,6 +478,7 @@ These are also programmed over their cable, without another program:
 | Quansheng UV-K5, UV-K5 (8), UV-K5 (99), UV-K6, UV-K1, Retevis RA79, MaxTalker TK-6 | 200 |
 | Quansheng UV-K5 with the program F4HWN 4 | 200 |
 | Quansheng TG-UV2+ | 200 |
+| Quansheng TK11 | 999 |
 | Quansheng UV-K1 and UV-K5 V3 with the program F4HWN 6.3 or 7.0, or Dondji | 1024 |
 | Baofeng UV-B5, UV-B6 | 99 |
 | Baofeng UV-3R | 99 |

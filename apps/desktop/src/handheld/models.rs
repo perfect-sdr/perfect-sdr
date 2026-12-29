@@ -254,6 +254,7 @@ const PROGRAMMED: &[(Family, &[&str])] = &[
     (Family::TgUv2p, &["Quansheng TG-UV2+"]),
     (Family::KgUv920, &["Wouxun KG-UV920P-A"]),
     (Family::Bcm220, &["BridgeCom BCM-220"]),
+    (Family::Tk11, &["Quansheng TK11"]),
     (Family::Rt21v, &["Retevis RT21V"]),
     (Family::Rt29, &["Retevis RT29 (70 cm)"]),
     (Family::Rt29v, &["Retevis RT29 (2 m)"]),
@@ -1158,6 +1159,7 @@ const MODELS: &[(Look, &[&str])] = &[
             "Lanchonlh HG-UV98",
             "Boblov X3Plus",
             "Quansheng TG-UV2+",
+            "Quansheng TK11",
         ],
     ),
     (

@@ -113,6 +113,7 @@ mod th9800;
 mod thd74;
 mod thk20;
 mod thuv3r;
+mod tk11;
 mod uv17;
 mod uv17pro;
 mod uv3r;

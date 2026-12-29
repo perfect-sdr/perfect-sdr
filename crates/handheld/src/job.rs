@@ -11,7 +11,8 @@ use crate::image::Image;
 use crate::port::Port;
 use crate::{
     alinco, at778, bcm220, bj9900, btech, d9000, dr735, ft4, ft2800, icom, kenwood, leixen, lt725,
-    m6, program, rh5pro, th9800, thd74, thk20, uv5r, uv17, uv17pro, uv88, uvk5, v6, wouxun, yaesu,
+    m6, program, rh5pro, th9800, thd74, thk20, tk11, uv5r, uv17, uv17pro, uv88, uvk5, v6, wouxun,
+    yaesu,
 };
 
 /// How often it goes on after something went wrong while writing.
@@ -69,6 +70,7 @@ impl Link {
             Speech::Keyed => Box::new(thk20::Talk::default()),
             Speech::Rowwise => Box::new(dr735::Talk::default()),
             Speech::Either => Box::new(bcm220::Talk::default()),
+            Speech::Wide => Box::new(tk11::Talk),
             Speech::Summed => Box::new(m6::Talk::new()),
             Speech::Mapped(how) => Box::new(uv17::Talk::new(how)),
             Speech::Leixen(how) => Box::new(leixen::Talk::new(how)),
@@ -561,7 +563,7 @@ mod tests {
             let own = family.facts().own;
             let written = radio.written();
             assert!(!written.iter().any(|a| own.iter().any(|o| o.contains(a))));
-            let restarts = matches!(family.facts().speech, Speech::UvK5(_));
+            let restarts = matches!(family.facts().speech, Speech::UvK5(_) | Speech::Wide);
             let again = restarts || family == Family::BfT1;
             // The made-up radio counts that in its own thread, a moment after it was told.
             let end = Instant::now() + Duration::from_secs(10);
