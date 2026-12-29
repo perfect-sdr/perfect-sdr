@@ -12,8 +12,8 @@ use crate::family::{Family, Speech};
 use crate::image::Image;
 use crate::program::{Hears, Words, YES};
 use crate::{
-    at778, at5888, btech, ft4, ft2800, icom, kenwood, leixen, program, rh5pro, th9800, uv17,
-    uv17pro, uv88, uvk5, wouxun, yaesu,
+    alinco, at778, at5888, btech, ft4, ft2800, icom, kenwood, leixen, program, rh5pro, th9800,
+    uv17, uv17pro, uv88, uvk5, wouxun, yaesu,
 };
 
 /// What goes wrong, once.
@@ -227,6 +227,11 @@ pub fn image_of(family: Family) -> Image {
         image = Image::empty(family, how.said.as_bytes().to_vec());
         image.memory.fill(0);
     }
+    if let Speech::Asked(how) = &family.facts().speech {
+        image = Image::empty(family, how.word.to_vec());
+        image.memory.fill(0);
+        image.put(alinco::MARK.start, &how.mark);
+    }
     if let Speech::Tyt(how) = &family.facts().speech {
         image = Image::empty(family, how.said.to_vec());
         image.put(0, how.said);
@@ -362,6 +367,7 @@ impl MadeUp {
                     Speech::Mobile(how) => serve_mobile(stream, &shared, how),
                     Speech::Tyt(how) => serve_tyt(stream, &shared, how),
                     Speech::Lines(how) => serve_lines(stream, &shared, how),
+                    Speech::Asked(how) => serve_asked(stream, &shared, how),
                     Speech::Mapped(how) => serve_mapped(stream, &shared, how),
                     Speech::Leixen(_) => serve_leixen(stream, &shared),
                     Speech::Wouxun(frames) => serve_wouxun(stream, &shared, frames),
@@ -1123,6 +1129,59 @@ fn serve_leixen(mut stream: TcpStream, state: &Mutex<State>) -> std::io::Result<
             leixen::END => {
                 is_open = false;
                 stream.write_all(&[0; 8])?;
+            }
+            _ => {}
+        }
+    }
+}
+
+/// An Alinco, which is asked in lines of text and says nothing to what is written.
+fn serve_asked(
+    mut stream: TcpStream,
+    state: &Mutex<State>,
+    how: &alinco::Asked,
+) -> std::io::Result<()> {
+    stream.set_nodelay(true)?;
+    let lock = || state.lock().unwrap_or_else(|e| e.into_inner());
+    let mut is_open = false;
+    let mut line = Vec::new();
+    loop {
+        let mut byte = [0];
+        stream.read_exact(&mut byte)?;
+        line.push(byte[0]);
+        if !line.ends_with(b"\r\n") {
+            continue;
+        }
+        let said = std::mem::take(&mut line);
+        let said = &said[..said.len() - 2];
+        if lock().fault == Some(Fault::Off) {
+            continue;
+        }
+        let place = |digits: &[u8]| {
+            let digits = std::str::from_utf8(digits).ok()?;
+            usize::from_str_radix(digits, 16).ok()
+        };
+        match said {
+            word if word == how.word => {
+                is_open = true;
+                stream.write_all(b"\r\nOK\r\n")?;
+            }
+            _ if !is_open => {}
+            b"AL~E" => is_open = false,
+            [b'A', b'L', b'~', b'F', at @ .., b'R'] => {
+                let Some(at) = place(at) else { continue };
+                let piece = lock().image.bytes(at..at + alinco::PIECE).to_vec();
+                stream.write_all(b"\r\n")?;
+                stream.write_all(&alinco::gives(at, ':', &piece))?;
+            }
+            [b'A', b'L', b'~', b'F', rest @ ..] if rest.get(4) == Some(&b'W') => {
+                let row = alinco::bytes_of(&rest[5..]);
+                let (Some(at), Some(row)) = (place(&rest[..4]), row) else {
+                    continue;
+                };
+                if let Take::GoesSilent = take_row(&mut lock(), at, &row) {
+                    is_open = false;
+                }
             }
             _ => {}
         }

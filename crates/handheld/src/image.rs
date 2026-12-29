@@ -12,6 +12,7 @@ use std::ops::Range;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 
+use crate::alinco;
 use crate::at5888;
 use crate::channel::{Channel, Power};
 use crate::family::{Family, Named, Speech};
@@ -306,6 +307,10 @@ impl Image {
             about["model"] = "RT24".into();
             about["variant"] = "V2".into();
         }
+        // Other programs write the names of these without the line in them.
+        if let Speech::Asked(_) = facts.speech {
+            about["model"] = facts.model.replace('-', "").into();
+        }
         let about = STANDARD.encode(about.to_string());
         let mut file = Vec::new();
         if !title(self.family).is_empty() {
@@ -481,6 +486,12 @@ impl Image {
             Family::IcE90,
             Family::Px777,
             Family::Px2r,
+            Family::Dr135,
+            Family::Dr235,
+            Family::Dr435,
+            Family::Dr03,
+            Family::Dr06,
+            Family::Dj596,
         ]
         .into_iter();
         // Two have files of the same length. Only the later one keeps something at this place.
@@ -509,7 +520,10 @@ impl Image {
             Family::IcW32a => is_icom,
             Family::Px2r => !is_icom,
             Family::Px777 => puxing::is_px777(file),
-            _ => true,
+            family => match &family.facts().speech {
+                Speech::Asked(how) => file.get(alinco::MARK) == Some(&how.mark[..]),
+                _ => true,
+            },
         });
         families
             .filter_map(|f| Self::with_memory(f, file, None, 0x40))

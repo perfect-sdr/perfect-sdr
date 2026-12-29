@@ -8,10 +8,10 @@ use crate::channel::{Channel, Tone};
 use crate::settings::Setting;
 use crate::yaesu::Hand;
 use crate::{
-    at778, at5888, bf888s, bft1, bft8, btech, ft4, ft50, ft90, ft1500, ft2800, ft2900, ft8100,
-    ft8800, h777v4, icold, icom, jc8810, kenwood, kguvd1p, leixen, ma1, program, puxing, r2, rb15,
-    rh5pro, rt21, t18, tdh, th9800, thuv3r, uv3r, uv5r, uv17, uv17pro, uv88, uv8000, uvb5, uvf8d,
-    uvk5, vx, vx7, vx8, vx150, wouxun, yaesu,
+    alinco, at778, at5888, bf888s, bft1, bft8, btech, ft4, ft50, ft90, ft1500, ft2800, ft2900,
+    ft8100, ft8800, h777v4, icold, icom, jc8810, kenwood, kguvd1p, leixen, ma1, program, puxing,
+    r2, rb15, rh5pro, rt21, t18, tdh, th9800, thuv3r, uv3r, uv5r, uv17, uv17pro, uv88, uv8000,
+    uvb5, uvf8d, uvk5, vx, vx7, vx8, vx150, wouxun, yaesu,
 };
 
 /// Makes the list of families, each with the place where its facts are.
@@ -298,6 +298,18 @@ families! {
     Px777 => puxing::PX777,
     /// Puxing PX-2R.
     Px2r => puxing::PX2R,
+    /// Alinco DR-135.
+    Dr135 => alinco::DR135,
+    /// Alinco DR-235.
+    Dr235 => alinco::DR235,
+    /// Alinco DR-435.
+    Dr435 => alinco::DR435,
+    /// Alinco DR-03.
+    Dr03 => alinco::DR03,
+    /// Alinco DR-06.
+    Dr06 => alinco::DR06,
+    /// Alinco DJ-596.
+    Dj596 => alinco::DJ596,
     /// Yaesu VX-150.
     Vx150 => vx150::VX150,
     /// Yaesu VX-170.
@@ -674,6 +686,8 @@ pub(crate) enum Speech {
     Leixen(&'static leixen::Kind),
     /// Blocks that the radio moves around, asked for by where they are now.
     Mapped(&'static uv17::Map),
+    /// Asked for 16 bytes at a time in lines of text, after the name of the radio opened it.
+    Asked(alinco::Asked),
     /// Asked for one channel at a time in lines of text.
     Lines(&'static kenwood::Lines),
     /// Asked piece by piece, with the letter A for yes.
