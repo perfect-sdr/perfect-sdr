@@ -578,6 +578,7 @@ fn typed() -> impl Iterator<Item = &'static str> {
         awards::TO,
         award_lists::FIND,
         award_marks::FIND,
+        crate::award_overview::FIND_AWARD,
     ];
     fields()
         .filter(|f| f.is_typed())
@@ -590,10 +591,15 @@ pub fn texts() -> impl Iterator<Item = (&'static str, String)> {
     typed().chain([ORDER]).map(|name| (name, String::new()))
 }
 
-pub fn options() -> [(&'static str, &'static str); 3] {
+pub fn options() -> [(&'static str, &'static str); 4] {
     use crate::award_lists::{EACH, EACH_CHOICES, PART, PARTS};
     use crate::awards::{VIEW, VIEWS};
-    [(VIEW, VIEWS[0]), (PART, PARTS[0]), (EACH, EACH_CHOICES[0])]
+    [
+        (VIEW, VIEWS[0]),
+        (PART, PARTS[1]),
+        (EACH, EACH_CHOICES[0]),
+        (crate::award_overview::LISTED, crate::awards::ALL),
+    ]
 }
 
 /// What is not kept over a restart.
@@ -616,7 +622,10 @@ pub fn title(key: &str) -> Option<&'static str> {
         crate::awards::PROOFS => Some("Confirmed by"),
         "Award files" => Some("Save or print"),
         "Own rows" => Some("Lines of their own"),
-        "Award marks" => Some("Submitted and granted"),
+        "Award marks" => Some("Applied for and granted"),
+        crate::award_overview::OVERVIEW_HELP => Some("Overview"),
+        crate::award_overview::WAY => Some("From worked to granted"),
+        crate::award_overview::LISTED => Some("Which awards are listed"),
         _ => None,
     })
 }
@@ -1316,7 +1325,7 @@ impl Station {
     /// Opens a part of the award that was open last.
     pub fn show_award_part(&mut self, part: &'static str) {
         self.close_lookup();
-        self.set_option(crate::awards::VIEW, crate::awards::VIEWS[0]);
+        self.set_option(crate::awards::VIEW, crate::awards::ONE);
         self.set_option(crate::award_lists::PART, part);
         self.show(Screen::Awards);
         self.show_award_page(false);

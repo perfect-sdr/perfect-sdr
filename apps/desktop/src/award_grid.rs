@@ -14,6 +14,16 @@ use crate::words::prelude::*;
 pub const GREEN: u32 = 0x2f9e57;
 pub const AMBER: u32 = 0xd99a1c;
 
+/// The bar of an award that is complete.
+pub fn done_bar() -> Div {
+    div()
+        .flex_none()
+        .w_full()
+        .h(px(4.0))
+        .rounded(px(2.0))
+        .bg(rgb(GREEN))
+}
+
 /// Which wide table is moved.
 #[derive(Clone, Copy)]
 pub enum Wide {
@@ -25,6 +35,8 @@ pub enum Wide {
 pub fn stage_words(stage: Stage) -> &'static str {
     match stage {
         Stage::NotSubmitted => "Confirmed",
+        Stage::Worked => "Not confirmed yet",
+        Stage::Submitted => "Applied for",
         stage => stage.label(),
     }
 }

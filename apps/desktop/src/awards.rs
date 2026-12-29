@@ -34,9 +34,13 @@ pub const SHOWN_CHOICES: &[&str] = &[
 ];
 /// The parts of the screen.
 pub const VIEW: &str = "Awards view";
+/// The first page, and one award with its lists.
+pub const OVERVIEW: &str = "Overview";
+pub const ONE: &str = "Awards";
 pub const COUNTRIES: &str = "Countries";
+/// Own awards, their order, and everything else that is set up once.
 pub const OWN: &str = "Own awards";
-pub const VIEWS: &[&str] = &["Awards", COUNTRIES, OWN];
+pub const VIEWS: &[&str] = &[OVERVIEW, ONE, COUNTRIES, OWN];
 
 /// The first and the last day that counts, as 2026, 2026-05 or 2026-05-24.
 pub const FROM: &str = "Awards from";
@@ -337,8 +341,9 @@ impl Station {
             self.texts.insert(AWARD, id.into());
             self.look_at_row("");
         }
-        self.set_option(crate::award_lists::PART, crate::award_lists::TOTALS);
-        self.set_option(VIEW, VIEWS[0]);
+        self.set_option(crate::award_lists::PART, crate::award_lists::LIST);
+        self.set_option(SHOWN, ALL);
+        self.set_option(VIEW, ONE);
     }
 
     /// Which days count, in words.

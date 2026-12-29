@@ -398,6 +398,8 @@ fn the_screen_opens_what_is_pressed(cx: &mut TestAppContext) {
     app.look(|s| {
         s.show(Screen::Awards);
         s.choose_award("dxcc");
+        // The numbers by band and mode.
+        s.show_award_part(PARTS[0]);
     });
     app.listen();
     let names: Vec<String> = app.heard().into_iter().map(|n| n.name).collect();
@@ -509,4 +511,104 @@ fn the_map_shows_where_everything_is(cx: &mut TestAppContext) {
         let file = s.propagation.map_file.take().unwrap();
         assert!(std::fs::read_to_string(file).unwrap().contains("Andorra"));
     });
+}
+
+/// Germany is confirmed and France granted; Austria is only confirmed by eQSL, which DXCC does not take.
+#[gpui::test]
+fn the_overview_says_what_is_near_and_what_comes_next(cx: &mut TestAppContext) {
+    use crate::award_overview::{Deed, LISTED, NOT_STARTED, STARTED};
+    let mut app = Running::start(cx, Device::Computer);
+    let empty = app.call("awards", json!({}));
+    assert_eq!(empty["overview"]["earned"], json!([]));
+    assert_eq!(empty["overview"]["close_to"], json!([]));
+    assert_eq!(empty["overview"]["next_steps"][0]["step"], "Make contacts");
+    assert_eq!(empty["overview"]["awards_started"], 0);
+
+    app.with_contacts();
+    let state = app.call("awards", json!({}));
+    let overview = &state["overview"];
+    let near = overview["close_to"].as_array().unwrap();
+    assert!(near.len() <= crate::award_overview::MOST);
+    let step = overview["next_steps"][0]["step"].as_str().unwrap();
+    assert!(step.starts_with("Ask for "), "{step}");
+    let all = overview["awards"].as_u64().unwrap();
+    let started = overview["awards_started"].as_u64().unwrap();
+    assert!(started > 0 && started < all);
+
+    // The lists below the answers have every award once, whatever is chosen.
+    let count = |s: &Station| s.listed_awards().iter().map(|g| g.1.len()).sum::<usize>();
+    assert_eq!(app.look(|s| count(s)) as u64, all);
+    app.look(|s| s.set_option(LISTED, STARTED));
+    assert_eq!(app.look(|s| count(s)) as u64, started);
+    app.look(|s| s.set_option(LISTED, NOT_STARTED));
+    assert_eq!(app.look(|s| count(s)) as u64, all - started);
+
+    // The step opens the award with only what waits for its confirmation.
+    let deed = app.look(|s| s.award_overview().steps[0].deed.clone());
+    let Deed::Confirm(id) = deed.clone() else {
+        panic!("{deed:?}");
+    };
+    app.look(|s| s.do_award_step(&deed));
+    assert_eq!(app.look(|s| s.option(VIEW)), crate::awards::ONE);
+    assert_eq!(app.look(|s| s.option(SHOWN)), "Need QSL");
+    assert_eq!(app.look(|s| s.text(crate::awards::AWARD).to_string()), id);
+    let lines = app.look(|s| {
+        let award = s.award(&id).unwrap();
+        s.award_things(&award, &s.award_view()).len()
+    });
+    assert!(lines > 0);
+
+    // A box of the way shows only its lines, and all of them again when it is pressed twice.
+    app.look(|s| s.press_award_step("Confirmed"));
+    assert_eq!(app.look(|s| s.option(SHOWN)), "Confirmed");
+    assert_eq!(app.look(|s| s.option(PART)), LIST);
+    app.look(|s| s.press_award_step("Confirmed"));
+    assert_eq!(app.look(|s| s.option(SHOWN)), crate::awards::ALL);
+
+    app.look(Station::show_award_overview);
+    assert_eq!(app.look(|s| s.option(VIEW)), crate::awards::OVERVIEW);
+}
+
+/// A line of the list opens its contacts beside it, all chosen, and closes them again.
+#[gpui::test]
+fn a_line_shows_its_contacts_beside_the_list(cx: &mut TestAppContext) {
+    let mut app = Running::start(cx, Device::Computer);
+    app.with_contacts();
+    app.look(|s| s.choose_award("dxcc"));
+    app.look(|s| s.look_at_award_thing("230"));
+    assert_eq!(app.look(|s| s.option(PART)), LIST);
+    assert_eq!(
+        app.look(|s| s.awards.look.thing.clone()),
+        Some("230".into())
+    );
+    assert_eq!(app.look(|s| s.awards.look.chosen.len()), 3);
+    app.look(|s| s.look_at_award_thing("230"));
+    assert_eq!(app.look(|s| s.awards.look.thing.clone()), None);
+    assert_eq!(app.look(|s| s.awards.look.chosen.len()), 0);
+}
+
+#[gpui::test]
+fn the_overview_and_the_way_can_be_pressed(cx: &mut TestAppContext) {
+    for device in Device::ALL {
+        let mut app = Running::start(cx, device);
+        app.fill();
+        app.with_contacts();
+        for listed in crate::award_overview::LISTED_CHOICES {
+            app.press(60, |s| {
+                s.dialog = None;
+                s.close_lookup();
+                s.show_award_overview();
+                s.set_option(crate::award_overview::LISTED, listed);
+            });
+        }
+        app.press(60, |s| {
+            s.dialog = None;
+            s.close_lookup();
+            s.choose_award("dxcc");
+            s.press_award_step("Need QSL");
+            if s.awards.look.thing.is_none() {
+                s.look_at_award_thing("230");
+            }
+        });
+    }
 }

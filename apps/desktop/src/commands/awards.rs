@@ -12,7 +12,7 @@ use crate::award_lists::{
 };
 use crate::award_marks::Mark;
 use crate::award_reports::Form;
-use crate::awards::{self, ALL, SHOWN, SHOWN_CHOICES, VIEW, VIEWS, day_of, folder};
+use crate::awards::{self, ALL, SHOWN, SHOWN_CHOICES, VIEW, day_of, folder};
 use crate::station::{Screen, Station};
 
 /// Lines in an answer if no other number is asked for.
@@ -225,7 +225,7 @@ impl Station {
             }
             if show {
                 self.show(Screen::Awards);
-                self.set_option(VIEW, VIEWS[0]);
+                self.set_option(VIEW, awards::OVERVIEW);
             }
             return Ok(self.awards_state(filter));
         };
@@ -403,6 +403,7 @@ impl Station {
                 "loading": self.is_loading_names() == Some(l)})
         };
         json!({
+            "overview": self.award_overview_json(),
             "awards": all.0.iter().map(|a| self.award_json(a, filter)).collect::<Vec<_>>(),
             "problems": all.1,
             "own_award_files": folder(),

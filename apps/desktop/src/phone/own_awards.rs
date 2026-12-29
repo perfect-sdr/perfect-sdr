@@ -21,7 +21,7 @@ impl Station {
                 s.open_award_form(None);
                 s.open_page(Page::OwnForm);
             }));
-        let title = self.small_title("Own awards", Some(new), cx);
+        let title = self.small_title("Set up awards", Some(new), cx);
         let buttons = strip(
             "own award deeds",
             [
@@ -80,6 +80,15 @@ impl Station {
                     .into_any_element(),
             );
         }
+        content.push(caption("Lists that the awards need").into_any_element());
+        content.push(self.deed_line(
+            "Load the newest",
+            self.country_file_words(),
+            cx,
+            Self::renew_countries,
+        ));
+        content.push(self.deed_line("Special callsigns", "", cx, |s| s.open_countries(1)));
+        content.push(self.deed_line("Clubs and their members", "", cx, |s| s.open_countries(2)));
         self.rolls("own awards", title, content, cx)
     }
 

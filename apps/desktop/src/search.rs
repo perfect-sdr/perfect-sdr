@@ -461,7 +461,15 @@ impl Station {
         }
 
         // Things to do that are only beside a list, in a menu or on a key.
-        let awards: [Extra; 7] = [
+        let awards: [Extra; 9] = [
+            ("Awards overview", "Awards", "Awards overview", |s| {
+                s.show_award_overview();
+                s.show(Screen::Awards);
+            }),
+            ("Set up awards", "Awards", "Own awards", |s| {
+                s.set_option(crate::awards::VIEW, crate::awards::OWN);
+                s.show(Screen::Awards);
+            }),
             ("Table of countries", "Awards", "Awards tab", |s| {
                 s.set_option(crate::awards::VIEW, crate::awards::COUNTRIES);
                 s.show(Screen::Awards);

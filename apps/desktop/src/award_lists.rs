@@ -178,6 +178,9 @@ pub struct View {
     pub each: &'static str,
     pub find: String,
     pub sort: Sort,
+    /// Unless a column sorts the list, what the person has comes first: what waits for its confirmation, then what
+    /// is confirmed, then what is missing. The screens want that; a file or a tool gets the list as it always was.
+    pub own_first: bool,
 }
 
 impl View {
@@ -190,6 +193,7 @@ impl View {
             each: EACH_CHOICES[0],
             find: String::new(),
             sort: Sort::default(),
+            own_first: false,
         }
     }
 }
@@ -200,7 +204,7 @@ pub const THING_COLUMNS: [(&str, Side, f32); 9] = [
     ("Prefix", Side::Left, 6.5),
     ("Name", Side::Left, 0.0),
     ("Band", Side::Left, 7.0),
-    ("State", Side::Left, 12.0),
+    ("State", Side::Left, 14.5),
     ("Contacts", Side::Right, 8.5),
     ("First", Side::Left, 10.5),
     ("Last", Side::Left, 10.5),
@@ -217,7 +221,7 @@ pub const CONTACT_COLUMNS: [(&str, Side, f32); 9] = [
     ("Number", Side::Left, 9.0),
     ("Name", Side::Left, 0.0),
     ("Confirmed by", Side::Left, 15.0),
-    ("State", Side::Left, 12.0),
+    ("State", Side::Left, 14.5),
 ];
 
 /// Numbers come one after the other, 9 before 10, and before what is no number.
@@ -284,6 +288,7 @@ impl Station {
                 true => self.awards.look.sorts[0],
                 false => self.awards.look.sorts[1],
             },
+            own_first: true,
         }
     }
 
@@ -405,6 +410,11 @@ impl Station {
             "First" => all.sort_by_key(|t| t.first),
             "Last" => all.sort_by_key(|t| t.last),
             "Bands" => all.sort_by_key(|t| t.bands.len()),
+            _ if view.own_first => all.sort_by_key(|t| match t.status {
+                Status::Worked => 0,
+                Status::Confirmed => 1,
+                Status::New => 2,
+            }),
             _ => {}
         }
         if view.sort.down {

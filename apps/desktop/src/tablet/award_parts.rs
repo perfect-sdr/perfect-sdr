@@ -6,9 +6,15 @@ use gpui::{AnyElement, Context, Div, Stateful, div, px, rgb, uniform_list};
 use perfect_sdr_entity::{Award, BANDS, Class, Kind, SATELLITE, Status};
 
 use super::*;
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use perfect_sdr_entity::Stage;
+
 use crate::award_grid::{Wide, legend, stage_mark, thin_bar};
 use crate::award_lists::*;
 use crate::award_marks::{Mark, has_credits};
+use crate::award_overview::{plain, plain_state};
 use crate::award_reports::Form;
 use crate::awards::{MISSING, SHOWN};
 use crate::print::table::Side;
@@ -19,6 +25,18 @@ use crate::words::prelude::*;
 /// Width of a number in the totals and of a mark in the matrix.
 const NUMBER: f32 = 78.0;
 const MARK: f32 = 42.0;
+/// A mark of a band in a line of the list, and the room it takes.
+const SMALL_MARK: f32 = 24.0;
+const MARK_ROOM: f32 = 27.0;
+/// Width of what is known of the chosen thing, beside the list.
+const PANE: f32 = 310.0;
+
+/// The bands of a line of the list: which columns of the matrix they are, and the marks of every thing.
+#[derive(Clone)]
+struct Bands {
+    columns: Rc<Vec<(usize, &'static str)>>,
+    marks: Rc<HashMap<String, Vec<Option<Stage>>>>,
+}
 
 fn line_height() -> f32 {
     sized(44.0, 30.0)
@@ -64,23 +82,157 @@ fn cell(width: f32, side: Side, content: Div) -> Div {
 impl Station {
     /// The width of the card with the open award.
     fn award_room(&self) -> f32 {
-        let list = if self.is_upright() {
-            0.0
-        } else {
-            wide(330.0) + tight(10.0)
+        let pane = self.award_pane_shown();
+        let list = match (self.is_upright(), pane) {
+            (true, _) => 0.0,
+            (_, true) => wide(250.0) + wide(PANE) + 2.0 * tight(10.0),
+            _ => wide(300.0) + tight(10.0),
         };
         self.window.0 - RAIL - list - 2.0 * tight(12.0) - 2.0 * tight(14.0)
     }
 
-    pub(super) fn award_parts_bar(&self, cx: &mut Context<Self>) -> Div {
-        let files = chip("award files", "", false).child(format!("Save or print {DOWN}"));
-        row()
+    /// Whether a window has room for a chosen thing beside the list.
+    fn has_room_beside(&self) -> bool {
+        !self.is_upright() && self.window.0 >= wide(1250.0)
+    }
+
+    /// Whether the chosen thing stands beside the list.
+    pub(super) fn award_pane_shown(&self) -> bool {
+        self.has_room_beside()
+            && self.option(crate::awards::VIEW) == crate::awards::ONE
+            && self.option(PART) == LIST
+            && self.lookup.shown.is_none()
+            && self.awards.look.thing.is_some()
+    }
+
+    /// A press on a line of the list: its contacts come beside it, or take its place in a small window.
+    fn press_award_thing(&mut self, key: &str) {
+        match self.has_room_beside() {
+            true => self.look_at_award_thing(key),
+            false => self.open_award_thing(key),
+        }
+    }
+
+    /// The chosen country, zone or park with its contacts and what can be done with them.
+    pub(super) fn award_thing_pane(&mut self, cx: &mut Context<Self>) -> Div {
+        let pane = card().flex_none().w(px(wide(PANE))).min_h_0();
+        let (Some(award), Some(key)) = (self.open_award(), self.awards.look.thing.clone()) else {
+            return pane;
+        };
+        let view = self.award_view();
+        let names = award.list.and_then(|l| self.names_of(l));
+        let name = award.name_of(&key, &self.countries(), names.as_deref());
+        let (name, number) = match name.is_empty() {
+            true => (key.clone(), String::new()),
+            false => (name, self.prefix_or_key(&award, &key)),
+        };
+        let all = View {
+            shown: crate::awards::ALL,
+            find: String::new(),
+            ..view.clone()
+        };
+        let thing = self.award_things(&award, &all);
+        let thing = thing.iter().find(|t| t.key == key).cloned();
+        let list = self.award_contacts(&award, &view);
+        let chosen = self.awards.look.chosen.clone();
+        let count = list.iter().filter(|m| chosen.contains(&m.id)).count();
+        let every = count > 0 && count == list.len();
+        let state = thing.as_ref().map(|t| {
+            let waits = t.state() == "Worked";
+            row().flex_none().child(
+                div()
+                    .px(px(tight(10.0)))
+                    .py(px(2.0))
+                    .rounded_full()
+                    .text_size(px(small()))
+                    .bg(match waits {
+                        true => clear(crate::award_grid::AMBER, 60),
+                        false => rgb(hue().button).into(),
+                    })
+                    .text_color(rgb(hue().text_strong))
+                    .child(plain_state(t.state())),
+            )
+        });
+        let waits = thing.as_ref().is_some_and(|t| t.state() == "Worked");
+        let about = match (list.len(), waits) {
+            (0, _) => "No contact of it is in this list.".to_string(),
+            (1, true) => "1 contact. It counts as soon as it is confirmed.".to_string(),
+            (n, true) => format!("{n} contacts. The confirmation of one of them is enough."),
+            (n, _) => plural(n, "contact"),
+        };
+        let lines = list.iter().enumerate().map(|(i, made)| {
+            let (id, same) = (made.id.clone(), made.id.clone());
+            let on = chosen.contains(&made.id);
+            let proofs = made.proof_words();
+            let second = match proofs.is_empty() {
+                true => format!("{} {}", made.date(), made.time()),
+                false => format!("{} {}, {proofs}", made.date(), made.time()),
+            };
+            row()
+                .flex_none()
+                .border_t_1()
+                .border_color(rgb(hue().line))
+                .child(
+                    Self::small_tick(("choose beside", i), on)
+                        .named(format!("Choose {}", raw(&made.call)))
+                        .on_click(Self::act(cx, move |s| s.choose_award_contact(&id))),
+                )
+                .child(
+                    column()
+                        .id(("contact beside", i))
+                        .flex_1()
+                        .min_w_0()
+                        .py(px(tight(6.0)))
+                        .cursor_pointer()
+                        .child(
+                            row()
+                                .gap(px(tight(8.0)))
+                                .child(bold(raw(&made.call)).flex_none())
+                                .child(div().flex_none().child(made.band))
+                                .child(div().min_w_0().truncate().child(made.mode.clone())),
+                        )
+                        .child(dim(second).truncate().text_size(px(small())))
+                        .on_click(Self::act(cx, move |s| s.show_award_contact(&same))),
+                )
+                .into_any_element()
+        });
+        let lines: Vec<AnyElement> = lines.collect();
+        let contacts = column()
+            .id("contacts beside")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .children(lines);
+        let head = row()
             .flex_none()
             .gap(px(tight(8.0)))
-            .child(self.option_segments(PART, cx))
-            .children(self.info(PART, cx))
+            .child(headline(name).min_w_0().truncate())
+            .child(dim(number).flex_none())
             .child(div().flex_1())
-            .child(self.sheet_button("award files", Sheet::AwardFiles, files, cx))
+            .child(
+                chip("close beside", "", false)
+                    .px(px(tight(9.0)))
+                    .named("Close")
+                    .child(icon("close", wide(14.0), hue().text))
+                    .on_click(Self::act(cx, |s| {
+                        s.awards.look.thing = None;
+                        s.awards.look.chosen.clear();
+                    })),
+            );
+        let all = row()
+            .flex_none()
+            .child(
+                Self::small_tick("all beside", every)
+                    .named("Choose all")
+                    .on_click(Self::act(cx, Self::choose_all_award_contacts)),
+            )
+            .child(dim("Your contacts").text_size(px(small())));
+        pane.child(head)
+            .children(state)
+            .child(dim(about).flex_none().text_size(px(small())))
+            .child(all)
+            .child(self.scrolls("contacts beside", contacts, cx))
+            .child(self.award_deeds(&award, count, cx))
     }
 
     pub(super) fn award_part_shown(&mut self, award: &Award, cx: &mut Context<Self>) -> Div {
@@ -120,8 +272,8 @@ impl Station {
             .line_height(px(wide(17.0)))
             .text_color(rgb(hue().text_dim))
             .child(div().flex_none().w(px(name_width)))
-            .children(COLUMNS.map(|c| number().text_right().child(div().min_w_0().child(c))))
-            .child(last().child("Next class"));
+            .children(COLUMNS.map(|c| number().text_right().child(div().min_w_0().child(plain(c)))))
+            .child(last().child("How far"));
         let mut lines: Vec<AnyElement> = Vec::new();
         for (i, r) in rows.iter().enumerate() {
             let is_class = Class::ALL.iter().any(|c| c.label() == r.label);
@@ -216,28 +368,21 @@ impl Station {
             .child(row_name)
             .child(DOWN);
         let picker = self.sheet_button("award row", Sheet::AwardRow, picker, cx);
-        let counts = self.award_line_counts(award, view, part);
-        let shown = counts.iter().map(|(choice, count)| {
-            let choice = *choice;
-            chip(choice, "", view.shown == choice)
-                .px(px(tight(10.0)))
-                .gap(px(tight(5.0)))
-                .child(choice)
-                .child(
-                    div()
-                        .text_size(px(small()))
-                        .opacity(0.75)
-                        .child(count.to_string()),
-                )
-                .on_click(Self::act(cx, move |s| s.set_option(SHOWN, choice)))
+        // The boxes of the way choose which lines are shown. What they do not have is everything.
+        let every = (view.shown != crate::awards::ALL).then(|| {
+            chip("all lines", "", true)
+                .gap(px(tight(6.0)))
+                .named(format!("Only {}", plain(view.shown)))
+                .child(plain(view.shown))
+                .child(icon("close", wide(14.0), hue().selected_text))
+                .on_click(Self::act(cx, |s| s.set_option(SHOWN, crate::awards::ALL)))
         });
-        let shown: Vec<_> = shown.collect();
         row()
             .flex_none()
             .flex_wrap()
             .gap(px(tight(6.0)))
             .children((part != MATRIX).then_some(picker))
-            .children(shown)
+            .children(every)
             .child(self.search_field(FIND, "Search", 180.0, cx))
     }
 
@@ -288,39 +433,134 @@ impl Station {
                 _ => true,
             })
             .collect();
-        let columns = fitting(&columns, &["Bands", "First", "Last"], self.award_room());
+        // The marks of the bands stand in the line itself, if the window has room for them.
+        let room = self.award_room();
+        let bands = (!of_bands)
+            .then(|| self.award_bands(award, &view))
+            .flatten();
+        let marks_wide = |b: &Bands| b.columns.len() as f32 * MARK_ROOM + 8.0;
+        let fixed: f32 = columns
+            .iter()
+            .filter(|c| c.0 != "Bands")
+            .map(|c| letters_wide(c.2) + 8.0)
+            .sum();
+        let bands = bands.filter(|b| {
+            fixed + marks_wide(b) + letters_wide(16.0) <= room + 2.0 * (letters_wide(10.5) + 8.0)
+        });
+        let columns = match &bands {
+            Some(b) => {
+                let columns: Vec<_> = columns.into_iter().filter(|c| c.0 != "Bands").collect();
+                fitting(&columns, &["First", "Last", "Number"], room - marks_wide(b))
+            }
+            None => fitting(&columns, &["Bands", "First", "Last"], room),
+        };
+        let band_names = bands.as_ref().map(|b| {
+            row()
+                .flex_none()
+                .w(px(marks_wide(b)))
+                .h(px(tight(34.0)))
+                .children(b.columns.iter().map(|(_, name)| {
+                    row()
+                        .flex_none()
+                        .w(px(MARK_ROOM))
+                        .justify_center()
+                        .text_size(px(small() - 1.0))
+                        .text_color(rgb(hue().text_dim))
+                        .child(raw(match *name {
+                            SATELLITE => "Sat",
+                            name => name.trim_end_matches(" m").trim_end_matches(" cm"),
+                        }))
+                }))
+        });
         let head = row()
             .flex_none()
-            .children(self.sorted_head(&columns, view.sort, cx));
+            .children(self.sorted_head(&columns, view.sort, cx))
+            .children(band_names);
         let empty = list
             .is_empty()
             .then(|| self.nothing_here().p(px(tight(6.0))));
         let rows = Rows::of("award things", list.len());
         let handle = rows.scroll();
+        let chosen = self
+            .awards
+            .look
+            .thing
+            .clone()
+            .filter(|_| self.award_pane_shown());
         let lines = uniform_list(
             "award things",
             list.len(),
             cx.processor(move |_: &mut Self, range: std::ops::Range<usize>, _, cx| {
                 rows.lines(&list, range, |i, thing| {
-                    Self::thing_line(i, thing, &columns, cx)
+                    let on = chosen.as_ref() == Some(&thing.key);
+                    Self::thing_line(i, thing, &columns, bands.as_ref(), on, cx)
                 })
             }),
         )
         .track_scroll(&handle);
+        let legend = self.award_bands(award, &view).map(|_| {
+            row()
+                .flex_none()
+                .flex_wrap()
+                .gap(px(tight(14.0)))
+                .children(legend())
+        });
         column()
             .flex_1()
             .min_h_0()
             .gap(px(tight(6.0)))
-            .child(self.award_list_head(award, &view, LIST, cx))
+            .child(
+                row()
+                    .flex_none()
+                    .flex_wrap()
+                    .gap(px(tight(10.0)))
+                    .child(self.award_list_head(award, &view, LIST, cx))
+                    .child(div().flex_1())
+                    .children(legend),
+            )
             .child(head)
             .children(empty)
             .child(lines.flex_1().min_h_0())
+    }
+
+    /// The bands with contacts for this award, and what each thing has on them.
+    fn award_bands(&self, award: &Award, view: &View) -> Option<Bands> {
+        let matrix = self.award_matrix(award, view);
+        let is_band = |name: &str| BANDS.contains(&name) || name == SATELLITE;
+        let columns = matrix.columns.iter().enumerate();
+        let columns: Vec<(usize, &'static str)> = columns
+            .filter(|c| is_band(c.1))
+            .map(|(i, c)| (i, *c))
+            .collect();
+        if columns.is_empty() {
+            return None;
+        }
+        let marks = matrix
+            .lines
+            .iter()
+            .map(|l| (l.key.clone(), l.cells.clone()));
+        Some(Bands {
+            columns: Rc::new(columns),
+            marks: Rc::new(marks.collect()),
+        })
+    }
+
+    fn prefix_or_key(&self, award: &Award, key: &str) -> String {
+        let all = View::new(self.award_filter());
+        let things = self.award_things(award, &all);
+        let thing = things.iter().find(|t| t.key == key);
+        match thing.map(|t| t.prefix.clone()).filter(|p| !p.is_empty()) {
+            Some(prefix) => prefix,
+            None => key.to_string(),
+        }
     }
 
     fn thing_line(
         index: usize,
         thing: &Thing,
         columns: &[(&'static str, Side, f32)],
+        bands: Option<&Bands>,
+        on: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let cells = columns.iter().map(|(name, side, width)| {
@@ -329,7 +569,7 @@ impl Station {
                 "Prefix" => dim(thing.prefix.clone()),
                 "Name" => div().child(thing.name.clone()),
                 "Band" => div().child(thing.band),
-                "State" => div().child(thing.state()),
+                "State" => div().child(plain_state(thing.state())),
                 "Contacts" => dim(match thing.contacts.len() {
                     0 => String::new(),
                     n => n.to_string(),
@@ -339,6 +579,44 @@ impl Station {
                 _ => dim(thing.bands.join(", ")),
             };
             cell(*width, *side, content)
+        });
+        let marks = bands.map(|b| {
+            let of = b.marks.get(&thing.key);
+            let marks = b.columns.iter().map(|(at, name)| {
+                let stage = of.and_then(|cells| cells.get(*at).copied().flatten());
+                let (key, name) = (thing.key.clone(), *name);
+                row()
+                    .id(("band", *at))
+                    .flex_none()
+                    .w(px(MARK_ROOM))
+                    .h_full()
+                    .justify_center()
+                    .map(|d| match stage {
+                        Some(stage) => d
+                            .cursor_pointer()
+                            .named(format!("{name}, {}", crate::award_grid::stage_words(stage)))
+                            .on_click(cx.listener(move |s, _: &gpui::ClickEvent, _, cx| {
+                                cx.stop_propagation();
+                                s.open_award_cell(name, &key);
+                                cx.notify();
+                            }))
+                            .child(stage_mark(stage, SMALL_MARK, line_height() - 12.0)),
+                        None => d.child(
+                            div()
+                                .w(px(SMALL_MARK))
+                                .h(px(line_height() - 12.0))
+                                .rounded(px(4.0))
+                                .bg(rgb(hue().button))
+                                .opacity(0.45),
+                        ),
+                    })
+            });
+            let marks: Vec<_> = marks.collect();
+            row()
+                .flex_none()
+                .w(px(b.columns.len() as f32 * MARK_ROOM + 8.0))
+                .h_full()
+                .children(marks)
         });
         let key = thing.key.clone();
         row()
@@ -351,11 +629,13 @@ impl Station {
                 Status::New => hue().text_dim,
                 _ => hue().text,
             }))
+            .when(on, |d| d.bg(rgb(hue().row_selected)).pressed(true))
             .children(cells)
+            .children(marks)
             .when(!thing.contacts.is_empty(), |d| {
                 d.cursor_pointer()
                     .hover(|d| d.bg(rgb(hue().button)))
-                    .on_click(Self::act(cx, move |s| s.open_award_thing(&key)))
+                    .on_click(Self::act(cx, move |s| s.press_award_thing(&key)))
             })
             .into_any_element()
     }
@@ -475,7 +755,7 @@ impl Station {
                     false => made.name.clone(),
                 }),
                 "Confirmed by" => dim(made.proof_words()),
-                _ => div().child(made.state()),
+                _ => div().child(plain_state(made.state())),
             };
             cell(*width, *side, content)
         });
@@ -513,7 +793,7 @@ impl Station {
         };
         let marks = has_credits(award).then(|| {
             [
-                deed("mark submitted", "Mark as submitted")
+                deed("mark submitted", "Mark as applied for")
                     .on_click(Self::act(cx, |s| s.mark_chosen(Mark::Submitted))),
                 deed("mark granted", "Mark as granted")
                     .on_click(Self::act(cx, |s| s.mark_chosen(Mark::Granted))),
@@ -537,7 +817,10 @@ impl Station {
             }))
             .children(marks.into_iter().flatten())
             .child(self.sheet_button("one contact", Sheet::Credits, credits, cx))
-            .child(deed("cards of award", "Cards").on_click(Self::act(cx, Self::cards_of_chosen)))
+            .child(
+                deed("cards of award", "Ask for a confirmation")
+                    .on_click(Self::act(cx, Self::cards_of_chosen)),
+            )
             .child(deed("labels of award", "Labels").on_click(Self::label_chosen_now(cx)))
             .child(
                 deed("show in logbook", "Show in logbook")

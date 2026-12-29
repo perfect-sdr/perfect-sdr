@@ -732,13 +732,16 @@ What is done with the cards of your contacts is in the logbook, under **Cards**.
 card: **Save as pictures** makes pictures, **Print** puts them into a PDF file, four in real size (14 by 9 cm) on an A4 page, and opens it
 with your PDF program, and **Mark as sent** notes that they went out.
 
-The Awards screen shows what your logbook has of DXCC, WAS, WAZ, WAC, VUCC, WPX, IOTA, POTA, SOTA, WWFF, the German DLD and
-others, what is missing, and which contacts are not confirmed yet. An award is a small text file, and you can
-[add your own](crates/entity/awards/README.md). Type a callsign there to see its country, zones, distance and bearing. With a
+The Awards screen begins with three answers: which awards you have reached, which ones you are close to, and what to do next,
+such as asking for the confirmations that are still out. Below are all awards, DXCC, WAS, WAZ, WAC, VUCC, WPX, IOTA, POTA, SOTA,
+WWFF, the German DLD and others. An award shows the way of its countries, zones or parks from worked to confirmed and granted;
+press a step to see only those, and a line to see its contacts and on which bands you have it. An award is a small text file, and
+you can [add your own](crates/entity/awards/README.md) under **Set up**. Type a callsign there to see its country, zones, distance
+and bearing. With a
 free key from [HamQTH](https://www.hamqth.com) or your account at [QRZ.com](https://www.qrz.com), entered in Settings, Callbook,
 the app also finds name and place and fills them in while you log.
 
-**Countries** on the same screen lists all countries of the DXCC list, also the deleted ones, with prefixes, zones, dates and what you
+**Country list** on the same screen has all countries of the DXCC list, also the deleted ones, with prefixes, zones, dates and what you
 have of them. Beside it you keep callsigns that are somewhere else than their letters say, go back to an older country file, and load
 the lists of LoTW, eQSL, Club Log, SKCC and FISTS users. Where these come from is in
 [crates/entity/data/README.md](crates/entity/data/README.md).

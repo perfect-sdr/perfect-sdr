@@ -1396,6 +1396,7 @@ dim(crate::phone::KINDS)
             crate::awards::BAND => return crate::awards::bands(),
             crate::awards::VIEW => crate::awards::VIEWS,
             crate::award_lists::PART => crate::award_lists::PARTS,
+            crate::award_overview::LISTED => crate::award_overview::LISTED_CHOICES,
             crate::award_lists::EACH => crate::award_lists::EACH_CHOICES,
             crate::awards::MODE => return crate::awards::modes(),
             transceiver::WAY => return transceiver::setup::ways(),

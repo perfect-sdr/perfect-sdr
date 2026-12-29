@@ -11,6 +11,7 @@ use super::kit::*;
 use crate::award_grid::{Wide, legend, stage_mark, stage_words};
 use crate::award_lists::*;
 use crate::award_marks::{Mark, has_credits};
+use crate::award_overview::{Deed, LISTED, MOST, SHOWN_PARTS, part_word, plain, plain_state};
 use crate::award_reports::Form;
 use crate::awards::{
     BAND, COUNTRIES, DAYS, DELETED, FROM, MISSING, MODE, OWN, PROOFS, SHOWN, TO, VIEW, day_of,
@@ -40,38 +41,68 @@ impl Station {
 
     pub fn award_list(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let view = self.option(VIEW);
-        let views = Self::entries(VIEW);
-        let views = segments(views.into_iter().map(|v| {
-            chip(SharedString::from(format!("view {v}")), v, v == view)
-                .on_click(Self::act(cx, move |s| s.set_option(VIEW, v)))
-        }));
-        if view == OWN {
-            return self.own_awards_page(views, cx);
-        }
+        let back = (view == OWN || view == COUNTRIES).then(|| {
+            segments([chip("back to awards", "\u{2039} Awards", false)
+                .on_click(Self::act(cx, Self::show_award_overview))])
+        });
+        let back = match (view, back) {
+            (OWN, Some(back)) => return self.own_awards_page(back, cx),
+            (_, back) => back,
+        };
         let options = self.award_options_button(cx);
         let title = self.small_title("Awards", Some(options), cx);
-        if view == COUNTRIES {
+        if let (COUNTRIES, Some(back)) = (view, back) {
             let countries = self.countries_phone(cx);
             return column()
                 .flex_1()
                 .min_h_0()
                 .child(title)
-                .child(views)
+                .child(back)
                 .child(countries)
                 .into_any_element();
         }
-        let filter = self.award_filter();
+        let ways = strip(
+            "award ways",
+            [
+                chip("country list", "Country list", false)
+                    .on_click(Self::act(cx, |s| s.set_option(VIEW, COUNTRIES))),
+                chip("set up awards", "Set up", false)
+                    .on_click(Self::act(cx, |s| s.set_option(VIEW, OWN))),
+            ],
+        );
         let mut content = vec![
-            views.into_any_element(),
+            ways.into_any_element(),
             self.typing_line("Look up", crate::lookup::FIND, "Callsign", cx)
                 .into_any_element(),
         ];
-        let hidden = self.hidden_awards();
-        for award in self.awards().0.iter().filter(|a| !hidden.contains(&a.id)) {
-            let tally = self.tally(award, filter);
-            let id = award.id.clone();
+        let o = self.award_overview();
+        let open = |id: String| {
+            move |s: &mut Self| {
+                s.choose_award(&id);
+                s.open_page(Page::Award);
+            }
+        };
+        content.push(caption("What have I got?").into_any_element());
+        content.push(remark(o.earned_words()).into_any_element());
+        for (i, e) in o.earned.iter().take(MOST).enumerate() {
             content.push(
-                entry(SharedString::from(format!("award {id}")))
+                entry(("earned", i))
+                    .child(two_lines(
+                        format!("{} \u{b7} {}", e.short, e.name),
+                        e.words.clone(),
+                    ))
+                    .child(more(""))
+                    .on_click(Self::act(cx, open(e.id.clone())))
+                    .into_any_element(),
+            );
+        }
+        content.push(caption("What am I close to?").into_any_element());
+        if o.near.is_empty() {
+            content.push(remark(o.near_words()).into_any_element());
+        }
+        for (i, n) in o.near.iter().enumerate() {
+            content.push(
+                entry(("near", i))
                     .child(
                         column()
                             .flex_1()
@@ -81,27 +112,75 @@ impl Station {
                             .child(
                                 row()
                                     .gap(px(8.0))
-                                    .child(bold(award.short.clone()).flex_1())
-                                    .child(self.award_words(award, &tally)),
+                                    .child(bold(n.short.clone()).flex_1())
+                                    .child(format!("{} of {}", n.have, n.need)),
                             )
-                            .child(dim(award.name.clone()).truncate().text_size(px(14.0)))
-                            .child(bar(self.award_part(award, &tally), hue().selected)),
+                            .child(bar(n.part, hue().selected))
+                            .child(dim(n.words.clone()).truncate().text_size(px(14.0))),
                     )
                     .child(more(""))
+                    .on_click(Self::act(cx, open(n.id.clone())))
+                    .into_any_element(),
+            );
+        }
+        content.push(caption("What do I do next?").into_any_element());
+        for (i, step) in o.steps.iter().enumerate() {
+            let deed = step.deed.clone();
+            content.push(
+                entry(("award step", i))
+                    .child(two_lines(step.title.clone(), step.words.clone()))
+                    .child(more(""))
                     .on_click(Self::act(cx, move |s| {
-                        s.choose_award(&id);
-                        s.open_page(Page::Award);
+                        s.do_award_step(&deed);
+                        if matches!(deed, Deed::Confirm(_) | Deed::Apply(_)) {
+                            s.open_page(Page::Award);
+                        }
                     }))
                     .into_any_element(),
             );
         }
-        content.push(caption("Country file").into_any_element());
-        content.push(self.deed_line(
-            "Load the newest",
-            self.country_file_words(),
-            cx,
-            Self::renew_countries,
-        ));
+        content.push(caption("All awards").into_any_element());
+        let listed = self.option(LISTED);
+        let chips = Self::entries(LISTED).into_iter().map(|c| {
+            chip(SharedString::from(format!("listed {c}")), c, c == listed)
+                .on_click(Self::act(cx, move |s| s.set_option(LISTED, c)))
+        });
+        content.push(segments(chips).into_any_element());
+        for (group, awards) in self.listed_awards() {
+            content.push(caption(group).into_any_element());
+            for award in awards {
+                let id = award.id.clone();
+                let words = match award.done {
+                    true => "Complete".to_string(),
+                    false => award.words.clone(),
+                };
+                let color = match award.done {
+                    true => crate::award_grid::GREEN,
+                    false => hue().selected,
+                };
+                content.push(
+                    entry(SharedString::from(format!("award {id}")))
+                        .child(
+                            column()
+                                .flex_1()
+                                .min_w_0()
+                                .py(px(9.0))
+                                .gap(px(5.0))
+                                .child(
+                                    row()
+                                        .gap(px(8.0))
+                                        .child(bold(award.short.clone()).flex_1())
+                                        .child(words),
+                                )
+                                .child(dim(award.name.clone()).truncate().text_size(px(14.0)))
+                                .child(bar(if award.done { 1.0 } else { award.part }, color)),
+                        )
+                        .child(more(""))
+                        .on_click(Self::act(cx, open(id)))
+                        .into_any_element(),
+                );
+            }
+        }
         self.rolls("award list", title, content, cx)
     }
 
@@ -199,10 +278,36 @@ impl Station {
         let options = self.award_options_button(cx);
         let title = self.small_title(award.short.clone(), Some(options), cx);
         let open = self.option(PART);
-        let parts = segments(Self::entries(PART).into_iter().map(|p| {
-            chip(SharedString::from(format!("part {p}")), p, p == open)
-                .on_click(Self::act(cx, move |s| s.set_option(PART, p)))
+        let shown = SHOWN_PARTS.into_iter();
+        let shown = shown.chain((open == MATRIX).then_some(MATRIX));
+        let parts = segments(shown.map(|p| {
+            chip(
+                SharedString::from(format!("part {p}")),
+                match p {
+                    // There is no room for more beside the three others.
+                    crate::award_lists::TOTALS => "By band",
+                    p => part_word(&award, p),
+                },
+                p == open,
+            )
+            .on_click(Self::act(cx, move |s| s.set_option(PART, p)))
         }));
+        let tally = self.tally(&award, self.award_filter());
+        let sum = row()
+            .flex_none()
+            .px(px(20.0))
+            .pb(px(6.0))
+            .gap(px(12.0))
+            .child(
+                gpui::div()
+                    .flex_1()
+                    .min_w_0()
+                    .child(match tally.is_done(&award) {
+                        true => bar(1.0, crate::award_grid::GREEN),
+                        false => bar(self.award_part(&award, &tally), hue().selected),
+                    }),
+            )
+            .child(bold(self.award_sum_words(&award)).flex_none());
         let part = match open {
             LIST => self.award_things_phone(&award, cx),
             CONTACTS => self.award_contacts_phone(&award, cx),
@@ -214,6 +319,7 @@ impl Station {
             .flex_1()
             .min_h_0()
             .child(title)
+            .child(sum)
             .child(parts)
             .child(part)
             .into_any_element()
@@ -263,9 +369,9 @@ impl Station {
                     .pr(px(10.0))
                     .justify_end()
                     .text_right()
-                    .child(div().min_w_0().whitespace_normal().child(c))
+                    .child(div().min_w_0().whitespace_normal().child(plain(c)))
             }))
-            .child(div().pl(px(10.0)).child("Next class"))
+            .child(div().pl(px(10.0)).child("How far"))
             .child(self.stays_left(Wide::Totals, NAMES, hue().background));
         let lines = rows.iter().enumerate().map(|(i, r)| {
             let numbers = self.award_counts(r).into_iter().skip(1).map(|(shown, n)| {
@@ -367,7 +473,7 @@ impl Station {
             let choice = *choice;
             chip(choice, "", view.shown == choice)
                 .gap(px(6.0))
-                .child(choice)
+                .child(plain(choice))
                 .child(
                     div()
                         .opacity(0.75)
@@ -464,7 +570,7 @@ impl Station {
                         Status::New => hue().text_dim,
                         _ => hue().text_soft,
                     }))
-                    .child(thing.state()),
+                    .child(plain_state(thing.state())),
             )
             .when(!thing.contacts.is_empty(), |d| {
                 d.child(more(thing.contacts.len().to_string()))
@@ -583,7 +689,7 @@ impl Station {
                         two_lines(crate::words::raw(&made.call), "")
                             .child(dim(about).truncate().text_size(px(14.0))),
                     )
-                    .child(dim(made.state()).flex_none())
+                    .child(dim(plain_state(made.state())).flex_none())
                     .child(more(""))
                     .on_click(Self::act(cx, move |s| s.open_logged(&same))),
             )
@@ -606,7 +712,7 @@ impl Station {
         }
         if has_credits(award) {
             all.push(
-                deed("mark submitted", "Mark as submitted")
+                deed("mark submitted", "Mark as applied for")
                     .on_click(Self::act(cx, |s| s.mark_chosen(Mark::Submitted))),
             );
             all.push(
@@ -622,7 +728,10 @@ impl Station {
             deed("one contact", "Credits")
                 .on_click(Self::act(cx, |s| s.open_page(Page::AwardCredits))),
         );
-        all.push(deed("cards of award", "Cards").on_click(Self::act(cx, Self::cards_of_chosen)));
+        all.push(
+            deed("cards of award", "Ask for a confirmation")
+                .on_click(Self::act(cx, Self::cards_of_chosen)),
+        );
         all.push(deed("labels of award", "Labels").on_click(Self::label_chosen_now(cx)));
         all.push(
             deed("show in logbook", "Show in logbook")

@@ -1714,6 +1714,7 @@ const TEXTS: &[(&str, &str)] = &[
 static BY_KEY: LazyLock<HashMap<&str, &str>> = LazyLock::new(|| {
     let parts: &[&'static [(&'static str, &'static str)]] = &[
         &TEXTS,
+        crate::award_overview::HELP,
         crate::scan::HELP,
         crate::rotor::HELP,
         crate::cluster::HELP,
