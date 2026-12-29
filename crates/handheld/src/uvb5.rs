@@ -52,6 +52,8 @@ pub(crate) const FACTS: Facts = Facts {
     block: ROW,
     layout: &OLD,
     speech: Speech::Words(Words {
+        // It is woken with the first one. Some programs leave its first byte away.
+        hello: &[b"\x05PROGRAM", b"PROGRAM"],
         names: &[b"HKT511"],
         ..program::USUAL
     }),

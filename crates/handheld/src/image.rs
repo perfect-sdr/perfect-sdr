@@ -440,6 +440,9 @@ impl Image {
         let sizes = [
             Family::Bf888s,
             Family::BfT1,
+            Family::Uv3r,
+            Family::ThUv3r,
+            Family::ThUv3r25,
             Family::Ic2300,
             Family::Ic2200,
             Family::Ic2730,
