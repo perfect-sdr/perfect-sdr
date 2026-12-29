@@ -197,6 +197,8 @@ families! {
     Uv13Pro => uv17::UV13PRO,
     /// Radtel RT-620.
     Rt620 => uv17::RT620,
+    /// Radioddity GA-510 of the second kind.
+    Ga510Later => uv17::GA510_LATER,
     /// Yaesu VX-170.
     Vx170 => yaesu::VX170,
     /// Yaesu VX-177.

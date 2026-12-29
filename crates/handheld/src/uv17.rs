@@ -8,6 +8,8 @@
 //!
 //! The RT-620 has a third power and a wider kind of channel in the same rows. The block with its adjustment is read
 //! as a tenth one for the backup and never written.
+//!
+//! The later Radioddity GA-510 talks the same way and has 128 rows in one block.
 
 use std::ops::Range;
 use std::time::Duration;
@@ -64,15 +66,34 @@ pub(crate) struct Map {
     pub size: u32,
     /// The numbers of the blocks that are kept, in the order of the file.
     pub order: &'static [u8],
+    /// Whether it must have exactly that much memory.
+    pub is_measured: bool,
 }
 
 pub(crate) struct Blocks {
     /// The RT-620.
     is_later: bool,
+    /// The GA-510, with all rows in the fourth block of its file and their names in the fifth.
+    is_small: bool,
 }
 
-const FIRST_KIND: Blocks = Blocks { is_later: false };
-const LATER: Blocks = Blocks { is_later: true };
+const FIRST_KIND: Blocks = Blocks {
+    is_later: false,
+    is_small: false,
+};
+const LATER: Blocks = Blocks {
+    is_later: true,
+    is_small: false,
+};
+const SMALL: Blocks = Blocks {
+    is_later: false,
+    is_small: true,
+};
+/// The adjustment, the settings, the codes, the rows and their names.
+const ORDER_SMALL: [u8; 5] = [2, 4, 6, 16, 24];
+const SIZE_SMALL: usize = ORDER_SMALL.len() * BLOCK;
+const ROWS_SMALL: usize = 0x3040;
+const NAMES_SMALL: usize = 0x400b;
 
 pub(crate) const UV17: Facts = Facts {
     maker: "Baofeng",
@@ -96,6 +117,7 @@ pub(crate) const UV17: Facts = Facts {
         said: b"UV15999",
         size: 0xffff,
         order: &ORDER,
+        is_measured: true,
     }),
     has_middle: false,
     has_small_letters: true,
@@ -110,6 +132,7 @@ pub(crate) const UV13PRO: Facts = Facts {
         said: b"UV15999",
         size: 0x0003_1fff,
         order: &ORDER,
+        is_measured: true,
     }),
     also: &["UV-13 Pro"],
     ..UV17
@@ -127,6 +150,27 @@ pub(crate) const RT620: Facts = Facts {
         said: b"PROGR6F",
         size: 0x0002_efff,
         order: &ORDER_LATER,
+        is_measured: true,
+    }),
+    has_middle: true,
+    also: &[],
+    ..UV17
+};
+
+pub(crate) const GA510_LATER: Facts = Facts {
+    maker: "Radioddity",
+    model: "GA-510 V2",
+    numbers: 1..129,
+    letters: 8,
+    size: SIZE_SMALL,
+    read: &[0..SIZE_SMALL],
+    own: &[0..BLOCK],
+    layout: &SMALL,
+    speech: Speech::Mapped(&Map {
+        said: b"DMR1702",
+        size: 0x0001_0000,
+        order: &ORDER_SMALL,
+        is_measured: false,
     }),
     has_middle: true,
     also: &[],
@@ -186,33 +230,37 @@ impl Blocks {
         }
     }
 
-    fn row(number: usize) -> usize {
+    fn row(&self, number: usize) -> usize {
         match (number - 1).checked_sub(IN_FIRST) {
+            _ if self.is_small => ROWS_SMALL + (number - 1) * ROW,
             None => FIRST + (number - 1) * ROW,
             Some(more) => (1 + more / IN_BLOCK) * BLOCK + more % IN_BLOCK * ROW,
         }
     }
 
-    fn name(number: usize) -> usize {
+    fn name(&self, number: usize) -> usize {
         let place = number - 1;
+        if self.is_small {
+            return NAMES_SMALL + place * NAME;
+        }
         NAMES + place / NAMES_IN_BLOCK * BLOCK + place % NAMES_IN_BLOCK * NAME
     }
 }
 
 impl Layout for Blocks {
     fn places(&self, number: usize) -> Vec<Range<usize>> {
-        let (row, name) = (Self::row(number), Self::name(number));
+        let (row, name) = (self.row(number), self.name(number));
         vec![row..row + ROW, name..name + NAME]
     }
 
     fn channel(&self, memory: &[u8], number: usize) -> Option<Channel> {
-        let row = &memory[Self::row(number)..][..ROW];
+        let row = &memory[self.row(number)..][..ROW];
         if row[0] == FREE {
             return None;
         }
         let receive = number_of(&row[..SEND])?;
         let (tones, kind) = self.inside();
-        let letters = &memory[Self::name(number)..][..NAME];
+        let letters = &memory[self.name(number)..][..NAME];
         let letters = letters.iter().take_while(|l| **l != 0 && **l != FREE);
         let name: String = letters
             .map(|l| {
@@ -229,7 +277,7 @@ impl Layout for Blocks {
             send: number_of(&row[SEND..SEND + 4]),
             receive_tone: tone(&row[tones..]),
             send_tone: tone(&row[tones + 2..]),
-            power: match self.is_later {
+            power: match self.is_later || self.is_small {
                 true => POWERS[usize::from(row[kind] & POWER).min(2)],
                 false if row[kind] & HIGH != 0 => Power::High,
                 false => Power::Low,
@@ -243,12 +291,12 @@ impl Layout for Blocks {
     }
 
     fn write(&self, memory: &mut [u8], number: usize, channel: Option<&Channel>) {
-        let at = Self::row(number);
+        let at = self.row(number);
         let Some(channel) = channel else {
             memory[at..at + ROW].fill(FREE);
             return;
         };
-        let name = Self::name(number);
+        let name = self.name(number);
         memory[name..name + NAME].fill(0);
         for (to, letter) in memory[name..name + NAME]
             .iter_mut()
@@ -273,24 +321,26 @@ impl Layout for Blocks {
         }
         row[tones..tones + 2].copy_from_slice(&tone_bytes(channel.receive_tone, none));
         row[tones + 2..tones + 4].copy_from_slice(&tone_bytes(channel.send_tone, none));
-        if self.is_later {
+        if self.is_later || self.is_small {
             let power = POWERS.iter().position(|p| *p == channel.power);
             row[kind] = row[kind] & !POWER | power.unwrap_or(2) as u8;
+        }
+        if self.is_later {
             // A channel that is wider than wide stays so.
             if channel.wide != (row[kind] & WIDTH != 0) {
                 row[kind] = row[kind] & !WIDTH | if channel.wide { WIDE_LATER } else { 0 };
             }
         } else {
-            let mut bits = row[kind] & !(WIDE | HIGH);
-            bits |= if channel.wide { WIDE } else { 0 };
-            bits |= if channel.power == Power::Low { 0 } else { HIGH };
-            row[kind] = bits;
+            row[kind] = row[kind] & !WIDE | if channel.wide { WIDE } else { 0 };
+        }
+        if !self.is_later && !self.is_small {
+            row[kind] = row[kind] & !HIGH | if channel.power == Power::Low { 0 } else { HIGH };
         }
         row[MORE] = row[MORE] & !SCANNED | if channel.scan { SCANNED } else { 0 };
     }
 
     fn is_free(&self, memory: &[u8], number: usize) -> bool {
-        memory[Self::row(number)] == FREE
+        memory[self.row(number)] == FREE
     }
 }
 
@@ -373,7 +423,7 @@ impl Radio for Talk {
             Self::ask(port, words, count)?;
         }
         let much = Self::ask(port, HOW_MUCH, HOW_MUCH_SAID)?;
-        if much[HOW_MUCH_SAID - 4..] != self.how.size.to_le_bytes() {
+        if self.how.is_measured && much[HOW_MUCH_SAID - 4..] != self.how.size.to_le_bytes() {
             return Err(ANOTHER.into());
         }
         Self::ask(port, &[YES], 1)?;
@@ -427,15 +477,15 @@ mod tests {
 
     #[test]
     fn rows_in_blocks() {
-        assert_eq!(Blocks::row(1), 0x30);
-        assert_eq!(Blocks::row(252), 0x0fe0);
-        assert_eq!(Blocks::row(253), 0x1000);
-        assert_eq!(Blocks::row(507), 0x1fe0);
-        assert_eq!(Blocks::row(508), 0x2000);
-        assert_eq!(Blocks::row(999), 0x3000 + 236 * 16);
-        assert_eq!(Blocks::name(372), 0x4000 + 371 * 11);
-        assert_eq!(Blocks::name(373), 0x5000);
-        assert_eq!(Blocks::name(999), 0x6000 + 254 * 11);
+        assert_eq!(FIRST_KIND.row(1), 0x30);
+        assert_eq!(FIRST_KIND.row(252), 0x0fe0);
+        assert_eq!(FIRST_KIND.row(253), 0x1000);
+        assert_eq!(FIRST_KIND.row(507), 0x1fe0);
+        assert_eq!(FIRST_KIND.row(508), 0x2000);
+        assert_eq!(FIRST_KIND.row(999), 0x3000 + 236 * 16);
+        assert_eq!(FIRST_KIND.name(372), 0x4000 + 371 * 11);
+        assert_eq!(FIRST_KIND.name(373), 0x5000);
+        assert_eq!(FIRST_KIND.name(999), 0x6000 + 254 * 11);
         let mut memory = vec![0xff; SIZE];
         let channel = Channel {
             name: "Db0xy".into(),

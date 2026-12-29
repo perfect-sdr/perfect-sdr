@@ -413,6 +413,7 @@ These are also programmed over their cable, without another program:
 | Retevis RT-5R, RT6, Radioddity UV-5G, MTC UV-5R-3, BTECH UV-5X3, GMRS-V1, MURS-V1 | up to 128 |
 | BTECH GMRS-V2, MURS-V2 | 200 |
 | Baofeng UV-17, UV-13 Pro, Radtel RT-620 | 999 |
+| Radioddity GA-510 V2 | 128 |
 | Baofeng UV-17 Pro, UV-17 Pro GPS, UV-17R, UV-17R Plus, UV-21 Pro, UV-21 Pro V2, UV-21 Pro GPS, UV-25, UV-28, UV-28 Plus, UV-32 | 1000 |
 | Baofeng UV-5RM, UV-5RM Plus, UV-5RH, 5RM, K5 Plus, BF-F8HP Pro, GM-5RH, GM-21, MaxTalker MT-5RM, P15, Radioddity UV-5G Plus, GM-30 Plus, GM-30 Pro | 1000 |
 | Baofeng BF-5RH Pro, UV-5RH Pro, UV-5RM Pro, UV-5RM Plus GPS | 640 |

@@ -63,6 +63,7 @@ const PROGRAMMED: &[(Family, &[&str])] = &[
     (Family::Uv17, &["Baofeng UV-17"]),
     (Family::Uv13Pro, &["Baofeng UV-13 Pro"]),
     (Family::Rt620, &["Radtel RT-620"]),
+    (Family::Ga510Later, &["Radioddity GA-510 V2"]),
     (
         Family::Uv5rm,
         &[
@@ -547,6 +548,7 @@ const MODELS: &[(Look, &[&str])] = &[
             "MaxTalker MT-5RM",
             "MaxTalker P15",
             "Radioddity GA-510",
+            "Radioddity GA-510 V2",
             "TIDRADIO TD-H6",
             "Retevis RA85",
             "Retevis RA685",
