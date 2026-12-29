@@ -232,14 +232,24 @@ impl Pace {
     /// Hands over as many samples as the radio needs by now. The port of a real cable tells how many still wait in it,
     /// and so sets the pace by its own clock.
     pub fn go_on(&mut self, cable: &Cable, wire: &mut dyn Wire) -> Result<()> {
+        self.go_on_at(Instant::now(), cable, wire)
+    }
+
+    fn go_on_at(&mut self, now: Instant, cable: &Cable, wire: &mut dyn Wire) -> Result<()> {
         let rate = f64::from(cable.send_rate());
         let ahead = (rate * AHEAD) as usize;
-        let due = (self.since.elapsed().as_secs_f64() * rate * FASTER) as usize + ahead;
+        let time = now.saturating_duration_since(self.since).as_secs_f64();
+        let due = (time * rate * FASTER) as usize + ahead;
         let mut count = due.saturating_sub(self.given);
-        // After a break of the computer the radio has run dry anyway. What was missed is not made up for, or there
-        // would be more to hand over than waits here, and the rest would go out as silence in the middle of the sound.
+        // After a break of the computer the radio has run dry anyway, and what was missed is not made up for.
         if count > 2 * ahead {
-            count = ahead.min(cable.lock().to_send.len());
+            count = ahead;
+            self.given = due - count;
+        }
+        // Nor is sound that waits ever filled up with silence, however late this is. Silence is for when there is none.
+        let waits = cable.lock().to_send.len();
+        if waits > 0 && count > waits {
+            count = waits;
             self.given = due - count;
         }
         if let Some(waiting) = wire.waiting() {
@@ -408,53 +418,89 @@ mod tests {
         }
     }
 
+    /// The times are given, so that it does not matter how fast this computer is.
+    struct Paced {
+        cable: Arc<Cable>,
+        pace: Pace,
+        kept: Arc<Mutex<Vec<u8>>>,
+        begin: Instant,
+    }
+
+    impl Paced {
+        fn begin() -> Self {
+            let (_, cable) = split();
+            let pace = Pace::begin();
+            let begin = pace.since;
+            Self {
+                cable,
+                pace,
+                kept: Arc::default(),
+                begin,
+            }
+        }
+
+        /// Fills up what waits, as a program with sound does.
+        fn fill(&self) {
+            self.cable.give(&vec![0.5; self.cable.room()]);
+        }
+
+        /// What leaves so many milliseconds after the beginning.
+        fn at(&mut self, ms: u64) -> Vec<u8> {
+            let before = self.kept.lock().unwrap().len();
+            let now = self.begin + Duration::from_millis(ms);
+            let mut wire = Kept(self.kept.clone());
+            self.pace.go_on_at(now, &self.cable, &mut wire).unwrap();
+            self.kept.lock().unwrap()[before..].to_vec()
+        }
+    }
+
+    const SOUND: u8 = 192;
+
     #[test]
     fn a_break_of_the_computer_adds_no_silence() {
-        let (_, cable) = split();
-        let (kept, mut pace) = (Arc::new(Mutex::new(Vec::new())), Pace::begin());
-        let mut wire = Kept(kept.clone());
-        cable.give(&vec![0.5; cable.room()]);
-        pace.go_on(&cable, &mut wire).unwrap();
-        // Much longer than what waits here lasts.
-        std::thread::sleep(Duration::from_millis(400));
-        pace.go_on(&cable, &mut wire).unwrap();
-        cable.give(&vec![0.5; cable.room()]);
-        std::thread::sleep(Duration::from_millis(20));
-        pace.go_on(&cable, &mut wire).unwrap();
-        let kept = kept.lock().unwrap();
-        assert!(
-            kept.len() > 1_200 && kept.iter().all(|b| *b == 192),
-            "{}",
-            kept.len()
-        );
+        let mut paced = Paced::begin();
+        paced.fill();
+        assert_eq!(paced.at(0), [SOUND; 691]);
+        // Much longer than what waits here lasts: the rest of it leaves, and nothing else.
+        assert_eq!(paced.at(400), [SOUND; 461]);
+        paced.fill();
+        assert_eq!(paced.at(420), [SOUND; 231]);
+        // A little longer than that, which is not made up for either.
+        assert_eq!(paced.at(530), [SOUND; 921]);
+        paced.fill();
+        assert_eq!(paced.at(540), [SOUND; 115]);
+        // Without any sound it is silence, and after a break not all of it at once.
+        let mut paced = Paced::begin();
+        assert_eq!(paced.at(0), [128; 691]);
+        assert_eq!(paced.at(10), [128; 115]);
+        assert_eq!(paced.at(5_000), [128; 691]);
     }
 
     #[test]
     fn the_pace_is_that_of_the_radio() {
-        let (_, cable) = split();
-        let rate = f64::from(cable.send_rate());
-        let (kept, mut pace) = (Arc::new(Mutex::new(Vec::new())), Pace::begin());
-        let mut wire = Kept(kept.clone());
-        // Breaks of this computer, which are not made up for. Only what goes beyond them counts as too slow.
-        let (begin, mut last, mut breaks) = (Instant::now(), Instant::now(), 0.0);
-        while begin.elapsed() < Duration::from_millis(1_500) {
-            cable.give(&vec![0.5; cable.room()]);
-            pace.go_on(&cable, &mut wire).unwrap();
-            let gap = last.elapsed().as_secs_f64();
-            if gap > AHEAD {
-                breaks += gap;
-            }
-            last = Instant::now();
-            // Never more than the radio plays in this time, or it would have to throw some away.
-            let most = begin.elapsed().as_secs_f64() * rate * FASTER + rate * AHEAD + 1.0;
-            assert!(kept.lock().unwrap().len() as f64 <= most);
-            std::thread::sleep(Duration::from_millis(3));
+        let mut paced = Paced::begin();
+        let rate = f64::from(paced.cable.send_rate());
+        // As often as the program looks, and then as seldom as it may while nothing is lost.
+        let steps = (0..500)
+            .map(|i| 3 * i)
+            .chain((0..50).map(|i| 1_500 + 90 * i));
+        let due = |ms: u64| (ms as f64 / 1e3 * rate * FASTER) as usize + (rate * AHEAD) as usize;
+        let mut count = 0;
+        for ms in steps {
+            paced.fill();
+            let new = paced.at(ms);
+            assert!(new.iter().all(|b| *b == SOUND), "silence after {ms} ms");
+            count += new.len();
+            // What the radio has played by then, and what may wait in the port. Never more, or some would be lost.
+            assert_eq!(count, due(ms), "after {ms} ms");
         }
-        let (count, time) = (kept.lock().unwrap().len() as f64, last - begin);
-        let least = (time.as_secs_f64() - breaks) * rate;
-        assert!(count >= least, "{count} samples, {breaks} s of breaks");
-        // And none of it is silence, as there was always something to send.
-        assert!(kept.lock().unwrap().iter().all(|b| *b == 192));
+        // The sound ends: what is left of it leaves alone, and then silence goes on at the same pace.
+        let rest = paced.at(6_000);
+        assert!(!rest.is_empty() && rest.iter().all(|b| *b == SOUND));
+        for ms in (1..100).map(|i| 6_000 + 15 * i) {
+            let new = paced.at(ms);
+            assert_eq!(new, vec![128; due(ms) - due(ms - 15)], "after {ms} ms");
+        }
     }
 
     #[test]

@@ -26,9 +26,12 @@ fn connect(is_old: bool) -> (Rig, Arc<Cable>, Shared) {
     (rig, cable, radio)
 }
 
+/// Only how long a loop goes on before it gives up. A computer that is busy with other tests may need much of it.
+const PATIENCE: Duration = Duration::from_secs(60);
+
 #[track_caller]
 fn wait(rig: &Rig, wanted: impl Fn(&Status) -> bool) -> Status {
-    let end = Instant::now() + Duration::from_secs(12);
+    let end = Instant::now() + PATIENCE;
     loop {
         let status = rig.status();
         if wanted(&status) {
@@ -50,6 +53,41 @@ fn listen(rig: &Rig, cable: &Cable, time: Duration) -> Vec<f32> {
     all
 }
 
+/// Listens until there are so many samples. Also tells the longest time this test itself was away between two looks:
+/// sound that nobody fetches for a second is forgotten, which then is no fault of the program.
+#[track_caller]
+fn gather(rig: &Rig, cable: &Cable, count: usize) -> (Vec<f32>, Duration) {
+    let (begin, mut all) = (Instant::now(), Vec::new());
+    let (mut last, mut away) = (Instant::now(), Duration::ZERO);
+    while all.len() < count {
+        assert!(begin.elapsed() < PATIENCE, "only {} samples", all.len());
+        rig.status();
+        all.extend(cable.take().1);
+        (away, last) = (away.max(last.elapsed()), Instant::now());
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    (all, away)
+}
+
+/// Waits until nothing is heard any more.
+#[track_caller]
+fn silence(rig: &Rig, cable: &Cable) {
+    let begin = Instant::now();
+    while !listen(rig, cable, Duration::from_millis(200)).is_empty() {
+        assert!(begin.elapsed() < PATIENCE, "it goes on sending its sound");
+    }
+}
+
+/// Waits for what the made-up radio is to do.
+#[track_caller]
+fn until(radio: &Shared, what: &str, done: impl Fn(&usdx::Radio) -> bool) {
+    let begin = Instant::now();
+    while !done(&radio.lock().unwrap()) {
+        assert!(begin.elapsed() < PATIENCE, "{what}");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
 fn ups(sound: &[f32]) -> f64 {
     sound
         .windows(2)
@@ -65,26 +103,46 @@ fn sound_and_commands_share_the_cable() {
     assert_eq!(status.frequency, Some(7.074e6));
     assert_eq!(status.mode.unwrap().like, Some(Mode::Usb));
     // Nobody listens, so it was told to be silent.
-    assert!(listen(&rig, &cable, Duration::from_millis(200)).is_empty());
+    silence(&rig, &cable);
 
     cable.listen(true);
     listen(&rig, &cable, Duration::from_millis(300));
-    let sound = listen(&rig, &cable, Duration::from_secs(4));
+    let (sound, away) = gather(&rig, &cable, 4 * RECEIVES as usize);
     let seconds = sound.len() as f64 / RECEIVES;
-    assert!((3.5..4.5).contains(&seconds), "{seconds}");
     let hz = ups(&sound) / seconds;
     assert!((980.0..1_020.0).contains(&hz), "{hz}");
     let loudest = sound.iter().fold(0.0f32, |m, x| m.max(x.abs()));
     assert!((0.25..0.4).contains(&loudest), "no answer in it: {loudest}");
-    assert_eq!((cable.take().0, cable.problem()), (RECEIVES, None));
+    // Nothing is lost and nothing comes twice, also where an answer lay in between: each sample follows the one
+    // before it as in the tone of the radio.
+    let tone = tone(1_000.0);
+    let mut pairs = std::collections::HashSet::new();
+    for i in 0..tone.len() {
+        pairs.insert((tone[i], tone[(i + 1) % tone.len()]));
+    }
+    let byte = |x: f32| (x * 128.0 + 128.0).round() as u8;
+    let breaks = sound
+        .windows(2)
+        .filter(|w| !pairs.contains(&(byte(w[0]), byte(w[1]))))
+        .count();
+    if away < Duration::from_millis(500) {
+        assert_eq!(breaks, 0, "of {} samples", sound.len());
+    }
+    assert_eq!(cable.problem(), None);
+    // By then it has counted how many samples a second has, which needs three seconds of them.
+    let begin = Instant::now();
+    while cable.take().0 != RECEIVES {
+        assert!(begin.elapsed() < PATIENCE);
+        listen(&rig, &cable, Duration::from_millis(50));
+    }
 
     rig.set_frequency(14_074_000.0);
     wait(&rig, |s| s.settled && s.frequency == Some(14.074e6));
-    assert!(!listen(&rig, &cable, Duration::from_millis(200)).is_empty());
+    cable.take();
+    gather(&rig, &cable, 1_000);
 
     cable.listen(false);
-    listen(&rig, &cable, Duration::from_millis(500));
-    assert!(listen(&rig, &cable, Duration::from_millis(200)).is_empty());
+    silence(&rig, &cable);
     assert_eq!(
         radio
             .lock()
@@ -130,15 +188,7 @@ fn it_transmits_what_it_is_given() {
     wait(&rig, |s| !s.sending);
     {
         let radio = radio.lock().unwrap();
-        let time = radio.released.unwrap() - radio.keyed.unwrap();
-        let rate = radio.sent.len() as f64 / time.as_secs_f64();
-        // Never faster than the radio plays it. How exact the pace is, is measured where the breaks of a busy
-        // computer can be told from it, in `the_pace_is_that_of_the_radio`: such a break is not made up for, so here
-        // it only shows as fewer samples a second.
-        assert!(
-            (0.5..1.1).contains(&(rate / SENDS)),
-            "{rate} samples a second"
-        );
+        // How fast it leaves is measured without a clock of this computer, in `the_pace_is_that_of_the_radio`.
         // Nothing was asked meanwhile, or it would have ended early.
         assert!(radio.sent.starts_with(b"US"));
         // Every sample has arrived, once and in its place. Where this test was late with the next ones there is
@@ -157,8 +207,8 @@ fn it_transmits_what_it_is_given() {
         );
     }
     // It listens again.
-    listen(&rig, &cable, Duration::from_millis(600));
-    assert!(listen(&rig, &cable, Duration::from_millis(300)).len() > 1_500);
+    cable.take();
+    gather(&rig, &cable, 1_500);
 
     // Its own microphone needs the sound of the cable to be off.
     rig.key(true, false).unwrap();
@@ -173,8 +223,8 @@ fn it_transmits_what_it_is_given() {
     }
     rig.stop_sending();
     wait(&rig, |s| !s.sending);
-    listen(&rig, &cable, Duration::from_millis(600));
-    assert!(!listen(&rig, &cable, Duration::from_millis(200)).is_empty());
+    cable.take();
+    gather(&rig, &cable, 1_000);
 }
 
 #[test]
@@ -186,13 +236,11 @@ fn it_is_let_go_when_the_program_ends() {
     rig.key(true, true).unwrap();
     wait(&rig, |s| s.keyed);
     // It takes sound without anybody listening too.
-    listen(&rig, &cable, Duration::from_millis(200));
-    assert!(radio.lock().unwrap().sent.len() > 1_000);
+    until(&radio, "it gets no sound", |r| r.sent.len() > 1_000);
     rig.close();
-    std::thread::sleep(Duration::from_millis(300));
-    let radio = radio.lock().unwrap();
-    assert!(radio.released.is_some());
-    assert_eq!(radio.told.last().unwrap(), "UA0");
+    until(&radio, "it is not let go", |r| {
+        r.released.is_some() && r.told.last().is_some_and(|t| t == "UA0")
+    });
     assert!(cable.problem().unwrap().contains("not connected"));
 }
 
@@ -201,7 +249,7 @@ fn old_firmware_is_named_as_the_reason() {
     let (rig, cable, radio) = connect(true);
     wait(&rig, |s| s.settled);
     cable.listen(true);
-    let end = Instant::now() + Duration::from_secs(9);
+    let end = Instant::now() + PATIENCE;
     while cable.problem().is_none() {
         assert!(Instant::now() < end);
         listen(&rig, &cable, Duration::from_millis(50));
@@ -213,7 +261,7 @@ fn old_firmware_is_named_as_the_reason() {
     assert_eq!(cable.problem(), None);
     rig.allow_sending(true);
     rig.key(true, true).unwrap();
-    let end = Instant::now() + Duration::from_secs(3);
+    let end = Instant::now() + PATIENCE;
     while cable.problem().is_none() {
         assert!(Instant::now() < end && !rig.status().sending);
         std::thread::sleep(Duration::from_millis(5));
