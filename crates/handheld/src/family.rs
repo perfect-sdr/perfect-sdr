@@ -8,8 +8,9 @@ use crate::channel::{Channel, Tone};
 use crate::settings::Setting;
 use crate::yaesu::Hand;
 use crate::{
-    at778, bf888s, bft1, bft8, btech, ft4, ft8800, h777v4, icom, jc8810, kguvd1p, program, r2,
-    rh5pro, rt21, t18, tdh, th9800, uv5r, uv17pro, uv88, uvb5, uvk5, vx, vx7, vx8, wouxun, yaesu,
+    at778, bf888s, bft1, bft8, btech, ft4, ft8800, h777v4, icom, jc8810, kguvd1p, leixen, program,
+    r2, rh5pro, rt21, t18, tdh, th9800, uv5r, uv17pro, uv88, uvb5, uvk5, vx, vx7, vx8, wouxun,
+    yaesu,
 };
 
 /// Makes the list of families, each with the place where its facts are.
@@ -178,6 +179,14 @@ families! {
     Vx7 => vx7::VX7,
     /// Yaesu VX-5.
     Vx5 => vx7::VX5,
+    /// Leixen VV-898 and LUITON LT-898UV.
+    Vv898 => leixen::VV898,
+    /// Jetstream JT270M.
+    Jt270m => leixen::JT270M,
+    /// Leixen VV-898S and VV-898E.
+    Vv898s => leixen::VV898S,
+    /// The later Leixen VV-898S and VV-898E with two lists, and the Jetstream JT270MH.
+    Vv898sTwin => leixen::VV898S_TWIN,
     /// TYT TH-9800.
     Th9800 => th9800::TH9800,
     /// TYT TH-7800.
@@ -496,6 +505,8 @@ pub(crate) enum Speech {
     Copied(&'static yaesu::Copied),
     /// For the car, with the word that begins and what it may answer.
     Mobile(&'static btech::Mobile),
+    /// Asked in frames that end with all of it folded into one byte.
+    Leixen(&'static leixen::Kind),
     /// Asked piece by piece, with the letter A for yes.
     Tyt(&'static th9800::Tyt),
     /// Gives and takes its whole memory in one go.

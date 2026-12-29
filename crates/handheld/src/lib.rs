@@ -38,6 +38,7 @@
 //! - BTECH UV-2501, UV-25X2, QYT KT8900 and those built alike: first words, answers and addresses from CHIRP
 //! - AnyTone AT-778UV and those sold under other names: commands, what they say they are and addresses from CHIRP
 //! - Yaesu FT-60, FT-7800, FT-8800, FT-8900, VX-6, VX-3, VX-7, VX-5 and VX-8: the order in which they copy, addresses and bits from CHIRP
+//! - Leixen VV-898 and those built alike: frames, addresses and bits from CHIRP
 //! - TYT TH-9800 and TH-7800: commands, addresses and bits from CHIRP
 //! - UV-K1 and the programs F4HWN and Dondji: the descriptions in github.com/ricktek954/newchirp and what CHIRP knows
 //!
@@ -63,6 +64,7 @@ mod image;
 mod jc8810;
 mod job;
 mod kguvd1p;
+mod leixen;
 pub mod made_up;
 mod port;
 mod program;

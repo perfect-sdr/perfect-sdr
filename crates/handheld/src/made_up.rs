@@ -11,7 +11,9 @@ use crate::channel::{Channel, Tone};
 use crate::family::{Family, Speech};
 use crate::image::Image;
 use crate::program::{Hears, Words, YES};
-use crate::{at778, btech, ft4, icom, program, rh5pro, th9800, uv17pro, uv88, uvk5, wouxun, yaesu};
+use crate::{
+    at778, btech, ft4, icom, leixen, program, rh5pro, th9800, uv17pro, uv88, uvk5, wouxun, yaesu,
+};
 
 /// What goes wrong, once.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -187,6 +189,11 @@ pub fn image_of(family: Family) -> Image {
             family.layout().write(&mut image.memory, number, None);
         }
     }
+    if let Speech::Leixen(how) = &family.facts().speech {
+        image = Image::empty(family, b"leixen".to_vec());
+        image.put(leixen::MAKER, b"Leixen\xff\x06");
+        image.put(leixen::MODEL.start, how.model);
+    }
     if let Speech::Tyt(_) = &family.facts().speech {
         image = Image::empty(family, th9800::SAID.to_vec());
         image.put(0, th9800::SAID);
@@ -311,6 +318,7 @@ impl MadeUp {
                     Speech::Copied(how) => serve_copied(stream, &shared, how),
                     Speech::Mobile(how) => serve_mobile(stream, &shared, how),
                     Speech::Tyt(how) => serve_tyt(stream, &shared, how),
+                    Speech::Leixen(_) => serve_leixen(stream, &shared),
                     Speech::Wouxun(frames) => serve_wouxun(stream, &shared, frames),
                     Speech::Words(words) => serve_words(stream, &shared, words),
                 };
@@ -759,6 +767,53 @@ fn serve_tyt(
             continue;
         }
         heard.clear();
+    }
+}
+
+/// A Leixen, which is asked in frames.
+fn serve_leixen(mut stream: TcpStream, state: &Mutex<State>) -> std::io::Result<()> {
+    stream.set_nodelay(true)?;
+    let lock = || state.lock().unwrap_or_else(|e| e.into_inner());
+    let mut is_open = false;
+    // What it says to the yes that follows a row.
+    let mut taken = None;
+    loop {
+        let mut head = [0; 2];
+        stream.read_exact(&mut head)?;
+        let mut rest = vec![0; usize::from(head[1]) + 1];
+        stream.read_exact(&mut rest)?;
+        rest.pop();
+        if lock().fault == Some(Fault::Off) {
+            continue;
+        }
+        let at = || usize::from(rest[0]) << 8 | usize::from(rest[1]);
+        match head[0] {
+            leixen::HELLO if rest == leixen::WORD => {
+                is_open = true;
+                taken = None;
+                stream.write_all(&leixen::frame(leixen::YES, b"leixen"))?;
+            }
+            _ if !is_open => {}
+            leixen::YES => match taken.take() {
+                Some(Take::Refuses) => stream.write_all(&leixen::frame(leixen::NO, &[]))?,
+                Some(Take::GoesSilent) => is_open = false,
+                _ => stream.write_all(&leixen::frame(leixen::YES, &[]))?,
+            },
+            leixen::READS => {
+                let piece = lock()
+                    .image
+                    .bytes(at()..at() + usize::from(rest[2]))
+                    .to_vec();
+                let body = [&rest[..2], &piece[..]].concat();
+                stream.write_all(&leixen::frame(leixen::WRITES, &body))?;
+            }
+            leixen::WRITES => taken = Some(take_row(&mut lock(), at(), &rest[2..])),
+            leixen::END => {
+                is_open = false;
+                stream.write_all(&[0; 8])?;
+            }
+            _ => {}
+        }
     }
 }
 

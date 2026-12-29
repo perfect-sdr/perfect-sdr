@@ -434,6 +434,7 @@ These are also programmed over their cable, without another program:
 | For cars: BTECH UV-2501, UV-2501+220, UV-5001, UV-25X2, UV-25X4, UV-50X2, QYT KT8900, KT8900R, KT8900D, KT7900D, KT5800, KT980 Plus, KT-UV980, KT-WP12, KT-5000, WACCOM MINI-8900, Juentai JT-6188 Mini and Plus, Sainsonic GT-890, Zastone MP-300, Luiton LT-588UV, Jetstream JT2705M, Surecom S-KT8900D, Radioddity QB25, Anysecu WP-9900, and the handheld QYT KT-8R | 200 |
 | For cars: AnyTone AT-778UV, Retevis RT95, CRT Micron UV, Midland DBR2500, Yedro YC-M04VUS | 200 |
 | For cars: TYT TH-9800, TH-7800 | 800 |
+| For cars: Leixen VV-898, VV-898S, VV-898E, LUITON LT-898UV, Jetstream JT270M, JT270MH | 198 to 199 |
 | Radioddity R2, Retevis RT24, RT24V, H777S | 6 to 16 |
 | Quansheng UV-K5, UV-K5 (8), UV-K5 (99), UV-K6, UV-K1, Retevis RA79, MaxTalker TK-6 | 200 |
 | Quansheng UV-K5 with the program F4HWN 4 | 200 |
@@ -452,7 +453,7 @@ the radio on and press **Read**: its channels are listed, and a backup of everyt
 Handheld radios. Every radio has its own backups, and **Put back** makes it as it was then. If another radio of the list is on the
 cable than the chosen one, the app says so.
 
-The Yaesu FT-60, VX-3, VX-5, VX-6, VX-7, VX-8, FT-7800, FT-7900, FT-8800 and FT-8900 cannot be asked for their memory. They are put into their copy mode by hand, and the app says which key to press when. The VX radios show on their own display whether a copy arrived. The FT-8800 has 512 channels for each of its sides: those of the right side come after those of the left one, from 513 on, and which channels its scan passes stays as it is.
+The Yaesu FT-60, VX-3, VX-5, VX-6, VX-7, VX-8, FT-7800, FT-7900, FT-8800 and FT-8900 cannot be asked for their memory. They are put into their copy mode by hand, and the app says which key to press when. The VX radios show on their own display whether a copy arrived. Later VV-898S and VV-898E have two lists of channels: choose "Leixen VV-898S Dual Bank" for them, which the app also says when it reads one, and find the second list after the first, from 100 on. The FT-8800 has 512 channels for each of its sides: those of the right side come after those of the left one, from 513 on, and which channels its scan passes stays as it is.
 
 - **Channels** are changed in a form: name, receive and send frequency, tones, power and bandwidth. **Write** saves another backup, writes
   only what is different and checks it. A radio with other channels than the one that was read is not touched.

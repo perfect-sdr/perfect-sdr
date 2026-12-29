@@ -14,6 +14,7 @@ use base64::engine::general_purpose::STANDARD;
 
 use crate::channel::{Channel, Power};
 use crate::family::{Family, Named, Speech};
+use crate::leixen;
 use crate::settings::Setting;
 use crate::th9800;
 use crate::uv5r;
@@ -386,6 +387,9 @@ impl Image {
             }
             // And these begin with it.
             Speech::Copied(how) => size(f) == file.len() && file.starts_with(how.model),
+            Speech::Leixen(how) => {
+                size(f) == file.len() && file.get(leixen::MODEL) == Some(&how.model[..])
+            }
             // Two of them say the same about themselves. One has a band less.
             Speech::Tyt(_) => {
                 size(f) == file.len() && th9800::is_narrower(file) == Some(**f == Family::Th7800)
