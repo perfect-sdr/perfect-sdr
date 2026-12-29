@@ -80,6 +80,8 @@ pub(crate) enum Tuned {
     Three,
     /// Hz in four bytes, also the distance.
     Hertz,
+    /// Steps in two bytes, the low one first, of the size that the knob has. The distance is counted in them too.
+    Paced(&'static [u32]),
 }
 
 /// What opens the squelch.
@@ -171,6 +173,10 @@ impl Sheet {
                 (number & 0x7f_ffff, step, 5000)
             }
             Tuned::Hertz => (Self::number(row, at, 4), 1, 1),
+            Tuned::Paced(sizes) => {
+                let step = *sizes.get(usize::from(self.pace.get(row)))?;
+                (Self::number(row, at, 2), step, step)
+            }
         };
         let frequency = steps.checked_mul(step)?.checked_add(self.base)?;
         (steps > 0).then_some((frequency, distance))
@@ -186,7 +192,7 @@ impl Sheet {
             _ => return Err("The radio only knows multiples of 5 and 6.25 kHz".into()),
         };
         let most = match self.tuned {
-            Tuned::Steps(..) => 0xffff,
+            Tuned::Steps(..) | Tuned::Paced(_) => 0xffff,
             Tuned::Three => 0x7f_ffff,
             Tuned::Hertz => u32::MAX,
         };
@@ -194,7 +200,7 @@ impl Sheet {
             return Err("The radio does not go that high".into());
         }
         let unit = match self.tuned {
-            Tuned::Steps(_, _, true) => step,
+            Tuned::Steps(_, _, true) | Tuned::Paced(_) => step,
             Tuned::Hertz => 1,
             _ => 5000,
         };
@@ -342,8 +348,11 @@ impl Layout for Sheet {
                 row[at..at + 3].copy_from_slice(&(plan.steps | fine).to_be_bytes()[1..]);
             }
             Tuned::Hertz => row[at..at + 4].copy_from_slice(&plan.steps.to_le_bytes()),
+            Tuned::Paced(_) => row[at..at + 2].copy_from_slice(&(plan.steps as u16).to_le_bytes()),
         }
-        if is_new || channel.receive != old.receive {
+        // Where the knob's step is the unit, both follow the frequency every time.
+        let is_paced = matches!(self.tuned, Tuned::Paced(_));
+        if is_new || is_paced || channel.receive != old.receive {
             let pace = if plan.is_fine {
                 self.paces.1
             } else {
@@ -351,7 +360,7 @@ impl Layout for Sheet {
             };
             self.pace.set(row, pace);
         }
-        if is_new || (channel.send, channel.receive) != (old.send, old.receive) {
+        if is_new || is_paced || (channel.send, channel.receive) != (old.send, old.receive) {
             self.way.set(row, plan.way);
             self.sends.set(row, u8::from(channel.send.is_some()));
             let at = self.distance;
@@ -461,6 +470,43 @@ const T70: Sheet = Sheet {
     passed_too: Marks::Map(0x132c),
     fresh: &[0, 0, 0, 0, 0, 32, 32, 32, 32, 32, 32, 8, 8, 0, 0, 0],
     ..V80
+};
+
+const MOBILE_POWERS: &[Power] = &[Power::High, Power::Low, Power::Middle, Power::Middle];
+
+const C2300: Sheet = Sheet {
+    tuned: Tuned::Paced(&[5000, 6250, 10000, 12500, 15000, 20000, 25000, 30000, 50000]),
+    name: (4, 6),
+    tone: Bits(10, 0, 6),
+    heard: Bits(11, 0, 6),
+    code: Bits(12, 0, 7),
+    squelch: Bits(13, 0, 4),
+    pace: Bits(13, 4, 4),
+    paces: (0, 1),
+    narrow: Bits(14, 4, 1),
+    power: Bits(14, 2, 2),
+    powers: MOBILE_POWERS,
+    turned: Bits(15, 6, 2),
+    way: Bits(15, 4, 2),
+    sends: NO_BITS,
+    unused: Marks::Flag(0x1340, 0x20),
+    passed: Marks::Flag(0x1340, 0x10),
+    fresh: &[0],
+    ..V80
+};
+
+const C2200: Sheet = Sheet {
+    step: 24,
+    tuned: Tuned::Steps(Bits(20, 7, 1), 1, true),
+    pace: Bits(13, 0, 4),
+    squelch: Bits(20, 0, 2),
+    power: Bits(20, 2, 2),
+    narrow: Bits(20, 4, 1),
+    turned: Bits(21, 6, 2),
+    way: Bits(21, 4, 2),
+    unused: Marks::Flag(0x1370, 0x20),
+    passed: Marks::Flag(0x1370, 0x10),
+    ..C2300
 };
 
 const V86: Sheet = Sheet {
@@ -634,6 +680,52 @@ pub(crate) const IC_T10: Facts = Facts {
         is_fast: false,
     }),
     ..IC_V80
+};
+
+pub(crate) const IC_2300: Facts = Facts {
+    model: "IC-2300H",
+    letters: 6,
+    can_only_listen: false,
+    size: 6304,
+    read: &[0..6304],
+    layout: &C2300,
+    speech: Speech::Icom(&Cloned {
+        model: [0x32, 0x51, 0, 1],
+        last: b"Icom Inc.C5\xfd",
+        parts: &[(0x0000, 0x18a0, 32)],
+        asks_twice: false,
+        is_fast: true,
+    }),
+    ..IC_V80
+};
+
+pub(crate) const IC_2200: Facts = Facts {
+    model: "IC-2200H",
+    bands: &[(118_000_000, 174_000_000)],
+    size: 6848,
+    read: &[0..6848],
+    layout: &C2200,
+    speech: Speech::Icom(&Cloned {
+        model: [0x26, 0x98, 0, 1],
+        last: b"Icom Inc.D8",
+        parts: &[
+            (0x0000, 0x1340, 32),
+            (0x1340, 0x1360, 16),
+            (0x1360, 0x136b, 8),
+            (0x1370, 0x1380, 16),
+            (0x1380, 0x15e0, 32),
+            (0x15e0, 0x1600, 16),
+            (0x1600, 0x1640, 32),
+            (0x1640, 0x1660, 16),
+            (0x1660, 0x1680, 32),
+            (0x16e0, 0x1860, 32),
+            (0x1880, 0x1ab0, 32),
+            (0x1ab8, 0x1ac0, 8),
+        ],
+        asks_twice: false,
+        is_fast: true,
+    }),
+    ..IC_2300
 };
 
 /// The IC-V82 and the IC-U82 say the same about themselves.

@@ -117,6 +117,10 @@ families! {
     IcV80 => icom::IC_V80,
     /// Icom IC-T70.
     IcT70 => icom::IC_T70,
+    /// Icom IC-2300H.
+    Ic2300 => icom::IC_2300,
+    /// Icom IC-2200H.
+    Ic2200 => icom::IC_2200,
     /// Icom IC-V86.
     IcV86 => icom::IC_V86,
     /// Icom IC-T10.
