@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.86.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.85.0...v0.86.0) (2026-12-29)
+
+
+### Features
+
+* **handheld:** program over 100 more handheld radios over their cable ([596c125](https://github.com/perfect-sdr/perfect-sdr/commit/596c125e043719c46ecb34d01f8719bc99215d9d))
+* **handheld:** program radios for the car of BTECH and QYT, the QYT KT-8R and the Icom IC-T10 ([ae85d29](https://github.com/perfect-sdr/perfect-sdr/commit/ae85d291aa2b297b89db41fe8ed8d849f956eb6d))
+* **handheld:** program the Baofeng BF-5RH Pro, UV-5RH Pro and UV-5RM Pro over their cable ([e142f6f](https://github.com/perfect-sdr/perfect-sdr/commit/e142f6fc9392e867e06fdeb24cb7948b790c6ef1))
+* **handheld:** program the Icom IC-V80, IC-V86, IC-V82, IC-U82 and IC-T70 over their cable ([1ea6d65](https://github.com/perfect-sdr/perfect-sdr/commit/1ea6d65c0145fd550a2c44ac78aa63e480a56be7))
+* **handheld:** program the Radtel RT-470, RT-490 and RT-900, the TYT TH-UV88 and their relatives over their cable ([71b618d](https://github.com/perfect-sdr/perfect-sdr/commit/71b618d88f2bcf73a856ce854e078ac7762014a2))
+* **handheld:** program the Yaesu FT-4X, FT-4V, FT-65 and FT-25 over their cable ([6309adb](https://github.com/perfect-sdr/perfect-sdr/commit/6309adb142849aa87b942eedfa9424daaa7db84f))
+* **handheld:** program Wouxun radios and the Quansheng UV-K1, also with the programs F4HWN and Dondji ([4634358](https://github.com/perfect-sdr/perfect-sdr/commit/4634358169e36d76ae6adfcfe36135bbf4fce375))
+* **stations:** manage the public page on a screen of its own, with several bands that visitors may choose ([25e8d4c](https://github.com/perfect-sdr/perfect-sdr/commit/25e8d4c4842700c113b5630ed6a522ceb9802a73))
+
+
+### Bug Fixes
+
+* **handheld:** open the backups that CHIRP made of radios other than the UV-5R ([596c125](https://github.com/perfect-sdr/perfect-sdr/commit/596c125e043719c46ecb34d01f8719bc99215d9d))
+* **rig:** send no silence into the sound of a (tr)uSDX after a break of the computer ([12b544f](https://github.com/perfect-sdr/perfect-sdr/commit/12b544f68ffecfa9ce956a53e472c67544f77362))
+
 ## [0.85.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.84.1...v0.85.0) (2026-12-29)
 
 
