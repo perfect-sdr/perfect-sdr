@@ -479,6 +479,8 @@ These are also programmed over their cable, without another program:
 | Quansheng UV-K5 with the program F4HWN 4 | 200 |
 | Quansheng TG-UV2+ | 200 |
 | Quansheng TK11 | 999 |
+| AnyTone TERMN-8R, OBLTR-8R | 200 |
+| For cars, 4 m band: AnyTone AT-5189 | 250 |
 | Quansheng UV-K1 and UV-K5 V3 with the program F4HWN 6.3 or 7.0, or Dondji | 1024 |
 | Baofeng UV-B5, UV-B6 | 99 |
 | Baofeng UV-3R | 99 |

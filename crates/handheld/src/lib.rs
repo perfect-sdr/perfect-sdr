@@ -108,6 +108,7 @@ mod t18;
 mod table;
 mod tdh;
 mod tdq8a;
+mod termn;
 mod tguv2p;
 mod th9800;
 mod thd74;

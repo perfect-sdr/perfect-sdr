@@ -12,6 +12,7 @@ use std::ops::Range;
 use crate::channel::{Channel, Power, TONES, Tone};
 use crate::family::{Facts, Family, Layout, Named, Speech};
 use crate::ft4::OPEN;
+use crate::termn;
 
 const NUMBERS: Range<usize> = 1..751;
 const ROWS: usize = 0x2000;
@@ -112,6 +113,9 @@ pub(crate) const DB750X: Facts = Facts {
 
 /// Which of them a file without a note is of. They keep a name of theirs a little after the beginning.
 pub(crate) fn told(file: &[u8]) -> Option<Family> {
+    if let Some(family) = termn::told(file) {
+        return Some(family);
+    }
     if file.len() == TH9000_144.size {
         // What it may receive, in MHz: a byte of hundreds and one with two digits.
         let lowest = u32::from(*file.get(LIMITS + 8)?) * 100 + digits(&file[LIMITS + 9..][..1])?;
@@ -194,14 +198,14 @@ struct Rows {
 }
 
 /// Eight digits, the first ones first. `None` if they are no digits.
-fn digits(bytes: &[u8]) -> Option<u32> {
+pub(crate) fn digits(bytes: &[u8]) -> Option<u32> {
     bytes.iter().try_fold(0u32, |number, byte| {
         let (high, low) = (u32::from(byte >> 4), u32::from(byte & 0x0f));
         (high < 10 && low < 10).then(|| number * 100 + high * 10 + low)
     })
 }
 
-fn digit_bytes(number: u32) -> [u8; 4] {
+pub(crate) fn digit_bytes(number: u32) -> [u8; 4] {
     let two = |n: u32| (((n / 10 % 10) << 4) | (n % 10)) as u8;
     [
         two(number / 1_000_000),
@@ -212,16 +216,16 @@ fn digit_bytes(number: u32) -> [u8; 4] {
 }
 
 /// The number of a code as the radio keeps it: its three digits count in eights.
-fn code_number(code: u16) -> u16 {
+pub(crate) fn code_number(code: u16) -> u16 {
     code / 100 * 64 + code / 10 % 10 * 8 + code % 10
 }
 
-fn code(number: u16, is_turned: bool) -> Tone {
+pub(crate) fn code(number: u16, is_turned: bool) -> Tone {
     let code = number / 64 * 100 + number / 8 % 8 * 10 + number % 8;
     Tone::Dcs(code, is_turned)
 }
 
-fn tone(count: u8) -> Tone {
+pub(crate) fn tone(count: u8) -> Tone {
     match count {
         0 => Tone::Ctcss(LOWEST),
         OWN_TONE => Tone::Ctcss(885),
@@ -229,13 +233,13 @@ fn tone(count: u8) -> Tone {
     }
 }
 
-fn tone_count(tone: u16) -> u8 {
+pub(crate) fn tone_count(tone: u16) -> u8 {
     let place = TONES.iter().position(|t| *t == tone);
     place.map_or(0, |p| p as u8 + 1)
 }
 
 /// In steps of 100 Hz. Half a step more is meant where the last digit shows that one was cut off.
-fn frequency(steps: u32) -> u32 {
+pub(crate) fn frequency(steps: u32) -> u32 {
     let half = if matches!(steps % 10, 2 | 7) { 50 } else { 0 };
     steps * 100 + half
 }
