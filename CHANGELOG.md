@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.93.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.92.0...v0.93.0) (2026-12-29)
+
+
+### Features
+
+* **handheld:** program the Quansheng TK11 ([0e75736](https://github.com/perfect-sdr/perfect-sdr/commit/0e75736f52d399aeb28eb0b4311f16e47d7456f5))
+
 ## [0.92.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.91.0...v0.92.0) (2026-12-29)
 
 
