@@ -2586,11 +2586,16 @@ fn serve_words(mut stream: TcpStream, state: &Mutex<State>, words: &Words) -> st
                 answer.push(program::sum(&answer));
                 stream.write_all(&answer)?;
             }
-            Some(_) if first == words.counted.map_or(b'W', |c| c.1) && words.always > 0 => {
+            Some(_)
+                if words.always > 0
+                    && (first == words.counted.map_or(b'W', |c| c.1)
+                        || words.parts.iter().any(|part| part.1 == first)) =>
+            {
                 let head = take(2, &mut stream)?;
                 let at = usize::from(head[0]) << 8 | usize::from(head[1]);
+                let part = words.parts.iter().find(|part| part.1 == first);
                 let at = match words.counted {
-                    Some(_) => at * words.always,
+                    Some(_) => part.map_or(0, |part| part.0) + at * words.always,
                     None => at - words.shift,
                 };
                 let row = take(words.always, &mut stream)?;

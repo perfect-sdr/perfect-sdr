@@ -74,6 +74,8 @@ pub(crate) struct Words {
     /// If set, an address counts pieces. What is read begins at this number, what is written at 0 and with this
     /// letter.
     pub counted: Option<(usize, u8)>,
+    /// Where the parts begin that can be written, each with its own letter and its pieces counted from 0.
+    pub parts: &'static [(usize, u8)],
     /// Whether its first word must come letter by letter, with a pause after each.
     pub spells: bool,
     /// Whether it gives and takes whole pages of 256 bytes by their number, with their sum behind them, and
@@ -141,6 +143,7 @@ pub(crate) const USUAL: Words = Words {
     shift: 0,
     stutters: false,
     counted: None,
+    parts: &[],
     spells: false,
     pages: false,
     urges: false,
@@ -233,10 +236,18 @@ impl Talk {
         })
     }
 
+    /// Where the part begins in which an address is, and the letter that writes there.
+    fn part(&self, address: usize) -> (usize, u8) {
+        let letter = self.words.counted.map_or(b'W', |counted| counted.1);
+        let parts = self.words.parts.iter().rev();
+        let part = parts.copied().find(|part| part.0 <= address);
+        part.unwrap_or((0, letter))
+    }
+
     /// An address as the radio wants to hear it.
     fn place(&self, address: usize, is_written: bool) -> [u8; 2] {
         let place = match self.words.counted {
-            Some(_) if is_written => address / self.words.always,
+            Some(_) if is_written => (address - self.part(address).0) / self.words.always,
             Some((first, _)) => address / self.words.always + first,
             None => address + self.words.shift,
         };
@@ -461,7 +472,7 @@ impl Radio for Talk {
             return Ok(());
         }
         let [high, low] = self.place(address, true);
-        let letter = self.words.counted.map_or(b'W', |counted| counted.1);
+        let letter = self.part(address).1;
         let mut message = [&[letter, high, low, row.len() as u8], row].concat();
         if self.words.always > 0 {
             message.remove(3);

@@ -321,6 +321,7 @@ const PROGRAMMED: &[(Family, &[&str])] = &[
     (Family::Uv50x3, &["BTECH UV-50X3"]),
     (Family::Rt98, &["Retevis RT98", "AnyTone AT-779UV"]),
     (Family::Ha1uv, &["Retevis HA1UV"]),
+    (Family::Rt880g, &["Radtel RT-880G"]),
     (Family::Uvl15w, &["TYT UVL-15W"]),
     (Family::Ha2, &["Retevis HA2", "Ailunce HA2"]),
     (
@@ -1046,6 +1047,7 @@ const MODELS: &[(Look, &[&str])] = &[
             "Radtel RT-730",
             "Radtel RT-880",
             "Radtel RT-890",
+            "Radtel RT-880G",
             "Ruyage UV58 Plus",
             "Iradio UV-5118 Plus",
             "Radtel RT-4D",

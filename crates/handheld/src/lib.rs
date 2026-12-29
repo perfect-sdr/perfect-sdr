@@ -106,6 +106,7 @@ mod rh5pro;
 mod rt1;
 mod rt21;
 mod rt87;
+mod rt880g;
 mod rt98;
 mod settings;
 mod t18;
