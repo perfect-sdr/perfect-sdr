@@ -570,8 +570,7 @@ impl Station {
 
     fn address_box(&self, wrong: bool, cx: &mut Context<Self>) -> impl IntoElement {
         let editing = self.editing == Some(NEW);
-        let text = self.text(NEW).to_string();
-        let blank = text.is_empty() && !editing;
+        let blank = self.text(NEW).is_empty() && !editing;
         let edge = match (wrong, editing) {
             (true, _) => hue().transmit_text,
             (_, true) => hue().text_strong,
@@ -593,19 +592,14 @@ impl Station {
             .valued(crate::words::raw(self.text(NEW)))
             .children(editing.then(|| self.typed_place(NEW)))
             .child(dim("Address").text_size(px(13.0)))
-            .child(
-                row()
-                    .h(px(26.0))
-                    .text_size(px(19.0))
-                    .overflow_hidden()
-                    .child(match blank {
-                        true => div()
-                            .text_color(rgb(hue().text_faint))
-                            .child("192.168.1.20"),
-                        false => div().text_color(rgb(hue().text_strong)).child(text),
-                    })
-                    .child(self.caret(editing, 21.0)),
-            )
+            .child(row().h(px(26.0)).text_size(px(19.0)).map(|d| {
+                match blank {
+                    true => d.text_color(rgb(hue().text_faint)).child("192.168.1.20"),
+                    false => d
+                        .text_color(rgb(hue().text_strong))
+                        .child(self.typed_text(NEW, cx)),
+                }
+            }))
             .on_click(Self::act(cx, |s| s.edit(NEW)))
     }
 

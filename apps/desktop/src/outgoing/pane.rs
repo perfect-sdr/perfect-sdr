@@ -23,8 +23,6 @@ const LINES: f32 = 3.0;
 const SHOWN: usize = 600;
 /// Contacts below the text.
 const LAST: usize = 4;
-/// The caret, which is there in every font.
-const CARET: &str = "|";
 
 /// The keys as they stand on the buttons.
 const ENTER: &str = "Enter";
@@ -137,22 +135,10 @@ impl Station {
                 };
                 marks.push((0..sent.len(), out));
             }
-            if editing {
-                // It blinks without moving the text.
-                let is_seen = (self.ticks / 22).is_multiple_of(2);
-                let color = if is_seen {
-                    hue().text_strong
-                } else {
-                    hue().input
-                };
-                let caret = HighlightStyle {
-                    color: Some(rgb(color).into()),
-                    ..Default::default()
-                };
-                marks.push((all.len()..all.len() + CARET.len(), caret));
-                all.push_str(CARET);
-            }
-            div().child(StyledText::new(SharedString::from(all)).with_highlights(marks))
+            let start = all.len() - typed.len();
+            marks.extend(self.chosen_look(TEXT, start));
+            let text = StyledText::new(SharedString::from(all)).with_highlights(marks);
+            self.typed_lines(TEXT, start, text, cx)
         };
         div()
             .id(TEXT)

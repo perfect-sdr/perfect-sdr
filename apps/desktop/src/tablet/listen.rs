@@ -110,7 +110,9 @@ impl Station {
             .gap(px(9.0))
             .child(square(radio.color(), 11.0).rounded(px(2.0)))
             .child(headline(format!("Receiver {}", self.selected() + 1)))
-            .children(self.info("Frequency", cx));
+            .children(self.info("Frequency", cx))
+            .child(div().flex_1())
+            .child(self.copy_dial(cx));
         let digits = self.large_digits(width - 30.0, cx);
         let volume = row()
             .flex_none()

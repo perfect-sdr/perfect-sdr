@@ -750,8 +750,7 @@ impl Station {
             // The first line goes on where the person is.
             let mut lines = text.lines();
             let first = lines.next().unwrap_or_default();
-            let whole = format!("{}{first}", self.text(LINE));
-            self.texts.insert(LINE, whole);
+            self.put(LINE, first);
             for line in lines {
                 self.add_step(line);
             }

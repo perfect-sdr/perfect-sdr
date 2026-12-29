@@ -145,10 +145,11 @@ impl Station {
 
     fn typed(&self) -> &str {
         match self.editing {
-            _ if self.search.is_open() => self.search.typed(),
+            _ if self.search.is_open() => {
+                &self.search.typed()[..self.chosen_text(crate::search::LINE).end]
+            }
             // Where the caret is, the text ends for the keyboard.
-            Some(crate::macros::WORDS) => self.before_macro_caret(),
-            Some(field) => self.text(field),
+            Some(field) => &self.text(field)[..self.chosen_text(field).end],
             None => "",
         }
     }
@@ -269,7 +270,7 @@ fn follow(station: Entity<Station>, window: &mut Window) {
     });
 }
 
-/// The app has no selection: the caret is always behind the last letter.
+/// For the keyboard the text ends where the caret is.
 impl EntityInputHandler for Station {
     fn text_for_range(
         &mut self,

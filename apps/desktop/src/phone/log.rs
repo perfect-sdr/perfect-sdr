@@ -176,11 +176,9 @@ impl Station {
             .children(editing.then(|| self.typed_place("Search")))
             .child(icon("zoom", 17.0, hue().text_dim))
             .child(match blank {
-                true => dim("Search call, name, grid"),
-                false => div().child(typed.clone()),
+                true => dim("Search call, name, grid").flex_1().into_any_element(),
+                false => self.typed_text("Search", cx),
             })
-            .child(self.caret(editing, 18.0).ml(px(-7.0)))
-            .child(div().flex_1())
             .when(!typed.is_empty(), |d| {
                 d.child(
                     close("clear search")
@@ -424,13 +422,10 @@ impl Station {
             .child(
                 row()
                     .h(px(34.0))
-                    .overflow_hidden()
-                    .child(
-                        bold(self.text("Call").to_string())
-                            .text_size(px(26.0))
-                            .line_height(px(34.0)),
-                    )
-                    .child(self.caret(editing, 26.0)),
+                    .font_weight(BOLD)
+                    .text_size(px(26.0))
+                    .line_height(px(34.0))
+                    .child(self.typed_text("Call", cx)),
             )
             .on_click(Self::act(cx, |s| s.edit("Call")));
         let mut content = vec![call.into_any_element()];

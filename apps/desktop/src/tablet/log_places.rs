@@ -153,7 +153,12 @@ impl Station {
             .text_color(rgb(hue().text_strong));
         let caret = || self.quick_caret(TYPED, 26.0);
         let large = match hz {
-            _ if editing && !typed.is_empty() => large.child(typed).child(caret()),
+            _ if editing && !typed.is_empty() => {
+                // As wide as the letters, so that the unit stays beside them.
+                let wide = (typed.chars().count() + 1) as f32 * letters(31.0) * 0.62;
+                let field = row().h_full().w(px(wide)).max_w(px(190.0));
+                large.child(field.child(self.typed_text(TYPED, cx)))
+            }
             Some(hz) => {
                 let hz = format!("{hz:07.0}");
                 let (mhz, rest) = hz.split_at(hz.len() - 6);

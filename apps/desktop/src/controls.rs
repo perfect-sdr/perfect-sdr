@@ -219,6 +219,7 @@ impl Station {
             .child(dim(radio.name()).min_w_0().truncate())
             .children(self.info("Frequency", cx))
             .child(div().flex_1())
+            .child(self.copy_dial(cx))
             .children(self.out_button(Module::Controls, cx))
             .children(self.inside.is_none().then(|| {
                 close("close controls")

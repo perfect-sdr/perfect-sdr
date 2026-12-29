@@ -230,6 +230,7 @@ impl Station {
                     )
                     .children(self.info("Frequency", cx))
                     .child(div().flex_1())
+                    .child(self.copy_dial(cx))
                     .child(self.sheet_button("step", Sheet::Tune, step, cx))
                     .children(self.out_button(Module::Controls, cx)),
             )

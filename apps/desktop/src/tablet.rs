@@ -1177,7 +1177,6 @@ impl Station {
             false => raw(self.text(name)).to_string(),
         };
         let blank = text.is_empty() && !editing;
-        let caret = editing && (self.ticks / 22).is_multiple_of(2);
         column()
             .id(name)
             .relative()
@@ -1206,25 +1205,13 @@ impl Station {
             .child(
                 row()
                     .h(px(tight(23.0)))
-                    .overflow_hidden()
                     .whitespace_nowrap()
                     .text_size(px(normal() + 2.0))
                     .text_color(rgb(hue().text_strong))
-                    // While one types, the end of a long text is in sight.
-                    .when(editing, |d| d.justify_end())
-                    .child(
-                        row()
-                            .min_w_full()
-                            .when(editing, |d| d.flex_none())
-                            .child(if blank { dim(empty) } else { div().child(text) })
-                            .child(
-                                div()
-                                    .flex_none()
-                                    .w(px(2.0))
-                                    .h(px(tight(19.0)))
-                                    .when(caret, |d| d.bg(rgb(hue().text_strong))),
-                            ),
-                    ),
+                    .map(|d| match blank {
+                        true => d.overflow_hidden().child(dim(empty)),
+                        false => d.child(self.typed_text(name, cx)),
+                    }),
             )
             .on_click(Self::act(cx, move |s| s.edit(name)))
     }

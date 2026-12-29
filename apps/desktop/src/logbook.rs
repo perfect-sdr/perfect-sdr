@@ -49,8 +49,6 @@ impl Station {
             _ => raw(self.text(name)).to_string(),
         };
         let blank = text.is_empty() && !editing;
-        // The caret blinks twice in a bit more than two seconds.
-        let caret = editing && (self.ticks / 22).is_multiple_of(2);
         row()
             .id(name)
             .w_full()
@@ -71,27 +69,10 @@ impl Station {
             .valued(text.clone())
             // Outside of what is cut off at the edges, so that it finds what the list around the field shows.
             .children(editing.then(|| self.typed_place(name)))
-            .child(
-                row()
-                    .size_full()
-                    .overflow_hidden()
-                    .whitespace_nowrap()
-                    // While one types, the end of a long text is in sight.
-                    .when(editing, |d| d.justify_end())
-                    .child(
-                        row()
-                            .min_w_full()
-                            .when(editing, |d| d.flex_none())
-                            .child(if blank { dim(empty) } else { div().child(text) })
-                            .child(
-                                div()
-                                    .flex_none()
-                                    .w(px(1.0))
-                                    .h(px(15.0))
-                                    .when(caret, |d| d.bg(rgb(hue().text_strong))),
-                            ),
-                    ),
-            )
+            .child(row().size_full().whitespace_nowrap().map(|d| match blank {
+                true => d.overflow_hidden().child(dim(empty)),
+                false => d.child(self.typed_text(name, cx)),
+            }))
             .on_click(Self::act(cx, move |s| s.edit(name)))
     }
 

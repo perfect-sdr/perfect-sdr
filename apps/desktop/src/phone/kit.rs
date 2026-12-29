@@ -519,30 +519,21 @@ impl Station {
                 row()
                     .flex_1()
                     .min_w_0()
-                    .overflow_hidden()
+                    .h_full()
                     .whitespace_nowrap()
                     .justify_end()
                     .text_size(px(16.0))
-                    .child(match blank {
-                        true => div().text_color(rgb(hue().text_faint)).child(empty),
-                        // While one types, the end of a long text is in sight.
-                        false if editing => div().flex_none().child(text),
-                        false => div().min_w_0().truncate().child(text),
-                    })
-                    .child(self.caret(editing, 18.0)),
+                    .map(|d| match blank {
+                        true => d
+                            .overflow_hidden()
+                            .child(div().text_color(rgb(hue().text_faint)).child(empty)),
+                        false if editing => d.child(self.typed_right(name, cx)),
+                        false => d
+                            .overflow_hidden()
+                            .child(div().min_w_0().truncate().child(text)),
+                    }),
             )
             .on_click(Self::act(cx, move |s| s.edit(name)))
-    }
-
-    /// The caret behind a text. It blinks twice in a bit more than two seconds.
-    pub fn caret(&self, editing: bool, height: f32) -> Div {
-        let shown = editing && (self.ticks / 22).is_multiple_of(2);
-        div()
-            .flex_none()
-            .ml(px(1.0))
-            .w(px(1.5))
-            .h(px(height))
-            .when(shown, |d| d.bg(rgb(hue().text_strong)))
     }
 
     /// Lies over the lower part of the screen, so that what it changes stays in sight.

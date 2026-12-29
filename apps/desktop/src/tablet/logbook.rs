@@ -95,8 +95,7 @@ impl Station {
 
     pub(super) fn log_search(&self, narrow: bool, cx: &mut Context<Self>) -> Stateful<Div> {
         let editing = self.editing == Some("Search");
-        let typed = self.text("Search").to_string();
-        let caret = editing && (self.ticks / 22).is_multiple_of(2);
+        let is_empty = self.text("Search").is_empty();
         let empty = if narrow {
             "Search"
         } else {
@@ -123,20 +122,11 @@ impl Station {
             .valued(crate::words::raw(self.text("Search")))
             .children(editing.then(|| self.typed_place("Search")))
             .child(icon("zoom", wide(19.0), hue().text_dim))
-            .child(match typed.is_empty() && !editing {
-                true => dim(empty),
-                false => div().child(typed.clone()),
+            .child(match is_empty && !editing {
+                true => dim(empty).flex_1().into_any_element(),
+                false => self.typed_text("Search", cx),
             })
-            .child(
-                div()
-                    .flex_none()
-                    .w(px(2.0))
-                    .h(px(tight(19.0)))
-                    .ml(px(tight(-6.0)))
-                    .when(caret, |d| d.bg(rgb(hue().text_strong))),
-            )
-            .child(div().flex_1())
-            .when(!typed.is_empty(), |d| {
+            .when(!is_empty, |d| {
                 d.child(close("clear search").on_click(Self::act(cx, |s| {
                     s.texts.insert("Search", String::new());
                 })))
@@ -885,7 +875,6 @@ impl Station {
         let changing = self.changing.is_some();
         let there = self.form_fields();
         let editing = self.editing == Some("Call");
-        let caret = editing && (self.ticks / 22).is_multiple_of(2);
         let head = row()
             .flex_none()
             .gap(px(tight(8.0)))
@@ -947,19 +936,11 @@ impl Station {
             .child(
                 row()
                     .h(px(tight(34.0)))
-                    .overflow_hidden()
-                    .child(
-                        bold(self.text("Call").to_string())
-                            .text_size(px(letters(27.0)))
-                            .line_height(px(wide(34.0)))
-                            .text_color(rgb(hue().text_strong)),
-                    )
-                    .child(
-                        div()
-                            .w(px(2.0))
-                            .h(px(tight(27.0)))
-                            .when(caret, |d| d.bg(rgb(hue().text_strong))),
-                    ),
+                    .font_weight(BOLD)
+                    .text_size(px(letters(27.0)))
+                    .line_height(px(wide(34.0)))
+                    .text_color(rgb(hue().text_strong))
+                    .child(self.typed_text("Call", cx)),
             )
             .on_click(Self::act(cx, |s| s.edit("Call")));
         let given = |label: &'static str, value: String| {

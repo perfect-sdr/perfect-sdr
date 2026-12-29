@@ -39,6 +39,9 @@ use crate::station::*;
 use crate::theme::*;
 use crate::words::{prelude::*, t};
 
+/// What is looked for, among the fields one types in.
+pub const LINE: &str = "Look for a function";
+
 /// The keys that open it, as they are called on this system.
 pub const KEYS: &str = if cfg!(target_os = "macos") {
     "Cmd K"
@@ -227,6 +230,10 @@ impl Search {
     /// What is looked for.
     pub fn typed(&self) -> &str {
         &self.text
+    }
+
+    pub fn text_mut(&mut self) -> &mut String {
+        &mut self.text
     }
 
     fn look(&mut self) {
@@ -1459,6 +1466,13 @@ impl Station {
     /// A key while the search is open.
     pub fn search_key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
         let key = &event.keystroke;
+        let before = self.search.text.clone();
+        if self.caret_key(LINE, key, cx) {
+            if self.search.text != before {
+                self.search.look();
+            }
+            return;
+        }
         let search = &mut self.search;
         if key.modifiers.secondary(cx) {
             match key.key.as_str() {
@@ -1466,10 +1480,9 @@ impl Station {
                 "v" => {
                     let pasted = crate::station::copied(cx);
                     let pasted = pasted.unwrap_or_default();
-                    search
-                        .text
-                        .extend(pasted.chars().filter(|c| !c.is_control()));
-                    search.look();
+                    let pasted: String = pasted.chars().filter(|c| !c.is_control()).collect();
+                    self.put(LINE, &pasted);
+                    self.search.look();
                 }
                 _ => {}
             }
@@ -1483,16 +1496,12 @@ impl Station {
             "up" => search.choose(if row == 0 { last } else { row - 1 }),
             "pagedown" => search.choose(row + search.rows),
             "pageup" => search.choose(row.saturating_sub(search.rows)),
-            "backspace" => {
-                search.text.pop();
-                search.look();
-            }
             _ => {
                 let typed = key.key_char.as_deref().unwrap_or("");
                 let typed: String = typed.chars().filter(|c| !c.is_control()).collect();
                 if !typed.is_empty() {
-                    search.text.push_str(&typed);
-                    search.look();
+                    self.put(LINE, &typed);
+                    self.search.look();
                 }
             }
         }
@@ -1535,25 +1544,19 @@ impl Station {
         };
         self.search.rows = rows;
         let search = self.search.open.then_some(&self.search)?;
-        let caret = (self.ticks / 22).is_multiple_of(2);
         let text = row()
+            .relative()
             .h(px(40.0))
             .px(px(14.0))
             .text_size(px(16.0))
             .line_height(px(22.0))
             .whitespace_nowrap()
             .overflow_hidden()
-            .child(search.text.clone())
-            .child(
-                div()
-                    .flex_none()
-                    .w(px(1.0))
-                    .h(px(20.0))
-                    .when(caret, |d| d.bg(rgb(hue().text_strong))),
-            )
             .when(search.text.is_empty(), |d| {
-                d.child(dim("Function, setting or frequency").pl(px(3.0)))
-            });
+                let hint = dim("Function, setting or frequency");
+                d.child(hint.absolute().left(px(18.0)))
+            })
+            .child(self.typed_text(LINE, cx));
 
         let lines = search.hits.iter().enumerate().skip(search.top).take(rows);
         let lines: Vec<_> = lines

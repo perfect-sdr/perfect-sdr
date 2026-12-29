@@ -1496,6 +1496,8 @@
 "Contour" = "Kontur"
 "Contour frequency" = "Konturfrequenz"
 "Copy all" = "Alles kopieren"
+"Copy the frequency" = "Frequenz kopieren"
+"What was copied is no frequency" = "Das Kopierte ist keine Frequenz"
 "Copy the code" = "Code kopieren"
 "Copy the memory to the VFO" = "Speicher in den VFO kopieren"
 "Cross" = "Gekreuzt"

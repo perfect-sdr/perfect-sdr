@@ -16,7 +16,6 @@ pub mod run;
 mod set;
 mod shipped;
 
-use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -154,16 +153,12 @@ pub struct Macros {
     /// The macro that is chosen in the window.
     selected: usize,
     draft: Option<Draft>,
-    /// Where the next letter goes in [`WORDS`], in bytes.
-    caret: usize,
     /// What was deleted last, and where it stood.
     gone: Option<(usize, Macro)>,
     /// The part of the fields that is shown.
     part: usize,
     /// The other sets are shown, to take something from them.
     takes: bool,
-    /// Where the letters are, to find the one that was clicked.
-    letters: Rc<RefCell<Option<gpui::TextLayout>>>,
     run: Option<run::Run>,
     again: Option<run::Again>,
     opening: Opening,

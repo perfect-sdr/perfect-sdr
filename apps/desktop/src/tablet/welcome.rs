@@ -309,7 +309,6 @@ impl Station {
         let editing = self.editing == Some(name);
         let text = self.text(name).to_string();
         let blank = text.is_empty() && !editing;
-        let caret = editing && (self.ticks / 22).is_multiple_of(2);
         let edge = match editing {
             true => hue().text_strong,
             false => hue().input_line,
@@ -336,25 +335,19 @@ impl Station {
                     .child(
                         row()
                             .size_full()
-                            .overflow_hidden()
                             .whitespace_nowrap()
                             .text_size(px(size))
                             .line_height(px((size * 1.3).round()))
-                            .child(match blank {
-                                true => div().text_color(rgb(hue().text_faint)).silent(empty),
-                                false => div()
+                            .map(|d| match blank {
+                                true => d
+                                    .overflow_hidden()
+                                    .text_color(rgb(hue().text_faint))
+                                    .silent(empty),
+                                false => d
                                     .text_color(rgb(hue().text_strong))
                                     .when(size > 24.0, |d| d.font_weight(BOLD))
-                                    .silent(text),
-                            })
-                            .child(
-                                div()
-                                    .flex_none()
-                                    .ml(px(1.0))
-                                    .w(px(1.5))
-                                    .h(px(size * 1.1))
-                                    .when(caret, |d| d.bg(rgb(hue().text_strong))),
-                            ),
+                                    .child(self.typed_text(name, cx)),
+                            }),
                     )
                     .on_click(Self::act(cx, move |s| s.edit(name))),
             )

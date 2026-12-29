@@ -100,7 +100,6 @@ impl Station {
     ) -> Div {
         let editing = self.editing == Some(name);
         let typed = crate::words::raw(self.text(name));
-        let caret = editing && (self.ticks / 22).is_multiple_of(2);
         let blank = typed.is_empty() && !editing;
         let field = row()
             .id(name)
@@ -126,17 +125,9 @@ impl Station {
             .children(editing.then(|| self.typed_place(name)))
             .child(icon("zoom", wide(19.0), hue().text_dim))
             .child(match blank {
-                true => dim(words),
-                false => div().child(typed),
+                true => dim(words).into_any_element(),
+                false => self.typed_text(name, cx),
             })
-            .child(
-                div()
-                    .flex_none()
-                    .w(px(2.0))
-                    .h(px(tight(19.0)))
-                    .ml(px(tight(-6.0)))
-                    .when(caret, |d| d.bg(rgb(hue().text_strong))),
-            )
             .on_click(Self::act(cx, move |s| s.edit(name)));
         row()
             .flex_none()

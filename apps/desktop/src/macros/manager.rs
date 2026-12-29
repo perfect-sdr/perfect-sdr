@@ -2,10 +2,7 @@
 
 //! The window in which macros and their sets are changed.
 
-use gpui::{
-    Context, Div, HighlightStyle, Hsla, Keystroke, MouseButton, MouseDownEvent, SharedString,
-    Stateful, StyledText, div, px, rgb,
-};
+use gpui::{Context, Div, Keystroke, SharedString, Stateful, StyledText, div, px, rgb};
 
 use super::fields::{FIELDS, Kind};
 use super::set::{MOST, Macro, Set};
@@ -65,15 +62,6 @@ fn part(head: impl gpui::IntoElement + 'static) -> Div {
 
 fn line() -> Div {
     div().flex().flex_none().flex_wrap().gap(px(6.0))
-}
-
-/// The nearest place at or before this one that does not cut a letter.
-fn whole(text: &str, place: usize) -> usize {
-    let mut place = place.min(text.len());
-    while !text.is_char_boundary(place) {
-        place -= 1;
-    }
-    place
 }
 
 /// Whether the caret stands in a block of commands.
@@ -377,24 +365,7 @@ impl Station {
     fn macro_area(&self, cx: &mut Context<Self>) -> Stateful<Div> {
         let is_editing = self.editing == Some(WORDS);
         let text = self.text(WORDS);
-        let caret = whole(text, self.macros.caret);
-        let shown = match is_editing {
-            true => format!("{}|{}", &text[..caret], &text[caret..]),
-            false => text.to_string(),
-        };
-        // It keeps its place while it blinks, so that the letters behind it do not jump.
-        let color = match (self.ticks / 22).is_multiple_of(2) {
-            true => hue().text_strong,
-            false => hue().input,
-        };
-        let mark = HighlightStyle {
-            color: Some(Hsla::from(rgb(color))),
-            ..Default::default()
-        };
-        let marks = is_editing.then_some((caret..caret + 1, mark));
-        let styled = StyledText::new(shown).with_highlights(marks);
-        let layout = styled.layout().clone();
-        *self.macros.letters.borrow_mut() = Some(layout.clone());
+        let styled = StyledText::new(text.to_string()).with_highlights(self.chosen_look(WORDS, 0));
         let blank = text.is_empty() && !is_editing;
         div()
             .id(WORDS)
@@ -417,25 +388,8 @@ impl Station {
             .children(is_editing.then(|| self.typed_place(WORDS)))
             .child(match blank {
                 true => dim("What is sent. Press a field below to insert it").into_any_element(),
-                false => styled.into_any_element(),
+                false => self.typed_lines(WORDS, 0, styled, cx).into_any_element(),
             })
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(move |s, event: &MouseDownEvent, _, cx| {
-                    let place = match blank {
-                        true => 0,
-                        false => match layout.index_for_position(event.position) {
-                            Ok(place) | Err(place) => place,
-                        },
-                    };
-                    // The caret itself was one of the letters.
-                    let after = is_editing && place > caret;
-                    s.macros.caret = place - usize::from(after);
-                    s.edit(WORDS);
-                    cx.stop_propagation();
-                    cx.notify();
-                }),
-            )
             .on_click(cx.listener(|s, _: &gpui::ClickEvent, _, cx| {
                 s.edit(WORDS);
                 cx.notify();
@@ -519,7 +473,7 @@ impl Station {
 
     fn insert_order(&mut self, order: &str) {
         let text = self.text(WORDS);
-        match is_in_block(text, whole(text, self.macros.caret)) {
+        match is_in_block(text, self.chosen_text(WORDS).end) {
             true => self.insert_into_macro(&format!("{order}\n")),
             false => self.insert_into_macro(&format!("{{{{radio\n{order}\n}}}}\n")),
         }
@@ -530,72 +484,24 @@ impl Station {
         if self.macros.draft.is_none() {
             self.new_macro();
         }
-        let caret = whole(self.text(WORDS), self.macros.caret);
-        self.texts.entry(WORDS).or_default().insert_str(caret, text);
-        self.macros.caret = caret + text.len();
+        self.put(WORDS, text);
+        self.carets.place(WORDS);
         self.edit(WORDS);
     }
 
-    /// What stands before the caret, for a keyboard on the screen.
-    pub fn before_macro_caret(&self) -> &str {
-        let text = self.text(WORDS);
-        &text[..whole(text, self.macros.caret)]
-    }
-
-    /// The place one line above or below, as the lines are shown.
-    fn caret_beside(&self, caret: usize, is_down: bool) -> Option<usize> {
-        let layout = self.macros.letters.borrow().clone()?;
-        let text = self.text(WORDS);
-        let mut at = layout.position_for_index(caret)?;
-        let step = layout.line_height();
-        at.y += step / 2.0 + if is_down { step } else { -step };
-        let (Ok(place) | Err(place)) = layout.index_for_position(at);
-        Some(whole(text, place - usize::from(place > caret)))
-    }
-
-    /// A key while the text of a macro is written.
+    /// A key while the text of a macro is written, beside those that all fields have.
     pub fn macro_key(&mut self, key: &Keystroke, pasted: Option<String>, is_command: bool) {
-        let mut caret = whole(self.text(WORDS), self.macros.caret);
-        let text = self.text(WORDS).to_string();
-        let before = text[..caret].chars().next_back().map_or(0, char::len_utf8);
-        let after = text[caret..].chars().next().map_or(0, char::len_utf8);
-        let mut typed = pasted.map(|p| p.replace("\r\n", "\n"));
-        if !is_command {
-            match key.key.as_str() {
-                "escape" | "tab" => self.editing = None,
-                "left" => caret -= before,
-                "right" => caret += after,
-                "up" | "down" => {
-                    let place = self.caret_beside(caret, key.key == "down");
-                    caret = place.unwrap_or(caret);
-                }
-                "home" => caret = text[..caret].rfind('\n').map_or(0, |p| p + 1),
-                "end" => caret += text[caret..].find('\n').unwrap_or(text.len() - caret),
-                "enter" => typed = Some("\n".into()),
-                "backspace" | "delete" => {
-                    let range = match key.key.as_str() {
-                        "backspace" => caret - before..caret,
-                        _ => caret..caret + after,
-                    };
-                    caret = range.start;
-                    self.texts
-                        .entry(WORDS)
-                        .or_default()
-                        .replace_range(range, "");
-                }
-                _ => typed = key.key_char.clone(),
-            }
+        let typed = match key.key.as_str() {
+            _ if is_command => pasted.map(|p| p.replace("\r\n", "\n")),
+            "escape" | "tab" => return self.editing = None,
+            "enter" => Some("\n".into()),
+            _ => key.key_char.clone(),
+        };
+        let good = |c: &char| *c == '\n' || !c.is_control();
+        let typed: String = typed.iter().flat_map(|t| t.chars()).filter(good).collect();
+        if !typed.is_empty() {
+            self.put(WORDS, &typed);
         }
-        if let Some(typed) = typed {
-            let good = |c: &char| *c == '\n' || !c.is_control();
-            let typed: String = typed.chars().filter(good).collect();
-            self.texts
-                .entry(WORDS)
-                .or_default()
-                .insert_str(caret, &typed);
-            caret += typed.len();
-        }
-        self.macros.caret = caret;
     }
 
     // What is done with them
@@ -610,7 +516,7 @@ impl Station {
         ] {
             self.texts.insert(field, text.clone());
         }
-        self.macros.caret = one.text.len();
+        self.carets.forget(WORDS);
         self.macros.draft = Some(Draft { place, one });
         self.editing = None;
     }
@@ -862,13 +768,6 @@ impl Station {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_caret_never_cuts_a_letter() {
-        assert_eq!(whole("aß", 2), 1);
-        assert_eq!(whole("aß", 9), 3);
-        assert_eq!(whole("", 1), 0);
-    }
 
     #[test]
     fn a_command_goes_into_the_block_around_it() {

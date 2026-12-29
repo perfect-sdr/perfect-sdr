@@ -64,6 +64,7 @@ mod sync;
 mod tools;
 mod transceiver;
 mod turn_to;
+mod typing;
 mod waterfall;
 mod weather;
 mod welcome;

@@ -259,10 +259,7 @@ impl Station {
             .min_h(px(if low { 0.0 } else { sized(350.0, 290.0) }))
             .child(head)
             .child(self.log_place(cx))
-            .child(
-                self.quick_box("Callsign you hear", 23.0, 20, cx)
-                    .flex_none(),
-            )
+            .child(self.quick_box("Callsign you hear", 23.0, cx).flex_none())
             .children(self.here_chip(cx))
             .children(self.log_understood(cx))
             .children(self.typed_turn_row(cx))
@@ -275,14 +272,15 @@ impl Station {
         let place = self.quick_place().ok();
         let editing = self.editing == Some(TYPED);
         let typed = self.text(TYPED).to_string();
+        let is_typed = editing && !typed.is_empty();
         let hz = match &place {
-            _ if editing && !typed.is_empty() => typed,
             Some((hz, _)) => short(*hz),
             None => "Frequency".into(),
         };
         // Light when it does not follow the receiver.
         let by_hand = self.quick_by_hand();
-        let digits = chip(TYPED, "", by_hand)
+        // While it is typed it looks like a field, so that the chosen part can be seen.
+        let digits = chip(TYPED, "", by_hand && !editing)
             .rounded_r_none()
             .pr(px(4.0))
             .when(editing, |d| {
@@ -293,8 +291,18 @@ impl Station {
                     .border_1()
                     .border_color(rgb(hue().text_strong))
             })
-            .child(hz)
-            .when(editing, |d| d.child(self.quick_caret(TYPED, 16.0)))
+            .map(|d| match is_typed {
+                true => d.child(
+                    row()
+                        .w(px(76.0))
+                        .h(px(20.0))
+                        .child(self.typed_text(TYPED, cx)),
+                ),
+                false => d.child(hz),
+            })
+            .when(editing && !is_typed, |d| {
+                d.child(self.quick_caret(TYPED, 16.0))
+            })
             .on_click(Self::act(cx, Self::type_frequency));
         let arrow = chip("log places", DOWN, by_hand)
             .rounded_l_none()

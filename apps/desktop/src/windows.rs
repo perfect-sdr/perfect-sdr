@@ -679,6 +679,7 @@ impl Station {
         self.use_radio_screen();
         self.leave_digit();
         self.lock.touched();
+        self.carets.touched();
         if module.is_none() {
             // Somebody uses it the way it is.
             self.opens_full = false;

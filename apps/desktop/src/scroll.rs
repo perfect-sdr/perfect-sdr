@@ -46,6 +46,14 @@ pub struct Typing {
     done: Cell<Option<(&'static str, Pixels)>>,
 }
 
+#[cfg(test)]
+impl Typing {
+    /// Where the field is that is typed into.
+    pub fn field_place(&self) -> Option<Bounds<Pixels>> {
+        self.place.get().map(|p| p.itself)
+    }
+}
+
 /// How far a list has to move until this line of it is inside, with a bit of space.
 fn into_view(line: (f32, f32), shown: (f32, f32)) -> f32 {
     let height = shown.1 - shown.0;

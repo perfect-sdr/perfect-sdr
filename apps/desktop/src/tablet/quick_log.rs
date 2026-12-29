@@ -79,7 +79,7 @@ fn typed_frequency(text: &str) -> Option<f64> {
 }
 
 /// With at least three digits after the point.
-pub(super) fn short(hz: f64) -> String {
+pub fn short(hz: f64) -> String {
     let text = format!("{:.6}", hz / 1e6);
     let least = text.find('.').map_or(text.len(), |p| p + 4);
     let end = text.trim_end_matches('0').len().max(least);
@@ -237,7 +237,10 @@ impl Station {
         cx: &mut Context<Self>,
     ) {
         let mut typed = paste;
-        if !key.modifiers.secondary(cx) {
+        let is_line_up = field == LINE && key.key == "up";
+        if !is_line_up && self.caret_key(field, key, cx) {
+            // The text may be another one now.
+        } else if !key.modifiers.secondary(cx) {
             match key.key.as_str() {
                 "enter" if field == LINE => return self.quick_add(),
                 "enter" | "tab" if field == TYPED => {
@@ -267,22 +270,22 @@ impl Station {
                 }
                 "escape" if self.text(LINE).is_empty() => self.editing = None,
                 "escape" => self.quick_clear(),
-                "backspace" => _ = self.texts.entry(field).or_default().pop(),
                 _ => typed = key.key_char.clone(),
             }
         }
         if let Some(typed) = typed {
             // Somebody may paste several lines.
             let typed = typed.replace(['\n', '\t'], " ");
-            let text = self.texts.entry(field).or_default();
-            text.extend(typed.chars().filter(|c| !c.is_control()));
+            let typed: String = typed.chars().filter(|c| !c.is_control()).collect();
+            self.put(field, &typed);
             if field == LINE {
-                *text = capital_calls(text);
+                self.rewrite(LINE, capital_calls);
             }
         }
         if field == LINE {
+            let is_empty = self.text(LINE).trim().is_empty();
             let quick = &mut self.tablet.quick;
-            match self.texts[LINE].trim().is_empty() {
+            match is_empty {
                 true => quick.since = None,
                 false => _ = quick.since.get_or_insert_with(now),
             }
@@ -303,6 +306,10 @@ impl Station {
 
     /// Begins with an empty field, so that nothing has to be deleted first.
     pub fn type_frequency(&mut self) {
+        // A click into what is typed already only moves the caret.
+        if self.carets.is_placed(TYPED) {
+            return self.edit(TYPED);
+        }
         let before = (self.text(MHZ).to_string(), self.text(MODE).to_string());
         self.tablet.quick.before = Some(before);
         self.texts.insert(TYPED, String::new());
@@ -620,17 +627,24 @@ impl Station {
         &self,
         empty: &'static str,
         size: f32,
-        fit: usize,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let editing = self.editing == Some(LINE);
         let text = self.text(LINE).to_string();
-        let words = match text.is_empty() && !editing {
-            true => div().text_color(rgb(hue().text_dim)).silent(empty),
-            false => div()
+        let blank = text.is_empty() && !editing;
+        let words = row()
+            .size_full()
+            .whitespace_nowrap()
+            .text_size(px(letters(size)));
+        let words = match blank {
+            true => words
+                .overflow_hidden()
+                .text_color(rgb(hue().text_dim))
+                .silent(empty),
+            false => words
                 .font_weight(BOLD)
-                .silent(raw(&text))
-                .text_color(rgb(hue().text_strong)),
+                .text_color(rgb(hue().text_strong))
+                .child(self.typed_text(LINE, cx)),
         };
         row()
             .id(LINE)
@@ -650,17 +664,7 @@ impl Station {
             .named(empty)
             .valued(raw(&text))
             .children(editing.then(|| self.typed_place(LINE)))
-            .child(
-                row()
-                    .size_full()
-                    .overflow_hidden()
-                    // The end of a long line is where one types.
-                    .when(self.text(LINE).chars().count() > fit, |d| d.justify_end())
-                    .whitespace_nowrap()
-                    .text_size(px(letters(size)))
-                    .child(words.flex_none())
-                    .child(self.quick_caret(LINE, 28.0)),
-            )
+            .child(words)
             .on_click(Self::act(cx, |s| s.edit(LINE)))
     }
 
@@ -670,7 +674,7 @@ impl Station {
             true => "Just type a callsign",
             false => "Touch here and type a callsign",
         };
-        let field = self.quick_box(empty, 27.0, 60, cx).flex_1();
+        let field = self.quick_box(empty, 27.0, cx).flex_1();
         let add = match fixing {
             true => pill("quick add", "Save", MAIN),
             false => pictured("quick add", "plus", "Add", MAIN),

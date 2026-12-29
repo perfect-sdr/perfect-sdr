@@ -1497,6 +1497,8 @@
 "Contour" = "Kontur"
 "Contour frequency" = "Kontur frekansı"
 "Copy all" = "Hepsini kopyala"
+"Copy the frequency" = "Frekansı kopyala"
+"What was copied is no frequency" = "Kopyalanan şey bir frekans değil"
 "Copy the code" = "Kodu kopyala"
 "Copy the memory to the VFO" = "Hafızayı VFO'ya kopyala"
 "Cross" = "Çapraz"

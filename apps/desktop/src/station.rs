@@ -1123,6 +1123,7 @@ pub struct Station {
     pub schedule: Schedule,
     pub scrolled: Scrolled,
     pub typing: Typing,
+    pub carets: crate::caret::Carets,
 
     /// Frequency being typed, in MHz.
     pub entry: String,
@@ -1649,6 +1650,7 @@ impl Station {
             schedule: Schedule::default(),
             scrolled: Scrolled::default(),
             typing: Typing::default(),
+            carets: Default::default(),
             entry: String::new(),
             places: Rc::default(),
             measuring: Measuring::default(),
@@ -3961,6 +3963,10 @@ impl Station {
     // Keyboard
 
     pub fn edit(&mut self, field: &'static str) {
+        // One goes on at the end, unless the mouse just pointed somewhere.
+        if self.editing != Some(field) && !self.carets.is_placed(field) {
+            self.carets.forget(field);
+        }
         self.show_field(field);
         self.editing = Some(field);
         self.wants_keyboard = true;
@@ -3969,6 +3975,9 @@ impl Station {
     pub fn edit_key(&mut self, field: &'static str, event: &KeyDownEvent, cx: &mut Context<Self>) {
         let key = &event.keystroke;
         if field == crate::macros::WORDS {
+            if self.caret_key(field, key, cx) {
+                return;
+            }
             let is_command = key.modifiers.secondary(cx);
             let pasted = (is_command && key.key == "v").then(|| copied(cx)).flatten();
             return self.macro_key(key, pasted, is_command);
@@ -3988,16 +3997,23 @@ impl Station {
             }
         }
         let there = self.form_fields();
-        let text = self.texts.entry(field).or_default();
         let mut typed = None;
-        if key.modifiers.secondary(cx) {
+        if key.key == "backspace"
+            && field == crate::outgoing::TEXT
+            && self.text(field).is_empty()
+            && !key.modifiers.secondary(cx)
+        {
+            self.take_letter_back();
+        } else if self.caret_key(field, key, cx) {
+            // Nothing is typed.
+        } else if key.modifiers.secondary(cx) {
             if key.key == "v" {
                 typed = copied(cx);
             }
         } else {
             match key.key.as_str() {
                 "enter" if key.modifiers.shift && field == crate::outgoing::TEXT => {
-                    text.push('\n');
+                    typed = Some("\n".into());
                 }
                 "enter" => {
                     self.editing = None;
@@ -4091,20 +4107,15 @@ impl Station {
                     return self.next_satellite_field(field, key.modifiers.shift);
                 }
                 "escape" | "tab" => self.editing = None,
-                "backspace" => {
-                    if text.pop().is_none() && field == crate::outgoing::TEXT {
-                        self.take_letter_back();
-                    }
-                }
                 _ => typed = key.key_char.clone(),
             }
         }
         if let Some(typed) = typed {
-            let text = self.texts.entry(field).or_default();
             // What is sent may have several lines.
             let is_long = field == crate::outgoing::TEXT;
             let fits = |c: &char| !c.is_control() || is_long && *c == '\n';
-            text.extend(typed.chars().filter(fits));
+            let typed: String = typed.chars().filter(fits).collect();
+            self.put(field, &typed);
             if matches!(
                 field,
                 "Call"
@@ -4129,7 +4140,7 @@ impl Station {
                     | crate::forecast::GOAL
                     | crate::outgoing::TO
             ) {
-                *text = perfect_sdr_logbook::capitals(text);
+                self.rewrite(field, perfect_sdr_logbook::capitals);
             }
         }
         if cards::TYPED.contains(&field) {
@@ -4203,6 +4214,14 @@ impl Station {
             if self.screen == Screen::Logbook && self.dialog.is_none() && self.log_key(event, cx) {
                 return;
             }
+            let plain = !key.modifiers.shift && !key.modifiers.alt;
+            if plain && self.dialog.is_none() && self.shows_dial() {
+                match key.key.as_str() {
+                    "c" => self.copy_frequency(),
+                    "v" => self.paste_frequency(&copied(cx).unwrap_or_default()),
+                    _ => {}
+                }
+            }
             return;
         }
         if key.key == "escape" {
@@ -4244,9 +4263,7 @@ impl Station {
             return;
         }
         // Digits are only typed where they can be seen.
-        let typing = self.is_out(Module::Controls)
-            || (self.screen == Screen::Receive && self.is_on("Controls"))
-            || self.shows_qo100();
+        let typing = self.shows_dial();
         match key.key.as_str() {
             "enter" => {
                 if let Ok(mhz) = self.entry.parse::<f64>() {
