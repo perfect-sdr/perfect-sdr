@@ -9,9 +9,10 @@
 use std::ops::Range;
 use std::time::Duration;
 
+use crate::at5888;
 use crate::channel::{Channel, Power, TONES, Tone, read_frequency, write_frequency};
 use crate::family::{Facts, Family, Layout, Named, Speech};
-use crate::ft4::{END, OPEN, OPENED, READS, WHO, WRITES, YES, sum};
+use crate::ft4::{END, OPENED, READS, WHO, WRITES, YES, sum};
 use crate::job::{Radio, SILENT};
 use crate::port::Port;
 
@@ -345,6 +346,8 @@ const BEFORE: usize = 0x3b10;
 pub(crate) struct Talk {
     /// What it may say that it is, with its version.
     names: &'static [&'static str],
+    /// The words that wake it, in the order in which they are tried.
+    opens: &'static [&'static [u8]],
     is_open: bool,
     /// Whether it was read or written since it was opened.
     does: Option<u8>,
@@ -354,6 +357,7 @@ impl Talk {
     pub(crate) fn new(names: &'static [&'static str]) -> Self {
         Self {
             names,
+            opens: at5888::opens(names),
             is_open: false,
             does: None,
         }
@@ -391,9 +395,11 @@ impl Talk {
                 if round + attempt > 0 {
                     port.rest(REST);
                 }
-                port.clear()?;
-                if Self::ask(port, OPEN, opened.len())?.as_ref() == Some(&opened) {
-                    return Ok(true);
+                for word in self.opens {
+                    port.clear()?;
+                    if Self::ask(port, word, opened.len())?.as_ref() == Some(&opened) {
+                        return Ok(true);
+                    }
                 }
             }
             // It may still be open from the last time.
@@ -441,11 +447,20 @@ fn said(ident: &[u8]) -> String {
 }
 
 /// Whether it is one of these. Where no version is named, any will do.
-fn is_one(names: &[&str], said: &str) -> bool {
-    let name = said.split(' ').next();
+fn is_one(names: &[&str], said: &str, whole: &str) -> bool {
     names
         .iter()
-        .any(|n| *n == said || (!n.contains(' ') && name == Some(*n)))
+        .any(|n| *n == said || (!n.contains(' ') && whole.contains(n)))
+}
+
+fn is_loose(names: &[&str]) -> bool {
+    names.iter().all(|n| !n.contains(' '))
+}
+
+/// All letters that it said.
+fn whole(ident: &[u8]) -> String {
+    let letters = ident.iter().filter(|b| (33..127).contains(*b));
+    letters.map(|b| char::from(*b)).collect()
 }
 
 impl Radio for Talk {
@@ -456,16 +471,19 @@ impl Radio for Talk {
         }
         let ident = match Self::ask(port, &[WHO], IDENT)? {
             Some(ident) if ident[0] == b'I' && ident[IDENT - 1] == YES => ident,
+            // It is not known how those begin and end of which only the name is.
+            Some(ident) if is_loose(self.names) => ident,
             _ => return Err(SILENT.into()),
         };
         let said = said(&ident);
-        if !is_one(self.names, &said) {
+        let whole = whole(&ident);
+        if !is_one(self.names, &said, &whole) {
             Self::ask(port, END, 1)?;
             // The later ones look the same from outside.
             let other = Family::ALL
                 .iter()
                 .map(|f| f.facts())
-                .find(|f| matches!(f.speech, Speech::Plain(names) if is_one(names, &said)));
+                .find(|f| matches!(f.speech, Speech::Plain(names) if is_one(names, &said, &whole)));
             let kind = match other {
                 Some(facts) => format!("the kind \"{} {}\"", facts.maker, facts.model),
                 None => "its kind".into(),

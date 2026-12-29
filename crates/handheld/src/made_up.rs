@@ -12,8 +12,8 @@ use crate::family::{Family, Speech};
 use crate::image::Image;
 use crate::program::{Hears, Words, YES};
 use crate::{
-    at778, btech, ft4, icom, kenwood, leixen, program, rh5pro, th9800, uv17, uv17pro, uv88, uvk5,
-    wouxun, yaesu,
+    at778, at5888, btech, ft4, icom, kenwood, leixen, program, rh5pro, th9800, uv17, uv17pro, uv88,
+    uvk5, wouxun, yaesu,
 };
 
 /// What goes wrong, once.
@@ -940,6 +940,10 @@ fn serve_echoed(mut stream: TcpStream, state: &Mutex<State>, echoes: bool) -> st
     let lock = || state.lock().unwrap_or_else(|e| e.into_inner());
     let mut is_open = false;
     let mut heard = Vec::new();
+    let opens: &[&[u8]] = match &lock().image.family().facts().speech {
+        Speech::Plain(names) => at5888::opens(names),
+        _ => &[&ft4::OPEN[..]],
+    };
     loop {
         let mut byte = [0];
         stream.read_exact(&mut byte)?;
@@ -954,7 +958,7 @@ fn serve_echoed(mut stream: TcpStream, state: &Mutex<State>, echoes: bool) -> st
         if heard.ends_with(ft4::END) && heard.len() == ft4::END.len() {
             is_open = false;
             stream.write_all(&[ft4::YES])?;
-        } else if !is_open && heard.ends_with(ft4::OPEN) {
+        } else if !is_open && opens.iter().any(|word| heard.ends_with(word)) {
             is_open = true;
             stream.write_all(&[&ft4::OPENED[..], &[ft4::YES]].concat())?;
         } else if !is_open {

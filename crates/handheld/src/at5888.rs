@@ -4,11 +4,14 @@
 //!
 //! It is spoken to like the AT-778UV. A channel has 32 bytes, and half a byte elsewhere says whether it is there
 //! and whether the radio passes it when it scans.
+//!
+//! The TYT TH-9000D, which Luiton and Retevis sell too, has the same rows and one bit for each of the two.
 
 use std::ops::Range;
 
 use crate::channel::{Channel, Power, TONES, Tone};
 use crate::family::{Facts, Family, Layout, Named, Speech};
+use crate::ft4::OPEN;
 
 const NUMBERS: Range<usize> = 1..751;
 const ROWS: usize = 0x2000;
@@ -21,8 +24,6 @@ const PASSED_TOO: u8 = 0x02;
 
 /// Where it sends: nowhere, below or above.
 const WAY: usize = 10;
-const BELOW: u8 = 1;
-const ABOVE: u8 = 2;
 /// In the byte before: whether it is silent, how wide it is, and what belongs to the codes.
 const WIDTH: usize = 9;
 const SILENT: u8 = 0x01;
@@ -41,11 +42,25 @@ const SEND_CODE: usize = 14;
 const RECEIVE_CODE: usize = 15;
 /// Whether a tone or a code opens it at all.
 const OPENS: usize = 18;
-const NAME: Range<usize> = 23..30;
 const LOWEST: u16 = 625;
 /// A tone of its own, which is kept elsewhere.
 const OWN_TONE: u8 = 51;
-const POWERS: [Power; 4] = [Power::High, Power::Middle, Power::Middle, Power::Low];
+/// One bit for each channel of the TH-9000D, the lowest one first: whether it is free, and whether it is passed.
+const FREE_ONES: usize = 0x0100;
+const PASSED_ONES: usize = 0x0120;
+/// Where its bands are kept: four numbers of two bytes, each with two empty ones behind.
+const LIMITS: usize = 0x0200;
+/// The later ones of them are woken with another word, which has to be tried first.
+const LATER_OPEN: &[u8] = b"PROGRA:";
+const TH9000: &[&str] = &["TH-9000"];
+
+/// With which words such a radio is woken, in the order in which they are tried.
+pub(crate) fn opens(names: &[&str]) -> &'static [&'static [u8]] {
+    match names == TH9000 {
+        true => &[LATER_OPEN, OPEN],
+        false => &[OPEN],
+    }
+}
 
 pub(crate) const AT5888UV: Facts = Facts {
     maker: "AnyTone",
@@ -65,7 +80,7 @@ pub(crate) const AT5888UV: Facts = Facts {
     baud: 9600,
     piece: 16,
     block: 16,
-    layout: &Rows,
+    layout: &HALVES,
     speech: Speech::Plain(&["QX588UV"]),
     has_middle: true,
     has_small_letters: true,
@@ -97,6 +112,23 @@ pub(crate) const DB750X: Facts = Facts {
 
 /// Which of them a file without a note is of. They keep a name of theirs a little after the beginning.
 pub(crate) fn told(file: &[u8]) -> Option<Family> {
+    if file.len() == TH9000_144.size {
+        // What it may receive, in MHz: a byte of hundreds and one with two digits.
+        let lowest = u32::from(*file.get(LIMITS + 8)?) * 100 + digits(&file[LIMITS + 9..][..1])?;
+        let family = [
+            Family::Th9000d144,
+            Family::Th9000d220,
+            Family::Th9000d440,
+            Family::Rt9000d66,
+        ];
+        let has = |f: &Family| {
+            f.facts()
+                .bands
+                .iter()
+                .any(|b| (b.0..b.1).contains(&(lowest * 1_000_000)))
+        };
+        return family.into_iter().find(has);
+    }
     let said = file.get(0x20..0x40)?;
     let has = |name: &[u8]| said.windows(name.len()).any(|w| w == name);
     [
@@ -109,7 +141,57 @@ pub(crate) fn told(file: &[u8]) -> Option<Family> {
     .find_map(|(family, name)| has(name).then_some(family))
 }
 
-struct Rows;
+/// The TYT TH-9000D for 2 m. The later "Plus" is the same from here.
+pub(crate) const TH9000_144: Facts = Facts {
+    maker: "TYT",
+    // As other programs name it in their files.
+    model: "TH9000_144",
+    numbers: 0..200,
+    bands: &[(136_000_000, 174_000_000)],
+    size: 0x4000,
+    read: &[0..0x4000],
+    layout: &ONES,
+    speech: Speech::Plain(TH9000),
+    has_small_letters: false,
+    also: &["TH9000_144 Plus", "LT-580_VHF", "RT9000D_136-174"],
+    ..AT5888UV
+};
+
+pub(crate) const TH9000_220: Facts = Facts {
+    model: "TH9000_220",
+    bands: &[(220_000_000, 260_000_000)],
+    also: &["TH9000_220 Plus", "RT9000D_220-260"],
+    ..TH9000_144
+};
+
+pub(crate) const TH9000_440: Facts = Facts {
+    model: "TH9000_440",
+    bands: &[(400_000_000, 490_000_000)],
+    also: &["TH9000_440 Plus", "LT-580_UHF", "RT9000D_400-490"],
+    ..TH9000_144
+};
+
+pub(crate) const RT9000D_66: Facts = Facts {
+    maker: "Retevis",
+    model: "RT9000D_66-88",
+    bands: &[(66_000_000, 88_000_000)],
+    also: &[],
+    ..TH9000_144
+};
+
+struct Rows {
+    /// The number of the first channel.
+    first: usize,
+    /// Whether one bit says that a channel is free and another one that it is passed, instead of half a byte.
+    has_bits: bool,
+    /// Where the name begins in a row.
+    name: usize,
+    /// What says that it sends below, and above.
+    ways: (u8, u8),
+    powers: [Power; 4],
+    /// The letters of a name. Empty if it takes them all.
+    alphabet: &'static [u8],
+}
 
 /// Eight digits, the first ones first. `None` if they are no digits.
 fn digits(bytes: &[u8]) -> Option<u32> {
@@ -158,53 +240,98 @@ fn frequency(steps: u32) -> u32 {
     steps * 100 + half
 }
 
+const HALVES: Rows = Rows {
+    first: 1,
+    has_bits: false,
+    name: 23,
+    ways: (1, 2),
+    powers: [Power::High, Power::Middle, Power::Middle, Power::Low],
+    alphabet: b"",
+};
+
+const ONES: Rows = Rows {
+    first: 0,
+    has_bits: true,
+    name: 19,
+    ways: (2, 3),
+    powers: [Power::High, Power::Middle, Power::Low, Power::Low],
+    alphabet: b"ABCDEFGHIJKLMNOPQRSTUVWXYZ 1234567890-",
+};
+
 impl Rows {
-    fn row(number: usize) -> Range<usize> {
-        let start = ROWS + (number - NUMBERS.start) * ROW;
+    fn row(&self, number: usize) -> Range<usize> {
+        let start = ROWS + (number - self.first) * ROW;
         start..start + ROW
     }
 
+    fn name(&self) -> Range<usize> {
+        self.name..self.name + 7
+    }
+
     /// The byte with the marks of a channel, and how far they are from its lowest bit.
-    fn marks(number: usize) -> (usize, u8) {
-        let place = number - NUMBERS.start;
-        (
-            MARKS + place / 2,
-            if place.is_multiple_of(2) { 0 } else { 4 },
-        )
+    fn marks(&self, number: usize) -> (usize, u8) {
+        let place = number - self.first;
+        match self.has_bits {
+            true => (place / 8, (place % 8) as u8),
+            false => (
+                MARKS + place / 2,
+                if place.is_multiple_of(2) { 0 } else { 4 },
+            ),
+        }
     }
 
-    fn marked(memory: &[u8], number: usize) -> u8 {
-        let (at, shift) = Self::marks(number);
-        memory[at] >> shift & 0x0f
+    /// The marks of a channel as the AT-5888UV keeps them.
+    fn marked(&self, memory: &[u8], number: usize) -> u8 {
+        let (at, shift) = self.marks(number);
+        if !self.has_bits {
+            return memory[at] >> shift & 0x0f;
+        }
+        let has = |list: usize| memory[list + at] >> shift & 1 != 0;
+        match (has(FREE_ONES), has(PASSED_ONES)) {
+            (true, _) => FREE,
+            (false, true) => PASSED,
+            (false, false) => 0,
+        }
     }
 
-    fn mark(memory: &mut [u8], number: usize, marks: u8) {
-        let (at, shift) = Self::marks(number);
-        memory[at] = memory[at] & !(0x0f << shift) | marks << shift;
+    fn mark(&self, memory: &mut [u8], number: usize, marks: u8) {
+        let (at, shift) = self.marks(number);
+        if !self.has_bits {
+            memory[at] = memory[at] & !(0x0f << shift) | marks << shift;
+            return;
+        }
+        for (list, is_on) in [(FREE_ONES, marks == FREE), (PASSED_ONES, marks != 0)] {
+            let byte = &mut memory[list + at];
+            *byte = *byte & !(1 << shift) | u8::from(is_on) << shift;
+        }
     }
 }
 
 impl Layout for Rows {
     fn places(&self, number: usize) -> Vec<Range<usize>> {
-        vec![Self::row(number)]
+        vec![self.row(number)]
     }
 
     fn bits(&self, number: usize) -> Vec<(usize, u8)> {
-        let (at, shift) = Self::marks(number);
-        vec![(at, 0x0f << shift)]
+        let (at, shift) = self.marks(number);
+        match self.has_bits {
+            true => vec![(FREE_ONES + at, 1 << shift), (PASSED_ONES + at, 1 << shift)],
+            false => vec![(at, 0x0f << shift)],
+        }
     }
 
     fn channel(&self, memory: &[u8], number: usize) -> Option<Channel> {
-        let marks = Self::marked(memory, number);
+        let marks = self.marked(memory, number);
         if marks == FREE {
             return None;
         }
-        let row = &memory[Self::row(number)];
+        let row = &memory[self.row(number)];
+        let (below, above) = self.ways;
         let receive = frequency(digits(&row[..4])?);
         let distance = digits(&row[4..8]).map(|d| d * 100);
         let send = match row[WAY] & 3 {
-            BELOW => distance.and_then(|d| receive.checked_sub(d)),
-            ABOVE => distance.and_then(|d| receive.checked_add(d)),
+            way if way == below => distance.and_then(|d| receive.checked_sub(d)),
+            way if way == above => distance.and_then(|d| receive.checked_add(d)),
             _ => Some(receive),
         };
         let high = |bit: u8| u16::from(row[WIDTH] & bit != 0) << 8;
@@ -216,8 +343,8 @@ impl Layout for Rows {
             ),
             _ => Tone::None,
         };
-        // Only if it listens for one at all.
-        let opens = matches!(row[OPENS] & 7, 1 | 3 | 4);
+        // Only if it listens for one at all. The TH-9000D has no such switch.
+        let opens = self.has_bits || matches!(row[OPENS] & 7, 1 | 3 | 4);
         let receive_tone = match row[KINDS] >> 2 & 3 {
             A_TONE if opens => tone(row[RECEIVE_TONE] & 0x3f),
             A_CODE if opens => code(
@@ -226,7 +353,7 @@ impl Layout for Rows {
             ),
             _ => Tone::None,
         };
-        let name = row[NAME].iter().filter(|b| (32..127).contains(*b));
+        let name = row[self.name()].iter().filter(|b| (32..127).contains(*b));
         let name: String = name.map(|b| char::from(*b)).collect();
         Some(Channel {
             name: name.trim_end().into(),
@@ -234,7 +361,7 @@ impl Layout for Rows {
             send: send.filter(|_| row[WIDTH] & SILENT == 0),
             receive_tone,
             send_tone,
-            power: POWERS[usize::from(row[WAY] >> 2 & 3)],
+            power: self.powers[usize::from(row[WAY] >> 2 & 3)],
             wide: row[WIDTH] >> 2 & 3 != 2,
             scan: marks & (PASSED | PASSED_TOO) == 0,
         })
@@ -243,14 +370,14 @@ impl Layout for Rows {
     fn write(&self, memory: &mut [u8], number: usize, channel: Option<&Channel>) {
         let old = self.channel(memory, number);
         let Some(channel) = channel else {
-            Self::mark(memory, number, FREE);
+            self.mark(memory, number, FREE);
             return;
         };
         if self.fits(channel).is_err() {
             return;
         }
-        let passed = Self::marked(memory, number) & PASSED_TOO;
-        Self::mark(
+        let passed = self.marked(memory, number) & PASSED_TOO;
+        self.mark(
             memory,
             number,
             match (channel.scan, old.is_some()) {
@@ -259,7 +386,9 @@ impl Layout for Rows {
                 (false, _) => PASSED,
             },
         );
-        let row = &mut memory[Self::row(number)];
+        let name = self.name();
+        let (below, above) = self.ways;
+        let row = &mut memory[self.row(number)];
         let is_new = old.is_none();
         if is_new {
             row.fill(0);
@@ -271,8 +400,8 @@ impl Layout for Rows {
         let send = channel.send.unwrap_or(channel.receive);
         row[4..8].copy_from_slice(&digit_bytes(send.abs_diff(channel.receive) / 100));
         let way = match send {
-            send if send < channel.receive => BELOW,
-            send if send > channel.receive => ABOVE,
+            send if send < channel.receive => below,
+            send if send > channel.receive => above,
             _ => 0,
         };
         row[WAY] = row[WAY] & !3 | way;
@@ -282,7 +411,11 @@ impl Layout for Rows {
             row[WIDTH] = row[WIDTH] & !(3 << 2) | if channel.wide { 0 } else { NARROW };
         }
         if is_new || channel.power != old.power {
-            let power = POWERS.iter().position(|p| *p == channel.power).unwrap_or(0);
+            let powers = self.powers.iter();
+            let power = powers
+                .clone()
+                .position(|p| *p == channel.power)
+                .unwrap_or(0);
             row[WAY] = row[WAY] & !(3 << 2) | (power as u8) << 2;
         }
         let tones = (channel.send_tone, channel.receive_tone);
@@ -293,7 +426,9 @@ impl Layout for Rows {
                 Tone::Dcs(..) => A_CODE,
             };
             row[KINDS] = row[KINDS] & 0xf0 | kind(tones.1) << 2 | kind(tones.0);
-            row[OPENS] = row[OPENS] & !7 | u8::from(tones.1 != Tone::None);
+            if !self.has_bits {
+                row[OPENS] = row[OPENS] & !7 | u8::from(tones.1 != Tone::None);
+            }
             for (tone, place, code_place, high, turned) in [
                 (tones.0, SEND_TONE, SEND_CODE, SENDS_HIGH, SENDS_TURNED),
                 (
@@ -318,13 +453,13 @@ impl Layout for Rows {
             }
         }
         if is_new || channel.name != old.name {
-            let name = format!("{:7}", channel.name);
-            row[NAME].copy_from_slice(&name.as_bytes()[..7]);
+            let letters = format!("{:7}", channel.name);
+            row[name].copy_from_slice(&letters.as_bytes()[..7]);
         }
     }
 
     fn is_free(&self, memory: &[u8], number: usize) -> bool {
-        Self::marked(memory, number) == FREE
+        self.marked(memory, number) == FREE
     }
 
     fn knows(&self, tone: Tone) -> bool {
@@ -332,6 +467,10 @@ impl Layout for Rows {
             Tone::Ctcss(tone) => tone == LOWEST || TONES.contains(&tone),
             _ => true,
         }
+    }
+
+    fn alphabet(&self) -> &'static [u8] {
+        self.alphabet
     }
 
     fn fits(&self, channel: &Channel) -> Result<(), String> {
@@ -362,11 +501,11 @@ mod tests {
             wide: false,
             scan: false,
         };
-        Rows.write(&mut memory, 4, Some(&channel));
-        let row = &memory[Rows::row(4)];
+        HALVES.write(&mut memory, 4, Some(&channel));
+        let row = &memory[HALVES.row(4)];
         assert_eq!(row[..8], [0x04, 0x39, 0x00, 0x62, 0, 0x07, 0x60, 0]);
         assert_eq!(row[WIDTH], SENDS_HIGH | SENDS_TURNED | NARROW);
-        assert_eq!(row[WAY], 3 << 2 | BELOW);
+        assert_eq!(row[WAY], 3 << 2 | 1);
         assert_eq!(row[KINDS], A_TONE << 2 | A_CODE);
         assert_eq!(
             (row[SEND_CODE], row[RECEIVE_TONE], row[OPENS]),
@@ -374,8 +513,31 @@ mod tests {
         );
         // The fourth channel has the upper half of the second byte.
         assert_eq!(memory[MARKS + 1], 0x1f);
-        assert_eq!(Rows.channel(&memory, 4), Some(channel));
-        Rows.write(&mut memory, 4, None);
-        assert!(Rows.is_free(&memory, 4));
+        assert_eq!(HALVES.channel(&memory, 4), Some(channel));
+        HALVES.write(&mut memory, 4, None);
+        assert!(HALVES.is_free(&memory, 4));
+
+        // The other kind counts from nothing and has a bit in each of two lists.
+        let channel = Channel {
+            name: "DB0XY".into(),
+            receive: 145_600_000,
+            send: Some(145_000_000),
+            power: Power::Low,
+            wide: true,
+            scan: false,
+            ..Default::default()
+        };
+        ONES.write(&mut memory, 9, Some(&channel));
+        let row = &memory[ONES.row(9)];
+        assert_eq!(row[..8], [0x01, 0x45, 0x60, 0x00, 0, 0x00, 0x60, 0]);
+        assert_eq!(row[WAY], 2 << 2 | 2);
+        assert_eq!(&row[19..26], b"DB0XY  ");
+        assert_eq!(
+            (memory[FREE_ONES + 1], memory[PASSED_ONES + 1]),
+            (0xfd, 0xff)
+        );
+        assert_eq!(ONES.channel(&memory, 9), Some(channel));
+        ONES.write(&mut memory, 9, None);
+        assert_eq!(memory[FREE_ONES + 1], 0xff);
     }
 }

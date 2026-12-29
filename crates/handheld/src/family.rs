@@ -185,6 +185,14 @@ families! {
     KtWp12 => btech::KTWP12,
     /// QYT KT-5000.
     Kt5000 => btech::KT5000,
+    /// TYT TH-9000D for 2 m, also as Luiton LT-580 and Retevis RT9000D.
+    Th9000d144 => at5888::TH9000_144,
+    /// TYT TH-9000D for 1.25 m.
+    Th9000d220 => at5888::TH9000_220,
+    /// TYT TH-9000D for 70 cm.
+    Th9000d440 => at5888::TH9000_440,
+    /// Retevis RT9000D for 66 to 88 MHz.
+    Rt9000d66 => at5888::RT9000D_66,
     /// TYT TH-UVF8D.
     ThUvf8d => uvf8d::UVF8D,
     /// AnyTone AT-5888UV, a car radio with 750 channels.
