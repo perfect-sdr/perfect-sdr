@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.80.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.79.1...v0.80.0) (2026-12-29)
+
+
+### Features
+
+* **handheld:** plan passes, guide outside and list of models ([59c1510](https://github.com/perfect-sdr/perfect-sdr/commit/59c15100324eafcecf387c0b1cd92750ad8fbe80))
+
 ## [0.79.1](https://github.com/perfect-sdr/perfect-sdr/compare/v0.79.0...v0.79.1) (2026-12-28)
 
 
