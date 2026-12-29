@@ -141,8 +141,8 @@ fn tones_voice_and_morse_reach_the_antenna() {
     assert!(chain.radio.is_silent());
     assert_eq!(chain.engine.aerial().unwrap().info().range.0, 70e6);
 
-    let sent = chain.send(whistle(1.5), Mode::Usb).unwrap();
-    until("nothing is on the air", || chain.loudest() > 0.02);
+    // A long tone first: on a computer that is busy, a short one is over before any of it has reached the station.
+    let sent = chain.sending();
     assert!(chain.send(whistle(1.0), Mode::Usb).is_err(), "two at once");
     let gain = "ad9361-phy OUTPUT voltage0 hardwaregain";
     assert_eq!(chain.radio.value(gain).unwrap(), "-20.000000 dB");
@@ -150,6 +150,12 @@ fn tones_voice_and_morse_reach_the_antenna() {
     until("the power stays", || {
         chain.radio.value(gain).unwrap() == "-30.000000 dB"
     });
+    sent.stop();
+    over(&sent);
+    chain.falls_silent("after the long tone");
+
+    // A short one ends by itself, after its own length.
+    let sent = chain.send(whistle(1.5), Mode::Usb).unwrap();
     let state = over(&sent);
     assert_eq!(state.done, Some(Ok(None)));
     assert!((1.4..1.7).contains(&state.seconds), "{state:?}");
