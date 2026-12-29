@@ -16,6 +16,7 @@ use crate::at5888;
 use crate::channel::{Channel, Power};
 use crate::family::{Family, Named, Speech};
 use crate::leixen;
+use crate::r2;
 use crate::settings::Setting;
 use crate::th9800;
 use crate::uv5r;
@@ -430,6 +431,7 @@ impl Image {
                     file.starts_with(said) || (**f == Family::Th350 && file.starts_with(b"TH350"));
                 size(f) + TITLE == file.len() && is_it
             }
+            Speech::Words(_) if **f == Family::ThUvf1 => r2::is_uvf1(file),
             // These keep it a little after the beginning.
             Speech::Plain(_) => size(f) == file.len() && at5888::told(file) == Some(**f),
             _ => false,

@@ -195,6 +195,8 @@ families! {
     Th9000d440 => at5888::TH9000_440,
     /// Retevis RT9000D for 66 to 88 MHz.
     Rt9000d66 => at5888::RT9000D_66,
+    /// TYT TH-UVF1.
+    ThUvf1 => r2::UVF1,
     /// TYT TH-UV3R.
     ThUv3r => thuv3r::UV3R,
     /// TYT TH-UV3R-25.

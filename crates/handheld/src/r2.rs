@@ -139,6 +139,34 @@ pub(crate) const UVF8F: Facts = Facts {
     ..R2
 };
 
+/// The TYT TH-UVF1 before them has the same rows in a smaller memory. Its files begin with the 16 bytes that it
+/// says about itself, which are the limits of its bands.
+pub(crate) const UVF1: Facts = Facts {
+    model: "TH-UVF1",
+    bands: &[(136_000_000, 174_000_000), (420_000_000, 470_000_000)],
+    size: 0x1000,
+    read: &[0x0000..0x1000],
+    piece: 0x10,
+    block: 0x10,
+    speech: Speech::Words(Words {
+        hello: &[b"PROG333"],
+        steps: &[(&[2], Hears::Name(16)), (&[YES], Hears::Word(&[YES]))],
+        end: b"E",
+        ..program::USUAL
+    }),
+    name: Named::First,
+    ..UVF8F
+};
+
+/// Whether a file without a note is one of a TH-UVF1: it begins with the limits of the bands of one of its kinds.
+pub(crate) fn is_uvf1(file: &[u8]) -> bool {
+    let kinds: [&[u8]; 2] = [
+        b"\x13\x60\x17\x40\x40\x00\x48\x00\x35\x00\x39\x00\x47\x00\x52\x00",
+        b"\x14\x40\x14\x80\x43\x00\x45\x00\x13\x60\x17\x40\x40\x00\x47\x00",
+    ];
+    file.len() == UVF1.size + 16 && kinds.iter().any(|kind| file.starts_with(kind))
+}
+
 pub(crate) const RH5R_V2: Facts = Facts {
     maker: "Rugged",
     model: "RH5R-V2",

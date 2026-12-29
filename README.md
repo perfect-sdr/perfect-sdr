@@ -454,7 +454,7 @@ These are also programmed over their cable, without another program:
 | Kenwood TH-K2AT, TH-K2A, TH-K2E, TH-K2ET, and for cars: TM-271A, TM-271E, TM-281A, TM-281E, TM-471A, TM-471E | 50 to 100 |
 | For cars: Leixen VV-898, VV-898S, VV-898E, LUITON LT-898UV, Jetstream JT270M, JT270MH | 198 to 199 |
 | Radioddity R2, Retevis RT24, RT24V, H777S | 6 to 16 |
-| TYT TH-UVF8F, TH-UVF8D, Rugged RH5R-V2 | 128 |
+| TYT TH-UVF8F, TH-UVF8D, TH-UVF1, Rugged RH5R-V2 | 128 |
 | Quansheng UV-K5, UV-K5 (8), UV-K5 (99), UV-K6, UV-K1, Retevis RA79, MaxTalker TK-6 | 200 |
 | Quansheng UV-K5 with the program F4HWN 4 | 200 |
 | Quansheng UV-K1 and UV-K5 V3 with the program F4HWN 6.3 or 7.0, or Dondji | 1024 |
