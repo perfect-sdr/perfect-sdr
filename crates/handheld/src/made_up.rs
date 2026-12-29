@@ -112,6 +112,7 @@ pub fn image_of(family: Family) -> Image {
     if let Speech::Words(words) = &family.facts().speech {
         let names = words.steps.iter().filter_map(|s| match s.1 {
             Hears::Name(count) => Some(count),
+            Hears::Means(_, name) => Some(name.len()),
             Hears::Word(_) => None,
         });
         image = Image::empty(family, words.names.first().map_or(vec![], |n| n.to_vec()));
@@ -1387,6 +1388,14 @@ fn serve_words(mut stream: TcpStream, state: &Mutex<State>, words: &Words) -> st
                         false => lock().image.ident().to_vec(),
                     };
                     stream.write_all(&answer)?;
+                    // What it says without being asked follows at once.
+                    while let Some((say, hears)) = words.steps.get(greeted.unwrap_or(0))
+                        && say.is_empty()
+                        && let Hears::Means(word, _) = hears
+                    {
+                        stream.write_all(word)?;
+                        greeted = greeted.map(|g| g + 1);
+                    }
                 }
             }
             Some(step) if step < words.steps.len() => {
@@ -1395,7 +1404,7 @@ fn serve_words(mut stream: TcpStream, state: &Mutex<State>, words: &Words) -> st
                     heard.clear();
                     greeted = Some(step + 1);
                     match hears {
-                        Hears::Word(word) => stream.write_all(word)?,
+                        Hears::Word(word) | Hears::Means(word, _) => stream.write_all(word)?,
                         Hears::Name(_) => stream.write_all(lock().image.ident())?,
                     }
                 }

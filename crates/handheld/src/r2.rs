@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: MPL-2.0
 
-//! The Radioddity R2, which Retevis sells as RT24 and H777S, and the RB17P.
+//! The Radioddity R2, which Retevis sells as RT24 and H777S, the RB17P, and the TYT TH-UVF8F, which Rugged sells as
+//! RH5R-V2.
 
 use crate::channel::Power;
 use crate::family::{Facts, Named, Speech};
 use crate::program::{self, Hears, Words, YES};
 use crate::settings::{LEVELS, SWITCH, Setting, VOICE_LATER, bits, setting};
-use crate::table::{self, Flag, Names, Table};
+use crate::table::{self, Digits, Flag, Names, Table};
 
 const SETTINGS: &[Setting] = &[
     setting("Radio squelch", 0x3c1, LEVELS),
@@ -97,4 +98,49 @@ pub(crate) const RB17P: Facts = Facts {
     also: &[],
     is_fixed: true,
     ..R2
+};
+
+/// What it is told first, and what is kept as its name behind its memory.
+const UVF8_NAME: &[u8] = b"PGM2015";
+
+pub(crate) const UVF8F: Facts = Facts {
+    maker: "TYT",
+    model: "TH-UVF8F",
+    numbers: 1..129,
+    letters: 7,
+    bands: &[(136_000_000, 174_000_000), (400_000_000, 480_000_000)],
+    is_coarse: false,
+    size: 0x2000,
+    read: &[0x0000..0x2000],
+    settings: &[],
+    piece: 0x40,
+    block: 0x40,
+    layout: &Table {
+        digits: Digits::DecimalFirst,
+        power: (12, 2, &[Power::Low, Power::High]),
+        narrow: Flag::Bit(13, 3, true),
+        scan: Flag::Bit(14, 6, true),
+        names: Names::Apart(0x8c0, 7),
+        letters: 7,
+        silent: 0,
+        ..table::USUAL
+    },
+    speech: Speech::Words(Words {
+        hello: &[UVF8_NAME],
+        steps: &[(b"", Hears::Means(b"0", UVF8_NAME))],
+        names: &[UVF8_NAME],
+        thanks: false,
+        end: b"E",
+        ..program::USUAL
+    }),
+    has_small_letters: false,
+    also: &[],
+    name: Named::Last,
+    ..R2
+};
+
+pub(crate) const RH5R_V2: Facts = Facts {
+    maker: "Rugged",
+    model: "RH5R-V2",
+    ..UVF8F
 };

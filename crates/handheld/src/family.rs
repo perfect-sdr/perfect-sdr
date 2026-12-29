@@ -483,6 +483,10 @@ families! {
     Rt24v => r2::RT24V,
     /// Retevis RB17P.
     Rb17p => r2::RB17P,
+    /// TYT TH-UVF8F.
+    ThUvf8f => r2::UVF8F,
+    /// Rugged RH5R-V2.
+    Rh5rV2 => r2::RH5R_V2,
     /// Wouxun KG-UV8D.
     KgUv8d => wouxun::UV8D,
     /// Wouxun KG-UV8D Plus.
