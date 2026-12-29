@@ -85,6 +85,8 @@ families! {
     F11 => uv5r::F11,
     /// Radioddity UV-5G.
     Uv5g => uv5r::UV5G,
+    /// Baojie BJ-UV55.
+    BjUv55 => uv5r::BJ_UV55,
     /// Baofeng UV-6.
     Uv6 => uv5r::UV6,
     /// Baofeng UV-6R.

@@ -408,7 +408,7 @@ These are also programmed over their cable, without another program:
 
 | Radio | Channels |
 | --- | --- |
-| Baofeng UV-5R, UV-5R Plus, UV-5RA, UV-5RE, UV-5X, UV-5RX3, 5RX, UV-5G Pro, GT-3, GT-5R, F-11, BF-F8HP, UV-6, UV-6R, UV-82, UV-82HP, UV-82X3 | 128 |
+| Baofeng UV-5R, UV-5R Plus, UV-5RA, UV-5RE, UV-5X, UV-5RX3, 5RX, UV-5G Pro, GT-3, GT-5R, F-11, BF-F8HP, UV-6, UV-6R, UV-82, UV-82HP, UV-82X3, Baojie BJ-UV55 | 128 |
 | Baofeng UV-9R, UV-9R Plus, UV-9R Pro, BF-A58, BF-A58S, UV-82III, UV-S9X3 | 128 |
 | Retevis RT-5R, RT6, Radioddity UV-5G, MTC UV-5R-3, BTECH UV-5X3, GMRS-V1, MURS-V1 | up to 128 |
 | BTECH GMRS-V2, MURS-V2 | 200 |

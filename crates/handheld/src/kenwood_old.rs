@@ -116,6 +116,7 @@ pub(crate) const THG71: Facts = Facts {
 
 pub(crate) const THD7: Facts = Facts {
     model: "TH-D7",
+    also: &["TH-D7G"],
     letters: 8,
     bands: &[(118_000_000, 174_000_000), (400_000_000, 470_000_000)],
     layout: &D7_LINES,

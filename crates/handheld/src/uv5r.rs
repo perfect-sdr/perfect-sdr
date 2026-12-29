@@ -8,7 +8,7 @@
 use std::ops::Range;
 use std::time::Duration;
 
-use crate::channel::Channel;
+use crate::channel::{Channel, Tone};
 use crate::family::{Facts, Family, Layout, Named, Speech};
 use crate::image::ROW;
 use crate::job::{Radio, SILENT};
@@ -182,6 +182,19 @@ pub(crate) const UV5G: Facts = Facts {
     ..UV5R
 };
 
+/// It shows on its screen what two more bits of a channel say.
+pub(crate) const BJ_UV55: Facts = Facts {
+    maker: "Baojie",
+    model: "BJ-UV55",
+    letters: 6,
+    layout: &Memory {
+        has_marks: true,
+        ..USUAL_MEMORY
+    },
+    speech: Speech::Uv5r(&[b"\x50\xbb\xdd\x55\x63\x98\x4d"]),
+    ..UV5R
+};
+
 pub(crate) const UV6: Facts = Facts {
     model: "UV-6",
     numbers: 1..129,
@@ -265,12 +278,15 @@ pub(crate) struct Memory {
     pub first: usize,
     /// The place of the first channel, in rows.
     pub place: usize,
+    /// A channel says once more that it lies above 400 MHz and that it sends a tone.
+    pub has_marks: bool,
 }
 
 const USUAL_MEMORY: Memory = Memory {
     is_turned: false,
     first: 0,
     place: 0,
+    has_marks: false,
 };
 const TURNED_MEMORY: Memory = Memory {
     is_turned: true,
@@ -314,6 +330,12 @@ impl Layout for Memory {
                 self.turn(row);
                 channel.write(row, name, Family::Uv5r);
                 self.turn(row);
+                if self.has_marks {
+                    let is_high = channel.receive > 400_000_000;
+                    row[12] = row[12] & !0x10 | u8::from(is_high) << 4;
+                    let has_tone = matches!(channel.send_tone, Tone::Ctcss(_));
+                    row[13] = row[13] & !1 | u8::from(has_tone);
+                }
             }
             None => {
                 row.fill(0xff);
