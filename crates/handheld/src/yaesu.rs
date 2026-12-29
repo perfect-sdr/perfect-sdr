@@ -31,6 +31,9 @@ pub(crate) enum Parts {
     Each(usize),
     /// Pieces of these lengths that are answered, and the rest in one go, sent so many bytes at once.
     Rest(&'static [usize], usize),
+    /// So many bytes that say what it is and are answered, the memory in one go, sent so many bytes at once,
+    /// and a byte into which all of it is added. A file only has the memory.
+    Apart(usize, usize),
 }
 
 /// What a person does on a radio that cannot be asked.
@@ -514,7 +517,15 @@ const OTHER_BACK: &str =
 impl Copied {
     /// Whether most of what it takes goes without a yes.
     pub(crate) fn is_unanswered(&self) -> bool {
-        matches!(self.parts, Parts::Rest(..))
+        matches!(self.parts, Parts::Rest(..) | Parts::Apart(..))
+    }
+
+    /// How many bytes come before the memory, and how many after it, that a file does not have.
+    pub(crate) fn around(&self) -> (usize, usize) {
+        match self.parts {
+            Parts::Apart(head, _) => (head, 1),
+            _ => (0, 0),
+        }
     }
 
     /// Where each piece of the memory ends, and whether the one who gets it says yes to it.
@@ -524,6 +535,12 @@ impl Copied {
                 let rest = (HEAD..size).step_by(block);
                 let rest = rest.map(|at| ((at + block).min(size), true));
                 [(HEAD, true)].into_iter().chain(rest).collect()
+            }
+            Parts::Apart(head, chunk) => {
+                let size = size + head + 1;
+                let rest = (head..size).step_by(chunk);
+                let rest = rest.map(|at| ((at + chunk).min(size), false));
+                [(head, true)].into_iter().chain(rest).collect()
             }
             Parts::Rest(heads, chunk) => {
                 let mut ends = Vec::new();
@@ -556,9 +573,10 @@ pub(crate) struct Talk {
 
 impl Talk {
     pub(crate) fn new(how: &'static Copied, size: usize) -> Self {
+        let (before, behind) = how.around();
         Self {
             how,
-            size,
+            size: before + size + behind,
             pieces: how.pieces(size),
             // The cable of these has one wire.
             echoes: matches!(how.parts, Parts::Each(_)).then_some(true),
@@ -639,7 +657,8 @@ impl Talk {
 impl Radio for Talk {
     /// Waits until the radio begins to send. What it is stands at the beginning.
     fn greet(&mut self, port: &mut Port) -> Result<Vec<u8>, String> {
-        *self = Self::new(self.how, self.size);
+        let (before, behind) = self.how.around();
+        *self = Self::new(self.how, self.size - before - behind);
         let (head, _) = self.piece_at(0);
         let end = Instant::now() + WAIT;
         let mut heard: Vec<u8> = Vec::new();
@@ -666,8 +685,16 @@ impl Radio for Talk {
     }
 
     fn piece(&mut self, port: &mut Port, address: usize, count: usize) -> Result<Vec<u8>, String> {
-        let end = (address + count).min(self.size);
-        while self.memory.len() < end {
+        let (before, behind) = self.how.around();
+        let address = address + before;
+        let end = (address + count).min(self.size - behind);
+        // What follows the memory comes with its last piece.
+        let until = if end + behind == self.size {
+            self.size
+        } else {
+            end
+        };
+        while self.memory.len() < until {
             let at = self.memory.len();
             let (until, is_answered) = self.piece_at(at);
             let Some(block) = self.hear(port, until - at)? else {
@@ -698,8 +725,15 @@ impl Radio for Talk {
             self.gone = 0;
             self.is_taking = true;
         }
-        let behind = address + row.len();
+        let (before, after) = self.how.around();
+        let address = address + before;
+        let mut behind = address + row.len();
         self.wanted[address..behind].copy_from_slice(row);
+        if after > 0 && behind + after == self.size {
+            let sum = self.wanted[..behind].iter();
+            self.wanted[behind] = sum.fold(0u8, |sum, b| sum.wrapping_add(*b));
+            behind = self.size;
+        }
         while self.gone < self.size {
             let (next, is_answered) = self.piece_at(self.gone);
             if next > behind {

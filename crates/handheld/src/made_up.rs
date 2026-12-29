@@ -195,7 +195,9 @@ pub fn image_of(family: Family) -> Image {
         ident.resize(yaesu::HEAD, 0);
         image = Image::empty(family, ident.clone());
         image.memory.fill(0);
-        image.put(0, &ident);
+        if how.around().0 == 0 {
+            image.put(0, &ident);
+        }
         for number in family.numbers() {
             family.layout().write(&mut image.memory, number, None);
         }
@@ -1193,6 +1195,17 @@ fn serve_copied(
         std::io::Result::Ok(bytes)
     };
     let pieces = how.pieces(size);
+    let (before, behind) = how.around();
+    // Everything that it sends: also what it is and the sum, where they are not in its memory.
+    let all = || {
+        let mut all = how.model.to_vec();
+        all.resize(before, 0);
+        all.extend(lock().image.bytes(0..size));
+        if behind > 0 {
+            all.push(all.iter().fold(0u8, |sum, b| sum.wrapping_add(*b)));
+        }
+        all
+    };
     let parts = || {
         let starts = [0].into_iter().chain(pieces.iter().map(|p| p.0));
         starts
@@ -1204,7 +1217,7 @@ fn serve_copied(
             return Ok(());
         }
         for (part, is_answered) in parts() {
-            let bytes = lock().image.bytes(part).to_vec();
+            let bytes = all()[part].to_vec();
             stream.write_all(&bytes)?;
             if is_answered && take(1, stream)? != [ft4::YES] {
                 break;
@@ -1223,7 +1236,8 @@ fn serve_copied(
             }
             let taken = match part.start {
                 0 if !bytes.starts_with(how.model) => Take::Refuses,
-                _ => take_row(&mut lock(), part.start, &bytes),
+                start if start < before || start >= before + size => Take::Keeps,
+                start => take_row(&mut lock(), start - before, &bytes),
             };
             match taken {
                 Take::Keeps if is_answered => stream.write_all(&[ft4::YES])?,

@@ -422,6 +422,7 @@ impl Image {
                 size(f) == file.len() && how.names.iter().any(|n| name.starts_with(n))
             }
             // And these begin with it.
+            Speech::Copied(how) if how.around().0 > 0 => size(f) == file.len(),
             Speech::Copied(how) => size(f) == file.len() && file.starts_with(how.model),
             Speech::Leixen(how) => {
                 size(f) == file.len() && file.get(leixen::MODEL) == Some(&how.model[..])
