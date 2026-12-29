@@ -103,8 +103,11 @@ fn goes_back_and_measures_on_the_computer_of_the_station(cx: &mut TestAppContext
     app.call("receiver", json!({"frequency_hz": 145.5e6, "mode": "NFM"}));
     app.until("the station is not heard", hears);
     // The signal takes real time to arrive, and `wait` only moves the clock of the app.
-    std::thread::sleep(std::time::Duration::from_secs(4));
-    app.wait(0.5);
+    // The app looks all the time, as on a real screen: what the station refused while connecting is seen then, not later.
+    for _ in 0..40 {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        app.wait(0.1);
+    }
     app.call("rewind", json!({"seconds_ago": 2}));
     app.until("it stays in the present", |s| {
         let all = s["radios"].as_array().unwrap();
@@ -552,8 +555,11 @@ fn the_owner_leaves_the_band_of_the_public_page(cx: &mut TestAppContext) {
     let told = used(&mut app);
     assert_eq!(told["band_moved_by"], "The public page", "{told}");
     // Connecting takes nothing from the visitors, and neither does tuning inside of the band.
-    std::thread::sleep(std::time::Duration::from_secs(4));
-    app.wait(0.5);
+    // The app looks all the time, as on a real screen: what the station refused while connecting is seen then, not later.
+    for _ in 0..40 {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        app.wait(0.1);
+    }
     app.call("receiver", json!({"frequency_hz": 145.6e6, "mode": "NFM"}));
     app.wait(1.0);
     assert_eq!(used(&mut app)["this_one_moves_the_band"], false);
