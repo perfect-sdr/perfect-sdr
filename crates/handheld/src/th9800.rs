@@ -19,7 +19,7 @@ use crate::port::Port;
 pub(crate) const IDENT: usize = 16;
 /// How far a place in a file is below its address in the radio.
 pub(crate) const SHIFT: usize = 0xf0;
-const SIZE: usize = 0xff10;
+pub(crate) const SIZE: usize = 0xff10;
 /// What is written. Behind it is what belongs to the one radio, such as its bands and its number.
 const WRITTEN: usize = 0xf400 - SHIFT;
 const PIECE: usize = 0x80;
@@ -27,11 +27,11 @@ const PIECE: usize = 0x80;
 const END: usize = 0x10000;
 const NUMBERS: Range<usize> = 1..801;
 const ROWS: usize = IDENT;
-const ROW: usize = 32;
+pub(crate) const ROW: usize = 32;
 /// One bit for each channel: whether it is there, whether the scan takes it, and whether it comes first there.
-const THERE: usize = 0xcb80 + IDENT;
-const SCANNED: usize = THERE + 0x80;
-const FIRST: usize = SCANNED + 0x80;
+pub(crate) const THERE: usize = 0xcb80 + IDENT;
+pub(crate) const SCANNED: usize = THERE + 0x80;
+pub(crate) const FIRST: usize = SCANNED + 0x80;
 
 const RECEIVE: usize = 0;
 const SEND: usize = 4;
@@ -55,14 +55,18 @@ const FRESH: [u8; ROW] = [
     0x00, 0x00, 0x76, 0x00, 0x00, 0x00, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
 ];
 /// From the lowest to the highest. Two of them are in the middle.
-const POWERS: [Power; 4] = [Power::Low, Power::Middle, Power::Middle, Power::High];
-const ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 #*-+";
+pub(crate) const POWERS: [Power; 4] = [Power::Low, Power::Middle, Power::Middle, Power::High];
+pub(crate) const ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 #*-+";
 
 /// The words of one of them.
 pub(crate) struct Tyt {
     /// What opens it, and what asks it what it is.
     pub open: &'static [u8],
     pub who: &'static [u8],
+    /// What it says about itself begins with this.
+    pub said: &'static [u8; IDENT],
+    /// How another radio with the same words begins what it says.
+    pub other: &'static [u8],
 }
 
 pub(crate) const YES: u8 = b'A';
@@ -103,6 +107,8 @@ pub(crate) const TH9800: Facts = Facts {
     speech: Speech::Tyt(&Tyt {
         open: b"\x02PROGRA",
         who: b"M\x02",
+        said: SAID,
+        other: b"TM-",
     }),
     has_middle: true,
     has_small_letters: false,
@@ -117,6 +123,8 @@ pub(crate) const TH7800: Facts = Facts {
     speech: Speech::Tyt(&Tyt {
         open: b"\x02SPECPR",
         who: b"G\x02",
+        said: SAID,
+        other: b"TM-",
     }),
     ..TH9800
 };
@@ -124,7 +132,7 @@ pub(crate) const TH7800: Facts = Facts {
 /// The first of the bands that a radio is made for. The TH-7800 has none there.
 const FIRST_BAND: Range<usize> = 0xfe40..0xfe50;
 /// The name of both in what belongs to the one radio.
-const NAMED_AT: Range<usize> = 0xfe18..0xfe1e;
+pub(crate) const NAMED_AT: Range<usize> = 0xfe18..0xfe1e;
 
 /// Whether this file of one of them is of the one with fewer bands. `None` if it is of neither.
 pub(crate) fn is_narrower(file: &[u8]) -> Option<bool> {
@@ -135,14 +143,14 @@ pub(crate) fn is_narrower(file: &[u8]) -> Option<bool> {
 }
 
 /// A number in digits, two in a byte, the lowest ones first.
-fn digits(bytes: &[u8]) -> Option<u32> {
+pub(crate) fn digits(bytes: &[u8]) -> Option<u32> {
     bytes.iter().rev().try_fold(0, |sum, b| {
         let (high, low) = (u32::from(b >> 4), u32::from(b & 0x0f));
         (high < 10 && low < 10).then_some(sum * 100 + high * 10 + low)
     })
 }
 
-fn to_digits(mut number: u32, bytes: &mut [u8]) {
+pub(crate) fn to_digits(mut number: u32, bytes: &mut [u8]) {
     for byte in bytes {
         *byte = (((number / 10 % 10) << 4) | (number % 10)) as u8;
         number /= 100;
@@ -150,22 +158,22 @@ fn to_digits(mut number: u32, bytes: &mut [u8]) {
 }
 
 impl Rows {
-    fn row(number: usize) -> usize {
+    pub(crate) fn row(number: usize) -> usize {
         ROWS + (number - NUMBERS.start) * ROW
     }
 
     /// The place of the bit of a channel in one of the lists.
-    fn bit(list: usize, number: usize) -> (usize, u8) {
+    pub(crate) fn bit(list: usize, number: usize) -> (usize, u8) {
         let place = number - NUMBERS.start;
         (list + place / 8, 1 << (place % 8))
     }
 
-    fn has(memory: &[u8], list: usize, number: usize) -> bool {
+    pub(crate) fn has(memory: &[u8], list: usize, number: usize) -> bool {
         let (at, bit) = Self::bit(list, number);
         memory[at] & bit != 0
     }
 
-    fn set(memory: &mut [u8], list: usize, number: usize, is_set: bool) {
+    pub(crate) fn set(memory: &mut [u8], list: usize, number: usize, is_set: bool) {
         let (at, bit) = Self::bit(list, number);
         memory[at] = memory[at] & !bit | if is_set { bit } else { 0 };
     }
@@ -416,6 +424,12 @@ impl Radio for Talk {
         self.close(port)?;
         self.kept = None;
         self.ident = self.open(port)?.ok_or(SILENT)?;
+        if self.ident.starts_with(self.how.other) {
+            self.close(port)?;
+            return Err(
+                "Another kind of radio is on the cable. Choose its model in the list".into(),
+            );
+        }
         // Opened without anything asked for: it ends like a reading.
         self.does = Some(READS);
         Ok(self.ident.clone())

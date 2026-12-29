@@ -222,9 +222,9 @@ pub fn image_of(family: Family) -> Image {
         image = Image::empty(family, how.said.as_bytes().to_vec());
         image.memory.fill(0);
     }
-    if let Speech::Tyt(_) = &family.facts().speech {
-        image = Image::empty(family, th9800::SAID.to_vec());
-        image.put(0, th9800::SAID);
+    if let Speech::Tyt(how) = &family.facts().speech {
+        image = Image::empty(family, how.said.to_vec());
+        image.put(0, how.said);
         for number in family.numbers() {
             for (at, bit) in family.layout().bits(number) {
                 image.memory[at] &= !bit;

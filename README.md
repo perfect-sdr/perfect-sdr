@@ -448,6 +448,7 @@ These are also programmed over their cable, without another program:
 | For cars: AnyTone AT-5888UV, Intek HR-2040, Polmar DB-50M, Powerwerx DB-750X | 750 |
 | For cars: TYT TH-9000D and TH-9000D Plus, Luiton LT-580, Retevis RT9000D | 200 |
 | For cars: TYT TH-9800, TH-7800 | 800 |
+| For cars: Retevis MA1 | 999 |
 | For cars: Yaesu FTM-3200DR, FTM-3200DE, FTM-7250DR, FTM-7250DE | 199 |
 | Kenwood TH-D72A, TH-D72E, and for cars: TM-D710A, TM-D710E, TM-D710GA, TM-D710GE, TM-V71A, TM-V71E | 1000 |
 | Kenwood TH-F6A, TH-F7E | 400 |

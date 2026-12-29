@@ -1494,6 +1494,7 @@
 "Another macro" = "Ein anderes Makro"
 "Another program uses {}" = "Ein anderes Programm benutzt {}"
 "Another radio is on the cable now" = "Am Kabel ist jetzt ein anderes Gerät"
+"Another kind of radio is on the cable. Choose its model in the list" = "Am Kabel ist eine andere Art von Gerät. Wähle sein Modell in der Liste"
 "Another recording is on its way. Wait for it or cancel it" = "Eine andere Aufnahme ist unterwegs. Warte auf sie oder brich sie ab"
 "Antenna rotators" = "Antennenrotoren"
 "Apps cannot use a cable here. Connect the radio to a computer, or to a box that puts a serial port into the network" = "Apps können hier kein Kabel benutzen. Verbinde das Gerät mit einem Computer oder mit einem Kästchen, das einen seriellen Port ins Netzwerk bringt"

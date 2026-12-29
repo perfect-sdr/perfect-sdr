@@ -71,6 +71,7 @@ mod job;
 mod kenwood;
 mod kguvd1p;
 mod leixen;
+mod ma1;
 pub mod made_up;
 mod port;
 mod program;

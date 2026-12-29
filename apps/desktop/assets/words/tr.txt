@@ -1495,6 +1495,7 @@
 "Another macro" = "Başka bir makro"
 "Another program uses {}" = "{} başka bir program tarafından kullanılıyor"
 "Another radio is on the cable now" = "Kabloda şimdi başka bir telsiz var"
+"Another kind of radio is on the cable. Choose its model in the list" = "Kabloda başka türde bir telsiz var. Modelini listeden seç"
 "Another recording is on its way. Wait for it or cancel it" = "Başka bir kayıt iniyor. Onu bekle ya da iptal et"
 "Antenna rotators" = "Anten rotorları"
 "Apps cannot use a cable here. Connect the radio to a computer, or to a box that puts a serial port into the network" = "Uygulamalar burada kablo kullanamaz. Telsizi bir bilgisayara ya da seri portu ağa açan bir kutuya bağla"

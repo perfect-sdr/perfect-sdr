@@ -16,6 +16,7 @@ use crate::at5888;
 use crate::channel::{Channel, Power};
 use crate::family::{Family, Named, Speech};
 use crate::leixen;
+use crate::ma1;
 use crate::r2;
 use crate::settings::Setting;
 use crate::th9800;
@@ -421,6 +422,7 @@ impl Image {
                 size(f) == file.len() && file.get(leixen::MODEL) == Some(&how.model[..])
             }
             // Two of them say the same about themselves. One has a band less.
+            Speech::Tyt(_) if **f == Family::Ma1 => size(f) == file.len() && ma1::is_one(file),
             Speech::Tyt(_) => {
                 size(f) == file.len() && th9800::is_narrower(file) == Some(**f == Family::Th7800)
             }
