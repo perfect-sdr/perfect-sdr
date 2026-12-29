@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.84.1](https://github.com/perfect-sdr/perfect-sdr/compare/v0.84.0...v0.84.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* **rig:** keep a (tr)uSDX on its own microphone while it transmits ([d236339](https://github.com/perfect-sdr/perfect-sdr/commit/d2363396b714efd0b96104335497f70d75e6477a))
+
 ## [0.84.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.83.0...v0.84.0) (2026-12-29)
 
 
