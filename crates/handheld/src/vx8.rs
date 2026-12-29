@@ -292,7 +292,7 @@ mod tests {
         }
         // The second tuner does not go up there.
         channel.receive = 868_006_250;
-        channel.send = None;
+        channel.send = Some(868_006_250);
         channel.scan = true;
         Vx8.write(&mut memory, 2, Some(&channel));
         assert_eq!(memory[MARKS + 1], THERE | SHOWN_ONE | FIRST_ONLY);
