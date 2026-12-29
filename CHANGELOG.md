@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.85.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.84.1...v0.85.0) (2026-12-29)
+
+
+### Features
+
+* **desktop:** show in the contact guide which step of an FT8 contact it is ([97a8601](https://github.com/perfect-sdr/perfect-sdr/commit/97a86010bf731bd5333e835fd141e85aa27620e0))
+
 ## [0.84.1](https://github.com/perfect-sdr/perfect-sdr/compare/v0.84.0...v0.84.1) (2026-12-29)
 
 
