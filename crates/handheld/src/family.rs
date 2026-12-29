@@ -11,7 +11,7 @@ use crate::{
     at778, at5888, bf888s, bft1, bft8, btech, ft4, ft50, ft90, ft1500, ft2800, ft2900, ft8800,
     h777v4, icold, icom, jc8810, kenwood, kguvd1p, leixen, ma1, program, r2, rb15, rh5pro, rt21,
     t18, tdh, th9800, thuv3r, uv3r, uv5r, uv17, uv17pro, uv88, uv8000, uvb5, uvf8d, uvk5, vx, vx7,
-    vx8, wouxun, yaesu,
+    vx8, vx150, wouxun, yaesu,
 };
 
 /// Makes the list of families, each with the place where its facts are.
@@ -292,6 +292,8 @@ families! {
     Rt620 => uv17::RT620,
     /// Radioddity GA-510 of the second kind.
     Ga510Later => uv17::GA510_LATER,
+    /// Yaesu VX-150.
+    Vx150 => vx150::VX150,
     /// Yaesu VX-170.
     Vx170 => yaesu::VX170,
     /// Yaesu VX-177.

@@ -100,6 +100,7 @@ mod uvb5;
 mod uvf8d;
 mod uvk5;
 mod vx;
+mod vx150;
 mod vx7;
 mod vx8;
 mod wouxun;
