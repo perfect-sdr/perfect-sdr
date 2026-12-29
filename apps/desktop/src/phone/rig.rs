@@ -20,8 +20,16 @@ impl Station {
         )
         .on_click(Self::act(cx, Self::press_connect));
         let title = self.small_title("Transceiver", Some(connect), cx);
+        // The same names as on a computer, where the last two are subjects of Set up.
         let pages = PAGES.iter().map(|page| {
-            chip(*page, *page, self.option(PAGE) == *page)
+            let label = match *page {
+                "Radio" => "Operate",
+                "Menu" => "Menu of the radio",
+                "Connections" => crate::set_up::TAB,
+                "Programs" => crate::transceiver::PROGRAMS,
+                page => page,
+            };
+            chip(*page, label, self.option(PAGE) == *page)
                 .on_click(Self::act(cx, move |s| s.set_option(PAGE, page)))
         });
         let pages = strip("transceiver pages", pages.collect::<Vec<_>>());

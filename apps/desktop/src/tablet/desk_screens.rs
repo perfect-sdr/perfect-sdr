@@ -78,6 +78,7 @@ impl Station {
             .child(self.radio_button(cx))
             .child(div().flex_1())
             .children(self.satellite_menus(cx));
+        let head = head.child(self.set_up_button("Satellites", cx));
         let views = self.sat_views(cx);
         if self.sat.view != crate::sat::View::Map {
             let side = div()
@@ -606,6 +607,7 @@ impl Station {
                 cx,
             ))
             .child(list("web pages", "Web pages", Sheet::WebPages, cx));
+        let head = head.child(self.set_up_button("Propagation", cx));
         if let Some(view) = self.air_view(cx) {
             let body = body().child(view.flex_1().min_w_0());
             return vec![head.into_any_element(), body.into_any_element()];

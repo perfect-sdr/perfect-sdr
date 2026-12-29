@@ -39,6 +39,7 @@ impl Station {
                 pictured("plan", "cal", "Plan a recording", MAIN)
                     .on_click(Self::act(cx, Self::show_schedule)),
             );
+        let head = head.child(self.set_up_button("Recordings", cx));
         let upright = self.is_upright();
         let list = self.recordings_card(cx);
         let player = self.player_part(cx);

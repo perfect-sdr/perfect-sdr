@@ -354,6 +354,7 @@ impl Station {
                     .named("Update")
                     .on_click(Self::act(cx, Self::update_propagation)),
             );
+        let head = head.child(self.set_up_button("Propagation", cx));
         let strip = |content: Stateful<Div>| {
             let strip = div().flex_none().px(px(tight(12.0))).pb(px(tight(10.0)));
             strip.child(content).into_any_element()

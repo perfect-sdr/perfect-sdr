@@ -19,7 +19,7 @@ use crate::words::raw;
 const MOST: usize = 60;
 
 /// Green and amber are the same in every theme, as everywhere a light means something.
-fn lamp(light: Light) -> Div {
+pub(super) fn lamp(light: Light) -> Div {
     let color = match light {
         Light::Off => hue().text_dim,
         Light::Waiting => 0xd9a13a,
@@ -46,8 +46,19 @@ impl Station {
             .leaving
             .is_some()
             .then(|| self.ask_to_switch_off(cx));
-        let tabs = (all.len() > 1).then(|| {
-            wrap(all.into_iter().map(|radio| {
+        let tabs = (!all.is_empty()).then(|| {
+            let add = chip("add a radio", "Add a radio", false)
+                .child(icon("plus", 16.0, hue().text))
+                .flex_row_reverse()
+                .gap(px(tight(6.0)))
+                .on_click(Self::act(cx, |s| {
+                    let done = s.add_transceiver("");
+                    if done.is_ok() {
+                        s.open_connections();
+                    }
+                    s.or_say(done);
+                }));
+            let all = all.into_iter().map(|radio| {
                 let id = radio.id;
                 let frequency = megahertz(radio.frequency);
                 let about = frequency.clone().unwrap_or_default();
@@ -63,7 +74,8 @@ impl Station {
                     .child(div().min_w_0().truncate().child(raw(&radio.name)))
                     .children(frequency)
                     .on_click(Self::act(cx, move |s| s.choose_transceiver(id)))
-            }))
+            });
+            wrap(all.chain([add]))
         });
         (tabs.is_some() || asks.is_some()).then(|| {
             column()
@@ -153,22 +165,7 @@ impl Station {
                 )
         });
         let lines: Vec<_> = lines.collect();
-        let removing = self.garage.removing.map(|id| {
-            let name = self.radios_shown().into_iter().find(|r| r.id == id);
-            let name = name.map(|r| r.name).unwrap_or_default();
-            column()
-                .gap(px(tight(8.0)))
-                .child(format!(
-                    "Delete {} with its settings and its password?",
-                    raw(&name)
-                ))
-                .child(wrap([
-                    chip("delete radio", "Delete", MAIN)
-                        .on_click(Self::act(cx, move |s| s.remove_transceiver(id))),
-                    chip("keep radio", "Keep the radio", false)
-                        .on_click(Self::act(cx, |s| s.garage.removing = None)),
-                ]))
-        });
+        let removing = self.ask_to_remove(cx);
         card()
             .child(self.title("Saved radios", "Saved radios", cx))
             .child(column().children(lines))
@@ -190,6 +187,26 @@ impl Station {
                     s.garage.removing = Some(s.garage.number());
                 })),
             ]))
+    }
+
+    /// Asks before a radio is deleted.
+    pub(super) fn ask_to_remove(&self, cx: &mut Context<Self>) -> Option<Div> {
+        self.garage.removing.map(|id| {
+            let name = self.radios_shown().into_iter().find(|r| r.id == id);
+            let name = name.map(|r| r.name).unwrap_or_default();
+            column()
+                .gap(px(tight(8.0)))
+                .child(format!(
+                    "Delete {} with its settings and its password?",
+                    raw(&name)
+                ))
+                .child(wrap([
+                    chip("delete radio", "Delete", MAIN)
+                        .on_click(Self::act(cx, move |s| s.remove_transceiver(id))),
+                    chip("keep radio", "Keep the radio", false)
+                        .on_click(Self::act(cx, |s| s.garage.removing = None)),
+                ]))
+        })
     }
 
     /// How the active radio is reached.
@@ -225,7 +242,7 @@ impl Station {
     }
 
     /// Settings as this screen shows them. Choices are chips, which find room on a phone too.
-    fn rig_settings(
+    pub(super) fn rig_settings(
         &self,
         items: Vec<(&'static str, Item)>,
         cx: &mut Context<Self>,
@@ -248,7 +265,7 @@ impl Station {
     }
 
     /// Maker, then model. What is typed looks at all makers.
-    fn choose_model(&self, cx: &mut Context<Self>) -> Div {
+    pub(super) fn choose_model(&self, cx: &mut Context<Self>) -> Div {
         let chosen = self.option(setup::MODEL);
         let typed = self.text(FIND).trim().to_lowercase();
         let models = setup::models_by_maker();
@@ -318,7 +335,7 @@ impl Station {
             .children(is_none.then(|| dim("No model is called like that")))
     }
 
-    fn finding(&self, cx: &mut Context<Self>) -> Div {
+    pub(super) fn finding(&self, cx: &mut Context<Self>) -> Div {
         let button = match self.is_finding() {
             true => chip("stop finding", "Stop looking", false)
                 .on_click(Self::act(cx, Self::stop_finding)),
@@ -345,7 +362,7 @@ impl Station {
     }
 
     /// What has to be chosen in the menu of the radio.
-    fn setting_up(&self, cx: &mut Context<Self>) -> Option<Div> {
+    pub(super) fn setting_up(&self, cx: &mut Context<Self>) -> Option<Div> {
         if ![CABLE, LAN, PRETEND].contains(&self.option(WAY)) {
             return None;
         }
@@ -380,12 +397,18 @@ impl Station {
         card()
             .child(bold("Options"))
             .children(self.rig_settings(items, cx))
-            .child(wrap([chip("transceiver settings", "All settings", false)
-                .on_click(Self::act(cx, |s| s.open_settings("Transceiver")))]))
+            .child(wrap([
+                chip("transceiver settings", "All settings", false)
+                    .on_click(Self::act(cx, |s| s.open_settings("Transceiver"))),
+                chip("keyer settings", crate::transceiver::KEYER, false)
+                    .on_click(Self::act(cx, |s| {
+                        s.open_settings(crate::transceiver::keyer::PAGE)
+                    })),
+            ]))
     }
 
     /// Radios that go to the same frequency.
-    fn radios_together(&self, cx: &mut Context<Self>) -> Div {
+    pub(super) fn radios_together(&self, cx: &mut Context<Self>) -> Div {
         let part = card().child(self.title("Several radios together", ROLE, cx));
         if self.radios_shown().len() < 2 {
             return part.child(dim(

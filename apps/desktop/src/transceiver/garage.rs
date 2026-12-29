@@ -937,7 +937,11 @@ impl Station {
     /// The page with the saved radios.
     pub fn open_connections(&mut self) {
         self.show(Screen::Rig);
-        self.set_option(PAGE, "Connections");
+        // The phone has a page for it; elsewhere it is the first subject of Set up.
+        match crate::theme::phone() {
+            true => self.set_option(PAGE, "Connections"),
+            false => self.set_up_at(super::SET_UP, super::RADIO),
+        }
     }
 
     /// Keeps the radios connected that are not the active one, and brings together what goes together.

@@ -649,8 +649,12 @@ impl Station {
         }
         let transceiver = entry("Transceiver", "key").child(dim(MORE));
         lines.push(transceiver.on_click(Self::act(cx, Self::open_transceiver)));
-        let rotator = entry("Rotator", "dish").child(dim(MORE)).border_b_0();
+        let rotator = entry("Antenna", "dish").child(dim(MORE));
         lines.push(rotator.on_click(Self::act(cx, |s| s.tablet.open(Sheet::Rotator))));
+        let set_up = deed(crate::set_up::TAB, "dsp", cx, |s| {
+            s.set_up(crate::set_up::LISTEN, true)
+        });
+        lines.push(set_up.border_b_0());
         column()
             .child(self.sheet_head("More", cx))
             .child(column().children(lines))

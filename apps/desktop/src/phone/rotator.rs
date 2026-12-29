@@ -19,9 +19,9 @@ impl Station {
     pub fn rotator_phone(&mut self, area: (f32, f32), cx: &mut Context<Self>) -> AnyElement {
         let settings = chip_icon("rotator settings", "dsp", false)
             .w(px(HIGH))
-            .named("Settings")
+            .named(crate::set_up::TAB)
             .on_click(Self::act(cx, |s| s.open_settings(rotor::PAGE)));
-        let title = self.small_title("Rotator", Some(settings), cx);
+        let title = self.small_title("Antenna", Some(settings), cx);
         let mut content = Vec::new();
         if self.has_several_rotators() {
             let all = self.rotators().into_iter().enumerate();

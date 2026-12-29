@@ -28,6 +28,7 @@ impl Station {
             .child(div().flex_1())
             .child(self.radio_button(cx).min_w_0().flex_shrink(1.0))
             .child(self.view_button(cx));
+        let head = head.child(self.set_up_button("Digital", cx));
         let notes = [self.wrong_receiver(cx), self.announced_row(cx)];
         let notes = notes.into_iter().flatten().filter(|_| job != Job::Quick);
         let notes: Vec<_> = notes.map(|n| kit::card().flex_none().child(n)).collect();

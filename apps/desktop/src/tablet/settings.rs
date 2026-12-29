@@ -28,6 +28,10 @@ impl Station {
             lines.push(above(group).pt(px(tight(9.0))).into_any_element());
             for (name, page) in pages {
                 let (name, page) = (*name, *page);
+                // It is on its screen.
+                if crate::set_up::is_on_screen(page) {
+                    continue;
+                }
                 let on = self.page == page;
                 let value = match page {
                     "Radios" => match self.connected_radios() {
@@ -65,6 +69,12 @@ impl Station {
                 );
             }
         }
+        lines.push(
+            self.set_up_links(cx)
+                .px(px(tight(10.0)))
+                .pt(px(tight(14.0)))
+                .into_any_element(),
+        );
         let list = column()
             .id("settings pages")
             .pr(px(tight(14.0)))

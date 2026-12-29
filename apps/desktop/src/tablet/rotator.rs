@@ -2,7 +2,7 @@
 
 //! The menu of the antenna rotator, above the Satellites and the Listen screen. What it does is in [`crate::rotor`].
 
-use gpui::{Context, Div, Stateful, px};
+use gpui::{Context, Div, Stateful, div, px, rgb};
 
 use super::*;
 use crate::rotor;
@@ -27,7 +27,7 @@ impl Station {
 
     /// The button that opens the menu. It is there as soon as a rotator is connected.
     pub(super) fn rotator_button(&self, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
-        self.is_on(rotor::SWITCH).then(|| {
+        (self.is_on(rotor::SWITCH) && !self.has_beside(super::beside::ANTENNA)).then(|| {
             let open = self.tablet.sheet == Some(Sheet::Rotator);
             let place = self.antenna_place();
             let label = match place {
@@ -101,5 +101,105 @@ impl Station {
                     .child(connect),
             )
             .child(settings)
+    }
+
+    /// The antenna beside the waterfall of the Listen screen: where it points, and the few things that are done while
+    /// listening. The map, the countries and the setup are a page of their own.
+    pub(super) fn antenna_part(&self, alone: bool, cx: &mut Context<Self>) -> Div {
+        let on = self.is_on(rotor::SWITCH);
+        let head = row()
+            .flex_none()
+            .gap(px(8.0))
+            .whitespace_nowrap()
+            .child(headline("Antenna"))
+            .child(div().flex_1())
+            .child(
+                chip("antenna page", format!("Map and setup {MORE}"), false)
+                    .on_click(Self::act(cx, |s| s.show(Screen::Rotator))),
+            );
+        let part = card().flex_none().gap(px(tight(8.0))).child(head);
+        let words = dim(self.rotator_words()).whitespace_normal();
+        if !on {
+            return part.child(words).child(columns(
+                2,
+                vec![
+                    chip("connect antenna", "Connect", MAIN)
+                        .on_click(Self::act(cx, |s| s.toggle(rotor::SWITCH))),
+                    chip("set up antenna", crate::set_up::TAB, false)
+                        .on_click(Self::act(cx, |s| s.open_settings(rotor::PAGE))),
+                ],
+            ));
+        }
+        let place = self.antenna_place().unwrap_or("No direction yet".into());
+        let place = bold(place)
+            .text_size(px(letters(22.0)))
+            .line_height(px(wide(28.0)))
+            .text_color(rgb(hue().text_strong));
+        let size = sized(190.0, 170.0);
+        let dial = alone.then(|| {
+            row().flex_none().justify_center().child(
+                div()
+                    .relative()
+                    .flex_none()
+                    .size(px(size))
+                    .child(self.azimuth_dial("direction beside", cx)),
+            )
+        });
+        let typed = row()
+            .gap(px(tight(8.0)))
+            .child(
+                self.named_field("Turn to", rotor::TURN, rotor::PLACE_EXAMPLE, cx)
+                    .flex_1(),
+            )
+            .child(
+                chip("turn there", "Turn", MAIN)
+                    .h(px(tight(54.0)))
+                    .on_click(Self::act(cx, Self::turn_antenna_as_typed)),
+            );
+        let kept = self.headings().into_iter().take(6).enumerate();
+        let kept: Vec<_> = kept
+            .map(|(i, heading)| {
+                let name = raw(&heading.name);
+                let goal = heading.place;
+                chip(("kept beside", i), name.clone(), false)
+                    .named(format!("Turn the antenna to {name}"))
+                    .on_click(Self::act(cx, move |s| {
+                        let done = s.turn_antenna_as(&goal);
+                        s.or_say(done);
+                    }))
+            })
+            .collect();
+        let deeds = [
+            ("Turn left", "10° left"),
+            ("Turn right", "10° right"),
+            ("Turn to the contact", "To the contact"),
+            ("Park the rotator", "Park"),
+        ];
+        let deeds = deeds.map(|(name, label)| {
+            let run = rotor::DEEDS.iter().find(|d| d.0 == name);
+            let run = run.expect("each of these is there").2;
+            chip(name, label, false).on_click(Self::act(cx, run))
+        });
+        part.child(place)
+            .child(words)
+            .children(dial)
+            .child(typed)
+            .child(self.option_segments(rotor::PATH, cx))
+            .children((!kept.is_empty()).then(|| wrap(kept)))
+            .child(columns(2, deeds))
+            .child(
+                self.switch_row("Follow the satellite", rotor::FOLLOW, cx)
+                    .border_b_0(),
+            )
+            .child(
+                chip("stop antenna", "Stop", false)
+                    .bg(rgb(hue().transmit))
+                    .text_color(rgb(0xffffff))
+                    .font_weight(BOLD)
+                    .on_click(Self::act(cx, |s| {
+                        let done = s.stop_all_rotators();
+                        s.or_say(done);
+                    })),
+            )
     }
 }

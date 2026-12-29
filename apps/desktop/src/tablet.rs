@@ -656,7 +656,9 @@ impl Station {
         }
         let below = reader::behind(self.tablet.covers());
         let page = self.tablet.page;
+        let plain = self.plain_set_up(page);
         let content = match (page, self.screen) {
+            _ if plain.is_some() => self.set_up_screen(plain.unwrap_or_default(), cx),
             (Some(Page::Recordings), _) => self.recordings_screen(cx),
             (Some(Page::Settings), _) => self.settings_screen(cx),
             (None, Screen::Receive) if desk() => self.listen_desk(cx),
@@ -805,6 +807,9 @@ impl Station {
             let on = match screen {
                 Some(Screen::Digital) => page.is_none() && jobs::is_digital(self.screen),
                 Some(Screen::Logbook) => page.is_none() && is_logbook(self.screen),
+                Some(Screen::Receive) => {
+                    page.is_none() && matches!(self.screen, Screen::Receive | Screen::Rotator)
+                }
                 Some(screen) => page.is_none() && self.screen == screen,
                 None => page == Some(Page::Recordings),
             };
@@ -996,7 +1001,7 @@ impl Station {
                     "Propagation" => "Propagation tab",
                     "Transmit test" => "Transmit tab",
                     "Transceiver" => "Transceiver tab",
-                    "Rotator" => "Rotator tab",
+                    "Rotator" | "Antenna" => "Rotator tab",
                     "Calendar" => "Calendar tab",
                     crate::contact_guide::TITLE => "Contact guide tab",
                     "Stations" => crate::manage::PAGE,

@@ -203,8 +203,8 @@ impl Station {
                             .on_click(Self::act(cx, Self::try_made_up_radio))
                     }))
                     .child(
-                        large(chip("to the connections", format!("Connections {MORE}"), false))
-                            .on_click(Self::act(cx, |s| s.set_option(PAGE, "Connections"))),
+                        large(chip("to the connections", format!("Set up {MORE}"), false))
+                            .on_click(Self::act(cx, Self::open_connections)),
                     ),
             )
             .child(

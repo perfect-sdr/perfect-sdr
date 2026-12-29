@@ -112,6 +112,7 @@ impl Station {
                     .on_click(Self::act(cx, |s| s.toggle("Doppler"))),
             )
             .children(self.info("Doppler", cx));
+        let head = head.child(self.set_up_button("Satellites", cx));
         let upright = self.is_upright();
         let listening = self.tablet.listening && self.has_receiver_here();
         let list = match self.tablet.every {

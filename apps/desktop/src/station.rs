@@ -2611,8 +2611,8 @@ impl Station {
             self.digital.page = Default::default();
         }
         self.screen = screen;
-        // Whoever opens the logbook wants the contacts.
-        self.leave_set_up(crate::log_parts::CALLBOOK);
+        // Whoever opens a screen wants what is done there, and no settings.
+        self.leave_all_set_up();
         self.cards.starting = false;
         self.leave_page();
         self.popup = None;
@@ -2634,7 +2634,6 @@ impl Station {
         self.end_welcome();
         self.close_card_editor();
         if self.moved_settings(page) {
-            self.dialog = None;
             return;
         }
         self.page = page;

@@ -21,6 +21,8 @@ use crate::words::prelude::*;
 const RECEIVER: &str = "Controls";
 pub const LOG: &str = "Log part";
 pub const SEND: &str = "Transmit part";
+/// The antenna and its rotator beside the waterfall.
+pub const ANTENNA: &str = "Antenna part";
 
 /// The waterfall is not made narrower than this for the parts beside it.
 const WATERFALL: f32 = 260.0;
@@ -145,6 +147,7 @@ impl Station {
             ("Receiver", "dsp", RECEIVER, self.has_receiver_part()),
             ("Transmit", "tx", SEND, self.has_beside(SEND)),
             ("Log", "log", LOG, self.has_beside(LOG)),
+            ("Antenna", "dish", ANTENNA, self.has_beside(ANTENNA)),
             self.below_waterfall(),
         ];
         // Those whose module was left out are only there while they are open.
@@ -197,14 +200,21 @@ impl Station {
     /// The third column: the transmitter, and below it the log.
     pub(super) fn beside(&self, cx: &mut Context<Self>) -> Option<[AnyElement; 2]> {
         let (mut log, mut send) = (self.has_beside(LOG), self.has_beside(SEND));
-        if !log && !send {
+        let mut antenna = self.has_beside(ANTENNA);
+        if !log && !send && !antenna {
             return None;
         }
         // Above the keyboard on the screen there is only room for what is typed into, and to stop.
         let typed = self.editing.filter(|_| self.is_covered());
         let sent = [SHIFT, transmit::SEND_MHZ, transmit::TEXT];
         let mut button = false;
-        if typed.is_some_and(|field| sent.contains(&field)) {
+        // What is typed there needs the room.
+        antenna &= typed.is_none() || typed == Some(crate::rotor::TURN);
+        // Its menu has the same field.
+        antenna &= self.tablet.sheet != Some(Sheet::Rotator);
+        if typed == Some(crate::rotor::TURN) {
+            (log, send) = (false, false);
+        } else if typed.is_some_and(|field| sent.contains(&field)) {
             log = false;
         } else if typed.is_some() && log {
             button = send && (self.is_testing() || self.window.1 >= 560.0);
@@ -221,7 +231,8 @@ impl Station {
             .gap(px(8.0))
             .children(button)
             .children(send.then(|| self.send_part(log, cx)))
-            .children(log.then(|| self.log_part(cx)));
+            .children(log.then(|| self.log_part(cx)))
+            .children(antenna.then(|| self.antenna_part(!(log || send), cx)));
         let border = self.border(Border::Part(Part::Beside), cx);
         Some([border.into_any_element(), parts.into_any_element()])
     }

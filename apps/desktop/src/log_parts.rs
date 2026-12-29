@@ -81,14 +81,42 @@ impl Station {
 
     /// Where the settings of a page went, when they are inside a screen now. The phone still has a page for each.
     pub fn moved_settings(&mut self, page: &str) -> bool {
-        if crate::theme::phone() {
+        if page == crate::clock_check::PAGE {
+            self.open_settings("Display");
+            return true;
+        }
+        if crate::theme::phone() || !crate::set_up::is_on_screen(page) {
             return false;
+        }
+        self.dialog = None;
+        let on_screen = crate::set_up::ON_SCREENS.iter().find(|p| p.0 == page);
+        if let Some((_, screen, subject)) = on_screen {
+            match *screen {
+                crate::set_up::LISTEN => self.show(Screen::Receive),
+                "Digital" => self.show_last_digital(),
+                "Satellites" => self.show(Screen::Satellites),
+                "Propagation" => self.show(Screen::Propagation),
+                _ => {
+                    self.show(self.screen);
+                    self.dialog = Some(Dialog::Recordings);
+                }
+            }
+            self.set_up_at(screen, subject);
+            return true;
         }
         if page == crate::lookup::PAGE {
             self.choose_log_part(Part::Callbook);
         } else if page == crate::online_logs::PAGE {
             self.choose_log_part(Part::Online);
             self.set_up(crate::online_logs::PAGE, true);
+        } else if page == "Transceiver" {
+            self.open_connections();
+        } else if page == crate::transceiver::keyer::PAGE {
+            self.show(Screen::Rig);
+            self.set_up_at(crate::transceiver::SET_UP, crate::transceiver::KEYER);
+        } else if page == crate::rotor::PAGE {
+            self.show(Screen::Rotator);
+            self.set_up(crate::rotor::PAGE, true);
         } else {
             return false;
         }

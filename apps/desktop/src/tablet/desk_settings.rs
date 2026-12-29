@@ -296,7 +296,7 @@ pub(super) fn frame(rows: Vec<AnyElement>) -> Div {
         .children(rows)
 }
 
-fn above_frame(name: impl Into<SharedString>) -> Div {
+pub(super) fn above_frame(name: impl Into<SharedString>) -> Div {
     dim(name).flex_none().pt(px(14.0)).pl(px(4.0))
 }
 
@@ -359,6 +359,18 @@ impl Station {
                 let look = column().flex_none().py(px(8.0)).gap(px(4.0));
                 let look = look.children(self.look_settings(cx));
                 content.push(frame(vec![look.into_any_element()]).into_any_element());
+                content.push(above_frame(crate::clock_check::PAGE).into_any_element());
+                let (mut rows, mut clock) = (Vec::new(), Vec::new());
+                for (name, item) in crate::clock_check::settings() {
+                    if let Item::Heading = item {
+                        clock.push(frame(std::mem::take(&mut rows)).into_any_element());
+                        clock.push(above_frame(name).into_any_element());
+                        continue;
+                    }
+                    rows.push(self.setting(name, item, cx));
+                }
+                clock.push(frame(rows).into_any_element());
+                content.extend(clock);
             }
             _ => {}
         }
@@ -447,6 +459,10 @@ impl Station {
             );
             for (name, page) in pages {
                 let (name, page) = (*name, *page);
+                // It is on its screen.
+                if crate::set_up::is_on_screen(page) {
+                    continue;
+                }
                 let on = self.page == page;
                 let value = match page {
                     "Radios" => match self.connected_radios() {
@@ -497,6 +513,12 @@ impl Station {
                 );
             }
         }
+        lines.push(
+            self.set_up_links(cx)
+                .px(px(14.0))
+                .pt(px(if low { 10.0 } else { 18.0 }))
+                .into_any_element(),
+        );
         let list = column()
             .id("settings pages")
             .flex_1()

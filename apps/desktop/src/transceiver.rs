@@ -55,6 +55,11 @@ pub const PAGES: &[&str] = &[
     "Programs",
 ];
 pub const WAY: &str = "Transceiver connection";
+/// The name of the screen for its page Set up, and the subjects there that are opened from elsewhere.
+pub const SET_UP: &str = "Transceiver";
+pub const RADIO: &str = "Radio and cable";
+pub const PROGRAMS: &str = "Other programs";
+pub const KEYER: &str = "Morse and RTTY keyer";
 pub const HAMLIB: &str = "Hamlib";
 pub const ICOM: &str = "Icom network";
 pub const ADDRESS: &str = "Transceiver address";

@@ -357,6 +357,12 @@ impl Station {
             ),
             switch("Record spectrum", "spec", RECORDINGS[1], cx),
             plain("Plan recording", "cal", Self::show_schedule, cx),
+            plain(
+                crate::set_up::TAB,
+                "dsp",
+                |s| s.set_up(crate::set_up::LISTEN, true),
+                cx,
+            ),
         ]);
         column()
             .child(columns(3, entries))

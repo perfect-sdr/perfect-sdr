@@ -152,14 +152,6 @@ pub const MODULES: &[Module] = &[
         help: "Shows Transceiver in the menu: the radio beside your computer with its frequency, meters, buttons and sliders.",
     },
     Module {
-        name: "Rotator",
-        switch: "Rotator module",
-        picture: "dish",
-        screen: Some(Screen::Rotator),
-        about: "Turns the antenna",
-        help: "Shows Rotator in the menu: where the antenna points on dials and a map, and everything to turn it.",
-    },
-    Module {
         name: "Stations",
         switch: "Stations module",
         picture: "station",
@@ -208,7 +200,6 @@ pub const GROUPS: &[Group] = &[
             "Calendar",
             "Contact guide",
             "Transceiver",
-            "Rotator",
             "Stations",
             "Transmit",
         ],
@@ -220,7 +211,6 @@ pub const GROUPS: &[Group] = &[
         has: &[
             "Satellites",
             "Weather",
-            "Rotator",
             "Logbook",
             "SSTV",
             "Handhelds",
@@ -254,10 +244,12 @@ pub fn switches() -> impl Iterator<Item = &'static str> {
 }
 
 fn of(screen: Screen) -> Option<&'static Module> {
-    // Both of its screens are one in the menu, and so are those of the logbook.
+    // Both of its screens are one in the menu, and so are those of the logbook and of listening.
     let screen = match screen {
         Screen::Ft8 => Screen::Digital,
         Screen::Online => Screen::Logbook,
+        // The antenna is turned from the Listen screen.
+        Screen::Rotator => Screen::Receive,
         screen => screen,
     };
     MODULES.iter().find(|m| m.screen == Some(screen))
@@ -347,7 +339,9 @@ mod tests {
     fn every_screen_can_be_left_out_but_the_first() {
         for screen in Screen::ALL {
             let there = of(screen).is_some();
-            assert_eq!(there, screen != Screen::Receive, "{screen:?}");
+            // The page of the antenna belongs to the first.
+            let stays = matches!(screen, Screen::Receive | Screen::Rotator);
+            assert_eq!(there, !stays, "{screen:?}");
         }
     }
 

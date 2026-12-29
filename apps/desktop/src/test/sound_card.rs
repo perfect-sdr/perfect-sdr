@@ -232,6 +232,10 @@ fn it_is_offered_everywhere(cx: &mut TestAppContext) {
         app.look(|s| {
             s.end_welcome();
             s.open_settings("Transceiver");
+            // Computer and iPad have it on the Transceiver screen, in Set up.
+            if !crate::theme::phone() {
+                s.set_up_at(crate::transceiver::SET_UP, "Sound");
+            }
         });
         app.listen();
         app.wait(0.2);

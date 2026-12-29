@@ -5,6 +5,7 @@
 use gpui::{AnyElement, Context, Div, SharedString, Stateful, div, px, rgb};
 
 use super::*;
+use crate::dialogs::Item;
 use crate::set_up::{Content, Subject, TAB};
 use crate::words::prelude::*;
 
@@ -137,6 +138,64 @@ impl Station {
             .child(self.set_up_button(screen, cx))
     }
 
+    /// The screen whose page Set up is open and has nothing but settings of the app, if there is one.
+    pub(super) fn plain_set_up(&self, page: Option<Page>) -> Option<&'static str> {
+        let name = match (page, self.screen) {
+            (Some(Page::Recordings), _) => "Recordings",
+            (Some(_), _) => return None,
+            (None, Screen::Receive) => crate::set_up::LISTEN,
+            (None, Screen::Ft8 | Screen::Digital) => "Digital",
+            (None, Screen::Satellites) => "Satellites",
+            (None, Screen::Propagation) => "Propagation",
+            _ => return None,
+        };
+        self.is_setting_up(name).then_some(name)
+    }
+
+    /// Such a screen: its name, the way back, and the settings.
+    pub(super) fn set_up_screen(
+        &mut self,
+        screen: &'static str,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        let subjects = self.subjects_on(screen);
+        let head = self
+            .head(Some(screen), cx)
+            .child(
+                pill("back from set up", "\u{2039} Back", false)
+                    .on_click(Self::act(cx, move |s| s.set_up(screen, false))),
+            )
+            .child(div().flex_1())
+            .child(self.set_up_button(screen, cx));
+        let body = column()
+            .flex_1()
+            .min_h_0()
+            .px(px(tight(12.0)))
+            .pb(px(tight(12.0)))
+            .child(self.set_up_page(screen, subjects, cx));
+        vec![head.into_any_element(), body.into_any_element()]
+    }
+
+    /// The links in Settings to the screens that have their settings themselves.
+    pub(super) fn set_up_links(&self, cx: &mut Context<Self>) -> Div {
+        let links = crate::set_up::SCREENS.iter().enumerate();
+        let links = links.map(|(i, (screen, page))| {
+            let page = *page;
+            chip(("set up of", i), *screen, false)
+                .named(format!("{TAB}, {screen}"))
+                .on_click(Self::act(cx, move |s| s.open_settings(page)))
+        });
+        column()
+            .flex_none()
+            .gap(px(tight(8.0)))
+            .child(
+                dim("Each screen has its own settings now, at its upper right under Set up:")
+                    .whitespace_normal()
+                    .text_size(px(small())),
+            )
+            .child(wrap(links))
+    }
+
     /// The page itself: the subjects at the left, the settings of the open one beside them.
     pub(super) fn set_up_page(
         &mut self,
@@ -151,7 +210,7 @@ impl Station {
             .enumerate()
             .map(|(i, subject)| {
                 let name = subject.name;
-                let words = self.subject_words(subject);
+                let words = subject.about.clone();
                 let line = match narrow {
                     true => chip(("subject", i), name, i == open),
                     false => column()
@@ -183,9 +242,22 @@ impl Station {
                 Content::Own(draw) => draw(self, cx),
                 Content::Items(items) if desk() => {
                     let _room = roomy();
-                    let rows = items.into_iter();
-                    let rows = rows.map(|(name, item)| self.setting(name, item, cx));
-                    vec![desk_settings::frame(rows.collect()).into_any_element()]
+                    let (mut all, mut rows) = (Vec::new(), Vec::new());
+                    for (name, item) in items {
+                        if let Item::Heading = item {
+                            if !rows.is_empty() {
+                                let rows = std::mem::take(&mut rows);
+                                all.push(desk_settings::frame(rows).into_any_element());
+                            }
+                            all.push(desk_settings::above_frame(name).into_any_element());
+                            continue;
+                        }
+                        rows.push(self.setting(name, item, cx));
+                    }
+                    if !rows.is_empty() {
+                        all.push(desk_settings::frame(rows).into_any_element());
+                    }
+                    all
                 }
                 Content::Items(items) => {
                     let rows = self.setting_rows(items, cx);

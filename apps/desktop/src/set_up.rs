@@ -22,7 +22,15 @@ pub const TAB: &str = "Set up";
 
 /// Pages of the settings that are inside their screen. The list of the settings does not have them; the phone opens
 /// them from the screen as a page of their own.
-pub const INSIDE: &[&str] = &[crate::lookup::PAGE, crate::online_logs::PAGE];
+pub const INSIDE: &[&str] = &[
+    crate::lookup::PAGE,
+    crate::online_logs::PAGE,
+    "Transceiver",
+    crate::transceiver::keyer::PAGE,
+    crate::rotor::PAGE,
+    // It is below the appearance, on every device.
+    crate::clock_check::PAGE,
+];
 
 pub type Draw = fn(&mut Station, &mut Context<Station>) -> Vec<AnyElement>;
 
@@ -36,7 +44,7 @@ pub enum Content {
 /// One line of the list at the left, with what it opens.
 pub struct Subject {
     pub name: &'static str,
-    /// A few words below the name about how it is set. Empty takes the first choice or text of the settings.
+    /// A few words below the name about how it is set, or nothing.
     pub about: String,
     pub content: Content,
 }
@@ -81,6 +89,41 @@ pub fn subjects(first: &'static str, items: Vec<(&'static str, Item)>) -> Vec<Su
     all
 }
 
+/// Pages of the settings that are the page Set up of a screen on a computer and an iPad: the page, the screen, and
+/// what the subject is called there. The phone, which has no room for it, keeps them in its list of the settings.
+pub const ON_SCREENS: [(&str, &str, &str); 8] = [
+    (crate::bands::PAGE, LISTEN, "Bands"),
+    (crate::waterfall::PAGE, LISTEN, crate::waterfall::PAGE),
+    ("Transmit", LISTEN, "Transmit"),
+    (crate::digital::PAGE, "Digital", crate::digital::PAGE),
+    ("Satellites", "Satellites", "Satellites"),
+    (
+        crate::sat::sources::PAGE,
+        "Satellites",
+        "Orbits of satellites",
+    ),
+    ("Propagation", "Propagation", "Propagation"),
+    ("Recording", "Recordings", "Recording"),
+];
+pub const LISTEN: &str = "Listen";
+
+/// Every screen that has a page Set up, for the links in Settings, with a page of the settings that is there.
+pub const SCREENS: [(&str, &str); 8] = [
+    (LISTEN, crate::bands::PAGE),
+    ("Antenna", crate::rotor::PAGE),
+    ("Digital", crate::digital::PAGE),
+    ("Satellites", "Satellites"),
+    ("Logbook", crate::lookup::PAGE),
+    ("Propagation", "Propagation"),
+    ("Recordings", "Recording"),
+    ("Transceiver", "Transceiver"),
+];
+
+/// Whether this page of the settings is on a screen and not in the list of a computer or an iPad.
+pub fn is_on_screen(page: &str) -> bool {
+    INSIDE.contains(&page) || ON_SCREENS.iter().any(|p| p.0 == page)
+}
+
 /// Which screens show their page Set up, and the subject that was open on each.
 #[derive(Default)]
 pub struct State {
@@ -100,6 +143,21 @@ impl Station {
             true => self.set_up.open.insert(screen),
             false => self.set_up.open.remove(screen),
         };
+    }
+
+    /// Closes all of them, as somebody does who goes to another screen.
+    pub fn leave_all_set_up(&mut self) {
+        self.set_up.open.clear();
+    }
+
+    /// The settings that a screen shows as its page Set up, one subject for each page they had in Settings.
+    pub fn subjects_on(&self, screen: &str) -> Vec<Subject> {
+        let pages = ON_SCREENS.iter().filter(|p| p.1 == screen);
+        pages
+            .map(|(page, _, name)| {
+                Subject::items(name, crate::dialogs::items(page, self.way(page)))
+            })
+            .collect()
     }
 
     /// Closes it without ending what is being typed, for a screen that is opened to type something there.
@@ -122,22 +180,6 @@ impl Station {
 
     pub fn subject_name(&self, screen: &'static str) -> Option<&'static str> {
         self.set_up.subject.get(screen).copied()
-    }
-
-    /// What stands below the name of a subject.
-    pub fn subject_words(&self, subject: &Subject) -> String {
-        if !subject.about.is_empty() {
-            return subject.about.clone();
-        }
-        let Content::Items(items) = &subject.content else {
-            return String::new();
-        };
-        let said = items.iter().find_map(|(name, item)| match item {
-            Item::Options => Some(self.option(name).to_string()),
-            Item::Text(_) => Some(self.text(name).trim().to_string()),
-            _ => None,
-        });
-        said.filter(|s| s.chars().count() <= 40).unwrap_or_default()
     }
 }
 

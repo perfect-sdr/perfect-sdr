@@ -18,6 +18,17 @@ const WIDE: f32 = 1220.0;
 impl Station {
     pub(super) fn rotator_page(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let head = self.rotator_head(cx);
+        if self.is_setting_up(rotor::PAGE) {
+            let items = rotor::settings(self.way(rotor::PAGE));
+            let subjects = crate::set_up::subjects("Controller and cable", items);
+            let body = column()
+                .flex_1()
+                .min_h_0()
+                .px(px(tight(12.0)))
+                .pb(px(tight(12.0)))
+                .child(self.set_up_page(rotor::PAGE, subjects, cx));
+            return vec![head.into_any_element(), body.into_any_element()];
+        }
         let gap = px(tight(10.0));
         let side = sized(300.0, 270.0);
         let upright = self.is_upright();
@@ -89,7 +100,11 @@ impl Station {
             })
             .collect();
         let on = self.is_on(rotor::SWITCH);
-        self.head(Some("Rotator"), cx)
+        self.head(Some("Antenna"), cx)
+            .child(
+                pill("back to listen", "\u{2039} Listen", false)
+                    .on_click(Self::act(cx, |s| s.show(Screen::Receive))),
+            )
             .child(
                 row()
                     .id("rotators")
@@ -118,10 +133,6 @@ impl Station {
                 .on_click(Self::act(cx, |s| s.toggle(rotor::SWITCH))),
             )
             .child(
-                pictured("rotator settings", "dsp", "Settings", false)
-                    .on_click(Self::act(cx, |s| s.open_settings(rotor::PAGE))),
-            )
-            .child(
                 pill("stop rotator", "Stop", false)
                     .bg(rgb(hue().transmit))
                     .text_color(rgb(0xffffff))
@@ -131,6 +142,7 @@ impl Station {
                         s.or_say(done);
                     })),
             )
+            .child(self.set_up_button(rotor::PAGE, cx))
     }
 
     fn dials_card(&self, cx: &mut Context<Self>) -> Div {
