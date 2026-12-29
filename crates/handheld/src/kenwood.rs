@@ -279,7 +279,7 @@ pub(crate) const THF7: Facts = Facts {
     ..THF6
 };
 
-fn tones() -> impl Iterator<Item = u16> {
+pub(crate) fn tones() -> impl Iterator<Item = u16> {
     TONES.iter().copied().filter(|t| !LEFT_OUT.contains(t))
 }
 

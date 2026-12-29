@@ -103,6 +103,7 @@ mod table;
 mod tdh;
 mod th9800;
 mod thd74;
+mod thk20;
 mod thuv3r;
 mod uv17;
 mod uv17pro;

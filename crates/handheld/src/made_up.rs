@@ -13,7 +13,7 @@ use crate::image::Image;
 use crate::program::{Hears, Words, YES};
 use crate::{
     alinco, at778, at5888, bj9900, btech, d9000, ft4, ft2800, icom, kenwood, kenwood_old, leixen,
-    lt725, m6, program, rh5pro, th9800, thd74, uv17, uv17pro, uv88, uvk5, v6, wouxun, yaesu,
+    lt725, m6, program, rh5pro, th9800, thd74, thk20, uv17, uv17pro, uv88, uvk5, v6, wouxun, yaesu,
 };
 
 /// What goes wrong, once.
@@ -246,6 +246,9 @@ pub fn image_of(family: Family) -> Image {
     if let Speech::Programmed(name) = &family.facts().speech {
         image = Image::empty(family, name.as_bytes().to_vec());
     }
+    if let Speech::Keyed = &family.facts().speech {
+        image = Image::empty(family, thk20::NAME_SAID.to_vec());
+    }
     if let Speech::Unasked = &family.facts().speech {
         image = Image::empty(family, bj9900::NAME.to_vec());
     }
@@ -401,6 +404,7 @@ impl MadeUp {
                     Speech::Paged => serve_paged(stream, &shared),
                     Speech::Bracketed => serve_bracketed(stream, &shared),
                     Speech::Unasked => serve_unasked(stream, &shared),
+                    Speech::Keyed => serve_keyed(stream, &shared),
                     Speech::Programmed(name) => serve_programmed(stream, &shared, name),
                     Speech::Summed => serve_summed(stream, &shared),
                     Speech::Mapped(how) => serve_mapped(stream, &shared, how),
@@ -1504,6 +1508,77 @@ fn serve_programmed(
                 match take_row(&mut lock(), at, &row) {
                     Take::Keeps => stream.write_all(&[thd74::YES])?,
                     Take::Refuses => stream.write_all(&[0x15])?,
+                    Take::GoesSilent => is_open = false,
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// A Kenwood TH-K20, which turns every byte with a key once it was answered.
+fn serve_keyed(mut stream: TcpStream, state: &Mutex<State>) -> std::io::Result<()> {
+    stream.set_nodelay(true)?;
+    let lock = || state.lock().unwrap_or_else(|e| e.into_inner());
+    let key = thk20::KEY;
+    let mut said = [0x20; thk20::SAID];
+    said[28..40].copy_from_slice(b"TH-K20A 1.00");
+    let mut is_open = false;
+    let mut heard = Vec::new();
+    loop {
+        let mut byte = [0];
+        stream.read_exact(&mut byte)?;
+        let is_off = lock().fault == Some(Fault::Off);
+        if !is_open {
+            heard.push(byte[0]);
+            if !heard.ends_with(thk20::HELLO) {
+                continue;
+            }
+            heard.clear();
+            if is_off {
+                continue;
+            }
+            stream.write_all(&[thk20::HEARD, thk20::YES])?;
+            let mut answer = [0; 3];
+            stream.read_exact(&mut answer[..1])?;
+            if answer[0] != thk20::WHO {
+                continue;
+            }
+            stream.write_all(&said)?;
+            stream.read_exact(&mut answer[1..])?;
+            if answer[1] == thk20::answer(&said) && answer[2] == thk20::YES {
+                is_open = true;
+                stream.write_all(&[thk20::YES])?;
+            }
+            continue;
+        }
+        if byte[0] ^ key == thk20::END {
+            is_open = false;
+            stream.write_all(&[thk20::YES ^ key])?;
+            continue;
+        }
+        let mut rest = [0; 3];
+        stream.read_exact(&mut rest)?;
+        let rest = rest.map(|b| b ^ key);
+        let at = usize::from(rest[0]) << 8 | usize::from(rest[1]);
+        let count = usize::from(rest[2]);
+        let turned = |bytes: &[u8]| bytes.iter().map(|b| b ^ key).collect::<Vec<u8>>();
+        match byte[0] ^ key {
+            thk20::READS if !is_off => {
+                let piece = lock().image.bytes(at..at + count).to_vec();
+                stream.write_all(&turned(&[&[thk20::GIVES][..], &piece].concat()))?;
+                stream.read_exact(&mut byte)?;
+                stream.write_all(&[thk20::YES ^ key])?;
+            }
+            thk20::GIVES => {
+                let mut row = vec![0; count];
+                stream.read_exact(&mut row)?;
+                if is_off {
+                    continue;
+                }
+                match take_row(&mut lock(), at, &turned(&row)) {
+                    Take::Keeps => stream.write_all(&[thk20::YES ^ key])?,
+                    Take::Refuses => stream.write_all(&[0x15 ^ key])?,
                     Take::GoesSilent => is_open = false,
                 }
             }

@@ -11828,3 +11828,5 @@
 "The channels 1 to 140 are those of the 2 m band. Those from 141 on are those of the 70 cm band" = "1 ile 140 arasındaki kanallar 2 m bandına ait. 141 ve sonrası 70 cm bandına ait"
 "The radio has one code for a channel, the same in both directions" = "Telsizde kanal başına tek kod var, iki yönde de aynı"
 "The radio did not begin to be programmed" = "Telsiz programlamaya başlamadı"
+"The radio went silent before it said what it is" = "Telsiz ne olduğunu söylemeden sustu"
+"This radio says that it is something else. Choose its kind and read it again. Nothing was written" = "Bu telsiz başka bir şey olduğunu söylüyor. Türünü seç ve yeniden oku. Hiçbir şey yazılmadı"
