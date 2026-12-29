@@ -2831,6 +2831,8 @@
 "Press MONI on the radio so that it shows RX" = "Telsizde MONI'ye bas, ekranda RX görünsün"
 "The radio sent nothing. Put it into its copy mode and press the key that sends" = "Telsiz bir şey göndermedi. Kopyalama moduna al ve gönderen tuşa bas"
 "The radio does not wait for a copy. Put it into its copy mode, press the key that makes it wait and write again" = "Telsiz kopya beklemiyor. Kopyalama moduna al, bekleten tuşa bas ve yeniden yaz"
+"Another radio than the chosen kind answers. Choose its kind and read it again. Nothing was written" = "Seçilen türden başka bir telsiz yanıt veriyor. Türünü seç ve yeniden oku. Hiçbir şey yazılmadı"
+"The memory of the radio is not in order: a part of it is missing. Nothing was written. The program of the maker can put it in order" = "Telsizin belleği düzgün değil: bir bölümü eksik. Hiçbir şey yazılmadı. Üreticinin programı onu düzeltebilir"
 "Another radio than the chosen kind is sending. Choose its kind and read it again. Nothing was written" = "Seçilen türden başka bir telsiz gönderiyor. Türünü seç ve yeniden oku. Hiçbir şey yazılmadı"
 "What the radio sent did not arrive whole. Read it again" = "Telsizin gönderdiği eksiksiz ulaşmadı. Yeniden oku"
 "The radio only has frequencies in steps of 2.5 kHz" = "Telsizde frekanslar yalnızca 2,5 kHz adımlarla var"

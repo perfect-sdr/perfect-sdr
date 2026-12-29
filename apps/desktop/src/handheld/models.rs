@@ -60,6 +60,9 @@ const PROGRAMMED: &[(Family, &[&str])] = &[
         ],
     ),
     (Family::Uv17Pro, &["Baofeng UV-17 Pro", "Baofeng UV-25"]),
+    (Family::Uv17, &["Baofeng UV-17"]),
+    (Family::Uv13Pro, &["Baofeng UV-13 Pro"]),
+    (Family::Rt620, &["Radtel RT-620"]),
     (
         Family::Uv5rm,
         &[
@@ -720,6 +723,7 @@ const MODELS: &[(Look, &[&str])] = &[
             "Baofeng UV-17 Pro GPS",
             "Baofeng UV-17R",
             "Baofeng UV-13 Pro",
+            "Baofeng UV-17",
             "Baofeng UV-25",
             "Baofeng UV-28",
             "Baofeng UV-32",

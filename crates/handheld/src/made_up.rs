@@ -12,8 +12,8 @@ use crate::family::{Family, Speech};
 use crate::image::Image;
 use crate::program::{Hears, Words, YES};
 use crate::{
-    at778, btech, ft4, icom, kenwood, leixen, program, rh5pro, th9800, uv17pro, uv88, uvk5, wouxun,
-    yaesu,
+    at778, btech, ft4, icom, kenwood, leixen, program, rh5pro, th9800, uv17, uv17pro, uv88, uvk5,
+    wouxun, yaesu,
 };
 
 /// What goes wrong, once.
@@ -195,6 +195,12 @@ pub fn image_of(family: Family) -> Image {
         image.put(leixen::MAKER, b"Leixen\xff\x06");
         image.put(leixen::MODEL.start, how.model);
     }
+    if let Speech::Mapped(how) = &family.facts().speech {
+        image = Image::empty(family, [&[uv17::YES][..], &how.said[..]].concat());
+        for (place, block) in how.order.iter().enumerate() {
+            image.put((place + 1) * uv17::BLOCK - 1, &[uv17::mark(*block)]);
+        }
+    }
     if let Speech::Lines(how) = &family.facts().speech {
         image = Image::empty(family, how.said.as_bytes().to_vec());
         image.memory.fill(0);
@@ -324,6 +330,7 @@ impl MadeUp {
                     Speech::Mobile(how) => serve_mobile(stream, &shared, how),
                     Speech::Tyt(how) => serve_tyt(stream, &shared, how),
                     Speech::Lines(how) => serve_lines(stream, &shared, how),
+                    Speech::Mapped(how) => serve_mapped(stream, &shared, how),
                     Speech::Leixen(_) => serve_leixen(stream, &shared),
                     Speech::Wouxun(frames) => serve_wouxun(stream, &shared, frames),
                     Speech::Words(words) => serve_words(stream, &shared, words),
@@ -385,6 +392,99 @@ fn take_row(state: &mut State, at: usize, row: &[u8]) -> Take {
     }
     state.written.push(at);
     Take::Keeps
+}
+
+/// A Baofeng UV-17, which has its blocks in an order of its own.
+fn serve_mapped(
+    mut stream: TcpStream,
+    state: &Mutex<State>,
+    how: &uv17::Map,
+) -> std::io::Result<()> {
+    stream.set_nodelay(true)?;
+    let lock = || state.lock().unwrap_or_else(|e| e.into_inner());
+    let take = |count: usize, stream: &mut TcpStream| {
+        let mut bytes = vec![0; count];
+        stream.read_exact(&mut bytes).map(|()| bytes)
+    };
+    // Where its blocks are: some that are free between them, and the settings before the channels.
+    let count = how.size as usize / uv17::BLOCK;
+    let mut blocks = vec![165u8; count];
+    for (place, block) in [4, 7, 8, 2, 10, 11, 5, 1, 13, 0].into_iter().zip(how.order) {
+        blocks[place] = *block;
+    }
+    let in_file = |address: usize| {
+        let block = blocks.get((address / uv17::BLOCK).wrapping_sub(1));
+        let place = block.and_then(|b| how.order.iter().position(|o| o == b));
+        place.map(|p| p * uv17::BLOCK + address % uv17::BLOCK)
+    };
+    let mut is_silent = false;
+    loop {
+        let first = take(1, &mut stream)?[0];
+        if lock().fault == Some(Fault::Off) {
+            continue;
+        }
+        let said: Vec<u8> = match first {
+            b'P' | b'S' => {
+                let word = [vec![first], take(6, &mut stream)?].concat();
+                match &word[..] {
+                    uv17::FIRST_WORD => {
+                        is_silent = false;
+                        [&[uv17::YES][..], &how.said[..]].concat()
+                    }
+                    b"PASSSTA" => b"P\0\0".to_vec(),
+                    _ => vec![uv17::YES],
+                }
+            }
+            0x56 => {
+                let rest = take(4, &mut stream)?;
+                match rest[3] {
+                    0x0d => vec![0; 13],
+                    _ => [&[0; uv17::HOW_MUCH_SAID - 4][..], &how.size.to_le_bytes()].concat(),
+                }
+            }
+            0xff => {
+                take(uv17::OPEN.len() - 1 + how.said.len(), &mut stream)?;
+                vec![uv17::YES]
+            }
+            2 => vec![0; 8],
+            uv17::YES => vec![uv17::YES],
+            b'R' | b'W' => {
+                let head = take(4, &mut stream)?;
+                let address =
+                    usize::from(head[0]) | usize::from(head[1]) << 8 | usize::from(head[2]) << 16;
+                let count = usize::from(head[3]);
+                let ask = [&[first][..], &head].concat();
+                match (first, count) {
+                    // The number of a block, also of one that is not kept.
+                    (b'R', 1) => {
+                        let block = blocks[address / uv17::BLOCK - 1];
+                        [&ask[..], &[uv17::mark(block)]].concat()
+                    }
+                    (b'R', _) => {
+                        let at = in_file(address).expect("only blocks that are kept are read");
+                        let piece = lock().image.bytes(at..at + count).to_vec();
+                        [ask, piece].concat()
+                    }
+                    _ => {
+                        let row = take(count, &mut stream)?;
+                        let at = in_file(address).expect("only blocks that are kept are written");
+                        match take_row(&mut lock(), at, &row) {
+                            Take::Keeps => vec![uv17::YES],
+                            Take::Refuses => vec![0x15],
+                            Take::GoesSilent => {
+                                is_silent = true;
+                                continue;
+                            }
+                        }
+                    }
+                }
+            }
+            _ => continue,
+        };
+        if !is_silent {
+            stream.write_all(&said)?;
+        }
+    }
 }
 
 /// A Kenwood that is asked in lines of text.

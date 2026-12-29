@@ -10,8 +10,8 @@ use crate::family::{Family, Speech};
 use crate::image::Image;
 use crate::port::Port;
 use crate::{
-    at778, btech, ft4, icom, kenwood, leixen, program, rh5pro, th9800, uv5r, uv17pro, uv88, uvk5,
-    wouxun, yaesu,
+    at778, btech, ft4, icom, kenwood, leixen, program, rh5pro, th9800, uv5r, uv17, uv17pro, uv88,
+    uvk5, wouxun, yaesu,
 };
 
 /// How often it goes on after something went wrong while writing.
@@ -57,6 +57,7 @@ impl Link {
             Speech::Mobile(how) => Box::new(btech::Talk::new(family, how)),
             Speech::Tyt(how) => Box::new(th9800::Talk::new(how)),
             Speech::Lines(how) => Box::new(kenwood::Talk::new(how)),
+            Speech::Mapped(how) => Box::new(uv17::Talk::new(how)),
             Speech::Leixen(how) => Box::new(leixen::Talk::new(how)),
             Speech::Wouxun(frames) => Box::new(wouxun::Talk::new(family, frames)),
             Speech::Words(words) => Box::new(program::Talk::new(family, words)),

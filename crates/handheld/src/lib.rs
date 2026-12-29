@@ -39,6 +39,7 @@
 //! - AnyTone AT-778UV and those sold under other names: commands, what they say they are and addresses from CHIRP
 //! - Yaesu FT-60, FT-7800, FT-8800, FT-8900, VX-6, VX-3, VX-7, VX-5, VX-8, VX-170, VX-177 and FT-1802M: the order in which they copy, addresses and bits from CHIRP
 //! - Yaesu FT-70D, FT-1D, FT2D, FT3D, FT5D, FTM-3200D and FTM-7250D: addresses, bits and sums from CHIRP
+//! - Baofeng UV-17, UV-13 Pro and Radtel RT-620: the words of the greeting, the blocks and their order from CHIRP
 //! - Kenwood TM-D710, TM-V71, TH-D72, TH-F6, TH-F7, TH-K2, TM-271, TM-281 and TM-471: commands and the order of the numbers in their lines from CHIRP
 //! - Leixen VV-898 and those built alike: frames, addresses and bits from CHIRP
 //! - TYT TH-9800 and TH-7800: commands, addresses and bits from CHIRP
@@ -79,6 +80,7 @@ mod t18;
 mod table;
 mod tdh;
 mod th9800;
+mod uv17;
 mod uv17pro;
 mod uv5r;
 mod uv88;
