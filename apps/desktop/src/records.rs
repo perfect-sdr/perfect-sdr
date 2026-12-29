@@ -1004,8 +1004,8 @@ impl Station {
                 let radio = self.handhelds().iter().find(|o| o.id == *id);
                 let words = crate::words::raw(radio.map_or(String::new(), |o| o.words()));
                 (
-                    format!("Take {words} out of the list? Its backups stay."),
-                    "Take out",
+                    format!("Delete {words}? Its backups stay."),
+                    "Delete",
                 )
             }
             Some(Ask::Restore(path)) => (
@@ -1069,7 +1069,7 @@ impl Station {
             Some(Ask::RestoreHandheld(path)) => self.restore_handheld(&path),
             Some(Ask::RemoveHandheld(id)) => self
                 .remove_handheld(&id)
-                .map(|()| "The radio is out of the list. Its backups are still there".into()),
+                .map(|()| "The radio is deleted. Its backups are still there".into()),
             Some(Ask::RemoveSatellites(numbers)) => self.remove_satellites(&numbers),
             Some(Ask::DeleteOrbitFile(path)) => self.remove_orbit_file(&path),
             None => return,

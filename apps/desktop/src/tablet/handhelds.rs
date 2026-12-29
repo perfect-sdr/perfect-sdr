@@ -8,17 +8,10 @@ use perfect_sdr_handheld::{Channel, SETTINGS};
 
 use super::*;
 use crate::handheld::{
-    ADDRESS, BROAD, CALLED, CODE, FIRST, KIND, LABEL, MODEL, NOTE, Owned, PLACE, POWER, Part,
-    RECEIVE, RECEIVE_TONE, SATELLITE, SCANNED, SEND, SEND_TONE, SERIAL, Turn, WIDTH, backup_words,
-    deed, mhz, picture, shown, turn_at,
+    ADDRESS, BROAD, CALLED, CODE, KIND, LABEL, MODEL, NOTE, Owned, PLACE, POWER, Part, RECEIVE,
+    RECEIVE_TONE, SCANNED, SEND, SEND_TONE, SERIAL, backup_words, deed, picture, shown, turn_at,
 };
-use crate::orbit::Outlook;
 use crate::words::prelude::*;
-
-/// Hours and minutes of a time, or also the seconds.
-fn minutes(time: f64) -> String {
-    clock_at(time)[..5].to_string()
-}
 
 /// The code as on a sticker.
 fn sticker(code: &str) -> Div {
@@ -60,6 +53,15 @@ impl Station {
             .px(px(tight(12.0)))
             .pb(px(tight(12.0)))
             .gap(px(tight(10.0)));
+        if self.is_guiding() {
+            // Outside only this counts.
+            let card = card().flex_1().min_h_0().min_w_0().p(px(tight(18.0)));
+            let body = body.child(card.child(self.handheld_guide(cx)));
+            return vec![
+                self.head(Some("Handhelds"), cx).into_any_element(),
+                body.into_any_element(),
+            ];
+        }
         let body = match self.chosen_handheld() {
             None => body.child(self.no_handhelds_card(cx)),
             Some(radio) => {
@@ -87,7 +89,7 @@ impl Station {
             row()
                 .max_w(px(620.0))
                 .gap(px(tight(34.0)))
-                .child(picture(crate::handheld::KINDS[0], 280.0))
+                .child(picture(crate::handheld::UV_5R, 280.0))
                 .child(
                     column()
                         .flex_1()
@@ -290,7 +292,12 @@ impl Station {
                 .items_start()
                 .gap(px(tight(20.0)))
                 .child(picture(radio.kind(), if desk() { 150.0 } else { 176.0 }))
-                .child(middle),
+                .child(middle)
+                .child(
+                    pictured("Delete the handheld", "trash", "Delete", false)
+                        .flex_none()
+                        .on_click(Self::act(cx, Self::ask_remove_handheld)),
+                ),
         )
     }
 
@@ -333,13 +340,14 @@ impl Station {
                 .min_w_0()
                 .gap(px(tight(10.0)))
         };
-        if !radio.is_known() && self.handheld.part != Part::Details {
+        let always = [Part::Details, Part::Satellites];
+        if !radio.is_known() && !always.contains(&self.handheld.part) {
             return card()
                 .flex_1()
                 .child(bold(
                     "The memory of this kind of radio cannot be read here yet",
                 ))
-                .child(dim("What you write about it in Details stays in the list."));
+                .child(dim("Satellites has the times and frequencies for it all the same, and what you write in Details stays in the list."));
         }
         match self.handheld.part {
             Part::Channels => beside().child(self.channels_card(cx)).children(
@@ -347,9 +355,7 @@ impl Station {
                     .chosen
                     .map(|number| self.channel_card(number, cx).w(px(wide(286.0)))),
             ),
-            Part::Satellites => beside()
-                .child(self.handheld_satellite_card(cx).w(px(wide(300.0))))
-                .child(self.timetable_card(cx).flex_1().min_w_0()),
+            Part::Satellites => self.handheld_sky(radio, cx),
             Part::Settings => beside().child(self.handheld_settings_card(cx)),
             Part::Backups => beside().child(self.handheld_backups_card(cx)),
             Part::Details => beside().child(self.handheld_details_card(radio, cx)),
@@ -358,7 +364,6 @@ impl Station {
 
     /// What is written down about the radio.
     fn handheld_details_card(&self, radio: &Owned, cx: &mut Context<Self>) -> Div {
-        let id = radio.id.clone();
         let port = if crate::MOBILE {
             "192.168.1.30:4001"
         } else {
@@ -385,19 +390,28 @@ impl Station {
                 self.named_field("Name of the radio", LABEL, "Red one", cx),
             ))
             .child(
-                column()
+                row()
                     .flex_none()
-                    .items_start()
-                    .gap(px(tight(5.0)))
+                    .gap(px(tight(14.0)))
+                    .child(picture(radio.kind(), 96.0))
                     .child(
-                        self.label("Kind", KIND, cx)
-                            .text_size(px(small()))
-                            .text_color(rgb(hue().text_dim)),
-                    )
-                    .child(self.option_segments(KIND, cx)),
+                        column()
+                            .items_start()
+                            .gap(px(tight(6.0)))
+                            .child(
+                                self.label("Maker and model", KIND, cx)
+                                    .text_size(px(small()))
+                                    .text_color(rgb(hue().text_dim)),
+                            )
+                            .child(bold(radio.kind()).text_color(rgb(hue().text_strong)))
+                            .child(
+                                chip("choose model", "Choose another", false)
+                                    .on_click(Self::act(cx, Self::choose_handheld_kind)),
+                            ),
+                    ),
             )
             .child(two(
-                self.named_field("Model", MODEL, "UV-5R Plus", cx),
+                self.named_field("Exact name", MODEL, "As on the label", cx),
                 self.named_field("Serial number", SERIAL, "", cx),
             ))
             .child(two(
@@ -410,10 +424,8 @@ impl Station {
             })
             .child(
                 row().flex_none().pt(px(tight(6.0))).child(
-                    chip("remove handheld", "Take out of the list", false)
-                        .on_click(Self::act(cx, move |s| {
-                            s.ask(crate::records::Ask::RemoveHandheld(id.clone()))
-                        })),
+                    pictured("remove handheld", "trash", "Delete the handheld", false)
+                        .on_click(Self::act(cx, Self::ask_remove_handheld)),
                 ),
             );
         card()
@@ -449,40 +461,6 @@ impl Station {
                         .on_click(Self::act(cx, Self::stop_handheld)),
                 ),
         )
-    }
-
-    /// Makes the channels for a satellite.
-    fn handheld_satellite_card(&self, cx: &mut Context<Self>) -> Div {
-        let there = self.handheld.wanted().map(crate::handheld::satellites_in);
-        let there = there.unwrap_or_default();
-        let words = match there.is_empty() {
-            true => "No satellite is in the memory yet.".to_string(),
-            false => format!("In the memory: {}", raw(there.join(", "))),
-        };
-        card()
-            .flex_none()
-            .min_h_0()
-            .child(
-                self.label(
-                    "Channels for a satellite",
-                    "Put the satellite into the handheld",
-                    cx,
-                )
-                .font_weight(BOLD),
-            )
-            .child(dim(words))
-            .child(self.option_row("Satellite", SATELLITE, cx))
-            .child(self.option_row(WIDTH, WIDTH, cx))
-            .child(self.named_field(FIRST, FIRST, "100", cx))
-            .child(
-                chip(
-                    "Put the satellite into the handheld",
-                    "Make the channels",
-                    false,
-                )
-                .w_full()
-                .on_click(Self::act(cx, deed("Put the satellite into the handheld"))),
-            )
     }
 
     fn channels_card(&self, cx: &mut Context<Self>) -> Div {
@@ -672,119 +650,6 @@ impl Station {
             )
             .child(self.scrolls("channel form", list, cx))
             .child(buttons)
-    }
-
-    /// One line for a part of the pass.
-    pub fn turn_line(turn: &Turn, time: f64) -> Div {
-        let now = (turn.from..turn.until).contains(&time);
-        let send = turn.send.map(|s| format!("Send {}", mhz(s)));
-        let color = if now {
-            crate::handheld::FITS
-        } else {
-            hue().text_strong
-        };
-        row()
-            .flex_none()
-            .py(px(tight(6.0)))
-            .gap(px(tight(10.0)))
-            .border_b_1()
-            .border_color(rgb(hue().line))
-            .child(
-                bold(turn.channel.to_string())
-                    .flex_none()
-                    .w(px(wide(38.0)))
-                    .text_size(px(normal() + 4.0))
-                    .text_color(rgb(color)),
-            )
-            .child(
-                column()
-                    .flex_1()
-                    .min_w_0()
-                    .child(bold(mhz(turn.receive)).text_color(rgb(color)))
-                    .children(send.map(|s| dim(s).text_size(px(small())))),
-            )
-            .child(dim(clock_at(turn.from)).flex_none().text_color(rgb(if now {
-                color
-            } else {
-                hue().text_dim
-            })))
-    }
-
-    /// Why there is no pass to show.
-    pub fn no_timetable_words(&self) -> &'static str {
-        let name = self.option(SATELLITE);
-        let index = crate::orbit::SATELLITES.iter().position(|s| s.name == name);
-        match index.map(|i| self.sky.outlook(i, now())) {
-            Some(Outlook::NoLocation) => {
-                "Set your grid locator in the settings, then the passes are shown here."
-            }
-            Some(Outlook::NoData) => "The orbit of this satellite is not known yet.",
-            Some(Outlook::Never) => "This satellite does not come by in the next days.",
-            _ => "The pass is being calculated.",
-        }
-    }
-
-    /// Which channel fits when.
-    fn timetable_card(&self, cx: &mut Context<Self>) -> Div {
-        let title = self
-            .label("Channel in the pass", "Channel in the pass", cx)
-            .font_weight(BOLD);
-        let time = now();
-        let mut parts: Vec<Div> = Vec::new();
-        match &self.handheld.timetable {
-            None => parts.push(dim(self.no_timetable_words())),
-            Some(table) => {
-                let when = match table.rise > time {
-                    true => {
-                        let wait = ((table.rise - time) / 60.0).ceil();
-                        match wait < 100.0 {
-                            true => format!("Rises in {wait:.0} min"),
-                            false => format!("Rises at {} UTC", minutes(table.rise)),
-                        }
-                    }
-                    false => format!("Up until {}", clock_at(table.set)),
-                };
-                parts.push(
-                    column()
-                        .flex_none()
-                        .child(headline(raw(self.option(SATELLITE))))
-                        .child(dim(when))
-                        .child(dim(format!(
-                            "{} to {} UTC, {:.0}° high",
-                            minutes(table.rise),
-                            minutes(table.set),
-                            table.highest
-                        ))),
-                );
-                for turns in &table.rows {
-                    let name = turns[0].name.split(' ').next_back().unwrap_or_default();
-                    parts.push(above(match name.chars().next() {
-                        Some('R') => "Repeater",
-                        Some('P') => "Pictures",
-                        _ => "Voice",
-                    }));
-                    parts.extend(turns.iter().map(|t| Self::turn_line(t, time)));
-                }
-                if table.rows.iter().flatten().any(|t| !t.there) {
-                    parts.push(dim(
-                        "These channels are not in the memory yet. Make the channels, then write.",
-                    ));
-                }
-            }
-        }
-        let list = column()
-            .id("timetable")
-            .pr(px(tight(8.0)))
-            .flex_1()
-            .min_h_0()
-            .gap(px(tight(4.0)))
-            .overflow_y_scroll()
-            .children(parts);
-        card()
-            .flex_none()
-            .min_h_0()
-            .child(title)
-            .child(self.scrolls("timetable", list, cx))
     }
 
     fn handheld_backups_card(&self, cx: &mut Context<Self>) -> Div {

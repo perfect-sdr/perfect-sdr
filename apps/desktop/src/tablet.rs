@@ -23,6 +23,8 @@ mod desk_screens;
 mod desk_settings;
 mod digital_page;
 mod ft8_page;
+mod handheld_models;
+pub mod handheld_sky;
 mod handhelds;
 mod listen;
 mod log_places;
@@ -230,6 +232,8 @@ pub enum Sheet {
     Credits,
     /// Who is behind a callsign.
     Person,
+    /// All kinds of handheld radios with their pictures.
+    HandheldModels,
 }
 
 impl Tablet {
@@ -1258,6 +1262,7 @@ impl Station {
         };
         let (stands, width, content) = match sheet {
             Sheet::Radios => (radios, 640.0, self.radios_sheet(cx)),
+            Sheet::HandheldModels => (Stands::Middle, 780.0, self.handheld_models_sheet(cx)),
             Sheet::Saved => (Stands::BelowRight("saved"), 420.0, self.saved_sheet(cx)),
             Sheet::View if self.screen != Screen::Receive => {
                 (Stands::BelowRight("view"), 380.0, self.view_other(cx))
@@ -1601,6 +1606,7 @@ mod tests {
             (Screen::Logbook, None, Sheet::LogPlaces),
             (Screen::Logbook, None, Sheet::LogModes),
             (Screen::Scan, None, Sheet::ScanMode),
+            (Screen::Handhelds, None, Sheet::HandheldModels),
             (Screen::Spots, None, Sheet::Cluster),
             (Screen::Spots, None, Sheet::Node),
             (Screen::Spots, None, Sheet::Alarms),

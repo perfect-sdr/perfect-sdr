@@ -106,6 +106,12 @@ pub struct Phone {
     cramped: bool,
 }
 
+impl Phone {
+    pub fn is_at(&self, page: Page) -> bool {
+        self.page == page
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Default, Debug)]
 pub enum Page {
     /// What the screen begins with.
@@ -162,6 +168,9 @@ pub enum Page {
     HandheldChannel,
     HandheldBackups,
     HandheldOptions,
+    /// All kinds of them, and what one looks at outside while a satellite comes by.
+    HandheldModels,
+    HandheldGuide,
     PictureTune,
     PictureMode,
     /// The spectrum of the radio this screen works with.
@@ -220,6 +229,7 @@ impl Page {
             Page::HandheldSky => "handheld sky",
             Page::HandheldChannel => "handheld channel",
             Page::HandheldOptions => "handheld options",
+            Page::HandheldModels => "handheld models",
             Page::PictureTune => "picture tune",
             Page::AirBand => "propagation band",
             Page::Recordings => "recordings",
@@ -331,7 +341,7 @@ impl Station {
         self.phone.page = page;
     }
 
-    fn go_back(&mut self) {
+    pub fn go_back(&mut self) {
         self.close_over();
         self.phone.page = match self.phone.back.pop() {
             Some(page) => page,
@@ -619,6 +629,8 @@ impl Station {
             Page::HandheldChannel => self.handheld_channel_page(cx),
             Page::HandheldBackups => self.handheld_backups_page(cx),
             Page::HandheldOptions => self.handheld_options_page(cx),
+            Page::HandheldModels => self.handheld_models_page(cx),
+            Page::HandheldGuide => self.handheld_guide_page(cx),
             Page::PictureTune => self.picture_tune(cx),
             Page::PictureMode => self.picture_mode_page(cx),
             Page::Signal => self.spectrum_page(area, cx),
@@ -1024,6 +1036,8 @@ mod tests {
                     HandheldChannel,
                     HandheldBackups,
                     HandheldOptions,
+                    HandheldModels,
+                    HandheldGuide,
                 ],
             ),
             (Screen::Sstv, &[PictureTune, PictureMode]),

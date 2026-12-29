@@ -8,7 +8,7 @@ use perfect_sdr_handheld::{Channel, Tone};
 use serde_json::{Value, json};
 
 use super::{Device, Running};
-use crate::handheld::{self, ADDRESS, RECEIVE, SEND, deed, turn_at};
+use crate::handheld::{self, ADDRESS, RECEIVE, SEND, Stage, deed, turn_at};
 use crate::orbit::SATELLITES;
 use crate::station::{Dialog, Screen, now};
 
@@ -363,7 +363,7 @@ fn writes_down_what_the_person_knows(cx: &mut TestAppContext) {
         assert!(s.save_handheld_details().is_err(), "that one is taken");
         assert_eq!(s.text(handheld::CODE), "VAN7");
         // Only the memory of radios that are known here can be read.
-        s.options.insert(handheld::KIND, handheld::KINDS[1]);
+        s.options.insert(handheld::KIND, handheld::ANOTHER);
         s.save_handheld_details().unwrap();
         s.texts.insert(ADDRESS, "127.0.0.1:1".into());
         assert!(s.read_handheld().unwrap_err().contains("kind"));
@@ -388,4 +388,97 @@ fn takes_over_the_radio_of_the_first_version(cx: &mut TestAppContext) {
     assert_eq!(state["radios"][0]["code"], "001");
     assert_eq!(state["radios"][0]["channels"], 6);
     assert!(!handheld::kept().unwrap().exists());
+}
+
+/// The guide with the ISS, in a place where it comes by.
+fn at_home(cx: &mut TestAppContext, device: Device) -> (Running, MadeUp) {
+    let (mut app, radio) = start(cx, device);
+    app.call("set", json!({"values": {"Grid locator": "KN41"}}));
+    app.wait(1.5);
+    app.call("show", json!({"screen": "Handhelds"}));
+    app.wait(1.5);
+    (app, radio)
+}
+
+#[gpui::test]
+fn guides_through_a_pass(cx: &mut TestAppContext) {
+    let (mut app, _radio) = at_home(cx, Device::Ipad);
+    let state = app.call("handheld", json!({"action": "add_satellite"}));
+    let passes = state["passes"].as_array().unwrap().len();
+    assert!(passes > 3, "{state:#}");
+    let second = json!({"action": "choose_pass", "pass": 2});
+    let state = app.call("handheld", second);
+    assert_eq!(state["guide"], Value::Null);
+    let wrong = json!({"action": "choose_pass", "pass": 99});
+    assert!(app.try_call("handheld", wrong).is_err());
+
+    let state = app.call("handheld", json!({"action": "guide"}));
+    assert_eq!(state["guide"]["stage"], "before the pass", "{state:#}");
+    assert_eq!(state["guide"]["channel"], 100);
+    app.wait(1.5);
+    let said = |s: &crate::station::Station| s.sat.alarms.voice.said.back().cloned();
+    app.look(|s| {
+        assert_eq!(said(s).as_deref(), Some("Channel 100"));
+        assert_eq!(s.guide_stage(now()), Stage::Before);
+        // The same pass, but it is almost half over.
+        let mut pass = s.handheld_pass(now()).unwrap();
+        let half = (pass.set - pass.rise) / 2.0;
+        (pass.rise, pass.set) = (now() - half, now() + half);
+        s.pretend_handheld_pass(pass);
+        s.set_option(handheld::VOICE, "Silent");
+    });
+    app.wait(1.5);
+    app.look(|s| {
+        assert!(matches!(s.guide_stage(now()), Stage::Turn(_)));
+        assert_eq!(said(s).as_deref(), Some("Channel 100"), "it is silent");
+        s.set_option(handheld::VOICE, "Aloud");
+        // The voice of the astronauts has channels of its own.
+        s.choose_handheld_row(1);
+    });
+    app.wait(1.5);
+    app.look(|s| {
+        let turn = turn_at(s.handheld_turns(), now()).unwrap().channel;
+        assert!(turn > 104);
+        assert_eq!(said(s), Some(format!("Channel {turn}")));
+        let mut pass = s.handheld_pass(now()).unwrap();
+        (pass.rise, pass.set) = (now() - 600.0, now() - 1.0);
+        s.pretend_handheld_pass(pass);
+    });
+    app.wait(1.5);
+    let state = app.state();
+    assert_eq!(state["handheld"]["guide"]["stage"], "over");
+    app.look(|s| assert_eq!(said(s).as_deref(), Some("The pass is over")));
+    let state = app.call("handheld", json!({"action": "stop_guide"}));
+    assert_eq!(state["guide"], Value::Null);
+}
+
+#[gpui::test]
+fn the_pass_on_paper_and_without_a_cable(cx: &mut TestAppContext) {
+    let (mut app, _radio) = at_home(cx, Device::Iphone);
+    app.look(|s| {
+        // Frequencies are of use with every radio.
+        s.take_handheld_kind("Yaesu FT-60R");
+        let radio = s.chosen_handheld().unwrap();
+        assert!(!radio.is_known() && radio.kind() == "Yaesu FT-60R");
+        s.plan_handheld(now());
+        let sheet = s.handheld_sheet().unwrap();
+        assert!(sheet.rows.len() >= 6, "both signals");
+        assert!(sheet.rows.iter().all(|r| r.len() == sheet.columns.len()));
+        assert!(
+            sheet
+                .rows
+                .iter()
+                .all(|r| r[4].starts_with("437.") || r[4].starts_with("145."))
+        );
+        s.print_handheld_plan();
+        assert!(s.table_name().unwrap().contains("ISS"));
+        s.show_guide().unwrap();
+        assert!(s.phone.is_at(crate::phone::Page::HandheldGuide));
+        s.leave_guide();
+        assert!(!s.is_guiding() && !s.phone.is_at(crate::phone::Page::HandheldGuide));
+        s.choose_handheld_kind();
+        assert!(s.phone.is_at(crate::phone::Page::HandheldModels));
+        deed("Delete the handheld")(s);
+        assert!(s.question_text().0.contains("Red one"));
+    });
 }

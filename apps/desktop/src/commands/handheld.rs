@@ -21,13 +21,15 @@ pub const TOOL: Tool = tool(
      that; write puts the changes into the radio after another backup, and checks them. restore writes a whole backup. \
      Only write or restore if the person asked for it and is beside the radio. Reading and writing take up to a minute: \
      ask again until busy is null, then look at problem. add_satellite makes a row of channels with the Doppler shift for \
-     receiving and sending; next_pass says which channel fits when, in UTC.",
+     receiving and sending; next_pass says which channel fits when, in UTC, and passes are the ones that can be \
+     chosen. guide shows the person outside which channel to switch to, and says it aloud.",
     &[
         (
             "action",
             "string",
             "list (default), read, write, undo, stop, set_channel, delete_channel, set_setting, add_satellite, restore, \
-             open_backup (shows a backup), import, export, add_radio, choose_radio, change_radio or remove_radio \
+             open_backup (shows a backup), import, export, choose_pass, guide, stop_guide, print_plan (the channels of the \
+             pass on paper), add_radio, choose_radio, change_radio or remove_radio \
              (its backups stay; ask the person first)",
         ),
         (
@@ -46,7 +48,11 @@ pub const TOOL: Tool = tool(
             "string",
             "Its short number or word, such as 001, the same as on its sticker",
         ),
-        ("kind", "string", "Baofeng UV-5R or Another radio"),
+        (
+            "kind",
+            "string",
+            "Maker and model, such as Yaesu FT-60R, or Another radio",
+        ),
         ("model", "string", "Its exact name"),
         ("serial", "string", "Its serial number"),
         ("place", "string", "Where it is, or who has it"),
@@ -72,6 +78,11 @@ pub const TOOL: Tool = tool(
         ("value", "string", "Its new value"),
         ("satellite", "string", "One of satellites"),
         ("step", "string", "5 kHz or 2.5 kHz between its channels"),
+        (
+            "pass",
+            "number",
+            "For choose_pass: its place in passes, 1 is the first",
+        ),
         ("backup", "string", "One of backups"),
         (
             "csv",
@@ -172,9 +183,19 @@ impl Station {
                 let csv = given.text("csv")?.ok_or_else(|| needs("csv"))?;
                 said = Some(self.import_channels(&csv)?);
             }
+            Some("choose_pass") => {
+                let place = given.whole("pass")?.ok_or_else(|| needs("pass"))?;
+                self.plan_handheld(crate::station::now());
+                let pass = place.checked_sub(1);
+                let pass = pass.and_then(|i| self.handheld_passes().get(i)).copied();
+                self.choose_handheld_pass(pass.ok_or("There is no such pass in passes")?);
+            }
+            Some("guide") => self.show_guide()?,
+            Some("stop_guide") => self.leave_guide(),
+            Some("print_plan") => self.print_handheld_plan(),
             Some("export") => return Ok(json!({"csv": self.handheld_csv()?})),
             Some(_) => {
-                return Err("action must be list, read, write, undo, stop, set_channel, delete_channel, set_setting, add_satellite, restore, open_backup, import, export, add_radio, choose_radio, change_radio or remove_radio".into());
+                return Err("action must be list, read, write, undo, stop, set_channel, delete_channel, set_setting, add_satellite, restore, open_backup, import, export, choose_pass, guide, stop_guide, print_plan, add_radio, choose_radio, change_radio or remove_radio".into());
             }
         }
         self.plan_handheld(crate::station::now());

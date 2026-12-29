@@ -18,17 +18,21 @@ use perfect_sdr_handheld::{
 use serde_json::{Value, json};
 
 use crate::files::{self, Folder};
-use crate::orbit::{Outlook, Purpose, SATELLITES, Satellite};
+use crate::orbit::{Outlook, Pass, Purpose, SATELLITES, Satellite, compass};
 use crate::records::{Ask, FileWish};
 use crate::ribbon::{Action::*, Entry};
 use crate::station::*;
 
 mod inventory;
+mod models;
+mod plan;
 
 pub use inventory::{
-    CODE, KIND, KINDS, MODEL, NOTE, Owned, PLACE, Part, SERIAL, TYPED, picture, satellites_in,
+    CODE, KIND, MODEL, NOTE, Owned, PLACE, Part, SERIAL, TYPED, picture, satellites_in,
 };
 use inventory::{file_label, has_label, someone_else};
+pub use models::{ANOTHER, FIND, UV_5R, kinds, models_like, programs};
+pub use plan::{Line, Stage, VOICE, VOICES, countdown, purpose};
 
 pub const ADDRESS: &str = "Handheld port";
 /// What the person calls the radio, for the names of the backups.
@@ -54,10 +58,11 @@ pub const SCANS: &[&str] = &["Scanned", "Left out"];
 /// They belong to the form and are not kept.
 pub const CHOSEN: [&str; 4] = [POWER, BROAD, SCANNED, KIND];
 
-pub const TEXTS: [(&str, &str); 13] = [
+pub const TEXTS: [(&str, &str); 14] = [
     (ADDRESS, ""),
     (LABEL, ""),
     (CODE, ""),
+    (FIND, ""),
     (MODEL, ""),
     (SERIAL, ""),
     (PLACE, ""),
@@ -69,10 +74,11 @@ pub const TEXTS: [(&str, &str); 13] = [
     (SEND_TONE, ""),
     (RECEIVE_TONE, ""),
 ];
-pub const OPTIONS: [(&str, &str); 6] = [
-    (KIND, KINDS[0]),
+pub const OPTIONS: [(&str, &str); 7] = [
+    (KIND, UV_5R),
     (SATELLITE, "ISS"),
     (WIDTH, "5 kHz"),
+    (VOICE, VOICES[0]),
     (POWER, "High"),
     (BROAD, "Wide"),
     (SCANNED, "Scanned"),
@@ -169,6 +175,23 @@ pub const HELP: &[(&str, &str)] = &[
     (
         FIRST,
         "The channels of satellites begin here, or at the next place with enough empty channels.",
+    ),
+    (FIND, "Type a maker or a model, such as FT-60 or Quansheng."),
+    (
+        VOICE,
+        "Says the channel aloud when it is time for the next one, so that you can look at the sky and not at the screen.",
+    ),
+    (
+        "Guide through the pass",
+        "For outside, on a tablet or a phone: shows in large letters which channel to choose now, how long it fits, and where the satellite is. It needs no internet. Start it before the satellite rises.",
+    ),
+    (
+        "Print the channels of the pass",
+        "Puts this pass on paper: the times, the channel for each of them, the frequencies and the direction. Where nothing can be printed it is saved as a PDF.",
+    ),
+    (
+        "Delete the handheld",
+        "Takes this radio out of the list, after a question. Its backups stay.",
     ),
     (
         "Put the satellite into the handheld",
@@ -329,10 +352,12 @@ pub struct Turn {
     pub until: f64,
 }
 
-/// The next pass with the channels that fit.
-#[derive(Clone, Default)]
+/// A pass with the channels that fit.
+#[derive(Clone)]
 pub struct Timetable {
-    satellite: usize,
+    pub pass: Pass,
+    /// The channels and the step it was made with.
+    made: plan::Made,
     pub rise: f64,
     pub set: f64,
     pub highest: f64,
@@ -365,6 +390,7 @@ pub struct Handheld {
     ports: Vec<String>,
     backups: Option<Vec<PathBuf>>,
     pub timetable: Option<Timetable>,
+    pub plan: plan::Plan,
     /// The kept memory was looked for.
     asked: bool,
     /// A radio that does not exist, among the sample signals.
@@ -581,6 +607,7 @@ impl Station {
             }
         }
         self.follow_handheld_details();
+        self.follow_guide();
         if self.screen != Screen::Handhelds {
             return;
         }
@@ -950,69 +977,6 @@ impl Station {
         }
     }
 
-    /// Works out which channel fits when in the next pass.
-    pub fn plan_handheld(&mut self, now: f64) {
-        let name = self.option(SATELLITE);
-        let Some(index) = SATELLITES.iter().position(|s| s.name == name) else {
-            self.handheld.timetable = None;
-            return;
-        };
-        let Outlook::Pass(pass) = self.sky.outlook(index, now) else {
-            self.handheld.timetable = None;
-            return;
-        };
-        let pass = *pass;
-        let same = |t: &Timetable| {
-            t.satellite == index
-                && (t.rise - pass.rise).abs() < 0.5
-                && (t.set - pass.set).abs() < 0.5
-        };
-        if self.handheld.timetable.as_ref().is_some_and(same) {
-            return;
-        }
-        let satellite = &SATELLITES[index];
-        let width = self.handheld_width();
-        let seconds = (pass.set - pass.rise).max(1.0) as usize;
-        let speeds: Vec<(f64, f64)> = (0..=seconds.min(7200))
-            .filter_map(|i| {
-                let time = pass.rise + i as f64;
-                Some((time, self.sky.view(index, time)?.speed))
-            })
-            .collect();
-        if speeds.is_empty() {
-            self.handheld.timetable = None;
-            return;
-        }
-        let general = channels_for(satellite, width);
-        let first = self.first_channel().unwrap_or(100);
-        // The memory may have been made with the other step.
-        let short = short(name);
-        let there: Vec<(usize, Channel)> = self.handheld.wanted.as_ref().map_or(Vec::new(), |i| {
-            i.channels().filter(|c| is_of(&c.1.name, &short)).collect()
-        });
-        let rows = signals(satellite).into_iter().map(|signal| {
-            let kind = format!("{short} {}", signal.kind);
-            let own = |c: &Channel| c.name.starts_with(&kind);
-            let known: Vec<&(usize, Channel)> = there.iter().filter(|c| own(&c.1)).collect();
-            let planned = general.iter().enumerate().filter(|(_, c)| own(c));
-            let planned: Vec<(usize, Channel)> =
-                planned.map(|(i, c)| (first + i, c.clone())).collect();
-            let is_there = !known.is_empty();
-            let row = match is_there {
-                true => known.into_iter().cloned().collect(),
-                false => planned,
-            };
-            timetable(&signal, &row, is_there, &speeds)
-        });
-        self.handheld.timetable = Some(Timetable {
-            satellite: index,
-            rise: pass.rise,
-            set: pass.set,
-            highest: pass.highest,
-            rows: rows.filter(|r| !r.is_empty()).collect(),
-        });
-    }
-
     // Files
 
     /// A list with channels, or the memory of a radio.
@@ -1095,8 +1059,8 @@ impl Station {
             deeds.iter().map(entry).collect()
         };
         vec![
-            self.pictures("Handheld", entries(&DEEDS[..5]), cx),
-            self.pictures("Channels of the handheld", entries(&DEEDS[5..]), cx),
+            self.pictures("Handheld", entries(&DEEDS[..6]), cx),
+            self.pictures("Channels of the handheld", entries(&DEEDS[6..]), cx),
         ]
     }
 
@@ -1127,10 +1091,11 @@ impl Station {
                 })
             };
             json!({
-                "satellite": SATELLITES[t.satellite].name,
+                "satellite": t.pass.satellite().name,
                 "rise": format!("{} {}", date_at(t.rise), clock_at(t.rise)),
                 "set": format!("{} {}", date_at(t.set), clock_at(t.set)),
                 "highest_deg": t.highest.round(),
+                "rises_in": compass(t.pass.azimuths[0]), "sets_in": compass(t.pass.azimuths[2]),
                 "rows": t.rows.iter().map(row).collect::<Vec<_>>(),
             })
         });
@@ -1145,6 +1110,8 @@ impl Station {
             "is_changed": state.is_changed(),
             "satellites": satellites(),
             "next_pass": pass,
+            "passes": self.handheld_passes().iter().map(|p| format!("{} {}, {:.0}°", date_at(p.rise), clock_at(p.rise), p.highest)).collect::<Vec<_>>(),
+            "guide": self.guide_state(),
         })
     }
 
@@ -1226,10 +1193,14 @@ fn timetable(
 /// Name, picture and what it does.
 type Deed = (&'static str, &'static str, fn(&mut Station));
 
-pub const DEEDS: [Deed; 10] = [
+pub const DEEDS: [Deed; 13] = [
     ("Add a handheld", "plus", |s| {
         s.show_handhelds();
         s.add_handheld_here();
+    }),
+    ("Delete the handheld", "trash", |s| {
+        s.show_handhelds();
+        s.ask_remove_handheld();
     }),
     ("Read the handheld", "in", |s| {
         s.show_handhelds();
@@ -1255,6 +1226,15 @@ pub const DEEDS: [Deed; 10] = [
     ("Followed satellite into the handheld", "dish", |s| {
         s.pass_to_handheld(s.tracked);
     }),
+    ("Guide through the pass", "play", |s| {
+        let done = s.show_guide();
+        s.or_say(done);
+    }),
+    (
+        "Print the channels of the pass",
+        "print",
+        Station::print_handheld_plan,
+    ),
     ("New channel", "plus", |s| {
         s.show_handhelds();
         s.new_channel();
@@ -1271,6 +1251,24 @@ pub const DEEDS: [Deed; 10] = [
 ];
 
 impl Station {
+    /// Opens the guide for outside, over the whole screen.
+    pub fn show_guide(&mut self) -> Result<(), String> {
+        self.start_guide()?;
+        self.show_handhelds();
+        self.handheld.part = Part::Satellites;
+        if self.phone.on {
+            self.open_page(crate::phone::Page::HandheldGuide);
+        }
+        Ok(())
+    }
+
+    pub fn leave_guide(&mut self) {
+        self.stop_guide();
+        if self.phone.on && self.phone.is_at(crate::phone::Page::HandheldGuide) {
+            self.go_back();
+        }
+    }
+
     fn show_handhelds(&mut self) {
         if self.screen != Screen::Handhelds {
             self.show(Screen::Handhelds);
@@ -1286,7 +1284,8 @@ pub fn deed(name: &str) -> fn(&mut Station) {
 
 pub fn entries(name: &str) -> Option<Vec<&'static str>> {
     Some(match name {
-        KIND => KINDS.to_vec(),
+        KIND => kinds(),
+        VOICE => VOICES.to_vec(),
         SATELLITE => satellites(),
         WIDTH => WIDTHS.to_vec(),
         POWER => POWERS.to_vec(),

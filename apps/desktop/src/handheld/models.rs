@@ -1,0 +1,979 @@
+// SPDX-License-Identifier: MPL-2.0
+
+//! The kinds of handheld radios that can be in the list, and a drawing for each.
+//!
+//! The drawings are our own and made from a few parts: body, antenna, knobs, display and keys. They show what sort of
+//! radio it is and are no portraits; radios that look nearly the same share one.
+
+use std::fmt::Write;
+use std::sync::OnceLock;
+
+/// The kind that was there first.
+pub const UV_5R: &str = "Baofeng UV-5R";
+/// For all that are not in the list.
+pub const ANOTHER: &str = "Another radio";
+/// What is typed to find one.
+pub const FIND: &str = "Find a model";
+
+/// These have the memory that `perfect_sdr_handheld` knows. It asks the radio itself before it does anything.
+const PROGRAMMED: [&str; 4] = [
+    UV_5R,
+    "Baofeng UV-5R Plus",
+    "Baofeng UV-5RA",
+    "Baofeng UV-5RE",
+];
+
+pub fn programs(kind: &str) -> bool {
+    PROGRAMMED.contains(&kind)
+}
+
+/// Display: how it is lit.
+#[derive(Clone, Copy, PartialEq)]
+enum Ink {
+    Blue,
+    Orange,
+    Gray,
+    Green,
+    /// A colored one.
+    Color,
+}
+
+/// What is on the front, from the top.
+#[derive(Clone, Copy)]
+enum Part {
+    /// Height and light of the display.
+    Screen(f32, Ink),
+    /// A wide key in this color.
+    Bar(u32),
+    /// Two keys beside each other.
+    Pair,
+    /// Four small ones around a large one.
+    Cross,
+    Keys(usize, usize),
+    /// Holes or slots of the speaker, and its height.
+    Holes(f32),
+    Slots(f32),
+    Space(f32),
+}
+use Part::*;
+
+struct Look {
+    /// Width, height and how round the corners are.
+    body: (f32, f32, f32),
+    color: u32,
+    /// Height and width of the antenna.
+    antenna: (f32, f32),
+    /// How many knobs, and whether the antenna is on the right.
+    knobs: usize,
+    right: bool,
+    /// A line around the front, for radios that stand rain and falls.
+    rim: Option<u32>,
+    parts: &'static [Part],
+}
+
+const PLAIN: Look = Look {
+    body: (120.0, 340.0, 12.0),
+    color: 0x2c2e33,
+    antenna: (150.0, 14.0),
+    knobs: 1,
+    right: false,
+    rim: None,
+    parts: &[Screen(62.0, Ink::Gray), Pair, Holes(40.0), Keys(4, 3)],
+};
+
+/// The looks with the radios that have them.
+const MODELS: &[(Look, &[&str])] = &[
+    (
+        Look {
+            body: (124.0, 350.0, 11.0),
+            parts: &[
+                Screen(62.0, Ink::Blue),
+                Bar(0xe8772a),
+                Pair,
+                Slots(38.0),
+                Keys(4, 4),
+            ],
+            ..PLAIN
+        },
+        &[
+            UV_5R,
+            "Baofeng UV-5R Plus",
+            "Baofeng UV-5RA",
+            "Baofeng UV-5RE",
+            "Baofeng UV-5R Mini",
+            "Baofeng UV-5RM",
+            "Baofeng GT-5R",
+            "Baofeng BF-F8HP",
+            "Baofeng BF-F8HP Pro",
+            "Baofeng GT-3",
+            "Baofeng UV-6R",
+            "Baofeng BF-5RH Pro",
+            "BTECH UV-5X3",
+            "Retevis RT-5R",
+            "Retevis RT85",
+            "Abbree AR-F8",
+        ],
+    ),
+    (
+        Look {
+            body: (130.0, 330.0, 16.0),
+            color: 0x26282c,
+            antenna: (165.0, 13.0),
+            parts: &[
+                Slots(44.0),
+                Screen(56.0, Ink::Blue),
+                Pair,
+                Keys(4, 4),
+                Space(10.0),
+            ],
+            ..PLAIN
+        },
+        &[
+            "Baofeng UV-82",
+            "Baofeng UV-82HP",
+            "Baofeng UV-B5",
+            "Baofeng UV-B6",
+            "Baofeng UV-S9",
+            "Baofeng UV-16",
+        ],
+    ),
+    (
+        Look {
+            body: (112.0, 270.0, 13.0),
+            antenna: (95.0, 15.0),
+            knobs: 2,
+            parts: &[Space(18.0), Holes(110.0), Bar(0x44474e), Space(60.0)],
+            ..PLAIN
+        },
+        &[
+            "Baofeng BF-888S",
+            "Retevis H777",
+            "Retevis RT22",
+            "Baofeng BF-T1",
+            "Motorola CP040",
+            "Motorola GP340",
+            "Motorola DP2400e",
+            "Motorola DP4400e",
+            "Hytera PD505",
+            "Hytera PD605",
+            "Hytera BD505",
+            "Kenwood TK-3401D",
+        ],
+    ),
+    (
+        Look {
+            body: (134.0, 330.0, 18.0),
+            color: 0x25272a,
+            antenna: (140.0, 16.0),
+            rim: Some(0xd9862b),
+            parts: &[
+                Screen(56.0, Ink::Blue),
+                Pair,
+                Slots(34.0),
+                Keys(4, 4),
+                Space(8.0),
+            ],
+            ..PLAIN
+        },
+        &[
+            "Baofeng UV-9R",
+            "Baofeng UV-9R Plus",
+            "Baofeng UV-9R Pro",
+            "Baofeng UV-21 Pro",
+            "Baofeng BF-A58",
+            "Retevis RT6",
+            "TYT TH-UV88",
+            "Radtel RT-620",
+        ],
+    ),
+    (
+        Look {
+            body: (122.0, 334.0, 14.0),
+            color: 0x222428,
+            antenna: (175.0, 12.0),
+            parts: &[Screen(78.0, Ink::Color), Pair, Keys(4, 4), Slots(40.0)],
+            ..PLAIN
+        },
+        &[
+            "Baofeng UV-17 Pro",
+            "Baofeng UV-17 Pro GPS",
+            "Baofeng UV-17R",
+            "Baofeng UV-13 Pro",
+            "Baofeng UV-25",
+            "Baofeng UV-28",
+            "Baofeng DM-32UV",
+            "Radtel RT-470",
+            "Radtel RT-470L",
+            "Radtel RT-470X",
+            "Radtel RT-490",
+            "Radtel RT-730",
+            "Radtel RT-880",
+            "Radtel RT-890",
+            "Radtel RT-4D",
+            "Radtel RT-950 Pro",
+            "TIDRADIO TD-H8",
+            "BTECH GMRS-V2",
+            "Talkpod A36plus",
+        ],
+    ),
+    (
+        Look {
+            body: (118.0, 318.0, 12.0),
+            color: 0x2a2c30,
+            antenna: (170.0, 12.0),
+            parts: &[
+                Slots(26.0),
+                Screen(66.0, Ink::Gray),
+                Keys(4, 1),
+                Keys(4, 4),
+                Space(14.0),
+            ],
+            ..PLAIN
+        },
+        &[
+            "Quansheng UV-K5",
+            "Baofeng K5 Plus",
+            "Quansheng UV-K5 (8)",
+            "Quansheng UV-K5 (99)",
+            "Quansheng UV-K6",
+            "Quansheng UV-K1",
+            "Quansheng TK-11",
+            "Quansheng TG-UV2",
+        ],
+    ),
+    (
+        Look {
+            body: (114.0, 306.0, 14.0),
+            color: 0x232529,
+            antenna: (170.0, 12.0),
+            parts: &[
+                Screen(84.0, Ink::Color),
+                Keys(4, 1),
+                Keys(4, 4),
+                Space(16.0),
+            ],
+            ..PLAIN
+        },
+        &["TIDRADIO TD-H3", "TIDRADIO TD-H3 Plus", "TIDRADIO TD-H9"],
+    ),
+    (
+        Look {
+            body: (118.0, 320.0, 20.0),
+            color: 0x2b2d31,
+            antenna: (160.0, 13.0),
+            rim: Some(0x5a5e66),
+            parts: &[Screen(76.0, Ink::Color), Cross, Holes(46.0), Space(30.0)],
+            ..PLAIN
+        },
+        &[
+            "BTECH UV-PRO",
+            "BTECH GMRS-PRO",
+            "Vero VR-N76",
+            "Vero VR-N75",
+            "Radioddity GA-5WB",
+        ],
+    ),
+    (
+        Look {
+            body: (124.0, 346.0, 10.0),
+            color: 0x27292d,
+            antenna: (165.0, 13.0),
+            knobs: 2,
+            parts: &[
+                Screen(80.0, Ink::Color),
+                Pair,
+                Keys(4, 1),
+                Keys(4, 4),
+                Slots(26.0),
+            ],
+            ..PLAIN
+        },
+        &[
+            "AnyTone AT-D868UV",
+            "AnyTone AT-D878UV",
+            "AnyTone AT-D878UV Plus",
+            "AnyTone AT-D878UVII Plus",
+            "AnyTone AT-D168UV",
+            "AnyTone AT-D890UV",
+            "BTECH DMR-6X2",
+            "BTECH DMR-6X2 PRO",
+            "Alinco DJ-MD5X",
+            "Ailunce HD1",
+            "Ailunce HD2",
+            "Retevis RT3S",
+            "Retevis RT82",
+            "Retevis RT84",
+            "TYT MD-380",
+            "TYT MD-390",
+            "TYT MD-UV380",
+            "TYT MD-UV390",
+            "TYT MD-UV390 Plus",
+            "TYT MD-2017",
+            "Baofeng DM-1701",
+            "Baofeng DM-1801",
+            "Radioddity GD-77",
+            "Radioddity GD-88",
+            "Radioddity RD-5R",
+        ],
+    ),
+    (
+        Look {
+            body: (128.0, 344.0, 14.0),
+            color: 0x212327,
+            antenna: (120.0, 17.0),
+            knobs: 2,
+            parts: &[
+                Slots(36.0),
+                Screen(72.0, Ink::Color),
+                Cross,
+                Keys(3, 4),
+                Space(8.0),
+            ],
+            ..PLAIN
+        },
+        &[
+            "Motorola DP4800e",
+            "Motorola GP380",
+            "Motorola R7",
+            "Motorola XPR 7550e",
+            "Hytera PD365",
+            "Hytera PD785",
+            "Hytera PD985",
+            "Hytera HP705",
+            "Hytera HP785",
+        ],
+    ),
+    (
+        Look {
+            body: (130.0, 352.0, 13.0),
+            color: 0x2a2c31,
+            antenna: (165.0, 14.0),
+            knobs: 2,
+            parts: &[
+                Screen(82.0, Ink::Color),
+                Keys(4, 1),
+                Slots(30.0),
+                Keys(4, 4),
+                Space(8.0),
+            ],
+            ..PLAIN
+        },
+        &[
+            "Wouxun KG-UV8D",
+            "Wouxun KG-UV8D Plus",
+            "Wouxun KG-UV8E",
+            "Wouxun KG-UV9D",
+            "Wouxun KG-UV9D Plus",
+            "Wouxun KG-UV9D Mate",
+            "Wouxun KG-UV9PX",
+            "Wouxun KG-Q10H",
+            "Wouxun KG-935G",
+        ],
+    ),
+    (
+        Look {
+            body: (120.0, 336.0, 9.0),
+            parts: &[
+                Screen(58.0, Ink::Orange),
+                Pair,
+                Slots(36.0),
+                Keys(4, 4),
+                Space(8.0),
+            ],
+            ..PLAIN
+        },
+        &[
+            "Wouxun KG-UVD1P",
+            "Wouxun KG-UV6D",
+            "Puxing PX-777",
+            "Puxing PX-888K",
+            "Retevis RT1",
+        ],
+    ),
+    (
+        Look {
+            body: (116.0, 312.0, 9.0),
+            color: 0x25272b,
+            antenna: (155.0, 12.0),
+            knobs: 1,
+            right: true,
+            parts: &[
+                Holes(56.0),
+                Screen(52.0, Ink::Gray),
+                Keys(4, 1),
+                Keys(4, 4),
+                Space(6.0),
+            ],
+            ..PLAIN
+        },
+        &[
+            "Yaesu FT-4XR",
+            "Yaesu FT-4VR",
+            "Yaesu FT-25R",
+            "Yaesu FT-65R",
+            "Yaesu FT-252",
+            "Yaesu FT-257",
+            "Yaesu FT-270R",
+            "Yaesu FT-277R",
+        ],
+    ),
+    (
+        Look {
+            body: (124.0, 318.0, 10.0),
+            color: 0x2d2f34,
+            antenna: (165.0, 14.0),
+            knobs: 2,
+            right: true,
+            parts: &[
+                Holes(52.0),
+                Screen(58.0, Ink::Orange),
+                Keys(4, 4),
+                Space(10.0),
+            ],
+            ..PLAIN
+        },
+        &[
+            "Yaesu FT-60R",
+            "Yaesu FT-60E",
+            "Yaesu FT-50R",
+            "Yaesu VX-150",
+            "Yaesu VX-170",
+        ],
+    ),
+    (
+        Look {
+            body: (130.0, 290.0, 15.0),
+            color: 0x303238,
+            antenna: (160.0, 13.0),
+            knobs: 1,
+            right: true,
+            rim: Some(0x7a7e86),
+            parts: &[Screen(66.0, Ink::Gray), Keys(4, 4), Holes(40.0), Space(6.0)],
+        },
+        &[
+            "Yaesu VX-5R",
+            "Yaesu VX-6R",
+            "Yaesu VX-6E",
+            "Yaesu VX-7R",
+            "Yaesu VX-8R",
+            "Yaesu VX-8DR",
+            "Yaesu VX-8GR",
+            "Yaesu FT-70DR",
+            "Yaesu FT-70DE",
+        ],
+    ),
+    (
+        Look {
+            body: (104.0, 200.0, 12.0),
+            color: 0x2f3136,
+            antenna: (120.0, 10.0),
+            right: true,
+            parts: &[Screen(48.0, Ink::Orange), Keys(4, 3), Holes(34.0)],
+            ..PLAIN
+        },
+        &[
+            "Yaesu VX-1R",
+            "Yaesu VX-2R",
+            "Yaesu VX-3R",
+            "Yaesu VX-3E",
+            "Baofeng UV-3R",
+            "Alinco DJ-C7",
+        ],
+    ),
+    (
+        Look {
+            body: (134.0, 286.0, 11.0),
+            color: 0x26282d,
+            antenna: (165.0, 13.0),
+            right: true,
+            parts: &[
+                Screen(132.0, Ink::Color),
+                Keys(4, 1),
+                Holes(56.0),
+                Space(6.0),
+            ],
+            ..PLAIN
+        },
+        &[
+            "Yaesu FT1DR",
+            "Yaesu FT1XDR",
+            "Yaesu FT2DR",
+            "Yaesu FT2DE",
+            "Yaesu FT3DR",
+            "Yaesu FT3DE",
+            "Yaesu FT5DR",
+            "Yaesu FT5DE",
+        ],
+    ),
+    (
+        Look {
+            body: (122.0, 300.0, 10.0),
+            color: 0x292b30,
+            antenna: (150.0, 13.0),
+            right: true,
+            parts: &[
+                Screen(62.0, Ink::Gray),
+                Holes(44.0),
+                Keys(4, 4),
+                Space(10.0),
+            ],
+            ..PLAIN
+        },
+        &[
+            "Icom IC-T10",
+            "Icom IC-T70A",
+            "Icom IC-T70E",
+            "Icom IC-T7H",
+            "Icom IC-T90A",
+            "Icom IC-V80",
+            "Icom IC-V80E",
+            "Icom IC-V86",
+            "Icom IC-U86",
+            "Icom IC-91AD",
+            "Icom IC-92AD",
+            "Icom IC-E92D",
+        ],
+    ),
+    (
+        Look {
+            body: (126.0, 292.0, 13.0),
+            color: 0x25272b,
+            antenna: (155.0, 13.0),
+            right: true,
+            parts: &[Screen(102.0, Ink::Color), Cross, Holes(58.0), Space(6.0)],
+            ..PLAIN
+        },
+        &[
+            "Icom ID-31A",
+            "Icom ID-31E",
+            "Icom ID-31E Plus",
+            "Icom ID-50A",
+            "Icom ID-50E",
+            "Icom ID-51A",
+            "Icom ID-51E",
+            "Icom ID-51A Plus2",
+            "Icom ID-51E Plus2",
+            "Icom ID-52A",
+            "Icom ID-52E",
+            "Icom ID-52A Plus",
+            "Icom ID-52E Plus",
+        ],
+    ),
+    (
+        Look {
+            body: (124.0, 316.0, 10.0),
+            color: 0x282a2f,
+            antenna: (165.0, 14.0),
+            right: true,
+            parts: &[Screen(92.0, Ink::Color), Cross, Keys(4, 4), Slots(24.0)],
+            ..PLAIN
+        },
+        &[
+            "Kenwood TH-D74A",
+            "Kenwood TH-D74E",
+            "Kenwood TH-D75A",
+            "Kenwood TH-D75E",
+        ],
+    ),
+    (
+        Look {
+            body: (120.0, 306.0, 10.0),
+            color: 0x2c2e34,
+            antenna: (155.0, 13.0),
+            right: true,
+            parts: &[
+                Holes(48.0),
+                Screen(58.0, Ink::Orange),
+                Pair,
+                Keys(4, 4),
+                Space(6.0),
+            ],
+            ..PLAIN
+        },
+        &[
+            "Kenwood TH-D7A",
+            "Kenwood TH-D7E",
+            "Kenwood TH-D72A",
+            "Kenwood TH-D72E",
+            "Kenwood TH-F6A",
+            "Kenwood TH-F7E",
+            "Kenwood TH-G71A",
+            "Kenwood TH-K20A",
+            "Kenwood TH-K20E",
+            "Kenwood TH-K2AT",
+            "Alinco DJ-V57T",
+            "Alinco DJ-V57E",
+            "Alinco DJ-G7T",
+            "Alinco DJ-G7E",
+            "Alinco DJ-VX50",
+        ],
+    ),
+    (
+        Look {
+            body: (118.0, 240.0, 22.0),
+            color: 0x3a3d44,
+            antenna: (80.0, 16.0),
+            knobs: 0,
+            rim: Some(0xe0a32e),
+            parts: &[Screen(54.0, Ink::Green), Cross, Holes(54.0), Space(6.0)],
+            ..PLAIN
+        },
+        &[
+            "Motorola T82 Extreme",
+            "Motorola T92 H2O",
+            "Motorola XT420",
+            "Midland G7 Pro",
+            "Midland G9 Pro",
+            "Midland XT50",
+            "Midland GXT1000",
+        ],
+    ),
+    (
+        Look {
+            body: (124.0, 330.0, 11.0),
+            antenna: (190.0, 14.0),
+            parts: &[
+                Screen(60.0, Ink::Orange),
+                Keys(4, 1),
+                Holes(70.0),
+                Keys(4, 1),
+                Space(20.0),
+            ],
+            ..PLAIN
+        },
+        &[
+            "Midland Alan 42 DS",
+            "President Randy II",
+            "President Randy III",
+        ],
+    ),
+    (
+        Look {
+            body: (124.0, 318.0, 11.0),
+            color: 0x27292e,
+            antenna: (175.0, 11.0),
+            knobs: 2,
+            parts: &[
+                Slots(30.0),
+                Screen(74.0, Ink::Orange),
+                Keys(4, 1),
+                Keys(4, 4),
+                Space(8.0),
+            ],
+            ..PLAIN
+        },
+        &[
+            "Uniden BC75XLT",
+            "Uniden BC125AT",
+            "Uniden UBC75XLT",
+            "Uniden UBC125XLT",
+            "Uniden BCD436HP",
+            "Uniden SDS100",
+            "Uniden SDS100E",
+            "Icom IC-R6",
+            "Icom IC-R30",
+            "Alinco DJ-X11",
+            "Alinco DJ-X100",
+        ],
+    ),
+    (PLAIN, &[ANOTHER]),
+];
+
+/// All of them by their names, the one for every other radio at the end.
+pub fn kinds() -> Vec<&'static str> {
+    static ALL: OnceLock<Vec<&'static str>> = OnceLock::new();
+    let all = ALL.get_or_init(|| {
+        let mut all: Vec<_> = MODELS.iter().flat_map(|m| m.1).copied().collect();
+        all.sort_by_key(|k| (*k == ANOTHER, k.to_lowercase()));
+        all
+    });
+    all.clone()
+}
+
+/// Only letters and digits, so that `ft60` finds the FT-60R.
+fn plain(text: &str) -> String {
+    let letters = text.chars().filter(|c| c.is_alphanumeric());
+    letters.flat_map(char::to_lowercase).collect()
+}
+
+/// Those that have every typed word. The one for all others is always there.
+pub fn models_like(typed: &str) -> Vec<&'static str> {
+    let words: Vec<String> = typed.split_whitespace().map(plain).collect();
+    let fits = |kind: &&'static str| {
+        let name = plain(kind);
+        *kind == ANOTHER || words.iter().all(|w| name.contains(w))
+    };
+    kinds().into_iter().filter(fits).collect()
+}
+
+/// The place of its look, the same for radios that look the same.
+fn look_of(kind: &str) -> usize {
+    let place = MODELS.iter().position(|m| m.1.contains(&kind));
+    place.unwrap_or(MODELS.len() - 1)
+}
+
+/// The color with more light, or with less.
+fn lit(color: u32, by: i32) -> String {
+    let part = |shift: u32| (((color >> shift) & 0xff) as i32 + by).clamp(0, 255);
+    format!("#{:02x}{:02x}{:02x}", part(16), part(8), part(0))
+}
+
+/// Digits as on a display: they are drawn, because not every system has the same letters.
+fn digits(svg: &mut String, text: &str, (x, y): (f32, f32), high: f32, color: &str) {
+    // Top, right above, right below, bottom, left below, left above, middle.
+    const ON: [u8; 10] = [
+        0b0111111, 0b0000110, 0b1011011, 0b1001111, 0b1100110, 0b1101101, 0b1111101, 0b0000111,
+        0b1111111, 0b1101111,
+    ];
+    let (w, h) = (high * 0.5, high / 2.0);
+    let mut x = x;
+    let mut path = String::new();
+    for letter in text.chars() {
+        let Some(digit) = letter.to_digit(10) else {
+            let _ = write!(path, "M{:.1} {:.1}h.1", x - high * 0.05, y + high);
+            x += high * 0.26;
+            continue;
+        };
+        let lines = [
+            (0.0, 0.0, w, 0.0),
+            (w, 0.0, 0.0, h),
+            (w, h, 0.0, h),
+            (0.0, high, w, 0.0),
+            (0.0, h, 0.0, h),
+            (0.0, 0.0, 0.0, h),
+            (0.0, h, w, 0.0),
+        ];
+        for (i, (from, down, right, below)) in lines.into_iter().enumerate() {
+            if ON[digit as usize] >> i & 1 == 1 {
+                let _ = write!(
+                    path,
+                    "M{:.1} {:.1}l{right:.1} {below:.1}",
+                    x + from,
+                    y + down
+                );
+            }
+        }
+        x += high * 0.9;
+    }
+    let _ = write!(
+        svg,
+        r#"<path d="{path}" fill="none" stroke="{color}" stroke-width="{:.1}" stroke-linecap="round"/>"#,
+        high * 0.12
+    );
+}
+
+/// Draws a rectangle with round corners.
+struct Pen(String);
+
+impl Pen {
+    #[allow(clippy::too_many_arguments)]
+    fn block(&mut self, x: f32, y: f32, w: f32, h: f32, r: f32, fill: &str, line: &str) {
+        let _ = write!(
+            self.0,
+            r#"<rect x="{x:.1}" y="{y:.1}" width="{w:.1}" height="{h:.1}" rx="{r:.1}" fill="{fill}" stroke="{line}"/>"#
+        );
+    }
+}
+
+/// The drawing of a radio, this many units high.
+pub fn drawing(kind: &str, high: u32) -> (usize, String) {
+    let place = look_of(kind);
+    let look = &MODELS[place].0;
+    let (width, height, round) = look.body;
+    let (left, top) = (100.0 - width / 2.0, 544.0 - height);
+    let mut pen = Pen(String::new());
+    let wide = high as f32 * 300.0 / 840.0;
+    let _ = write!(
+        pen.0,
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="{wide:.0}" height="{high}" viewBox="0 0 200 560"><defs><linearGradient id="b" x1="0" x2="1"><stop offset="0" stop-color="{}"/><stop offset=".13" stop-color="{}"/><stop offset=".5" stop-color="{}"/><stop offset=".87" stop-color="{}"/><stop offset="1" stop-color="{}"/></linearGradient></defs>"##,
+        lit(look.color, -6),
+        lit(look.color, 40),
+        lit(look.color, 20),
+        lit(look.color, 32),
+        lit(look.color, -10),
+    );
+    let edge = lit(look.color, 84);
+    // The antenna, the knobs on the other side and the key for sending.
+    let (long, thick) = look.antenna;
+    let long = long.min(top - 14.0);
+    let side = |from_left: f32| match look.right {
+        true => 200.0 - from_left,
+        false => from_left,
+    };
+    let mast = side(left + 24.0);
+    pen.block(
+        mast - thick / 2.0,
+        top - long,
+        thick,
+        long + 8.0,
+        thick / 2.0,
+        "url(#b)",
+        &edge,
+    );
+    pen.block(mast - 13.0, top - 20.0, 26.0, 26.0, 4.0, "url(#b)", &edge);
+    for i in 0..look.knobs {
+        let at = side(left + width - 26.0 - i as f32 * 32.0);
+        let (w, h) = if i == 0 { (28.0, 24.0) } else { (20.0, 16.0) };
+        pen.block(at - w / 2.0, top - h + 4.0, w, h, 5.0, "url(#b)", &edge);
+    }
+    pen.block(
+        left - 6.0,
+        top + 56.0,
+        9.0,
+        62.0,
+        4.0,
+        &lit(look.color, 6),
+        &edge,
+    );
+    pen.block(left, top, width, height, round, "url(#b)", &edge);
+    if let Some(rim) = look.rim {
+        pen.block(
+            left + 5.0,
+            top + 5.0,
+            width - 10.0,
+            height - 10.0,
+            round - 3.0,
+            "none",
+            &lit(rim, 0),
+        );
+    }
+    let (x, w) = (left + 15.0, width - 30.0);
+    let high_of = |part: &Part| match part {
+        Screen(h, _) | Holes(h) | Slots(h) | Space(h) => *h,
+        Bar(_) | Pair => 16.0,
+        Cross => 46.0,
+        Keys(_, rows) => *rows as f32 * 19.0 - 4.0,
+    };
+    let used: f32 = look.parts.iter().map(high_of).sum();
+    let gap = (height - 28.0 - used) / (look.parts.len() - 1).max(1) as f32;
+    // What does not fit is made a little smaller, and what is left over stays below.
+    let gap = gap.clamp(5.0, 16.0);
+    let mut y = top + 16.0;
+    let key = lit(look.color, 52);
+    let dark = lit(look.color, -26);
+    for part in look.parts {
+        let h = high_of(part);
+        match *part {
+            Screen(_, ink) => {
+                let (paper, letters) = match ink {
+                    Ink::Blue => ("#8cc2ec", "#0f2233"),
+                    Ink::Orange => ("#e9a24a", "#33200a"),
+                    Ink::Gray => ("#b4c0ae", "#22281f"),
+                    Ink::Green => ("#a6cf7c", "#1d2b10"),
+                    Ink::Color => ("#0c1420", "#f2f5f8"),
+                };
+                pen.block(x - 3.0, y - 3.0, w + 6.0, h + 6.0, 5.0, "#0a0b0c", &edge);
+                pen.block(x, y, w, h, 2.5, paper, "none");
+                let size = (w / 7.4).min(h * 0.27);
+                let mut lines = vec![(0.22, "145.500"), (0.6, "437.800")];
+                if ink == Ink::Color {
+                    pen.block(x, y, w, h * 0.12, 1.0, "#27649b", "none");
+                    if h > 70.0 {
+                        pen.block(x, y + h * 0.88, w, h * 0.12, 1.0, "#1d2b3d", "none");
+                    }
+                    pen.block(x + w - 13.0, y + h * 0.28, 7.0, 7.0, 3.5, "#4caf62", "none");
+                    pen.block(x + w - 13.0, y + h * 0.64, 7.0, 7.0, 3.5, "#e8a13a", "none");
+                }
+                if h < 50.0 {
+                    lines.truncate(1);
+                }
+                for (down, text) in lines {
+                    digits(&mut pen.0, text, (x + 7.0, y + h * down), size, letters);
+                }
+            }
+            Bar(color) => pen.block(x + 6.0, y, w - 12.0, h, 5.0, &lit(color, 0), "none"),
+            Pair => {
+                let half = (w - 8.0) / 2.0;
+                pen.block(x, y, half, h, 5.0, &key, &edge);
+                pen.block(x + half + 8.0, y, half, h, 5.0, &key, &edge);
+            }
+            Cross => {
+                let middle = x + w / 2.0;
+                for (at, down) in [
+                    (x, 0.0),
+                    (x + w - 24.0, 0.0),
+                    (x, 30.0),
+                    (x + w - 24.0, 30.0),
+                ] {
+                    pen.block(at, y + down, 24.0, 15.0, 5.0, &key, &edge);
+                }
+                pen.block(middle - 19.0, y + 2.0, 38.0, 42.0, 14.0, &key, &edge);
+                pen.block(middle - 8.0, y + 15.0, 16.0, 16.0, 7.0, &dark, "none");
+            }
+            Keys(columns, rows) => {
+                let step = w / columns as f32;
+                for row in 0..rows {
+                    for column in 0..columns {
+                        let (kx, ky) = (x + step * column as f32, y + 19.0 * row as f32);
+                        pen.block(kx + 1.5, ky, step - 3.0, 15.0, 4.0, &key, &edge);
+                        pen.block(
+                            kx + step / 2.0 - 3.0,
+                            ky + 5.5,
+                            6.0,
+                            4.0,
+                            1.0,
+                            "#dfe1e4",
+                            "none",
+                        );
+                    }
+                }
+            }
+            Slots(_) => {
+                for i in 0..(h / 7.4) as usize {
+                    pen.block(
+                        x + 10.0,
+                        y + 7.4 * i as f32,
+                        w - 20.0,
+                        3.4,
+                        1.7,
+                        &dark,
+                        "none",
+                    );
+                }
+            }
+            Holes(_) => {
+                let columns = (w / 8.5) as usize;
+                let from = x + (w - (columns - 1) as f32 * 8.5) / 2.0;
+                for row in 0..(h / 8.5) as usize {
+                    for column in 0..columns {
+                        let at = from + 8.5 * column as f32 - 2.1;
+                        pen.block(at, y + 8.5 * row as f32, 4.2, 4.2, 2.1, &dark, "none");
+                    }
+                }
+            }
+            Space(_) => {}
+        }
+        y += h + gap;
+    }
+    pen.0.push_str("</svg>");
+    (place, pen.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finds_a_model_by_a_part_of_its_name() {
+        assert_eq!(models_like("ft60r"), ["Yaesu FT-60R", ANOTHER]);
+        assert_eq!(models_like("ysu"), [ANOTHER]);
+        assert!(models_like("kenwood d75").contains(&"Kenwood TH-D75E"));
+        assert_eq!(models_like(""), kinds());
+        assert!(kinds().len() > 200);
+    }
+
+    #[test]
+    fn every_model_is_there_once_and_has_a_drawing() {
+        let all = kinds();
+        assert!(all.windows(2).all(|two| two[0] != two[1]));
+        assert_eq!(all.last(), Some(&ANOTHER));
+        for (look, _) in MODELS {
+            let place = MODELS
+                .iter()
+                .position(|m| std::ptr::eq(&m.0, look))
+                .unwrap();
+            let svg = drawing(MODELS[place].1[0], 200).1;
+            assert!(svg.starts_with("<svg") && svg.ends_with("</svg>") && !svg.contains("NaN"));
+        }
+    }
+}

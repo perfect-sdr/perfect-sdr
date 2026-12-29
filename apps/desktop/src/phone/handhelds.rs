@@ -3,20 +3,63 @@
 //! The handheld radios on a phone: the list of them, and for each one what is in it, with the rest on pages of their own.
 //! What it does is in [`crate::handheld`].
 
-use gpui::{AnyElement, Context, SharedString, div, px, rgb};
+use gpui::{AnyElement, Context, Div, SharedString, div, px, rgb};
 use perfect_sdr_handheld::SETTINGS;
 
 use super::Page;
 use super::kit::*;
 use crate::handheld::{
-    ADDRESS, BROAD, CALLED, CODE, FIRST, KIND, LABEL, MODEL, NOTE, PLACE, POWER, Part, RECEIVE,
-    RECEIVE_TONE, SATELLITE, SCANNED, SEND, SEND_TONE, SERIAL, WIDTH, backup_words, deed, picture,
-    shown,
+    ADDRESS, BROAD, CALLED, CODE, FIND, FIRST, FITS, LABEL, Line, MODEL, NOTE, PLACE, POWER, Part,
+    RECEIVE, RECEIVE_TONE, SATELLITE, SCANNED, SEND, SEND_TONE, SERIAL, WIDTH, backup_words, deed,
+    mhz, models_like, picture, shown,
 };
+use crate::orbit::compass;
 use crate::station::*;
+use crate::tablet::handheld_sky::compass_word;
 use crate::theme::*;
 use crate::words::prelude::*;
 use crate::words::raw;
+
+/// One line for a part of the pass.
+fn turn_line(line: &Line, time: f64) -> Div {
+    let turn = &line.turn;
+    let on = (turn.from..turn.until).contains(&time);
+    let color = if on { FITS } else { hue().text_strong };
+    let send = turn.send.map(|s| format!("Talk {}", mhz(s)));
+    let listen = format!("Listen {}", mhz(turn.receive));
+    row()
+        .px(px(SIDES))
+        .py(px(7.0))
+        .gap(px(12.0))
+        .border_b_1()
+        .border_color(rgb(hue().line))
+        .when(on, |d| d.bg(rgb(hue().button)))
+        .children(turn.there.then(|| {
+            bold(turn.channel.to_string())
+                .flex_none()
+                .w(px(46.0))
+                .text_size(px(22.0))
+                .text_color(rgb(color))
+        }))
+        .child(
+            column()
+                .flex_1()
+                .min_w_0()
+                .child(bold(listen).text_color(rgb(color)))
+                .children(send.map(dim)),
+        )
+        .child(
+            column()
+                .flex_none()
+                .items_end()
+                .child(bold(clock_at(turn.from)).text_color(rgb(color)))
+                .child(dim(format!(
+                    "{:.0}° {}",
+                    line.elevation,
+                    compass_word(compass(line.azimuth))
+                ))),
+        )
+}
 
 impl Station {
     /// The list of the radios.
@@ -110,7 +153,7 @@ impl Station {
                     content.push(
                         div()
                             .px(px(SIDES))
-                            .child(bar(done, crate::handheld::FITS))
+                            .child(bar(done, FITS))
                             .into_any_element(),
                     );
                     content.push(self.deed_line("Stop", "", cx, Self::stop_handheld));
@@ -126,13 +169,19 @@ impl Station {
                 }
             }
         }
+        let choose = Self::choose_handheld_kind;
         content.push(caption("This radio").into_any_element());
+        content.push(self.deed_line("Maker and model", radio.kind(), cx, choose));
         content.push(self.page_line("Details", "", Page::HandheldDetails, cx));
+        content.push(self.page_line("Satellites", "", Page::HandheldSky, cx));
         if radio.is_known() {
             let backups = self.backups_of_handheld(true).len().to_string();
-            content.push(self.page_line("Satellites", "", Page::HandheldSky, cx));
             content.push(self.page_line("Backups", backups, Page::HandheldBackups, cx));
             content.push(self.page_line("Settings and files", "", Page::HandheldOptions, cx));
+        }
+        let delete = Self::ask_remove_handheld;
+        content.push(self.deed_line("Delete the handheld", "", cx, delete));
+        if radio.is_known() {
             content.push(caption("Channels").into_any_element());
             content.push(self.plus_line("New channel", cx, |s| {
                 s.new_channel();
@@ -176,39 +225,106 @@ impl Station {
         content
     }
 
-    /// Channels for a satellite, and which one fits when.
+    /// The next passes, which channel fits when in the chosen one, and the guide for outside.
     pub fn handheld_sky_page(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let title = self.small_title("Satellites", None, cx);
-        let mut content = vec![
-            self.option_line("Satellite", SATELLITE, cx),
-            self.option_line(WIDTH, WIDTH, cx),
-            self.typing_line(FIRST, FIRST, "100", cx).into_any_element(),
-            self.deed_line(
-                "Make the channels",
-                "",
-                cx,
-                deed("Put the satellite into the handheld"),
-            ),
-        ];
         let time = now();
-        match &self.handheld.timetable {
+        let mut content = vec![self.option_line("Satellite", SATELLITE, cx)];
+        let shown = self.handheld.timetable.as_ref().map(|t| t.pass);
+        match shown {
             None => content.push(remark(self.no_timetable_words()).into_any_element()),
-            Some(table) => {
-                let when = format!(
-                    "{} to {} UTC, {:.0}° high",
-                    &clock_at(table.rise)[..5],
-                    &clock_at(table.set)[..5],
-                    table.highest
+            Some(pass) => {
+                content.push(
+                    row()
+                        .px(px(SIDES))
+                        .py(px(8.0))
+                        .gap(px(10.0))
+                        .child(
+                            chip("Guide through the pass", "Start", MAIN)
+                                .flex_1()
+                                .on_click(Self::act(cx, deed("Guide through the pass"))),
+                        )
+                        .child(
+                            chip("Print the channels of the pass", "Print", false)
+                                .on_click(Self::act(cx, deed("Print the channels of the pass"))),
+                        )
+                        .into_any_element(),
                 );
-                content.push(caption("Channel in the pass").into_any_element());
-                content.push(remark(when).into_any_element());
-                for turn in table.rows.iter().flatten() {
-                    let line = Self::turn_line(turn, time).px(px(SIDES));
+                let wait = bold(self.handheld_wait(&pass, time)).px(px(SIDES));
+                content.push(wait.into_any_element());
+                content.push(remark(self.handheld_day(&pass)).into_any_element());
+                content.push(
+                    div()
+                        .px(px(SIDES))
+                        .child(self.handheld_chart(time).h(px(150.0)))
+                        .into_any_element(),
+                );
+                if let Some(signals) = self.handheld_rows(cx) {
+                    let line = row().px(px(SIDES)).py(px(6.0)).child(signals);
                     content.push(line.into_any_element());
+                }
+                for line in self.handheld_lines(self.handheld_turns()) {
+                    content.push(turn_line(&line, time).into_any_element());
                 }
             }
         }
+        content.push(caption("Next passes").into_any_element());
+        for (i, pass) in self.handheld_passes().iter().enumerate() {
+            let pass = *pass;
+            let on = shown.is_some_and(|s| s.is_same(&pass));
+            content.push(
+                self.handheld_pass_line(&pass)
+                    .id(("handheld pass", i))
+                    .px(px(SIDES))
+                    .cursor_pointer()
+                    .pressed(on)
+                    .when(on, |d| d.bg(rgb(hue().button)))
+                    .on_click(Self::act(cx, move |s| s.choose_handheld_pass(pass)))
+                    .into_any_element(),
+            );
+        }
+        if self.chosen_handheld().is_some_and(|radio| radio.is_known()) {
+            content.push(caption("In the memory of the radio").into_any_element());
+            content.push(self.option_line(WIDTH, WIDTH, cx));
+            content.push(self.typing_line(FIRST, FIRST, "100", cx).into_any_element());
+            let make = deed("Put the satellite into the handheld");
+            content.push(self.deed_line("Make the channels", "", cx, make));
+        }
         self.rolls("handheld sky", title, content, cx)
+    }
+
+    /// The same as on a tablet, over the whole phone.
+    pub fn handheld_guide_page(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .w_full()
+            .px(px(SIDES))
+            .py(px(10.0))
+            .child(self.handheld_guide(cx))
+            .into_any_element()
+    }
+
+    /// All kinds of handheld radios.
+    pub fn handheld_models_page(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let title = self.small_title("Maker and model", None, cx);
+        let now = self.chosen_handheld().map(|radio| radio.kind());
+        let find = self.typing_line(FIND, FIND, "Yaesu FT-60", cx);
+        let mut content = vec![find.into_any_element()];
+        for kind in models_like(self.text(FIND)) {
+            content.push(
+                entry(SharedString::from(format!("model {kind}")))
+                    .pressed(now == Some(kind))
+                    .when(now == Some(kind), |d| d.bg(rgb(hue().button)))
+                    .child(picture(kind, 58.0))
+                    .child(div().flex_1().min_w_0().child(kind))
+                    .on_click(Self::act(cx, move |s| s.take_handheld_kind(kind)))
+                    .into_any_element(),
+            );
+        }
+        self.rolls("handheld models", title, content, cx)
     }
 
     /// What is written down about the radio.
@@ -217,7 +333,7 @@ impl Station {
         let mut content: Vec<AnyElement> = [
             ("Code", CODE, "001"),
             ("Name of the radio", LABEL, "Red one"),
-            ("Model", MODEL, "UV-5R Plus"),
+            ("Exact name", MODEL, "As on the label"),
             ("Serial number", SERIAL, ""),
             ("Where it is", PLACE, "In the car"),
             ("Note", NOTE, ""),
@@ -225,13 +341,12 @@ impl Station {
         .into_iter()
         .map(|(label, name, empty)| self.typing_line(label, name, empty, cx).into_any_element())
         .collect();
-        content.push(self.option_line("Kind", KIND, cx));
-        content.push(self.deed_line("Take out of the list", "", cx, |s| {
-            if let Some(id) = s.handheld.radio.clone() {
-                s.go_back();
-                s.ask(crate::records::Ask::RemoveHandheld(id));
-            }
-        }));
+        let radio = self.chosen_handheld();
+        let kind = radio.map_or("", |radio| radio.kind());
+        let choose = Self::choose_handheld_kind;
+        content.push(self.deed_line("Maker and model", kind, cx, choose));
+        let delete = Self::ask_remove_handheld;
+        content.push(self.deed_line("Delete the handheld", "", cx, delete));
         self.rolls("handheld details", title, content, cx)
     }
 

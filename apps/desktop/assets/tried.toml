@@ -347,6 +347,13 @@ page = "features/handhelds"
 
 [[feature]]
 group = "On the air"
+name = "Guide through a pass with a handheld"
+proven = false
+about = "Not used in a real pass yet. The times come from the same calculation as the Satellites screen."
+page = "features/handhelds"
+
+[[feature]]
+group = "On the air"
 name = "Remote station and home server"
 proven = false
 about = "Not tried with a real radio at the station yet."

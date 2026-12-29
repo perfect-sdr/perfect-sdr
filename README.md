@@ -400,8 +400,8 @@ season when the list is opened for the first time and then once a week, and work
 
 ### Handheld radios
 
-The Handhelds screen is the list of all your handheld radios. Each one has a code for its sticker, such as #001, a name, its model and
-serial number, where it is, and a note. Beside it stands what is in it and when it was read. The list is on all your
+The Handhelds screen is the list of all your handheld radios. Each one has a code for its sticker, such as #001, a name, its maker and
+model with a drawing, chosen from more than 200, serial number, where it is, and a note. Beside it stands what is in it and when it was read. The list is on all your
 devices if they are synced. Radios of any maker can be in it.
 
 A Baofeng UV-5R and radios of the same kind are also programmed over their cable, without another program. Plug the cable in, switch
@@ -412,7 +412,10 @@ cable than the chosen one, the app says so.
 - **Channels** are changed in a form: name, receive and send frequency, tones, power and bandwidth. **Write** saves another backup, writes
   only what is different and checks it. A radio with other channels than the one that was read is not touched.
 - **Satellites** in FM, such as the ISS, SO-50 or AO-91, become a row of channels with the Doppler shift for receiving and
-  sending, and with the tone of the repeater. The same row fits every pass. Beside it stands which channel fits when in the next one.
+  sending, and with the tone of the repeater. The same row fits every pass.
+- **Passes** are listed with their height, and for the chosen one a table says at which time to switch to which channel or frequency,
+  and where to point the antenna. **Print** puts it on paper. **Start** is for outside, on a phone or tablet: it counts down to the
+  pass, then shows the channel in large letters, says each new one aloud, and needs no internet.
 - **Files** of CHIRP can be read: lists of channels (CSV) and backups of a UV-5R (IMG).
 
 Phones and tablets cannot use the cable. They can use a serial port in the network, and show the list, the channels and what fits in a pass.

@@ -418,6 +418,11 @@ const fn number(
 }
 
 impl Column {
+    /// For a table that is only printed.
+    pub const fn plain(name: &'static str) -> Self {
+        column(name, name, "", 80.0, 0)
+    }
+
     /// What stands above it. Degrees are in the cells, and the kind of time is said once for all.
     pub fn head(&self) -> String {
         match self.unit {
@@ -1062,6 +1067,19 @@ impl Station {
             name: format!("{name}.{}", way.ending()),
             bytes,
             print: matches!(way, Way::Print | Way::PrintMap),
+        });
+        self.file_wish = Some(FileWish::Table);
+    }
+
+    /// Prints another table, with the chart of its pass above it.
+    pub fn hand_over_sheet(&mut self, name: &str, sheet: Sheet, pass: &Pass) {
+        let mut page = paper::Pages::new(sheet);
+        page.chart(self, pass);
+        page.table();
+        self.sat.tables.waiting = Some(Waiting {
+            name: format!("{name}.pdf"),
+            bytes: page.file(),
+            print: true,
         });
         self.file_wish = Some(FileWish::Table);
     }

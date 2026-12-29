@@ -12,7 +12,7 @@ use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use gpui::{AnyElement, ImageSource, ObjectFit, RenderImage, img, px};
+use gpui::{AnyElement, ImageFormat, ImageSource, ObjectFit, RenderImage, img, px};
 use perfect_sdr_logbook::{Fields, new_id};
 
 use super::*;
@@ -39,7 +39,6 @@ pub const TYPED: [(&str, &str); 6] = [
 ];
 
 pub const KIND: &str = "Kind of handheld";
-pub const KINDS: &[&str] = &["Baofeng UV-5R", "Another radio"];
 const CHOICES: [(&str, &str); 1] = [(KIND, "KIND")];
 
 /// Longest code, because it is on the buttons and in the names of the files.
@@ -83,13 +82,16 @@ impl Owned {
     }
 
     pub fn kind(&self) -> &'static str {
-        let known = KINDS.iter().find(|k| **k == self.field("KIND"));
-        known.copied().unwrap_or(KINDS[0])
+        match self.field("KIND") {
+            "" => UV_5R,
+            // A newer version may know more of them.
+            kind => kinds().into_iter().find(|k| *k == kind).unwrap_or(ANOTHER),
+        }
     }
 
     /// Whether its memory can be read here.
     pub fn is_known(&self) -> bool {
-        self.kind() == KINDS[0]
+        programs(self.kind())
     }
 
     pub fn model(&self) -> &str {
@@ -341,7 +343,7 @@ impl Station {
             .filter_map(|o| o.code().parse::<u32>().ok());
         let next = numbers.max().unwrap_or(0) + 1;
         let id = new_id();
-        let fields = [("CODE", format!("{next:03}")), ("KIND", KINDS[0].into())];
+        let fields = [("CODE", format!("{next:03}")), ("KIND", UV_5R.into())];
         let fields = fields.map(|(n, v)| (n.to_string(), v)).into();
         self.records
             .put_memories(vec![(format!("{RECORD}{id}"), fields)])?;
@@ -356,8 +358,37 @@ impl Station {
         if done.is_ok() {
             self.handheld.part = Part::Details;
             self.open_handheld_page();
+            self.choose_handheld_kind();
         }
         self.or_say(done);
+    }
+
+    /// Shows the kinds of radios with their pictures.
+    pub fn choose_handheld_kind(&mut self) {
+        self.texts.insert(FIND, String::new());
+        match self.phone.on {
+            true => self.open_page(crate::phone::Page::HandheldModels),
+            false => self.tablet.open(crate::tablet::Sheet::HandheldModels),
+        }
+    }
+
+    pub fn take_handheld_kind(&mut self, kind: &'static str) {
+        self.editing = None;
+        self.set_option(KIND, kind);
+        let done = self.save_handheld_details();
+        self.or_say(done);
+        match self.phone.on {
+            true => self.go_back(),
+            false => self.tablet.sheet = None,
+        }
+    }
+
+    /// Asks whether the chosen radio shall be deleted.
+    pub fn ask_remove_handheld(&mut self) {
+        match self.handheld.radio.clone() {
+            Some(id) => self.ask(Ask::RemoveHandheld(id)),
+            None => self.say("There is no radio in the list"),
+        }
     }
 
     /// Takes a radio out of the list. Its backups stay.
@@ -407,7 +438,7 @@ impl Station {
             let text = radio.as_ref().map_or("", |o| o.field(field));
             self.texts.insert(name, text.into());
         }
-        let kind = radio.as_ref().map_or(KINDS[0], Owned::kind);
+        let kind = radio.as_ref().map_or(UV_5R, Owned::kind);
         self.options.insert(KIND, kind);
         self.handheld.shown = Shown {
             id: radio.map(|o| o.id).unwrap_or_default(),
@@ -606,32 +637,39 @@ pub fn picture(kind: &str, height: f32) -> AnyElement {
     // Large enough for a screen with small dots.
     const DOTS: f32 = 2.0;
     thread_local! {
-        static DRAWN: RefCell<HashMap<(bool, u32), Arc<RenderImage>>> = RefCell::default();
+        static DRAWN: RefCell<HashMap<(String, u32), ImageSource>> = RefCell::default();
     }
-    let known = kind == KINDS[0];
     let high = (height * DOTS).round().clamp(8.0, 840.0) as u32;
     let drawn = DRAWN.with_borrow_mut(|all| {
-        let new = || {
-            let file: &[u8] = match known {
-                true => include_bytes!("../../assets/handhelds/uv-5r.png"),
-                false => include_bytes!("../../assets/handhelds/handheld.png"),
-            };
-            let image = image::ImageReader::with_format(Cursor::new(file), image::ImageFormat::Png)
-                .decode()
-                .expect("it comes with the app");
-            let mut image = image.thumbnail(high, high).to_rgba8();
-            // The screen wants blue first.
-            image.pixels_mut().for_each(|p| p.0.swap(0, 2));
-            Arc::new(RenderImage::new(vec![image::Frame::new(image)]))
+        let kind = if programs(kind) { UV_5R } else { kind };
+        let new = || match kind {
+            UV_5R => ImageSource::Render(uv_5r(high)),
+            // GPUI draws them twice as large by itself.
+            _ => {
+                let svg = models::drawing(kind, high.div_ceil(2)).1.into_bytes();
+                ImageSource::Image(Arc::new(gpui::Image::from_bytes(ImageFormat::Svg, svg)))
+            }
         };
-        all.entry((known, high)).or_insert_with(new).clone()
+        all.entry((kind.into(), high)).or_insert_with(new).clone()
     });
-    img(ImageSource::Render(drawn))
+    img(drawn)
         .flex_none()
         .h(px(height))
         .w(px(height * 300.0 / 840.0))
         .object_fit(ObjectFit::Contain)
         .into_any_element()
+}
+
+/// This one has a drawing with all its keys.
+fn uv_5r(high: u32) -> Arc<RenderImage> {
+    let file = Cursor::new(include_bytes!("../../assets/handhelds/uv-5r.png"));
+    let image = image::ImageReader::with_format(file, image::ImageFormat::Png)
+        .decode()
+        .expect("it comes with the app");
+    let mut image = image.thumbnail(high, high).to_rgba8();
+    // The screen wants blue first.
+    image.pixels_mut().for_each(|p| p.0.swap(0, 2));
+    Arc::new(RenderImage::new(vec![image::Frame::new(image)]))
 }
 
 /// Names that are only for this page, for `backup_words`.
