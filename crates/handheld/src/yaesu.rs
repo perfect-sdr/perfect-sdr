@@ -39,6 +39,9 @@ pub(crate) enum Parts {
     Framed,
     /// Pieces of these lengths, each with its number before it and its sum behind it, and each answered.
     Numbered(&'static [usize]),
+    /// Pieces of these lengths that are answered, and one byte at the end that is not. It wants every byte alone,
+    /// with a pause.
+    Paced(&'static [usize]),
 }
 
 /// What a person does on a radio that cannot be asked.
@@ -513,6 +516,8 @@ const BACK: Duration = Duration::from_millis(300);
 /// So long a radio may take that keeps a numbered piece before it answers, and the pause before the next one.
 const SLOW: Duration = Duration::from_secs(5);
 const BEFORE: Duration = Duration::from_millis(400);
+/// The pause after a byte for one that is slower still.
+const PACE: Duration = Duration::from_millis(20);
 /// The pause between pieces that the radio does not answer.
 const BREATH: Duration = Duration::from_millis(30);
 pub(crate) const OTHER: &str = "Another radio than the chosen kind is sending. Choose its kind and read it again. Nothing was written";
@@ -570,7 +575,11 @@ impl Copied {
                 let rest = rest.map(|at| ((at + chunk).min(size), false));
                 [(head, true)].into_iter().chain(rest).collect()
             }
-            Parts::Rest(heads, chunk) => {
+            Parts::Rest(heads, _) | Parts::Paced(heads) => {
+                let chunk = match self.parts {
+                    Parts::Rest(_, chunk) => chunk,
+                    _ => 8,
+                };
                 let mut ends = Vec::new();
                 let mut at = 0;
                 for head in heads {
@@ -618,10 +627,11 @@ impl Talk {
     /// Says something and takes what the cable gives back, if it does that.
     fn say(&self, port: &mut Port, words: &[u8]) -> Result<(), String> {
         // Some lose bytes that come one right after the other. The made-up ones do not.
-        if self.how.is_slow && !cfg!(test) {
+        if (self.how.is_slow || self.is_paced()) && !cfg!(test) {
+            let pause = if self.is_paced() { PACE } else { BETWEEN };
             for byte in words {
                 port.send(&[*byte])?;
-                port.rest(BETWEEN);
+                port.rest(pause);
             }
         } else {
             port.send(words)?;
@@ -660,6 +670,10 @@ impl Talk {
             self.echoes = Some(more.is_some());
         }
         Ok(Some(bytes))
+    }
+
+    fn is_paced(&self) -> bool {
+        matches!(self.how.parts, Parts::Paced(_))
     }
 
     fn is_numbered(&self) -> bool {
