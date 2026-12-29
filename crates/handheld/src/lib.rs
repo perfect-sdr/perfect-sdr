@@ -63,6 +63,7 @@ mod csv;
 mod d9000;
 mod djg7;
 pub mod doppler;
+mod dr735;
 mod family;
 mod fd268;
 mod ft1500;

@@ -486,6 +486,7 @@ These are also programmed over their cable, without another program:
 | Ansoko A-8S, Arcshell AR-5, AR-6, Greaval GV-8S, GV-9S, Maverick RA-100, RA-425, MaxTalker MT-8S, Radioddity GA-2S, Tenway TW-325, Zartek ZA-758 | 16 |
 | Puxing PX-777, PX-328, PX-2R | 128 |
 | Alinco DJ-G7T, DJ-G7E | 1000 |
+| For cars: Alinco DR-735T, DR-735E | 1000 |
 | Weierwei VEV-V8 Plus | 199 |
 | Weierwei VEV-V6 | 128 |
 | KSUN M6 | 80 |

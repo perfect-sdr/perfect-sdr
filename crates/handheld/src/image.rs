@@ -315,7 +315,8 @@ impl Image {
             about["vendor"] = "LUITON".into();
         }
         // Other programs write the names of these without the line in them.
-        if matches!(&facts.speech, Speech::Asked(how) if !how.is_long) {
+        let is_plain = self.family == Family::Dr735;
+        if is_plain || matches!(&facts.speech, Speech::Asked(how) if !how.is_long) {
             about["model"] = facts.model.replace('-', "").into();
         }
         // Other programs say beside the name of this one how they speak with it.

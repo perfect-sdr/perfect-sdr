@@ -12,8 +12,9 @@ use crate::family::{Family, Speech};
 use crate::image::Image;
 use crate::program::{Hears, Words, YES};
 use crate::{
-    alinco, at778, at5888, bj9900, btech, d9000, ft4, ft2800, icom, kenwood, kenwood_old, leixen,
-    lt725, m6, program, rh5pro, th9800, thd74, thk20, uv17, uv17pro, uv88, uvk5, v6, wouxun, yaesu,
+    alinco, at778, at5888, bj9900, btech, d9000, dr735, ft4, ft2800, icom, kenwood, kenwood_old,
+    leixen, lt725, m6, program, rh5pro, th9800, thd74, thk20, uv17, uv17pro, uv88, uvk5, v6,
+    wouxun, yaesu,
 };
 
 /// What goes wrong, once.
@@ -249,6 +250,9 @@ pub fn image_of(family: Family) -> Image {
     if let Speech::Keyed = &family.facts().speech {
         image = Image::empty(family, thk20::NAME_SAID.to_vec());
     }
+    if let Speech::Rowwise = &family.facts().speech {
+        image = Image::empty(family, dr735::SAID.to_vec());
+    }
     if let Speech::Unasked = &family.facts().speech {
         image = Image::empty(family, bj9900::NAME.to_vec());
     }
@@ -404,6 +408,7 @@ impl MadeUp {
                     Speech::Paged => serve_paged(stream, &shared),
                     Speech::Bracketed => serve_bracketed(stream, &shared),
                     Speech::Unasked => serve_unasked(stream, &shared),
+                    Speech::Rowwise => serve_rowwise(stream, &shared),
                     Speech::Keyed => serve_keyed(stream, &shared),
                     Speech::Programmed(name) => serve_programmed(stream, &shared, name),
                     Speech::Summed => serve_summed(stream, &shared),
@@ -1584,6 +1589,65 @@ fn serve_keyed(mut stream: TcpStream, state: &Mutex<State>) -> std::io::Result<(
             }
             _ => {}
         }
+    }
+}
+
+/// An Alinco DR-735T, which gives and takes one channel in a line of text.
+fn serve_rowwise(mut stream: TcpStream, state: &Mutex<State>) -> std::io::Result<()> {
+    stream.set_nodelay(true)?;
+    let lock = || state.lock().unwrap_or_else(|e| e.into_inner());
+    let mut is_open = false;
+    let mut heard = Vec::new();
+    loop {
+        let mut byte = [0];
+        stream.read_exact(&mut byte)?;
+        heard.push(byte[0]);
+        if !heard.ends_with(dr735::LINE) {
+            continue;
+        }
+        heard.truncate(heard.len() - dr735::LINE.len());
+        let line = String::from_utf8_lossy(&std::mem::take(&mut heard)).into_owned();
+        if lock().fault == Some(Fault::Off) {
+            continue;
+        }
+        let asked = line.strip_prefix(dr735::ASK).filter(|a| a.len() > 4);
+        let answer = match (line.as_str(), asked) {
+            (dr735::WHO, _) => dr735::SAID.to_vec(),
+            (dr735::OPEN, _) => {
+                is_open = true;
+                dr735::OK.to_vec()
+            }
+            (dr735::END, _) => {
+                is_open = false;
+                dr735::OK.to_vec()
+            }
+            (_, Some(asked)) => {
+                let (place, rest) = asked.split_at(4);
+                let at = usize::from_str_radix(place, 16).unwrap_or(0);
+                match rest.split_at(1) {
+                    ("R", "") => {
+                        let row = lock().image.bytes(at..at + dr735::ROW).to_vec();
+                        row.iter()
+                            .map(|b| format!("{b:02X}"))
+                            .collect::<String>()
+                            .into_bytes()
+                    }
+                    ("W", digits) if is_open => {
+                        let Some(row) = alinco::bytes_of(digits.as_bytes()) else {
+                            continue;
+                        };
+                        match take_row(&mut lock(), at, &row) {
+                            Take::Keeps => dr735::OK.to_vec(),
+                            Take::Refuses => b"NG".to_vec(),
+                            Take::GoesSilent => continue,
+                        }
+                    }
+                    _ => b"NG".to_vec(),
+                }
+            }
+            _ => continue,
+        };
+        stream.write_all(&[&answer[..], dr735::LINE].concat())?;
     }
 }
 
