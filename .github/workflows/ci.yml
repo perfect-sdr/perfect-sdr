@@ -32,12 +32,17 @@ env:
   CARGO_PROFILE_DEV_DEBUG: 0
 
 jobs:
-  # One job, because each one has to wait for a computer and to install Rust.
+  # The tests are split into parts that run at the same time on computers of their own, see scripts/test_part.sh. Each
+  # part has to wait for a computer, install Rust and build what it tests, so more parts would not be faster.
   test:
-    name: Lint and test
+    name: ${{ matrix.part == 'others' && 'Lint and test' || format('Test the app, part {0}', matrix.part) }}
     if: ${{ !inputs.system || inputs.system == 'Linux' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [others, a, b, c, rest]
     steps:
       - name: Look whether code has changed
         id: changes
@@ -56,21 +61,28 @@ jobs:
           fi
           echo "code=$code" | tee -a "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.changes.outputs.code == 'true' || matrix.part == 'others'
         with:
           ref: ${{ inputs.version }}
           persist-credentials: false
       - name: Install Rust
+        if: steps.changes.outputs.code == 'true' || matrix.part == 'others'
         run: |
           rustup toolchain install stable --profile minimal --component clippy,rustfmt
           rustup default stable
       - run: cargo fmt --all --check
+        if: matrix.part == 'others'
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         if: steps.changes.outputs.code == 'true'
         with:
+          # All parts use the same, and one part of the app saves it: that one has built nearly everything the others need.
           # A pull request can use what main has saved, but its own would push that out: GitHub keeps 10 GB in total.
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          shared-key: tests
+          save-if: ${{ github.ref == 'refs/heads/main' && matrix.part == 'a' }}
       - run: python3 scripts/check_licenses.py
+        if: matrix.part == 'others'
       - run: python3 scripts/check_release.py
+        if: matrix.part == 'others'
       - name: Install system libraries
         if: steps.changes.outputs.code == 'true'
         run: |
@@ -79,22 +91,24 @@ jobs:
             libasound2-dev libfontconfig-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev
       # Warnings are shown but do not fail, because every new Rust version brings new ones.
       - run: cargo clippy --workspace --all-targets --locked
-        if: steps.changes.outputs.code == 'true'
+        if: steps.changes.outputs.code == 'true' && matrix.part == 'others'
       # All of them, so that one run shows everything that is wrong.
-      - run: cargo test --workspace --locked --no-fail-fast
+      - run: scripts/test_part.sh "$PART"
         if: steps.changes.outputs.code == 'true'
+        env:
+          PART: ${{ matrix.part }}
 
-  systems:
-    name: Test on ${{ matrix.name }}
-    if: (inputs.version && inputs.system != 'Linux') || github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'release-please--')
+  windows:
+    name: Test on Windows, part ${{ matrix.part }}
+    if: (inputs.version && (!inputs.system || inputs.system == 'Windows')) || github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'release-please--')
     # Standard runners only. They are free for public repositories, larger ones are not.
-    runs-on: ${{ matrix.name == 'macOS' && 'macos-15' || 'windows-2025' }}
-    timeout-minutes: 60
+    runs-on: windows-2025
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        name: ${{ fromJSON(inputs.system && format('["{0}"]', inputs.system) || '["Windows", "macOS"]') }}
-    steps:
+        part: [others, a, b, c, rest]
+    steps: &system
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.version }}
@@ -106,14 +120,29 @@ jobs:
           rustup default stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      # All of them, so that one run shows everything that is wrong.
-      - run: cargo test --workspace --locked --no-fail-fast
+          shared-key: tests
+          save-if: ${{ github.ref == 'refs/heads/main' && startsWith(matrix.part, 'a') }}
+      - run: scripts/test_part.sh "$PART"
+        shell: bash
+        env:
+          PART: ${{ matrix.part }}
+
+  macos:
+    name: Test on macOS, part ${{ matrix.part }}
+    if: (inputs.version && (!inputs.system || inputs.system == 'macOS')) || github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'release-please--')
+    runs-on: macos-15
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # Fewer parts: GitHub gives a project five Macs at a time, and the build of a version needs one as well.
+        part: [others, a+b, c+rest]
+    steps: *system
 
   # The only required check of this file in .github/rulesets/main.json. Jobs that were not needed count as passed.
   result:
     name: CI passed
-    needs: [test, systems]
+    needs: [test, windows, macos]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
