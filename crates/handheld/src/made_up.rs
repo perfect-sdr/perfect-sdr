@@ -11,7 +11,7 @@ use crate::channel::{Channel, Tone};
 use crate::family::{Family, Speech};
 use crate::image::Image;
 use crate::program::{Hears, Words, YES};
-use crate::{ft4, program, rh5pro, uv17pro, uv88, uvk5, wouxun};
+use crate::{ft4, icom, program, rh5pro, uv17pro, uv88, uvk5, wouxun};
 
 /// What goes wrong, once.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -157,6 +157,13 @@ pub fn image_of(family: Family) -> Image {
             family.layout().write(&mut image.memory, number, None);
         }
     }
+    if let Speech::Icom(how) = &family.facts().speech {
+        image = Image::empty(family, [&how.model[..], &[1, 0, 0, 0]].concat());
+        image.memory.fill(0);
+        for number in family.numbers() {
+            family.layout().write(&mut image.memory, number, None);
+        }
+    }
     if let Speech::Wouxun(frames) = &family.facts().speech {
         let mut ident = frames.name.to_vec();
         ident.resize(if frames.place.is_some() { 16 } else { 74 }, 0);
@@ -260,6 +267,7 @@ impl MadeUp {
                     Speech::Uv88(word) => serve_uv88(stream, &shared, word),
                     Speech::Seeded(_) => serve_seeded(stream, &shared),
                     Speech::Echoed(_) => serve_echoed(stream, &shared),
+                    Speech::Icom(how) => serve_icom(stream, &shared, how),
                     Speech::Wouxun(frames) => serve_wouxun(stream, &shared, frames),
                     Speech::Words(words) => serve_words(stream, &shared, words),
                 };
@@ -633,6 +641,66 @@ fn serve_echoed(mut stream: TcpStream, state: &Mutex<State>) -> std::io::Result<
             continue;
         }
         heard.clear();
+    }
+}
+
+/// An Icom on a cable with one wire.
+fn serve_icom(
+    mut stream: TcpStream,
+    state: &Mutex<State>,
+    how: &icom::Cloned,
+) -> std::io::Result<()> {
+    stream.set_nodelay(true)?;
+    let lock = || state.lock().unwrap_or_else(|e| e.into_inner());
+    let size = lock().image.family().facts().size;
+    let answer = |kind: u8, body: &[u8]| icom::frame(icom::SET, icom::PROGRAM, kind, body);
+    // Whether it listens, and whether it kept everything that it took.
+    let (mut is_awake, mut is_whole) = (true, true);
+    let mut heard = Vec::new();
+    loop {
+        let mut byte = [0];
+        stream.read_exact(&mut byte)?;
+        stream.write_all(&byte)?;
+        heard.push(byte[0]);
+        if byte[0] != 0xfd {
+            continue;
+        }
+        let said = std::mem::take(&mut heard);
+        let rest: Vec<u8> = said.into_iter().skip_while(|b| *b == 0xfe).collect();
+        let [icom::PROGRAM, icom::SET, kind, body @ ..] = &rest[..] else {
+            continue;
+        };
+        if lock().fault == Some(Fault::Off) {
+            continue;
+        }
+        match *kind {
+            icom::WHO => {
+                (is_awake, is_whole) = (true, true);
+                let ident = lock().image.ident().to_vec();
+                stream.write_all(&answer(icom::IS, &ident))?;
+            }
+            _ if !is_awake => {}
+            icom::GIVE => {
+                for part in how.frames() {
+                    let bytes = lock().image.bytes(part.clone()).to_vec();
+                    let body = icom::written(part.start, &bytes, size);
+                    stream.write_all(&answer(icom::DATA, &body))?;
+                }
+                stream.write_all(&answer(icom::LAST, how.last))?;
+            }
+            icom::DATA => match icom::read(body, size) {
+                Some((at, bytes)) => match take_row(&mut lock(), at, &bytes) {
+                    Take::Keeps => {}
+                    Take::Refuses => is_whole = false,
+                    Take::GoesSilent => is_awake = false,
+                },
+                None => is_whole = false,
+            },
+            icom::LAST => {
+                stream.write_all(&answer(icom::TAKEN, &[u8::from(!is_whole)]))?;
+            }
+            _ => {}
+        }
     }
 }
 

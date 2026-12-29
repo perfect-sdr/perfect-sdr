@@ -92,12 +92,17 @@ pub(crate) struct Rows {
     leaves: bool,
 }
 
-const fn rows(step: u32, repeaters: &'static [(Range<u32>, bool)], both: bool) -> Rows {
+const fn rows(
+    step: u32,
+    repeaters: &'static [(Range<u32>, bool)],
+    both: bool,
+    leaves: bool,
+) -> Rows {
     Rows {
         step,
         repeaters,
         sends: if both { &[VHF, UHF] } else { &[VHF] },
-        leaves: step == 50_000,
+        leaves,
     }
 }
 
@@ -125,7 +130,7 @@ pub(crate) const FT4XR: Facts = Facts {
     baud: 9600,
     piece: ROW,
     block: ROW,
-    layout: &rows(25_000, AMERICA, true),
+    layout: &rows(25_000, AMERICA, true, false),
     speech: Speech::Echoed(b"IFT-35R"),
     has_middle: true,
     has_small_letters: true,
@@ -136,14 +141,14 @@ pub(crate) const FT4XR: Facts = Facts {
 
 pub(crate) const FT4XE: Facts = Facts {
     model: "FT-4XE",
-    layout: &rows(25_000, EUROPE, true),
+    layout: &rows(25_000, EUROPE, true, false),
     ..FT4XR
 };
 
 pub(crate) const FT4VR: Facts = Facts {
     model: "FT-4VR",
     bands: &[RADIO, VHF],
-    layout: &rows(25_000, AMERICA, false),
+    layout: &rows(25_000, AMERICA, false, false),
     speech: Speech::Echoed(b"IFT-15R"),
     ..FT4XR
 };
@@ -152,21 +157,23 @@ pub(crate) const FT65R: Facts = Facts {
     model: "FT-65R",
     letters: 8,
     can_only_listen: true,
-    layout: &rows(50_000, AMERICA, true),
+    layout: &rows(50_000, AMERICA, true, true),
     speech: Speech::Echoed(b"IH-420"),
     ..FT4XR
 };
 
 pub(crate) const FT65E: Facts = Facts {
     model: "FT-65E",
-    layout: &rows(50_000, EUROPE, true),
+    can_only_listen: false,
+    layout: &rows(50_000, EUROPE, true, false),
     ..FT65R
 };
 
 pub(crate) const FT25R: Facts = Facts {
     model: "FT-25R",
     bands: &[RADIO, VHF],
-    layout: &rows(50_000, AMERICA, false),
+    can_only_listen: false,
+    layout: &rows(50_000, AMERICA, false, false),
     speech: Speech::Echoed(b"IFT-25R"),
     ..FT65R
 };
@@ -582,7 +589,7 @@ mod tests {
 
     #[test]
     fn rows_names_and_bits() {
-        let layout = rows(50_000, AMERICA, true);
+        let layout = rows(50_000, AMERICA, true, true);
         let mut memory = vec![0xff; 0x2150];
         memory[USED..USED + 0x40].fill(0);
         let mut channel = Channel {

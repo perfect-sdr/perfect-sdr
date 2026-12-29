@@ -501,6 +501,7 @@ fn programs_radios_of_other_families(cx: &mut TestAppContext) {
         ("Retevis H777 V4", Family::H777v4, 16),
         ("Baofeng UV-5RM Pro", Family::Uv5rmPro, 640),
         ("Yaesu FT-65E", Family::Ft65e, 200),
+        ("Icom IC-T70A", Family::IcT70, 299),
         ("Radtel RT-470", Family::Rt470, 256),
         ("TYT TH-UV88", Family::ThUv88, 200),
         ("Wouxun KG-UV9D Plus", Family::KgUv9d, 999),

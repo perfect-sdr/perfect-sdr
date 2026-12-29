@@ -7,8 +7,8 @@ use std::ops::Range;
 use crate::channel::{Channel, Tone};
 use crate::settings::Setting;
 use crate::{
-    bf888s, bft1, bft8, ft4, h777v4, jc8810, kguvd1p, program, r2, rh5pro, rt21, t18, tdh, uv5r,
-    uv17pro, uv88, uvb5, uvk5, wouxun,
+    bf888s, bft1, bft8, ft4, h777v4, icom, jc8810, kguvd1p, program, r2, rh5pro, rt21, t18, tdh,
+    uv5r, uv17pro, uv88, uvb5, uvk5, wouxun,
 };
 
 /// Makes the list of families, each with the place where its facts are.
@@ -111,6 +111,16 @@ families! {
     Ft65e => ft4::FT65E,
     /// Yaesu FT-25R.
     Ft25r => ft4::FT25R,
+    /// Icom IC-V80.
+    IcV80 => icom::IC_V80,
+    /// Icom IC-T70.
+    IcT70 => icom::IC_T70,
+    /// Icom IC-V86.
+    IcV86 => icom::IC_V86,
+    /// Icom IC-V82.
+    IcV82 => icom::IC_V82,
+    /// Icom IC-U82.
+    IcU82 => icom::IC_U82,
     /// Baofeng BF-F8HP Pro.
     BfF8hpPro => uv17pro::BFF8HP_PRO,
     /// Baofeng BF-K6.
@@ -405,6 +415,8 @@ pub(crate) enum Speech {
     Seeded(u32),
     /// Over one wire, so that everything comes back. With how what it says about itself begins.
     Echoed(&'static [u8]),
+    /// Gives and takes its whole memory in one go.
+    Icom(&'static icom::Cloned),
     Uv17Pro(uv17pro::Start),
     Words(program::Words),
 }

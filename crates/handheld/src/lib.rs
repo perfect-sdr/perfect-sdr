@@ -17,7 +17,8 @@
 //! Each [`Family`] of radios has its facts in one place: where its channels and settings are, and how it talks over the
 //! cable. Most of the small ones talk in the same way, which is in `program.rs`, and have their channels in rows, which are
 //! described in a table for `table.rs`. A new model is then mostly a new table. The others have code of their own: `uv5r.rs`
-//! and `uv17pro.rs` for Baofeng, `uvk5.rs`, `uv88.rs`, `uvb5.rs`, `bft1.rs`, `wouxun.rs`, `rh5pro.rs` and `ft4.rs`.
+//! and `uv17pro.rs` for Baofeng, `uvk5.rs`, `uv88.rs`, `uvb5.rs`, `bft1.rs`, `wouxun.rs`, `rh5pro.rs`, `ft4.rs`
+//! and `icom.rs`.
 //!
 //! What is known about the protocols and memories comes from descriptions and from other programs. Only facts were taken,
 //! such as addresses, speeds and commands:
@@ -33,6 +34,7 @@
 //!   addresses, first words and speeds from CHIRP, and the descriptions in github.com/ricktek954/newchirp
 //! - 5RH Pro and UV-5RM Pro: the description in github.com/ricktek954/newchirp
 //! - Yaesu FT-4X, FT-4V, FT-65 and FT-25: addresses and commands from CHIRP
+//! - Icom IC-V80, IC-T70, IC-V86, IC-V82 and IC-U82: frames, addresses and bits from CHIRP
 //! - UV-K1 and the programs F4HWN and Dondji: the descriptions in github.com/ricktek954/newchirp and what CHIRP knows
 //!
 //! No code of CHIRP or NewChirp is in here, and none was translated.
@@ -49,6 +51,7 @@ pub mod doppler;
 mod family;
 mod ft4;
 mod h777v4;
+mod icom;
 mod image;
 mod jc8810;
 mod job;

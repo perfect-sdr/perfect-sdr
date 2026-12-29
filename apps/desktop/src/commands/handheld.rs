@@ -16,8 +16,8 @@ pub const TOOL: Tool = tool(
     false,
     "The handheld radios the person owns, and programming them over their cable, without CHIRP: \
      most radios of Baofeng, TIDRADIO TD-H3 and TD-H8, Quansheng UV-K5, Radtel RT-470 and RT-900, TYT TH-UV88, Wouxun, \
-     Yaesu FT-4X and FT-65, the small ones of Retevis and radios of the same kinds; set kind before reading. numbers are the \
-     channels it has. list shows them with what is in each one, and everything else is about the chosen radio: choose_radio takes another one. \
+     Yaesu FT-4X and FT-65, Icom IC-V80 and IC-T70, the small ones of Retevis and radios of the same kinds; set kind \
+     before reading. numbers are the channels it has. list shows them with what is in each one, and everything else is about the chosen radio: choose_radio takes another one. \
      change_radio writes down label, code, serial, place and so on. read fetches its memory and saves a backup. \
      set_channel, delete_channel, set_setting, add_satellite and import only change the copy in the app, undo forgets \
      that; write puts the changes into the radio after another backup, and checks them. restore writes a whole backup. \

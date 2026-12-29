@@ -213,7 +213,9 @@ impl Image {
         let differs = |a: &usize| self.row(*a) != other.row(*a);
         match facts.speech {
             // These want everything, as their maker writes it.
-            Speech::Seeded(_) | Speech::Echoed(_) if rows.clone().any(|a| differs(&a)) => {
+            Speech::Seeded(_) | Speech::Echoed(_) | Speech::Icom(_)
+                if rows.clone().any(|a| differs(&a)) =>
+            {
                 rows.collect()
             }
             _ => rows.filter(differs).collect(),
@@ -533,18 +535,26 @@ mod tests {
             let mixed = Channel {
                 receive_tone: Tone::Dcs(23, false),
                 send_tone: Tone::Ctcss(1230),
+                receive,
+                send: Some(receive),
                 ..Default::default()
             };
             let mixes = family.layout().fits(&mixed).is_ok();
+            // Others only have the same in both directions.
+            let two = Channel {
+                send_tone: Tone::Dcs(754, false),
+                ..mixed.clone()
+            };
+            let same = !mixes && family.layout().fits(&two).is_err();
             let first = Channel {
                 name,
                 receive,
                 send: Some(send),
                 receive_tone: Tone::Dcs(23, is_turned),
-                send_tone: if mixes {
-                    Tone::Ctcss(1230)
-                } else {
-                    Tone::Dcs(754, false)
+                send_tone: match (mixes, same) {
+                    (true, _) => Tone::Ctcss(1230),
+                    (_, false) => Tone::Dcs(754, false),
+                    (_, true) => Tone::Dcs(23, false),
                 },
                 wide: true,
                 scan: true,
@@ -552,7 +562,11 @@ mod tests {
             };
             let second = Channel {
                 receive_tone: Tone::Dcs(754, false),
-                send_tone: Tone::None,
+                send_tone: if same {
+                    Tone::Dcs(754, false)
+                } else {
+                    Tone::None
+                },
                 wide: false,
                 scan: !family.can_skip(),
                 power: match family.has_power() {
@@ -564,8 +578,16 @@ mod tests {
             };
             let third = Channel {
                 send: Some(other),
-                receive_tone: if mixes { Tone::Ctcss(670) } else { Tone::None },
-                send_tone: Tone::Dcs(754, is_turned),
+                receive_tone: if mixes || same {
+                    Tone::Ctcss(670)
+                } else {
+                    Tone::None
+                },
+                send_tone: if same {
+                    Tone::Ctcss(670)
+                } else {
+                    Tone::Dcs(754, is_turned)
+                },
                 ..first.clone()
             };
             for channel in [&first, &second, &third, &first] {
@@ -576,6 +598,7 @@ mod tests {
             let listens = Channel {
                 send: None,
                 send_tone: Tone::None,
+                receive_tone: if same { Tone::None } else { first.receive_tone },
                 ..first.clone()
             };
             let done = image.set_channel(number, Some(&listens));
@@ -621,7 +644,10 @@ mod tests {
                 other.set_setting(setting, new).unwrap();
                 // Some get all of their memory written at once.
                 let facts = family.facts();
-                let whole = matches!(facts.speech, Speech::Seeded(_) | Speech::Echoed(_));
+                let whole = matches!(
+                    facts.speech,
+                    Speech::Seeded(_) | Speech::Echoed(_) | Speech::Icom(_)
+                );
                 let own: usize = facts.own.iter().map(|o| o.len()).sum();
                 let rows = if whole {
                     (facts.size - own) / facts.block
