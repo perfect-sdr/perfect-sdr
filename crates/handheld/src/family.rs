@@ -521,6 +521,8 @@ families! {
     R2 => r2::R2,
     /// Retevis RT24V.
     Rt24v => r2::RT24V,
+    /// Retevis RT24, the newer one with a plug for USB-C.
+    Rt24V2 => r2::RT24_V2,
     /// Retevis RB17P.
     Rb17p => r2::RB17P,
     /// TYT TH-UVF8F.

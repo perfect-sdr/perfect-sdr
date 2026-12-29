@@ -113,7 +113,7 @@ pub fn image_of(family: Family) -> Image {
         let names = words.steps.iter().filter_map(|s| match s.1 {
             Hears::Name(count) => Some(count),
             Hears::Means(_, name) => Some(name.len()),
-            Hears::Word(_) | Hears::Some(_) => None,
+            Hears::Word(_) | Hears::Some(_) | Hears::Maybe(_) => None,
         });
         image = Image::empty(family, words.names.first().map_or(vec![], |n| n.to_vec()));
         image.ident.resize(names.sum(), 0);
@@ -1398,7 +1398,9 @@ fn serve_words(mut stream: TcpStream, state: &Mutex<State>, words: &Words) -> st
                         && say.is_empty()
                     {
                         match hears {
-                            Hears::Word(word) | Hears::Means(word, _) => stream.write_all(word)?,
+                            Hears::Word(word) | Hears::Means(word, _) | Hears::Maybe(word) => {
+                                stream.write_all(word)?
+                            }
                             Hears::Name(_) => stream.write_all(lock().image.ident())?,
                             Hears::Some(count) => stream.write_all(&vec![0x80; *count])?,
                         }
@@ -1412,7 +1414,9 @@ fn serve_words(mut stream: TcpStream, state: &Mutex<State>, words: &Words) -> st
                     heard.clear();
                     greeted = Some(step + 1);
                     match hears {
-                        Hears::Word(word) | Hears::Means(word, _) => stream.write_all(word)?,
+                        Hears::Word(word) | Hears::Means(word, _) | Hears::Maybe(word) => {
+                            stream.write_all(word)?
+                        }
                         Hears::Name(_) => stream.write_all(lock().image.ident())?,
                         Hears::Some(count) => stream.write_all(&vec![0x80; count])?,
                     }
@@ -1420,7 +1424,9 @@ fn serve_words(mut stream: TcpStream, state: &Mutex<State>, words: &Words) -> st
             }
             Some(_) if first == words.yes && reads && words.thanks => {
                 reads = false;
-                stream.write_all(&[words.yes])?;
+                if words.nods {
+                    stream.write_all(&[words.yes])?;
+                }
             }
             Some(_) if words.end.first() == Some(&first) => {
                 greeted = None;
@@ -1437,6 +1443,7 @@ fn serve_words(mut stream: TcpStream, state: &Mutex<State>, words: &Words) -> st
                 let mut piece = lock().image.bytes(place).to_vec();
                 words.mix(at, &mut piece);
                 let mut answer = [&[words.gives], &ask[..], &piece].concat();
+                answer.resize(answer.len() + words.spare, 0);
                 if words.has_sum {
                     answer.push(program::sum(&piece));
                 }

@@ -293,9 +293,14 @@ impl Image {
 
     pub fn to_file(&self) -> Vec<u8> {
         let facts = self.family.facts();
-        let about = serde_json::json!({
+        let mut about = serde_json::json!({
             "vendor": facts.maker, "model": facts.model, "ident": STANDARD.encode(&self.ident),
         });
+        // A later generation with the name of the first one: which one it is stands beside the name.
+        if self.family == Family::Rt24V2 {
+            about["model"] = "RT24".into();
+            about["variant"] = "V2".into();
+        }
         let about = STANDARD.encode(about.to_string());
         let mut file = Vec::new();
         if !title(self.family).is_empty() {

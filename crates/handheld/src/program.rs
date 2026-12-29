@@ -15,6 +15,8 @@ use crate::uv17pro;
 pub(crate) const YES: u8 = 6;
 const TRIES: usize = 6;
 const PATIENCE: Duration = Duration::from_millis(1500);
+/// For what may not come at all.
+const SHORT: Duration = Duration::from_millis(300);
 /// The radio needs a moment to keep what it was given.
 const REST: Duration = Duration::from_millis(30);
 
@@ -49,6 +51,10 @@ pub(crate) struct Words {
     pub end_written: &'static [u8],
     /// Whether a piece from the radio begins with its place. If not, it is not known what stands there.
     pub tells_place: bool,
+    /// So many bytes more than were asked for come with every piece.
+    pub spare: usize,
+    /// Whether it answers when it is told that a piece arrived.
+    pub nods: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -60,6 +66,8 @@ pub(crate) enum Hears {
     Means(&'static [u8], &'static [u8]),
     /// So many bytes of which it is not known what they are.
     Some(usize),
+    /// A word that some of them leave out.
+    Maybe(&'static [u8]),
 }
 
 pub(crate) const USUAL: Words = Words {
@@ -78,6 +86,8 @@ pub(crate) const USUAL: Words = Words {
     yes: YES,
     end_written: b"",
     tells_place: true,
+    spare: 0,
+    nods: true,
 };
 
 impl Words {
@@ -193,6 +203,12 @@ impl Talk {
                         return Ok(None);
                     }
                 }
+                Hears::Maybe(word) => {
+                    let heard = port.bytes(word.len(), SHORT)?;
+                    if heard.is_some_and(|h| h != *word) {
+                        return Err("The radio does not let its memory be read".into());
+                    }
+                }
                 Hears::Means(word, kept) => {
                     if port.bytes(word.len(), PATIENCE)?.as_deref() != Some(word) {
                         return Ok(None);
@@ -229,6 +245,9 @@ impl Radio for Talk {
             ));
         }
         let mut piece = port.bytes(count, PATIENCE)?.ok_or_else(silent)?;
+        if self.words.spare > 0 {
+            port.bytes(self.words.spare, PATIENCE)?.ok_or_else(silent)?;
+        }
         if self.words.has_sum && port.byte(PATIENCE)? != Some(sum(&piece)) {
             return Err(format!(
                 "Something was lost on the way from the radio at {address:04X}"
@@ -236,8 +255,10 @@ impl Radio for Talk {
         }
         if self.words.thanks {
             self.say(port, &[self.words.yes])?;
-            // The UV-B5 answers that with changing bytes.
-            port.byte(PATIENCE)?.ok_or_else(silent)?;
+            if self.words.nods {
+                // The UV-B5 answers that with changing bytes.
+                port.byte(PATIENCE)?.ok_or_else(silent)?;
+            }
         }
         self.words.mix(address, &mut piece);
         Ok(piece)

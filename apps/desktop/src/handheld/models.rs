@@ -271,6 +271,7 @@ const PROGRAMMED: &[(Family, &[&str])] = &[
         &["Radioddity R2", "Retevis RT24", "Retevis H777S"],
     ),
     (Family::Rt24v, &["Retevis RT24V"]),
+    (Family::Rt24V2, &["Retevis RT24 V2"]),
     (Family::Rb17p, &["Retevis RB17P"]),
     (
         Family::Rh5Pro,
@@ -744,6 +745,7 @@ const MODELS: &[(Look, &[&str])] = &[
             "Retevis RT24",
             "Retevis H777S",
             "Retevis RT24V",
+            "Retevis RT24 V2",
             "Retevis RB17P",
         ],
     ),
