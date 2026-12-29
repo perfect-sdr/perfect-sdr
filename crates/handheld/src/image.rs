@@ -17,6 +17,7 @@ use crate::channel::{Channel, Power};
 use crate::family::{Family, Named, Speech};
 use crate::leixen;
 use crate::ma1;
+use crate::puxing;
 use crate::r2;
 use crate::settings::Setting;
 use crate::th9800;
@@ -478,6 +479,8 @@ impl Image {
             Family::IcP7,
             Family::Id800,
             Family::IcE90,
+            Family::Px777,
+            Family::Px2r,
         ]
         .into_iter();
         // Two have files of the same length. Only the later one keeps something at this place.
@@ -500,6 +503,14 @@ impl Image {
         let families = [Family::Uv5r]
             .into_iter()
             .chain(sizes.filter(|f| size(f) == file.len()));
+        // Three have files of lengths that others have too. What is in them tells them apart.
+        let is_icom = file.ends_with(b"IcomCloneFormat3");
+        let families = families.filter(|f| match f {
+            Family::IcW32a => is_icom,
+            Family::Px2r => !is_icom,
+            Family::Px777 => puxing::is_px777(file),
+            _ => true,
+        });
         families
             .filter_map(|f| Self::with_memory(f, file, None, 0x40))
             // Others have files of the same length. What these set makes no sense in them.

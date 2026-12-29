@@ -475,6 +475,7 @@ These are also programmed over their cable, without another program:
 | Baofeng BF-888S, BF-M4, BF-1901, BF-1904, BF-1909, BF-V8A, BF-T20, W31E, Retevis H777, H777 Plus, H777 V4 | 16 |
 | Baofeng MP31 | 38 |
 | Ansoko A-8S, Arcshell AR-5, AR-6, Greaval GV-8S, GV-9S, Maverick RA-100, RA-425, MaxTalker MT-8S, Radioddity GA-2S, Tenway TW-325, Zartek ZA-758 | 16 |
+| Puxing PX-777, PX-328, PX-2R | 128 |
 | Baofeng BF-T8, BF-U9, Arcshell AR-8, Retevis RB27 | 99 |
 | Baofeng BF-T1 | 20 |
 | Retevis RT15, RT18, RT20, RT21, RT21H, RT22, RT29, RT86, RT86A, RT86S, RT622, RB26, RB48, RB75, RB85, RB89, RB626, RB648, Radtel T18, Abbree AR-63, LUITON LT-316, TIDRADIO TD-M8, WLN KD-C1, KD-C1T, Zastone ZT-X6 | 16 to 32 |
