@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.95.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.94.0...v0.95.0) (2026-12-29)
+
+
+### Features
+
+* **handheld:** program the Retevis HA1UV and HA2 ([09a321c](https://github.com/perfect-sdr/perfect-sdr/commit/09a321c7343fc215459822de7c183edb628f2dbb))
+
 ## [0.94.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.93.0...v0.94.0) (2026-12-29)
 
 
