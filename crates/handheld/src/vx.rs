@@ -1,0 +1,398 @@
+// SPDX-License-Identifier: MPL-2.0
+
+//! The Yaesu VX-6, which copies its memory like the others in `yaesu.rs`.
+//!
+//! A channel has 18 bytes with its name in them. Whether it is there, and whether the radio passes it when it scans,
+//! is in four bits of a list of its own. Frequencies are whole kHz; the half kHz of the channels 12.5 kHz apart is
+//! kept beside them.
+
+use std::ops::Range;
+
+use crate::channel::{Channel, Power, Tone};
+use crate::family::{Facts, Layout, Named, Speech};
+use crate::yaesu::{Copied, Hand, Parts};
+
+const NUMBERS: Range<usize> = 1..1000;
+const SIZE: usize = 0x7f4b;
+/// The sum of everything before it.
+const SUM: usize = SIZE - 1;
+/// Four bits for each channel, the lower ones for the first of two.
+const MARKS: usize = 0x1eca;
+const SHOWN_ONE: u8 = 1;
+const THERE: u8 = 2;
+const PASSED: u8 = 4;
+const ROWS: usize = 0x21ca;
+const ROW: usize = 18;
+
+/// The tenths of a kHz that go on top of the frequency, and whether it is narrow.
+const FINE: usize = 0;
+const NARROW: u8 = 0x20;
+/// The mode in two bits, the way to the frequency it sends on in two, and the step.
+const WAY: usize = 1;
+const BELOW: u8 = 1;
+const ABOVE: u8 = 2;
+const WRITTEN: u8 = 3;
+const RECEIVE: usize = 2;
+/// The power in the highest two bits and which tones count in the lowest three.
+const SQUELCH: usize = 5;
+const NAME: Range<usize> = 6..12;
+const DISTANCE: usize = 12;
+const TONE: usize = 15;
+const CODE: usize = 16;
+/// From the lowest to the highest. Two of them are in the middle.
+const POWERS: [Power; 4] = [Power::Low, Power::Middle, Power::Middle, Power::High];
+const SPACE: u8 = 36;
+/// The step of 12.5 kHz.
+const TWELVE: u8 = 2;
+
+const SHOWN: &[u8; 66] =
+    b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ +-/?[]u_\0\0\0\0\0\0\0\0\0$%%\0*#.|=\\o@";
+const ALPHABET: &[u8] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ +-/?[]_$%*#.|=@";
+
+pub(crate) struct Vx6;
+
+pub(crate) const VX6: Facts = Facts {
+    maker: "Yaesu",
+    model: "VX-6",
+    numbers: NUMBERS,
+    letters: 6,
+    bands: &[(500_000, 998_990_000)],
+    is_coarse: true,
+    has_power: true,
+    can_only_listen: false,
+    counts_tones: true,
+    size: SIZE,
+    read: &[0..SIZE],
+    own: &[],
+    settings: &[],
+    baud: 19200,
+    piece: 64,
+    // The memory has no whole number of rows of any length.
+    block: 1,
+    layout: &Vx6,
+    speech: Speech::Copied(&Copied {
+        model: b"AH021",
+        parts: Parts::Rest(&[10], 16),
+        is_slow: false,
+        hand: Hand {
+            prepare: "Switch the radio on while you hold F/W, so that it shows CLONE",
+            give: "Press BAND on the radio",
+            take: "Press V/M on the radio so that it shows WAIT",
+        },
+    }),
+    has_middle: true,
+    has_small_letters: false,
+    also: &[],
+    name: Named::Inside,
+    is_fixed: false,
+};
+
+/// Six digits of kHz.
+fn khz(bytes: &[u8]) -> Option<u32> {
+    let mut digits = bytes[..3].iter().flat_map(|b| [b >> 4, b & 0x0f]);
+    digits.try_fold(0, |sum, d| (d < 10).then_some(sum * 10 + u32::from(d)))
+}
+
+fn khz_bytes(khz: u32) -> [u8; 3] {
+    let two = |place: u32| (((khz / place / 10 % 10) << 4) | (khz / place % 10)) as u8;
+    [two(10_000), two(100), two(1)]
+}
+
+/// Whether a frequency is between the steps of 5 kHz on those of 12.5 kHz.
+fn is_between(frequency: u32) -> bool {
+    frequency.is_multiple_of(12_500) && !frequency.is_multiple_of(5000)
+}
+
+/// A frequency with the tenths of a kHz that are kept beside it. They only count where they lead between the steps.
+fn with_tenths(khz: u32, tenths: u8) -> u32 {
+    let frequency = khz * 1000;
+    let finer = frequency + u32::from(tenths) * 100;
+    if is_between(finer) { finer } else { frequency }
+}
+
+/// What a frequency needs beside its kHz. `None` if the radio cannot have it.
+fn tenths(frequency: u32) -> Option<u8> {
+    match frequency % 1000 {
+        0 => Some(0),
+        rest if is_between(frequency) => Some((rest / 100) as u8),
+        _ => None,
+    }
+}
+
+/// A distance in kHz. The radio leaves out what is behind them where the steps of 12.5 and 6.25 kHz need more.
+fn distance(khz: u32) -> u32 {
+    let near = khz * 1000;
+    let finer = [500, 250, 750].into_iter().map(|more| near + more);
+    finer
+        .into_iter()
+        .find(|f| f.is_multiple_of(6250))
+        .unwrap_or(near)
+}
+
+/// Whether the radio can keep this as a distance, which it does up to 100 MHz.
+fn is_near(far: u32) -> bool {
+    far < 100_000_000 && distance(far / 1000) == far
+}
+
+impl Vx6 {
+    fn row(number: usize) -> usize {
+        ROWS + (number - NUMBERS.start) * ROW
+    }
+
+    /// The byte with the four bits of this channel, and how far they are shifted.
+    fn marks(number: usize) -> (usize, u8) {
+        let place = number - NUMBERS.start;
+        (MARKS + place / 2, (place % 2 * 4) as u8)
+    }
+
+    fn mark(memory: &[u8], number: usize) -> u8 {
+        let (at, shift) = Self::marks(number);
+        memory[at] >> shift & 0x0f
+    }
+
+    fn sum_up(memory: &mut [u8]) {
+        memory[SUM] = memory[..SUM].iter().fold(0, |sum, b| sum.wrapping_add(*b));
+    }
+}
+
+impl Layout for Vx6 {
+    fn places(&self, number: usize) -> Vec<Range<usize>> {
+        let row = Self::row(number);
+        vec![row..row + ROW]
+    }
+
+    fn bits(&self, number: usize) -> Vec<(usize, u8)> {
+        let (at, shift) = Self::marks(number);
+        vec![(at, 0x0f << shift)]
+    }
+
+    fn channel(&self, memory: &[u8], number: usize) -> Option<Channel> {
+        let mark = Self::mark(memory, number);
+        if mark & SHOWN_ONE == 0 || mark & THERE == 0 {
+            return None;
+        }
+        let row = &memory[Self::row(number)..][..ROW];
+        let fine = row[FINE] & 0x0f;
+        let receive = Some(with_tenths(khz(&row[RECEIVE..])?, fine)).filter(|f| *f > 0)?;
+        let far = khz(&row[DISTANCE..]).unwrap_or(0);
+        let send = match row[WAY] >> 4 & 3 {
+            BELOW => receive.checked_sub(distance(far)),
+            ABOVE => receive.checked_add(distance(far)),
+            WRITTEN => Some(with_tenths(far, fine)),
+            _ => Some(receive),
+        };
+        let tone = Tone::at(1, row[TONE] & 0x3f);
+        let code = Tone::at(2, row[CODE] & 0x7f);
+        let (send_tone, receive_tone) = match row[SQUELCH] & 7 {
+            1 => (tone, Tone::None),
+            // One of them opens when the tone is missing, which is kept as it is.
+            2 | 4 => (tone, tone),
+            3 => (code, code),
+            5 => (code, Tone::None),
+            6 => (tone, code),
+            7 => (code, tone),
+            _ => (Tone::None, Tone::None),
+        };
+        let letters = row[NAME].iter().take_while(|l| **l != 0xff);
+        let letters = letters.filter_map(|l| SHOWN.get(usize::from(*l & 0x7f)));
+        let name: String = letters
+            .filter(|l| **l != 0)
+            .map(|l| char::from(*l))
+            .collect();
+        Some(Channel {
+            name: name.trim_end().into(),
+            receive,
+            send,
+            receive_tone,
+            send_tone,
+            power: POWERS[usize::from(row[SQUELCH] >> 6)],
+            wide: row[FINE] & NARROW == 0,
+            scan: mark & PASSED == 0,
+        })
+    }
+
+    fn write(&self, memory: &mut [u8], number: usize, channel: Option<&Channel>) {
+        let old = self.channel(memory, number);
+        let (at, shift) = Self::marks(number);
+        let Some(channel) = channel else {
+            // It stays where it is and is only not shown any more.
+            memory[at] &= !(SHOWN_ONE << shift);
+            Self::sum_up(memory);
+            return;
+        };
+        let is_new = old.is_none();
+        let old = old.unwrap_or_default();
+        let place = Self::row(number);
+        let row = &mut memory[place..place + ROW];
+        if is_new {
+            row[FINE] = 0;
+            row[WAY] = 0;
+            row[SQUELCH] &= 0xc7;
+            row[17] = 0;
+        }
+        row[FINE] = row[FINE] & !NARROW | if channel.wide { 0 } else { NARROW };
+        let send = channel.send.unwrap_or(channel.receive);
+        let far = send.abs_diff(channel.receive);
+        let (way, kept) = match send {
+            _ if far == 0 => (0, 0),
+            _ if is_near(far) && send > channel.receive => (ABOVE, far),
+            _ if is_near(far) => (BELOW, far),
+            _ => (WRITTEN, send),
+        };
+        // One number serves both frequencies. It only counts where it leads between the steps.
+        let fine = match way {
+            WRITTEN => [channel.receive, send].into_iter().filter_map(tenths).max(),
+            _ => tenths(channel.receive),
+        };
+        let fine = fine.unwrap_or(0);
+        row[FINE] = row[FINE] & 0xf0 | fine;
+        row[RECEIVE..RECEIVE + 3].copy_from_slice(&khz_bytes(channel.receive / 1000));
+        if is_new || (channel.send, channel.receive) != (old.send, old.receive) {
+            row[WAY] = row[WAY] & !0x30 | way << 4;
+            row[DISTANCE..DISTANCE + 3].copy_from_slice(&khz_bytes(kept / 1000));
+        }
+        if fine != 0 {
+            row[WAY] = row[WAY] & 0xf0 | TWELVE;
+        }
+        let tones = (channel.send_tone, channel.receive_tone);
+        if is_new || tones != (old.send_tone, old.receive_tone) {
+            let is_code = |tone: Tone| matches!(tone, Tone::Dcs(..));
+            let (send, receive) = tones;
+            let squelch = match (send, receive) {
+                (Tone::None, _) => 0,
+                (_, Tone::None) if is_code(send) => 5,
+                (_, Tone::None) => 1,
+                _ => match (is_code(send), is_code(receive)) {
+                    (false, false) => 2,
+                    (true, true) => 3,
+                    (false, true) => 6,
+                    (true, false) => 7,
+                },
+            };
+            row[SQUELCH] = row[SQUELCH] & !7 | squelch;
+            for tone in [receive, send] {
+                match tone.place() {
+                    Ok((1, at)) => row[TONE] = row[TONE] & 0xc0 | at,
+                    Ok((2, at)) => row[CODE] = row[CODE] & 0x80 | at,
+                    _ => {}
+                }
+            }
+        }
+        if is_new || channel.power != old.power {
+            let power = POWERS.iter().rposition(|p| *p == channel.power);
+            row[SQUELCH] = row[SQUELCH] & 0x3f | (power.unwrap_or(3) as u8) << 6;
+        }
+        if is_new || channel.name != old.name {
+            row[NAME].fill(SPACE);
+            for (to, letter) in row[NAME].iter_mut().zip(channel.name.bytes()) {
+                let at = SHOWN.iter().position(|s| *s == letter.to_ascii_uppercase());
+                *to = at.map_or(SPACE, |a| a as u8);
+            }
+            if !channel.name.trim().is_empty() {
+                row[NAME.start] |= 0x80;
+            }
+        }
+        let mut mark = Self::mark(memory, number) | SHOWN_ONE | THERE;
+        mark = mark & !PASSED | if channel.scan { 0 } else { PASSED };
+        memory[at] = memory[at] & !(0x0f << shift) | mark << shift;
+        Self::sum_up(memory);
+    }
+
+    fn is_free(&self, memory: &[u8], number: usize) -> bool {
+        let mark = Self::mark(memory, number);
+        mark & SHOWN_ONE == 0 || mark & THERE == 0
+    }
+
+    fn knows(&self, tone: Tone) -> bool {
+        !matches!(tone, Tone::Dcs(_, true))
+    }
+
+    fn fits(&self, channel: &Channel) -> Result<(), String> {
+        let send = channel.send.unwrap_or(channel.receive);
+        let far = send.abs_diff(channel.receive);
+        if tenths(channel.receive).is_none() || (!is_near(far) && tenths(send).is_none()) {
+            return Err("The radio only has frequencies in steps of 5 and 12.5 kHz".into());
+        }
+        let is_code = |tone: Tone| matches!(tone, Tone::Dcs(..));
+        let (send, receive) = (channel.send_tone, channel.receive_tone);
+        let problem = match (send, receive) {
+            (Tone::None, Tone::None) | (_, Tone::None) => return Ok(()),
+            (Tone::None, _) => "The radio cannot wait for a tone or a code that it does not send",
+            _ if is_code(send) == is_code(receive) && send != receive => {
+                "The radio has one tone and one code for a channel, not two different ones"
+            }
+            _ => return Ok(()),
+        };
+        Err(problem.into())
+    }
+
+    fn alphabet(&self) -> &'static [u8] {
+        ALPHABET
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rows_and_marks() {
+        let mut memory = vec![0; SIZE];
+        let mut channel = Channel {
+            name: "DB0XY".into(),
+            receive: 145_612_500,
+            send: Some(145_012_500),
+            send_tone: Tone::Ctcss(885),
+            power: Power::High,
+            wide: false,
+            scan: false,
+            ..Default::default()
+        };
+        Vx6.write(&mut memory, 2, Some(&channel));
+        let row = &memory[Vx6::row(2)..][..ROW];
+        assert_eq!(
+            row[..6],
+            [
+                NARROW | 5,
+                BELOW << 4 | TWELVE,
+                0x14,
+                0x56,
+                0x12,
+                3 << 6 | 1
+            ]
+        );
+        assert_eq!(row[NAME], [0x80 | 13, 11, 0, 33, 34, SPACE]);
+        assert_eq!(row[DISTANCE..CODE], [0, 6, 0, 8]);
+        // The second of two has the higher bits.
+        assert_eq!(memory[MARKS], (SHOWN_ONE | THERE | PASSED) << 4);
+        assert_eq!(Vx6.channel(&memory, 2).as_ref(), Some(&channel));
+        let sum = memory[..SUM].iter().fold(0u8, |s, b| s.wrapping_add(*b));
+        assert_eq!(memory[SUM], sum);
+        // A distance of 12.5 kHz steps loses what is behind the kHz, and gets it back.
+        channel.send = Some(153_212_500 - 12_500);
+        channel.receive = 153_212_500;
+        channel.scan = true;
+        Vx6.write(&mut memory, 2, Some(&channel));
+        assert_eq!(memory[Vx6::row(2)..][DISTANCE..TONE], [0, 0, 0x12]);
+        assert_eq!(memory[MARKS], (SHOWN_ONE | THERE) << 4);
+        assert_eq!(Vx6.channel(&memory, 2).as_ref(), Some(&channel));
+        // Somewhere else it sends, written as it is.
+        channel.receive = 435_000_000;
+        channel.send = Some(145_987_500);
+        channel.send_tone = Tone::Dcs(23, false);
+        channel.receive_tone = Tone::Ctcss(885);
+        Vx6.write(&mut memory, 2, Some(&channel));
+        let row = &memory[Vx6::row(2)..][..ROW];
+        assert_eq!(row[..2], [NARROW | 5, WRITTEN << 4 | TWELVE]);
+        assert_eq!(row[DISTANCE..TONE], [0x14, 0x59, 0x87]);
+        assert_eq!(row[SQUELCH] & 7, 7);
+        assert_eq!(Vx6.channel(&memory, 2).as_ref(), Some(&channel));
+        assert!(Vx6.fits(&channel).is_ok());
+        channel.receive = 437_802_500;
+        assert!(Vx6.fits(&channel).is_err());
+        // What is deleted is only hidden.
+        Vx6.write(&mut memory, 2, None);
+        assert!(Vx6.is_free(&memory, 2));
+        assert_eq!(memory[MARKS], THERE << 4);
+    }
+}

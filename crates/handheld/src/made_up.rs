@@ -761,19 +761,21 @@ fn serve_copied(
         stream.write_all(&bytes)?;
         std::io::Result::Ok(bytes)
     };
+    let pieces = how.pieces(size);
     let parts = || {
-        let rest = (yaesu::HEAD..size).step_by(how.block);
-        let rest = rest.map(|at| at..(at + how.block).min(size));
-        [0..yaesu::HEAD].into_iter().chain(rest)
+        let starts = [0].into_iter().chain(pieces.iter().map(|p| p.0));
+        starts
+            .zip(pieces.iter())
+            .map(|(start, (end, answered))| (start..*end, *answered))
     };
     let give = |stream: &mut TcpStream| {
         if lock().fault == Some(Fault::Off) {
             return Ok(());
         }
-        for part in parts() {
+        for (part, is_answered) in parts() {
             let bytes = lock().image.bytes(part).to_vec();
             stream.write_all(&bytes)?;
-            if take(1, stream)? != [ft4::YES] {
+            if is_answered && take(1, stream)? != [ft4::YES] {
                 break;
             }
         }
@@ -782,7 +784,7 @@ fn serve_copied(
     give(&mut stream)?;
     loop {
         let mut is_whole = true;
-        for part in parts() {
+        for (part, is_answered) in parts() {
             let bytes = take(part.len(), &mut stream)?;
             if lock().fault == Some(Fault::Off) {
                 is_whole = false;
@@ -793,7 +795,8 @@ fn serve_copied(
                 _ => take_row(&mut lock(), part.start, &bytes),
             };
             match taken {
-                Take::Keeps => stream.write_all(&[ft4::YES])?,
+                Take::Keeps if is_answered => stream.write_all(&[ft4::YES])?,
+                Take::Keeps => {}
                 Take::Refuses => {
                     stream.write_all(b"N")?;
                     is_whole = false;

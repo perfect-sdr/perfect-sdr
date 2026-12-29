@@ -483,6 +483,10 @@ mod tests {
                         if trusted && fault == Fault::Forgets(0) {
                             continue;
                         }
+                        // And some say nothing at all while they take most of it.
+                        if matches!(speech, Speech::Copied(how) if how.is_unanswered()) {
+                            continue;
+                        }
                         let radio = MadeUp::start(before.clone());
                         radio.break_down(fault);
                         let (result, kept) = run(&radio, task(&before, &after));

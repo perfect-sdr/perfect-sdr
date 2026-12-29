@@ -19,11 +19,18 @@ use crate::port::Port;
 pub(crate) struct Copied {
     /// How its memory begins.
     pub model: &'static [u8],
-    /// Bytes that it gives and takes at once behind the first ones.
-    pub block: usize,
+    pub parts: Parts,
     /// Whether it needs a pause after every byte and block.
     pub is_slow: bool,
     pub hand: Hand,
+}
+
+/// In which pieces a memory is copied.
+pub(crate) enum Parts {
+    /// Eight bytes, and then so many at once. Each piece is answered with a yes.
+    Each(usize),
+    /// Pieces of these lengths that are answered, and the rest in one go, sent so many bytes at once.
+    Rest(&'static [usize], usize),
 }
 
 /// What a person does on a radio that cannot be asked.
@@ -144,7 +151,7 @@ pub(crate) const FT60: Facts = Facts {
     layout: &FT60_ROWS,
     speech: Speech::Copied(&Copied {
         model: b"AH017",
-        block: 64,
+        parts: Parts::Each(64),
         is_slow: false,
         hand: Hand {
             prepare: "Switch the radio on while you hold MONI, turn the knob to F8 CLONE and press F/W",
@@ -169,7 +176,7 @@ pub(crate) const FT7800: Facts = Facts {
     layout: &FT7800_ROWS,
     speech: Speech::Copied(&Copied {
         model: b"AH016",
-        block: 64,
+        parts: Parts::Each(64),
         is_slow: true,
         hand: Hand {
             prepare: "Switch the radio on while you hold MHz, turn the knob to F-7 CLONE and hold BAND until it shows CLONE",
@@ -444,14 +451,52 @@ const OFFERS: usize = 45;
 const OFFER: Duration = Duration::from_millis(1500);
 /// The pause after a byte for those that need one.
 const BETWEEN: Duration = Duration::from_millis(2);
+/// So long a byte that the cable gives back may take.
+const BACK: Duration = Duration::from_millis(300);
+/// The pause between pieces that the radio does not answer.
+const BREATH: Duration = Duration::from_millis(30);
 const OTHER: &str = "Another radio than the chosen kind is sending. Choose its kind and read it again. Nothing was written";
 const NOTHING: &str =
     "The radio sent nothing. Put it into its copy mode and press the key that sends";
 const NOT_WAITING: &str = "The radio does not wait for a copy. Put it into its copy mode, press the key that makes it wait and write again";
+const OTHER_BACK: &str =
+    "The cable gives back something else than was sent. Push the plug in until it clicks";
+
+impl Copied {
+    /// Whether most of what it takes goes without a yes.
+    pub(crate) fn is_unanswered(&self) -> bool {
+        matches!(self.parts, Parts::Rest(..))
+    }
+
+    /// Where each piece of the memory ends, and whether the one who gets it says yes to it.
+    pub(crate) fn pieces(&self, size: usize) -> Vec<(usize, bool)> {
+        match self.parts {
+            Parts::Each(block) => {
+                let rest = (HEAD..size).step_by(block);
+                let rest = rest.map(|at| ((at + block).min(size), true));
+                [(HEAD, true)].into_iter().chain(rest).collect()
+            }
+            Parts::Rest(heads, chunk) => {
+                let mut ends = Vec::new();
+                let mut at = 0;
+                for head in heads {
+                    at += head;
+                    ends.push((at, true));
+                }
+                let rest = (at..size).step_by(chunk);
+                ends.extend(rest.map(|at| ((at + chunk).min(size), false)));
+                ends
+            }
+        }
+    }
+}
 
 pub(crate) struct Talk {
     how: &'static Copied,
     size: usize,
+    pieces: Vec<(usize, bool)>,
+    /// Whether the cable gives back what is said, once that is known.
+    echoes: Option<bool>,
     /// What the radio has, as far as it came.
     memory: Vec<u8>,
     /// What it takes, and how much of it went.
@@ -465,6 +510,9 @@ impl Talk {
         Self {
             how,
             size,
+            pieces: how.pieces(size),
+            // The cable of these has one wire.
+            echoes: matches!(how.parts, Parts::Each(_)).then_some(true),
             memory: Vec::new(),
             wanted: Vec::new(),
             gone: 0,
@@ -472,7 +520,7 @@ impl Talk {
         }
     }
 
-    /// Says something and takes what the cable gives back.
+    /// Says something and takes what the cable gives back, if it does that.
     fn say(&self, port: &mut Port, words: &[u8]) -> Result<(), String> {
         // Some lose bytes that come one right after the other. The made-up ones do not.
         if self.how.is_slow && !cfg!(test) {
@@ -483,9 +531,12 @@ impl Talk {
         } else {
             port.send(words)?;
         }
+        if self.echoes != Some(true) {
+            return Ok(());
+        }
         match port.bytes(words.len(), PATIENCE)? {
             Some(echo) if echo == words => Ok(()),
-            Some(_) => Err("The cable gives back something else than was sent. Push the plug in until it clicks".into()),
+            Some(_) => Err(OTHER_BACK.into()),
             None => Err(NO_ECHO.into()),
         }
     }
@@ -496,10 +547,30 @@ impl Talk {
         }
     }
 
+    /// The next bytes of the radio. Right after a yes it shows whether the cable gives back what is said: then the
+    /// yes comes first, and one byte more than was asked for.
+    fn hear(&mut self, port: &mut Port, count: usize) -> Result<Option<Vec<u8>>, String> {
+        let Some(mut bytes) = port.bytes(count, PATIENCE)? else {
+            return Ok(None);
+        };
+        if self.echoes.is_none() {
+            let more = match bytes[0] {
+                YES => port.byte(BACK)?,
+                _ => None,
+            };
+            if let Some(more) = more {
+                bytes.remove(0);
+                bytes.push(more);
+            }
+            self.echoes = Some(more.is_some());
+        }
+        Ok(Some(bytes))
+    }
+
     /// The first bytes go again and again until it waits for them.
-    fn offer(&self, port: &mut Port) -> Result<(), String> {
+    fn offer(&self, port: &mut Port, first: &[u8]) -> Result<(), String> {
         for _ in 0..OFFERS {
-            self.say(port, &self.wanted[..HEAD])?;
+            self.say(port, first)?;
             match port.byte(OFFER)? {
                 Some(YES) => return Ok(()),
                 Some(_) => break,
@@ -508,48 +579,56 @@ impl Talk {
         }
         Err(NOT_WAITING.into())
     }
+
+    /// The piece that begins here: where it ends, and whether it is answered.
+    fn piece_at(&self, at: usize) -> (usize, bool) {
+        let next = self.pieces.iter().find(|p| p.0 > at);
+        next.copied().unwrap_or((self.size, false))
+    }
 }
 
 impl Radio for Talk {
     /// Waits until the radio begins to send. What it is stands at the beginning.
     fn greet(&mut self, port: &mut Port) -> Result<Vec<u8>, String> {
         *self = Self::new(self.how, self.size);
+        let (head, _) = self.piece_at(0);
         let end = Instant::now() + WAIT;
         let mut heard: Vec<u8> = Vec::new();
+        let model = self.how.model;
         loop {
             let left = end.saturating_duration_since(Instant::now());
             match port.byte(left.min(Duration::from_secs(1)))? {
                 Some(byte) => heard.push(byte),
-                None if heard.len() >= HEAD => return Err(OTHER.into()),
+                None if heard.len() >= head => return Err(OTHER.into()),
                 None if Instant::now() >= end => return Err(NOTHING.into()),
                 None => continue,
             }
-            let first = heard.len().saturating_sub(HEAD);
-            if heard.len() >= HEAD && heard[first..].starts_with(self.how.model) {
+            let first = heard.len().saturating_sub(head);
+            if heard.len() >= head && heard[first..].starts_with(model) {
                 self.memory = heard.split_off(first);
                 break;
             }
-            if heard.len() > 4 * HEAD {
+            if heard.len() > 4 * head {
                 return Err(OTHER.into());
             }
         }
         self.say(port, &[YES])?;
-        Ok(self.memory.clone())
+        Ok(self.memory[..HEAD].to_vec())
     }
 
     fn piece(&mut self, port: &mut Port, address: usize, count: usize) -> Result<Vec<u8>, String> {
         let end = (address + count).min(self.size);
         while self.memory.len() < end {
-            let count = self.how.block.min(self.size - self.memory.len());
-            let Some(block) = port.bytes(count, PATIENCE)? else {
-                return Err(format!(
-                    "The radio went silent at {:04X}",
-                    self.memory.len()
-                ));
+            let at = self.memory.len();
+            let (until, is_answered) = self.piece_at(at);
+            let Some(block) = self.hear(port, until - at)? else {
+                return Err(format!("The radio went silent at {at:04X}"));
             };
             self.memory.extend(block);
-            self.rest(port);
-            self.say(port, &[YES])?;
+            if is_answered {
+                self.rest(port);
+                self.say(port, &[YES])?;
+            }
         }
         if self.memory.len() == self.size {
             let sum = self.memory[..self.size - 1].iter();
@@ -572,20 +651,20 @@ impl Radio for Talk {
         }
         let behind = address + row.len();
         self.wanted[address..behind].copy_from_slice(row);
-        loop {
-            let next = match self.gone {
-                0 => HEAD,
-                gone => (gone + self.how.block).min(self.size),
-            };
-            if next > behind || self.gone >= self.size {
+        while self.gone < self.size {
+            let (next, is_answered) = self.piece_at(self.gone);
+            if next > behind {
                 break;
             }
+            let piece = &self.wanted[self.gone..next];
             if self.gone == 0 {
-                self.offer(port)?;
+                self.offer(port, piece)?;
             } else {
                 self.rest(port);
-                self.say(port, &self.wanted[self.gone..next])?;
-                if port.byte(PATIENCE)? != Some(YES) {
+                self.say(port, piece)?;
+                if !is_answered {
+                    port.rest(if cfg!(test) { Duration::ZERO } else { BREATH });
+                } else if port.byte(PATIENCE)? != Some(YES) {
                     return Err(format!(
                         "The radio did not take what was written at {:04X}",
                         self.gone
@@ -594,7 +673,7 @@ impl Radio for Talk {
             }
             self.gone = next;
         }
-        // It cannot be asked what it has now, so its yes counts.
+        // It cannot be asked what it has now. Its yes counts, and where it gives none, what its display says.
         if self.gone >= self.size {
             self.memory = self.wanted.clone();
         }

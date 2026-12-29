@@ -9,7 +9,7 @@ use crate::settings::Setting;
 use crate::yaesu::Hand;
 use crate::{
     at778, bf888s, bft1, bft8, btech, ft4, h777v4, icom, jc8810, kguvd1p, program, r2, rh5pro,
-    rt21, t18, tdh, uv5r, uv17pro, uv88, uvb5, uvk5, wouxun, yaesu,
+    rt21, t18, tdh, uv5r, uv17pro, uv88, uvb5, uvk5, vx, wouxun, yaesu,
 };
 
 /// Makes the list of families, each with the place where its facts are.
@@ -170,6 +170,8 @@ families! {
     MicronUvV2 => at778::MICRON_UV_V2,
     /// Yaesu FT-60.
     Ft60 => yaesu::FT60,
+    /// Yaesu VX-6.
+    Vx6 => vx::VX6,
     /// Yaesu FT-7800 and FT-7900.
     Ft7800 => yaesu::FT7800,
     /// Baofeng BF-F8HP Pro.
@@ -542,6 +544,11 @@ impl Family {
             Speech::Copied(how) => Some(how.hand),
             _ => None,
         }
+    }
+
+    /// Whether the radio says that it took what was written. Some only show it on their display.
+    pub fn confirms(self) -> bool {
+        !matches!(self.facts().speech, Speech::Copied(how) if how.is_unanswered())
     }
 
     /// Whether single channels can be left out of the scan.

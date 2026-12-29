@@ -650,6 +650,10 @@ impl Station {
                     self.say(match what {
                         "Read" => format!("The handheld is read, {count} channels"),
                         _ if done.written == 0 => "The handheld had all of this already".into(),
+                        _ if !done.image.family().confirms() => {
+                            "Everything was sent. The display of the radio shows whether it arrived"
+                                .into()
+                        }
                         _ => "The handheld is written and checked".into(),
                     });
                 }
