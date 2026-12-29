@@ -13,8 +13,8 @@ use crate::image::Image;
 use crate::program::{Hears, Words, YES};
 use crate::{
     alinco, at778, at5888, bcm220, bj9900, btech, d9000, dr735, ft4, ft2800, icom, kenwood,
-    kenwood_old, leixen, lt725, m6, program, rh5pro, th9800, thd74, thk20, tk11, uv17, uv17pro,
-    uv88, uvk5, v6, wouxun, yaesu,
+    kenwood_old, leixen, lt725, m6, program, rh5pro, th9800, thd74, thk20, tk11, tk280, uv17,
+    uv17pro, uv88, uvk5, v6, wouxun, yaesu,
 };
 
 /// What goes wrong, once.
@@ -338,6 +338,9 @@ pub fn image_of(family: Family) -> Image {
             image.put(0x9000, &[3, 1, 0, 3, 1, 2, 1, 1, 0, 0, 1, 0, 0, 0, 0, 0]);
             image.put(0x9010, &[0; 0x30]);
         }
+        Family::Tk280 | Family::Tk380 | Family::Tk780 | Family::Tk880 => {
+            tk280::with_a_group(&mut image.memory);
+        }
         _ => {}
     }
     add_channels(&mut image);
@@ -354,7 +357,10 @@ fn add_channels(image: &mut Image) {
         ("Repeater 2", 439_150_000, 431_550_000, 885),
         ("Simplex", 433_450_000, 433_450_000, 0),
     ];
-    for (place, (name, receive, send, tone)) in channels.into_iter().enumerate() {
+    // The smallest radios keep half of their places free.
+    let count = family.numbers().len().min(8) / 2;
+    let channels = channels.into_iter().take(count).enumerate();
+    for (place, (name, receive, send, tone)) in channels {
         let mut channel = Channel {
             name: family.usual(name),
             receive,
@@ -2243,7 +2249,7 @@ fn serve_words(mut stream: TcpStream, state: &Mutex<State>, words: &Words) -> st
         let first = take(1, &mut stream)?[0];
         let fault = lock().fault;
         // After a while of silence it is a normal radio again.
-        if asked.elapsed() > Duration::from_secs(1) || fault == Some(Fault::Off) {
+        if asked.elapsed() > Duration::from_millis(1300) || fault == Some(Fault::Off) {
             greeted = None;
             heard.clear();
         }
@@ -2319,6 +2325,42 @@ fn serve_words(mut stream: TcpStream, state: &Mutex<State>, words: &Words) -> st
                 if words.restarts {
                     lock().restarts += 1;
                     stream.write_all(&[0])?;
+                }
+            }
+            Some(_) if first == b'R' && words.pages => {
+                reads = true;
+                let ask = take(2, &mut stream)?;
+                let at = (usize::from(ask[0]) << 8 | usize::from(ask[1])) * program::PAGE;
+                let piece = lock().image.bytes(at..at + program::PAGE).to_vec();
+                if piece.iter().all(|b| *b == 0xff) {
+                    stream.write_all(&[program::EMPTY, 0xff])?;
+                } else {
+                    let answer = [&b"W"[..], &piece, &[program::sum(&piece)]].concat();
+                    stream.write_all(&answer)?;
+                }
+            }
+            Some(_) if matches!(first, b'W' | program::EMPTY) && words.pages => {
+                let head = take(2, &mut stream)?;
+                let at = (usize::from(head[0]) << 8 | usize::from(head[1])) * program::PAGE;
+                let row = match first {
+                    b'W' => {
+                        let row = take(program::PAGE, &mut stream)?;
+                        assert_eq!(take(1, &mut stream)?[0], program::sum(&row));
+                        row
+                    }
+                    _ => {
+                        take(1, &mut stream)?;
+                        vec![0xff; program::PAGE]
+                    }
+                };
+                if words.urges {
+                    assert_eq!(take(1, &mut stream)?[0], words.yes);
+                }
+                let taken = take_row(&mut lock(), at, &row);
+                match taken {
+                    Take::Keeps => stream.write_all(&[words.yes])?,
+                    Take::Refuses => stream.write_all(&[0x15])?,
+                    Take::GoesSilent => greeted = None,
                 }
             }
             Some(_) if first == b'R' && words.bare > 0 => {

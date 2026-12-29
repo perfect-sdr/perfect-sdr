@@ -500,6 +500,16 @@ These are also programmed over their cable, without another program:
 | Alinco DJ-G7T, DJ-G7E | 1000 |
 | For cars: Alinco DR-735T, DR-735E | 1000 |
 | For cars: BridgeCom BCM-220 | 250 |
+| Kenwood TK-260G, TK-270G, TK-272G, TK-278G, TK-360G, TK-370G, TK-372G, TK-378G, TK-388G | up to 128 |
+| For cars: Kenwood TK-760G, TK-762G, TK-768G, TK-860G, TK-862G, TK-868G | up to 128 |
+| Kenwood TK-280, TK-380 and for cars TK-780, TK-880: the first group | 250 |
+| Kenwood TK-270, TK-278, TK-370, TK-378 | 32 |
+| Kenwood TK-272, TK-372 | 10 |
+| Kenwood TK-260, TK-360 | 4 |
+| For cars: Kenwood TK-760, TK-768, TK-860, TK-868 | 32 |
+| For cars: Kenwood TK-762, TK-862 | 2 |
+| For cars: Kenwood TK-7108, TK-8108 | 8 |
+| For cars: Kenwood TK-7102, TK-8102 | 4 |
 | Weierwei VEV-V8 Plus | 199 |
 | Weierwei VEV-V6 | 128 |
 | KSUN M6 | 80 |

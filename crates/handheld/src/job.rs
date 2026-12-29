@@ -530,10 +530,14 @@ mod tests {
             channel.name.truncate(1);
             after.set_channel(number, Some(&channel)).unwrap();
         } else {
-            channel.receive = before.channel(number + 1).unwrap().receive;
+            // The smallest radios have two places, and only one channel in them.
+            let next = before.channel(number + 1);
+            channel.receive = next.map_or(channel.receive + 25_000, |c| c.receive);
             let far = (number + 9).min(family.numbers().end - 1);
             after.set_channel(far, Some(&channel)).unwrap();
-            after.set_channel(number + 1, None).unwrap();
+            if far != number + 1 {
+                after.set_channel(number + 1, None).unwrap();
+            }
         }
         if let Some(squelch) = family.settings().first() {
             let last = squelch.values.last().unwrap();

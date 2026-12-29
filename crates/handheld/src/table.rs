@@ -227,7 +227,7 @@ impl Digits {
         }
     }
 
-    fn read(self, bytes: &[u8]) -> Option<u32> {
+    pub(crate) fn read(self, bytes: &[u8]) -> Option<u32> {
         let mut four = [0; 4];
         four[..bytes.len()].copy_from_slice(bytes);
         if matches!(self, Self::DecimalFirst | Self::NumberFirst) {
@@ -246,7 +246,7 @@ impl Digits {
         }
     }
 
-    fn write(self, frequency: u32) -> [u8; 4] {
+    pub(crate) fn write(self, frequency: u32) -> [u8; 4] {
         let mut four = write_frequency(frequency);
         match self {
             Self::Decimal => {}

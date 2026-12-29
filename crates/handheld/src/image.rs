@@ -26,6 +26,9 @@ use crate::r2;
 use crate::settings::Setting;
 use crate::tdq8a;
 use crate::th9800;
+use crate::tk270;
+use crate::tk760g;
+use crate::tk8102;
 use crate::uv5r;
 use crate::uv50x3;
 use crate::uvk5;
@@ -43,12 +46,22 @@ fn title(family: Family) -> &'static [u8] {
         Family::UvB5 => b"KT511 Radio Program data v1.08",
         Family::Th350 | Family::Th350Us => b"TRI350 Radio Program data v1.08",
         Family::TgUv2p => b"TG-UV2+ Radio Program Data v1.0",
+        Family::Tk7102 | Family::Tk8102 | Family::Tk7108 | Family::Tk8108 => tk8102::TITLE,
         _ => b"",
     }
 }
 
 /// So long it is with what is empty behind it.
 const TITLE: usize = 0x30;
+
+/// How long the beginning of a file is that is not in the radio.
+fn before(family: Family) -> usize {
+    match title(family).len() {
+        0 => 0,
+        16 => 16,
+        _ => TITLE,
+    }
+}
 
 /// How long the name is with which a file of such a radio begins.
 fn head(family: Family) -> usize {
@@ -237,7 +250,12 @@ impl Image {
         let layout = self.family.layout();
         let bits = |(at, mask): (usize, u8)| (self.memory[at] ^ other.memory[at]) & mask == 0;
         let differs = |n: &usize| {
-            !layout.places(*n).into_iter().all(same) || !layout.bits(*n).into_iter().all(bits)
+            let (places, shared) = (layout.places(*n), layout.bits(*n));
+            // Where the bytes of a channel cannot be named, the channels themselves are compared.
+            if places.is_empty() && shared.is_empty() {
+                return self.channel(*n) != other.channel(*n);
+            }
+            !places.into_iter().all(same) || !shared.into_iter().all(bits)
         };
         self.family.numbers().filter(differs).collect()
     }
@@ -338,7 +356,7 @@ impl Image {
         let mut file = Vec::new();
         if !title(self.family).is_empty() {
             file.extend(title(self.family));
-            file.resize(TITLE, 0);
+            file.resize(before(self.family), 0);
         }
         if facts.name == Named::First {
             file.extend(&self.ident);
@@ -410,7 +428,7 @@ impl Image {
         let name = family.facts().name;
         let file = match title(family).is_empty() {
             true => file,
-            false => file.get(TITLE..)?,
+            false => file.get(before(family)..)?,
         };
         let (first, mut rest) = match name {
             Named::First => file.split_at_checked(head(family))?,
@@ -483,6 +501,9 @@ impl Image {
                 size(f) == file.len() && th9800::is_narrower(file) == Some(**f == Family::Th7800)
             }
             // These have a line of text first. Older files spell it another way.
+            Speech::Words(_) if title(**f) == tk8102::TITLE => tk8102::told(file) == Some(**f),
+            Speech::Words(_) if tk270::told(file).is_some() => tk270::told(file) == Some(**f),
+            Speech::Words(_) if tk760g::told(file).is_some() => tk760g::told(file) == Some(**f),
             Speech::Words(_) if !title(**f).is_empty() => {
                 let said = &title(**f)[..5];
                 let is_it =

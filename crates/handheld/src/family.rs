@@ -12,9 +12,9 @@ use crate::{
     dr735, fd268, ft4, ft50, ft90, ft1500, ft2800, ft2900, ft7100, ft8000, ft8100, ft8800, h777v4,
     hguv98, icold, icom, jc8810, kenwood, kenwood_old, kguv920, kguvd1p, kyd, leixen, lt725, m6,
     ma1, program, puxing, px888k, r2, rb15, rh5pro, rt1, rt21, rt87, rt98, t18, tdh, tdm11, tdq8a,
-    termn, tguv2p, th9800, thd74, thk20, thuv3r, tk11, uv3r, uv5r, uv17, uv17pro, uv50x3, uv58plus,
-    uv88, uv5118, uv8000, uvb5, uvf8d, uvk5, v6, v8plus, vx, vx1, vx7, vx8, vx150, wouxun, x3plus,
-    yaesu,
+    termn, tguv2p, th9800, thd74, thk20, thuv3r, tk11, tk270, tk280, tk760g, tk8102, uv3r, uv5r,
+    uv17, uv17pro, uv50x3, uv58plus, uv88, uv5118, uv8000, uvb5, uvf8d, uvk5, v6, v8plus, vx, vx1,
+    vx7, vx8, vx150, wouxun, x3plus, yaesu,
 };
 
 /// Makes the list of families, each with the place where its facts are.
@@ -421,6 +421,80 @@ families! {
     X3Plus => x3plus::X3PLUS,
     /// Quansheng TG-UV2+.
     TgUv2p => tguv2p::TGUV2P,
+    /// Kenwood TK-260.
+    Tk260 => tk270::TK260,
+    /// Kenwood TK-270.
+    Tk270 => tk270::TK270,
+    /// Kenwood TK-272.
+    Tk272 => tk270::TK272,
+    /// Kenwood TK-278.
+    Tk278 => tk270::TK278,
+    /// Kenwood TK-360.
+    Tk360 => tk270::TK360,
+    /// Kenwood TK-370.
+    Tk370 => tk270::TK370,
+    /// Kenwood TK-372.
+    Tk372 => tk270::TK372,
+    /// Kenwood TK-378.
+    Tk378 => tk270::TK378,
+    /// Kenwood TK-760.
+    Tk760 => tk270::TK760,
+    /// Kenwood TK-762.
+    Tk762 => tk270::TK762,
+    /// Kenwood TK-768.
+    Tk768 => tk270::TK768,
+    /// Kenwood TK-860.
+    Tk860 => tk270::TK860,
+    /// Kenwood TK-862.
+    Tk862 => tk270::TK862,
+    /// Kenwood TK-868.
+    Tk868 => tk270::TK868,
+    /// Kenwood TK-260G.
+    Tk260g => tk760g::TK260G,
+    /// Kenwood TK-270G.
+    Tk270g => tk760g::TK270G,
+    /// Kenwood TK-272G.
+    Tk272g => tk760g::TK272G,
+    /// Kenwood TK-278G.
+    Tk278g => tk760g::TK278G,
+    /// Kenwood TK-360G.
+    Tk360g => tk760g::TK360G,
+    /// Kenwood TK-370G.
+    Tk370g => tk760g::TK370G,
+    /// Kenwood TK-372G.
+    Tk372g => tk760g::TK372G,
+    /// Kenwood TK-378G.
+    Tk378g => tk760g::TK378G,
+    /// Kenwood TK-388G.
+    Tk388g => tk760g::TK388G,
+    /// Kenwood TK-760G.
+    Tk760g => tk760g::TK760G,
+    /// Kenwood TK-762G.
+    Tk762g => tk760g::TK762G,
+    /// Kenwood TK-768G.
+    Tk768g => tk760g::TK768G,
+    /// Kenwood TK-860G.
+    Tk860g => tk760g::TK860G,
+    /// Kenwood TK-862G.
+    Tk862g => tk760g::TK862G,
+    /// Kenwood TK-868G.
+    Tk868g => tk760g::TK868G,
+    /// Kenwood TK-280.
+    Tk280 => tk280::TK280,
+    /// Kenwood TK-380.
+    Tk380 => tk280::TK380,
+    /// Kenwood TK-780.
+    Tk780 => tk280::TK780,
+    /// Kenwood TK-880.
+    Tk880 => tk280::TK880,
+    /// Kenwood TK-7102.
+    Tk7102 => tk8102::TK7102,
+    /// Kenwood TK-8102.
+    Tk8102 => tk8102::TK8102,
+    /// Kenwood TK-7108.
+    Tk7108 => tk8102::TK7108,
+    /// Kenwood TK-8108.
+    Tk8108 => tk8102::TK8108,
     /// Wouxun KG-UV920P-A.
     KgUv920 => kguv920::KGUV920,
     /// BridgeCom BCM-220.

@@ -11832,3 +11832,4 @@
 "This radio says that it is something else. Choose its kind and read it again. Nothing was written" = "Bu telsiz başka bir şey olduğunu söylüyor. Türünü seç ve yeniden oku. Hiçbir şey yazılmadı"
 "The radio must hear and send in the same part of its band: both between 219 and 220 MHz, or both above 222 MHz" = "Telsiz, bandının aynı bölümünde dinlemeli ve göndermeli: ikisi de 219 ile 220 MHz arasında ya da ikisi de 222 MHz üstünde"
 "This radio is set up for the channels that need no licence, and the law has set their frequencies. Only tones and names can be changed" = "Bu telsiz lisans gerektirmeyen kanallar için ayarlanmış ve bu kanalların frekansları yasayla belirlenmiş. Yalnızca tonlar ve adlar değiştirilebilir"
+"This radio has no group of channels yet. Make one with the program of its maker" = "Bu telsizde henüz kanal grubu yok. Üreticinin programıyla bir grup oluştur"
