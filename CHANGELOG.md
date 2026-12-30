@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.98.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.97.1...v0.98.0) (2026-12-30)
+
+
+### Features
+
+* **desktop:** simpler screens with fewer words and menus ([9e11e26](https://github.com/perfect-sdr/perfect-sdr/commit/9e11e2626c2ec0db871e52bc711aa2d5f526a71f))
+
 ## [0.97.1](https://github.com/perfect-sdr/perfect-sdr/compare/v0.97.0...v0.97.1) (2026-12-30)
 
 
