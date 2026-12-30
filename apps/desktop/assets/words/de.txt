@@ -11877,3 +11877,5 @@
 "Shows Pictures in the menu: receives the pictures that amateurs and the space station send by SSTV, and draws those of the weather satellites Meteor-M while they pass." = "Zeigt Bilder im Menü: empfängt die Bilder, die Funkamateure und die Raumstation per SSTV senden, und zeichnet die der Wettersatelliten Meteor-M, während sie vorbeiziehen."
 "‹ Transceiver" = "‹ Transceiver"
 "‹ My stations" = "‹ Meine Stationen"
+"Set up a callbook first" = "Richte zuerst ein Rufzeichenbuch ein"
+"No contacts to look up yet" = "Noch keine Kontakte zum Nachschlagen"

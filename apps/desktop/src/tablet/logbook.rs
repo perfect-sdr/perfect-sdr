@@ -194,12 +194,56 @@ impl Station {
             }))
             .children(self.own_pill(cx).filter(|_| !close))
             .child(div().flex_1())
+            .child(
+                pictured("card designs", "edit", "Card designs", false)
+                    .on_click(Self::act(cx, |s| s.show(Screen::Cards))),
+            )
+            .child(self.look_up_button(cx))
+            .child(self.sheet_button(
+                "log tools",
+                Sheet::LogTools,
+                pill(
+                    "log tools",
+                    raw(format!("{} {DOWN}", crate::words::t("Tools"))),
+                    sheet == Some(Sheet::LogTools),
+                ),
+                cx,
+            ))
             .child(self.sheet_button(
                 "log more",
                 Sheet::LogMore,
-                round("log more", "more", sheet == Some(Sheet::LogMore)),
+                pill(
+                    "log more",
+                    raw(format!("{} {DOWN}", crate::words::t("More"))),
+                    sheet == Some(Sheet::LogMore),
+                ),
                 cx,
             ))
+    }
+
+    /// Why the callbook cannot be asked now, if it cannot.
+    pub fn look_up_lacks(&self) -> Option<&'static str> {
+        match (self.has_callbook(), self.contacts.is_empty()) {
+            (false, _) => Some("Set up a callbook first"),
+            (true, true) => Some("No contacts to look up yet"),
+            (true, false) => None,
+        }
+    }
+
+    /// Asks the callbook about the chosen contacts. It is always there, and pale while there is nothing to ask.
+    fn look_up_button(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let lacks = self.look_up_lacks();
+        let name = match lacks {
+            Some(why) => format!("{}, {}", crate::words::t("Look up"), crate::words::t(why)),
+            None => crate::words::t("Look up").to_string(),
+        };
+        pictured("look up contacts", "zoom", "Look up", false)
+            .named(raw(name))
+            .when(lacks.is_some(), |d| d.opacity(0.45))
+            .on_click(Self::act(cx, move |s| match lacks {
+                Some(why) => s.say(why),
+                None => s.look_up_chosen(),
+            }))
     }
 
     // The table
@@ -1048,32 +1092,9 @@ impl Station {
             }))
     }
 
-    /// A line of the menu that shows other lines in its place.
-    fn log_turn(&self, name: &'static str, all: bool, cx: &mut Context<Self>) -> Stateful<Div> {
-        line()
-            .id(name)
-            .min_h(px(sized(46.0, 32.0)))
-            .py(px(0.0))
-            .cursor_pointer()
-            .child(icon(
-                if all { "more" } else { "back" },
-                wide(18.0),
-                hue().text,
-            ))
-            .child(div().min_w_0().truncate().child(name))
-            .on_click(cx.listener(move |this, _: &gpui::ClickEvent, _, cx| {
-                cx.stop_propagation();
-                this.tablet.log_all = all;
-                cx.notify();
-            }))
-    }
-
-    /// The menu of the logbook: its pages first, everything else one step further.
+    /// The pages of the logbook, under More.
     pub(super) fn log_sheet(&self, cx: &mut Context<Self>) -> Div {
         use crate::log_parts::Part;
-        if self.tablet.log_all {
-            return self.log_sheet_all(cx);
-        }
         let pages = [
             self.log_deed("stats", "Statistics", cx, |s, _| {
                 s.open_log_tab("Statistics")
@@ -1087,17 +1108,14 @@ impl Station {
                 cx,
                 |s, _| s.choose_log_part(Part::Callbook),
             ),
-            self.log_deed("edit", "Card designs", cx, |s, _| s.show(Screen::Cards)),
             self.log_deed("in", "Files", cx, |s, _| s.open_log_tab("Files")),
             self.log_deed("clock", "Contest", cx, |s, _| s.open_log_tab("Contest log")),
         ];
-        column()
-            .children(pages)
-            .child(self.log_turn("More", true, cx))
+        column().children(pages)
     }
 
-    /// Everything else that one does in the logbook.
-    fn log_sheet_all(&self, cx: &mut Context<Self>) -> Div {
+    /// What one does with the contacts, under Tools.
+    pub(super) fn log_tools_sheet(&self, cx: &mut Context<Self>) -> Div {
         let export = match self.only_logged_as() {
             Some(call) => format!("Export ADIF file of {call}"),
             None => "Export ADIF file".into(),
@@ -1138,9 +1156,6 @@ impl Station {
             }),
         ]);
         // What needs an account is only there once one is set up.
-        if self.has_callbook() {
-            deeds.push(self.log_deed("zoom", "Look up", cx, |s, _| s.look_up_chosen()));
-        }
         if self.has_online_log() {
             deeds.extend([
                 self.log_deed("cloud", "Send online", cx, |s, _| s.send_chosen()),
@@ -1199,7 +1214,6 @@ impl Station {
             self.log_deed("sat", words, cx, |s, _| s.add_station_of_contact())
         });
         column()
-            .child(self.log_turn("Back", false, cx))
             .child(column().children(deeds).children(station))
             .child(dim(count).text_size(px(small())))
     }

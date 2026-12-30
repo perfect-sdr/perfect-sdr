@@ -11877,3 +11877,5 @@
 "Shows Pictures in the menu: receives the pictures that amateurs and the space station send by SSTV, and draws those of the weather satellites Meteor-M while they pass." = "Menüde Resimler'i gösterir: amatörlerin ve uzay istasyonunun SSTV ile gönderdiği resimleri alır, Meteor-M hava uydularının resimlerini geçerken çizer."
 "‹ Transceiver" = "‹ Telsiz"
 "‹ My stations" = "‹ İstasyonlarım"
+"Set up a callbook first" = "Önce bir çağrı rehberi kur"
+"No contacts to look up yet" = "Henüz sorgulanacak görüşme yok"

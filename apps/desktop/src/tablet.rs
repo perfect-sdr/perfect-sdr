@@ -155,8 +155,6 @@ pub struct Tablet {
     pub wanted: Option<Sheet>,
     /// The map of the contacts fills the screen.
     pub contact_map: bool,
-    /// The menu of the logbook shows everything, not only its pages.
-    pub log_all: bool,
     /// The guide for a new station is open, in place of the cards of all stations.
     pub station_new: bool,
     /// One transceiver is open; otherwise the Transceiver screen shows all of them.
@@ -195,6 +193,7 @@ pub enum Sheet {
     PassRecording,
     Orbits,
     LogMore,
+    LogTools,
     /// Views, columns, and what is done with the chosen contacts.
     LogView,
     LogLayout,
@@ -1328,13 +1327,18 @@ impl Station {
             }
             Sheet::Orbits => (Stands::BelowRight("orbits"), 380.0, self.orbits_sheet(cx)),
             Sheet::LogMore => (Stands::BelowRight("log more"), 330.0, self.log_sheet(cx)),
+            Sheet::LogTools => (
+                Stands::BelowRight("log tools"),
+                330.0,
+                self.log_tools_sheet(cx),
+            ),
             Sheet::LogView => (
-                Stands::BelowRight("log more"),
+                Stands::BelowRight("log tools"),
                 300.0,
                 self.log_view_sheet(cx),
             ),
             Sheet::LogLayout => (
-                Stands::BelowRight("log more"),
+                Stands::BelowRight("log tools"),
                 260.0,
                 self.log_layout_sheet(cx),
             ),
@@ -1665,6 +1669,7 @@ mod tests {
             (Screen::Satellites, None, Sheet::SatAlarms),
             (Screen::Satellites, None, Sheet::OnMap),
             (Screen::Logbook, None, Sheet::LogMore),
+            (Screen::Logbook, None, Sheet::LogTools),
             (Screen::Logbook, None, Sheet::LogView),
             (Screen::Logbook, None, Sheet::LogLayout),
             (Screen::Logbook, None, Sheet::LogContact),
