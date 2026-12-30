@@ -259,7 +259,8 @@ impl Transponder {
         if self.crowded {
             sum += turn(-120_000.0 * time) * 0.7;
             let dash = !((time * 5.0) as u64).is_multiple_of(3);
-            sum += turn((-250_000.0 + if dash { 200.0 } else { -200.0 }) * time);
+            // The lower beacon: the pauses are sent 400 Hz below the marks.
+            sum += turn((-250_000.0 - if dash { 0.0 } else { 400.0 }) * time);
             // Half a circle of phase as well, but without the code of the beacon.
             for (offset, speed) in [
                 (-170_000.0, 31.25),

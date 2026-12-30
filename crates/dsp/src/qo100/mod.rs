@@ -6,10 +6,14 @@
 //! so. The beacon in the middle of the transponder is on an exact frequency, so where it arrives tells the drift.
 //! It is also the limit: no station may be stronger. LEILA, a guard on the ground, puts a siren on those that are.
 //!
+//! A radio that receives only a few kHz never sees that beacon. Around the lower end of the transponder it can tell the
+//! drift by the beacon there, which sends Morse code.
+//!
 //! All of it works on blocks of samples that are transformed at once, from which narrow channels are cut out.
 
 mod beacon;
 mod channel;
+mod lower;
 mod siren;
 pub mod test_signal;
 
@@ -77,6 +81,15 @@ const SAME: f64 = 150.0;
 /// The channel follows small steps in tuning only when they add up to this, because a new one has to listen anew.
 const STEP: f64 = 300.0;
 
+/// A listen for the lower beacon.
+struct Trial {
+    /// Where its marks are thought to be, in Hz from the middle of the band.
+    marks: f64,
+    channel: Vec<Complex32>,
+    /// Middle of the channel, in Hz from the middle of the band.
+    middle: f64,
+}
+
 pub struct Watch {
     blocks: Blocks,
     finder: Finder,
@@ -92,6 +105,16 @@ pub struct Watch {
     settling: usize,
     /// A first sighting that has to be confirmed.
     sighting: Option<f64>,
+    /// A place where the lower beacon may be, and the channel there since it is listened to.
+    trial: Option<Trial>,
+    /// Pairs of lines that turned out to be something else lately, so that the next one gets its turn.
+    refused: usize,
+    /// Where the beacon in the middle has to be, in Hz, as the lower one has just told.
+    told: Option<f64>,
+    /// The lock rests on the lower beacon.
+    by_lower: bool,
+    /// So does the sighting.
+    is_sighting_lower: bool,
     /// Blocks since the beacon was seen.
     unseen: usize,
     /// Power of the beacon and of the noise per Hz.
@@ -113,6 +136,11 @@ impl Watch {
             waited: 0,
             settling: 0,
             sighting: None,
+            trial: None,
+            refused: 0,
+            told: None,
+            by_lower: false,
+            is_sighting_lower: false,
             unseen: 0,
             strength: None,
             heard: None,
@@ -143,6 +171,8 @@ impl Watch {
         self.blocks.reset();
         self.spectra.clear();
         self.sighting = None;
+        self.trial = None;
+        self.told = None;
         self.report.over_beacon_db = None;
         self.report.siren = None;
         if let Some((_, siren)) = &mut self.heard {
@@ -166,7 +196,11 @@ impl Watch {
     }
 
     fn reaches(&self, hz: f64) -> bool {
-        (hz - self.center).abs() < self.blocks.rate() * 0.47
+        self.reaches_offset(hz - self.center)
+    }
+
+    fn reaches_offset(&self, hz: f64) -> bool {
+        hz.abs() < self.blocks.rate() * 0.47
     }
 
     pub fn process(&mut self, samples: &[Complex32]) {
@@ -174,6 +208,7 @@ impl Watch {
         while let Some(spectrum) = self.blocks.next() {
             self.count += 1;
             self.listen_to(&spectrum);
+            self.try_lower(&spectrum);
             if self.spectra.len() == TOGETHER {
                 self.spectra.pop_front();
             }
@@ -232,9 +267,16 @@ impl Watch {
         if found.is_none() && !locked {
             found = self.search();
         }
+        // In Hz, and how strong it and the noise are. The lower beacon tells only the place.
+        let found = match found {
+            Some(seen) => Some((self.center + seen.offset, Some((seen.power, seen.noise)))),
+            None => self.told.take().map(|hz| (hz, None)),
+        };
+        if found.is_none() && self.trial.is_none() {
+            self.begin_trial();
+        }
         match found {
-            Some(seen) => {
-                let hz = self.center + seen.offset;
+            Some((hz, strength)) => {
                 // Either where it was, or confirmed at a new place.
                 let mut known = [self.report.lock.frequency(), self.sighting]
                     .into_iter()
@@ -249,30 +291,121 @@ impl Watch {
                         self.report.lock = Lock::Locked(hz);
                         self.sighting = None;
                     }
-                    None => self.sighting = Some(hz),
+                    None => {
+                        self.sighting = Some(hz);
+                        self.is_sighting_lower = strength.is_none();
+                    }
                 }
                 if matches!(self.report.lock, Lock::Locked(_)) {
                     self.unseen = 0;
-                    let new = (seen.power, seen.noise);
-                    let (power, noise) = self.strength.unwrap_or(new);
-                    let strength = (power + (new.0 - power) * 0.2, noise + (new.1 - noise) * 0.2);
-                    self.strength = Some(strength);
-                    self.report.beacon_db = Some(power_db(strength.0 / (strength.1 * 2700.0)));
+                    self.by_lower = strength.is_none();
+                    match strength {
+                        Some(new) => {
+                            let (power, noise) = self.strength.unwrap_or(new);
+                            let strength =
+                                (power + (new.0 - power) * 0.2, noise + (new.1 - noise) * 0.2);
+                            self.strength = Some(strength);
+                            let level = power_db(strength.0 / (strength.1 * 2700.0));
+                            self.report.beacon_db = Some(level);
+                        }
+                        None => {
+                            self.strength = None;
+                            self.report.beacon_db = None;
+                        }
+                    }
                 }
             }
             None => {
-                self.sighting = None;
-                let patience = (PATIENCE as f64 / self.blocks.seconds()) as usize;
+                // A listen to the lower beacon takes longer than a look at the one in the middle.
+                let patience = match self.by_lower {
+                    true => PATIENCE * 3.0,
+                    false => PATIENCE,
+                };
+                let patience = (patience as f64 / self.blocks.seconds()) as usize;
                 if let Lock::Locked(hz) = self.report.lock
                     && self.unseen > patience
                 {
                     self.report.lock = Lock::Lost(hz);
+                }
+                // A sighting of the lower beacon waits for the listen that confirms it.
+                if !(self.is_sighting_lower && self.trial.is_some()) {
+                    self.sighting = None;
                 }
             }
         }
         if !matches!(self.report.lock, Lock::Locked(_)) {
             self.strength = None;
             self.report.beacon_db = None;
+        }
+    }
+
+    /// Where the marks of the lower beacon arrive if the one in the middle arrives at `hz`.
+    fn lower(hz: f64) -> f64 {
+        hz - lower::BELOW
+    }
+
+    /// Chooses a place to listen for the lower beacon: where it has to be, or else two lines that look like it.
+    fn begin_trial(&mut self) {
+        // If it is not where it was, the converter may have drifted on while something else was received.
+        let known = (self.report.lock.frequency().or(self.sighting))
+            .map(|hz| Self::lower(hz) - self.center)
+            .filter(|offset| self.refused.is_multiple_of(2) && self.reaches_offset(*offset));
+        let offset = match known {
+            Some(offset) => offset,
+            None => {
+                let middle = Self::lower(self.expected) - self.center;
+                let reach = self.blocks.rate() * 0.47;
+                let (from, to) = (
+                    (middle - FARTHEST).max(-reach),
+                    (middle + FARTHEST).min(reach),
+                );
+                let found = lower::candidates(&self.spectra, self.blocks.rate(), from, to);
+                match found.get(self.refused % found.len().max(1)) {
+                    Some(offset) => *offset,
+                    None => return,
+                }
+            }
+        };
+        if self.reaches_offset(offset) {
+            self.trial = Some(Trial {
+                marks: offset,
+                channel: Vec::new(),
+                middle: 0.0,
+            });
+        } else {
+            self.refused += 1;
+        }
+    }
+
+    /// Listens on where the lower beacon may be.
+    fn try_lower(&mut self, spectrum: &[Complex32]) {
+        let Some(trial) = &mut self.trial else {
+            return;
+        };
+        // Marks and pauses lie around the middle of the channel.
+        let (part, middle) = self.blocks.cut(spectrum, trial.marks - 200.0, self.count);
+        trial.channel.extend(part);
+        trial.middle = middle;
+        let rate = self.blocks.narrow_rate();
+        if (trial.channel.len() as f32) < lower::SECONDS * rate {
+            return;
+        }
+        let guess = (trial.marks - trial.middle) as f32;
+        let heard = lower::hear(&trial.channel, rate, guess);
+        let marks = self.center + trial.middle;
+        self.trial = None;
+        let known = self.report.lock.frequency().map(Self::lower);
+        self.told = match heard {
+            Some(lower::Heard::Keyed(at)) => Some(marks + at as f64 + lower::BELOW),
+            // A single tone is only the beacon where the beacon was.
+            Some(lower::Heard::Steady(at)) => known
+                .filter(|k| (k - marks - at as f64).abs() < 30.0)
+                .map(|k| k + lower::BELOW),
+            None => None,
+        };
+        match self.told {
+            Some(_) => self.refused = 0,
+            None => self.refused += 1,
         }
     }
 
@@ -360,7 +493,13 @@ mod tests {
         let mut watch = Watch::new(960_000, CENTER, EXPECTED);
         for _ in 0..8 {
             run(&mut watch, &mut sky, 1.0);
-            assert_eq!(watch.report().lock, Lock::Searching);
+            // The lower beacon is still there, and it tells the truth.
+            match watch.report().lock {
+                Lock::Searching => {}
+                Lock::Locked(hz) => assert!((hz - EXPECTED).abs() < 5.0, "{hz}"),
+                other => panic!("{other:?}"),
+            }
+            assert_eq!(watch.report().beacon_db, None);
         }
     }
 
@@ -430,5 +569,51 @@ mod tests {
             run(&mut watch, &mut sky, 3.0);
             assert_eq!(watch.report().siren, None);
         }
+    }
+
+    /// What a radio at 480 kHz receives of the lower beacon that arrives `drift` Hz too high.
+    fn lower_beacon(text: &str, center: f64, drift: f64, seconds: f32) -> Vec<Complex32> {
+        let hz = EXPECTED - lower::BELOW + drift - center;
+        lower::tests::beacon(text, 480_000.0, hz as f32, 25.0, seconds)
+    }
+
+    #[test]
+    fn a_narrow_radio_learns_the_drift_from_the_lower_beacon() {
+        // A public radio that hands out 9 kHz around the lower beacon, with a converter that is 440 Hz off.
+        let center = EXPECTED - lower::BELOW + 2454.0;
+        let mut watch = Watch::new(480_000, center, EXPECTED);
+        assert_eq!(watch.report().lock, Lock::OutOfBand);
+        watch.process(&lower_beacon("HI DE QO100 QRA", center, 440.0, 8.0));
+        let report = watch.report();
+        assert!(
+            matches!(report.lock, Lock::Locked(hz) if (hz - EXPECTED - 440.0).abs() < 5.0),
+            "{report:?}"
+        );
+        assert_eq!(report.beacon_db, None);
+        // The long dash between the texts.
+        let dash = lower_beacon("", center, 440.0, 14.0);
+        watch.process(&dash);
+        let lock = watch.report().lock;
+        assert!(
+            matches!(lock, Lock::Locked(hz) if (hz - EXPECTED - 440.0).abs() < 5.0),
+            "{lock:?}"
+        );
+    }
+
+    #[test]
+    fn a_station_in_morse_code_is_not_the_lower_beacon() {
+        let center = EXPECTED - lower::BELOW + 2454.0;
+        let mut watch = Watch::new(480_000, center, EXPECTED);
+        let mut sound = lower_beacon("CQ CQ DE Q0ABC", center, 440.0, 8.0);
+        // Only the marks are sent.
+        let keyed = crate::morse::key("CQ CQ DE Q0ABC", 12.0);
+        let mut random = test_signal::Noise::new(5);
+        for (i, x) in sound.iter_mut().enumerate() {
+            if keyed[i / 10 % keyed.len()] < 0.5 {
+                *x = random.sample();
+            }
+        }
+        watch.process(&sound);
+        assert_eq!(watch.report().lock, Lock::OutOfBand);
     }
 }
