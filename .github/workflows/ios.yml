@@ -21,8 +21,10 @@ concurrency:
 jobs:
   build:
     name: Build
-    # A standard runner, as in ci.yml. Those that end in "large" cost money.
-    runs-on: xcode-27
+    # A standard runner, as in ci.yml. Those that end in "large" cost money. Not xcode-27: GitHub has so few of those that
+    # every third run got none within 15 minutes and was cancelled. Apple takes uploads that were built with Xcode 26 until
+    # April 2027; before that, change both jobs to a runner with Xcode 27.
+    runs-on: macos-26
     timeout-minutes: 90
     permissions:
       contents: read
@@ -70,7 +72,7 @@ jobs:
     name: Sign and upload to TestFlight
     needs: build
     if: inputs.tag && vars.APPLE_TEAM_ID
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 45
     environment: app-store
     permissions:
