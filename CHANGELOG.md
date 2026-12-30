@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.100.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.99.0...v0.100.0) (2026-12-30)
+
+
+### Features
+
+* **desktop:** simplify tuning, signal readings and side panels in Listen ([24686c7](https://github.com/perfect-sdr/perfect-sdr/commit/24686c7228968797cd0250e69b3ddf0f50dc1866))
+
 ## [0.99.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.98.0...v0.99.0) (2026-12-30)
 
 
