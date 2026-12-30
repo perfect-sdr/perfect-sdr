@@ -104,6 +104,18 @@ rest):
 - No QRP ARCI award. The FISTS member list ends on 2026-12-31. The Club Log list only loads by button with one's own token.
 - No time zones: the time at a station is worked out from the sun.
 
+### Signed downloads for macOS and Windows (added 2026-12-30)
+
+The downloads on GitHub are not signed in the way the systems expect, so macOS and Windows warn before the first start.
+
+- **macOS**: the download is only ad-hoc signed today. With the paid Apple developer membership it can be signed with a
+  Developer ID certificate and notarized, at no extra cost. Waits for the Apple membership.
+- **Windows**: the download is unsigned today. The [SignPath Foundation](https://signpath.org/terms.html) signs open source
+  projects for free. It needs an application, an OSI licence, automated builds, approval of every release by hand, and a
+  section "Code signing policy" on the website; the publisher shown is then SignPath Foundation. Microsoft's paid Artifact
+  Signing is open to individuals only in the USA and Canada
+  ([code signing options](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options)).
+
 ### Safety and updates
 
 - Signed updates are written but switched off, because the project has no signing key yet; until then only checksums are
