@@ -47,6 +47,38 @@ fn times(app: &mut Running, arguments: Value) -> Value {
 }
 
 #[gpui::test]
+fn desktop_map_replaces_one_location_prompt_with_the_first_visible_pass(cx: &mut TestAppContext) {
+    let mut app = Running::start(cx, Device::Computer);
+    app.look(|s| s.show_sat(View::Map));
+    app.listen();
+    let prompt = |app: &mut Running| {
+        app.heard()
+            .into_iter()
+            .filter(|n| n.role == "Button" && n.name == "My location")
+            .count()
+    };
+    assert_eq!(prompt(&mut app), 1);
+    let names = app.names();
+    assert!(!names.iter().any(|n| n.contains("your location is missing")));
+    assert!(
+        names.iter().any(|n| n.contains("145.8000 MHz")),
+        "{names:?}"
+    );
+
+    let tracked = app.look(|s| s.tracked);
+    app.call("set", json!({"values": {"Grid locator": "JO40"}}));
+    app.wait(1.5);
+    app.look(|s| s.sky.hurry(now()));
+    app.wait(0.2);
+    let first = app.look(|s| *s.passes_shown().first().copied().unwrap());
+    assert_eq!(prompt(&mut app), 0);
+    let summary = format!("Next pass · {} · ", first.satellite().name);
+    let names = app.names();
+    assert!(names.iter().any(|n| n.starts_with(&summary)), "{names:?}");
+    assert_eq!(app.look(|s| s.tracked), tracked);
+}
+
+#[gpui::test]
 fn the_sky_goes_to_another_time_and_back(cx: &mut TestAppContext) {
     let mut app = ready(cx, Device::Computer);
     let state = app.call("sky", json!({"time": "2027-01-02T03:04", "speed": 0}));

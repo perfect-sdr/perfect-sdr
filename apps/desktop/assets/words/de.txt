@@ -11879,3 +11879,7 @@
 "‹ My stations" = "‹ Meine Stationen"
 "Set up a callbook first" = "Richte zuerst ein Rufzeichenbuch ein"
 "No contacts to look up yet" = "Noch keine Kontakte zum Nachschlagen"
+
+"Set your station location to see when satellites pass overhead." = "Gib deinen Standort an, um die Überflugzeiten zu sehen."
+"Moving satellites" = "Umlaufende Satelliten"
+"Max {}°" = "Max. {}°"

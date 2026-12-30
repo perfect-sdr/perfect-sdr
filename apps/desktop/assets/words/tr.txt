@@ -11879,3 +11879,7 @@
 "‹ My stations" = "‹ İstasyonlarım"
 "Set up a callbook first" = "Önce bir çağrı rehberi kur"
 "No contacts to look up yet" = "Henüz sorgulanacak görüşme yok"
+
+"Set your station location to see when satellites pass overhead." = "Uydu geçiş saatlerini görmek için istasyonunun konumunu gir."
+"Moving satellites" = "Hareketli uydular"
+"Max {}°" = "En yüksek {}°"

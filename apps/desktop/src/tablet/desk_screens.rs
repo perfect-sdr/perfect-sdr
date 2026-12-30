@@ -100,7 +100,9 @@ impl Station {
                 self.wide_map(false, cx).children(corner)
             }
         };
-        let passes = self.is_roomy().then(|| {
+        // Until a station is located the sidebar provides the setup action.
+        let show_passes = self.sky.home().is_some() || self.is_out(Module::Passes);
+        let passes = (self.is_roomy() && show_passes).then(|| {
             div()
                 .flex()
                 .flex_none()
@@ -154,7 +156,7 @@ impl Station {
             .text_size(px(normal() + 4.0))
             .min_w_0()
             .truncate();
-        let look = row().items_start().gap(px(22.0));
+        let look = row().items_start().gap(px(sized(22.0, 10.0)));
         let look = match (up, pass) {
             (Some(v), _) => look
                 .child(large(
@@ -162,6 +164,12 @@ impl Station {
                     format!("Azimuth {:.0}°", v.azimuth),
                 ))
                 .child(large(format!("{:.0}°", v.elevation), "Above the horizon")),
+            // The desktop summary shares its width with the plot and radio channels.
+            // Keep the directions on their own line so long labels fit.
+            (None, Some(p)) if desk() => look
+                .child(large(self.sat_minute(p.rise), "Rise").flex_1())
+                .child(large(format!("{:.0}°", p.highest), "Highest").flex_1())
+                .child(large(self.sat_minute(p.set), "Set").flex_1()),
             (_, Some(p)) => look
                 .child(large(
                     self.sat_minute(p.rise),
@@ -210,7 +218,19 @@ impl Station {
             false => dim(text),
         };
         let far = column().child(small(far)).child(small(below));
-        [title, look, small(when), far]
+        let when = match (up, pass) {
+            (None, Some(p)) if desk() => row()
+                .gap(px(5.0))
+                .text_size(px(crate::theme::small()))
+                .text_color(rgb(hue().text_soft))
+                .child(side(p.rise))
+                .child("→")
+                .child(side(p.set))
+                .child(div().flex_1())
+                .child(dim(self.sat_zone())),
+            _ => small(when),
+        };
+        [title, look, when, far]
     }
 
     /// How far the radio gets in MHz, if that is not enough for a signal. QO-100 is brought down by a converter.
@@ -238,7 +258,7 @@ impl Station {
             .flex_1()
             .min_w_0()
             .max_w(px(400.0))
-            .gap(px(8.0))
+            .gap(px(6.0))
             .children([title, look, when, far])
             // The chart is the slider if it is there.
             .when(pass.is_some() && !self.has_chart_strip(), |d| {
@@ -307,7 +327,7 @@ impl Station {
             .flex_1()
             .min_h_0()
             .p(px(14.0))
-            .gap(px(22.0))
+            .gap(px(14.0))
             .when(self.is_on("Sky plot"), |d| {
                 d.child(
                     row().flex_none().h_full().child(

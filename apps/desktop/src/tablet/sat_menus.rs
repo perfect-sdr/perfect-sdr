@@ -29,12 +29,135 @@ impl Station {
 
     /// The left side of the screen: the satellites, and the passes if there is no room for them elsewhere.
     pub(super) fn satellite_side(&self, cx: &mut Context<Self>) -> Div {
-        let passes = (!self.is_roomy()).then(|| self.pass_list(cx).flex_1());
+        let located = self.sky.home().is_some();
+        let passes = (located && !self.is_roomy()).then(|| self.pass_list(cx).flex_1());
+        let summary = match self.sat.view {
+            View::Map if located => self.next_pass_card(cx),
+            // These views already have a location action in their main pane.
+            View::Passes | View::Schedule | View::Together => None,
+            _ if !located => Some(self.satellite_location(cx)),
+            _ => None,
+        };
         column()
             .size_full()
             .gap(px(8.0))
+            .children(summary)
             .child(self.satellite_list(cx).flex_1())
             .children(passes)
+    }
+
+    fn satellite_location(&self, cx: &mut Context<Self>) -> AnyElement {
+        let map = self.sat.view == View::Map;
+        let heading = row()
+            .gap(px(8.0))
+            .child(headline("Next passes").flex_1().min_w_0().truncate())
+            .when(
+                map && self.is_roomy() && !self.is_out(Module::Passes),
+                |d| {
+                    d.children(self.info("Pass timeline", cx))
+                        .children(self.out_button(Module::Passes, cx))
+                },
+            );
+        let missing = !self.sky.is_loading()
+            && self
+                .satellites_wanted()
+                .iter()
+                .all(|i| self.sky.orbit(*i).is_none());
+        card()
+            .flex_none()
+            .p(px(14.0))
+            .child(heading)
+            .child(
+                dim("Set your station location to see when satellites pass overhead.")
+                    .text_size(px(small()))
+                    .whitespace_normal(),
+            )
+            .child(
+                row()
+                    .gap(px(8.0))
+                    .child(
+                        pill("satellite location", "My location", MAIN)
+                            .on_click(Self::act(cx, |s| s.open_settings("Station"))),
+                    )
+                    .when(missing, |d| {
+                        d.child(
+                            chip("update orbits", "Update", false)
+                                .on_click(Self::act(cx, Self::update_orbits)),
+                        )
+                    }),
+            )
+            .into_any_element()
+    }
+
+    /// The same time window, elevation cutoff and groups as the pass list.
+    /// Following another satellite is an explicit action, never a timer event.
+    fn next_pass_card(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let pass = *self.passes_shown().into_iter().next()?;
+        let now = now();
+        let (title, countdown) = if pass.rise <= now {
+            ("In view", format!("{} left", wait(pass.set - now)))
+        } else {
+            ("Next pass", format!("in {}", wait(pass.rise - now)))
+        };
+        let times = format!(
+            "{}–{}",
+            self.sat_minute(pass.rise),
+            self.sat_minute(pass.set)
+        );
+        Some(
+            card()
+                .id("upcoming pass")
+                .named(crate::words::raw(format!(
+                    "{} · {} · {} {} · {}",
+                    crate::words::t(title),
+                    pass.satellite().name,
+                    times,
+                    crate::words::t(self.sat_zone()),
+                    crate::words::t(countdown.clone())
+                )))
+                .flex_none()
+                .p(px(13.0))
+                .gap(px(5.0))
+                .cursor_pointer()
+                .hover(|d| d.bg(rgb(hue().button_hover)))
+                .child(
+                    row()
+                        .justify_between()
+                        .child(dim(title).text_size(px(small())))
+                        .child(
+                            bold(countdown)
+                                .text_size(px(small()))
+                                .text_color(rgb(hue().text_strong)),
+                        ),
+                )
+                .child(
+                    row()
+                        .gap(px(8.0))
+                        .child(
+                            headline(pass.satellite().name)
+                                .text_size(px(19.0))
+                                .flex_1()
+                                .min_w_0()
+                                .truncate(),
+                        )
+                        .child(dim(MORE)),
+                )
+                .child(
+                    row()
+                        .gap(px(5.0))
+                        .text_size(px(small()))
+                        .child(times)
+                        .child(dim(self.sat_zone()))
+                        .child(div().flex_1())
+                        .child(dim(format!("up to {:.0}° high", pass.highest))),
+                )
+                .on_click(Self::act(cx, move |s| {
+                    s.track(pass.satellite);
+                    s.pass = pass.number;
+                    s.back_to_now();
+                }))
+                .into_any_element(),
+        )
     }
 
     /// The favorites, or all satellites that send something.
@@ -96,11 +219,20 @@ impl Station {
             let outlook = self.sky.outlook(i, now);
             let fixed = matches!(outlook, Outlook::Fixed(_)) || qo100::is_it(i);
             let (about, left) = match outlook {
-                Outlook::Pass(p) if p.rise <= now => (
-                    format!("in view, up to {:.0}°", p.highest),
-                    format!("{} left", wait(p.set - now)),
-                ),
-                Outlook::Pass(p) => (format!("next up to {:.0}°", p.highest), wait(p.rise - now)),
+                Outlook::Pass(p) => {
+                    let up = p.rise <= now;
+                    let about = match (desk(), up) {
+                        (true, _) => format!("Max {:.0}°", p.highest),
+                        (false, true) => format!("in view, up to {:.0}°", p.highest),
+                        (false, false) => format!("next up to {:.0}°", p.highest),
+                    };
+                    let left = if up {
+                        format!("{} left", wait(p.set - now))
+                    } else {
+                        wait(p.rise - now)
+                    };
+                    (about, left)
+                }
                 Outlook::Fixed(true) => ("always in view".into(), String::new()),
                 Outlook::Fixed(false) => ("never in view".into(), String::new()),
                 Outlook::NoLocation => ("your location is missing".into(), String::new()),
@@ -108,13 +240,47 @@ impl Station {
                 Outlook::Never => ("no pass in ten days".into(), String::new()),
             };
             let ways = ways(satellite.sends());
-            let line = line()
+            let item = line()
                 .id(("satellite", i))
                 .cursor_pointer()
                 .px(px(9.0))
-                .when(chosen, |d| d.bg(rgb(hue().button)).rounded(px(7.0)))
-                .child(two_lines(satellite.name, format!("{ways}, {about}")))
-                .child(dim(left).flex_none())
+                .when(chosen, |d| d.bg(rgb(hue().button)).rounded(px(7.0)));
+            let item = if desk() {
+                let frequency = satellite
+                    .channels
+                    .first()
+                    .filter(|c| c.down > 0.0)
+                    .map_or_else(
+                        || ways.to_string(),
+                        |c| format!("{ways} · {:.4} MHz", c.down),
+                    );
+                let status = match outlook {
+                    Outlook::NoLocation => None,
+                    Outlook::NoData if self.sky.is_loading() => None,
+                    _ => Some(about),
+                };
+                item.min_h(px(48.0))
+                    .gap(px(6.0))
+                    .pressed(chosen)
+                    .hover(|d| d.bg(rgb(hue().button_hover)))
+                    .when(chosen, |d| {
+                        d.border_l_2().border_color(rgb(self.mark_color()))
+                    })
+                    .child(two_lines(satellite.name, frequency))
+                    .child(
+                        column()
+                            .items_end()
+                            .max_w(px(116.0))
+                            .when(!left.is_empty(), |d| d.child(bold(left)))
+                            .children(
+                                status.map(|text| dim(text).text_size(px(small())).truncate()),
+                            ),
+                    )
+            } else {
+                item.child(two_lines(satellite.name, format!("{ways}, {about}")))
+                    .child(dim(left).flex_none())
+            };
+            let line = item
                 .child(self.star_mark(self.has_satellite(i)).on_click(cx.listener(
                     move |s, _: &gpui::ClickEvent, _, cx| {
                         cx.stop_propagation();
@@ -139,11 +305,23 @@ impl Station {
             .min_h_0()
             .overflow_y_scroll()
             .when(!moving.is_empty(), |d| {
-                d.child(above("Moving, they come by")).children(moving)
+                d.child(above(if desk() {
+                    "Moving satellites"
+                } else {
+                    "Moving, they come by"
+                }))
+                .children(moving)
             })
             .when(!fixed.is_empty(), |d| {
-                d.child(above("Fixed, always at the same place").pt(px(9.0)))
-                    .children(fixed)
+                d.child(
+                    above(if desk() {
+                        "Fixed"
+                    } else {
+                        "Fixed, always at the same place"
+                    })
+                    .pt(px(9.0)),
+                )
+                .children(fixed)
             })
             .child(add);
         let groups = !self.sat.lists.groups.is_empty();
