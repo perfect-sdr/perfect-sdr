@@ -39,6 +39,13 @@ fn megahertz(hz: Option<f64>) -> Option<String> {
 
 impl Station {
     /// The saved radios beside each other, above every page. Nothing while there is only one.
+    /// The question that a radio asks before it is left, above the page.
+    pub fn rig_asks(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let asks = self.garage.leaving.is_some();
+        asks.then(|| self.ask_to_switch_off(cx).into_any_element())
+    }
+
+    /// The radios as buttons in a row, where there is no room for their cards.
     pub fn rig_tabs(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let all = self.radios_shown();
         let asks = self
@@ -272,7 +279,9 @@ impl Station {
         let mut makers: Vec<&'static str> = models.iter().map(|m| m.0).collect();
         makers.dedup();
         let of_chosen = models.iter().find(|m| m.1 == chosen).map(|m| m.0);
-        let maker = self.garage.maker.or(of_chosen);
+        // The makers and their models are only there for those who want to look around.
+        let looking = self.garage.maker.is_some();
+        let maker = self.garage.maker;
         let words: Vec<&str> = typed.split_whitespace().collect();
         let plain = |text: &str| text.to_lowercase().replace('-', "");
         let fits = |m: &&(&'static str, &'static str)| match typed.is_empty() {
@@ -282,7 +291,12 @@ impl Station {
         let found: Vec<_> = models.iter().filter(fits).collect();
         let more = found.len().saturating_sub(MOST);
         let is_none = found.is_empty() && !typed.is_empty();
-        let makers = typed.is_empty().then(|| {
+        let look = (typed.is_empty() && !looking).then(|| {
+            chip("all models", "All models", false).on_click(Self::act(cx, move |s| {
+                s.garage.maker = Some(of_chosen.unwrap_or(""))
+            }))
+        });
+        let makers = (typed.is_empty() && looking).then(|| {
             wrap(makers.into_iter().map(|name| {
                 let label = if name.is_empty() {
                     "Others".into()
@@ -311,7 +325,8 @@ impl Station {
             .max_w_full()
             .on_click(Self::act(cx, move |s| {
                 s.set_option(setup::MODEL, title);
-                s.garage.maker = Some(maker);
+                let _ = maker;
+                s.garage.maker = None;
                 s.texts.insert(FIND, String::new());
                 s.editing = None;
             }))
@@ -329,6 +344,7 @@ impl Station {
                 self.named_field(FIND, FIND, "7300", cx)
                     .max_w(px(wide(460.0))),
             )
+            .children(look)
             .children(makers)
             .child(wrap(shown))
             .children((more > 0).then(|| dim(format!("(and {more} more)"))))

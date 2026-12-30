@@ -70,7 +70,7 @@ impl Station {
             false => pictured("folder", "folder", "Open in Files", false),
         };
         let head = self
-            .head(Some("SSTV"), cx)
+            .shared_head("Pictures", super::set_up::PICTURES, cx)
             .child(self.radio_button(cx))
             .child(
                 div()

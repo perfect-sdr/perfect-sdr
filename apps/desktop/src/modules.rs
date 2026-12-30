@@ -44,32 +44,16 @@ pub const MODULES: &[Module] = &[
         switch: "Logbook module",
         picture: "log",
         screen: Some(Screen::Logbook),
-        about: "Every contact you make",
-        help: "Shows Logbook in the menu with your contacts, the online logbooks and the callbooks, and the log beside the waterfall. Without it your contacts stay where they are.",
-    },
-    Module {
-        name: "QSL cards",
-        switch: "QSL cards module",
-        picture: "qsl",
-        screen: Some(Screen::Cards),
-        about: "Design and print your cards",
-        help: "Shows QSL cards in the menu: the designs of the cards for your contacts, and an editor to make your own.",
+        about: "Every contact you make, and your cards",
+        help: "Shows Logbook in the menu with your contacts, the online logbooks, the callbooks and the designs of your QSL cards, and the log beside the waterfall. Without it your contacts stay where they are.",
     },
     Module {
         name: "Awards",
         switch: "Awards module",
         picture: "award",
         screen: Some(Screen::Awards),
-        about: "Countries, zones and parks",
-        help: "Shows Awards in the menu: which countries, zones and parks you have worked, and which are confirmed.",
-    },
-    Module {
-        name: "Scan",
-        switch: "Scan module",
-        picture: "spec",
-        screen: Some(Screen::Scan),
-        about: "Finds signals in a band",
-        help: "Shows Scan in the menu: searches a band or a list of channels for signals.",
+        about: "Countries, zones, parks, and a guide",
+        help: "Shows Awards in the menu: which countries, zones and parks you have worked and which are confirmed, and the guide that says what to say in each kind of contact and when it counts.",
     },
     Module {
         name: "DX spots",
@@ -80,36 +64,20 @@ pub const MODULES: &[Module] = &[
         help: "Shows DX spots in the menu: stations that others have just heard, as a list and as a band map.",
     },
     Module {
-        name: "SSTV",
-        switch: "SSTV module",
+        name: "Pictures",
+        switch: "Pictures module",
         picture: "sstv",
         screen: Some(Screen::Sstv),
-        about: "Pictures sent by radio",
-        help: "Shows SSTV in the menu: receives pictures that amateurs and the space station send.",
+        about: "SSTV and weather satellites",
+        help: "Shows Pictures in the menu: receives the pictures that amateurs and the space station send by SSTV, and draws those of the weather satellites Meteor-M while they pass.",
     },
     Module {
         name: "Digital",
         switch: "Digital module",
         picture: "data",
         screen: Some(Screen::Digital),
-        about: "FT8, PSK31, RTTY, Morse and APRS",
-        help: "Shows Digital in the menu: quick contacts with FT8 and FT4, chats in PSK31, RTTY, Olivia and many other modes, Morse code, and the positions of APRS.",
-    },
-    Module {
-        name: "Weather",
-        switch: "Weather module",
-        picture: "weather",
-        screen: Some(Screen::Weather),
-        about: "Pictures from weather satellites",
-        help: "Shows Weather in the menu: draws the pictures that the weather satellites Meteor-M send while they pass.",
-    },
-    Module {
-        name: "Propagation",
-        switch: "Propagation module",
-        picture: "map",
-        screen: Some(Screen::Propagation),
-        about: "Which bands are open now",
-        help: "Shows Propagation in the menu: the sun, the magnetic field and which shortwave bands are open.",
+        about: "FT8, PSK31, RTTY, Morse, APRS, open bands",
+        help: "Shows Digital in the menu: quick contacts with FT8 and FT4, chats in PSK31, RTTY, Olivia and many other modes, Morse code, the positions of APRS, and under Propagation the sun and which shortwave bands are open.",
     },
     Module {
         name: "Handhelds",
@@ -128,14 +96,6 @@ pub const MODULES: &[Module] = &[
         help: "Shows Calendar in the menu: your appointments with reminders, and what the app does when their time comes.",
     },
     Module {
-        name: "Contact guide",
-        switch: "Contact guide module",
-        picture: "guide",
-        screen: Some(Screen::Guide),
-        about: "What to say, and when it counts",
-        help: "Shows Contact guide in the menu: what to say and wait for in each kind of contact, and when it counts.",
-    },
-    Module {
         name: "Recordings",
         switch: "Recordings module",
         picture: "folder",
@@ -152,12 +112,12 @@ pub const MODULES: &[Module] = &[
         help: "Shows Transceiver in the menu: the radio beside your computer with its frequency, meters, buttons and sliders.",
     },
     Module {
-        name: "Stations",
+        name: "My stations",
         switch: "Stations module",
         picture: "station",
         screen: Some(Screen::Stations),
         about: "Your radio at home, from anywhere",
-        help: "Shows Stations in the menu: the computers with your radios elsewhere, their receivers, who may use them, and their public page.",
+        help: "Shows My stations in the menu: the computers with your radios elsewhere, their receivers, who may use them, and their public page.",
     },
     Module {
         name: "Transmit",
@@ -191,16 +151,13 @@ pub const GROUPS: &[Group] = &[
         about: "Call, answer, log and send cards.",
         has: &[
             "Logbook",
-            "QSL cards",
             "Awards",
             "DX spots",
             "Digital",
-            "Propagation",
             "Handhelds",
             "Calendar",
-            "Contact guide",
             "Transceiver",
-            "Stations",
+            "My stations",
             "Transmit",
         ],
     },
@@ -210,9 +167,8 @@ pub const GROUPS: &[Group] = &[
         about: "The space station, weather satellites, QO-100.",
         has: &[
             "Satellites",
-            "Weather",
             "Logbook",
-            "SSTV",
+            "Pictures",
             "Handhelds",
             "Recordings",
             "Transmit",
@@ -222,14 +178,7 @@ pub const GROUPS: &[Group] = &[
         name: "Just listen",
         picture: "listen",
         about: "Find signals, hear them, record them.",
-        has: &[
-            "Scan",
-            "SSTV",
-            "Digital",
-            "Propagation",
-            "Recordings",
-            "Stations",
-        ],
+        has: &["Pictures", "Digital", "Recordings", "My stations"],
     },
 ];
 
@@ -243,15 +192,21 @@ pub fn switches() -> impl Iterator<Item = &'static str> {
     MODULES.iter().map(|m| m.switch)
 }
 
-fn of(screen: Screen) -> Option<&'static Module> {
-    // Both of its screens are one in the menu, and so are those of the logbook and of listening.
-    let screen = match screen {
-        Screen::Ft8 => Screen::Digital,
-        Screen::Online => Screen::Logbook,
-        // The antenna is turned from the Listen screen.
-        Screen::Rotator => Screen::Receive,
+/// The screen of the menu entry that a screen belongs to: several screens share one entry.
+pub fn home(screen: Screen) -> Screen {
+    match screen {
+        Screen::Ft8 | Screen::Propagation => Screen::Digital,
+        Screen::Online | Screen::Cards => Screen::Logbook,
+        // The antenna is turned from the Listen screen, and a scan is a way to listen.
+        Screen::Rotator | Screen::Scan => Screen::Receive,
+        Screen::Weather => Screen::Sstv,
+        Screen::Guide => Screen::Awards,
         screen => screen,
-    };
+    }
+}
+
+fn of(screen: Screen) -> Option<&'static Module> {
+    let screen = home(screen);
     MODULES.iter().find(|m| m.screen == Some(screen))
 }
 
@@ -339,8 +294,8 @@ mod tests {
     fn every_screen_can_be_left_out_but_the_first() {
         for screen in Screen::ALL {
             let there = of(screen).is_some();
-            // The page of the antenna belongs to the first.
-            let stays = matches!(screen, Screen::Receive | Screen::Rotator);
+            // The pages of the antenna and of the scan belong to the first.
+            let stays = home(screen) == Screen::Receive;
             assert_eq!(there, !stays, "{screen:?}");
         }
     }

@@ -48,7 +48,7 @@ impl Station {
                     .child(div().flex_1())
                     .child(search),
                 false => {
-                    self.head(Some("Awards"), cx)
+                    self.shared_head("Awards", super::set_up::AWARDS, cx)
                         .children(roomy.then(|| dim(log_words(self)).min_w_0().truncate()))
                         .child(div().flex_1())
                         .child(search)

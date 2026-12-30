@@ -14,7 +14,7 @@ impl Station {
     pub(super) fn weather_page(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let shown = self.shown_weather();
         let head = self
-            .head(Some("Weather"), cx)
+            .shared_head("Pictures", super::set_up::PICTURES, cx)
             .child(self.radio_button(cx))
             .child(
                 row()

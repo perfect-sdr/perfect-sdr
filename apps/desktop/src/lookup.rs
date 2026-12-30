@@ -293,6 +293,11 @@ impl Station {
         }
     }
 
+    /// Whether a callbook besides the own logbook is switched on.
+    pub fn has_callbook(&self) -> bool {
+        self.sources().iter().any(|s| *s != Source::Logbook)
+    }
+
     fn set_sources(&mut self, all: &[Source]) {
         let names: Vec<_> = all.iter().map(|s| s.label()).collect();
         let text = match names.is_empty() {

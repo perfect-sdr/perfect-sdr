@@ -26,8 +26,7 @@ impl Station {
         let upright = self.is_upright();
         let call = self.text("Callsign").trim().to_uppercase();
         let head = self
-            .head(Some("Logbook"), cx)
-            .children(self.log_parts(self.window.0 >= wide(1250.0), cx))
+            .page_head("\u{2039} Logbook", Screen::Logbook, "Online logs", cx)
             .child(dim(crate::words::raw(&call)))
             .child(div().flex_1())
             .child(

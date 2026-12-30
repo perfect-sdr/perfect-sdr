@@ -13,9 +13,6 @@ use crate::words::prelude::*;
 /// What stands in a fact that is fine, in every theme.
 pub const FINE: u32 = 0x7fd487;
 
-/// How wide the parts at the left are.
-pub const PARTS: f32 = 252.0;
-
 /// The facts on top, each with its name above it. The first one gets more room, it is mostly an address.
 pub fn facts(all: Vec<(&'static str, SharedString, Option<u32>)>) -> Div {
     let all = all

@@ -381,7 +381,7 @@ impl Station {
             }
         }));
         let head = self
-            .head(Some("SSTV"), cx)
+            .shared_head("Pictures", super::set_up::PICTURES, cx)
             .child(self.radio_button(cx))
             .child(div().flex_1())
             .child(self.view_button(cx))
@@ -594,7 +594,7 @@ impl Station {
             self.sheet_button(key, sheet, button, cx)
         };
         let head = self
-            .head(Some("Propagation"), cx)
+            .shared_head("Digital", super::set_up::DIGITAL, cx)
             .child(self.view_segments(cx))
             .child(div().flex_1())
             .child(

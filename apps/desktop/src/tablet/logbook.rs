@@ -17,7 +17,6 @@ use crate::phone::log::{OF_ME, joined};
 use crate::reader::Rows;
 use crate::records::{Contact, FileWish, plural};
 use crate::screen::mhz;
-use crate::turn_to::may_shrink;
 use crate::windows::{Inside, Module};
 use crate::words::prelude::*;
 use crate::words::raw;
@@ -57,12 +56,13 @@ impl Station {
         }
         let upright = self.is_upright();
         let head = self.log_head(cx);
-        let tools = self.log_toolbar(cx);
         let quick = (!writing).then(|| self.quick_card(cx));
         let table = self.log_table(cx);
         // Below the table there is room for more on a wide screen.
         let below = desk() || upright;
-        let details = !writing && self.is_on(crate::log_table::DETAILS);
+        // Nothing is chosen while there is nothing.
+        let details =
+            !writing && self.is_on(crate::log_table::DETAILS) && !self.contacts.is_empty();
         let mut body = div()
             .flex()
             .flex_1()
@@ -83,7 +83,7 @@ impl Station {
                 .child(table)
                 .children(details.then(|| self.detail_card(cx))),
         };
-        let mut page = vec![head.into_any_element(), tools.into_any_element()];
+        let mut page = vec![head.into_any_element()];
         page.extend(quick.map(IntoElement::into_any_element));
         page.push(body.into_any_element());
         let spots = self.spots_below(crate::cluster::list::BELOW_LOG, cx);
@@ -99,9 +99,7 @@ impl Station {
     /// The callbooks and the country file, in place of the contacts.
     fn callbook_page(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         use crate::log_parts::CALLBOOK;
-        let head = self
-            .head(Some("Logbook"), cx)
-            .children(self.log_parts(self.window.0 >= wide(1000.0), cx));
+        let head = self.page_head("\u{2039} Logbook", Screen::Logbook, CALLBOOK, cx);
         let page = crate::lookup::PAGE;
         let items = crate::dialogs::items(page, self.way(page));
         let subjects = crate::set_up::subjects("Callbooks", items);
@@ -175,185 +173,33 @@ impl Station {
         Some(column().gap(px(tight(8.0))).child(card).child(words))
     }
 
-    /// What is shown, and how: the search, the view, the columns.
+    /// The search and the filter, and one menu for everything else.
     fn log_head(&self, cx: &mut Context<Self>) -> Div {
-        let room = self.window.0;
-        let close = room < wide(900.0);
-        let search = self.log_search(close, cx);
+        let close = self.window.0 < wide(900.0);
+        let search = self.log_search(true, cx);
         let sheet = self.tablet.sheet;
-        let view = self
-            .log_view()
-            .map_or(crate::log_table::EVERY.to_string(), |v| v.name);
-        let layout = self.log_layout().name;
         let filters = self.log_filters_on();
-        let label = |name: &str, chosen: &str| match close {
-            true => format!("{} {DOWN}", crate::words::t(chosen)),
-            false => format!(
-                "{}: {} {DOWN}",
-                crate::words::t(name),
-                crate::words::t(chosen)
-            ),
-        };
         let filter = match filters {
             0 => format!("{} {DOWN}", crate::words::t("Filter")),
             n => format!("{} ({n}) {DOWN}", crate::words::t("Filter")),
         };
-        let mut open = |key: &'static str, label: String, which: Sheet, lit: bool| {
-            let button = pill(key, label, lit || sheet == Some(which));
-            self.sheet_button(key, which, button.when(close, |d| d.px(px(10.0))), cx)
-        };
-        let choices = [
-            open(
-                "log view",
-                label("View", &view),
-                Sheet::LogView,
-                self.log_view().is_some(),
-            ),
-            open(
-                "log layout",
-                label("Columns", &layout),
-                Sheet::LogLayout,
-                false,
-            ),
-            open("filter", filter, Sheet::Filter, filters > 0),
-        ];
+        let lit = filters > 0 || sheet == Some(Sheet::Filter);
+        let button = pill("filter", filter, lit).when(close, |d| d.px(px(10.0)));
         self.head(Some("Logbook"), cx)
-            .children(self.log_parts(room >= wide(1700.0), cx))
             .child(search)
-            .children(choices)
+            .child(self.sheet_button("filter", Sheet::Filter, button, cx))
             .children(self.book_label().map(|label| {
                 pill("open logbook", label, true)
                     .on_click(Self::act(cx, |s| s.open_log_tab("Logbooks")))
             }))
             .children(self.own_pill(cx).filter(|_| !close))
             .child(div().flex_1())
-            .children(self.rotator_button(cx).map(may_shrink))
-            .children(self.below_button(crate::cluster::list::BELOW_LOG, cx))
-            .children((!close).then(|| {
-                pill("map", "Map", false).on_click(Self::act(cx, |s| {
-                    s.tablet.contact_map = true;
-                    s.editing = None;
-                }))
-            }))
             .child(self.sheet_button(
                 "log more",
                 Sheet::LogMore,
                 round("log more", "more", sheet == Some(Sheet::LogMore)),
                 cx,
             ))
-    }
-
-    /// Everything one does in the logbook, one press away.
-    fn log_toolbar(&self, cx: &mut Context<Self>) -> Stateful<Div> {
-        type Deed = fn(&mut Station, &mut Context<Station>);
-        const GAP: (&str, &str, &str, Deed) = ("", "", "", |_, _| {});
-        let undo = self.log.can_undo().is_some();
-        let deeds: [(&'static str, &'static str, &'static str, Deed); 21] = [
-            ("add contact", "plus", "New contact", |s, _| {
-                s.clear_form();
-                s.tablet.writing = true;
-                s.edit("Call");
-            }),
-            ("change contact", "edit", "Change", |s, _| {
-                s.change_contact();
-                s.tablet.writing = s.changing.is_some();
-            }),
-            ("delete contacts", "trash", "Delete", |s, _| {
-                s.ask_delete_chosen()
-            }),
-            ("undo", "back", "Undo", |s, _| {
-                let result = s.undo_many();
-                s.tell(result);
-            }),
-            GAP,
-            ("import", "in", "Import", |s, _| {
-                s.file_wish = Some(FileWish::Import)
-            }),
-            ("export", "out", "Export", |s, _| s.open_log_tab("Files")),
-            GAP,
-            ("choose", "check", "Choose several", |s, _| {
-                s.toggle_choosing()
-            }),
-            ("many", "copy", "Change several", |s, _| {
-                s.open_log_tab("Change several")
-            }),
-            ("look up", "zoom", "Look up", |s, _| s.look_up_chosen()),
-            GAP,
-            ("send online", "cloud", "Send online", |s, _| {
-                s.send_chosen()
-            }),
-            ("fetch online", "down", "Fetch confirmations", |s, _| {
-                s.fetch_everywhere()
-            }),
-            GAP,
-            ("statistics", "stats", "Statistics", |s, _| {
-                s.open_log_tab("Statistics")
-            }),
-            ("cards", "qsl", "Cards", |s, _| {
-                s.open_log_tab("Cards and labels")
-            }),
-            ("contest", "clock", "Contest", |s, _| {
-                s.open_log_tab("Contest log")
-            }),
-            GAP,
-            ("new contacts", "dsp", "New contacts", |s, _| {
-                s.open_log_tab("New contacts")
-            }),
-            ("details", "stack", "Details", |s, _| {
-                s.toggle(crate::log_table::DETAILS)
-            }),
-        ];
-        let choosing = self.log.choosing || !self.log.chosen.is_empty();
-        let buttons =
-            deeds
-                .into_iter()
-                .filter(|d| undo || d.0 != "undo")
-                .map(|(id, picture, name, run)| {
-                    if id.is_empty() {
-                        let gap = div()
-                            .flex_none()
-                            .w(px(1.0))
-                            .h(px(tight(24.0)))
-                            .bg(rgb(hue().line));
-                        return gap.into_any_element();
-                    }
-                    let on = match id {
-                        "choose" => choosing,
-                        "details" => self.is_on(crate::log_table::DETAILS),
-                        _ => false,
-                    };
-                    let color = if on { hue().selected_text } else { hue().text };
-                    chip(id, "", on)
-                        .flex_none()
-                        .gap(px(tight(6.0)))
-                        .px(px(sized(10.0, 7.0)))
-                        .when(desk(), |d| d.text_size(px(small())))
-                        .when(!on, |d| {
-                            d.bg(rgb(hue().background))
-                                .hover(|d| d.bg(rgb(hue().button)))
-                        })
-                        .child(icon(picture, wide(17.0), color))
-                        .child(div().child(name))
-                        .on_click(cx.listener(move |this, _: &gpui::ClickEvent, _, cx| {
-                            this.popup = None;
-                            run(this, cx);
-                            cx.notify();
-                        }))
-                        .into_any_element()
-                });
-        row()
-            .id("log tools")
-            .flex_none()
-            .w_full()
-            .px(px(tight(12.0)))
-            .pb(px(tight(8.0)))
-            .gap(px(sized(4.0, 1.0)))
-            // With a mouse one does not look for what is further to the side.
-            .map(|d| match desk() {
-                true => d.flex_wrap(),
-                false => d.overflow_x_scroll(),
-            })
-            .children(buttons.collect::<Vec<_>>())
     }
 
     // The table
@@ -363,7 +209,9 @@ impl Station {
         let none = self.none_as();
         let wrong = self.search_problem();
         let empty = match (self.contacts.len(), rows.len()) {
-            (0, _) => Some(EMPTY),
+            // The long sentences are for those who ask for explanations.
+            (0, _) if self.config.help => Some(EMPTY),
+            (0, _) => Some("No contacts yet"),
             (_, 0) if none.is_some() => none.as_deref(),
             (_, 0) if self.tablet.writing && self.text("Search").trim().is_empty() => {
                 Some("No earlier contact with this callsign.")
@@ -456,7 +304,7 @@ impl Station {
         column()
             .gap(px(tight(12.0)))
             .child(row().gap(px(tight(8.0))).children(steps))
-            .child(dim(words))
+            .children(self.config.help.then(|| dim(words)))
     }
 
     fn table_head(&self, columns: &[(String, f32)], choosing: bool, cx: &mut Context<Self>) -> Div {
@@ -1200,7 +1048,56 @@ impl Station {
             }))
     }
 
+    /// A line of the menu that shows other lines in its place.
+    fn log_turn(&self, name: &'static str, all: bool, cx: &mut Context<Self>) -> Stateful<Div> {
+        line()
+            .id(name)
+            .min_h(px(sized(46.0, 32.0)))
+            .py(px(0.0))
+            .cursor_pointer()
+            .child(icon(
+                if all { "more" } else { "back" },
+                wide(18.0),
+                hue().text,
+            ))
+            .child(div().min_w_0().truncate().child(name))
+            .on_click(cx.listener(move |this, _: &gpui::ClickEvent, _, cx| {
+                cx.stop_propagation();
+                this.tablet.log_all = all;
+                cx.notify();
+            }))
+    }
+
+    /// The menu of the logbook: its pages first, everything else one step further.
     pub(super) fn log_sheet(&self, cx: &mut Context<Self>) -> Div {
+        use crate::log_parts::Part;
+        if self.tablet.log_all {
+            return self.log_sheet_all(cx);
+        }
+        let pages = [
+            self.log_deed("stats", "Statistics", cx, |s, _| {
+                s.open_log_tab("Statistics")
+            }),
+            self.log_deed(Part::Online.picture(), Part::Online.label(), cx, |s, _| {
+                s.choose_log_part(Part::Online)
+            }),
+            self.log_deed(
+                Part::Callbook.picture(),
+                Part::Callbook.short(),
+                cx,
+                |s, _| s.choose_log_part(Part::Callbook),
+            ),
+            self.log_deed("edit", "Card designs", cx, |s, _| s.show(Screen::Cards)),
+            self.log_deed("in", "Files", cx, |s, _| s.open_log_tab("Files")),
+            self.log_deed("clock", "Contest", cx, |s, _| s.open_log_tab("Contest log")),
+        ];
+        column()
+            .children(pages)
+            .child(self.log_turn("More", true, cx))
+    }
+
+    /// Everything else that one does in the logbook.
+    fn log_sheet_all(&self, cx: &mut Context<Self>) -> Div {
         let export = match self.only_logged_as() {
             Some(call) => format!("Export ADIF file of {call}"),
             None => "Export ADIF file".into(),
@@ -1211,7 +1108,60 @@ impl Station {
             self.contacts_shown().len(),
             self.contacts.len()
         );
-        let deeds = [
+        let choosing = self.log.choosing || !self.log.chosen.is_empty();
+        let tick = |on: bool, picture: &'static str| if on { "check" } else { picture };
+        let details = self.is_on(crate::log_table::DETAILS);
+        let mut deeds = vec![
+            self.log_deed("plus", "New contact", cx, |s, _| {
+                s.clear_form();
+                s.tablet.writing = true;
+                s.edit("Call");
+            }),
+            self.log_deed("edit", "Change", cx, |s, _| {
+                s.change_contact();
+                s.tablet.writing = s.changing.is_some();
+            }),
+            self.log_deed("trash", "Delete", cx, |s, _| s.ask_delete_chosen()),
+        ];
+        if self.log.can_undo().is_some() {
+            deeds.push(self.log_deed("back", "Undo", cx, |s, _| {
+                let result = s.undo_many();
+                s.tell(result);
+            }));
+        }
+        deeds.extend([
+            self.log_deed(tick(choosing, "check"), "Choose several", cx, |s, _| {
+                s.toggle_choosing()
+            }),
+            self.log_deed("copy", "Change several", cx, |s, _| {
+                s.open_log_tab("Change several")
+            }),
+        ]);
+        // What needs an account is only there once one is set up.
+        if self.has_callbook() {
+            deeds.push(self.log_deed("zoom", "Look up", cx, |s, _| s.look_up_chosen()));
+        }
+        if self.has_online_log() {
+            deeds.extend([
+                self.log_deed("cloud", "Send online", cx, |s, _| s.send_chosen()),
+                self.log_deed("down", "Fetch confirmations", cx, |s, _| {
+                    s.fetch_everywhere()
+                }),
+            ]);
+        }
+        deeds.extend([
+            self.log_deed("log", "View", cx, |s, _| {
+                s.tablet.sheet = Some(Sheet::LogView)
+            }),
+            self.log_deed("stack", "Columns", cx, |s, _| {
+                s.tablet.sheet = Some(Sheet::LogLayout)
+            }),
+            self.log_deed(tick(details, "stack"), "Details", cx, |s, _| {
+                s.toggle(crate::log_table::DETAILS)
+            }),
+            self.log_deed("dsp", "New contacts", cx, |s, _| {
+                s.open_log_tab("New contacts")
+            }),
             self.log_deed("in", "Import a logbook", cx, |s, _| {
                 s.file_wish = Some(FileWish::Import)
             }),
@@ -1222,15 +1172,8 @@ impl Station {
             self.log_deed("qsl", "Cards and labels", cx, |s, _| {
                 s.open_log_tab("Cards and labels")
             }),
-            self.log_deed("edit", "Card designs", cx, |s, _| s.show(Screen::Cards)),
             self.log_deed("cloud", sync, cx, |s, _| s.press_sync()),
             self.log_deed("data", "Back up the logbook", cx, |s, _| s.save_backup()),
-            self.log_deed("stats", "Statistics", cx, |s, _| {
-                s.open_log_tab("Statistics")
-            }),
-            self.log_deed("clock", "Contests", cx, |s, _| {
-                s.open_log_tab("Contest log")
-            }),
             self.log_deed("log", "Several logbooks", cx, |s, _| {
                 s.open_log_tab("Logbooks")
             }),
@@ -1240,19 +1183,23 @@ impl Station {
             self.log_deed("map", "Map of the contacts", cx, |s, _| {
                 s.tablet.contact_map = true
             }),
+            self.log_deed("tag", "DX spots below", cx, |s, _| {
+                s.toggle(crate::cluster::list::BELOW_LOG)
+            }),
             self.log_deed("own", "Selected contact in Google Earth", cx, |s, _| {
                 s.show_in_map_program()
             }),
             self.log_deed("out", "Export for Google Earth (KML)", cx, |s, _| {
                 s.save_files(crate::log_tools::Form::Kml)
             }),
-        ];
+        ]);
         let call = self.contacts.get(self.contact).map(|c| c.call.clone());
         let station = call.map(|c| {
             let words = format!("Add {c} as a station for satellites");
             self.log_deed("sat", words, cx, |s, _| s.add_station_of_contact())
         });
         column()
+            .child(self.log_turn("Back", false, cx))
             .child(column().children(deeds).children(station))
             .child(dim(count).text_size(px(small())))
     }

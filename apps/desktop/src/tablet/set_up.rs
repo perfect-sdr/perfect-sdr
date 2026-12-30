@@ -2,105 +2,73 @@
 
 //! How the page Set up of a screen looks on a computer and an iPad, see `crate::set_up`.
 
-use gpui::{AnyElement, Context, Div, SharedString, Stateful, div, px, rgb};
+use gpui::{AnyElement, Context, Div, Stateful, div, px, rgb};
 
 use super::*;
 use crate::dialogs::Item;
 use crate::set_up::{Content, Subject, TAB};
 use crate::words::prelude::*;
 
-/// One of the things a screen can show, for the row beside its name.
-pub struct Choice<T> {
-    pub value: T,
-    pub label: SharedString,
-    /// A few words below the name, shown where there is room.
-    pub about: SharedString,
-    pub mark: Mark,
-}
-
-pub enum Mark {
-    Picture(&'static str),
-    /// A lamp of this color, for something that is connected or not.
-    #[allow(dead_code, reason = "for radios and antennas, which have a lamp")]
-    Lamp(u32),
-}
-
 /// Width of the settings beside the list of subjects.
 const WIDE: f32 = 900.0;
 
+/// The screens behind one entry of the menu, and what they are called beside its name.
+pub const PICTURES: &[(Screen, &str)] = &[(Screen::Sstv, "SSTV"), (Screen::Weather, "Weather")];
+pub const DIGITAL: &[(Screen, &str)] = &[
+    (Screen::Digital, "Modes"),
+    (Screen::Propagation, "Propagation"),
+];
+pub const AWARDS: &[(Screen, &str)] = &[
+    (Screen::Awards, "My awards"),
+    (Screen::Guide, "Contact guide"),
+];
+
 impl Station {
-    /// What a screen can show, as large buttons beside its name: first choose what you want to do.
-    pub(super) fn large_choices<T: Copy + PartialEq + 'static>(
-        all: Vec<Choice<T>>,
-        chosen: Option<T>,
-        has_room: bool,
+    /// The head of a screen that shares its entry of the menu with others: the name of the entry, and its screens.
+    pub(super) fn shared_head(
+        &self,
+        title: &'static str,
+        screens: &'static [(Screen, &'static str)],
         cx: &mut Context<Self>,
-        choose: impl Fn(&mut Self, T) + Copy + 'static,
-    ) -> Vec<Stateful<Div>> {
-        let one = |choice: Choice<T>| {
-            let (value, on) = (choice.value, chosen == Some(choice.value));
-            let color = match on {
-                true => hue().selected_text,
-                false => hue().text_dim,
-            };
-            let about = (has_room && !choice.about.is_empty()).then(|| {
-                div()
-                    .text_size(px(small()))
-                    .line_height(px(wide(15.0)))
-                    .font_weight(gpui::FontWeight::NORMAL)
-                    .text_color(rgb(color))
-                    .child(choice.about)
-            });
-            let mark = match choice.mark {
-                Mark::Picture(picture) => icon(picture, wide(18.0), color).into_any_element(),
-                Mark::Lamp(color) => div()
-                    .flex_none()
-                    .size(px(9.0))
-                    .rounded_full()
-                    .bg(rgb(color))
-                    .into_any_element(),
-            };
-            chip(
-                SharedString::from(format!("choice {}", choice.label)),
-                "",
-                on,
-            )
-            .h(px(tight(44.0)))
-            .pl(px(tight(8.0)))
-            .gap(px(tight(8.0)))
-            .child(mark)
-            .child(
-                column()
-                    .child(
-                        div()
-                            .line_height(px(wide(18.0)))
-                            .child(choice.label.clone()),
-                    )
-                    .children(about),
-            )
-            .named(choice.label)
-            .pressed(on)
-            .on_click(Self::act(cx, move |s| choose(s, value)))
-        };
-        all.into_iter().map(one).collect()
+    ) -> Div {
+        let here = screens.iter().map(|s| s.0).find(|s| *s == self.screen);
+        let chosen = here.or(screens.first().map(|s| s.0));
+        let tabs =
+            Self::segments(
+                title,
+                screens.iter().copied(),
+                chosen,
+                cx,
+                |s, screen| match screen {
+                    Screen::Digital => s.show_last_digital(),
+                    screen => s.show(screen),
+                },
+            );
+        self.head(Some(title), cx).child(tabs.flex_none())
     }
 
-    /// The parts of the logbook, for the top of its screens.
-    pub(super) fn log_parts(&self, has_room: bool, cx: &mut Context<Self>) -> Vec<Stateful<Div>> {
-        use crate::log_parts::Part;
-        let all = Part::ALL.map(|part| Choice {
-            value: part,
-            label: part.label().into(),
-            about: part.about().into(),
-            mark: Mark::Picture(part.picture()),
-        });
-        Self::large_choices(
-            all.into(),
-            Some(self.logbook_part()),
-            has_room,
-            cx,
-            Self::choose_log_part,
-        )
+    /// The head of a page that was opened from a screen: the way back, then its name.
+    pub(super) fn page_head(
+        &self,
+        back: &'static str,
+        to: Screen,
+        title: &'static str,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let leave =
+            pill(("back", screen_number(title)), back, false).on_click(Self::act(cx, move |s| {
+                match to {
+                    Screen::Logbook => s.choose_log_part(crate::log_parts::Part::Contacts),
+                    to => s.show(to),
+                }
+            }));
+        let name = bold(title)
+            .flex_none()
+            .mr(px(tight(10.0)))
+            .text_size(px(letters(26.0)))
+            .line_height(px(wide(32.0)))
+            .text_color(rgb(hue().text_strong));
+        self.head(None, cx).child(leave.flex_none()).child(name)
     }
 
     /// The button at the upper right of a screen that opens its settings, and closes them again.
@@ -313,5 +281,7 @@ impl Station {
 
 /// A number for the name of a screen, so that the buttons of two screens are not called the same.
 fn screen_number(screen: &str) -> usize {
-    screen.bytes().fold(0, |sum, b| sum * 31 + b as usize)
+    screen.bytes().fold(0usize, |sum, b| {
+        sum.wrapping_mul(31).wrapping_add(b as usize)
+    })
 }

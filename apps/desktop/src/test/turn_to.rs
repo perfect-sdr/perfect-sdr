@@ -323,7 +323,8 @@ fn the_rotator_is_in_the_head_of_other_screens(cx: &mut TestAppContext) {
                 .any(|n| n.role == "Button" && n.name.starts_with("Antenna 100°"))
         };
         connect(&mut app);
-        for screen in ["Logbook", "DX spots"] {
+        // The logbook keeps its head for the contacts; the antenna is beside the waterfall.
+        for screen in ["DX spots"] {
             app.call("show", json!({"screen": screen, "window": "none"}));
             app.wait(0.1);
             assert!(there(&mut app), "{device:?}, {screen}");

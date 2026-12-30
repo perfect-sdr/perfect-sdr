@@ -181,10 +181,20 @@ impl Station {
                 .child(pill("live", "Live", MAIN).on_click(Self::act(cx, Self::go_live)))
             })
             .child(record.on_click(Self::act(cx, |s| s.toggle(RECORDINGS[0]))))
-            .child(sheet("saved", "Saved", Sheet::Saved, cx))
             .child(sheet("view", "View", Sheet::View, cx))
-            .child(sheet("more", "More", Sheet::More, cx))
-            .child(self.part_buttons(!small, cx))
+            .child(
+                self.sheet_button(
+                    "more",
+                    Sheet::More,
+                    round(
+                        "more",
+                        "more",
+                        matches!(open, Some(Sheet::More | Sheet::Rotator | Sheet::Saved)),
+                    )
+                    .named("More"),
+                    cx,
+                ),
+            )
     }
 
     /// Everything about the selected receiver. Below frequency, level and volume each value has a line.
@@ -570,6 +580,7 @@ impl Station {
         };
         column()
             .child(self.sheet_head("View", cx))
+            .child(column().children(self.beside_lines(cx)))
             .children(radio.map(|r| self.slide_row("Zoom", Slider::Zoom, khz(r.span), cx)))
             .child(self.slide_row("Floor", Slider::Floor, floor, cx))
             .child(self.slide_row(
@@ -625,7 +636,9 @@ impl Station {
                 .on_click(Self::act(cx, move |s| s.toggle(key)))
         };
         let history = entry("Last frequencies", "hist").child(dim(MORE));
+        let saved = entry("Saved frequencies", "mem").child(dim(MORE));
         let mut lines = vec![
+            saved.on_click(Self::act(cx, |s| s.tablet.open(Sheet::Saved))),
             deed("What is this signal?", "what", cx, |s| {
                 if s.has_receiver() {
                     s.identify()

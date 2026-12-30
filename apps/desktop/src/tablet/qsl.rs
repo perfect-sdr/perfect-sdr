@@ -28,7 +28,7 @@ impl Station {
     pub(super) fn qsl_page(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let starting = self.cards.starting;
         let head = self
-            .head(Some("QSL cards"), cx)
+            .page_head("\u{2039} Logbook", Screen::Logbook, "Card designs", cx)
             .child(div().flex_1())
             .child(match starting {
                 true => pill("cancel", "Cancel", false)

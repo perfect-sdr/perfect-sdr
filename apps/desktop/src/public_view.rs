@@ -283,6 +283,10 @@ impl Station {
         let parts = shown.map(|part| {
             let on = !phone() && part == chosen;
             let about = raw(self.part_words(part, told, moving));
+            if !phone() {
+                return crate::tablet::chip(("page part", part as usize), part.title(), on)
+                    .on_click(Self::act(cx, move |s| s.show_page_part(part)));
+            }
             part_line(
                 ("page part", part as usize),
                 part.picture(),

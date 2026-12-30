@@ -5,7 +5,6 @@
 use gpui::{AnyElement, Context};
 
 use super::RAIL;
-use crate::contact_guide::TITLE;
 use crate::station::*;
 use crate::windows::Module;
 use crate::words::prelude::*;
@@ -13,7 +12,7 @@ use crate::words::prelude::*;
 impl Station {
     pub(super) fn contact_guide_page(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let head = self
-            .head(Some(TITLE), cx)
+            .shared_head("Awards", super::set_up::AWARDS, cx)
             .child(gpui::div().flex_1())
             .children(self.out_button(Module::Guide, cx));
         let body = match self.is_out(Module::Guide) {

@@ -1818,6 +1818,11 @@ impl Station {
         });
     }
 
+    /// Whether any online log is set up.
+    pub fn has_online_log(&self) -> bool {
+        !self.online.all.is_empty()
+    }
+
     /// Sends the contacts that are chosen in the logbook to every service that is set up.
     pub fn send_chosen(&mut self) {
         let ids = self.chosen_contacts();

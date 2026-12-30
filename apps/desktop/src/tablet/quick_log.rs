@@ -729,6 +729,9 @@ impl Station {
             }
         }
         if self.text(LINE).trim().is_empty() {
+            if !self.config.help {
+                return Vec::new();
+            }
             let hint = "Callsign, report sent, report received, name. Then Enter. Such as: Q1ABC 57 59 Maria";
             return vec![dim(hint).into_any_element()];
         }

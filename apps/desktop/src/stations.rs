@@ -44,6 +44,7 @@ impl Station {
         self.tablet.sheet = None;
         self.show(Screen::Stations);
         self.manage.adds = false;
+        self.tablet.station_new = false;
         self.choose_first_station();
     }
 
@@ -58,7 +59,8 @@ impl Station {
             return;
         }
         self.manage.open = None;
-        if let Some(first) = known.iter().find(|k| k.is_saved) {
+        // Only a phone enters the first one by itself; elsewhere all stations are shown as cards first.
+        if let Some(first) = known.iter().find(|k| k.is_saved && self.phone.on) {
             self.open_station(&first.address);
         } else if let Some(first) = known.first() {
             if self.text(ADDRESS).is_empty() {
@@ -74,6 +76,7 @@ impl Station {
         self.show(Screen::Stations);
         self.manage.open = None;
         self.manage.adds = true;
+        self.tablet.station_new = true;
         self.choose_remote(address);
         if address.is_empty() {
             // The questions of the guide come first.
@@ -112,31 +115,40 @@ impl Station {
         all.filter(|k| k.is_found && !used(&k.address)).collect()
     }
 
-    fn station_tile(&self, i: usize, known: Known, cx: &mut Context<Self>) -> AnyElement {
-        let Known {
-            name,
-            address,
-            is_saved,
-            ..
-        } = known;
-        let name = match self.places().into_iter().find(|p| p.0 == address) {
+    /// What a station shows of itself: its name, its radios, and its state with the color of it.
+    pub fn station_told(&self, known: &Known) -> (String, String, u32, String) {
+        let address = &known.address;
+        let name = match self.places().into_iter().find(|p| p.0 == *address) {
             Some((_, told)) => told,
-            None => name,
+            None => known.name.clone(),
         };
-        let shown = address.trim_start_matches("station://").to_string();
-        let radios = self.radios_of(&address);
+        let radios = self.radios_of(address);
         let radios: Vec<String> = radios.iter().map(|r| told_radio(r).0).collect();
-        let is_open = match is_saved {
-            true => self.manage.open.as_ref() == Some(&address),
-            false => self.manage.open.is_none() && self.text(ADDRESS) == address,
-        };
-        let radio = self.device_at(&address).and_then(|d| self.radio(d));
+        let radio = self.device_at(address).and_then(|d| self.radio(d));
         let (color, state) = match radio {
             Some(radio) if let Some(problem) = radio.problem() => (hue().transmit_text, problem),
             Some(radio) if radio.is_connected() => (radio.color(), "Connected"),
             Some(_) => (hue().text_faint, "Connecting"),
-            None if is_saved => (hue().text_faint, "Not connected"),
+            None if known.is_saved => (hue().text_faint, "Not connected"),
             None => (hue().mark, "New, needs its password"),
+        };
+        (name, radios.join(", "), color, state.to_string())
+    }
+
+    /// The facts of a station stand only on its first page; the public page always shows its own.
+    pub fn shows_station_facts(&self) -> bool {
+        self.shows_page() || self.manage.part == Part::Overview
+    }
+
+    fn station_tile(&self, i: usize, known: Known, cx: &mut Context<Self>) -> AnyElement {
+        let (name, radios, color, state) = self.station_told(&known);
+        let Known {
+            address, is_saved, ..
+        } = known;
+        let shown = address.trim_start_matches("station://").to_string();
+        let is_open = match is_saved {
+            true => self.manage.open.as_ref() == Some(&address),
+            false => self.manage.open.is_none() && self.text(ADDRESS) == address,
         };
         row()
             .id(("station tile", i))
@@ -156,10 +168,7 @@ impl Station {
                     .flex_1()
                     .min_w_0()
                     .child(two_lines(raw(&name), shown))
-                    .children(
-                        (!radios.is_empty())
-                            .then(|| dim(raw(radios.join(", "))).text_size(px(small()))),
-                    )
+                    .children((!radios.is_empty()).then(|| dim(raw(radios)).text_size(px(small()))))
                     .child(dim(state).text_size(px(small()))),
             )
             .pressed(is_open)
@@ -243,7 +252,10 @@ impl Station {
             (true, true) => self.manage.inside = false,
             (true, false) => self.manage.part = Part::Overview,
             (false, true) if self.manage.inside => self.manage.inside = false,
-            (false, _) => self.show_new_station(""),
+            (false, _) => {
+                self.show_new_station("");
+                self.tablet.station_new = false;
+            }
         }
     }
 

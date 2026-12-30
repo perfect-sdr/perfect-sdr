@@ -142,6 +142,13 @@ impl Station {
     /// Opens the screen with a station, the one that was open last or the first one.
     pub fn show_manage(&mut self) {
         self.show_stations();
+        // Whoever asks for the station itself gets the first one, past the cards of all of them.
+        if self.manage.open.is_none() {
+            let known = self.known_stations();
+            if let Some(first) = known.iter().find(|k| k.is_saved) {
+                self.open_station(&first.address);
+            }
+        }
         if self.manage.open.is_none() {
             self.say("Add a remote station first");
         }
@@ -546,6 +553,10 @@ impl Station {
             .map(|(part, label)| {
                 let on = !phone() && part == chosen;
                 let about = raw(self.station_part_words(part, told));
+                if !phone() {
+                    return crate::tablet::chip(("station part", part as usize), label, on)
+                        .on_click(Self::act(cx, move |s| s.show_station_part(part)));
+                }
                 part_line(
                     ("station part", part as usize),
                     part.picture(),
@@ -556,19 +567,20 @@ impl Station {
                 .on_click(Self::act(cx, move |s| s.show_station_part(part)))
             })
             .collect();
-        parts.push(
-            part_line(
+        let recordings = match phone() {
+            true => part_line(
                 "recordings there",
                 "folder",
                 "Recordings",
                 "What it has recorded, and what it will",
                 false,
-            )
-            .on_click(Self::act(cx, |s| {
-                s.choose_station_place(s.manage.open.clone());
-                s.show_recordings();
-            })),
-        );
+            ),
+            false => crate::tablet::chip("recordings there", "Recordings", false),
+        };
+        parts.push(recordings.on_click(Self::act(cx, |s| {
+            s.choose_station_place(s.manage.open.clone());
+            s.show_recordings();
+        })));
         let mut deeds = Vec::new();
         if told.is_some_and(|t| t["restarts"] == true) && problem.is_none() {
             deeds.push(
@@ -668,7 +680,7 @@ impl Station {
             }
         }
         Managed {
-            back: "Stations".into(),
+            back: "\u{2039} My stations".into(),
             title: raw(self.open_station_name()),
             deeds,
             facts: facts(all),

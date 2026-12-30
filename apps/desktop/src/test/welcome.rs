@@ -66,14 +66,7 @@ fn a_new_user_is_led_through(cx: &mut TestAppContext) {
     assert_eq!(app.look(|s| s.welcome.step()), None);
     assert_eq!(
         in_menu(&mut app),
-        [
-            "Scan",
-            "SSTV",
-            "Digital",
-            "Propagation",
-            "Recordings",
-            "Stations"
-        ]
+        ["Pictures", "Digital", "Recordings", "My stations"]
     );
 }
 
@@ -126,7 +119,7 @@ fn groups_and_modules_decide_what_is_in_the_menu(cx: &mut TestAppContext) {
     assert_eq!(state["groups"].as_array().unwrap().len(), GROUPS.len());
     let there = in_menu(&mut app);
     assert!(!there.contains(&"DX spots".to_string()) && !there.contains(&"QSL cards".to_string()));
-    assert_eq!(there.len(), MODULES.len() - 6, "{there:?}");
+    assert_eq!(there.len(), MODULES.len() - 4, "{there:?}");
     // The parts beside the waterfall go with their modules.
     app.call("setup", json!({"groups": "Just listen"}));
     assert!(app.look(|s| !s.is_on(beside::LOG) && !s.is_on(beside::SEND)));

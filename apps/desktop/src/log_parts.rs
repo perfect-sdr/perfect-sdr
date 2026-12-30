@@ -53,11 +53,6 @@ impl Part {
     }
 }
 
-/// Whether this is one of the screens of the logbook.
-pub fn is_logbook(screen: Screen) -> bool {
-    matches!(screen, Screen::Logbook | Screen::Online)
-}
-
 impl Station {
     pub fn logbook_part(&self) -> Part {
         match self.screen {

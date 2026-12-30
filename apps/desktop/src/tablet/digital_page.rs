@@ -23,7 +23,7 @@ impl Station {
         let room = self.window.0 - RAIL;
         let has_words = room > wide(WORDS);
         let head = self
-            .head(Some("Digital"), cx)
+            .shared_head("Digital", super::set_up::DIGITAL, cx)
             .children(self.job_tiles(has_words, cx))
             .child(div().flex_1())
             .child(self.radio_button(cx).min_w_0().flex_shrink(1.0))

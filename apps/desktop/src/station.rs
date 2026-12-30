@@ -2609,6 +2609,8 @@ impl Station {
         let screen = if sends { Screen::Receive } else { screen };
         if self.screen != screen {
             self.digital.page = Default::default();
+            // A radio that is switched on is entered at once; otherwise all radios are shown first.
+            self.tablet.rig_open = screen == Screen::Rig && self.is_on(crate::transceiver::SWITCH);
         }
         self.screen = screen;
         // Whoever opens a screen wants what is done there, and no settings.

@@ -71,8 +71,7 @@ use gpui::{
 use crate::borders::Part;
 use crate::digital::jobs;
 use crate::icons::picture_name;
-use crate::log_parts::is_logbook;
-use crate::modules::MODULES;
+use crate::modules::{MODULES, home};
 use crate::phone::globe::Globe;
 use crate::phone::is_phone;
 use crate::reader;
@@ -156,6 +155,12 @@ pub struct Tablet {
     pub wanted: Option<Sheet>,
     /// The map of the contacts fills the screen.
     pub contact_map: bool,
+    /// The menu of the logbook shows everything, not only its pages.
+    pub log_all: bool,
+    /// The guide for a new station is open, in place of the cards of all stations.
+    pub station_new: bool,
+    /// One transceiver is open; otherwise the Transceiver screen shows all of them.
+    pub rig_open: bool,
     /// The value of the receiver that is being changed, on a computer.
     line: Option<&'static str>,
     /// The map is shown above the signal of the satellite, on a computer.
@@ -754,12 +759,11 @@ impl Station {
         let shown = MODULES.iter().filter(|m| match m.screen {
             Some(Screen::Transmit) if !sends => false,
             Some(Screen::Digital) => {
-                self.is_on(m.switch) || page.is_none() && jobs::is_digital(self.screen)
+                self.is_on(m.switch)
+                    || page.is_none()
+                        && (jobs::is_digital(self.screen) || home(self.screen) == Screen::Digital)
             }
-            Some(Screen::Logbook) => {
-                self.is_on(m.switch) || page.is_none() && is_logbook(self.screen)
-            }
-            Some(screen) => self.is_on(m.switch) || page.is_none() && self.screen == screen,
+            Some(screen) => self.is_on(m.switch) || page.is_none() && home(self.screen) == screen,
             None => self.is_on(m.switch) || page == Some(Page::Recordings),
         });
         let screens: Vec<_> = std::iter::once(("Listen", "listen", Some(Screen::Receive)))
@@ -805,12 +809,11 @@ impl Station {
         };
         let screens = screens.into_iter().map(|(label, picture, screen)| {
             let on = match screen {
-                Some(Screen::Digital) => page.is_none() && jobs::is_digital(self.screen),
-                Some(Screen::Logbook) => page.is_none() && is_logbook(self.screen),
-                Some(Screen::Receive) => {
-                    page.is_none() && matches!(self.screen, Screen::Receive | Screen::Rotator)
+                Some(Screen::Digital) => {
+                    page.is_none()
+                        && (jobs::is_digital(self.screen) || home(self.screen) == Screen::Digital)
                 }
-                Some(screen) => page.is_none() && self.screen == screen,
+                Some(screen) => page.is_none() && home(self.screen) == screen,
                 None => page == Some(Page::Recordings),
             };
             entry(label, picture, on).on_click(Self::act(cx, move |s| match screen {
@@ -1004,7 +1007,7 @@ impl Station {
                     "Rotator" | "Antenna" => "Rotator tab",
                     "Calendar" => "Calendar tab",
                     crate::contact_guide::TITLE => "Contact guide tab",
-                    "Stations" => crate::manage::PAGE,
+                    "My stations" => crate::manage::PAGE,
                     _ => return None,
                 };
                 self.info(help, cx)
@@ -1277,7 +1280,10 @@ impl Station {
         let (stands, width, content) = match sheet {
             Sheet::Radios => (radios, 640.0, self.radios_sheet(cx)),
             Sheet::HandheldModels => (Stands::Middle, 780.0, self.handheld_models_sheet(cx)),
-            Sheet::Saved => (Stands::BelowRight("saved"), 420.0, self.saved_sheet(cx)),
+            Sheet::Saved => {
+                let opener = if desk() { "more" } else { "saved" };
+                (Stands::BelowRight(opener), 420.0, self.saved_sheet(cx))
+            }
             Sheet::View if self.screen != Screen::Receive => {
                 (Stands::BelowRight("view"), 380.0, self.view_other(cx))
             }
@@ -1322,9 +1328,13 @@ impl Station {
             }
             Sheet::Orbits => (Stands::BelowRight("orbits"), 380.0, self.orbits_sheet(cx)),
             Sheet::LogMore => (Stands::BelowRight("log more"), 330.0, self.log_sheet(cx)),
-            Sheet::LogView => (Stands::Below("log view"), 300.0, self.log_view_sheet(cx)),
+            Sheet::LogView => (
+                Stands::BelowRight("log more"),
+                300.0,
+                self.log_view_sheet(cx),
+            ),
             Sheet::LogLayout => (
-                Stands::Below("log layout"),
+                Stands::BelowRight("log more"),
                 260.0,
                 self.log_layout_sheet(cx),
             ),

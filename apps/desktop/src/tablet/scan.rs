@@ -23,7 +23,7 @@ impl Station {
         let words = self.is_scanning().then(|| self.scan_words());
         let color = self.current().map_or(hue().text, Radio::color);
         let head = self
-            .head(Some("Scan"), cx)
+            .page_head("\u{2039} Listen", Screen::Receive, "Scan", cx)
             .child(self.radio_button(cx))
             .child(
                 div()

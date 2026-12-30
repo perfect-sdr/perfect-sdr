@@ -140,6 +140,50 @@ impl Station {
         }
     }
 
+    /// The parts as lines of the View menu, those that are open with a tick, and the scan below them.
+    pub(super) fn beside_lines(&self, cx: &mut Context<Self>) -> Vec<Stateful<Div>> {
+        let parts = [
+            ("Receiver", "dsp", RECEIVER, self.has_receiver_part()),
+            ("Transmit", "tx", SEND, self.has_beside(SEND)),
+            ("Log", "log", LOG, self.has_beside(LOG)),
+            ("Antenna", "dish", ANTENNA, self.has_beside(ANTENNA)),
+            self.below_waterfall(),
+        ];
+        // Those whose module was left out are only there while they are open.
+        let parts = parts.into_iter().filter(|(_, _, name, on)| match *name {
+            _ if *on => true,
+            SEND => self.has_module(Screen::Transmit),
+            LOG => self.has_module(Screen::Logbook),
+            BELOW_LISTEN => self.has_module(Screen::Spots),
+            _ => true,
+        });
+        let part = |label: &'static str, picture: &'static str, on: bool| {
+            line()
+                .id(SharedString::from(format!("part {label}")))
+                .named(label)
+                .pressed(on)
+                .min_h(px(sized(46.0, 32.0)))
+                .py(px(0.0))
+                .cursor_pointer()
+                .child(icon(
+                    if on { "check" } else { picture },
+                    wide(18.0),
+                    hue().text,
+                ))
+                .child(div().flex_1().child(label))
+        };
+        let mut lines: Vec<_> = parts
+            .map(|(label, picture, name, on)| {
+                part(label, picture, on).on_click(Self::act(cx, move |s| s.switch_beside(name)))
+            })
+            .collect();
+        lines.push(part("Scan", "spec", false).on_click(Self::act(cx, |s| {
+            s.tablet.sheet = None;
+            s.show(Screen::Scan)
+        })));
+        lines
+    }
+
     /// The buttons that open and close the parts, in the order in which these stand.
     pub(super) fn part_buttons(&self, words: bool, cx: &mut Context<Self>) -> Div {
         let testing = self.is_testing();

@@ -76,6 +76,7 @@ impl Station {
     /// Shows everything about the transceiver, wherever this device has it.
     pub fn open_transceiver(&mut self) {
         self.show(Screen::Rig);
+        self.tablet.rig_open = true;
         self.set_option(PAGE, PAGES[0]);
     }
 
