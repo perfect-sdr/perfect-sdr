@@ -863,6 +863,13 @@ impl Station {
                     .moved
                     .is_none_or(|t| self.ticks > t + PATIENCE)
                 && !self.is_on("Center lock")
+                // A radio that receives only a few kHz cannot hold the beacon and the receiver at once. Asking it
+                // again and again only breaks up the sound.
+                && self
+                    .receivers
+                    .iter()
+                    .filter(|rx| rx.device == device)
+                    .all(|rx| (rx.received() - beacon - BAND_BESIDE_BEACON).abs() < radio.rate() * 0.47)
             {
                 engine.set_center(beacon + BAND_BESIDE_BEACON);
                 far = Some(self.ticks);
