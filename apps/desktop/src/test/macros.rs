@@ -3,6 +3,8 @@
 //! Macros: what is filled in and done, their options and sets, the window for them, their files, and what other programs
 //! can do with them.
 
+use std::time::{Duration, Instant};
+
 use gpui::TestAppContext;
 use perfect_sdr_engine::pluto::made_up::{MadeUp, Setup};
 use serde_json::{Value, json};
@@ -256,6 +258,13 @@ fn who_stops_it_stops_what_follows_too(cx: &mut TestAppContext) {
     app.until("it does not stop", is_over);
     app.wait(0.5);
     assert_eq!(app.look(|s| s.contacts.len()), 0);
+    // The transmitter takes a moment to end what it was sending, and nothing new begins until then.
+    let limit = Instant::now() + Duration::from_secs(60);
+    while app.look(|s| s.is_testing()) {
+        assert!(Instant::now() < limit, "the transmitter does not end");
+        std::thread::sleep(Duration::from_millis(10));
+        app.wait(0.1);
+    }
     // It also ends what is behind the word.
     save(&mut app, "Short", "E {stop} never", json!({}));
     let state = press(&mut app, "Short");
