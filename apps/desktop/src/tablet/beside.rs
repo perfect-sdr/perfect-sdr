@@ -48,8 +48,9 @@ fn tile(name: &'static str, value: String) -> Div {
         .min_w_0()
         .px(px(tight(12.0)))
         .py(px(tight(6.0)))
-        .rounded(px(tight(9.0)))
-        .bg(rgb(hue().section))
+        .when(!desk(), |d| {
+            d.rounded(px(tight(9.0))).bg(rgb(hue().section))
+        })
         .child(
             dim(name)
                 .text_size(px(letters(12.0)))
@@ -59,6 +60,7 @@ fn tile(name: &'static str, value: String) -> Div {
             div()
                 .truncate()
                 .h(px(wide(20.0)))
+                .when(desk(), |d| d.font_weight(BOLD))
                 .text_color(rgb(hue().text_strong))
                 .child(value),
         )
@@ -314,7 +316,10 @@ impl Station {
             .min_h(px(if low { 0.0 } else { sized(350.0, 290.0) }))
             .child(head)
             .child(self.log_place(cx))
-            .child(self.quick_box("Callsign you hear", 23.0, cx).flex_none())
+            .child(
+                self.quick_box("Callsign you hear", sized(23.0, 20.0), cx)
+                    .flex_none(),
+            )
             .children(self.here_chip(cx))
             .children(self.log_understood(cx))
             .children(self.typed_turn_row(cx))
@@ -473,7 +478,10 @@ impl Station {
             value.filter(|v| !v.is_empty()).unwrap_or("\u{2013}".into())
         };
         let tiles = ["Sent", "Received", "Name"].map(|name| tile(name, shown(name)));
-        [known, row().flex_none().gap(px(6.0)).children(tiles)]
+        let summary = row().flex_none().gap(px(6.0)).when(desk(), |d| {
+            d.gap(px(0.0)).rounded(px(7.0)).bg(rgb(hue().section))
+        });
+        [known, summary.children(tiles)]
     }
 
     fn log_buttons(&self, cx: &mut Context<Self>) -> Div {
@@ -556,6 +564,9 @@ impl Station {
             .min_h_0()
             .overflow_hidden()
             .gap(px(4.0))
+            .when(desk(), |d| {
+                d.border_t_1().border_color(rgb(hue().line)).pt(px(5.0))
+            })
             .child(
                 row()
                     .flex_none()
@@ -585,7 +596,7 @@ impl Station {
         let morse = place.mode == Mode::Cw;
         let testing = self.is_testing();
         let large = self.has_room();
-        let gap = if large { sized(11.0, 14.0) } else { 8.0 };
+        let gap = if large { sized(11.0, 10.0) } else { 8.0 };
         let more = chip("sending", "\u{22ef}", false).named("More");
         let head = row()
             .flex_none()
@@ -597,17 +608,18 @@ impl Station {
             .child(self.sheet_button("sending", Sheet::Sending, more, cx));
         let digits = row()
             .items_end()
+            .when(desk(), |d| d.items_center())
             .gap(px(8.0))
             .whitespace_nowrap()
             .child(
                 div()
                     .text_size(px(if large {
-                        sized(48.0, 40.0)
+                        sized(48.0, 32.0)
                     } else {
                         sized(34.0, 28.0)
                     }))
                     .line_height(px(if large {
-                        sized(56.0, 46.0)
+                        sized(56.0, 38.0)
                     } else {
                         sized(40.0, 32.0)
                     }))
@@ -615,10 +627,21 @@ impl Station {
                     .text_color(rgb(hue().text_strong))
                     .child(mhz(place.hz)),
             )
-            .child(dim(match place.mode {
-                Mode::Nfm => "FM",
-                mode => mode.label(),
-            }));
+            .when(desk(), |d| {
+                d.child(dim("MHz").text_size(px(small())))
+                    .child(div().flex_1())
+            })
+            .child(
+                dim(match place.mode {
+                    Mode::Nfm => "FM",
+                    mode => mode.label(),
+                })
+                .when(desk(), |d| {
+                    d.text_size(px(small()))
+                        .text_color(rgb(hue().text_soft))
+                        .font_weight(BOLD)
+                }),
+            );
         let (about, allowed) = self.sending_words();
         let about = dim(about)
             .text_size(px(small()))
@@ -651,7 +674,18 @@ impl Station {
             .min_h_0()
             .overflow_y_scroll()
             .gap(px(gap))
-            .child(column().flex_none().child(digits).child(about))
+            .child(
+                column()
+                    .flex_none()
+                    .when(desk(), |d| {
+                        d.px(px(10.0))
+                            .py(px(6.0))
+                            .rounded(px(9.0))
+                            .bg(rgb(hue().well))
+                    })
+                    .child(digits)
+                    .child(about),
+            )
             .children(way)
             .when(self.receiver().is_none(), |d| {
                 d.child(self.mode_segments(cx))
@@ -691,7 +725,9 @@ impl Station {
                 false => hue().panel,
             }))
             .map(|d| match shares {
-                // The larger part. The log keeps the height it needs.
+                // Give spare space to the recent contacts. Extra transmitter
+                // controls can still scroll without moving Stop out of reach.
+                true if desk() => d.max_h(relative(0.54)),
                 true => d.h(relative(0.54)),
                 false => d.flex_1(),
             })
@@ -772,25 +808,32 @@ impl Station {
                 },
             ),
         };
-        let more = if large { 1.25 } else { 1.0 };
+        // A local test never keys the radio. Keep Stop at the same size during a test.
+        let local = desk() && !self.sends_on_air();
+        let more = if large && !local { 1.25 } else { 1.0 };
+        let (background, foreground) = match (state.is_some(), local) {
+            (true, _) => (hue().transmit, crate::theme::ON_RED),
+            (false, true) => (hue().button, hue().text_strong),
+            (false, false) => (hue().transmit_ready, crate::theme::ON_RED),
+        };
         row()
             .id("send")
             // It takes the room that is left, down to the edge.
             .flex_grow(1.0)
             .flex_shrink_0()
-            .max_h(px(sized(170.0, 150.0)))
+            .max_h(px(if local { 72.0 } else { sized(170.0, 150.0) }))
             .justify_center()
             .gap(px(14.0))
             .px(px(14.0))
             .h(px(sized(84.0, 60.0)))
             .rounded(px(10.0))
             .cursor_pointer()
-            .bg(rgb(match state.is_some() {
-                true => hue().transmit,
-                false => hue().transmit_ready,
-            }))
-            .text_color(rgb(crate::theme::ON_RED))
-            .child(icon("tx", sized(32.0, 24.0) * more, crate::theme::ON_RED))
+            .bg(rgb(background))
+            .when(local && state.is_none(), |d| {
+                d.hover(|d| d.bg(rgb(hue().button_hover)))
+            })
+            .text_color(rgb(foreground))
+            .child(icon("tx", sized(32.0, 24.0) * more, foreground))
             .child(
                 column()
                     .min_w_0()

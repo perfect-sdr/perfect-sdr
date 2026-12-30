@@ -127,6 +127,8 @@ pub struct Tablet {
     pub keyboard: f32,
     page: Option<Page>,
     pub sheet: Option<Sheet>,
+    listen_view: desk::ListenView,
+    show_services: bool,
     /// The button that opened it.
     opener: &'static str,
     /// Another moment of the pass is shown than the present one.
@@ -1286,7 +1288,7 @@ impl Station {
             Sheet::View if self.screen != Screen::Receive => {
                 (Stands::BelowRight("view"), 380.0, self.view_other(cx))
             }
-            Sheet::View if desk() => (Stands::BelowRight("view"), 340.0, self.view_desk(cx)),
+            Sheet::View if desk() => (Stands::BelowRight("view"), 380.0, self.view_desk(cx)),
             Sheet::More if desk() => (Stands::BelowRight("more"), 290.0, self.more_desk(cx)),
             Sheet::View => (Stands::BelowRight("view"), 440.0, self.view_sheet(cx)),
             Sheet::More => (Stands::BelowRight("more"), 460.0, self.more_sheet(cx)),
@@ -1647,6 +1649,35 @@ mod tests {
         // In a high one all have their full height.
         let full = 8.0 + 28.0 + entries as f32 * (56.0 + ENTRY_GAP) + ENTRY_GAP;
         assert_eq!(entry_height_on_desk(full, entries, false), 56.0);
+    }
+
+    #[gpui::test]
+    fn listen_view_keeps_the_receiver_and_each_group_accessible(cx: &mut gpui::TestAppContext) {
+        use desk::ListenView::*;
+        let mut app = Running::start(cx, Device::Computer);
+        app.listen();
+        let initial = app.names();
+        for name in [
+            "Frequency of receiver 1",
+            "Copy the frequency",
+            "Amateur bands",
+            "Services",
+        ] {
+            assert!(initial.iter().any(|n| n == name), "{name}: {initial:?}");
+        }
+        for (tab, control) in [
+            (Panels, "Receiver"),
+            (Spectrum, "Peak hold"),
+            (Waterfall, "Make your own colors"),
+        ] {
+            app.look(|s| {
+                s.tablet.open(Sheet::View);
+                s.tablet.listen_view = tab;
+            });
+            let names = app.names();
+            assert!(names.iter().any(|n| n == control), "{control}: {names:?}");
+            assert!(!names.iter().any(|n| n == "Receiver at the left"));
+        }
     }
 
     #[gpui::test]

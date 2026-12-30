@@ -396,7 +396,7 @@ impl Station {
         let level = self.level(rx);
         let part = self.fraction(level);
         let meter = match theme().meter {
-            Meter::Bar => self
+            Meter::Bar if !desk() => self
                 .meter(part, rx.peak, radio.color(), 12.0)
                 .rounded(px(tight(3.0))),
             _ => self.signal_meter(part, rx.peak, radio.color()),
@@ -411,6 +411,24 @@ impl Station {
             None if radio.running => ["Not received now".into(), String::new(), String::new()],
             None => ["Stopped".into(), String::new(), String::new()],
         };
+        if desk() {
+            // Use the theme's full S scale and peak indicator. Keep the numbers
+            // above it so that changing signal levels never move the scale.
+            return column()
+                .flex_none()
+                .gap(px(5.0))
+                .child(
+                    row()
+                        .justify_between()
+                        .whitespace_nowrap()
+                        .text_size(px(small()))
+                        .text_color(rgb(hue().text_soft))
+                        .child(bold(left).text_color(rgb(hue().text_strong)))
+                        .child(middle)
+                        .child(right),
+                )
+                .child(meter);
+        }
         column().gap(px(tight(8.0))).child(meter).child(
             row()
                 .justify_between()

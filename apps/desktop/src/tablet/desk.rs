@@ -17,6 +17,14 @@ pub const PANES: [&str; 12] = [
     "pane 9", "pane 10", "pane 11",
 ];
 
+#[derive(Clone, Copy, Default, PartialEq)]
+pub(super) enum ListenView {
+    #[default]
+    Panels,
+    Spectrum,
+    Waterfall,
+}
+
 impl Station {
     pub(super) fn listen_desk(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let head = self.listen_desk_head(cx).into_any_element();
@@ -206,8 +214,7 @@ impl Station {
             .w(px(width))
             .min_h_0()
             .p(px(0.0))
-            .gap(px(0.0))
-            .overflow_y_scroll();
+            .gap(px(0.0));
         let (Some(rx), Some(radio), Some(values)) =
             (self.receiver(), self.current(), self.values())
         else {
@@ -233,7 +240,7 @@ impl Station {
             .child(
                 row()
                     .gap(px(8.0))
-                    .child(square(radio.color(), 10.0).rounded(px(2.0)))
+                    .child(square(radio.color(), 9.0).rounded(px(5.0)))
                     .child(
                         bold(format!("Receiver {}", self.selected() + 1))
                             .text_color(rgb(hue().text_strong)),
@@ -241,11 +248,23 @@ impl Station {
                     .children(self.info("Frequency", cx))
                     .child(div().flex_1())
                     .child(self.copy_dial(cx))
-                    .child(self.sheet_button("step", Sheet::Tune, step, cx))
                     .children(self.out_button(Module::Controls, cx)),
             )
-            .child(self.large_digits(width - 26.0, cx))
-            .children(self.band_sign(false))
+            .child(
+                column()
+                    .flex_none()
+                    .rounded(px(9.0))
+                    .bg(rgb(hue().well))
+                    .px(px(8.0))
+                    .pb(px(8.0))
+                    .child(self.large_digits(width - 42.0, cx))
+                    .child(
+                        row()
+                            .gap(px(6.0))
+                            .child(div().min_w_0().flex_1().children(self.band_sign(false)))
+                            .child(self.sheet_button("step", Sheet::Tune, step, cx)),
+                    ),
+            )
             .child(self.level_bar())
             .child(
                 row()
@@ -332,8 +351,16 @@ impl Station {
             .border_t_1()
             .border_color(rgb(hue().line))
             .child(self.band_chips(cx));
-        let card = card.child(top).children(lines).child(bands);
-        self.scrolls("receiver", card, cx).into_any_element()
+        // Keep tuning and volume in reach while adjusting a filter or choosing a band.
+        let settings = column()
+            .id("receiver settings")
+            .min_h_0()
+            .overflow_y_scroll()
+            .children(lines)
+            .child(bands);
+        card.child(top)
+            .child(self.scrolls("receiver settings", settings, cx))
+            .into_any_element()
     }
 
     /// A value with its name. What changes it opens below, and closes what was open before.
@@ -541,16 +568,34 @@ impl Station {
         )
     }
 
-    /// How spectrum and waterfall look, one line for each value.
     pub(super) fn view_desk(&self, cx: &mut Context<Self>) -> Div {
-        let radio = self.current();
-        let sample = radio.is_some_and(Radio::is_sample);
-        let unit = if sample { "dBm" } else { "dB" };
-        let (floor, contrast) = radio.map_or((0.0, 0.0), |r| {
-            let set = (self.value(Slider::Floor), self.value(Slider::Contrast));
-            r.scope.borrow().colors(set.0, set.1)
-        });
-        let floor = minus(format!("{floor:.0} {unit}"));
+        use ListenView::*;
+        let current = self.tablet.listen_view;
+        let tabs = Self::segments(
+            "listen view",
+            [
+                (Panels, "Panels"),
+                (Spectrum, "Spectrum"),
+                (Waterfall, "Waterfall"),
+            ],
+            Some(current),
+            cx,
+            |s, tab| s.tablet.listen_view = tab,
+        );
+        let body = match current {
+            Panels => self.panel_options(cx),
+            Spectrum => self.spectrum_options(cx),
+            Waterfall => column()
+                .child(self.option_row("Colors", "Colors", cx))
+                .children(self.waterfall_rows(cx)),
+        };
+        column()
+            .child(self.sheet_head("View", cx))
+            .child(tabs.bg(rgb(hue().panel)))
+            .child(body)
+    }
+
+    fn panel_options(&self, cx: &mut Context<Self>) -> Div {
         let layouts = [
             (Layout::Stacked, "Stacked"),
             (Layout::SideBySide, "Side by side"),
@@ -558,18 +603,6 @@ impl Station {
             (Layout::Grid, "Grid"),
         ];
         let layout = self.maximized.is_none().then_some(self.layout);
-        let switches = [
-            ("Peak hold", "Peak hold"),
-            ("Persistence", "Persistence"),
-            ("Signal names", "Signal names"),
-            ("Spots", crate::cluster::ON_SCOPE),
-            ("Band plan", "Band plan"),
-            ("Level scale", "Level scale"),
-            ("Navigator", "Navigator"),
-            ("Receiver at the left", "Controls"),
-            ("Table of receivers", "Receivers"),
-        ];
-        let switches = switches.map(|(name, key)| self.switch_row(name, key, cx));
         let further = |name: &'static str, cx: &mut Context<Self>, run: fn(&mut Self)| {
             line()
                 .id(name)
@@ -579,8 +612,44 @@ impl Station {
                 .on_click(Self::act(cx, run))
         };
         column()
-            .child(self.sheet_head("View", cx))
-            .child(column().children(self.beside_lines(cx)))
+            .children(self.beside_lines(cx))
+            .child(self.switch_row("Table of receivers", "Receivers", cx))
+            .when(self.radios.len() > 1, |d| {
+                let choice = Self::segments("layouts", layouts, layout, cx, Self::arrange);
+                d.child(choice.bg(rgb(hue().panel)))
+            })
+            .child(further("Layouts and own windows", cx, |s| {
+                s.tablet.open(Sheet::Windows)
+            }))
+            .child(self.option_row("Theme", "Theme", cx))
+            .child(
+                further("All settings of the display", cx, |s| {
+                    s.open_settings("Display")
+                })
+                .border_b_0(),
+            )
+    }
+
+    fn spectrum_options(&self, cx: &mut Context<Self>) -> Div {
+        let radio = self.current();
+        let sample = radio.is_some_and(Radio::is_sample);
+        let unit = if sample { "dBm" } else { "dB" };
+        let (floor, contrast) = radio.map_or((0.0, 0.0), |r| {
+            let set = (self.value(Slider::Floor), self.value(Slider::Contrast));
+            r.scope.borrow().colors(set.0, set.1)
+        });
+        let floor = minus(format!("{floor:.0} {unit}"));
+        let switches = [
+            ("Peak hold", "Peak hold"),
+            ("Persistence", "Persistence"),
+            ("Signal names", "Signal names"),
+            ("Spots", crate::cluster::ON_SCOPE),
+            ("Band plan", "Band plan"),
+            ("Level scale", "Level scale"),
+            ("Navigator", "Navigator"),
+        ];
+        let switches = switches.map(|(name, key)| self.switch_row(name, key, cx));
+        column()
             .children(radio.map(|r| self.slide_row("Zoom", Slider::Zoom, khz(r.span), cx)))
             .child(self.slide_row("Floor", Slider::Floor, floor, cx))
             .child(self.slide_row(
@@ -589,27 +658,8 @@ impl Station {
                 format!("{contrast:.0} dB"),
                 cx,
             ))
-            .when(self.radios.len() > 1, |d| {
-                let choice = Self::segments("layouts", layouts, layout, cx, Self::arrange);
-                d.child(choice.bg(rgb(hue().panel)))
-            })
-            .child(
-                column()
-                    .child(self.option_row("Signal", "Signal display", cx))
-                    .child(self.option_row("Colors", "Colors", cx))
-                    .child(self.option_row("Theme", "Theme", cx))
-                    .children(switches)
-                    .children(self.waterfall_rows(cx))
-                    .child(further("Layouts and own windows", cx, |s| {
-                        s.tablet.open(Sheet::Windows)
-                    }))
-                    .child(
-                        further("All settings of the display", cx, |s| {
-                            s.open_settings("Display")
-                        })
-                        .border_b_0(),
-                    ),
-            )
+            .child(self.option_row("Signal", "Signal display", cx))
+            .children(switches)
     }
 
     /// What can be done with the signal besides listening to it.
@@ -725,6 +775,23 @@ impl Station {
             });
             columns(count, chips.collect::<Vec<_>>()).gap(px(5.0))
         };
+        if desk() && self.has_bands_beside() {
+            let amateur = all.iter().any(|b| !b.service);
+            let services = all.iter().any(|b| b.service);
+            let selected = services && (!amateur || self.tablet.show_services);
+            return column()
+                .gap(px(8.0))
+                .when(amateur && services, |d| {
+                    d.child(Self::segments(
+                        "band group",
+                        [(false, "Amateur bands"), (true, "Services")],
+                        Some(selected),
+                        cx,
+                        |s, services| s.tablet.show_services = services,
+                    ))
+                })
+                .child(bands(4, selected, cx));
+        }
         column()
             .gap(px(6.0))
             .child(above("Amateur bands"))
