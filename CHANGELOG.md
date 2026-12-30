@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.99.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.98.0...v0.99.0) (2026-12-30)
+
+
+### Features
+
+* **logbook:** card designs and look up on the top bar ([ddd0a38](https://github.com/perfect-sdr/perfect-sdr/commit/ddd0a38df727d597d918c0a87c49c7b05c5b8d17))
+
 ## [0.98.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.97.1...v0.98.0) (2026-12-30)
 
 
