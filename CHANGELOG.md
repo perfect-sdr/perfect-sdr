@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.97.1](https://github.com/perfect-sdr/perfect-sdr/compare/v0.97.0...v0.97.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* **qo100:** do not move the band of a radio that cannot reach the beacon ([c6d33e4](https://github.com/perfect-sdr/perfect-sdr/commit/c6d33e42f4d93ac22f23004fcecdd28efeeff409))
+* **qo100:** learn the drift from the lower beacon on radios that receive only a few kHz ([bd92bcd](https://github.com/perfect-sdr/perfect-sdr/commit/bd92bcd20a957bb4d8178504a6e170d165bdc9ce))
+
 ## [0.97.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.96.0...v0.97.0) (2026-12-29)
 
 
