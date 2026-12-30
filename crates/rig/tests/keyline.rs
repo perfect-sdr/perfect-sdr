@@ -116,6 +116,16 @@ fn is_off(changes: &Changes) -> bool {
     })
 }
 
+/// Waits until a wire is on. A fixed time would end before a busy computer has begun, or in a pause of the code.
+#[track_caller]
+fn key_down(changes: &Changes, what: &str) {
+    let end = Instant::now() + Duration::from_secs(30);
+    while is_off(changes) {
+        assert!(Instant::now() < end, "{what}: never keyed");
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
 #[test]
 fn morse_code_on_a_wire_can_be_read() {
     let (keyer, changes) = exact_keyer(lines(CwLine::Dtr, Line::Dtr, Some(Line::Rts)));
@@ -217,21 +227,27 @@ fn everything_ends_the_key() {
     for (what, end) in ends {
         let (keyer, changes) = keyer(lines(CwLine::Both, Line::Dtr, None));
         keyer.send_morse("00000000").unwrap();
-        std::thread::sleep(Duration::from_millis(50));
-        assert!(!is_off(&changes), "{what}");
+        key_down(&changes, what);
         end(&keyer);
-        let since = Instant::now();
         until(&keyer, |s| !s.sending);
-        // At once, which on a computer that is busy with other tests can be seconds. Never as long as the text.
-        assert!(since.elapsed() < Duration::from_secs(4), "{what}");
         assert!(is_off(&changes), "{what}");
+        // It was this that ended it and not the end of the text, which has forty dashes. No clock can tell that on a
+        // computer that is busy with other tests, the dashes can.
+        let dashes = || {
+            let changes = changes.lock().unwrap();
+            changes.iter().filter(|c| c.1 == Line::Dtr && c.2).count()
+        };
+        let sent = dashes();
+        assert!(sent < 40, "{what}: {sent} dashes");
+        // And nothing follows.
+        std::thread::sleep(Duration::from_millis(400));
+        assert!(is_off(&changes) && dashes() == sent, "{what}");
         assert_eq!(keyer.take_problem().is_some(), what == "too long");
     }
     // Closing it as well.
     let (keyer, changes) = keyer(lines(CwLine::Dtr, Line::Dtr, Some(Line::Rts)));
     keyer.send_morse("00000000").unwrap();
-    std::thread::sleep(Duration::from_millis(50));
-    assert!(!is_off(&changes));
+    key_down(&changes, "closing");
     drop(keyer);
     assert!(is_off(&changes));
 }
