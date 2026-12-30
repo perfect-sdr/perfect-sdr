@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.101.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.100.0...v0.101.0) (2026-12-30)
+
+
+### Features
+
+* **desktop:** show station setup and the next pass on the satellite map ([07b7c86](https://github.com/perfect-sdr/perfect-sdr/commit/07b7c860cd86b7c5f02e7790c51db4f4d4a5dffa))
+
 ## [0.100.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.99.0...v0.100.0) (2026-12-30)
 
 
