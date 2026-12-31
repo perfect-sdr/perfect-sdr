@@ -393,7 +393,7 @@ impl Station {
             "save",
             "save",
             if saved { "Saved" } else { "Save picture" },
-            !saved,
+            !saved && self.received_now().is_some() && !self.is_reading_sound_file(),
         )
         .on_click(Self::act(cx, move |s| {
             if !saved {
@@ -402,19 +402,60 @@ impl Station {
         }));
         let head = self
             .shared_head("Pictures", super::set_up::PICTURES, cx)
-            .child(self.radio_button(cx))
+            .child(div().w(px(265.0)).child(self.picture_tabs(cx)))
             .child(div().flex_1())
             .child(self.view_button(cx))
             .child(
                 pill("add", "Add to logbook", false).on_click(Self::act(cx, Self::start_contact)),
             )
-            .children((!sends).then_some(save));
-        let signal = column().flex_1().min_w_0().min_h_0().child(self.panes(cx));
+            .children((!sends).then_some(save))
+            .child(self.radio_button(cx).min_w_0().flex_shrink(1.0));
+        let width = self.extent(Part::Picture);
+        let source = shown.source.map(|name| {
+            row()
+                .flex_none()
+                .gap(px(8.0))
+                .child(dim("Source"))
+                .child(bold(name).text_color(rgb(hue().text_strong)))
+                .child(div().flex_1())
+                .when(!self.is_correcting(), |d| {
+                    d.child(self.sound_file_button(&|id, label, on| chip(id, label, on), cx))
+                        .children(self.info(crate::sstv::from_file::TITLE, cx))
+                })
+        });
+        let signal = column()
+            .flex_1()
+            .min_w_0()
+            .min_h(px(120.0))
+            .child(self.panes(cx));
+        let side = column()
+            .flex_none()
+            .w(px(width))
+            .min_h_0()
+            .gap(px(8.0))
+            .child(signal);
+        let preview = column().flex_1().min_w_0().min_h_0().gap(px(8.0));
+        let (preview, side) = if sends {
+            let (words, place) = Self::picture_place(shown, hue().transmit);
+            (
+                preview.child(Self::above_words(place, words)),
+                self.send_desk(side, cx),
+            )
+        } else {
+            let deeds = self.received_deeds(&|id, label, on| chip(id, label, on), cx);
+            (
+                preview
+                    .children(source)
+                    .child(self.picture_main(shown, cx))
+                    .children(deeds),
+                self.picture_desk(side, cx),
+            )
+        };
         let body = body()
             .gap(px(0.0))
-            .child(signal)
+            .child(preview)
             .child(self.border(Border::Part(Part::Picture), cx))
-            .child(self.picture_desk(shown, cx));
+            .child(side);
         vec![head.into_any_element(), body.into_any_element()]
     }
 
@@ -490,8 +531,16 @@ impl Station {
             .gap(px(12.0))
             .whitespace_nowrap()
             .overflow_hidden()
-            .child(bold(shown.title).text_color(rgb(hue().text_strong)))
-            .child(dim(shown.lines))
+            .child(
+                bold(shown.title)
+                    .min_w_0()
+                    .truncate()
+                    .text_color(rgb(hue().text_strong)),
+            )
+            .child(dim(shown.lines).flex_none())
+            .when(progress > 0.0 && progress < 1.0, |d| {
+                d.child(bold(format!("{:.0} %", progress * 100.0)).flex_none())
+            })
             .child(div().flex_1())
             .child(dim(shown.note).min_w_0().truncate());
         (words, picture)
@@ -507,18 +556,9 @@ impl Station {
             .child(words)
     }
 
-    /// The picture with its controls and the saved ones, beside the signal that it comes from.
-    fn picture_desk(&self, shown: crate::sstv::Shown, cx: &mut Context<Self>) -> Div {
+    /// Receiver controls, correction tools and the saved gallery below the spectrum.
+    fn picture_desk(&self, side: Div, cx: &mut Context<Self>) -> Div {
         let width = self.extent(Part::Picture);
-        let side = column()
-            .flex_none()
-            .w(px(width))
-            .min_h_0()
-            .gap(px(8.0))
-            .child(self.picture_tabs(cx));
-        if self.is_send_tab() {
-            return self.send_desk(shown, side, cx);
-        }
         let open = self.tablet.line;
         let volume = self.receiver().map_or(0.0, |r| r.volume);
         let place = self.receiver().map_or("No receiver".into(), |r| {
@@ -569,31 +609,14 @@ impl Station {
                 .children(rows);
             self.scrolls("correct picture", bench, cx)
         });
-        let deeds = self.received_deeds(&|id, label, on| chip(id, label, on), cx);
-        // In a low window the controls make room for what corrects the picture.
         let is_full = self.window.1 < 900.0 && self.is_correcting();
-        // It becomes lower when a value is open below it. The line of words needs the rest.
-        let picture = column()
-            .flex_initial()
-            .min_h(px(if is_full { 230.0 } else { 160.0 }))
-            .h(px(width * crate::sstv::SHAPE + 38.0))
-            .child(self.picture_main(shown, cx));
-        side.child(picture)
-            .children(deeds)
-            .children(bench)
+        side.children(bench)
             .when(!is_full, |d| d.child(controls))
             .child(self.saved_card(width, cx).min_h(px(110.0)))
     }
 
-    /// The picture that will be sent, as large as the one that is received, and below it all that belongs to it.
-    fn send_desk(&self, shown: crate::sstv::Shown, side: Div, cx: &mut Context<Self>) -> Div {
-        let width = self.extent(Part::Picture);
-        let (words, place) = Self::picture_place(shown, hue().transmit);
-        let picture = column()
-            .flex_initial()
-            .min_h(px(200.0))
-            .h(px(width * crate::sstv::SHAPE + 38.0))
-            .child(Self::above_words(place, words));
+    /// Keep the transmitter and template controls scrollable below the spectrum.
+    fn send_desk(&self, side: Div, cx: &mut Context<Self>) -> Div {
         let rows = card()
             .id("send picture card")
             .pr(px(18.0))
@@ -601,8 +624,7 @@ impl Station {
             .min_h(px(230.0))
             .overflow_y_scroll()
             .child(self.send_picture_rows(|id, label, on| chip(id, label, on), cx));
-        side.child(picture)
-            .child(self.scrolls("send picture", rows, cx))
+        side.child(self.scrolls("send picture", rows, cx))
     }
 
     // Conditions

@@ -261,6 +261,7 @@ impl Station {
             None => "The signal is gone, so the picture itself is moved",
         };
         Some(Shown {
+            source: Some("Correcting"),
             note: note.into(),
             title: "Correcting".into(),
             lines: String::new(),
@@ -291,14 +292,20 @@ impl Station {
             chip("send open picture", "Send this picture", false)
                 .on_click(Self::act(cx, Self::send_open_picture))
         });
+        // The desktop places the file picker next to the radio above the preview.
+        if desk() && !has_picture {
+            return None;
+        }
         let row = div().flex().flex_none().flex_wrap().items_center();
         Some(
             row.gap(px(tight(8.0)))
                 .children(correct)
                 .children(about)
                 .children(send)
-                .child(self.sound_file_button(chip, cx))
-                .children(self.info(super::from_file::TITLE, cx)),
+                .when(!desk(), |d| {
+                    d.child(self.sound_file_button(chip, cx))
+                        .children(self.info(super::from_file::TITLE, cx))
+                }),
         )
     }
 

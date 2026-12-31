@@ -664,6 +664,8 @@ pub fn fitted(image: Arc<RenderImage>) -> AnyElement {
 
 /// What the screen says about the picture it shows.
 pub struct Shown {
+    /// Origin of the preview, absent when preparing a transmission.
+    pub source: Option<&'static str>,
     pub note: String,
     pub title: String,
     pub lines: String,
@@ -684,6 +686,7 @@ impl Station {
         if let Some((path, image)) = &self.pictures.open {
             let label = time_label(name(path), &date());
             return Shown {
+                source: Some("Saved picture"),
                 note: name(path).to_string(),
                 title: "Saved picture".into(),
                 lines: format!("{label} UTC"),
@@ -704,22 +707,31 @@ impl Station {
                 .child(
                     div()
                         .absolute()
-                        .left(px(19.0))
-                        .top(px(16.0))
-                        .text_size(px(25.0))
-                        .line_height(px(30.0))
+                        .left(px(tight(12.0)))
+                        .top(px(tight(12.0)))
+                        .rounded(px(8.0))
+                        .px(px(12.0))
+                        .py(px(6.0))
+                        .bg(rgb(hue().selected))
+                        .text_size(px(letters(15.0)))
                         .font_weight(BOLD)
-                        .text_color(gpui::white())
-                        .child("SAMPLE PICTURE"),
+                        .text_color(rgb(hue().selected_text))
+                        .child("Sample picture"),
                 );
             return Shown {
+                source: Some("Sample signals"),
                 note: "Sample picture, not decoded from the signal".into(),
-                title: "Receiving PD120".into(),
+                title: "PD120".into(),
                 lines: format!("Line {line} of 496"),
                 progress: line as f32 / 496.0,
                 picture: picture.into_any_element(),
             };
         }
+        let source = Some(match radio {
+            None => "No radio",
+            Some(r) if r.is_recording() => "Recording",
+            Some(_) => "Radio",
+        });
         let live = radio.and_then(|r| self.pictures.live.get(&r.device));
         if let Some(live) = live {
             let p = &live.received.picture;
@@ -734,6 +746,7 @@ impl Station {
                 ", beginning missed"
             };
             return Shown {
+                source,
                 note: format!("{:.0} dB over the noise{tones}{start}", p.quality),
                 title: match &live.received.call {
                     Some(call) => format!("{} from {call}", p.mode.label()),
@@ -778,6 +791,7 @@ impl Station {
             .child(div().text_color(rgb(hue().text_strong)).child(hint))
             .children(place.map(dim));
         Shown {
+            source,
             note: "Pictures are saved by themselves".into(),
             title: "Waiting for a picture".into(),
             lines: String::new(),

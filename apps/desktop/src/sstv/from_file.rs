@@ -225,6 +225,7 @@ impl Station {
             }
         };
         Some(Shown {
+            source: Some("Sound file"),
             note,
             title: format!("Reading {}", raw(&file.name)),
             lines,

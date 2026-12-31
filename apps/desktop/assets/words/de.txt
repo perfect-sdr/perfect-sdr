@@ -11884,3 +11884,5 @@
 "Moving satellites" = "Umlaufende Satelliten"
 "Max {}°" = "Max. {}°"
 "Decoding" = "Dekodierung"
+"Sample picture" = "Beispielbild"
+"Sound file" = "Tondatei"

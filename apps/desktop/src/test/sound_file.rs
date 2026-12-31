@@ -42,6 +42,7 @@ fn pictures_come_out_of_a_sound_file(cx: &mut TestAppContext) {
     app.call("show", json!({"screen": "SSTV"}));
     assert!(app.state()["radios"].as_array().is_none_or(Vec::is_empty));
     assert_eq!(app.state()["sstv_sound_file"], json!(null));
+    assert_eq!(app.look(|s| s.shown_picture().source), Some("No radio"));
 
     let quiet = vec![0.0; 24_000];
     let one = |mode: Mode| sound(mode, &picture(mode), 0.0, 0.0);
@@ -59,7 +60,11 @@ fn pictures_come_out_of_a_sound_file(cx: &mut TestAppContext) {
     assert_eq!(answer["sound_file"]["file"], "from a phone.wav");
     assert_eq!(answer["sound_file"]["reading"], true);
     assert!(app.look(|s| s.is_reading_sound_file()));
-    let title = app.look(|s| s.shown_picture().title);
+    let (source, title) = app.look(|s| {
+        let shown = s.shown_picture();
+        (shown.source, shown.title)
+    });
+    assert_eq!(source, Some("Sound file"));
     assert!(title.starts_with("Reading"), "{title}");
 
     let state = app.until("the file is not read", |s| {
@@ -88,6 +93,7 @@ fn pictures_come_out_of_a_sound_file(cx: &mut TestAppContext) {
     app.wait(0.2);
     let shown = app.look(|s| s.shown_picture());
     assert_eq!(shown.title, "Saved picture");
+    assert_eq!(shown.source, Some("Saved picture"));
     assert_eq!(shown.note, names[1]);
 
     let Ok(Outcome::Image(Some(png), _)) = app.run("sstv", json!({"picture": names[0]})) else {
@@ -130,4 +136,29 @@ fn pictures_come_out_of_a_sound_file(cx: &mut TestAppContext) {
     let error = state["sstv_sound_file"]["error"].as_str().unwrap();
     assert!(error.contains("no sound file"), "{error}");
     assert_eq!(state["saved_pictures"].as_array().unwrap().len(), 2);
+}
+
+#[gpui::test]
+fn sstv_labels_the_sample_and_offers_one_file_picker(cx: &mut TestAppContext) {
+    for device in Device::ALL {
+        let mut app = Running::start(cx, device);
+        app.call("show", json!({"screen": "SSTV"}));
+        app.listen();
+        let nodes = app.heard();
+        let has_text = |text: &str| nodes.iter().any(|n| n.name == text || n.value == text);
+        assert!(has_text("Sample picture"), "{device:?}");
+        assert!(!has_text("Receiving PD120"), "{device:?}");
+        assert_eq!(
+            nodes
+                .iter()
+                .filter(|n| n.role == "Button" && n.name == OPEN)
+                .count(),
+            1,
+            "{device:?}"
+        );
+        let shown = app.look(|s| s.shown_picture());
+        assert_eq!(shown.title, "PD120");
+        assert_eq!(shown.source, Some("Sample signals"));
+        assert!(shown.progress > 0.0 && shown.progress < 1.0);
+    }
 }

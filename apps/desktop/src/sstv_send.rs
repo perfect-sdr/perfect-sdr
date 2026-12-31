@@ -495,6 +495,7 @@ impl Station {
                 .text_color(rgb(hue().text_strong))
                 .child("Choose a template or a file.");
             return Shown {
+                source: None,
                 note: String::new(),
                 title: "Nothing to send yet".into(),
                 lines: String::new(),
@@ -509,6 +510,7 @@ impl Station {
         let left = self.picture_seconds_left();
         let whole = self.pictures.sending.filter(|_| is_out).unwrap_or(left);
         Shown {
+            source: None,
             note: to_send.name.clone(),
             title: if is_out { "Sending" } else { "To send" }.into(),
             lines: match is_out {
