@@ -12011,3 +12011,5 @@
 "Tried in a recording only, never on the air." = "Nur in einer Aufnahme ausprobiert, nie auf dem Band."
 "FT8 own text" = "Eigene FT8-Nachricht"
 "TNX 73 GL" = "TNX 73 GL"
+"Example spot" = "Beispiel für einen Spot"
+"Starts web, POTA and WWFF spots without sending your callsign." = "Startet Web-, POTA- und WWFF-Spots, ohne dein Rufzeichen zu senden."

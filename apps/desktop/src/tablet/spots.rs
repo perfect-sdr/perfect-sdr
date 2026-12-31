@@ -39,67 +39,96 @@ impl Station {
     pub(super) fn spots_wide(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let room = self.window.0 - RAIL;
         let has_words = room > wide(WORDS);
-        let lamp = self
-            .has_spot_source()
-            .then(|| square(theme().levels[1], 9.0).rounded(px(2.0)));
-        let sources = pill("spot sources", "", false)
-            .children(lamp)
-            .child(self.spot_sources_words());
+        let first = self.is_new_to_spots();
         let more = round("spot more page", "more", false).named("More");
         let head = self
             .head(Some("DX spots"), cx)
-            .children(self.aim_tiles(has_words, cx))
+            .when(!first, |d| d.children(self.aim_tiles(has_words, cx)))
             .child(div().flex_1())
             .children(self.rotator_button(cx).map(may_shrink))
-            .child(self.sheet_button("spot sources", Sheet::SpotSources, sources, cx))
+            .when(!first, |d| d.child(self.sources_button(cx)))
             .child(self.sheet_button("spot more page", Sheet::SpotMore, more, cx));
-        let body = match self.is_new_to_spots() {
+        let body = match first {
             true => self.first_look(cx),
             false => self.spots_body(room, has_words, cx),
         };
         vec![head.into_any_element(), body.into_any_element()]
     }
 
-    /// What somebody sees who never turned on a source: what a spot is, and one button to begin with.
+    fn sources_button(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let lamp = self
+            .has_spot_source()
+            .then(|| square(theme().levels[1], 9.0).rounded(px(2.0)));
+        let sources = pill("spot sources", "", false)
+            .children(lamp)
+            .child(self.spot_sources_words());
+        self.sheet_button("spot sources", Sheet::SpotSources, sources, cx)
+    }
+
+    /// Keep the first connection above the sample and the optional list preferences.
     fn first_look(&self, cx: &mut Context<Self>) -> Div {
-        let text = |words: &'static str| {
-            div()
+        let heading = |picture, title: &'static str| {
+            row()
                 .flex_none()
-                .max_w(px(wide(620.0)))
-                .text_size(px(normal() + 1.0))
-                .line_height(px(wide(23.0)))
-                .text_color(rgb(hue().text_soft))
-                .child(words)
+                .gap(px(tight(9.0)))
+                .child(icon(picture, wide(21.0), hue().text_strong))
+                .child(headline(title))
         };
         let begin = pictured("begin spots", "listen", plain::BEGIN, MAIN)
-            .h(px(tight(52.0)))
+            .h(px(sized(50.0, 40.0)))
             .on_click(Self::act(cx, Self::begin_spots));
-        let welcome = card()
-            .flex_1()
-            .min_w_0()
-            .p(px(tight(26.0)))
+        let start = card()
+            .flex_none()
+            .p(px(tight(20.0)))
             .gap(px(tight(14.0)))
             .child(
-                bold(plain::WELCOME)
-                    .flex_none()
-                    .text_size(px(letters(24.0)))
-                    .line_height(px(wide(30.0)))
-                    .text_color(rgb(hue().text_strong)),
+                row()
+                    .flex_wrap()
+                    .gap(px(tight(10.0)))
+                    .child(headline(plain::WELCOME).text_size(px(letters(22.0))))
+                    .child(div().flex_1())
+                    .child(self.sources_button(cx)),
             )
-            .child(text(plain::WHAT))
-            .child(text(plain::HOW))
-            .child(self.example_spot().max_w(px(wide(660.0))))
+            .child(
+                row().flex_wrap().gap(px(tight(14.0))).child(begin).child(
+                    dim("Starts web, POTA and WWFF spots without sending your callsign.")
+                        .flex_1()
+                        .min_w(px(wide(220.0)))
+                        .whitespace_normal(),
+                ),
+            );
+        let example = card()
+            .flex_none()
+            .p(px(tight(20.0)))
+            .gap(px(tight(14.0)))
+            .child(heading("globe", "Example spot"))
+            .child(dim(plain::WHAT).whitespace_normal())
+            .child(self.example_spot())
+            .child(dim(plain::HOW).whitespace_normal());
+        let choices = card()
+            .flex_none()
+            .p(px(tight(20.0)))
+            .child(heading("dsp", crate::cluster::easy::AIM))
             .child(
                 row()
-                    .flex_none()
                     .flex_wrap()
-                    .gap(px(tight(14.0)))
-                    .child(begin)
-                    .child(dim(plain::HARMLESS).flex_1().min_w(px(wide(220.0)))),
+                    .gap(px(tight(8.0)))
+                    .children(self.aim_tiles(true, cx)),
             );
-        let mut own: Vec<AnyElement> =
-            vec![above("Or choose yourself where the list comes from").into_any_element()];
-        own.extend(self.source_rows(cx));
+        let welcome = column()
+            .id("spot introduction")
+            .size_full()
+            .overflow_y_scroll()
+            .gap(px(tight(10.0)))
+            .child(start)
+            .child(example)
+            .child(choices);
+        let welcome = div().flex_1().min_w_0().min_h_0().child(self.scrolls(
+            "spot introduction",
+            welcome,
+            cx,
+        ));
+        let own = self.source_rows(cx);
         let own = column()
             .id("first sources")
             .pr(px(tight(10.0)))
@@ -111,6 +140,7 @@ impl Station {
         let own = card()
             .flex_none()
             .min_h_0()
+            .child(heading("dsp", "Sources"))
             .child(self.scrolls("first sources", own, cx));
         div()
             .flex()
@@ -552,7 +582,7 @@ impl Station {
             let switch = checkbox(key, self.is_on(key))
                 .named(name)
                 .on_click(Self::act(cx, move |s| s.toggle(key)));
-            let line = line().items_start().child(words).child(switch);
+            let line = line().py(px(tight(10.0))).child(words).child(switch);
             parts.push(line.into_any_element());
         }
         if self.is_on(SWITCH) {

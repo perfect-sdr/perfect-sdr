@@ -12011,3 +12011,5 @@
 "Tried in a recording only, never on the air." = "Yalnızca kayıtta denendi, yayında hiç denenmedi."
 "FT8 own text" = "Kendi FT8 mesajın"
 "TNX 73 GL" = "TNX 73 GL"
+"Example spot" = "Örnek spot"
+"Starts web, POTA and WWFF spots without sending your callsign." = "Web, POTA ve WWFF spotlarını açar. Çağrı işaretin gönderilmez."

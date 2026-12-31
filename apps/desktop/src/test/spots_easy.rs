@@ -92,6 +92,33 @@ fn the_first_look_explains_and_begins(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn the_example_is_separate_from_the_list_and_its_preferences(cx: &mut TestAppContext) {
+    for device in [Device::Computer, Device::Ipad] {
+        let mut app = Running::start(cx, device);
+        app.call("show", json!({"screen": "DX spots"}));
+        app.wait(0.2);
+        app.listen();
+        let example = |app: &mut Running| {
+            app.heard()
+                .iter()
+                .any(|n| n.name == "Example spot" || n.value == "Example spot")
+        };
+        assert!(example(&mut app));
+        app.tab_to(PARKS);
+        app.tap("enter");
+        assert_eq!(app.look(|s| s.spot_aim()), PARKS);
+        assert!(app.look(|s| s.is_new_to_spots()));
+        assert!(calls(&mut app).is_empty());
+
+        app.look(put);
+        app.wait(0.2);
+        assert!(!example(&mut app));
+        assert_eq!(calls(&mut app), ["Q5ABC"]);
+        assert!(!app.look(|s| s.has_spot_source()));
+    }
+}
+
+#[gpui::test]
 fn the_nearest_listener_comes_first(cx: &mut TestAppContext) {
     let mut app = open(cx, Device::Computer);
     assert_eq!(app.look(|s| s.spot_aim()), BEST);
