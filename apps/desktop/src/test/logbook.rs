@@ -443,11 +443,17 @@ fn the_files_show_export_import_or_backup(cx: &mut TestAppContext) {
         let mut app = started(cx, device);
         app.fill();
         let open = |app: &mut Running| app.look(|s| (s.log.tab, s.log.backup));
+        // A part that is asked for by its name comes alone, and the window by its own name has all parts.
         app.look(|s| s.open_log_tab("Files"));
         assert_eq!(open(&mut app), (FILES, false), "{device:?}");
+        assert!(app.look(|s| s.log.alone));
         app.look(|s| s.open_log_tab("Import"));
         assert_eq!(open(&mut app), (IMPORT, false), "{device:?}");
         assert_eq!(app.look(|s| s.dialog), Some(Dialog::Log));
+        app.call("show", json!({"window": "logbook tools"}));
+        assert!(!app.look(|s| s.log.alone));
+        app.look(|s| s.open_log_tab("Files"));
+        app.press(61, |s| s.open_log_tab("Files"));
         app.press(61, |s| {
             s.log.backup = true;
             s.open_log_tools(FILES);

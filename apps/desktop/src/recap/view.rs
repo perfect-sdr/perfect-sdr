@@ -47,8 +47,10 @@ impl Station {
         )
         .child(div().flex_1())
         .child(
-            button("stats tools", "Logbook tools", r.tools)
-                .on_click(Self::act(cx, |s| s.log.recap.tools = !s.log.recap.tools)),
+            button("stats tools", "Logbook tools", r.tools).on_click(Self::act(cx, |s| {
+                s.log.recap.tools = !s.log.recap.tools;
+                s.log.alone = false;
+            })),
         );
         let periods = choices(&PERIODS, r.period, cx, |r, i| {
             r.period = i;

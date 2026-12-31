@@ -198,6 +198,8 @@ pub struct LogTools {
     pub tab: usize,
     /// The files show the backups and not what is written for others.
     pub backup: bool,
+    /// One part was asked for by its name, so the window shows that part without the row of all the others.
+    pub alone: bool,
     /// Goes up with every change of the logbook.
     pub revision: u64,
     found: Cached<(u64, String, u64), Vec<bool>>,
@@ -316,7 +318,9 @@ impl Station {
         self.look_for_printers();
     }
 
+    /// Opens one part by its name, as the menus do. Whoever asks for the files gets the files and nothing else.
     pub fn open_log_tab(&mut self, name: &str) {
+        self.log.alone = true;
         self.open_log_tools(TABS.iter().position(|t| *t == name).unwrap_or(0));
     }
 

@@ -50,9 +50,13 @@ impl Station {
         let lit = |i: usize| i == tab || (i == FILES && tab == IMPORT);
         let tabs = TABS.into_iter().enumerate().filter(|t| t.0 != IMPORT);
         let tabs = tabs.map(|(i, name)| {
-            button(name, name, lit(i)).on_click(Self::act(cx, move |s| s.open_log_tools(i)))
+            button(name, name, lit(i)).on_click(Self::act(cx, move |s| {
+                s.log.alone = false;
+                s.open_log_tools(i)
+            }))
         });
-        let tabs = buttons(tabs.collect::<Vec<_>>());
+        // A part that was asked for by its name stands alone.
+        let tabs = (!self.log.alone).then(|| buttons(tabs.collect::<Vec<_>>()));
         let content = match tab {
             0 => self.stats_part(cx),
             1 => self.fields_part(1, cx),
@@ -70,7 +74,7 @@ impl Station {
             .px(px(14.0))
             .py(px(12.0))
             .gap(px(16.0))
-            .child(tabs)
+            .children(tabs)
             .children(content)
     }
 
