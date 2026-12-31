@@ -770,3 +770,45 @@ fn an_expedition_is_called_as_a_hound(cx: &mut TestAppContext) {
     let sending = app.call("ft8", json!({}))["sending"].clone();
     assert_eq!(sending["tone_hz"], own_tone);
 }
+
+/// In a contest the call names it, the exchange takes the place of the strength, and a number that is given counts up.
+#[gpui::test]
+fn a_contest_exchange_is_sent_and_heard(cx: &mut TestAppContext) {
+    use crate::ft8::send::{CONTEST, GIVEN};
+    let mut app = Running::start(cx, Device::Computer);
+    let own = json!({"values": {"Callsign": "Q0OWN", "Grid locator": "KN41"}});
+    app.call("set", own);
+    app.call("show", json!({"screen": "FT8"}));
+    let start = json!({"action": "start", "mode": "FT8", "frequency_hz": 14.09e6});
+    app.call("ft8", start);
+    // Without what is given nothing is called, and what no contest knows is refused.
+    app.call("set", json!({"values": {CONTEST: "Field Day"}}));
+    let error = app.try_call("ft8", json!({"action": "call"})).unwrap_err();
+    assert!(error.contains("1D EMA"), "{error}");
+    app.call("set", json!({"values": {GIVEN: "9Z nowhere"}}));
+    let error = app.try_call("ft8", json!({"action": "call"})).unwrap_err();
+    assert!(error.contains("9Z NOWHERE"), "{error}");
+    app.call("set", json!({"values": {GIVEN: "1d ema"}}));
+    let state = app.call("ft8", json!({"action": "call"}));
+    assert_eq!(state["sending"]["message"], "CQ FD Q0OWN KN41");
+    assert_eq!(state["sending"]["contest"], "Field Day");
+    app.call("ft8", json!({"action": "stop_sending"}));
+    // The Roundup: somebody calls, we answer, and the exchanges follow.
+    app.call(
+        "set",
+        json!({"values": {CONTEST: "RTTY Roundup", GIVEN: "0007"}}),
+    );
+    app.look(|s| s.hear_ft8_now(&[("CQ RU Q5RUN FN42", 1_200.0, -6.0)]));
+    let heard = app.call("ft8", json!({}));
+    let all = heard["heard"].as_array().unwrap();
+    let runner = all.iter().find(|h| h["from"] == "Q5RUN").unwrap();
+    let state = app.call(
+        "ft8",
+        json!({"action": "answer", "number": runner["number"]}),
+    );
+    assert_eq!(state["sending"]["message"], "Q5RUN Q0OWN KN41");
+    app.look(|s| s.hear_ft8_now(&[("Q0OWN Q5RUN 579 MA", 1_200.0, -6.0)]));
+    let sending = app.call("ft8", json!({}))["sending"].clone();
+    assert_eq!(sending["message"], "Q5RUN Q0OWN R 559 0007");
+    assert_eq!(sending["contest_exchange"], "559 0007");
+}

@@ -10,7 +10,7 @@ use super::kit::*;
 use super::parts::{Page, Side};
 use super::*;
 use crate::ft8::send::wspr::{NAME as WSPR, POWER, POWERS};
-use crate::ft8::send::{CALL, CALLS, HOUND, LOG, TEXT, TURN, TURNS};
+use crate::ft8::send::{CALL, CALLS, CONTEST, CONTESTS, GIVEN, HOUND, LOG, TEXT, TURN, TURNS};
 use crate::ft8::{REPORT, needed};
 use crate::log_tools::LISTENS;
 use crate::outgoing::Way;
@@ -152,6 +152,16 @@ impl Station {
                 .on_click(Self::act(cx, move |s| s.set_option(TURN, c)))
         });
         let turns = wrapped(turns.collect::<Vec<_>>());
+        let contests = CONTESTS.iter().map(|c| {
+            small_chip(format!("contest {c}"), *c, self.option(CONTEST) == *c)
+                .on_click(Self::act(cx, move |s| s.set_option(CONTEST, c)))
+        });
+        let contests = wrapped(contests.collect::<Vec<_>>());
+        let given = match self.option(CONTEST) {
+            "Field Day" => Some("1D EMA"),
+            "RTTY Roundup" => Some("MA"),
+            _ => None,
+        };
         let mut all = vec![
             column()
                 .gap(px(tight(6.0)))
@@ -175,6 +185,11 @@ impl Station {
                 ),
             self.switch_item(LOG, LOG, cx),
             self.switch_item(HOUND, HOUND, cx),
+            column()
+                .gap(px(tight(6.0)))
+                .child(self.label("Contest", CONTEST, cx))
+                .child(contests)
+                .children(given.map(|example| self.field(GIVEN, example, cx))),
         ];
         if let Some(heard) = self.ft8_chosen() {
             let [title, about] = self.heard_words(heard);
