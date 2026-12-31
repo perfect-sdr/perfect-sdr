@@ -39,13 +39,6 @@ fn fact(name: impl Into<SharedString>, value: impl Into<SharedString>) -> Div {
 
 impl Station {
     pub(super) fn handhelds_wide(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let head = self
-            .head(Some("Handhelds"), cx)
-            .child(div().flex_1())
-            .child(
-                pictured("Add a handheld", "plus", "Add a handheld", false)
-                    .on_click(Self::act(cx, deed("Add a handheld"))),
-            );
         let body = div()
             .flex()
             .flex_1()
@@ -62,7 +55,17 @@ impl Station {
                 body.into_any_element(),
             ];
         }
-        let body = match self.chosen_handheld() {
+        let chosen = self.chosen_handheld();
+        let head =
+            self.head(Some("Handhelds"), cx)
+                .child(div().flex_1())
+                .when(chosen.is_some(), |d| {
+                    d.child(
+                        pictured("Add a handheld", "plus", "Add a handheld", false)
+                            .on_click(Self::act(cx, deed("Add a handheld"))),
+                    )
+                });
+        let body = match chosen {
             None => body.child(self.no_handhelds_card(cx)),
             Some(radio) => {
                 let content = column()
@@ -85,35 +88,82 @@ impl Station {
 
     /// What stands here before there is a radio in the list.
     fn no_handhelds_card(&self, cx: &mut Context<Self>) -> Div {
-        card().flex_1().items_center().justify_center().child(
-            row()
-                .max_w(px(620.0))
-                .gap(px(tight(34.0)))
-                .child(picture(crate::handheld::UV_5R, 280.0))
+        let path = |model: &'static str,
+                    title: &'static str,
+                    about: &'static str,
+                    action: Stateful<Div>| {
+            card()
+                .flex_1()
+                .min_w(px(wide(360.0)))
+                .p(px(tight(22.0)))
                 .child(
-                    column()
+                    row()
                         .flex_1()
-                        .min_w_0()
-                        .items_start()
-                        .gap(px(tight(12.0)))
-                        .child(headline("Your handheld radios in one place"))
-                        .child(dim("Each radio gets a number for its sticker. What is in it, its backups and its settings stay with it here."))
-                        .child(dim("A UV-5R comes into the list by itself when you read it over its cable. Choose the model of any other radio first."))
+                        .gap(px(tight(20.0)))
+                        .child(picture(model, wide(186.0)))
                         .child(
-                            row()
-                                .flex_wrap()
-                                .gap(px(tight(8.0)))
-                                .child(
-                                    chip("first handheld", "Add a handheld", MAIN)
-                                        .on_click(Self::act(cx, deed("Add a handheld"))),
-                                )
-                                .child(
-                                    chip("Read the handheld", "Read the radio on the cable", false)
-                                        .on_click(Self::act(cx, deed("Read the handheld"))),
-                                ),
+                            column()
+                                .flex_1()
+                                .min_w_0()
+                                .items_start()
+                                .gap(px(tight(14.0)))
+                                .child(headline(title))
+                                .child(dim(about).whitespace_normal())
+                                .child(action),
                         ),
-                ),
+                )
+        };
+        let add = pictured("first handheld", "plus", "Add a handheld", MAIN)
+            .on_click(Self::act(cx, deed("Add a handheld")));
+        let read = pictured(
+            "Read the handheld",
+            "in",
+            "Read the radio on the cable",
+            false,
         )
+        .on_click(Self::act(cx, deed("Read the handheld")));
+        let paths = row()
+            .items_stretch()
+            .flex_wrap()
+            .gap(px(tight(14.0)))
+            .child(path(
+                "Quansheng UV-K5",
+                "Choose the model of the radio",
+                "Add any model without a cable. Choose this first for radios other than the UV-5R.",
+                add,
+            ))
+            .child(path(
+                crate::handheld::UV_5R,
+                "Baofeng UV-5R",
+                "Connect the cable and switch on the UV-5R. Reading it adds it to your list.",
+                read,
+            ));
+        let backup = row().gap(px(tight(14.0))).p(px(tight(18.0)))
+            .rounded(px(tight(14.0))).bg(rgb(hue().header))
+            .child(icon("save", wide(24.0), hue().text_strong))
+            .child(column().flex_1().min_w_0().gap(px(tight(4.0)))
+                .child(bold("Automatic backup"))
+                .child(dim("Reading saves a backup. Keep the first copy so you can restore the original settings.").whitespace_normal()));
+        let content = column().flex_none().w_full().max_w(px(wide(1020.0)))
+            .gap(px(tight(16.0)))
+            .child(headline("Your handheld radios in one place").text_size(px(letters(24.0))).line_height(px(wide(32.0))))
+            .child(dim("Each radio gets a number for its sticker. What is in it, its backups and its settings stay with it here.").whitespace_normal())
+            .child(paths)
+            .child(backup);
+        let page = column()
+            .id("first handheld page")
+            .size_full()
+            .overflow_y_scroll()
+            .items_center()
+            .p(px(tight(16.0)))
+            .child(div().flex_1())
+            .child(content)
+            .child(div().flex_1());
+        div()
+            .flex_1()
+            .min_w_0()
+            .min_h_0()
+            .child(self.scrolls("first handheld page", page, cx))
     }
 
     /// The radios, one below the other, or beside each other on an upright iPad.
@@ -140,7 +190,7 @@ impl Station {
                     .cursor_pointer()
                     .pressed(on)
                     .when(on, |d| d.bg(rgb(hue().button)))
-                    .hover(|d| d.bg(rgb(hue().button)))
+                    .when(!on, |d| d.hover(|d| d.bg(rgb(hue().header))))
                     .child(picture(radio.kind(), 78.0))
                     .child(
                         column()
@@ -160,6 +210,7 @@ impl Station {
                             )
                             .child(dim(words).truncate().text_size(px(small()))),
                     )
+                    .children(on.then(|| icon("check", wide(16.0), hue().text_strong)))
                     .on_click(Self::act(cx, move |s| {
                         let done = s.choose_handheld(&id);
                         s.or_say(done);
@@ -278,11 +329,9 @@ impl Station {
             .flex_1()
             .min_w_0()
             .gap(px(tight(10.0)))
-            .child(
-                column()
-                    .child(title)
-                    .child(dim(about.join(", ")).truncate()),
-            )
+            .child(column().child(title).when(!about.is_empty(), |d| {
+                d.child(dim(about.join(", ")).truncate())
+            }))
             .child(facts)
             .children(visiting)
             .children(self.handheld_progress(cx))

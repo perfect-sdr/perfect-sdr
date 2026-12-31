@@ -31,6 +31,32 @@ fn start(cx: &mut TestAppContext, device: Device) -> (Running, MadeUp) {
 }
 
 #[gpui::test]
+fn the_first_radio_has_one_add_button_and_a_separate_cable_action(cx: &mut TestAppContext) {
+    for device in [Device::Computer, Device::Ipad] {
+        let mut app = Running::start(cx, device);
+        app.call("show", json!({"screen": "Handhelds"}));
+        app.wait(0.2);
+        app.listen();
+        let nodes = app.heard();
+        for action in ["Add a handheld", "Read the radio on the cable"] {
+            let count = nodes
+                .iter()
+                .filter(|n| n.role == "Button" && n.name == action)
+                .count();
+            assert_eq!(count, 1, "{device:?}: {action}");
+        }
+        app.tab_to("Add a handheld");
+        app.tap("enter");
+        app.look(|s| {
+            assert_eq!(s.handhelds().len(), 1);
+            assert!(s.tablet.sheet == Some(crate::tablet::Sheet::HandheldModels));
+            assert!(!s.handheld.is_busy());
+            assert!(s.handheld_backups().is_empty());
+        });
+    }
+}
+
+#[gpui::test]
 fn puts_the_space_station_into_the_radio_and_takes_it_out_again(cx: &mut TestAppContext) {
     let (mut app, radio) = start(cx, Device::Computer);
     let before = radio.image();
