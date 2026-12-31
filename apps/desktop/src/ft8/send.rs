@@ -21,6 +21,9 @@ pub const LOG: &str = "Log FT8 contacts";
 /// The option: who shall answer.
 pub const CALL: &str = "FT8 call to";
 pub const CALLS: &[&str] = &["All", "DX", "POTA", "SOTA"];
+/// In which half of a minute a call goes out.
+pub const TURN: &str = "FT8 turn";
+pub const TURNS: &[&str] = &["By itself", "First", "Second"];
 
 pub const HELP: &[(&str, &str)] = &[
     (
@@ -30,6 +33,14 @@ pub const HELP: &[(&str, &str)] = &[
     (
         CALL,
         "Who shall answer your call: everybody, only stations far away (DX), or with POTA and SOTA a sign that you call from a park or a summit.",
+    ),
+    (
+        TURN,
+        "Stations take turns: one half sends in the first part of every half minute, the other half in the second. By itself begins a call as soon as it can. First and Second fix the turn of your call, so that you can listen to a rare station that sends in the other one. An answer always takes the turn in which the other station listens.",
+    ),
+    (
+        "Call next",
+        "While a contact runs, choose another station and press Then. As soon as the running contact has ended, that station is answered by itself. Stop sending also forgets it.",
     ),
     (
         LOG,
@@ -90,6 +101,8 @@ pub struct Sending {
     run: Option<Run>,
     /// The lowest tone of the own signal in Hz, once there is one.
     tone: Option<f64>,
+    /// The station that is answered when the running contact has ended.
+    then: Option<String>,
 }
 
 /// How far the contact is that is being made, for the contact guide.
@@ -266,6 +279,67 @@ impl Station {
         self.say_ft8(result);
     }
 
+    /// Whom the chosen message would make the next one: its sender, while a contact with somebody else runs.
+    pub fn ft8_could_follow(&self) -> Option<String> {
+        let run = self.ft8.sending.run.as_ref()?;
+        let call = self.ft8_chosen()?.call.clone()?;
+        (run.contact.with() != Some(call.as_str())).then_some(call)
+    }
+
+    /// The station that is answered after this contact.
+    pub fn ft8_then(&self) -> Option<&str> {
+        self.ft8.sending.then.as_deref()
+    }
+
+    /// Answers this station as soon as the running contact has ended. Without a contact it is answered at once.
+    pub fn answer_ft8_then(&mut self, id: u64) -> Result<(), String> {
+        if self.ft8.sending.run.is_none() {
+            return self.answer_ft8(id);
+        }
+        let heard = self.ft8.heard.iter().find(|h| h.id == id);
+        let call = heard.and_then(|h| h.call.clone());
+        self.ft8.sending.then = Some(call.ok_or("This message has no sender to answer")?);
+        Ok(())
+    }
+
+    /// The button beside Stop sending: the chosen station is next, or no longer.
+    pub fn press_ft8_then(&mut self) {
+        let call = self.ft8_could_follow();
+        if call.is_some() && call.as_deref() == self.ft8_then() {
+            self.ft8.sending.then = None;
+            return;
+        }
+        let result = match self.ft8.chosen {
+            Some(id) => self.answer_ft8_then(id),
+            None => Err("Choose a message first".into()),
+        };
+        self.say_ft8(result);
+    }
+
+    /// Answers whoever waits, once nothing runs any more.
+    fn follow_ft8_then(&mut self) {
+        if self.ft8.sending.run.is_some() {
+            return;
+        }
+        let Some(call) = self.ft8.sending.then.take() else {
+            return;
+        };
+        // The newest message of that station is the one to answer.
+        let newest = self
+            .ft8
+            .heard
+            .iter()
+            .filter(|h| h.call.as_deref() == Some(call.as_str()));
+        let newest = newest
+            .max_by(|a, b| a.start.total_cmp(&b.start))
+            .map(|h| h.id);
+        let result = match newest {
+            Some(id) => self.answer_ft8(id),
+            None => Err(format!("{call} is no longer in the list")),
+        };
+        self.say_ft8(result);
+    }
+
     pub fn press_ft8_call(&mut self) {
         if self.is_ft8_sending() {
             return self.stop_ft8();
@@ -311,6 +385,8 @@ impl Station {
             Some(heard) => !slot_at(heard.protocol, heard.start + 1.0)
                 .0
                 .is_multiple_of(2),
+            None if self.option(TURN) == TURNS[1] => true,
+            None if self.option(TURN) == TURNS[2] => false,
             None => {
                 let (number, into) = slot_at(protocol, self.true_now());
                 let is_late = into > START;
@@ -348,6 +424,7 @@ impl Station {
 
     /// Ends calling and answering, and what is being sent for it at once.
     pub fn stop_ft8(&mut self) {
+        self.ft8.sending.then = None;
         if self.is_ft8_out() {
             self.silence_ft8();
         }
@@ -433,6 +510,7 @@ impl Station {
         let (dial, protocol) = (self.ft8_dial(), self.ft8_protocol());
         let busy = self.is_testing() || self.is_over();
         let read = self.ft8.last.map(|l| l.0);
+        self.follow_ft8_then();
         let Some(run) = &mut self.ft8.sending.run else {
             return;
         };
@@ -637,6 +715,8 @@ impl Station {
             "now": self.is_ft8_out(),
             "on_the_air": self.ft8_way() != Way::Test,
             "tries": run.map(|r| r.tries),
+            "turn": run.map(|r| if r.even { TURNS[1] } else { TURNS[2] }),
+            "then": self.ft8_then(),
             "tone_hz": self.ft8.sending.tone,
             "status": words[1],
         })

@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 
 use super::{Device, Running, transceiver};
 use crate::contact_guide::{At, KINDS};
-use crate::ft8::send::CALL;
+use crate::ft8::send::{CALL, TURN};
 use crate::ft8::{READ, REPORT, SHOWN};
 use crate::station::{Screen, now};
 use crate::transceiver::send::SOUND;
@@ -541,6 +541,45 @@ fn tries_a_message_in_a_recording(cx: &mut TestAppContext) {
             s["ft8"]["sending"]["running"] == json!(false)
         });
     }
+}
+
+/// A call takes the turn that was chosen, and a station that was marked as the next one is answered by itself once the
+/// running message is over.
+#[gpui::test]
+fn the_turn_is_chosen_and_the_next_station_waits(cx: &mut TestAppContext) {
+    let mut app = Running::start(cx, Device::Computer);
+    let own = json!({"values": {"Callsign": "Q0OWN", "Grid locator": "KN41"}});
+    app.call("set", own);
+    app.call("show", json!({"screen": "FT8"}));
+    let start = json!({"action": "start", "mode": "FT4", "frequency_hz": 14.08e6});
+    let heard = app.call("ft8", start);
+    for turn in ["Second", "First"] {
+        app.call("set", json!({"values": {TURN: turn}}));
+        let answer = app.call("ft8", json!({"action": "call"}));
+        assert_eq!(answer["sending"]["turn"], turn);
+        assert_eq!(answer["sending"]["then"], json!(null));
+    }
+    let first = heard["heard"].as_array().unwrap();
+    let first = first.iter().find(|h| h["cq"] == true).unwrap();
+    let (number, from) = (first["number"].clone(), first["from"].as_str().unwrap());
+    // Whoever stops forgets the next one too.
+    let waits = json!({"action": "answer_then", "number": number});
+    let answer = app.call("ft8", waits.clone());
+    assert_eq!(answer["sending"]["then"], from);
+    assert_eq!(answer["sending"]["message"], "CQ Q0OWN KN41");
+    let answer = app.call("ft8", json!({"action": "stop_sending"}));
+    assert_eq!(answer["sending"]["then"], json!(null));
+    // The call goes into a recording and ends, then the station is answered.
+    app.call("ft8", json!({"action": "call"}));
+    app.call("ft8", waits);
+    let message = format!("{from} Q0OWN KN41");
+    app.until("the next one is not answered", |s| {
+        s["ft8"]["sending"]["message"] == json!(message)
+    });
+    assert_eq!(app.call("ft8", json!({}))["sending"]["then"], json!(null));
+    app.until("it does not end", |s| {
+        s["ft8"]["sending"]["running"] == json!(false)
+    });
 }
 
 /// A click beside the callsigns moves the own signal there.

@@ -1543,6 +1543,7 @@ impl Station {
                 (crate::weather::VIEW, crate::weather::VIEWS[0]),
                 (crate::ft8::SHOWN, "All"),
                 (crate::ft8::send::CALL, "All"),
+                (crate::ft8::send::TURN, "By itself"),
                 ("Card state", "All"),
                 (own::LOGGED_AS, "All"),
                 (cluster::REPORTER, "Off"),
