@@ -467,6 +467,8 @@ impl Station {
         let one = |id: String, label: &'static str, on: bool| small_chip(id, label, on);
         let line = row().flex_none().gap(px(tight(5.0)));
         let line = match self.job() {
+            // A beacon calls nobody, so there is nothing to choose among.
+            Job::Quick if self.is_wspr() => line,
             Job::Quick => {
                 let shown = self.option(ft8::SHOWN);
                 let choices = ft8::SHOWN_CHOICES.iter().map(|c| {

@@ -12026,7 +12026,7 @@
 "Into a recording at {#} Hz" = "In eine Aufnahme auf {} Hz"
 "Choose WSPR first" = "Wähle zuerst WSPR"
 "Enter your callsign and your grid locator first" = "Gib zuerst dein Rufzeichen und deinen Locator ein"
-"{} cannot be sent in WSPR: it takes a callsign of up to six characters without a stroke" = "{} kann nicht in WSPR gesendet werden: Es nimmt ein Rufzeichen mit bis zu sechs Zeichen ohne Schrägstrich"
+"{} cannot be sent in WSPR: it takes a callsign with at most three letters after its digit and without a stroke" = "{} kann nicht in WSPR gesendet werden: Es nimmt ein Rufzeichen mit höchstens drei Buchstaben nach der Ziffer und ohne Schrägstrich"
 "WSPR makes no contacts, choose FT8 or FT4 first" = "WSPR macht keine Verbindungen, wähle zuerst FT8 oder FT4"
 "WSPR is sent in USB, choose it first" = "WSPR wird in USB gesendet, wähle es zuerst"
 "The signal is in the recordings. "Send on the air" lets it leave the antenna" = "Das Signal ist bei den Aufnahmen. „Auf Sendung gehen“ lässt es zur Antenne hinaus"

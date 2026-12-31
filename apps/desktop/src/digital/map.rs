@@ -304,11 +304,19 @@ impl Station {
                 let rest = format!("{worked} {}, {confirmed} {}", t("worked"), t("confirmed"));
                 format!("{first}. {rest}")
             }
-            _ if heard.is_empty() && self.ft8_stations().is_empty() => t("Nobody yet").to_string(),
+            _ if heard.is_empty() && (self.is_wspr() || self.ft8_stations().is_empty()) => {
+                t("Nobody yet").to_string()
+            }
             _ if heard.is_empty() => t("Nobody has said where they are yet").to_string(),
             _ => {
-                let far = self.ft8_stations().into_iter().filter_map(|h| h.km);
-                let far = far.fold(0.0, f64::max);
+                let far: Vec<f64> = match self.is_wspr() {
+                    true => self.wspr_heard().filter_map(|h| h.km).collect(),
+                    false => {
+                        let all = self.ft8_stations().into_iter();
+                        all.filter_map(|h| h.km).collect()
+                    }
+                };
+                let far = far.into_iter().fold(0.0, f64::max);
                 format!(
                     "{} {}, {} {}",
                     heard.len(),

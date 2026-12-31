@@ -10,7 +10,7 @@ use crate::ft8::send::wspr::POWER;
 
 fn started(cx: &mut TestAppContext, device: Device) -> Running {
     let mut app = Running::start(cx, device);
-    let own = json!({"values": {"Callsign": "Q0OWN", "Grid locator": "KN41"}});
+    let own = json!({"values": {"Callsign": "Q0OWN", "Grid locator": "JN58"}});
     app.call("set", own);
     app.call("show", json!({"screen": "FT8"}));
     let start = json!({"action": "start", "mode": "WSPR", "frequency_hz": 14.0956e6});
@@ -62,11 +62,11 @@ fn beacons_are_listed_with_place_and_power(cx: &mut TestAppContext) {
 fn the_own_signal_goes_out_once_in_the_next_turn(cx: &mut TestAppContext) {
     let mut app = started(cx, Device::Computer);
     let state = app.call("ft8", json!({}));
-    assert_eq!(state["wspr"]["own"], "Q0OWN KN41 37");
+    assert_eq!(state["wspr"]["own"], "Q0OWN JN58 37");
     assert_eq!(state["wspr"]["waits"], false);
     app.call("set", json!({"values": {POWER: "1 W"}}));
     let state = app.call("ft8", json!({"action": "beacon"}));
-    assert_eq!(state["wspr"]["own"], "Q0OWN KN41 30");
+    assert_eq!(state["wspr"]["own"], "Q0OWN JN58 30");
     assert_eq!(state["wspr"]["waits"], true);
     assert_eq!(state["wspr"]["on_the_air"], false);
     assert!(app.look(|s| s.is_wspr_sending()));
@@ -83,12 +83,15 @@ fn the_own_signal_goes_out_once_in_the_next_turn(cx: &mut TestAppContext) {
     let state = app.call("ft8", json!({"action": "stop_sending"}));
     assert_eq!(state["wspr"]["now"], false);
     assert!(!app.look(|s| s.is_wspr_sending()));
-    // A callsign with a stroke does not fit into the message, and nothing waits then.
-    app.call("set", json!({"values": {"Callsign": "Q0OWN/P"}}));
+    // A callsign with a stroke or a long ending does not fit into the message, and nothing waits then.
+    for call in ["Q0OWN/P", "Q0LONG"] {
+        app.call("set", json!({"values": {"Callsign": call}}));
+        assert!(app.try_call("ft8", json!({"action": "beacon"})).is_err());
+    }
     let error = app
         .try_call("ft8", json!({"action": "beacon"}))
         .unwrap_err();
-    assert!(error.contains("six characters"), "{error}");
+    assert!(error.contains("three letters"), "{error}");
     assert_eq!(app.call("ft8", json!({}))["wspr"]["waits"], false);
     // In another mode there is no beacon.
     app.call("ft8", json!({"mode": "FT4"}));

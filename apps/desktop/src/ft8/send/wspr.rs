@@ -83,7 +83,9 @@ impl Seen {
     /// The power in the usual way, such as `5 W` or `200 mW`.
     pub fn power(&self) -> String {
         let watts = 10f64.powf(f64::from(self.dbm) / 10.0) / 1000.0;
-        match watts {
+        // Two digits are all that the steps of 3 and 4 dB tell.
+        let step = 10f64.powf(watts.log10().floor() - 1.0);
+        match (watts / step).round() * step {
             w if w >= 1.0 => format!("{w:.0} W"),
             w if w >= 0.001 => format!("{:.0} mW", w * 1000.0),
             w => format!("{:.0} \u{b5}W", w * 1e6),
@@ -247,7 +249,7 @@ impl Station {
         match report.pack() {
             Some(_) => Ok(report),
             None => Err(format!(
-                "{call} cannot be sent in WSPR: it takes a callsign of up to six characters without a stroke"
+                "{call} cannot be sent in WSPR: it takes a callsign with at most three letters after its digit and without a stroke"
             )),
         }
     }
@@ -457,8 +459,8 @@ mod tests {
             km: None,
             country: None,
         };
-        let all = [0, 23, 30, 37, 50].map(|dbm| seen(dbm).power());
-        assert_eq!(all, ["1 mW", "200 mW", "1 W", "5 W", "100 W"]);
+        let all = [0, 23, 27, 30, 37, 50].map(|dbm| seen(dbm).power());
+        assert_eq!(all, ["1 mW", "200 mW", "500 mW", "1 W", "5 W", "100 W"]);
     }
 
     #[test]

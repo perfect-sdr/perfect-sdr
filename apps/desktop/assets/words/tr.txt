@@ -12026,7 +12026,7 @@
 "Into a recording at {#} Hz" = "Kayda, {} Hz'de"
 "Choose WSPR first" = "Önce WSPR'ı seç"
 "Enter your callsign and your grid locator first" = "Önce çağrı işaretini ve lokatörünü gir"
-"{} cannot be sent in WSPR: it takes a callsign of up to six characters without a stroke" = "{} WSPR'da gönderilemez: en çok altı karakterli, eğik çizgisiz bir çağrı işareti gerekir"
+"{} cannot be sent in WSPR: it takes a callsign with at most three letters after its digit and without a stroke" = "{} WSPR'da gönderilemez: rakamdan sonra en çok üç harfli, eğik çizgisiz bir çağrı işareti gerekir"
 "WSPR makes no contacts, choose FT8 or FT4 first" = "WSPR'da görüşme yapılmaz, önce FT8 ya da FT4 seç"
 "WSPR is sent in USB, choose it first" = "WSPR USB'de gönderilir, önce onu seç"
 "The signal is in the recordings. "Send on the air" lets it leave the antenna" = "Sinyal kayıtlarda. “Yayına gönder” antenden çıkmasını sağlar"
