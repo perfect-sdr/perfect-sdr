@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.105.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.104.0...v0.105.0) (2026-12-31)
+
+
+### Features
+
+* **logbook:** give the Files page cards for each task ([0f192c6](https://github.com/perfect-sdr/perfect-sdr/commit/0f192c643ef7c7f899b5c52b7b571ba28fb41246))
+* **logbook:** group export, import and backup under Files ([ce36f21](https://github.com/perfect-sdr/perfect-sdr/commit/ce36f21aae84548abf7ffcddc4a9796aca1a18bf))
+* **logbook:** open a part of the tools by itself ([bb50645](https://github.com/perfect-sdr/perfect-sdr/commit/bb5064581bd96f8900124be9b47829ae08654181))
+* **logbook:** open everything under More as a page ([0e0e675](https://github.com/perfect-sdr/perfect-sdr/commit/0e0e675ebc716250d71e1f509be3ef00884aec10))
+
 ## [0.104.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.103.0...v0.104.0) (2026-12-31)
 
 
