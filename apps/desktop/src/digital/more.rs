@@ -9,7 +9,7 @@ use super::jobs::Job;
 use super::kit::*;
 use super::parts::{Page, Side};
 use super::*;
-use crate::ft8::send::{CALL, CALLS, LOG};
+use crate::ft8::send::{CALL, CALLS, LOG, TURN, TURNS};
 use crate::ft8::{REPORT, needed};
 use crate::log_tools::LISTENS;
 use crate::outgoing::Way;
@@ -146,11 +146,20 @@ impl Station {
                 .on_click(Self::act(cx, move |s| s.set_option(CALL, c)))
         });
         let calls = wrapped(calls.collect::<Vec<_>>());
+        let turns = TURNS.iter().map(|c| {
+            small_chip(format!("turn {c}"), *c, self.option(TURN) == *c)
+                .on_click(Self::act(cx, move |s| s.set_option(TURN, c)))
+        });
+        let turns = wrapped(turns.collect::<Vec<_>>());
         let mut all = vec![
             column()
                 .gap(px(tight(6.0)))
                 .child(self.label("Who shall answer a call", CALL, cx))
                 .child(calls),
+            column()
+                .gap(px(tight(6.0)))
+                .child(self.label("Turn of a call", TURN, cx))
+                .child(turns),
             self.switch_item(LOG, LOG, cx),
         ];
         if let Some(heard) = self.ft8_chosen() {
@@ -434,12 +443,26 @@ impl Station {
         };
         let row = row().flex_none().gap(px(tight(8.0)));
         if self.is_ft8_sending() {
-            return row.child(
-                main("call ft8", "Stop sending")
-                    .bg(rgb(hue().transmit))
-                    .text_color(rgb(ON_RED))
-                    .on_click(Self::act(cx, Self::press_ft8_call)),
-            );
+            // Whoever is chosen meanwhile can be the next one.
+            let waits = self.ft8_then().map(str::to_string);
+            let then = self.ft8_could_follow().or(waits.clone()).map(|call| {
+                let is_set = waits.as_deref() == Some(call.as_str());
+                chip("then ft8", "", is_set)
+                    .h(px(tap(38.0)))
+                    .child(format!("Then {}", raw(&call)))
+                    .named("Call next")
+                    .pressed(is_set)
+                    .on_click(Self::act(cx, Self::press_ft8_then))
+            });
+            return row
+                .child(
+                    main("call ft8", "Stop sending")
+                        .bg(rgb(hue().transmit))
+                        .text_color(rgb(ON_RED))
+                        .on_click(Self::act(cx, Self::press_ft8_call)),
+                )
+                .children(then)
+                .children(self.info("Call next", cx));
         }
         let chosen = self.ft8_chosen().and_then(|h| h.call.as_ref());
         let answer = chosen.map(|call| {

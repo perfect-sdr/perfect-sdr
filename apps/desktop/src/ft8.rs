@@ -855,6 +855,10 @@ impl Station {
                 let number = number.ok_or("number is missing, it is in the list")?;
                 self.answer_ft8(number)?;
             }
+            "answer_then" => {
+                let number = number.ok_or("number is missing, it is in the list")?;
+                self.answer_ft8_then(number)?;
+            }
             "stop_sending" => self.stop_ft8(),
             "log" => {
                 let number = number.ok_or("number is missing, it is in the list")?;
@@ -862,7 +866,7 @@ impl Station {
             }
             other => {
                 return Err(format!(
-                    "There is no action \"{other}\". Possible: list, start, stop, clear, log, call, answer, stop_sending"
+                    "There is no action \"{other}\". Possible: list, start, stop, clear, log, call, answer, answer_then, stop_sending"
                 ));
             }
         }

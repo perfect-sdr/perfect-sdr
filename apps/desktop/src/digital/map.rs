@@ -42,12 +42,14 @@ pub const MESSAGES: &str = "All messages";
 pub const SHOWS: &str = "Map of Digital shows";
 pub const HEARD: &str = "Heard now";
 pub const NEEDED: &str = "Still needed";
-pub const SHOWS_CHOICES: &[&str] = &[HEARD, NEEDED];
+pub const HEARS: &str = "Hears me";
+pub const OPEN: &str = "Open bands";
+pub const SHOWS_CHOICES: &[&str] = &[HEARD, HEARS, NEEDED, OPEN];
 
 /// So many stations have their callsign beside the dot. More would lie over each other.
-const NAMED: usize = 30;
+pub(super) const NAMED: usize = 30;
 /// The room a callsign takes, in pixels. Another one this close has only its dot.
-const NAME: (f32, f32) = (64.0, 15.0);
+pub(super) const NAME: (f32, f32) = (64.0, 15.0);
 /// A square of the logbook is never drawn smaller than this, in pixels.
 const SMALLEST: f32 = 5.0;
 
@@ -59,6 +61,14 @@ pub const HELP: &[(&str, &str)] = &[
     (
         SHOWS,
         "Heard now: the stations of the list, each at the grid square it sent. Still needed: the squares you have worked are filled, confirmed ones brighter, and a station in a square you lack has a frame.",
+    ),
+    (
+        HEARS,
+        "Shows who received your signal during the last 15 minutes, as PSK Reporter collected it. Stations on the band of this screen are bright, the others pale. For that the app asks PSK Reporter for your callsign every five minutes, so their server sees your callsign. That is why nobody is asked until you press Ask PSK Reporter. It is the same choice as Who hears me in the DX spots.",
+    ),
+    (
+        OPEN,
+        "Shows where the band of this screen reaches from your area right now, from reports that receivers around the world send in. A brighter line means more reports. The line below names the other bands that reach far. Your callsign is not sent for this.",
     ),
     (
         "Digital view",
@@ -136,12 +146,23 @@ type Squares = Rc<Vec<((f64, f64), bool)>>;
 #[derive(Default)]
 pub struct Map {
     /// Which station each mark of the map is.
-    on_map: Vec<u64>,
+    pub(super) on_map: Vec<u64>,
     /// The squares, as long as the logbook is the same.
     kept: RefCell<Option<(Rc<Log>, Squares)>>,
 }
 
 /// The corner of a square of four letters.
+/// Where the map lies when nobody has moved it: the middle and the width.
+pub(super) fn usual_view(face: &crate::world::Face, home: Option<(f32, f32)>) -> ((f32, f32), f32) {
+    match face.is_flat() {
+        true => ((home.map_or(190.0, |h| h.0), 78.0), 340.0),
+        false => {
+            let (x, y, w, h) = face.whole();
+            ((x + w / 2.0, y + h / 2.0), w)
+        }
+    }
+}
+
 fn corner(grid: &str) -> Option<(f64, f64)> {
     let (latitude, longitude) = grid_place(grid.get(..4)?)?;
     Some((latitude - 0.5, longitude - 1.0))
@@ -256,6 +277,7 @@ impl Station {
     pub fn digital_map_words(&self) -> String {
         let heard = self.heard_on_map();
         match self.option(SHOWS) {
+            HEARS | OPEN => self.digital_air_words(),
             NEEDED => {
                 let (worked, confirmed, new) = self.squares_count();
                 let first = match new {
@@ -284,6 +306,9 @@ impl Station {
 
     /// The map itself.
     fn digital_globe(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
+        if [HEARS, OPEN].contains(&self.option(SHOWS)) {
+            return self.air_globe(cx);
+        }
         self.lay_globe();
         let scene = self.scene();
         let face = scene.face;
@@ -381,13 +406,7 @@ impl Station {
                 b.circle(home, 4.0 * pixel, None, rgb(strong));
             }
         };
-        let usual = match face.is_flat() {
-            true => ((home.map_or(190.0, |h| h.0), 78.0), 340.0),
-            false => {
-                let (x, y, w, h) = face.whole();
-                ((x + w / 2.0, y + h / 2.0), w)
-            }
-        };
+        let usual = usual_view(&face, home);
         self.globe_view(usual, marks, Self::choose_on_digital_map, paint, cx)
     }
 
@@ -435,7 +454,18 @@ impl Station {
             .min_h_0()
             .child(head)
             .child(map)
-            .child(dim(raw(self.digital_map_words())).flex_none().truncate())
+            .child(
+                row()
+                    .flex_none()
+                    .gap(px(tight(8.0)))
+                    .child(
+                        dim(raw(self.digital_map_words()))
+                            .flex_1()
+                            .min_w_0()
+                            .truncate(),
+                    )
+                    .children(self.digital_air_deed(cx)),
+            )
     }
 
     /// For other programs.
@@ -462,6 +492,7 @@ impl Station {
             "map_shows": self.option(SHOWS),
             "stations": stations,
             "grids": { "worked": worked, "confirmed": confirmed, "new_on_the_air": new },
+            "air": self.digital_air_state(),
             "words": self.digital_map_words(),
         })
     }

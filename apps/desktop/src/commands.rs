@@ -767,14 +767,15 @@ const TOOLS: &[Tool] = &[
          The clock of the computer must be right. start begins at frequency_hz or where the receiver is, in USB: usual are \
          14.074 MHz for FT8 and 14.08 for FT4. A slot lasts 15 or 7.5 seconds. list gives the newest messages first, with \
          after only those that came since. log writes the sender of a message into the logbook. The option FT8 messages, \
-         see set, leaves some out. call calls everybody (the option FT8 call to: who shall answer) and answer replies to \
+         see set, leaves some out. call calls everybody (the option FT8 call to: who shall answer; FT8 turn: in which half of a minute) and \
+         answer_then replies to a message once the running contact has ended, sending.then names who waits. answer replies to \
          the message with that number. The rest of the contact follows by itself, sending in the state shows it. It stays \
          a test in a recording until a person has switched on \"Send on the air\" or, for a transceiver, \"Allow transmitting\" in the app.",
         &[
             (
                 "action",
                 "string",
-                "list (default), start, stop, clear, log, call, answer or stop_sending",
+                "list (default), start, stop, clear, log, call, answer, answer_then or stop_sending",
             ),
             ("mode", "string", "FT8 or FT4"),
             (
@@ -803,7 +804,7 @@ const TOOLS: &[Tool] = &[
                 "string",
                 "Which parts the screen shows: Simple, With map, Large map or Like WSJT-X. The parts by themselves are the \
                  switches Waterfall part of Digital, Stations part of Digital, Contact part of Digital and Map part of Digital, and what \
-                 the map answers is the option Map of Digital shows (Heard now or Still needed), see set. screen in the answer has \
+                 the map answers is the option Map of Digital shows (Heard now, Hears me, Still needed or Open bands), see set. screen in the answer has \
                  the stations of the map with their places and how many grid squares are worked",
             ),
             (

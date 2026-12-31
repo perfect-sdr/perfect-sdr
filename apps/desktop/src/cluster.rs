@@ -89,7 +89,7 @@ const ALL: &str = "All";
 const RECEIVED: &str = "As received";
 const OFF: &str = "Off";
 const AROUND: &str = "Heard around me";
-const WHO: &str = "Who hears me";
+pub const WHO: &str = "Who hears me";
 const KINDS: [(&str, Kind); 5] = [
     ("CW", Kind::Morse),
     ("Voice", Kind::Voice),
