@@ -16,15 +16,21 @@ use crate::words::prelude::*;
 
 impl Station {
     pub(super) fn recordings_screen(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let start = self.away.place.is_none() && self.player.path.is_none();
+        let file = pictured(
+            "other file",
+            "in",
+            if start { "Choose a file" } else { "Other file" },
+            false,
+        )
+        .on_click(Self::act(cx, |s| s.file_wish = Some(FileWish::Recording)));
+        let plan = pictured("plan", "cal", "Plan a recording", !start)
+            .on_click(Self::act(cx, Self::show_schedule));
         let head = self
             .head(Some("Recordings"), cx)
             .child(div().flex_1())
             .child(
                 pill("sample", "Sample signals", false).on_click(Self::act(cx, Self::play_sample)),
-            )
-            .child(
-                pill("other file", "Other file", false)
-                    .on_click(Self::act(cx, |s| s.file_wish = Some(FileWish::Recording))),
             )
             .child(
                 pictured("folder", "folder", "Open in Files", false).on_click(Self::act(cx, |s| {
@@ -34,15 +40,15 @@ impl Station {
                     }
                     s.open_recordings = true
                 })),
-            )
-            .child(
-                pictured("plan", "cal", "Plan a recording", MAIN)
-                    .on_click(Self::act(cx, Self::show_schedule)),
             );
+        let (head, player) = if start {
+            (head, self.recording_start(file, plan, cx))
+        } else {
+            (head.child(file).child(plan), self.player_part(cx))
+        };
         let head = head.child(self.set_up_button("Recordings", cx));
         let upright = self.is_upright();
-        let list = self.recordings_card(cx);
-        let player = self.player_part(cx);
+        let list = self.recordings_card(start, cx);
         let body = div()
             .flex()
             .flex_1()
@@ -67,7 +73,93 @@ impl Station {
         vec![head.into_any_element(), body.into_any_element()]
     }
 
-    fn recordings_card(&self, cx: &mut Context<Self>) -> Div {
+    /// Keep Stop in view while the optional file and scheduling actions scroll.
+    fn recording_start(
+        &self,
+        file: Stateful<Div>,
+        plan: Stateful<Div>,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let active = self.recording[0].is_some();
+        let recorder = card()
+            .flex_none()
+            .p(px(tight(18.0)))
+            .child(
+                row()
+                    .flex_wrap()
+                    .gap(px(tight(10.0)))
+                    .child(icon(
+                        "rec",
+                        wide(22.0),
+                        if active {
+                            hue().transmit_text
+                        } else {
+                            hue().text_soft
+                        },
+                    ))
+                    .child(headline("Record audio"))
+                    .children(
+                        self.receiver()
+                            .map(|r| dim(format!("{} MHz", mhz(self.on_air(r))))),
+                    ),
+            )
+            .child(self.recorder_strip(cx));
+        let task = |picture, title: &'static str, about: &'static str, action: Stateful<Div>| {
+            card()
+                .flex_1()
+                .min_w(px(wide(255.0)))
+                .p(px(tight(18.0)))
+                .gap(px(tight(12.0)))
+                .child(
+                    row()
+                        .gap(px(tight(10.0)))
+                        .child(icon(picture, wide(22.0), hue().text_strong))
+                        .child(headline(title)),
+                )
+                .child(dim(about).whitespace_normal())
+                .child(div().flex_1())
+                .child(row().child(action))
+        };
+        let tasks = row()
+            .items_stretch()
+            .flex_none()
+            .flex_wrap()
+            .gap(px(tight(10.0)))
+            .child(task(
+                "folder",
+                "Open a recording",
+                "Play an audio file or tune within a recorded spectrum.",
+                file,
+            ))
+            .child(task(
+                "cal",
+                "Scheduled recording",
+                "Choose a time, frequency and duration for a single or repeating recording.",
+                plan,
+            ));
+        let options = column()
+            .id("recording actions")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .gap(px(tight(12.0)))
+            .child(tasks)
+            .when(!self.player.found.is_empty(), |d| {
+                d.child(
+                    dim("Choose a recording to hear it. One of a spectrum is shown here too.")
+                        .whitespace_normal(),
+                )
+            });
+        column()
+            .flex_1()
+            .min_w_0()
+            .min_h_0()
+            .gap(px(tight(10.0)))
+            .child(recorder)
+            .child(self.scrolls("recording actions", options, cx))
+    }
+
+    fn recordings_card(&self, start: bool, cx: &mut Context<Self>) -> Div {
         let mut lines: Vec<AnyElement> = Vec::new();
         let mut last = String::new();
         let shown = self.tapes_shown();
@@ -98,6 +190,7 @@ impl Station {
                     .px(px(tight(10.0)))
                     .cursor_pointer()
                     .when(on, |d| d.bg(rgb(hue().button)).rounded(px(tight(10.0))))
+                    .when(!on, |d| d.hover(|d| d.bg(rgb(hue().header))))
                     .when(marked, |d| d.pressed(true))
                     .children(self.mark_of(found))
                     .child(two_lines(name, about))
@@ -108,11 +201,7 @@ impl Station {
         }
         lines.extend(self.more_tapes(count, cx).map(|m| m.into_any_element()));
         if lines.is_empty() {
-            let text = match desk() {
-                _ if let Some(text) = self.nothing_found() => text,
-                true => "There are no recordings yet. Press Record while you listen to make one.",
-                false => "There are no recordings yet. Touch REC while you listen to make one.",
-            };
+            let text = self.nothing_found().unwrap_or("No saved recordings yet.");
             lines.push(dim(text).py(px(tight(8.0))).into_any_element());
         }
         let away = self.away_lines(cx);
@@ -139,6 +228,7 @@ impl Station {
                     .child(two_lines(plan.what(), when))
                     .child(
                         round(("delete plan", i), "trash", false)
+                            .named("Delete")
                             .bg(gpui::transparent_black())
                             .on_click(Self::act(cx, move |s| s.delete_plan(&gone))),
                     )
@@ -161,7 +251,13 @@ impl Station {
                 self.place_choice(cx)
                     .map(|c| c.flex_none().py(px(tight(8.0)))),
             )
-            .children(is_own.then(|| self.tape_tools(cx)))
+            .children(is_own.then(|| {
+                if start {
+                    self.library_tools(cx)
+                } else {
+                    self.tape_tools(cx)
+                }
+            }))
             .child(self.scrolls("recordings", list, cx))
     }
 

@@ -266,6 +266,38 @@ fn several_are_marked_and_moved(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn the_recorder_stays_available_when_a_file_opens_and_closes(cx: &mut TestAppContext) {
+    for device in [Device::Computer, Device::Ipad] {
+        let (mut app, folder) = filled(cx, device);
+        app.listen();
+        for playing in [false, true, false] {
+            if playing {
+                app.look(|s| s.open_recording(&folder.join(FIRST)).unwrap());
+            } else {
+                app.look(|s| s.close_recording());
+            }
+            app.wait(0.2);
+            let nodes = app.heard();
+            let file = if playing {
+                "Other file"
+            } else {
+                "Choose a file"
+            };
+            for action in ["Record", "Stop", file, "Plan a recording"] {
+                let count = nodes
+                    .iter()
+                    .filter(|n| n.role == "Button" && n.name == action)
+                    .count();
+                assert_eq!(count, 1, "{device:?}: {action}, playing={playing}");
+            }
+        }
+        app.tab_to("Plan a recording");
+        app.tap("enter");
+        assert!(app.look(|s| s.opened() == Some(crate::station::Dialog::Schedule)));
+    }
+}
+
+#[gpui::test]
 fn everything_on_the_page_can_be_pressed(cx: &mut TestAppContext) {
     for device in [Device::Computer, Device::Ipad, Device::Iphone] {
         let (mut app, folder) = filled(cx, device);

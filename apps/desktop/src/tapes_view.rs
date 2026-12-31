@@ -71,6 +71,15 @@ impl Station {
 
     /// Above the list: the recorder, what is looked for, the order, the folders, and what is done with several.
     pub fn tape_tools(&self, cx: &mut Context<Self>) -> Div {
+        column()
+            .flex_none()
+            .gap(px(7.0))
+            .child(self.recorder_strip(cx))
+            .child(self.library_tools(cx))
+    }
+
+    /// The recorder can also stand beside the library on the wide screen.
+    pub(crate) fn library_tools(&self, cx: &mut Context<Self>) -> Div {
         let tapes = &self.tapes;
         let find = row()
             .flex_none()
@@ -118,7 +127,6 @@ impl Station {
         column()
             .flex_none()
             .gap(px(7.0))
-            .child(self.recorder_strip(cx))
             .child(find)
             .children(orders)
             .children(folders)
