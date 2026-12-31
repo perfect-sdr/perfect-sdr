@@ -8,9 +8,11 @@
 # "adb install -r FILE" puts one of these two on a device. They are signed with a key that is made on this computer, which
 # is good for trying only: Android refuses an update that was signed with another key.
 #
-#   apps/android/build.sh release      for real devices, with the license texts, but not signed. Needs cargo-about
-#   apps/android/build.sh sign IN OUT  signs that one with the real key, see README.md: ANDROID_KEYS is the path of the
-#                                      keystore and ANDROID_KEYS_PASSWORD its password
+#   apps/android/build.sh release      for real devices, with the license texts, but not signed. Needs cargo-about.
+#                                      If BUNDLETOOL is the path of bundletool's jar, it also makes the bundle that
+#                                      Google Play asks for, with the same name ending in .aab
+#   apps/android/build.sh sign IN OUT  signs an APK or a bundle with the real key, see README.md: ANDROID_KEYS is the
+#                                      path of the keystore and ANDROID_KEYS_PASSWORD its password
 #
 # Needs: rustup target add aarch64-linux-android x86_64-linux-android, a JDK, and in ANDROID_HOME the platform 36, the
 # build tools 36 and an NDK of version 28 or newer, which makes libraries for devices with memory pages of 16 KB.
@@ -23,6 +25,14 @@ tools="$ANDROID_HOME/build-tools/36.0.0"
 
 if [ "$what" = sign ]; then
   : "${ANDROID_KEYS:?is the path of the keystore}" "${ANDROID_KEYS_PASSWORD:?is its password}"
+  if [[ $2 == *.aab ]]; then
+    # A bundle is signed like a jar. Google Play makes the APKs from it and signs those.
+    cp "$2" "$3"
+    jarsigner -keystore "$ANDROID_KEYS" -storetype PKCS12 -storepass:env ANDROID_KEYS_PASSWORD \
+      -sigalg SHA256withRSA -digestalg SHA-256 "$3" release > /dev/null
+    jarsigner -verify "$3" > /dev/null
+    exit
+  fi
   "$tools/apksigner" sign --ks "$ANDROID_KEYS" --ks-type PKCS12 --ks-pass env:ANDROID_KEYS_PASSWORD \
     --v4-signing-enabled false --out "$3" "$2"
   "$tools/apksigner" verify "$3"
@@ -65,9 +75,9 @@ if [ "$what" = release ]; then
 fi
 "$bin/llvm-strip" --strip-unneeded -o "$folder/lib/$abi/libperfect_sdr.so" "$targets/$target/release/libperfect_sdr.so"
 "$tools/aapt2" compile --dir apps/android/res -o "$folder/res.zip"
-"$tools/aapt2" link -I "$platform" --manifest apps/android/AndroidManifest.xml -o "$folder/app.apk" \
-  -A "$folder/assets" --min-sdk-version "$oldest" --target-sdk-version "$newest" --version-code "$number" --version-name "$version" \
-  "$folder/res.zip"
+link=("$tools/aapt2" link -I "$platform" --manifest apps/android/AndroidManifest.xml -A "$folder/assets"
+  --min-sdk-version "$oldest" --target-sdk-version "$newest" --version-code "$number" --version-name "$version")
+"${link[@]}" -o "$folder/app.apk" "$folder/res.zip"
 # Not compressed, so that Android loads the library out of the file.
 (cd "$folder" && zip -q -0 -r app.apk lib)
 apk="$targets/android/perfect-sdr-$version-android-$abi.apk"
@@ -80,5 +90,16 @@ if [ "$what" != release ]; then
       -storepass android -dname "CN=Perfect SDR trial" >&2
   fi
   "$tools/apksigner" sign --ks "$keys" --ks-pass pass:android --v4-signing-enabled false "$apk"
+fi
+
+if [ "$what" = release ] && [ -n "${BUNDLETOOL:-}" ]; then
+  # The same files once more, in the order a bundle wants them.
+  "${link[@]}" --proto-format -o "$folder/proto.apk" "$folder/res.zip"
+  mkdir -p "$folder/base/manifest"
+  unzip -q "$folder/proto.apk" -d "$folder/base"
+  mv "$folder/base/AndroidManifest.xml" "$folder/base/manifest/"
+  cp -r "$folder/lib" "$folder/base/"
+  (cd "$folder/base" && zip -q -r ../base.zip .)
+  java -jar "$BUNDLETOOL" build-bundle --overwrite --modules "$folder/base.zip" --output "${apk%.apk}.aab" >&2
 fi
 echo "$apk"
