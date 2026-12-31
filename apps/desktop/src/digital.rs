@@ -11,6 +11,7 @@ pub mod history;
 pub mod jobs;
 pub mod kit;
 pub mod log;
+pub mod map;
 mod menu;
 pub mod meters;
 pub mod more;
@@ -66,7 +67,8 @@ const PACKETS: [(&str, PacketWay); 3] = [
 ];
 
 /// The values of the options at the first start.
-pub const OPTIONS: [(&str, &str); 5] = [
+pub const OPTIONS: [(&str, &str); 6] = [
+    (map::SHOWS, map::HEARD),
     (MODE, "PSK31"),
     (water::SPAN, "3 kHz"),
     (text::SIZE, "Normal"),
@@ -456,6 +458,8 @@ pub struct Desk {
     pressed: String,
     /// The FT8 list shows every message with its time.
     pub all_messages: bool,
+    /// The map of the screen, see `map.rs`.
+    pub map: map::Map,
     /// Of the packets only those for the own station, and the station whose packets are read.
     pub only_mine: bool,
     pub packets_of: Option<String>,

@@ -356,6 +356,7 @@ impl Module {
             | Part::Messages
             | Part::Stations
             | Part::Water
+            | Part::WorldMap
             | Part::Details => return None,
         })
     }

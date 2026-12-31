@@ -9,6 +9,7 @@ use super::*;
 use crate::borders::Border;
 use crate::digital::jobs::Job;
 use crate::digital::kit;
+use crate::digital::map;
 use crate::digital::parts::Page as Part_;
 use crate::ft8::{PROTOCOL, PROTOCOLS, READ};
 use crate::words::prelude::*;
@@ -48,16 +49,20 @@ impl Station {
         let notes = [self.wrong_receiver(cx), self.announced_row(cx)];
         let notes = notes.into_iter().flatten().filter(|_| job != Job::Quick);
         let notes: Vec<_> = notes.map(|n| kit::card().flex_none().child(n)).collect();
-        let water = div()
-            .relative()
-            .flex_none()
-            .w_full()
-            .h(px(self.extent(Part::Water)))
-            .overflow_hidden()
-            .rounded(px(tight(12.0)))
-            .bg(rgb(theme().plot))
-            .child(self.water_of_job(cx))
-            .child(rounded_off(tight(12.0), None));
+        let has = |name| self.has_digital_part(name);
+        let [has_water, has_list, has_talk, has_map] = map::PARTS.map(|p| has(p.0));
+        let water = has_water.then(|| {
+            div()
+                .relative()
+                .flex_none()
+                .w_full()
+                .h(px(self.extent(Part::Water)))
+                .overflow_hidden()
+                .rounded(px(tight(12.0)))
+                .bg(rgb(theme().plot))
+                .child(self.water_of_job(cx))
+                .child(rounded_off(tight(12.0), None))
+        });
         // The list is the larger part where the talk is short, and the other way around.
         let is_short = matches!(job, Job::Quick | Job::Places);
         let part = if is_short {
@@ -65,34 +70,30 @@ impl Station {
         } else {
             Part::Stations
         };
-        let side = self.extent(part);
         let gaps = tight(24.0) + 10.0;
-        let list_width = match (upright, is_short) {
+        // With the map, the right half belongs to it and to the contact below it.
+        let side = match (has_map && !upright, has_water) {
+            (true, true) => self.extent(Part::WorldMap),
+            // Without the waterfall the map is the main thing.
+            (true, false) => (self.extent(Part::WorldMap) * 1.4).min(room * 0.64),
+            _ => self.extent(part),
+        };
+        let alone = !(has_talk || has_map) || !has_list;
+        let list_width = match (upright || alone, is_short || has_map) {
             (true, _) => room - gaps,
             (_, true) => room - side - gaps,
             _ => side,
         };
-        let more = kit::dots("list more", Part_::MoreList.title());
-        let more = self.digital_opener(Part_::MoreList, more, cx);
-        let choice = self.stations_choice(Some(more), cx);
-        let list = self.stations_part(list_width, choice, cx);
-        let talk = self.talk_part(cx);
-        let both = div().flex().flex_1().min_h_0();
-        let both = match (upright, is_short) {
-            (true, _) => both
-                .flex_col()
-                .gap(px(tight(10.0)))
-                .child(list)
-                .child(talk.flex_grow(1.4)),
-            (_, true) => both
-                .child(list)
-                .child(self.border(Border::Part(part), cx))
-                .child(talk.flex_none().w(px(side))),
-            _ => both
-                .child(list.flex_none().w(px(side)))
-                .child(self.border(Border::Part(part), cx))
-                .child(talk),
-        };
+        let list = has_list.then(|| {
+            let more = kit::dots("list more", Part_::MoreList.title());
+            let more = self.digital_opener(Part_::MoreList, more, cx);
+            let choice = self.stations_choice(Some(more), cx);
+            self.stations_part(list_width, choice, cx)
+        });
+        let talk = has_talk.then(|| self.talk_part(cx));
+        let world = has_map.then(|| self.digital_map_part(cx));
+        let stack = || column().flex_1().min_w_0().min_h_0();
+        let gap = px(tight(10.0));
         let body = column()
             .flex_1()
             .min_h_0()
@@ -100,10 +101,69 @@ impl Station {
             .pb(px(tight(12.0)))
             .children(below)
             .child(self.digital_bar(job, narrow, cx).mb(px(tight(8.0))))
-            .children(notes.into_iter().map(|n| n.mb(px(tight(8.0)))))
-            .child(water)
-            .child(self.border(Border::Part(Part::Water), cx))
-            .child(both);
+            .children(notes.into_iter().map(|n| n.mb(px(tight(8.0)))));
+        let body = match (world, upright) {
+            // The radio at the left, the world at the right.
+            (Some(world), false) => {
+                let left = (has_water || has_list).then(|| {
+                    let border =
+                        (has_water && has_list).then(|| self.border(Border::Part(Part::Water), cx));
+                    stack()
+                        .children(water)
+                        .children(border)
+                        .children(list)
+                        // Without the list the waterfall has all the room.
+                        .when(!has_list, |d| d.justify_start())
+                });
+                let has_left = left.is_some();
+                let border = has_left.then(|| self.border(Border::Part(Part::WorldMap), cx));
+                let right = stack()
+                    .gap(gap)
+                    .child(world.flex_grow(1.2))
+                    .children(talk)
+                    .when(has_left, |d| d.flex_none().w(px(side)));
+                body.child(
+                    div()
+                        .flex()
+                        .flex_1()
+                        .min_h_0()
+                        .children(left)
+                        .children(border)
+                        .child(right),
+                )
+            }
+            (world, _) => {
+                let both = div().flex().flex_1().min_h_0();
+                let both = match (list, talk) {
+                    (Some(list), Some(talk)) => match (upright, is_short) {
+                        (true, _) => both
+                            .flex_col()
+                            .gap(gap)
+                            .child(list)
+                            .children(world)
+                            .child(talk.flex_grow(1.4)),
+                        (_, true) => both
+                            .child(list)
+                            .child(self.border(Border::Part(part), cx))
+                            .child(talk.flex_none().w(px(side))),
+                        _ => both
+                            .child(list.flex_none().w(px(side)))
+                            .child(self.border(Border::Part(part), cx))
+                            .child(talk),
+                    },
+                    (list, talk) => both
+                        .flex_col()
+                        .gap(gap)
+                        .children(list)
+                        .children(world)
+                        .children(talk),
+                };
+                let border = water
+                    .is_some()
+                    .then(|| self.border(Border::Part(Part::Water), cx));
+                body.children(water).children(border).child(both)
+            }
+        };
         vec![head.into_any_element(), body.into_any_element()]
     }
 

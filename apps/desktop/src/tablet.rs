@@ -129,6 +129,8 @@ pub struct Tablet {
     page: Option<Page>,
     pub sheet: Option<Sheet>,
     listen_view: desk::ListenView,
+    /// The View sheet of the Digital screen shows the waterfall instead of the parts.
+    digital_water: bool,
     show_services: bool,
     /// The button that opened it.
     opener: &'static str,
@@ -136,7 +138,7 @@ pub struct Tablet {
     pub ahead: bool,
     /// The satellite that was followed before QO-100.
     before: Option<usize>,
-    globes: [Globe; 5],
+    globes: [Globe; 6],
     /// The map in the settings that finds the grid locator.
     place: Globe,
     /// When the wheel moved the page of the settings, which has a map on it.
@@ -297,6 +299,7 @@ impl Tablet {
             Screen::Propagation => 1,
             Screen::Awards => 4,
             Screen::Spots => 3,
+            Screen::Ft8 | Screen::Digital => 5,
             _ => 2,
         }]
     }
@@ -1291,6 +1294,9 @@ impl Station {
             Sheet::Saved => {
                 let opener = if desk() { "more" } else { "saved" };
                 (Stands::BelowRight(opener), 420.0, self.saved_sheet(cx))
+            }
+            Sheet::View if jobs::is_digital(self.screen) => {
+                (Stands::BelowRight("view"), 400.0, self.view_digital(cx))
             }
             Sheet::View if self.screen != Screen::Receive => {
                 (Stands::BelowRight("view"), 380.0, self.view_other(cx))
