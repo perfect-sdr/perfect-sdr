@@ -27,6 +27,9 @@ const TABS: [(&str, &str); 4] = [
     ("Menu", "Menu of the radio"),
 ];
 
+/// What to do first, while no radio is connected.
+const HINT: &str = "Press Connect, or Set up to choose how the radio is reached: by cable, over the network or through another program.";
+
 impl Station {
     pub(super) fn rig_page(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         self.settle_rig_page();
@@ -129,6 +132,13 @@ impl Station {
             let frequency = radio.frequency.map(|hz| format!("{:.3}", hz / 1e6));
             let lit = radio.light != crate::transceiver::garage::Light::Off;
             let color = if lit { hue().text } else { hue().text_dim };
+            let on = radio.is_on;
+            let deed = if on { "Disconnect" } else { "Connect" };
+            // The active radio says why it is not there yet; of the others only the light is known.
+            let state: SharedString = match radio.is_active && on {
+                true => self.transceiver_words().into(),
+                false => radio.light.words().into(),
+            };
             card()
                 .id(("radio card", id as usize))
                 .named(format!("{}, {}", raw(&radio.name), radio.light.words()))
@@ -155,7 +165,39 @@ impl Station {
                     row()
                         .gap(px(tight(8.0)))
                         .child(connections::lamp(radio.light))
-                        .child(div().text_color(rgb(color)).child(radio.light.words())),
+                        .child(
+                            div()
+                                .min_w_0()
+                                .whitespace_normal()
+                                .text_color(rgb(color))
+                                .child(state),
+                        ),
+                )
+                // Connecting and setting up are on the card, so that the next step is in sight.
+                .child(
+                    row()
+                        .pt(px(tight(8.0)))
+                        .gap(px(tight(8.0)))
+                        .child(
+                            chip(("connect card", id as usize), deed, !on)
+                                .named(format!("{deed} {}", raw(&radio.name)))
+                                .on_click(cx.listener(move |s, _: &gpui::ClickEvent, _, cx| {
+                                    cx.stop_propagation();
+                                    s.connect_radio(id, !on);
+                                    cx.notify();
+                                })),
+                        )
+                        .child(
+                            chip(("set up card", id as usize), "Set up", false)
+                                .named(format!("Set up {}", raw(&radio.name)))
+                                .on_click(cx.listener(move |s, _: &gpui::ClickEvent, _, cx| {
+                                    cx.stop_propagation();
+                                    s.choose_transceiver(id);
+                                    s.tablet.rig_open = true;
+                                    s.open_connections();
+                                    cx.notify();
+                                })),
+                        ),
                 )
                 .on_click(Self::act(cx, move |s| {
                     s.choose_transceiver(id);
@@ -163,6 +205,7 @@ impl Station {
                 }))
         });
         let cards: Vec<_> = cards.collect();
+        let nobody = self.radios_shown().iter().all(|r| !r.is_on);
         let body = column()
             .id("transceivers")
             .flex_1()
@@ -178,7 +221,8 @@ impl Station {
                     .flex_wrap()
                     .gap(px(tight(12.0)))
                     .children(cards),
-            );
+            )
+            .children(nobody.then(|| dim(HINT).px(px(tight(4.0)))));
         vec![head.into_any_element(), body.into_any_element()]
     }
 
