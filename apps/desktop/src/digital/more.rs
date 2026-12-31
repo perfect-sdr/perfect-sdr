@@ -10,7 +10,7 @@ use super::kit::*;
 use super::parts::{Page, Side};
 use super::*;
 use crate::ft8::send::wspr::{NAME as WSPR, POWER, POWERS};
-use crate::ft8::send::{CALL, CALLS, LOG, TEXT, TURN, TURNS};
+use crate::ft8::send::{CALL, CALLS, HOUND, LOG, TEXT, TURN, TURNS};
 use crate::ft8::{REPORT, needed};
 use crate::log_tools::LISTENS;
 use crate::outgoing::Way;
@@ -174,6 +174,7 @@ impl Station {
                         ),
                 ),
             self.switch_item(LOG, LOG, cx),
+            self.switch_item(HOUND, HOUND, cx),
         ];
         if let Some(heard) = self.ft8_chosen() {
             let [title, about] = self.heard_words(heard);
