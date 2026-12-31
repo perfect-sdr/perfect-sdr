@@ -315,6 +315,32 @@ fn everything_planned_is_in_one_view(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn the_empty_agenda_offers_one_of_each_action(cx: &mut TestAppContext) {
+    for device in [Device::Computer, Device::Ipad] {
+        let mut app = Running::start(cx, device);
+        app.call("show", json!({"screen": "Calendar"}));
+        app.wait(0.2);
+        app.listen();
+        let nodes = app.heard();
+        for action in ["New appointment", "Import calendar (.ics)", "Export"] {
+            let count = nodes
+                .iter()
+                .filter(|n| n.role == "Button" && n.name == action)
+                .count();
+            assert_eq!(count, 1, "{device:?}: {action}");
+        }
+        app.tab_to("New appointment");
+        app.tap("enter");
+        assert!(app.look(|s| s.calendar.form.is_some()));
+        assert!(
+            !app.heard()
+                .iter()
+                .any(|n| n.name == "Import calendar (.ics)")
+        );
+    }
+}
+
+#[gpui::test]
 fn the_page_works_on_every_device(cx: &mut TestAppContext) {
     for device in Device::ALL {
         let mut app = Running::start(cx, device);
