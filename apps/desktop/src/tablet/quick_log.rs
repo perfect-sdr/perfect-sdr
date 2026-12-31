@@ -583,8 +583,20 @@ impl Station {
                         .gap(px(tight(12.0)))
                         .overflow_hidden()
                         .whitespace_nowrap()
-                        .children(self.quick_words(&line, cx))
-                        .child(div().flex_1())
+                        .when(
+                            self.contacts.is_empty()
+                                && self.text(LINE).is_empty()
+                                && !self.is_on(RUNS),
+                            |d| d.child(bold(LINE)),
+                        )
+                        .child(
+                            row()
+                                .flex_1()
+                                .min_w_0()
+                                .gap(px(tight(12.0)))
+                                .overflow_hidden()
+                                .children(self.quick_words(&line, cx)),
+                        )
                         .children(self.typed_turn_row(cx))
                         .children(self.quick_recent(cx))
                         .children(self.quick_deeds(cx)),

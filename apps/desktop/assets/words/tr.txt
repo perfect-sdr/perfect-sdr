@@ -5602,6 +5602,8 @@
 "New Caledonia" = "Yeni Kaledonya"
 "New callsign" = "Yeni çağrı işareti"
 "new confirmation" = "yeni onay"
+"Full contact form" = "Ayrıntılı görüşme formu"
+"New blank contact" = "Yeni boş görüşme"
 "New contact" = "Yeni görüşme"
 "New contact time" = "Yeni görüşme saati"
 "New continent" = "Yeni kıta"

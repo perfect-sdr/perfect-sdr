@@ -198,7 +198,9 @@ impl Station {
                 pictured("card designs", "edit", "Card designs", false)
                     .on_click(Self::act(cx, |s| s.show(Screen::Cards))),
             )
-            .child(self.look_up_button(cx))
+            .when(!desk() || !self.contacts.is_empty(), |d| {
+                d.child(self.look_up_button(cx))
+            })
             .child(self.sheet_button(
                 "log tools",
                 Sheet::LogTools,
@@ -230,7 +232,7 @@ impl Station {
         }
     }
 
-    /// Asks the callbook about the chosen contacts. It is always there, and pale while there is nothing to ask.
+    /// Asks the callbook about the chosen contacts. It is pale while there is nothing to ask.
     fn look_up_button(&self, cx: &mut Context<Self>) -> Stateful<Div> {
         let lacks = self.look_up_lacks();
         let name = match lacks {
@@ -311,6 +313,9 @@ impl Station {
             .gap(px(0.0))
             .children(problem.map(|p| dim(p).px(px(tight(14.0))).py(px(tight(8.0)))))
             .child(match empty {
+                Some(_) if desk() && self.contacts.is_empty() => {
+                    self.empty_log(cx).into_any_element()
+                }
                 Some(words) => {
                     let words = column()
                         .flex_1()
@@ -332,6 +337,21 @@ impl Station {
                     .into_any_element(),
             })
             .child(self.log_foot(count, cx))
+    }
+
+    fn empty_log(&self, cx: &mut Context<Self>) -> Div {
+        let import = pictured("first import", "in", "Import a logbook", false)
+            .on_click(Self::act(cx, |s| s.file_wish = Some(FileWish::Import)));
+        column()
+            .flex_1()
+            .min_h_0()
+            .items_center()
+            .justify_center()
+            .gap(px(tight(12.0)))
+            .child(icon("log", wide(36.0), hue().text_dim))
+            .child(headline("No contacts yet"))
+            .child(import)
+            .children(self.config.help.then(|| dim(raw("ADIF · ADX · CSV · HRD"))))
     }
 
     /// What somebody does first in an empty logbook.
@@ -1130,11 +1150,20 @@ impl Station {
         let tick = |on: bool, picture: &'static str| if on { "check" } else { picture };
         let details = self.is_on(crate::log_table::DETAILS);
         let mut deeds = vec![
-            self.log_deed("plus", "New contact", cx, |s, _| {
-                s.clear_form();
-                s.tablet.writing = true;
-                s.edit("Call");
-            }),
+            self.log_deed(
+                "plus",
+                if desk() {
+                    "New blank contact"
+                } else {
+                    "New contact"
+                },
+                cx,
+                |s, _| {
+                    s.clear_form();
+                    s.tablet.writing = true;
+                    s.edit("Call");
+                },
+            ),
             self.log_deed("edit", "Change", cx, |s, _| {
                 s.change_contact();
                 s.tablet.writing = s.changing.is_some();

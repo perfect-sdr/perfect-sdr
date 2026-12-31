@@ -5601,6 +5601,8 @@
 "New Caledonia" = "Neukaledonien"
 "New callsign" = "Neues Rufzeichen"
 "new confirmation" = "neue Bestätigung"
+"Full contact form" = "Vollständiges Kontaktformular"
+"New blank contact" = "Neuer leerer Kontakt"
 "New contact" = "Neuer Kontakt"
 "New contact time" = "Zeit des neuen Kontakts"
 "New continent" = "Neuer Kontinent"
