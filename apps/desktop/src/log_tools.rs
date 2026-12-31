@@ -165,6 +165,10 @@ pub const TABS: [&str; 12] = [
     "Cards and labels",
 ];
 
+/// Where the files are among [`TABS`], and the import, which is chosen inside the files.
+pub const FILES: usize = 4;
+pub const IMPORT: usize = 8;
+
 pub type Cached<K, T> = RefCell<Option<(K, Rc<T>)>>;
 
 /// So many backups that were made by themselves are kept.
@@ -192,6 +196,8 @@ struct Before {
 pub struct LogTools {
     pub recap: crate::recap::Recap,
     pub tab: usize,
+    /// The files show the backups and not what is written for others.
+    pub backup: bool,
     /// Goes up with every change of the logbook.
     pub revision: u64,
     found: Cached<(u64, String, u64), Vec<bool>>,

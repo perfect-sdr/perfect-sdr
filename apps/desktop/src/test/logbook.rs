@@ -435,6 +435,26 @@ fn a_child_presses_all_the_tools(cx: &mut TestAppContext) {
     }
 }
 
+/// Export, import and backup are one part of the tools, and each is reached as before.
+#[gpui::test]
+fn the_files_show_export_import_or_backup(cx: &mut TestAppContext) {
+    use crate::log_tools::{FILES, IMPORT};
+    for device in [Device::Computer, Device::Iphone] {
+        let mut app = started(cx, device);
+        app.fill();
+        let open = |app: &mut Running| app.look(|s| (s.log.tab, s.log.backup));
+        app.look(|s| s.open_log_tab("Files"));
+        assert_eq!(open(&mut app), (FILES, false), "{device:?}");
+        app.look(|s| s.open_log_tab("Import"));
+        assert_eq!(open(&mut app), (IMPORT, false), "{device:?}");
+        assert_eq!(app.look(|s| s.dialog), Some(Dialog::Log));
+        app.press(61, |s| {
+            s.log.backup = true;
+            s.open_log_tools(FILES);
+        });
+    }
+}
+
 /// People move their whole log this way, and some did not get everything back from other programs.
 #[gpui::test]
 fn everything_comes_back_from_a_file(cx: &mut TestAppContext) {
