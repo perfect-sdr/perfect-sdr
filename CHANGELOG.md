@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.106.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.105.0...v0.106.0) (2026-12-31)
+
+
+### Features
+
+* **desktop:** clarify handheld model selection and cable setup ([6fe4517](https://github.com/perfect-sdr/perfect-sdr/commit/6fe451767545ff4c6f19a0481e17329691f4dc54))
+* **desktop:** clarify handheld model selection and cable setup ([3e50eed](https://github.com/perfect-sdr/perfect-sdr/commit/3e50eedec7c8fe47ad76b5fc22702e54aa1c9276))
+* **desktop:** clarify the first connection on DX spots ([d8d67bc](https://github.com/perfect-sdr/perfect-sdr/commit/d8d67bc8df3ca0ad8d65f20c52c1e04584f8b91e))
+* **desktop:** introduce a first goal and simplify award progress ([bafbdfa](https://github.com/perfect-sdr/perfect-sdr/commit/bafbdfad2e0e9f7b03e5f6c276c4885bc7410e67))
+* **desktop:** introduce a first goal and simplify award progress ([d71a67b](https://github.com/perfect-sdr/perfect-sdr/commit/d71a67bb4598a1648897a2f4b41b19e37b703ff3))
+* **desktop:** put DX spot sources and startup before the example ([1889158](https://github.com/perfect-sdr/perfect-sdr/commit/18891587531a3470853b539f406aeb92e4f2272c))
+* **digital:** read and send WSPR ([749da4f](https://github.com/perfect-sdr/perfect-sdr/commit/749da4f28d0d3090f5fc2bc13bb92e77f706c8c1))
+* **digital:** WSPR beside FT8 and FT4 ([ba7a5a8](https://github.com/perfect-sdr/perfect-sdr/commit/ba7a5a89fcd89230b542f5ea5e16942fa2602988))
+* **dsp:** read and make WSPR signals ([cea2107](https://github.com/perfect-sdr/perfect-sdr/commit/cea2107c9034869d17ec816cff593b0d9b8c64da))
+* **ft8:** send a message of one's own once ([e27a1c5](https://github.com/perfect-sdr/perfect-sdr/commit/e27a1c504070c5d614ffe7583190ec95b427961c))
+* **ft8:** send a message of one's own once ([19b592a](https://github.com/perfect-sdr/perfect-sdr/commit/19b592a26212c19ca886a8e51dfa8b0e789219ce))
+
+
+### Bug Fixes
+
+* **digital:** WSPR list without FT8 filters, exact words ([e20e250](https://github.com/perfect-sdr/perfect-sdr/commit/e20e2502854f1cefec51f8ab266b03b82d82bee2))
+* **ft8:** take a call right after a message was stopped ([8faa1f9](https://github.com/perfect-sdr/perfect-sdr/commit/8faa1f906bf2acc40411b2bf5fb5ea40590a0e9c))
+
 ## [0.105.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.104.0...v0.105.0) (2026-12-31)
 
 
