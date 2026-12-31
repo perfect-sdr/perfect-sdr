@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.107.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.106.0...v0.107.0) (2026-12-31)
+
+
+### Features
+
+* **desktop:** bring calendar actions and time zones beside dates ([6097ab4](https://github.com/perfect-sdr/perfect-sdr/commit/6097ab45bda604a63623ef5889878bc259c8b5c8))
+* **desktop:** bring calendar actions and time zones beside dates ([72c1a09](https://github.com/perfect-sdr/perfect-sdr/commit/72c1a09d912aacc5a86dd438c743252c30665cb9))
+* **digital:** call an expedition as a Hound ([2672494](https://github.com/perfect-sdr/perfect-sdr/commit/2672494688b88a1cf82060a303a9d47c5bdea8f9))
+
 ## [0.106.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.105.0...v0.106.0) (2026-12-31)
 
 
