@@ -110,6 +110,9 @@ pub struct Sending {
     tone: Option<f64>,
     /// The station that is answered when the running contact has ended.
     then: Option<String>,
+    /// A message of this screen was cut off and its sound is still ending. What comes next waits for that by itself,
+    /// so it is not in the way of a new call.
+    fading: bool,
 }
 
 /// How far the contact is that is being made, for the contact guide.
@@ -393,7 +396,8 @@ impl Station {
         if sound(protocol, &message, USUAL, 12_000).is_none() {
             return Err(format!("\"{message}\" cannot be sent in FT8 or FT4"));
         }
-        if (self.is_testing() || self.is_over()) && !self.is_ft8_out() {
+        let busy = self.is_testing() || self.is_over();
+        if busy && !self.is_ft8_out() && !self.ft8.sending.fading {
             return Err("Something is being sent already".into());
         }
         let way = self.ft8_way();
@@ -468,6 +472,7 @@ impl Station {
 
     /// Ends what is being sent now, on whichever way it is.
     fn silence_ft8(&mut self) {
+        self.ft8.sending.fading = true;
         match self.ft8.sending.run.as_ref().map(|r| r.way) {
             Some(Way::Radio) => self.stop_over(),
             _ => self.stop_sending(),
@@ -537,6 +542,9 @@ impl Station {
         let (dial, protocol) = (self.ft8_dial(), self.ft8_protocol());
         let busy = self.is_testing() || self.is_over();
         let read = self.ft8.last.map(|l| l.0);
+        if !busy {
+            self.ft8.sending.fading = false;
+        }
         self.follow_ft8_then();
         let Some(run) = &mut self.ft8.sending.run else {
             return;
