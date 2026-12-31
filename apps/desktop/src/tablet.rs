@@ -1248,6 +1248,12 @@ impl Station {
     }
 
     /// The radio whose signal this screen works with, and the way to the others.
+    fn picture_radio(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        self.radio_button(cx)
+            .when(desk(), |d| d.w(px(216.0)).overflow_hidden())
+            .when(!desk(), |d| d.min_w_0().flex_shrink(1.0))
+    }
+
     fn radio_button(&self, cx: &mut Context<Self>) -> Stateful<Div> {
         let radio = self.current();
         let name = radio.map_or("No radio".into(), |r| {

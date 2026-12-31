@@ -15,7 +15,6 @@ impl Station {
         let shown = self.shown_weather();
         let head = self
             .shared_head("Pictures", super::set_up::PICTURES, cx)
-            .child(self.radio_button(cx))
             .child(
                 row()
                     .flex_1()
@@ -34,7 +33,8 @@ impl Station {
             .children(self.can_save_weather().then(|| {
                 pictured("save", "save", "Save picture", MAIN)
                     .on_click(Self::act(cx, Self::save_this_weather))
-            }));
+            }))
+            .child(self.picture_radio(cx));
         let picture = column()
             .relative()
             .flex_1()

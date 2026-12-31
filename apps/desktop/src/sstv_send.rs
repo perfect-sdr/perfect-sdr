@@ -420,8 +420,14 @@ impl Station {
         let left = is_out.then(|| format!("{:.0} s left", self.picture_seconds_left()));
         let tab = |label: &'static str, sending: bool, state: Option<String>| {
             let on = sends == sending;
-            let color = if on { hue().selected } else { hue().section };
             let red = sending && is_out;
+            let ink = match (red, on) {
+                (true, _) => ON_RED,
+                (_, false) => hue().text_soft,
+                _ if desk() => hue().accent,
+                _ => hue().selected_text,
+            };
+            let picture = if sending { "picture-out" } else { "picture-in" };
             div()
                 .id(label)
                 .pressed(on)
@@ -431,16 +437,24 @@ impl Station {
                 .items_center()
                 .justify_center()
                 .gap(px(tight(8.0)))
-                .h(px(tight(38.0)))
-                .rounded(px(tight(9.0)))
                 .whitespace_nowrap()
                 .cursor_pointer()
-                .bg(rgb(if red { hue().transmit } else { color }))
-                .text_color(rgb(match on {
-                    _ if red => ON_RED,
-                    true => hue().selected_text,
-                    false => hue().text_soft,
-                }))
+                .text_color(rgb(ink))
+                .when(desk(), |d| {
+                    d.h(px(40.0))
+                        .text_size(px(15.0))
+                        .border_b_2()
+                        .border_color(rgb(if on { ink } else { hue().line }))
+                        .child(icon(picture, 19.0, ink))
+                })
+                .when(!desk(), |d| {
+                    d.h(px(tight(38.0))).rounded(px(tight(9.0))).bg(rgb(if on {
+                        hue().selected
+                    } else {
+                        hue().section
+                    }))
+                })
+                .when(red, |d| d.bg(rgb(hue().transmit)))
                 .when(on, |d| d.font_weight(BOLD))
                 .child(label)
                 .children(state)
@@ -453,10 +467,12 @@ impl Station {
             .flex()
             .flex_1()
             .min_w_0()
-            .gap(px(tight(3.0)))
-            .p(px(tight(3.0)))
-            .rounded(px(tight(11.0)))
-            .bg(rgb(hue().section))
+            .when(!desk(), |d| {
+                d.gap(px(tight(3.0)))
+                    .p(px(tight(3.0)))
+                    .rounded(px(tight(11.0)))
+                    .bg(rgb(hue().section))
+            })
             .child(receive)
             .child(send);
         let help = if sends {

@@ -402,26 +402,46 @@ impl Station {
         }));
         let head = self
             .shared_head("Pictures", super::set_up::PICTURES, cx)
-            .child(div().w(px(265.0)).child(self.picture_tabs(cx)))
+            .children(shown.source.map(|name| {
+                row()
+                    .pl(px(12.0))
+                    .gap(px(8.0))
+                    .child(dim("Source"))
+                    .child(bold(name))
+            }))
             .child(div().flex_1())
             .child(self.view_button(cx))
             .child(
                 pill("add", "Add to logbook", false).on_click(Self::act(cx, Self::start_contact)),
             )
             .children((!sends).then_some(save))
-            .child(self.radio_button(cx).min_w_0().flex_shrink(1.0));
+            .child(self.picture_radio(cx));
         let width = self.extent(Part::Picture);
-        let source = shown.source.map(|name| {
+        let file = (!sends && !self.is_correcting()).then(|| {
+            let button = self.sound_file_button(
+                &|id, label, reading| {
+                    let (picture, ink) = if reading {
+                        ("stop", hue().selected_text)
+                    } else {
+                        ("sound-file", hue().accent)
+                    };
+                    chip(id, "", reading)
+                        .flex_1()
+                        .h(px(38.0))
+                        .gap(px(9.0))
+                        .border_1()
+                        .border_color(rgb(hue().line))
+                        .child(icon(picture, 19.0, ink))
+                        .child(label)
+                        .named(label)
+                },
+                cx,
+            );
             row()
                 .flex_none()
-                .gap(px(8.0))
-                .child(dim("Source"))
-                .child(bold(name).text_color(rgb(hue().text_strong)))
-                .child(div().flex_1())
-                .when(!self.is_correcting(), |d| {
-                    d.child(self.sound_file_button(&|id, label, on| chip(id, label, on), cx))
-                        .children(self.info(crate::sstv::from_file::TITLE, cx))
-                })
+                .gap(px(6.0))
+                .child(button)
+                .children(self.info(crate::sstv::from_file::TITLE, cx))
         });
         let signal = column()
             .flex_1()
@@ -433,6 +453,8 @@ impl Station {
             .w(px(width))
             .min_h_0()
             .gap(px(8.0))
+            .child(self.picture_tabs(cx))
+            .children(file)
             .child(signal);
         let preview = column().flex_1().min_w_0().min_h_0().gap(px(8.0));
         let (preview, side) = if sends {
@@ -444,10 +466,7 @@ impl Station {
         } else {
             let deeds = self.received_deeds(&|id, label, on| chip(id, label, on), cx);
             (
-                preview
-                    .children(source)
-                    .child(self.picture_main(shown, cx))
-                    .children(deeds),
+                preview.child(self.picture_main(shown, cx)).children(deeds),
                 self.picture_desk(side, cx),
             )
         };

@@ -71,7 +71,6 @@ impl Station {
         };
         let head = self
             .shared_head("Pictures", super::set_up::PICTURES, cx)
-            .child(self.radio_button(cx))
             .child(
                 div()
                     .flex_1()
@@ -85,7 +84,8 @@ impl Station {
             )
             .child(self.view_button(cx))
             .child(folder.on_click(Self::act(cx, |s| s.open_recordings = true)))
-            .children((!sends).then_some(save));
+            .children((!sends).then_some(save))
+            .child(self.picture_radio(cx));
         let progress = shown.progress;
         let picture = column()
             .relative()

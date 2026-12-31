@@ -11844,7 +11844,7 @@
 "The radio did not come back after it restarted" = "Telsiz yeniden başladıktan sonra geri gelmedi"
 "The radio is locked with a password. Take it off on the radio itself" = "Telsiz parolayla kilitli. Parolayı telsizin kendisinden kaldır"
 "Pictures from a sound file" = "Ses dosyasından resimler"
-"Decode sound file" = "Ses dosyası çöz"
+"Decode sound file" = "Ses dosyasından çöz"
 "Stop reading" = "Okumayı durdur"
 "Finds the SSTV pictures in a recording from anywhere: another program, a phone or the internet. WAV, MP3, FLAC, OGG, M4A and others, with any sample rate. No radio is needed. A long file can hold several pictures, and each one is saved beside the received ones. Picture mode is for pictures whose beginning is missing." = "Herhangi bir yerden gelen kayıttaki SSTV resimlerini bulur: başka bir program, telefon ya da internet. WAV, MP3, FLAC, OGG, M4A ve başkaları, her örnekleme hızında. Telsiz gerekmez. Uzun bir dosyada birkaç resim olabilir, her biri alınan resimlerin yanına kaydedilir. Resim modu, başı eksik resimler içindir."
 "Stopped reading the sound file" = "Ses dosyasını okuma durduruldu"
