@@ -22,6 +22,7 @@ pub mod qo100;
 mod slice;
 mod spectrum;
 pub mod sstv;
+pub mod wspr;
 
 pub use agc::Agc;
 pub use demod::{CW_PITCH, Demodulator, Mode, Processing, SquelchState};
