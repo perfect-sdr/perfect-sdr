@@ -513,6 +513,25 @@ fn the_map_shows_where_everything_is(cx: &mut TestAppContext) {
     });
 }
 
+#[gpui::test]
+fn the_example_is_only_for_an_empty_log_with_wac_visible(cx: &mut TestAppContext) {
+    let mut app = Running::start(cx, Device::Computer);
+    app.look(|s| {
+        s.show_award_overview();
+        assert!(s.show_first_award(&s.award_overview()));
+        s.hide_award("wac", true);
+        assert!(!s.show_first_award(&s.award_overview()));
+        s.hide_award("wac", false);
+        assert!(s.show_first_award(&s.award_overview()));
+        assert_eq!(s.award_overview().started, 0);
+    });
+    app.with_contacts();
+    app.look(|s| {
+        s.set_option(crate::awards::BAND, "80 m");
+        assert!(!s.show_first_award(&s.award_overview()));
+    });
+}
+
 /// Germany is confirmed and France granted; Austria is only confirmed by eQSL, which DXCC does not take.
 #[gpui::test]
 fn the_overview_says_what_is_near_and_what_comes_next(cx: &mut TestAppContext) {
