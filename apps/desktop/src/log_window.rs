@@ -46,19 +46,25 @@ impl Station {
                 .gap(px(14.))
                 .children(self.stats_part(cx));
         }
-        let tabs = TABS.into_iter().enumerate().map(|(i, name)| {
-            button(name, name, i == tab).on_click(Self::act(cx, move |s| s.open_log_tools(i)))
+        // Importing is one of the things one does with files, and is chosen there.
+        let lit = |i: usize| i == tab || (i == FILES && tab == IMPORT);
+        let tabs = TABS.into_iter().enumerate().filter(|t| t.0 != IMPORT);
+        let tabs = tabs.map(|(i, name)| {
+            button(name, name, lit(i)).on_click(Self::act(cx, move |s| {
+                s.log.alone = false;
+                s.open_log_tools(i)
+            }))
         });
-        let tabs = buttons(tabs.collect::<Vec<_>>());
+        // A part that was asked for by its name stands alone.
+        let tabs = (!self.log.alone).then(|| buttons(tabs.collect::<Vec<_>>()));
         let content = match tab {
             0 => self.stats_part(cx),
             1 => self.fields_part(1, cx),
             2 => self.many_part(cx),
             3 => self.contest_part(cx),
-            4 => self.files_part(cx),
+            FILES | IMPORT => self.files_part(tab == IMPORT, cx),
             6 => self.columns_part(cx),
             7 => self.views_part(cx),
-            8 => self.import_part(cx),
             9 => self.new_part(cx),
             10 => self.books_part(cx),
             11 => self.cards_part(cx),
@@ -68,7 +74,7 @@ impl Station {
             .px(px(14.0))
             .py(px(12.0))
             .gap(px(16.0))
-            .child(tabs)
+            .children(tabs)
             .children(content)
     }
 
@@ -556,47 +562,111 @@ impl Station {
 
     // Files
 
-    fn files_part(&self, cx: &mut Context<Self>) -> Vec<Div> {
-        let count = self.log_ids_words();
-        let forms = [
-            Form::Adif,
-            Form::Xml,
-            Form::Table,
-            Form::Kml,
-            Form::GeoJson,
-            Form::For(Activity::Pota),
-            Form::For(Activity::Sota),
-            Form::For(Activity::Wwff),
-        ];
-        let forms = forms.map(|form| {
-            button(form.label(), form.label(), false)
-                .on_click(Self::act(cx, move |s| s.save_files(form)))
-        });
-        let wish = |id: &'static str, name, wish: FileWish, cx: &mut Context<Self>| {
-            button(id, name, false).on_click(Self::act(cx, move |s| s.file_wish = Some(wish)))
+    /// Export, import and backup share one part: one of them is open, and only what it needs is shown.
+    pub(crate) fn files_part(&self, import: bool, cx: &mut Context<Self>) -> Vec<Div> {
+        let backup = !import && self.log.backup;
+        let choice = |id: &'static str,
+                      name: &'static str,
+                      lit: bool,
+                      at: usize,
+                      backup: bool,
+                      cx: &mut Context<Self>| {
+            button(id, name, lit).on_click(Self::act(cx, move |s| {
+                s.log.backup = backup;
+                // As a page of the logbook it stays one.
+                match s.dialog == Some(Dialog::Log) {
+                    true => s.open_log_tools(at),
+                    false => s.log.tab = at,
+                }
+            }))
         };
+        let choices = buttons([
+            choice(
+                "files export",
+                "Export",
+                !import && !backup,
+                FILES,
+                false,
+                cx,
+            ),
+            choice("files import", "Import", import, IMPORT, false, cx),
+            choice("files backup", "Backup", backup, FILES, true, cx),
+        ]);
+        let mut all = vec![choices];
+        all.extend(match (import, backup) {
+            (true, _) => self.import_part(cx),
+            (_, true) => self.backup_part(cx),
+            _ => self.export_part(cx),
+        });
+        all
+    }
+
+    /// Files of the contacts in the list, for other programs, for maps and for activities.
+    fn export_part(&self, cx: &mut Context<Self>) -> Vec<Div> {
+        let count = self.log_ids_words();
+        let group = |name: &'static str, forms: &[Form], cx: &mut Context<Self>| {
+            let forms = forms.iter().map(|form| {
+                let form = *form;
+                button(form.label(), form.label(), false)
+                    .on_click(Self::act(cx, move |s| s.save_files(form)))
+            });
+            column()
+                .flex_none()
+                .gap(px(4.0))
+                .child(dim(name))
+                .child(buttons(forms.collect::<Vec<_>>()))
+        };
+        let activities = [Activity::Pota, Activity::Sota, Activity::Wwff].map(Form::For);
         vec![
             part(self.title("Files for others", "Files for others", cx))
                 .child(dim(format!("{count}.")))
-                .child(buttons(forms)),
-            part(self.title("Backup", "Bring back a backup", cx))
-                .child(buttons([
-                    button("back up", "Back up now", MAIN)
-                        .on_click(Self::act(cx, Self::save_backup)),
-                    wish(
-                        "restore",
-                        "Bring back what is missing",
-                        FileWish::Restore,
-                        cx,
-                    ),
-                    wish(
-                        "restore all",
-                        "Make it as it was",
-                        FileWish::RestoreExactly,
-                        cx,
-                    ),
-                ]))
-                .child(self.choice_part("By itself", BY_ITSELF, cx)),
+                .child(group("Logbook", &[Form::Adif, Form::Xml, Form::Table], cx))
+                .child(group("Map", &[Form::Kml, Form::GeoJson], cx))
+                .child(group("Activities", &activities, cx)),
+        ]
+    }
+
+    /// Saving the whole logbook, by hand or by itself, and bringing a saved one back.
+    fn backup_part(&self, cx: &mut Context<Self>) -> Vec<Div> {
+        let restore = |id: &'static str,
+                       name: &'static str,
+                       about: &'static str,
+                       wish: FileWish,
+                       cx: &mut Context<Self>| {
+            row()
+                .flex_none()
+                .flex_wrap()
+                .gap(px(10.0))
+                .child(
+                    button(id, name, false)
+                        .flex_none()
+                        .on_click(Self::act(cx, move |s| s.file_wish = Some(wish))),
+                )
+                .child(dim(about).flex_1().min_w(px(220.0)).whitespace_normal())
+        };
+        vec![
+            part(bold("Backup")).child(buttons([button(
+                "back up",
+                "Back up now",
+                MAIN,
+            )
+            .on_click(Self::act(cx, Self::save_backup))])),
+            self.choice_part("By itself", BY_ITSELF, cx),
+            part(self.title("Restore", "Bring back a backup", cx))
+                .child(restore(
+                    "restore",
+                    "Bring back what is missing",
+                    "Adds contacts that are not there now and changes nothing else.",
+                    FileWish::Restore,
+                    cx,
+                ))
+                .child(restore(
+                    "restore all",
+                    "Make it as it was",
+                    "Also undoes changes and deletes newer contacts. The present state is saved in a file before.",
+                    FileWish::RestoreExactly,
+                    cx,
+                )),
         ]
     }
 

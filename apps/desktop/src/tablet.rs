@@ -30,6 +30,7 @@ pub mod handheld_sky;
 mod handhelds;
 mod languages;
 mod listen;
+mod log_files;
 mod log_places;
 mod logbook;
 mod online;

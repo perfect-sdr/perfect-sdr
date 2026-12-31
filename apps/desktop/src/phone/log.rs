@@ -727,7 +727,10 @@ impl Station {
             caption("Keep safe").into_any_element(),
             self.deed_line("Sync", self.sync_short().0, cx, |s| s.open_settings("Sync")),
             self.deed_line("Save a backup", "", cx, Self::save_backup),
-            self.deed_line("Bring back a backup", "", cx, |s| s.open_log_tools(4)),
+            self.deed_line("Bring back a backup", "", cx, |s| {
+                s.log.backup = true;
+                s.open_log_tools(crate::log_tools::FILES)
+            }),
             caption("More").into_any_element(),
             self.deed_line("Statistics", "", cx, |s| s.open_log_tools(0)),
             self.deed_line("All fields of the contact", "", cx, |s| s.open_log_tools(1)),
