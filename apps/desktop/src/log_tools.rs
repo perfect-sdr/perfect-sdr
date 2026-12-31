@@ -318,10 +318,15 @@ impl Station {
         self.look_for_printers();
     }
 
-    /// Opens one part by its name, as the menus do. Whoever asks for the files gets the files and nothing else.
+    /// Opens one part by its name, as the menus do. Whoever asks for the files gets the files and nothing else: a page
+    /// of the logbook, and on the phone the window without the row of the other parts.
     pub fn open_log_tab(&mut self, name: &str) {
+        let tab = TABS.iter().position(|t| *t == name).unwrap_or(0);
+        if !self.phone.on {
+            return self.show_log_tool(tab);
+        }
         self.log.alone = true;
-        self.open_log_tools(TABS.iter().position(|t| *t == name).unwrap_or(0));
+        self.open_log_tools(tab);
     }
 
     // Finding
