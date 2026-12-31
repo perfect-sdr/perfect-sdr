@@ -25,7 +25,14 @@ pub const CALLS: &[&str] = &["All", "DX", "POTA", "SOTA"];
 pub const TURN: &str = "FT8 turn";
 pub const TURNS: &[&str] = &["By itself", "First", "Second"];
 
+/// The field for a message of one's own.
+pub const TEXT: &str = "FT8 own text";
+
 pub const HELP: &[(&str, &str)] = &[
+    (
+        TEXT,
+        "A message of your own, sent once in your next turn, such as TNX 73 GL. One message holds 13 characters: letters, digits, spaces and + - . / ?. A text in the usual form, such as Q1ABC Q2XYZ RR73, is sent as that message. It goes the same way as a call: into a recording until sending is allowed.",
+    ),
     (
         "FT8 sending",
         "Call CQ calls everybody, Answer goes to the sender of the chosen message. What follows is sent by itself until the contact is complete. It ends after eight times without an answer. The tone lies where nobody was heard; a click on a free place of the waterfall moves it. It goes out with an SDR while \"Send on the air\" is on, or with the transceiver while \"Allow transmitting\" is on. Without both, one message goes into a recording.",
@@ -254,6 +261,26 @@ impl Station {
         let (own, grid) = self.ft8_own()?;
         let word = Some(self.option(CALL)).filter(|w| *w != CALLS[0]);
         self.begin_ft8(Contact::cq(&own, &grid, word), None)
+    }
+
+    /// Sends what stands in the field for a message of one's own, once.
+    pub fn send_ft8_text(&mut self) -> Result<(), String> {
+        let (own, _) = self.ft8_own()?;
+        let text = self.text(TEXT).trim().to_string();
+        if text.is_empty() {
+            return Err("Type the message first".into());
+        }
+        let message = Message::parse(&text);
+        let message =
+            message.ok_or("This does not fit into one message. It holds 13 characters")?;
+        self.begin_ft8(Contact::text(&own, message), None)?;
+        self.texts.insert(TEXT, String::new());
+        Ok(())
+    }
+
+    pub fn press_ft8_text(&mut self) {
+        let result = self.send_ft8_text();
+        self.say_ft8(result);
     }
 
     /// Answers the sender of a message.

@@ -4081,6 +4081,7 @@ impl Station {
                             self.send_typed();
                         }
                         crate::digital::alarms::NEW => self.add_text_alarm(),
+                        crate::ft8::send::TEXT => self.press_ft8_text(),
                         _ if crate::sat::lists::is_field(field) => {
                             self.enter_satellite_field(field)
                         }
@@ -4152,6 +4153,7 @@ impl Station {
                     | cluster::CALL
                     | cluster::ALARM
                     | crate::digital::alarms::NEW
+                    | crate::ft8::send::TEXT
                     | crate::digital::alarms::ALARMS
                     | crate::digital::contact::STATE
                     | crate::digital::contact::EXCHANGE_SENT
