@@ -38,6 +38,26 @@ impl Station {
     pub(super) fn calendar_page(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let views = VIEWS.iter().map(|v| (*v, *v));
         let chosen = Some(self.option(VIEW));
+        let mut parts = self.calendar_parts(cx);
+        let empty = parts.is_empty();
+        let new = pictured(
+            "new appointment",
+            "plus",
+            if empty { "New appointment" } else { "New" },
+            MAIN,
+        )
+        .on_click(Self::act(cx, Self::new_appointment));
+        let import = pictured(
+            "import calendar",
+            "in",
+            if empty {
+                "Import calendar (.ics)"
+            } else {
+                "Import"
+            },
+            false,
+        )
+        .on_click(Self::act(cx, |s| s.file_wish = Some(FileWish::Calendar)));
         let head = self
             .head(Some("Calendar"), cx)
             .child(Self::segments(VIEW, views, chosen, cx, |s, view| {
@@ -45,17 +65,66 @@ impl Station {
             }))
             .child(div().flex_1())
             .child(
-                pictured("import calendar", "in", "Import", false)
-                    .on_click(Self::act(cx, |s| s.file_wish = Some(FileWish::Calendar))),
-            )
-            .child(
                 pictured("export calendar", "out", "Export", false)
                     .on_click(Self::act(cx, Self::export_calendar)),
+            );
+        let head = if empty {
+            let from = now();
+            let zone = self.calendar_zone();
+            let date = |time| when::there(time, &zone).date();
+            let to = from + AHEAD * 86_400.0;
+            let range = format!("{} – {}", date(from), date(to));
+            let intro = card()
+                .flex_none()
+                .items_center()
+                .p(px(tight(32.0)))
+                .gap(px(tight(15.0)))
+                .child(icon("cal", wide(44.0), hue().text_strong))
+                .child(
+                    headline("No events in this period")
+                        .text_size(px(letters(22.0)))
+                        .line_height(px(wide(30.0))),
+                )
+                .child(
+                    row()
+                        .justify_center()
+                        .flex_wrap()
+                        .gap(px(tight(10.0)))
+                        .child(dim(range))
+                        .child(Self::calendar_zone_tag(&zone, from, to)),
+                )
+                .child(
+                    row()
+                        .flex_wrap()
+                        .justify_center()
+                        .gap(px(tight(10.0)))
+                        .child(new)
+                        .child(import),
+                );
+            parts.push(intro.into_any_element());
+            head
+        } else {
+            head.child(import).child(new)
+        };
+        let reminder = row()
+            .flex_none()
+            .flex_wrap()
+            .gap(px(tight(12.0)))
+            .px(px(tight(12.0)))
+            .child(
+                self.switch_row("Sound with a reminder", SOUND, cx)
+                    .w(px(wide(265.0)))
+                    .border_b_0(),
             )
             .child(
-                pictured("new appointment", "plus", "New", MAIN)
-                    .on_click(Self::act(cx, Self::new_appointment)),
-            );
+                dim("Keep the app open for reminders and scheduled actions.")
+                    .flex_1()
+                    .min_w(px(wide(220.0)))
+                    .whitespace_normal()
+                    .text_size(px(small())),
+            )
+            .children(self.info("Calendar files", cx));
+        parts.push(reminder.into_any_element());
         let list = column()
             .id("calendar page")
             .flex_1()
@@ -64,9 +133,35 @@ impl Station {
             .px(px(tight(12.0)))
             .pb(px(tight(12.0)))
             .gap(px(tight(10.0)))
-            .children(self.calendar_parts(cx));
+            .when(empty, |d| d.items_center().pt(px(tight(40.0))))
+            .child(
+                column()
+                    .flex_none()
+                    .w_full()
+                    .gap(px(tight(10.0)))
+                    .when(empty, |d| d.max_w(px(wide(840.0))))
+                    .children(parts),
+            );
         let body = self.scrolls("calendar page", list, cx);
         vec![head.into_any_element(), body.into_any_element()]
+    }
+
+    /// Use the displayed dates, including both abbreviations across a clock change.
+    fn calendar_zone_tag(zone: &jiff::tz::TimeZone, from: f64, to: f64) -> Div {
+        let start = when::zone_name(from, zone);
+        let end = when::zone_name(to, zone);
+        let label = if start == end {
+            start
+        } else {
+            format!("{start} / {end}")
+        };
+        bold(raw(label))
+            .flex_none()
+            .text_size(px(small()))
+            .px(px(tight(9.0)))
+            .py(px(tight(4.0)))
+            .rounded(px(tight(7.0)))
+            .bg(rgb(hue().header))
     }
 
     /// The form if it is open, and what comes.
@@ -107,6 +202,10 @@ impl Station {
             }
             _ => parts.extend(self.day_cards(cx)),
         }
+        // Desktop places its controls beside the range when the agenda is empty.
+        if !phone() {
+            return parts;
+        }
         parts.push(
             card()
                 .flex_none()
@@ -128,6 +227,9 @@ impl Station {
         let mut all = self.happenings(now, now + AHEAD * 86_400.0);
         all.truncate(LISTED);
         if all.is_empty() {
+            if !phone() {
+                return Vec::new();
+            }
             let words = "Nothing in the next weeks. New adds an appointment, Import reads a file of another calendar.";
             return vec![card().flex_none().child(dim(words)).into_any_element()];
         }
@@ -149,10 +251,23 @@ impl Station {
                     1 => "Tomorrow".to_string(),
                     _ => format!("{}, {}", t(name), day_date(day)),
                 };
+                // Each group starts with one occurrence and grows in chronological order.
+                let from = list[0].start.max(now);
+                let to = list
+                    .iter()
+                    .map(|one| one.end.max(one.start))
+                    .fold(from, f64::max);
                 card()
                     .flex_none()
                     .gap(px(tight(2.0)))
-                    .child(headline(title))
+                    .child(
+                        row()
+                            .gap(px(tight(10.0)))
+                            .child(headline(title))
+                            .when(!phone(), |d| {
+                                d.child(Self::calendar_zone_tag(&zone, from, to))
+                            }),
+                    )
                     .children(self.happening_rows(list, cx))
                     .into_any_element()
             })
@@ -218,10 +333,22 @@ impl Station {
         let today = day_number(when::there(now(), &zone).date());
         let before = i64::from(crate::calendar::days::weekday(first));
         let name = MONTHS[usize::try_from(number - 1).unwrap_or(0) % 12];
+        let at = |day: i64| {
+            let midnight = day_date(day).to_datetime(jiff::civil::Time::midnight());
+            when::moment(midnight, &zone)
+        };
         let head = row()
             .flex_none()
             .gap(px(tight(8.0)))
-            .child(headline(format!("{} {year}", t(name))).flex_1())
+            .child(headline(format!("{} {year}", t(name))).when(phone(), |d| d.flex_1()))
+            .when(!phone(), |d| {
+                d.child(Self::calendar_zone_tag(
+                    &zone,
+                    at(first),
+                    at(first + count) - 1.0,
+                ))
+                .child(div().flex_1())
+            })
             .child(
                 chip("month before", "\u{2039}", false)
                     .named("The month before")
@@ -234,10 +361,6 @@ impl Station {
                     .on_click(Self::act(cx, |s| s.turn_month(1))),
             );
         // All at once: a year of appointments is only gone through one time.
-        let at = |day: i64| {
-            let midnight = day_date(day).to_datetime(jiff::civil::Time::midnight());
-            when::moment(midnight, &zone)
-        };
         let all = self.happenings(at(first), at(first + count));
         let narrow = phone();
         // Room for the number, all names and how many more there are, so that no line is squeezed.
@@ -284,6 +407,12 @@ impl Station {
                 .overflow_hidden()
                 .cursor_pointer()
                 .bg(rgb(if chosen { hue().selected } else { hue().input }))
+                .when(!narrow && day == today, |d| {
+                    d.border_2().border_color(rgb(hue().selected))
+                })
+                .when(!narrow && chosen, |d| {
+                    d.text_color(rgb(hue().selected_text))
+                })
                 .named(format!(
                     "{}, {}",
                     day_date(day),
@@ -294,7 +423,7 @@ impl Station {
                     div()
                         .flex_none()
                         .line_height(px(number_line))
-                        .when(day == today, |d| {
+                        .when(day == today && (!chosen || narrow), |d| {
                             d.font_weight(BOLD).text_color(rgb(hue().text_strong))
                         })
                         .child(format!("{}", day - first + 1)),
