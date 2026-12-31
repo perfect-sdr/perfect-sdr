@@ -11939,3 +11939,5 @@
 "Comes first" = "İlk sırada"
 "Adds contacts that are not there now and changes nothing else." = "Şu an olmayan görüşmeleri ekler, başka hiçbir şeyi değiştirmez."
 "Also undoes changes and deletes newer contacts. The present state is saved in a file before." = "Değişiklikleri de geri alır ve daha yeni görüşmeleri siler. Şimdiki durum önce bir dosyaya kaydedilir."
+"Analytics and your radio recap" = "Analizler ve Radyo Özetin"
+"Export, import and backup" = "Dışa aktarma, içe aktarma ve yedek"

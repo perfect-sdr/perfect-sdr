@@ -563,7 +563,7 @@ impl Station {
     // Files
 
     /// Export, import and backup share one part: one of them is open, and only what it needs is shown.
-    fn files_part(&self, import: bool, cx: &mut Context<Self>) -> Vec<Div> {
+    pub(crate) fn files_part(&self, import: bool, cx: &mut Context<Self>) -> Vec<Div> {
         let backup = !import && self.log.backup;
         let choice = |id: &'static str,
                       name: &'static str,
@@ -573,7 +573,11 @@ impl Station {
                       cx: &mut Context<Self>| {
             button(id, name, lit).on_click(Self::act(cx, move |s| {
                 s.log.backup = backup;
-                s.open_log_tools(at);
+                // As a page of the logbook it stays one.
+                match s.dialog == Some(Dialog::Log) {
+                    true => s.open_log_tools(at),
+                    false => s.log.tab = at,
+                }
             }))
         };
         let choices = buttons([

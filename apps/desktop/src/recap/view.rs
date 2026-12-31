@@ -48,8 +48,12 @@ impl Station {
         .child(div().flex_1())
         .child(
             button("stats tools", "Logbook tools", r.tools).on_click(Self::act(cx, |s| {
-                s.log.recap.tools = !s.log.recap.tools;
                 s.log.alone = false;
+                // From the page of the logbook it opens the window with all its parts.
+                match s.dialog == Some(crate::station::Dialog::Log) {
+                    true => s.log.recap.tools = !s.log.recap.tools,
+                    false => s.open_log_tools(1),
+                }
             })),
         );
         let periods = choices(&PERIODS, r.period, cx, |r, i| {

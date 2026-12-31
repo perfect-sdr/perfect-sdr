@@ -51,8 +51,14 @@ impl Station {
             self.tablet.writing = true;
         }
         let writing = self.tablet.writing;
-        if self.logbook_part() == crate::log_parts::Part::Callbook && !writing {
-            return self.callbook_page(cx);
+        {
+            use crate::log_parts::Part;
+            match self.logbook_part() {
+                _ if writing => {}
+                Part::Callbook => return self.callbook_page(cx),
+                part @ (Part::Statistics | Part::Files) => return self.log_more_page(part, cx),
+                _ => {}
+            }
         }
         let upright = self.is_upright();
         let head = self.log_head(cx);
@@ -94,6 +100,44 @@ impl Station {
                 .into_any_element()
         }));
         page
+    }
+
+    /// The statistics or the files, in place of the contacts like the other pages under More.
+    fn log_more_page(
+        &mut self,
+        part: crate::log_parts::Part,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        let head = self.page_head("\u{2039} Logbook", Screen::Logbook, part.label(), cx);
+        let (content, width) = match part {
+            crate::log_parts::Part::Statistics => (self.stats_part(cx), 1020.0),
+            _ => {
+                let import = self.log.tab == crate::log_tools::IMPORT;
+                (self.files_part(import, cx), 760.0)
+            }
+        };
+        let page = column()
+            .id("logbook more")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .child(
+                card()
+                    .flex_none()
+                    .w_full()
+                    .max_w(px(width))
+                    .gap(px(16.0))
+                    .text_size(px(normal()))
+                    .children(content),
+            );
+        let body = div()
+            .flex()
+            .flex_1()
+            .min_h_0()
+            .px(px(tight(12.0)))
+            .pb(px(tight(12.0)))
+            .child(self.scrolls("logbook more", page, cx));
+        vec![head.into_any_element(), body.into_any_element()]
     }
 
     pub(super) fn log_search(&self, narrow: bool, cx: &mut Context<Self>) -> Stateful<Div> {
@@ -1098,21 +1142,11 @@ impl Station {
     /// The pages of the logbook, under More.
     pub(super) fn log_sheet(&self, cx: &mut Context<Self>) -> Div {
         use crate::log_parts::Part;
-        let pages = [
-            self.log_deed("stats", "Statistics", cx, |s, _| {
-                s.open_log_tab("Statistics")
-            }),
-            self.log_deed(Part::Online.picture(), Part::Online.label(), cx, |s, _| {
-                s.choose_log_part(Part::Online)
-            }),
-            self.log_deed(
-                Part::Callbook.picture(),
-                Part::Callbook.short(),
-                cx,
-                |s, _| s.choose_log_part(Part::Callbook),
-            ),
-            self.log_deed("in", "Files", cx, |s, _| s.open_log_tab("Files")),
-        ];
+        let pages = Part::MORE.map(|part| {
+            self.log_deed(part.picture(), part.short(), cx, move |s, _| {
+                s.choose_log_part(part)
+            })
+        });
         column().children(pages)
     }
 

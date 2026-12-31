@@ -11939,3 +11939,5 @@
 "Comes first" = "Kommt zuerst"
 "Adds contacts that are not there now and changes nothing else." = "Fügt Kontakte hinzu, die jetzt fehlen, und ändert sonst nichts."
 "Also undoes changes and deletes newer contacts. The present state is saved in a file before." = "Macht auch Änderungen rückgängig und löscht neuere Kontakte. Der jetzige Stand wird vorher in einer Datei gesichert."
+"Analytics and your radio recap" = "Auswertungen und dein Funk-Rückblick"
+"Export, import and backup" = "Export, Import und Sicherung"

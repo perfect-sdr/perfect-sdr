@@ -461,6 +461,39 @@ fn the_files_show_export_import_or_backup(cx: &mut TestAppContext) {
     }
 }
 
+/// Everything under More opens the same way: as a page in place of the contacts, with the way back above it.
+#[gpui::test]
+fn everything_under_more_is_a_page(cx: &mut TestAppContext) {
+    use crate::log_parts::Part;
+    for device in [Device::Computer, Device::Ipad, Device::IpadUpright] {
+        let mut app = started(cx, device);
+        app.fill();
+        for part in Part::MORE {
+            app.look(|s| s.choose_log_part(part));
+            let open = app.look(|s| (s.logbook_part(), s.dialog));
+            assert_eq!(open, (part, None), "{device:?}");
+            app.press(83, move |s| {
+                s.dialog = None;
+                s.choose_log_part(part);
+            });
+            app.look(|s| s.choose_log_part(Part::Contacts));
+            assert_eq!(app.look(|s| s.logbook_part()), Part::Contacts);
+        }
+        // The choices of the files stay on the page.
+        app.look(|s| s.choose_log_part(Part::Files));
+        app.look(|s| s.log.tab = crate::log_tools::IMPORT);
+        app.wait(0.1);
+        assert_eq!(
+            app.look(|s| (s.logbook_part(), s.dialog)),
+            (Part::Files, None)
+        );
+    }
+    // The phone keeps its windows.
+    let mut app = started(cx, Device::Iphone);
+    app.look(|s| s.choose_log_part(Part::Files));
+    assert_eq!(app.look(|s| s.dialog), Some(Dialog::Log));
+}
+
 /// People move their whole log this way, and some did not get everything back from other programs.
 #[gpui::test]
 fn everything_comes_back_from_a_file(cx: &mut TestAppContext) {

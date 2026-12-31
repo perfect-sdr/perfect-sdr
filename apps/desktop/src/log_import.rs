@@ -51,7 +51,11 @@ impl Station {
             of: (u64::MAX, Twice::default()),
         });
         self.weigh_import();
-        self.open_log_tab("Import");
+        // Whoever chose the file on the page of the files sees it there.
+        match self.logbook_part() == crate::log_parts::Part::Files && self.dialog.is_none() {
+            true => self.log.tab = crate::log_tools::IMPORT,
+            false => self.open_log_tab("Import"),
+        }
         Ok(())
     }
 
