@@ -414,6 +414,31 @@ impl Station {
         self.shown_service().0
     }
 
+    pub(crate) fn has_online_account(&self) -> bool {
+        self.shown_service().1.is_some()
+    }
+
+    /// Keep the same readiness and confirmation checks as the individual lists.
+    pub(crate) fn online_transfers(&self) -> Vec<crate::dialogs::Deed> {
+        let service = self.online_service();
+        let mut actions = Vec::new();
+        if service.can_send() {
+            actions.extend(self.unsent_deed());
+        }
+        if service.can_confirm() && self.can_fetch() {
+            actions.push(("Fetch now", |s| s.press_fetch(Want::New)));
+        }
+        actions
+    }
+
+    pub(crate) fn last_online_event(&self) -> Option<(String, String)> {
+        let (time, words) = self.shown_service().1?.history.first()?;
+        Some((
+            format!("{} {} UTC", date_at(*time), &clock_at(*time)[..5]),
+            words.clone(),
+        ))
+    }
+
     /// The list on the screen, or the first one if the service has none like it.
     pub fn online_list(&self) -> &'static str {
         let service = self.online_service();

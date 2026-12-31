@@ -569,6 +569,38 @@ fn the_screen_shows_every_list(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn the_overview_follows_the_service_and_never_fetches_on_selection(cx: &mut TestAppContext) {
+    let (places, seen) = server(friendly);
+    let mut app = Running::start(cx, Device::Computer);
+    app.online(&places);
+    app.call("show", json!({"screen":"Online logs"}));
+    let qrz = online_logs::service("QRZ").unwrap();
+    app.look(|s| {
+        s.choose_online(qrz);
+        assert!(!s.has_online_account());
+        assert!(s.online_transfers().is_empty());
+        s.set_up(online_logs::PAGE, true);
+    });
+    app.wait(0.2);
+    app.set_text("QRZ API key", "ABCD-1234");
+    app.wait(3.0);
+    app.look(|s| {
+        s.set_up(online_logs::PAGE, false);
+        assert!(s.has_online_account());
+        for list in lists::of(qrz) {
+            s.set_option(lists::LIST, list);
+            assert!(s.online_transfers().iter().any(|d| d.0 == "Fetch now"));
+        }
+        s.choose_online(online_logs::service("Club Log").unwrap());
+        assert!(!s.has_online_account());
+        assert!(s.online_transfers().is_empty());
+        assert!(s.last_online_event().is_none());
+    });
+    app.wait(0.2);
+    assert!(seen.lock().unwrap().is_empty());
+}
+
+#[gpui::test]
 fn many_contacts_go_out_only_after_a_question(cx: &mut TestAppContext) {
     let (places, seen) = server(friendly);
     let mut app = Running::start(cx, Device::Computer);
@@ -586,7 +618,9 @@ fn many_contacts_go_out_only_after_a_question(cx: &mut TestAppContext) {
     app.wait(3.0);
     app.look(|s| s.choose_online(online_logs::service("Club Log").unwrap()));
     app.look(|s| {
-        let deed = s.online_deeds(lists::NOT_THERE)[0];
+        assert_eq!(s.online_deeds(lists::NOT_THERE)[0].0, "Send all");
+        s.set_option(lists::LIST, lists::HISTORY);
+        let deed = s.online_transfers()[0];
         assert_eq!(deed.0, "Send all");
         deed.1(s);
     });

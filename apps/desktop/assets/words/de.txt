@@ -11929,3 +11929,6 @@
 "San Francisco" = "San Francisco"
 "Istanbul" = "Istanbul"
 "Routes need both station grids in the log." = "Für Routen müssen beide Locator im Log stehen."
+"Account settings" = "Kontoeinstellungen"
+"Set up account" = "Konto einrichten"
+"Latest activity" = "Letzte Aktivität"

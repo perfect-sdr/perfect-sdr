@@ -11929,3 +11929,6 @@
 "San Francisco" = "San Francisco"
 "Istanbul" = "İstanbul"
 "Routes need both station grids in the log." = "Rotalar için iki istasyonun da konum kodu kayıtta olmalı."
+"Account settings" = "Hesap ayarları"
+"Set up account" = "Hesap kur"
+"Latest activity" = "Son işlem"
