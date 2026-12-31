@@ -7,7 +7,7 @@
 
 pub mod wspr;
 
-use perfect_sdr_engine::ft8::{Contact, Message, Protocol, START, Step, sound};
+use perfect_sdr_engine::ft8::{Call, Contact, Contest, Message, Protocol, START, Step, sound};
 use perfect_sdr_engine::{Message as Sent, Voice};
 use serde_json::{Value, json};
 
@@ -26,6 +26,11 @@ pub const CALLS: &[&str] = &["All", "DX", "POTA", "SOTA"];
 /// In which half of a minute a call goes out.
 pub const TURN: &str = "FT8 turn";
 pub const TURNS: &[&str] = &["By itself", "First", "Second"];
+
+/// The option: a contest in which something else than the strength is exchanged, and the field for the own part.
+pub const CONTEST: &str = "FT8 contest";
+pub const CONTESTS: &[&str] = &["None", "Field Day", "RTTY Roundup"];
+pub const GIVEN: &str = "FT8 contest exchange";
 
 /// The switch: an expedition is called by its rules.
 pub const HOUND: &str = "Hound for expeditions";
@@ -55,6 +60,10 @@ pub const HELP: &[(&str, &str)] = &[
     (
         "Call next",
         "While a contact runs, choose another station and press Then. As soon as the running contact has ended, that station is answered by itself. Stop sending also forgets it.",
+    ),
+    (
+        CONTEST,
+        "In some contests stations exchange something else than the strength. Field Day: your class and section, such as 1D EMA. RTTY Roundup: your state or province, such as MA; outside the USA and Canada a number that counts up, such as 0001, which goes up by itself after every logged contact. Your call then says CQ FD or CQ RU, and the logbook gets what was sent and received. Most other contests, such as the WW Digi, use the usual messages: leave this at None for them.",
     ),
     (
         HOUND,
@@ -293,7 +302,40 @@ impl Station {
     pub fn call_ft8(&mut self) -> Result<(), String> {
         let (own, grid) = self.ft8_own()?;
         let word = Some(self.option(CALL)).filter(|w| *w != CALLS[0]);
-        self.begin_ft8(Contact::cq(&own, &grid, word), None)
+        let contact = self.in_ft8_contest(Contact::cq(&own, &grid, word))?;
+        self.begin_ft8(contact, None)
+    }
+
+    /// The contest that is chosen and the own part of its exchange, or why that cannot be sent.
+    fn ft8_contest(&self) -> Result<Option<(Contest, String)>, String> {
+        let (contest, probe, example) = match self.option(CONTEST) {
+            "Field Day" => (Contest::FieldDay, "", "1D EMA"),
+            "RTTY Roundup" => (Contest::Roundup, "579 ", "MA or 0001"),
+            _ => return Ok(None),
+        };
+        let given = self.text(GIVEN).trim().to_uppercase();
+        let message = Message::Contest {
+            to: Call::Full("Q1ABC".into()),
+            from: Call::Full("Q2XYZ".into()),
+            thanks: false,
+            rest: format!("{probe}{given}"),
+        };
+        match message.write() {
+            Some(_) => Ok(Some((contest, given))),
+            None if given.is_empty() => Err(format!(
+                "Type what you give in the contest first, such as {example}"
+            )),
+            None => Err(format!(
+                "\"{given}\" is not exchanged in this contest. Write it like this: {example}"
+            )),
+        }
+    }
+
+    fn in_ft8_contest(&self, contact: Contact) -> Result<Contact, String> {
+        Ok(match self.ft8_contest()? {
+            Some((contest, given)) => contact.in_contest(contest, &given),
+            None => contact,
+        })
     }
 
     /// Sends what stands in the field for a message of one's own, once.
@@ -327,6 +369,7 @@ impl Station {
         }
         let contact = Contact::answer(&own, &grid, &heard.message, heard.snr);
         let contact = contact.ok_or("Nobody else sent this message")?;
+        let contact = self.in_ft8_contest(contact)?;
         self.begin_ft8(contact, Some(&heard))
     }
 
@@ -533,6 +576,17 @@ impl Station {
         };
         let words = |db: Option<i32>| db.map_or(String::new(), |db| format!("{db:+03}"));
         let (sent, received) = run.contact.reports();
+        let (mut sent, mut received) = (words(sent), words(received));
+        if let Some((own, theirs)) = run.contact.exchanges() {
+            (sent, received) = (own, theirs.unwrap_or_default().into());
+            // A number that is given goes up with every contact.
+            let given = self.text(GIVEN).trim().to_string();
+            if let Ok(number) = given.parse::<u32>() {
+                self.texts
+                    .insert(GIVEN, format!("{:04}", (number + 1).min(7_999)));
+                self.unsaved = true;
+            }
+        }
         let grid = match run.contact.their_grid() {
             Some(grid) => grid.to_string(),
             None => self.ft8_grid(&call),
@@ -544,8 +598,8 @@ impl Station {
             start: run.since.unwrap_or_else(now),
             protocol: run.protocol,
             frequency: run.dial + shift + used.unwrap_or(USUAL),
-            sent: words(sent),
-            received: words(received),
+            sent,
+            received,
         });
         self.tell(result);
     }
@@ -811,6 +865,8 @@ impl Station {
             "turn": run.map(|r| if r.even { TURNS[1] } else { TURNS[2] }),
             "then": self.ft8_then(),
             "hound": self.is_on(HOUND),
+            "contest": self.option(CONTEST),
+            "contest_exchange": run.and_then(|r| r.contact.exchanges()).map(|e| e.0),
             "tone_hz": self.ft8.sending.tone,
             "status": words[1],
         })

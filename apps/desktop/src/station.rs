@@ -1544,6 +1544,7 @@ impl Station {
                 (crate::ft8::SHOWN, "All"),
                 (crate::ft8::send::CALL, "All"),
                 (crate::ft8::send::TURN, "By itself"),
+                (crate::ft8::send::CONTEST, "None"),
                 (crate::ft8::send::wspr::POWER, "5 W"),
                 ("Card state", "All"),
                 (own::LOGGED_AS, "All"),
@@ -4155,6 +4156,7 @@ impl Station {
                     | cluster::ALARM
                     | crate::digital::alarms::NEW
                     | crate::ft8::send::TEXT
+                    | crate::ft8::send::GIVEN
                     | crate::digital::alarms::ALARMS
                     | crate::digital::contact::STATE
                     | crate::digital::contact::EXCHANGE_SENT

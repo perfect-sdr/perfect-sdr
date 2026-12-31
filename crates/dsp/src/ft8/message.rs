@@ -500,6 +500,12 @@ impl Message {
             Self::Contact { to, from, say } => {
                 common_message(to, from, say).or_else(|| long_message(to, from, say))
             }
+            Self::Contest {
+                to,
+                from,
+                thanks,
+                rest,
+            } => contest_message(to, from, *thanks, rest),
             _ => None,
         }
     }
@@ -509,7 +515,8 @@ impl Message {
         let text = text.trim().to_uppercase();
         let words: Vec<&str> = text.split_whitespace().collect();
         let contact = parse_contact(&words).filter(|m| m.write().is_some());
-        contact.or_else(|| {
+        let contest = || parse_contest(&words).filter(|m| m.write().is_some());
+        contact.or_else(contest).or_else(|| {
             let text = Self::Text(words.join(" "));
             text.write().map(|_| text)
         })
@@ -658,6 +665,82 @@ fn long_message(to: &To, from: &Call, say: &Say) -> Option<u128> {
     let bits = bits << 2 | say;
     let bits = bits << 1 | u128::from(is_cq);
     Some(bits << 3 | 4)
+}
+
+/// The exchange of Field Day, such as `1D EMA`, or of the RTTY Roundup, such as `579 MA` or `559 0012`. Before it
+/// stands an `R` if that of the other station was received.
+fn contest_message(to: &Call, from: &Call, thanks: bool, rest: &str) -> Option<u128> {
+    let ((to, one), (from, two)) = (call_number(to)?, call_number(from)?);
+    if one.is_some() || two.is_some() {
+        return None;
+    }
+    let words: Vec<&str> = rest.split(' ').collect();
+    let (received, words) = match words.as_slice() {
+        ["R", words @ ..] => (true, words),
+        words => (false, words),
+    };
+    let [first, place] = words else { return None };
+    let join = |fields: &[(u32, u32)]| {
+        let bits = fields.iter().fold(0, |bits, (value, length)| {
+            bits << length | u128::from(*value)
+        });
+        Some(bits)
+    };
+    let digits = first.bytes().all(|b| b.is_ascii_digit());
+    if let (true, [b'5', strength, b'9']) = (digits, first.as_bytes()) {
+        let strength = u32::from(strength - b'0').checked_sub(2)?;
+        let place = match STATES.iter().position(|s| s == place) {
+            Some(i) => 8_001 + i as u32,
+            None => {
+                let serial = place.parse().ok().filter(|_| place.len() == 4)?;
+                (1..8_000).contains(&serial).then_some(serial)?
+            }
+        };
+        return join(&[
+            (thanks.into(), 1),
+            (to, 28),
+            (from, 28),
+            (received.into(), 1),
+            (strength, 3),
+            (place, 13),
+            (3, 3),
+        ]);
+    }
+    if thanks || !first.is_ascii() {
+        return None;
+    }
+    let (count, class) = first.split_at(first.len().checked_sub(1)?);
+    let count: u32 = count.parse().ok().filter(|n| (1..=32).contains(n))?;
+    let class = class.bytes().next().filter(|c| (b'A'..=b'F').contains(c))?;
+    let section = SECTIONS.iter().position(|s| s == place)? as u32 + 1;
+    let below = if count > 16 { 4 } else { 3 };
+    join(&[
+        (to, 28),
+        (from, 28),
+        (received.into(), 1),
+        ((count - 1) % 16, 4),
+        (u32::from(class - b'A'), 3),
+        (section, 7),
+        (below, 3),
+        (0, 3),
+    ])
+}
+
+/// A message of a contest as it is shown: `Q1ABC Q2XYZ R 1D EMA`, or `TU; Q1ABC Q2XYZ 579 MA`.
+fn parse_contest(words: &[&str]) -> Option<Message> {
+    let (thanks, words) = match words {
+        ["TU;", words @ ..] => (true, words),
+        words => (false, words),
+    };
+    let [to, from, rest @ ..] = words else {
+        return None;
+    };
+    Some(Message::Contest {
+        to: parse_call(to)?,
+        from: parse_call(from)?,
+        thanks,
+        rest: rest.join(" "),
+    })
 }
 
 fn parse_call(word: &str) -> Option<Call> {

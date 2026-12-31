@@ -16,7 +16,7 @@ mod message;
 mod signal;
 mod tables;
 
-pub use contact::{Contact, Step};
+pub use contact::{Contact, Contest, Step};
 pub use decoder::{Decode, Decoder};
 pub use message::{Call, Callbook, LONGEST_TEXT, Message, Say, To, is_common};
 pub use signal::{sound, tones};

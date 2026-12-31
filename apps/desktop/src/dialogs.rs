@@ -1467,6 +1467,7 @@ dim(crate::phone::KINDS)
             crate::digital::map::SHOWS => crate::digital::map::SHOWS_CHOICES,
             crate::ft8::send::CALL => crate::ft8::send::CALLS,
             crate::ft8::send::TURN => crate::ft8::send::TURNS,
+            crate::ft8::send::CONTEST => crate::ft8::send::CONTESTS,
             "Contact mode" => &["All", "FM", "SSB", "CW"],
             own::LOGGED_AS => return own::logged(),
             "Card state" => &["All", "Make card", "Sent", "Received"],

@@ -257,6 +257,13 @@ page = "features/ft8"
 
 [[feature]]
 group = "Digital modes and pictures"
+name = "FT8: exchanges of Field Day and the RTTY Roundup"
+proven = false
+about = "Tried with made-up messages and a recording only, never in a contest."
+page = "features/ft8"
+
+[[feature]]
+group = "Digital modes and pictures"
 name = "FT8: a message of one's own"
 proven = false
 about = "Tried in a recording only, never on the air."
