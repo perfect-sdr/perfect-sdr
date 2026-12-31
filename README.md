@@ -792,7 +792,20 @@ files and online logs are about. Backups and your other devices have all of them
 With **Record contacts** under New contacts the app records the sound while you write a contact down, and the contact has a button to
 play it. A contact marked as a listener report counts for no award.
 
-**Statistics, contests, files** under More in the Logbook screen opens the rest:
+Open **More → Statistics** in the Logbook. **Analytics** and **My radio recap** use the contacts in the filtered list.
+Choose a UTC day, Monday-based week, month, year or custom date range. All time includes undated contacts.
+The previous period uses the same filters. Select a chart bar or an active calendar day to see its contacts.
+Distances use the two recorded grid squares when available, otherwise the logged distance. The map draws up to 500
+distinct routes from the four-character squares of each contact's MY_GRIDSQUARE and GRIDSQUARE. If either is missing,
+the contact still counts but has no route. In an empty log, **Sample data** lets you try both views from Berlin, Tokyo,
+San Francisco or Istanbul without adding contacts or changing your station settings.
+
+In **My radio recap**, choose Aurora or Topographic and a language. **Save PNG** writes a story (1080 × 1920),
+portrait (1080 × 1350) or square (1080 × 1080) in Perfect SDR under Pictures. **Copy image** puts the picture on the clipboard.
+The picture is made locally. Your callsign (when the list has one station callsign) and approximate routes (Topographic)
+are optional. Other operators' names and callsigns stay out of the picture.
+
+**Logbook tools** in Statistics opens the rest:
 
 - **Statistics** of the contacts in the list, by band, mode, country, year and hour.
 - **All fields** of ADIF 3.1.6 for each contact, and fields of your own.

@@ -40,6 +40,12 @@ pub fn buttons(some: impl IntoIterator<Item = Stateful<Div>>) -> Div {
 impl Station {
     pub fn log_window(&self, cx: &mut Context<Self>) -> Div {
         let tab = self.log.tab.min(TABS.len() - 1);
+        if tab == 0 && !self.log.recap.tools {
+            return column()
+                .p(px(14.))
+                .gap(px(14.))
+                .children(self.stats_part(cx));
+        }
         let tabs = TABS.into_iter().enumerate().map(|(i, name)| {
             button(name, name, i == tab).on_click(Self::act(cx, move |s| s.open_log_tools(i)))
         });
@@ -108,11 +114,18 @@ impl Station {
 
     // Statistics
 
-    fn stats_part(&self, cx: &mut Context<Self>) -> Vec<Div> {
-        let stats = self.log_stats();
+    pub(crate) fn analysis(
+        &self,
+        stats: &perfect_sdr_logbook::Stats,
+        cx: &mut Context<Self>,
+    ) -> (Div, Vec<Div>) {
         let number = |value: String, what: &'static str| {
             column()
-                .min_w(px(92.0))
+                .flex_1()
+                .bg(rgb(hue().header))
+                .rounded(px(9.))
+                .p(px(10.))
+                .min_w(px(100.0))
                 .child(bold(value).text_size(px(20.0)).line_height(px(26.0)))
                 .child(dim(what))
         };
@@ -125,6 +138,7 @@ impl Station {
                 number(stats.contacts.to_string(), "contacts"),
                 number(stats.callsigns.to_string(), "callsigns"),
                 number(stats.countries.len().to_string(), "countries"),
+                number(stats.continents.len().to_string(), "Continents"),
                 number(stats.grids.to_string(), "grid squares"),
                 number(stats.confirmed.to_string(), "confirmed"),
             ]);
@@ -139,7 +153,8 @@ impl Station {
         if stats.contacts < all {
             words.push(format!("Only the list, there are {all} in all."));
         }
-        let head = part(self.title("In the list", "Statistics", cx))
+        let head = column()
+            .gap(px(8.))
             .child(numbers)
             .child(dim(words.join(" ")));
         let [cw, phone, data] = stats.groups;
@@ -147,10 +162,7 @@ impl Station {
         let groups: Vec<Count> = groups.map(|(n, c)| (n.to_string(), c)).into();
         let hours = stats.hours.iter().enumerate();
         let hours: Vec<Count> = hours.map(|(h, n)| (format!("{h:02}"), *n)).collect();
-        let months = match stats.years.len() {
-            0..=2 => ("Months", &stats.months),
-            _ => ("Years", &stats.years),
-        };
+
         let tables = [
             ("Bands", &stats.bands),
             ("Kinds", &groups),
@@ -165,10 +177,17 @@ impl Station {
         let tables = tables.into_iter().filter(|t| !t.1.is_empty());
         let tables = tables.map(|(name, counts)| {
             column()
-                .w(px(either(320.0, 324.0)))
+                .w(px(if crate::theme::phone() {
+                    (self.window.0 - 32.).min(320.)
+                } else {
+                    ((self.window.0 - 100.).min(960.) / 2.).min(460.)
+                }))
+                .bg(rgb(hue().header))
+                .rounded(px(10.))
+                .p(px(12.))
                 .gap(px(3.0))
                 .child(bold(name))
-                .children(bars(counts))
+                .children(bars(name, counts, cx))
         });
         let tables = div()
             .flex()
@@ -176,18 +195,13 @@ impl Station {
             .flex_wrap()
             .gap(px(16.0))
             .children(tables.collect::<Vec<_>>());
-        match stats.contacts {
-            0 => vec![
-                part(self.title("In the list", "Statistics", cx))
-                    .child(dim("There is no contact in the list.")),
-            ],
-            _ => vec![
-                head,
-                part(bold(months.0)).child(pillars(months.1)),
-                part(bold("Hours, UTC")).child(pillars(&hours)),
+        (
+            head,
+            vec![
+                part(bold("Hours, UTC")).child(pillars("Hours, UTC", &hours, cx)),
                 tables,
             ],
-        }
+        )
     }
 
     // All fields
@@ -818,10 +832,16 @@ fn field_line(name: &str, value: &str, cx: &mut Context<Station>) -> AnyElement 
 }
 
 /// The first counts with a bar for each.
-fn bars(counts: &[Count]) -> Vec<Div> {
+fn bars(group: &'static str, counts: &[Count], cx: &mut Context<Station>) -> Vec<AnyElement> {
     let most = counts.iter().map(|c| c.1).max().unwrap_or(1).max(1);
     let lines = counts.iter().take(LINES).map(|(name, count)| {
+        let value = name.clone();
         row()
+            .id(SharedString::from(format!("stats {group} {name}")))
+            .named(raw(format!("{} {name} {count}", crate::words::t(group))))
+            .cursor_pointer()
+            .hover(|d| d.bg(rgb(hue().button)))
+            .on_click(Station::act(cx, move |s| s.open_bin(group, &value)))
             .h(px(22.0))
             .gap(px(8.0))
             .child(
@@ -841,37 +861,58 @@ fn bars(counts: &[Count]) -> Vec<Div> {
                 ),
             )
             .child(div().w(px(46.0)).flex_none().child(count.to_string()))
+            .into_any_element()
     });
     let more = counts.len().saturating_sub(LINES);
     let more = (more > 0).then(|| div().child(dim(format!("and {more} more"))));
-    lines.chain(more).collect()
+    lines
+        .chain(more.map(IntoElement::into_any_element))
+        .collect()
 }
 
 /// Counts over time beside each other, with the first and the last name below.
-fn pillars(counts: &[Count]) -> Div {
+pub(crate) fn pillars(group: &'static str, counts: &[Count], cx: &mut Context<Station>) -> Div {
     let most = counts.iter().map(|c| c.1).max().unwrap_or(1).max(1);
     let high = 70.0;
-    let pillars = counts.iter().map(|(_, count)| {
+    let pillars = counts.iter().map(|(name, count)| {
+        let value = name.clone();
         // Something is not nothing.
         let height = match count {
             0 => 1.0,
             n => (*n as f32 / most as f32 * high).max(3.0),
         };
         div()
+            .id(SharedString::from(format!("{group} {name}")))
+            .named(raw(format!("{name} · {count} QSO")))
+            .cursor_pointer()
+            .on_click(Station::act(cx, move |s| s.open_bin(group, &value)))
             .flex_1()
             .min_w_0()
-            .h(px(height))
-            .rounded_t(px(2.0))
-            .bg(rgb(match count {
-                0 => hue().line,
-                _ => hue().mark,
-            }))
+            .h(px(high))
+            .flex()
+            .items_end()
+            .child(
+                div()
+                    .w_full()
+                    .h(px(height))
+                    .rounded_t(px(2.0))
+                    .bg(rgb(match count {
+                        0 => hue().line,
+                        _ => hue().mark,
+                    })),
+            )
     });
     let end = |c: Option<&Count>| dim(c.map_or(String::new(), |c| c.0.clone()));
     column()
         .flex_none()
         .gap(px(4.0))
-        .child(row().h(px(high)).items_end().gap(px(3.0)).children(pillars))
+        .child(
+            row()
+                .h(px(high))
+                .items_end()
+                .gap(px(if counts.len() > 40 { 1. } else { 3. }))
+                .children(pillars),
+        )
         .child(
             row()
                 .justify_between()

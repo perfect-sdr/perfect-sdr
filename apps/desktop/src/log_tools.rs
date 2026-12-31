@@ -190,6 +190,7 @@ struct Before {
 
 #[derive(Default)]
 pub struct LogTools {
+    pub recap: crate::recap::Recap,
     pub tab: usize,
     /// Goes up with every change of the logbook.
     pub revision: u64,
@@ -294,12 +295,16 @@ pub fn set_field(entry: &mut Entry, name: &str, value: &str) -> Result<(), Strin
 }
 
 impl Station {
-    fn entries_at(&self, shown: impl IntoIterator<Item = usize>) -> Vec<Entry> {
+    pub(crate) fn entries_at(&self, shown: impl IntoIterator<Item = usize>) -> Vec<Entry> {
         let ids = shown.into_iter().filter_map(|i| self.contacts.get(i));
         ids.filter_map(|c| self.entry(&c.id)).collect()
     }
 
     pub fn open_log_tools(&mut self, tab: usize) {
+        if tab == 0 && self.dialog != Some(Dialog::Log) {
+            self.log.recap = Default::default();
+            self.scroll_up("Statistics");
+        }
         self.log.tab = tab;
         self.dialog = Some(Dialog::Log);
         self.look_for_printers();
