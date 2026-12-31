@@ -280,7 +280,7 @@ impl Station {
         }
     }
 
-    fn ft8_dial(&self) -> Option<f64> {
+    pub fn ft8_dial(&self) -> Option<f64> {
         let rx = self.receivers.get(self.selected_on(Screen::Ft8))?;
         Some(rx.received())
     }

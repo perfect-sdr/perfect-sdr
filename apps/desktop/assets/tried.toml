@@ -229,6 +229,13 @@ page = "features/ft8"
 
 [[feature]]
 group = "Digital modes and pictures"
+name = "Who hears me and open bands on the Digital map"
+proven = false
+about = "Seen with made-up reports only. Not tried with a real callsign on the air yet."
+page = "features/ft8"
+
+[[feature]]
+group = "Digital modes and pictures"
 name = "RTTY, PSK, packet radio, APRS and others"
 proven = false
 about = "Reads recordings made by other programs. Not tried live or on the air yet."

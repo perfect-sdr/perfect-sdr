@@ -113,7 +113,7 @@ impl Station {
         let mut files = File::NOW.to_vec();
         if self.shows_propagation() {
             files = File::BANDS.to_vec();
-        } else if self.is_on(OPENS) {
+        } else if self.is_on(OPENS) || self.shows_open_bands() {
             files.push(File::Reports);
         }
         if self.shows_the_sun() {

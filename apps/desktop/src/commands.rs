@@ -803,7 +803,7 @@ const TOOLS: &[Tool] = &[
                 "string",
                 "Which parts the screen shows: Simple, With map, Large map or Like WSJT-X. The parts by themselves are the \
                  switches Waterfall part of Digital, Stations part of Digital, Contact part of Digital and Map part of Digital, and what \
-                 the map answers is the option Map of Digital shows (Heard now or Still needed), see set. screen in the answer has \
+                 the map answers is the option Map of Digital shows (Heard now, Hears me, Still needed or Open bands), see set. screen in the answer has \
                  the stations of the map with their places and how many grid squares are worked",
             ),
             (

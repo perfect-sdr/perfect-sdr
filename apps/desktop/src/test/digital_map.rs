@@ -6,7 +6,9 @@ use gpui::TestAppContext;
 use serde_json::{Value, json};
 
 use super::{Device, Running};
-use crate::digital::map::{HEARD, MAP, NEEDED, PARTS, SHOWS, View};
+use crate::digital::map::{HEARD, HEARS, MAP, NEEDED, OPEN, PARTS, SHOWS, SHOWS_CHOICES, View};
+use crate::station::now;
+use perfect_sdr_cluster::web::Report;
 
 fn started(cx: &mut TestAppContext, device: Device) -> Running {
     let mut app = Running::start(cx, device);
@@ -103,8 +105,8 @@ fn the_map_shows_who_is_heard_and_which_grids_are_missing(cx: &mut TestAppContex
 fn every_device_draws_every_view(cx: &mut TestAppContext) {
     for device in Device::ALL {
         let mut app = started(cx, device);
-        for shows in [HEARD, NEEDED] {
-            app.call("set", json!({"values": {SHOWS: shows}}));
+        for shows in SHOWS_CHOICES {
+            app.call("set", json!({"values": {SHOWS: *shows}}));
             for (_, name) in View::ALL {
                 app.call("ft8", json!({ "view": name }));
                 app.wait(0.2);
@@ -114,5 +116,83 @@ fn every_device_draws_every_view(cx: &mut TestAppContext) {
         app.call("set", json!({"values": {"Map view": "Around me"}}));
         app.wait(0.2);
         app.look(|s| s.set_digital_view(View::Simple));
+    }
+}
+
+/// Nobody is asked about the callsign until somebody wants that. Then every station that reported it is on the map
+/// once, and those of the band are told apart.
+#[gpui::test]
+fn who_hears_me_is_asked_only_on_request(cx: &mut TestAppContext) {
+    let mut app = started(cx, Device::Computer);
+    app.call(
+        "set",
+        json!({"values": {"Callsign": "Q0ABC", SHOWS: HEARS}}),
+    );
+    let report = |receiver: &str, grid: &str, frequency: f64| Report {
+        sender: "Q0ABC".into(),
+        sender_grid: "IO91".into(),
+        receiver: receiver.into(),
+        receiver_grid: grid.into(),
+        frequency,
+        mode: "FT8".into(),
+        time: now(),
+        level: Some(-12),
+    };
+    let reports = vec![
+        report("Q3XYZ", "JO40", 14_075_100.0),
+        report("Q3XYZ", "JO40", 14_075_300.0),
+        report("Q5XYZ", "PM95", 7_075_000.0),
+        report("Q6XYZ", "", 14_075_000.0),
+    ];
+    app.look(|s| s.cluster.spots.heard_by = reports);
+    let state = app.call("ft8", json!({"view": "With map"}));
+    let air = &state["screen"]["air"];
+    assert_eq!(air["asks_who_hears_me"], false);
+    assert_eq!(air["hears_me"], json!([]));
+    assert_eq!(state["screen"]["words"], "Nobody is asked yet");
+    app.wait(0.3);
+    app.call("set", json!({"values": {"PSK Reporter": "Who hears me"}}));
+    let state = app.call("ft8", json!({}));
+    let heard = state["screen"]["air"]["hears_me"]
+        .as_array()
+        .unwrap()
+        .clone();
+    assert_eq!(heard.len(), 2, "{heard:?}");
+    let of = |call: &str| heard.iter().find(|h| h["callsign"] == call).unwrap();
+    assert_eq!(of("Q3XYZ")["on_this_band"], true);
+    assert_eq!(of("Q5XYZ")["on_this_band"], false);
+    assert!(of("Q5XYZ")["km"].as_f64().unwrap() > 9000.0);
+    let words = state["screen"]["words"].as_str().unwrap();
+    assert!(
+        words.starts_with("2 stations hear you, 1 on this band"),
+        "{words}"
+    );
+    app.wait(0.3);
+}
+
+/// The band reports are loaded for the map, and it tells how the band of the screen is.
+#[gpui::test]
+fn the_map_tells_how_far_the_band_reaches(cx: &mut TestAppContext) {
+    let mut app = started(cx, Device::Computer);
+    assert!(!app.look(|s| s.shows_open_bands()));
+    app.call("set", json!({"values": {SHOWS: OPEN}}));
+    app.call("ft8", json!({"view": "Large map"}));
+    assert!(app.look(|s| s.shows_open_bands()));
+    let files = app.look(|s| s.wanted_files());
+    assert!(files.contains(&crate::propagation_data::File::Reports));
+    assert_eq!(app.look(|s| s.digital_band()), Some(4));
+    app.wait(2.0);
+    let state = app.call("ft8", json!({}));
+    let words = state["screen"]["words"].as_str().unwrap().to_string();
+    match app.look(|s| s.open_band().map(|(_, o)| o.heard.len())) {
+        Some(fields) => {
+            assert_eq!(state["screen"]["air"]["open_band"]["band"], "20 m");
+            assert_eq!(
+                state["screen"]["air"]["open_band"]["fields_reached"],
+                fields
+            );
+            assert!(words.starts_with("20 m: "), "{words}");
+        }
+        None => assert_eq!(words, "No band reports yet"),
     }
 }

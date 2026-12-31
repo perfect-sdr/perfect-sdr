@@ -12,6 +12,7 @@ pub mod jobs;
 pub mod kit;
 pub mod log;
 pub mod map;
+pub mod map_air;
 mod menu;
 pub mod meters;
 pub mod more;
