@@ -243,6 +243,13 @@ page = "features/ft8"
 
 [[feature]]
 group = "Digital modes and pictures"
+name = "FT8: a message of one's own"
+proven = false
+about = "Tried in a recording only, never on the air."
+page = "features/ft8"
+
+[[feature]]
+group = "Digital modes and pictures"
 name = "RTTY, PSK, packet radio, APRS and others"
 proven = false
 about = "Reads recordings made by other programs. Not tried live or on the air yet."

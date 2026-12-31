@@ -40,6 +40,8 @@ pub struct Contact {
     /// How strong the other station is here, and we are there.
     sent: Option<i32>,
     received: Option<i32>,
+    /// A message of one's own that is sent once instead of what the contact would say.
+    text: Option<Message>,
 }
 
 impl Contact {
@@ -49,6 +51,16 @@ impl Contact {
             own: own.into(),
             grid: grid.chars().take(4).collect::<String>().to_uppercase(),
             word: word.map(Into::into),
+            ..Default::default()
+        }
+    }
+
+    /// Sends one message of one's own, such as a free text, and nothing after it.
+    pub fn text(own: &str, message: Message) -> Self {
+        Self {
+            own: own.into(),
+            step: Step::Bye,
+            text: Some(message),
             ..Default::default()
         }
     }
@@ -96,6 +108,9 @@ impl Contact {
 
     /// Goes on after a message from the other station. `false` if it changes nothing.
     pub fn hear(&mut self, message: &Message, snr: f32) -> bool {
+        if self.text.is_some() {
+            return false;
+        }
         let Some(from) = message.from() else {
             return false;
         };
@@ -151,6 +166,9 @@ impl Contact {
 
     /// The message of any step, for a choice by hand.
     pub fn message_at(&self, step: Step) -> Option<Message> {
+        if let Some(text) = &self.text {
+            return (step != Step::Done).then(|| text.clone());
+        }
         let own = Call::Full(self.own.clone());
         let place = Say::Grid(self.grid.clone(), false);
         let report = self.sent.unwrap_or_default();
@@ -183,6 +201,17 @@ mod tests {
 
     fn next(contact: &Contact) -> String {
         contact.message().map(|m| m.to_string()).unwrap_or_default()
+    }
+
+    /// A message of one's own is sent once, whatever is heard meanwhile.
+    #[test]
+    fn an_own_text_is_sent_once() {
+        let mut contact = Contact::text("Q0OWN", message("TNX 73 GL"));
+        assert_eq!(next(&contact), "TNX 73 GL");
+        assert!(!contact.hear(&message("Q0OWN Q1ABC -05"), -3.0));
+        assert_eq!((contact.with(), contact.is_complete()), (None, false));
+        contact.sent();
+        assert_eq!((contact.step(), contact.message()), (Step::Done, None));
     }
 
     /// Two stations talk until both are done.

@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 
 use super::{Device, Running, transceiver};
 use crate::contact_guide::{At, KINDS};
-use crate::ft8::send::{CALL, TURN};
+use crate::ft8::send::{CALL, TEXT, TURN};
 use crate::ft8::{READ, REPORT, SHOWN};
 use crate::station::{Screen, now};
 use crate::transceiver::send::SOUND;
@@ -580,6 +580,63 @@ fn the_turn_is_chosen_and_the_next_station_waits(cx: &mut TestAppContext) {
     app.until("it does not end", |s| {
         s["ft8"]["sending"]["running"] == json!(false)
     });
+}
+
+/// Whoever stops a message that is on its way can call again at once: the new call waits until the old one is silent.
+#[gpui::test]
+fn a_call_right_after_a_stop_is_taken(cx: &mut TestAppContext) {
+    let mut app = Running::start(cx, Device::Computer);
+    let own = json!({"values": {"Callsign": "Q0OWN", "Grid locator": "KN41"}});
+    app.call("set", own);
+    app.call("show", json!({"screen": "FT8"}));
+    let start = json!({"action": "start", "mode": "FT4", "frequency_hz": 14.08e6});
+    app.call("ft8", start);
+    app.call("ft8", json!({"action": "call"}));
+    app.until("nothing goes out", |s| {
+        s["ft8"]["sending"]["now"] == json!(true)
+    });
+    // In one step, so that the sender has no time to end in between.
+    let result = app.look(|s| {
+        s.stop_ft8();
+        (s.is_testing(), s.call_ft8())
+    });
+    assert_eq!(result, (true, Ok(())));
+    let answer = app.call("ft8", json!({}));
+    assert_eq!(answer["sending"]["message"], "CQ Q0OWN KN41");
+    app.call("ft8", json!({"action": "stop_sending"}));
+    assert!(!app.look(|s| s.is_ft8_sending()));
+}
+
+/// A message of one's own goes out once and ends. What does not fit is refused.
+#[gpui::test]
+fn an_own_message_is_sent_once(cx: &mut TestAppContext) {
+    let mut app = Running::start(cx, Device::Computer);
+    let own = json!({"values": {"Callsign": "Q0OWN", "Grid locator": "KN41"}});
+    app.call("set", own);
+    app.call("show", json!({"screen": "FT8"}));
+    let start = json!({"action": "start", "mode": "FT4", "frequency_hz": 14.08e6});
+    app.call("ft8", start);
+    let long = app.try_call("ft8", json!({"text": "this is far too long for it"}));
+    assert!(long.unwrap_err().contains("13 characters"));
+    assert!(!app.look(|s| s.is_ft8_sending()));
+    let answer = app.call("ft8", json!({"text": "tnx 73 gl"}));
+    assert_eq!(answer["sending"]["message"], "TNX 73 GL");
+    assert_eq!(answer["sending"]["with"], json!(null));
+    assert_eq!(app.look(|s| s.text(TEXT).to_string()), "");
+    let before = app.look(|s| s.contacts.len());
+    app.until("it does not end", |s| {
+        s["ft8"]["sending"]["running"] == json!(false)
+    });
+    assert!(app.look(|s| s.last_test()).is_some());
+    assert_eq!(app.look(|s| s.contacts.len()), before);
+    // The field and its button do the same.
+    app.look(|s| {
+        s.texts.insert(TEXT, "Q1ABC Q0OWN RR73".into());
+        s.press_ft8_text();
+    });
+    let answer = app.call("ft8", json!({}));
+    assert_eq!(answer["sending"]["message"], "Q1ABC Q0OWN RR73");
+    app.call("ft8", json!({"action": "stop_sending"}));
 }
 
 /// A click beside the callsigns moves the own signal there.

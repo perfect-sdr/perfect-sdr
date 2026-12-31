@@ -789,6 +789,11 @@ const TOOLS: &[Tool] = &[
                 "For log and answer: the number of the message",
             ),
             (
+                "text",
+                "string",
+                "A message of one's own, sent once in the next turn: 13 characters of free text such as TNX 73 GL, or a message in the usual form",
+            ),
+            (
                 "tone_hz",
                 "number",
                 "Where the own signal lies in the channel, 300 to 2700. Default: where nobody is",
@@ -2573,6 +2578,10 @@ impl Station {
                 }
                 if let Some(hz) = given.number("tone_hz")? {
                     self.set_ft8_tone(hz);
+                }
+                if let Some(text) = given.text("text")? {
+                    self.texts.insert(crate::ft8::send::TEXT, text);
+                    self.send_ft8_text()?;
                 }
                 let whole = |name| Ok::<_, String>(given.whole(name)?.map(|n| n as u64));
                 let count = given.whole("count")?.unwrap_or(50);

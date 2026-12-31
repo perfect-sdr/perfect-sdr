@@ -25,7 +25,14 @@ pub const CALLS: &[&str] = &["All", "DX", "POTA", "SOTA"];
 pub const TURN: &str = "FT8 turn";
 pub const TURNS: &[&str] = &["By itself", "First", "Second"];
 
+/// The field for a message of one's own.
+pub const TEXT: &str = "FT8 own text";
+
 pub const HELP: &[(&str, &str)] = &[
+    (
+        TEXT,
+        "A message of your own, sent once in your next turn, such as TNX 73 GL. One message holds 13 characters: letters, digits, spaces and + - . / ?. A text in the usual form, such as Q1ABC Q2XYZ RR73, is sent as that message. It goes the same way as a call: into a recording until sending is allowed.",
+    ),
     (
         "FT8 sending",
         "Call CQ calls everybody, Answer goes to the sender of the chosen message. What follows is sent by itself until the contact is complete. It ends after eight times without an answer. The tone lies where nobody was heard; a click on a free place of the waterfall moves it. It goes out with an SDR while \"Send on the air\" is on, or with the transceiver while \"Allow transmitting\" is on. Without both, one message goes into a recording.",
@@ -103,6 +110,9 @@ pub struct Sending {
     tone: Option<f64>,
     /// The station that is answered when the running contact has ended.
     then: Option<String>,
+    /// A message of this screen was cut off and its sound is still ending. What comes next waits for that by itself,
+    /// so it is not in the way of a new call.
+    fading: bool,
 }
 
 /// How far the contact is that is being made, for the contact guide.
@@ -256,6 +266,26 @@ impl Station {
         self.begin_ft8(Contact::cq(&own, &grid, word), None)
     }
 
+    /// Sends what stands in the field for a message of one's own, once.
+    pub fn send_ft8_text(&mut self) -> Result<(), String> {
+        let (own, _) = self.ft8_own()?;
+        let text = self.text(TEXT).trim().to_string();
+        if text.is_empty() {
+            return Err("Type the message first".into());
+        }
+        let message = Message::parse(&text);
+        let message =
+            message.ok_or("This does not fit into one message. It holds 13 characters")?;
+        self.begin_ft8(Contact::text(&own, message), None)?;
+        self.texts.insert(TEXT, String::new());
+        Ok(())
+    }
+
+    pub fn press_ft8_text(&mut self) {
+        let result = self.send_ft8_text();
+        self.say_ft8(result);
+    }
+
     /// Answers the sender of a message.
     pub fn answer_ft8(&mut self, id: u64) -> Result<(), String> {
         let (own, grid) = self.ft8_own()?;
@@ -366,7 +396,8 @@ impl Station {
         if sound(protocol, &message, USUAL, 12_000).is_none() {
             return Err(format!("\"{message}\" cannot be sent in FT8 or FT4"));
         }
-        if (self.is_testing() || self.is_over()) && !self.is_ft8_out() {
+        let busy = self.is_testing() || self.is_over();
+        if busy && !self.is_ft8_out() && !self.ft8.sending.fading {
             return Err("Something is being sent already".into());
         }
         let way = self.ft8_way();
@@ -441,6 +472,7 @@ impl Station {
 
     /// Ends what is being sent now, on whichever way it is.
     fn silence_ft8(&mut self) {
+        self.ft8.sending.fading = true;
         match self.ft8.sending.run.as_ref().map(|r| r.way) {
             Some(Way::Radio) => self.stop_over(),
             _ => self.stop_sending(),
@@ -510,6 +542,9 @@ impl Station {
         let (dial, protocol) = (self.ft8_dial(), self.ft8_protocol());
         let busy = self.is_testing() || self.is_over();
         let read = self.ft8.last.map(|l| l.0);
+        if !busy {
+            self.ft8.sending.fading = false;
+        }
         self.follow_ft8_then();
         let Some(run) = &mut self.ft8.sending.run else {
             return;

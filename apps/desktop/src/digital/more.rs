@@ -9,7 +9,7 @@ use super::jobs::Job;
 use super::kit::*;
 use super::parts::{Page, Side};
 use super::*;
-use crate::ft8::send::{CALL, CALLS, LOG, TURN, TURNS};
+use crate::ft8::send::{CALL, CALLS, LOG, TEXT, TURN, TURNS};
 use crate::ft8::{REPORT, needed};
 use crate::log_tools::LISTENS;
 use crate::outgoing::Way;
@@ -160,6 +160,18 @@ impl Station {
                 .gap(px(tight(6.0)))
                 .child(self.label("Turn of a call", TURN, cx))
                 .child(turns),
+            column()
+                .gap(px(tight(6.0)))
+                .child(self.label("Own message", TEXT, cx))
+                .child(
+                    row()
+                        .gap(px(tight(6.0)))
+                        .child(div().flex_1().child(self.field(TEXT, "TNX 73 GL", cx)))
+                        .child(
+                            small_chip("send ft8 text", "Send once", false)
+                                .on_click(Self::act(cx, Self::press_ft8_text)),
+                        ),
+                ),
             self.switch_item(LOG, LOG, cx),
         ];
         if let Some(heard) = self.ft8_chosen() {
