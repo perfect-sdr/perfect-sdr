@@ -12079,3 +12079,5 @@
 "Contacts that WSJT-X, JTDX and other programs send to this app." = "Verbindungen, die WSJT-X, JTDX und andere Programme an diese App schicken."
 "Press Connect, or Set up to choose how the radio is reached: by cable, over the network or through another program." = "Drück Verbinden, oder Einrichten, um zu wählen, wie das Funkgerät erreicht wird: per Kabel, über das Netzwerk oder über ein anderes Programm."
 "Set up {}" = "{} einrichten"
+"Connect the rotator" = "Rotor verbinden"
+"Set up the rotator" = "Rotor einrichten"
