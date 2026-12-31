@@ -243,6 +243,13 @@ page = "features/ft8"
 
 [[feature]]
 group = "Digital modes and pictures"
+name = "WSPR: reading and sending the beacon"
+proven = false
+about = "Read from made-up signals and sent into a recording only, never on the air."
+page = "features/ft8"
+
+[[feature]]
+group = "Digital modes and pictures"
 name = "FT8: a message of one's own"
 proven = false
 about = "Tried in a recording only, never on the air."

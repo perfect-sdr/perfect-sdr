@@ -39,7 +39,7 @@ pub const REPORT: &str = "Report to PSK Reporter";
 pub const PROTOCOL: &str = "FT8 or FT4";
 pub const SHOWN: &str = "FT8 messages";
 pub const SHOWN_CHOICES: &[&str] = &["All", "CQ", "For me", needed::ONLY];
-pub const PROTOCOLS: &[&str] = &["FT8", "FT4"];
+pub const PROTOCOLS: &[&str] = &["FT8", "FT4", send::wspr::NAME];
 
 pub const HELP: &[(&str, &str)] = &[
     (
@@ -166,6 +166,7 @@ pub struct Ft8 {
     pub late: Option<f32>,
     pub reports: Reports,
     pub sending: send::Sending,
+    pub wspr: send::wspr::Wspr,
     sample: Option<Sample>,
     /// What counts as needed is shown in the place of the list.
     choosing: bool,
@@ -206,6 +207,7 @@ impl Default for Ft8 {
             late: None,
             reports: Reports::default(),
             sending: send::Sending::default(),
+            wspr: Default::default(),
             sample: None,
             choosing: false,
             rung: Default::default(),
@@ -253,19 +255,24 @@ impl Station {
             frequency: rx.received(),
             protocol: self.ft8_protocol(),
             own: self.text("Callsign").trim().to_uppercase(),
+            wspr: self.is_wspr(),
         })
     }
 
     /// Changes between FT8 and FT4. On a usual frequency of one it goes to that of the other.
     pub fn set_ft8_protocol(&mut self, name: &'static str) {
-        let old = places(self.ft8_protocol());
+        let old = self.quick_places();
+        // What is being sent belongs to the mode that is left.
+        if name != self.option(PROTOCOL) {
+            self.stop_ft8();
+        }
         self.options.insert(PROTOCOL, name);
         self.unsaved = true;
         self.at(At::On(Screen::Ft8), |s| {
             let tuned = s.receiver().map(|r| r.frequency + s.lift());
             let place = old.iter().find(|p| tuned == Some(p.1));
             let new = place.and_then(|p| {
-                let all = places(s.ft8_protocol());
+                let all = s.quick_places();
                 all.into_iter().find(|n| n.0 == p.0)
             });
             match new {
@@ -321,7 +328,10 @@ impl Station {
             }
         }
         if self.ft8_radio().is_some_and(Radio::is_sample) {
-            self.follow_ft8_sample();
+            match self.is_wspr() {
+                true => self.follow_wspr_sample(),
+                false => self.follow_ft8_sample(),
+            }
         } else {
             self.ft8.sample = None;
         }
@@ -367,6 +377,7 @@ impl Station {
                     protocol,
                     frequency,
                     decodes: sample::decodes(done),
+                    reports: Vec::new(),
                 });
                 sample.slot = sample::Slot::new(protocol, number);
             }
@@ -412,6 +423,9 @@ impl Station {
     }
 
     fn take_slot(&mut self, slot: Slot) {
+        if self.is_wspr() {
+            return self.take_wspr(slot);
+        }
         let start = slot.start.duration_since(UNIX_EPOCH).unwrap_or_default();
         let start = start.as_secs_f64();
         let own = self.text("Callsign").trim().to_uppercase();
@@ -553,6 +567,7 @@ impl Station {
     pub fn clear_ft8(&mut self) {
         self.ft8.heard.clear();
         self.ft8.chosen = None;
+        self.clear_wspr();
     }
 
     /// The last report that this station gave us.
@@ -650,12 +665,12 @@ impl Station {
         }
         match self.ft8.last {
             Some((_, count)) => {
-                let slot = self.ft8_protocol().slot();
+                let slot = self.quick_slot();
                 let left = slot - self.true_now().rem_euclid(slot);
                 format!("{count} {}, next turn in {left:.0} s", plural(count))
             }
             None => {
-                let slot = self.ft8_protocol().slot();
+                let slot = self.quick_slot();
                 let left = (slot - self.true_now().rem_euclid(slot)).ceil();
                 format!("next turn in {left:.0} s")
             }
@@ -784,7 +799,8 @@ impl Station {
         let rx = self.receivers.get(self.selected_on(Screen::Ft8));
         json!({
             "reading": self.is_on(READ),
-            "mode": self.ft8_protocol().name(),
+            "mode": self.option(PROTOCOL),
+            "wspr": self.is_wspr().then(|| self.wspr_state()),
             "radio": rx.map(|r| r.device),
             "frequency_hz": rx.map(|r| self.on_air(r)),
             "status": self.ft8_words(),
@@ -860,13 +876,14 @@ impl Station {
                 self.answer_ft8_then(number)?;
             }
             "stop_sending" => self.stop_ft8(),
+            "beacon" => self.send_wspr()?,
             "log" => {
                 let number = number.ok_or("number is missing, it is in the list")?;
                 return Ok(json!({"message": self.log_heard(number)?}));
             }
             other => {
                 return Err(format!(
-                    "There is no action \"{other}\". Possible: list, start, stop, clear, log, call, answer, answer_then, stop_sending"
+                    "There is no action \"{other}\". Possible: list, start, stop, clear, log, call, answer, answer_then, stop_sending, beacon"
                 ));
             }
         }
@@ -874,9 +891,15 @@ impl Station {
             self.at(At::On(Screen::Ft8), |s| s.jump_with(hz, Mode::Usb));
         }
         self.follow_ft8();
-        let new = |h: &&Heard| after.is_none_or(|a| h.id > a);
-        let all = self.ft8_heard().filter(new).take(count);
-        let all: Vec<Value> = all.map(|h| self.heard_state(h)).collect();
+        let all: Vec<Value> = if self.is_wspr() {
+            let new = |s: &&send::wspr::Seen| after.is_none_or(|a| s.id > a);
+            let all = self.wspr_heard().filter(new).take(count);
+            all.map(|s| self.seen_state(s)).collect()
+        } else {
+            let new = |h: &&Heard| after.is_none_or(|a| h.id > a);
+            let all = self.ft8_heard().filter(new).take(count);
+            all.map(|h| self.heard_state(h)).collect()
+        };
         let mut state = self.ft8_state();
         state["heard"] = all.into();
         Ok(state)

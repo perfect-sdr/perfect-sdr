@@ -1461,6 +1461,7 @@ dim(crate::phone::KINDS)
             "Hours ahead" => crate::sat::tables::AHEAD,
             "Band" => &["All", "HF", "2 m", "70 cm", "Other"],
             crate::ft8::PROTOCOL => crate::ft8::PROTOCOLS,
+            crate::ft8::send::wspr::POWER => crate::ft8::send::wspr::POWERS,
             crate::weather::VIEW => crate::weather::VIEWS,
             crate::ft8::SHOWN => crate::ft8::SHOWN_CHOICES,
             crate::digital::map::SHOWS => crate::digital::map::SHOWS_CHOICES,

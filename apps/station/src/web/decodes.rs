@@ -129,6 +129,7 @@ impl Posts {
                 frequency,
                 protocol,
                 own: String::new(),
+                wspr: false,
             },
             reader: None,
             is_tuned: false,
@@ -263,6 +264,7 @@ mod tests {
             protocol: Protocol::Ft8,
             frequency: 14.074e6,
             decodes: decodes.collect(),
+            reports: Vec::new(),
         }
     }
 

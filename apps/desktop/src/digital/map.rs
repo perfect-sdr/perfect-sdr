@@ -217,6 +217,22 @@ impl Station {
     pub fn heard_on_map(&self) -> Vec<Placed> {
         let log = self.award_log();
         let mut seen = HashSet::new();
+        if self.is_wspr() {
+            // A beacon tells its place itself.
+            let all = self.wspr_heard().filter_map(|heard| {
+                let place = grid_place(&heard.grid)?;
+                let status = log.worked.status(Kind::Grid, &heard.grid, None, None);
+                seen.insert(heard.call.clone()).then(|| Placed {
+                    id: heard.id,
+                    call: heard.call.clone(),
+                    grid: heard.grid.clone(),
+                    place,
+                    why: Why::Talks,
+                    new_grid: status == Status::New,
+                })
+            });
+            return all.collect();
+        }
         let all = self.ft8_stations().into_iter().filter_map(|heard| {
             let call = heard.call.clone()?;
             let grid = self.ft8_grid(&call);
@@ -288,11 +304,19 @@ impl Station {
                 let rest = format!("{worked} {}, {confirmed} {}", t("worked"), t("confirmed"));
                 format!("{first}. {rest}")
             }
-            _ if heard.is_empty() && self.ft8_stations().is_empty() => t("Nobody yet").to_string(),
+            _ if heard.is_empty() && (self.is_wspr() || self.ft8_stations().is_empty()) => {
+                t("Nobody yet").to_string()
+            }
             _ if heard.is_empty() => t("Nobody has said where they are yet").to_string(),
             _ => {
-                let far = self.ft8_stations().into_iter().filter_map(|h| h.km);
-                let far = far.fold(0.0, f64::max);
+                let far: Vec<f64> = match self.is_wspr() {
+                    true => self.wspr_heard().filter_map(|h| h.km).collect(),
+                    false => {
+                        let all = self.ft8_stations().into_iter();
+                        all.filter_map(|h| h.km).collect()
+                    }
+                };
+                let far = far.into_iter().fold(0.0, f64::max);
                 format!(
                     "{} {}, {} {}",
                     heard.len(),

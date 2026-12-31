@@ -160,6 +160,7 @@ impl Station {
         // On a phone on its side the waterfall is beside the list.
         let has_columns = !phone() && width > wide(COLUMNS);
         let content = match (self.job(), self.digital.side) {
+            (Job::Quick, _) if self.is_wspr() => self.wspr_stations(has_columns, cx),
             (Job::Quick, _) if self.is_choosing_ft8() || self.digital.all_messages => {
                 let lines = match (phone(), self.is_choosing_ft8()) {
                     (true, _) => self.ft8_messages_phone(cx),
@@ -262,6 +263,40 @@ impl Station {
         let rows: Vec<_> = rows.collect();
         let words = match self.is_on(ft8::READ) {
             true => "Nobody yet. A slot lasts 15 seconds in FT8 and 7.5 in FT4.",
+            false => "",
+        };
+        self.listed("stations", rows, words, None, cx)
+    }
+
+    /// Everybody who was read in WSPR, the newest signal of each.
+    fn wspr_stations(&self, has_columns: bool, cx: &mut Context<Self>) -> Div {
+        let mut known = HashSet::new();
+        let newest = self.wspr_heard().filter(|s| known.insert(s.call.as_str()));
+        let rows = newest.take(ROWS).map(|seen| {
+            let km = seen.km.map(crate::units::exactly);
+            let time = crate::station::clock_at(seen.start);
+            let time = time.get(..5).unwrap_or(&time).to_string();
+            let words = [time, seen.grid.clone(), seen.power()].join(" \u{b7} ");
+            Entry {
+                id: format!("station {}", seen.call).into(),
+                chosen: false,
+                call: seen.call.clone(),
+                place: joined(seen.country.clone().into_iter().chain(km)),
+                words: raw(&words),
+                strength: Some((
+                    bars_of(seen.snr, [-26.0, -18.0, -10.0]),
+                    format!("{:+.0}", seen.snr).replace('-', "\u{2212}"),
+                )),
+                mark: None,
+                end: None,
+                loud: false,
+                faint: false,
+            }
+            .row(has_columns)
+        });
+        let rows: Vec<_> = rows.collect();
+        let words = match self.is_on(ft8::READ) {
+            true => "Nobody yet. A turn of WSPR lasts two minutes.",
             false => "",
         };
         self.listed("stations", rows, words, None, cx)
@@ -432,6 +467,8 @@ impl Station {
         let one = |id: String, label: &'static str, on: bool| small_chip(id, label, on);
         let line = row().flex_none().gap(px(tight(5.0)));
         let line = match self.job() {
+            // A beacon calls nobody, so there is nothing to choose among.
+            Job::Quick if self.is_wspr() => line,
             Job::Quick => {
                 let shown = self.option(ft8::SHOWN);
                 let choices = ft8::SHOWN_CHOICES.iter().map(|c| {

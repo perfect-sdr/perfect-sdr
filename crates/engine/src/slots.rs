@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use perfect_sdr_dsp::ft8::{Decode, Decoder, Protocol, RATE, START, TONES};
+use perfect_sdr_dsp::wspr;
 use perfect_sdr_dsp::{AUDIO_RATE, Complex32, DecimatingFir, Spectrum, Window, lowpass_taps};
 
 use crate::{SpectrumFrame, lock};
@@ -34,6 +35,8 @@ const WATCH: f64 = 2.0;
 const JUMP: f64 = 0.3;
 /// Without new sound for this long a recording is over.
 const PAUSE: Duration = Duration::from_secs(1);
+/// So long after the beginning of its two minutes WSPR is read: every signal is over by then, also a late one.
+const WSPR_READ: f64 = 117.0;
 
 /// Samples in a row of the waterfall. That is as long as a tone of FT8, so that every tone stands in one row.
 const ROW: usize = 1920;
@@ -53,6 +56,26 @@ pub struct SlotChannel {
     pub protocol: Protocol,
     /// The own callsign, or nothing. Messages for it are read a little better.
     pub own: String,
+    /// WSPR is read instead, in turns of two minutes. The protocol then says nothing.
+    pub wspr: bool,
+}
+
+impl SlotChannel {
+    /// Seconds from one turn to the next.
+    pub fn slot(&self) -> f64 {
+        match self.wspr {
+            true => wspr::SLOT,
+            false => self.protocol.slot(),
+        }
+    }
+
+    /// Seconds that a signal takes, and how long after the beginning of the turn it begins.
+    fn length(&self) -> (f64, f64) {
+        match self.wspr {
+            true => (wspr::length(), wspr::START),
+            false => (self.protocol.length(), START),
+        }
+    }
 }
 
 /// What was read in one slot.
@@ -66,6 +89,8 @@ pub struct Slot {
     /// Of the channel in Hz.
     pub frequency: f64,
     pub decodes: Vec<Decode>,
+    /// What was read of WSPR, if that is read.
+    pub reports: Vec<wspr::Decode>,
 }
 
 fn filter() -> DecimatingFir<f32> {
@@ -206,9 +231,10 @@ fn run(inbox: &Receiver<Order>, shared: &Mutex<VecDeque<Slot>>) {
             },
             Err(RecvTimeoutError::Disconnected) => return,
         };
-        let Some((reader, (start, decodes))) = reader.as_ref().zip(found) else {
+        let Some((reader, (start, decodes))) = reader.as_mut().zip(found) else {
             continue;
         };
+        let reports = std::mem::take(&mut reader.reports);
         number += 1;
         let mut queue = lock(shared);
         if queue.len() == KEPT {
@@ -220,6 +246,7 @@ fn run(inbox: &Receiver<Order>, shared: &Mutex<VecDeque<Slot>>) {
             protocol: reader.channel.protocol,
             frequency: reader.channel.frequency,
             decodes,
+            reports,
         });
     }
 }
@@ -243,6 +270,8 @@ struct Reader {
     /// In a recording: whether the slots are known, and how many were empty in a row.
     is_known: bool,
     empty: u32,
+    /// What was read of WSPR in the turn that was given back last.
+    reports: Vec<wspr::Decode>,
 }
 
 impl Reader {
@@ -260,6 +289,7 @@ impl Reader {
             is_recording: false,
             is_known: false,
             empty: 0,
+            reports: Vec::new(),
         }
     }
 
@@ -285,7 +315,7 @@ impl Reader {
         if !is_recording {
             self.keep_time(now);
         }
-        let slot = self.channel.protocol.slot();
+        let slot = self.channel.slot();
         let begin = self.end - self.sound.len() as f64 / f64::from(RATE);
         let next = *self.next.get_or_insert_with(|| match is_recording {
             true => begin + LEAD,
@@ -298,10 +328,14 @@ impl Reader {
 
     /// Seconds after the beginning of a slot until it is read.
     fn needed(&self) -> f64 {
-        let slot = self.channel.protocol.slot();
+        let slot = self.channel.slot();
         match self.is_recording && !self.is_known {
             // As much as is needed for the signals that begin before the next step of the search.
-            true => STRIDE + self.channel.protocol.length() - LEAD + START,
+            true => {
+                let (length, start) = self.channel.length();
+                STRIDE + length - LEAD + start
+            }
+            false if self.channel.wspr => WSPR_READ,
             false => slot - EARLY,
         }
     }
@@ -309,7 +343,7 @@ impl Reader {
     /// The end of a recording is read although the slot is not complete.
     fn rest(&mut self) -> Option<Found> {
         let next = self.next.filter(|_| self.is_recording)?;
-        let found = (self.end - next >= self.channel.protocol.length()).then(|| self.read(next));
+        let found = (self.end - next >= self.channel.length().0).then(|| self.read(next));
         self.sound.clear();
         self.is_known = false;
         found.flatten()
@@ -330,7 +364,7 @@ impl Reader {
         let missing = self.late.0;
         self.late = (f64::INFINITY, now);
         if missing > LATE {
-            let longest = 2.0 * self.channel.protocol.slot();
+            let longest = 2.0 * self.channel.slot();
             let gap = missing.min(longest) * f64::from(RATE);
             self.sound.resize(self.sound.len() + gap as usize, 0.0);
             self.end += missing;
@@ -342,7 +376,7 @@ impl Reader {
     }
 
     fn read(&mut self, start: f64) -> Option<Found> {
-        let slot = self.channel.protocol.slot();
+        let slot = self.channel.slot();
         let rate = f64::from(RATE);
         let begin = self.end - self.sound.len() as f64 / rate;
         let from = ((start - LEAD - begin) * rate).round();
@@ -359,11 +393,15 @@ impl Reader {
         }
         let mut sound = vec![0.0; silence];
         sound.extend_from_slice(part);
-        let mut decodes = self.decoder.decode(&sound, LEAD);
+        let (mut decodes, mut reports) = match self.channel.wspr {
+            true => (Vec::new(), wspr::decode(&sound, LEAD)),
+            false => (self.decoder.decode(&sound, LEAD), Vec::new()),
+        };
         if !self.is_recording {
+            self.reports = reports;
             return Some((start, decodes));
         }
-        if decodes.is_empty() {
+        if decodes.is_empty() && reports.is_empty() {
             self.empty += 1;
             if self.empty > EMPTY {
                 self.is_known = false;
@@ -376,14 +414,18 @@ impl Reader {
         self.empty = 0;
         // Most stations are on time, so the middle one tells where the slot begins.
         let mut late: Vec<f32> = decodes.iter().map(|d| d.late).collect();
+        late.extend(reports.iter().map(|r| r.late));
         late.sort_by(f32::total_cmp);
         let late = late[late.len() / 2];
         if !self.is_known {
             decodes.iter_mut().for_each(|d| d.late -= late);
+            reports.iter_mut().for_each(|r| r.late -= late);
+            self.reports = reports;
             self.is_known = true;
             self.next = Some(start + f64::from(late) + slot);
             return Some((start + f64::from(late), decodes));
         }
+        self.reports = reports;
         Some((start, decodes))
     }
 
@@ -411,6 +453,7 @@ mod tests {
             frequency: 14_074_000.0,
             protocol,
             own: "Q1ABC".into(),
+            wspr: false,
         }
     }
 
@@ -510,6 +553,47 @@ mod tests {
 
     fn slot(start: f64, text: &str) -> (f64, Vec<String>) {
         (start, vec![text.into()])
+    }
+
+    #[test]
+    fn wspr_is_read_in_turns_of_two_minutes() {
+        let rate = f64::from(AUDIO_RATE);
+        let report = wspr::Report::new("Q1ABC", "IO91", 37);
+        let mut state = 1_u32;
+        let mut band: Vec<f32> = (0..(250.0 * rate) as usize)
+            .map(|_| {
+                state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                (state >> 8) as f32 / (1 << 24) as f32 * 0.02 - 0.01
+            })
+            .collect();
+        // It is in the second turn only.
+        let start = ((wspr::SLOT + wspr::START) * rate) as usize;
+        let sound = wspr::sound(&report, 1_480.0, AUDIO_RATE).unwrap();
+        for (to, x) in band[start..].iter_mut().zip(sound) {
+            *to += x * 0.01;
+        }
+        let mut reader = Reader::new(SlotChannel {
+            frequency: 14_095_600.0,
+            protocol: Protocol::Ft8,
+            own: String::new(),
+            wspr: true,
+        });
+        let mut turns = Vec::new();
+        for (i, block) in band.chunks(BLOCK).enumerate() {
+            let end = ((i + 1) * BLOCK) as f64 / rate;
+            if let Some((start, _)) = reader.push(block, MINUTE + end, false) {
+                let reports: Vec<_> = reader
+                    .reports
+                    .iter()
+                    .map(|r| r.report.to_string())
+                    .collect();
+                turns.push((start - MINUTE, reports));
+            }
+        }
+        assert_eq!(
+            turns,
+            [(0.0, vec![]), (120.0, vec!["Q1ABC IO91 37".to_string()])]
+        );
     }
 
     #[test]

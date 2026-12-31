@@ -86,6 +86,7 @@ pub use perfect_sdr_dsp::packet::{
 use perfect_sdr_dsp::qo100::Heard;
 pub use perfect_sdr_dsp::qo100::{Lock as BeaconLock, Report as TransponderReport};
 pub use perfect_sdr_dsp::sstv::{ByHand, Mode as PictureMode, Past as PicturePast, Picture};
+pub use perfect_sdr_dsp::wspr;
 use perfect_sdr_dsp::{AUDIO_RATE, CHANNEL_RATE, Complex32, Demodulator, OffsetFilter, Spectrum};
 pub use perfect_sdr_dsp::{Agc, Mode, Notch, Processing, Window};
 pub use perfect_sdr_remote::{
@@ -1460,7 +1461,8 @@ impl Worker {
         let Some(channel) = channel else { return };
         let is_near = |old: &SlotChannel| {
             let far = (old.frequency - channel.frequency).abs() > SLOT_DRIFT;
-            (old.protocol, &old.own) == (channel.protocol, &channel.own) && !far
+            (old.protocol, &old.own, old.wspr) == (channel.protocol, &channel.own, channel.wspr)
+                && !far
         };
         self.slots = Some(match old {
             // The oscillator or the Doppler shift is followed, which must not disturb a slot.
