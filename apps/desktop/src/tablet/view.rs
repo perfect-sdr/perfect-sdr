@@ -140,11 +140,65 @@ impl Station {
                     s.digital.all_messages = !s.digital.all_messages;
                 }))
         });
+        let now = self.saved_view_now();
+        let saved = self.saved_digital_views().into_iter().filter(|_| quick);
+        let saved: Vec<_> = saved
+            .map(|view| {
+                let (name, gone) = (view.name.clone(), view.name.clone());
+                let on = now.as_deref() == Some(name.as_str());
+                let delete = div()
+                    .id(SharedString::from(format!("delete view {name}")))
+                    .named("Delete this view")
+                    .cursor_pointer()
+                    .child(icon("trash", wide(16.0), hue().text_soft))
+                    .on_click(Self::act(cx, move |s| {
+                        if let Err(why) = s.delete_saved_view(&gone) {
+                            s.say(why);
+                        }
+                    }));
+                line()
+                    .id(SharedString::from(format!("saved view {name}")))
+                    .named(raw(&name))
+                    .pressed(on)
+                    .min_h(px(sized(46.0, 32.0)))
+                    .py(px(0.0))
+                    .cursor_pointer()
+                    .child(
+                        div()
+                            .w(px(wide(18.0)))
+                            .children(on.then(|| icon("check", wide(18.0), hue().text))),
+                    )
+                    .child(div().flex_1().child(raw(&name)))
+                    .on_click(Self::act(cx, move |s| {
+                        if let Err(why) = s.use_saved_view(&name) {
+                            s.say(why);
+                        }
+                    }))
+                    .child(delete)
+            })
+            .collect();
+        let save = quick.then(|| {
+            line()
+                .border_b_0()
+                .gap(px(tight(6.0)))
+                .child(
+                    div()
+                        .flex_1()
+                        .child(self.field(map::NAME_OF_VIEW, "Name", cx)),
+                )
+                .child(
+                    chip("save digital view", "Save this view", false)
+                        .on_click(Self::act(cx, Self::press_save_view)),
+                )
+                .children(self.info(map::SAVED, cx))
+        });
         column()
             .when(quick, |d| d.child(ready.bg(rgb(hue().panel))))
             .children(self.info("Digital view", cx))
             .children(lines)
             .children(messages)
+            .children(saved)
+            .children(save)
     }
 
     /// FT8 needs the right time.

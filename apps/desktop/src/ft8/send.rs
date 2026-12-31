@@ -193,6 +193,7 @@ fn part_from(whole: &[f32], into: f64, start: f64) -> Vec<f32> {
 }
 
 /// The place nearest to the usual tone in which nobody is.
+#[cfg(test)]
 fn free_tone(used: &[f64], width: f64) -> f64 {
     free_tone_from(used, width, SENT.0)
 }

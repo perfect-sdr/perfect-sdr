@@ -79,6 +79,8 @@ pub enum Module {
     DigitalText,
     DigitalMacros,
     DigitalContact,
+    /// The map of the quick contacts.
+    DigitalMap,
     /// One of the band maps, counted from 0.
     BandMap(usize),
     /// Which shortwave stations send when.
@@ -91,7 +93,8 @@ pub enum Module {
 
 impl Module {
     /// All but the radios and the satellites.
-    const BOXES: [Module; 31] = [
+    const BOXES: [Module; 32] = [
+        Module::DigitalMap,
         Module::Guide,
         Module::Schedule,
         Module::DigitalText,
@@ -206,6 +209,7 @@ impl Module {
             Module::DigitalText => "Received text",
             Module::DigitalMacros => "Macros",
             Module::DigitalContact => "Contact",
+            Module::DigitalMap => "Digital map",
             Module::BandMap(_) => "Band map",
             Module::Satellite(_) => "Satellite",
             Module::Schedule => crate::broadcast::TITLE,
@@ -225,7 +229,7 @@ impl Module {
             Module::Picture => "sstv",
             Module::Transmit => "radio",
             Module::Card => "qsl",
-            Module::ContactMap | Module::PropagationMap => "map",
+            Module::ContactMap | Module::PropagationMap | Module::DigitalMap => "map",
             Module::Bands => "spec",
             Module::Broadcast => "listen",
             Module::Magnetic => "dish",
@@ -275,7 +279,8 @@ impl Module {
                 Module::DigitalMacros,
                 Module::DigitalContact,
             ],
-            Screen::Ft8 | Screen::Weather => &[],
+            Screen::Ft8 => &[Module::DigitalMap],
+            Screen::Weather => &[],
             Screen::Logbook => &[Module::Card, Module::ContactMap],
             Screen::Cards | Screen::Awards | Screen::Online | Screen::Handhelds => &[],
             Screen::Transmit
@@ -332,6 +337,7 @@ impl Module {
             Module::DigitalText => (820.0, 560.0),
             Module::DigitalMacros => (560.0, 260.0),
             Module::DigitalContact => (400.0, 560.0),
+            Module::DigitalMap => (860.0, 560.0),
             Module::BandMap(_) => (300.0, 860.0),
             Module::Satellite(_) => (720.0, 580.0),
             Module::Schedule => (1320.0, 720.0),
@@ -933,6 +939,7 @@ impl Station {
             Module::DigitalText => self.digital_text_part(cx).into_any_element(),
             Module::DigitalMacros => self.digital_macros_part(cx).into_any_element(),
             Module::DigitalContact => self.digital_contact_part(cx).flex_1().into_any_element(),
+            Module::DigitalMap => self.digital_map_part(cx).into_any_element(),
             Module::BandMap(map) => self.band_map_box(map, cx),
             Module::Satellite(number) => match SATELLITES.iter().position(|s| s.number == number) {
                 Some(index) => self.satellite_window(index, cx).into_any_element(),
