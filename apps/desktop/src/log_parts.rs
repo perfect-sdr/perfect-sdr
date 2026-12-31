@@ -43,18 +43,30 @@ impl Beside {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Part {
     Contacts,
+    Statistics,
     Online,
     Callbook,
+    Files,
 }
 
+/// The names under which the pages with the statistics and the files are open, like the settings of a screen.
+pub const STATISTICS: &str = "Logbook statistics";
+pub const FILES: &str = "Logbook files";
+
 impl Part {
+    /// The parts the phone has as tabs.
     pub const ALL: [Part; 3] = [Part::Contacts, Part::Online, Part::Callbook];
+
+    /// Everything under More, in its order there. Each of them is a page in place of the contacts.
+    pub const MORE: [Part; 4] = [Part::Statistics, Part::Online, Part::Callbook, Part::Files];
 
     pub fn label(self) -> &'static str {
         match self {
             Part::Contacts => "Contacts",
+            Part::Statistics => "Statistics",
             Part::Online => "Online logs",
             Part::Callbook => CALLBOOK,
+            Part::Files => "Files",
         }
     }
 
@@ -69,16 +81,20 @@ impl Part {
     pub fn about(self) -> &'static str {
         match self {
             Part::Contacts => "Every contact you make",
+            Part::Statistics => "Analytics and your radio recap",
             Part::Online => "LoTW, eQSL, QRZ and others",
             Part::Callbook => "HamQTH, QRZ and the country file",
+            Part::Files => "Export, import and backup",
         }
     }
 
     pub fn picture(self) -> &'static str {
         match self {
             Part::Contacts => "log",
+            Part::Statistics => "stats",
             Part::Online => "cloud",
             Part::Callbook => "zoom",
+            Part::Files => "in",
         }
     }
 }
@@ -88,6 +104,8 @@ impl Station {
         match self.screen {
             Screen::Online => Part::Online,
             _ if self.is_setting_up(CALLBOOK) => Part::Callbook,
+            _ if self.is_setting_up(STATISTICS) => Part::Statistics,
+            _ if self.is_setting_up(FILES) => Part::Files,
             _ => Part::Contacts,
         }
     }
@@ -97,10 +115,34 @@ impl Station {
             Part::Online => Screen::Online,
             _ => Screen::Logbook,
         });
-        // The phone has its own page for it.
-        match (part, self.phone.on) {
-            (Part::Callbook, true) => self.open_settings(crate::lookup::PAGE),
-            _ => self.set_up(CALLBOOK, part == Part::Callbook),
+        // The phone has its own page for the callbooks and windows for the others.
+        if self.phone.on {
+            return match part {
+                Part::Callbook => self.open_settings(crate::lookup::PAGE),
+                Part::Statistics | Part::Files => self.open_log_tab(part.label()),
+                _ => self.set_up(CALLBOOK, false),
+            };
+        }
+        for (page, of) in [
+            (CALLBOOK, Part::Callbook),
+            (STATISTICS, Part::Statistics),
+            (FILES, Part::Files),
+        ] {
+            self.set_up(page, part == of);
+        }
+        match part {
+            // They begin as their windows do.
+            Part::Statistics => {
+                self.dialog = None;
+                self.log.recap = Default::default();
+            }
+            Part::Files => {
+                self.dialog = None;
+                if self.log.tab != crate::log_tools::IMPORT {
+                    self.log.tab = crate::log_tools::FILES;
+                }
+            }
+            _ => {}
         }
     }
 

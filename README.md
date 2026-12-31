@@ -812,8 +812,10 @@ are optional. Other operators' names and callsigns stay out of the picture.
 - **Change several** contacts in one step, fill in country, zones, distance or what the callbook knows, mark cards and online
   logs as sent or received, and take that back.
 - **Contest log** with running numbers, a warning for stations you worked already, the rate, and a Cabrillo file for the organizers.
-- **Files** for POTA, SOTA and WWFF, as ADIF or as XML; backups, also by themselves every day; labels for QSL cards in the order
-  of a bureau, straight to the printer.
+- **Files** with three choices. Export writes the contacts in the list as ADIF, XML or a table, as a map, or for POTA, SOTA and
+  WWFF. Import takes over the logbook of another program. Backup saves the whole logbook, also by itself every day, and
+  brings one back.
+- **Cards and labels**: labels for QSL cards in the order of a bureau, straight to the printer.
 - **Other programs**: contacts from WSJT-X, JTDX, JTAlert, MSHV and N1MM land in the logbook the moment you log them there. Off until you switch it on.
   The other way round, every contact you log here can go on to other programs, as messages like those of N1MM or as ADIF.
 - **New contacts**: what each of them gets by itself, such as your radio, country and zones, or the solar values.

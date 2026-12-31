@@ -668,10 +668,13 @@ impl Station {
                 self.report_list(cx).flex_none(),
             ),
             Dialog::Log => (
-                if self.log.tab == 0 {
-                    "Statistics"
-                } else {
-                    "Logbook tools"
+                match self.log.tab {
+                    0 => "Statistics",
+                    crate::log_tools::IMPORT if self.log.alone => "Files",
+                    tab if self.log.alone => {
+                        crate::log_tools::TABS.get(tab).unwrap_or(&"Logbook tools")
+                    }
+                    _ => "Logbook tools",
                 },
                 Some(px(if self.log.tab == 0 {
                     (self.window.1 - 60.).clamp(360., 880.)

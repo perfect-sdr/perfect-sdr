@@ -3746,6 +3746,10 @@ impl Station {
             if self.dialog == Some(Dialog::Schedule) {
                 self.show_schedule();
             }
+            // The window by its own name has all its parts.
+            if self.dialog == Some(Dialog::Log) {
+                self.log.alone = false;
+            }
         }
         if let Some(name) = given.text("layout")? {
             if self.use_layout(&name).is_err() {
