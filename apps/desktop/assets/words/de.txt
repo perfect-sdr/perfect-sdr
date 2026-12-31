@@ -11997,3 +11997,5 @@
 "FT8: turn of a call, call the next station" = "FT8: Durchgang eines Rufs, nächste Station rufen"
 "Tried with made-up stations and a recording only, never on the air." = "Nur mit erfundenen Stationen und einer Aufnahme ausprobiert, nie auf dem Band."
 "FT8 turn" = "FT8-Durchgang"
+"Example spot" = "Beispiel für einen Spot"
+"Starts web, POTA and WWFF spots without sending your callsign." = "Startet Web-, POTA- und WWFF-Spots, ohne dein Rufzeichen zu senden."

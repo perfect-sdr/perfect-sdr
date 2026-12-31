@@ -11997,3 +11997,5 @@
 "FT8: turn of a call, call the next station" = "FT8: çağrının sırası, sıradaki istasyonu arama"
 "Tried with made-up stations and a recording only, never on the air." = "Yalnızca uydurma istasyonlarla ve bir kayıtla denendi, yayında hiç denenmedi."
 "FT8 turn" = "FT8 sırası"
+"Example spot" = "Örnek spot"
+"Starts web, POTA and WWFF spots without sending your callsign." = "Web, POTA ve WWFF spotlarını açar. Çağrı işaretin gönderilmez."
