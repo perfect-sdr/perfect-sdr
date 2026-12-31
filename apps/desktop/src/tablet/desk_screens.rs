@@ -4,7 +4,7 @@
 //! away. What they are made of is the same as on an iPad.
 
 use gpui::{Context, Div, div, px, relative, rgb};
-use perfect_sdr_propagation::reports::{BANDS, Condition};
+use perfect_sdr_propagation::reports::BANDS;
 
 use super::desk::in_corner;
 use super::sat::STRIP;
@@ -618,7 +618,8 @@ impl Station {
             .child(self.view_segments(cx))
             .child(div().flex_1())
             .child(
-                pill("load", "Load again", false).on_click(Self::act(cx, Self::update_propagation)),
+                pill("load", "Refresh", self.propagation.is_loading())
+                    .on_click(Self::act(cx, Self::update_propagation)),
             )
             .child(list(
                 "propagation map",
@@ -636,11 +637,23 @@ impl Station {
             true => self.away(vec![Module::PropagationMap], cx),
             false => {
                 let corner = in_corner(self.out_button(Module::PropagationMap, cx));
-                self.conditions_map(cx).children(corner)
+                self.conditions_map(cx).children(corner).child(
+                    div()
+                        .absolute()
+                        .top(px(12.0))
+                        .left(px(12.0))
+                        .occlude()
+                        .child(self.map_location(cx)),
+                )
             }
         };
         let body = body().child(self.conditions_card(cx)).child(map);
         vec![head.into_any_element(), body.into_any_element()]
+    }
+
+    fn map_location(&self, cx: &mut Context<Self>) -> gpui::Stateful<Div> {
+        chip("my location", "My location", self.sky.home().is_none())
+            .on_click(Self::act(cx, |s| s.open_settings("Station")))
     }
 
     /// The result first, then each band, then what it comes from.
@@ -648,37 +661,47 @@ impl Station {
         let time = now();
         let (title, text) = self.conditions(time);
         let home = self.sky.home().is_some();
-        let flux = match self.propagation.sun_now(time).0 {
-            Some(flux) if home => format!("{text} Solar flux {flux:.0}."),
-            _ => text,
-        };
-        let openings = self.propagation.openings(time);
         let chosen = self.map_band();
-        let bands = BANDS.iter().enumerate().map(|(i, band)| {
-            let condition = openings.map(|o| o.bands[i].condition());
-            line()
-                .id(band.name)
-                .min_h(px(33.0))
-                .py(px(0.0))
-                .mx(px(5.0))
-                .px(px(7.0))
-                .whitespace_nowrap()
-                .cursor_pointer()
-                .when(i == chosen, |d| d.bg(rgb(hue().button)).rounded(px(7.0)))
-                .child(
-                    bold(band.name)
-                        .flex_none()
-                        .w(px(46.0))
-                        .text_color(rgb(hue().text_strong)),
-                )
-                .child(steps(condition.unwrap_or(Condition::Closed)))
-                .child(div().flex_1())
-                .child(condition.map_or("Unknown", Condition::label))
-                .on_click(Self::act(cx, move |s| {
-                    s.set_option("Map band", BANDS[i].name)
-                }))
-        });
-        let bands: Vec<_> = bands.collect();
+        let bands = if let Some(openings) = self.propagation.openings(time) {
+            let rows = BANDS.iter().enumerate().map(|(i, band)| {
+                let condition = openings.bands[i].condition();
+                line()
+                    .id(band.name)
+                    .pressed(i == chosen)
+                    .min_h(px(33.0))
+                    .py(px(0.0))
+                    .mx(px(5.0))
+                    .px(px(7.0))
+                    .whitespace_nowrap()
+                    .cursor_pointer()
+                    .when(i == chosen, |d| d.bg(rgb(hue().header)).rounded(px(7.0)))
+                    .child(
+                        bold(band.name)
+                            .flex_none()
+                            .w(px(46.0))
+                            .text_color(rgb(hue().text_strong)),
+                    )
+                    .child(steps(condition))
+                    .child(div().flex_1())
+                    .child(condition.label())
+                    .on_click(Self::act(cx, move |s| {
+                        s.set_option("Map band", BANDS[i].name)
+                    }))
+            });
+            column().flex_none().children(rows.collect::<Vec<_>>())
+        } else {
+            // Band selection also controls the map before local reports arrive.
+            let cells = BANDS.iter().enumerate().map(|(i, band)| {
+                chip(band.name, band.name, i == chosen)
+                    .px(px(2.0))
+                    .on_click(Self::act(cx, move |s| {
+                        s.set_option("Map band", BANDS[i].name)
+                    }))
+            });
+            columns(5, cells).px(px(12.0))
+        };
+        let [reports, _] = self.propagation.times();
+        let age = reports.map_or_else(|| "Not yet".to_string(), |at| crate::sync::ago(time - at));
         let open = self.tablet.line;
         let part = |name: &'static str, module, content: fn(&Self, &mut Context<Self>) -> Div| {
             (name, module, content)
@@ -721,8 +744,8 @@ impl Station {
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()
-            .children(bands)
-            .child(div().flex_1().min_h(px(8.0)))
+            .child(bands)
+            .child(div().h(px(12.0)).flex_none())
             .children(parts);
         card()
             .flex_none()
@@ -736,15 +759,32 @@ impl Station {
                     .p(px(12.0))
                     .gap(px(4.0))
                     .child(headline(title))
-                    .child(dim(flux))
-                    .when(!home, |d| {
-                        d.child(
-                            row().pt(px(4.0)).child(
-                                chip("my location", "My location", false)
-                                    .on_click(Self::act(cx, |s| s.open_settings("Station"))),
-                            ),
+                    .child(dim(text))
+                    .when(home, |d| {
+                        d.children(
+                            self.propagation
+                                .sun_now(time)
+                                .0
+                                .map(|flux| dim(format!("Solar flux {flux:.0}"))),
                         )
-                    }),
+                    })
+                    .when(self.is_out(Module::PropagationMap), |d| {
+                        d.child(self.map_location(cx))
+                    })
+                    .child(
+                        row()
+                            .pt(px(8.0))
+                            .justify_between()
+                            .child(dim("Reports").text_size(px(small())))
+                            .child(dim(age).text_size(px(small()))),
+                    )
+                    .child(
+                        row()
+                            .pt(px(8.0))
+                            .justify_between()
+                            .child(bold("Map band"))
+                            .child(bold(BANDS[chosen].name).text_color(rgb(hue().text_strong))),
+                    ),
             )
             .child(self.scrolls("conditions", list, cx))
     }

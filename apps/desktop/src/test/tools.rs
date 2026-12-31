@@ -650,6 +650,27 @@ fn a_screen_works_with_the_radio_that_is_clicked(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn propagation_map_keeps_band_choices_without_a_location(cx: &mut TestAppContext) {
+    let mut app = Running::start(cx, Device::Computer);
+    app.call("show", json!({"screen": "Propagation"}));
+    app.listen();
+    let names = app.names();
+    for band in perfect_sdr_propagation::reports::BANDS {
+        assert!(names.iter().any(|name| name == band.name), "{names:?}");
+    }
+    assert_eq!(names.iter().filter(|n| *n == "My location").count(), 1);
+    assert!(!names.iter().any(|n| n == "Unknown"));
+    let hits = app.call("search", json!({"text": "band conditions"}));
+    assert!(
+        hits["functions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|f| f["name"] == "Propagation")
+    );
+}
+
+#[gpui::test]
 fn propagation_is_explained(cx: &mut TestAppContext) {
     let mut app = Running::start(cx, Device::Computer);
     app.call("set", json!({"values": {"Grid locator": "KN41"}}));

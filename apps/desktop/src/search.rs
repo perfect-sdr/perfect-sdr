@@ -168,7 +168,11 @@ impl Function {
             translated if translated == text => plain(text),
             translated => plain(&format!("{translated} {text}")),
         };
-        let name = both(&self.name);
+        let mut name = both(&self.name);
+        if self.group == "Screen" && self.name == Screen::Propagation.label() {
+            name.push(' ');
+            name.push_str(&both("Sun and band conditions"));
+        }
         let place = both(&self.place());
         let about = both(help::text(self.help));
         let begins = |text: &str, word: &str| {

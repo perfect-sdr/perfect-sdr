@@ -438,6 +438,7 @@ impl Station {
                     format!("{} reports in the last hour{far}", b.count),
                 )
             }
+            None if home.is_none() && desk() => (BANDS[band].name.to_string(), "Map band".into()),
             None if home.is_none() => (
                 BANDS[band].name.to_string(),
                 "Enter your location to see who is heard".into(),
@@ -484,7 +485,7 @@ impl Station {
                     .child(dim(about).text_size(px(small())))
                     .children(deeds)
                     // An iPad has them in the list of bands.
-                    .when(desk(), |d| {
+                    .when(desk() && self.propagation.openings(time).is_some(), |d| {
                         d.child(
                             dim("Reports in the last 24 hours")
                                 .pt(px(6.0))
