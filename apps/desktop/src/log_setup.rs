@@ -21,6 +21,30 @@ const OFFERED: usize = 40;
 /// So many contacts of a file are shown.
 const SHOWN: usize = 12;
 
+/// From which programs a logbook comes, and how one gets the file there.
+pub const WAYS: [(&str, &str); 5] = [
+    (
+        "Ham Radio Deluxe",
+        "In its logbook: File, Export, ADIF 3 (ADX) or ADIF 2, all fields. A backup of it (XML) and a database file of HRD Logbook come in as they are too.",
+    ),
+    (
+        "Log4OM, DXKeeper, Logger32, MacLoggerDX, Wavelog and others",
+        "Export ADIF, with all fields.",
+    ),
+    (
+        "WSJT-X, JTDX, N1MM",
+        "Their ADIF file, such as wsjtx_log.adi.",
+    ),
+    (
+        "LoTW, eQSL, QRZ, Club Log",
+        "The ADIF file one can download there.",
+    ),
+    (
+        "Excel, LibreOffice",
+        "A table saved as CSV, with the names of the fields in its first line.",
+    ),
+];
+
 impl Station {
     // Columns
 
@@ -223,28 +247,7 @@ impl Station {
                 .on_click(Self::act(cx, |s| s.file_wish = Some(FileWish::Import)))
         };
         let (Some(arrived), Some(merge)) = (&self.log.arrived, self.import_merge()) else {
-            let ways = [
-                (
-                    "Ham Radio Deluxe",
-                    "In its logbook: File, Export, ADIF 3 (ADX) or ADIF 2, all fields. A backup of it (XML) and a database file of HRD Logbook come in as they are too.",
-                ),
-                (
-                    "Log4OM, DXKeeper, Logger32, MacLoggerDX, Wavelog and others",
-                    "Export ADIF, with all fields.",
-                ),
-                (
-                    "WSJT-X, JTDX, N1MM",
-                    "Their ADIF file, such as wsjtx_log.adi.",
-                ),
-                (
-                    "LoTW, eQSL, QRZ, Club Log",
-                    "The ADIF file one can download there.",
-                ),
-                (
-                    "Excel, LibreOffice",
-                    "A table saved as CSV, with the names of the fields in its first line.",
-                ),
-            ];
+            let ways = WAYS;
             let ways = ways
                 .map(|(program, how)| column().flex_none().child(bold(program)).child(dim(how)));
             return vec![

@@ -108,14 +108,11 @@ impl Station {
         part: crate::log_parts::Part,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
+        if part == crate::log_parts::Part::Files {
+            return self.log_files_page(cx);
+        }
         let head = self.page_head("\u{2039} Logbook", Screen::Logbook, part.label(), cx);
-        let (content, width) = match part {
-            crate::log_parts::Part::Statistics => (self.stats_part(cx), 1020.0),
-            _ => {
-                let import = self.log.tab == crate::log_tools::IMPORT;
-                (self.files_part(import, cx), 760.0)
-            }
-        };
+        let (content, width) = (self.stats_part(cx), 1020.0);
         let page = column()
             .id("logbook more")
             .flex_1()
