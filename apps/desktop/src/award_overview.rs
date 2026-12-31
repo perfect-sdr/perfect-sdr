@@ -329,6 +329,20 @@ impl Station {
         Rc::new(overview)
     }
 
+    /// Never replace a live suggestion or a filtered log with the introductory example.
+    pub(crate) fn show_first_award(&self, overview: &Overview) -> bool {
+        self.award_log().contacts.is_empty()
+            && matches!(
+                overview.steps.as_slice(),
+                [Step {
+                    deed: Deed::Guide,
+                    ..
+                }]
+            )
+            && !self.is_award_hidden("wac")
+            && self.award("wac").is_some()
+    }
+
     /// The awards of the first page in their groups, with how far each one is: its words, its part, and whether it is
     /// complete.
     pub fn listed_awards(&self) -> Vec<(&'static str, Vec<Listed>)> {
