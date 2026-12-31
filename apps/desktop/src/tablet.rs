@@ -16,6 +16,7 @@ mod award_parts;
 mod awards;
 pub mod beside;
 mod calendar;
+mod callbook;
 mod card_editor;
 mod contact_guide;
 mod countries;

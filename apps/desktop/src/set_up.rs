@@ -196,6 +196,11 @@ impl Station {
         found.unwrap_or(0)
     }
 
+    /// The next time the page of a screen begins with its first subject again.
+    pub fn forget_subject(&mut self, screen: &'static str) {
+        self.set_up.subject.remove(screen);
+    }
+
     pub fn subject_name(&self, screen: &'static str) -> Option<&'static str> {
         self.set_up.subject.get(screen).copied()
     }

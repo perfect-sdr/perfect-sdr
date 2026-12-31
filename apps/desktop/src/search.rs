@@ -1288,6 +1288,7 @@ impl Station {
                     Item::CallbookTest => {
                         let run = move |s: &mut Self| {
                             s.open_settings(page);
+                            s.show_callbook_beside(crate::log_parts::Beside::Test);
                             s.edit(crate::lookup::TEST);
                         };
                         all.push(Function::new(name, &group, name, Kind::Do, run));
