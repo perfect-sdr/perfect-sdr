@@ -108,13 +108,101 @@ impl Station {
 
     // The first page
 
+    /// The sample stays separate from the log and from the award scores.
+    fn first_award(&self, cx: &mut Context<Self>) -> Div {
+        let example =
+            column()
+                .flex_1()
+                .min_w(px(wide(230.0)))
+                .gap(px(tight(12.0)))
+                .rounded(px(tight(12.0)))
+                .bg(rgb(hue().header))
+                .p(px(tight(16.0)))
+                .child(
+                    row()
+                        .gap(px(tight(8.0)))
+                        .child(bold("Example progress"))
+                        .child(div().flex_1())
+                        .child(headline("2 / 6")),
+                )
+                .child(
+                    row().gap(px(tight(5.0))).children(
+                        ["AF", "AS", "EU", "NA", "OC", "SA"]
+                            .into_iter()
+                            .map(|code| {
+                                let active = matches!(code, "AS" | "EU");
+                                column()
+                                    .flex_1()
+                                    .items_center()
+                                    .gap(px(tight(6.0)))
+                                    .child(div().w_full().h(px(tight(6.0))).rounded_full().bg(rgb(
+                                        if active { hue().selected } else { hue().button },
+                                    )))
+                                    .child(dim(code).text_size(px(small())))
+                            }),
+                    ),
+                )
+                .child(
+                    dim("Asia and Europe confirmed, four continents to go.")
+                        .whitespace_normal()
+                        .text_size(px(small())),
+                );
+        let actions = row()
+            .flex_wrap()
+            .gap(px(tight(8.0)))
+            .child(
+                pill("first award", "Explore WAC", true)
+                    .on_click(Self::act(cx, |s| s.choose_award("wac"))),
+            )
+            .child(
+                pill("award guide", "Open the guide", false).on_click(Self::act(cx, |s| {
+                    s.do_award_step(&crate::award_overview::Deed::Guide)
+                })),
+            );
+        let intro = column()
+            .flex_1()
+            .min_w(px(wide(300.0)))
+            .gap(px(tight(10.0)))
+            .child(dim("First goal").text_size(px(small())))
+            .child(
+                headline(crate::words::raw("WAC · Worked All Continents"))
+                    .text_size(px(letters(21.0))),
+            )
+            .child(
+                dim(
+                    "Log one contact on each of six continents and confirm it by QSL card or LoTW.",
+                )
+                .whitespace_normal(),
+            )
+            .child(actions);
+        card().flex_none().child(
+            row()
+                .flex_wrap()
+                .gap(px(tight(20.0)))
+                .child(icon("award", wide(48.0), hue().text_strong))
+                .child(intro)
+                .child(example),
+        )
+    }
+
     /// A question, its answer in a few words, and the lines behind it.
-    fn award_answer(&self, question: &'static str, answer: String, lines: Vec<AnyElement>) -> Div {
+    fn award_answer(
+        &self,
+        picture: &'static str,
+        question: &'static str,
+        answer: String,
+        lines: Vec<AnyElement>,
+    ) -> Div {
         card()
             .flex_1()
             .min_w_0()
             .gap(px(tight(4.0)))
-            .child(dim(question).flex_none().text_size(px(small())))
+            .child(
+                row()
+                    .gap(px(tight(7.0)))
+                    .child(icon(picture, wide(17.0), hue().text_soft))
+                    .child(dim(question).text_size(px(small()))),
+            )
             .child(headline(answer).flex_none().pb(px(tight(6.0))))
             .children(lines)
     }
@@ -159,6 +247,31 @@ impl Station {
     fn awards_overview(&self, cx: &mut Context<Self>) -> Div {
         let o = self.award_overview();
         let upright = self.is_upright();
+        let summary = if self.show_first_award(&o) {
+            self.first_award(cx)
+        } else {
+            self.award_answers(&o, upright, cx)
+        };
+        let page = column()
+            .id("awards overview")
+            .size_full()
+            .overflow_y_scroll()
+            .gap(px(tight(10.0)))
+            .child(summary)
+            .child(self.all_awards_card(cx));
+        div()
+            .flex_1()
+            .min_w_0()
+            .min_h_0()
+            .child(self.scrolls("awards overview", page, cx))
+    }
+
+    fn award_answers(
+        &self,
+        o: &crate::award_overview::Overview,
+        upright: bool,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let more = |count: usize| {
             (count > MOST).then(|| {
                 dim(format!("and {} more below", count - MOST))
@@ -260,11 +373,11 @@ impl Station {
         });
         let steps: Vec<AnyElement> = steps.collect();
         let answers = [
-            self.award_answer("What have I got?", o.earned_words(), earned),
-            self.award_answer("What am I close to?", o.near_words(), near),
-            self.award_answer("What do I do next?", o.steps_words(), steps),
+            self.award_answer("globe", "What am I close to?", o.near_words(), near),
+            self.award_answer("clock", "What do I do next?", o.steps_words(), steps),
+            self.award_answer("award", "What have I got?", o.earned_words(), earned),
         ];
-        let answers = match upright {
+        match upright {
             true => column()
                 .flex_none()
                 .gap(px(tight(10.0)))
@@ -274,19 +387,7 @@ impl Station {
                 .items_stretch()
                 .gap(px(tight(10.0)))
                 .children(answers),
-        };
-        let page = column()
-            .id("awards overview")
-            .size_full()
-            .overflow_y_scroll()
-            .gap(px(tight(10.0)))
-            .child(answers)
-            .child(self.all_awards_card(cx));
-        div()
-            .flex_1()
-            .min_w_0()
-            .min_h_0()
-            .child(self.scrolls("awards overview", page, cx))
+        }
     }
 
     /// Every award in its group, with how far it is.
@@ -305,10 +406,13 @@ impl Station {
             let into = &mut filled[shortest];
             into.0 += awards.len() + 1;
             into.1.push(
-                dim(*group)
+                bold(*group)
                     .flex_none()
-                    .pt(px(tight(12.0)))
-                    .pb(px(tight(4.0)))
+                    .mt(px(tight(10.0)))
+                    .px(px(tight(10.0)))
+                    .py(px(tight(7.0)))
+                    .rounded(px(tight(7.0)))
+                    .bg(rgb(hue().header))
                     .text_size(px(small()))
                     .into_any_element(),
             );
@@ -351,10 +455,10 @@ impl Station {
             .flex_none()
             .py(px(tight(7.0)))
             .gap(px(tight(5.0)))
-            .border_t_1()
-            .border_color(rgb(hue().line))
+            .rounded(px(tight(7.0)))
             .cursor_pointer()
-            .when(!award.started, |d| d.opacity(0.6))
+            .px(px(tight(9.0)))
+            .hover(|d| d.bg(rgb(hue().header)))
             .child(
                 row()
                     .gap(px(tight(8.0)))
@@ -366,12 +470,15 @@ impl Station {
                             .truncate()
                             .text_size(px(small())),
                     )
-                    .child(div().flex_none().text_size(px(small())).child(words)),
+                    .children(
+                        (award.started || award.done)
+                            .then(|| div().flex_none().text_size(px(small())).child(words)),
+                    ),
             )
-            .child(match award.done {
+            .children((award.started || award.done).then(|| match award.done {
                 true => done_bar(),
                 false => thin_bar(award.part),
-            })
+            }))
             .on_click(Self::act(cx, move |s| s.choose_award(&id)))
             .into_any_element()
     }
