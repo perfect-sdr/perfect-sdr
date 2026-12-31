@@ -119,7 +119,7 @@ impl Station {
     }
 
     /// Below a callbook that was clicked: what it is, its account, and its file.
-    fn callbook_details(&self, source: Source, cx: &mut Context<Self>) -> Div {
+    pub(crate) fn callbook_details(&self, source: Source, cx: &mut Context<Self>) -> Div {
         let (user, secret) = source.fields();
         let named = |name: &'static str, field: AnyElement| {
             column()
@@ -215,6 +215,7 @@ impl Station {
     /// Shows what a callbook needs. The old choice of a service follows, for whoever asks for it.
     pub fn open_callbook(&mut self, source: Source) {
         self.options.insert(super::OPEN, source.label());
+        self.show_callbook_beside(crate::log_parts::Beside::Callbook);
     }
 
     /// The place to see what each callbook answers for any callsign.

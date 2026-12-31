@@ -1069,6 +1069,14 @@ impl Station {
         }
     }
 
+    /// Whether a callbook cannot answer as it is: something is missing for it, or the last answer was an error.
+    pub fn callbook_lacks(&self, source: Source) -> bool {
+        let trouble = |s: &State| s.trouble.is_some();
+        source != Source::Logbook
+            && (self.source_access(source).is_err()
+                || self.lookup.states.get(&source).is_some_and(trouble))
+    }
+
     /// How it stands with the callbooks, in a few words.
     pub fn callbook_words(&self) -> String {
         let all = self.sources();

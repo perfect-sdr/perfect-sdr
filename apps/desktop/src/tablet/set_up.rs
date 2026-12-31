@@ -164,6 +164,36 @@ impl Station {
             .child(wrap(links))
     }
 
+    /// Settings as a page of a screen shows them: in frames on a computer, with the headings above them, and as one
+    /// card on an iPad.
+    pub(super) fn settings_in_frames(
+        &self,
+        items: Vec<(&'static str, Item)>,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        if !desk() {
+            let rows = self.setting_rows(items, cx);
+            return vec![card().flex_none().children(rows).into_any_element()];
+        }
+        let _room = roomy();
+        let (mut all, mut rows) = (Vec::new(), Vec::new());
+        for (name, item) in items {
+            if let Item::Heading = item {
+                if !rows.is_empty() {
+                    let rows = std::mem::take(&mut rows);
+                    all.push(desk_settings::frame(rows).into_any_element());
+                }
+                all.push(desk_settings::above_frame(name).into_any_element());
+                continue;
+            }
+            rows.push(self.setting(name, item, cx));
+        }
+        if !rows.is_empty() {
+            all.push(desk_settings::frame(rows).into_any_element());
+        }
+        all
+    }
+
     /// The page itself: the subjects at the left, the settings of the open one beside them.
     pub(super) fn set_up_page(
         &mut self,
@@ -208,29 +238,7 @@ impl Station {
             true => Vec::new(),
             false => match subjects.swap_remove(open).content {
                 Content::Own(draw) => draw(self, cx),
-                Content::Items(items) if desk() => {
-                    let _room = roomy();
-                    let (mut all, mut rows) = (Vec::new(), Vec::new());
-                    for (name, item) in items {
-                        if let Item::Heading = item {
-                            if !rows.is_empty() {
-                                let rows = std::mem::take(&mut rows);
-                                all.push(desk_settings::frame(rows).into_any_element());
-                            }
-                            all.push(desk_settings::above_frame(name).into_any_element());
-                            continue;
-                        }
-                        rows.push(self.setting(name, item, cx));
-                    }
-                    if !rows.is_empty() {
-                        all.push(desk_settings::frame(rows).into_any_element());
-                    }
-                    all
-                }
-                Content::Items(items) => {
-                    let rows = self.setting_rows(items, cx);
-                    vec![card().flex_none().children(rows).into_any_element()]
-                }
+                Content::Items(items) => self.settings_in_frames(items, cx),
             },
         };
         let page = column()
