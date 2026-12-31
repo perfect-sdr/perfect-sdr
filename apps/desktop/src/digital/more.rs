@@ -239,12 +239,26 @@ impl Station {
             .child(self.digital_opener(Page::Sending, change, cx))
     }
 
+    pub fn reading_badge(&self) -> Div {
+        let status = self.digital_status();
+        let color = match status {
+            "Decoding" => hue().accent,
+            "Listening" => hue().text_strong,
+            _ => hue().text_dim,
+        };
+        mark(status, color)
+    }
+
     /// The button with the mode, which opens the list of them.
     pub fn mode_opener(&self, cx: &mut Context<Self>) -> Stateful<Div> {
         let name = name_of(self.option(MODE), self.is_on(REVERSED));
-        let button = chip("digital mode button", format!("{name} \u{25be}"), false)
+        let button = chip("digital mode button", name, MAIN)
+            .min_w(px(wide(105.0)))
+            .h(px(sized(44.0, 36.0)))
+            .text_size(px(letters(16.0)))
             .font_weight(BOLD)
-            .text_color(rgb(hue().text_strong));
+            .gap(px(12.0))
+            .child("▾");
         self.digital_opener(Page::Modes, button, cx)
     }
 
@@ -254,7 +268,7 @@ impl Station {
     }
 
     /// The four things one can do, for the top of the screen.
-    pub fn job_tiles(&self, has_room: bool, cx: &mut Context<Self>) -> Vec<Stateful<Div>> {
+    pub fn job_tiles(&self, cx: &mut Context<Self>) -> Vec<Stateful<Div>> {
         let now = self.job();
         let one = |job: Job| {
             let on = job == now;
@@ -285,26 +299,31 @@ impl Station {
                     .named(job.label())
                     .on_click(Self::act(cx, move |s| s.choose_job(job)));
             }
-            let about = has_room.then(|| {
-                div()
-                    .text_size(px(small()))
-                    .line_height(px(wide(15.0)))
-                    .font_weight(gpui::FontWeight::NORMAL)
-                    .text_color(rgb(color))
-                    .child(job.about())
-            });
-            chip(job.label(), "", on)
-                .h(px(tight(44.0)))
-                .pl(px(tight(5.0)))
-                .gap(px(tight(8.0)))
-                .child(icon(job.picture(), wide(18.0), color))
-                .child(
-                    column()
-                        .child(div().line_height(px(wide(18.0))).child(job.label()))
-                        .children(about),
-                )
-                .named(job.label())
-                .on_click(Self::act(cx, move |s| s.choose_job(job)))
+            let ink = if on { hue().selected_text } else { hue().text };
+            let button = row()
+                .id(job.label())
+                .pressed(on)
+                .flex_1()
+                .min_w_0()
+                .justify_center()
+                .cursor_pointer()
+                .whitespace_nowrap()
+                .h(px(sized(44.0, 36.0)))
+                .rounded(px(10.0))
+                .gap(px(tight(9.0)))
+                .bg(rgb(if on { hue().selected } else { hue().header }))
+                .text_color(rgb(ink))
+                .text_size(px(letters(16.0)))
+                .font_weight(if on { BOLD } else { MEDIUM })
+                .child(icon(job.picture(), wide(21.0), ink))
+                .child(job.label())
+                .named(job.label());
+            gpui::StatefulInteractiveElement::tooltip(button, move |_, cx| {
+                use gpui::AppContext;
+                cx.new(|_| super::text::Tip(crate::words::t(job.about())))
+                    .into()
+            })
+            .on_click(Self::act(cx, move |s| s.choose_job(job)))
         };
         Job::ALL.map(one).into()
     }
@@ -328,6 +347,9 @@ impl Station {
         let words = match self.job() {
             Job::Quick if self.has_ft8_waterfall() => {
                 return self.ft8_waterfall(cx).into_any_element();
+            }
+            Job::Quick if self.receiver().is_none() => {
+                "Connect a radio, and its signals appear here."
             }
             Job::Quick => "Choose a band, and everybody who sends there appears here.",
             _ if self.digital_rx().is_some() => {

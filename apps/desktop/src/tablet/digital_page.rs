@@ -3,7 +3,7 @@
 //! The Digital screen. Above is what one wants to do; below that everything has the same parts: the waterfall, who is on
 //! the air, and the talk with one station.
 
-use gpui::{Context, Div, div, px};
+use gpui::{Context, Div, div, px, rgb};
 
 use super::*;
 use crate::borders::Border;
@@ -13,22 +13,38 @@ use crate::digital::parts::Page as Part_;
 use crate::ft8::{PROTOCOL, PROTOCOLS, READ};
 use crate::words::prelude::*;
 
-/// From this width on the choices above say which modes belong to them.
-const WORDS: f32 = 1_120.0;
-
 impl Station {
     pub(super) fn digital_page(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let job = self.job();
         let upright = self.is_upright();
         let room = self.window.0 - RAIL;
-        let has_words = room > wide(WORDS);
-        let head = self
-            .shared_head("Digital", super::set_up::DIGITAL, cx)
-            .children(self.job_tiles(has_words, cx))
-            .child(div().flex_1())
-            .child(self.radio_button(cx).min_w_0().flex_shrink(1.0))
-            .child(self.view_button(cx));
-        let head = head.child(self.set_up_button("Digital", cx));
+        let narrow = room < sized(1210.0, 1100.0);
+        let jobs = row()
+            .p(px(4.0))
+            .gap(px(3.0))
+            .rounded(px(14.0))
+            .bg(rgb(hue().header))
+            .children(self.job_tiles(cx));
+        let mut head = self.shared_head("Digital", super::set_up::DIGITAL, cx);
+        let mut below = None;
+        if narrow {
+            below = Some(jobs.w_full().flex_none().mb(px(tight(8.0))));
+            head = head.child(div().flex_1());
+        } else {
+            head = head.child(
+                row()
+                    .flex_1()
+                    .min_w_0()
+                    .justify_center()
+                    .child(jobs.flex_1().max_w(px(940.0))),
+            );
+        }
+        let head = head
+            .child(self.view_button(cx))
+            .child(self.set_up_button("Digital", cx))
+            .when(narrow, |d| {
+                d.child(self.radio_button(cx).min_w_0().flex_shrink(1.0))
+            });
         let notes = [self.wrong_receiver(cx), self.announced_row(cx)];
         let notes = notes.into_iter().flatten().filter(|_| job != Job::Quick);
         let notes: Vec<_> = notes.map(|n| kit::card().flex_none().child(n)).collect();
@@ -82,7 +98,8 @@ impl Station {
             .min_h_0()
             .px(px(tight(12.0)))
             .pb(px(tight(12.0)))
-            .child(self.digital_bar(job, cx).mb(px(tight(8.0))))
+            .children(below)
+            .child(self.digital_bar(job, narrow, cx).mb(px(tight(8.0))))
             .children(notes.into_iter().map(|n| n.mb(px(tight(8.0)))))
             .child(water)
             .child(self.border(Border::Part(Part::Water), cx))
@@ -91,44 +108,98 @@ impl Station {
     }
 
     /// Mode, band and frequency.
-    fn digital_bar(&self, job: Job, cx: &mut Context<Self>) -> Div {
-        let line = row().flex_none().w_full().gap(px(tight(8.0)));
-        let places = self.places_of_job(cx);
-        let places = |info: Option<Stateful<Div>>| {
-            row()
-                .id("digital places")
-                .flex_1()
-                .min_w_0()
-                .gap(px(tight(6.0)))
-                .overflow_x_scroll()
-                .children(places)
-                .children(info)
+    fn digital_bar(&self, job: Job, narrow: bool, cx: &mut Context<Self>) -> Div {
+        let quick = job == Job::Quick;
+        let reads = if quick {
+            self.is_on(READ)
+        } else {
+            self.reads_digital()
         };
-        if job == Job::Quick {
-            let reads = self.is_on(READ);
-            let protocols = PROTOCOLS.iter().map(|p| (*p, *p));
-            let chosen = Some(self.option(PROTOCOL));
-            let protocols = Self::segments(PROTOCOL, protocols, chosen, cx, Self::set_ft8_protocol);
-            let (picture, label) = match reads {
-                true => ("stop", "Stop"),
-                false => ("play", "Read"),
-            };
-            return line
-                .child(protocols)
-                .child(places(self.info("FT8 bands", cx)))
-                .child(dim(self.ft8_words()).flex_none())
-                .children(self.info(READ, cx))
-                .child(
-                    pictured(READ, picture, label, if reads { Lit::No } else { MAIN })
-                        .on_click(Self::act(cx, Self::read_ft8)),
+        let (id, toggle): (_, fn(&mut Self)) = if quick {
+            (READ, Self::read_ft8)
+        } else {
+            ("read digital", Self::toggle_digital_reading)
+        };
+        let (picture, label, lit) = if reads {
+            ("stop", "Stop", Lit::No)
+        } else {
+            ("play", "Read", MAIN)
+        };
+        let action = pictured(id, picture, label, lit)
+            .h(px(sized(44.0, 36.0)))
+            .min_w(px(wide(104.0)))
+            .font_weight(BOLD)
+            .on_click(Self::act(cx, toggle));
+
+        let mut line = row().flex_none().w_full().gap(px(tight(10.0)));
+        if quick {
+            for &name in PROTOCOLS {
+                let on = self.option(PROTOCOL) == name;
+                line = line.child(
+                    chip(name, name, on)
+                        .h(px(sized(44.0, 36.0)))
+                        .w(px(wide(68.0)))
+                        .font_weight(BOLD)
+                        .text_size(px(letters(16.0)))
+                        .on_click(Self::act(cx, move |s| s.set_ft8_protocol(name))),
                 );
+            }
+        } else {
+            line = line.child(self.mode_opener(cx));
         }
-        let index = self.selected_on(Screen::Digital);
-        let digits = index < self.receivers.len();
-        let digits = digits.then(|| self.digits(index, sized(0.8, 0.72), cx));
-        line.child(self.mode_opener(cx))
-            .child(places(self.info("Usual frequencies", cx)))
-            .children(digits)
-            .child(self.tuning_opener(cx))
+        // Keep all common bands together on smaller displays. Favorites can still scroll.
+        let separate = self.window.0 < if desk() { 1560.0 } else { 1450.0 };
+        let bands = row()
+            .id("digital places")
+            .min_w_0()
+            .gap(px(tight(6.0)))
+            .overflow_x_scroll()
+            .children(self.places_of_job(cx))
+            .children(self.info(
+                if quick {
+                    "FT8 bands"
+                } else {
+                    "Usual frequencies"
+                },
+                cx,
+            ));
+        let mut lower = None;
+        if separate {
+            lower = Some(bands.w_full().flex_none());
+            line = line.child(div().flex_1());
+        } else {
+            line = line.child(bands.flex_1());
+        }
+        if quick {
+            if self.current().is_some_and(|r| r.is_sample()) {
+                line = line.child(kit::mark("Sample", hue().text_strong));
+            }
+            line = line
+                .child(dim(self.ft8_words()).min_w_0().max_w(px(wide(280.0))))
+                .children(self.info(READ, cx));
+        } else {
+            let index = self.selected_on(Screen::Digital);
+            if index < self.receivers.len() {
+                line = line.child(self.digits(index, sized(0.8, 0.72), cx));
+            }
+            line = line
+                .child(self.tuning_opener(cx))
+                .child(self.reading_badge());
+        }
+        column()
+            .flex_none()
+            .w_full()
+            .gap(px(tight(8.0)))
+            .bg(rgb(hue().panel))
+            .rounded(px(tight(12.0)))
+            .p(px(tight(7.0)))
+            .child(line.child(action).when(!narrow, |d| {
+                d.child(
+                    self.radio_button(cx)
+                        .w(px(sized(240.0, 216.0)))
+                        .overflow_hidden(),
+                )
+            }))
+            .children(lower)
     }
 }

@@ -654,7 +654,11 @@ impl Station {
                 let left = slot - self.true_now().rem_euclid(slot);
                 format!("{count} {}, next turn in {left:.0} s", plural(count))
             }
-            None => "Waiting for a whole slot".into(),
+            None => {
+                let slot = self.ft8_protocol().slot();
+                let left = (slot - self.true_now().rem_euclid(slot)).ceil();
+                format!("next turn in {left:.0} s")
+            }
         }
     }
 

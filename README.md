@@ -948,6 +948,11 @@ the talk with the station you chose. Choose a usual frequency at the top and pre
 list and at the talk has what is needed less often. The line at the bottom says whether your messages go on the air or into a
 recording, and **Change** beside it switches that. On a phone the list comes first, and a station opens its talk.
 
+In **Typed chat**, **Morse code** and **Positions**, decoding starts automatically. **Stop** pauses the digital readers,
+including the other open text tabs. The waterfall stays live and the conversation stays on screen. Press **Read** to resume
+at the same frequency. Choosing a different mode or returning from Listen starts decoding again. **Quick contacts** has
+its own **Read** and **Stop** controls.
+
 ### FT8 and FT4
 
 **Quick contacts** reads the short messages of FT8 and FT4, everybody in a channel of 4 kHz at once. Choose a band there: the receiver

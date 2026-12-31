@@ -206,7 +206,7 @@ impl Station {
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()
-            .children(is_empty.then(|| dim(empty).p(px(tight(6.0)))))
+            .children((is_empty && !empty.is_empty()).then(|| dim(empty).p(px(tight(6.0)))))
             .children(rows);
         column()
             .flex_1()
@@ -262,7 +262,7 @@ impl Station {
         let rows: Vec<_> = rows.collect();
         let words = match self.is_on(ft8::READ) {
             true => "Nobody yet. A slot lasts 15 seconds in FT8 and 7.5 in FT4.",
-            false => "Choose a band, and everybody who sends there appears here.",
+            false => "",
         };
         self.listed("stations", rows, words, None, cx)
     }

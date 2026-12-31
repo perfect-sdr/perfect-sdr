@@ -45,10 +45,10 @@ impl Job {
 
     pub fn picture(self) -> &'static str {
         match self {
-            Job::Quick => "ft8",
-            Job::Chat => "chat",
-            Job::Morse => "morse",
-            Job::Places => "map",
+            Job::Quick => "quick-contacts",
+            Job::Chat => "typed-chat",
+            Job::Morse => "morse-code",
+            Job::Places => "positions",
         }
     }
 

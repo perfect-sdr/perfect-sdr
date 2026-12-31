@@ -48,7 +48,7 @@ impl Station {
             .px(px(12.0))
             .py(px(5.0))
             .gap(px(6.0))
-            .children(self.job_tiles(false, cx));
+            .children(self.job_tiles(cx));
         let is_quick = self.job() == Job::Quick;
         let first: Vec<_> = match is_quick {
             true => {
@@ -63,6 +63,16 @@ impl Station {
         };
         let places = self.places_of_job(cx);
         let bar = strip("digital places", first.into_iter().chain(places));
+        let bar = row()
+            .flex_none()
+            .child(bar.flex_1().min_w_0())
+            .when(!is_quick, |d| {
+                let reads = self.reads_digital();
+                d.pr(px(8.0)).child(
+                    chip("read digital", if reads { "Stop" } else { "Read" }, !reads)
+                        .on_click(Self::act(cx, Self::toggle_digital_reading)),
+                )
+            });
         let water = div()
             .relative()
             .flex_none()
@@ -72,7 +82,16 @@ impl Station {
                 true => d.w(px(area.0 * 0.42)).h_full(),
                 false => d.w_full().h(px((area.1 * 0.2).max(110.0))),
             })
-            .child(self.water_of_job(cx));
+            .child(self.water_of_job(cx))
+            .when(!is_quick, |d| {
+                d.child(
+                    div()
+                        .absolute()
+                        .top(px(4.0))
+                        .left(px(6.0))
+                        .child(self.reading_badge()),
+                )
+            });
         let more = parts::dots("list more", Part::MoreList.title());
         let more = self.digital_opener(Part::MoreList, more, cx);
         let choice = self.stations_choice(Some(more), cx);

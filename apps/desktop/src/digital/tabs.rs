@@ -330,7 +330,7 @@ impl Station {
             let places = tabs.flat_map(|t| t.channels.iter().flatten().map(|c| c.id));
             places.chain(self.reads_band().then_some(WHOLE)).collect()
         };
-        if self.ticks.is_multiple_of(EVERY) {
+        if self.digital.paused_mode.is_none() && self.ticks.is_multiple_of(EVERY) {
             let read = |id: u64| Some((id, self.digital_engine()?.digital_of(id)));
             let real: BTreeMap<_, _> = ids.iter().filter_map(|id| read(*id)).collect();
             self.digital.tabs.readings = match real.is_empty() {

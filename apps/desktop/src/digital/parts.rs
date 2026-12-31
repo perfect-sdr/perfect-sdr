@@ -101,7 +101,7 @@ impl Station {
             row()
                 .flex_none()
                 .gap(px(tight(10.0)))
-                .child(div().flex_1().min_w_0().child(words))
+                .child(div().flex_shrink(1.0).min_w_0().child(words))
                 .child(
                     small_chip("right receiver", format!("Use {wanted}"), true).on_click(
                         Self::act(cx, move |s| s.choose_digital(mode, s.is_on(REVERSED))),

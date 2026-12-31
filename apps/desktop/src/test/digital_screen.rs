@@ -199,3 +199,61 @@ fn the_lists_open_over_the_screen(cx: &mut TestAppContext) {
         }
     }
 }
+
+#[gpui::test]
+fn digital_reading_can_pause_and_resume_without_retuning(cx: &mut TestAppContext) {
+    for device in Device::ALL {
+        let mut app = Running::start(cx, device);
+        app.look(|s| s.show(Screen::Digital));
+        app.listen();
+        for mode in ["PSK31", CW, "Packet 1200, APRS"] {
+            app.look(|s| s.choose_digital(mode, false));
+            app.wait(0.25);
+            let tuning =
+                |app: &mut Running| app.look(|s| s.receiver().map(|r| (r.mode, r.frequency)));
+            let before = tuning(&mut app);
+            assert!(app.look(|s| s.reads_digital()));
+            assert!(
+                app.names().iter().any(|name| name == "Stop"),
+                "{device:?}, {mode}"
+            );
+            app.look(|s| s.toggle_digital_reading());
+            app.wait(0.25);
+            assert!(!app.look(|s| s.reads_digital()));
+            assert!(
+                app.names().iter().any(|name| name == "Read"),
+                "{device:?}, {mode}"
+            );
+            assert_eq!(app.look(|s| s.digital_status()), "Stopped");
+            app.look(|s| s.toggle_digital_reading());
+            app.wait(0.25);
+            assert!(app.look(|s| s.reads_digital()));
+            assert_eq!(before, tuning(&mut app));
+            app.look(|s| s.toggle_digital_reading());
+        }
+        app.look(|s| s.show(Screen::Receive));
+        app.wait(0.25);
+        app.look(|s| s.show(Screen::Digital));
+        app.wait(0.25);
+        assert!(app.look(|s| s.reads_digital()));
+    }
+}
+
+#[gpui::test]
+fn the_digital_reader_keeps_the_log_when_stopped(cx: &mut TestAppContext) {
+    let mut app = connected(cx, Device::Computer);
+    read(&mut app, |r| {
+        r["tabs"][0]["places"][0]["text"]
+            .as_str()
+            .is_some_and(|s| s.contains("Q1ABC"))
+    });
+    app.look(|s| s.toggle_digital_reading());
+    app.wait(0.3);
+    let stopped = app.call("digital", json!({}));
+    assert_eq!(stopped["on"], false);
+    app.wait(1.0);
+    assert_eq!(stopped["tabs"], app.call("digital", json!({}))["tabs"]);
+    app.look(|s| s.toggle_digital_reading());
+    app.wait(0.2);
+    assert_eq!(app.call("digital", json!({}))["on"], true);
+}

@@ -11883,3 +11883,4 @@
 "Set your station location to see when satellites pass overhead." = "Gib deinen Standort an, um die Überflugzeiten zu sehen."
 "Moving satellites" = "Umlaufende Satelliten"
 "Max {}°" = "Max. {}°"
+"Decoding" = "Dekodierung"

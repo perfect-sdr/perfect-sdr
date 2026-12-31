@@ -403,6 +403,8 @@ fn tail(text: &str, letters: usize) -> String {
 pub struct Desk {
     /// Whether the Digital screen was open after the Listen screen, so that its receiver is the one that is read.
     pub on_own_screen: bool,
+    /// A manual stop applies to the current mode, never to the Listen receiver.
+    paused_mode: Option<&'static str>,
     /// The pictures that came between the text, by the number of their reader.
     between: HashMap<u64, pictures::Between>,
     /// The signal that was clicked: its distance from the dial, for a receiver in a mode.
@@ -511,7 +513,43 @@ impl Station {
 
     /// Whether data is read. The Digital screen is there for it, on the Listen screen it is a switch.
     pub fn reads_digital(&self) -> bool {
-        self.digital.on_own_screen || self.is_on(SWITCH)
+        if self.digital.on_own_screen {
+            self.digital.paused_mode != Some(self.option(MODE))
+        } else {
+            self.is_on(SWITCH)
+        }
+    }
+
+    pub fn toggle_digital_reading(&mut self) {
+        let mode = self.option(MODE);
+        self.digital.paused_mode = (self.digital.paused_mode != Some(mode)).then_some(mode);
+    }
+
+    pub fn digital_status(&self) -> &'static str {
+        let Some(radio) = self.digital_rx().and_then(|rx| self.radio(rx.device)) else {
+            return "No radio";
+        };
+        if self.digital.paused_mode == Some(self.option(MODE)) {
+            return "Stopped";
+        }
+        if radio.is_sample() {
+            return "Sample";
+        }
+        let active = self.reading_of(self.place_id()).is_some_and(|r| {
+            r.text.is_locked
+                || r.packets
+                    .last()
+                    .is_some_and(|p| p.time.elapsed().is_ok_and(|age| age.as_secs() < 3))
+        });
+        let band = self.reads_band()
+            && self
+                .reading_of(tabs::WHOLE)
+                .is_some_and(|r| !r.stations.is_empty());
+        if active || band {
+            "Decoding"
+        } else {
+            "Listening"
+        }
     }
 
     /// The receiver of that screen if it belongs to a radio that can read.
@@ -554,6 +592,9 @@ impl Station {
         }
         self.note_job();
         self.follow_morse_mode();
+        if self.screen == Screen::Receive || self.digital.paused_mode != Some(self.option(MODE)) {
+            self.digital.paused_mode = None;
+        }
         let wanted = self.digital_receiver().filter(|_| self.reads_digital());
         let wanted = wanted.and_then(|rx| {
             // The radio is tuned to the receiver that is heard, which may be another one.
@@ -579,8 +620,10 @@ impl Station {
         }
         self.follow_texts();
         self.follow_water();
-        self.follow_announced();
-        self.follow_pictures_between();
+        if self.digital.paused_mode.is_none() {
+            self.follow_announced();
+            self.follow_pictures_between();
+        }
         for old in self.digital.old.take() {
             cx.drop_image(old, None);
         }
@@ -626,6 +669,9 @@ impl Station {
         // What is received through a converter is somewhere else on the air.
         let shift = self.on_air(rx) - rx.received();
         if self.digital.on_own_screen {
+            if !self.reads_digital() {
+                return Vec::new();
+            }
             let is_live = !radio.is_sample() && !radio.is_recording();
             return self.texts_of_tabs(shift, is_live);
         }

@@ -11883,3 +11883,4 @@
 "Set your station location to see when satellites pass overhead." = "Uydu geçiş saatlerini görmek için istasyonunun konumunu gir."
 "Moving satellites" = "Hareketli uydular"
 "Max {}°" = "En yüksek {}°"
+"Decoding" = "Çözülüyor"
