@@ -734,3 +734,39 @@ fn sends_with_a_transceiver(cx: &mut TestAppContext) {
     let refused = app.try_call("ft8", json!({"action": "call"})).unwrap_err();
     assert!(refused.contains("ham bands"), "{refused}");
 }
+
+/// A hound calls above 1000 Hz, replies on the tone of the expedition, and is done with its RR73.
+#[gpui::test]
+fn an_expedition_is_called_as_a_hound(cx: &mut TestAppContext) {
+    use crate::ft8::send::HOUND;
+    let mut app = Running::start(cx, Device::Computer);
+    let own = json!({"values": {"Callsign": "Q0OWN", "Grid locator": "KN41"}});
+    app.call("set", own);
+    app.call("show", json!({"screen": "FT8"}));
+    let start = json!({"action": "start", "mode": "FT8", "frequency_hz": 14.09e6, "tone_hz": 400});
+    app.call("ft8", start);
+    app.look(|s| s.toggle(HOUND));
+    app.look(|s| s.hear_ft8_now(&[("CQ Q9FOX RI45", 330.0, -8.0)]));
+    let heard = app.call("ft8", json!({}));
+    let all = heard["heard"].as_array().unwrap();
+    let fox = all.iter().find(|h| h["from"] == "Q9FOX").unwrap();
+    let state = app.call("ft8", json!({"action": "answer", "number": fox["number"]}));
+    let sending = &state["sending"];
+    assert_eq!(sending["hound"], true);
+    assert_eq!(sending["message"], "Q9FOX Q0OWN KN41");
+    assert_eq!(sending["turn"], "Second");
+    let own_tone = sending["tone_hz"].as_f64().unwrap();
+    assert!(own_tone >= 1_000.0, "{sending}");
+    // The report comes together with the goodbye for somebody else.
+    app.look(|s| s.hear_ft8_now(&[("Q1ABC RR73; Q0OWN <Q9FOX> -14", 330.0, -8.0)]));
+    let sending = app.call("ft8", json!({}))["sending"].clone();
+    assert_eq!(sending["message"], "Q9FOX Q0OWN R-08");
+    assert_eq!(sending["tone_hz"], 330.0);
+    // Its RR73 ends the contact, no 73 follows, and the own tone is back.
+    app.look(|s| s.hear_ft8_now(&[("Q0OWN RR73; Q2XYZ <Q9FOX> -11", 330.0, -8.0)]));
+    app.until("the contact does not end", |s| {
+        s["ft8"]["sending"]["running"] == json!(false)
+    });
+    let sending = app.call("ft8", json!({}))["sending"].clone();
+    assert_eq!(sending["tone_hz"], own_tone);
+}

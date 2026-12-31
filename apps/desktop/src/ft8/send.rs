@@ -27,6 +27,11 @@ pub const CALLS: &[&str] = &["All", "DX", "POTA", "SOTA"];
 pub const TURN: &str = "FT8 turn";
 pub const TURNS: &[&str] = &["By itself", "First", "Second"];
 
+/// The switch: an expedition is called by its rules.
+pub const HOUND: &str = "Hound for expeditions";
+/// A hound calls above this tone, in Hz. Below it the expedition sends.
+const HOUNDS: f64 = 1_000.0;
+
 /// The field for a message of one's own.
 pub const TEXT: &str = "FT8 own text";
 
@@ -50,6 +55,10 @@ pub const HELP: &[(&str, &str)] = &[
     (
         "Call next",
         "While a contact runs, choose another station and press Then. As soon as the running contact has ended, that station is answered by itself. Stop sending also forgets it.",
+    ),
+    (
+        HOUND,
+        "For an expedition that works many stations at once, called Fox and Hound. It sends below 1000 Hz in the first part of every half minute and says on which frequency it is, away from the usual ones. With this on, your answer goes out above 1000 Hz. When the expedition gives you a report, your reply moves to its tone, where nobody else sends. Its RR73 ends the contact, and no 73 follows. Switch it off for everybody else.",
     ),
     (
         LOG,
@@ -115,6 +124,8 @@ pub struct Sending {
     /// A message of this screen was cut off and its sound is still ending. What comes next waits for that by itself,
     /// so it is not in the way of a new call.
     fading: bool,
+    /// The own tone before it moved to that of an expedition.
+    before: Option<f64>,
 }
 
 /// How far the contact is that is being made, for the contact guide.
@@ -174,12 +185,17 @@ fn part_from(whole: &[f32], into: f64, start: f64) -> Vec<f32> {
 
 /// The place nearest to the usual tone in which nobody is.
 fn free_tone(used: &[f64], width: f64) -> f64 {
+    free_tone_from(used, width, SENT.0)
+}
+
+/// The same, but not below `low`.
+fn free_tone_from(used: &[f64], width: f64, low: f64) -> f64 {
     let room = |tone: f64| {
         let nearest = used.iter().map(|u| (u - tone).abs());
         nearest.fold(f64::INFINITY, f64::min)
     };
-    let steps = ((SENT.1 - SENT.0) / 10.0) as usize;
-    let mut all: Vec<f64> = (0..=steps).map(|i| SENT.0 + i as f64 * 10.0).collect();
+    let steps = ((SENT.1 - low) / 10.0) as usize;
+    let mut all: Vec<f64> = (0..=steps).map(|i| low + i as f64 * 10.0).collect();
     all.sort_by(|a, b| (a - USUAL).abs().total_cmp(&(b - USUAL).abs()));
     let free = all.iter().find(|t| room(**t) >= width + APART);
     let widest = || all.iter().max_by(|a, b| room(**a).total_cmp(&room(**b)));
@@ -255,7 +271,11 @@ impl Station {
             .take_while(|h| h.start > recent)
             .map(|h| f64::from(h.tone))
             .collect();
-        let tone = free_tone(&used, self.ft8_protocol().width());
+        let low = match self.is_on(HOUND) {
+            true => HOUNDS,
+            false => SENT.0,
+        };
+        let tone = free_tone_from(&used, self.ft8_protocol().width(), low);
         self.ft8.sending.tone = Some(tone);
     }
 
@@ -421,7 +441,9 @@ impl Station {
         if !self.is_on(READ) {
             self.read_ft8();
         }
-        if self.ft8.sending.tone.is_none() {
+        // A hound that calls where the expedition sends is not heard.
+        let is_low = self.ft8.sending.tone.is_some_and(|t| t < HOUNDS);
+        if self.ft8.sending.tone.is_none() || (self.is_on(HOUND) && to.is_some() && is_low) {
             self.find_ft8_tone();
         }
         // The other station listens while it does not send. A call begins as soon as it can.
@@ -495,6 +517,11 @@ impl Station {
 
     /// Nothing more follows. What is complete is written down.
     fn end_ft8(&mut self) {
+        let used = self.ft8.sending.tone;
+        // The next call is not made where the expedition sends.
+        if let Some(before) = self.ft8.sending.before.take() {
+            self.ft8.sending.tone = Some(before);
+        }
         let Some(run) = self.ft8.sending.run.take() else {
             return;
         };
@@ -516,7 +543,7 @@ impl Station {
             grid,
             start: run.since.unwrap_or_else(now),
             protocol: run.protocol,
-            frequency: run.dial + shift + self.ft8.sending.tone.unwrap_or(USUAL),
+            frequency: run.dial + shift + used.unwrap_or(USUAL),
             sent: words(sent),
             received: words(received),
         });
@@ -526,6 +553,8 @@ impl Station {
     /// Looks whether somebody answered. Gets what was read in a slot, before it is in the list.
     pub(super) fn hear_ft8_answer(&mut self, slot: &perfect_sdr_engine::Slot, start: f64) {
         let own = self.text("Callsign").trim().to_uppercase();
+        let hound = self.is_on(HOUND);
+        let mut fox = None;
         let Some(run) = &mut self.ft8.sending.run else {
             return;
         };
@@ -546,6 +575,20 @@ impl Station {
             if is_new {
                 run.tries = 0;
             }
+            if is_new && hound {
+                match run.contact.step() {
+                    // The reply goes where the expedition sent, which it keeps free.
+                    Step::ReportBack => fox = Some(f64::from(decode.hz)),
+                    // Its RR73 is the end, it does not wait for a goodbye.
+                    Step::Bye => run.contact.sent(),
+                    _ => {}
+                }
+            }
+        }
+        if let Some(tone) = fox {
+            let sending = &mut self.ft8.sending;
+            sending.before = sending.before.or(sending.tone);
+            sending.tone = Some(tone.round());
         }
     }
 
@@ -767,6 +810,7 @@ impl Station {
             "tries": run.map(|r| r.tries),
             "turn": run.map(|r| if r.even { TURNS[1] } else { TURNS[2] }),
             "then": self.ft8_then(),
+            "hound": self.is_on(HOUND),
             "tone_hz": self.ft8.sending.tone,
             "status": words[1],
         })

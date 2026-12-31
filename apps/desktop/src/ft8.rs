@@ -422,6 +422,45 @@ impl Station {
         }
     }
 
+    /// As if these messages had been read in the first turn of this half minute: text, tone and strength.
+    #[cfg(test)]
+    pub fn hear_ft8_now(&mut self, texts: &[(&str, f32, f32)]) {
+        let start = (self.true_now() / 30.0).floor() * 30.0;
+        let decodes = texts.iter().map(|(text, hz, snr)| {
+            // An expedition says goodbye to one station and gives a report to the next: "Q1ABC RR73; Q2XYZ <Q9FOX> -08".
+            let message = match text.split_once(" RR73; ") {
+                Some((done, rest)) => {
+                    let mut rest = rest.split(' ');
+                    let mut word = || rest.next().unwrap().to_string();
+                    let (next, from, report) = (word(), word(), word());
+                    Message::Two {
+                        done: ft8::Call::Full(done.into()),
+                        next: ft8::Call::Full(next),
+                        from: ft8::Call::Hashed(from.trim_matches(['<', '>']).into()),
+                        report: report.parse().unwrap(),
+                    }
+                }
+                None => Message::parse(text).unwrap(),
+            };
+            ft8::Decode {
+                bits: message.write().unwrap_or_default(),
+                message,
+                snr: *snr,
+                late: 0.0,
+                hz: *hz,
+            }
+        });
+        let frequency = self.ft8_dial().unwrap();
+        self.take_slot(Slot {
+            number: 0,
+            start: UNIX_EPOCH + Duration::from_secs_f64(start),
+            protocol: self.ft8_protocol(),
+            frequency,
+            decodes: decodes.collect(),
+            reports: Vec::new(),
+        });
+    }
+
     fn take_slot(&mut self, slot: Slot) {
         if self.is_wspr() {
             return self.take_wspr(slot);

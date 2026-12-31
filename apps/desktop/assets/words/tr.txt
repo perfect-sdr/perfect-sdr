@@ -12035,3 +12035,7 @@
 "The signal is in the recordings. "Send on the air" lets it leave the antenna" = "Sinyal kayıtlarda. “Yayına gönder” antenden çıkmasını sağlar"
 "WSPR: reading and sending the beacon" = "WSPR: beacon'ı okuma ve gönderme"
 "Read from made-up signals and sent into a recording only, never on the air." = "Yalnızca uydurma sinyallerden okundu ve bir kayda gönderildi, yayında hiç denenmedi."
+"Hound for expeditions" = "Expedisyonlar için Hound"
+"For an expedition that works many stations at once, called Fox and Hound. It sends below 1000 Hz in the first part of every half minute and says on which frequency it is, away from the usual ones. With this on, your answer goes out above 1000 Hz. When the expedition gives you a report, your reply moves to its tone, where nobody else sends. Its RR73 ends the contact, and no 73 follows. Switch it off for everybody else." = "Aynı anda çok istasyonla çalışan bir expedisyon için; buna Fox ve Hound denir. Expedisyon her yarım dakikanın ilk bölümünde 1000 Hz'in altında gönderir ve alışılmış frekansların dışında, hangi frekansta olduğunu duyurur. Bu açıkken cevabın 1000 Hz'in üstünde çıkar. Expedisyon sana rapor verince cevabın onun tonuna geçer; orada başka kimse göndermez. RR73'ü görüşmeyi bitirir, ardından 73 gitmez. Diğer herkes için kapat."
+"FT8: calling an expedition as a Hound" = "FT8: bir expedisyonu Hound olarak arama"
+"Tried with made-up messages and a recording only, never with a real expedition." = "Yalnızca uydurma iletilerle ve bir kayıtla denendi, gerçek bir expedisyonla hiç denenmedi."

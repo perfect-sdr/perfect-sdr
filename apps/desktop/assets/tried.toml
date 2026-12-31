@@ -250,6 +250,13 @@ page = "features/ft8"
 
 [[feature]]
 group = "Digital modes and pictures"
+name = "FT8: calling an expedition as a Hound"
+proven = false
+about = "Tried with made-up messages and a recording only, never with a real expedition."
+page = "features/ft8"
+
+[[feature]]
+group = "Digital modes and pictures"
 name = "FT8: a message of one's own"
 proven = false
 about = "Tried in a recording only, never on the air."
