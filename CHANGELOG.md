@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.108.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.107.0...v0.108.0) (2026-12-31)
+
+
+### Features
+
+* **digital:** contest exchanges of Field Day and the RTTY Roundup ([49baf66](https://github.com/perfect-sdr/perfect-sdr/commit/49baf664b3938e040395dfb72dcdfa05960d6f0d))
+* **digital:** contest exchanges of Field Day and the RTTY Roundup ([f59d32d](https://github.com/perfect-sdr/perfect-sdr/commit/f59d32d6752ed5167b5511f537489a31ba41097b))
+
 ## [0.107.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.106.0...v0.107.0) (2026-12-31)
 
 
