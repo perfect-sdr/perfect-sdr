@@ -21,6 +21,7 @@ use crate::awards::Log;
 use crate::draw::Brush;
 use crate::station::*;
 use crate::theme::*;
+use crate::windows::Module;
 use crate::words::prelude::*;
 use crate::words::{raw, t};
 
@@ -71,6 +72,10 @@ pub const HELP: &[(&str, &str)] = &[
         "Shows where the band of this screen reaches from your area right now, from reports that receivers around the world send in. A brighter line means more reports. The line below names the other bands that reach far. Your callsign is not sent for this.",
     ),
     (
+        SAVED,
+        "Your own views. Show the parts you want and choose what the map answers, type a name and press Save this view. A press on the name brings that screen back, the bin deletes it. Saving under a name that exists replaces it.",
+    ),
+    (
         "Digital view",
         "Simple is the screen without a map. With map puts the map beside the list. Large map leaves the waterfall out. Like WSJT-X lists every message with its time and tone. Below it every part can be shown or hidden by itself.",
     ),
@@ -105,6 +110,52 @@ impl View {
             View::LargeMap => ([false, true, true, true], false),
             View::Messages => ([true, true, true, false], true),
         }
+    }
+}
+
+/// The views that somebody saved: a line for each, with name, parts, list of all messages and what the map answers.
+pub const SAVED: &str = "Saved Digital views";
+/// The field for the name of a new one.
+pub const NAME_OF_VIEW: &str = "Name of the Digital view";
+/// So many can be saved, and so long is a name.
+const MOST: usize = 12;
+const LONGEST: usize = 24;
+
+/// A view that somebody saved.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Saved {
+    pub name: String,
+    parts: [bool; 4],
+    messages: bool,
+    shows: String,
+}
+
+impl Saved {
+    fn line(&self) -> String {
+        let bits: String = self
+            .parts
+            .iter()
+            .chain([&self.messages])
+            .map(|on| if *on { '1' } else { '0' })
+            .collect();
+        format!("{}|{bits}|{}", self.name, self.shows)
+    }
+
+    fn read(line: &str) -> Option<Self> {
+        let mut fields = line.split('|');
+        let (name, bits, shows) = (fields.next()?, fields.next()?, fields.next()?);
+        let bits: Vec<bool> = bits.bytes().map(|b| b == b'1').collect();
+        let [water, list, talk, map, messages] = bits[..] else {
+            return None;
+        };
+        // A view without a part would be an empty screen.
+        let parts = [water, list, talk, map];
+        (!name.is_empty() && parts.contains(&true)).then(|| Self {
+            name: name.into(),
+            parts,
+            messages,
+            shows: shows.into(),
+        })
     }
 }
 
@@ -172,7 +223,11 @@ impl Station {
     /// Whether a part of the Digital screen is shown. The map belongs to the quick contacts.
     pub fn has_digital_part(&self, name: &'static str) -> bool {
         match name {
-            MAP => self.is_on(MAP) && self.job() == Job::Quick && !phone(),
+            // In its own window it is not on the screen too.
+            MAP => {
+                let here = self.is_on(MAP) && !self.is_out(Module::DigitalMap);
+                here && self.job() == Job::Quick && !phone()
+            }
             // A phone has pages instead.
             _ => phone() || self.is_on(name),
         }
@@ -207,10 +262,110 @@ impl Station {
 
     /// The same by its name, for other programs.
     pub fn name_digital_view(&mut self, name: &str) -> Result<(), String> {
+        if self
+            .saved_digital_views()
+            .iter()
+            .any(|v| v.name == name.trim())
+        {
+            return self.use_saved_view(name.trim());
+        }
         let all = View::ALL.iter().copied();
         let view = crate::commands::find("view", name, all, |v| v.1)?;
         self.set_digital_view(view.0);
         Ok(())
+    }
+
+    // Views of one's own
+
+    /// The views that were saved, in the order in which they were made.
+    pub fn saved_digital_views(&self) -> Vec<Saved> {
+        let lines = self.text(SAVED).lines().map(str::to_string);
+        lines.filter_map(|line| Saved::read(&line)).collect()
+    }
+
+    fn keep_saved_views(&mut self, views: &[Saved]) {
+        let lines: Vec<_> = views.iter().map(Saved::line).collect();
+        self.texts.insert(SAVED, lines.join("\n"));
+        self.unsaved = true;
+    }
+
+    /// Saves the parts that are shown now and what the map answers under a name. The same name is replaced.
+    pub fn save_digital_view(&mut self, name: &str) -> Result<(), String> {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err("Give the view a name first".into());
+        }
+        if name.contains(['|', '\n']) || name.chars().count() > LONGEST {
+            return Err(format!("A name has up to {LONGEST} characters and no |"));
+        }
+        if View::ALL.iter().any(|v| v.1.eq_ignore_ascii_case(name)) {
+            return Err(format!(
+                "\"{name}\" is one of the ready views, choose another name"
+            ));
+        }
+        let mut views = self.saved_digital_views();
+        if views.len() >= MOST && views.iter().all(|v| v.name != name) {
+            return Err(format!("There is room for {MOST} views, delete one first"));
+        }
+        let view = Saved {
+            name: name.into(),
+            parts: PARTS.map(|p| self.is_on(p.0)),
+            messages: self.digital.all_messages,
+            shows: self.option(SHOWS).into(),
+        };
+        match views.iter_mut().find(|v| v.name == name) {
+            Some(old) => *old = view,
+            None => views.push(view),
+        }
+        self.keep_saved_views(&views);
+        Ok(())
+    }
+
+    pub fn use_saved_view(&mut self, name: &str) -> Result<(), String> {
+        let views = self.saved_digital_views();
+        let view = views.iter().find(|v| v.name == name);
+        let view = view.ok_or_else(|| format!("There is no view \"{name}\""))?;
+        for ((part, _), on) in PARTS.into_iter().zip(view.parts) {
+            if self.is_on(part) != on {
+                self.toggle(part);
+            }
+        }
+        self.digital.all_messages = view.messages;
+        if let Some(shows) = SHOWS_CHOICES.iter().find(|c| **c == view.shows) {
+            self.set_option(SHOWS, shows);
+        }
+        Ok(())
+    }
+
+    pub fn delete_saved_view(&mut self, name: &str) -> Result<(), String> {
+        let mut views = self.saved_digital_views();
+        let before = views.len();
+        views.retain(|v| v.name != name);
+        if views.len() == before {
+            return Err(format!("There is no view \"{name}\""));
+        }
+        self.keep_saved_views(&views);
+        Ok(())
+    }
+
+    /// The saved view that is on the screen now, if it is one.
+    pub fn saved_view_now(&self) -> Option<String> {
+        let now = (PARTS.map(|p| self.is_on(p.0)), self.digital.all_messages);
+        let shows = self.option(SHOWS);
+        let views = self.saved_digital_views();
+        let same = |v: &&Saved| (v.parts, v.messages) == now && v.shows == shows;
+        views.iter().find(same).map(|v| v.name.clone())
+    }
+
+    /// The button beside the field: saves under the name that was typed.
+    pub fn press_save_view(&mut self) {
+        let name = self.text(NAME_OF_VIEW).to_string();
+        match self.save_digital_view(&name) {
+            Ok(()) => {
+                self.texts.insert(NAME_OF_VIEW, String::new());
+            }
+            Err(why) => self.say(why),
+        }
     }
 
     /// The stations of the list that said where they are, each once.
@@ -464,7 +619,8 @@ impl Station {
             .children(choices)
             .children(self.info(SHOWS, cx))
             .child(div().flex_1())
-            .child(turn);
+            .child(turn)
+            .children(self.out_button(Module::DigitalMap, cx));
         let map = column()
             .relative()
             .flex_1()
@@ -511,6 +667,9 @@ impl Station {
             .collect();
         json!({
             "view": self.digital_view().map(View::label),
+            "saved_view": self.saved_view_now(),
+            "saved_views": self.saved_digital_views().into_iter().map(|v| v.name).collect::<Vec<_>>(),
+            "map_in_own_window": self.is_out(Module::DigitalMap),
             "parts": parts,
             "all_messages": self.digital.all_messages,
             "map_shows": self.option(SHOWS),

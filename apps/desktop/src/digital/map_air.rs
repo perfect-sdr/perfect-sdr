@@ -21,6 +21,7 @@ use crate::cluster::{REPORTER, WHO};
 use crate::draw::Brush;
 use crate::station::*;
 use crate::theme::*;
+use crate::windows::Module;
 use crate::words::prelude::*;
 use crate::words::t;
 
@@ -43,7 +44,9 @@ type End = (Point, f64, Option<String>);
 impl Station {
     /// Whether the map of the Digital screen asks how far the band reaches.
     pub fn shows_open_bands(&self) -> bool {
-        jobs::is_digital(self.screen) && self.has_digital_part(MAP) && self.option(SHOWS) == OPEN
+        let shown = (jobs::is_digital(self.screen) && self.has_digital_part(MAP))
+            || self.is_out(Module::DigitalMap);
+        shown && self.option(SHOWS) == OPEN
     }
 
     /// The band of the Digital screen as the reports name it.

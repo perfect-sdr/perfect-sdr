@@ -224,7 +224,13 @@ pub fn settings() -> Vec<(&'static str, Item)> {
 /// The texts of this part, with what is there at the start.
 pub fn texts() -> impl Iterator<Item = (&'static str, String)> {
     let empty = contact::TYPED.into_iter();
-    let empty = empty.chain([alarms::NEW, crate::ft8::send::TEXT, crate::ft8::send::GIVEN]);
+    let empty = empty.chain([
+        alarms::NEW,
+        crate::ft8::send::TEXT,
+        crate::ft8::send::GIVEN,
+        map::SAVED,
+        map::NAME_OF_VIEW,
+    ]);
     empty
         .map(|name| (name, String::new()))
         .chain([(alarms::ALARMS, alarms::USUAL.into())])

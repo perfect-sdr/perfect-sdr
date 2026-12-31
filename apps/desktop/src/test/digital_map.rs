@@ -196,3 +196,78 @@ fn the_map_tells_how_far_the_band_reaches(cx: &mut TestAppContext) {
         None => assert_eq!(words, "No band reports yet"),
     }
 }
+
+/// Somebody builds a screen of their own, saves it under a name and finds it again.
+#[gpui::test]
+fn an_own_view_is_saved_and_found_again(cx: &mut TestAppContext) {
+    let mut app = started(cx, Device::Computer);
+    app.call("ft8", json!({"view": "With map"}));
+    app.look(|s| s.toggle_digital_part(crate::digital::map::LIST));
+    app.call("set", json!({"values": {SHOWS: NEEDED}}));
+    let state = app.call("ft8", json!({"save_view": "Grid hunt"}));
+    assert_eq!(state["screen"]["saved_views"], json!(["Grid hunt"]));
+    assert_eq!(state["screen"]["saved_view"], "Grid hunt");
+    assert_eq!(state["screen"]["view"], Value::Null);
+
+    let state = app.call("ft8", json!({"view": "Simple"}));
+    assert_eq!(state["screen"]["saved_view"], Value::Null);
+    assert_eq!(state["screen"]["parts"]["Who is on the air"], true);
+    app.wait(0.2);
+    let state = app.call("ft8", json!({"view": "Grid hunt"}));
+    assert_eq!(state["screen"]["saved_view"], "Grid hunt");
+    assert_eq!(state["screen"]["parts"]["Who is on the air"], false);
+    assert_eq!(state["screen"]["parts"]["Map"], true);
+    assert_eq!(state["screen"]["map_shows"], NEEDED);
+    app.wait(0.2);
+
+    // The same name replaces, a ready view's name and an empty one are refused.
+    app.call("ft8", json!({"view": "Large map"}));
+    let state = app.call("ft8", json!({"save_view": " Grid hunt "}));
+    assert_eq!(state["screen"]["saved_views"], json!(["Grid hunt"]));
+    assert_eq!(state["screen"]["view"], "Large map");
+    for bad in ["simple", "  ", "a|b"] {
+        app.try_call("ft8", json!({ "save_view": bad }))
+            .unwrap_err();
+    }
+
+    // The field and its button do the same, and the list in View draws.
+    app.look(|s| {
+        s.set_digital_view(View::Messages);
+        s.texts
+            .insert(crate::digital::map::NAME_OF_VIEW, "Everything".into());
+        s.press_save_view();
+        assert_eq!(s.text(crate::digital::map::NAME_OF_VIEW), "");
+        s.press_save_view();
+        assert!(s.notice.is_some(), "an empty name is answered");
+    });
+    app.wait(0.2);
+    let state = app.call("ft8", json!({"delete_view": "Grid hunt"}));
+    assert_eq!(state["screen"]["saved_views"], json!(["Everything"]));
+    let gone = json!({"delete_view": "Grid hunt"});
+    let error = app.try_call("ft8", gone).unwrap_err();
+    assert!(error.contains("Grid hunt"), "{error}");
+}
+
+/// The map leaves the screen for a window of its own and comes back.
+#[gpui::test]
+fn the_map_gets_a_window_of_its_own(cx: &mut TestAppContext) {
+    let mut app = started(cx, Device::Computer);
+    app.call("ft8", json!({"view": "With map"}));
+    assert!(app.look(|s| s.has_digital_part(MAP)));
+    app.call("window", json!({"window": "digital map", "action": "out"}));
+    app.wait(0.3);
+    let state = app.call("ft8", json!({}));
+    assert_eq!(state["screen"]["map_in_own_window"], true);
+    assert!(!app.look(|s| s.has_digital_part(MAP)), "not twice");
+    assert_eq!(
+        stations(&state).len(),
+        stations(&app.call("ft8", json!({}))).len()
+    );
+    // It still follows the list after the screen changed.
+    app.call("show", json!({"screen": "Receive"}));
+    app.wait(0.2);
+    app.call("show", json!({"screen": "FT8"}));
+    app.call("window", json!({"window": "digital map", "action": "back"}));
+    app.wait(0.2);
+    assert!(app.look(|s| s.has_digital_part(MAP)));
+}

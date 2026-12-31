@@ -4084,6 +4084,7 @@ impl Station {
                         }
                         crate::digital::alarms::NEW => self.add_text_alarm(),
                         crate::ft8::send::TEXT => self.press_ft8_text(),
+                        crate::digital::map::NAME_OF_VIEW => self.press_save_view(),
                         _ if crate::sat::lists::is_field(field) => {
                             self.enter_satellite_field(field)
                         }
