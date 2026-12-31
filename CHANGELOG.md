@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.102.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.101.0...v0.102.0) (2026-12-31)
+
+
+### Features
+
+* **android:** build the bundle for Google Play with each release ([33e0d7a](https://github.com/perfect-sdr/perfect-sdr/commit/33e0d7a3915b03994abbfb89d37bd582ecf55554))
+* **android:** build the bundle for Google Play with each release ([b91e558](https://github.com/perfect-sdr/perfect-sdr/commit/b91e558d5f635a1a5da4097494bd43a3141d903d))
+
 ## [0.101.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.100.0...v0.101.0) (2026-12-30)
 
 
