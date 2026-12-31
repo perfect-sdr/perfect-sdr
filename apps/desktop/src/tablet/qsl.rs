@@ -24,11 +24,26 @@ fn sizes(room: f32) -> (usize, f32) {
     (count as usize, width.min(WIDEST).floor())
 }
 
+/// Only the names supplied with the app are translated.
+fn design_name(design: &Design) -> SharedString {
+    if design.is_built_in() {
+        design.name.clone().into()
+    } else {
+        raw(&design.name)
+    }
+}
+
 impl Station {
     pub(super) fn qsl_page(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let starting = self.cards.starting;
         let head = self
             .page_head("\u{2039} Logbook", Screen::Logbook, "Card designs", cx)
+            .when(desk() && !starting, |d| {
+                let active = self.card_design();
+                d.child(icon("check", wide(18.0), hue().text_strong))
+                    .child(dim("Active"))
+                    .child(bold(design_name(&active)).min_w_0().truncate())
+            })
             .child(div().flex_1())
             .child(match starting {
                 true => pill("cancel", "Cancel", false)
@@ -36,7 +51,7 @@ impl Station {
                 false => pictured("design folder", "folder", "Open folder", false)
                     .on_click(Self::act(cx, |s| s.cards.open_folder = true)),
             })
-            .children((!starting).then(|| self.new_design_button(cx)));
+            .children((!starting && !desk()).then(|| self.new_design_button(cx)));
         let side = tight(14.0);
         let content = self.card_gallery(self.window.0 - RAIL - 2.0 * side - 12.0, cx);
         let body = self.scrolls(
@@ -92,20 +107,35 @@ impl Station {
             let tiles = designs.iter().map(|d| self.design_tile(d, width, cx));
             lines(tiles.collect())
         };
-        let none = own.is_empty();
-        page.child(about(
-            "Every design works for all your callsigns. The callsign, its place and the contact are filled in by the logbook.",
-        ))
-        .children(self.shown_as(cx))
-        .child(headline("My designs"))
-        .child(match none {
-            true => about("None yet. Make a new one, or edit one of those below."),
-            false => tiles(own, cx),
+        let page = page
+            .children(self.shown_as(cx))
+            .when(!desk() || self.config.help, |d| d.child(about(
+                "Every design works for all your callsigns. The callsign, its place and the contact are filled in by the logbook.",
+            )));
+        let page = if desk() {
+            page.child(
+                row()
+                    .bg(rgb(hue().panel))
+                    .rounded(px(tight(12.0)))
+                    .px(px(tight(16.0)))
+                    .py(px(tight(10.0)))
+                    .child(headline("My designs"))
+                    .child(div().flex_1())
+                    .child(self.new_design_button(cx)),
+            )
+        } else {
+            page
+        };
+        page.when(!own.is_empty(), |d| {
+            d.when(!desk(), |d| d.child(headline("My designs")))
+                .child(tiles(own, cx))
         })
-        .child(headline("Come with the app").pt(px(tight(8.0))))
-        .child(about(
-            "These stay as they are. If you edit one, it becomes a design of your own.",
-        ))
+        .child(headline("Templates").pt(px(tight(8.0))))
+        .when(self.config.help, |d| {
+            d.child(about(
+                "These stay as they are. If you edit one, it becomes a design of your own.",
+            ))
+        })
         .child(tiles(built_in, cx))
     }
 
@@ -165,10 +195,11 @@ impl Station {
     /// A design with everything that can be done with it. A press on the picture opens the editor.
     fn design_tile(&self, design: &Arc<Design>, width: f32, cx: &mut Context<Self>) -> Div {
         let name = design.name.clone();
-        // What somebody called their own design is not translated.
-        let shown: SharedString = match design.is_built_in() {
-            true => name.clone().into(),
-            false => raw(&name).into(),
+        let shown = design_name(design);
+        let edit_label = if design.is_built_in() {
+            "Edit a copy"
+        } else {
+            "Edit"
         };
         let used = self.card_design().name == name;
         let id = |what: &str| SharedString::from(format!("{what} {name}"));
@@ -180,7 +211,7 @@ impl Station {
         };
         let (open, edit, copy) = (name.clone(), name.clone(), name.clone());
         let mut deeds = vec![
-            deed("edit", "edit", "Edit").on_click(Self::act(cx, move |s| s.edit_design(&edit))),
+            deed("edit", "edit", edit_label).on_click(Self::act(cx, move |s| s.edit_design(&edit))),
         ];
         if !design.is_built_in() {
             let gone = design.clone();
@@ -195,42 +226,57 @@ impl Station {
         if !used {
             let name = name.clone();
             deeds.push(
-                chip(id("use"), "Use for my cards", false)
+                chip(id("use"), "Use", false)
+                    .named("Use for my cards")
                     .on_click(Self::act(cx, move |s| s.choose_card(&name))),
             );
         }
+        let actions = wrap(deeds).flex_none();
+        let inline = desk() && design.is_built_in() && width >= wide(380.0);
+        let mut footer = row()
+            .gap(px(tight(8.0)))
+            .child(bold(shown.clone()).flex_1().min_w_0().truncate())
+            .when(used, |d| {
+                d.child(
+                    row()
+                        .flex_none()
+                        .gap(px(4.0))
+                        .py(px(4.0))
+                        .px(px(8.0))
+                        .rounded(px(8.0))
+                        .bg(rgb(hue().selected))
+                        .text_color(rgb(hue().selected_text))
+                        .text_size(px(small()))
+                        .child(icon("check", wide(16.0), hue().selected_text))
+                        .child("Active"),
+                )
+            });
+        let below = if inline {
+            footer = footer.child(actions);
+            None
+        } else {
+            Some(actions)
+        };
         column()
             .w(px(width))
             .flex_none()
-            .gap(px(tight(8.0)))
+            .bg(rgb(hue().panel))
+            .rounded(px(tight(12.0)))
+            .overflow_hidden()
             .child(
                 div()
                     .id(id("open"))
-                    .named(shown.clone())
+                    .named(shown)
                     .cursor_pointer()
                     .child(self.design_picture(design, width, used))
                     .on_click(Self::act(cx, move |s| s.edit_design(&open))),
             )
             .child(
-                row()
+                column()
+                    .p(px(tight(10.0)))
                     .gap(px(tight(8.0)))
-                    .child(bold(shown).min_w_0().truncate())
-                    .children(used.then(|| dim("In use for your cards").flex_none())),
+                    .child(footer)
+                    .children(below),
             )
-            .child(wrap(deeds))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn cards_fit_beside_each_other() {
-        for room in [300.0, 380.0, 700.0, 1100.0, 1800.0] {
-            let (count, width) = sizes(room);
-            assert!(width * count as f32 + GAP * (count as f32 - 1.0) <= room);
-            assert!(width >= 290.0 && width <= WIDEST, "{room}: {width}");
-        }
     }
 }

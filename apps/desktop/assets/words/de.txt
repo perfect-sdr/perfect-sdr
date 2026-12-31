@@ -4185,6 +4185,7 @@
 "Eastern North America" = "Östliches Nordamerika"
 "Ecuador" = "Ecuador"
 "Edges" = "Ränder"
+"Edit a copy" = "Kopie bearbeiten"
 "Edit" = "Bearbeiten"
 "Edit card" = "Karte bearbeiten"
 "Edit QSL card" = "QSL-Karte bearbeiten"

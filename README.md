@@ -814,10 +814,11 @@ go to `Perfect SDR` in your documents folder. Everything else is in the folder f
 [docs/storage.md](docs/storage.md).
 
 **QSL cards** in the menu (on a phone under Tools) shows the designs of the cards. Five come with the app: Letterpress, Great circle
-map, Photo, Morse and Satellite. **New design** begins with one of them or almost empty, and **Edit** opens an editor in which you move
-and change everything, and add texts, pictures and details of the contact. With several callsigns you see the designs with each of
-them. The general design is for all contacts; in the logbook you can choose another one for a single contact. A design is an open
-text file: see [cards/README.md](cards/README.md).
+map, Photo, Morse and Satellite. Choose **Use** to make a design active. **New design** begins with a template or an almost
+empty card. **Edit a copy** opens a template and creates a personal copy on the first change. If the template was active, its copy
+becomes active. **Edit** opens your own design. You can move and change everything and add text, pictures and details of the
+contact. You can preview designs with each of your callsigns. The active design applies to all contacts unless you choose a
+different one for a specific contact in the logbook. Each design is a text file. See [cards/README.md](cards/README.md).
 
 What is done with the cards of your contacts is in the logbook, under **Cards**. Choose contacts there, or take all that still need a
 card: **Save as pictures** makes pictures, **Print** puts them into a PDF file, four in real size (14 by 9 cm) on an A4 page, and opens it
@@ -1177,7 +1178,7 @@ The microphone can only be switched on by hand, in the app.
 | Make a box larger or smaller | Drag the border between two boxes; double-click it for the usual size |
 | Divide spectrum and waterfall | Drag the frequency scale between them |
 | Change the look | View on the Listen screen: colors, speed, style, persistence; Settings, Appearance: theme, 3D, smoothing, resolution |
-| Change the QSL card | QSL cards, Edit below a design; then drag what is on the card, pull its corner, or press the arrows. Ctrl+Z takes a step back |
+| Change the QSL card | Open a preview in QSL cards. Drag what is on the card, pull its corner, or press the arrows. Ctrl+Z takes a step back |
 | Measure a signal | More, Measure, then drag a box over it |
 | Find out what a signal is | Right mouse button on it, What is this signal? |
 | More | Right mouse button in the spectrum |

@@ -4186,6 +4186,7 @@
 "Eastern North America" = "Doğu Kuzey Amerika"
 "Ecuador" = "Ekvador"
 "Edges" = "Kenarlar"
+"Edit a copy" = "Kopyayı düzenle"
 "Edit" = "Düzenle"
 "Edit card" = "Kartı düzenle"
 "Edit QSL card" = "QSL kartını düzenle"
