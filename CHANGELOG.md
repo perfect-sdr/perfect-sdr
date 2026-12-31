@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.103.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.102.0...v0.103.0) (2026-12-31)
+
+
+### Features
+
+* **desktop:** identify SSTV picture sources and enlarge the preview ([3d539c5](https://github.com/perfect-sdr/perfect-sdr/commit/3d539c50a25e5d05b54df6532d4f5cb7b4f05cde))
+* **desktop:** move SSTV actions beside the preview and align picture radios ([7ae03da](https://github.com/perfect-sdr/perfect-sdr/commit/7ae03dadd36e0072c136983c9870e3a842193cf0))
+* **desktop:** simplify the propagation map before reports arrive ([1d71cdf](https://github.com/perfect-sdr/perfect-sdr/commit/1d71cdfe1f61ccc34226ec9c2fb8acb5e17a1b2f))
+* **desktop:** unify Digital mode navigation and decoder controls ([cb1a652](https://github.com/perfect-sdr/perfect-sdr/commit/cb1a65204289073ff46435eb6781e63441a97e7b))
+
+
+### Bug Fixes
+
+* **desktop:** show the forecast and beacon warning on Propagation ([d5212ca](https://github.com/perfect-sdr/perfect-sdr/commit/d5212caa2e6aa88d8556c5789e59d4109746bf5c))
+
 ## [0.102.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.101.0...v0.102.0) (2026-12-31)
 
 
