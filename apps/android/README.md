@@ -10,6 +10,7 @@ layouts that were made for the iPhone and the iPad. This folder has what only An
 | [`make_key.sh`](make_key.sh) | Makes the key that signs the releases, once |
 | [`AndroidManifest.xml`](AndroidManifest.xml) | What Android has to know about the app, such as its name and the permissions it asks for |
 | [`res`](res) | The app icon and the colors at the start |
+| [`store`](store) | Texts and answers for Google Play, and the steps to publish there |
 
 GPUI, the library for the windows, does not know Android. The part that is missing is our own crate
 [`crates/android`](../../crates/android): the window, touches, keys, the clipboard and the keyboard on the screen.
@@ -29,6 +30,9 @@ adb install -r FILE              # FILE is the path it printed
 [`release.yml`](../../.github/workflows/release.yml) calls [`android.yml`](../../.github/workflows/android.yml), which builds
 the app without the key, signs it in a second job and attaches the `.apk` to the downloads. Without the variable
 `ANDROID_KEY_FINGERPRINT` it is only built.
+
+The same run makes the bundle (`.aab`) that Google Play asks for and keeps it as the artifact `android-play`.
+[`store/README.md`](store/README.md) says what to do with it.
 
 ### Set it up once
 
