@@ -268,7 +268,7 @@ impl Station {
     }
 
     /// Chooses a station of the list. On a phone its talk opens.
-    fn choose_station(&mut self, id: u64) {
+    pub(super) fn choose_station(&mut self, id: u64) {
         if self.ft8_chosen().is_none_or(|h| h.id != id) {
             self.choose_heard(id);
         }

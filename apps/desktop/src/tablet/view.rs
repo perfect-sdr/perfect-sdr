@@ -2,10 +2,12 @@
 
 //! What stands below View on every screen with a waterfall: how it is drawn, from the colors to the scale.
 
-use gpui::{AnyElement, Context, Div, Stateful};
+use gpui::{AnyElement, Context, Div, SharedString, Stateful, div, px, rgb};
 
 use super::*;
 use crate::dialogs::Item;
+use crate::digital::jobs::Job;
+use crate::digital::map;
 use crate::screen::khz;
 use crate::waterfall;
 
@@ -44,6 +46,10 @@ impl Station {
 
     /// The sheet of a screen that has one waterfall and no layouts.
     pub(super) fn view_other(&self, cx: &mut Context<Self>) -> Div {
+        self.waterfall_view(true, cx)
+    }
+
+    fn waterfall_view(&self, with_head: bool, cx: &mut Context<Self>) -> Div {
         let mut switches = vec!["Peak hold", "Level scale"];
         if self.screen != Screen::Ft8 {
             switches.extend(["Signal names", "Band plan", "Persistence", "3D view"]);
@@ -56,7 +62,9 @@ impl Station {
         let zooms = self.screen != Screen::Ft8;
         let zoom = self.current().filter(|_| zooms);
         column()
-            .child(self.sheet_head("Spectrum and waterfall", cx))
+            .when(with_head, |d| {
+                d.child(self.sheet_head("Spectrum and waterfall", cx))
+            })
             .children(zoom.map(|r| self.slide_row("Zoom", Slider::Zoom, khz(r.span), cx)))
             .child(self.slide_row("Floor", Slider::Floor, floor, cx))
             .child(self.slide_row("Contrast", Slider::Contrast, contrast, cx))
@@ -68,6 +76,75 @@ impl Station {
                     .children(self.clock_rows(cx))
                     .children(self.waterfall_rows(cx)),
             )
+    }
+
+    /// The sheet of the Digital screen: which parts it shows, and the waterfall on a page of its own.
+    pub(super) fn view_digital(&self, cx: &mut Context<Self>) -> Div {
+        let on_water = self.tablet.digital_water;
+        let tabs = Self::segments(
+            "digital view",
+            [(false, "Parts"), (true, "Waterfall")],
+            Some(on_water),
+            cx,
+            |s, tab| s.tablet.digital_water = tab,
+        );
+        let body = match on_water {
+            true => self.waterfall_view(false, cx),
+            false => self.digital_parts(cx),
+        };
+        column()
+            .child(self.sheet_head("View", cx))
+            .child(tabs.bg(rgb(hue().panel)))
+            .child(body)
+    }
+
+    /// The ready views, and a line with a tick for each part.
+    fn digital_parts(&self, cx: &mut Context<Self>) -> Div {
+        let quick = self.job() == Job::Quick;
+        let views = map::View::ALL.into_iter();
+        // The map and the list of all messages belong to the quick contacts.
+        let views = views.filter(|v| quick || v.0 == map::View::Simple);
+        let ready = Self::segments(
+            "digital views",
+            views,
+            self.digital_view(),
+            cx,
+            |s, view| s.set_digital_view(view),
+        );
+        let part = |label: &'static str, on: bool| {
+            line()
+                .id(SharedString::from(format!("part {label}")))
+                .named(label)
+                .pressed(on)
+                .min_h(px(sized(46.0, 32.0)))
+                .py(px(0.0))
+                .cursor_pointer()
+                .child(
+                    div()
+                        .w(px(wide(18.0)))
+                        .children(on.then(|| icon("check", wide(18.0), hue().text))),
+                )
+                .child(div().flex_1().child(label))
+        };
+        let parts = map::PARTS.into_iter().filter(|p| quick || p.0 != map::MAP);
+        let lines: Vec<_> = parts
+            .map(|(name, label)| {
+                part(label, self.is_on(name))
+                    .on_click(Self::act(cx, move |s| s.toggle_digital_part(name)))
+            })
+            .collect();
+        let messages = quick.then(|| {
+            part(map::MESSAGES, self.digital.all_messages)
+                .border_b_0()
+                .on_click(Self::act(cx, |s| {
+                    s.digital.all_messages = !s.digital.all_messages;
+                }))
+        });
+        column()
+            .when(quick, |d| d.child(ready.bg(rgb(hue().panel))))
+            .children(self.info("Digital view", cx))
+            .children(lines)
+            .children(messages)
     }
 
     /// FT8 needs the right time.

@@ -519,7 +519,7 @@ impl Station {
     }
 
     /// Where a station said that it is.
-    fn ft8_grid(&self, call: &str) -> String {
+    pub fn ft8_grid(&self, call: &str) -> String {
         let of = |h: &&Heard| h.call.as_deref() == Some(call) && !h.grid().is_empty();
         let last = self.ft8.heard.iter().rev().find(of);
         last.map_or(String::new(), |h| h.grid().to_string())
@@ -794,6 +794,7 @@ impl Station {
             "report_problem": self.ft8.reports.problem(),
             "sending": self.ft8_sending_state(),
             "needed": self.needed_state(),
+            "screen": self.digital_map_state(),
         })
     }
 

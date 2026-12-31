@@ -397,6 +397,12 @@ impl Worked {
         }
     }
 
+    /// Everything of one kind that is in the logbook, with how it stands on any band in any mode.
+    pub fn all(&self, kind: Kind) -> impl Iterator<Item = (&str, Status)> {
+        let of_kind = self.0.get(&kind).into_iter().flatten();
+        of_kind.map(|(key, slots)| (key.as_str(), slots[0]))
+    }
+
     /// On which bands and in which kinds of modes something was worked, from long to short waves.
     pub fn places(&self, kind: Kind, key: &str) -> Vec<(&'static str, Class, Status)> {
         let Some(slots) = self.slots(kind, key) else {
@@ -575,6 +581,22 @@ mod tests {
         // At sea there is only the callsign.
         let s = ask("DL1ABC/MM", &About::default(), "20 m", Class::Cw);
         assert_eq!(s.known().count(), 0);
+    }
+
+    #[test]
+    fn lists_every_grid_of_the_logbook() {
+        let log = [
+            qso("CALL=W1ABC BAND=20m MODE=SSB GRIDSQUARE=CN87ab"),
+            qso("CALL=G4ABC BAND=40m MODE=CW GRIDSQUARE=IO91 LOTW_QSL_RCVD=Y"),
+            qso("CALL=VK6ABC BAND=40m MODE=CW"),
+        ];
+        let worked = Worked::new(&log);
+        let mut grids: Vec<_> = worked.all(Kind::Grid).collect();
+        grids.sort();
+        assert_eq!(grids.len(), 2);
+        assert_eq!(grids[0].1, Status::Worked);
+        assert_eq!(grids[1].1, Status::Confirmed);
+        assert!(grids[0].0.eq_ignore_ascii_case("cn87"));
     }
 
     #[test]

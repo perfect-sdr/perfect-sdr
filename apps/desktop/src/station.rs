@@ -821,7 +821,10 @@ pub const FORM: [&str; 12] = [
 pub const SENT_MHZ: &str = "Sent on MHz";
 
 /// Switches that are on at the start.
-pub const ON: [&str; 65] = [
+pub const ON: [&str; 68] = [
+    crate::digital::map::WATER,
+    crate::digital::map::LIST,
+    crate::digital::map::TALK,
     crate::digital::history::SWITCH,
     crate::digital::alarms::NOTIFY,
     crate::outgoing::options::MORE,
