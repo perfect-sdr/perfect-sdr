@@ -9,6 +9,7 @@ use super::jobs::Job;
 use super::kit::*;
 use super::parts::{Page, Side};
 use super::*;
+use crate::ft8::send::wspr::{NAME as WSPR, POWER, POWERS};
 use crate::ft8::send::{CALL, CALLS, LOG, TEXT, TURN, TURNS};
 use crate::ft8::{REPORT, needed};
 use crate::log_tools::LISTENS;
@@ -355,7 +356,7 @@ impl Station {
             return self.digital_places(cx);
         }
         let tuned = self.receiver().map(|r| r.frequency + self.lift());
-        let places = crate::ft8::places(self.ft8_protocol()).into_iter();
+        let places = self.quick_places().into_iter();
         let one = |(name, hz): (String, f64)| {
             small_chip(format!("ft8 {name}"), name, tuned == Some(hz))
                 .on_click(Self::act(cx, move |s| s.read_ft8_at(hz)))
@@ -392,6 +393,18 @@ impl Station {
         let more = dots("talk more", Page::MoreTalk.title());
         let more = self.digital_opener(Page::MoreTalk, more, cx);
         let job = self.job();
+        if job == Job::Quick && self.is_wspr() {
+            return card
+                .child(
+                    row()
+                        .flex_none()
+                        .gap(px(tight(6.0)))
+                        .child(heading("Beacon").flex_1())
+                        .children(self.info(WSPR, cx)),
+                )
+                .child(self.wspr_talk(cx))
+                .child(self.way_line(cx));
+        }
         if job == Job::Quick {
             return card
                 .child(
@@ -443,6 +456,44 @@ impl Station {
             .children(speed)
             .children(self.talk_rows(&small, cx))
             .child(self.way_line(cx))
+    }
+
+    /// What the own signal says, its power, and the button that sends it once.
+    fn wspr_talk(&self, cx: &mut Context<Self>) -> Div {
+        let state = self.wspr_state_words();
+        let own = match &state.0 {
+            Ok(words) => bold(raw(words)).text_size(px(letters(18.0))),
+            Err(why) => dim(why.clone()),
+        };
+        let powers = POWERS.iter().map(|p| {
+            small_chip(format!("wspr power {p}"), *p, self.option(POWER) == *p)
+                .on_click(Self::act(cx, move |s| s.set_option(POWER, p)))
+        });
+        let powers = wrapped(powers.collect::<Vec<_>>());
+        let sends = self.is_wspr_sending();
+        let button = chip(
+            "send wspr",
+            if sends { "Stop sending" } else { "Send once" },
+            !sends,
+        )
+        .h(px(tap(38.0)))
+        .font_weight(BOLD)
+        .when(sends, |d| d.bg(rgb(hue().transmit)).text_color(rgb(ON_RED)))
+        .on_click(Self::act(cx, Self::press_wspr));
+        column()
+            .flex_1()
+            .min_h_0()
+            .gap(px(tight(10.0)))
+            .child(own)
+            .child(
+                column()
+                    .gap(px(tight(6.0)))
+                    .child(self.label("Power that is told", POWER, cx))
+                    .child(powers),
+            )
+            .child(div().flex_1())
+            .child(dim(state.1).text_size(px(small())))
+            .child(button)
     }
 
     /// Answer, call, or stop.

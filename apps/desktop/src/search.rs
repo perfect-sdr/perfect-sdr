@@ -443,12 +443,12 @@ impl Station {
             ));
         }
 
-        for (name, hz) in crate::ft8::places(self.ft8_protocol()) {
+        for (name, hz) in self.quick_places() {
             let run = move |s: &mut Self| {
                 s.show(Screen::Ft8);
                 s.read_ft8_at(hz);
             };
-            let name = format!("Read {} on {name}", self.ft8_protocol().name());
+            let name = format!("Read {} on {name}", self.option(crate::ft8::PROTOCOL));
             all.push(Function::new(name, "FT8", "FT8 bands", Kind::Do, run));
         }
 

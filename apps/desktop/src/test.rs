@@ -73,6 +73,7 @@ mod typing;
 mod waterfall;
 mod weather;
 mod welcome;
+mod wspr;
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;

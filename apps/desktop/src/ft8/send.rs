@@ -5,6 +5,8 @@
 //! What is sent goes through [`Station::send_message`] or, with a transceiver, [`Station::send_over`]. So it stays in a
 //! recording until one of them is allowed to transmit.
 
+pub mod wspr;
+
 use perfect_sdr_engine::ft8::{Contact, Message, Protocol, START, Step, sound};
 use perfect_sdr_engine::{Message as Sent, Voice};
 use serde_json::{Value, json};
@@ -148,7 +150,12 @@ struct Run {
 
 /// The sound of a message that begins at [`START`] of its slot, when so many seconds of the slot are over.
 fn part(whole: &[f32], into: f64) -> Vec<f32> {
-    let wait = START - LEAD - into;
+    part_from(whole, into, START)
+}
+
+/// The same for a signal that begins `start` seconds after its turn.
+fn part_from(whole: &[f32], into: f64, start: f64) -> Vec<f32> {
+    let wait = start - LEAD - into;
     let samples = (wait.abs() * f64::from(RATE)) as usize;
     let mut part = match wait >= 0.0 {
         true => vec![0.0; samples],
@@ -228,6 +235,9 @@ impl Station {
 
     /// The own signal, lowest tone and width in Hz, for the waterfall.
     pub(super) fn ft8_own_tone(&self) -> Option<(f64, f64)> {
+        if self.is_wspr() {
+            return Some((self.wspr_tone(), 4.0 * perfect_sdr_engine::wspr::spacing()));
+        }
         let tone = self.ft8.sending.tone?;
         Some((tone, self.ft8_protocol().width()))
     }
@@ -390,6 +400,9 @@ impl Station {
     }
 
     fn begin_ft8(&mut self, contact: Contact, to: Option<&Heard>) -> Result<(), String> {
+        if self.is_wspr() {
+            return Err("WSPR makes no contacts, choose FT8 or FT4 first".into());
+        }
         let protocol = self.ft8_protocol();
         let dial = self.ft8_dial().ok_or("Connect a radio first")?;
         let message = contact.message().ok_or("This contact is over")?;
@@ -455,6 +468,7 @@ impl Station {
 
     /// Ends calling and answering, and what is being sent for it at once.
     pub fn stop_ft8(&mut self) {
+        self.stop_wspr();
         self.ft8.sending.then = None;
         if self.is_ft8_out() {
             self.silence_ft8();
@@ -537,6 +551,7 @@ impl Station {
 
     /// Sends what is next when its slot begins. Runs with every tick.
     pub(super) fn follow_ft8_sending(&mut self) {
+        self.follow_wspr_sending();
         let time = self.true_now();
         let (reads, way) = (self.is_on(READ), self.ft8_way());
         let (dial, protocol) = (self.ft8_dial(), self.ft8_protocol());

@@ -219,6 +219,7 @@ fn reads_ft8() {
             frequency: DIAL,
             protocol: Protocol::Ft8,
             own: String::new(),
+            wspr: false,
         }));
         engines.push((side, engine, audio));
     }

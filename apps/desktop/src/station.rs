@@ -1544,6 +1544,7 @@ impl Station {
                 (crate::ft8::SHOWN, "All"),
                 (crate::ft8::send::CALL, "All"),
                 (crate::ft8::send::TURN, "By itself"),
+                (crate::ft8::send::wspr::POWER, "5 W"),
                 ("Card state", "All"),
                 (own::LOGGED_AS, "All"),
                 (cluster::REPORTER, "Off"),

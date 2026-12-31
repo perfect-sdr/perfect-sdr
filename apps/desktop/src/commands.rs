@@ -775,9 +775,13 @@ const TOOLS: &[Tool] = &[
             (
                 "action",
                 "string",
-                "list (default), start, stop, clear, log, call, answer, answer_then or stop_sending",
+                "list (default), start, stop, clear, log, call, answer, answer_then, stop_sending, or beacon: in WSPR, sends the own signal once in the next turn",
             ),
-            ("mode", "string", "FT8 or FT4"),
+            (
+                "mode",
+                "string",
+                "FT8, FT4 or WSPR. WSPR is a beacon in turns of two minutes: heard holds callsign, grid and power of everybody who was read, and wspr in the state tells about the own signal",
+            ),
             (
                 "frequency_hz",
                 "number",
