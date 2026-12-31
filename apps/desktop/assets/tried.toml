@@ -64,6 +64,7 @@ page = "features/propagation"
 [[feature]]
 group = "Receiving"
 name = "Forecast, and beacons heard by the app"
+at = ["Propagation"]
 proven = false
 about = "The forecast was not compared with real contacts, and no real beacon was heard yet."
 page = "features/propagation"
