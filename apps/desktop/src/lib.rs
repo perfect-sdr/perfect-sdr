@@ -97,6 +97,7 @@ mod public_view;
 mod qo100;
 mod radio_screen;
 mod reader;
+mod recap;
 mod recorder;
 mod records;
 mod remote;

@@ -792,7 +792,20 @@ files and online logs are about. Backups and your other devices have all of them
 With **Record contacts** under New contacts the app records the sound while you write a contact down, and the contact has a button to
 play it. A contact marked as a listener report counts for no award.
 
-**Statistics, contests, files** under More in the Logbook screen opens the rest:
+Open **More → Statistics** in the Logbook. **Analytics** and **My radio recap** use the contacts in the filtered list.
+Choose a UTC day, Monday-based week, month, year or custom date range. All time includes undated contacts.
+The previous period uses the same filters. Select a chart bar or an active calendar day to see its contacts.
+Distances use the two recorded grid squares when available, otherwise the logged distance. The map draws up to 500
+distinct routes from the four-character squares of each contact's MY_GRIDSQUARE and GRIDSQUARE. If either is missing,
+the contact still counts but has no route. In an empty log, **Sample data** lets you try both views from Berlin, Tokyo,
+San Francisco or Istanbul without adding contacts or changing your station settings.
+
+In **My radio recap**, choose Aurora or Topographic and a language. **Save PNG** writes a story (1080 × 1920),
+portrait (1080 × 1350) or square (1080 × 1080) in Perfect SDR under Pictures. **Copy image** puts the picture on the clipboard.
+The picture is made locally. Your callsign (when the list has one station callsign) and approximate routes (Topographic)
+are optional. Other operators' names and callsigns stay out of the picture.
+
+**Logbook tools** in Statistics opens the rest:
 
 - **Statistics** of the contacts in the list, by band, mode, country, year and hour.
 - **All fields** of ADIF 3.1.6 for each contact, and fields of your own.
@@ -814,10 +827,11 @@ go to `Perfect SDR` in your documents folder. Everything else is in the folder f
 [docs/storage.md](docs/storage.md).
 
 **QSL cards** in the menu (on a phone under Tools) shows the designs of the cards. Five come with the app: Letterpress, Great circle
-map, Photo, Morse and Satellite. **New design** begins with one of them or almost empty, and **Edit** opens an editor in which you move
-and change everything, and add texts, pictures and details of the contact. With several callsigns you see the designs with each of
-them. The general design is for all contacts; in the logbook you can choose another one for a single contact. A design is an open
-text file: see [cards/README.md](cards/README.md).
+map, Photo, Morse and Satellite. Choose **Use** to make a design active. **New design** begins with a template or an almost
+empty card. **Edit a copy** opens a template and creates a personal copy on the first change. If the template was active, its copy
+becomes active. **Edit** opens your own design. You can move and change everything and add text, pictures and details of the
+contact. You can preview designs with each of your callsigns. The active design applies to all contacts unless you choose a
+different one for a specific contact in the logbook. Each design is a text file. See [cards/README.md](cards/README.md).
 
 What is done with the cards of your contacts is in the logbook, under **Cards**. Choose contacts there, or take all that still need a
 card: **Save as pictures** makes pictures, **Print** puts them into a PDF file, four in real size (14 by 9 cm) on an A4 page, and opens it
@@ -1177,7 +1191,7 @@ The microphone can only be switched on by hand, in the app.
 | Make a box larger or smaller | Drag the border between two boxes; double-click it for the usual size |
 | Divide spectrum and waterfall | Drag the frequency scale between them |
 | Change the look | View on the Listen screen: colors, speed, style, persistence; Settings, Appearance: theme, 3D, smoothing, resolution |
-| Change the QSL card | QSL cards, Edit below a design; then drag what is on the card, pull its corner, or press the arrows. Ctrl+Z takes a step back |
+| Change the QSL card | Open a preview in QSL cards. Drag what is on the card, pull its corner, or press the arrows. Ctrl+Z takes a step back |
 | Measure a signal | More, Measure, then drag a box over it |
 | Find out what a signal is | Right mouse button on it, What is this signal? |
 | More | Right mouse button in the spectrum |

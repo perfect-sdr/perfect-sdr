@@ -96,8 +96,16 @@ impl Station {
         let again = self.can_correct_last().then(|| {
             chip("quick again", "Correct last", false).on_click(Self::act(cx, Self::quick_again))
         });
-        let form =
-            chip("quick form", "All fields", false).on_click(Self::act(cx, Self::quick_to_form));
+        let form = chip(
+            "quick form",
+            if desk() && !self.is_upright() {
+                "Full contact form"
+            } else {
+                "All fields"
+            },
+            false,
+        )
+        .on_click(Self::act(cx, Self::quick_to_form));
         self.info(LINE, cx)
             .into_iter()
             .chain(again)

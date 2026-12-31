@@ -914,7 +914,7 @@ fn letters(part: &Part, t: &Text, words: &str, index: usize, by: f32) -> String 
     text
 }
 
-fn options(pictures: Vec<Option<Arc<Vec<u8>>>>) -> Options<'static> {
+pub(crate) fn options(pictures: Vec<Option<Arc<Vec<u8>>>>) -> Options<'static> {
     static LOADED: OnceLock<Arc<fontdb::Database>> = OnceLock::new();
     let fonts = LOADED.get_or_init(|| {
         let mut fonts = fontdb::Database::new();

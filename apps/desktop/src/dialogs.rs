@@ -668,8 +668,16 @@ impl Station {
                 self.report_list(cx).flex_none(),
             ),
             Dialog::Log => (
-                "Logbook tools",
-                Some(px(620.0)),
+                if self.log.tab == 0 {
+                    "Statistics"
+                } else {
+                    "Logbook tools"
+                },
+                Some(px(if self.log.tab == 0 {
+                    (self.window.1 - 60.).clamp(360., 880.)
+                } else {
+                    620.0
+                })),
                 self.log_window(cx).flex_none(),
             ),
             Dialog::Macros => (
@@ -720,7 +728,14 @@ impl Station {
                 (true, _) => d.size_full(),
                 (_, true) => d.w(relative(0.92)),
                 // As high as its rows, unless the content changes while it is open.
-                _ => d.w(px(700.0)).max_h_full().when_some(height, |d, h| d.h(h)),
+                _ => d
+                    .w(px(if dialog == Dialog::Log && self.log.tab == 0 {
+                        (self.window.0 - 40.).min(1020.)
+                    } else {
+                        700.
+                    }))
+                    .max_h_full()
+                    .when_some(height, |d, h| d.h(h)),
             })
             .bg(rgb(if fills { hue().background } else { hue().panel }))
             .when(!fills, |d| {

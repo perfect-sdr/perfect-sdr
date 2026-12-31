@@ -63,30 +63,78 @@ impl Station {
 
     fn online_services(&self, cx: &mut Context<Self>) -> Div {
         let chosen = self.online_service();
-        let one = |s: Standing| {
-            let service = s.service;
-            column()
-                .id(service.label())
-                .flex_none()
-                .px(px(tight(10.0)))
-                .py(px(tight(8.0)))
-                .gap(px(tight(2.0)))
-                .rounded(px(tight(10.0)))
-                .cursor_pointer()
-                .when(service == chosen, |d| d.bg(rgb(hue().button)))
-                .child(match s.set_up {
-                    true => bold(service.label()),
-                    false => dim(service.label()),
-                })
-                .child(
-                    div()
-                        .text_size(px(small()))
-                        .text_color(trouble(s.trouble))
-                        .child(s.words),
-                )
-                .on_click(Self::act(cx, move |s| s.choose_online(service)))
-        };
-        let lines: Vec<_> = self.online_standings().into_iter().map(one).collect();
+        let standings = self.online_standings();
+        let configured = standings.iter().filter(|s| s.set_up).count();
+        let total = standings.len();
+        let mut lines = Vec::new();
+        for setup in [true, false] {
+            let mut group = standings.iter().filter(|s| s.set_up == setup).peekable();
+            if group.peek().is_none() {
+                continue;
+            }
+            let label = if setup { "Accounts" } else { "Not set up" };
+            lines.push(
+                dim(label)
+                    .text_size(px(small()))
+                    .px(px(tight(12.)))
+                    .py(px(tight(8.)))
+                    .into_any_element(),
+            );
+            lines.extend(group.map(|s: &Standing| {
+                let service = s.service;
+                let active = service == chosen;
+                let color = if s.trouble {
+                    hue().transmit_text
+                } else if setup {
+                    hue().text_strong
+                } else {
+                    hue().text_dim
+                };
+                let mark = div()
+                    .flex_none()
+                    .size(px(wide(9.)))
+                    .rounded_full()
+                    .border_1()
+                    .border_color(rgb(color))
+                    .when(setup, |d| d.bg(rgb(color)));
+                row()
+                    .id(service.label())
+                    .pressed(active)
+                    .flex_none()
+                    .min_h(px(sized(52., 42.)))
+                    .px(px(tight(12.)))
+                    .py(px(tight(8.)))
+                    .gap(px(tight(12.)))
+                    .rounded(px(tight(10.)))
+                    .cursor_pointer()
+                    .when(active, |d| d.bg(rgb(hue().button)))
+                    .when(!active, |d| d.hover(|d| d.bg(rgb(hue().header))))
+                    .child(mark)
+                    .child(
+                        column()
+                            .flex_1()
+                            .min_w_0()
+                            .gap(px(3.))
+                            .child(bold(service.label()))
+                            .when(setup, |d| {
+                                d.child(
+                                    div()
+                                        .text_size(px(small()))
+                                        .text_color(trouble(s.trouble))
+                                        .child(s.words.clone()),
+                                )
+                            }),
+                    )
+                    .when(active, |d| {
+                        d.child(icon("check", wide(17.), hue().text_strong))
+                    })
+                    .on_click(Self::act(cx, move |s| {
+                        s.choose_online(service);
+                        s.scroll_up("online account");
+                    }))
+                    .into_any_element()
+            }));
+        }
         let list = column()
             .id("online services")
             .flex_1()
@@ -96,11 +144,26 @@ impl Station {
         card()
             .min_h_0()
             .p(px(tight(8.0)))
+            .gap(px(4.))
+            .child(
+                row()
+                    .flex_none()
+                    .px(px(tight(12.)))
+                    .py(px(tight(8.)))
+                    .child(headline("Services"))
+                    .child(div().flex_1())
+                    .child(dim(crate::words::raw(format!("{configured} / {total}")))),
+            )
+            .child(rule())
             .child(self.scrolls("online services", list, cx))
     }
 
     fn online_log_card(&self, cx: &mut Context<Self>) -> Div {
         let service = self.online_service();
+        let editing = self.is_setting_up(PAGE);
+        let setup = self.has_online_account();
+        let missing_call = self.text("Callsign").trim().is_empty();
+
         let title = row()
             .flex_none()
             .gap(px(tight(10.0)))
@@ -111,8 +174,18 @@ impl Station {
                     s.shared.open = Some(service.website().into());
                 }))
             }))
-            .child(self.set_up_button(PAGE, cx));
-        if self.is_setting_up(PAGE) {
+            .when(editing || setup || missing_call, |d| {
+                let label = if editing {
+                    "Overview"
+                } else {
+                    "Account settings"
+                };
+                d.child(
+                    pictured("online setup", "dsp", label, editing)
+                        .on_click(Self::act(cx, move |s| s.set_up(PAGE, !editing))),
+                )
+            });
+        if editing {
             // The service is chosen at the left.
             let items = crate::dialogs::items(PAGE, self.way(PAGE)).into_iter();
             let items = items.filter(|i| i.0 != crate::online_logs::WHICH);
@@ -137,6 +210,44 @@ impl Station {
                 .child(title)
                 .child(self.scrolls("online account", page, cx));
         }
+        if !setup {
+            let action = if missing_call {
+                pictured("online station", "edit", "Callsign and place", MAIN)
+                    .on_click(Self::act(cx, |s| s.open_settings("Station")))
+            } else {
+                pictured("online setup", "dsp", "Set up account", MAIN)
+                    .on_click(Self::act(cx, |s| s.set_up(PAGE, true)))
+            };
+            let guide = column()
+                .flex_none()
+                .max_w(px(wide(530.)))
+                .items_center()
+                .text_center()
+                .gap(px(tight(14.)))
+                .child(icon("cloud", wide(44.), hue().text_dim))
+                .child(headline(if missing_call {
+                    "Enter your callsign first"
+                } else {
+                    "Not set up for this callsign yet."
+                }))
+                .child(dim(crate::online_logs::note(self.way(PAGE))))
+                .child(action);
+            let area = column()
+                .id("online start")
+                .flex_1()
+                .min_h_0()
+                .overflow_y_scroll()
+                .items_center()
+                .child(div().flex_1())
+                .child(guide)
+                .child(div().flex_1());
+            return card()
+                .min_h_0()
+                .child(title)
+                .child(rule())
+                .child(self.scrolls("online start", area, cx));
+        }
+        let transfers = self.online_transfers();
         let facts = self.online_facts().into_iter().map(|(words, wrong)| {
             div()
                 .flex_none()
@@ -165,7 +276,10 @@ impl Station {
             chip(l, label, l == list).on_click(Self::act(cx, move |s| s.set_option(LIST, l)))
         });
         let tabs: Vec<_> = tabs.collect();
-        let deeds = self.online_deeds(list).into_iter();
+        let deeds = self
+            .online_deeds(list)
+            .into_iter()
+            .filter(|(label, _)| !transfers.iter().any(|(name, _)| name == label));
         let deeds = deeds.map(|(name, run)| {
             chip(
                 gpui::SharedString::from(format!("deed {name}")),
@@ -175,13 +289,59 @@ impl Station {
             .on_click(Self::act(cx, run))
         });
         let deeds: Vec<_> = deeds.collect();
+        let transfers = transfers
+            .into_iter()
+            .map(|(name, run)| {
+                let picture = if name == "Send all" { "out" } else { "in" };
+                pictured(
+                    gpui::SharedString::from(format!("deed {name}")),
+                    picture,
+                    name,
+                    false,
+                )
+                .on_click(Self::act(cx, run))
+            })
+            .collect::<Vec<_>>();
         let wrap = || row().flex_none().flex_wrap().gap(px(tight(7.0)));
         card()
             .min_h_0()
             .child(title)
-            .child(column().flex_none().gap(px(tight(3.0))).children(facts))
+            .child(
+                wrap()
+                    .gap(px(tight(12.)))
+                    .bg(rgb(hue().header))
+                    .rounded(px(tight(10.)))
+                    .p(px(tight(12.)))
+                    .child(
+                        column()
+                            .flex_1()
+                            .min_w(px(wide(220.)))
+                            .gap(px(tight(5.)))
+                            .children(facts),
+                    )
+                    .children(transfers),
+            )
             .child(wrap().gap_x(px(tight(24.0))).children(switches))
+            .child(rule())
             .child(wrap().children(tabs))
+            .when(list != lists::HISTORY, |d| {
+                d.when_some(self.last_online_event(), |d, (date, words)| {
+                    d.child(
+                        row()
+                            .gap(px(tight(10.)))
+                            .flex_none()
+                            .text_size(px(small()))
+                            .child(
+                                chip("recent event", "Latest activity", false)
+                                    .on_click(Self::act(cx, |s| {
+                                        s.set_option(LIST, lists::HISTORY)
+                                    })),
+                            )
+                            .child(div().flex_1().min_w_0().truncate().child(words))
+                            .child(dim(crate::words::raw(date))),
+                    )
+                })
+            })
             .children((!deeds.is_empty()).then(|| wrap().children(deeds)))
             .child(self.online_table(list, cx))
     }
@@ -189,7 +349,16 @@ impl Station {
     fn online_table(&self, list: &'static str, cx: &mut Context<Self>) -> Div {
         let lines = self.online_lines(list);
         let (count, all) = (lines.len(), self.online_count(list));
-        let empty = (count == 0).then(|| dim(self.online_empty(list)).p(px(tight(6.0))));
+        if count == 0 {
+            return column()
+                .flex_1()
+                .min_h_0()
+                .items_center()
+                .justify_center()
+                .gap(px(tight(10.)))
+                .child(icon("log", wide(30.), hue().text_dim))
+                .child(dim(self.online_empty(list)).text_center());
+        }
         let more = (all > count && count > 0).then(|| {
             dim(format!("The newest {count} of {all}"))
                 .flex_none()
@@ -209,7 +378,6 @@ impl Station {
             .flex_1()
             .min_h_0()
             .gap(px(tight(4.0)))
-            .children(empty)
             .children(more)
             .child(table.flex_1().min_h_0())
     }

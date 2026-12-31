@@ -17,7 +17,14 @@ callsigns has its own access.
 
 ## The screen
 
-Choose a service, and then one of its lists:
+On desktop and tablet, **Services** groups accounts for your current callsign above services awaiting setup.
+Select a service and choose **Set up account**. If your callsign is missing, **Callsign and place** opens the station settings.
+Use **Account settings** to change the account and **Overview** to return to the lists.
+
+**Send all** and **Fetch now** apply to the selected service and appear when available, whichever list is open.
+**Send to all** and **Fetch from all** in the screen header apply across services. **Latest activity** opens the full history.
+
+Choose a service, and then one of its lists.
 
 | List | What is in it | What you can do |
 |---|---|---|
