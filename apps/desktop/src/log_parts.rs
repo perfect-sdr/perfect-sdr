@@ -10,6 +10,36 @@ use crate::station::*;
 /// The name of the page with the callbooks, which is open or not like the settings of a screen.
 pub const CALLBOOK: &str = "Callbook and countries";
 
+/// What the page with the callbooks shows beside its list: one callbook, or one of these.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Beside {
+    Callbook,
+    Countries,
+    Test,
+    Options,
+}
+
+impl Beside {
+    pub const OTHERS: [Beside; 3] = [Beside::Countries, Beside::Test, Beside::Options];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Beside::Callbook => crate::lookup::ORDER,
+            Beside::Countries => "Countries and awards",
+            Beside::Test => "Test the callbooks",
+            Beside::Options => "Options",
+        }
+    }
+
+    pub fn picture(self) -> &'static str {
+        match self {
+            Beside::Callbook | Beside::Test => "zoom",
+            Beside::Countries => "globe",
+            Beside::Options => "dsp",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Part {
     Contacts,
@@ -74,6 +104,20 @@ impl Station {
         }
     }
 
+    /// What stands beside the list of the callbooks.
+    pub fn callbook_beside(&self) -> Beside {
+        let name = self.subject_name(CALLBOOK);
+        let found = Beside::OTHERS.into_iter().find(|b| Some(b.label()) == name);
+        found.unwrap_or(Beside::Callbook)
+    }
+
+    /// Shows it there, where the callbooks are a page of the logbook. The phone has all of it on one page.
+    pub fn show_callbook_beside(&mut self, beside: Beside) {
+        if self.is_setting_up(CALLBOOK) {
+            self.set_up_at(CALLBOOK, beside.label());
+        }
+    }
+
     /// Where the settings of a page went, when they are inside a screen now. The phone still has a page for each.
     pub fn moved_settings(&mut self, page: &str) -> bool {
         if page == crate::clock_check::PAGE {
@@ -102,6 +146,8 @@ impl Station {
         }
         if page == crate::lookup::PAGE {
             self.choose_log_part(Part::Callbook);
+            // Who comes for the settings wants the callbooks themselves.
+            self.forget_subject(CALLBOOK);
         } else if page == crate::online_logs::PAGE {
             self.choose_log_part(Part::Online);
             self.set_up(crate::online_logs::PAGE, true);

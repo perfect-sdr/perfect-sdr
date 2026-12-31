@@ -146,6 +146,53 @@ fn the_first_callbook_that_knows_something_wins(cx: &mut TestAppContext) {
     assert!(app.try_call("lookup", wrong).is_err());
 }
 
+/// The page of the logbook with the callbooks: one list, and what the chosen line needs beside it.
+#[gpui::test]
+fn the_page_shows_one_callbook_or_what_is_for_all(cx: &mut TestAppContext) {
+    use crate::log_parts::{Beside, Part};
+    for device in [Device::Computer, Device::Ipad, Device::IpadUpright] {
+        let mut app = Running::start(cx, device);
+        app.callbooks("Your logbook, HamQTH, QRZCQ");
+        app.look(|s| s.open_settings(crate::lookup::PAGE));
+        let beside = |app: &mut Running| app.look(|s| (s.logbook_part(), s.callbook_beside()));
+        assert_eq!(beside(&mut app), (Part::Callbook, Beside::Callbook));
+        // A callbook without its account says so, and the one that has its key does not.
+        app.look(|s| s.open_callbook(Source::Qrz));
+        assert!(!app.look(|s| s.callbook_lacks(Source::HamQth)));
+        app.look(|s| s.switch_source(Source::Qrz));
+        assert!(app.look(|s| s.callbook_lacks(Source::Qrz)));
+        assert!(!app.look(|s| s.callbook_lacks(Source::Logbook)));
+        for other in Beside::OTHERS {
+            // The presses before may have left the page.
+            app.look(|s| s.choose_log_part(Part::Callbook));
+            app.look(|s| s.show_callbook_beside(other));
+            assert_eq!(beside(&mut app), (Part::Callbook, other));
+            app.press(90, move |s| {
+                s.dialog = None;
+                s.choose_log_part(Part::Callbook);
+                s.show_callbook_beside(other);
+            });
+        }
+        // Choosing a callbook brings it back, and so does whoever comes for the settings.
+        app.look(|s| s.choose_log_part(Part::Callbook));
+        app.look(|s| s.open_callbook(Source::HamQth));
+        assert_eq!(beside(&mut app).1, Beside::Callbook);
+        app.look(|s| s.show_callbook_beside(Beside::Options));
+        app.look(|s| s.open_settings(crate::lookup::PAGE));
+        assert_eq!(beside(&mut app).1, Beside::Callbook);
+        app.press(90, |s| {
+            s.dialog = None;
+            s.choose_log_part(Part::Callbook);
+            s.open_callbook(Source::Qrzcq);
+        });
+        // At the contacts nothing opens it by itself.
+        app.look(|s| s.open_callbook(Source::HamQth));
+        app.look(|s| s.choose_log_part(Part::Contacts));
+        app.look(|s| s.show_callbook_beside(Beside::Test));
+        assert_eq!(beside(&mut app), (Part::Contacts, Beside::Callbook));
+    }
+}
+
 #[gpui::test]
 fn the_service_from_before_stays(cx: &mut TestAppContext) {
     let mut app = Running::start(cx, Device::Computer);

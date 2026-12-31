@@ -96,23 +96,6 @@ impl Station {
         page
     }
 
-    /// The callbooks and the country file, in place of the contacts.
-    fn callbook_page(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        use crate::log_parts::CALLBOOK;
-        let head = self.page_head("\u{2039} Logbook", Screen::Logbook, CALLBOOK, cx);
-        let page = crate::lookup::PAGE;
-        let items = crate::dialogs::items(page, self.way(page));
-        let subjects = crate::set_up::subjects("Callbooks", items);
-        let body = div()
-            .flex()
-            .flex_1()
-            .min_h_0()
-            .px(px(tight(12.0)))
-            .pb(px(tight(12.0)))
-            .child(self.set_up_page(CALLBOOK, subjects, cx));
-        vec![head.into_any_element(), body.into_any_element()]
-    }
-
     pub(super) fn log_search(&self, narrow: bool, cx: &mut Context<Self>) -> Stateful<Div> {
         let editing = self.editing == Some("Search");
         let is_empty = self.text("Search").is_empty();
@@ -1129,7 +1112,6 @@ impl Station {
                 |s, _| s.choose_log_part(Part::Callbook),
             ),
             self.log_deed("in", "Files", cx, |s, _| s.open_log_tab("Files")),
-            self.log_deed("clock", "Contest", cx, |s, _| s.open_log_tab("Contest log")),
         ];
         column().children(pages)
     }

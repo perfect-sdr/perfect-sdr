@@ -11932,3 +11932,8 @@
 "Account settings" = "Kontoeinstellungen"
 "Set up account" = "Konto einrichten"
 "Latest activity" = "Letzte Aktivität"
+"No callbook is in use. Only your logbook and the country file answer." = "Kein Rufzeichenbuch ist in Benutzung. Nur dein Logbuch und die Länderdatei antworten."
+"In use, in this order" = "In Benutzung, in dieser Reihenfolge"
+"Do not use" = "Nicht benutzen"
+"Comes after {}" = "Kommt nach {}"
+"Comes first" = "Kommt zuerst"
