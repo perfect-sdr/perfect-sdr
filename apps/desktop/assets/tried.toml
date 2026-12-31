@@ -222,6 +222,13 @@ page = "features/ft8"
 
 [[feature]]
 group = "Digital modes and pictures"
+name = "Map of the stations heard, own views"
+proven = false
+about = "Shown with made-up stations. Not tried with a real band yet."
+page = "features/ft8"
+
+[[feature]]
+group = "Digital modes and pictures"
 name = "RTTY, PSK, packet radio, APRS and others"
 proven = false
 about = "Reads recordings made by other programs. Not tried live or on the air yet."

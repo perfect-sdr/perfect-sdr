@@ -1,0 +1,487 @@
+// SPDX-License-Identifier: MPL-2.0
+
+//! The map of the Digital screen, and which parts that screen shows.
+//!
+//! The map answers one question at a time: whom the receiver hears right now, or which grid squares the logbook still
+//! lacks. It is off until somebody chooses a view with it, so that the screen stays as plain as it was.
+
+use std::cell::RefCell;
+use std::collections::HashSet;
+use std::rc::Rc;
+
+use gpui::{Context, Div, Stateful, TextAlign, div, px, rgb};
+use perfect_sdr_entity::{Kind, Status, grid_place};
+use perfect_sdr_propagation::way;
+use serde_json::{Value, json};
+
+use super::jobs::Job;
+use super::kit::{card, heading, small_chip};
+use crate::award_grid::{AMBER, GREEN};
+use crate::awards::Log;
+use crate::draw::Brush;
+use crate::station::*;
+use crate::theme::*;
+use crate::words::prelude::*;
+use crate::words::{raw, t};
+
+/// The switches of the parts. All but the map are on at the start.
+pub const WATER: &str = "Waterfall part of Digital";
+pub const LIST: &str = "Stations part of Digital";
+pub const TALK: &str = "Contact part of Digital";
+pub const MAP: &str = "Map part of Digital";
+pub const PARTS: [(&str, &str); 4] = [
+    (WATER, "Waterfall"),
+    (LIST, "Who is on the air"),
+    (TALK, "Contact"),
+    (MAP, "Map"),
+];
+/// The line of the View menu for the list with every message.
+pub const MESSAGES: &str = "All messages";
+
+/// What the map answers.
+pub const SHOWS: &str = "Map of Digital shows";
+pub const HEARD: &str = "Heard now";
+pub const NEEDED: &str = "Still needed";
+pub const SHOWS_CHOICES: &[&str] = &[HEARD, NEEDED];
+
+/// So many stations have their callsign beside the dot. More would lie over each other.
+const NAMED: usize = 30;
+/// The room a callsign takes, in pixels. Another one this close has only its dot.
+const NAME: (f32, f32) = (64.0, 15.0);
+/// A square of the logbook is never drawn smaller than this, in pixels.
+const SMALLEST: f32 = 5.0;
+
+pub const HELP: &[(&str, &str)] = &[
+    (
+        MAP,
+        "A map of the world beside the list. Heard now draws a line to every station that said where it is; press a dot to choose the station. Still needed colors the grid squares of your logbook and frames those that are on the air now and missing.",
+    ),
+    (
+        SHOWS,
+        "Heard now: the stations of the list, each at the grid square it sent. Still needed: the squares you have worked are filled, confirmed ones brighter, and a station in a square you lack has a frame.",
+    ),
+    (
+        "Digital view",
+        "Simple is the screen without a map. With map puts the map beside the list. Large map leaves the waterfall out. Like WSJT-X lists every message with its time and tone. Below it every part can be shown or hidden by itself.",
+    ),
+];
+
+/// A choice of parts with a name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum View {
+    Simple,
+    WithMap,
+    LargeMap,
+    Messages,
+}
+
+impl View {
+    pub const ALL: [(View, &str); 4] = [
+        (View::Simple, "Simple"),
+        (View::WithMap, "With map"),
+        (View::LargeMap, "Large map"),
+        (View::Messages, "Like WSJT-X"),
+    ];
+
+    pub fn label(self) -> &'static str {
+        Self::ALL.iter().find(|v| v.0 == self).map_or("", |v| v.1)
+    }
+
+    /// Waterfall, list, contact and map, and whether the list has every message.
+    fn parts(self) -> ([bool; 4], bool) {
+        match self {
+            View::Simple => ([true, true, true, false], false),
+            View::WithMap => ([true, true, true, true], false),
+            View::LargeMap => ([false, true, true, true], false),
+            View::Messages => ([true, true, true, false], true),
+        }
+    }
+}
+
+/// Why a station stands out on the map.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Why {
+    ForMe,
+    Needed,
+    Calls,
+    Talks,
+}
+
+impl Why {
+    fn label(self) -> &'static str {
+        match self {
+            Why::ForMe => "for me",
+            Why::Needed => "needed",
+            Why::Calls => "calls",
+            Why::Talks => "talks",
+        }
+    }
+}
+
+/// A station with a place.
+#[derive(Clone, Debug)]
+pub struct Placed {
+    pub id: u64,
+    pub call: String,
+    pub grid: String,
+    pub place: (f64, f64),
+    pub why: Why,
+    /// Whether the logbook lacks its grid square.
+    pub new_grid: bool,
+}
+
+/// The south-west corners of the squares of the logbook, with whether they are confirmed.
+type Squares = Rc<Vec<((f64, f64), bool)>>;
+
+#[derive(Default)]
+pub struct Map {
+    /// Which station each mark of the map is.
+    on_map: Vec<u64>,
+    /// The squares, as long as the logbook is the same.
+    kept: RefCell<Option<(Rc<Log>, Squares)>>,
+}
+
+/// The corner of a square of four letters.
+fn corner(grid: &str) -> Option<(f64, f64)> {
+    let (latitude, longitude) = grid_place(grid.get(..4)?)?;
+    Some((latitude - 0.5, longitude - 1.0))
+}
+
+impl Station {
+    /// Whether a part of the Digital screen is shown. The map belongs to the quick contacts.
+    pub fn has_digital_part(&self, name: &'static str) -> bool {
+        match name {
+            MAP => self.is_on(MAP) && self.job() == Job::Quick && !phone(),
+            // A phone has pages instead.
+            _ => phone() || self.is_on(name),
+        }
+    }
+
+    /// Shows or hides a part. One of them always stays.
+    pub fn toggle_digital_part(&mut self, name: &'static str) {
+        let left = PARTS.iter().filter(|p| p.0 != name && self.is_on(p.0));
+        if self.is_on(name) && left.count() == 0 {
+            return self.say("One part has to stay");
+        }
+        self.toggle(name);
+    }
+
+    /// The named view that is on the screen, if it is one of them.
+    pub fn digital_view(&self) -> Option<View> {
+        let now = PARTS.map(|p| self.is_on(p.0));
+        let all = View::ALL.iter().map(|v| v.0);
+        all.into_iter()
+            .find(|v| v.parts() == (now, self.digital.all_messages))
+    }
+
+    pub fn set_digital_view(&mut self, view: View) {
+        let (parts, messages) = view.parts();
+        for ((name, _), on) in PARTS.into_iter().zip(parts) {
+            if self.is_on(name) != on {
+                self.toggle(name);
+            }
+        }
+        self.digital.all_messages = messages;
+    }
+
+    /// The same by its name, for other programs.
+    pub fn name_digital_view(&mut self, name: &str) -> Result<(), String> {
+        let all = View::ALL.iter().copied();
+        let view = crate::commands::find("view", name, all, |v| v.1)?;
+        self.set_digital_view(view.0);
+        Ok(())
+    }
+
+    /// The stations of the list that said where they are, each once.
+    pub fn heard_on_map(&self) -> Vec<Placed> {
+        let log = self.award_log();
+        let mut seen = HashSet::new();
+        let all = self.ft8_stations().into_iter().filter_map(|heard| {
+            let call = heard.call.clone()?;
+            let grid = self.ft8_grid(&call);
+            let place = grid_place(&grid)?;
+            let new_grid = grid
+                .get(..4)
+                .is_some_and(|g| log.worked.status(Kind::Grid, g, None, None) == Status::New);
+            let why = match (heard.for_me, heard.worth.needed().is_some(), heard.cq) {
+                (true, ..) => Why::ForMe,
+                (_, true, _) => Why::Needed,
+                (_, _, true) => Why::Calls,
+                _ => Why::Talks,
+            };
+            seen.insert(call.clone()).then_some(Placed {
+                id: heard.id,
+                call,
+                grid,
+                place,
+                why,
+                new_grid,
+            })
+        });
+        all.collect()
+    }
+
+    /// The squares of the logbook.
+    fn worked_squares(&self) -> Squares {
+        let log = self.award_log();
+        let kept = &self.digital.map.kept;
+        if let Some((of, squares)) = kept.borrow().as_ref()
+            && Rc::ptr_eq(of, &log)
+        {
+            return squares.clone();
+        }
+        let all = log.worked.all(Kind::Grid);
+        let all = all.filter(|(_, status)| *status != Status::New);
+        let mut squares: Vec<_> = all
+            .filter_map(|(grid, status)| Some((corner(grid)?, status == Status::Confirmed)))
+            .collect();
+        // The confirmed ones lie above the others.
+        squares.sort_by_key(|s| s.1);
+        let squares = Rc::new(squares);
+        *kept.borrow_mut() = Some((log, squares.clone()));
+        squares
+    }
+
+    /// Worked and confirmed squares, and the new ones that are on the air.
+    pub fn squares_count(&self) -> (usize, usize, usize) {
+        let squares = self.worked_squares();
+        let confirmed = squares.iter().filter(|s| s.1).count();
+        let heard = self.heard_on_map();
+        let new = heard.iter().filter(|h| h.new_grid);
+        let new: HashSet<_> = new.filter_map(|h| h.grid.get(..4)).collect();
+        (squares.len(), confirmed, new.len())
+    }
+
+    /// What the map is about, in one line below it.
+    pub fn digital_map_words(&self) -> String {
+        let heard = self.heard_on_map();
+        match self.option(SHOWS) {
+            NEEDED => {
+                let (worked, confirmed, new) = self.squares_count();
+                let first = match new {
+                    0 => t("No new grid on the air now").to_string(),
+                    1 => t("1 new grid on the air now").to_string(),
+                    n => format!("{n} {}", t("new grids on the air now")),
+                };
+                let rest = format!("{worked} {}, {confirmed} {}", t("worked"), t("confirmed"));
+                format!("{first}. {rest}")
+            }
+            _ if heard.is_empty() && self.ft8_stations().is_empty() => t("Nobody yet").to_string(),
+            _ if heard.is_empty() => t("Nobody has said where they are yet").to_string(),
+            _ => {
+                let far = self.ft8_stations().into_iter().filter_map(|h| h.km);
+                let far = far.fold(0.0, f64::max);
+                format!(
+                    "{} {}, {} {}",
+                    heard.len(),
+                    t("stations on the map"),
+                    t("farthest"),
+                    crate::units::exactly(far)
+                )
+            }
+        }
+    }
+
+    /// The map itself.
+    fn digital_globe(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
+        self.lay_globe();
+        let scene = self.scene();
+        let face = scene.face;
+        let needed = self.option(SHOWS) == NEEDED;
+        let heard = self.heard_on_map();
+        self.digital.map.on_map = heard.iter().map(|h| h.id).collect();
+        let home = self.sky.home().map(|h| (h.latitude, h.longitude));
+        let chosen = self.ft8_partner();
+        let spots: Vec<_> = heard.iter().map(|h| face.at(h.place)).collect();
+        let marks: Vec<_> = spots.iter().copied().enumerate().collect();
+        let lines: Vec<_> = heard
+            .iter()
+            .map(|h| home.map(|home| face.line(&way(home, h.place))))
+            .collect();
+        let squares = needed.then(|| self.worked_squares());
+        // A square is two degrees wide and one high. On the round map only its middle is known.
+        let middle = |(latitude, longitude): (f64, f64)| face.at((latitude + 0.5, longitude + 1.0));
+        let boxes: Vec<_> = squares
+            .iter()
+            .flat_map(|all| all.iter())
+            .map(|(corner, confirmed)| (middle(*corner), *confirmed))
+            .collect();
+        let new = heard.iter().filter(|h| h.new_grid);
+        let frames: Vec<_> = new.filter_map(|h| corner(&h.grid)).map(middle).collect();
+        let home = home.map(|h| face.at(h));
+        let flat = face.is_flat();
+        let paint = move |b: &mut Brush| {
+            scene.ground(b);
+            scene.sky(b);
+            let pixel = 1.0 / b.scale;
+            let strong = hue().text_strong;
+            // On the whole world a square would be too small to see, so it never gets smaller than this.
+            let (w, h) = match flat {
+                true => ((SMALLEST * pixel).max(2.0), (SMALLEST * pixel).max(1.0)),
+                false => (SMALLEST * pixel, SMALLEST * pixel),
+            };
+            for (middle, confirmed) in &boxes {
+                let color = rgb(if *confirmed { GREEN } else { AMBER });
+                b.rect(middle.0 - w / 2.0, middle.1 - h / 2.0, w, h, color);
+            }
+            for (x, y) in &frames {
+                let (w, h) = (w + 6.0 * pixel, h + 6.0 * pixel);
+                let (left, top) = (x - w / 2.0, y - h / 2.0);
+                let frame = [(0.0, 0.0), (w, 0.0), (w, h), (0.0, h), (0.0, 0.0)];
+                let frame = frame.map(|(right, down)| (left + right, top + down));
+                b.shape(&frame, Some(2.0), rgb(strong));
+            }
+            let color = |h: &Placed| match h.why {
+                Why::ForMe => hue().accent,
+                Why::Needed => hue().rare,
+                Why::Calls => strong,
+                Why::Talks => hue().text_dim,
+            };
+            let is_chosen = |h: &Placed| chosen.as_deref() == Some(h.call.as_str());
+            // The lines lie below every dot, the chosen station above all.
+            for (h, line) in heard.iter().zip(&lines) {
+                let Some(line) = line.as_ref().filter(|_| !needed) else {
+                    continue;
+                };
+                let width = if is_chosen(h) { 2.5 } else { 1.0 };
+                b.lines(line, width, rgb(color(h)));
+            }
+            let shown = heard.iter().zip(&spots);
+            let shown = shown.filter(|(h, _)| !needed || h.new_grid || is_chosen(h));
+            let mut shown: Vec<_> = shown.collect();
+            // The chosen one first, so that its name is the one that stays where many are close together.
+            shown.sort_by_key(|(h, _)| !is_chosen(h));
+            let mut named: Vec<(f32, f32)> = Vec::new();
+            for (h, at) in shown.iter().rev() {
+                b.circle(**at, 5.0 * pixel, None, rgb(theme().sea));
+                b.circle(**at, 4.0 * pixel, None, rgb(color(h)));
+            }
+            for (h, at) in shown {
+                if is_chosen(h) {
+                    b.circle(*at, 8.0 * pixel, Some(2.0), rgb(strong));
+                }
+                let near = |n: &(f32, f32)| {
+                    (n.0 - at.0).abs() < NAME.0 * pixel && (n.1 - at.1).abs() < NAME.1 * pixel
+                };
+                if named.len() < NAMED && !named.iter().any(near) {
+                    named.push(*at);
+                    let size = if is_chosen(h) { 14.0 } else { 11.0 };
+                    let at = (at.0 + 9.0 * pixel, at.1 + 4.0 * pixel);
+                    b.text(
+                        &h.call,
+                        at,
+                        size,
+                        TextAlign::Left,
+                        color(h),
+                        Some(theme().sea),
+                    );
+                }
+            }
+            if let Some(home) = home {
+                b.circle(home, 4.0 * pixel, None, rgb(strong));
+            }
+        };
+        let usual = match face.is_flat() {
+            true => ((home.map_or(190.0, |h| h.0), 78.0), 340.0),
+            false => {
+                let (x, y, w, h) = face.whole();
+                ((x + w / 2.0, y + h / 2.0), w)
+            }
+        };
+        self.globe_view(usual, marks, Self::choose_on_digital_map, paint, cx)
+    }
+
+    /// Chooses the station of a mark of the map, as a press on it does.
+    pub fn choose_on_digital_map(&mut self, mark: usize) {
+        if let Some(id) = self.digital.map.on_map.get(mark).copied() {
+            self.choose_station(id);
+        }
+    }
+
+    /// The map with its head, as a part of the Digital screen.
+    pub fn digital_map_part(&mut self, cx: &mut Context<Self>) -> Div {
+        let shows = self.option(SHOWS);
+        let choices = SHOWS_CHOICES.iter().map(|c| {
+            small_chip(format!("map shows {c}"), *c, shows == *c)
+                .on_click(Self::act(cx, move |s| s.set_option(SHOWS, c)))
+        });
+        let choices: Vec<_> = choices.collect();
+        let flat = self.face().is_flat();
+        let turn = small_chip("turn map", if flat { "Flat" } else { "Around me" }, false)
+            .named("Map view")
+            .on_click(Self::act(cx, |s| {
+                s.turn_map();
+                s.center_globe();
+            }));
+        let head = row()
+            .flex_none()
+            .flex_wrap()
+            .gap(px(tight(6.0)))
+            .child(heading("Map").mr(px(tight(6.0))))
+            .children(choices)
+            .children(self.info(SHOWS, cx))
+            .child(div().flex_1())
+            .child(turn);
+        let map = column()
+            .relative()
+            .flex_1()
+            .min_h_0()
+            .overflow_hidden()
+            .child(self.digital_globe(cx))
+            .child(crate::tablet::rounded_off(tight(12.0), None));
+        card()
+            .flex_1()
+            .min_w_0()
+            .min_h_0()
+            .child(head)
+            .child(map)
+            .child(dim(raw(self.digital_map_words())).flex_none().truncate())
+    }
+
+    /// For other programs.
+    pub fn digital_map_state(&self) -> Value {
+        let heard = self.heard_on_map();
+        let stations: Vec<_> = heard
+            .iter()
+            .map(|h| {
+                json!({
+                    "callsign": h.call, "grid": h.grid, "latitude": h.place.0, "longitude": h.place.1,
+                    "why": h.why.label(), "new_grid": h.new_grid,
+                })
+            })
+            .collect();
+        let (worked, confirmed, new) = self.squares_count();
+        let parts: serde_json::Map<_, _> = PARTS
+            .iter()
+            .map(|p| (p.1.to_string(), json!(self.is_on(p.0))))
+            .collect();
+        json!({
+            "view": self.digital_view().map(View::label),
+            "parts": parts,
+            "all_messages": self.digital.all_messages,
+            "map_shows": self.option(SHOWS),
+            "stations": stations,
+            "grids": { "worked": worked, "confirmed": confirmed, "new_on_the_air": new },
+            "words": self.digital_map_words(),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_square_begins_at_its_south_west_corner() {
+        let (latitude, longitude) = corner("JO62qm").expect("a grid");
+        assert!((latitude - 52.0).abs() < 1e-9 && (longitude - 12.0).abs() < 1e-9);
+        assert_eq!(corner("JO"), None);
+    }
+
+    #[test]
+    fn every_view_is_told_apart() {
+        let all: HashSet<_> = View::ALL.iter().map(|v| v.0.parts()).collect();
+        assert_eq!(all.len(), View::ALL.len());
+        assert!(View::ALL.iter().all(|v| !v.0.label().is_empty()));
+    }
+}

@@ -46,6 +46,8 @@ pub enum Part {
     Details,
     /// Receiving and sending through QO-100.
     Talk,
+    /// The map with the contact below it, at the right of the Digital screen.
+    WorldMap,
 }
 
 /// What a border divides.
@@ -75,6 +77,7 @@ impl Part {
             Part::Card => "card",
             Part::Details => "contact details",
             Part::Talk => "talk",
+            Part::WorldMap => "map beside digital",
         }
     }
 }
@@ -143,6 +146,7 @@ impl Station {
             Part::Card => (320.0, 400.0, w - 700.0),
             Part::Details => (sized(230.0, 170.0), sized(330.0, 262.0), h - 260.0),
             Part::Talk => (330.0, 372.0, w - 620.0),
+            Part::WorldMap => (sized(400.0, 340.0), (w - 105.0) * 0.42, (w - 105.0) * 0.62),
         }
     }
 

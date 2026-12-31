@@ -799,6 +799,14 @@ const TOOLS: &[Tool] = &[
             ),
             ("count", "number", "Messages in the list, default 50"),
             (
+                "view",
+                "string",
+                "Which parts the screen shows: Simple, With map, Large map or Like WSJT-X. The parts by themselves are the \
+                 switches Waterfall part of Digital, Stations part of Digital, Contact part of Digital and Map part of Digital, and what \
+                 the map answers is the option Map of Digital shows (Heard now or Still needed), see set. screen in the answer has \
+                 the stations of the map with their places and how many grid squares are worked",
+            ),
+            (
                 "needed",
                 "string",
                 "What makes a station needed, with commas between: Country, CQ zone, ITU zone, Continent, Prefix, Grid or \
@@ -1904,7 +1912,8 @@ const CHANGED_CONTACT: &[(&str, &str, &str)] = contact_arguments!(
 );
 
 /// The switches that are off at the start; [`ON`] has the others.
-const OFF: [&str; 130] = [
+const OFF: [&str; 131] = [
+    crate::digital::map::MAP,
     crate::tablet::beside::ANTENNA,
     crate::digital::history::REPORT,
     crate::digital::alarms::OWN,
@@ -2557,6 +2566,9 @@ impl Station {
                 let place = (mode, given.number("frequency_hz")?);
                 if let Some(needed) = given.text("needed")? {
                     self.name_ft8_wanted(&needed)?;
+                }
+                if let Some(view) = given.text("view")? {
+                    self.name_digital_view(&view)?;
                 }
                 if let Some(hz) = given.number("tone_hz")? {
                     self.set_ft8_tone(hz);

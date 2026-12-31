@@ -16,6 +16,7 @@ mod clock;
 mod contact_guide;
 mod countries;
 mod digital;
+mod digital_map;
 mod digital_screen;
 mod everywhere;
 mod far_rotator;
