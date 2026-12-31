@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.104.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.103.0...v0.104.0) (2026-12-31)
+
+
+### Features
+
+* **desktop:** simplify online log setup and service activity ([86bc6ff](https://github.com/perfect-sdr/perfect-sdr/commit/86bc6ff2c18e4d2fed7c6493b76534582b112312))
+* **desktop:** simplify quick entry and the empty logbook ([ce918ca](https://github.com/perfect-sdr/perfect-sdr/commit/ce918ca432c3d02a61659062a9817842791af8c7))
+* **desktop:** simplify the callbook page and trim the logbook menu ([e1a3457](https://github.com/perfect-sdr/perfect-sdr/commit/e1a3457875b0a007ecebcb0c48ca342ff4dee103))
+* **desktop:** simplify the callbook page and trim the logbook menu ([4c738c5](https://github.com/perfect-sdr/perfect-sdr/commit/4c738c547586cf45674c552d88990527975c4ef0))
+* **desktop:** simplify the QSL gallery and highlight the active design ([b8bb66f](https://github.com/perfect-sdr/perfect-sdr/commit/b8bb66fed3ad1fb9a18052410f3484e824af8d0e))
+* **digital:** add a map part and ready views to the Digital screen ([#175](https://github.com/perfect-sdr/perfect-sdr/issues/175)) ([c0a5028](https://github.com/perfect-sdr/perfect-sdr/commit/c0a502856f472efd8585f1032b7d75bbfab386ba))
+* **logbook:** add interactive analytics and shareable radio recaps ([1d74619](https://github.com/perfect-sdr/perfect-sdr/commit/1d74619efd43c9b2c22390bb89b9965cfbe1e3e4))
+
 ## [0.103.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.102.0...v0.103.0) (2026-12-31)
 
 
