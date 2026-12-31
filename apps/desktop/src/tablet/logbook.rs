@@ -51,6 +51,9 @@ impl Station {
             self.tablet.writing = true;
         }
         let writing = self.tablet.writing;
+        if let Some(tab) = self.log_tool().filter(|_| !writing) {
+            return self.log_tool_page(tab, cx);
+        }
         {
             use crate::log_parts::Part;
             match self.logbook_part() {
@@ -1162,7 +1165,8 @@ impl Station {
         let choosing = self.log.choosing || !self.log.chosen.is_empty();
         let tick = |on: bool, picture: &'static str| if on { "check" } else { picture };
         let details = self.is_on(crate::log_table::DETAILS);
-        let mut deeds = vec![
+        let spots = self.is_on(crate::cluster::list::BELOW_LOG);
+        let mut contacts = vec![
             self.log_deed(
                 "plus",
                 if desk() {
@@ -1184,79 +1188,100 @@ impl Station {
             self.log_deed("trash", "Delete", cx, |s, _| s.ask_delete_chosen()),
         ];
         if self.log.can_undo().is_some() {
-            deeds.push(self.log_deed("back", "Undo", cx, |s, _| {
+            contacts.push(self.log_deed("back", "Undo", cx, |s, _| {
                 let result = s.undo_many();
                 s.tell(result);
             }));
         }
-        deeds.extend([
-            self.log_deed(tick(choosing, "check"), "Choose several", cx, |s, _| {
+        contacts.extend([
+            // The tick is there only while several are being chosen.
+            self.log_deed(tick(choosing, "grid"), "Choose several", cx, |s, _| {
                 s.toggle_choosing()
             }),
             self.log_deed("copy", "Change several", cx, |s, _| {
                 s.open_log_tab("Change several")
             }),
+            self.log_deed("copy", "Paste contacts", cx, |s, cx| s.paste_contacts(cx)),
+            self.log_deed("own", "Selected contact in Google Earth", cx, |s, _| {
+                s.show_in_map_program()
+            }),
         ]);
-        // What needs an account is only there once one is set up.
-        if self.has_online_log() {
-            deeds.extend([
-                self.log_deed("cloud", "Send online", cx, |s, _| s.send_chosen()),
-                self.log_deed("down", "Fetch confirmations", cx, |s, _| {
-                    s.fetch_everywhere()
-                }),
-            ]);
-        }
-        deeds.extend([
+        let call = self.contacts.get(self.contact).map(|c| c.call.clone());
+        contacts.extend(call.map(|c| {
+            let words = format!("Add {c} as a station for satellites");
+            self.log_deed("sat", words, cx, |s, _| s.add_station_of_contact())
+        }));
+        let list = vec![
             self.log_deed("log", "View", cx, |s, _| {
                 s.tablet.sheet = Some(Sheet::LogView)
             }),
             self.log_deed("stack", "Columns", cx, |s, _| {
                 s.tablet.sheet = Some(Sheet::LogLayout)
             }),
-            self.log_deed(tick(details, "stack"), "Details", cx, |s, _| {
+            self.log_deed(tick(details, "side"), "Details", cx, |s, _| {
                 s.toggle(crate::log_table::DETAILS)
             }),
-            self.log_deed("dsp", "New contacts", cx, |s, _| {
-                s.open_log_tab("New contacts")
+            self.log_deed("map", "Map of the contacts", cx, |s, _| {
+                s.tablet.contact_map = true
             }),
+            self.log_deed(tick(spots, "tag"), "DX spots below", cx, |s, _| {
+                s.toggle(crate::cluster::list::BELOW_LOG)
+            }),
+        ];
+        let mut send = Vec::new();
+        // What needs an account is only there once one is set up.
+        if self.has_online_log() {
+            send.extend([
+                self.log_deed("cloud", "Send online", cx, |s, _| s.send_chosen()),
+                self.log_deed("down", "Fetch confirmations", cx, |s, _| {
+                    s.fetch_everywhere()
+                }),
+            ]);
+        }
+        send.extend([
+            self.log_deed("qsl", "Cards and labels", cx, |s, _| {
+                s.open_log_tab("Cards and labels")
+            }),
+            self.log_deed("cloud", sync, cx, |s, _| s.press_sync()),
+        ]);
+        let book = vec![
             self.log_deed("in", "Import a logbook", cx, |s, _| {
                 s.file_wish = Some(FileWish::Import)
             }),
             self.log_deed("out", export, cx, |s, _| {
                 s.file_wish = Some(FileWish::Export)
             }),
-            self.log_deed("copy", "Paste contacts", cx, |s, cx| s.paste_contacts(cx)),
-            self.log_deed("qsl", "Cards and labels", cx, |s, _| {
-                s.open_log_tab("Cards and labels")
+            self.log_deed("out", "Export for Google Earth (KML)", cx, |s, _| {
+                s.save_files(crate::log_tools::Form::Kml)
             }),
-            self.log_deed("cloud", sync, cx, |s, _| s.press_sync()),
             self.log_deed("data", "Back up the logbook", cx, |s, _| s.save_backup()),
+            self.log_deed("dsp", "New contacts", cx, |s, _| {
+                s.open_log_tab("New contacts")
+            }),
             self.log_deed("log", "Several logbooks", cx, |s, _| {
                 s.open_log_tab("Logbooks")
             }),
             self.log_deed("net", "Contacts from other programs", cx, |s, _| {
                 s.open_log_tab("Other programs")
             }),
-            self.log_deed("map", "Map of the contacts", cx, |s, _| {
-                s.tablet.contact_map = true
-            }),
-            self.log_deed("tag", "DX spots below", cx, |s, _| {
-                s.toggle(crate::cluster::list::BELOW_LOG)
-            }),
-            self.log_deed("own", "Selected contact in Google Earth", cx, |s, _| {
-                s.show_in_map_program()
-            }),
-            self.log_deed("out", "Export for Google Earth (KML)", cx, |s, _| {
-                s.save_files(crate::log_tools::Form::Kml)
-            }),
-        ]);
-        let call = self.contacts.get(self.contact).map(|c| c.call.clone());
-        let station = call.map(|c| {
-            let words = format!("Add {c} as a station for satellites");
-            self.log_deed("sat", words, cx, |s, _| s.add_station_of_contact())
-        });
+        ];
+        // Each group under its name. A computer has room for two groups beside each other.
+        let group = |name: &'static str, deeds: Vec<Stateful<Div>>| {
+            let name = dim(name).text_size(px(small())).pt(px(tight(6.0)));
+            column().flex_1().min_w_0().child(name).children(deeds)
+        };
+        let (contacts, list) = (group("Contacts", contacts), group("List", list));
+        let (send, book) = (group("Send and print", send), group("Logbook", book));
+        let groups = match desk() {
+            true => row()
+                .items_start()
+                .gap(px(18.0))
+                .child(column().flex_1().min_w_0().child(contacts).child(send))
+                .child(column().flex_1().min_w_0().child(list).child(book)),
+            false => column().child(contacts).child(list).child(send).child(book),
+        };
         column()
-            .child(column().children(deeds).children(station))
+            .child(groups)
             .child(dim(count).text_size(px(small())))
     }
 

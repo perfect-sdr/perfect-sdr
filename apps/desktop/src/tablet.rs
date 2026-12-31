@@ -32,6 +32,7 @@ mod languages;
 mod listen;
 mod log_files;
 mod log_places;
+mod log_tool;
 mod logbook;
 mod online;
 mod own_awards;
@@ -1345,7 +1346,7 @@ impl Station {
             Sheet::LogMore => (Stands::BelowRight("log more"), 330.0, self.log_sheet(cx)),
             Sheet::LogTools => (
                 Stands::BelowRight("log tools"),
-                330.0,
+                if desk() { 620.0 } else { 330.0 },
                 self.log_tools_sheet(cx),
             ),
             Sheet::LogView => (

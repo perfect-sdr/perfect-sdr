@@ -805,7 +805,8 @@ portrait (1080 × 1350) or square (1080 × 1080) in Perfect SDR under Pictures. 
 The picture is made locally. Your callsign (when the list has one station callsign) and approximate routes (Topographic)
 are optional. Other operators' names and callsigns stay out of the picture.
 
-**Logbook tools** in Statistics opens the rest:
+**Logbook tools** in Statistics opens the rest. **Tools** above the contacts has the same parts by name, grouped as
+Contacts, Send and print, List and Logbook; each opens as a page with the way back to the logbook above it.
 
 - **Statistics** of the contacts in the list, by band, mode, country, year and hour.
 - **All fields** of ADIF 3.1.6 for each contact, and fields of your own.

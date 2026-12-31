@@ -443,13 +443,20 @@ fn the_files_show_export_import_or_backup(cx: &mut TestAppContext) {
         let mut app = started(cx, device);
         app.fill();
         let open = |app: &mut Running| app.look(|s| (s.log.tab, s.log.backup));
-        // A part that is asked for by its name comes alone, and the window by its own name has all parts.
+        // A part that is asked for by its name comes alone: as a page of the logbook, and on the phone as the window
+        // without the other parts. The window by its own name has all parts.
+        let phone = device == Device::Iphone;
         app.look(|s| s.open_log_tab("Files"));
         assert_eq!(open(&mut app), (FILES, false), "{device:?}");
-        assert!(app.look(|s| s.log.alone));
+        assert_eq!(app.look(|s| s.log.alone), phone);
         app.look(|s| s.open_log_tab("Import"));
         assert_eq!(open(&mut app), (IMPORT, false), "{device:?}");
-        assert_eq!(app.look(|s| s.dialog), Some(Dialog::Log));
+        let window = phone.then_some(Dialog::Log);
+        assert_eq!(app.look(|s| s.dialog), window, "{device:?}");
+        if !phone {
+            let part = app.look(|s| s.logbook_part());
+            assert_eq!(part, crate::log_parts::Part::Files);
+        }
         app.call("show", json!({"window": "logbook tools"}));
         assert!(!app.look(|s| s.log.alone));
         app.look(|s| s.open_log_tab("Files"));
@@ -492,6 +499,63 @@ fn everything_under_more_is_a_page(cx: &mut TestAppContext) {
     let mut app = started(cx, Device::Iphone);
     app.look(|s| s.choose_log_part(Part::Files));
     assert_eq!(app.look(|s| s.dialog), Some(Dialog::Log));
+}
+
+/// What the menus of the logbook open by its name is a page too, never a window in the middle of the contacts.
+#[gpui::test]
+fn every_tool_is_a_page(cx: &mut TestAppContext) {
+    use crate::log_parts::Part;
+    use crate::log_tools::{FILES, IMPORT};
+    for device in [Device::Computer, Device::Ipad, Device::IpadUpright] {
+        let mut app = started(cx, device);
+        app.fill();
+        for (tab, name) in TABS.into_iter().enumerate() {
+            app.look(|s| s.open_log_tab(name));
+            app.wait(0.1);
+            let (part, tool, dialog) = app.look(|s| (s.logbook_part(), s.log_tool(), s.dialog));
+            assert_eq!(dialog, None, "{device:?} {name}");
+            match tab {
+                0 => assert_eq!((part, tool), (Part::Statistics, None), "{device:?}"),
+                FILES | IMPORT => assert_eq!((part, tool), (Part::Files, None), "{device:?}"),
+                _ => assert_eq!(
+                    (part, tool),
+                    (Part::Contacts, Some(tab)),
+                    "{device:?} {name}"
+                ),
+            }
+            app.press(47, move |s| s.open_log_tab(name));
+        }
+        // The way back, a page under More and another screen each close it.
+        app.look(|s| s.open_log_tab("Change several"));
+        app.look(|s| s.choose_log_part(Part::Contacts));
+        assert_eq!(app.look(|s| s.log_tool()), None);
+        app.look(|s| s.open_log_tab("Logbooks"));
+        app.look(|s| s.choose_log_part(Part::Callbook));
+        assert_eq!(
+            app.look(|s| (s.log_tool(), s.logbook_part())),
+            (None, Part::Callbook)
+        );
+        app.look(|s| s.open_log_tab("Cards and labels"));
+        app.call("show", json!({"screen": "Receive"}));
+        assert_eq!(app.look(|s| s.log_tool()), None);
+        // What was chosen in the list is still chosen on the page.
+        app.call("log_contact", json!({"call": "Q1ABC"}));
+        app.call("show", json!({"screen": "Logbook"}));
+        let id = app.look(|s| s.contacts[0].id.clone());
+        app.look(|s| {
+            s.log.chosen.clear();
+            s.log.chosen.insert(id.clone());
+            s.open_log_tab("Change several");
+        });
+        assert_eq!(app.look(|s| s.log.chosen.len()), 1);
+    }
+    // The phone keeps its window.
+    let mut app = started(cx, Device::Iphone);
+    app.look(|s| s.open_log_tab("Change several"));
+    assert_eq!(
+        app.look(|s| (s.dialog, s.log.alone)),
+        (Some(Dialog::Log), true)
+    );
 }
 
 /// People move their whole log this way, and some did not get everything back from other programs.

@@ -57,7 +57,18 @@ impl Station {
         });
         // A part that was asked for by its name stands alone.
         let tabs = (!self.log.alone).then(|| buttons(tabs.collect::<Vec<_>>()));
-        let content = match tab {
+        let content = self.log_tool_parts(tab, cx);
+        column()
+            .px(px(14.0))
+            .py(px(12.0))
+            .gap(px(16.0))
+            .children(tabs)
+            .children(content)
+    }
+
+    /// What one part of the tools has, each thing with its heading. The window and the page of the logbook show them.
+    pub(crate) fn log_tool_parts(&self, tab: usize, cx: &mut Context<Self>) -> Vec<Div> {
+        match tab {
             0 => self.stats_part(cx),
             1 => self.fields_part(1, cx),
             2 => self.many_part(cx),
@@ -69,13 +80,7 @@ impl Station {
             10 => self.books_part(cx),
             11 => self.cards_part(cx),
             _ => self.programs_part(cx),
-        };
-        column()
-            .px(px(14.0))
-            .py(px(12.0))
-            .gap(px(16.0))
-            .children(tabs)
-            .children(content)
+        }
     }
 
     /// A choice as buttons below its name.

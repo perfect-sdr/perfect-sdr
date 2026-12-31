@@ -53,6 +53,9 @@ pub enum Part {
 pub const STATISTICS: &str = "Logbook statistics";
 pub const FILES: &str = "Logbook files";
 
+/// The name under which one part of the logbook tools is open as a page. Its subject says which part.
+pub const TOOL: &str = "Logbook tool";
+
 impl Part {
     /// The parts the phone has as tabs.
     pub const ALL: [Part; 3] = [Part::Contacts, Part::Online, Part::Callbook];
@@ -130,6 +133,7 @@ impl Station {
         ] {
             self.set_up(page, part == of);
         }
+        self.set_up(TOOL, false);
         match part {
             // They begin as their windows do.
             Part::Statistics => {
@@ -144,6 +148,36 @@ impl Station {
             }
             _ => {}
         }
+    }
+
+    /// Shows one part of the logbook tools as a page in place of the contacts, as everything under More is shown.
+    pub fn show_log_tool(&mut self, tab: usize) {
+        use crate::log_tools::{FILES as FILES_TAB, IMPORT, TABS};
+        match tab {
+            0 => return self.choose_log_part(Part::Statistics),
+            FILES_TAB | IMPORT => {
+                self.log.tab = tab;
+                self.log.backup = false;
+                return self.choose_log_part(Part::Files);
+            }
+            _ => {}
+        }
+        let Some(name) = TABS.get(tab) else { return };
+        self.choose_log_part(Part::Contacts);
+        self.dialog = None;
+        self.tablet.writing = false;
+        self.log.tab = tab;
+        self.set_up_at(TOOL, name);
+        self.scroll_up("logbook tool");
+        self.look_for_printers();
+    }
+
+    /// The part of the logbook tools that is open as a page.
+    pub fn log_tool(&self) -> Option<usize> {
+        let name = self
+            .subject_name(TOOL)
+            .filter(|_| self.is_setting_up(TOOL))?;
+        crate::log_tools::TABS.iter().position(|t| *t == name)
     }
 
     /// What stands beside the list of the callbooks.
