@@ -9,6 +9,13 @@ use crate::scan::{CARE, FROM, GROUP, HEARD, MODE, PRESETS, STEP, TO, WAIT, WHERE
 use crate::screen::mhz;
 use crate::words::prelude::*;
 
+/// What is chosen for the time after a signal was found, each with its name.
+const AFTER: [(&str, &str); 3] = [
+    ("When something is heard", HEARD),
+    ("Wait for an answer", WAIT),
+    ("Speed", CARE),
+];
+
 fn ago(seconds: f64) -> String {
     match seconds {
         s if s < 1.5 => "Now".into(),
@@ -33,10 +40,13 @@ impl Station {
                     .text_color(rgb(color))
                     .children(words),
             )
-            .child(
-                pictured("clear", "trash", "Clear list", false)
-                    .on_click(Self::act(cx, |s| s.scan.found.clear())),
-            );
+            // Nothing to clear while nothing was found.
+            .when(!self.scan.found.is_empty(), |d| {
+                d.child(
+                    pictured("clear", "trash", "Clear list", false)
+                        .on_click(Self::act(cx, |s| s.scan.found.clear())),
+                )
+            });
         let upright = self.is_upright();
         let above = match self.scans_memories() {
             // There is no band to show, but the radio on each of the frequencies.
@@ -122,24 +132,34 @@ impl Station {
                     .child(dim(format!("{value} {MORE}")));
                 self.sheet_button(name, Sheet::ScanMode, line, cx)
             };
-        let mut parts: Vec<AnyElement> = Vec::new();
+        // What is gone through, and right below it the button that begins.
+        let mut what: Vec<AnyElement> = Vec::new();
         if memories {
-            parts.push(above("Group").into_any_element());
-            parts.push(self.option_chips(GROUP, cx).into_any_element());
+            what.push(above("Group").into_any_element());
+            what.push(self.option_chips(GROUP, cx).into_any_element());
         } else {
-            parts.push(columns(3, presets.collect::<Vec<_>>()).into_any_element());
+            what.push(columns(3, presets.collect::<Vec<_>>()).into_any_element());
             let edges = [
                 self.named_field("From, MHz", FROM, "", cx),
                 self.named_field("To, MHz", TO, "", cx),
             ];
-            parts.push(columns(2, edges).into_any_element());
+            what.push(columns(2, edges).into_any_element());
             let step = format!("{}, {}", self.option(STEP), self.option(MODE));
-            parts.push(choice("Step and mode", step, STEP, cx).into_any_element());
+            what.push(choice("Step and mode", step, STEP, cx).into_any_element());
         }
-        let wait = format!("{}, {}", self.option(WAIT), self.option(CARE));
-        parts.push(choice("When heard", self.option(HEARD).into(), HEARD, cx).into_any_element());
-        parts.push(choice("Wait, speed", wait, WAIT, cx).into_any_element());
-        parts.push(
+        // How it goes on after a signal. Each choice is open, so that nothing hides behind another window.
+        let name = |name: &'static str, key: &'static str, cx: &mut Context<Self>| {
+            self.label(name, key, cx)
+                .pt(px(tight(4.0)))
+                .text_size(px(small()))
+                .text_color(rgb(hue().text_dim))
+        };
+        let mut how: Vec<AnyElement> = Vec::new();
+        for (label, key) in AFTER {
+            how.push(name(label, key, cx).into_any_element());
+            how.push(self.option_chips(key, cx).into_any_element());
+        }
+        how.push(
             self.slide_row(
                 "Threshold",
                 Slider::Threshold,
@@ -157,30 +177,42 @@ impl Station {
                 .h(px(tight(44.0)))
                 .on_click(Self::act(cx, Self::scan_on)),
         ];
-        let list = column()
-            .id("scan controls")
-            .pr(px(tight(10.0)))
-            .flex_1()
-            .min_h_0()
-            .gap(px(tight(9.0)))
-            .overflow_y_scroll()
-            .children(parts);
-        card()
+        let start = chip("scan", if scanning { "Stop" } else { "Start" }, scanning)
+            .flex_none()
+            .h(px(tight(56.0)))
+            .rounded(px(tight(12.0)))
+            .text_size(px(letters(18.0)))
+            .font_weight(BOLD)
+            .on_click(Self::act(cx, Self::toggle_scan));
+        // A computer has them only while there is something to skip.
+        let deeds = (scanning || !desk()).then(|| columns(2, deeds));
+        let list = |parts: Vec<AnyElement>| {
+            column()
+                .id("scan controls")
+                .pr(px(tight(10.0)))
+                .flex_1()
+                .min_h_0()
+                .gap(px(tight(9.0)))
+                .overflow_y_scroll()
+                .children(parts)
+        };
+        let card = card()
             .flex_none()
             .min_h_0()
             .gap(px(tight(9.0)))
-            .child(self.option_segments(WHERE, cx))
-            .child(self.scrolls("scan controls", list, cx))
-            // A computer has them only while there is something to skip.
-            .when(scanning || !desk(), |d| d.child(columns(2, deeds)))
-            .child(
-                chip("scan", if scanning { "Stop" } else { "Start" }, scanning)
-                    .h(px(tight(56.0)))
-                    .rounded(px(tight(12.0)))
-                    .text_size(px(letters(18.0)))
-                    .font_weight(BOLD)
-                    .on_click(Self::act(cx, Self::toggle_scan)),
-            )
+            .child(self.option_segments(WHERE, cx));
+        // An upright tablet has little height for the card: there everything scrolls above the buttons.
+        if self.is_upright() {
+            what.extend(how);
+            return card
+                .child(self.scrolls("scan controls", list(what), cx))
+                .children(deeds)
+                .child(start);
+        }
+        card.child(column().flex_none().gap(px(tight(9.0))).children(what))
+            .child(start)
+            .children(deeds)
+            .child(self.scrolls("scan controls", list(how), cx))
     }
 
     fn found_card(&self, cx: &mut Context<Self>) -> Div {
@@ -284,17 +316,24 @@ impl Station {
             })
             .collect();
         let empty = rows.is_empty();
+        // Until the first signal the band has the room, and one line says what will be here.
+        if empty {
+            let text = "Signals are listed here as soon as they are found.";
+            return card()
+                .flex_none()
+                .flex_row()
+                .items_center()
+                .gap(px(tight(10.0)))
+                .child(icon("log", wide(18.0), hue().text_dim))
+                .child(dim(text));
+        }
         let list = column()
             .id("found rows")
             .pr(px(tight(8.0)))
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()
-            .children(rows)
-            .when(empty, |d| {
-                let text = "Signals are listed here as soon as they are found.";
-                d.child(dim(text).px(px(tight(10.0))).py(px(tight(8.0))))
-            });
+            .children(rows);
         card()
             .flex_1()
             .min_h_0()
@@ -309,7 +348,7 @@ impl Station {
             .child(self.scrolls("found rows", list, cx))
     }
 
-    /// Everything about how the band is gone through.
+    /// In which steps the band is gone through, and how the signals are heard.
     pub(super) fn scan_sheet(&self, cx: &mut Context<Self>) -> Div {
         let name = |name: &'static str, key: &'static str, cx: &mut Context<Self>| {
             self.label(name, key, cx)
@@ -317,18 +356,8 @@ impl Station {
                 .text_size(px(small()))
                 .text_color(rgb(hue().text_dim))
         };
-        let mut sheet = column().child(self.sheet_head("How to scan", cx));
-        let band = [("Step", STEP), ("Mode", MODE)];
-        let always = [
-            ("When something is heard", HEARD),
-            ("Wait for an answer", WAIT),
-            ("Speed", CARE),
-        ];
-        let shown = band
-            .into_iter()
-            .filter(|_| !self.scans_memories())
-            .chain(always);
-        for (label, key) in shown {
+        let mut sheet = column().child(self.sheet_head("Step and mode", cx));
+        for (label, key) in [("Step", STEP), ("Mode", MODE)] {
             sheet = sheet
                 .child(name(label, key, cx))
                 .child(self.option_chips(key, cx));
