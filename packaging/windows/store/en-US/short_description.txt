@@ -1,0 +1,1 @@
+Radio receiver for ham radio: waterfall, satellites, FT8, SSTV and a logbook. Works with RTL-SDR, Airspy, HackRF and SDRplay.

@@ -78,6 +78,19 @@ def ios():
     (folder / "Contents.json").write_text(json.dumps({"images": images} | information, indent=2) + "\n")
 
 
+def store(pick):
+    """The logos of the package for the Microsoft Store, see packaging/windows. Windows picks by scale and by size."""
+    folder = OUT / "windows" / "store"
+    folder.mkdir(parents=True, exist_ok=True)
+    for name, side in (("StoreLogo", 50), ("Square44x44Logo", 44), ("Square150x150Logo", 150)):
+        for scale in (100, 200, 400):
+            pick(side * scale // 100).save(folder / f"{name}.scale-{scale}.png")
+    # Without "unplated" the taskbar puts the icon on a colored square.
+    for n in (16, 24, 32, 48, 256):
+        for form in ("", "_altform-unplated"):
+            pick(n).save(folder / f"Square44x44Logo.targetsize-{n}{form}.png")
+
+
 def main():
     big, small, mac, macs = svg(), svg(True), svg(margin=100), svg(True, 100)
     for d in ("linux", "windows", "macos"):
@@ -92,6 +105,7 @@ def main():
     icns = [pick(n, mac, macs) for n in (1024, 512, 256, 128, 64, 32, 16)]
     icns[0].save(OUT / "macos" / "perfect-sdr.icns", append_images=icns[1:])
     icns[0].save(OUT / "macos" / "1024.png")
+    store(lambda n: pick(n, big, small))
     ios()
 
 

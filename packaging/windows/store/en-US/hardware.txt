@@ -1,0 +1,1 @@
+A radio receiver on USB or in the network, for example an RTL-SDR stick. The sample signals work without one.
