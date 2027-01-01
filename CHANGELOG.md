@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.109.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.108.0...v0.109.0) (2027-01-01)
+
+
+### Features
+
+* **desktop:** begin the rotator screen with connecting the rotator ([279bd9e](https://github.com/perfect-sdr/perfect-sdr/commit/279bd9e4655e708b53cfd51f2f1dd37a3ef508b4))
+* **desktop:** begin the rotator screen with connecting the rotator ([8711edb](https://github.com/perfect-sdr/perfect-sdr/commit/8711edb8110e50e172fd23d6ab04c16489f2f9d5))
+* **desktop:** connect and set up a transceiver from its card ([e0b972e](https://github.com/perfect-sdr/perfect-sdr/commit/e0b972e7ec519996f67ad4129bd3d877250627ef))
+* **desktop:** connect and set up a transceiver from its card ([19a6619](https://github.com/perfect-sdr/perfect-sdr/commit/19a66198bb40f962480e28dc3af107cd769d9f5b))
+* **desktop:** give keys and control their own group in the settings ([5c09fd9](https://github.com/perfect-sdr/perfect-sdr/commit/5c09fd9a03bd3b7b6f8bce294b53f5b7b3b2589c))
+* **desktop:** give keys and control their own group in the settings ([f7256c7](https://github.com/perfect-sdr/perfect-sdr/commit/f7256c79b73a0a4aa7930c2e36e0d3ab245bdf93))
+* **desktop:** put Start beside the scan range and open the scan choices ([85f8427](https://github.com/perfect-sdr/perfect-sdr/commit/85f8427837acc7b90fbe2d746e5283abaf42fb5b))
+* **desktop:** put Start beside the scan range and open the scan choices ([5055bd3](https://github.com/perfect-sdr/perfect-sdr/commit/5055bd328e4fe008dc0ba95afe6332362d5d2ab3))
+* **digital:** save own views by name and open the map in its own window ([ab7cf3f](https://github.com/perfect-sdr/perfect-sdr/commit/ab7cf3f2ffad58249b6e4d01d8be598304e9fae2))
+* **digital:** save own views by name and open the map in its own window ([cd7cad5](https://github.com/perfect-sdr/perfect-sdr/commit/cd7cad5bc5f65ad3014322446cd43ef0f055562b))
+* **logbook:** group the Tools menu and open its parts as pages ([e6123c5](https://github.com/perfect-sdr/perfect-sdr/commit/e6123c5981b36f9b3ff11933a8edb506504a1340))
+* **logbook:** group the Tools menu and open its parts as pages ([b838854](https://github.com/perfect-sdr/perfect-sdr/commit/b8388543a712954b36bb812a76af0473f7e3da09))
+
+
+### Bug Fixes
+
+* **digital:** never end a contact before it began around midnight ([4ed7083](https://github.com/perfect-sdr/perfect-sdr/commit/4ed7083b8c07a3bd206b22f02282a3eac5d0a7ce))
+* **digital:** never end a contact before it began around midnight ([087fe2b](https://github.com/perfect-sdr/perfect-sdr/commit/087fe2b33f896ac03cf25e03100acda26030c6f8))
+
 ## [0.108.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.107.0...v0.108.0) (2026-12-31)
 
 
