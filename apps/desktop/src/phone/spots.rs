@@ -28,7 +28,12 @@ impl Station {
         let options = chip_icon("spot options", "dsp", false)
             .named("Sources and filters")
             .on_click(Self::act(cx, |s| s.open_page(Page::SpotOptions)));
-        let title = self.small_title("DX spots", Some(options), cx);
+        let alarms = chip_icon("spot alarm settings", "sound", false)
+            .named("Alarms")
+            .on_click(Self::act(cx, |s| {
+                s.open_settings(crate::cluster::ways::PAGE)
+            }));
+        let title = self.air_title([alarms, options], cx);
         if self.is_new_to_spots() {
             let content = self.first_look_lines(cx);
             return self.rolls("spots", title, content, cx);

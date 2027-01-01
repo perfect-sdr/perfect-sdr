@@ -76,8 +76,9 @@ impl Station {
         self.phone.back = vec![Page::Tools];
     }
 
+    /// What else there is for listening: it is one step away from Listen, so that the page itself stays calm.
     pub fn tools_page(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let title = self.large_title("Tools", [], cx);
+        let title = self.small_title("More for listening", None, cx);
         let tool = |picture, name: &'static str, about: &'static str| {
             entry(name)
                 .child(icon(picture, 23.0, hue().text))
@@ -91,56 +92,53 @@ impl Station {
                     .into_any_element()
             })
         };
-        let mut content = vec![caption("Receive").into_any_element()];
-        content.extend(
-            [
-                (Screen::Scan, "wf", "Scan", "Find signals in a band"),
-                (Screen::Spots, "tag", "DX spots", "Who is on the air where"),
-                (
-                    Screen::Sstv,
-                    "sstv",
-                    "SSTV pictures",
-                    "Pictures sent by radio",
-                ),
-                (
-                    Screen::Digital,
-                    "data",
-                    "Digital modes",
-                    "FT8, PSK31, RTTY, Morse and APRS",
-                ),
-                (
-                    Screen::Weather,
-                    "weather",
-                    "Weather",
-                    "Pictures from weather satellites",
-                ),
-                (Screen::Rotator, "dish", "Antenna", "Turns the antenna"),
-                (
-                    Screen::Handhelds,
-                    "handheld",
-                    "Handhelds",
-                    "What is in your handheld radios",
-                ),
-                (
-                    Screen::Propagation,
-                    "map",
-                    "Propagation",
-                    "Which bands are open now",
-                ),
-            ]
-            .into_iter()
-            .filter_map(|(to, picture, name, about)| screen(to, picture, name, about, cx)),
-        );
-        content.push(
-            tool("hist", "Rewind", "Hear again what was just received")
-                .on_click(Self::act(cx, |s| {
+        let sheet = |picture, name, about, sheet: Sheet, cx: &mut Context<Self>| {
+            tool(picture, name, about)
+                .on_click(Self::act(cx, move |s| {
                     if s.has_receiver() {
                         s.show(Screen::Receive);
-                        s.open_sheet(Sheet::Rewind);
+                        s.open_sheet(sheet);
                     }
                 }))
-                .into_any_element(),
-        );
+                .into_any_element()
+        };
+        let mut content = vec![sheet(
+            "star",
+            "Memories",
+            "Saved frequencies, bands, where you were before",
+            Sheet::Saved,
+            cx,
+        )];
+        content.extend(screen(
+            Screen::Scan,
+            "wf",
+            "Scan",
+            "Find signals in a band",
+            cx,
+        ));
+        content.push(sheet(
+            "hist",
+            "Rewind",
+            "Hear again what was just received",
+            Sheet::Rewind,
+            cx,
+        ));
+        content.push(sheet(
+            "view",
+            "Spectrum and waterfall",
+            "Span, colors, what is drawn",
+            Sheet::View,
+            cx,
+        ));
+        content.extend(screen(
+            Screen::Rotator,
+            "dish",
+            "Antenna",
+            "Turns the antenna",
+            cx,
+        ));
+        let test = "Nothing goes on the air";
+        content.extend(screen(Screen::Transmit, "tx", "Test transmitter", test, cx));
         content.push(caption("Record").into_any_element());
         if self.has_recordings_module() {
             content.extend([
@@ -153,46 +151,19 @@ impl Station {
             ]);
         }
         content.push(self.switch_line("Record the whole band now", RECORDINGS[1], cx));
-        let log = [
-            (
-                Screen::Cards,
-                "qsl",
-                "QSL cards",
-                "Make, print and mark them",
-            ),
-            (
-                Screen::Awards,
-                "award",
-                "Awards",
-                "Countries, zones, parks, and who is who",
-            ),
-        ];
-        let log = log.map(|(to, picture, name, about)| screen(to, picture, name, about, cx));
-        let mut log = log.into_iter().flatten().peekable();
-        if log.peek().is_some() {
-            content.push(caption("Logbook").into_any_element());
-            content.extend(log);
-        }
-        let about = "Your radio, on the screen";
-        if let Some(rig) = screen(Screen::Rig, "radio", "Transceiver", about, cx) {
-            content.extend([caption("Your radio").into_any_element(), rig]);
-        }
-        let about = "Your radio at home, from anywhere";
-        if let Some(far) = screen(Screen::Stations, "station", "Stations", about, cx) {
-            content.extend([caption("Somewhere else").into_any_element(), far]);
-        }
-        let about = "Nets, contests and reminders";
-        if let Some(plan) = screen(Screen::Calendar, "cal", "Calendar", about, cx) {
-            content.extend([caption("Appointments").into_any_element(), plan]);
-        }
-        let about = "What to say, and when it counts";
-        if let Some(guide) = screen(Screen::Guide, "guide", "Contact guide", about, cx) {
-            content.extend([caption("For beginners").into_any_element(), guide]);
-        }
-        let test = "Nothing goes on the air";
-        if let Some(test) = screen(Screen::Transmit, "tx", "Test transmitter", test, cx) {
-            content.extend([caption("Transmit").into_any_element(), test]);
-        }
+        content.push(caption("Set up").into_any_element());
+        content.extend([
+            self.deed_line("Bands", "", cx, |s| s.open_settings(crate::bands::PAGE)),
+            self.deed_line(crate::waterfall::PAGE, "", cx, |s| {
+                s.open_settings(crate::waterfall::PAGE)
+            }),
+            self.deed_line("Transmit", self.setting_value("Transmit"), cx, |s| {
+                s.open_settings("Transmit")
+            }),
+            self.deed_line("Recording", self.setting_value("Recording"), cx, |s| {
+                s.open_settings("Recording")
+            }),
+        ]);
         if self.modules_left_out() > 0 {
             content.extend([
                 caption("More").into_any_element(),
@@ -261,19 +232,18 @@ impl Station {
                 this.open_search(cx);
                 cx.notify();
             }));
-        let title = self.large_title("Settings", [search], cx);
-        let radios = match self.radios.len() {
-            0 => "None connected".to_string(),
-            n => format!("{n} connected"),
-        };
+        let title = self.small_title("You and the app", Some(search), cx);
         let mut content = Vec::new();
         for (group, lines) in SETTINGS {
-            content.push(caption(group).into_any_element());
-            if group == "Radio" {
-                content.push(self.deed_line("Radios", radios.clone(), cx, |s| {
-                    s.dialog = Some(Dialog::Radios)
-                }));
+            // What belongs to a screen is set up there.
+            let here = |line: &&(&str, &str)| !super::places::ELSEWHERE.contains(&line.1);
+            let lines: Vec<_> = lines.iter().filter(here).collect();
+            if lines.is_empty() {
+                continue;
             }
+            // The sound is the only line of its group that is for the whole app.
+            let group = if group == "Radio" { "Sound" } else { group };
+            content.push(caption(group).into_any_element());
             for (name, page) in lines {
                 let page = *page;
                 content.push(
@@ -297,6 +267,8 @@ impl Station {
                 }
             }
         }
+        let elsewhere = "What belongs to one screen is set up in that screen.";
+        content.push(remark(elsewhere).into_any_element());
         self.rolls("settings", title, content, cx)
     }
 
@@ -326,6 +298,16 @@ impl Station {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_is_set_up_elsewhere_is_a_page_of_the_settings() {
+        for page in crate::phone::places::ELSEWHERE {
+            assert!(
+                SETTINGS.iter().any(|g| g.1.iter().any(|l| l.1 == page)),
+                "{page}"
+            );
+        }
+    }
 
     #[test]
     fn every_page_of_the_settings_is_in_the_list() {
