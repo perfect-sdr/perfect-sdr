@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.112.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.111.0...v0.112.0) (2027-01-01)
+
+
+### Features
+
+* **phone:** let people choose the bar and give every module a page ([73973a1](https://github.com/perfect-sdr/perfect-sdr/commit/73973a1ebd2961f5fc3dd43e203bf816ec0d9c70))
+* **phone:** let people choose the bar and give every module a page ([7440fc8](https://github.com/perfect-sdr/perfect-sdr/commit/7440fc8fa6b9c259d680680c153ddaa32d7421ce))
+
 ## [0.111.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.110.0...v0.111.0) (2027-01-01)
 
 
