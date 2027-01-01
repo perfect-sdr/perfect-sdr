@@ -128,6 +128,20 @@ The `.apk` is an early version for phones and tablets with Android 8 or newer an
 device and allow once that your browser may install apps. It has the layouts of the iPhone and the iPad. The radio has to be in
 the network. Install a newer `.apk` over the old one, your settings stay.
 
+#### Help to test the version for Google Play
+
+Google lets a new app into the Play Store only after 12 people have tested it for 14 days. With an Android phone or tablet
+you can be one of them:
+
+1. Join the group [perfectsdr](https://groups.google.com/g/perfectsdr) with the Google account of your device. Only its members
+   can get the test version.
+2. Open the [test page](https://play.google.com/apps/testing/io.github.perfect_sdr), choose **Become a tester**, and install the
+   app from Google Play. If the page says that the app is not available, Google is still checking the test: try again a day later.
+3. Keep it installed for 14 days or longer.
+
+Remove the `.apk` from GitHub first, because Google Play cannot install over it. What goes wrong or is missing belongs in the
+[issues](https://github.com/perfect-sdr/perfect-sdr/issues).
+
 ### Updates
 
 The app asks GitHub shortly after the start and every six hours whether there is a newer version, and then shows a button at the
