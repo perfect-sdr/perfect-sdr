@@ -173,6 +173,21 @@ impl Station {
             deed("Turn around", "Turn around", cx),
             deed("Park the rotator", "Park", cx),
         ];
+        // What comes first while the rotator is not there: connecting it, or saying where it is.
+        let on = self.is_on(rotor::SWITCH);
+        let there = self.rotators().iter().any(|r| r.chosen && r.connected);
+        let first = (!there).then(|| {
+            let connect = chip("connect rotator here", "Connect", MAIN)
+                .named("Connect the rotator")
+                .on_click(Self::act(cx, |s| s.toggle(rotor::SWITCH)));
+            let set_up = chip("set up rotator here", "Set up", on)
+                .named("Set up the rotator")
+                .on_click(Self::act(cx, |s| s.set_up(rotor::PAGE, true)));
+            match on {
+                true => columns(1, vec![set_up]),
+                false => columns(2, vec![connect, set_up]),
+            }
+        });
         card()
             .flex_none()
             .gap(px(tight(8.0)))
@@ -188,20 +203,30 @@ impl Station {
                     .text_color(rgb(hue().text_strong)),
             )
             .child(dim(self.rotator_words()).whitespace_normal())
-            .child(round(
-                self.azimuth_dial("direction", cx),
-                sized(256.0, 232.0),
-            ))
-            .child(columns(2, turns))
-            .children(
-                raises.then(|| round(self.elevation_dial("elevation", cx), sized(200.0, 180.0))),
+            .children(first)
+            .child(
+                column()
+                    .gap(px(tight(8.0)))
+                    // Nothing turns while no rotator is there, and the dials say so by standing back.
+                    .when(!there, |d| d.opacity(0.45))
+                    .child(round(
+                        self.azimuth_dial("direction", cx),
+                        sized(256.0, 232.0),
+                    ))
+                    .child(columns(2, turns))
+                    .children(
+                        raises.then(|| {
+                            round(self.elevation_dial("elevation", cx), sized(200.0, 180.0))
+                        }),
+                    )
+                    .children(raises.then(|| columns(2, rises)))
+                    .child(columns(2, more)),
             )
-            .children(raises.then(|| columns(2, rises)))
-            .child(columns(2, more))
     }
 
     fn goal_card(&self, cx: &mut Context<Self>) -> Div {
         let words = self.goal_words();
+        let there = self.rotators().iter().any(|r| r.chosen && r.connected);
         card()
             .flex_none()
             .gap(px(tight(8.0)))
@@ -214,7 +239,8 @@ impl Station {
             .child(columns(
                 2,
                 vec![
-                    chip("turn there", "Turn", MAIN)
+                    // The button to press first is Connect while no rotator is there.
+                    chip("turn there", "Turn", there)
                         .on_click(Self::act(cx, Self::turn_antenna_as_typed)),
                     chip("turn to contact", "To the contact", false)
                         .named("Turn to the contact")

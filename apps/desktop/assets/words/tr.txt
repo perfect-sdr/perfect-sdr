@@ -12079,3 +12079,5 @@
 "Contacts that WSJT-X, JTDX and other programs send to this app." = "WSJT-X, JTDX ve başka programların bu uygulamaya gönderdiği görüşmeler."
 "Press Connect, or Set up to choose how the radio is reached: by cable, over the network or through another program." = "Bağlan'a bas ya da telsize nasıl ulaşılacağını seçmek için Kur'a bas: kabloyla, ağ üzerinden ya da başka bir program aracılığıyla."
 "Set up {}" = "{} kur"
+"Connect the rotator" = "Rotoru bağla"
+"Set up the rotator" = "Rotoru kur"
