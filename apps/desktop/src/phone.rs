@@ -160,6 +160,11 @@ pub enum Page {
     RigPart,
     /// The parts of the transceiver beside operating it.
     RigList,
+    /// Where the antenna is turned to by name, and one of its lists.
+    RotatorTurn,
+    RotatorView,
+    /// What of a weather picture is shown.
+    WeatherView,
     /// The transceiver, the stations and the handhelds.
     OtherRadios,
     /// The other bands and the channels of a scan.
@@ -604,6 +609,8 @@ impl Station {
             Page::LogHub => self.log_hub(cx),
             Page::RigPart => self.rig_part_page(cx),
             Page::RigList => self.rig_list_page(cx),
+            Page::RotatorTurn | Page::RotatorView => self.rotator_phone(area, cx),
+            Page::WeatherView => self.weather_view_page(cx),
             Page::OtherRadios => self.other_radios_page(cx),
             Page::Award => self.award_page(cx),
             Page::AwardOptions => self.award_options(cx),
@@ -668,6 +675,7 @@ impl Station {
             _ if small => 0.0,
             (Page::ScanRun, _)
             | (Page::Home, Screen::Scan | Screen::Sstv | Screen::Weather | Screen::Rotator) => 66.0,
+            (Page::RotatorTurn | Page::RotatorView, _) => 66.0,
             (Page::Home, Screen::Ft8) if self.digital.page.before().is_none() => 66.0,
             (Page::Home, Screen::Transmit) if self.phone.morse => 66.0,
             (Page::Home, Screen::Transmit) => 84.0,
@@ -983,6 +991,9 @@ mod tests {
             LogHub,
             RigPart,
             RigList,
+            RotatorTurn,
+            RotatorView,
+            WeatherView,
             OtherRadios,
         ];
         let pages = [

@@ -12139,3 +12139,4 @@
 "Import, export, backup" = "İçe aktar, dışa aktar, yedek"
 "Tools and filters" = "Araçlar ve süzgeçler"
 "General" = "Genel"
+"A place, a callsign, a kept direction" = "Bir yer, bir çağrı işareti, kayıtlı bir yön"
