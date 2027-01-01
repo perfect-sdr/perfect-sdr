@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.113.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.112.0...v0.113.0) (2027-01-01)
+
+
+### Features
+
+* **phone:** calm the weather pictures, the antenna and the awards ([af78c2d](https://github.com/perfect-sdr/perfect-sdr/commit/af78c2da19d5b90ccc8b93375f1fba1941ade52d))
+* **phone:** give the transceiver parts and the new station pages of their own ([6463671](https://github.com/perfect-sdr/perfect-sdr/commit/646367109a9a69512236481cd3e095de2ae8ca93))
+* **phone:** one thing per page in five more modules ([d0d0870](https://github.com/perfect-sdr/perfect-sdr/commit/d0d087028d9d06fb516da85b02523a2699e022da))
+
 ## [0.112.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.111.0...v0.112.0) (2027-01-01)
 
 
