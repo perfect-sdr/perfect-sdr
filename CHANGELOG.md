@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.113.1](https://github.com/perfect-sdr/perfect-sdr/compare/v0.113.0...v0.113.1) (2027-01-01)
+
+
+### Bug Fixes
+
+* **macos:** put the signing keychain on the search list ([7040c27](https://github.com/perfect-sdr/perfect-sdr/commit/7040c2749be47e43badd825466dcb32291c93ffa))
+* **macos:** put the signing keychain on the search list ([744f834](https://github.com/perfect-sdr/perfect-sdr/commit/744f83486559fb4f33cbd09228a4691a88258128))
+
 ## [0.113.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.112.0...v0.113.0) (2027-01-01)
 
 
