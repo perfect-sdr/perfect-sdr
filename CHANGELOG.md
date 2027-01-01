@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.111.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.110.0...v0.111.0) (2027-01-01)
+
+
+### Features
+
+* **macos:** sign the download with a Developer ID and notarize it ([ec1dac8](https://github.com/perfect-sdr/perfect-sdr/commit/ec1dac876ba45a69bd11c55f4442d62cca9852fa))
+* **macos:** sign the download with a Developer ID and notarize it ([f353938](https://github.com/perfect-sdr/perfect-sdr/commit/f353938b95d6c9cf936611d76c566ec42117cc39))
+
 ## [0.110.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.109.0...v0.110.0) (2027-01-01)
 
 
