@@ -61,17 +61,7 @@ impl Station {
                 .child(countries)
                 .into_any_element();
         }
-        let ways = strip(
-            "award ways",
-            [
-                chip("country list", "Country list", false)
-                    .on_click(Self::act(cx, |s| s.set_option(VIEW, COUNTRIES))),
-                chip("set up awards", "Set up", false)
-                    .on_click(Self::act(cx, |s| s.set_option(VIEW, OWN))),
-            ],
-        );
         let mut content = vec![
-            ways.into_any_element(),
             self.typing_line("Look up", crate::lookup::FIND, "Callsign", cx)
                 .into_any_element(),
         ];
@@ -181,6 +171,9 @@ impl Station {
                 );
             }
         }
+        content.push(caption("More").into_any_element());
+        content.push(self.deed_line("Country list", "", cx, |s| s.set_option(VIEW, COUNTRIES)));
+        content.push(self.deed_line("Set up", "", cx, |s| s.set_option(VIEW, OWN)));
         self.rolls("award list", title, content, cx)
     }
 

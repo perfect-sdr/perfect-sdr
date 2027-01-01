@@ -4,6 +4,7 @@
 
 use gpui::{AnyElement, Context, SharedString, div, px, rgb};
 
+use super::Page;
 use super::kit::*;
 use crate::sstv::{fitted, name, time_label};
 use crate::station::*;
@@ -12,6 +13,25 @@ use crate::weather::{PLACES, TURN, VIEW};
 use crate::words::prelude::*;
 
 impl Station {
+    /// What of a weather picture is shown, one choice in each line.
+    pub(super) fn weather_view_page(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let title = self.small_title("Show", None, cx);
+        let chosen = self.option(VIEW);
+        let lines = self.weather_views().into_iter().map(|view| {
+            entry(view)
+                .child(div().flex_1().min_w_0().child(view))
+                .children((view == chosen).then(|| icon("check", 20.0, hue().text_strong)))
+                .pressed(view == chosen)
+                .on_click(Self::act(cx, move |s| {
+                    s.set_option(VIEW, view);
+                    s.go_back();
+                }))
+                .into_any_element()
+        });
+        let lines: Vec<_> = lines.collect();
+        self.rolls("weather views", title, lines, cx)
+    }
+
     pub fn weather_phone(&mut self, area: (f32, f32), cx: &mut Context<Self>) -> AnyElement {
         let lies = area.0 > area.1;
         let title = self.small_title("Pictures", None, cx);
@@ -29,15 +49,15 @@ impl Station {
         let tuned = self.receiver().map(|r| r.frequency);
         let places = PLACES.iter().map(|&(place, hz)| {
             let on = tuned.is_some_and(|t| (t - hz).abs() < 5_000.0);
-            chip(place, format!("{place} {:.1} MHz", hz / 1e6), on)
+            chip(place, format!("{:.1} MHz", hz / 1e6), on)
+                .named(place)
                 .on_click(Self::act(cx, move |s| s.receive_weather_at(hz)))
         });
-        let places = strip("weather places", places.collect::<Vec<_>>());
-        let views = self.weather_views().into_iter().map(|view| {
-            chip(view, view, self.option(VIEW) == view)
-                .on_click(Self::act(cx, move |s| s.set_option(VIEW, view)))
-        });
-        let views = strip("weather views", views.collect::<Vec<_>>());
+        // One row of choices is enough on a page: the frequency and the view are lines.
+        let places = entry("weather places")
+            .cursor_default()
+            .child(div().flex_1().min_w_0().child("Frequency"))
+            .children(places);
         let mut content = vec![
             column()
                 .flex_none()
@@ -49,8 +69,7 @@ impl Station {
                 .into_any_element(),
             self.picture_kinds(cx),
             places.into_any_element(),
-            caption("Show").into_any_element(),
-            views.into_any_element(),
+            self.page_line("Show", self.option(VIEW), Page::WeatherView, cx),
             self.switch_line(TURN, TURN, cx),
             caption("Saved pictures").into_any_element(),
         ];
