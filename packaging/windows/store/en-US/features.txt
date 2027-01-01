@@ -1,0 +1,8 @@
+Live spectrum and waterfall for up to four radios at once
+RTL-SDR, Airspy, HackRF and SDRplay on USB, or radios in your network
+FM, AM, SSB and Morse code, with filters, noise reduction and notch
+Rewind, recordings of the sound or of a whole band, and scanning
+FT8, FT4, Morse code, SSTV and weather satellite pictures decoded
+Satellite passes with a map, and tuning that follows the Doppler shift
+Logbook with ADIF, QSL cards and shortwave conditions
+No account, no advertising, no tracking, open source

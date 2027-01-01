@@ -137,7 +137,7 @@ fn system() -> String {
 pub fn items(page: &str, way: &str) -> Vec<(&'static str, Item)> {
     let mut all = all_items(page, way);
     let updates = ["Update", crate::update::BY_ITSELF];
-    all.retain(|(name, _)| crate::update::ASKS || !updates.contains(name));
+    all.retain(|(name, _)| crate::update::asks() || !updates.contains(name));
     // A window of a phone always fills the screen.
     all.retain(|(name, _)| !crate::MOBILE || *name != crate::windows::START_FULL);
     all

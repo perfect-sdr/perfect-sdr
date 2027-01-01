@@ -4912,6 +4912,7 @@
 "Install the program TQSL of the ARRL first and set up your certificate in it" = "Önce ARRL'nin TQSL programını kur ve sertifikanı içinde ayarla"
 "Install TQSL from the ARRL and set up your certificate in it first. The app starts it to sign and send." = "Önce ARRL'den TQSL'yi kur ve sertifikanı içinde ayarla. Uygulama imzalamak ve göndermek için onu başlatır."
 "Installed as a package. Load the new .deb or .rpm file and install it." = "Paket olarak kurulmuş. Yeni .deb veya .rpm dosyasını indir ve kur."
+"Installed from the Microsoft Store. New versions come from there." = "Microsoft Store'dan kurulmuş. Yeni sürümler oradan gelir."
 "Installed with Flatpak. Load the new .flatpak file and install it." = "Flatpak ile kurulmuş. Yeni .flatpak dosyasını indir ve kur."
 "Installing {}" = "{} kuruluyor"
 "Internal" = "Dahili"

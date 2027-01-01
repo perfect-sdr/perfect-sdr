@@ -45,6 +45,16 @@ fn locate(program: &Path, own_build: bool, has_service: bool) -> Result<Installe
     if own_build {
         return Err("The station was built from the source code. Build it again to update it");
     }
+    // Windows keeps its packages in one folder, which only the system may change.
+    if cfg!(windows)
+        && program
+            .components()
+            .any(|c| c.as_os_str().eq_ignore_ascii_case("WindowsApps"))
+    {
+        return Err(
+            "The station came from the Microsoft Store, which also brings its new versions",
+        );
+    }
     if program.starts_with("/usr") && !program.starts_with("/usr/local") {
         return match has_service {
             true => Ok(Installed::Package(program.into())),

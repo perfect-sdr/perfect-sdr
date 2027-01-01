@@ -1,0 +1,9 @@
+Perfect SDR is a radio receiver app. It normally needs a radio receiver on USB or in the network, so it has built-in sample signals for trying everything without one:
+
+1. Start the app. The Listen screen says that no radio is connected.
+2. Press "Try sample signals". After a moment the waterfall shows four signals, and you hear a melody.
+3. Click another signal in the waterfall to tune to it. The leftmost one is Morse code: choose CW as the mode.
+
+There is no account and nothing to buy. What the transmitter makes is only recorded, as a test, until "Send on the air" is switched on. That switch is off at every start and needs a callsign. Error reports are off; they can be switched on in Settings, Error log, where every word of them can be read.
+
+The app is a Win32 desktop program written in Rust, packaged as MSIX. It does not update itself when it is installed from the Store.

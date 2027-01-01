@@ -22,8 +22,22 @@ use crate::VERSION;
 use crate::orbit_data::agent;
 use crate::station::Station;
 
-/// Whether GitHub is asked for new versions. An app from the App Store gets them from there.
-pub const ASKS: bool = !crate::MOBILE;
+/// Whether GitHub is asked for new versions. An app from a store gets them from there.
+pub fn asks() -> bool {
+    static ASKS: OnceLock<bool> = OnceLock::new();
+    *ASKS.get_or_init(|| {
+        !crate::MOBILE && !std::env::current_exe().is_ok_and(|program| is_windows_package(&program))
+    })
+}
+
+/// Whether Windows has installed the app as a package, as the Microsoft Store does. Those are all in one folder of the
+/// system, which only Windows itself may change.
+fn is_windows_package(program: &Path) -> bool {
+    cfg!(windows)
+        && program
+            .components()
+            .any(|c| c.as_os_str().eq_ignore_ascii_case("WindowsApps"))
+}
 /// The switch for looking without being asked.
 pub const BY_ITSELF: &str = "Look for new versions";
 /// First look after the start, and time between two.
@@ -60,6 +74,9 @@ fn locate(
         return Err(
             "New versions come from the App Store, or from the computer that has built this one.",
         );
+    }
+    if is_windows_package(program) {
+        return Err("Installed from the Microsoft Store. New versions come from there.");
     }
     if own_build {
         return Err("This app was built from the source code. Build it again to update it.");
@@ -188,7 +205,7 @@ impl Updates {
     /// Label of the button for the next step, if there is one now.
     pub fn step(&self) -> Option<&'static str> {
         match (&self.job, &self.found) {
-            _ if !ASKS => None,
+            _ if !asks() => None,
             (Some(_), _) => None,
             (None, None) => Some("Look now"),
             (None, Some(_)) if self.ready => Some("Restart"),
@@ -231,7 +248,7 @@ impl Station {
     }
 
     pub fn look_for_update(&mut self) -> Result<(), String> {
-        if !ASKS {
+        if !asks() {
             return Err(self.updates.by_hand().into());
         }
         if self.updates.job.is_some() || self.updates.ready {
@@ -290,7 +307,7 @@ impl Station {
             cx.restart();
             return;
         }
-        let by_itself = ASKS && self.is_on(BY_ITSELF) && !VERSION.contains('+');
+        let by_itself = asks() && self.is_on(BY_ITSELF) && !VERSION.contains('+');
         let updates = &mut self.updates;
         let mut news = None;
         match &updates.job {
@@ -371,6 +388,18 @@ mod tests {
         // Started from the terminal of another AppImage.
         assert_eq!(image(program), at(program));
         assert!(locate(Path::new(program), None, None, true).is_err());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn leaves_a_package_to_the_store() {
+        let at = |program: &str| locate(Path::new(program), None, None, false);
+        let program = r"C:\Users\me\perfect-sdr\perfect-sdr.exe";
+        assert_eq!(at(program), Ok(Installed::Program(program.into())));
+        let package = r"C:\Program Files\WindowsApps\PerfectSDR_1.2.3.0_x64__abc\perfect-sdr.exe";
+        assert!(at(package).unwrap_err().contains("Microsoft Store"));
+        assert!(is_windows_package(Path::new(package)));
+        assert!(!is_windows_package(Path::new(program)));
     }
 
     #[cfg(target_os = "macos")]

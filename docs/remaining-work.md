@@ -115,6 +115,11 @@ The downloads on GitHub are not signed in the way the systems expect, so macOS a
   section "Code signing policy" on the website; the publisher shown is then SignPath Foundation. Microsoft's paid Artifact
   Signing is open to individuals only in the USA and Canada
   ([code signing options](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options)).
+- **Microsoft Store** (added 2027-01-01): Microsoft signs what is installed from its Store, for free. Each release builds
+  the package for it and tries it on the runner, see [the Store guide](../packaging/windows/README.md). The developer
+  account is open and the name is reserved. Open: the first submission, which a person at Microsoft
+  has to approve because the package keeps the logbook in the real `%APPDATA%`. Not tried on a computer with Windows at
+  home: a radio on USB from the package.
 
 ### Safety and updates
 

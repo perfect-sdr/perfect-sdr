@@ -4911,6 +4911,7 @@
 "Install the program TQSL of the ARRL first and set up your certificate in it" = "Installiere zuerst das Programm TQSL der ARRL und richte dein Zertifikat darin ein"
 "Install TQSL from the ARRL and set up your certificate in it first. The app starts it to sign and send." = "Installiere zuerst TQSL von der ARRL und richte dein Zertifikat darin ein. Die App startet es zum Unterschreiben und Senden."
 "Installed as a package. Load the new .deb or .rpm file and install it." = "Als Paket installiert. Lade die neue .deb- oder .rpm-Datei und installiere sie."
+"Installed from the Microsoft Store. New versions come from there." = "Aus dem Microsoft Store installiert. Neue Versionen kommen von dort."
 "Installed with Flatpak. Load the new .flatpak file and install it." = "Mit Flatpak installiert. Lade die neue .flatpak-Datei und installiere sie."
 "Installing {}" = "{} wird installiert"
 "Internal" = "Intern"

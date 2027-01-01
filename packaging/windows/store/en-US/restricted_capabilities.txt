@@ -1,0 +1,5 @@
+runFullTrust
+Perfect SDR is a Win32 desktop program (Rust, not UWP) packaged as MSIX. It talks to radio receivers on USB through WinUSB, to transceivers and antenna rotators on serial ports, and to sound cards, and it offers local network servers for other ham radio programs. None of this works in an app container.
+
+unvirtualizedResources
+The app keeps the logbook of the user, with contacts that cannot be made again, in %APPDATA%\perfect-sdr. File system write virtualization is disabled (desktop6:FileSystemWriteVirtualization) so that this folder is the real one: the logbook must not be deleted when the app is removed, users move to the Store version from the unpackaged download and must find their logbook, and other logging programs and backup tools read these files. The registry is not touched; its virtualization stays on.
