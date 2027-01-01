@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.115.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.114.1...v0.115.0) (2027-01-01)
+
+
+### Features
+
+* **android:** send each release to the closed test of Google Play ([d77964b](https://github.com/perfect-sdr/perfect-sdr/commit/d77964b033400353d91a4c2ff4ed2d17a51035e4))
+* **android:** send each release to the closed test of Google Play ([fc1b4aa](https://github.com/perfect-sdr/perfect-sdr/commit/fc1b4aadd2e16f418ad8835b48df26e1926a2601))
+
 ## [0.114.1](https://github.com/perfect-sdr/perfect-sdr/compare/v0.114.0...v0.114.1) (2027-01-01)
 
 
