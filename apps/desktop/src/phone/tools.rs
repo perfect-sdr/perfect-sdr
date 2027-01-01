@@ -11,7 +11,7 @@ use crate::theme::*;
 use crate::words::{self, Language, prelude::*, raw};
 
 /// The groups of the settings, with the page behind each line.
-pub const SETTINGS: [(&str, &[(&str, &str)]); 4] = [
+pub const SETTINGS: [(&str, &[(&str, &str)]); 5] = [
     (
         "You",
         &[
@@ -44,17 +44,23 @@ pub const SETTINGS: [(&str, &[(&str, &str)]); 4] = [
             ("Alarms", crate::cluster::ways::PAGE),
         ],
     ),
+    // What steers the app from outside of its window, and what keeps others out of it.
+    (
+        "Keys and control",
+        &[
+            ("Keyboard", "Keyboard"),
+            #[cfg(not(any(target_os = "ios", target_os = "android")))]
+            ("Knobs and pads", crate::knobs::PAGE),
+            ("Control by other programs", "Control"),
+            ("Program lock", crate::lock::PAGE),
+        ],
+    ),
     (
         "Help",
         &[
             ("Help", "Help"),
             (crate::tried::PAGE, crate::tried::PAGE),
             ("Error log", crate::journal::PAGE),
-            ("Control by other programs", "Control"),
-            ("Keyboard", "Keyboard"),
-            ("Program lock", crate::lock::PAGE),
-            #[cfg(not(any(target_os = "ios", target_os = "android")))]
-            ("Knobs and pads", crate::knobs::PAGE),
             ("About", "About"),
         ],
     ),
