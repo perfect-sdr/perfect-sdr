@@ -79,7 +79,9 @@ users can interact is answered with yes.
 
 **Packages:** the `.msix` from `windows-store`. Device family: Windows 10/11 Desktop only.
 
-**Store listing, English (United States):**
+**Store listing:** the package names English, German and Turkish, so Partner Center asks for a listing in each. The
+same files are in [`de-DE`](store/de-DE) and [`tr-TR`](store/tr-TR). A language without a listing can be removed there
+under "Add/remove languages"; the app keeps it.
 
 | File | Field | Limit |
 |---|---|---|

@@ -1,0 +1,8 @@
+Spektrum und Wasserfall in Echtzeit für bis zu vier Empfänger gleichzeitig
+RTL-SDR, Airspy, HackRF und SDRplay am USB-Anschluss oder Empfänger im Netzwerk
+FM, AM, SSB und Morsen, mit Filtern, Rauschminderung und Notch
+Zurückspulen, Aufnahmen des Tons oder eines ganzen Bands, Suchlauf
+FT8, FT4, Morsezeichen, SSTV und Bilder von Wettersatelliten dekodieren
+Satellitenüberflüge mit Karte und Abstimmung, die dem Doppler folgt
+Logbuch mit ADIF, QSL-Karten und Ausbreitung auf Kurzwelle
+Kein Konto, keine Werbung, kein Tracking, offener Quelltext

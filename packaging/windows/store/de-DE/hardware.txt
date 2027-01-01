@@ -1,0 +1,1 @@
+Ein Empfänger am USB-Anschluss oder im Netzwerk, zum Beispiel ein RTL-SDR-Stick. Die Beispielsignale gehen auch ohne.
