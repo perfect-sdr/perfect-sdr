@@ -42,22 +42,17 @@ other, as on a computer. Upright the receiver is below the waterfall. Its values
 
 ### iPhone
 
-Five places in the bar at the bottom, and the settings of a signal open over the lower half of the picture, within reach of the
-thumb.
+A bar at the bottom that you fill yourself, and every module on a page of its own behind **All**.
 
-| Listen | Change a setting | Satellites | Logbook |
+| Listen | All modules | Satellites | Logbook |
 |---|---|---|---|
-| <img src="docs/screens/iphone-listen.png" alt="Listen on the iPhone" width="200"> | <img src="docs/screens/iphone-setting.png" alt="The filter, opened from below" width="200"> | <img src="docs/screens/iphone-satellites.png" alt="Map with the ISS" width="200"> | <img src="docs/screens/iphone-logbook.png" alt="List of contacts" width="200"> |
+| <img src="docs/screens/iphone-listen.png" alt="Listen on the iPhone" width="200"> | <img src="docs/screens/iphone-modules.png" alt="All modules" width="200"> | <img src="docs/screens/iphone-satellites.png" alt="Map with a satellite" width="200"> | <img src="docs/screens/iphone-logbook.png" alt="List of contacts" width="200"> |
 
 ### Android
 
 On a phone the app looks as on the iPhone, on a tablet as on the iPad.
 
 ![Listen on an Android tablet](docs/screens/android-tablet.png)
-
-| Listen | Satellites | Logbook |
-|---|---|---|
-| <img src="docs/screens/android-listen.png" alt="Listen on an Android phone" width="200"> | <img src="docs/screens/android-satellites.png" alt="Next passes of satellites on an Android phone" width="200"> | <img src="docs/screens/android-logbook.png" alt="List of contacts on an Android phone" width="200"> |
 
 ## Download
 
@@ -122,10 +117,10 @@ receiver are also the buttons: tap one, such as Mode or Squelch, and its setting
 the log are beside the waterfall, and the buttons above it open and close each part. Beside each other with another app the
 iPad shows the layout of the phone.
 
-A phone has five places in the bar at the bottom: Listen, Satellites, Logbook, Tools and Settings. While you listen, everything
-opens over the lower half of the picture: tap the name of the radio for radios and receivers, the star for saved frequencies, the
-frequency to type another one, and Mode, Filter, Squelch, Gain or the step to change them. Scan, DX spots, SSTV, propagation, rewind,
-recordings, QSL cards and the transmitter are under Tools.
+A phone has a bar at the bottom. **All** at its left shows every module, each on a page of its own, and **Edit bar** there
+chooses the four modules beside it: at first Listen, FT8, Logbook and Satellites. While you listen, tap the name of the radio
+for radios and receivers, the star for saved frequencies, the frequency to type another one, and **Controls** for mode, filter,
+squelch, gain, volume and the step. Settings of a module are behind **Set up** on its page.
 
 ### Android
 
@@ -830,7 +825,7 @@ go to `Perfect SDR` in your documents folder. Everything else is in the folder f
 `~/.config/perfect-sdr`. How contacts are written there, and why nothing is lost when the power fails, is in
 [docs/storage.md](docs/storage.md).
 
-**QSL cards** in the menu (on a phone under Tools) shows the designs of the cards. Five come with the app: Letterpress, Great circle
+**QSL cards** in the menu (on a phone under All) shows the designs of the cards. Five come with the app: Letterpress, Great circle
 map, Photo, Morse and Satellite. Choose **Use** to make a design active. **New design** begins with a template or an almost
 empty card. **Edit a copy** opens a template and creates a personal copy on the first change. If the template was active, its copy
 becomes active. **Edit** opens your own design. You can move and change everything and add text, pictures and details of the
