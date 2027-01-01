@@ -205,7 +205,7 @@ impl Station {
                 entry("weather pictures")
                     .child(two_lines(
                         "Weather pictures",
-                        "What the weather satellites send, in Digital",
+                        "What the weather satellites send",
                     ))
                     .child(more(""))
                     .on_click(Self::act(cx, |s| s.show(Screen::Weather)))

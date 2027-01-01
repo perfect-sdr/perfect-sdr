@@ -49,7 +49,7 @@ impl Station {
             chip("open map", "Map", false).on_click(Self::act(cx, |s| s.open_page(Page::AirMap)));
         let set_up = chip("set up propagation", "Set up", false)
             .on_click(Self::act(cx, |s| s.open_settings("Propagation")));
-        let title = self.air_title([map, set_up], cx);
+        let title = self.large_title("Propagation", [map, set_up], cx);
         let (headline, text) = self.conditions(time);
         let p = &self.propagation;
         let kp = p

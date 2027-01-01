@@ -769,16 +769,120 @@ impl Station {
         self.rolls("log options", title, content, cx)
     }
 
+    /// The logbook begins with its parts. Each of them has the whole page once it is open.
+    pub(super) fn log_hub(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let new = chip_icon("new contact", "plus", true)
+            .w(px(HIGH))
+            .on_click(Self::act(cx, |s| {
+                s.open_page(Page::Home);
+                s.write_contact();
+            }));
+        let title = self.large_title("Logbook", [new], cx);
+        let line = |id: &'static str, picture: &'static str, about: &'static str, value: String| {
+            entry(id)
+                .min_h(px(60.0))
+                .child(icon(picture, 22.0, hue().text))
+                .child(match about.is_empty() {
+                    true => div().flex_1().child(id),
+                    false => two_lines(id, about),
+                })
+                .child(more(value))
+        };
+        let count = self.contacts.len().to_string();
+        let mut content = vec![
+            line("Contacts", "log", "Search, change, write a new one", count)
+                .on_click(Self::act(cx, |s| s.open_page(Page::Home)))
+                .into_any_element(),
+            line("Map", "map", "Where the contacts are", String::new())
+                .on_click(Self::act(cx, |s| s.open_page(Page::ContactMap)))
+                .into_any_element(),
+        ];
+        let screens = [
+            (Screen::Cards, "QSL cards", "qsl", "Designs, print, save"),
+            (
+                Screen::Awards,
+                "Awards",
+                "award",
+                "What you have, what is missing",
+            ),
+        ];
+        for (screen, name, picture, about) in screens {
+            if self.has_module(screen) {
+                content.push(
+                    line(name, picture, about, String::new())
+                        .on_click(Self::act(cx, move |s| s.open_log_screen(screen)))
+                        .into_any_element(),
+                );
+            }
+        }
+        content.push(
+            line(
+                "Online logs",
+                "cloud",
+                "LoTW, eQSL, QRZ, Club Log",
+                self.online_short(),
+            )
+            .on_click(Self::act(cx, |s| {
+                s.open_log_part(crate::log_parts::Part::Online)
+            }))
+            .into_any_element(),
+        );
+        content.push(
+            line(
+                "Callbook",
+                "zoom",
+                "Who is behind a callsign",
+                String::new(),
+            )
+            .on_click(Self::act(cx, |s| {
+                s.open_log_part(crate::log_parts::Part::Callbook)
+            }))
+            .into_any_element(),
+        );
+        let tabs = [
+            ("Statistics", "stats", ""),
+            ("Files", "folder", "Import, export, backup"),
+            ("Contest log", "clock", ""),
+        ];
+        for (tab, picture, about) in tabs {
+            content.push(
+                line(tab, picture, about, String::new())
+                    .on_click(Self::act(cx, move |s| s.open_log_tab(tab)))
+                    .into_any_element(),
+            );
+        }
+        if self.has_module(Screen::Guide) {
+            content.push(
+                line(
+                    "Contact guide",
+                    "guide",
+                    "What to say in a contact",
+                    String::new(),
+                )
+                .on_click(Self::act(cx, |s| s.open_log_screen(Screen::Guide)))
+                .into_any_element(),
+            );
+        }
+        content.push(
+            line("Tools and filters", "dsp", "", String::new())
+                .on_click(Self::act(cx, |s| s.open_page(Page::LogOptions)))
+                .into_any_element(),
+        );
+        self.rolls(Page::LogHub.list(), title, content, cx)
+    }
+
     /// Opens a screen that belongs to the logbook, which is one step back from it.
     fn open_log_screen(&mut self, screen: Screen) {
+        let from = self.phone.page;
         self.show(screen);
-        self.phone.back = vec![Page::LogOptions];
+        self.phone.back = vec![from];
     }
 
     /// Opens a part of the logbook from the page with everything else of it.
     fn open_log_part(&mut self, part: crate::log_parts::Part) {
+        let from = self.phone.page;
         self.choose_log_part(part);
-        self.phone.back = vec![Page::LogOptions];
+        self.phone.back = vec![from];
     }
 
     /// The map with the contacts that are shown, who the selected one is, and what is known of them.

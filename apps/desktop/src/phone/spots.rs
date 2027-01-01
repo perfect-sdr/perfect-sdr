@@ -33,7 +33,7 @@ impl Station {
             .on_click(Self::act(cx, |s| {
                 s.open_settings(crate::cluster::ways::PAGE)
             }));
-        let title = self.air_title([alarms, options], cx);
+        let title = self.large_title("DX spots", [alarms, options], cx);
         if self.is_new_to_spots() {
             let content = self.first_look_lines(cx);
             return self.rolls("spots", title, content, cx);

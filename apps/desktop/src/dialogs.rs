@@ -696,9 +696,13 @@ impl Station {
         };
         // Short messages stay a small window. Everything else fills a phone.
         let fills = phone() && !matches!(dialog, Dialog::Question | Dialog::ReportsOff);
-        let title = match self.page {
-            page if fills && dialog == Dialog::Settings => page,
-            _ => title,
+        let title = match fills && dialog == Dialog::Settings {
+            true => self.setting_title(),
+            false => title,
+        };
+        let leave = match fills && dialog == Dialog::Settings {
+            true => Self::leave_setting,
+            false => Self::close_dialog,
         };
         // The others scroll by themselves or are short.
         let scrolls = fills && height.is_none()
@@ -761,7 +765,7 @@ impl Station {
                             .cursor_pointer()
                             .child(icon("before", 17.0, hue().text))
                             .child("Back")
-                            .on_click(Self::act(cx, Self::close_dialog)),
+                            .on_click(Self::act(cx, leave)),
                     )
                     .child(self.title(title, title, cx).flex_none().text_size(px(17.0)))
                     .child(div().flex_1()),
