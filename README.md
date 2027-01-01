@@ -59,6 +59,10 @@ On a phone the app looks as on the iPhone, on a tablet as on the iPad.
 
 ![Listen on an Android tablet](docs/screens/android-tablet.png)
 
+| Listen | All modules | Satellites | Logbook |
+|---|---|---|---|
+| <img src="docs/screens/android-listen.png" alt="Listen on an Android phone" width="200"> | <img src="docs/screens/android-modules.png" alt="All modules on an Android phone" width="200"> | <img src="docs/screens/android-satellites.png" alt="Next passes of satellites on an Android phone" width="200"> | <img src="docs/screens/android-logbook.png" alt="List of contacts on an Android phone" width="200"> |
+
 ## Download
 
 Every [release](https://github.com/perfect-sdr/perfect-sdr/releases) has these downloads. Which one is for you:
