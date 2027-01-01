@@ -144,6 +144,10 @@ jobs:
           security unlock-keychain -p "$lock" "$MACOS_KEYCHAIN"
           security import "$certificate" -k "$MACOS_KEYCHAIN" -P "$PASSWORD" -T /usr/bin/codesign > /dev/null
           security set-key-partition-list -S apple-tool:,apple: -s -k "$lock" "$MACOS_KEYCHAIN" > /dev/null
+          # codesign on the runner looks only in the keychains on the search list, also when it is named one.
+          others=()
+          while IFS= read -r one; do others+=("$one"); done < <(security list-keychains -d user | tr -d '"' | sed 's/^ *//')
+          security list-keychains -d user -s "$MACOS_KEYCHAIN" ${others[@]+"${others[@]}"}
           # The variable names the certificate, so another one in the secret is not used by mistake.
           security find-identity -v -p codesigning "$MACOS_KEYCHAIN" | grep -q "$MACOS_SIGN_IDENTITY"
           packaging/sign-macos.sh dist/*.zip
