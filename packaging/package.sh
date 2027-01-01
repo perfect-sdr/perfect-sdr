@@ -43,7 +43,8 @@ elif [ "$(uname)" = Darwin ]; then
   cp "target/release/$program" "$app/Contents/MacOS/"
   strip "$app/Contents/MacOS/$program"
   # "-" is an ad-hoc signature: Apple chips demand one, but it names no developer, so macOS warns at the first start.
-  # With a Developer ID in the keychain, its name in MACOS_SIGN_IDENTITY signs for real. Notarizing is not done yet.
+  # With a Developer ID in the keychain, its name in MACOS_SIGN_IDENTITY signs for real. A release is signed and
+  # notarized afterwards by packaging/sign-macos.sh, in a job that compiles nothing.
   identity=${MACOS_SIGN_IDENTITY:--}
   options=()
   [ "$identity" = - ] || options=(--options runtime --timestamp --entitlements packaging/entitlements.plist)
