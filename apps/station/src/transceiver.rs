@@ -530,6 +530,7 @@ impl Radio for Transceiver {
             sender: None,
             share: None,
             band: false,
+            knocks: Vec::new(),
         })
     }
 

@@ -349,6 +349,7 @@ impl Station {
                         .on_click(Self::act(cx, Self::connect_remote)),
                 ),
             )
+            .child(self.ask_owner_part(cx))
     }
 
     /// All ways from outside below each other.

@@ -3,10 +3,10 @@
 //! Whom the owner lets in, and what each of them may do. A change counts at once, also for those who are connected.
 
 use std::path::PathBuf;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 
-use perfect_sdr_remote::{Rights, Tag, User};
+use perfect_sdr_remote::{Rights, Tag, User, Waiting};
 use serde_json::{Value, json};
 
 use crate::{lock, save};
@@ -19,6 +19,8 @@ pub struct Users {
     path: Option<PathBuf>,
     all: Mutex<Vec<User>>,
     changes: AtomicU64,
+    /// New devices that ask the owner to let them in without the password.
+    pub waiting: Arc<Waiting>,
 }
 
 impl Users {
@@ -40,6 +42,7 @@ impl Users {
             path,
             all: Mutex::new(all),
             changes: AtomicU64::new(0),
+            waiting: Arc::default(),
         }
     }
 
@@ -102,6 +105,27 @@ impl Users {
             all.push(user);
             Ok(code)
         })
+    }
+
+    /// The owner lets the device in that waits with this number, or sends it away. It gets a code of its own, as a person
+    /// does, so that the owner can take the access back. `false` if it waits no more.
+    pub fn admit(&self, id: u64, allowed: bool) -> bool {
+        let waiting = &self.waiting;
+        let Some(name) = waiting.name_of(id).filter(|_| allowed) else {
+            return waiting.decide(id, None);
+        };
+        // A second phone with the same name, or the same one again after it has forgotten its code.
+        let names = (1..=MOST).map(|n| match n {
+            1 => name.clone(),
+            n => format!("{name} {n}"),
+        });
+        let code = names
+            .into_iter()
+            .find_map(|name| self.add(&name, Rights::default()).ok());
+        if code.is_none() {
+            log::warn!("{name} could not be let in: the list of people is full or cannot be saved");
+        }
+        waiting.decide(id, code)
     }
 
     pub fn allow(&self, name: &str, rights: Rights) -> Result<(), String> {

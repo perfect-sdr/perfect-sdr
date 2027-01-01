@@ -110,12 +110,13 @@ impl Station {
         let users = Arc::new(Users::load(config.plans.as_ref().map(beside)));
         let known = users.clone();
         let others = Arc::new(move |tag: &Tag| known.find(tag));
-        let door = Door::open(
+        let door = Door::open_with(
             address,
             &config.password,
             about.clone(),
             config.findable,
             others,
+            Some(users.waiting.clone()),
         )
         .map_err(|e| format!("The port {} cannot be used: {e}", config.port))?;
         let address = door.address();

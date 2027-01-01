@@ -444,6 +444,7 @@ impl Radio for Sdr {
             delivery: status.delivery,
             sender: None,
             share: None,
+            knocks: Vec::new(),
             band: true,
         })
     }

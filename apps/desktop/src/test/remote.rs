@@ -1376,3 +1376,203 @@ fn the_transceiver_of_this_computer_is_shared(cx: &mut TestAppContext) {
     app.look(|s| s.toggle(ON));
     super::transceiver::until(&mut app, "it comes back", |s| s["connected"] == true);
 }
+
+/// A device without the password asks, and is connected once the owner has said yes on another device.
+#[gpui::test]
+fn a_new_device_is_let_in_by_one_that_is_connected(cx: &mut TestAppContext) {
+    use perfect_sdr_engine::{Access, Engine, Settings};
+    use std::time::{Duration, Instant};
+    for device in Device::ALL {
+        let (_shack, address) = shack();
+        let mut app = Running::start(cx, device);
+        let asks = |app: &mut Running| app.look(|s| s.distant.approval.asking.is_some());
+        let step = |app: &mut Running| {
+            std::thread::sleep(Duration::from_millis(20));
+            app.wait(0.1);
+        };
+        // Nobody is there who could say yes.
+        app.call("remote_stations", json!({"ask_owner": address}));
+        let limit = Instant::now() + Duration::from_secs(60);
+        while asks(&mut app) {
+            assert!(Instant::now() < limit, "{device:?}: it still asks");
+            step(&mut app);
+        }
+        let error = app.try_call("remote_stations", json!({"ask_owner": "no address"}));
+        assert!(error.unwrap_err().contains("no address"));
+
+        let (owner, _audio) = Engine::start(Settings::default());
+        owner.set_access(Access {
+            password: SECRET.into(),
+            name: "Owner".into(),
+            ..Default::default()
+        });
+        owner.set_frequency(145.5e6);
+        owner.connect(&address);
+        while owner.status().station.is_none() {
+            assert!(
+                Instant::now() < limit,
+                "{device:?}: the owner does not get in"
+            );
+            step(&mut app);
+        }
+        app.look(|s| {
+            s.distant.looked = Some(Instant::now() + Duration::from_secs(3600));
+            s.distant.found = vec![FoundStation {
+                name: "Shack".into(),
+                address: address.clone(),
+            }];
+            s.take_station(&address);
+        });
+        app.listen();
+        let number = loop {
+            assert!(Instant::now() < limit, "{device:?}: no number");
+            // The station has to see the owner first.
+            if !asks(&mut app) {
+                app.look(|s| s.ask_to_be_let_in());
+            }
+            step(&mut app);
+            if let Some(number) = app.look(|s| s.distant.approval.asking.as_ref()?.number.clone()) {
+                break number;
+            }
+        };
+        app.wait(0.2);
+        let all = app.heard();
+        assert!(
+            all.iter().any(|n| n.name.contains(&number)),
+            "{device:?}: {all:#?}"
+        );
+        let told = app.call("remote_stations", json!({}));
+        assert_eq!(told["asking_the_owner"]["number"], number.as_str());
+        let knock = loop {
+            assert!(Instant::now() < limit, "{device:?}: the owner is not asked");
+            step(&mut app);
+            if let Some(knock) = owner
+                .status()
+                .station
+                .and_then(|s| s.knocks.first().cloned())
+            {
+                break knock;
+            }
+        };
+        assert_eq!(knock.code, number);
+        owner.admit(knock.id, true);
+        let station = crate::remote::station_of(&address);
+        let code = loop {
+            assert!(Instant::now() < limit, "{device:?}: it is not let in");
+            step(&mut app);
+            if let Some(code) = app.look(|s| s.distant.passwords.get(&station).cloned()) {
+                break code;
+            }
+        };
+        assert!(code.contains('/') && code != SECRET, "{code}");
+        app.look(|s| {
+            assert_eq!(s.manage.open.as_ref(), Some(&address));
+            assert!(s.distant.approval.asking.is_none());
+            assert!(s.text(PASSWORD).is_empty());
+        });
+        // Giving up takes the question away at the station.
+        app.look(|s| s.forget_address(&address));
+        loop {
+            assert!(Instant::now() < limit, "{device:?}: no second number");
+            if !asks(&mut app) {
+                app.call("remote_stations", json!({"ask_owner": address}));
+            }
+            step(&mut app);
+            if app
+                .look(|s| s.distant.approval.asking.as_ref()?.number.clone())
+                .is_some()
+            {
+                break;
+            }
+        }
+        while owner.status().station.is_none_or(|s| s.knocks.is_empty()) {
+            assert!(
+                Instant::now() < limit,
+                "{device:?}: the owner is not asked again"
+            );
+            step(&mut app);
+        }
+        app.call("remote_stations", json!({"ask_owner": ""}));
+        while owner.status().station.is_some_and(|s| !s.knocks.is_empty()) {
+            assert!(Instant::now() < limit, "{device:?}: the question stays");
+            step(&mut app);
+        }
+    }
+}
+
+/// The app of the owner asks the person, with the number that the new device shows.
+#[gpui::test]
+fn the_owner_is_asked_before_a_new_device_gets_in(cx: &mut TestAppContext) {
+    use crate::records::Ask;
+    use perfect_sdr_engine::knock;
+    use std::time::{Duration, Instant};
+    let (_shack, address) = shack();
+    let mut app = Running::start(cx, Device::Computer);
+    app.call(
+        "radio",
+        json!({"action": "connect", "radio": address, "password": SECRET}),
+    );
+    app.call("receiver", json!({"frequency_hz": 145.5e6, "mode": "NFM"}));
+    app.until("the station is not heard", hears);
+    let limit = Instant::now() + Duration::from_secs(120);
+    let comes = |app: &mut Running| loop {
+        assert!(Instant::now() < limit, "nobody can be asked");
+        let about = perfect_sdr_remote::About {
+            name: "Phone".into(),
+            ..Default::default()
+        };
+        if let Ok(knocking) = knock(&address, about, None) {
+            let number = knocking.code().to_string();
+            return (number, std::thread::spawn(move || knocking.wait()));
+        }
+        std::thread::sleep(Duration::from_millis(100));
+        app.wait(0.1);
+    };
+    let asked = |app: &mut Running| loop {
+        assert!(Instant::now() < limit, "the person is not asked");
+        std::thread::sleep(Duration::from_millis(20));
+        app.wait(0.1);
+        if let Some(Ask::LetIn(_, knock)) = app.look(|s| s.question.clone()) {
+            return knock;
+        }
+    };
+    let closed = |app: &mut Running| {
+        while app.look(|s| s.question.is_some() || s.dialog.is_some()) {
+            assert!(Instant::now() < limit, "the question stays");
+            std::thread::sleep(Duration::from_millis(20));
+            app.wait(0.1);
+        }
+    };
+
+    // Sent away with the button.
+    let (number, waits) = comes(&mut app);
+    let knock = asked(&mut app);
+    let (text, yes) = app.look(|s| s.question_text());
+    assert!(text.contains("Phone") && text.contains(&number), "{text}");
+    assert_eq!((yes, knock.code.as_str()), ("Allow", number.as_str()));
+    let told = app.call("remote_stations", json!({}));
+    let waiting = &told["in_use"][0]["devices_that_ask_to_be_let_in"][0];
+    assert_eq!(waiting["number"], number.as_str());
+    app.look(|s| s.answer_no());
+    assert!(waits.join().unwrap().is_err());
+    closed(&mut app);
+
+    // Sent away by a tool.
+    let (_, waits) = comes(&mut app);
+    let knock = asked(&mut app);
+    assert_eq!(app.look(|s| s.knocks()).len(), 1);
+    app.call("remote_stations", json!({"send_away": knock.id}));
+    assert!(waits.join().unwrap().is_err());
+    closed(&mut app);
+    let (_, second) = comes(&mut app);
+
+    // Let in.
+    let knock = asked(&mut app);
+    app.call("remote_stations", json!({"let_in": knock.id}));
+    let code = second.join().unwrap().unwrap();
+    assert!(code.starts_with("Phone/"), "{code}");
+    closed(&mut app);
+    assert!(perfect_sdr_remote::dial(&address, &code, Default::default()).is_ok());
+    let gone = app.try_call("remote_stations", json!({"let_in": knock.id}));
+    assert!(gone.unwrap_err().contains("does not wait"));
+}
