@@ -97,6 +97,9 @@ foreach ($one in 'perfect-sdr', 'perfect-sdr-station') {
     if (-not $answer.StartsWith("$one ")) { throw "$one does not start from the package: $answer" }
 }
 
+$answer = (& $app --station --version | Out-String).Trim()
+if (-not $answer.StartsWith('perfect-sdr-station ')) { throw "--station does not start the station: $answer" }
+
 # The app itself, with the server for other programs, which tells how it sees itself.
 $folder = Join-Path $env:APPDATA 'perfect-sdr'
 if (Test-Path $folder) { throw "$folder is there already, so nothing can be told from it" }

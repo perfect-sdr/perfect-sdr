@@ -39,22 +39,8 @@
         <uap3:Extension Category="windows.appExecutionAlias" Executable="perfect-sdr.exe" EntryPoint="Windows.FullTrustApplication">
           <uap3:AppExecutionAlias>
             <desktop:ExecutionAlias Alias="perfect-sdr.exe" />
-          </uap3:AppExecutionAlias>
-        </uap3:Extension>
-      </Extensions>
-    </Application>
-    <!-- Started in a terminal, so it is not in the Start menu. -->
-    <Application Id="Station" Executable="perfect-sdr-station.exe" EntryPoint="Windows.FullTrustApplication">
-      <uap:VisualElements
-        DisplayName="Perfect SDR station"
-        Description="Shares the radios of this computer with Perfect SDR on other devices"
-        BackgroundColor="transparent"
-        Square150x150Logo="assets\Square150x150Logo.png"
-        Square44x44Logo="assets\Square44x44Logo.png"
-        AppListEntry="none" />
-      <Extensions>
-        <uap3:Extension Category="windows.appExecutionAlias" Executable="perfect-sdr-station.exe" EntryPoint="Windows.FullTrustApplication">
-          <uap3:AppExecutionAlias>
+            <!-- The Store takes no second app that the Start menu does not show. Under this name the app starts the
+                 station that lies beside it, see main.rs. -->
             <desktop:ExecutionAlias Alias="perfect-sdr-station.exe" />
           </uap3:AppExecutionAlias>
         </uap3:Extension>
