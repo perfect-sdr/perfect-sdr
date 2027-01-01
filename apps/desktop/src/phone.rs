@@ -28,6 +28,7 @@ mod air_broadcast;
 mod air_forecast;
 mod air_sun;
 mod awards;
+pub mod bar;
 mod calendar;
 mod contact_guide;
 mod countries;
@@ -107,8 +108,8 @@ pub struct Phone {
     keys: bool,
     /// The keyboard leaves so little of a phone on its side that only the field and what is around it have room.
     cramped: bool,
-    /// Which of the screens of On air was open last.
-    air: Option<Screen>,
+    /// Where one is inside the page of the settings that is open.
+    pub inside: settings::Inside,
 }
 
 impl Phone {
@@ -147,7 +148,12 @@ pub enum Page {
     /// What else there is for listening.
     Tools,
     /// Digital asks what one wants to do.
-    Ask,
+    /// Every module, each with a page of its own.
+    All,
+    /// What stands in the bar beside All.
+    EditBar,
+    /// The parts of the logbook.
+    LogHub,
     /// The transceiver, the stations and the handhelds.
     OtherRadios,
     /// The other bands and the channels of a scan.
@@ -254,6 +260,9 @@ impl Page {
             Page::Members => "members",
             Page::Person => "person",
             Page::OnlineLog => "online log",
+            Page::All => "all modules",
+            Page::EditBar => "edit bar",
+            Page::LogHub => "logbook parts",
             _ => "",
         }
     }
@@ -284,76 +293,6 @@ pub fn is_phone(size: Size<Pixels>) -> bool {
 
 /// The key that takes the last digit back.
 pub const ERASE: char = '\u{232b}';
-
-/// The bar at the bottom: five places.
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Tab {
-    Listen,
-    OnAir,
-    Satellites,
-    Digital,
-    Logbook,
-}
-
-impl Tab {
-    const ALL: [(Tab, &'static str, &'static str); 5] = [
-        (Tab::Listen, "Listen", "listen"),
-        (Tab::OnAir, "On air", "tag"),
-        (Tab::Satellites, "Satellites", "sat"),
-        (Tab::Digital, "Digital", "data"),
-        (Tab::Logbook, "Logbook", "log"),
-    ];
-
-    /// The screens of a place, the one it begins with first.
-    pub fn screens(self) -> &'static [Screen] {
-        match self {
-            Tab::Listen => &[
-                Screen::Receive,
-                Screen::Scan,
-                Screen::Transmit,
-                Screen::Rotator,
-                Screen::Rig,
-                Screen::Stations,
-                Screen::Handhelds,
-            ],
-            Tab::OnAir => &[Screen::Spots, Screen::Propagation, Screen::Calendar],
-            Tab::Satellites => &[Screen::Satellites],
-            Tab::Digital => &[Screen::Digital, Screen::Ft8, Screen::Sstv, Screen::Weather],
-            Tab::Logbook => &[
-                Screen::Logbook,
-                Screen::Online,
-                Screen::Cards,
-                Screen::Awards,
-                Screen::Guide,
-            ],
-        }
-    }
-
-    pub fn name(self) -> &'static str {
-        let found = Self::ALL.iter().find(|(tab, ..)| *tab == self);
-        found.map_or("", |(_, name, _)| name)
-    }
-
-    /// The place a screen belongs to.
-    pub fn with(screen: Screen) -> Self {
-        let all = [Tab::OnAir, Tab::Satellites, Tab::Digital, Tab::Logbook];
-        let found = all.into_iter().find(|t| t.screens().contains(&screen));
-        found.unwrap_or(Tab::Listen)
-    }
-
-    /// Where a page belongs that was opened on this screen.
-    fn of(screen: Screen, page: Page, back: &[Page]) -> Self {
-        let over = |wanted: Page| page == wanted || back.contains(&wanted);
-        if over(Page::Settings) || over(Page::Tools) || over(Page::OtherRadios) {
-            return Tab::Listen;
-        }
-        match page {
-            Page::Recordings | Page::Plan => Tab::Listen,
-            Page::Ask => Tab::Digital,
-            _ => Tab::with(screen),
-        }
-    }
-}
 
 impl Station {
     /// Another screen was opened: it begins with its first page.
@@ -397,10 +336,9 @@ impl Station {
         }
         self.phone.page = match self.phone.back.pop() {
             Some(page) => page,
-            // A screen that was opened from somewhere else: its place begins again.
-            None if self.phone.page == Page::Home => {
-                return self.open_tab(Tab::with(self.screen));
-            }
+            // The first page of a module: every module is on the page with all of them.
+            None if self.phone.page == Page::Home => return self.open_all(),
+            None if self.phone.page == Page::EditBar => Page::All,
             // These lie over Listen, whichever screen was left for them.
             None if matches!(
                 self.phone.page,
@@ -440,7 +378,8 @@ impl Station {
             Some(Page::SkyAll) => "All",
             Some(Page::Tools) => "More",
             Some(Page::LogOptions) => "More",
-            Some(Page::Ask) => "Digital",
+            Some(Page::All) => "All",
+            Some(Page::LogHub) => "Logbook",
             Some(Page::OtherRadios) => "Radios",
             Some(Page::Settings) => "Settings",
             Some(Page::Recordings) => "Recordings",
@@ -448,33 +387,10 @@ impl Station {
             Some(Page::SpotAlarms) => "Alarms",
             Some(Page::SpotNodes) => "Nodes",
             Some(Page::ScanRun) => "Scan",
-            None if self.phone.page == Page::Home => Tab::with(self.screen).name(),
+            None if matches!(self.phone.page, Page::Home | Page::EditBar) => "All",
             None => home,
             _ => "Back",
         }
-    }
-
-    pub fn open_tab(&mut self, tab: Tab) {
-        match tab {
-            Tab::Listen => self.show(Screen::Receive),
-            Tab::OnAir => {
-                let last = self.phone.air.filter(|s| self.has_module(*s));
-                let first = tab.screens().iter().find(|s| self.has_module(**s));
-                self.show(last.or(first.copied()).unwrap_or(Screen::Spots));
-            }
-            Tab::Satellites => self.show(Screen::Satellites),
-            // Digital asks first what is wanted.
-            Tab::Digital => {
-                self.show_last_digital();
-                self.phone.page = Page::Ask;
-            }
-            Tab::Logbook => self.show(Screen::Logbook),
-        }
-    }
-
-    /// Whether a place has anything left in the menu.
-    fn has_tab(&self, tab: Tab) -> bool {
-        tab == Tab::Listen || tab.screens().iter().any(|s| self.has_module(*s))
     }
 
     /// Opens the keys to type a frequency for this receiver.
@@ -585,7 +501,7 @@ impl Station {
         self.phone.cramped = typing && lies;
         // The keyboard needs the place, and whoever types stays here.
         let below = reader::behind(self.has_phone_sheet());
-        let bar = (!typing).then(|| self.tab_bar(lies, cx));
+        let bar = (!typing).then(|| self.bar(lies, cx));
         let taken = match (typing, lies) {
             (true, _) => 0.0,
             (_, true) => SIDE,
@@ -674,7 +590,9 @@ impl Station {
             Page::LogOptions => self.log_options(cx),
             Page::Memories => self.memories_page(area, cx),
             Page::Tools => self.tools_page(cx),
-            Page::Ask => self.ask_page(cx),
+            Page::All => self.all_page(cx),
+            Page::EditBar => self.edit_bar_page(cx),
+            Page::LogHub => self.log_hub(cx),
             Page::OtherRadios => self.other_radios_page(cx),
             Page::Award => self.award_page(cx),
             Page::AwardOptions => self.award_options(cx),
@@ -730,46 +648,6 @@ impl Station {
             Page::Plan => self.plan_page(cx),
             Page::Settings => self.settings_page(cx),
         }
-    }
-
-    fn tab_bar(&self, lies: bool, cx: &mut Context<Self>) -> Div {
-        let open = Tab::of(self.screen, self.phone.page, &self.phone.back);
-        // What was left out is there while it is open.
-        let shown = Tab::ALL
-            .into_iter()
-            .filter(|(tab, ..)| *tab == open || self.has_tab(*tab));
-        let tabs = shown.map(|(tab, name, picture)| {
-            let color = match tab == open {
-                true => hue().text_strong,
-                false => hue().text_dim,
-            };
-            column()
-                .id(name)
-                .flex_1()
-                .items_center()
-                .justify_center()
-                .gap(px(4.0))
-                .text_size(px(12.0))
-                .line_height(px(14.0))
-                .text_color(rgb(color))
-                .when(tab == open, |d| d.font_weight(MEDIUM))
-                .cursor_pointer()
-                .child(icon(picture, 23.0, color))
-                .child(name)
-                .pressed(tab == open)
-                .on_click(Self::act(cx, move |s| s.open_tab(tab)))
-        });
-        let tabs: Vec<_> = tabs.collect();
-        div()
-            .relative()
-            .flex()
-            .flex_none()
-            .bg(rgb(hue().background))
-            .border_color(rgb(hue().line))
-            .when(lies, |d| d.flex_col().w(px(SIDE)).border_r_1())
-            .when(!lies, |d| d.h(px(BAR)).border_t_1())
-            .child(Self::stays(cx))
-            .children(tabs)
     }
 
     /// Height of the large buttons at the lower end of the open page.
@@ -1046,30 +924,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_page_belongs_to_the_tab_it_was_opened_from() {
-        let of = |screen, page, back: &[Page]| Tab::of(screen, page, back);
-        assert_eq!(of(Screen::Receive, Page::Home, &[]), Tab::Listen);
-        assert_eq!(of(Screen::Scan, Page::Home, &[Page::Tools]), Tab::Listen);
-        assert_eq!(of(Screen::Logbook, Page::Tools, &[]), Tab::Listen);
-        let recordings = of(Screen::Receive, Page::Recordings, &[Page::Home]);
-        assert_eq!(recordings, Tab::Listen);
-        assert_eq!(of(Screen::Propagation, Page::AirMap, &[]), Tab::OnAir);
-        assert_eq!(of(Screen::Sstv, Page::Home, &[Page::Ask]), Tab::Digital);
-        assert_eq!(of(Screen::Ft8, Page::Ask, &[]), Tab::Digital);
-        assert_eq!(of(Screen::Awards, Page::Award, &[]), Tab::Logbook);
-        assert_eq!(of(Screen::Rig, Page::Home, &[]), Tab::Listen);
-        assert_eq!(of(Screen::Rig, Page::Settings, &[]), Tab::Listen);
-        assert_eq!(
-            of(
-                Screen::Satellites,
-                Page::Dish,
-                &[Page::Home, Page::Satellite]
-            ),
-            Tab::Satellites
-        );
-    }
-
     #[gpui::test]
     fn every_page_and_sheet_can_be_pressed(cx: &mut gpui::TestAppContext) {
         use Page::*;
@@ -1113,7 +967,9 @@ mod tests {
             Recordings,
             Plan,
             Settings,
-            Ask,
+            All,
+            EditBar,
+            LogHub,
             OtherRadios,
         ];
         let pages = [

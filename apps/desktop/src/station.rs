@@ -1298,6 +1298,7 @@ impl Station {
                 (catalog::FIND, String::new()),
                 (crate::digital::tabs::KEPT, String::new()),
                 (crate::digital::jobs::LAST, String::new()),
+                (crate::phone::bar::BAR, crate::phone::bar::FIRST.into()),
                 (crate::digital::families::FAVORITES, String::new()),
                 (
                     crate::digital::families::STARRED,
@@ -2645,6 +2646,7 @@ impl Station {
             return;
         }
         self.page = page;
+        self.phone.inside = Default::default();
         self.dialog = Some(Dialog::Settings);
     }
 

@@ -62,7 +62,7 @@ impl Station {
 
     /// What was chosen instead of the list of spots.
     pub(super) fn spots_instead_phone(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let title = self.air_title([], cx);
+        let title = self.large_title("DX spots", [], cx);
         let views = self.view_strip(cx);
         let inside = || column().flex_none().px(px(SIDES)).py(px(6.0));
         let nodes = self.console_nodes(cx).map(|n| inside().child(n));

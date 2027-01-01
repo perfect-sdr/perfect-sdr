@@ -236,6 +236,8 @@ fn it_is_offered_everywhere(cx: &mut TestAppContext) {
             if !s.phone.on {
                 s.set_up_at(crate::transceiver::SET_UP, "Sound");
             }
+            // A phone lists the subjects of the page first.
+            s.phone.inside.subject = Some("Receiving");
         });
         app.listen();
         app.wait(0.2);
