@@ -14,6 +14,11 @@ It runs on Linux, macOS, Windows and Android, and on the iPad and the iPhone as 
 it [sends on the air](#send-on-the-air), also through QO-100. Without one the Transmit part of the Listen screen records the signal you would send, so
 that you can hear how you sound.
 
+| <img src="docs/icons/computer.svg" alt="" width="40"> | <img src="docs/icons/android.svg" alt="" width="40"> | <img src="docs/icons/iphone-ipad.svg" alt="" width="40"> |
+|:---:|:---:|:---:|
+| **Windows, Mac, Linux** | **Android** | **iPhone and iPad** |
+| [Download](#download) | [Test version on Google Play](#help-to-test-the-version-for-google-play) or [apk](#android-1) | [Test version in TestFlight](https://testflight.apple.com/join/953jDsEZ) |
+
 ## Screens
 
 The signals, callsigns and contacts in these pictures are made up; `--samples` shows the same signals without a radio.
