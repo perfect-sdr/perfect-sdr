@@ -1,7 +1,7 @@
 name: CI
 
 # Pull requests and pushes to main are only tested on Linux. Windows and macOS take longer, so they are tested for a new
-# version, by release.yml before anything is published. The pull request of the release bot is tested on Linux too.
+# version, by release.yml before anything is published, and there without the tests that only draw screens.
 # Without a change to code nothing is tested: one small job finds that out, and "CI passed" reports it. A push to main
 # that only changes texts and pictures starts nothing at all; release.yml has the same list. Started by hand: everything.
 on:
@@ -64,7 +64,7 @@ jobs:
   # The tests are split into parts that run at the same time on computers of their own, see scripts/test_part.sh. Each
   # part has to wait for a computer, install Rust and build what it tests, so more parts would not be faster.
   test:
-    name: ${{ matrix.part == 'others' && 'Lint and test' || format('Test the app, part {0}', matrix.part) }}
+    name: ${{ matrix.part == 'others' && 'Lint and test' || format('Test on Linux, part {0}', matrix.part) }}
     needs: changes
     # Also when the job before was skipped, or failed: only a clear "no code" leaves the tests out.
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' && (!inputs.system || inputs.system == 'Linux') }}
@@ -73,7 +73,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [others, a, b, c, rest]
+        part: [others, slow, a, b, c, rest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -117,7 +117,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [others, a, b, c, rest]
+        # The tests that only draw screens run on Linux alone, see scripts/test_part.sh.
+        part: [others, slow, system]
     steps: &system
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -131,7 +132,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: tests
-          save-if: ${{ github.ref == 'refs/heads/main' && startsWith(matrix.part, 'a') }}
+          save-if: ${{ github.ref == 'refs/heads/main' && matrix.part == 'system' }}
       - run: scripts/test_part.sh "$PART"
         shell: bash
         env:
@@ -145,8 +146,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Fewer parts: GitHub gives a project five Macs at a time, and the build of a version needs one as well.
-        part: [others, a+b, c+rest]
+        part: [others, slow, system]
     steps: *system
 
   # The only required check of this file in .github/rulesets/main.json. Jobs that were not needed count as passed.
