@@ -140,6 +140,13 @@ impl Station {
         self.true_now()
     }
 
+    /// As if a turn began a minute ago, so that the next one is a minute away whatever the clock says.
+    #[cfg(test)]
+    pub fn be_inside_wspr_turn(&mut self) {
+        let into = self.true_now().rem_euclid(wspr::SLOT);
+        self.ft8.wspr.moved = 60.0 - into;
+    }
+
     /// As if a turn began just now.
     #[cfg(test)]
     pub fn begin_wspr_turn(&mut self) {

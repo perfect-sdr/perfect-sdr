@@ -65,6 +65,8 @@ fn the_own_signal_goes_out_once_in_the_next_turn(cx: &mut TestAppContext) {
     assert_eq!(state["wspr"]["own"], "Q0OWN JN58 37");
     assert_eq!(state["wspr"]["waits"], false);
     app.call("set", json!({"values": {POWER: "1 W"}}));
+    // At an even minute the signal would begin at once and never wait.
+    app.look(|s| s.be_inside_wspr_turn());
     let state = app.call("ft8", json!({"action": "beacon"}));
     assert_eq!(state["wspr"]["own"], "Q0OWN JN58 30");
     assert_eq!(state["wspr"]["waits"], true);
