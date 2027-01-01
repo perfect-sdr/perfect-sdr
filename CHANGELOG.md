@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.110.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.109.0...v0.110.0) (2027-01-01)
+
+
+### Features
+
+* **phone:** arrange the phone around five places ([002fd11](https://github.com/perfect-sdr/perfect-sdr/commit/002fd11742ec05fcfe58b662e3f4f5a2605da2c4))
+* **phone:** arrange the phone around five places ([3b0e636](https://github.com/perfect-sdr/perfect-sdr/commit/3b0e636581ea00381f8a1cbeb1be6c64212057dc))
+
 ## [0.109.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.108.0...v0.109.0) (2027-01-01)
 
 
