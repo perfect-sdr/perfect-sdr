@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.114.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.113.1...v0.114.0) (2027-01-01)
+
+
+### Features
+
+* **windows:** build the package for the Microsoft Store ([e4fe2b7](https://github.com/perfect-sdr/perfect-sdr/commit/e4fe2b793663f3d77df270ce01548e00811298c2))
+* **windows:** build the package for the Microsoft Store ([c03056b](https://github.com/perfect-sdr/perfect-sdr/commit/c03056bb46f9c78495f83c086ff819d4b18da9d6))
+
 ## [0.113.1](https://github.com/perfect-sdr/perfect-sdr/compare/v0.113.0...v0.113.1) (2027-01-01)
 
 
