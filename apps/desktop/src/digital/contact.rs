@@ -207,6 +207,20 @@ fn moment(time: &str, now: f64) -> (String, String) {
     (date_at(day).replace('-', ""), time.into())
 }
 
+/// The end of a contact that began then. An end typed a little ahead of the clock looks like yesterday's to [`moment`]
+/// and would lie before the beginning: it is of today.
+fn end_after(
+    began: Option<&(String, String)>,
+    ended: (String, String),
+    now: f64,
+) -> (String, String) {
+    let at = |m: &(String, String)| (m.0.clone(), format!("{:0<6}", m.1));
+    match began {
+        Some(began) if at(&ended) < at(began) => (date_at(now).replace('-', ""), ended.1),
+        _ => ended,
+    }
+}
+
 fn field_name(field: Field) -> &'static str {
     match field {
         Field::Call => "Call",
@@ -354,8 +368,10 @@ impl Station {
                 clock_at(now).replace(':', ""),
             )
         });
+        let began = time(BEGAN)?;
+        let ended = end_after(began.as_ref(), ended, now());
         let mut more = More {
-            began: time(BEGAN)?,
+            began,
             ended: Some(ended),
             qth: text(QTH),
             state: text(STATE).to_uppercase(),
@@ -868,6 +884,26 @@ mod tests {
         assert_eq!(moment("0009", now), of("19700102", "0009"));
         assert_eq!(moment("0010", now), of("19700102", "0010"));
         assert_eq!(moment("2350", now), of("19700101", "2350"));
+        // Eight minutes after midnight: a contact from 00:05 to 00:09:30 ends today, although that is ahead of the clock.
+        let now = 86_400.0 + 8.0 * 60.0;
+        let (began, ended) = (moment("0005", now), moment("000930", now));
+        assert_eq!(ended, of("19700101", "000930"));
+        let ended = end_after(Some(&began), ended, now);
+        assert_eq!(
+            (began, ended),
+            (of("19700102", "0005"), of("19700102", "000930"))
+        );
+        // One that began before midnight keeps both days, and an end in the past is left as it is.
+        let began = moment("2358", now);
+        let ended = end_after(Some(&began), moment("0003", now), now);
+        assert_eq!(
+            (began, ended),
+            (of("19700101", "2358"), of("19700102", "0003"))
+        );
+        assert_eq!(
+            end_after(None, moment("0030", now), now),
+            of("19700101", "0030")
+        );
         assert_eq!(typed_time("21:47").unwrap(), "2147");
         assert!(typed_time("25:00").is_err());
     }
