@@ -519,6 +519,8 @@ pub enum Ask {
     /// Takes them out of the list, by number.
     RemoveSatellites(Vec<u64>),
     DeleteOrbitFile(PathBuf),
+    /// A device that waits at the station of this radio to be let in without the password.
+    LetIn(usize, perfect_sdr_engine::Knock),
 }
 
 /// Largest ADIF file that is read; a million contacts are less.
@@ -1037,6 +1039,7 @@ impl Station {
                 ),
                 "Delete",
             ),
+            Some(Ask::LetIn(device, knock)) => (self.let_in_text(*device, knock), "Allow"),
             None => (String::new(), "Close"),
         }
     }
@@ -1074,6 +1077,7 @@ impl Station {
                 .map(|()| "The radio is deleted. Its backups are still there".into()),
             Some(Ask::RemoveSatellites(numbers)) => self.remove_satellites(&numbers),
             Some(Ask::DeleteOrbitFile(path)) => self.remove_orbit_file(&path),
+            Some(Ask::LetIn(_, knock)) => self.admit(knock.id, true),
             None => return,
         };
         self.tell(result);

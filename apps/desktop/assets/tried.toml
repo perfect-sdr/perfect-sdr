@@ -476,6 +476,13 @@ page = "features/public-page"
 
 [[feature]]
 group = "On the air"
+name = "A new device is let in from one that is connected"
+proven = false
+about = "Tried with a made-up station and devices. No real phone has been let in yet."
+page = "features/remote"
+
+[[feature]]
+group = "On the air"
 name = "Several bands on the public page, chosen by visitors"
 proven = false
 about = "Tried with made-up radios and visitors. No real visitor has changed a band yet."

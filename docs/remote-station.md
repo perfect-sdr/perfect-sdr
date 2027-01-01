@@ -105,6 +105,26 @@ As the owner, open **Stations** in the menu and choose your station. Its parts a
 
 This needs version 0.61 or newer, here and at the station.
 
+### Another device of yours, without the password
+
+You have the station on your computer and now want it on your phone, and the password is not at hand:
+
+1. Keep the app open on the device that is connected, with a radio of the station running. It has to be one that came in with the
+   password of the station.
+2. On the new device open **Stations**, choose the station or write its address, and press **Ask a connected device**. It
+   shows a number of six digits.
+3. The connected device asks you, with the name of the new device and the same number. Press **Allow** if the numbers are
+   the same. If they differ, somebody else is asking: press **Do not allow**.
+
+The new device is connected then and needs no password later. It got a code of its own and stands under **People** with
+the name of its system, such as `iPhone or iPad`. It may listen, move the band, record and transmit like you;
+transmitting still has to be [allowed at the station](#transmitting). Managing the station stays with the password.
+Remove it under People and its code is worth nothing any more.
+
+A question waits two minutes, three devices can wait at the same time, and an address that asks more than five times in a
+minute has to wait. Devices that came in with a code of their own are not asked, and neither is a visitor of the public
+page. Both the station and the apps need a version that knows this; an older station says so.
+
 ### Keep it up to date
 
 In **Overview**, **Update** has the station install the newest version and start again. While a
@@ -241,6 +261,9 @@ shows it step by step, also what to know when you take it outside.
   key from that for each connection. Who listens to the connection cannot try passwords on it later.
 - Everything after that is encrypted with ChaCha20-Poly1305. Changed, repeated or missing parts end the connection.
 - After five wrong passwords in a minute an address has to wait.
+- A device that asks to be let in has no password, so it and the station make their keys without one, and both show six
+  digits made from those keys. Somebody in between would have other keys with each side, and the digits would differ. The
+  device commits to its part before it sees the part of the station, so nobody can try until the digits fit.
 - The station makes a password of its own at the first start. One you choose needs at least 10 characters.
 - A new password in `station.toml` counts after a restart of the program.
 

@@ -56,6 +56,7 @@ pub struct Remote {
     turned: HashMap<usize, u64>,
     pub together: crate::together::Together,
     pub rigs: crate::transceiver::distant::Rigs,
+    pub approval: crate::approve::Approval,
 }
 
 /// The rotator at a remote station, which can be used like one here.
@@ -119,7 +120,7 @@ impl Remote {
 const WITH: char = '#';
 
 /// The whole address of what was typed, which may have no `station://`.
-fn whole(typed: &str) -> String {
+pub fn whole(typed: &str) -> String {
     let typed = typed.trim();
     match typed.is_empty() || typed.contains("://") {
         true => full_address(typed),
@@ -325,6 +326,7 @@ impl Station {
         self.follow_sharing();
         self.follow_together();
         self.follow_station_rigs();
+        self.follow_approval();
         if self.looks_for_stations() && self.distant.is_due() {
             self.find_remote();
         }
@@ -437,7 +439,7 @@ impl Station {
             .iter()
             .map(|f| json!({"name": f.name, "address": f.address, "password_known": self.distant.passwords.contains_key(&f.address)}))
             .collect();
-        json!({"searching": self.distant.is_searching(), "stations": found, "in_use": self.together_json(), "tailscale": self.tailscale_json(), "sharing": self.sharing_json(), "rotators": self.station_rotors_json()})
+        json!({"searching": self.distant.is_searching(), "stations": found, "in_use": self.together_json(), "tailscale": self.tailscale_json(), "sharing": self.sharing_json(), "asking_the_owner": self.asking_json(), "rotators": self.station_rotors_json()})
     }
 }
 

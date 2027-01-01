@@ -278,6 +278,8 @@ struct Said {
     moves: Option<(u64, Move)>,
     about_sending: Vec<Message>,
     handles: Vec<String>,
+    /// New devices that this one lets in or sends away, by their numbers.
+    admits: Vec<(u64, bool)>,
     gone: bool,
 }
 
@@ -326,6 +328,7 @@ impl Guest {
             moves: None,
             about_sending: Vec::new(),
             handles: Vec::new(),
+            admits: Vec::new(),
             gone: false,
         };
         loop {
@@ -335,6 +338,7 @@ impl Guest {
                 Ok(Message::Take) => said.takes = true,
                 Ok(Message::Move(number, what)) => said.moves = Some((number, what)),
                 Ok(Message::Handle(wishes)) => said.handles.push(wishes),
+                Ok(Message::Admit(id, allowed)) => said.admits.push((id, allowed)),
                 Ok(message) => said.about_sending.push(message),
                 Err(TryRecvError::Empty) => break,
                 Err(TryRecvError::Disconnected) => {
@@ -538,6 +542,14 @@ impl Party {
                 let right = guest.rights.tunes;
                 self.mast.take(&mut guest.watch, number, what, right);
             }
+            // Only the owner lets new devices in, with the password itself and not with a code that somebody was given.
+            for (id, allowed) in said.admits.iter().copied() {
+                let guest = &self.guests[place];
+                if guest.user.is_empty() && self.users.admit(id, allowed) {
+                    let word = if allowed { "lets in" } else { "sends away" };
+                    log::info!("{} {word} a new device", guest.name);
+                }
+            }
             if said.gone {
                 log::info!("{} is gone", self.guests[place].name);
                 self.dismiss(place, None);
@@ -600,6 +612,9 @@ impl Party {
             }
             state.sender = sender;
             state.band &= guest.is_here;
+            if guest.user.is_empty() {
+                state.knocks = self.users.waiting.list();
+            }
             state.share = Some(Share {
                 holds: Some(guest.who) == self.holder,
                 holder: holder.clone(),

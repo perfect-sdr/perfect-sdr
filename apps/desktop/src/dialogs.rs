@@ -805,6 +805,10 @@ impl Station {
 
     fn question_box(&self, cx: &mut Context<Self>) -> Div {
         let (text, yes) = self.question_text();
+        let no = match self.question {
+            Some(crate::records::Ask::LetIn(..)) => "Do not allow",
+            _ => "Cancel",
+        };
         let answer = cx.listener(|this, _: &gpui::ClickEvent, _, cx| {
             this.answer_yes(cx);
             cx.notify();
@@ -818,10 +822,7 @@ impl Station {
                 row()
                     .justify_end()
                     .gap(px(6.0))
-                    .child(button("no", "Cancel", false).on_click(Self::act(cx, |s| {
-                        s.dialog = None;
-                        s.question = None;
-                    })))
+                    .child(button("no", no, false).on_click(Self::act(cx, Self::answer_no)))
                     .child(button("yes", yes, MAIN).on_click(answer)),
             )
     }

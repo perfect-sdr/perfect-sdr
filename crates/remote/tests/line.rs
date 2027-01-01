@@ -7,7 +7,9 @@ use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
-use perfect_sdr_remote::{About, Door, Link, Message, Report, Rights, Tag, User, Wave, dial};
+use perfect_sdr_remote::{
+    About, Door, Link, Message, Report, Rights, Tag, User, Waiting, Wave, dial, knock,
+};
 
 const PASSWORD: &str = "abcd-efgh-ijkm";
 
@@ -257,4 +259,109 @@ fn a_slow_network_loses_sound_but_no_orders() {
     let dropped = station.mouth().dropped();
     // A busy computer says much less in the same time, so the number may be small.
     assert!(dropped > 10, "{dropped} left out, {heard} heard");
+}
+
+/// A door where new devices can ask the owner.
+fn door_with(waiting: &Arc<Waiting>) -> (Door, String) {
+    let door = Door::open_with(
+        (Ipv4Addr::LOCALHOST, 0).into(),
+        PASSWORD,
+        about("Shack"),
+        false,
+        Arc::new(|_: &Tag| None),
+        Some(waiting.clone()),
+    )
+    .unwrap();
+    let address = format!("station://{}", door.address());
+    (door, address)
+}
+
+/// Looks as a device of the owner does, until somebody waits.
+fn waits(waiting: &Waiting) -> perfect_sdr_remote::Knock {
+    let start = Instant::now();
+    loop {
+        if let Some(knock) = waiting.list().pop() {
+            return knock;
+        }
+        assert!(start.elapsed() < Duration::from_secs(10), "nobody waits");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[test]
+fn a_new_device_gets_in_when_the_owner_says_yes() {
+    let waiting = Arc::<Waiting>::default();
+    let (_door, address) = door_with(&waiting);
+    // Nobody of the owner is there.
+    let nobody = knock(&address, about("Phone"), None).err().unwrap();
+    assert_eq!(nobody.kind(), ErrorKind::PermissionDenied, "{nobody}");
+    assert!(nobody.to_string().contains("no device of the owner"));
+
+    waiting.list();
+    let knocking = knock(&address, about("Phone"), None).unwrap();
+    let shown = knocking.code().to_string();
+    assert_eq!(shown.len(), 7, "{shown}");
+    let seen = waits(&waiting);
+    assert_eq!(
+        (seen.name.as_str(), seen.from.as_str()),
+        ("Phone", "127.0.0.1")
+    );
+    // Both see the same digits, because nobody is between them.
+    assert_eq!(seen.code, shown);
+    // A second one from the same address has to wait for its turn.
+    let second = knock(&address, about("Tablet"), None).unwrap();
+    let busy = second.wait().unwrap_err();
+    assert!(busy.to_string().contains("Another device"), "{busy}");
+
+    let user = User::new("Phone", Rights::default()).unwrap();
+    assert!(waiting.decide(seen.id, Some(user.code())));
+    assert_eq!(knocking.wait().unwrap(), user.code());
+    assert!(waiting.list().is_empty());
+}
+
+#[test]
+fn a_device_that_the_owner_refuses_or_that_goes_away_stays_outside() {
+    let waiting = Arc::<Waiting>::default();
+    let (_door, address) = door_with(&waiting);
+    waiting.list();
+    let knocking = knock(&address, about("Phone"), None).unwrap();
+    let seen = waits(&waiting);
+    assert!(waiting.decide(seen.id, None));
+    let refused = knocking.wait().unwrap_err();
+    assert_eq!(refused.kind(), ErrorKind::PermissionDenied);
+    assert!(refused.to_string().contains("did not let"), "{refused}");
+
+    // It gives up, and the owner is not asked any longer.
+    let knocking = knock(&address, about("Phone"), None).unwrap();
+    waits(&waiting);
+    let line = knocking.line().unwrap();
+    line.shutdown(std::net::Shutdown::Both).unwrap();
+    assert!(knocking.wait().is_err());
+    let start = Instant::now();
+    while !waiting.list().is_empty() {
+        assert!(start.elapsed() < Duration::from_secs(10), "it still waits");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    // A door without this says so, as an older station does in its own words.
+    let (_door, address) = door();
+    assert!(knock(&address, about("Phone"), None).is_err());
+}
+
+#[test]
+fn somebody_who_does_not_keep_the_promise_is_not_shown_to_the_owner() {
+    let waiting = Arc::<Waiting>::default();
+    let (door, _) = door_with(&waiting);
+    waiting.list();
+    let mut stream = TcpStream::connect(door.address()).unwrap();
+    stream.write_all(b"PSDRrem\x03").unwrap();
+    stream.write_all(&[7; 32]).unwrap();
+    let mut answer = [0; 34];
+    stream.read_exact(&mut answer).unwrap();
+    assert_eq!(answer[0], 0);
+    // Another part than the one that was promised.
+    stream.write_all(&answer[1..]).unwrap();
+    let mut rest = Vec::new();
+    let _ = stream.read_to_end(&mut rest);
+    assert!(rest.is_empty());
+    assert!(waiting.list().is_empty());
 }

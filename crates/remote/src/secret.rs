@@ -21,6 +21,7 @@ pub const SHORTEST_PASSWORD: usize = 10;
 
 const APP: &[u8] = b"perfect-sdr app";
 const STATION: &[u8] = b"perfect-sdr station";
+const MARK: &[u8] = b"perfect-sdr mark";
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Side {
@@ -59,6 +60,12 @@ impl Exchange {
 
     /// The keys. With a wrong password they do not fit those of the other side, which shows at the first message.
     pub fn finish(self, heard: &[u8]) -> io::Result<(Sealer, Opener)> {
+        let (sealer, opener, _) = self.finish_marked(heard)?;
+        Ok((sealer, opener))
+    }
+
+    /// The keys, and a mark that is the same on both sides only if nobody stands between them.
+    pub fn finish_marked(self, heard: &[u8]) -> io::Result<(Sealer, Opener, [u8; 8])> {
         let secret = self
             .state
             .finish(heard)
@@ -71,9 +78,15 @@ impl Exchange {
         let said = digest::digest(&digest::SHA256, &[app, station].concat());
         let root = hkdf::Salt::new(hkdf::HKDF_SHA256, said.as_ref()).extract(&secret);
         let (to_station, to_app) = (Cipher::new(&root, STATION)?, Cipher::new(&root, APP)?);
+        let mut long = [0; 32];
+        root.expand(&[MARK], hkdf::HKDF_SHA256)
+            .and_then(|m| m.fill(&mut long))
+            .map_err(|_| wrong("no mark could be made"))?;
+        let mut mark = [0; 8];
+        mark.copy_from_slice(&long[..8]);
         Ok(match self.side {
-            Side::App => (Sealer(to_station), Opener(to_app)),
-            Side::Station => (Sealer(to_app), Opener(to_station)),
+            Side::App => (Sealer(to_station), Opener(to_app), mark),
+            Side::Station => (Sealer(to_app), Opener(to_station), mark),
         })
     }
 }
@@ -207,6 +220,19 @@ mod tests {
         say.seal(&mut message).unwrap();
         message[0] ^= 1;
         assert!(listen.open(&mut message).is_err());
+    }
+
+    #[test]
+    fn both_have_the_same_mark_unless_somebody_is_between_them() {
+        let marks = || {
+            let (a, from_app) = Exchange::new(Side::App, "x");
+            let (b, from_station) = Exchange::new(Side::Station, "x");
+            let app = a.finish_marked(&from_station).unwrap().2;
+            (app, b.finish_marked(&from_app).unwrap().2)
+        };
+        let (app, station) = marks();
+        assert_eq!(app, station);
+        assert_ne!(marks().0, app);
     }
 
     #[test]

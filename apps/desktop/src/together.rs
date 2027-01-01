@@ -463,6 +463,7 @@ impl Station {
             let share = info.share.clone().unwrap_or_default();
             Some(json!({
                 "radio": device,
+                "devices_that_ask_to_be_let_in": self.knocks_json(device),
                 "station": info.name,
                 "version": info.version,
                 "radios": radios,

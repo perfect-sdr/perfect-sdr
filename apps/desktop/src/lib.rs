@@ -4,6 +4,7 @@
 
 mod address;
 mod anonymous;
+mod approve;
 mod at_station;
 mod atlas;
 mod award_grid;

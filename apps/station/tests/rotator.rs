@@ -474,6 +474,7 @@ fn older_versions_get_along() {
         sender: None,
         share: None,
         band: false,
+        knocks: Vec::new(),
     })));
     until("the state does not arrive", || {
         format!("{:?}", engine.status().connection).contains("no radio")

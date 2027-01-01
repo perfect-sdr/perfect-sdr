@@ -17,6 +17,7 @@ use perfect_sdr_source::{Gain, Rate, ReceiverInfo};
 use serde_json::{Value, json};
 
 use crate::Quality;
+use crate::knock::Knock;
 use crate::sound::Wave;
 use crate::user::Rights;
 
@@ -51,6 +52,7 @@ const ECHO: u8 = 20;
 const BACK: u8 = 21;
 const RIG: u8 = 22;
 const HANDLE: u8 = 23;
+const ADMIT: u8 = 24;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Message {
@@ -94,6 +96,8 @@ pub enum Message {
     Rig(String),
     /// From the app: what is wanted of it.
     Handle(String),
+    /// From a device of the owner: the device that waits with this number gets in, or does not, see `knock.rs`.
+    Admit(u64, bool),
     /// From a newer version.
     Unknown,
 }
@@ -196,6 +200,8 @@ pub struct State {
     pub share: Option<Share>,
     /// Whether this device can have the raw signal. That is so much that only the computer of the station gets it.
     pub band: bool,
+    /// Only for the owner: new devices that wait to be let in without the password.
+    pub knocks: Vec<Knock>,
 }
 
 /// Who else uses the radio. Everybody has a frequency of their own inside of the band, and one of them moves the band.
@@ -463,6 +469,7 @@ impl State {
             "sender": self.sender.as_ref().map(Sender::json),
             "share": self.share.as_ref().map(Share::json),
             "band": self.band,
+            "knocks": self.knocks.iter().map(Knock::json).collect::<Vec<_>>(),
         })
     }
 
@@ -481,6 +488,10 @@ impl State {
             sender: Sender::read(&v["sender"]),
             share: Share::read(&v["share"]),
             band: v["band"] == true,
+            knocks: (v["knocks"].as_array().into_iter().flatten())
+                .filter_map(Knock::read)
+                .take(8)
+                .collect(),
         })
     }
 }
@@ -973,6 +984,7 @@ impl Message {
             Self::Back(number) => with_number(BACK, *number),
             Self::Rig(text) => with_text(RIG, text),
             Self::Handle(text) => with_text(HANDLE, text),
+            Self::Admit(id, allowed) => with_json(ADMIT, &json!({"id": id, "allowed": allowed})),
             Self::Goodbye(why) => with_json(GOODBYE, &json!({"why": why})),
         }
     }
@@ -1004,6 +1016,10 @@ impl Message {
                 Some(Self::End(at_once.unwrap_or(true)))
             }
             TAKE => Some(Self::Take),
+            // Only a clear yes lets somebody in.
+            ADMIT => {
+                value().and_then(|v| Some(Self::Admit(v["id"].as_u64()?, v["allowed"] == true)))
+            }
             ASK => value().and_then(|mut v| {
                 Some(Self::Ask(Ask {
                     number: v["number"].as_u64()?,
@@ -1129,6 +1145,8 @@ mod tests {
         assert_eq!(old.rights, Rights::default());
         assert!(!old.shares && old.radio.is_empty() && old.radios.is_empty());
         there_and_back(&Message::Take);
+        there_and_back(&Message::Admit(7, true));
+        there_and_back(&Message::Admit(8, false));
         there_and_back(&Message::Ask(Ask {
             number: 3,
             what: "files".into(),
@@ -1168,6 +1186,7 @@ mod tests {
         }
         let state = State {
             band: true,
+            knocks: Vec::new(),
             number: 7,
             receiver: Some(ReceiverInfo {
                 name: "RTL-SDR (R820T)".into(),

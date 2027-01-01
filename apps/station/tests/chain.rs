@@ -367,3 +367,91 @@ fn says_when_the_station_has_no_radio_and_records_only_sound() {
     drop(engine);
     std::fs::remove_dir_all(folder).unwrap();
 }
+
+/// A new device asks, the owner says yes on a device that listens, and the new one comes in with a code of its own.
+#[test]
+fn the_owner_lets_a_new_device_in_without_the_password() {
+    use perfect_sdr_engine::knock;
+    let (_station, address) = station(&radio());
+    let about = |name: &str| perfect_sdr_remote::About {
+        name: name.into(),
+        ..Default::default()
+    };
+    // Nobody is there who could say yes.
+    assert!(knock(&address, about("Phone"), None).is_err());
+
+    let (owner, _audio) = app(&address, PASSWORD, Quality::Normal);
+    wait(&owner, "the whistle", hears);
+    let knocks = |s: &Status| s.station.clone().map(|s| s.knocks).unwrap_or_default();
+    let asks = |name: &str| {
+        let start = Instant::now();
+        // The station has to see the owner first.
+        loop {
+            match knock(&address, about(name), None) {
+                Ok(knocking) => return knocking,
+                Err(e) => assert!(start.elapsed() < Duration::from_secs(10), "{e}"),
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    };
+
+    // Sent away.
+    let knocking = asks("Phone");
+    let seen = wait(&owner, "nobody asks", |s| !knocks(s).is_empty());
+    let seen = knocks(&seen).remove(0);
+    assert_eq!(
+        (seen.name.as_str(), &seen.code),
+        ("Phone", &knocking.code().to_string())
+    );
+    owner.admit(seen.id, false);
+    assert!(
+        knocking
+            .wait()
+            .unwrap_err()
+            .to_string()
+            .contains("did not let")
+    );
+    wait(&owner, "it still asks", |s| knocks(s).is_empty());
+
+    // Somebody who was let in by name cannot let others in.
+    let anna = perfect_sdr_remote::dial(
+        &address,
+        PASSWORD,
+        perfect_sdr_remote::About {
+            office: true,
+            ..about("Desk")
+        },
+    );
+    let (mut desk, _) = anna.unwrap();
+    desk.say(perfect_sdr_remote::Message::Ask(perfect_sdr_remote::Ask {
+        number: 1,
+        what: "add_user".into(),
+        with: serde_json::json!({"name": "Anna", "rights": {"tunes": true, "records": true, "transmits": true}}),
+    }));
+    let code = loop {
+        if let perfect_sdr_remote::Message::Answer(answer) = desk.hear().unwrap() {
+            break answer.result.unwrap()["code"].as_str().unwrap().to_string();
+        }
+    };
+    let (guest, _guest_audio) = app(&address, &code, Quality::Normal);
+    wait(&guest, "the whistle for Anna", hears);
+    let knocking = asks("Phone");
+    let seen = wait(&owner, "nobody asks again", |s| !knocks(s).is_empty());
+    let seen = knocks(&seen).remove(0);
+    assert!(knocks(&guest.status()).is_empty());
+    guest.admit(seen.id, true);
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(knocks(&owner.status()).len(), 1);
+
+    // Let in by the owner.
+    owner.admit(seen.id, true);
+    let own = knocking.wait().unwrap();
+    assert!(own.starts_with("Phone/"), "{own}");
+    let (phone, _phone_audio) = app(&address, &own, Quality::Low);
+    let status = wait(&phone, "the whistle for the phone", hears);
+    let info = status.station.unwrap();
+    assert_eq!(info.user, "Phone");
+    assert!(info.rights.tunes && info.rights.records && info.rights.transmits);
+    // The phone is no owner either.
+    assert!(info.knocks.is_empty());
+}

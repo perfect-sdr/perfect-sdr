@@ -179,6 +179,7 @@ impl Station {
                         .on_click(Self::act(cx, Self::connect_new_station)),
                 ),
             )
+            .child(self.ask_owner_part(cx))
     }
 
     fn guide(&self, page: Div, cx: &mut Context<Self>) -> Div {

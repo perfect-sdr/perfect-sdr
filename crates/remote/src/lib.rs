@@ -13,6 +13,7 @@
 
 mod door;
 mod find;
+mod knock;
 mod link;
 mod message;
 mod office;
@@ -22,8 +23,9 @@ mod secret;
 mod sound;
 mod user;
 
-pub use door::{Door, Guests, Way, dial, dial_by};
+pub use door::{Door, Guests, Knocking, Way, dial, dial_by, knock};
 pub use find::{Found, UNNAMED, find};
+pub use knock::{Knock, PATIENCE, Waiting};
 pub use link::{Line, Link, Mouth};
 pub use message::{
     About, Answer, Ask, Band, MOST_SAMPLES, Message, Move, Order, PIECE, Piece, RadioName, Report,

@@ -13,8 +13,8 @@ use std::time::{Duration, Instant};
 
 use perfect_sdr_dsp::Mode;
 use perfect_sdr_remote::{
-    About, Band, Decoder, Line, Link, Message, Mouth, Move, Quality, RadioName, Rights, Rotator,
-    Sender, Share, State, View, Wanted, Way, dial_by, divide,
+    About, Band, Decoder, Knock, Line, Link, Message, Mouth, Move, Quality, RadioName, Rights,
+    Rotator, Sender, Share, State, View, Wanted, Way, dial_by, divide,
 };
 use perfect_sdr_rotor::{Connection as RotorConnection, Status as RotorStatus};
 
@@ -51,6 +51,8 @@ pub struct StationInfo {
     /// All it has. Older stations have one and do not say it.
     pub radios: Vec<RadioName>,
     pub share: Option<Share>,
+    /// New devices that wait for the owner to let them in. Only the owner is told.
+    pub knocks: Vec<Knock>,
     /// Whom the password belongs to, empty for the owner, and what they may do.
     pub user: String,
     pub rights: Rights,
@@ -384,6 +386,13 @@ impl Worker {
         }
     }
 
+    pub(crate) fn admit(&self, id: u64, allowed: bool) {
+        let talk = self.session.as_ref().and_then(|s| s.talk.as_ref());
+        if let Some(mouth) = talk.and_then(|t| t.mouth.as_ref()) {
+            mouth.say(Message::Admit(id, allowed));
+        }
+    }
+
     pub(crate) fn heard_from_station(&mut self, heard: Heard) {
         match heard {
             Heard::Open(mouth) => {
@@ -409,6 +418,7 @@ impl Worker {
                     radio: about.radio,
                     radios: about.radios,
                     share: old.share,
+                    knocks: old.knocks,
                     carries: old.carries,
                     user: about.user,
                     rights: about.rights,
@@ -490,6 +500,7 @@ impl Worker {
         status.delivery = state.delivery;
         if let Some(station) = &mut status.station {
             station.share = state.share;
+            station.knocks = state.knocks;
         }
         let has_radio = state.receiver.is_some();
         if has_radio {

@@ -664,6 +664,25 @@ const TOOLS: &[Tool] = &[
                 "string",
                 "Sign in: switches it on and opens the page for the person. Sign out: forgets the access",
             ),
+            (
+                "ask_owner",
+                "string",
+                "Address of a station whose password this device does not have. A device of its owner that is connected to it \
+                 asks the person then, and asking_the_owner shows the number that both devices show. Once the person allows \
+                 it there, this device is connected and has a code of its own. Empty stops asking",
+            ),
+            (
+                "let_in",
+                "integer",
+                "Id from devices_that_ask_to_be_let_in of a station in use. That device may listen, record and transmit \
+                 from then on and stands under the people of the station. Only when the person says that the device is \
+                 theirs and that it shows the same number",
+            ),
+            (
+                "send_away",
+                "integer",
+                "Id of a device that asks to be let in and is refused",
+            ),
         ],
     ),
     tool(
@@ -2618,6 +2637,16 @@ impl Station {
                     Some("Sign in") => self.tailscale_sign_in(),
                     Some("Sign out") => self.tailscale_sign_out(),
                     Some(_) => return Err("tailscale is Sign in or Sign out".into()),
+                }
+                match given.text("ask_owner")?.as_deref() {
+                    None => {}
+                    Some("") => self.stop_asking(),
+                    Some(address) => self.ask_owner(address)?,
+                }
+                for (argument, allowed) in [("let_in", true), ("send_away", false)] {
+                    if let Some(id) = given.whole(argument)? {
+                        self.admit(id as u64, allowed)?;
+                    }
                 }
                 if let Some(radio) = given.text("take_band")?.filter(|r| !r.is_empty()) {
                     let device = self.connected(Some(radio))?;

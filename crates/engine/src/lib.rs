@@ -90,8 +90,8 @@ pub use perfect_sdr_dsp::wspr;
 use perfect_sdr_dsp::{AUDIO_RATE, CHANNEL_RATE, Complex32, Demodulator, OffsetFilter, Spectrum};
 pub use perfect_sdr_dsp::{Agc, Mode, Notch, Processing, Window};
 pub use perfect_sdr_remote::{
-    Found as FoundStation, Move, Quality, RadioName, Rotator, Share, divide, find as find_stations,
-    is_address as is_remote, with_radio,
+    Found as FoundStation, Knock, Knocking, Move, PATIENCE as KNOCK_PATIENCE, Quality, RadioName,
+    Rotator, Share, divide, find as find_stations, is_address as is_remote, knock, with_radio,
 };
 pub use perfect_sdr_source::devices as usb;
 pub use perfect_sdr_source::file::{SHORTEST_LOOP, Tape, address as file_address};
@@ -410,6 +410,7 @@ enum Command {
     Mark(u64),
     OnlyChannels(bool),
     TakeBand,
+    Admit(u64, bool),
     Shutdown,
 }
 
@@ -544,6 +545,12 @@ impl Engine {
     /// Asks a remote station that this device may move the band, which somebody else has done so far.
     pub fn take_band(&self) {
         self.send(Command::TakeBand);
+    }
+
+    /// For the owner of a remote station: lets the new device in that waits with this number, or sends it away. See
+    /// [`StationInfo::knocks`].
+    pub fn admit(&self, id: u64, allowed: bool) {
+        self.send(Command::Admit(id, allowed));
     }
 
     /// What a remote station has said about the controls of its transceiver since the last time, for `Far` of `crates/rig`.
@@ -1387,6 +1394,7 @@ impl Worker {
             }
             Command::Mark(number) => self.mark = number,
             Command::TakeBand => self.take_band(),
+            Command::Admit(id, allowed) => self.admit(id, allowed),
             Command::OnlyChannels(on) => {
                 self.listens = !on;
                 self.demod = demodulator(&self.settings);
