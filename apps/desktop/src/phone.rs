@@ -108,6 +108,8 @@ pub struct Phone {
     keys: bool,
     /// The keyboard leaves so little of a phone on its side that only the field and what is around it have room.
     cramped: bool,
+    /// The part of the transceiver that was open when its page was drawn last.
+    rig_seen: &'static str,
     /// Where one is inside the page of the settings that is open.
     pub inside: settings::Inside,
 }
@@ -154,6 +156,10 @@ pub enum Page {
     EditBar,
     /// The parts of the logbook.
     LogHub,
+    /// One part of the transceiver.
+    RigPart,
+    /// The parts of the transceiver beside operating it.
+    RigList,
     /// The transceiver, the stations and the handhelds.
     OtherRadios,
     /// The other bands and the channels of a scan.
@@ -263,6 +269,8 @@ impl Page {
             Page::All => "all modules",
             Page::EditBar => "edit bar",
             Page::LogHub => "logbook parts",
+            Page::RigPart => "transceiver part",
+            Page::RigList => "transceiver parts",
             _ => "",
         }
     }
@@ -380,6 +388,7 @@ impl Station {
             Some(Page::LogOptions) => "More",
             Some(Page::All) => "All",
             Some(Page::LogHub) => "Logbook",
+            Some(Page::RigList) => "More",
             Some(Page::OtherRadios) => "Radios",
             Some(Page::Settings) => "Settings",
             Some(Page::Recordings) => "Recordings",
@@ -593,6 +602,8 @@ impl Station {
             Page::All => self.all_page(cx),
             Page::EditBar => self.edit_bar_page(cx),
             Page::LogHub => self.log_hub(cx),
+            Page::RigPart => self.rig_part_page(cx),
+            Page::RigList => self.rig_list_page(cx),
             Page::OtherRadios => self.other_radios_page(cx),
             Page::Award => self.award_page(cx),
             Page::AwardOptions => self.award_options(cx),
@@ -970,6 +981,8 @@ mod tests {
             All,
             EditBar,
             LogHub,
+            RigPart,
+            RigList,
             OtherRadios,
         ];
         let pages = [

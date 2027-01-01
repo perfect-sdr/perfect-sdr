@@ -17,14 +17,33 @@ impl Station {
         }
         let deed =
             chip("find stations", "Look again", false).on_click(Self::act(cx, Self::find_remote));
+        // The steps for a new station have a page of their own.
+        if self.tablet.station_new {
+            let head = row()
+                .flex_none()
+                .h(px(50.0))
+                .px(px(8.0))
+                .gap(px(6.0))
+                .child(
+                    chip_icon("leave new station", "before", false)
+                        .named("My stations")
+                        .on_click(Self::act(cx, |s| s.tablet.station_new = false)),
+                )
+                .child(bold("Add a station").flex_1().text_size(px(19.0)));
+            let cards = column()
+                .flex_none()
+                .px(px(8.0))
+                .pt(px(6.0))
+                .children(self.station_cards(cx));
+            return self.rolls("new station", head, [cards.into_any_element()], cx);
+        }
         let title = self.small_title("My stations", Some(deed), cx);
         let parts = column()
             .flex_none()
             .px(px(8.0))
             .pt(px(6.0))
             .gap(px(10.0))
-            .child(self.station_tiles(cx))
-            .children(self.station_cards(cx));
+            .child(self.station_tiles(cx));
         self.rolls("stations", title, [parts.into_any_element()], cx)
     }
 
