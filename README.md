@@ -90,7 +90,8 @@ The `.deb` and `.rpm` usually bring it along.
 
 ### Mac
 
-The app is not signed with an Apple developer account, so macOS blocks it the first time:
+Newer versions are signed and notarized by Apple: unpack the download, move Perfect SDR into the Applications folder and open
+it. An older version is not signed with an Apple developer account, so macOS blocks it the first time:
 
 1. Unpack the download and move Perfect SDR into the Applications folder.
 2. Open it. macOS says that it cannot check the app. Click Done, not Move to Trash.

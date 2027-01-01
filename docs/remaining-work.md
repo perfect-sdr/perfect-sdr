@@ -108,8 +108,8 @@ rest):
 
 The downloads on GitHub are not signed in the way the systems expect, so macOS and Windows warn before the first start.
 
-- **macOS**: the download is only ad-hoc signed today. With the paid Apple developer membership it can be signed with a
-  Developer ID certificate and notarized, at no extra cost. Waits for the Apple membership.
+- **macOS**: done on 2027-01-01, see [signing](signing.md). Tried on a Mac with the download of v0.110.0: signed, notarized
+  and opened. Not tried yet: a release made by the workflow, the microphone, and SoapySDR or SDRplay under the hardened runtime.
 - **Windows**: the download is unsigned today. The [SignPath Foundation](https://signpath.org/terms.html) signs open source
   projects for free. It needs an application, an OSI licence, automated builds, approval of every release by hand, and a
   section "Code signing policy" on the website; the publisher shown is then SignPath Foundation. Microsoft's paid Artifact
