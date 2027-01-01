@@ -1,0 +1,38 @@
+Perfect SDR, amatör telsizciler ve dinlemeyi seven herkes için bir yazılım tanımlı radyodur. USB'ye takılı bir RTL-SDR, Airspy, HackRF veya SDRplay ile ya da ağındaki bir alıcıyla dinler ve aynı anda dört alıcıya kadar gösterir. Her birinin kendi spektrumu ve şelalesi vardır.
+
+BİR ALICI GEREKİR
+Başlamak için USB'ye takılı bir RTL-SDR çubuğu yeter. Windows'ta çubuk için WinUSB sürücüsü gerekir, onu ücretsiz Zadig programı kurar. Henüz alıcın yok mu? Örnek sinyalleri başlat ve uygulamanın kendi ürettiği sinyallerle etrafa bak.
+
+DİNLE
+- Canlı spektrum ve şelale: bant boyunca sürükle, yakınlaştır, bir sinyale tıklayıp dinle
+- FM, AM, SSB ve Mors (CW), ayarlanabilir filtrelerle
+- Squelch, gürültü azaltma, darbe giderici ve çentik (notch)
+- Aynı anda dört alıcıya kadar, birden çok dinleme kanalıyla
+- Geri sar: az önce alınanı yeniden dinle
+- Sesi ya da bütün bir bandı kaydet, hemen ya da seçtiğin saatte
+- Bir bandı tara, frekansları kaydet
+
+ÇÖZ
+- FT8 ve FT4
+- Mors kodu metin olarak
+- SSTV resimleri, gelirken
+- Hava durumu uydularının resimleri
+
+UYDULAR
+- Bulunduğun yerin üzerinden geçişler, bir harita ve bir gökyüzü görünümü
+- Doppler kaymasını kendiliğinden izleyen frekans ayarı
+- Geçişle başlayıp biten kayıtlar
+
+GÖNDER
+Bir ADALM-Pluto ya da HackRF ve lisansınla uygulama yayına gönderir, QO-100 üzerinden de. Verici yoksa göndereceğin sinyali kaydeder, böylece sesinin nasıl çıktığını duyarsın.
+
+LOG DEFTERİ
+- Görüşmeleri kaydet, ADIF içe ve dışa aktar
+- Resim olarak QSL kartları
+- Kısa dalga koşulları: şu anda hangi bantlar açık
+- İstersen kendi sunucun ya da bir klasör üzerinden öteki cihazlarınla eşitleme
+
+ÜCRETSİZ VE GİZLİ
+Hesap yok, reklam yok, izleme yok. Verilerin bilgisayarında kalır. Hata raporları yalnızca sen açarsan geliştiriciye gönderilir ve kim olduğunu söylemez. Kaynak kodu Mozilla Public License 2.0 ile açıktır; Mac, Linux, Android, iPhone ve iPad sürümleri de vardır.
+
+Neyi dinleyip neyi gönderebileceğin konusunda lütfen ülkenin yasalarına uy.

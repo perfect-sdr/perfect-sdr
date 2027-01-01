@@ -1,0 +1,1 @@
+Amatör telsiz için alıcı: şelale, uydular, FT8, SSTV ve log defteri. RTL-SDR, Airspy, HackRF ve SDRplay ile çalışır.

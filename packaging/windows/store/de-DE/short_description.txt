@@ -1,0 +1,1 @@
+Empfänger für den Amateurfunk: Wasserfall, Satelliten, FT8, SSTV und ein Logbuch. Läuft mit RTL-SDR, Airspy, HackRF und SDRplay.

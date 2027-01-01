@@ -1,0 +1,8 @@
+Aynı anda dört alıcıya kadar canlı spektrum ve şelale
+USB'de RTL-SDR, Airspy, HackRF ve SDRplay ya da ağdaki alıcılar
+FM, AM, SSB ve Mors; filtreler, gürültü azaltma ve çentik ile
+Geri sarma, sesin ya da bütün bir bandın kaydı ve tarama
+FT8, FT4, Mors, SSTV ve hava durumu uydusu resimlerini çözme
+Haritalı uydu geçişleri ve Doppler kaymasını izleyen frekans ayarı
+ADIF, QSL kartları ve kısa dalga koşullarıyla log defteri
+Hesap yok, reklam yok, izleme yok, açık kaynak

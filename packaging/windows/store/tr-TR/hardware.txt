@@ -1,0 +1,1 @@
+USB'de ya da ağda bir alıcı, örneğin bir RTL-SDR çubuğu. Örnek sinyaller alıcı olmadan da çalışır.

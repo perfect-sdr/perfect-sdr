@@ -1,0 +1,38 @@
+Perfect SDR ist ein Software Defined Radio für Funkamateure und alle, die gern zuhören. Es empfängt mit einem RTL-SDR, Airspy, HackRF oder SDRplay am USB-Anschluss oder mit einem Empfänger in deinem Netzwerk und zeigt bis zu vier Empfänger gleichzeitig, jeden mit eigenem Spektrum und Wasserfall.
+
+DU BRAUCHST EINEN EMPFÄNGER
+Ein RTL-SDR-Stick am USB-Anschluss reicht für den Anfang. Unter Windows braucht ein Stick den WinUSB-Treiber, den das kostenlose Programm Zadig installiert. Noch kein Empfänger? Starte die Beispielsignale und sieh dich mit Signalen um, die die App selbst erzeugt.
+
+HÖREN
+- Spektrum und Wasserfall in Echtzeit: am Band entlangziehen, zoomen, ein Signal anklicken und hören
+- FM, AM, SSB und Morsen (CW), mit einstellbaren Filtern
+- Rauschsperre, Rauschminderung, Störaustaster und Notch
+- Bis zu vier Empfänger gleichzeitig, mit mehreren Empfangskanälen
+- Zurückspulen: noch einmal hören, was gerade empfangen wurde
+- Den Ton oder ein ganzes Band aufnehmen, sofort oder zu einer gewählten Zeit
+- Suchlauf über ein Band, Frequenzen als Speicher ablegen
+
+DEKODIEREN
+- FT8 und FT4
+- Morsezeichen als Text
+- SSTV-Bilder, während sie ankommen
+- Bilder von Wettersatelliten
+
+SATELLITEN
+- Überflüge über deinem Standort, eine Karte und eine Himmelsansicht
+- Abstimmung, die der Dopplerverschiebung von selbst folgt
+- Aufnahmen, die mit einem Überflug beginnen und enden
+
+SENDEN
+Mit einem ADALM-Pluto oder einem HackRF und deiner Lizenz geht die App auf Sendung, auch über QO-100. Ohne Sender nimmt sie das Signal auf, das du senden würdest, damit du hörst, wie du klingst.
+
+LOGBUCH
+- Kontakte loggen, ADIF importieren und exportieren
+- QSL-Karten als Bilder
+- Ausbreitung auf Kurzwelle: welche Bänder gerade offen sind
+- Abgleich mit deinen anderen Geräten über einen eigenen Server oder einen Ordner, wenn du das möchtest
+
+KOSTENLOS UND PRIVAT
+Kein Konto, keine Werbung, kein Tracking. Deine Daten bleiben auf deinem Computer. Fehlerberichte gehen nur dann an den Entwickler, wenn du sie einschaltest, und sie sagen nicht, wer du bist. Der Quelltext ist offen unter der Mozilla Public License 2.0, und es gibt Versionen für Mac, Linux, Android, iPhone und iPad.
+
+Bitte beachte die Gesetze deines Landes dazu, was du empfangen und senden darfst.
