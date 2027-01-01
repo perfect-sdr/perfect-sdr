@@ -69,6 +69,20 @@ jobs:
           gh pr list --head release-please--branches--main--components--perfect-sdr --json number,labels,isCrossRepository \
             --jq '.[] | select(.isCrossRepository | not) | select(all(.labels[]; .name != "autorelease: pending")) | .number' |
             xargs -rn 1 gh pr close --comment "Opened by mistake: this version has just been released."
+      # A version whose run failed or was stopped before its first downloads stays behind as an empty draft. After a day
+      # nothing goes on with it. The tag stays: the bot and the step above count from it.
+      - name: Delete empty drafts of versions that were never published
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh api "repos/$GH_REPO/releases?per_page=100" \
+            --jq '.[] | select(.draft and (.assets | length) == 0 and (.created_at | fromdate) < now - 86400) | "\(.id) \(.tag_name)"' |
+            while read -r id tag; do
+              echo "Deleting the empty draft of $tag"
+              gh api -X DELETE "repos/$GH_REPO/releases/$id" || true
+            done
       - name: Test the release pull request
         if: steps.release.outputs.prs_created == 'true'
         env:
