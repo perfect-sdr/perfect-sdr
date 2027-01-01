@@ -20,6 +20,8 @@ of it twice.
   delete that with the app; the manifest switches this off for files.
 - **`perfect-sdr` and `perfect-sdr-station` work in a terminal**, with all their options, as names that Windows adds
   for the package. Programs that start the app have to use that name: the folder of the package itself is closed to them.
+  The Store takes only one app in a package, so both names start the app, which starts the station when it is called
+  by that name. `perfect-sdr --station` does the same.
 - **The version has another number.** A package wants four numbers, the Store refuses a first one of 0 and keeps the
   last one for itself. So 0.109.2 is 1.109.2.0 in the Store, and 1.0.0 will be 2.0.0.0. The app itself shows its own.
 - Radios on USB still need the WinUSB driver, as with the download.
