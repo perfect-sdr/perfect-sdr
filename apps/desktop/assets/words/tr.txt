@@ -12081,3 +12081,4 @@
 "Set up {}" = "{} kur"
 "Connect the rotator" = "Rotoru bağla"
 "Set up the rotator" = "Rotoru kur"
+"Keys and control" = "Tuşlar ve denetim"

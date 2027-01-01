@@ -12081,3 +12081,4 @@
 "Set up {}" = "{} einrichten"
 "Connect the rotator" = "Rotor verbinden"
 "Set up the rotator" = "Rotor einrichten"
+"Keys and control" = "Tasten und Steuerung"
