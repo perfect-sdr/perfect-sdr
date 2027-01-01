@@ -10,7 +10,7 @@ plays FM, AM, SSB and Morse code (CW). It records the sound and the raw signal, 
 missed. It shows where satellites are and when they pass, and follows their Doppler shift. It decodes SSTV pictures, the pictures of weather satellites, FT8 and
 FT4, writes down Morse code, scans whole bands, shows the shortwave conditions, and keeps a logbook with QSL cards, memories and your settings.
 
-It runs on Linux, macOS, Windows and Android, and on the iPad and the iPhone if you build it yourself. With an ADALM-Pluto or a HackRF
+It runs on Linux, macOS, Windows and Android, and on the iPad and the iPhone as a test version. With an ADALM-Pluto or a HackRF
 it [sends on the air](#send-on-the-air), also through QO-100. Without one the Transmit part of the Listen screen records the signal you would send, so
 that you can hear how you sound.
 
@@ -104,7 +104,13 @@ A stick on USB needs the WinUSB driver, for example from [Zadig](https://zadig.a
 
 ### iPad and iPhone
 
-There is no download for them yet. With a Mac, Xcode and [Rust](https://rustup.rs) you can build the app and install it on
+They are not in the App Store yet. The test version comes through Apple's TestFlight: install
+[TestFlight](https://apps.apple.com/app/testflight/id899247664) from the App Store, then open
+[the invitation](https://testflight.apple.com/join/953jDsEZ) on the iPad or iPhone. If it says that the test takes no testers,
+Apple is still checking it: try again a day later. What goes wrong or is missing belongs in the
+[issues](https://github.com/perfect-sdr/perfect-sdr/issues), or in TestFlight's own feedback.
+
+Or build it yourself: with a Mac, Xcode and [Rust](https://rustup.rs) you can build the app and install it on
 your own iPad or iPhone with iPadOS or iOS 17 or newer. The first lines of [apps/ios/build.sh](apps/ios/build.sh) say how. With a free Apple
 account the app runs for 7 days, then it has to be installed again.
 
