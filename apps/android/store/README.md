@@ -16,16 +16,21 @@ tablet with 7 and with 10 inches. Use only the sample radios and a made-up calls
 ## The file to upload
 
 Google Play takes no APK for a new app, only a bundle (`.aab`). Each release builds and signs one:
-[`android.yml`](../../../.github/workflows/android.yml) keeps it with its run as the artifact `android-play` for 90 days. On
-GitHub open Actions, the run "Release" of that version, and download `android-play` at its end. The file in the zip goes
-into the Play Console.
+[`android.yml`](../../../.github/workflows/android.yml) keeps it with its run as the artifact `android-play` for 90 days. The
+job "Google Play" of the same run puts it into the closed test, once the access below is set up. By hand: on GitHub open
+Actions, the run "Release" of that version, and download `android-play` at its end. The file in the zip goes into the
+Play Console.
+
+The Play Console refuses the bundle while "Automatic protection" is switched on under "Protected by Google Play": that
+check needs Java code, and the app has none. It is switched off for this app and has to stay off.
 
 By hand: `BUNDLETOOL=bundletool-all.jar apps/android/build.sh release`, then `apps/android/build.sh sign IN OUT`.
 
 ## The key
 
 Google Play signs what users install with a key that Google keeps ("Play app signing"); the key of this project only
-proves that an upload is ours. At the first upload the Play Console asks which key Google shall use:
+proves that an upload is ours. At the first upload the Play Console asks which key Google shall use. This project took
+the first one:
 
 - **A key that Google makes** (what the Play Console suggests). An app from Google Play and an APK from GitHub then
   have different signatures: who changes from one to the other has to remove the app first, which deletes its data on
@@ -49,6 +54,48 @@ The choice cannot be changed later.
    Then "Apply for production" appears on the dashboard. It asks how the test went and what was changed because of it.
 6. After Google's answer, make the production release from the tested bundle.
 
+## Each release into the closed test by itself
+
+[`play.py`](play.py) uploads the bundle to the closed test (the track `alpha`) through the
+[Google Play Developer API](https://developers.google.com/android-publisher) and puts the news from the changelog beside
+it. It never touches production. The job runs after the tests on Linux, and a fault in it fails nothing else. It leaves
+a version out when the closed test has the same or a newer one, and when Google is still reviewing earlier changes:
+sending then would start that review again from the beginning.
+
+No key is stored. GitHub vouches for the job with a token that names this repository and the environment `android`, and
+Google Cloud exchanges it for an access token of a service account that lives one hour
+([workload identity federation](https://cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines)).
+Once, by the owner of the Play Console account:
+
+1. In the [Google Cloud console](https://console.cloud.google.com) make a project and open the Cloud Shell. Run this,
+   with the project's ID in the first line:
+
+   ```sh
+   project=THE-PROJECT-ID
+   gcloud config set project "$project"
+   gcloud services enable androidpublisher.googleapis.com iamcredentials.googleapis.com sts.googleapis.com
+   gcloud iam service-accounts create play-release --display-name "Perfect SDR releases"
+   gcloud iam workload-identity-pools create github --location global
+   gcloud iam workload-identity-pools providers create-oidc perfect-sdr --location global \
+     --workload-identity-pool github --issuer-uri https://token.actions.githubusercontent.com/ \
+     --attribute-mapping 'google.subject=assertion.sub' \
+     --attribute-condition "assertion.sub == 'repo:perfect-sdr/perfect-sdr:environment:android'"
+   number=$(gcloud projects describe "$project" --format 'value(projectNumber)')
+   pool="projects/$number/locations/global/workloadIdentityPools/github"
+   gcloud iam service-accounts add-iam-policy-binding "play-release@$project.iam.gserviceaccount.com" \
+     --role roles/iam.workloadIdentityUser \
+     --member "principal://iam.googleapis.com/$pool/subject/repo:perfect-sdr/perfect-sdr:environment:android"
+   echo "PLAY_SERVICE_ACCOUNT=play-release@$project.iam.gserviceaccount.com"
+   echo "PLAY_IDENTITY_PROVIDER=$pool/providers/perfect-sdr"
+   ```
+
+2. In the Play Console, "Users and permissions", invite the service account's address as a user: no account
+   permissions, only this app, with "Release apps to testing tracks".
+3. On GitHub, in the environment `android`, set the two variables that the script printed. They are no secrets.
+
+Without the variables the job does nothing. Google needs some minutes, at times a day, until a new service account may
+use the API.
+
 ## Answers for "App content"
 
 - **Privacy policy:** <https://perfect-sdr.github.io/privacy.html>
@@ -63,16 +110,16 @@ The choice cannot be changed later.
   whether users can interact is answered with yes as long as the Android version has DX spots.
 - **Data safety:**
   - Collected: "Crash logs" and "Diagnostics" under App info and performance. Optional (off until the user switches
-    it on), not linked to the user, used for app functionality, not shared with other companies (Sentry only stores
+    it on), not linked to the user, used for analytics, not shared with other companies (Sentry only stores
     them for the developer).
   - Encrypted in transit: yes.
-  - Deleting: reports do not say whose they are and are deleted after 30 days, so there is nothing to ask for.
+  - Deleting: reports do not say whose they are and are deleted after 30 days, so there is nothing to ask for (the
+    Play Console offers "within 90 days" as the nearest answer).
   - Not collected: what the user sends to services they set up themselves (sync folder, online logs, DX clusters,
     PSK Reporter). The developer never gets it. [`docs/privacy.md`](../../../docs/privacy.md) lists all of it.
 - **Permissions:** only internet. No location, no microphone, no files.
 
-## Before the first upload
+## Still open
 
 - The app says "New versions are on the page of the releases on GitHub". An app from Google Play should say that
   Google Play updates it.
-- Decide the package name for good.

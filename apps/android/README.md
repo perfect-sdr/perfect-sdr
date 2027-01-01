@@ -31,7 +31,8 @@ adb install -r FILE              # FILE is the path it printed
 the app without the key, signs it in a second job and attaches the `.apk` to the downloads. Without the variable
 `ANDROID_KEY_FINGERPRINT` it is only built.
 
-The same run makes the bundle (`.aab`) that Google Play asks for and keeps it as the artifact `android-play`.
+The same run makes the bundle (`.aab`) that Google Play asks for and keeps it as the artifact `android-play`. With the access that
+[`store`](store) describes, it also goes into the closed test of Google Play.
 [`store/README.md`](store/README.md) says what to do with it.
 
 ### Set it up once

@@ -246,6 +246,52 @@ jobs:
       artifact: android
     secrets: inherit
 
+  # Not a download: the closed test of Google Play gets the bundle of the version. No other job waits for this one, and a
+  # fault at Google does not fail the run. Without the access, which apps/android/store/README.md describes, it does nothing.
+  play:
+    name: Google Play
+    needs: [version, android, test-linux]
+    if: vars.ANDROID_KEY_FINGERPRINT
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    continue-on-error: true
+    # Google trusts only this environment of this repository, and it is only for main.
+    environment: android
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      TAG: ${{ needs.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.version.outputs.tag }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android-play
+          path: play
+      # No key is stored anywhere: GitHub vouches for this job, and Google hands out a token for an hour.
+      - id: google
+        if: vars.PLAY_SERVICE_ACCOUNT && vars.PLAY_IDENTITY_PROVIDER
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: ${{ vars.PLAY_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.PLAY_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/androidpublisher
+          create_credentials_file: false
+      - name: Put the bundle into the closed test
+        if: steps.google.outputs.access_token
+        env:
+          PLAY_TOKEN: ${{ steps.google.outputs.access_token }}
+        run: |
+          IFS=. read -r major minor patch <<< "${TAG#v}"
+          # The news of this version: from its heading in the changelog to the one before.
+          awk '/^## /{n++} n==1' CHANGELOG.md > "$RUNNER_TEMP/news.md"
+          python3 apps/android/store/play.py "play/perfect-sdr-$TAG-android.aab" \
+            "$((major * 1000000 + minor * 1000 + patch))" "$RUNNER_TEMP/news.md"
+
   complete:
     name: Make it the latest version
     needs: [version, attach-linux-x86_64, attach-linux-aarch64, attach-windows-x86_64, attach-macos-aarch64, attach-android]
