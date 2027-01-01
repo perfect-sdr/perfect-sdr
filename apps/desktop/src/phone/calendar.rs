@@ -15,7 +15,7 @@ impl Station {
     pub fn calendar_phone(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let new =
             chip("new appointment", "New", MAIN).on_click(Self::act(cx, Self::new_appointment));
-        let title = self.small_title("Calendar", Some(new), cx);
+        let title = self.air_title([new], cx);
         let views = VIEWS.iter().map(|view| {
             chip(*view, *view, self.option(VIEW) == *view)
                 .on_click(Self::act(cx, move |s| s.set_option(VIEW, view)))

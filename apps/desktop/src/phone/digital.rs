@@ -42,13 +42,8 @@ impl Station {
     fn digital_list_page(&mut self, area: (f32, f32), cx: &mut Context<Self>) -> AnyElement {
         let lies = area.0 > area.1;
         let view = flat("view", "View").on_click(Self::act(cx, Self::open_view));
-        let title = self.small_title("Digital", Some(view), cx);
-        let tiles = row()
-            .flex_none()
-            .px(px(12.0))
-            .py(px(5.0))
-            .gap(px(6.0))
-            .children(self.job_tiles(cx));
+        // The question before this page has chosen what is done here.
+        let title = self.small_title(self.job().label(), Some(view), cx);
         let is_quick = self.job() == Job::Quick;
         let first: Vec<_> = match is_quick {
             true => {
@@ -105,7 +100,6 @@ impl Station {
         });
         let above = column()
             .flex_none()
-            .child(tiles)
             .child(bar)
             .children(self.notes_of_job(cx));
         let rest = column().flex_1().min_w_0().min_h_0();

@@ -200,6 +200,18 @@ impl Station {
                 .on_click(Self::act(cx, |s| s.open_page(Page::SkyAll)))
                 .into_any_element(),
         );
+        if self.has_module(Screen::Weather) {
+            content.push(
+                entry("weather pictures")
+                    .child(two_lines(
+                        "Weather pictures",
+                        "What the weather satellites send, in Digital",
+                    ))
+                    .child(more(""))
+                    .on_click(Self::act(cx, |s| s.show(Screen::Weather)))
+                    .into_any_element(),
+            );
+        }
         for view in View::ALL.into_iter().filter(|v| *v != View::Map) {
             content.push(
                 entry(view.label())

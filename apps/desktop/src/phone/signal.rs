@@ -43,8 +43,14 @@ impl Station {
         };
         let share = cfg!(target_os = "ios")
             .then(|| flat("share", "Share").on_click(Self::act(cx, Self::share_picture)));
-        let title = self.small_title("SSTV pictures", share, cx);
         let sends = self.is_send_tab();
+        // Sending has the page to itself, and one touch leads back to what arrives.
+        let received = chip("received pictures", "Received", false)
+            .on_click(Self::act(cx, |s| s.pictures.is_send_tab = false));
+        let title = match sends {
+            true => self.small_title("Send a picture", Some(received), cx),
+            false => self.small_title("Pictures", share, cx),
+        };
         let shown = match sends {
             true => self.shown_to_send(),
             false => self.shown_picture(),
@@ -100,12 +106,19 @@ impl Station {
             content.push(caption("Saved pictures").into_any_element());
             content.push(self.saved_pictures_grid(room, cx));
         }
-        let tabs = div()
-            .flex_none()
-            .px(px(SIDES))
-            .py(px(8.0))
-            .child(self.picture_tabs(cx))
-            .into_any_element();
+        let tabs = match sends {
+            true => div().flex_none().into_any_element(),
+            false => self.picture_kinds(cx),
+        };
+        let out = self
+            .is_picture_out()
+            .then(|| format!("Sending, {:.0} s left", self.picture_seconds_left()));
+        let send = large_button(
+            "send a picture",
+            out.unwrap_or_else(|| "Send a picture".into()),
+            false,
+        )
+        .on_click(Self::act(cx, |s| s.pictures.is_send_tab = true));
         let done = self.is_picture_saved();
         let label = if done { "Saved" } else { "Save picture" };
         let save = large_button("save picture", label, !done).on_click(Self::act(cx, move |s| {
@@ -118,14 +131,14 @@ impl Station {
             let page = self.rolls("pictures", title, content, cx);
             return match sends {
                 true => page.into_any_element(),
-                false => self.with_foot(page, [save], cx),
+                false => self.with_foot(page, [save, send], cx),
             };
         }
         content.insert(0, tabs);
         let list = self.rolls("pictures", div(), content, cx);
         let list = match sends {
             true => list.into_any_element(),
-            false => self.with_foot(list, [save], cx),
+            false => self.with_foot(list, [save, send], cx),
         };
         column()
             .flex_1()

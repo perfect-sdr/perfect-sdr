@@ -14,7 +14,7 @@ use crate::words::prelude::*;
 impl Station {
     pub fn weather_phone(&mut self, area: (f32, f32), cx: &mut Context<Self>) -> AnyElement {
         let lies = area.0 > area.1;
-        let title = self.small_title("Weather", None, cx);
+        let title = self.small_title("Pictures", None, cx);
         let shown = self.shown_weather();
         let picture = div()
             .relative()
@@ -47,6 +47,7 @@ impl Station {
                 .child(div().child(shown.title))
                 .child(dim(shown.about).text_size(px(14.0)))
                 .into_any_element(),
+            self.picture_kinds(cx),
             places.into_any_element(),
             caption("Show").into_any_element(),
             views.into_any_element(),

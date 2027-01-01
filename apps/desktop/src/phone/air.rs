@@ -45,8 +45,11 @@ pub(super) fn open_line(
 impl Station {
     pub fn air_page(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let time = now();
-        let map = flat("open map", "Map").on_click(Self::act(cx, |s| s.open_page(Page::AirMap)));
-        let title = self.small_title("Propagation", Some(map), cx);
+        let map =
+            chip("open map", "Map", false).on_click(Self::act(cx, |s| s.open_page(Page::AirMap)));
+        let set_up = chip("set up propagation", "Set up", false)
+            .on_click(Self::act(cx, |s| s.open_settings("Propagation")));
+        let title = self.air_title([map, set_up], cx);
         let (headline, text) = self.conditions(time);
         let p = &self.propagation;
         let kp = p

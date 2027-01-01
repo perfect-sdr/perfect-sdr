@@ -49,7 +49,7 @@ impl Station {
             .children(self.message(cx));
         let top = self.listen_top(cx);
         let frequency = self.frequency_box(width, cx);
-        let below = self.receiver().is_some().then(|| self.listen_buttons(cx));
+        let below = self.receiver().is_some().then(|| self.listen_row(cx));
         let here = self.here_chip(cx).map(|c| c.mx(px(12.0)).my(px(4.0)));
         let below = below.map(|b| column().flex_none().children(here).child(b));
         let morse = self.morse_strip(chip, cx);
@@ -115,6 +115,7 @@ impl Station {
             .px(px(12.0))
             .child(Self::stays(cx))
             .gap(px(8.0))
+            .child(self.me_chip(cx))
             .child(
                 chip("radio and receivers", "", false)
                     .flex_initial()
@@ -207,7 +208,74 @@ impl Station {
         )
     }
 
-    /// The values below the picture, the volume and the steps.
+    /// One row below the picture: what is changed while listening, talking, and writing the contact down. Everything
+    /// else is one step away, so that the page stays calm.
+    fn listen_row(&self, cx: &mut Context<Self>) -> Div {
+        let side = |id: &'static str, picture: &'static str, name: &'static str, on: bool| {
+            let color = if on { hue().selected_text } else { hue().text };
+            chip(id, "", on)
+                .flex_none()
+                .flex_col()
+                .w(px(68.0))
+                .h(px(58.0))
+                .gap(px(3.0))
+                // The empty label of the button takes no place.
+                .line_height(px(0.0))
+                .child(icon(picture, 21.0, color))
+                .child(
+                    div()
+                        .flex_none()
+                        .text_size(px(12.0))
+                        .line_height(px(14.0))
+                        .child(name),
+                )
+                .named(name)
+        };
+        let controls = self.phone.sheet == Some(Sheet::Controls);
+        let speaking = self.is_speaking();
+        let talk = self.has_module(Screen::Transmit).then(|| {
+            chip("talk", self.speak_name(), false)
+                .flex_1()
+                .h(px(58.0))
+                .gap(px(9.0))
+                .text_size(px(17.0))
+                .font_weight(MEDIUM)
+                .bg(rgb(hue().transmit_panel))
+                .text_color(rgb(hue().transmit_text))
+                .when(speaking, |d| {
+                    d.bg(rgb(hue().transmit)).text_color(rgb(0xffffff))
+                })
+                .pressed(speaking)
+                .on_click(Self::act(cx, Self::toggle_speaking))
+        });
+        let log = self.has_module(Screen::Logbook).then(|| {
+            side("log here", "log", "Log", false).on_click(Self::act(cx, |s| {
+                if s.changing.is_some() {
+                    s.clear_form();
+                }
+                s.open_page(Page::Edit);
+                s.edit("Call");
+            }))
+        });
+        row()
+            .flex_none()
+            .relative()
+            .px(px(10.0))
+            .py(px(8.0))
+            .gap(px(8.0))
+            .child(Self::stays(cx))
+            .child(
+                side("controls", "dsp", "Controls", controls)
+                    .on_click(Self::act(cx, |s| s.open_sheet(Sheet::Controls))),
+            )
+            .map(|d| match talk {
+                Some(talk) => d.child(talk),
+                None => d.child(div().flex_1()),
+            })
+            .children(log)
+    }
+
+    /// The values, the volume and the steps, in the sheet of the controls.
     fn listen_buttons(&self, cx: &mut Context<Self>) -> Div {
         let rx = self.receiver();
         let (mode, filter, muted, volume) = rx.map_or(("", 0.0, false, 0.0), |r| {
@@ -332,6 +400,7 @@ impl Station {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let (title, content): (&'static str, Vec<AnyElement>) = match sheet {
+            Sheet::Controls => ("Controls", self.control_lines(cx)),
             Sheet::Radios => ("Radio and receivers", self.radio_lines(cx)),
             Sheet::Saved => ("Saved frequencies", self.saved_lines(cx)),
             Sheet::Mode => ("Mode and filter", self.mode_lines(cx)),
@@ -346,6 +415,20 @@ impl Station {
             flat("edit saved", "Edit").on_click(Self::act(cx, |s| s.open_page(Page::Memories)))
         });
         self.sheet(insets, title, edit, content, cx)
+    }
+
+    fn control_lines(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        vec![
+            self.listen_buttons(cx).into_any_element(),
+            entry("more for listening")
+                .child(two_lines(
+                    "More for listening",
+                    "Memories, scan, rewind, recordings, antenna, set up",
+                ))
+                .child(more(""))
+                .on_click(Self::act(cx, |s| s.open_page(Page::Tools)))
+                .into_any_element(),
+        ]
     }
 
     fn radio_lines(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
@@ -441,6 +524,16 @@ impl Station {
         lines.push(self.deed_line("Spectrum and waterfall", "", cx, |s| {
             s.open_sheet(Sheet::View)
         }));
+        lines.push(
+            entry("other radios")
+                .child(two_lines(
+                    "Other radios and set up",
+                    "Transceiver, stations, handhelds, correction",
+                ))
+                .child(more(""))
+                .on_click(Self::act(cx, |s| s.open_page(Page::OtherRadios)))
+                .into_any_element(),
+        );
         lines
     }
 

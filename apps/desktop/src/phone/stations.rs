@@ -17,7 +17,7 @@ impl Station {
         }
         let deed =
             chip("find stations", "Look again", false).on_click(Self::act(cx, Self::find_remote));
-        let title = self.small_title("Stations", Some(deed), cx);
+        let title = self.small_title("My stations", Some(deed), cx);
         let parts = column()
             .flex_none()
             .px(px(8.0))

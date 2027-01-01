@@ -230,7 +230,7 @@ impl Station {
     }
 
     /// Whether a picture is on its way.
-    fn is_picture_out(&self) -> bool {
+    pub(crate) fn is_picture_out(&self) -> bool {
         self.pictures.sending.is_some() && self.is_outgoing()
     }
 
@@ -490,7 +490,7 @@ impl Station {
     }
 
     /// Seconds until the picture is sent, or how long it will take.
-    fn picture_seconds_left(&self) -> f64 {
+    pub(crate) fn picture_seconds_left(&self) -> f64 {
         let is_out = self.is_picture_out();
         let seconds = self.pictures.sending.filter(|_| is_out);
         let seconds = seconds.unwrap_or(self.sending_mode().seconds());

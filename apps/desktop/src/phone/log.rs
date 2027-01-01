@@ -140,16 +140,6 @@ impl Station {
     }
 
     /// The three parts of the logbook, of which one is open.
-    pub fn log_parts_phone(&self, cx: &mut Context<Self>) -> Div {
-        use crate::log_parts::Part;
-        let open = self.logbook_part();
-        segments(Part::ALL.map(|part| {
-            chip(("log part", part as usize), part.short(), part == open)
-                .pressed(part == open)
-                .on_click(Self::act(cx, move |s| s.choose_log_part(part)))
-        }))
-    }
-
     pub fn log_page(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let title = self.large_title(
             "Logbook",
@@ -201,7 +191,6 @@ impl Station {
             })
             .on_click(Self::act(cx, |s| s.edit("Search")));
         let filters = strip("log filters", self.log_filters(true, cx));
-        let tools = strip("log tools", self.log_tools_strip(cx));
         let table = self.is_on(AS_TABLE);
         let shown = self.log_rows();
         let none = self.none_as();
@@ -226,9 +215,7 @@ impl Station {
             .flex_1()
             .min_h_0()
             .child(title)
-            .child(self.log_parts_phone(cx))
             .child(search)
-            .child(tools)
             .child(filters)
             .children(chosen)
             .children(problem.map(remark))
@@ -693,7 +680,7 @@ impl Station {
 
     /// Files, cards and syncing.
     pub fn log_options(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let title = self.small_title("Options", None, cx);
+        let title = self.small_title("More in the logbook", None, cx);
         let shown = self.contacts_shown().len();
         let count = format!(
             "{shown} of {} contacts are in the list.",
@@ -706,13 +693,47 @@ impl Station {
         if self.logs_several() {
             content.push(self.option_line("Show contacts of", LOGGED_AS, cx));
         }
+        // One row of choices above the contacts is enough, so everything one does with them is here.
+        content.push(caption("Tools").into_any_element());
+        content.push(
+            row()
+                .id("log tools")
+                .flex_none()
+                .flex_wrap()
+                .gap(px(8.0))
+                .px(px(12.0))
+                .pb(px(6.0))
+                .children(self.log_tools_strip(cx))
+                .into_any_element(),
+        );
+        content.push(caption("Parts of the logbook").into_any_element());
+        content.extend([
+            self.deed_line("Online logs", self.online_short(), cx, |s| {
+                s.open_log_part(crate::log_parts::Part::Online)
+            }),
+            self.deed_line("Callbook", "", cx, |s| {
+                s.open_log_part(crate::log_parts::Part::Callbook)
+            }),
+        ]);
+        for (screen, name) in [(Screen::Awards, "Awards"), (Screen::Guide, "Contact guide")] {
+            if self.has_module(screen) {
+                content.push(
+                    entry(name)
+                        .child(div().flex_none().child(name))
+                        .child(div().flex_1())
+                        .child(more(""))
+                        .on_click(Self::act(cx, move |s| s.open_log_screen(screen)))
+                        .into_any_element(),
+                );
+            }
+        }
         content.extend([
             caption("Cards").into_any_element(),
             self.deed_line("Print or save QSL cards", "", cx, |s| {
                 s.open_log_tab("Cards and labels")
             }),
             self.deed_line("Card designs", self.card_design().name.clone(), cx, |s| {
-                s.show(Screen::Cards)
+                s.open_log_screen(Screen::Cards)
             }),
             caption("ADIF file").into_any_element(),
             self.deed_line("Import contacts", "", cx, |s| {
@@ -746,6 +767,18 @@ impl Station {
             }),
         ]);
         self.rolls("log options", title, content, cx)
+    }
+
+    /// Opens a screen that belongs to the logbook, which is one step back from it.
+    fn open_log_screen(&mut self, screen: Screen) {
+        self.show(screen);
+        self.phone.back = vec![Page::LogOptions];
+    }
+
+    /// Opens a part of the logbook from the page with everything else of it.
+    fn open_log_part(&mut self, part: crate::log_parts::Part) {
+        self.choose_log_part(part);
+        self.phone.back = vec![Page::LogOptions];
     }
 
     /// The map with the contacts that are shown, who the selected one is, and what is known of them.
