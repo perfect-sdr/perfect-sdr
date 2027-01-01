@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.114.1](https://github.com/perfect-sdr/perfect-sdr/compare/v0.114.0...v0.114.1) (2027-01-01)
+
+
+### Bug Fixes
+
+* **windows:** keep one app in the package for the Microsoft Store ([1467280](https://github.com/perfect-sdr/perfect-sdr/commit/14672801d517107b3fce92f582d937ae37386cfe))
+* **windows:** keep one app in the package for the Microsoft Store ([7742a7a](https://github.com/perfect-sdr/perfect-sdr/commit/7742a7a1050705aaa24fc817f1a9b7eb7d9f0fc6))
+
 ## [0.114.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.113.1...v0.114.0) (2027-01-01)
 
 
