@@ -6,9 +6,14 @@ name: Release
 # version. If GitHub had no free computer, again.yml goes on by itself. If something else failed by chance, "Re-run failed jobs"
 # goes on, also when there is a newer version already.
 # Started by hand, this only builds the downloads and keeps them for a few days, to try them.
+#
+# Texts, pictures and the checks of pull requests are not in the downloads. A push with nothing else starts nothing here,
+# and while nothing else has changed since the last version, no next one is proposed, whatever the commits are called.
 on:
   push:
     branches: [main]
+    # The same list as in ci.yml. The release pull request changes Cargo.toml, so its merge always gets through.
+    paths: ['**', '!**.md', '!docs/**', 'vendor/**']
   workflow_dispatch:
 
 permissions: {}
@@ -32,7 +37,26 @@ jobs:
       released: ${{ steps.release.outputs.release_created }}
       tag: ${{ steps.release.outputs.tag_name }}
     steps:
+      # The bot proposes a version for every "feat" and "fix", also for one that only changes a README. The manifest
+      # names the last version; right after the merge of a release pull request its tag is not there yet, which counts.
+      - name: Look whether the downloads would change
+        id: changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          worth=true
+          if last=$(gh api "repos/$GH_REPO/contents/.release-please-manifest.json?ref=$GITHUB_SHA" --jq '.content | @base64d | fromjson | .["."]') &&
+            files=$(gh api "repos/$GH_REPO/compare/v$last...$GITHUB_SHA" --jq '.files[].filename') &&
+            [ -n "$files" ] && [ "$(wc -l <<< "$files")" -lt 300 ] &&
+            ! grep -q '^vendor/' <<< "$files" &&
+            ! grep -qvE '\.md$|^docs/|^renovate\.json$|^\.github/(CODEOWNERS$|rulesets/|ISSUE_TEMPLATE/|workflows/(again|ci|commits|release-pr)\.yml$)' <<< "$files"; then
+            worth=false
+            echo "Since v$last only texts, pictures or checks have changed: no new version."
+          fi
+          echo "worth=$worth" | tee -a "$GITHUB_OUTPUT"
       - id: release
+        if: steps.changes.outputs.worth == 'true'
         uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
       # If the release pull request is merged while the action updates it, the action opens it again, without a label.
       # The next version would take that one over with its old title.

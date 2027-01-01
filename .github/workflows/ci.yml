@@ -2,10 +2,13 @@ name: CI
 
 # Pull requests and pushes to main are only tested on Linux. Windows and macOS take longer, so they are tested for a new
 # version, by release.yml before anything is published. The pull request of the release bot is tested on Linux too.
-# Without a change to code only the format and the licenses are checked. Started by hand: everything.
+# Without a change to code nothing is tested: one small job finds that out, and "CI passed" reports it. A push to main
+# that only changes texts and pictures starts nothing at all; release.yml has the same list. Started by hand: everything.
 on:
   push:
     branches: [main]
+    # The last line wins: the README of a vendored crate is part of its code.
+    paths: ['**', '!**.md', '!docs/**', 'vendor/**']
   pull_request:
   workflow_dispatch:
   workflow_call:
@@ -32,11 +35,39 @@ env:
   CARGO_PROFILE_DEV_DEBUG: 0
 
 jobs:
+  # Not for a new version, which is always tested. The other jobs wait for this one, which takes a few seconds.
+  changes:
+    name: Look whether code has changed
+    if: ${{ !inputs.version }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.changes.outputs.code }}
+    steps:
+      - id: changes
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          AFTER: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          # When in doubt, for example after a force push, it counts as code.
+          code=true
+          if [ -n "$BEFORE" ] && files=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BEFORE...$AFTER" --jq '.files[].filename') &&
+            [ -n "$files" ] && [ "$(wc -l <<< "$files")" -lt 300 ] &&
+            ! grep -q '^vendor/' <<< "$files" &&
+            ! grep -qvE '\.md$|^docs/|^LICENSE|^packaging/|^renovate\.json$|^\.github/(rulesets/|ISSUE_TEMPLATE/|workflows/(again|android|attach|build|commits|ios|release|release-pr)\.yml$)' <<< "$files"; then
+            code=false
+          fi
+          echo "code=$code" | tee -a "$GITHUB_OUTPUT"
+
   # The tests are split into parts that run at the same time on computers of their own, see scripts/test_part.sh. Each
   # part has to wait for a computer, install Rust and build what it tests, so more parts would not be faster.
   test:
     name: ${{ matrix.part == 'others' && 'Lint and test' || format('Test the app, part {0}', matrix.part) }}
-    if: ${{ !inputs.system || inputs.system == 'Linux' }}
+    needs: changes
+    # Also when the job before was skipped, or failed: only a clear "no code" leaves the tests out.
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' && (!inputs.system || inputs.system == 'Linux') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
@@ -44,36 +75,17 @@ jobs:
       matrix:
         part: [others, a, b, c, rest]
     steps:
-      - name: Look whether code has changed
-        id: changes
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BEFORE: ${{ github.event.pull_request.base.sha || github.event.before }}
-          AFTER: ${{ github.event.pull_request.head.sha || github.sha }}
-          VERSION: ${{ inputs.version }}
-        run: |
-          # When in doubt, for example after a force push, it counts as code. A new version always does.
-          code=true
-          if [ -z "$VERSION" ] && [ -n "$BEFORE" ] && files=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BEFORE...$AFTER" --jq '.files[].filename') &&
-            [ -n "$files" ] && ! grep -qvE '\.md$|^docs/|^LICENSE|^packaging/|^renovate\.json$|^\.github/(rulesets/|ISSUE_TEMPLATE/|workflows/(again|android|attach|build|commits|ios|release|release-pr)\.yml$)' <<< "$files"; then
-            code=false
-          fi
-          echo "code=$code" | tee -a "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: steps.changes.outputs.code == 'true' || matrix.part == 'others'
         with:
           ref: ${{ inputs.version }}
           persist-credentials: false
       - name: Install Rust
-        if: steps.changes.outputs.code == 'true' || matrix.part == 'others'
         run: |
           rustup toolchain install stable --profile minimal --component clippy,rustfmt
           rustup default stable
       - run: cargo fmt --all --check
         if: matrix.part == 'others'
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        if: steps.changes.outputs.code == 'true'
         with:
           # All parts use the same, and one part of the app saves it: that one has built nearly everything the others need.
           # A pull request can use what main has saved, but its own would push that out: GitHub keeps 10 GB in total.
@@ -84,17 +96,15 @@ jobs:
       - run: python3 scripts/check_release.py
         if: matrix.part == 'others'
       - name: Install system libraries
-        if: steps.changes.outputs.code == 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             libasound2-dev libfontconfig-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev
       # Warnings are shown but do not fail, because every new Rust version brings new ones.
       - run: cargo clippy --workspace --all-targets --locked
-        if: steps.changes.outputs.code == 'true' && matrix.part == 'others'
+        if: matrix.part == 'others'
       # All of them, so that one run shows everything that is wrong.
       - run: scripts/test_part.sh "$PART"
-        if: steps.changes.outputs.code == 'true'
         env:
           PART: ${{ matrix.part }}
 
@@ -142,7 +152,7 @@ jobs:
   # The only required check of this file in .github/rulesets/main.json. Jobs that were not needed count as passed.
   result:
     name: CI passed
-    needs: [test, windows, macos]
+    needs: [changes, test, windows, macos]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
