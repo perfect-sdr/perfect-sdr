@@ -62,7 +62,8 @@ it. It never touches production. The job runs after the tests on Linux, and a fa
 a version out when the closed test has the same or a newer one, and when Google is still reviewing earlier changes:
 sending then would start that review again from the beginning.
 
-No key is stored. GitHub vouches for the job with a token that names this repository and the environment `android`, and
+No key is stored. GitHub vouches for the job with a token that names this repository, the environment `android` and the
+branch, and
 Google Cloud exchanges it for an access token of a service account that lives one hour
 ([workload identity federation](https://cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines)).
 Once, by the owner of the Play Console account:
@@ -81,19 +82,21 @@ Once, by the owner of the Play Console account:
    gcloud iam workload-identity-pools create github --location global
    gcloud iam workload-identity-pools providers create-oidc perfect-sdr --location global \
      --workload-identity-pool github --issuer-uri https://token.actions.githubusercontent.com/ \
-     --attribute-mapping 'google.subject=assertion.sub' \
-     --attribute-condition "assertion.sub == 'repo:perfect-sdr/perfect-sdr:environment:android'"
+     --attribute-mapping 'google.subject=assertion.sub,attribute.repository_id=assertion.repository_id' \
+     --attribute-condition "assertion.repository_id == '1509512751' && assertion.repository_owner_id == '373668893' && assertion.environment == 'android' && assertion.ref == 'refs/heads/main'"
    number=$(gcloud projects describe "$project" --format 'value(projectNumber)')
    pool="projects/$number/locations/global/workloadIdentityPools/github"
    gcloud iam service-accounts add-iam-policy-binding "play-release@$project.iam.gserviceaccount.com" \
      --role roles/iam.workloadIdentityUser \
-     --member "principal://iam.googleapis.com/$pool/subject/repo:perfect-sdr/perfect-sdr:environment:android"
+     --member "principalSet://iam.googleapis.com/$pool/attribute.repository_id/1509512751"
    echo "PLAY_SERVICE_ACCOUNT=play-release@$project.iam.gserviceaccount.com"
    echo "PLAY_IDENTITY_PROVIDER=$pool/providers/perfect-sdr"
    )
    ```
 
-   The brackets make it stop at the first step that fails, such as a project ID that was not filled in, instead of
+   The numbers are the IDs of this repository and of its organization (`gh api repos/perfect-sdr/perfect-sdr --jq
+   '.id, .owner.id'`). They are compared and not the subject of the token, whose form depends on when a repository was
+   made: since July 2026 it also holds these IDs. The brackets make it stop at the first step that fails, such as a project ID that was not filled in, instead of
    going on in whatever project the Cloud Shell has open.
 
 2. In the Play Console, "Users and permissions", invite the service account's address as a user: no account
