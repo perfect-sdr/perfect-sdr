@@ -1,0 +1,8 @@
+The iPhone has a new layout. "All" at the left of the bar opens a page with every module, and you choose which four modules are in the bar.
+
+Also new:
+- WSPR beside FT8 and FT4.
+- FT8 for DXpeditions (Hound), the exchanges of Field Day and RTTY Roundup, and a message of your own.
+- A map that shows who hears you.
+- Statistics for your logbook, and one page for import, export and backup.
+- "Set up" on each screen, with only the settings of that screen.

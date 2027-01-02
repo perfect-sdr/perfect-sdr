@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 // Makes the App Store pictures: node build.js RAW_FOLDER OUT_FOLDER FONT_FOLDER
-// RAW_FOLDER has iphone/ and ipad/ with simulator pictures, FONT_FOLDER is apps/desktop/assets/fonts.
+// RAW_FOLDER has iphone/ and ipad/ with pictures of the app, FONT_FOLDER is apps/desktop/assets/fonts.
 // Texts, order and sizes are in shots.json beside this file. Needs Playwright with Chromium.
 const fs = require('fs'), path = require('path');
 const { chromium } = require('playwright');
@@ -14,6 +14,9 @@ const faces = font('Roboto-Regular.ttf', 400) + font('Roboto-Bold.ttf', 700);
 function page(shot, device, W, H) {
   // u is one hundredth of the picture's width, so that all sizes look the same.
   const u = W / 100, d = config[device], w = d.width * u, bezel = d.bezel * u;
+  // A picture from a computer has no room for the clock and the home bar of the phone. "top" and "foot" add it, in
+  // hundredths of the width of the screen, in the color "screen". "island" draws the camera of an iPhone into the top.
+  const top = (d.top || 0) * w / 100, foot = (d.foot || 0) * w / 100;
   // iPadOS draws a handle for resizing into the corner of a window. "handle" is the color that covers it.
   return `<style>${faces}
     *{margin:0;box-sizing:border-box}
@@ -29,8 +32,18 @@ function page(shot, device, W, H) {
       .screen::before{right:.1%;bottom:1%;width:.72%;height:2%}
       .screen::after{right:.7%;bottom:.1%;width:1.7%;height:2.1%}` : ''}
     img{display:block;width:${w}px}
+    .top,.foot{position:relative;background:${d.screen}}
+    .top{height:${top}px;color:#fff;font-weight:700;font-size:${Math.min(w * .04, top * .5)}px;
+      line-height:${top * (d.island ? 1.08 : 1)}px;padding-left:${w * (d.island ? .125 : .018)}px}
+    ${d.island ? `.top::after{content:"";position:absolute;left:35.3%;width:29.4%;top:${w * .026}px;height:${w * .086}px;
+      border-radius:${w}px;background:#000}` : ''}
+    .foot{height:${foot}px}
+    .foot::after{content:"";position:absolute;left:${d.island ? 33.5 : 43}%;width:${d.island ? 33 : 14}%;bottom:${w * (d.island ? .019 : .0035)}px;
+      height:${w * (d.island ? .012 : .0022)}px;
+      border-radius:${w}px;background:#fff}
   </style><header><h1>${shot.title}</h1><p>${shot.sub}</p></header>
-  <div class="device"><div class="screen"><img src="${data(path.join(raw, device, shot.file), 'image/png')}"></div></div>`;
+  <div class="device"><div class="screen">${top ? '<div class="top">9:41</div>' : ''}<img
+    src="${data(path.join(raw, device, shot.file), 'image/png')}">${foot ? '<div class="foot"></div>' : ''}</div></div>`;
 }
 
 (async () => {
