@@ -94,6 +94,8 @@ pub struct Adding {
     pub place: Option<Where>,
     /// On a phone: whether the list of the radios was open before, so that the way back leads there.
     from_list: bool,
+    /// The address of the radio that was just connected, while the last step asks for its name.
+    pub naming: Option<String>,
 }
 
 /// A radio on USB that can be taken with one touch.
@@ -123,6 +125,7 @@ impl Station {
         self.adding = Some(Adding {
             place: None,
             from_list,
+            naming: None,
         });
         self.tablet.sheet = None;
         self.directory.open = false;
@@ -179,6 +182,8 @@ impl Station {
         self.editing = None;
         self.directory.open = false;
         match &mut self.adding {
+            // The radio is connected already, so the way back leads to it.
+            Some(adding) if adding.naming.is_some() => self.show_added_radio(),
             Some(adding) if adding.place.is_some() => adding.place = None,
             _ => self.end_add_radio(),
         }
@@ -224,10 +229,54 @@ impl Station {
         self.connect_again(address);
         if usb::is_address(address) {
             // Nothing is waited for: it is there or it says what is wrong.
-            self.end_add_radio();
-            self.tablet.leave();
-            self.show(Screen::Receive);
+            let mut all = self.radios.iter();
+            let there = all.any(|r| crate::config::is_same(self.address(r.device), address));
+            match there && self.notice.is_none() {
+                true => self.ask_radio_name(address),
+                false => self.show_added_radio(),
+            }
         }
+    }
+
+    /// The last step: what the radio that was just connected shall be called.
+    pub fn ask_radio_name(&mut self, address: &str) {
+        let Some(adding) = &mut self.adding else {
+            return;
+        };
+        adding.naming = Some(address.to_string());
+        let name = self.given_name(address).unwrap_or_default().to_string();
+        self.texts.insert(crate::which_radio::NAME, name);
+        // A phone would cover the button with its keyboard at once.
+        if !self.phone.on {
+            self.edit(crate::which_radio::NAME);
+        }
+    }
+
+    /// The radio whose name is asked for.
+    pub fn named_radio(&self) -> Option<&Radio> {
+        let address = self.adding.as_ref()?.naming.as_ref()?;
+        let mut all = self.radios.iter();
+        all.find(|r| crate::config::is_same(self.address(r.device), address))
+    }
+
+    /// Keeps the typed name and shows the radio.
+    pub fn save_radio_name(&mut self) {
+        let naming = self.adding.as_ref().and_then(|a| a.naming.clone());
+        if let Some(address) = naming {
+            let name = self.text(crate::which_radio::NAME).to_string();
+            let done = self.name_radio(&address, &name);
+            self.or_say(done.map_err(str::to_string));
+        }
+        self.show_added_radio();
+    }
+
+    /// Closes the page and shows Listen, where the new radio is.
+    pub fn show_added_radio(&mut self) {
+        self.editing = None;
+        self.end_add_radio();
+        self.dialog = None;
+        self.tablet.leave();
+        self.show(Screen::Receive);
     }
 
     /// Opens a station where its radios are.
@@ -262,6 +311,7 @@ impl Station {
         serde_json::json!({
             "open": self.adding.is_some(),
             "where": place.map(Where::word),
+            "naming": self.adding.as_ref().and_then(|a| a.naming.clone()),
             "places": Where::ALL.map(Where::word),
             "usb": plugged,
         })

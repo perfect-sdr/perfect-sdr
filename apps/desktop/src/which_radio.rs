@@ -12,6 +12,12 @@ use crate::remote::station_of;
 use crate::station::*;
 use crate::stations::station_title;
 
+/// The field with the name that a person gives a radio.
+pub const NAME: &str = "Name of the radio";
+
+/// The longest name a person can give, in letters.
+const LONGEST: usize = 40;
+
 /// Where a receiver on USB or in the network is, as short as it can be said.
 pub fn place_of(address: &str) -> String {
     let address = address.trim();
@@ -63,18 +69,48 @@ impl Station {
         station_title(&name.last().unwrap_or_default(), &station)
     }
 
+    /// What its owner calls the radio at this address, if they have said so.
+    pub fn given_name(&self, address: &str) -> Option<&str> {
+        let mut all = self.config.called.iter();
+        all.find(|c| crate::config::is_same(c.0, address))
+            .map(|c| c.1.as_str())
+    }
+
+    /// The name a person gave the radio, otherwise what it says of itself.
+    pub fn radio_name(&self, radio: &Radio) -> String {
+        let own = self.given_name(self.address(radio.device));
+        own.map_or_else(|| radio.name(), str::to_string)
+    }
+
+    /// Gives the radio at an address a name. An empty one takes it away.
+    pub fn name_radio(&mut self, address: &str, name: &str) -> Result<(), &'static str> {
+        let address = address.trim();
+        if address.is_empty() || address.contains(char::is_whitespace) {
+            return Err("Only a radio with an address can be named");
+        }
+        let name: String = name.split_whitespace().collect::<Vec<_>>().join(" ");
+        let name: String = name.chars().take(LONGEST).collect();
+        let same = |known: &String| crate::config::is_same(known, address);
+        self.config.called.retain(|known, _| !same(known));
+        if !name.is_empty() {
+            self.config.called.insert(address.to_string(), name);
+        }
+        self.unsaved = true;
+        Ok(())
+    }
+
     /// The name of a radio that tells it from every other one that is connected.
     pub fn radio_title(&self, radio: &Radio) -> String {
         let all: Vec<_> = self
             .radios
             .iter()
-            .map(|r| (r.name(), self.radio_place(r)))
+            .map(|r| (self.radio_name(r), self.radio_place(r)))
             .collect();
         let at = self.radios.iter().position(|r| r.device == radio.device);
         let mut told = told_apart(&all);
         match at {
             Some(at) => told.swap_remove(at),
-            None => radio.name(),
+            None => self.radio_name(radio),
         }
     }
 

@@ -109,6 +109,8 @@ fn the_page_speaks_other_languages(cx: &mut TestAppContext) {
                 app.look(|s| s.show_add_radio_at(place));
                 app.wait(0.2);
             }
+            app.look(|s| s.ask_radio_name("192.168.1.9:1234"));
+            app.wait(0.2);
             // A word that is the same in every language is none that was missed.
             let words = |t: &String| {
                 t.split(' ')
@@ -119,5 +121,63 @@ fn the_page_speaks_other_languages(cx: &mut TestAppContext) {
             missed.retain(|t| words(t) > 0);
             assert!(missed.is_empty(), "{language}, {device:?}: {missed:#?}");
         }
+    }
+}
+
+/// The last step asks what the new radio is called. The name is shown wherever radios are listed, other programs
+/// can set it too, and it is still there after a restart.
+#[gpui::test]
+fn a_new_radio_is_given_a_name(cx: &mut TestAppContext) {
+    for device in Device::ALL {
+        let address = super::radio::radio();
+        let mut app = Running::start(cx, device);
+        app.look(|s| {
+            s.show(Screen::Logbook);
+            s.show_add_radio_at(Where::Network);
+            s.take_listed_radio(&address);
+        });
+        for _ in 0..100 {
+            if !app.state()["add_radio"]["naming"].is_null() {
+                break;
+            }
+            app.wait(0.1);
+        }
+        assert_eq!(app.state()["add_radio"]["naming"], address, "{device:?}");
+        app.look(|s| assert!(s.adds_radio() && s.named_radio().is_some(), "{device:?}"));
+        app.listen();
+        let heard = app.heard();
+        for name in ["Name", "Done"] {
+            assert!(heard.iter().any(|n| n.name == name), "{device:?}: {name}");
+        }
+        app.look(|s| {
+            s.texts
+                .insert(crate::which_radio::NAME, "  Attic   dish ".into());
+            s.save_radio_name();
+        });
+        app.look(|s| {
+            assert!(!s.adds_radio() && s.screen == Screen::Receive, "{device:?}");
+            let radio = s.radios.iter().find(|r| !r.is_sample()).unwrap();
+            assert_eq!(s.radio_title(radio), "Attic dish", "{device:?}");
+            let kept = crate::config::round_trip(&s.config);
+            assert_eq!(kept.called, s.config.called, "{device:?}");
+        });
+        // Other programs rename it, and an empty name brings the model back.
+        app.call(
+            "radio",
+            json!({"action": "rename", "radio": address, "name": "Roof"}),
+        );
+        app.look(|s| assert_eq!(s.given_name(&address), Some("Roof"), "{device:?}"));
+        app.call(
+            "radio",
+            json!({"action": "rename", "radio": address, "name": ""}),
+        );
+        app.look(|s| assert_eq!(s.given_name(&address), None, "{device:?}"));
+        // The way back from the last step leads to the radio too, since it is connected.
+        app.look(|s| {
+            s.show_add_radio_at(Where::Network);
+            s.ask_radio_name(&address);
+            s.leave_add_radio();
+            assert!(!s.adds_radio() && s.screen == Screen::Receive, "{device:?}");
+        });
     }
 }

@@ -19,7 +19,7 @@ use crate::station::{Station, clock_at, date_at, now};
 const STATION: f64 = 145.5e6;
 
 /// Serves one client after the other.
-fn radio() -> String {
+pub(super) fn radio() -> String {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap().to_string();
     std::thread::spawn(move || {

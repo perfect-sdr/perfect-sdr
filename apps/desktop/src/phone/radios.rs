@@ -264,6 +264,12 @@ impl Station {
                     self.dialog = None;
                     continue;
                 }
+                if self.adding.is_some() && sound.is_none() {
+                    self.directory.open = false;
+                    self.texts.insert(crate::remote::PASSWORD, String::new());
+                    self.ask_radio_name(&address);
+                    continue;
+                }
                 if self.dialog == Some(Dialog::Radios)
                     || self.adding.is_some()
                     || self.is_remote_open()
@@ -504,16 +510,32 @@ impl Station {
         )
     }
 
-    pub(super) fn address_box(&self, wrong: bool, cx: &mut Context<Self>) -> impl IntoElement {
-        let editing = self.editing == Some(NEW);
-        let blank = self.text(NEW).is_empty() && !editing;
+    pub(super) fn address_box(&self, wrong: bool, cx: &mut Context<Self>) -> Stateful<Div> {
+        self.typed_box(NEW, "Address", "192.168.1.20", wrong, cx)
+    }
+
+    /// The field with the name of a radio that was just added.
+    pub(super) fn name_box(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        self.typed_box(crate::which_radio::NAME, "Name", "Such as Attic", false, cx)
+    }
+
+    fn typed_box(
+        &self,
+        field: &'static str,
+        label: &'static str,
+        empty: &'static str,
+        wrong: bool,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let editing = self.editing == Some(field);
+        let blank = self.text(field).is_empty() && !editing;
         let edge = match (wrong, editing) {
             (true, _) => hue().transmit_text,
             (_, true) => hue().text_strong,
             _ => hue().mark,
         };
         column()
-            .id(NEW)
+            .id(field)
             .relative()
             .flex_none()
             .mx(px(SIDES))
@@ -523,20 +545,20 @@ impl Station {
             .border_2()
             .border_color(rgb(edge))
             .cursor_pointer()
-            .text_field(NEW)
-            .named("Address")
-            .valued(crate::words::raw(self.text(NEW)))
-            .children(editing.then(|| self.typed_place(NEW)))
-            .child(dim("Address").text_size(px(13.0)))
+            .text_field(field)
+            .named(label)
+            .valued(crate::words::raw(self.text(field)))
+            .children(editing.then(|| self.typed_place(field)))
+            .child(dim(label).text_size(px(13.0)))
             .child(row().h(px(26.0)).text_size(px(19.0)).map(|d| {
                 match blank {
-                    true => d.text_color(rgb(hue().text_faint)).child("192.168.1.20"),
+                    true => d.text_color(rgb(hue().text_faint)).child(empty),
                     false => d
                         .text_color(rgb(hue().text_strong))
-                        .child(self.typed_text(NEW, cx)),
+                        .child(self.typed_text(field, cx)),
                 }
             }))
-            .on_click(Self::act(cx, |s| s.edit(NEW)))
+            .on_click(Self::act(cx, move |s| s.edit(field)))
     }
 
     pub fn tried_radio(&self) -> Option<usize> {

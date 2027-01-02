@@ -57,6 +57,7 @@ fn marked(text: impl Into<SharedString>) -> Div {
 impl Station {
     pub(super) fn add_radio_page(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let place = self.adding.as_ref().and_then(|a| a.place);
+        let naming = self.adding.as_ref().is_some_and(|a| a.naming.is_some());
         let step = |number: &'static str, name: &'static str, on: bool| {
             let color = match on {
                 true => hue().text_strong,
@@ -95,8 +96,11 @@ impl Station {
             .child(div().flex_1())
             .child(step("1", "Where", place.is_none()))
             .child(dim(MORE).flex_none())
-            .child(step("2", "Which", place.is_some()));
+            .child(step("2", "Which", place.is_some() && !naming))
+            .child(dim(MORE).flex_none())
+            .child(step("3", "Name", naming));
         let (question, cards) = match place {
+            _ if naming => ("What do you call it?", self.name_cards(cx)),
             None => ("Where is the radio?", self.where_cards(cx)),
             Some(Where::Usb) => ("Which one?", self.usb_cards(cx)),
             Some(Where::Network) => ("What is its address?", self.network_cards(cx)),
@@ -122,6 +126,23 @@ impl Station {
             .children(cards);
         let body = self.scrolls("add radio", body, cx);
         vec![head.into_any_element(), body.into_any_element()]
+    }
+
+    /// The last step: one field and one button.
+    fn name_cards(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let model = self.named_radio().map(|r| r.name()).unwrap_or_default();
+        let field = self
+            .named_field("Name", crate::which_radio::NAME, "Such as Attic", cx)
+            .w(px(wide(420.0)))
+            .max_w_full();
+        let done = row()
+            .flex_none()
+            .child(pill("name done", "Done", MAIN).on_click(Self::act(cx, Self::save_radio_name)));
+        vec![
+            dim(raw(model)).flex_none().into_any_element(),
+            field.into_any_element(),
+            done.into_any_element(),
+        ]
     }
 
     fn where_cards(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {

@@ -12171,3 +12171,6 @@
 "Everybody can listen in a browser, without a password and without this app" = "Jeder kann im Browser zuhören, ohne Passwort und ohne diese App"
 "Listening now" = "Hören gerade zu"
 "visits" = "Besuche"
+"What do you call it?" = "Wie nennst du es?"
+"Such as Attic" = "Zum Beispiel Dachboden"
+"Only a radio with an address can be named" = "Nur ein Funkgerät mit Adresse kann benannt werden"
