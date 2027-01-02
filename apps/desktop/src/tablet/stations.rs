@@ -6,10 +6,14 @@ use gpui::{Context, px};
 
 use super::*;
 use crate::public_view::Managed;
+use crate::station_inside::Menu;
 use crate::words::prelude::*;
 
 impl Station {
     pub(super) fn stations_page(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        if self.tablet.station_ways {
+            return self.station_ways_page(cx);
+        }
         if let Some(open) = self.open_screen(cx) {
             return self.managed_page(open, cx);
         }
@@ -23,6 +27,10 @@ impl Station {
             .child(
                 pictured("find stations", "hist", "Look again", false)
                     .on_click(Self::act(cx, Self::find_remote)),
+            )
+            .child(
+                pictured("ways to stations", "map", "From outside your home", false)
+                    .on_click(Self::act(cx, Self::show_remote)),
             )
             .child(
                 pictured("add station", "plus", "Add a station", MAIN).on_click(Self::act(
@@ -49,6 +57,43 @@ impl Station {
                     .gap(px(tight(12.0)))
                     .children(cards),
             );
+        vec![head.into_any_element(), body.into_any_element()]
+    }
+
+    /// How a station is reached from outside the home, and this computer as a station: a page of My stations with
+    /// the way back. The stations themselves are the cards of My stations, so their list is left out here.
+    fn station_ways_page(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        use crate::remote_page::STATIONS;
+        let head = self
+            .head(None, cx)
+            .child(
+                pill("back to stations", "\u{2039} My stations", false)
+                    .flex_none()
+                    .on_click(Self::act(cx, |s| s.tablet.station_ways = false)),
+            )
+            .child(
+                bold(crate::remote::PAGE)
+                    .flex_none()
+                    .mx(px(tight(8.0)))
+                    .text_size(px(letters(24.0)))
+                    .text_color(rgb(hue().text_strong)),
+            );
+        let page = crate::remote::PAGE;
+        let mut items = crate::dialogs::items(page, self.way(page));
+        items.retain(|item| item.0 != "Your stations" && item.0 != STATIONS);
+        let rows = self.setting_rows(items, cx);
+        let body = card()
+            .id("station ways")
+            .flex_1()
+            .min_h_0()
+            .mx(px(tight(12.0)))
+            .mb(px(tight(12.0)))
+            .px(px(tight(26.0)))
+            .py(px(tight(16.0)))
+            .gap(px(tight(4.0)))
+            .overflow_y_scroll()
+            .children(rows);
+        let body = self.scrolls("station ways", body, cx);
         vec![head.into_any_element(), body.into_any_element()]
     }
 
@@ -140,18 +185,28 @@ impl Station {
             .into_any_element()
     }
 
-    /// A station or its public page: the facts on top, the parts at the left, the chosen one beside them.
+    /// A station, or one page of it: the way back and the name, what can be done at the upper right, its tabs, then
+    /// the chosen one.
     fn managed_page(&self, open: Managed, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let Managed {
             back,
             title,
+            state,
             deeds,
-            facts,
+            menus,
             problems,
             parts,
             cards,
             bar,
         } = open;
+        let menus = menus.into_iter().map(|menu| {
+            let button = match menu {
+                Menu::More => round("station more", "more", false).named("More"),
+                menu => pictured(menu.key(), "edit", menu.title(), false),
+            };
+            self.sheet_button(menu.key(), Sheet::StationMenu(menu), button, cx)
+        });
+        let menus: Vec<_> = menus.collect();
         let head = self
             .head(None, cx)
             .child(
@@ -168,21 +223,30 @@ impl Station {
                     .text_size(px(letters(24.0)))
                     .text_color(rgb(hue().text_strong)),
             )
+            .children(state.map(|(word, color)| {
+                row()
+                    .flex_none()
+                    .gap(px(tight(7.0)))
+                    .child(square(color, 10.0).rounded_full())
+                    .child(dim(word))
+            }))
             .child(div().flex_1())
-            .children(deeds);
-        let tabs = div()
-            .id("station parts")
-            .flex()
-            .flex_wrap()
-            .gap(px(tight(6.0)))
-            .children(parts);
+            .children(deeds)
+            .children(menus);
+        let tabs = (!parts.is_empty()).then(|| {
+            div()
+                .id("station parts")
+                .flex()
+                .flex_wrap()
+                .gap(px(tight(6.0)))
+                .children(parts)
+        });
         let top = column()
             .flex_none()
             .px(px(tight(12.0)))
             .pb(px(tight(10.0)))
             .gap(px(8.0))
-            .child(tabs)
-            .children(self.shows_station_facts().then_some(facts))
+            .children(tabs)
             .children(problems);
         let chosen = column()
             .id("station cards")
@@ -213,6 +277,17 @@ impl Station {
             top.into_any_element(),
             body.into_any_element(),
         ]
+    }
+
+    /// A menu of the open station: each line opens a page with a way back.
+    pub(super) fn station_menu_sheet(&self, menu: Menu, cx: &mut Context<Self>) -> Div {
+        let lines = self.station_menu(menu).into_iter().map(|line| {
+            let run = line.run;
+            self.log_deed(line.picture, line.name, cx, move |s, _| {
+                s.run_station_menu(run)
+            })
+        });
+        column().children(lines)
     }
 }
 

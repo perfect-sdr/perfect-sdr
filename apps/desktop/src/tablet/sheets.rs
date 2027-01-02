@@ -624,8 +624,7 @@ impl Station {
                 "Add radio",
                 Some("radio"),
                 |s| {
-                    s.open_settings("Radios");
-                    s.tablet.wanted = Some(Sheet::AddRadio);
+                    s.show_add_radio();
                 },
                 cx,
             ),

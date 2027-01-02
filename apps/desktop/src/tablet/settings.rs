@@ -316,36 +316,18 @@ impl Station {
                     .into_any_element(),
             );
         }
-        rows.extend(self.radio_offers(cx));
         rows.push(
             row()
                 .flex_none()
                 .py(px(tight(10.0)))
                 .child(
-                    chip("add a radio", "", false)
+                    chip("add a radio", "", MAIN)
                         .h(px(tight(44.0)))
                         .gap(px(tight(8.0)))
-                        .child(icon("plus", wide(20.0), hue().text))
+                        .child(icon("plus", wide(20.0), hue().selected_text))
                         .child("Add a radio")
-                        .on_click(Self::act(cx, |s| s.tablet.open(Sheet::AddRadio))),
+                        .on_click(Self::act(cx, Self::show_add_radio)),
                 )
-                .child(self.shared_button(cx).ml(px(tight(10.0))))
-                .into_any_element(),
-        );
-        rows.push(
-            line()
-                .id("remote access")
-                .min_h(px(tight(58.0)))
-                .cursor_pointer()
-                .child(two_lines(
-                    crate::remote::PAGE,
-                    "A radio at home, used from anywhere",
-                ))
-                .child(dim(MORE).flex_none())
-                .on_click(Self::act(cx, |s| {
-                    s.give_up();
-                    s.show_remote();
-                }))
                 .into_any_element(),
         );
         if desk() {
@@ -357,106 +339,6 @@ impl Station {
                 .into_any_element(),
         );
         rows.extend(self.setting_rows(items("Radios", ""), cx));
-        rows
-    }
-
-    /// Radios that can be connected with one touch: those that were used before, and the made-up ones.
-    fn radio_offers(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let offer = |name: String, about: String| {
-            line()
-                .min_h(px(tight(58.0)))
-                .child(square(hue().mark, 13.0).rounded(px(tight(3.0))))
-                .child(two_lines(name, about))
-        };
-        let before = self.addresses_before().into_iter().enumerate();
-        let mut rows: Vec<_> = before
-            .map(|(i, (address, about))| {
-                let gone = address.clone();
-                let name = match usb::is_address(&address) {
-                    true => usb::describe(&address).0.to_string(),
-                    false => match sound_card::name_of(&address) {
-                        Some((name, _)) => name.to_string(),
-                        None => shown_address(&address),
-                    },
-                };
-                offer(name, about)
-                    .children(self.change_radio(("change", i), &address, cx))
-                    .child(
-                        round(("forget", i), "trash", false)
-                            .bg(gpui::transparent_black())
-                            .on_click(Self::act(cx, move |s| s.forget_address(&gone))),
-                    )
-                    .child(
-                        chip(("used", i), "Connect", false)
-                            .h(px(tight(44.0)))
-                            .on_click(Self::act(cx, move |s| s.connect_again(&address))),
-                    )
-                    .into_any_element()
-            })
-            .collect();
-        for (i, found) in self.offered_stations().into_iter().enumerate() {
-            let shown = shown_address(&found.address);
-            let shown = shown.trim_start_matches("station://");
-            rows.push(
-                offer(
-                    found.name,
-                    format!("Remote station in this network, {shown}"),
-                )
-                .child(
-                    chip(("offered station", i), "Connect", false)
-                        .h(px(tight(44.0)))
-                        .on_click(Self::act(cx, move |s| s.take_station(&found.address))),
-                )
-                .into_any_element(),
-            );
-        }
-        if self.offers_sound_card() {
-            let about = "If a transceiver is your only radio".to_string();
-            rows.push(
-                offer(sound_card::LABEL.into(), about)
-                    .child(
-                        chip("sound card", "Use", false)
-                            .named(sound_card::USE)
-                            .h(px(tight(44.0)))
-                            .on_click(Self::act(cx, Self::press_sound_card)),
-                    )
-                    .into_any_element(),
-            );
-        }
-        for (device, known) in DEVICES.iter().enumerate().take(PLAYED) {
-            if known.sample.is_none() || !self.samples || self.radio(device).is_some() {
-                continue;
-            }
-            let name = format!("Sample signals, {}", known.name);
-            rows.push(
-                offer(name, "To look around without a radio".into())
-                    .child(
-                        chip(("connect", device), "Connect", false)
-                            .h(px(tight(44.0)))
-                            .on_click(Self::act(cx, move |s| {
-                                s.connect(device);
-                                s.tablet.sheet = None;
-                            })),
-                    )
-                    .into_any_element(),
-            );
-        }
-        if !self.radios.iter().any(Radio::is_sample) && !self.samples {
-            let about = "To look around without a radio".to_string();
-            rows.push(
-                offer("Sample signals".into(), about)
-                    .child(
-                        chip("samples", "Connect", false)
-                            .h(px(tight(44.0)))
-                            .on_click(Self::act(cx, |s| {
-                                s.samples = true;
-                                s.connect_samples();
-                                s.tablet.sheet = None;
-                            })),
-                    )
-                    .into_any_element(),
-            );
-        }
         rows
     }
 
@@ -474,7 +356,7 @@ impl Station {
     }
 
     /// The address and the port of a radio.
-    fn address_fields(&self, cx: &mut Context<Self>) -> Div {
+    pub(super) fn address_fields(&self, cx: &mut Context<Self>) -> Div {
         row()
             .items_stretch()
             .gap(px(tight(10.0)))
@@ -509,91 +391,8 @@ impl Station {
             .child(self.address_fields(cx))
     }
 
-    pub(super) fn add_radio_sheet(&self, cx: &mut Context<Self>) -> Div {
-        let attempt = self.radio_attempt();
-        let label = match attempt {
-            Some(None) => "Connecting",
-            _ => "Connect",
-        };
-        let head = row()
-            .flex_none()
-            .gap(px(tight(8.0)))
-            .child(headline("Add a radio").flex_1())
-            .child(
-                chip("cancel", "Cancel", false)
-                    .h(px(tight(44.0)))
-                    .on_click(Self::act(cx, |s| {
-                        s.give_up();
-                        s.tablet.sheet = None;
-                        s.editing = None;
-                    })),
-            )
-            .child(
-                chip("connect", label, MAIN)
-                    .h(px(tight(44.0)))
-                    .on_click(Self::act(cx, Self::connect_typed)),
-            );
-        let typed = self.text(NEW);
-        let tried = self.phone.connecting.map_or("", |d| self.address(d));
-        let is_rtl_tcp = !typed.contains("://") && !sound_card::is_address(tried);
-        let problem = attempt.flatten().map(|problem| {
-            // Some are questions already.
-            let end = if problem.ends_with(['?', '.']) {
-                ""
-            } else {
-                "."
-            };
-            let check = match is_rtl_tcp {
-                true => " Check that rtl_tcp is running and the address is right.",
-                false => "",
-            };
-            div()
-                .text_color(rgb(hue().transmit_text))
-                .child(format!("{problem}{end}{check}"))
-        });
-        let offers = self.radio_offers(cx);
-        column()
-            .child(head)
-            .child(dim(crate::phone::KINDS))
-            .child(self.address_fields(cx))
-            .children(problem)
-            .child(row().gap(px(tight(10.0))).child(self.shared_button(cx)))
-            .when(!offers.is_empty(), |d| {
-                d.child(above("Used before"))
-                    .child(column().children(offers))
-            })
-    }
-
-    /// Leads to the radios that others share.
-    fn shared_button(&self, cx: &mut Context<Self>) -> Stateful<Div> {
-        chip("public radios", "", false)
-            .h(px(tight(44.0)))
-            .gap(px(tight(8.0)))
-            .child(icon("radio", wide(20.0), hue().text))
-            .child("Public radios")
-            .on_click(Self::act(cx, |s| {
-                s.give_up();
-                s.editing = None;
-                s.tablet.open(Sheet::SharedRadios);
-                s.load_shared();
-            }))
-    }
-
-    pub(super) fn shared_radios_sheet(&self, cx: &mut Context<Self>) -> Div {
-        let shut = Self::act(cx, |s| {
-            s.give_up();
-            s.tablet.sheet = None;
-            s.editing = None;
-        });
-        let done = match desk() {
-            true => close("done").on_click(shut),
-            false => chip("done", "Done", false).on_click(shut),
-        };
-        let head = row()
-            .flex_none()
-            .gap(px(tight(10.0)))
-            .child(headline("Public radios").flex_1())
-            .child(done);
+    /// The radios that others share, with what helps to choose among them.
+    pub(super) fn shared_radios_list(&self, cx: &mut Context<Self>) -> Div {
         let aim = self.directory.aim;
         let aims = Aim::ALL.map(|a| {
             chip(a.label(), a.label(), a == aim)
@@ -613,7 +412,6 @@ impl Station {
             .map(|(i, radio)| self.shared_card(i, radio, cx))
             .collect();
         column()
-            .child(head)
             .child(wrap(aims))
             .child(aim.about())
             .child(

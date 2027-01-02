@@ -159,10 +159,7 @@ impl Station {
             );
         }
         let more = [
-            (
-                "Add a radio",
-                (|s| s.dialog = Some(Dialog::Radios)) as fn(&mut Self),
-            ),
+            ("Add a radio", Self::show_add_radio as fn(&mut Self)),
             ("Public radios", Self::show_shared),
             (crate::remote::PAGE, Self::show_remote),
             ("Open a recording", Self::show_recordings),

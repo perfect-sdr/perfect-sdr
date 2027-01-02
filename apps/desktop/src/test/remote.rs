@@ -164,6 +164,9 @@ fn the_page_connects_on_every_device(cx: &mut TestAppContext) {
             name: "Shack".into(),
             address: address.clone(),
         };
+        // A phone has the stations on a page of its settings, the others have them on My stations: the list of all
+        // of them, and the guide for a new one with the fields.
+        let is_phone = app.look(|s| s.phone.on);
         app.look(Station::show_remote);
         app.wait(0.2);
         let size = device.size();
@@ -176,7 +179,11 @@ fn the_page_connects_on_every_device(cx: &mut TestAppContext) {
             (15..height).step_by(20).any(|y| {
                 (15..width).rev().step_by(40).any(|x| {
                     app.look(|s| {
-                        s.show_remote();
+                        match (is_phone, typed) {
+                            (true, _) => s.show_remote(),
+                            (false, false) => s.show_stations(),
+                            (false, true) => s.show_new_station(&address),
+                        }
                         // Nothing answers the search here, which would empty the list.
                         s.distant.coming = None;
                         s.distant.found = vec![found.clone()];
@@ -363,6 +370,8 @@ fn shares_the_radio_with_one_switch(cx: &mut TestAppContext) {
     app.look(Station::show_remote);
     app.call("set", json!({"values": {ON: true}}));
     app.wait(0.5);
+    // The switch is on My stations now, which has a receiver of its own. The radio is heard on Listen.
+    app.call("show", json!({"screen": "Receive"}));
 
     let (address, password) = app.look(|s| {
         let shack = s.distant.sharing.station().expect("a station");
@@ -959,10 +968,10 @@ fn shows_what_the_station_has_recorded(cx: &mut TestAppContext) {
         app.wait(0.2);
         let widgets = shown(&mut app, "Widgets");
         hears(&mut app, &widgets);
-        // The page has a screen of its own, with its parts beside it.
+        // The page is a tab of its station, and its bands are cards there.
         app.look(|s| s.show_station_part(Part::Public));
         app.wait(0.2);
-        let bands = shown(&mut app, "Bands");
+        let bands = shown(&mut app, "Add a band");
         let all = app.heard();
         assert!(
             all.iter().any(|n| n.name.contains(&bands)),
@@ -1120,6 +1129,43 @@ fn shows_what_the_station_has_recorded(cx: &mut TestAppContext) {
             app.press(30, |s| s.show_station_part(part));
             app.look(|s| s.show_station_part(part));
             app.wait(0.2);
+        }
+        // What is rarely needed is behind the menus at the upper right, and each line opens a page with a way back.
+        use crate::station_inside::{Menu, Run};
+        app.look(|s| {
+            s.show_station_part(Part::Public);
+            let lines = s.station_menu(Menu::PageSetUp);
+            assert_eq!(lines.len(), 6, "{device:?}");
+            assert!(
+                lines
+                    .iter()
+                    .all(|l| !matches!(l.run, Run::Page(PagePart::Now | PagePart::Bands)))
+            );
+            s.run_station_menu(lines[0].run);
+            assert_eq!(s.manage.page.part, PagePart::Rules);
+            s.leave_station_part();
+            assert_eq!(
+                (s.manage.part, s.manage.page.part),
+                (Part::Public, PagePart::Now)
+            );
+            let more = s.station_menu(Menu::More);
+            assert_eq!(more[0].name, "Details");
+            s.run_station_menu(more[0].run);
+            assert_eq!(s.manage.part, Part::Details);
+        });
+        app.wait(0.2);
+        app.press(30, |s| s.show_station_part(Part::Details));
+        app.look(|s| {
+            s.leave_station_part();
+            assert_eq!(s.manage.part, Part::Overview);
+        });
+        if !app.look(|s| s.phone.on) {
+            for menu in [Menu::More, Menu::PageSetUp] {
+                app.press(60, move |s| {
+                    s.show_station_part(Part::Public);
+                    s.tablet.open(crate::tablet::Sheet::StationMenu(menu));
+                });
+            }
         }
 
         // Everything on the page and in the window with the times can be pressed, and has a name.

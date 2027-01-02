@@ -511,7 +511,7 @@ impl Station {
                 .map(|(name, place, help, run)| Function::new(name, place, help, Kind::Do, run)),
         );
 
-        let more: [Extra; 84] = [
+        let more: [Extra; 85] = [
             (
                 "Grey line map",
                 "Propagation",
@@ -863,6 +863,7 @@ impl Station {
             ("Start or stop", "Radio", "Start or stop", |s| {
                 s.toggle_radio()
             }),
+            ("Add a radio", "Radio", "Add a radio", Self::show_add_radio),
             ("Public radios", "Radio", "Public radios", Self::show_shared),
             (
                 crate::remote::PAGE,

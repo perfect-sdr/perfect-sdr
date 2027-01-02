@@ -12,7 +12,7 @@ transmit, you can also [send with it](#transmitting), and with a rotator at the 
 
 If Perfect SDR already runs on the computer beside the radio, nothing else is needed:
 
-1. There, choose the receiver of the radio, open **Settings, Remote access** and switch on **Share this radio**. The page shows the password.
+1. There, choose the receiver of the radio, open **My stations, From outside your home** and switch on **Share this radio**. The page shows the password.
 2. For the way from outside, switch on Tailscale on the same page and sign in, see [below](#tailscale-built-in).
 3. On the phone or the other computer, open Remote access, choose the station from the list and type the password once.
 
@@ -165,8 +165,8 @@ until you switch it on.
 
 ## In the app
 
-**Remote access** is a page of its own in Settings. The start page, the list of radios and the search lead to it. It shows your
-stations, the four ways from outside with their steps, and the switch that makes this computer a station. A radio that is somewhere
+**My stations** shows your stations as cards. Its button **From outside your home** opens the page Remote access, which the start page
+and the search lead to as well: the four ways from outside with their steps, and the switch that makes this computer a station. A phone has this page in its settings. A radio that is somewhere
 else has ", remote" behind its name everywhere in the app. Stations in the same network are listed by their name, also on the start page and beside the radios. The app asks each address of the network, so a firewall such as ufw needs no rule for it. On a computer it also asks the devices of the Tailscale or NetBird that runs beside the app. Otherwise type the address, such as `192.168.1.20` or `shack.local`, with
 `:port` if it is not 7388. The password is asked for once and stays on this device, in `accounts.json`.
 

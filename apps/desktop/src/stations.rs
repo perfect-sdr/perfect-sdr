@@ -135,11 +135,6 @@ impl Station {
         (name, radios.join(", "), color, state.to_string())
     }
 
-    /// The facts of a station stand only on its first page; the public page always shows its own.
-    pub fn shows_station_facts(&self) -> bool {
-        self.shows_page() || self.manage.part == Part::Overview
-    }
-
     fn station_tile(&self, i: usize, known: Known, cx: &mut Context<Self>) -> AnyElement {
         let (name, radios, color, state) = self.station_told(&known);
         let Known {
@@ -220,12 +215,13 @@ impl Station {
             )
     }
 
-    /// Whether the public page of the open station has the screen now.
+    /// Whether one part of the public page of the open station has the screen now, and not the station with its tabs.
     fn shows_page(&self) -> bool {
         let page = self.told().map(|t| &t.0["station"]["page"]);
         self.manage.part == Part::Public
+            && self.manage.page.part != crate::public_view::PagePart::Now
             && self.away_problem().is_none()
-            && page.is_some_and(|p| p.is_object())
+            && page.is_some_and(|p| p["settings"].is_object())
     }
 
     /// The open station as a screen of its own. `None` while the list and the guide for a new one are shown.
@@ -236,26 +232,17 @@ impl Station {
         Some(self.manage_screen(cx))
     }
 
-    /// On a phone: whether the parts are listed, and not one of them shown.
-    pub fn lists_parts(&self) -> bool {
-        match self.shows_page() {
-            true => !self.manage.page.inside,
-            false => !self.manage.inside,
-        }
-    }
-
-    /// One step back: from a part to their list on a phone, from the public page to its station, from a station to all.
+    /// One step back: from a part of the public page to the page, from the details to the station, from a station to
+    /// all of them.
     pub fn leave_station_part(&mut self) {
         self.editing = None;
-        match (self.shows_page(), phone()) {
-            (true, true) if self.manage.page.inside => self.manage.page.inside = false,
-            (true, true) => self.manage.inside = false,
-            (true, false) => self.manage.part = Part::Overview,
-            (false, true) if self.manage.inside => self.manage.inside = false,
-            (false, _) => {
-                self.show_new_station("");
-                self.tablet.station_new = false;
-            }
+        if self.shows_page() {
+            self.manage.page.part = crate::public_view::PagePart::Now;
+        } else if self.manage.part == Part::Details {
+            self.manage.part = Part::Overview;
+        } else {
+            self.show_new_station("");
+            self.tablet.station_new = false;
         }
     }
 

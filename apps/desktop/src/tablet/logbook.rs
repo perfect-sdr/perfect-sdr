@@ -1115,7 +1115,7 @@ impl Station {
     }
 
     /// A line of a sheet that does something and closes it.
-    fn log_deed(
+    pub(super) fn log_deed(
         &self,
         picture: &'static str,
         name: impl Into<SharedString>,

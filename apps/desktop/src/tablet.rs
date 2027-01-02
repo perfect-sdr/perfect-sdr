@@ -7,6 +7,7 @@
 //! What draws a signal, a map or a card is the same as everywhere else. There is no ribbon. Sizes are those of an iPad;
 //! [`tight`], [`wide`] and [`letters`] make them smaller on a computer. What only a computer has is in `desk.rs`.
 
+mod add_radio;
 mod air;
 mod air_beacons;
 mod air_broadcast;
@@ -164,6 +165,8 @@ pub struct Tablet {
     pub contact_map: bool,
     /// The guide for a new station is open, in place of the cards of all stations.
     pub station_new: bool,
+    /// Whether My stations shows the ways to a station from outside, which the settings had before.
+    pub station_ways: bool,
     /// One transceiver is open; otherwise the Transceiver screen shows all of them.
     pub rig_open: bool,
     /// The value of the receiver that is being changed, on a computer.
@@ -209,11 +212,10 @@ pub enum Sheet {
     PropagationMap,
     WebPages,
     Plan,
-    AddRadio,
-    /// The radios that others share.
-    SharedRadios,
     /// The address of a radio that is there already.
     EditRadio,
+    /// A menu at the upper right of a station.
+    StationMenu(crate::station_inside::Menu),
     /// What can be done with this radio.
     Pane(usize),
     /// Layouts and windows of the parts.
@@ -323,11 +325,6 @@ impl Tablet {
         (self.page, self.sheet) = (None, None);
         (self.writing, self.contact_map) = (false, false);
         self.quick.fixing.clear();
-    }
-
-    /// Whether the sheet to connect a radio is open.
-    pub fn adds_radio(&self) -> bool {
-        matches!(self.sheet, Some(Sheet::AddRadio | Sheet::SharedRadios))
     }
 
     /// Whether the sheet to change the address of a radio is open.
@@ -670,6 +667,7 @@ impl Station {
         let page = self.tablet.page;
         let plain = self.plain_set_up(page);
         let content = match (page, self.screen) {
+            _ if self.adding.is_some() => self.add_radio_page(cx),
             _ if plain.is_some() => self.set_up_screen(plain.unwrap_or_default(), cx),
             (Some(Page::Recordings), _) => self.recordings_screen(cx),
             (Some(Page::Settings), _) => self.settings_screen(cx),
@@ -731,11 +729,13 @@ impl Station {
             Some(Dialog::Settings) => (Page::Settings, None),
             Some(Dialog::Recordings) => (Page::Recordings, None),
             Some(Dialog::Schedule) => (Page::Recordings, Some(Sheet::Plan)),
+            // Without a radio there is nothing to list: the question where one is comes at once.
+            Some(Dialog::Radios) if self.radios.is_empty() => {
+                return self.show_add_radio();
+            }
             Some(Dialog::Radios) => {
                 self.page = "Radios";
-                // Without one there is nothing else to do there.
-                let first = self.radios.is_empty();
-                (Page::Settings, first.then_some(Sheet::AddRadio))
+                (Page::Settings, None)
             }
             Some(Dialog::Layouts) => {
                 self.page = "Display";
@@ -1414,9 +1414,11 @@ impl Station {
             }
             Sheet::WebPages => (Stands::BelowRight("web pages"), 320.0, self.pages_sheet(cx)),
             Sheet::Plan => (Stands::Middle, 560.0, self.plan_sheet(cx)),
-            Sheet::AddRadio => (Stands::Middle, 520.0, self.add_radio_sheet(cx)),
-            Sheet::SharedRadios => (Stands::Middle, 860.0, self.shared_radios_sheet(cx)),
             Sheet::EditRadio => (Stands::Middle, 520.0, self.edit_radio_sheet(cx)),
+            Sheet::StationMenu(menu) => {
+                let content = self.station_menu_sheet(menu, cx);
+                (Stands::BelowRight(menu.key()), 330.0, content)
+            }
             Sheet::Pane(device) => {
                 let content = self.pane_sheet(device, cx)?;
                 (Stands::BelowRight(desk::PANES[device]), 300.0, content)
@@ -1568,9 +1570,6 @@ impl Station {
             _ => None,
         };
         Self::cover("sheet cover", self.tablet.opener, cx, |s| {
-            if s.tablet.adds_radio() {
-                s.give_up();
-            }
             s.end_change();
             s.tablet.sheet = None;
             s.editing = None;
@@ -1751,8 +1750,6 @@ mod tests {
             (Screen::Propagation, None, Sheet::PropagationMap),
             (Screen::Propagation, None, Sheet::WebPages),
             (Screen::Receive, Some(Page::Recordings), Sheet::Plan),
-            (Screen::Receive, Some(Page::Settings), Sheet::AddRadio),
-            (Screen::Receive, Some(Page::Settings), Sheet::SharedRadios),
         ] {
             app.press(120, |s| {
                 s.show(screen);

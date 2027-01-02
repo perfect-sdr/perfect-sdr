@@ -24,7 +24,6 @@ pub const SETTINGS: [(&str, &[(&str, &str)]); 5] = [
         "Radio",
         &[
             ("Correction and radio settings", "Radios"),
-            (crate::remote::PAGE, crate::remote::PAGE),
             ("Sound", "Audio"),
             ("Bands", crate::bands::PAGE),
             ("Transmit", "Transmit"),

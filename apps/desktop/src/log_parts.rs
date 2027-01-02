@@ -227,6 +227,9 @@ impl Station {
         } else if page == crate::online_logs::PAGE {
             self.choose_log_part(Part::Online);
             self.set_up(crate::online_logs::PAGE, true);
+        } else if page == crate::remote::PAGE {
+            self.show_stations();
+            self.tablet.station_ways = true;
         } else if page == "Transceiver" {
             self.open_connections();
         } else if page == crate::transceiver::keyer::PAGE {

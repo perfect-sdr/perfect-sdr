@@ -456,8 +456,8 @@ impl Station {
             .child(div().flex_1())
             .children(self.out_button(Module::Talk, cx));
         let Some(rx) = self.receiver() else {
-            let add = button("add", "Add a radio", false)
-                .on_click(Self::act(cx, |s| s.dialog = Some(Dialog::Radios)));
+            let add =
+                button("add", "Add a radio", false).on_click(Self::act(cx, Self::show_add_radio));
             return column().flex_none().child(title).child(
                 body()
                     .items_start()

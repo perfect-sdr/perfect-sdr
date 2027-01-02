@@ -2,6 +2,7 @@
 
 //! Perfect SDR, the app for computers, iPad, iPhone and Android. Android can only load a library, so everything is here.
 
+mod add_radio;
 mod address;
 mod anonymous;
 mod approve;
@@ -131,6 +132,7 @@ mod sstv_send;
 mod sstv_templates;
 mod start;
 mod station;
+mod station_inside;
 mod stations;
 mod stay;
 mod streets;
