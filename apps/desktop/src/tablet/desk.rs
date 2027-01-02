@@ -13,6 +13,10 @@ use crate::words::prelude::*;
 
 /// The room that the name of its radio takes in the button of a receiver.
 const NAME: f32 = 150.0;
+/// A name with less room than this says nothing, so it is left out.
+const SHORTEST: f32 = 60.0;
+/// With less room than this the head of Listen drops its title, and with it the info button of the screen.
+const TITLED: f32 = 400.0;
 
 /// The button on the pane of each radio, as an opener.
 pub const PANES: [&str; 12] = [
@@ -78,13 +82,21 @@ impl Station {
     fn listen_desk_head(&self, cx: &mut Context<Self>) -> Div {
         // They say less if there is little room for many.
         let room = self.window.0 - 88.0 - self.receivers.len() as f32 * 130.0 - 290.0;
-        // Which device each receiver is on. With one radio it stands in the head of the waterfall too, so it goes first.
-        let names = self.receivers.len() as f32 * NAME;
-        let named = self.radios.len() > 1 || room - names >= 720.0;
-        let room = if named { room - names } else { room };
+        // Which device each receiver is on. The names take only the room that leaves the title of the screen and
+        // its buttons as they are, and are cut short for it. With one radio the name stands in the head of the waterfall
+        // too, so there it goes first.
+        let count = self.receivers.len().max(1) as f32;
+        let (each, named) = match self.radios.len() > 1 {
+            true => {
+                let each = ((room - TITLED) / count).min(NAME);
+                (each, each >= SHORTEST)
+            }
+            false => (NAME, room - count * NAME >= 720.0),
+        };
+        let room = if named { room - count * each } else { room };
         let narrow = room < 720.0;
         let small = room < 560.0;
-        let tiny = room < 400.0;
+        let tiny = room < TITLED;
         let chips: Vec<_> = self
             .receivers
             .iter()
@@ -103,7 +115,7 @@ impl Station {
                     .child(mhz(rx.frequency + self.shown_offset(rx)))
                     .children(self.radio_title_of(rx).filter(|_| named).map(|name| {
                         div()
-                            .max_w(px(NAME - 8.0))
+                            .max_w(px(each - 8.0))
                             .truncate()
                             .font_weight(gpui::FontWeight::NORMAL)
                             .opacity(0.75)
