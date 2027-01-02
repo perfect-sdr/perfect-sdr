@@ -175,33 +175,49 @@ fn the_page_connects_on_every_device(cx: &mut TestAppContext) {
             f32::from(size.height) as usize,
         );
         // Looks for a place that does something, and starts from the open page each time.
+        // What is below the edge of a small screen is reached by moving the page, as a person does.
         let mut find = |typed: bool, done: &dyn Fn(&Station) -> bool| {
-            (15..height).step_by(20).any(|y| {
-                (15..width).rev().step_by(40).any(|x| {
-                    app.look(|s| {
-                        match (is_phone, typed) {
-                            (true, _) => s.show_remote(),
-                            (false, false) => s.show_stations(),
-                            (false, true) => s.show_new_station(&address),
-                        }
-                        // Nothing answers the search here, which would empty the list.
-                        s.distant.coming = None;
-                        s.distant.found = vec![found.clone()];
-                        s.texts.insert(
-                            ADDRESS,
-                            if typed {
-                                address.clone()
-                            } else {
-                                String::new()
-                            },
-                        );
-                        s.texts
-                            .insert(PASSWORD, if typed { SECRET.into() } else { String::new() });
+            (0..3).any(|moved| {
+                // Once for each round: the page stays where it was moved to.
+                if moved > 0 {
+                    app.cx.simulate_event(gpui::ScrollWheelEvent {
+                        position: point(px(width as f32 / 2.0), px(height as f32 / 2.0)),
+                        delta: gpui::ScrollDelta::Pixels(point(px(0.0), px(-150.0))),
+                        ..Default::default()
                     });
                     app.wait(0.025);
-                    app.cx
-                        .simulate_click(point(px(x as f32), px(y as f32)), Modifiers::default());
-                    app.look(|s| done(s))
+                }
+                (15..height).step_by(20).any(|y| {
+                    (15..width).rev().step_by(40).any(|x| {
+                        app.look(|s| {
+                            match (is_phone, typed) {
+                                (true, _) => s.show_remote(),
+                                (false, false) => s.show_stations(),
+                                (false, true) => s.show_new_station(&address),
+                            }
+                            // Nothing answers the search here, which would empty the list.
+                            s.distant.coming = None;
+                            s.distant.found = vec![found.clone()];
+                            s.texts.insert(
+                                ADDRESS,
+                                if typed {
+                                    address.clone()
+                                } else {
+                                    String::new()
+                                },
+                            );
+                            s.texts.insert(
+                                PASSWORD,
+                                if typed { SECRET.into() } else { String::new() },
+                            );
+                        });
+                        app.wait(0.025);
+                        app.cx.simulate_click(
+                            point(px(x as f32), px(y as f32)),
+                            Modifiers::default(),
+                        );
+                        app.look(|s| done(s))
+                    })
                 })
             })
         };
