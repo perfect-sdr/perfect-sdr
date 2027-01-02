@@ -20,12 +20,16 @@ on:
       tag:
         description: Tag of the version, such as v1.2.3. Empty only tries the build.
         type: string
+      built:
+        description: The unsigned Mac download is with this run already, from our own Mac, and only needs its signature
+        type: boolean
 
 permissions: {}
 
 jobs:
   build:
     name: Build
+    if: ${{ !inputs.built }}
     runs-on: ${{ inputs.os }}
     # Privileged, because flatpak checks the icons in a sandbox of its own. Without an image there is no container.
     container:
@@ -109,7 +113,9 @@ jobs:
   sign-macos:
     name: Sign for macOS
     needs: build
-    if: ${{ inputs.platform == 'macos-aarch64' && inputs.tag && vars.MACOS_DEVELOPER_ID && github.ref == 'refs/heads/main' }}
+    if: >-
+      ${{ !cancelled() && (needs.build.result == 'success' || inputs.built) && inputs.platform == 'macos-aarch64' &&
+      inputs.tag && vars.MACOS_DEVELOPER_ID && github.ref == 'refs/heads/main' }}
     runs-on: ${{ inputs.os }}
     timeout-minutes: 60
     # The certificate and the key for Apple are only here, and only for main. No library is compiled here.
