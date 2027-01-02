@@ -333,7 +333,7 @@ impl Station {
                 entry(("radio", device))
                     .cursor_default()
                     .child(square(radio.color(), 12.0).rounded(px(6.0)))
-                    .child(two_lines(radio.name(), state))
+                    .child(two_lines(self.radio_title(radio), state))
                     .children(self.change_button(
                         ("change radio", device),
                         self.address(device),

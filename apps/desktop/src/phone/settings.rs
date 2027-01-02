@@ -457,7 +457,13 @@ impl Station {
                     row()
                         .px(px(SIDES))
                         .gap(px(12.0))
-                        .child(div().flex_1().min_w_0().truncate().child(radio.name()))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .truncate()
+                                .child(self.radio_title(radio)),
+                        )
                         .child(bold(format!("{now:.1} ppm")).flex_none()),
                 )
                 .child(chip_grid(steps.into(), 5))

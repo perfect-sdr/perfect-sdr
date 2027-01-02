@@ -150,6 +150,7 @@ impl Station {
         let narrow = upright || columns || self.receivers.len() > 3;
         let small = self.window.0 < wide(900.0);
         let numbers = upright || columns && !desk() && self.receivers.len() > 2;
+        let named = self.radios.len() > 1 && !numbers;
         let chips: Vec<_> = self
             .receivers
             .iter()
@@ -175,6 +176,19 @@ impl Station {
                     .when(
                         !numbers || on && (!small || self.receivers.len() < 3),
                         |d| d.child(text),
+                    )
+                    // Which device it is on, as soon as there is more than one.
+                    .children(
+                        self.radio_title_of(rx)
+                            .filter(|_| named && (on || !small))
+                            .map(|name| {
+                                div()
+                                    .max_w(px(wide(140.0)))
+                                    .truncate()
+                                    .font_weight(gpui::FontWeight::NORMAL)
+                                    .opacity(0.75)
+                                    .child(raw(name))
+                            }),
                     )
                     .children(sound.map(|picture| icon(picture, wide(17.0), color)));
                 match on {
@@ -294,7 +308,7 @@ impl Station {
                     .child(square(radio.color(), 11.0).rounded(px(2.0)))
                     .child(
                         // What is said about it makes room first.
-                        bold(radio.name())
+                        bold(self.radio_title(radio))
                             .min_w_0()
                             .truncate()
                             .text_color(rgb(hue().text_strong)),

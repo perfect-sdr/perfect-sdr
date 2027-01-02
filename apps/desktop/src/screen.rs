@@ -556,7 +556,7 @@ impl Station {
                     .cursor_pointer()
                     .child(square(radio.color(), 10.0).flex_none())
                     // Without room it is cut off, not drawn over the buttons.
-                    .child(bold(radio.name()).min_w_0().truncate())
+                    .child(bold(self.radio_title(radio)).min_w_0().truncate())
                     .child(
                         div()
                             .min_w_0()
@@ -1117,7 +1117,10 @@ impl Station {
                     .child(close("close").on_click(Self::act(cx, move |s| s.close_receiver(i))));
                 line([
                     number.into_any_element(),
-                    div().truncate().child(radio.name()).into_any_element(),
+                    div()
+                        .truncate()
+                        .child(self.radio_title(radio))
+                        .into_any_element(),
                     div()
                         .font_weight(MEDIUM)
                         .child(mhz(rx.frequency + self.lift()))

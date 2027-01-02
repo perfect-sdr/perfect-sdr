@@ -216,7 +216,7 @@ impl Station {
             .gap(px(8.0))
             .child(square(radio.color(), 10.0))
             .child(bold(format!("Receiver {}", self.selected() + 1)))
-            .child(dim(radio.name()).min_w_0().truncate())
+            .child(dim(self.radio_title(radio)).min_w_0().truncate())
             .children(self.info("Frequency", cx))
             .child(div().flex_1())
             .child(self.copy_dial(cx))

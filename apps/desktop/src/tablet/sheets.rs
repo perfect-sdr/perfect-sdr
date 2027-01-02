@@ -571,12 +571,14 @@ impl Station {
                                     .mr(px(tight(5.0))),
                             )
                             .child(match desk() {
-                                true => two_lines(radio.name(), info)
+                                true => two_lines(self.radio_title(radio), info)
                                     .id("use radio")
                                     .cursor_pointer()
                                     .on_click(Self::act(cx, move |s| s.use_radio(device)))
                                     .into_any_element(),
-                                false => two_lines(radio.name(), info).into_any_element(),
+                                false => {
+                                    two_lines(self.radio_title(radio), info).into_any_element()
+                                }
                             })
                             .child(bandwidth)
                             .child(
