@@ -22,6 +22,7 @@ use crate::theme::*;
 use crate::windows::{Inside, Module};
 use crate::words::prelude::*;
 
+mod add_radio;
 mod air;
 mod air_beacons;
 mod air_broadcast;

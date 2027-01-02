@@ -326,7 +326,7 @@ impl Station {
     }
 
     /// The radio in use that is this one of a station.
-    fn device_of_radio(&self, station: &str, radio: &str) -> Option<usize> {
+    pub fn device_of_radio(&self, station: &str, radio: &str) -> Option<usize> {
         let wanted = with_radio(station, radio);
         let is_it = |r: &&Radio| {
             let address = full_address(self.address(r.device));

@@ -301,6 +301,12 @@ const TOOLS: &[Tool] = &[
             ),
             ("delete_layout", "string", "Name of a saved layout"),
             (
+                "add_radio",
+                "string",
+                "Opens the page that adds a radio, over the screen that is shown: open for its first question, or where \
+                 the radio is: usb, network, station, transceiver, public, samples. close closes it",
+            ),
+            (
                 "maximize",
                 "string",
                 "Id of the radio that fills the space, or none",
@@ -3809,6 +3815,19 @@ impl Station {
                 self.log.alone = false;
             }
         }
+        if let Some(place) = given.text("add_radio")? {
+            match (place.as_str(), crate::add_radio::Where::of_word(&place)) {
+                ("open", _) => self.show_add_radio(),
+                ("close", _) => self.end_add_radio(),
+                (_, Some(place)) => self.show_add_radio_at(place),
+                _ => {
+                    return Err(
+                        "add_radio must be open, close, usb, network, station, transceiver, public or samples"
+                            .into(),
+                    );
+                }
+            }
+        }
         if let Some(name) = given.text("layout")? {
             if self.use_layout(&name).is_err() {
                 self.arrange(find("layout", &name, LAYOUTS, |l| l.0)?.1);
@@ -3936,6 +3955,7 @@ impl Station {
             "rotator": self.rotator_state(),
             "handheld": self.handheld_state(),
             "screen": self.screen.label(),
+            "add_radio": self.add_radio_json(),
             "card_editor": self.cards.open,
             "window": self.opened().map(|d| match d {
                 Dialog::Radios => "radios",

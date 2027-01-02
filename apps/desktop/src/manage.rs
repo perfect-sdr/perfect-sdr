@@ -17,6 +17,7 @@ use crate::phone::kit::two_lines;
 use crate::public_view::Managed;
 use crate::records::Ask;
 use crate::station::*;
+use crate::station_inside::Menu;
 use crate::theme::*;
 use crate::words::prelude::*;
 use crate::words::{raw, t};
@@ -46,26 +47,18 @@ pub enum Part {
     People,
     Public,
     Journal,
+    /// Behind the three dots: address, version, name and the rest that is set once.
+    Details,
 }
 
 impl Part {
     pub const ALL: [(Part, &str); 5] = [
         (Part::Overview, "Overview"),
-        (Part::Receivers, "Receivers"),
+        (Part::Receivers, "Radios"),
         (Part::People, "People"),
         (Part::Public, "Public page"),
         (Part::Journal, "Journal"),
     ];
-
-    fn picture(self) -> &'static str {
-        match self {
-            Part::Overview => "station",
-            Part::Receivers => "radio",
-            Part::People => "own",
-            Part::Public => "nav",
-            Part::Journal => "log",
-        }
-    }
 }
 
 const RIGHTS: [(&str, &str); 3] = [
@@ -84,8 +77,6 @@ pub struct Manage {
     pub computer: Computer,
     pub plug: Plug,
     pub part: Part,
-    /// On a phone: whether a part is shown, and not their list.
-    pub inside: bool,
     /// Whether the fields have what the station has said.
     filled: bool,
     /// Tailscale at the station, as it will be after a restart.
@@ -130,7 +121,6 @@ impl Station {
             self.manage = Manage {
                 open: Some(address.into()),
                 part: self.manage.part,
-                inside: self.manage.inside,
                 ..Default::default()
             };
         }
@@ -156,8 +146,8 @@ impl Station {
 
     pub fn show_station_part(&mut self, part: Part) {
         self.manage.part = part;
-        self.manage.inside = true;
-        self.manage.page.inside = false;
+        // The tab shows the front of the page; its parts are opened from there.
+        self.manage.page.part = Default::default();
         self.show_manage();
     }
 
@@ -422,7 +412,7 @@ impl Station {
             all.push("Name");
         }
         if radios != self.manage.radios {
-            all.push("Receivers");
+            all.push("Radios");
         }
         if (setup["tailscale"] == true) != self.manage.tailscale {
             all.push("Tailscale");
@@ -452,53 +442,6 @@ impl Station {
             .unwrap_or_else(|| crate::stations::station_title("", &address))
     }
 
-    /// What a part is now, for the list at the left. Already translated.
-    fn station_part_words(&self, part: Part, told: Option<&Value>) -> String {
-        let count = |of: &Value| of.as_array().map_or(0, Vec::len);
-        let address = self.manage.open.clone().unwrap_or_default();
-        match (part, told) {
-            (Part::Overview, _) => {
-                let radio = self.device_at(&address).and_then(|d| self.radio(d));
-                let state = match radio {
-                    Some(radio) if let Some(problem) = radio.problem() => problem,
-                    Some(radio) if radio.is_connected() => "Connected",
-                    Some(_) => "Connecting",
-                    None => "Not connected",
-                };
-                t(state).to_string()
-            }
-            (Part::Receivers, _) => {
-                let radios = self.radios_of(&address);
-                let names: Vec<String> = radios
-                    .iter()
-                    .map(|r| crate::together::told_radio(r).0)
-                    .collect();
-                match names.is_empty() {
-                    true => t("Which receivers it uses").to_string(),
-                    false => names.join(", "),
-                }
-            }
-            (Part::People, Some(told)) => match count(&told["users"]) {
-                0 => t("Only you").to_string(),
-                n => t(&format!("{n} others may use it")).to_string(),
-            },
-            (Part::Public, Some(told)) => match (&told["page"], told["page"]["on"] == true) {
-                (Value::Null, _) => t("Set at the station itself").to_string(),
-                (_, false) => t("Off").to_string(),
-                (page, true) => match count(&page["listeners"]) {
-                    0 => t("On, nobody listens now").to_string(),
-                    n => t(&format!("On, {n} listen now")).to_string(),
-                },
-            },
-            (Part::Journal, Some(told)) => {
-                let last = told["lines"].as_array().and_then(|l| l.first());
-                let last = last.and_then(|l| l["text"].as_str());
-                last.map_or_else(|| t("Nothing yet").to_string(), String::from)
-            }
-            _ => String::new(),
-        }
-    }
-
     /// The screen of the open station, or of its public page.
     pub fn manage_screen(&self, cx: &mut Context<Self>) -> Managed {
         let told = self
@@ -516,14 +459,16 @@ impl Station {
         let known = known.into_iter().find(|(_, k)| k.address == address);
         let device = self.device_at(&address);
         let radio = device.and_then(|d| self.radio(d));
-        let line = match radio {
-            Some(radio) if let Some(problem) = radio.problem() => t(problem).to_string(),
+        let (line, lamp) = match radio {
+            Some(radio) if let Some(problem) = radio.problem() => {
+                (t(problem).to_string(), hue().transmit_text)
+            }
             Some(radio) if radio.is_connected() => match self.carries_words(radio.device) {
-                Some(words) => t(&words).to_string(),
-                None => t("Connected").to_string(),
+                Some(words) => (t(&words).to_string(), FINE),
+                None => (t("Connected").to_string(), FINE),
             },
-            Some(_) => t("Connecting").to_string(),
-            None => t("Not connected").to_string(),
+            Some(_) => (t("Connecting").to_string(), hue().text_faint),
+            None => (t("Not connected").to_string(), hue().text_faint),
         };
         let version = told.and_then(|t| t["version"].as_str()).unwrap_or("?");
         let began = told.and_then(|t| t["began"].as_f64());
@@ -537,8 +482,18 @@ impl Station {
             }
             (None, Some(_), None) => ("Everything is fine".into(), Some(FINE)),
         };
+        // One word beside the name: whether it can be reached at all.
+        let online: (SharedString, u32) = match (&problem, told, radio) {
+            (Some(_), ..) => ("Not reached".into(), hue().transmit_text),
+            (None, Some(_), _) => ("Online".into(), FINE),
+            (None, None, Some(radio)) if radio.is_connected() => ("Online".into(), FINE),
+            (None, None, _) => ("Asking".into(), hue().text_faint),
+        };
         let shown = address.trim_start_matches("station://").to_string();
-        let mut all = vec![("Address", raw(shown), None), ("Line", raw(line), None)];
+        let mut all = vec![
+            ("Address", raw(shown), None),
+            ("Line", raw(line), Some(lamp)),
+        ];
         if told.is_some() {
             all.push(("Version", raw(format!("Perfect SDR {version}")), None));
             if let Some(began) = began {
@@ -548,46 +503,35 @@ impl Station {
         }
         all.push(("Condition", state.0, state.1));
         let chosen = self.manage.part;
+        let chip = |id: gpui::ElementId, label: SharedString, lit: Lit| match phone() {
+            true => crate::phone::kit::chip(id, label, lit),
+            false => crate::tablet::chip(id, label, lit),
+        };
         let mut parts: Vec<Stateful<Div>> = Part::ALL
             .into_iter()
             .map(|(part, label)| {
-                let on = !phone() && part == chosen;
-                let about = raw(self.station_part_words(part, told));
-                if !phone() {
-                    return crate::tablet::chip(("station part", part as usize), label, on)
-                        .on_click(Self::act(cx, move |s| s.show_station_part(part)));
-                }
-                part_line(
-                    ("station part", part as usize),
-                    part.picture(),
-                    label,
-                    about,
-                    on,
-                )
-                .on_click(Self::act(cx, move |s| s.show_station_part(part)))
+                let lit = if part == chosen { Lit::On } else { Lit::No };
+                chip(("station part", part as usize).into(), label.into(), lit)
+                    .on_click(Self::act(cx, move |s| s.show_station_part(part)))
             })
             .collect();
-        let recordings = match phone() {
-            true => part_line(
-                "recordings there",
-                "folder",
-                "Recordings",
-                "What it has recorded, and what it will",
-                false,
-            ),
-            false => crate::tablet::chip("recordings there", "Recordings", false),
-        };
-        parts.push(recordings.on_click(Self::act(cx, |s| {
-            s.choose_station_place(s.manage.open.clone());
-            s.show_recordings();
-        })));
+        // Before the journal, which is looked at least.
+        let recordings = chip("recordings there".into(), "Recordings".into(), Lit::No).on_click(
+            Self::act(cx, |s| {
+                s.choose_station_place(s.manage.open.clone());
+                s.show_recordings();
+            }),
+        );
+        parts.insert(parts.len() - 1, recordings);
+        let has_setup = told.is_some_and(|t| t["setup"].is_object()) && problem.is_none();
         let mut deeds = Vec::new();
-        if told.is_some_and(|t| t["restarts"] == true) && problem.is_none() {
+        if has_setup {
             deeds.push(
-                button("restart station", "Restart", false)
-                    .on_click(Self::act(cx, |s| {
-                        s.ask_away("The station starts again", "restart", Value::Null)
-                    }))
+                chip("add station radio".into(), "".into(), Lit::No)
+                    .gap(px(7.0))
+                    .child(icon("plus", 17.0, hue().text))
+                    .child("Add a radio")
+                    .on_click(Self::act(cx, |s| s.show_station_part(Part::Receivers)))
                     .into_any_element(),
             );
         }
@@ -608,27 +552,52 @@ impl Station {
                 .child(words)
                 .into_any_element()
         };
+        let radios = |s: &Self, cx: &mut Context<Self>| {
+            let cards = s.radio_cards(&address, cx);
+            (!cards.is_empty()).then(|| beside_each_other(cards).into_any_element())
+        };
         let mut cards: Vec<AnyElement> = Vec::new();
         let mut bar = None;
+        let mut menus = vec![Menu::More];
+        let mut back: SharedString = "My stations".into();
+        let mut title = raw(self.open_station_name());
         match (problem, told) {
             (Some(problem), _) => {
                 cards.extend(connection.map(|c| c.into_any_element()));
                 cards.push(alone(raw(t(&problem)), Some(hue().transmit_text)));
             }
             (None, None) => {
-                cards.extend(connection.map(|c| c.into_any_element()));
                 let is_asked = self.told().is_none();
                 let why = match is_asked {
                     true => "Asking the station",
                     false => "Only its owner can manage a station, and it has to be up to date",
                 };
+                match radios(self, cx).filter(|_| chosen == Part::Overview) {
+                    Some(radios) => cards.push(radios),
+                    None => cards.extend(connection.map(|c| c.into_any_element())),
+                }
                 cards.push(alone(why.into(), None));
             }
             (None, Some(told)) => {
                 let by_hand = "This is set at the station itself, in its app or its file";
-                let has_setup = told["setup"].is_object();
                 match chosen {
                     Part::Overview => {
+                        match radios(self, cx) {
+                            Some(radios) => cards.push(radios),
+                            None => cards.extend(connection.map(|c| c.into_any_element())),
+                        }
+                        cards.push(self.station_small_cards(told, cx).into_any_element());
+                        if phone() {
+                            cards.extend(self.menu_lines(Menu::More, cx));
+                        }
+                    }
+                    Part::Details => {
+                        back = raw(self.open_station_name());
+                        title = "Details".into();
+                        parts.clear();
+                        deeds.clear();
+                        menus.clear();
+                        cards.push(facts(all).into_any_element());
                         cards.extend(connection.map(|c| c.into_any_element()));
                         let version = sheet("Version")
                             .child(two_lines(
@@ -657,12 +626,19 @@ impl Station {
                     Part::People => {
                         cards.push(self.people_lines(&told["users"], cx).into_any_element())
                     }
-                    Part::Public => cards.push(alone(by_hand.into(), None)),
+                    Part::Public => match self.page_front(&told["page"], cx) {
+                        Some((front, saves)) => {
+                            cards = front;
+                            bar = saves;
+                            menus.insert(0, Menu::PageSetUp);
+                        }
+                        None => cards.push(alone(by_hand.into(), None)),
+                    },
                     Part::Journal => {
                         cards.push(Self::journal_lines(&told["lines"]).into_any_element())
                     }
                 }
-                if has_setup && matches!(chosen, Part::Overview | Part::Receivers) {
+                if has_setup && matches!(chosen, Part::Details | Part::Receivers) {
                     let changed: Vec<String> = self
                         .setup_changes()
                         .into_iter()
@@ -674,16 +650,18 @@ impl Station {
                             .named("Discard what is not saved")
                             .on_click(Self::act(cx, Self::discard_setup)),
                         button("save setup", "Save and restart", MAIN)
+                            .named("Save the station and restart")
                             .on_click(Self::act(cx, Self::save_setup)),
                     ));
                 }
             }
         }
         Managed {
-            back: "\u{2039} My stations".into(),
-            title: raw(self.open_station_name()),
+            back,
+            title,
+            state: (!parts.is_empty()).then_some(online),
             deeds,
-            facts: facts(all),
+            menus,
             problems: Vec::new(),
             parts,
             cards,

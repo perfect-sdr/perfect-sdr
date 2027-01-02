@@ -360,6 +360,120 @@ impl Station {
             .into_any_element()
     }
 
+    /// The bands as cards on the front of the page: what each is, which radio gives it, and who listens.
+    pub fn band_cards(&self, told: &Value, cx: &mut Context<Self>) -> Div {
+        let page = &self.manage.page;
+        let radios = self.page_radios();
+        let colors = theme().radios;
+        let card = |id: gpui::ElementId| {
+            column()
+                .id(id)
+                .flex_1()
+                .min_w(px(either(230.0, 250.0)))
+                .max_w(px(either(1000.0, 380.0)))
+                .p(px(either(12.0, 14.0)))
+                .gap(px(6.0))
+                .rounded(px(either(12.0, 10.0)))
+                .bg(rgb(hue().panel))
+        };
+        let cards =
+            (0..page.bands.len()).map(|place| {
+                let band = &page.bands[place];
+                let name = band_name(band);
+                let address = self.radio_of(band);
+                let at = radios.iter().position(|r| r.0 == address);
+                let radio = at.map(|at| {
+                    let place = crate::which_radio::place_of(&radios[at].0);
+                    match place == radios[at].1 {
+                        true => place,
+                        false => format!("{}, {place}", radios[at].1),
+                    }
+                });
+                let color = at.map_or(hue().text_faint, |at| colors[at % colors.len()]);
+                let here = told["listeners"].as_array().into_iter().flatten();
+                let here = here.filter(|l| l["band"].as_str() == Some(&name)).count();
+                let state = match (told["bands"][place]["active"].as_bool(), here) {
+                    (Some(false), _) => ("Not now".to_string(), false),
+                    (_, 0) => ("Nobody listens now".to_string(), false),
+                    (_, n) => (format!("{n} listen now"), true),
+                };
+                card(("band card", place).into())
+                    .child(
+                        row()
+                            .w_full()
+                            .gap(px(10.0))
+                            .child(
+                                row()
+                                    .flex_none()
+                                    .justify_center()
+                                    .size(px(40.0))
+                                    .rounded(px(9.0))
+                                    .bg(rgb(hue().button))
+                                    .child(icon("spec", 22.0, color)),
+                            )
+                            .child(
+                                column()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .child(
+                                        bold(raw(name.clone()))
+                                            .truncate()
+                                            .text_size(px(normal() + 4.0))
+                                            .text_color(rgb(hue().text_strong)),
+                                    )
+                                    .children(band_ends(band).map(|ends| {
+                                        dim(raw(ends)).truncate().text_size(px(small()))
+                                    })),
+                            ),
+                    )
+                    .children(radio.map(|radio| {
+                        row()
+                            .w_full()
+                            .gap(px(8.0))
+                            .child(square(color, 10.0).rounded(px(3.0)))
+                            .child(div().flex_1().min_w_0().truncate().child(raw(radio)))
+                    }))
+                    .child(
+                        row()
+                            .w_full()
+                            .gap(px(8.0))
+                            .child(row().flex_1().min_w_0().child(mark(state.0, state.1)))
+                            .child(
+                                button(("change band", place), "Change", Lit::No)
+                                    .flex_none()
+                                    .named(format!("{}, {}", t("Change"), raw(name)))
+                                    .on_click(Self::act(cx, move |s| {
+                                        s.show_page_part(crate::public_view::PagePart::Bands);
+                                        s.choose_page_band(place);
+                                    })),
+                            ),
+                    )
+            });
+        let add = card("add band card".into())
+            .justify_center()
+            .items_center()
+            .min_h(px(96.0))
+            .cursor_pointer()
+            .border_2()
+            .border_color(rgb(hue().line))
+            .bg(gpui::transparent_black())
+            .child(icon("plus", 22.0, hue().text))
+            .child(bold("Add a band"));
+        let mut cards: Vec<_> = cards.collect();
+        let add = add.on_click(Self::act(cx, Self::show_new_bands));
+        cards.push(add);
+        match phone() {
+            true => column().flex_none().w_full().gap(px(10.0)).children(cards),
+            false => row()
+                .flex_none()
+                .w_full()
+                .flex_wrap()
+                .items_stretch()
+                .gap(px(10.0))
+                .children(cards),
+        }
+    }
+
     /// The list of the bands, below the receiver that gives each.
     fn band_list(&self, told: &Value, cx: &mut Context<Self>) -> Div {
         let page = &self.manage.page;

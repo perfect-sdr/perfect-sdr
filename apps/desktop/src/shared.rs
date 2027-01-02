@@ -20,7 +20,6 @@ use serde_json::{Value, json};
 use crate::logbook::distance;
 use crate::orbit_data::agent;
 use crate::station::*;
-use crate::tablet::Sheet;
 use crate::words::raw;
 use aims::{Aim, Flyby};
 
@@ -359,10 +358,7 @@ impl Station {
 
     /// Opens the list, wherever the app is.
     pub fn show_shared(&mut self) {
-        self.dialog = Some(Dialog::Radios);
-        self.tablet.wanted = Some(Sheet::SharedRadios);
-        self.directory.open = !self.tablet.on;
-        self.load_shared();
+        self.show_add_radio_at(crate::add_radio::Where::Public);
     }
 
     /// Takes the list when it is there.

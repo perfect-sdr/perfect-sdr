@@ -20,7 +20,7 @@ use crate::words::raw;
 /// The fields for a new radio.
 pub const NEW: &str = "New address";
 pub const PORT: &str = "New port";
-const USUAL_PORT: &str = "1234";
+pub(super) const USUAL_PORT: &str = "1234";
 const SPYSERVER_PORT: &str = "5555";
 const PLUTO_PORT: &str = "30431";
 /// What can be typed there.
@@ -260,14 +260,16 @@ impl Station {
                 self.texts.insert(NEW, String::new());
                 if self.follow_aim(device) {
                     self.directory.open = false;
+                    self.adding = None;
                     self.dialog = None;
                     continue;
                 }
                 if self.dialog == Some(Dialog::Radios)
-                    || self.tablet.adds_radio()
+                    || self.adding.is_some()
                     || self.is_remote_open()
                 {
                     self.directory.open = false;
+                    self.adding = None;
                     self.texts.insert(crate::remote::PASSWORD, String::new());
                     self.dialog = None;
                     self.tablet.leave();
@@ -289,7 +291,6 @@ impl Station {
         if self.directory.open {
             return self.shared_page(cx);
         }
-        let mut content = Vec::new();
         let connected: Vec<_> = self
             .radios
             .iter()
@@ -299,9 +300,11 @@ impl Station {
                         || self.phone.connecting != Some(r.device))
             })
             .collect();
-        if !connected.is_empty() {
-            content.push(caption("Connected").into_any_element());
+        // Without a radio there is nothing to list: the question where one is comes at once.
+        if self.adding.is_some() || connected.is_empty() {
+            return self.add_radio_phone(cx);
         }
+        let mut content = vec![caption("Connected").into_any_element()];
         for radio in connected {
             let device = radio.device;
             let state = match radio.problem() {
@@ -346,83 +349,13 @@ impl Station {
                     .into_any_element(),
             );
         }
-        content.push(caption("Add a radio").into_any_element());
-        content.push(remark(KINDS).pt(px(4.0)).into_any_element());
-        let attempt = self.radio_attempt();
-        let problem = attempt.clone().flatten();
-        content.push(self.address_box(problem.is_some(), cx).into_any_element());
-        if let Some(problem) = &problem {
-            content.push(
-                div()
-                    .flex_none()
-                    .px(px(SIDES))
-                    .pt(px(8.0))
-                    .text_color(rgb(hue().transmit_text))
-                    .child(problem.clone())
-                    .into_any_element(),
-            );
-        }
-        content.push(
-            self.typing_line("Port", PORT, USUAL_PORT, cx)
-                .into_any_element(),
-        );
-        content.push(self.deed_line("Public radios", "On the internet", cx, Self::open_directory));
-        content.push(caption("Somewhere else").into_any_element());
-        content.push(self.deed_line(
-            crate::remote::PAGE,
-            "A radio at home",
-            cx,
-            Self::show_remote,
-        ));
-        for (i, found) in self.offered_stations().into_iter().enumerate() {
-            let shown = shown_address(&found.address);
-            let shown = shown.trim_start_matches("station://");
-            content.push(
-                entry(("offered station", i))
-                    .cursor_default()
-                    .child(two_lines(
-                        found.name,
-                        format!("Remote station in this network, {shown}"),
-                    ))
-                    .child(
-                        chip(("take station", i), "Connect", false)
-                            .on_click(Self::act(cx, move |s| s.take_station(&found.address))),
-                    )
-                    .into_any_element(),
-            );
-        }
-        if self.offers_sound_card() {
-            content.push(self.deed_line(
-                crate::sound_card::LABEL,
-                "Use",
-                cx,
-                Self::press_sound_card,
-            ));
-        }
-        content.extend(self.radios_before(cx));
-        if !self.radios.iter().any(Radio::is_sample) {
-            content.push(self.deed_line("Try with sample signals", "", cx, |s| {
-                s.samples = true;
-                s.connect_samples();
-                s.dialog = None;
-                s.show(Screen::Receive);
-            }));
-        }
+        content.push(self.plus_line("Add a radio", cx, Self::show_add_radio));
         content.push(
             remark("Up to four radios can be connected. They are there again at the next start.")
                 .into_any_element(),
         );
         let list = self.rolls("radio page", div(), content, cx);
-        let label = match attempt {
-            Some(_) if problem.is_none() => "Connecting",
-            _ => "Connect",
-        };
-        let button =
-            large_button("connect typed", label, true).on_click(Self::act(cx, Self::connect_typed));
-        column()
-            .flex_1()
-            .min_h_0()
-            .child(self.with_foot(list, [button], cx))
+        column().flex_1().min_h_0().child(list)
     }
 
     pub fn open_directory(&mut self) {
@@ -432,6 +365,9 @@ impl Station {
     }
 
     fn close_directory(&mut self) {
+        if self.adding.is_some() {
+            return self.leave_add_radio();
+        }
         self.give_up();
         self.editing = None;
         self.directory.open = false;
@@ -548,7 +484,7 @@ impl Station {
     }
 
     /// Only radios on the network have an address to change.
-    fn change_button(
+    pub(super) fn change_button(
         &self,
         id: (&'static str, usize),
         address: &str,
@@ -568,7 +504,7 @@ impl Station {
         )
     }
 
-    fn address_box(&self, wrong: bool, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(super) fn address_box(&self, wrong: bool, cx: &mut Context<Self>) -> impl IntoElement {
         let editing = self.editing == Some(NEW);
         let blank = self.text(NEW).is_empty() && !editing;
         let edge = match (wrong, editing) {
@@ -646,44 +582,6 @@ impl Station {
         // Those stand on their own page.
         all.retain(|a| !is_open(&a.0) && !is_remote(&a.0));
         all
-    }
-
-    fn radios_before(&self, cx: &mut Context<Self>) -> Vec<gpui::AnyElement> {
-        let all = self.addresses_before();
-        if all.is_empty() {
-            return Vec::new();
-        }
-        let mut lines = vec![caption("Used before").into_any_element()];
-        lines.extend(all.into_iter().enumerate().map(|(i, (address, about))| {
-            let gone = address.clone();
-            let name = match usb::is_address(&address) {
-                true => usb::describe(&address).0.to_string(),
-                false => match crate::sound_card::name_of(&address) {
-                    Some((name, _)) => name.to_string(),
-                    None => shown_address(&address),
-                },
-            };
-            entry(("used", i))
-                .cursor_default()
-                .child(two_lines(name, about))
-                .children(self.change_button(("change", i), &address, cx))
-                .child(
-                    row()
-                        .id(("forget", i))
-                        .flex_none()
-                        .justify_center()
-                        .size(px(HIGH))
-                        .cursor_pointer()
-                        .child(icon("trash", 19.0, hue().text_dim))
-                        .on_click(Self::act(cx, move |s| s.forget_address(&gone))),
-                )
-                .child(
-                    chip(("connect", i), "Connect", false)
-                        .on_click(Self::act(cx, move |s| s.connect_again(&address))),
-                )
-                .into_any_element()
-        }));
-        lines
     }
 
     pub fn forget_address(&mut self, address: &str) {

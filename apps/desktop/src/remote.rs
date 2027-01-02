@@ -173,7 +173,9 @@ impl Station {
     }
 
     pub fn is_remote_open(&self) -> bool {
+        // A computer and an iPad have it on My stations.
         self.page == PAGE && self.opened() == Some(Dialog::Settings)
+            || self.tablet.station_ways && self.sees_stations()
     }
 
     /// Whether a place is open where stations of this network stand by themselves.

@@ -646,7 +646,11 @@ impl Station {
 
     pub fn dialog_window(&self, dialog: Dialog, cx: &mut Context<Self>) -> Stateful<Div> {
         let (title, height, content) = match dialog {
-            Dialog::Radios if phone() => ("Radios", Some(px(0.0)), self.radio_page(cx)),
+            Dialog::Radios if phone() => {
+                let adds = self.adding.is_some() || self.radios.is_empty();
+                let title = if adds { "Add a radio" } else { "Radios" };
+                (title, Some(px(0.0)), self.radio_page(cx))
+            }
             Dialog::Settings if phone() => ("Settings", Some(px(0.0)), self.setting_page(cx)),
             Dialog::Radios => ("Radios", None, self.radio_list(cx).flex_none()),
             Dialog::Settings => (

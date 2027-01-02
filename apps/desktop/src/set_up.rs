@@ -30,6 +30,8 @@ pub const INSIDE: &[&str] = &[
     crate::rotor::PAGE,
     // It is below the appearance, on every device.
     crate::clock_check::PAGE,
+    // Stations and the ways to them are on My stations.
+    crate::remote::PAGE,
 ];
 
 pub type Draw = fn(&mut Station, &mut Context<Station>) -> Vec<AnyElement>;

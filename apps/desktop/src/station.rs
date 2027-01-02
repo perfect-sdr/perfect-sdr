@@ -1105,6 +1105,8 @@ pub struct Station {
     pub distant: Remote,
     pub away: Away,
     pub manage: crate::manage::Manage,
+    /// The page to add a radio, while it is open.
+    pub adding: Option<crate::add_radio::Adding>,
     pub streets: Streets,
     pub propagation: Propagation,
     pub air: crate::forecast::Air,
@@ -1647,6 +1649,7 @@ impl Station {
             distant: Remote::default(),
             away: Away::default(),
             manage: Default::default(),
+            adding: None,
             streets: Streets::default(),
             propagation: Propagation::new(),
             air: Default::default(),
@@ -2610,6 +2613,8 @@ impl Station {
 
     pub fn show(&mut self, screen: Screen) {
         self.end_welcome();
+        self.end_add_radio();
+        self.tablet.station_ways = false;
         self.close_card_editor();
         // Then the transmitter is beside the waterfall.
         let sends = self.has_columns() && screen == Screen::Transmit;
@@ -2641,6 +2646,7 @@ impl Station {
 
     pub fn open_settings(&mut self, page: &'static str) {
         self.end_welcome();
+        self.end_add_radio();
         self.close_card_editor();
         if self.moved_settings(page) {
             return;

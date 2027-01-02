@@ -521,8 +521,7 @@ impl Station {
         };
         let ways: [(&'static str, &'static str, &'static str, Deed); 4] = [
             ("Radio in the network", "net", network, |s| {
-                s.dialog = Some(Dialog::Radios);
-                s.tablet.wanted = Some(Sheet::AddRadio);
+                s.show_add_radio_at(crate::add_radio::Where::Network);
             }),
             (
                 "Public radio",

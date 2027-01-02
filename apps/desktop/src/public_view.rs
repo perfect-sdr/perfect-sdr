@@ -12,6 +12,7 @@ use crate::manage_kit::*;
 use crate::phone::kit::two_lines;
 use crate::public_page::*;
 use crate::station::*;
+use crate::station_inside::Menu;
 use crate::theme::*;
 use crate::words::prelude::*;
 use crate::words::{raw, t};
@@ -42,6 +43,16 @@ impl PagePart {
         PagePart::MoveIn,
     ];
 
+    /// What is set once, and stands in the menu at the upper right.
+    pub const SET_UP: [PagePart; 6] = [
+        PagePart::Rules,
+        PagePart::Look,
+        PagePart::Address,
+        PagePart::Events,
+        PagePart::Sites,
+        PagePart::MoveIn,
+    ];
+
     pub fn title(self) -> &'static str {
         match self {
             PagePart::Now => "Listeners and messages",
@@ -55,7 +66,7 @@ impl PagePart {
         }
     }
 
-    fn picture(self) -> &'static str {
+    pub fn picture(self) -> &'static str {
         match self {
             PagePart::Now => "stats",
             PagePart::Bands => "spec",
@@ -100,9 +111,12 @@ pub struct Managed {
     /// Where the button at the top left leads back to.
     pub back: SharedString,
     pub title: SharedString,
+    /// One word beside the title with its color, such as whether the station is reached.
+    pub state: Option<(SharedString, u32)>,
     /// The buttons at the top right.
     pub deeds: Vec<AnyElement>,
-    pub facts: Div,
+    /// The menus at the top right, behind the buttons.
+    pub menus: Vec<Menu>,
     /// What the owner should look at, below the facts.
     pub problems: Vec<Div>,
     pub parts: Vec<Stateful<Div>>,
@@ -158,7 +172,6 @@ impl Station {
         self.show_station_part(Part::Public);
         self.editing = None;
         self.manage.page.part = part;
-        self.manage.page.inside = true;
     }
 
     /// Switches the page on or off at once. The station starts again for it.
@@ -181,88 +194,120 @@ impl Station {
         (far, self.page_link(told))
     }
 
-    /// The screen of the public page. `None` for a station that cannot have one.
+    /// One part of the public page as a page of its own, with the way back to the page. `None` while its front is
+    /// shown, which is a tab of the station, and for a station that cannot have a page.
     pub fn page_screen(
         &self,
         told: &Value,
         moving: &Value,
         cx: &mut Context<Self>,
     ) -> Option<Managed> {
+        let chosen = self.manage.page.part;
+        if !told.is_object() || !told["settings"].is_object() || chosen == PagePart::Now {
+            return None;
+        }
+        Some(Managed {
+            back: PAGE.into(),
+            title: chosen.title().into(),
+            state: None,
+            deeds: Vec::new(),
+            menus: Vec::new(),
+            problems: Vec::new(),
+            parts: Vec::new(),
+            cards: self.page_cards(chosen, told, moving, cx),
+            bar: self.page_bar(cx),
+        })
+    }
+
+    fn page_bar(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let changed: Vec<String> = self
+            .page_changes()
+            .into_iter()
+            .map(|c| t(c).to_string())
+            .collect();
+        Some(save_bar(
+            raw(changed.join(", ")),
+            button("discard public page", "Discard", Lit::No)
+                .named("Discard what is not saved")
+                .on_click(Self::act(cx, Self::discard_page)),
+            button("save public page", "Save and restart", MAIN)
+                .named("Save the public page and restart")
+                .on_click(Self::act(cx, Self::save_page)),
+        ))
+    }
+
+    /// The front of the public page, a tab of its station: the switch with the address, three numbers, the bands as
+    /// cards, then who listens and what was written. `None` for a station that cannot have a page.
+    pub fn page_front(
+        &self,
+        told: &Value,
+        cx: &mut Context<Self>,
+    ) -> Option<(Vec<AnyElement>, Option<Div>)> {
         if !told.is_object() {
             return None;
         }
         let is_on = told["on"] == true;
+        let has_settings = told["settings"].is_object();
         let (far, near) = self.page_places(told);
         let link = far.clone().or(near.clone());
-        let mut deeds = Vec::new();
-        if let Some(link) = link.clone() {
-            let (opened, copied) = (link.clone(), link);
-            deeds.push(
-                button("open public page", "Show the page", Lit::No)
-                    .on_click(Self::act(cx, move |s| s.shared.open = Some(opened.clone())))
-                    .into_any_element(),
-            );
-            deeds.push(
-                button("copy public page", "Copy address", Lit::No)
-                    .on_click(Self::act(cx, move |s| {
-                        s.copy = Some(copied.clone());
-                        s.say("The address is copied");
-                    }))
-                    .into_any_element(),
-            );
-        }
-        if told["settings"].is_object() {
-            let words = if is_on {
-                "The page is on"
-            } else {
-                "The page is off"
-            };
-            let label = if is_on { "Switch off" } else { "Switch on" };
-            deeds.push(
-                row()
-                    .flex_none()
-                    .gap(px(8.0))
-                    .pl(px(6.0))
-                    .child(bold(words).text_color(rgb(hue().text_strong)))
+        let words = if is_on {
+            "The page is on"
+        } else {
+            "The page is off"
+        };
+        let label = if is_on { "Switch off" } else { "Switch on" };
+        let address: SharedString = match (&link, is_on) {
+            (Some(link), _) => raw(link),
+            (None, true) => "Nobody reaches it".into(),
+            (None, false) => {
+                "Everybody can listen in a browser, without a password and without this app".into()
+            }
+        };
+        let mut top = row()
+            .flex_none()
+            .w_full()
+            .flex_wrap()
+            .p(px(either(12.0, 16.0)))
+            .gap(px(12.0))
+            .rounded(px(either(12.0, 10.0)))
+            .bg(rgb(hue().panel))
+            .children(has_settings.then(|| {
+                switch("public page", format!("{label}, {PAGE}"), is_on)
+                    .on_click(Self::act(cx, Self::switch_page))
+            }))
+            .child(
+                column()
+                    .flex_1()
+                    .min_w(px(either(150.0, 240.0)))
                     .child(
-                        switch("public page", format!("{label}, {PAGE}"), is_on)
-                            .on_click(Self::act(cx, Self::switch_page)),
+                        bold(words)
+                            .text_size(px(normal() + 3.0))
+                            .text_color(rgb(hue().text_strong)),
                     )
-                    .into_any_element(),
+                    .child(dim(address).w_full()),
             );
+        if let Some(link) = link {
+            let (opened, copied) = (link.clone(), link);
+            top = top
+                .child(
+                    button("open public page", "Show the page", MAIN)
+                        .flex_none()
+                        .on_click(Self::act(cx, move |s| s.shared.open = Some(opened.clone()))),
+                )
+                .child(
+                    button("copy public page", "Copy address", Lit::No)
+                        .flex_none()
+                        .on_click(Self::act(cx, move |s| {
+                            s.copy = Some(copied.clone());
+                            s.say("The address is copied");
+                        })),
+                );
         }
+        let mut cards = vec![top.into_any_element()];
         let wrong = if is_on { problems(told) } else { Vec::new() };
-        let state: (SharedString, Option<u32>) = match (is_on, wrong.len()) {
-            (false, _) => ("The page is off".into(), None),
-            (true, 0) => ("Everything is fine".into(), Some(FINE)),
-            (true, 1) => ("1 thing to look at".into(), Some(hue().transmit_text)),
-            (true, n) => (
-                format!("{n} things to look at").into(),
-                Some(hue().transmit_text),
-            ),
-        };
-        let count = |name: &str| told[name].as_array().map_or(0, Vec::len);
-        let today = &told["days"][0];
-        let number = |key: &str| today[key].as_f64().unwrap_or(0.0);
-        let listeners = match told["places"].as_u64() {
-            Some(places) => format!("{} / {places}", count("listeners")),
-            None => count("listeners").to_string(),
-        };
-        let address = match (&far, &near) {
-            (Some(far), _) => raw(far),
-            (None, Some(near)) => raw(near),
-            _ => "Nobody reaches it".into(),
-        };
-        let today = format!("{} visits, {}", number("visits"), hours(number("heard")));
-        let facts = facts(vec![
-            ("Address", address, None),
-            ("Listeners now", raw(listeners), None),
-            ("Today", today.into(), None),
-            ("Messages", raw(count("letters").to_string()), None),
-            ("Condition", state.0, state.1),
-        ]);
-        let problems = wrong.into_iter().map(|problem| {
+        cards.extend(wrong.into_iter().map(|problem| {
             row()
+                .flex_none()
                 .w_full()
                 .items_start()
                 .gap(px(10.0))
@@ -273,60 +318,85 @@ impl Station {
                         .mt(px(6.0)),
                 )
                 .child(div().flex_1().min_w_0().child(raw(problem)))
-        });
-        let has_settings = told["settings"].is_object();
-        let shown = PagePart::ALL.into_iter().filter(|part| match part {
-            PagePart::Now => true,
-            _ => has_settings,
-        });
-        let chosen = self.manage.page.part;
-        let parts = shown.map(|part| {
-            let on = !phone() && part == chosen;
-            let about = raw(self.part_words(part, told, moving));
-            if !phone() {
-                return crate::tablet::chip(("page part", part as usize), part.title(), on)
-                    .on_click(Self::act(cx, move |s| s.show_page_part(part)));
-            }
-            part_line(
-                ("page part", part as usize),
-                part.picture(),
-                part.title(),
-                about,
-                on,
-            )
-            .on_click(Self::act(cx, move |s| s.show_page_part(part)))
-        });
-        let parts: Vec<_> = parts.collect();
-        let changed: Vec<String> = self
-            .page_changes()
-            .into_iter()
-            .map(|c| t(c).to_string())
-            .collect();
-        let bar = has_settings.then(|| {
-            save_bar(
-                raw(changed.join(", ")),
-                button("discard public page", "Discard", Lit::No)
-                    .named("Discard what is not saved")
-                    .on_click(Self::act(cx, Self::discard_page)),
-                button("save public page", "Save and restart", MAIN)
-                    .named("Save the public page and restart")
-                    .on_click(Self::act(cx, Self::save_page)),
-            )
-        });
-        Some(Managed {
-            back: raw(self.open_station_name()),
-            title: PAGE.into(),
-            deeds,
-            facts,
-            problems: problems.collect(),
-            parts,
-            cards: self.page_cards(chosen, told, moving, cx),
-            bar,
-        })
+                .into_any_element()
+        }));
+        let count = |name: &str| told[name].as_array().map_or(0, Vec::len);
+        if is_on {
+            let today = &told["days"][0];
+            let number = |key: &str| today[key].as_f64().unwrap_or(0.0);
+            let listeners = match told["places"].as_u64() {
+                Some(places) => format!("{} / {places}", count("listeners")),
+                None => count("listeners").to_string(),
+            };
+            let numbers = [
+                ("Listening now", listeners, String::new()),
+                (
+                    "Today",
+                    number("visits").to_string(),
+                    format!("{}, {}", t("visits"), hours(number("heard"))),
+                ),
+                ("Messages", count("letters").to_string(), String::new()),
+            ];
+            let numbers = numbers.map(|(name, value, about)| {
+                column()
+                    .flex_1()
+                    .min_w(px(either(0.0, 170.0)))
+                    .px(px(either(12.0, 16.0)))
+                    .py(px(12.0))
+                    .gap(px(2.0))
+                    .rounded(px(either(12.0, 10.0)))
+                    .bg(rgb(hue().panel))
+                    .child(dim(name).text_size(px(small())))
+                    .child(
+                        bold(raw(value))
+                            .text_size(px(either(22.0, letters(26.0))))
+                            .text_color(rgb(hue().text_strong)),
+                    )
+                    .children((!about.is_empty()).then(|| dim(raw(about)).text_size(px(small()))))
+            });
+            cards.push(
+                row()
+                    .flex_none()
+                    .w_full()
+                    .items_stretch()
+                    .gap(px(10.0))
+                    .children(numbers)
+                    .into_any_element(),
+            );
+        }
+        if has_settings {
+            cards.push(
+                bold("Bands")
+                    .flex_none()
+                    .pt(px(6.0))
+                    .text_size(px(normal() + 3.0))
+                    .text_color(rgb(hue().text_strong))
+                    .into_any_element(),
+            );
+            cards.push(self.band_cards(told, cx).into_any_element());
+        }
+        if is_on {
+            cards.extend(self.now_part(told, cx));
+        }
+        if phone() && has_settings {
+            cards.push(
+                bold(Menu::PageSetUp.title())
+                    .flex_none()
+                    .pt(px(6.0))
+                    .text_size(px(normal() + 3.0))
+                    .into_any_element(),
+            );
+            cards.extend(self.menu_lines(Menu::PageSetUp, cx));
+        }
+        let unsaved = !self.page_changes().is_empty();
+        let bar = (has_settings && unsaved)
+            .then(|| self.page_bar(cx))
+            .flatten();
+        Some((cards, bar))
     }
 
     /// What a part is set to, in the list at the left. Already translated.
-    fn part_words(&self, part: PagePart, told: &Value, moving: &Value) -> String {
+    pub fn part_words(&self, part: PagePart, told: &Value, moving: &Value) -> String {
         let settings = &told["settings"];
         let word = |name: &'static str| self.text(name).trim().to_string();
         let count = |name: &str| told[name].as_array().map_or(0, Vec::len);

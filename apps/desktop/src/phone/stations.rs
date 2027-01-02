@@ -2,7 +2,7 @@
 
 //! The stations on a phone: the list, the chosen one with its parts, or one part. See `stations.rs`.
 
-use gpui::{AnyElement, Context, px};
+use gpui::{AnyElement, Context, div, px};
 
 use super::kit::*;
 use crate::public_view::Managed;
@@ -47,18 +47,19 @@ impl Station {
         self.rolls("stations", title, [parts.into_any_element()], cx)
     }
 
-    /// A station or its public page: first the facts and the list of the parts, then one part on a page of its own.
+    /// A station, or one page of it: the way back and the name, its tabs in a line that is moved sideways, then the
+    /// chosen one as cards below each other.
     fn managed_phone(&self, open: Managed, cx: &mut Context<Self>) -> AnyElement {
-        let lists = self.lists_parts();
         let Managed {
             back,
             title,
+            state,
             deeds,
-            facts,
             problems,
             parts,
             cards,
             bar,
+            ..
         } = open;
         let head = row()
             .flex_none()
@@ -72,30 +73,41 @@ impl Station {
             )
             .child(
                 bold(title)
-                    .flex_1()
+                    .flex_shrink(1.0)
                     .min_w_0()
                     .truncate()
                     .text_size(px(19.0)),
-            );
-        let content = match lists {
-            true => column()
-                .flex_none()
-                .px(px(10.0))
-                .pt(px(4.0))
-                .gap(px(9.0))
-                .child(facts)
-                .children(problems)
-                .child(row().w_full().flex_wrap().gap(px(8.0)).children(deeds))
-                .child(column().w_full().children(parts)),
-            false => column()
+            )
+            .children(state.map(|(word, color)| {
+                row()
+                    .flex_none()
+                    .gap(px(6.0))
+                    .child(square(color, 9.0).rounded_full())
+                    .child(dim(word).text_size(px(14.0)))
+            }))
+            .child(div().flex_1())
+            .children(deeds);
+        let tabs = (!parts.is_empty()).then(|| {
+            row()
+                .id("station parts")
                 .flex_none()
                 .w_full()
+                .overflow_x_scroll()
                 .px(px(10.0))
-                .pt(px(4.0))
-                .gap(px(10.0))
-                .children(cards)
-                .children(bar),
-        };
+                .pb(px(8.0))
+                .gap(px(6.0))
+                .children(parts)
+        });
+        let head = column().flex_none().child(head).children(tabs);
+        let content = column()
+            .flex_none()
+            .w_full()
+            .px(px(10.0))
+            .pt(px(4.0))
+            .gap(px(10.0))
+            .children(problems)
+            .children(cards)
+            .children(bar);
         self.rolls("stations", head, [content.into_any_element()], cx)
     }
 }

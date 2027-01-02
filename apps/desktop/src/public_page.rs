@@ -305,8 +305,6 @@ pub struct PublicPage {
     pub adds: Option<Vec<(usize, String)>>,
     /// Which part of the page is shown.
     pub part: PagePart,
-    /// On a phone: whether a part is shown, and not their list.
-    pub inside: bool,
     /// What the fields said when they were filled, to see what is not saved.
     pub kept: Option<Value>,
 }
@@ -519,7 +517,6 @@ impl Station {
             band: 0,
             adds: None,
             part: was.part,
-            inside: was.inside,
             kept: None,
         };
         self.fill_band();

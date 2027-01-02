@@ -5,6 +5,7 @@
 //! Every test has a home folder of its own, reaches nothing but this computer and sees no USB sticks, so it can run on
 //! a computer where the real app is in use. The radios are those that make up their signals.
 
+mod add_radio;
 mod award_screen;
 mod awards;
 mod bands;

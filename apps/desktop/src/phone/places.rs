@@ -12,9 +12,8 @@ use crate::theme::*;
 use crate::words::prelude::*;
 
 /// Pages of the settings that a phone shows where they are used, and no longer in the list behind the callsign.
-pub const ELSEWHERE: [&str; 8] = [
+pub const ELSEWHERE: [&str; 7] = [
     "Radios",
-    crate::remote::PAGE,
     crate::bands::PAGE,
     "Transmit",
     crate::waterfall::PAGE,
