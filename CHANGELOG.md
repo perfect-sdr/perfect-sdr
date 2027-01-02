@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.115.1](https://github.com/perfect-sdr/perfect-sdr/compare/v0.115.0...v0.115.1) (2027-01-02)
+
+
+### Bug Fixes
+
+* **android:** let Google accept the token of this repository ([49d0fb4](https://github.com/perfect-sdr/perfect-sdr/commit/49d0fb44b6f204baf20a3f2b3e70651d7e7ade99))
+* **android:** let Google accept the token of this repository ([10f3669](https://github.com/perfect-sdr/perfect-sdr/commit/10f3669e054fa77a11a256469130ca29627cd8c6))
+
 ## [0.115.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.114.1...v0.115.0) (2027-01-01)
 
 
