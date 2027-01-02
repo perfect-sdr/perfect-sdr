@@ -71,7 +71,10 @@ Once, by the owner of the Play Console account:
    with the project's ID in the first line:
 
    ```sh
+   (
+   set -eu
    project=THE-PROJECT-ID
+   gcloud projects describe "$project" > /dev/null
    gcloud config set project "$project"
    gcloud services enable androidpublisher.googleapis.com iamcredentials.googleapis.com sts.googleapis.com
    gcloud iam service-accounts create play-release --display-name "Perfect SDR releases"
@@ -87,7 +90,11 @@ Once, by the owner of the Play Console account:
      --member "principal://iam.googleapis.com/$pool/subject/repo:perfect-sdr/perfect-sdr:environment:android"
    echo "PLAY_SERVICE_ACCOUNT=play-release@$project.iam.gserviceaccount.com"
    echo "PLAY_IDENTITY_PROVIDER=$pool/providers/perfect-sdr"
+   )
    ```
+
+   The brackets make it stop at the first step that fails, such as a project ID that was not filled in, instead of
+   going on in whatever project the Cloud Shell has open.
 
 2. In the Play Console, "Users and permissions", invite the service account's address as a user: no account
    permissions, only this app, with "Release apps to testing tracks".
