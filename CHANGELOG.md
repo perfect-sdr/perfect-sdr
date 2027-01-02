@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.116.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.115.1...v0.116.0) (2027-01-02)
+
+
+### Features
+
+* **desktop:** name the radio wherever receivers are listed ([c22c8c8](https://github.com/perfect-sdr/perfect-sdr/commit/c22c8c8b555d6d25ef718fdb7366b9797652527d))
+* **desktop:** name the radio wherever receivers are listed ([ca09bf7](https://github.com/perfect-sdr/perfect-sdr/commit/ca09bf756aaf30842679fe7a96880c5c8aba9917))
+
 ## [0.115.1](https://github.com/perfect-sdr/perfect-sdr/compare/v0.115.0...v0.115.1) (2027-01-02)
 
 
