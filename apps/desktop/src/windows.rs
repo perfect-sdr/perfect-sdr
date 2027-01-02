@@ -537,7 +537,7 @@ impl Station {
         match module {
             Module::Radio(device) => self
                 .radio(device)
-                .map_or_else(|| module.title().into(), |r| r.name().to_string()),
+                .map_or_else(|| module.title().into(), |r| self.radio_title(r)),
             Module::BandMap(map) if self.band_maps().len() > 1 => {
                 format!("Band map, {}", self.map_title(map))
             }

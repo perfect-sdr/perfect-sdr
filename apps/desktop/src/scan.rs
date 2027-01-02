@@ -950,7 +950,7 @@ impl Station {
             .children(
                 radio
                     .filter(|_| self.radios.len() > 1)
-                    .map(|r| div().flex_none().child(r.name())),
+                    .map(|r| div().flex_none().child(self.radio_title(r))),
             )
             .child(
                 div()

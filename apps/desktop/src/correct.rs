@@ -102,7 +102,7 @@ impl Station {
     pub fn calibrate_words(&self) -> String {
         match (self.receiver(), self.current()) {
             (Some(rx), Some(radio)) if radio.is_real() => {
-                format!("{}, {} MHz", radio.name(), mhz(rx.received()))
+                format!("{}, {} MHz", self.radio_title(radio), mhz(rx.received()))
             }
             _ => "Select a receiver of a real radio".into(),
         }
@@ -127,7 +127,13 @@ impl Station {
                     };
                 row()
                     .gap(px(5.0))
-                    .child(div().flex_1().min_w_0().truncate().child(radio.name()))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .child(self.radio_title(radio)),
+                    )
                     .child(step("much less", "-1", -1.0, cx))
                     .child(step("less", "-0.1", -0.1, cx))
                     .child(

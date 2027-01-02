@@ -96,7 +96,7 @@ impl Station {
                     true => 0x5fbf63,
                     false => hue().transmit,
                 };
-                (radio.name(), lamp)
+                (self.radio_title(radio), lamp)
             }
             None => ("Add a radio".into(), hue().mark),
         };
@@ -444,7 +444,7 @@ impl Station {
             lines.push(
                 entry(("sheet radio", device))
                     .child(square(radio.color(), 12.0).rounded(px(6.0)))
-                    .child(two_lines(radio.name(), state))
+                    .child(two_lines(self.radio_title(radio), state))
                     .child(
                         chip(("run", device), name, false)
                             .on_click(Self::act(cx, move |s| s.set_running(device, !running))),
@@ -482,7 +482,17 @@ impl Station {
                 entry(("sheet receiver", i))
                     .when(selected, |d| d.bg(rgb(hue().row_selected)).pressed(true))
                     .child(bold((i + 1).to_string()).w(px(12.0)).text_color(rgb(color)))
-                    .child(two_lines(format!("{hz} {}", rx.mode.label()), state))
+                    .child(two_lines(
+                        format!("{hz} {}", rx.mode.label()),
+                        match self.radio_title_of(rx) {
+                            Some(radio) => format!(
+                                "{}, {}",
+                                crate::words::raw(crate::words::t(state)),
+                                crate::words::raw(&radio)
+                            ),
+                            None => state.to_string(),
+                        },
+                    ))
                     .child(
                         small("mute receiver", speaker)
                             .pressed(speaker == "mute")

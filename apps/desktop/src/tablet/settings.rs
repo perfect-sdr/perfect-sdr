@@ -299,7 +299,7 @@ impl Station {
                 line()
                     .min_h(px(tight(58.0)))
                     .child(square(radio.color(), 13.0).rounded(px(tight(3.0))))
-                    .child(two_lines(radio.name(), about))
+                    .child(two_lines(self.radio_title(radio), about))
                     .children(self.change_radio(("change radio", device), self.address(device), cx))
                     .child(
                         chip(("disconnect", device), "Disconnect", false)

@@ -1265,16 +1265,16 @@ impl Station {
         let name = radio.map_or("No radio".into(), |r| {
             // Which receiver matters as soon as there are several.
             match self.receivers.len() {
-                0 | 1 => r.name(),
+                0 | 1 => self.radio_title(r),
                 // The number is that of the receiver, which looks like that of the radio.
                 _ if desk() => {
                     let on = |rx: &&Receiver| rx.device == r.device;
                     match self.receivers.iter().filter(on).count() {
-                        0 | 1 => r.name(),
-                        _ => format!("{}, receiver {}", r.name(), self.selected() + 1),
+                        0 | 1 => self.radio_title(r),
+                        _ => format!("{}, receiver {}", self.radio_title(r), self.selected() + 1),
                     }
                 }
-                _ => format!("{}  {}", self.selected() + 1, r.name()),
+                _ => format!("{}  {}", self.selected() + 1, self.radio_title(r)),
             }
         });
         let button = pill("radio", "", false)

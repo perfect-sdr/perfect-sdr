@@ -588,8 +588,8 @@ impl Station {
                 if room > 142.0 {
                     text += &format!(" {}", rx.mode.label());
                 }
-                if let Some(radio) = radio.filter(|_| room > 270.0 && self.radios.len() > 1) {
-                    text += &format!("  {}", radio.name());
+                if let Some(radio) = radio.filter(|_| room > 270.0) {
+                    text += &format!("  {}", self.radio_title(radio));
                 }
                 button(("use receiver", i), text, i == self.selected())
                     .flex_none()

@@ -285,7 +285,7 @@ impl Station {
     /// The name of the radio a spot is listened to with.
     pub fn listening_radio(&self) -> Option<(String, u32)> {
         self.seen_at(crate::choice::At::On(Screen::Receive), |s| {
-            s.current().map(|r| (r.name(), r.color()))
+            s.current().map(|r| (s.radio_title(r), r.color()))
         })
     }
 
