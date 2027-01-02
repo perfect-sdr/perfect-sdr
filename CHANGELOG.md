@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.118.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.117.0...v0.118.0) (2027-01-02)
+
+
+### Features
+
+* **desktop:** name a radio as the last step of adding it ([7222d4b](https://github.com/perfect-sdr/perfect-sdr/commit/7222d4b0b271a4c4d9e0283934f1a037c2fcd587))
+* **desktop:** name a radio as the last step of adding it ([6f2299d](https://github.com/perfect-sdr/perfect-sdr/commit/6f2299d98e260143604bb3f8c4bcae10c591f9c2))
+
 ## [0.117.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.116.1...v0.117.0) (2027-01-02)
 
 
