@@ -58,7 +58,9 @@ fn question(text: &'static str) -> AnyElement {
 impl Station {
     pub(super) fn add_radio_phone(&self, cx: &mut Context<Self>) -> Div {
         let place = self.adding.as_ref().and_then(|a| a.place);
+        let naming = self.adding.as_ref().is_some_and(|a| a.naming.is_some());
         let mut content = match place {
+            _ if naming => self.name_lines(cx),
             None => self.where_lines(cx),
             Some(Where::Usb) => self.usb_lines(cx),
             Some(Where::Network) => self.network_lines(cx),
@@ -80,7 +82,12 @@ impl Station {
                 large_button("back", "Back", false).on_click(Self::act(cx, Self::leave_add_radio)),
             );
         }
-        if place == Some(Where::Network) {
+        if naming {
+            buttons.push(
+                large_button("name done", "Done", true)
+                    .on_click(Self::act(cx, Self::save_radio_name)),
+            );
+        } else if place == Some(Where::Network) {
             let label = match self.radio_attempt() {
                 Some(None) => "Connecting",
                 _ => "Connect",
@@ -94,6 +101,15 @@ impl Station {
             .flex_1()
             .min_h_0()
             .child(self.with_foot(list, buttons, cx))
+    }
+
+    fn name_lines(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let model = self.named_radio().map(|r| r.name()).unwrap_or_default();
+        vec![
+            question("What do you call it?"),
+            remark(raw(model)).into_any_element(),
+            self.name_box(cx).into_any_element(),
+        ]
     }
 
     fn where_lines(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {

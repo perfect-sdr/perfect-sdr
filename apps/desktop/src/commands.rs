@@ -176,13 +176,18 @@ const TOOLS: &[Tool] = &[
             (
                 "action",
                 "string",
-                "connect, disconnect, start, stop or change_address. The last one also works with a radio that is not \
-                 connected",
+                "connect, disconnect, start, stop, change_address or rename. The last two also work with a radio that is \
+                 not connected",
             ),
             (
                 "address",
                 "string",
                 "For change_address: the new address as host, host:port or with its kind before it, such as sdr://host:port or pluto://host. The radio keeps its settings",
+            ),
+            (
+                "name",
+                "string",
+                "For rename: what you call the radio, such as Attic or Dish. Every list shows it in place of the model. Empty takes it away",
             ),
             (
                 "password",
@@ -3422,6 +3427,13 @@ impl Station {
             }
             return Ok(());
         }
+        if action.as_deref() == Some("rename") {
+            let wanted = wanted.ok_or("rename needs a radio")?;
+            let known = wanted.parse::<usize>().ok().filter(|d| self.offered(*d));
+            let address = known.map_or(wanted, |d| self.address(d).to_string());
+            let name = given.text("name")?.unwrap_or_default();
+            return Ok(self.name_radio(&address, &name)?);
+        }
         if action.as_deref() == Some("change_address") {
             let new = address.ok_or("change_address needs an address")?;
             let wanted = wanted.ok_or("change_address needs a radio")?;
@@ -3463,7 +3475,8 @@ impl Station {
             Some("stop") => self.set_running(device, false),
             Some(_) => {
                 return Err(
-                    "action must be connect, disconnect, start, stop or change_address".into(),
+                    "action must be connect, disconnect, start, stop, change_address or rename"
+                        .into(),
                 );
             }
         }
@@ -3888,6 +3901,7 @@ impl Station {
                 json!({
                     "id": r.device,
                     "name": r.name(),
+                    "called": self.given_name(self.address(r.device)),
                     "address": self.address(r.device),
                     "sample": r.is_sample(),
                     "running": r.running,

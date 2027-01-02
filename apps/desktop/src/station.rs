@@ -4066,6 +4066,7 @@ impl Station {
                         log_tools::VALUE => self.save_log_field(),
                         crate::manage::WELCOME => self.save_welcome(),
                         crate::manage::NEW => self.add_person(),
+                        crate::which_radio::NAME => self.save_radio_name(),
                         crate::manage::NAME => self.save_setup(),
                         crate::manage::RADIOS => self.add_station_radio(),
                         _ if crate::public_page::TEXTS.contains(&field) => self.page_typed(field),

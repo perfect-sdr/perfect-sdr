@@ -12171,3 +12171,6 @@
 "Everybody can listen in a browser, without a password and without this app" = "Herkes tarayıcıda dinleyebilir, parola ve bu uygulama olmadan"
 "Listening now" = "Şu an dinleyen"
 "visits" = "ziyaret"
+"What do you call it?" = "Ona ne ad veriyorsun?"
+"Such as Attic" = "Örneğin Çatı katı"
+"Only a radio with an address can be named" = "Yalnızca adresi olan bir radyoya ad verilebilir"

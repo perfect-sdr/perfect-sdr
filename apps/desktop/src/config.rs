@@ -215,6 +215,8 @@ pub struct Config {
     pub radios: [Remembered; RADIOS],
     /// Addresses that worked before and when, the latest first; one `used` line in the file for each.
     pub used: Vec<(String, f64)>,
+    /// What people call their radios, by address; one `called` line in the file for each.
+    pub called: BTreeMap<String, String>,
     /// The receivers of these radios; one `receiver` line in the file for each.
     pub receivers: Vec<Heard>,
     pub palette: Palette,
@@ -249,6 +251,7 @@ impl Default for Config {
             device: String::new(),
             radios: Default::default(),
             used: Vec::new(),
+            called: BTreeMap::new(),
             receivers: Vec::new(),
             palette: Palette::Theme,
             peak_hold: true,
@@ -534,6 +537,9 @@ fn format(c: &Config) -> String {
     for (name, size) in &c.sizes {
         text += &format!("size.{name} = {size}\n");
     }
+    for (address, name) in &c.called {
+        text += &format!("called = {} {}\n", line(address), line(name));
+    }
     for (name, value) in &c.view {
         text += &format!("view.{name} = {value}\n");
     }
@@ -592,6 +598,14 @@ fn parse(text: &str) -> Config {
                     && c.used.len() < USED
                 {
                     c.used.push((address.trim().to_string(), time));
+                }
+            }
+            "called" => {
+                if let Some((address, name)) = value.split_once(' ')
+                    && !name.trim().is_empty()
+                {
+                    c.called
+                        .insert(address.to_string(), name.trim().to_string());
                 }
             }
             "receiver" => c.receivers.extend(Heard::parse(value)),
@@ -660,6 +674,12 @@ fn parse(text: &str) -> Config {
     c
 }
 
+/// Writes and reads the settings, as a restart does.
+#[cfg(test)]
+pub fn round_trip(config: &Config) -> Config {
+    parse(&format(config))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -690,6 +710,7 @@ mod tests {
                 Remembered::default(),
             ],
             used: vec![("nas.local".into(), 1000.0)],
+            called: BTreeMap::from([("nas.local:1234".into(), "Attic dish".into())]),
             receivers: vec![
                 Heard {
                     radio: 1,
