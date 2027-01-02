@@ -18,6 +18,11 @@ The Windows download is not signed yet.
 The job only runs for a version on `main` and while the variable `MACOS_DEVELOPER_ID` is set. A build that is only tried, and
 every build while the variable is missing, keeps the ad-hoc signature as before.
 
+If the variable `OWN_RUNNERS` names macOS, our own Mac builds the download first, see the job `own-macos` in
+[`release.yml`](../.github/workflows/release.yml). It signs with the same script and with keys that are files on that Mac,
+or leaves the zip unsigned, and then the job above signs it. If that Mac delivers nothing, GitHub builds and signs as
+described here.
+
 [`packaging/entitlements.plist`](../packaging/entitlements.plist) says what the app may do under the hardened runtime: use the
 microphone, and load libraries that another developer signed. The second is for SoapySDR and the SDRplay API, which people
 install themselves.

@@ -115,31 +115,42 @@ jobs:
 
   # Our own Mac first, if OWN_RUNNERS names one: nobody else is waiting for it. Its workflow is in the private repository
   # perfect-sdr/runners, where the Mac is registered, so that no pull request here can reach it or change what it runs.
-  # If the Mac does not take the tests within three minutes, because it is off, asleep or busy, or does not pass them,
-  # the Macs of GitHub test as before. This job itself always succeeds, so that nothing waits for the Mac twice.
+  # It builds the Mac download, signs it if it has the keys, and tests. Whatever it does not deliver, because it is off,
+  # asleep or busy for three minutes, or because something failed, the Macs of GitHub do as before. This job itself
+  # always succeeds, so that nothing waits for the Mac twice.
   own-macos:
-    name: Tests on our own Mac
+    name: Build and tests on our own Mac
     needs: version
     if: needs.version.outputs.released == 'true' && contains(vars.OWN_RUNNERS, 'macOS')
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 150
     # Only for main. Its token can start, read and stop the runs of that repository, and nothing else.
     environment: runners
     permissions: {}
     outputs:
-      passed: ${{ steps.tests.outputs.passed }}
+      passed: ${{ steps.mac.outputs.passed }}
+      # "ready" is the finished download, "unsigned" one that still needs the signature of sign-macos in build.yml.
+      built: ${{ steps.mac.outputs.built }}
     env:
       GH_TOKEN: ${{ secrets.RUNNERS_TOKEN }}
       GH_REPO: perfect-sdr/runners
       TAG: ${{ needs.version.outputs.tag }}
     steps:
-      - id: tests
+      - id: mac
+        env:
+          # Empty leaves the signature to GitHub. The values below go into the app, as in build.yml.
+          IDENTITY: ${{ vars.MACOS_DEVELOPER_ID }}
+          REPORTS: ${{ secrets.PERFECT_SDR_REPORTS }}
+          GOOGLE_ID: ${{ secrets.PERFECT_SDR_GOOGLE_ID }}
+          GOOGLE_SECRET: ${{ secrets.PERFECT_SDR_GOOGLE_SECRET }}
         run: |
-          tests() {
-            local commit id run state status conclusion waited
+          mac() {
+            local commit id state status waited
             commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha) || return
             id="$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-            gh workflow run test.yml --ref main -f commit="$commit" -f system=macOS -f parts="others slow system" -f id="$id" || return
+            gh workflow run test.yml --ref main -f commit="$commit" -f system=macOS -f parts="others slow system" -f id="$id" \
+              -f tag="$TAG" -f identity="$IDENTITY" -f reports="$REPORTS" -f google_id="$GOOGLE_ID" \
+              -f google_secret="$GOOGLE_SECRET" || return
             run=
             for _ in $(seq 12); do
               sleep 5
@@ -162,28 +173,49 @@ jobs:
               fi
               sleep 10
             done
-            echo "Our Mac is testing."
-            for ((waited = 0; waited < 6000; waited += 30)); do
-              read -r status conclusion < <(gh api "repos/$GH_REPO/actions/runs/$run" --jq '"\(.status) \(.conclusion)"') || true
+            echo "Our Mac is working."
+            for ((waited = 0; waited < 7800; waited += 30)); do
+              status=$(gh api "repos/$GH_REPO/actions/runs/$run" --jq .status) || true
               if [ "$status" = completed ]; then
-                echo "It ended with: $conclusion"
-                [ "$conclusion" = success ]
-                return
+                return 0
               fi
               sleep 30
             done
             gh run cancel "$run"
             return 1
           }
-          if tests; then
-            echo "passed=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::notice::Our own Mac has not tested this version. The Macs of GitHub do."
-            echo "passed=false" >> "$GITHUB_OUTPUT"
+          passed=false
+          built=
+          if mac; then
+            # The run fails as a whole if one of the two failed, so each is looked at by itself.
+            tests=$(gh api "repos/$GH_REPO/actions/runs/$run/jobs" \
+              --jq '[.jobs[0].steps[] | select(.name == "Test")][0].conclusion // empty') || true
+            [ "$tests" != success ] || passed=true
+            zip="perfect-sdr-$TAG-macos-aarch64.zip"
+            if gh run download "$run" --name macos-aarch64 --dir dist 2> /dev/null && [ -f "dist/$zip" ]; then
+              built=ready
+            elif gh run download "$run" --name macos-aarch64-unsigned --dir dist 2> /dev/null && [ -f "dist/$zip" ]; then
+              # Without a Developer ID here the ad-hoc signature is all that a download gets.
+              built=${IDENTITY:+unsigned}
+              built=${built:-ready}
+            fi
           fi
-      - name: Stop the tests on our Mac
+          [ "$passed" = true ] || echo "::notice::Our own Mac has not tested this version. The Macs of GitHub do."
+          [ -n "$built" ] || echo "::notice::Our own Mac has not built the download. A Mac of GitHub does."
+          [ "$built" != unsigned ] || echo "::notice::Our own Mac has built the download without signing it. A Mac of GitHub signs it."
+          echo "passed=$passed" >> "$GITHUB_OUTPUT"
+          echo "built=$built" >> "$GITHUB_OUTPUT"
+      - name: Stop the work on our Mac
         if: cancelled() && env.run
         run: gh run cancel "$run" || true
+      # Under the names that build.yml would have used, for its sign-macos and for attach.yml.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.mac.outputs.built
+        with:
+          name: macos-aarch64${{ steps.mac.outputs.built == 'unsigned' && '-unsigned' || '' }}
+          path: dist/*.zip
+          if-no-files-found: error
+          retention-days: 7
 
   test-macos:
     name: Tests
@@ -237,10 +269,13 @@ jobs:
       tag: ${{ needs.version.outputs.tag }}
     secrets: inherit
 
+  # Only what our own Mac has left: everything, the signature alone, or nothing at all.
   macos-aarch64:
     name: macOS
-    needs: version
-    if: ${{ !cancelled() && (needs.version.outputs.released == 'true' || github.event_name == 'workflow_dispatch') }}
+    needs: [version, own-macos]
+    if: >-
+      ${{ !cancelled() && (needs.version.outputs.released == 'true' || github.event_name == 'workflow_dispatch') &&
+      needs.own-macos.outputs.built != 'ready' }}
     permissions:
       contents: read
     uses: ./.github/workflows/build.yml
@@ -248,6 +283,7 @@ jobs:
       platform: macos-aarch64
       os: macos-15
       tag: ${{ needs.version.outputs.tag }}
+      built: ${{ needs.own-macos.outputs.built == 'unsigned' }}
     secrets: inherit
 
   android:
@@ -297,9 +333,10 @@ jobs:
   attach-macos-aarch64:
     name: macOS
     needs: [version, macos-aarch64, test-linux, own-macos, test-macos]
-    # The tests have passed on our own Mac or on one of GitHub.
+    # The download was built and the tests have passed, each on our own Mac or on one of GitHub.
     if: >-
-      ${{ !cancelled() && needs.macos-aarch64.result == 'success' && needs.test-linux.result == 'success' &&
+      ${{ !cancelled() && needs.test-linux.result == 'success' &&
+      (needs.own-macos.outputs.built == 'ready' || needs.macos-aarch64.result == 'success') &&
       (needs.own-macos.outputs.passed == 'true' || needs.test-macos.result == 'success') }}
     permissions:
       contents: write
