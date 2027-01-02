@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.116.1](https://github.com/perfect-sdr/perfect-sdr/compare/v0.116.0...v0.116.1) (2027-01-02)
+
+
+### Bug Fixes
+
+* **desktop:** keep the title of Listen when receivers carry their radio's name ([f95e85d](https://github.com/perfect-sdr/perfect-sdr/commit/f95e85d48c95aacbdf867f0d1811362c1bb267ff))
+* **desktop:** keep the title of Listen when receivers carry their radio's name ([13561b3](https://github.com/perfect-sdr/perfect-sdr/commit/13561b3ca92b1b3b9b35d5f44409080f60f891f5))
+
 ## [0.116.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.115.1...v0.116.0) (2027-01-02)
 
 
