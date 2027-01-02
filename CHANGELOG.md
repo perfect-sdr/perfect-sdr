@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.117.0](https://github.com/perfect-sdr/perfect-sdr/compare/v0.116.1...v0.117.0) (2027-01-02)
+
+
+### Features
+
+* **desktop:** show a station by its radios, and add a radio without leaving the screen ([5da5fd9](https://github.com/perfect-sdr/perfect-sdr/commit/5da5fd927b0410054864c3886f2935b32bfc40bb))
+* **desktop:** show a station by its radios, and add a radio without leaving the screen ([3d882e4](https://github.com/perfect-sdr/perfect-sdr/commit/3d882e4b41704db85b8b8014c129c3c573659ffd))
+
 ## [0.116.1](https://github.com/perfect-sdr/perfect-sdr/compare/v0.116.0...v0.116.1) (2027-01-02)
 
 
