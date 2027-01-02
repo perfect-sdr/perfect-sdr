@@ -5,8 +5,11 @@
 - [`sstv_radio.py`](sstv_radio.py) is a made-up network radio that sends the test card [`card.png`](card.png) as SSTV, so that the
   picture on the SSTV screen is really decoded by the app.
 
-Take the pictures in the simulator of an iPhone Pro Max and of a 13-inch iPad, with `xcrun simctl io booted screenshot`.
-Use only the sample radios and a made-up callsign and place.
+Take the pictures from the app on a computer, in a window as large as the screen without the clock at the top and the
+home bar at the bottom: 1290x2517 at scale 3 for the iPhone, 2752x1976 at scale 2 with `PERFECT_SDR_IPAD=1` for the iPad.
+`build.js` adds the clock and the home bar. A picture from the simulator works too: leave `top` and `foot` out of
+`shots.json` then. Use only the sample radios (`--samples`), a made-up callsign and place, and contacts whose callsigns
+start with Q.
 
 To send them, prepare a version first, then give [`app_store.py`](app_store.py) the folder that `build.js` has made:
 `apps/ios/store/app_store.py pictures FOLDER`. A picture that is already there is not sent again.
